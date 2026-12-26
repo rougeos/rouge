@@ -2043,7 +2043,7 @@ def t_install():
     V = Verdicts({
         "I1": ["refusals", "untouched", "registry install", "offline install", "nothing left"],
         "I2": ["image", "follows", "secure boot", "fills disk", "area", "key file", "ssh", "dev signed in", "upgrade",
-               "rollback"],
+               "rollback", "screen"],
         "I3": ["image", "follows", "secure boot", "fills disk", "area"]})
     # The digests the installed machines must show, read on this host from
     # the layout the registry serves, not from anything the VMs say.
@@ -2283,6 +2283,16 @@ def t_install():
             _, du = v.run(DEV_USER_CHECK, timeout=300)
             V.note("I2", "dev signed in", dev_user_ok(du), f"before the update:\n{du.strip()[-600:]}")
             v.run(INSECURE)
+            # The installer put the screen of a computer that cannot start
+            # (T1540) on the partition bootc then installed on, with the
+            # installation's words, which this first start removed.
+            screen = ("e=$(bootctl --print-esp-path); sha256sum <$e/EFI/Linux/rouge-cannot-start.efi; "
+                      "sha256sum </usr/lib/rouge/stop/cannot-start.efi.signed; ls $e/EFI/rouge 2>/dev/null; "
+                      "journalctl -b -o cat -u systemd-boot-update.service | grep keep-screen")
+            _, at_first = v.run(screen)
+            sums = re.findall(r"^([0-9a-f]{64})\s+-", at_first.replace("\r", ""), re.M)
+            V.note("I2", "screen", len(sums) == 2 and sums[0] == sums[1] and "cannot-start.words" not in at_first
+                   and "words are removed" in at_first, f"at the first start:\n{at_first.strip()}")
             free = root_free(v)
             extra["root_free_bytes_before"] = free
             V.note("I2", "upgrade", free is not None, free_line(free))
@@ -2306,6 +2316,9 @@ def t_install():
             if v.wait([r"\(automatic login\)"], 400, since=mk)[0] is not None:
                 v.login(60)
                 img3, dig3, ver3 = install_marker(v), image_digest(v), booted_digest(v)
+                _, after = v.run("sha256sum <$(bootctl --print-esp-path)/EFI/Linux/rouge-cannot-start.efi")
+                V.note("I2", "screen", bool(sums) and sums[0] in after,
+                       f"after the update and the rollback: {after.strip()}")
                 v.poweroff()
             V.note("I2", "rollback", "RC=0" in rb and bool(ver) and ver3 == ver and img3 == "ours" and dig3 == want_ours,
                    f"bootc rollback:\n{rb}\nafter the restart: image {img3}, manifest digest {dig3}, composefs {ver3}")
@@ -2926,6 +2939,11 @@ def t_trial_good():
         v.run(INSECURE)
         a = image_digest(v)
         x = layout_blobs("two")[0]
+        # The screen of a computer that cannot start (T1540), as the first
+        # start left it: its time and its bytes.
+        screen = ("ls /boot >/dev/null; f=/boot/EFI/Linux/rouge-cannot-start.efi; "
+                  "until [ -f $f ]; do sleep 1; done; stat -c %y $f; sha256sum <$f")
+        _, kept = v.run(screen, timeout=200)
         # A cut with the entry counted and nothing applied: A runs, and the
         # next run stages and counts again.
         ok &= follow_to(v, "two", ev)
@@ -2982,6 +3000,11 @@ def t_trial_good():
             names = entry_names(v)
             ev.append(f"a cut right after it was marked good: runs {image_digest(v)}; entries {names}")
             ok &= image_digest(v) == x and not counted(names)
+        # Through every update, going back and --again above, the same file,
+        # not written again.
+        _, out = v.run(screen, timeout=200)
+        ev.append(f"the screen's file after it all: {'as at the start' if out == kept else kept + ' -> ' + out}")
+        ok &= out == kept
         v.poweroff()
     except Exception as e:  # noqa: BLE001
         ok = False

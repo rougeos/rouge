@@ -582,7 +582,7 @@ static void read_entries(handle device)
  * sort key puts it after bootc's entries ("bootc-..."), and before them only
  * once they are all out of tries. */
 __attribute__((section(".osrel"), used)) static const char osrel[] =
-    "PRETTY_NAME=\"This computer cannot start\"\n"
+    "PRETTY_NAME=\"Help with starting\"\n"
     "IMAGE_ID=rouge-cannot-start\n"
     "ID=rouge-cannot-start\n";
 

@@ -1197,6 +1197,24 @@ def note_displays(records):
         print(f"rouge-update: the display drivers could not be noted ({str(e)[:TEXT_MAX]})", flush=True)
 
 
+# What says what is on the screen when nobody is signed in (TEST image only,
+# until the product has a sign-in screen).
+SCREEN_RULES = "/usr/libexec/rouge-test/session/rouge-screen"
+
+
+def screen_owed(rules=SCREEN_RULES):
+    """Whether this start has still to show a screen (rouge-screen --waiting):
+    until then it is not good, or a start without one would have its counter
+    taken off before it is counted."""
+    if not os.path.exists(rules):
+        return False
+    try:
+        return subprocess.run(["/bin/sh", rules, "--waiting"], stdin=subprocess.DEVNULL, timeout=30,
+                              check=False).returncode == 0
+    except (OSError, subprocess.TimeoutExpired):
+        return False
+
+
 def not_good_yet(records):
     """What a start on trial still lacks to be good, one text each. The note
     of the display devices is read once the storage it is on is there."""
@@ -1216,6 +1234,8 @@ def not_good_yet(records):
             missing.append("the account service does not answer")
         for a in displays_missing(records.read_displays(), displays()):
             missing.append(f"the display device {a} has no driver")
+        if screen_owed():
+            missing.append("no sign-in screen has been shown")
     except OSError as e:
         missing.append(f"it cannot be looked at yet ({str(e)[:TEXT_MAX]})")
     return missing
@@ -3461,12 +3481,12 @@ def self_test_failed_script(check):
                     'list-units) echo "x.mount loaded failed failed X" ;;\n*) echo "$*" >> "$FAKE_LOG" ;;\nesac\n')
         os.chmod(systemctl, 0o755)
 
-        def run(rc=0, reached="0", counter=count):
+        def run(rc=0, reached="0", counter=count, words=()):
             if os.path.exists(log):
                 os.unlink(log)
             env = dict(os.environ, ROUGE_TEST_COUNT=counter, ROUGE_TEST_SYSTEMCTL=systemctl, FAKE_REACHED=reached,
                        FAKE_RC=str(rc), FAKE_LOG=log)
-            subprocess.run(["/bin/sh", script], env=env, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+            subprocess.run(["/bin/sh", script, *words], env=env, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
                            check=False)
             if not os.path.exists(log):
                 return []
@@ -3475,6 +3495,9 @@ def self_test_failed_script(check):
         check("failed: counted with the letter and the unit, then restarted",
               lambda: run() == ["count B x.mount", "reboot --force"])
         check("failed: a start that had finished is not counted", lambda: run(reached="5000") == ["reboot --force"])
+        check("failed: no sign-in screen is counted after the start had finished",
+              lambda: run(reached="5000", words=("C", "rouge-greeter.service"))
+              == ["count C rouge-greeter.service", "reboot --force"])
         check("failed: a counter that fails or is not there does not stop the restart",
               lambda: run(1)[-1] == "reboot --force" and run(counter=os.path.join(d, "none")) == ["reboot --force"])
         check("failed: turned off: no restart", lambda: run(4) == ["count B x.mount"])

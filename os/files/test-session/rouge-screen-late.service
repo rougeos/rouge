@@ -9,8 +9,9 @@ StartLimitIntervalSec=0
 Type=oneshot
 ExecStart=/usr/libexec/rouge-test/session/rouge-screen --late
 # It may wait behind another of its callers, then ask the account service for
-# 30 s and wait 20 s for its screen.
-TimeoutStartSec=120
+# 30 s and wait 20 s for its screen, or, where a start without one has
+# failed, try for two minutes and more.
+TimeoutStartSec=300
 # Killed or out of time, it may have left the screen empty.
 Restart=on-failure
 RestartSec=1

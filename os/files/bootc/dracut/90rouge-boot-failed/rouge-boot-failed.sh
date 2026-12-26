@@ -5,7 +5,8 @@
 # restarts. One program for both places: the initramfs sources it as
 # dracut-emergency's shutdown-emergency hook (rd.shell=0), and in the running
 # system /usr/libexec/rouge/boot-failed runs it as /usr/libexec/rouge/count-failed.
-# ROUGE_FAILED_WHERE: B, the running system; else D, the initramfs.
+# ROUGE_FAILED_WHERE: B, the running system, or C, no sign-in screen; else D,
+# the initramfs.
 # ROUGE_FAILED_UNIT: the unit that failed, where it is known.
 # It ends with status 4 where it turned the computer off.
 # The ROUGE_TEST_ variables are for its test (rouge-update self-test).
@@ -66,8 +67,7 @@ rouge_boot_failed() {
     case $version in *[!A-Za-z0-9._-]*) version= ;; esac
     unit=${ROUGE_FAILED_UNIT:-}
     case $unit in *[!A-Za-z0-9@._\\-]*) unit= ;; esac
-    what=D
-    [ "${ROUGE_FAILED_WHERE:-}" = B ] && what=B
+    case ${ROUGE_FAILED_WHERE:-} in B | C) what=$ROUGE_FAILED_WHERE ;; *) what=D ;; esac
     what="$what $version"
     [ -n "$unit" ] && what="$what $(printf '%.80s' "$unit")"
     write RougeStartFailed "$ours" "$what"

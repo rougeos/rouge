@@ -39,7 +39,7 @@ Without graphics, or where not even the smallest letters fit, the screen is the 
 
 It writes `RougeStartScreen` (same vendor): the screen, the code and what was chosen.
 
-The code is the letter and the version's number. `A`: nothing was written down, every version is out of tries. `E`: the installation did not finish. `B`: emergency mode or a failed unit. `D`: the initramfs. `C`, no sign-in screen, is not written yet.
+The code is the letter and the version's number. `A`: nothing was written down, every version is out of tries. `E`: the installation did not finish. `B`: emergency mode or a failed unit. `C`: no sign-in screen. `D`: the initramfs.
 
 ## A start that fails in the running system
 
@@ -48,6 +48,18 @@ One program counts in both places, `90rouge-boot-failed/rouge-boot-failed.sh`, i
 `emergency.service` and `rescue.service` run `/usr/libexec/rouge/boot-failed` in place of a shell, in every image: it counts (`B`) and restarts. Nobody is waited for: emergency mode stops every session. A start that had reached `multi-user.target` is restarted without being counted.
 
 In the initramfs a failure ends in dracut's emergency script, which restarts (`rd.shell=0`). Just before, it runs the same program as a `shutdown-emergency` hook (`D`).
+
+## A start with no sign-in screen
+
+`rouge-screen` (today in the TEST image only, as the sign-in screen is) counts a start as failed (`C`) when all of this holds: a display is connected, no screen has been in front and nobody has been there in this start, at least three attempts of 20 s have ended, and 120 s have passed, on a clock that stands while the computer sleeps. An attempt under which a card's driver changed is not counted. A computer that is neither new nor has an account (`no-account`) has nothing to try again and is counted at once. A screen that came and was lost later restarts nothing, so a long repair of a folder at a sign-in (T1621) is no failed start.
+
+Until a screen has been in front, `rouge-update boot check` does not call the start good (`rouge-screen --waiting`). Without that, the counter would come off before the two minutes were up, and the versions would never run out of tries.
+
+The one switch is `keeps_text_login` in `rouge-screen`: the TEST image ships `keeps-text-login`, so that a start without a screen ends at the text login and nothing is counted. The credential `rouge.test.cannot-start` turns that off for a test.
+
+The journal says when the first screen was in front: `rouge-screen: NAME is in front N s after the start`.
+
+## After a failed start
 
 A later start that is good takes the counter off (the trial of [install.md](install.md)), and `rouge-boot-clear.service` notes the variables in the journal and removes them. A good computer's starts run none of this: the shells are started by failure only, and the clearing unit has a condition on the variables.
 
