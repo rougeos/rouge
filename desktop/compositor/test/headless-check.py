@@ -23414,8 +23414,8 @@ def card_times(renderer, target, work):
 
 def blur_look(renderer, target, work):
     """T1563: the blur made the new ways against the old way, in one compositor, over thin
-    stripes, noise, small white text on black and a smooth dark gradient, at scale 1, 1.5 and
-    2: no channel more than 2 of 255 apart anywhere, 0.5 in the middle, and, as the content
+    stripes, noise, small white text on black, a smooth dark gradient and a red half beside a blue one, at scale
+    1, 1.5 and 2: no channel more than 2 of 255 apart anywhere, 0.5 in the middle, and, as the content
     moves a pixel a frame, no more change from one frame to the next than the old way has."""
     if renderer != "gles":
         return
@@ -23452,14 +23452,26 @@ def blur_look(renderer, target, work):
             front("material win commit")
             x0, y0, x1, y1 = (round(v * scale) for v in (at["x"], at["y"], at["x"] + at["width"], at["y"] + at["height"]))
 
-            def shown(old, keep=None):
-                settled(lambda: ask(ctl, {"cmd": "set_material", "on": True, "last_step": old}))
+            def blurs():
+                return ask(ctl, {"cmd": "material"})["stats"]["blurs"]
+
+            counted = [blurs()]
+
+            def taken(keep=None):
+                """The front window's part of the output, by rows."""
                 png = ask(ctl, {"cmd": "picture"}, timeout=30)["png"]
                 if PICTURES[0] and keep:
                     with open(os.path.join(PICTURES[0], keep + ".png"), "wb") as f:
                         f.write(png)
                 rows = png_rgba(png)[2]
                 return [bytes(rows[y][x0 * 4:x1 * 4]) for y in range(y0, y1)]
+
+            def shown(old, keep=None):
+                """The blur by the old way or the new; a blur was made since the last one taken."""
+                settled(lambda: ask(ctl, {"cmd": "set_material", "on": True, "last_step": old}))
+                before, counted[0] = counted[0], blurs()
+                assert counted[0] > before, f"no blur made for this picture: {before} and {counted[0]}"
+                return taken(keep)
 
             def apart(a, b):
                 """The largest and the mean difference of a color channel."""
@@ -23470,18 +23482,23 @@ def blur_look(renderer, target, work):
                         most, total, n = max(most, max(d)), total + sum(d), n + len(d)
                 return most, total / n
 
-            def shades(picture):
-                """How far apart the darkest and the brightest value of any channel are: none
-                when nothing of what is behind reaches the picture."""
-                return max(max(max(r[c::4]) for r in picture) - min(min(r[c::4]) for r in picture) for c in (0, 1, 2))
-
-            for kind in ("stripes", "noise", "text", "ramp"):
+            for kind in ("stripes", "noise", "text", "ramp", "halves"):
                 settled(lambda: behind(f"paint {kind} 0"))
+                settled(lambda: ask(ctl, {"cmd": "set_material", "on": False}))
+                plain = taken(f"{kind}-s{scale}-plain")
                 old, new = shown(True, f"{kind}-s{scale}-old"), shown(False, f"{kind}-s{scale}-new")
-                check(shades(old) > 10 and shades(new) > 10, f"{renderer} s{scale}: {kind}: what is behind reaches the blur: {shades(old)} and {shades(new)} shades across it (want over 10)")
+                # What is compared is a blur of what is behind: neither black nor the content as it is.
+                lit = max(max(max(r[c::4]) for r in old) for c in (0, 1, 2))
+                off = apart(old, plain)[1]
+                check(lit > 20 and off > 1, f"{renderer} s{scale}: {kind}: the old way's picture is a blur of what is behind: {lit} of 255 at its brightest (want over 20), {off:.1f} from the content as it is (want over 1)")
+                if kind == "halves":
+                    row = old[len(old) // 2]
+                    red, blue = row[0::4], row[2::4]
+                    check(red[0] > blue[0] + 80 and blue[-1] > red[-1] + 80 and any(abs(r - b) < 60 for r, b in zip(red, blue)),
+                          f"{renderer} s{scale}: a red half beside a blue one is red, mixed near the border and blue: ({red[0]}, {blue[0]}) to ({red[-1]}, {blue[-1]})")
                 most, mean = apart(old, new)
                 check(most <= 2 and mean <= 0.5, f"{renderer} s{scale}: {kind}: the new blur is the old to sight: {most} of 255 at most (want 2), {mean:.3f} in the middle (want 0.5)")
-            for kind in ("stripes", "text"):
+            for kind in ("stripes", "text", "halves"):
                 changes = {}
                 for old in (True, False):
                     seen = []
@@ -23490,8 +23507,7 @@ def blur_look(renderer, target, work):
                         seen.append(shown(old))
                     pairs = [apart(a, b) for a, b in zip(seen, seen[1:])]
                     changes[old] = (max(p[0] for p in pairs), max(p[1] for p in pairs))
-                if kind == "stripes":
-                    check(changes[True][0] > 0, f"{renderer} s{scale}: {kind} moving: the old way's picture moves with it ({changes[True][0]} of 255)")
+                check(changes[True][1] > 0, f"{renderer} s{scale}: {kind} moving a pixel a frame: the old way's picture moves with it ({changes[True][0]} of 255 at most, {changes[True][1]:.3f} in the middle)")
                 check(changes[False][0] <= changes[True][0] + 1 and changes[False][1] <= changes[True][1] + 0.05,
                       f"{renderer} s{scale}: {kind} moving a pixel a frame: the picture changes by {changes[False][0]} of 255 at most, {changes[False][1]:.3f} in the middle; "
                       f"the old way {changes[True][0]} and {changes[True][1]:.3f}")

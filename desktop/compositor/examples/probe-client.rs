@@ -1363,6 +1363,9 @@ fn painted(kind: &str, x: i32, y: i32, w: i32) -> u32 {
             let ink = cx < 7 && cy < 11 && ((strokes & 1 != 0 && cx < 2) || (strokes & 2 != 0 && cy == 0) || (strokes & 4 != 0 && cy == 5) || (strokes & 8 != 0 && cx == 5) || (strokes & 16 != 0 && cx == cy / 2));
             if ink { 0xff_ffff } else { 0x00_0000 }
         }
+        "halves" => {
+            if x < 400 { 0xe0_2020 } else { 0x10_30c0 }
+        }
         _ => {
             let v = (8 + x.max(0) * 40 / w.max(1)) as u32;
             v << 16 | v << 8 | (v + v / 4)
