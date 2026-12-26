@@ -72,6 +72,13 @@ impl Backend {
         }
     }
 
+    fn shrink_mut(&mut self, screen: ScreenId) -> &mut ShrinkCache {
+        match self {
+            Backend::Headless(h) => &mut head_of(&mut h.heads, screen).shrink,
+            Backend::Udev(u) => &mut u.head.shrink,
+        }
+    }
+
     /// The first screen's, for what the control socket reports.
     fn shrink(&self) -> &ShrinkCache {
         match self {
@@ -284,7 +291,8 @@ impl Backend {
         }
     }
 
-    /// The check's: every blur fails (blur.rs, `Cache::fail`).
+    /// The check's: every blur fails (blur.rs, `Cache::fail`). This and the check's other words
+    /// for the materials are for the screens there are: one that comes after has none of them.
     pub fn set_material_fail(&mut self, fail: bool) {
         self.each_shrink(|s| {
             s.blur_gles.set_fail(fail);
@@ -306,9 +314,14 @@ impl Backend {
     }
 
     /// Whether the clients are told the blur is not drawn: its programs could not be made, or
-    /// it failed (blur.rs, `Cache::told_off`; schedule.rs, `Health`).
+    /// it failed (blur.rs, `Cache::told_off`; schedule.rs, `Health`): on any screen, for a
+    /// client is told once for all of them.
     pub fn material_failed(&self) -> bool {
-        self.shrink().blur_gles.told_off() || self.shrink().blur_pixman.told_off()
+        let is_off = |s: &ShrinkCache| s.blur_gles.told_off() || s.blur_pixman.told_off();
+        match self {
+            Backend::Headless(h) => h.heads.iter().any(|(_, head)| is_off(&head.shrink)),
+            Backend::Udev(u) => is_off(&u.head.shrink),
+        }
     }
 
     /// How long until the materials want a frame with nothing changed, if they do (blur.rs,
@@ -330,11 +343,10 @@ impl Backend {
         });
     }
 
-    /// Whether a frozen material was drawn since last asked.
-    pub fn material_refresh(&mut self) -> bool {
-        let mut drawn = false;
-        self.each_shrink(|s| drawn |= s.blur_gles.take_refresh() | s.blur_pixman.take_refresh());
-        drawn
+    /// Whether a screen's materials want another frame of it since last asked.
+    pub fn material_refresh(&mut self, screen: ScreenId) -> bool {
+        let s = self.shrink_mut(screen);
+        s.blur_gles.take_refresh() | s.blur_pixman.take_refresh()
     }
 
     /// The materials' fills (fill.rs): what the control socket reports, of the painter in use.
@@ -565,6 +577,7 @@ impl Comp {
         let corners = &self.screens[self.main_screen()].desktop_corners;
         (state.desktop_corners.radius, state.desktop_corners.top_only) = (corners.radius, corners.top_only);
         self.screens.add(id, state);
+        self.lock.screen_comes(id);
         tracing::info!("a screen is added: {name}, {width}x{height} at {hz} Hz, scale {scale}, at {right},0");
         self.layers_changed();
         self.pointer_moved = true;
@@ -713,13 +726,13 @@ impl Comp {
                     let (ms, hw) = (self.ms_since_start(), self.has_window());
                     self.screens[screen].frames.drawn(ms, t.elapsed(), hw);
                     self.launcher.queued(&states);
-                    self.lock.queued();
+                    self.lock.queued(screen);
                     match flip {
                         Some(at) => self.headless_queue(screen, at, fb, seq),
                         None => {
                             fb.presented(self.screens[screen].pass_began, Refresh::fixed(frame), seq, wp_presentation_feedback::Kind::empty());
                             self.launcher.on_screen(std::time::Duration::from(self.screens[screen].pass_began) + frame.mul_f64(refreshes));
-                            self.lock.on_screen();
+                            self.lock.on_screen(screen);
                         }
                     }
                 } else {
@@ -761,7 +774,7 @@ impl Comp {
         let flags = wp_presentation_feedback::Kind::Vsync | wp_presentation_feedback::Kind::HwClock;
         fb.presented(time, Refresh::fixed(self.frame_duration(screen)), seq, flags);
         self.launcher.on_screen(time.into());
-        self.lock.on_screen();
+        self.lock.on_screen(screen);
         self.refreshed(screen, at, true);
     }
 

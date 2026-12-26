@@ -67,16 +67,17 @@ const FRAME_THROTTLE: Duration = Duration::from_secs(1);
 #[derive(Clone, Copy)]
 struct LastFrame(Duration);
 
-/// Whether the last pass showed a surface through a material's blur alone (`seen_through`).
+/// The screens whose last pass showed a surface through a material's blur alone
+/// (`seen_through`), a bit for each (`ScreenId::bit`): one screen's pass says nothing of another's.
 #[derive(Default)]
-struct SeenThrough(Cell<bool>);
+struct SeenThrough(Cell<u8>);
 
-/// The output a surface is told of the frames of: where the last pass showed it, or `output`
-/// where only a material's blur did. What keeps the screen on (awake.rs) and which popups can
+/// The output a surface is told of the frames of: where the last pass showed it, or `output`,
+/// which is `screen`'s, where only a material's blur of its last pass did. What keeps the screen on (awake.rs) and which popups can
 /// leave (leaving.rs) ask where it is itself shown, not this.
-fn frame_output(surface: &WlSurface, states: &SurfaceData, output: &Output) -> Option<Output> {
+fn frame_output(surface: &WlSurface, states: &SurfaceData, screen: ScreenId, output: &Output) -> Option<Output> {
     surface_primary_scanout_output(surface, states)
-        .or_else(|| states.data_map.get::<SeenThrough>().is_some_and(|s| s.0.get()).then(|| output.clone()))
+        .or_else(|| states.data_map.get::<SeenThrough>().is_some_and(|s| s.0.get() & screen.bit() != 0).then(|| output.clone()))
 }
 
 /// The elements no part of a pass shows, though the blur of a material that it does show reads
@@ -242,7 +243,7 @@ macro_rules! scene_input {
             focused: $c.seat.get_keyboard().and_then(|k| k.current_focus()).and_then(|f| $c.window_of(&f)),
             gone: &$c.leaving.gone,
             front_full: $c.mode_front_fullscreen(screen),
-            cover: $c.lock.cover(),
+            cover: $c.lock.cover($c.screens[screen].output.current_scale().fractional_scale()),
             cost: $c.cost.as_ref(),
         }
     }};
@@ -2469,24 +2470,36 @@ impl Comp {
     pub fn schedule_redraw(&mut self) {
         let mut queued = false;
         for screen in self.screens.ids() {
-            self.screens[screen].dirty = true;
-            if self.screens[screen].render_queued {
-                continue;
-            }
-            self.screens[screen].render_queued = true;
-            self.handle.insert_idle(move |state| {
-                state.screens[screen].render_queued = false;
-                if state.screens[screen].dirty {
-                    state.render(screen);
-                }
-            });
-            queued = true;
+            queued |= self.queue_render(screen);
         }
         // An idle callback runs only once the loop wakes: wake it, or the
         // frame waits for an unrelated event.
         if queued {
             self.loop_signal.wakeup();
         }
+    }
+
+    /// The same for the one screen that wants it.
+    fn schedule_redraw_of(&mut self, screen: ScreenId) {
+        if self.queue_render(screen) {
+            self.loop_signal.wakeup();
+        }
+    }
+
+    /// Whether a pass was queued now.
+    fn queue_render(&mut self, screen: ScreenId) -> bool {
+        self.screens[screen].dirty = true;
+        if self.screens[screen].render_queued {
+            return false;
+        }
+        self.screens[screen].render_queued = true;
+        self.handle.insert_idle(move |state| {
+            state.screens[screen].render_queued = false;
+            if state.screens[screen].dirty {
+                state.render(screen);
+            }
+        });
+        true
     }
 
     /// Render again after `delay` (if still wanted). False if the timer
@@ -2528,7 +2541,7 @@ impl Comp {
         }
         // The materials want another frame (blur.rs: a blur owed, a picture
         // behind one that changed, a grab's end): the next refresh.
-        if self.backend.material_refresh() {
+        if self.backend.material_refresh(screen) {
             self.screens[screen].dirty = true;
             self.render_after(screen, frame);
         }
@@ -2555,7 +2568,7 @@ impl Comp {
                 .handle
                 .insert_source(Timer::from_duration(wait.max(frame)), move |_, _, state| {
                     state.screens[screen].material_timer = false;
-                    state.schedule_redraw();
+                    state.schedule_redraw_of(screen);
                     TimeoutAction::Drop
                 })
                 .is_ok();
@@ -2602,7 +2615,8 @@ impl Comp {
         let update = |surface: &WlSurface, data: &SurfaceData| {
             data.data_map.insert_if_missing(SeenThrough::default);
             if let Some(s) = data.data_map.get::<SeenThrough>() {
-                s.0.set(through.contains(&Id::from(surface)));
+                let is_through = through.contains(&Id::from(surface));
+                s.0.set((s.0.get() & !screen.bit()) | if is_through { screen.bit() } else { 0 });
             }
             update_surface_primary_scanout_output(
                 surface,
@@ -2752,7 +2766,7 @@ impl Comp {
         let output = self.screens[screen].output.clone();
         let mut owed = false;
         let mut look = |surface: &WlSurface, states: &SurfaceData| {
-            owed |= frame_output(surface, states, &output).is_some_and(|o| o == output)
+            owed |= frame_output(surface, states, screen, &output).is_some_and(|o| o == output)
                 && !states.cached_state.get::<SurfaceAttributes>().current().frame_callbacks.is_empty();
         };
         for w in self.space.elements() {
@@ -2782,7 +2796,7 @@ impl Comp {
     pub fn send_frame_callbacks(&mut self, screen: ScreenId) {
         let time = self.start.elapsed();
         let output = self.screens[screen].output.clone();
-        let told = |surface: &WlSurface, states: &SurfaceData| frame_output(surface, states, &output);
+        let told = |surface: &WlSurface, states: &SurfaceData| frame_output(surface, states, screen, &output);
         for w in self.space.elements() {
             w.send_frame(&output, time, None, told);
         }
@@ -2810,7 +2824,7 @@ impl Comp {
         let mut covered = |surface: &WlSurface, states: &SurfaceData| {
             states.data_map.insert_if_missing(|| std::cell::Cell::new(None::<LastFrame>));
             let last = states.data_map.get::<std::cell::Cell<Option<LastFrame>>>().unwrap();
-            if frame_output(surface, states, &output).is_some_and(|o| o == output) {
+            if frame_output(surface, states, screen, &output).is_some_and(|o| o == output) {
                 // Smithay sent them (or there were none): counted from now.
                 last.set(Some(LastFrame(time)));
                 return;
@@ -2877,7 +2891,7 @@ impl Comp {
         // No app is told its picture was shown as it is: it would learn from that when something
         // came over its window.
         let flags = |surface: &_, _: &_| surface_presentation_feedback_flags_from_states(surface, None, states) - wp_presentation_feedback::Kind::ZeroCopy;
-        let told = |surface: &WlSurface, states: &SurfaceData| frame_output(surface, states, &self.screens[screen].output);
+        let told = |surface: &WlSurface, states: &SurfaceData| frame_output(surface, states, screen, &self.screens[screen].output);
         for w in self.space.elements() {
             w.take_presentation_feedback(&mut fb, told, flags);
         }

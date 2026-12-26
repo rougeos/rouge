@@ -1047,7 +1047,7 @@ impl Comp {
                 Ok(()) => {
                     u.head.flip.queued(Instant::now());
                     self.launcher.queued(&states);
-                    self.lock.queued();
+                    self.lock.queued(screen);
                     // An app's picture shown says nothing of how long our drawing takes:
                     // pace.rs goes on from the frames we composed.
                     if !direct {
@@ -1123,7 +1123,7 @@ impl Comp {
                     fb.presented(time, Refresh::fixed(frame), seq, flags);
                 }
                 self.launcher.on_screen(time.into());
-                self.lock.on_screen();
+                self.lock.on_screen(screen);
             }
             Err(e) => tracing::warn!("frame submitted: {e:?}"),
         }
@@ -1393,8 +1393,8 @@ impl Comp {
         u.say_plain_layout();
         u.head.flip.set_up(Instant::now());
         if is_scene {
-            self.lock.queued();
-            self.lock.on_screen();
+            self.lock.queued(screen);
+            self.lock.on_screen(screen);
         }
         tracing::info!("the session is in front for the first time: the screen is set up on {}", u.head.connector_name);
         let (at, has_window) = (self.ms_since_start(), self.has_window());
