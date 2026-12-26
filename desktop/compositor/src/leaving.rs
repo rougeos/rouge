@@ -302,6 +302,16 @@ impl Leaving {
         !self.gone.is_empty() && self.held.is_none()
     }
 
+    /// Where the pictures of the popups of `root`'s window that are leaving lie, in points from
+    /// its surfaces' origin.
+    pub fn places<'a>(&'a self, root: &'a WlSurface) -> impl Iterator<Item = Rectangle<i32, Logical>> + 'a {
+        self.gone.iter().filter(move |g| g.root == *root).map(|g| {
+            let points = |v: i32| (f64::from(v) / g.scale).floor() as i32;
+            let span = |v: i32| (f64::from(v) / g.scale).ceil() as i32 + 1;
+            Rectangle::new((g.from.x + points(g.at.loc.x), g.from.y + points(g.at.loc.y)).into(), (span(g.at.size.w), span(g.at.size.h)).into())
+        })
+    }
+
     /// The screen is locked (lock.rs): none is seen any more, now or after it.
     pub fn forget(&mut self) {
         self.gone.clear();

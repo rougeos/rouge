@@ -386,8 +386,8 @@ enum Request {
     /// (the shrink way's bound; T292's check of a picture over it).
     TestMaxTexture { size: i32 },
     /// Test only, headless: each pass takes `ms` longer from now on, or, `once`, the next alone
-    /// (pace.rs, T1390).
-    TestDrawTime { ms: u64, once: Option<bool> },
+    /// (pace.rs, T1390). Of one screen where `output` names it.
+    TestDrawTime { ms: u64, once: Option<bool>, output: Option<String> },
     /// Another headless screen, right of the last (screens.rs): its size in pixels, its rate
     /// (60 Hz) and its scale (1).
     TestScreenAdd { width: u32, height: u32, refresh: Option<u32>, scale: Option<f64> },
@@ -1398,10 +1398,13 @@ fn handle_request(state: &mut Comp, req: Request) -> (Value, Option<Vec<u8>>) {
             Ok(()) => json!({"ok": true}),
             Err(e) => json!({"ok": false, "error": e}),
         },
-        Request::TestDrawTime { ms, once } => {
-            state.backend.set_draw_time(ms.min(1000), once == Some(true));
-            json!({"ok": true})
-        }
+        Request::TestDrawTime { ms, once, output } => match output.map(|name| named_screen(state, Some(&name))).transpose() {
+            Ok(screen) => {
+                state.backend.set_draw_time(screen, ms.min(1000), once == Some(true));
+                json!({"ok": true})
+            }
+            Err(e) => json!({"ok": false, "error": e}),
+        },
         Request::TestMaxTexture { size } => {
             // Taken at the next frame, which this does not ask for.
             state.max_texture = size.clamp(1, crate::scale::SHRINK_MAX_SIDE as i32);
