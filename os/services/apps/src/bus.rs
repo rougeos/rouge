@@ -1,6 +1,6 @@
 //! What the service needs of the two buses, asked of a unit of its own
 //! (units/rouge-apps-bus@.service): the service reads what sources send, and a
-//! way to the session's bus is a way out of its unit. Three errands, each with
+//! way to the session's bus is a way out of its unit. Four errands, each with
 //! its own fixed command, and nothing of a source's in any of them but an
 //! app's id. Both ends are this program.
 
@@ -25,6 +25,9 @@ pub enum Errand {
     Reload,
     /// Whether the connection is paid for by what goes over it.
     IsMetered,
+    /// Whether nobody uses the computer: what the person's sessions say of
+    /// themselves to the login service.
+    IsIdle,
     /// The portals forget what the person allowed an app.
     Forget(String),
 }
@@ -42,15 +45,15 @@ pub fn ask(socket: &Path, errand: &Errand) -> Result<Answer, String> {
 
 /// The other end: one errand, on the standard input.
 pub fn work(uid: u32) -> Result<(), String> {
-    answer(&mut rules::caller(uid)?, &run)
+    answer(&mut rules::caller(uid)?, uid, &run)
 }
 
 /// Starts a program with these arguments, and gives what it printed.
 type Run<'a> = &'a dyn Fn(&str, &[&str]) -> Result<String, String>;
 
 /// Does one errand with `run`. What is not one of the
-/// three, or names no app, starts nothing and gets no answer.
-fn answer(s: &mut UnixStream, run: Run) -> Result<(), String> {
+/// four, or names no app, starts nothing and gets no answer.
+fn answer(s: &mut UnixStream, uid: u32, run: Run) -> Result<(), String> {
     const BUS: &str = "/usr/bin/busctl";
     const RELOAD: [&str; 7] = ["--user", "--timeout=5", "call", "org.freedesktop.DBus", "/org/freedesktop/DBus", "org.freedesktop.DBus", "ReloadConfig"];
     const METERED: [&str; 7] =
@@ -60,6 +63,11 @@ fn answer(s: &mut UnixStream, run: Run) -> Result<(), String> {
         Errand::Reload => run(BUS, &RELOAD).map(|_| Some(true))?,
         // Nobody there who knows is no fault.
         Errand::IsMetered => run(BUS, &METERED).ok().and_then(|said| is_metered(&said)),
+        Errand::IsIdle => {
+            let user = format!("/org/freedesktop/login1/user/_{uid}");
+            let ask = ["--system", "--timeout=5", "get-property", "org.freedesktop.login1", &user, "org.freedesktop.login1.User", "IdleHint"];
+            run(BUS, &ask).ok().and_then(|said| is_idle(&said))
+        }
         Errand::Forget(id) if is_app_id(&id) => run("/usr/bin/flatpak", &["permission-reset", &id]).map(|_| Some(true))?,
         Errand::Forget(_) => return Err("not an app's id".into()),
     };
@@ -74,6 +82,11 @@ fn is_metered(said: &str) -> Answer {
         "2" | "4" => Some(false),
         _ => None,
     }
+}
+
+/// The login service's word, `b true` or `b false`.
+fn is_idle(said: &str) -> Answer {
+    said.trim().strip_prefix("b ")?.parse().ok()
 }
 
 fn run(program: &str, arguments: &[&str]) -> Result<String, String> {
@@ -99,7 +112,7 @@ mod tests {
             started.borrow_mut().push(format!("{program} {}", arguments.join(" ")));
             if arguments.contains(&"Metered") { Err("no such name".into()) } else { Ok(String::new()) }
         };
-        let result = answer(&mut its, &run);
+        let result = answer(&mut its, 1000, &run);
         drop(its);
         let said = read_message(&mut ours, 64, TIME).ok().map(|m| serde_json::from_slice(&m).unwrap());
         assert_eq!(result.is_ok(), said.is_some());
@@ -107,12 +120,15 @@ mod tests {
     }
 
     #[test]
-    fn three_errands_and_no_other() {
+    fn four_errands_and_no_other() {
         let forget = |id: &str| serde_json::to_string(&Errand::Forget(id.into())).unwrap();
         let (started, said) = told(r#""Reload""#);
         assert!(started.len() == 1 && started[0].ends_with(" ReloadConfig") && said == Some(Some(true)), "{started:?} {said:?}");
         let (started, said) = told(r#""IsMetered""#);
         assert!(started.len() == 1 && said == Some(None), "nobody knows: {started:?} {said:?}");
+        let (started, said) = told(r#""IsIdle""#);
+        assert!(started.len() == 1 && started[0].ends_with(" /org/freedesktop/login1/user/_1000 org.freedesktop.login1.User IdleHint") && said == Some(None), "{started:?} {said:?}");
+        assert_eq!(["b true\n", "b false\n", "", "u 1"].map(is_idle), [Some(true), Some(false), None, None]);
         assert_eq!(told(&forget("org.example.App")), (vec!["/usr/bin/flatpak permission-reset org.example.App".into()], Some(Some(true))));
         for bad in [r#""Quit""#, r#"{"Forget":"org.example.App","more":1}"#, r#"{"Call":"org.example.App"}"#, "Reload", "", "[]", &forget("--all"), &forget(""), &forget("app"), &forget("org.example.App --all"), &forget("../x.y.z")] {
             assert_eq!(told(bad), (vec![], None), "{bad}");

@@ -40,6 +40,16 @@ Each entry says what changed, and one of:
   - Nothing tells of a change yet: read again when your window becomes active, and after each save.
   - `@rouge-kit/system/testing` has `startFakeAnswers` for tests and `fakeAnswers` for a canvas entry.
   - The system's service is not in the image yet: until it is, every read is `noService`.
+- **Note. Updates by themselves wait for an open app** (T1642). `appsService.list` can show an app with
+  `hasUpdate` and `isRunning` and no job for it: the service updates it once it is closed, or nobody uses the
+  computer. `update` on a person's press still goes ahead at once. Nothing new in the interface
+  ([os/docs/apps-service.md](../../os/docs/apps-service.md), "Updates by themselves").
+- **New. An app that keeps what it read of the sources knows offline whether it still holds** (T1707).
+  `list`'s sources have `mark` (which source it is) and `catalogue.mark` (which catalogue), and `list` and
+  `watch` have `sourcesMark`, one over all. All are `Given`s: compare the values. Keep a source's results
+  while it is on and its marks and `branch` are as saved; where a mark is missing, hold them back until it
+  is read again
+  ([os/docs/apps-service.md](../../os/docs/apps-service.md), "Results that are kept").
 - **New. An app that keeps `appsService.list` hears when to read it again** (T1448, T1527). `list` and
   `watch` both have `openMark`, a mark of the builds that are open now: when `watch` says another one than
   your `list`'s, read `list` again. It is a `Given`: compare the values, never the objects. Compare the two at each

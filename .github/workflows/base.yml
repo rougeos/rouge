@@ -302,6 +302,11 @@ jobs:
     - &src-seal-image
       name: Self-test of os/tools/seal-image's refusal
       run: os/tools/seal-image-test
+    # The comparison of a unit's locks with its process (test G22, task
+    # T1692), over made-up mountinfo and status texts.
+    - &src-unit-locks
+      name: Self-test of os/tests/unit-locks-guest.py
+      run: python3 -I os/tests/test_unit_locks.py
     - name: The services' units and users, as the repository holds them
       run: python3 -I os/tools/service-check sources
 
@@ -1663,6 +1668,7 @@ jobs:
     - *src-rouge-update
     - *src-initramfs-check
     - *src-seal-image
+    - *src-unit-locks
     - name: Prepare runner
       run: |
         echo "JOB_START=$(date +%s)" >> "$GITHUB_ENV"

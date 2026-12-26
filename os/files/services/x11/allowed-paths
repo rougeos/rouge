@@ -1,0 +1,5 @@
+# Where the element services/x11/x11.bst may install files, one pattern a line.
+usr/libexec/rouge-x11/context-check
+usr/lib/systemd/user/rouge-x11@.socket
+usr/lib/systemd/user/rouge-x11@.service
+usr/share/licenses/rouge-x11/**

@@ -27,8 +27,11 @@ text = [
     "os/services/apps/LICENSE",
     "os/services/audio-dsp/LICENSE",
     "os/services/example/LICENSE",
+    "os/services/leave/LICENSE",
     "os/services/power/LICENSE",
+    "os/services/power-modes/LICENSE",
     "os/services/secrets/LICENSE",
+    "os/services/x11/LICENSE",
     "hardware/apple/biometrics/LICENSE",
     "hardware/apple/fwextract/LICENSE",
     "hardware/apple/hil/LICENSE",
@@ -244,14 +247,6 @@ keeper = "os"
 elsewhere = "/usr/share/licenses/rouge/nodejs on the image"
 
 [[notice]]
-name = "power-profiles-daemon"
-license = "GPL-3.0-or-later"
-used = "power modes"
-keeper = "os"
-elsewhere = "/usr/share/licenses/rouge/power-modes on the image"
-undecided = true
-
-[[notice]]
 name = "Nvidia's driver files"
 license = "Nvidia proprietary"
 used = "images for Nvidia cards"
@@ -272,6 +267,25 @@ license = "MIT"
 used = "the test image"
 keeper = "os"
 text = ["os/graphics-test/patches/NOTICE"]
+ships = false
+
+[[notice]]
+name = "xwayland-satellite, as patched"
+license = "MPL-2.0"
+used = "the test image: an X server for each X11 app"
+keeper = "os"
+text = ["os/patches/xwayland-satellite/NOTICE"]
+elsewhere = "/usr/share/licenses/xwayland-satellite on the image"
+decision = "D423"
+ships = false
+
+[[notice]]
+name = "Open Sans, inside xwayland-satellite"
+license = "OFL-1.1"
+used = "the test image: the title of an X11 app's window"
+keeper = "os"
+text = ["os/files/xwayland-satellite/OpenSans-LICENSE.txt"]
+decision = "D118"
 ships = false
 
 [[notice]]
@@ -376,6 +390,16 @@ ships = true
 keeper = "os"
 
 [[packages]]
+lock = "os/services/leave/Cargo.lock"
+ships = true
+keeper = "os"
+
+[[packages]]
+lock = "os/services/power-modes/Cargo.lock"
+ships = true
+keeper = "os"
+
+[[packages]]
 lock = "os/services/power/Cargo.lock"
 ships = true
 keeper = "os"
@@ -428,6 +452,12 @@ keeper = "os"
 [[packages]]
 # The test image only.
 lock = "os/services/example/Cargo.lock"
+ships = false
+keeper = "os"
+
+[[packages]]
+# The test image only, as the X server it starts.
+lock = "os/services/x11/Cargo.lock"
 ships = false
 keeper = "os"
 
