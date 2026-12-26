@@ -110,6 +110,8 @@ depends:
 - rouge/memory-guard.bst
 # Kernel settings that keep running programs apart.
 - rouge/hardening.bst
+# The sound server's settings of ours (T1740).
+- rouge/sound.bst
 # The graphics card for a container that asks (spec 37, T1562).
 - rouge/gpu-cdi.bst
 - rouge/presets.bst
