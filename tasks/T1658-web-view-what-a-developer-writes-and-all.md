@@ -1,11 +1,11 @@
 ---
 id: T1658
 title: Web view: what a developer writes, and all it has to do
-status: in-progress
+status: done
 owner: t1658-web-component
 area: kit
 created: 2026-12-26
-updated: 2026-12-26T13:23Z
+updated: 2026-12-26T14:32Z
 parent: T1656
 ---
 
@@ -37,3 +37,9 @@ It names nothing of the engine: the engine under it can change without an app no
 - 2026-12-26T13:19Z checked: What other systems' web views offer is compared from their public documentation, with sources
 - 2026-12-26T13:19Z checked: The questions that are the owner's are listed, each with a recommendation
 - 2026-12-26T13:23Z Coordinator's five changes made, b59dc1280.
+- 2026-12-26T14:32Z done
+
+## Result
+
+The page is on main in fd232c3db: kit/docs/proposals/web-view-component.md. A page is an object that a view shows, everything a page asks is a question in its state, and everything starts refused.
+- Its questions for the owner are in T1656.

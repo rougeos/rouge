@@ -5,7 +5,7 @@ status: queued
 owner: kit-coordinator
 area: kit
 created: 2026-12-26
-updated: 2026-12-26T13:49Z
+updated: 2026-12-26T14:36Z
 parent: T1664
 ---
 
@@ -24,3 +24,12 @@ Until then the pair does not wrap: labels that are too long together run past th
 - [ ] The smallest example is a case of the renderer's or of ours, seen red before the repair
 - [ ] A dialog whose Cancel and default do not fit beside the second choice puts the two on a line of their own; when the two alone do not fit, they stack
 - [ ] No picture of the canvas changes that is not meant to
+
+## Log
+
+- 2026-12-26T14:36Z The smallest example, from T1664's trials (gh-51954418247).
+  - A row 350 pt wide that wraps, with a gap of 8, holds a button of 208 pt and a box. The box wraps too, with a gap of 8, and holds buttons of 93 and 110 pt.
+  - Expected: the box is 211 pt wide, does not fit beside the first button, and takes the second line with its two buttons side by side.
+  - What happens: the box stays on the first line in the 134 pt that are left, and its two buttons stand one above the other.
+  - Without its own wrap the box is measured right. So the width of a box that wraps, inside a row that wraps, is the thing to look at.
+  - An older fault for the same task: a dialog whose Cancel and default button are together wider than the row runs past the panel's left edge (gh-51957234837).

@@ -5,7 +5,7 @@ status: in-progress
 owner: t1584-lost-key
 area: kit
 created: 2026-12-26
-updated: 2026-12-26T14:01Z
+updated: 2026-12-26T14:38Z
 ---
 
 ## Goal
@@ -38,3 +38,11 @@ Its service is gone by then, and the unit that started both says success. No ear
   - A runner has no graphics card, so a small preload answers that one is there; without it nothing moves to the software GPU.
   - Started five long runs: three on 4 processors, two on 2.
   - No stacks are taken: a hosted run's output is public.
+- 2026-12-26T14:30Z Read the play set's report of run 51947674118, first attempt (G7 red, 13:10Z start).
+  - Same end as the other sightings by what it shows: the control socket has Tasks' window with its title and no size or picture, Demo's is drawn, no unit of Tasks is left, and the dev apps' unit says success.
+  - The report holds no journal of Tasks: its only app line from the journal is one first-frame (pid 2228), and nothing says why the other ended. So it cannot be held against the repeats beyond that.
+  - That machine has a card (/dev/dri/card0) and its shell pieces draw on llvmpipe, as the repeats' do.
+- 2026-12-26T14:38Z Five long runs (gh-51958092133, -101426, -111801, -121409, -131894): no app ended, none missed its picture, no shell piece ended.
+  - 4 processors: 1,221 rounds. 2 processors: 743 rounds. Cache empty and filled in equal halves.
+  - What differs from the image, so far: the apps are plain children, not units of the user's manager; the compositor is headless, with no real card; the files read at start are warm; Tasks' sample folder can be written.
+  - Now trying two of these one at a time: the sample folder read-only as under /usr, and the files put out of the page cache before each round.
