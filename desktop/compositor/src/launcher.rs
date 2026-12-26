@@ -19,6 +19,8 @@
 //! - **Its place** is the middle of the output, whatever edges it asks for and
 //!   whatever space the bar keeps: who shows it places it. Its size is what it
 //!   asks for, or the output's where it asks for 0.
+//!   Each size it asks for is answered, also one it may not have: it draws
+//!   nothing until it is.
 //! - **Ready** is: it has a buffer, asks for the keyboard exclusively and is on
 //!   the top or the overlay layer, where that is given. The shell asks for no
 //!   keyboard to have the panel taken away, and for it again once the panel is
@@ -348,7 +350,8 @@ impl Comp {
         let is_unmapped = had && !has;
         let first = !is_unmapped && !is_configured(surface);
         if !is_unmapped {
-            self.launcher_tell_size(&l);
+            let answers = self.take_size_asked(l.layer_surface());
+            self.launcher_tell_size(&l, answers);
         }
         if let Some(i) = self.launcher_piece() {
             // No zone: a panel reserves nothing.
@@ -367,7 +370,7 @@ impl Comp {
             return false;
         }
         let Some(w) = self.launcher_forget() else { return false };
-        if self.exclusive_layer().is_some() {
+        if self.keyboard_is_kept() {
             return false;
         }
         tracing::info!("the launcher opens {} ms after its key", w.since.elapsed().as_millis());
@@ -412,14 +415,19 @@ impl Comp {
 
     /// The panel's size on the output as it is now.
     fn launcher_size(&self) -> Size<i32, Logical> {
-        fitted(self.launcher.asked, self.output_rect().size)
+        fitted(self.launcher.asked, self.output_rect(self.main_screen()).size)
     }
 
-    /// The kept panel is told its size, if that is another or it has none yet.
-    fn launcher_tell_size(&self, l: &LayerSurface) {
+    /// The kept panel is told its size, if that is another or it has none yet,
+    /// and in any case where it `answers` a size it asked for.
+    fn launcher_tell_size(&self, l: &LayerSurface, answers: bool) {
         let size = self.launcher_size();
         l.layer_surface().with_pending_state(|s| s.size = Some(size));
-        l.layer_surface().send_pending_configure();
+        if answers {
+            l.layer_surface().send_configure();
+        } else {
+            l.layer_surface().send_pending_configure();
+        }
     }
 
     /// The output changed: the kept panel is told its size on it, once it has
@@ -430,7 +438,7 @@ impl Comp {
         if self.launcher.is_open {
             in_the_middle(l.wl_surface(), self.launcher_size());
         } else if is_configured(l.wl_surface()) {
-            self.launcher_tell_size(&l);
+            self.launcher_tell_size(&l, false);
         }
     }
 
@@ -441,10 +449,11 @@ impl Comp {
     fn launcher_call(&mut self) {
         let Some(l) = self.launcher.kept().cloned() else { return };
         let time = self.start.elapsed();
-        let due = self.launcher.called.map_or(Duration::ZERO, |c| c + self.frame_duration());
+        let due = self.launcher.called.map_or(Duration::ZERO, |c| c + self.frame_duration(self.main_screen()));
         let (mut sent, mut owed) = (false, false);
+        let output = self.screens[self.main_screen()].output.clone();
         l.with_surfaces(|s, states| {
-            self.output.enter(s);
+            output.enter(s);
             let mut feedback = states.cached_state.get::<PresentationFeedbackCachedState>();
             feedback.current().callbacks.drain(..).for_each(|f| f.discarded());
             let mut attrs = states.cached_state.get::<SurfaceAttributes>();
@@ -483,7 +492,7 @@ impl Comp {
         }
         // Pressed again while it waits, it is taken back.
         let was_waiting = self.launcher_forget().is_some();
-        if self.exclusive_layer().is_some() {
+        if self.keyboard_is_kept() {
             tracing::debug!("the launcher's key does nothing: another surface has the keyboard");
             return;
         }
@@ -507,7 +516,7 @@ impl Comp {
     fn launcher_open(&mut self, key_us: Option<u64>) {
         let Some(l) = self.launcher.surface.clone() else { return };
         in_the_middle(l.wl_surface(), self.launcher_size());
-        let output = self.output.clone();
+        let output = self.screens[self.main_screen()].output.clone();
         if let Err(e) = layer_map_for_output(&output).map_layer(&l) {
             tracing::warn!("the launcher does not open: {e}");
             return;
@@ -538,7 +547,7 @@ impl Comp {
         for p in &popups {
             let _ = PopupManager::dismiss_popup(l.wl_surface(), p);
         }
-        let output = self.output.clone();
+        let output = self.screens[self.main_screen()].output.clone();
         layer_map_for_output(&output).unmap_layer(l);
         self.feed_launcher();
         self.layers_changed();
@@ -626,7 +635,7 @@ impl Comp {
         }
         // Whatever is done now, that key opens nothing any more.
         self.launcher_forget();
-        if self.exclusive_layer().is_some() {
+        if self.keyboard_is_kept() {
             return;
         }
         let (name, ms) = (self.shell[i].name().to_string(), patience.as_millis());

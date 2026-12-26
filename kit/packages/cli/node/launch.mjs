@@ -88,7 +88,8 @@ import(pathToFileURL(workerData.bundle).href).then(() => host().appLoaded?.(true
 `;
 
 // The design language's fonts (committed in kit/fonts/files), used when they are there and the
-// environment names no others (KIT_FONT_INTERFACE, KIT_FONT_CODE; kit_core::backend::Fonts).
+// environment names no others (KIT_FONT_INTERFACE, KIT_FONT_CODE, KIT_FONT_SCRIPTS;
+// kit_core::backend::Fonts).
 // Missing ones are named in one line; the app still opens, with the renderer's default font.
 function defaultFonts() {
   warnMissingFonts();
@@ -236,7 +237,7 @@ function claimInstance(host, decl, { open, windowless, isNewInstance, fromBus })
   if (claim === "forwarded" || claim === "answered" || claim === "yielded") process.exit(0);
   // The native module has read the activation token this start came with, for the app's first
   // window (launches.rs, T511): gone from here on, so that no program the app starts is handed it.
-  delete process.env.XDG_ACTIVATION_TOKEN;
+  for (const name of host.tokenVariables()) delete process.env[name];
 }
 
 /** The environment the app's worker starts with: the process's, without the variables that name

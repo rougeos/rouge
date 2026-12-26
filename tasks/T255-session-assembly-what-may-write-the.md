@@ -1,11 +1,11 @@
 ---
 id: T255
 title: Session assembly: what may write the places a user's session is built from
-status: in-progress
+status: done
 owner: coordinator
 area: os
 created: 2026-12-19
-updated: 2026-12-24T00:47Z
+updated: 2026-12-24T03:02Z
 ---
 
 ## Goal
@@ -33,7 +33,7 @@ Then a proposal
 ## Done when
 
 - [x] A list, tried on our image, of every place a user's session is assembled from and who can write each
-- [ ] A proposal with what each direction breaks, and the choice recorded as a decision
+- [x] A proposal with what each direction breaks, and the choice recorded as a decision
 - [x] The chosen closure built, with a test in which a sandboxed app that has the widest file grant cannot change what the next session runs
 
 ## Log
@@ -82,3 +82,9 @@ Then a proposal
   - ~/.config could not be made: read-only file system.
 - 2026-12-24T00:47Z checked: The chosen closure built, with a test in which a sandboxed app that has the widest file grant cannot change what the next session runs
 - 2026-12-24T00:47Z F16 landed on main at 87eb2f712.
+- 2026-12-24T03:02Z checked: A proposal with what each direction breaks, and the choice recorded as a decision
+- 2026-12-24T03:02Z Closed by the coordinator. The choice is on record in three decisions, so it gets none of its own.
+  - D190: the files an app may ask for never include the places a session is put together from. Test F16 tries it in every full run with an app that asks for everything.
+  - D183: for the services of the system, a program without a sandbox is the person and nothing more.
+  - D413: no such program runs but the system's own. Its enforcement is T276, in work.
+- 2026-12-24T03:02Z done

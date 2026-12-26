@@ -1,12 +1,11 @@
 ---
 id: T1177
 title: Files — Keep New Folder attached to the folder where naming began
-status: in-progress
+status: done
 owner: Files actions agent
 area: apps
 created: 2026-12-24
-updated: 2026-12-24T02:24Z
-blocked: Awaiting the shared Kit checks on both Linux architectures and landing. The browser remains read-only until the visible commands in T634.
+updated: 2026-12-24T05:06Z
 parent: T634
 ---
 
@@ -20,7 +19,7 @@ Carry the original visit and parent through the prompt. Reuse the existing edit 
 
 - [x] Confirm a late or canceled naming attempt writes nowhere after navigation, a replacement folder or closing the view. Handle a valid retry after a name conflict, repeat submission and a successful operation followed by a selection failure.
 - [x] Check both a controlled prompt and a Linux fixture. Keep the original location and the precise name. Report the point after which cancellation cannot undo a creation. No new UI or live commands.
-- [ ] Review the implementation, verify both Linux targets in the combined build and land it.
+- [x] Review the implementation, verify both Linux targets in the combined build and land it.
 
 ## Log
 
@@ -37,3 +36,13 @@ Carry the original visit and parent through the prompt. Reuse the existing edit 
 - 2026-12-24T02:24Z Reviewed the signed 089ae2735 on baddffb8e. Repeated the Mac window checks with 38 passing and six skipped. The Linux replay shows three incorrect creations before and three refusals with empty folders afterward.
   - A vanished child or a regular file at the name now prevents selection. A second directory at that name remains indistinguishable because mkdir returns no child identity. The write can still finish in the original directory if it moves after the last check.
 - 2026-12-24T02:24Z blocked: Awaiting the shared Kit checks on both Linux architectures and landing. The browser remains read-only until the visible commands in T634.
+- 2026-12-24T02:50Z Verified that 490c6b36e in kit/joint-g0 carries the reviewed 089ae2735 change. Applying the eleven Apps changes to main reproduced every Apps file at 5064ce351. The shared Linux checks are still pending.
+- 2026-12-24T04:11Z In shared Kit run 51506102329 at 02425fd8d. Applied the 17 Apps changes to main separately and matched the complete Apps source tree. Arm64 was still running at 04:08 UTC. The x86_64 jobs follow it. T1212 tracks the joint follow-up.
+- 2026-12-24T05:06Z unblocked
+- 2026-12-24T05:06Z Landed as 6776fadbd on main. Compared all of apps and kit at 3687a4105 with the tested 02425fd8d8. Both match. Read the arm64 and x86_64 results of 51506102329. Each passed 630 app tests and 65 Files window checks. Two tests for an absent decoder skipped on each.
+- 2026-12-24T05:06Z checked: Review the implementation, verify both Linux targets in the combined build and land it.
+- 2026-12-24T05:06Z done
+
+## Result
+
+New Folder rechecks the location where naming began, even if the browser has since returned to the same path. A canceled or retired request cannot create a directory. T634 covers the visible command.

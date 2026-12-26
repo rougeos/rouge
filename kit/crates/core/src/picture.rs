@@ -204,7 +204,7 @@ pub fn png(p: &Picture) -> Vec<u8> {
     let mut raw = Vec::with_capacity((p.width as usize * 4 + 1) * p.height as usize);
     for row in p.pixels.chunks_exact(p.width as usize * 4) {
         raw.push(0);
-        for px in row.chunks_exact(4) {
+        for px in row.as_chunks::<4>().0 {
             let a = px[3];
             let un = |c: u8| if a == 0 { 0 } else { ((c as u32 * 255 + a as u32 / 2) / a as u32).min(255) as u8 };
             raw.extend_from_slice(&[un(px[2]), un(px[1]), un(px[0]), a]);

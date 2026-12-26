@@ -1,0 +1,149 @@
+diff --git a/changelog/unreleased/2026-12-24-linux-table-header-apart.md b/changelog/unreleased/2026-12-24-linux-table-header-apart.md
+new file mode 100644
+index 000000000..32da783c1
+--- /dev/null
++++ b/changelog/unreleased/2026-12-24-linux-table-header-apart.md
+@@ -0,0 +1 @@
++- **Accessibility:** on Linux a table whose rows state their place (`position_in_set`, `size_of_set`) counts its rows as they do: `NRows` is the size of the set, and the header is not one of the rows. Orca says "table with 4 rows" for four rows and a header.
+diff --git a/crates/rune-a11y/src/linux/table.rs b/crates/rune-a11y/src/linux/table.rs
+index 86c992f2c..c17002fa6 100644
+--- a/crates/rune-a11y/src/linux/table.rs
++++ b/crates/rune-a11y/src/linux/table.rs
+@@ -66,6 +66,8 @@ struct TableScan {
+     row_spans: Vec<(Range<usize>, Range<usize>)>,
+     rows: Vec<(usize, NodeId)>,
+     cells: Vec<TableCellInfo>,
++    /// How many rows there are, when the rows state it.
++    stated_rows: Option<usize>,
+ }
+ 
+ fn ranges_overlap(a: &Range<usize>, b: &Range<usize>) -> bool {
+@@ -266,13 +268,68 @@ fn scan_table(table: NodeRef<'_>) -> TableScan {
+         row_spans: Vec::new(),
+         rows: Vec::new(),
+         cells: Vec::new(),
++        stated_rows: None,
+     };
+     scan_table_descendants(table, &mut scan);
++    number_rows_by_place(table, &mut scan);
+     scan
+ }
+ 
++/// The place a row states in its set, from zero, and the size of the set. The place of a row with a
++/// level is one among its siblings, and says nothing of the rows above it.
++fn stated_place(row: &NodeRef<'_>) -> Option<(usize, usize)> {
++    if row.level().is_some() {
++        return None;
++    }
++    Some((row.position_in_set()?, row.size_of_set()?))
++}
++
++/// Numbers the rows by the place they state, which leaves the table's header out: a list that
++/// scrolls holds only the rows near its view. Its header's cells keep their columns and have no row.
++///
++/// A table that states an index or a count of its own keeps them: `aria-rowindex` and
++/// `aria-rowcount` take the header in.
++fn number_rows_by_place(table: NodeRef<'_>, scan: &mut TableScan) {
++    let states_index = |id: NodeId| {
++        table.tree.node_by_id(id).is_some_and(|node| node.data().row_index().is_some())
++    };
++    if scan.rows.is_empty()
++        || table.data().row_count().is_some()
++        || scan.rows.iter().any(|&(_, id)| states_index(id))
++        || scan.cells.iter().any(|cell| states_index(cell.id))
++    {
++        return;
++    }
++    let is_header = |row: usize| {
++        scan.cells.iter().any(|cell| {
++            cell.role == Role::ColumnHeader
++                && cell.row_range.as_ref().is_some_and(|rows| rows.contains(&row))
++        })
++    };
++    let header = scan.rows.iter().take_while(|&&(row, _)| is_header(row)).count();
++    let Some(places) = scan.rows[header..]
++        .iter()
++        .map(|&(_, id)| stated_place(&table.tree.node_by_id(id)?))
++        .collect::<Option<Vec<_>>>()
++    else {
++        return;
++    };
++    for cell in &mut scan.cells {
++        cell.row_range = cell.row_range.take().and_then(|rows| {
++            let at = scan.rows.iter().position(|&(row, _)| row == rows.start)?;
++            let (place, _) = *places.get(at.checked_sub(header)?)?;
++            Some(place..place.saturating_add(rows.len()))
++        });
++    }
++    scan.rows.drain(..header);
++    for (row, &(place, _)) in scan.rows.iter_mut().zip(&places) {
++        row.0 = place;
++    }
++    scan.stated_rows = Some(places.first().map_or(0, |&(_, size)| size));
++}
++
+ fn scan_dimensions(table: NodeRef<'_>, scan: &TableScan) -> (i32, i32) {
+-    let rows = table.data().row_count().unwrap_or_else(|| {
++    let rows = table.data().row_count().or(scan.stated_rows).unwrap_or_else(|| {
+         let max_cell_row = scan
+             .cells
+             .iter()
+diff --git a/crates/rune-a11y/src/linux/table_tests.rs b/crates/rune-a11y/src/linux/table_tests.rs
+index f6f470b13..a1ce795e0 100644
+--- a/crates/rune-a11y/src/linux/table_tests.rs
++++ b/crates/rune-a11y/src/linux/table_tests.rs
+@@ -310,6 +310,54 @@ fn table_queries_spans_headers_nested_scoping_and_selection() {
+     let rows_body = call_empty(&iface, "GetSelectedRows");
+     assert_eq!(rows_body.signature.as_str(), "ai");
+ }
++#[test]
++fn a_table_whose_rows_state_their_place_counts_them_without_its_header() {
++    let mut root = Node::new(Role::Window);
++    root.set_children(vec![NodeId(1)]);
++    let mut table = Node::new(Role::Grid);
++    table.set_children(vec![NodeId(2), NodeId(3), NodeId(4)]);
++    let row = |cell: u64, place: Option<usize>| {
++        let mut row = Node::new(Role::Row);
++        row.set_children(vec![NodeId(cell)]);
++        if let Some(place) = place {
++            row.set_position_in_set(place);
++            row.set_size_of_set(40);
++            row.set_selected(place == 11);
++        }
++        row
++    };
++    let nodes = vec![
++        (NodeId(0), root),
++        (NodeId(1), table.clone()),
++        (NodeId(2), row(20, None)),
++        (NodeId(3), row(30, Some(10))),
++        (NodeId(4), row(40, Some(11))),
++        (NodeId(20), Node::new(Role::ColumnHeader)),
++        (NodeId(30), Node::new(Role::GridCell)),
++        (NodeId(40), Node::new(Role::GridCell)),
++    ];
++
++    let (adapter, _) = build_adapter(nodes.clone());
++    let grid = adapter.platform_node(NodeId(1));
++    assert_eq!(grid.table_n_rows(), Ok(40));
++    {
++        let tree = adapter.context.read_tree();
++        let table = tree.node_by_id(NodeId(1)).unwrap();
++        assert_eq!(super::table::table_row_node(table, 10), Some(NodeId(3)));
++        assert_eq!(super::table::table_row_node(table, 0), None);
++        assert_eq!(super::table::table_accessible_at(table, 11, 0), Some(NodeId(40)));
++        assert_eq!(super::table::table_column_header(table, 0), Some(NodeId(20)));
++        assert_eq!(super::table::table_selected_rows(table, &tree), vec![11]);
++    }
++
++    // A count the table states takes its header in, as ARIA has it.
++    let mut counted = nodes;
++    table.set_row_count(41);
++    counted[1].1 = table;
++    let (adapter, _) = build_adapter(counted);
++    assert_eq!(adapter.platform_node(NodeId(1)).table_n_rows(), Ok(41));
++}
++
+ #[test]
+ fn table_direct_child_index_matches_get_child_at_index() {
+     let mut root = Node::new(Role::Window);

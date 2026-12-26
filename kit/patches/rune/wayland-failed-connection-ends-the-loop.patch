@@ -1,0 +1,34 @@
+Subject: [PATCH] window: a Wayland app whose connection fails ends its event loop
+
+A connection that fails can leave events in its queue. No read is then prepared again, so the loop
+takes the branch that only dispatches, and that branch dropped the dispatch error: the loop went
+round for ever with a processor full, and the app neither ended nor said why.
+
+The branch returns a backend error now, as the branch that reads does. A malformed message or a
+handler's own error is treated as before.
+
+
+diff --git a/changelog/unreleased/wayland-failed-connection-ends-the-loop.md b/changelog/unreleased/wayland-failed-connection-ends-the-loop.md
+new file mode 100644
+index 000000000..c8008624b
+--- /dev/null
++++ b/changelog/unreleased/wayland-failed-connection-ends-the-loop.md
+@@ -0,0 +1 @@
++- **A Wayland app whose connection fails ends its event loop instead of spinning.** A failed connection can keep events queued, so no read is prepared again; the loop dropped the dispatch error there and went round for ever, a processor full. It now returns the error, as a failed read does.
+diff --git a/crates/rune-window/src/unix/wayland/event_loop.rs b/crates/rune-window/src/unix/wayland/event_loop.rs
+index b17dd0382..15042b9fb 100644
+--- a/crates/rune-window/src/unix/wayland/event_loop.rs
++++ b/crates/rune-window/src/unix/wayland/event_loop.rs
+@@ -501,7 +501,11 @@ impl WaylandEventLoopCore {
+             }
+         } else {
+             let mut st = state.borrow_mut();
+-            self.event_queue.dispatch_pending(&mut *st).ok();
++            // A connection that has failed keeps its events queued, so no read is prepared ever
++            // again: the error is only here, and without ending on it the loop spins for ever.
++            if let Err(rune_wayland::DispatchError::Backend(err)) = self.event_queue.dispatch_pending(&mut *st) {
++                return Err(EventLoopError::Os(OsError::new(format!("Wayland display read error: {err}"))));
++            }
+             if !st.events_sink.is_empty() || st.has_pending_redraws() {
+                 st.dispatched_events = true;
+             }

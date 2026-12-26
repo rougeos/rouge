@@ -52,7 +52,8 @@ Every process the user can meet sits in a cgroup whose name says what it is. Thi
 | A Flatpak app and its helpers | `.../user@UID.service/app.slice/app-flatpak-<appid>-<n>.scope` | app `<appid>` | CHECKED in spec 03 line 203 (Flatpak's scope name); not re-checked in Flatpak's source. Cross-check: `/proc/<pid>/root/.flatpak-info`, the same file the portal frontend reads to identify a caller (ASSUMED: upstream `xdp-app-info-flatpak.c`, not fetched) |
 | Our own host apps (settings, file manager) | `app-<appid>-<random>.scope` or `app-<appid>@<random>.service` | app | CHECKED upstream naming, systemd.io "Desktop Environments", fetched 2026-12-17: "the app ID can be reliably parsed out of the app's cgroup" |
 | Our own apps that are one process, reached on the session bus (D225) | `app-<appid>.service`, with no instance; the id escaped as systemd escapes a unit name (a `-` in an id is written `\x2d`) | app | Agreed with the desktop on 2026-12-22 (T518); systemd.io "Desktop Environments" allows the form with no instance for an app that runs once. Never a launcher's name before the id: `app-flatpak-` is how a sandboxed app is told apart (`os/peer`), and no app id starts with `flatpak`. CHECKED on the image with a stand-in (T512): started by the session bus, it runs in `app.slice` under that name. |
-| Compositor, shell, portals, PipeWire, the user bus | `.../user@UID.service/session.slice/<unit>` | the desktop (or a named part of it) | Proposed; `session.slice` is "only processes essential to run the user's graphical session" (CHECKED systemd.io, same page) |
+| The compositor and the shell's parts | `user-UID.slice/session-ID.scope` (spec 34, T1317) | the desktop | Built |
+| Portals, PipeWire, the user bus | `.../user@UID.service/session.slice/<unit>` | the desktop (or a named part of it) | Proposed; `session.slice` is "only processes essential to run the user's graphical session" (CHECKED systemd.io, same page) |
 | An agent's or a developer's environment | envd's slice per environment under the user's slice | environment, named by envd | CHECKED spec 05 line 158 ("Each environment is a systemd slice ... under its user's slice"); the name is envd's to give |
 | A system service | `system.slice/<unit>.service` | system service, named by its unit | Proposed |
 | Another user's process | `user-<otheruid>.slice/...` | "another person on this computer" | Proposed |
@@ -149,14 +150,26 @@ user.slice
                                            (spec 05 line 158); under memory pressure: open (2.2)
 ```
 
-- The compositor and shell are user services in `session.slice`, with `Restart=on-failure` and a watchdog (section 5). This is what the desktop side needs first (step 1 of section 8).
-- The compositor asks rtkit for real-time priority on its input and display thread (rtkit CHECKED enabled; that mutter does this: ASSUMED). A user service cannot be given capabilities, so rtkit is the route.
+- The compositor, with the shell's parts as its children, is run by the session's system unit in the login session's scope, not in `session.slice` (spec 34 section 2; T1317). The scope's `CPUWeight=1000` keeps against the person's service manager the ten to one that `session.slice` has against apps; a `memory.min` or `memory.low` for it has to be set on the scope at each start, with its ancestors. The person's other desktop services (portals, PipeWire, the bus) stay in `session.slice`. A watchdog is still to come (section 5).
+- The compositor asks the kernel for a least speed for the thread that draws, half the fastest core's, so that a processor with slow and fast cores runs it on a fast one (T1513). It asks at its start, for that thread alone, with no privilege and no service; a kernel without `CONFIG_UCLAMP_TASK` refuses, and it goes on without. It has no real-time priority and asks for none. That would hold against apps that keep every core busy, and can be allowed by one line in the session's system unit (`LimitRTPRIO=`, T1317): still to be measured. rtkit is not needed for it.
 - `memory.min` protects only if every ancestor also carries protection, so `user-UID.slice` and `user@UID.service` get it by system drop-ins (ASSUMED from the cgroup v2 documentation).
 - The user manager delegates `pids memory cpu` by default, not `io` (ASSUMED from `user@.service` upstream; check). `IOWeight` in user units needs `io` added.
 - **CHECKED in a VM (T085, 2026-12-18):** `user@.service` has `Delegate=pids memory cpu`, `TasksMax=infinity`, `OOMScoreAdjust=100`; `user-UID.slice` gets `TasksMax` 33% of the kernel's limit (10350 in a 4 GiB VM); cgroup2 is mounted with `memory_recursiveprot`; the user manager's standard slices exist (`session.slice` `CPUWeight=100`, `app.slice` 100, `background.slice` 30); no oomd drop-in ships in freedesktop-sdk; on aarch64 the active LSMs are `lockdown,capability,landlock,bpf,ima`.
 - `IOWeight` only works with the BFQ scheduler or the `io.cost` controller; NVMe usually runs `none`, where weights do nothing (ASSUMED). So I/O priority needs either BFQ or `io.cost` set up: measure first (C6).
 
 ### 2.2 When memory runs out (D173, O3; ties to T085 and T086)
+
+**Settled by a trial on 2026-12-24 (T1308).** A 4 GiB virtual machine, with programs made for it, not real apps. Where the proposal below says otherwise, this holds.
+
+- **A system service, `rouge-memory`**, not one service a person: memory is one for the whole machine, also with two people signed in.
+- **It looks at room**, not at free memory: what is available, plus what the free part of zram beyond a tenth would still give at zram's own ratio. Beside idle apps available memory was 44 to 180 MiB and the machine was well; available memory alone says nothing.
+- **It pauses** when room is under 1 GiB, or when everything stood still for more than a quarter of 20 s and room is under 2 GiB. The numbers for 8, 16 and 32 GB are still to be measured.
+- **It pauses each app's own unit,** the file first and then through the person's manager; never a slice, because the manager then no longer answers. An app that starts meanwhile is paused too. Then the paused apps' memory is moved to zram until there is room for the dialog.
+- **Agents and environments** are paused and listed with the apps (D197).
+- **A password is still checked:** in 0.9 to 1.2 s after a pause. The account service refuses a check only when room is under 576 MiB (T1305).
+- **Another person's apps** are one line with a size in the dialog, and cannot be ended from it. A locked screen offers nothing to end.
+- **systemd-oomd stays as it is** until pausing is switched on, and then becomes the step before the kernel's own.
+- **In stages:** first the service only writes down when it would pause. It pauses once the desktop has the dialog and a compositor that does not lose a paused app (T1485).
 
 The owner's answer: "We pause apps and open a dialog to ask the user what to kill, like on macOS." So in the normal path no part of the system chooses an app and ends it by itself: apps are paused and the user chooses. Proposed order:
 
@@ -239,7 +252,7 @@ All in a 4 GiB, 4-processor aarch64 VM under HVF on an Apple Silicon Mac, from t
 
 | Attack | Holds against it |
 | --- | --- |
-| Spins all cores | `cpu.weight` session 1000 vs apps 100; rtkit for the compositor's thread |
+| Spins all cores | `cpu.weight` session 1000 vs apps 100; a real-time priority for the compositor's thread is open (2.1, T1513) |
 | Leaks memory / fork bomb | The memory guard pauses apps and the user chooses (2.2); `memory.min` on the session; the kernel's OOM killer underneath; `TasksMax` on app scopes (proposed: a `app.slice` drop-in) |
 | Floods the disk | `io.cost` or BFQ weights (to set up, C6) |
 | Hogs the GPU | Partly: context priority where the driver has it (2.3) |

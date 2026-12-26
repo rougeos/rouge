@@ -1,11 +1,11 @@
 ---
 id: T1147
 title: Updates: a new font is not found, an old cache hides it
-status: in-progress
-owner: t576-default-apps
+status: done
+owner: os-coordinator
 area: os
 created: 2026-12-24
-updated: 2026-12-24T01:41Z
+updated: 2026-12-24T06:50Z
 parent: T373
 ---
 
@@ -19,11 +19,11 @@ With an empty cache folder both fonts are found at once. A fresh account never s
 
 ## Done when
 
-- [ ] A person's old font cache, made under an image with other fonts, does not hide a font of the new image, and does not name one that is gone; the same inside a sandboxed app
-- [ ] A test starts with such an old cache and is red without the repair
-- [ ] The first call for a font still builds no cache on a fresh account (T373's test F1), and two builds of the image are still the same
-- [ ] Other caches that trust a file's or a folder's date are looked for in the image, each with what an update does to it, and those with the same fault are named here
-- [ ] Seen on the lab PC after an update: a GTK window draws in the system's font
+- [x] A person's old font cache, made under an image with other fonts, does not hide a font of the new image, and does not name one that is gone; the same inside a sandboxed app
+- [x] A test starts with such an old cache and is red without the repair
+- [x] The first call for a font still builds no cache on a fresh account (T373's test F1), and two builds of the image are still the same
+- [x] Other caches that trust a file's or a folder's date are looked for in the image, each with what an update does to it, and those with the same fault are named here
+- [x] Seen on the lab PC after an update: a GTK window draws in the system's font
 
 ## Log
 
@@ -66,3 +66,30 @@ With an empty cache folder both fonts are found at once. A fresh account never s
   - Cost, accepted: a font folder added or taken out makes each layer with a font new once, and so does the first update with this repair.
 - 2026-12-24T01:41Z Accepted by the coordinator. normalize-layers now refuses --folder-dates for an image of more than one layer. main merged, the branch pushed (d823f43e9), one full run: 51484435465. Waiting for it, 90 minutes at most.
   - To read when it ends: F1, lint, the repeat build if it is part of it, and what an update downloads against main's.
+- 2026-12-24T02:58Z checked: A person's old font cache, made under an image with other fonts, does not hide a font of the new image, and does not name one that is gone; the same inside a sandboxed app
+- 2026-12-24T02:58Z checked: A test starts with such an old cache and is red without the repair
+- 2026-12-24T02:58Z checked: The first call for a font still builds no cache on a fresh account (T373's test F1), and two builds of the image are still the same
+- 2026-12-24T02:58Z checked: Other caches that trust a file's or a folder's date are looked for in the image, each with what an update does to it, and those with the same fault are named here
+- 2026-12-24T02:59Z Read by the coordinator: run 51487610730, 165 checks pass, 6 recorded, none failed. F1 holds with an old list for a person, for an app and for an app with only its own lists. Lands on main now.
+  - That two builds of the image are the same was shown on a small tree with the real tools, not yet on the whole image: the daily check (T264) says it for main's image.
+  - Left: a look at a GTK window and a real Flatpak app on the x86_64 test machine after its update.
+- 2026-12-24T03:00Z Run 51487610730 (8fcdccd3b, T1147 and T1169 together): full, green, 51 minutes.
+  - F1: dates 'content'; person, app and app with only its own caches: 716 faces found, 0 hidden, 0 gone. A first call wrote no cache. One cache version's name, 12.
+  - Lint: green on both architectures; every image reads cache-version=12.
+  - The run has no repeat build. Compared instead with main's run of the same base (51481821788, 745cde586), product image, x86_64: 85 of 94 layers are byte for byte the same, and in the other 9 only font folders and font caches differ.
+  - What this update downloads for it, once: 9 layers, 309 MB, about 98 MB compressed (measured with zstd -3, before sealing). They are the 8 layers with fonts and the one with the caches.
+  - Later updates fetch none of them for this, unless fonts change. A whole font folder added or removed changes the date of /usr/share/fonts, and those 8 layers again.
+- 2026-12-24T03:01Z Landed on main as e9cd1cf26, with T1169. Cleaned up: worktree, local branch, images and scratch in the build machine, and the scratch folders of both tasks. No log file was kept, as neither task names one; the figures are in the logs.
+  - os/docs/fonts.md did not yet say what an update downloads. That is one commit on base/font-dates, c818ee147, documentation only and without a run, for the coordinator to take before the branch is deleted.
+  - Left in place: T1138's VM disk and its guest scripts, for T1176.
+- 2026-12-24T04:43Z assigned: os-coordinator
+- 2026-12-24T04:43Z Left: a GTK window and a real Flatpak app on the x86_64 test machine with main's next image, after 06:30Z. The coordinator does it.
+- 2026-12-24T06:49Z checked: Seen on the lab PC after an update: a GTK window draws in the system's font
+- 2026-12-24T06:49Z On the lab PC, after an update: the image's GTK 3 window has one font file open, InterVariable.ttf, and fc-match finds Inter Variable in the account and in a sandboxed app.
+  - A sandboxed GTK 4 app (Calculator) still draws in DejaVu there, for another reason: this image's desktop tells apps the family "Inter", which no font has. The next pin (T1240) says "Inter Variable" (T340).
+- 2026-12-24T06:49Z done
+- 2026-12-24T06:50Z Correction of the entry before: the next pin (T1240) does not bring the right font name. The image builds the desktop's portal service from a pin of its own (os/elements/services/portal/portal.bst), still at the commit from before T340's correction. A task of its own follows.
+
+## Result
+
+Seen on the lab PC after an update: a GTK window draws in the system's font.

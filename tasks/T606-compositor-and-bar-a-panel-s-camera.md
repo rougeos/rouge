@@ -5,8 +5,8 @@ status: in-progress
 owner: t656-app-package
 area: kit
 created: 2026-12-23
-updated: 2026-12-24T02:26Z
-blocked: Building waits for T455, T972 and T1068, which change the same files, then for the coordinator's word. The bar's place beside or below a housing waits for the design round.
+updated: 2026-12-24T05:22Z
+blocked: T1068 is on main. Steps 1 and 2 follow step 1 of T985 (each fact kept with its screen), which touches the same files; the coordinator gives the word after the next batch. How the bar sits with a housing waits for the owner's answer.
 waiting: the owner
 preview: canvas kit/t606-bar: Menu bar: with a camera housing (try)
 ---
@@ -74,3 +74,4 @@ Not started: placed after the menu bar's first version on the laptop. How the ba
   - For each capture it passes on what the device's own file says: kernel, none, no such file or not read; and again when it changes.
   - For a device made by software it names the real devices that the media service's graph shows at that moment. Where a program breaks that chain the answer is 'not known', and then ours is drawn, as the page has it.
 - 2026-12-24T02:26Z The page is on main in afaaf9582.
+- 2026-12-24T05:22Z blocked: T1068 is on main. Steps 1 and 2 follow step 1 of T985 (each fact kept with its screen), which touches the same files; the coordinator gives the word after the next batch. How the bar sits with a housing waits for the owner's answer.

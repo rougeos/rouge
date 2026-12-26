@@ -9,6 +9,13 @@
 // 52 pt rows, and a count (unread messages) in an accent capsule at the end of the subtitle's
 // line; with `accessoryPlacement="title"` the accessory (a time) sits at the end of the title's
 // line, as in Mail and Messages. All ours.
+//
+// A row's icon may be its filled twin (`isIconFilled`) and have a tone of its own (`iconTone`), by the
+// rule of a table's icons (table.tsx), but that a row that asks for neither keeps the outline in its
+// text's ink. Selected: on the accent (with the focus) and on the tint the icon takes the row's ink,
+// as the text; on a gray fill (the fill look, the accent without the focus, any look in an inactive
+// window) it keeps its own tone (test/row-icon-ink.mjs holds them). A disabled row's icon is dimmed
+// with its text, whatever its tone.
 import type { Icon as IconData } from "@rouge-kit/icons";
 import { native, TemplateList, when } from "@rouge-kit/react";
 import { tiwi } from "@rouge-kit/style";
@@ -32,6 +39,13 @@ export interface ListItem {
   readonly title: Text;
   readonly subtitle?: Text;
   readonly icon?: IconData;
+  /** The icon is drawn as its filled twin, in the same place, size and ink as the outline; a glyph
+   *  that has no filled twin keeps its outline. Default: the outline. */
+  readonly isIconFilled?: boolean;
+  /** The icon's ink at rest: `primary` (the default: the title's), `secondary`, or `accent` (a
+   *  folder beside documents). Selected: the title's ink on the accent and on the tint, its own tone
+   *  on a gray fill (no focus, or the fill look). Disabled: dimmed with the title. */
+  readonly iconTone?: "primary" | "secondary" | "accent";
   /** Short text at the row's end, in secondary ink with digits of equal width. */
   readonly accessory?: string | number;
   /** A person's initials, drawn in a disc before the texts (instead of an icon). */
@@ -46,6 +60,10 @@ export interface ListItem {
 
 const SELS = ["rest", "off", "f1", "ft", "fm", "fb", "a1", "at", "am", "ab", "t1", "tt", "tm", "tb"] as const;
 type Sel = (typeof SELS)[number];
+// An icon's ink: the row's (its text's), its own tone, or the row's on a selection that has an ink,
+// where its tone comes back in an inactive window.
+const ICON_INKS = ["row", "secondary", "accent", "row-secondary", "row-accent"] as const;
+type IconInk = (typeof ICON_INKS)[number];
 
 // A row's record, as the template's row reads it. Its icon is `null` when it has none: a record's
 // fields all go to the core, which reads a missing one as unset.
@@ -58,6 +76,8 @@ interface Rec {
   hasSubtitle: boolean;
   glyph: IconData | null;
   hasIcon: boolean;
+  isIconFilled: boolean;
+  iconInk: IconInk;
   accessory: string;
   hasAccessory: boolean;
   avatar: string;
@@ -80,6 +100,13 @@ interface Rec {
 const ROW_HEIGHTS: Record<ControlSize, number> = { small: 20, regular: 24, large: 28 };
 const TWO_LINE_HEIGHT = 40;
 const AVATAR_ROW_HEIGHT = 52;
+
+function iconInk({ iconTone = "primary", isDisabled }: ListItem, ink: RowInk): IconInk {
+  if (isDisabled || iconTone === "primary") {
+    return "row";
+  }
+  return ink === "none" ? iconTone : `row-${iconTone}`;
+}
 
 //
 // Props.
@@ -340,6 +367,16 @@ const IconCell = tiwi.view`
   shrink-0
   items-center
   justify-center
+
+  ${{
+    ink: {
+      row: "",
+      secondary: "text-secondary",
+      accent: "text-accent",
+      "row-secondary": "inactive:text-secondary",
+      "row-accent": "inactive:text-accent",
+    },
+  }}
 `;
 
 const Glyph = tiwi.icon`
@@ -597,12 +634,14 @@ export const List: FC<ListProps> = props => {
         next.set(it.id, old);
         return old.rec;
       }
+      const ink = isOn ? rowInk(family) : "none";
       // Rows are data the core draws: their text is made now (formatting in the core is a later stage).
       const made: Rec = {
         key: it.id, title: String(it.title), name: it.badge && it.badgeLabel ? `${it.title}, ${it.badgeLabel}` : String(it.title), subtitle: String(it.subtitle ?? ""), hasSubtitle: !!it.subtitle, glyph: it.icon ?? null, hasIcon: !!it.icon,
+        isIconFilled: !!it.isIconFilled, iconInk: iconInk(it, ink),
         accessory: it.accessory != null ? String(it.accessory) : "", hasAccessory: it.accessory != null && it.accessory !== "",
         avatar: it.avatar ?? "", hasAvatar: !!it.avatar, badge: it.badge ? String(it.badge) : "", hasBadge: !!it.badge,
-        isSelected: isOn, sel, band, isCursor, ink: isOn ? rowInk(family) : "none",
+        isSelected: isOn, sel, band, isCursor, ink,
       };
       // An app may make its items anew at each render, and a localized title is always a new object.
       // The record holds the finished text: an equal one is the one the core has, and is not sent.
@@ -686,7 +725,7 @@ export const List: FC<ListProps> = props => {
                           s.live.current(String(r.key), { shift: !!e?.shift, cmd: !!e?.cmd, alt: !!e?.alt })}
                       >
                         <Cursor role="none" $cur={r.isCursor} />
-                        {when(r.hasIcon, <IconCell role="none"><Glyph glyph={r.glyph} stroke={1.75} /></IconCell>)}
+                        {when(r.hasIcon, <IconCell role="none" $ink={r.iconInk.is(...ICON_INKS)}><Glyph glyph={r.glyph} filled={r.isIconFilled} stroke={1.75} /></IconCell>)}
                         {when(r.hasAvatar, (
                           <AvatarCell role="none">
                             <Disc role="none" $ink={r.ink.is(...ROW_INKS)}><Initials $ink={r.ink.is(...ROW_INKS)}>{r.avatar}</Initials></Disc>

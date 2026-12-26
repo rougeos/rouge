@@ -1,6 +1,7 @@
 // Keep the desktop callback, SQLite window, two live dialog requests and
 // folder cache. Replace the rendered controls and launcher with a probe.
 import assert from "node:assert/strict";
+import native from "node:fs";
 import fs, { mkdir, mkdtemp, rename, rm } from "node:fs/promises";
 import { syncBuiltinESMExports } from "node:module";
 import { join } from "node:path";
@@ -63,7 +64,10 @@ await build({
           export function Files({ onVisit }) {
             const view = useWindowState();
             const navigation = useNavigation(view, onVisit);
-            host.browser = { ...view, ...navigation, sidebar: useSidebar(), snapshot: useFolder(view.state.path).snapshot };
+            const sidebar = useSidebar();
+            const { snapshot } = useFolder(view.state.path);
+            host.browser = { ...view, ...navigation, sidebar, snapshot,
+              openFolder: key => navigation.openFolder(key, snapshot) };
             return null;
           }
         `,
@@ -215,6 +219,45 @@ test("a callback from a previous selection cannot change history or clear the ne
   assert.equal(save.current.state.name, "New draft");
 });
 
+test("only the matching row Open may follow its own selection before the next render", async t => {
+  await fixture(t);
+  const before = host.browser;
+  await act(() => {
+    before.select(["Work"]);
+    before.go("Photos");
+    before.openFolder("Photos");
+  });
+  assert.equal(host.browser.state.path, "");
+  assert.deepEqual(host.browser.state.selected, ["Work"]);
+  assert.equal(host.browser.canGoBack, false);
+  await act(() => {
+    before.openFolder("Work");
+    before.select(["Photos"]);
+  });
+  assert.equal(host.browser.state.path, "");
+  assert.deepEqual(host.browser.state.selected, ["Work"]);
+
+  const selected = host.browser;
+  await act(() => {
+    selected.select(["Photos"]);
+    selected.update({ selected: ["Work"] });
+    selected.openFolder("Photos");
+  });
+  assert.equal(host.browser.state.path, "");
+  assert.equal(host.browser.canGoBack, false);
+  const home = host.browser;
+  await act(() => home.openFolder("Work"));
+  await act(() => {
+    home.select(["Photos"]);
+    home.openFolder("Photos");
+  });
+  assert.equal(host.browser.state.path, "Work");
+  assert.deepEqual(host.browser.state.selected, []);
+  await act(() => host.browser.step(-1));
+  assert.equal(host.browser.canGoBack, false);
+  assert.deepEqual(host.browser.state.selected, ["Work"]);
+});
+
 test("a same-turn Save edit cannot leave a rejected visit in history", async t => {
   const { chooser } = await fixture(t);
   const save = await chooser({ kind: "save", name: "Draft" });
@@ -301,8 +344,10 @@ test("resizing and hiding the sidebar do not cancel a pending desktop visit", as
 test("a desktop request records one visit and loses to a newer local choice before commit", async t => {
   const { home, tree, session } = await fixture(t);
   await act(() => host.browser.update({ selected: ["Photos"] }));
-  await act(() => host.launch({ kind: "open", paths: [join(home, "Photos")] }));
+  let answer;
+  await act(() => { answer = host.launch({ kind: "open", paths: [join(home, "Photos")] }); });
   await until(() => host.browser.state.path === "Photos");
+  assert.equal(typeof await answer, "string");
   await act(() => host.browser.step(-1));
   assert.equal(host.browser.canGoBack, false);
   assert.deepEqual(host.browser.state.selected, ["Photos"]);
@@ -525,8 +570,10 @@ test("Linux desktop visits keep a byte folder distinct from both lookalikes", {
   ]) {
     await mkdir(folder);
     await mkdir(Buffer.concat([Buffer.from(folder), Buffer.from("/" + marker)]));
-    await act(() => host.launch({ kind: "open", paths: [folder] }));
+    let answer;
+    await act(() => { answer = host.launch({ kind: "open", paths: [folder] }); });
     await until(() => host.browser.state.path === path && host.browser.snapshot);
+    assert.equal(typeof await answer, "string");
     assert.deepEqual(host.browser.snapshot.entries.map(entry => entry.name), [marker]);
   }
   await act(() => host.browser.step(-1));
@@ -894,8 +941,21 @@ test("an unchanged watch refresh cannot lose the only visible range report", asy
   assert.equal(d.current.state.snapshot, shown);
 });
 
+// These trees never change. A late macOS event for creating Work or Notes
+// would correctly invalidate the listing just as the chooser acts on it.
+function staticFixture(t) {
+  const watch = native.watch;
+  const quiet = t.mock.method(native, "watch", (path, options) => watch(path, options, () => {}));
+  syncBuiltinESMExports();
+  t.after(() => {
+    quiet.mock.restore();
+    syncBuiltinESMExports();
+  });
+  return fixture(t);
+}
+
 test("folder activation and the default action enter the selected folder before Open or Save", async t => {
-  const { chooser } = await fixture(t);
+  const { chooser } = await staticFixture(t);
   for (const kind of [{ kind: "open" }, { kind: "save", name: "Draft" }]) {
     const d = await chooser(kind);
     await act(() => d.current.links.select(["Work"]));
@@ -996,7 +1056,7 @@ test("ordinary folders never submit mixed selections or reuse a changed selectio
 });
 
 test("a held folder visit loses to a Save edit or cancellation", async t => {
-  const { chooser, session } = await fixture(t);
+  const { chooser, session } = await staticFixture(t);
   const d = await chooser({ kind: "save", name: "Draft" });
   const prepare = session.cache.prepareForOpen.bind(session.cache);
   const held = [];

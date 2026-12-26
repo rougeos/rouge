@@ -39,7 +39,7 @@ LockPersonality=yes
 MemoryDenyWriteExecute=yes
 SystemCallArchitectures=native
 SystemCallFilter=@system-service
-SystemCallFilter=~@privileged @resources
+SystemCallFilter=~@privileged @resources @aio
 SystemCallErrorNumber=EPERM
 LimitCORE=0
 # Measured: 4 MB at rest, 11 MB at most under floods of messages of every length, 32 MB for the

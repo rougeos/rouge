@@ -5,7 +5,7 @@ status: in-progress
 owner: Files actions agent
 area: apps
 created: 2026-12-23
-updated: 2026-12-24T02:16Z
+updated: 2026-12-24T13:02Z
 blocked: Waiting for owner feedback on iteration 5. It shows a warning before opening generated app data. T1115 covers the administrator setting separately.
 waiting: the owner
 preview: canvas kit/t771-files-apps: Apps
@@ -118,3 +118,22 @@ What the base brings, and points for the design (from the OS coordinator):
 - 2026-12-23T23:51Z The reviewed Show App Data warning is now in local signed preview revision e6e927e4f5f63b480f147d677c7ca9403b6d0ead on b86304bbc. Verified the signature, exact three-file patch and both unchanged Kit overlays. No workflow, window or push. Owner review remains pending.
 - 2026-12-23T23:52Z blocked: Waiting for owner feedback on iteration 5. It shows a warning before opening generated app data. T1115 covers the administrator setting separately.
 - 2026-12-24T02:16Z T1071 confirmed that removing gedit with the trial private Home retained kept the document for reinstall. Erasing its data erased the saved document too. If the owner chooses persistence in T1082, include documents in the warning and offer inspection and copy out before confirming erasure. No change to the current preview.
+- 2026-12-24T05:07Z The new Kit reader preserves unknown system status. Files already refuses either removal choice at selection in this case. The simulated recipient still accepted an unknown status after the answer. T1239 covers that interval. There is no live removal call.
+- 2026-12-24T05:35Z Kit T1254 covers the installation IDs of all account branches. The proposed T516 Remove takes the complete set of those IDs. A change in any branch requires another reading and confirmation.
+  - The operation leaves data and settings in place. Deleting data remains separate in T770. The current choice must stay disabled without that evidence.
+- 2026-12-24T05:40Z Kit has a typed reader on a work branch. T1258 will check that a change in the second installed branch stops an answer to the previous question. Both choices stay unavailable without the complete set. No live erasure.
+- 2026-12-24T05:44Z T1258 uses the complete set. Reordering the same versions keeps the choice open. Replacing, adding or removing any version invalidates it. The default is to keep the data, and an explicit answer is required.
+  - Both choices remain off the live path. T770 must also compare the full set and distinguish a failure to erase from a failure to remove the app.
+- 2026-12-24T05:52Z T1263 tested the desktop list together with the new installation reader. Reusing a visible row by name or checking only the last rendered ID can preserve a question for a previous selection.
+  - T1265 will retire each selection immediately and discard old requests. A desktop ID locates an installation record. It does not establish who owns saved data.
+- 2026-12-24T05:57Z T1265 now retires the old confirmation even when a new listing arrives just before a click on the other displayed app. The controlled test delivered nothing for the old selection.
+  - The approved surface will need a stable reader, synchronous selection changes and a service that verifies all installation IDs again. No data erasure until OS T770.
+- 2026-12-24T06:48Z The updated lookup in Kit T1284 found the expected entries across five generated environments. A held Files desktop row was refused after replacement. This does not prove an app is uninstalled when a row is missing. Installed starts remain to be checked.
+- 2026-12-24T07:19Z T1300 found a retained Start or Cancel callback can still run if called directly after window close and before React cleanup. A queued reply did not cause this. Check the browser lifetime when connecting the table to Start. Leave submitted launches alone.
+- 2026-12-24T09:13Z T1350 checked seven installation readings. Only a complete, unambiguous account copy allowed the Files question. A missing row or partial listing cannot prove removal.
+  - For installed app icons the table accepts the pictures map from the shared Kit reader. Keep catalog art separate.
+- 2026-12-24T11:30Z The arm64 test app in T1415 left the installed list on removal. That does not say which files it kept. T1418 follows a generated document through Update, Remove App Only and a new installation from the same source.
+- 2026-12-24T11:36Z T1418 confirmed the keep option with the real service on arm64. After same-source reinstall the test app read its six saved samples. The four cache and temporary samples were gone. List had no row during removal despite the retained files. Keep waiting for T770 to show that state.
+- 2026-12-24T12:36Z T1444 reproduced the difference between an unknown amount of data and an unavailable deletion service. T1446 checks the capability separately. An empty installation list and a completed removal job do not establish exit or deletion.
+- 2026-12-24T12:54Z T1452 verified that one Files Start request reached the generated desktop entry once through the installed arm64 service. The app wrote the marker after Kit reported started. The App list window is still under review.
+- 2026-12-24T13:02Z T1456 verified Remove App Only while the test app was open on arm64. Its row disappeared in 126 ms and its process could still read the document. Reinstalling after a normal exit kept it. T1459 follows visibility in Task Manager. Removing data still needs OS support.

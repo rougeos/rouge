@@ -22,8 +22,6 @@ export interface LauncherSurfaceController {
   readonly isKept: boolean;
   /** The panel may be shown. */
   readonly isReady: boolean;
-  /** How many times it went off the screen. */
-  readonly closings: number;
   readonly close: () => void;
 }
 
@@ -40,15 +38,11 @@ const firstFrame = notifyOnNextCommit();
 export const useLauncherSurface = controller(function useLauncherSurface(): LauncherSurfaceController {
   const [isKept, setIsKept] = useState(false);
   const [isReady, setIsReady] = useState(true);
-  const [closings, setClosings] = useState(0);
 
   useEffect(() => {
     let isMounted = true;
     const keep = () => void firstFrame.then(() => isMounted && setIsKept(true));
     const see = (event: LauncherEvent) => {
-      if (event === "closed") {
-        setClosings(n => n + 1);
-      }
       // "wanted": the key found no panel ready, so this may not wait for a "closed" that came before,
       // nor for a bar that does not come.
       if (event !== "opened") {
@@ -72,5 +66,5 @@ export const useLauncherSurface = controller(function useLauncherSurface(): Laun
 
   const close = useCallback(() => setIsReady(false), []);
 
-  return { isKept, isReady, closings, close };
+  return { isKept, isReady, close };
 });

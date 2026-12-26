@@ -12,7 +12,8 @@
 // it still says is heard, its end included.
 //
 // A source read in the app's own process (OwnSource) is a family with no helper: it is observed
-// from the first watch to the last, and its value is unknown until it is read.
+// from the first watch to the last, and its value is unknown until it is read. It takes its own
+// writes, if any (serviceSource.ts).
 //
 // A write is a line on the helper's input, {"write":source,"id":N,"value":…}; its answer is a line
 // with the same id and a result (done, refused with the service's words, unavailable, invalid,
@@ -57,6 +58,8 @@ interface Family {
   pauseMs: number;
   /** A helper that cannot be started or speaks another protocol is not started again. */
   isRefused: boolean;
+  /** There is no helper program to start. */
+  isMissing: boolean;
   /** Writes sent and not answered, by id. */
   readonly pending: Map<number, (result: WriteResult) => void>;
 }
@@ -202,6 +205,7 @@ function start(family: Family): void {
   if (path === undefined) {
     log(`${family.name}: the helper kit-system was not found (set KIT_SYSTEM_HELPER); its values stay unknown`);
     family.isRefused = true;
+    family.isMissing = true;
     return;
   }
   const { spawn } = process.getBuiltinModule("node:child_process");
@@ -269,7 +273,7 @@ export function watch<T>(source: Source<T>, onChange: () => void): () => void {
   if (family === undefined) {
     family = {
       name: source.family, watchers: new Map(), values: new Map(), sources: new Map(), helper: undefined,
-      restart: undefined, pauseMs: FIRST_PAUSE_MS, isRefused: false, pending: new Map(),
+      restart: undefined, pauseMs: FIRST_PAUSE_MS, isRefused: false, isMissing: false, pending: new Map(),
     };
     families.set(source.family, family);
   }
@@ -282,13 +286,16 @@ export function watch<T>(source: Source<T>, onChange: () => void): () => void {
   watching.add(onChange);
   if (f.helper === undefined && f.restart === undefined && !f.isRefused) {
     if ("observe" in source) {
-      f.helper = { end: source.observe((value) => set(f, source.name, { kind: "value", value }), () => set(f, source.name, NO_SERVICE)), send: () => {} };
+      const end = source.observe(
+        (value) => set(f, source.name, { kind: "value", value }), () => set(f, source.name, NO_SERVICE), () => set(f, source.name, UNKNOWN));
+      f.helper = { end, send: () => {} };
     } else {
       start(f);
     }
   } else if (isFirst && isOnDemand(f.sources.get(source.name))) {
     tellWatched(f);
   }
+  if (f.isMissing && "isAbsentWithoutHelper" in source && source.isAbsentWithoutHelper === true) f.values.set(source.name, NO_SERVICE);
   return () => {
     const isLast = watching.delete(onChange) && watching.size === 0;
     if (watching.size === 0) f.watchers.delete(source.name);
@@ -317,12 +324,14 @@ export function current<T>(source: Source<T>): SystemValue<T> {
   return (families.get(source.family)?.values.get(source.name) ?? UNKNOWN) as SystemValue<T>;
 }
 
-/** Asks the source's helper to write `value`. The family must be watched (useSystemWrite keeps a
- *  watch while it is mounted); with no helper running the answer is `unavailable` at once. */
+/** Asks the source's helper, or its service, to write `value`. The family must be watched
+ *  (useSystemWrite keeps a watch while it is mounted); with no helper running the answer is
+ *  `unavailable` at once. */
 export function write<T, W>(source: WritableSource<T, W>, value: W): Promise<WriteResult> {
   const family = families.get(source.family);
   const helper = family?.helper;
   if (family === undefined || helper === undefined) return Promise.resolve(UNAVAILABLE);
+  if ("request" in source) return source.request(value);
   const id = nextWrite++;
   return new Promise((resolve) => {
     family.pending.set(id, resolve);

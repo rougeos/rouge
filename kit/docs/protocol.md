@@ -55,27 +55,11 @@ ops, so a frame waiting for rows learns that nothing more is coming), and `trace
 timings the interface measured for the commit, for diagnostics only; a backend may record or
 ignore it.
 
-`controls: {"closable": false, "minimizable": true}` says what the person may do with the window
-(`<Window isClosable isMinimizable>`, T858). It comes in the batch of the commit that says it, and
-only when it changes; until the first, both are true. A backend refuses the close itself, without an
-event, and gives the app no say while it does not answer.
-
-Two serve the window's first showing, each sent when it changes: `loading` says whether the open
-window shows its loading state ([proposals/first-content.md](proposals/first-content.md)), and
-`content_size` is the size its content is to be first shown at, `{"width", "height",
-"is_proportional"?}` in points, or null when the app gives none
-([proposals/window-content-size.md](proposals/window-content-size.md)). The last one before the
-window is shown counts. With `tells_late_size: true` (development) one that comes later is said in
-the app's log, and so is one used while the window's layout was still changing.
-
-`min_size: {"width", "height"}` is the smallest the open window may be made, in points
-(`<Window minSize>`, T439), or null when the app gives none any more: the declared one then counts,
-or the framework's default. It is sent when it changes, in the batch of the commit that says it. A
-backend holds the window to it, whoever resizes it, and a window smaller than a new one grows to it.
-
-`first_size: {"width", "height"}` is the size the open window is to be first shown at, in points
-(`<Window initialSize>`, T565), or null when the app gives none. It goes over `content_size`; as
-there, the last one before the window is shown counts.
+Six more are what an interface built before 2026-12-24 says of its app's one window, each sent when it
+changes: `loading`, `controls` (`{"closable", "minimizable"}`), `content_size`, `min_size`, `first_size`
+(each `{"width", "height"}`, or null for none) and `tells_late_size`. They are of the app's own window, the
+one it started with, and go over what the `window` node in it says; since then that node says them itself
+(its `window` prop, below), so that an app may have several.
 
 ## Motion
 
@@ -194,10 +178,10 @@ Node ids are unsigned 32-bit integers chosen by the client and never reused. Id 
 
 | Op | Meaning |
 | --- | --- |
-| `["c", id, kind, props]` | Create a detached node. Kinds: `view` (a box), `text`, `input` (an editable field), `scroll` (a scrolling box), `vlist` (a virtual list whose rows the interface renders), `tlist` (a template list whose rows the core builds from a template and records, [lists.md](lists.md)), `raw` (a bare text run inside a `text`; a `text` inside a `text` is a styled or pressable run of the same paragraph, [proposals/inline-text.md](proposals/inline-text.md)), `icon` (a vector glyph, below), `surface` (pictures made outside the tree, such as a web page, [web-view.md](web-view.md)), `scene` (a built-in moving picture, [scenes.md](scenes.md)), `shell_surface` (a surface of an app with no window, attached to the display: only at the top of the tree, laid out as a `view` inside; its `shell` prop below, [shell-surfaces.md](shell-surfaces.md)), `window` (a window of the app with what it shows inside, laid out as a `view` that fills it: only at the top of the tree; no interface sends one yet (T820), and an app that sends none has one window, which draws what is at the top), `image` (a picture from a file or bytes, fitted to its box and laid out as a `view`, its children over it; its `image` prop below, [images.md](images.md)). |
+| `["c", id, kind, props]` | Create a detached node. Kinds: `view` (a box), `text`, `input` (an editable field), `scroll` (a scrolling box), `vlist` (a virtual list whose rows the interface renders), `tlist` (a template list whose rows the core builds from a template and records, [lists.md](lists.md)), `raw` (a bare text run inside a `text`; a `text` inside a `text` is a styled or pressable run of the same paragraph, [proposals/inline-text.md](proposals/inline-text.md)), `icon` (a vector glyph, below), `surface` (pictures made outside the tree, such as a web page, [web-view.md](web-view.md)), `scene` (a built-in moving picture, [scenes.md](scenes.md)), `shell_surface` (a surface of an app with no window, attached to the display: only at the top of the tree, laid out as a `view` inside; its `shell` prop below, [shell-surfaces.md](shell-surfaces.md)), `window` (a window of the app with what it shows inside, laid out as a `view` that fills it: only at the top of the tree. Added, its window opens; removed, it closes ("Windows", below). An app that sends none has one window, which draws what is at the top), `image` (a picture from a file or bytes, fitted to its box and laid out as a `view`, its children over it; its `image` prop below, [images.md](images.md)). |
 | `["u", id, {prop: value or null}]` | Patch props; `null` removes a prop. |
 | `["t", id, text]` | Set a raw node's text. |
-| `["cm", doc]` | The app's commands, as its registry describes them ([commands.md](commands.md), "What the inspect interface reports"): kept whole by the core and answered to `{"op":"commands"}`. Sent in the batch of the commit that changed them, only when they changed. |
+| `["cm", doc, root?]` | The commands of the window whose node is `root` (none: the app's one window, with no node), as its registry describes them ([commands.md](commands.md), "What the inspect interface reports"): kept whole by the core until the window goes, and answered to `{"op":"commands"}`. Sent in the batch of the commit that changed them, only when they changed. |
 | `["v", id, value, ack]` | Set an input's text. Dropped if the user has edited the field since the input event numbered `ack`, or if the value equals the field's (see "Inputs"). |
 | `["a", parent, child, before]` | Insert or move `child` into `parent`, before `before` (0 appends). |
 | `["d", parent, child]` | Remove `child` and delete its subtree. |
@@ -205,6 +189,7 @@ Node ids are unsigned 32-bit integers chosen by the client and never reused. Id 
 | `["s", id, x, y]` | Scroll a scroll view or a `multiline` `input` to an offset, in points. |
 | `["sh", id, place]` | Show a place in a list, a scroll view or a `multiline` `input` at once, in the frame that draws this batch: `"start"`, `"end"` (its left and right ends for a scroll view that scrolls sideways only, its top and bottom for any other), `{"offset": points}` from its start, along the same way (one that scrolls both ways keeps its place sideways), or `{"offset": {"x", "y"}}` both ways, as the `scroll` event tells it, `{"row": key}` (a template list's record, centred unless already in view), `{"visible": key}` (that record brought into view by the smallest move, none if it is already fully visible: the keyboard moving a selection), or `{"top": {"key": key, "inset": 8}}` (that record's row as the first in view: its top `inset` points below the list's edge, or, with no `inset`, clear of the list's whole `scroll-fade` there; as far as the list scrolls, near its end). Sent with the ops that change the rows, the new rows are first drawn at that place. |
 | `["it", id, text]` | Insert text at an input's caret, over its selection, as a paste does: one undo step, told with `input` and then `selection`. A one-line input takes line breaks as a space. While an input method composes in the input, the text waits, and goes in after what was composed. A `disabled` input ignores it, and so does a `secure` one, which answers no `caret` request either (`native.insertText`). |
+| `["ed", id, edit]` | Do an edit in an input as the edit's key does there: `undo`, `redo`, `cut`, `copy`, `paste` or `selectAll`. Told as the key's is (`input`, `selection`). One it can do nothing with changes nothing, the clipboard included; a `disabled` input ignores them all (`native.edit`; T1094). |
 | `["rv", id]` | Bring any node into view by the smallest move, both ways, at once, in the frame that draws this batch: in the nearest scroll view around it that scrolls up and down, and the nearest that scrolls sideways. A node already in full view moves nothing. (`native.reveal`; a template list's row: `sh` with `visible`.) |
 | `["ff", id, ask]` | Give the keyboard's focus to the node, or to the first thing inside it that can take it, and bring the node into view as `rv` does (`native.focusFirst`). What can take it: what says `focusable`, a pressable that does not refuse, a field, a range control, a surface, a template list with such rows; nothing hidden or disabled. Judged on the tree as the whole batch leaves it, and answered by the event `focusedfirst`; with nothing to focus, neither the focus nor a scroll moves. The ring follows `f`'s rule: drawn if the last input was the keyboard. |
 | `["fp", id, ask]` | Ask where what has the keyboard's focus inside the node is, in the frame now on screen (`native.focusPlace`). Answered by the event `focusplace`; moves nothing. A dialog asks it once it is open, so that nothing out of view keeps the focus (T915). |
@@ -222,7 +207,9 @@ definition travels in the same batch as the first element that uses it, ahead of
 update still reaches the screen in one pass.
 
 The core replaces each `tws` by the style it names while it decodes the batch: no element holds
-an id, so nothing already drawn depends on the table. An id names one content for the interface
+an id, so nothing already drawn depends on the table. Elements with the same style point to one copy
+of it, as sent and as read, which is never changed: an element whose style changes points to another
+(T1100). An id names one content for the interface
 that defined it: a style whose content changes (a theme saved, a hot update) gets a new id, and a
 definition always replaces what its id held. The table lives as long as the interface (for
 React, its JavaScript thread); a `tws` that names no defined style refuses the batch. Templates
@@ -268,7 +255,7 @@ Props are defined by what they mean, not by any renderer's types.
 | `expanded`, `selected`, `highlighted`, `invalid` | Component states: each selects its style variant (`open`, `selected`, `highlighted`, `invalid`) and is reported to assistive technology (expanded, selected, invalid). `expanded` is three-valued, as ARIA's is: absent for an element that does not expand (a leaf), `false` for a collapsed one (reported as collapsed), `true` for an expanded one; only `true` selects `open`. |
 | `inactive` | Draw the node and its subtree as in a window that is not the active one (`inactive` styles apply): a preview of an inactive window. A real window needs nothing. |
 | `appearance` | `"dark"` or `"light"`: draw the node and its subtree in that appearance, whatever the window's (`dark` styles and the matching value of every colour follow it). Overlays opened from inside the subtree (popovers, menus) take it too; the innermost node that names one wins. Absent: the window's. For content on a surface that is black in both appearances, such as the desktop's column on black (T225), or a light island in a dark window. |
-| `popup` | The kind of popup the node opens: `menu`, `listbox`, `dialog`, `tree` or `grid`; reported with `expanded`. |
+| `popup` | The kind of popup the node opens: `menu`, `listbox`, `dialog`, `tree` or `grid`; reported with `expanded`. A press on one that opens a `menu` leaves the focus where it is. |
 | `active_descendant` | The key of the element inside that is the active one while this node has the focus (a menu's highlighted row); assistive technology is told that one has the focus. |
 | `reader_focus` | Assistive technology is told that this node has the focus, wherever the keyboard's is (a submenu's highlighted row, whose keys come through the menu it opened from). One node of a window at a time. |
 | `mixed` | With `checked`: neither on nor off (a checkbox for some of a group); reported as mixed to assistive technology. |
@@ -294,6 +281,7 @@ Props are defined by what they mean, not by any renderer's types.
 | `matched` | Shared-element id: a node leaving and one arriving with the same id morph into each other. |
 | `count`, `estimate` | A `vlist`'s row count and estimated row height (default 28 points); a `tlist` takes `estimate` for the rows it has not built. |
 | `template`, `key` | A `tlist`'s row template (its element tree, with fields bound to the records), and the record field that names a record ([lists.md](lists.md)). |
+| `counted` | The record field of a `tlist` that says whether a row is one of those assistive technology counts; a row whose field is not `true` has no place in the set. Without it every row has one. |
 | `index` | A `vlist` child's row index. |
 | `horizontal` | A `scroll` scrolls sideways; with `vertical` too, both ways. |
 | `vertical` | With `horizontal`, a `scroll` scrolls both ways. |
@@ -304,7 +292,6 @@ Props are defined by what they mean, not by any renderer's types.
 | `follow_end` | A `tlist` that follows its end (a conversation, a log): it opens at its end (unless `scroll_start` says otherwise), and while it is at its end, records added there are drawn in view in their first frame, with no glide; scrolled away from the end, it stays where it is. |
 | `scroll_start` | Where a `scroll`, `vlist`, `tlist` or `multiline` `input` shows from when it is created: `"start"`, `"end"`, `{"offset": points}` from its start or `{"offset": {"x", "y"}}` both ways (a place past its end is its end), or a record's row for a `tlist` (`{"row": key}`, or `{"top": {"key": key}}` for the first in view; the `sh` op has them all). Applied before its first frame is drawn; read at creation only (later moves: the `sh` op). |
 | `measure` | Publish the drawn rectangle, read with the `rect` request. |
-| `cursor` | The pointer's shape over the node (or a descendant that names none) and through a press held on it, by CSS's name (`col-resize`); an unknown name is the arrow. Absent: what the role gives. The platform draws it (on macOS, its own cursors). |
 | `source` | A `surface`'s source: the name its producer presents frames under. |
 | `scroll_value`, `drag`, `bind` | Bindings evaluated on the drawing thread each frame, below. |
 | `draggable` | The user drags the node: the interface thread draws it where its constraints put it, in the frame of each input, and the app places it there. `{"grab"?, "constraints"?, "drives"?}` ([drags.md](drags.md)). `grab` is `where-pressed` (the default) or `center`. `constraints` is an ordered list of `{"kind": "axis", "axis"}`, `{"kind": "step", "size", "from"?}`, `{"kind": "stops", "places", "distance"?, "measure"?}` and `{"kind": "within", "area", "padding"?}`; a size or a place is a number of points or a share of the node's room, `"25%"`. `drives` is `{"name", "at"}`. |
@@ -312,13 +299,13 @@ Props are defined by what they mean, not by any renderer's types.
 | `follows_size` | Tell the client the node's laid-out size, by the event `size`. Without it the node's size is not looked at. |
 | `glyph`, `stroke`, `filled` | An `icon`'s drawing: `glyph` is `{"v": grid, "o": outline, "f"?: filled twin, "faint"?: parts not lit}` in SVG path syntax on a square grid (`v` defaults to 24); the outline is stroked `stroke` grid units wide (default 2) with round caps and joins; `filled` draws `f` instead, filled with non-zero winding, and so does an empty outline (a drawing that is only filled); `faint` is filled under either, at 30% of the color's strength. The icon's box is its style's width (or the text size); its colour is the inherited text colour. It is rasterised at device pixels from a pixel-snapped origin. |
 | `shell` | A `shell_surface`'s place on the display: `{"name", "level", "edge"?, "align"?, "offset"?, "reserves"?, "keyboard"?, "pointer"?, "display"?}`. `name` is unique in the app; `level` is `background`, `belowWindows`, `aboveWindows` or `aboveAll`; `edge` is `top`, `bottom`, `left` or `right` (none: it fills the display); `align` along the edge is `stretch` (the default), `start`, `center` or `end`; `offset` is points from the edge; `reserves` keeps windows out of its size across its edge plus `offset`, as laid out; `keyboard` is `never` (the default), `onPress` or `whileShown`; `pointer` is `all` (the default) or `none` (presses go through it); `display` names a display (none: the main one). A `shell_surface` without it is a warning and is not shown; one inserted under another node is refused (`kit_core::shell`). |
-| `window` | What a `window` node's window is called, and what it belongs to: `{"id"?, "title"?, "parent"?, "modal"?}`. `id` is the app's own name for it, the same after a restart; `title` is what a person reads and a screen reader says, in the person's language (none: the app's name). `parent` is another program's window that it is shown over, by the handle that program gave out (`wayland:...`), and `modal` whether it holds that window while it is open; it is told before the window is first shown, and may change. A parent that is gone or refused leaves an ordinary window, with a line in the log. macOS: both left alone. |
+| `window` | What the app says of a `window` node's window, each field left out where there is nothing to say: `{"id", "title", "loading", "closable", "minimizable", "first_size", "content_size", "min_size", "tells_late_size", "parent", "modal"}` ("Windows", below). `parent` is another program's window that it is shown over, by the handle that program gave out (`wayland:...`), and `modal` whether it holds that window while it is open; both are told before the window is first shown, and may change. A parent that is gone or refused leaves an ordinary window, with a line in the log. macOS: both left alone. |
 | `image` | An `image` element's picture: `{"source": {"path": P}, {"bytes": N} or {"pixels": N}, "fit"?, "align"?}`. `fit` is `contain` (the default), `cover`, `fill` or `none`; `align` is `center` (the default), `top`, `bottom`, `left`, `right`, `topLeft`, `topRight`, `bottomLeft` or `bottomRight`. Bytes are handed over beside the batches by the native module's `putBytes(N, data)` and released by `dropBytes(N)`. Decoded pixels are handed over by `putPixels(width, height, rgba)`, which checks and copies them once and answers an object that holds them, whose `id` is N, or the kind they are refused for (`corrupt`, `tooLarge`); they live while that object, a batch on its way, an element or a record holds them (`docs/images.md`, "Decoded pixels"). Events: `load` (`width`, `height`: the picture's own size), when `ev` has 32768, and `loadfailed` (`kind`: `notFound`, `unreadable`, `unsupported`, `corrupt` or `tooLarge`; `detail`: text for a log), when `ev` has 65536. An `image` without the prop, without a size of its own in its style, or with an empty label is a warning (`kit_core::image`). |
 | `moves_window` | In a window opened without its title bar: pressing and dragging the node moves the window, as a title bar does; the controls and fields inside it keep their presses, and a double press does what the platform does on a title bar (on macOS, what System Settings says: zoom, minimize or nothing). Elsewhere it does nothing ("The window's title bar", below). |
 | `floating_panel` | A panel beside the work: a press on the node does not reach what is under it, and leaves the keyboard focus where it is, also a press on a control in it that takes no focus (`focusable: false`). A field in it still takes the focus. It does not place the node, draw it above others, handle Escape or close it, and it is not modal. |
 | `window_controls` | `{"start", "center"}`: in a window opened without its title bar, the window's own controls go here, the first one's start edge at `start` and their vertical center at `center`, in window points from the window's top and start edge. The backend makes the node as wide as the controls, and takes it out of the layout when the window has none over its content ("The window's title bar", below). |
 | `window_radius` | In a window opened without its title bar: the window's corners are this round, in points, where the platform rounds and shades the window for the app (on Linux, our compositor). Elsewhere it does nothing ("The window's title bar", below). |
-| `is_window_material` | This element's background is the window's material: where the platform blurs what is behind a window (on Linux, our compositor), it is asked to, behind this element, and `translucent:` styles apply. Elsewhere it does nothing ("The window's material", below). |
+| `is_window_material` | This element's background is the material of its window or shell surface: where the platform blurs what is behind it (on Linux, our compositor), it is asked to, behind this element, and `translucent:` styles apply. Elsewhere it does nothing ("The window's material", below). |
 | `is_window_content` | This element is the window's content, inside its bar and insets: what a batch's `content_size` is the size of. The backend measures what the window draws around it. Of one inside another, the inner counts; with none, the content is the whole window. |
 | `src` | Development builds only: where the element was written, `{"at": [file, line, column] \| null, "use": [file, line, column, component] \| null}`. `at` is a host element's own JSX; `use` is the nearest component use (a Tiwi styled component, a function component). Positions are those the JSX compiler saw, after the style compiler; tools map them back to the file's lines ([canvas-control.md](canvas-control.md)). The core keeps it for the inspect interface and ignores it otherwise. |
 
@@ -326,7 +313,43 @@ A style's text-field parts: `caret` (the caret's colour), `ph` (the placeholder'
 `sel` (the selection's colour), from the classes `caret-*`, `placeholder:text-*` and
 `selection:bg-*`.
 
-### The window's title bar
+### Windows
+
+Each `window` node at the top of the tree is a window of the app (T820;
+[proposals/several-windows.md](proposals/several-windows.md)). The batch that adds one opens its window,
+and the one that removes it closes it; nothing else is asked. What its `window` prop says:
+
+| Field | What it is |
+| --- | --- |
+| `id` | The app's own name for it, the same after a restart; none in an app with one window. The same `id` is the same window: a node that takes another's place in one batch, with its `id`, is drawn in the window that is there. Of two at once with one `id`, or with none, the second is not drawn, and the log says so. |
+| `title` | What a person reads and a screen reader says, in the person's language. None: the app's name. |
+| `loading` | It shows its loading state: its first showing waits a little more for its content ([proposals/first-content.md](proposals/first-content.md)). |
+| `closable`, `minimizable` | What the person may do with it; both true when left out (T858). A backend refuses the close itself, without an event, and gives the app no say while it does not answer. |
+| `first_size` | `[width, height]` in points: the size it is first shown at (T565). Over `content_size`. |
+| `restorable` | Whether the desktop may put it back where it was when it is opened again, by its `id` (T426); true when left out. False at a start with a size of its own (`--size`) too. |
+| `content_size` | `{"width", "height", "is_proportional"?}` in points: the size its content is first shown at ([proposals/window-content-size.md](proposals/window-content-size.md)). |
+| `min_size` | `[width, height]` in points: the smallest it may be made, whoever resizes it (T439); smaller than a new one, it grows to it. None: the one the app declares, or the framework's. |
+| `tells_late_size` | In development: a `content_size` that comes after it is shown is said in the log, and so is one used while the window's layout was still changing. |
+
+Of the two first sizes, what counts is what the node says when its window is shown.
+
+- **A window made before the script runs.** At an ordinary start the app has one already, not on the screen.
+  The first node takes it. An app with no node for a window has that one, which draws all that is at the
+  top; `{"op":"window"}` opens and closes it in an app that runs without a window.
+- **What is at the top in no window** is drawn with the first one's node.
+- **What an event is about.** Events that no node is named by (`key`, `navigate`, `displayscale`,
+  `windowresized`, `windowclosed`) carry `root`, the number of the window's node, once it has one.
+  `windowshown` and `windowfocus` are said of a node alone: one that takes over an open window hears both
+  for itself.
+- **A node that makes way for another.** When a batch removes one and adds another with an `id` of its own, the
+  first one's window stays as it was until the other has its first frame on the screen, 500 ms at most; when
+  the other goes before that, for the one in its place, or no longer. The interface has nothing more to do
+  with it: what is told of it names a node that is gone, and is dropped.
+- **An app that takes every node away.** One that runs without a window has none then. In any other the
+  window used last stays, empty, and draws the next node; the app ends when the person closes it.
+- **Frames.** A batch draws a frame in the windows it changed, and in no other.
+
+## The window's title bar
 
 A window opens with the platform's title bar unless the app asks for it hidden, where the window
 is opened: `"titleBar": "hidden"` in the `kit` section of its package.json (T561), or, for
@@ -353,7 +376,8 @@ window's own controls go (`window_controls`), and says how round the window's co
   compositor's shadow and the dark line just outside the edge that is part of it; the backend draws
   the light line just inside the edge, over the content, while the window does not fill the screen
   (T622). The backend says whether the window is drawn light or dark, and the shadow, its line and
-  the buttons follow (T812). The compositor's own three buttons go where `window_controls` asks
+  the buttons follow (T812). It says when the window is drawn busy, and the compositor then does not
+  darken it once more (T662; [threads.md](threads.md), "The compositor's ping"). The compositor's own three buttons go where `window_controls` asks
   (their start edge and center line; their size is the compositor's, and the `window_controls` node
   is as wide as the design's lights, 52 points), and a press in the `moves_window` nodes, less the nodes
   inside them that take presses (buttons, fields, anything that listens for a press, a drag or
@@ -403,6 +427,13 @@ is: the frame's chrome is `bg-chrome translucent:bg-material`.
       or pressed), when it has an entrance, an exit or a curve of its own, when it lies between
       whole points, when two marked elements have two backgrounds, and in each frame in which it
       moves on a curve that it follows.
+- **In a shell surface, on our compositor** (T1068; [shell-surfaces.md](shell-surfaces.md), "The
+  material"): the same, but for this.
+  - Each rectangle is told with the element's own corner radius, as no window's outline cuts it. Where
+    the compositor does not draw such corners, nothing is asked and `translucent:` does not apply.
+  - The state is the surface's own: of two surfaces of a program, one may have the material and the
+    other not.
+  - Nothing is declared opaque, and the backend paints no background of its own behind the elements.
 - **Elsewhere, for now:** nothing is asked, `translucent:` never applies, and the element paints its
   background.
 
@@ -488,21 +519,22 @@ JSON strings passed to `onEvent`, with `t` naming the event.
 
 | Event | Fields |
 | --- | --- |
-| `press` | `id`; `shift`, `cmd`, `alt`, each present (true) only when held for a press by the pointer: Shift-click extends a list's selection, `cmd` (Command on macOS, Control elsewhere) toggles a row; `count`, present only above 1: the press's place in a run of quick presses by the pointer (2 for the second press of a double press, which opens a list's row), counted against the platform's double-press interval |
-| `dpress` | `id` |
-| `longpress` | `id`, and `shift`, `cmd`, `alt` as for `press`: the pointer held still on the node for half a second, sent while it is still down. No `press` follows when it lifts. A scroll under it, or a move off the node, sends neither. Never from a key or assistive technology |
-| `action` | `id`, `n`: assistive technology asked for the node's action at place `n` of its `actions` |
-| `input`, `submit` | `id`, `v` (text), `seq` |
+| `press` | `id`; `shift`, `cmd`, `alt`, each present (true) only when held for a press by the pointer: Shift-click extends a list's selection, `cmd` (Command on macOS, Control elsewhere) toggles a row; `count`, present only above 1: the press's place in a run of quick presses by the pointer (2 for the second press of a double press, which opens a list's row), counted against the platform's double-press interval; `early` ("An input that came too early") |
+| `dpress` | `id`, `early` |
+| `longpress` | `id`, and `shift`, `cmd`, `alt`, `early` as for `press`: the pointer held still on the node for half a second, sent while it is still down. No `press` follows when it lifts. A scroll under it, or a move off the node, sends neither. Never from a key or assistive technology |
+| `action` | `id`, `n`, `early`: assistive technology asked for the node's action at place `n` of its `actions` |
+| `input`, `submit` | `id`, `v` (text), `seq`; `submit` has `early` too |
 | `focus`, `hover` | `id`, `on` |
 | `focuswithin` | `id`, `on`: the focus entered the node or a descendant (true), or left the subtree (false): it moved elsewhere in the window, or the focused descendant was removed; a move between two descendants sends nothing, nor does the window losing the keyboard (the focus stays where it is in the window, as for `focus`). With the focuswithin bit only; the node does not become focusable |
 | `scroll` | `id`, `x`, `y` (with the scroll bit only); a `multiline` input's too, as its text scrolls |
 | `selection` | `id`, `start`, `end`: an input's caret moved (`start` equal to `end`) or its selection changed, however it did: typing, a key, a press, undo, a text the client gave. In the units of `initial_selection`, the ends in order. At most once a frame, after the `input` of the same edit; not as the input appears, and never for a `secure` one (with the selection bit only) |
-| `keydown` | `id`, `key`, `shift`, `cmd`, `alt`, `ctrl`, `repeat` (held, and come again by itself): a key named in the node's `keys` |
+| `edits` | `id`, `can`: the input with the focus and the edits it can do now, by the names of `ed`, sent when either changes; `id` is absent when no input has the focus, and `can` when it can do none. A menu that opens over the input takes the focus and leaves this as it is. `root`, in an app of shell surfaces: the element of the one it is about. Sent to every client, asked for or not (`addFieldListener`; T1094) |
+| `keydown` | `id`, `key`, `shift`, `cmd`, `alt`, `ctrl`, `early`, `repeat` (held, and come again by itself): a key named in the node's `keys` |
 | `range` | `id`, `first`, `last` (exclusive): the rows a `vlist` or a `tlist` shows; for a `vlist` the client renders children with `index` props for them, for a `tlist` it is for the app alone (a table's `onRowsInView`). Worked out from the rows' estimate, without a padding above the rows. Sent when they change, never again for the same rows; `first <= last <= count`, at the end the last rows a viewport holds, and empty only for an empty list (T471) |
 | `rows` | `id`, `first`, `last` (exclusive), `req`: a frame is waiting for these rows of a `vlist`; the client renders them ahead of other work and marks the batch that brings them `answers: req` ([lists.md](lists.md)) |
-| `row` | `id`, `key`, `action`, and `shift`, `cmd`, `alt`, `count` as for `press`: the handler numbered `action` in a `tlist`'s template (of a press, a held press or a named action) fired for the record `key` |
-| `key` | `key`, `shift`, `cmd`, `alt`, `ctrl`, `repeat`: a key no focused element used (a window-level shortcut); `key` is the character typed (lower case with a command modifier held) or a named key, as for `keydown`. `root`: the element of the shell surface, or of the window, that has the keyboard; absent when the window has none |
-| `navigate` | `to` (`back` or `forward`): the mouse's back or forward button went down in the window (its release sends nothing). Not sent while another button's press is held, nor with a menu or a popover open; from a dialog it is. On macOS the system's own swipe between pages, where the person has turned it on for three fingers, comes as the button and so sends it too. The React client's `addNavigateListener`, which `CommandWindow` gives to the Back and Forward commands ([commands.md](commands.md)) |
+| `row` | `id`, `key`, `action`, and `shift`, `cmd`, `alt`, `count`, `early` as for `press`: the handler numbered `action` in a `tlist`'s template (of a press, a held press or a named action) fired for the record `key` |
+| `key` | `key`, `shift`, `cmd`, `alt`, `ctrl`, `repeat`, `early`: a key no focused element used (a window-level shortcut); `key` is the character typed (lower case with a command modifier held) or a named key, as for `keydown`. `root`: the node of the shell surface, or of the window, that has the keyboard; absent when the window has none |
+| `navigate` | `to` (`back` or `forward`): the mouse's back or forward button went down in the window (its release sends nothing). `root`: that window's node, absent when it has none. Not sent while another button's press is held, nor with a menu or a popover open; from a dialog it is. On macOS the system's own swipe between pages, where the person has turned it on for three fingers, comes as the button and so sends it too. The React client's `addNavigateListener`, which `CommandWindow` gives to the Back and Forward commands ([commands.md](commands.md)) |
 | `zoom` | `id`, `scale` (multiplies the zoom; above 1 zooms in), `x`, `y` (in the node's points), `phase` (`begin`, `change`, `end`; a wheel step is a lone `change`), `wheel` (from Control with the wheel, not a pinch); with the zoom bit only |
 | `dismiss` | `id`: an overlay should close (Escape, or for a modal one with `outside` a press outside it); with the dismiss bit only |
 | `load` | `id`, `width`, `height`: an `image` element's picture is on screen, its own size in pixels; with the load bit only |
@@ -510,24 +542,47 @@ JSON strings passed to `onEvent`, with `t` naming the event.
 | `context` | `id`, `x`, `y` (window points): a secondary press on the node; with the context bit only |
 | `adjust` | `id` and one of `step` (a number of steps: the arrow keys 1, the Page keys 10, up toward the end of the reading direction; assistive technology's increment and decrement 1), `limit` (`min` or `max`: Home and End) or `value` (set by assistive technology). The node is focusable and a slider unless it has another role; the client moves, snaps and clamps its value. With the adjust bit only |
 | `pointer` | `id`, `x`, `y` (window points): the pointer moved over the node; with the pointer bit only |
-| `track` | `id`, `phase` (`down`, `move`, `up`), `x`, `y` (the node's own points from its start edge, left or right by the reading direction, and its top), `w`, `h` (its size), `dx`, `dy` (the pointer's travel since the press in window points, toward the end edge for `dx`, whatever the node does meanwhile: a node that moves under its own drag places itself at its place at the press plus the travel), `canceled` (on `up`: the gesture was taken away, put back what it moved), `input` (the window's number for this pointer input, named back by the batch the app makes after handling it: "Drag delay"): a primary press on the node followed until release; with the track bit only |
-| `windowresized` | `width`, `height`, in points: the person resized the window by an edge or a corner, and has let go. Sent once a drag, and only when the size changed; never for a size the app, the framework or the display server chose, nor for a window that is maximized, tiled or full screen. `<Window onResizeEnd>` |
-| `displayscale` | `scale`: the pixels a point of the display the window is on, 1.5 included, sent when it changes. An app takes it to be 1 until told: one that connects when it is known already is told at once, unless it is 1. In an app of shell surfaces, `root`: the element of the one it is about; each is told its first, 1 too. A scale in 120ths, as displays give theirs, is the nearest double to it (4/3, not 1.3333334). No zoom of the app's counts, and an off-screen picture sends none. Not among the events the app answers for ("Busy state"). The React client's `useDisplayScale` |
+| `track` | `id`, `phase` (`down`, `move`, `up`), `x`, `y` (the node's own points from its start edge, left or right by the reading direction, and its top), `w`, `h` (its size), `dx`, `dy` (the pointer's travel since the press in window points, toward the end edge for `dx`, whatever the node does meanwhile: a node that moves under its own drag places itself at its place at the press plus the travel), `early` (on `up` alone), `canceled` (on `up`: the gesture was taken away, put back what it moved), `input` (the window's number for this pointer input, named back by the batch the app makes after handling it: "Drag delay"): a primary press on the node followed until release; with the track bit only |
+| `windowresized` | `width`, `height`, in points: the person resized the window by an edge or a corner, and has let go. Sent once a drag, and only when the size changed; never for a size the app, the framework or the display server chose, nor for a window that is maximized, tiled or full screen. `root`: the window's node, absent when it has none. `<Window onResizeEnd>` |
+| `windowshown` | `root`, `ms`, `shown`: the first frame with the content of a window's node is on the screen, since `ms` on the wall clock. Once for each node, however long its window was held for its content; its loading state counts. `shown`: `display`, the time is the display's own; `sent`, the display gives none, and `ms` is when this was said. A frame that never reached the screen is not told: the next one is (but on a Mac whose display gives no times, where the two cannot be told apart: `sent`) |
+| `windowfocus` | `root`, `on`, `ms`: the window of the node, or the shell surface that the node is, has the keyboard (`on`), or has it no more, since `ms` on the wall clock. It comes in order with what was typed. A menu of the window's own that takes the keyboard changes nothing. A node hears nothing until its window has it, and at once when it takes over a window that does |
+| `displayscale` | `scale`: the pixels a point of the display the window is on, 1.5 included, sent when it changes. An app takes it to be 1 until told: one that connects when it is known already is told at once, unless it is 1. `root`: the node of the window or the shell surface it is about, absent for a window that has none; each node is told its first, 1 too. A scale in 120ths, as displays give theirs, is the nearest double to it (4/3, not 1.3333334). No zoom of the app's counts, and an off-screen picture sends none. Not among the events the app answers for ("Busy state"). The React client's `useDisplayScale` |
 | `size` | `id`, `w`, `h`: the laid-out size in points, borders included, of a node with `follows_size`: after its first layout, then when it changes, at most once a frame. Not where a motion is on its way there, and not sent for a move, a scroll or another scale of the display that leaves the points alone. Hiding the node sends nothing: a size of 0 by 0 is never sent. A window that waits for its content while `loading` is laid out for it before its first frame, after each batch that changes something; of the sizes tried while the window takes its content's, only the last is sent. An `image` or a `shell_surface` tells a change of more than half a point, any other node every change |
 | `drag` | `id` (the `draggable` node, not its handle), `phase` (`down`, `move`, `up`), `placed` (`[x, y]`, the place its constraints gave, from its parent's start edge and top; when canceled, its place at the press), `room` (`[x, y]`, its parent's size less its own), `canceled`, `input` (as `track`'s). Sent for every input that drags a `draggable` node. A handle that listens for `track` too gets that event after, with the same `input` |
 | `focusedfirst` | `ask`, `found`: the answer to the op `ff` numbered `ask`, whether the node held something that can take the focus |
 | `focusplace` | `ask`, `rect`, `visible`: the answer to the op `fp` numbered `ask`, `[x, y, width, height]` in window points of what has the focus: all of it, and what the areas it scrolls in leave in view (no height or no width: out of view). Both absent when nothing in the node has the focus |
-| `presented` | `seq`, `ms` (wall clock, milliseconds since the epoch): the batch that asked is on the screen. In an app of shell surfaces: every surface it changed shows it; with none shown, the first that is |
+| `presented` | `seq`, `ms` (wall clock, milliseconds since the epoch): the batch that asked is on the screen. Every shell surface it changed shows it, or in an app the first of the windows it changed (one that is wholly covered is given no frames); with none shown, the first that is |
 | `error` | `message` |
 | `ping` | `seq`: answer with `pong(seq)` on reaching it. Worker model only, and only while events wait for the app (docs/threads.md, "Busy state") |
 | `closed` | |
-| `windowclosed` | The person closed the window of an app that runs without one (`kit.runsWithoutWindow`; docs/app-structure.md, "An app that runs without a window"): the window is gone and the process goes on, with no `closing`. Never sent to any other app. While the app has work under way (T858) it comes with `hold: "asked"` and the window is still there: the app answers with `{"op":"window"}`, `true` when it has other content for it. Without an answer in 500 ms the window goes, and `hold: "over"` says so |
+| `windowclosed` | The person closed a window, and the process goes on, with no `closing`: another is open, or the app runs without one (`kit.runsWithoutWindow`; docs/app-structure.md). The window is gone, and its node, which the app takes away now, is given no other. `root`: that node, absent for a window that has none. Not sent for the last window of any other app, which ends it. While the app has work under way (T858) it comes with `hold: "asked"` and the window is still there: the app answers with the batch that takes the node away, and one that puts another in its place has that drawn in the same window (for a window with no node it answers with `{"op":"window"}`). Without an answer in 500 ms the window goes, and `hold: "over"` says so |
 | `quitrequest` | The person asked the app to quit while it has work under way (`{"op":"unfinished"}`): the app goes on, and ends when it asks (`{"op":"quit"}`). Again for each Quit |
-| `system-menu-closed` | `id`, `value`: the menu shown by the system that was asked for as `id` is gone, with the chosen item's value, or `null` when nothing was chosen; once for each ("A menu shown by the system") |
-| `launch` | A launch reached the app (docs/app-structure.md, "Launches"): its start's own, or one handed to it on the session bus, checked first by `kit_core::launch`. `kind` is `activate`; `open` with `paths`, absolute and as given: each a string, or `{"bytes":"2f61ff"}`, its bytes in hexadecimal, when it is not UTF-8 (T663), which the React client makes a `Buffer`; `link` with `uri`, one link of a scheme the app declares, as it came (T646); or `action` with `name` and, for an action that takes one, `input`. The React client gives it to `onLaunch`, holding those that come before the first handler |
-| `activationtoken` | `req`, and `token` unless the desktop gives none: the answer to the request of the same number (`{"op":"activationToken"}`). A secret for a few seconds: never written to a log |
+| `system-menu-closed` | `id`, `value`, `early`: the menu shown by the system that was asked for as `id` is gone, with the chosen item's value, or `null` when nothing was chosen; once for each ("A menu shown by the system") |
+| `launch` | A launch reached the app (docs/app-structure.md, "Launches"): its start's own, or one handed to it on the session bus, checked first by `kit_core::launch`. `kind` is `activate`; `open` with `paths`, absolute and as given: each a string, or `{"bytes":"2f61ff"}`, its bytes in hexadecimal, when it is not UTF-8 (T663), which the React client makes a `Buffer`; `link` with `uri`, one link of a scheme the app declares, as it came (T646); or `action` with `name` and, for an action that takes one, `input`. The React client gives it to `onLaunch`, holding those that come before the first handler. With `ask`, a number (every one but `activate`), the client says which window comes forward for it (`{"op":"launched"}`); after 500 ms without an answer the one used last does (T820) |
+| `activationtoken` | `req` and `environment`, the variables that the started program is given, by name (none where the desktop gives no token): the answer to the request of the same number (`{"op":"activationToken"}`). A secret for a few seconds: never written to a log |
 | `cuttext` | `req`, and `text` (the whole of it) and `rect` (`[x, y, w, h]` in window points) unless no text is drawn cut there: the answer to the request of the same number (`{"op":"cutText"}`) |
 | `closing` | `reason` (`closed`, `quit`, `ended`): the process is about to end; answer with `closingDone()` when the app's handlers have settled, or it ends at the bound (200 ms; docs/app-structure.md, "When the process ends") |
+
+### An input that came too early
+
+A press or a key can be meant for what was there a moment before: a dialog opens over the window the person is
+typing in. `early` says so of each input that can confirm something (T949; `signals.rs`). The input does all
+it did; `mayConfirm()` of the React client answers by it. It is absent for an input that did not come too
+early, and in a window that has no node or a shell surface, where nothing is judged.
+
+| `early` | The input began |
+| --- | --- |
+| `shown` | less than 500 ms after the first frame with the content of the window's node was on the screen, or before |
+| `focus` | less than 500 ms after the window got the keyboard |
+| `pointer` | as a press in a window without the keyboard, less than 500 ms after the pointer came into it |
+| `repeat` | as a held key's repeat |
+
+- A press begins as the button goes down, a double press with its first, and one that follows quickly on
+  another with that one. A key begins as it goes down, and assistive technology's press as it arrives.
+- **Without the keyboard.** Our compositor sends a first click to the app, and gives the window the keyboard
+  after it. A desktop that does it the other way round gives nothing to tell that click by, and it is `focus`.
+  So is a click that is let go before the app has answered the input before it: the keyboard is there by then.
+- The times are the renderer's: on Linux when the window read the input, on macOS when it was made.
 
 ### Merged events
 
@@ -567,13 +622,15 @@ The host does not merge: a client in another language receives every event.
 | `{"op":"marks"}` | Start-up marks from the backend, as wall-clock milliseconds, for measurements. |
 | `{"op":"launch","launch":"native"\|"chosen"}` | How fast a flick's glide starts, for the whole process: `native` (the default) or the launch first chosen (docs/scrolling.md). Used by the canvas's scrolling entry. |
 | `{"op":"drags"}` | The delay of the recent drags (below, "Drag delay"); `native.drags()`. |
-| `{"op":"window","open":true\|false}` | An app that runs without a window opens or closes it, after the batches sent before the request are applied, so that the window's first frame draws them; the React client sends it as its `<Window>` is rendered or removed. Returns `true`; an error for any other app. |
-| `{"op":"unfinished","summary":S\|null}` | What the app is doing that a quit would cut short, in one line, or `null` when there is nothing any more (T858; `setUnfinishedWork`). Answers whether the app may start it: `false` once a quit was accepted, and then nothing is kept (T1055). `true` for `null` |
+| `{"op":"window","open":true\|false}` | An app that runs without a window opens or closes the window that no node is in, after the batches sent before the request are applied. The React client sends `false` for the window its start opened when the app shows none. While the tree has a `window` node it does nothing: such windows open and close with their nodes. Returns `true`; an error for any other app. |
+| `{"op":"unfinished","summary":S\|null,"window":ID}` | What the app is doing that a quit would cut short, in one line, or `null` when there is nothing any more (T858; `setUnfinishedWork`). Answers whether the app may start it: `false` once a quit was accepted, and then nothing is kept (T1055). `true` for `null`. `window`: the `id` of the window it is in, when it is one's: only that one's close then waits for the app's answer, and the last one's |
 | `{"op":"quit"}` | Ends the app, with `closing` `quit`. With `"asks":true`, as its Quit command: with work under way it is asked first (`quitrequest`). |
-| `{"op":"closeWindow"}` | The app's Close Window command: as the person's close of its window. |
+| `{"op":"closeWindow","root":N}` | A window's Close Window command: as the person's close of the window whose node is `root`; without one, of the window they used last. |
 | `{"op":"system-menus"}` | Whether the system shows this app's menus, the same for the life of the process (below, "A menu shown by the system"). |
 | `{"op":"system-menu","id":N,…}` | Opens one. Returns `true`; an error where the system shows none. |
-| `{"op":"activationToken","req":N}` | Asks for what lets a program the app starts now bring its window forward, for the press the app is answering (T511; desktop/compositor/docs/activation.md). Returns `true`; the answer is one `activationtoken` event with the same number, with no token from an ordinary window or where the desktop has none. `launchEnvironment()` in the React client. |
+| `{"op":"launched","ask":N}` | The answer to the `launch` of that number, after the batches sent before it: with `"root":N` the window with that node comes forward, with the keyboard; with `"window":"ID"` the one of that `id`, once a batch opens it; with `"refused":true` none; with nothing more the one used last. The launch's activation token is spent on that window alone. A window that opens while no other is open takes it at once. |
+| `{"op":"bringForward","root":N}` | The open window with that node comes to the front, with the keyboard, by the person's last press if that was in the app, or because another window of the app has the keyboard; else it asks for attention. Nothing for the one that has the keyboard. `bringForward()` in the React client. |
+| `{"op":"activationToken","req":N}` | Asks for what lets a program the app starts now bring its window forward, for the press the app is answering (T511; desktop/compositor/docs/activation.md). Returns `true`; the answer is one `activationtoken` event with the same number, with no variable where the desktop has no token. `launchEnvironment()` in the React client. |
 | `{"op":"cutText","req":N,"id":N,"at":[x,y]}` | Asks whether the text under a point (window points), inside the node `id`, is drawn cut: an ellipsis, a fade, or a clamp that does not hold every line (T861). Returns `true`; the answer is one `cuttext` event with the same number, read from the last frame. For a pointer at rest, not for every move. Nothing is found in a popup drawn on a surface of its own. `native.cutText` in the React client. |
 
 ### A menu shown by the system
@@ -594,6 +651,8 @@ sends a menu as data instead of drawing it as an overlay:
 - `id` is the client's own number for this menu, named back when it closes.
 - Where it opens is one of `anchor`, the test id of an element in the window (the menu opens below
   it, at its start, and is at least as wide), and `at`, a point `[x, y]` in window points.
+- `root` is the element of the `<Window>` it opens in. Left out, it is the window with that element, or
+  for a point the one the person used last.
 - `selected`, for a select: the chosen item's value. That item then lies over the anchor.
 - `minWidth` is the narrowest it and its submenus may be, and `gap` the space between the anchor and
   the menu below it, both in points and 0 when absent.

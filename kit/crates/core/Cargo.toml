@@ -16,7 +16,8 @@ publish.workspace = true
 test-hooks = []
 
 [dependencies]
-serde.workspace = true
+# `rc`: a style or a drawing that a list's rows share is read into its shared place (props.rs).
+serde = { workspace = true, features = ["rc"] }
 serde_json.workspace = true
 # The rename that never replaces (src/fs.rs): renameat2 on Linux, renameatx_np on macOS.
 libc = "0.2"

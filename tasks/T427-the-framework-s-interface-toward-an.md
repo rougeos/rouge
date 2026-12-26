@@ -5,7 +5,7 @@ status: done
 owner: t656-app-package
 area: kit
 created: 2026-12-22
-updated: 2026-12-24T02:32Z
+updated: 2026-12-24T05:05Z
 ---
 
 ## Goal
@@ -91,6 +91,7 @@ So until this is done, every framework release is its own branch and every app i
   - kit-react package writes needs from the bundle it built, and its check refuses a difference; interface/serves.mjs prints what the framework serves. The page has the rules, and says that both sides read 1.0 until the first publication.
   - Passed on arm64 and x86_64 (gh-51492061595, gh-51492086743): the command line's 84 tests, types, and Files packaged with needs=1.0 like its bundle's first line.
   - Not seen yet: a package that went through the base system's elements.
+- 2026-12-24T05:05Z What a package needs is written before its download, on main in db8e7e554.
 
 ## Result
 

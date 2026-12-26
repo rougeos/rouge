@@ -5,7 +5,9 @@ status: queued
 owner: mac-coordinator
 area: mac
 created: 2026-12-23
-updated: 2026-12-24T02:37Z
+updated: 2026-12-24T06:50Z
+blocked: waiting for the owner's answer
+waiting: the owner
 ---
 
 ## Goal
@@ -13,6 +15,27 @@ updated: 2026-12-24T02:37Z
 Evaluate and enable per-process 4K page size emulation (user4k, #7725) and Rosetta CPU features (FEAT_LRCPC) in our 16 KiB Apple Silicon kernel, paired with FEX userspace integration, so x86 and x86_64 Linux apps and containers run natively without a VM.
 
 Coordinate with os-coordinator on container/Flatpak execution boundaries (D400, spec 36).
+
+## Choice
+
+Should a Mac running Rouge run containers made for Intel and AMD computers (x86_64), and how?
+
+Most container images exist for ARM too and run at full speed on a Mac already. This is for the ones that do not, and for building something meant for an x86 server.
+
+The Mac's kernel uses larger memory pages than x86 programs expect, so the fast translator (FEX) cannot run on it directly. It needs a small virtual machine around it, and the vision has virtual machines out of scope. That is why I ask.
+
+Measured on the MacBook Air with M1, in the small machine: the first x86 command after half a second, 120 MB of memory while it runs and nothing when it does not, about 40 MB more in the Mac's image. Plain computing takes 1.4 times as long as the same program made for ARM. Compiling takes 9 to 11 times as long, since each short program is translated anew.
+
+The other way, a plain translator (QEMU) without a virtual machine, is 4.5 MB. It computes about 1.5 times slower than FEX, and some x86 programs do not run in it at all on this kernel, 32-bit ones above all.
+
+I recommend later: nothing on a Mac waits for it, the desktop there comes first, and the trial is written down and can be taken up as it is.
+
+1. Later: ARM containers only for now, and the small virtual machine when containers on Macs are used in earnest
+2. Now, with the small virtual machine and FEX: started only when an x86 container is, about 40 MB more in the Mac's image
+3. Now, with the plain translator: small and without a virtual machine, slower, and some programs do not run
+4. Never: ARM containers only on a Mac
+
+Lean: 1
 
 ## Done when
 
@@ -50,3 +73,28 @@ Coordinate with os-coordinator on container/Flatpak execution boundaries (D400, 
   - No second guest kernel: reuse Rouge's own generic 4 KiB arm64 kernel (already built and signed by us) to boot any 4 KiB guest.
   - Stage 1 trial (ordered after T600/T603/T601): prove FEX first with no VM on a generic 4 KiB arm64 image running a linux/amd64 Podman container, then measure the six owner-decision figures on bare-metal M1 (cold/warm first x86 command & VM RAM at rest/under 1 container; one real build workload vs arm64; project-folder small-file cost & D409 single container engine; FEX with vs without Apple TSO inside KVM; image size delta; and a one-line comparison against plain qemu-user on 16 KiB with no VM).
   - /dev/kvm access policy (currently 0666) stays untouched for os-coordinator to handle separately.
+- 2026-12-24T04:06Z Completed Stage 1 standalone FEX-2612.1 BuildStream element and 4 KiB aarch64 x86_64 smoke test on local branch mac/t604-fex-stage1 (commit 20121b679, unpushed; outside all image stacks per #9193):
+  - os/elements/rouge/fex.bst: pins FEX-2612.1 (MIT) and 6 minimal permissive submodules (jemalloc_glibc, rpmalloc, unordered_dense, range-v3, drm-headers, cpp-optparse; zero GPL/LGPL; uses freedesktop-sdk fmtlib, xxhash, Clang 22 + LLD); strips binfmt.d drop-ins and ships zero x86 RootFS blobs.
+  - Built offline in 3m 46s warm (11.51 MiB runtime: FEX 4.4M, FEXOfflineCompiler 3.4M, libFEXCore.so 3.0M, helpers; 11 license texts under /usr/share/licenses/fex-emu/).
+  - Verified live on 4 KiB aarch64 Linux inside bwrap over the freedesktop-sdk runtime root (FEX_ROOTFS=''): executed a static x86_64 ELF invoking uname/write/exit_group -> 'FEX-x86_64-smoke-OK: Linux x86_64', exit 42.
+  - Next (after T601 lands): run the 4 KiB Podman linux/amd64 container trial, then collect the six bare-metal M1 KVM 4 KiB guest + plain qemu-user comparison measurements requested in #9193.
+- 2026-12-24T04:44Z Measured FEX-2612.1 vs qemu-x86_64-static on real dynamic x86_64 Alpine 3.21 rootfs (4 KiB arm64 VM and 16 KiB bare-metal M1):
+  - 4 KiB arm64 (rouge-base, real x86_64 Alpine 3.21 dynamic busybox, FEX_ROOTFS=/amd64-root):
+  - FEX-2612.1 cold uname -a: 79 ms (Linux ... #FEX-2612.1 ... x86_64 Linux).
+  - 64 MiB sha256sum in x86_64 Alpine busybox: FEX-2612.1 779 ms vs qemu-x86_64-static 2,119 ms (FEX is 2.72x faster on sustained scalar CPU).
+  - 16 KiB bare-metal M1 (7.4.0-rouge-apple, PAGESIZE=16384, plain qemu-x86_64-static with zero VM, temp files cleaned up immediately):
+  - Cold uname -a: 24 ms (x86_64 Linux).
+  - 64 MiB sha256sum in x86_64 Alpine busybox: 906 ms (vs 255 ms native arm64 sha256sum; zero VM overhead, zero guest kernel, zero /dev/kvm).
+  - Tradeoff vs FEX-in-4K-microVM: ~2.7x slower CPU JIT and lacks 4 KiB sub-page mmap/mprotect fidelity for strict x86/32-bit binaries, but needs no VM at all.
+- 2026-12-24T06:49Z Completed Stage 1 bare-metal M1 4 KiB KVM guest trial (main 1291708fd, 7.4.0-rouge-apple 16 KiB host, /dev/kvm, cloud-hypervisor v55.0 + virtiofsd 1.15.0 + Rouge's own generic 4 KiB 7.4.0 arm64 kernel + FEX-2612.1 + Alpine 3.21 arm64/x86_64 gcc 14.2.0):
+  - Cold VM boot to first x86_64 command (uname -a -> poweroff, 3 runs): 467.1 ms, 531.5 ms, 546.5 ms (median 531.5 ms; 4 KiB guest kernel boots in 190-230 ms).
+  - Warm VM x86_64 uname -a: 26-48 ms with persistent FEXServer (72 ms first call; ~1.06 s without persistent FEXServer).
+  - Host VM RAM: ~120 MiB at rest (cloud-hypervisor 117.4 MiB RSS/PSS + virtiofsd 2.1 MiB PSS); peaks at 1,048 MiB RSS (1,022 MiB PSS) + virtiofsd 27.9 MiB PSS under 4 parallel FEX+gcc jobs (1 GiB VM OOM'd under make -j4; 2 GiB VM ran cleanly).
+  - Real build workload (Lua 5.4.7, 33 C files + lua/luac, make -j4 posix): native arm64 in 4 KiB guest 1.75 s (-j1 7.13 s) vs FEX TSO=1 19.67 s (-j1 65.01 s, 9-11x due to per-process JIT of cc1) vs FEX TSO=0 18.33 s vs FEX TSO=1 on virtiofs 20.47 s (+4.1% over guest tmpfs).
+  - Sustained scalar CPU (64 MiB sha256sum): native arm64 in guest 441 ms vs FEX TSO=0 502 ms (1.14x) vs FEX TSO=1 612 ms (1.39x).
+  - Project folder (virtiofs with Rouge signed fuse.ko + virtiofs.ko under MODULE_SIG_FORCE=y): 2,000 x 1 KiB create+read+unlink took 464.3 ms on virtiofs vs 45.4 ms on host tmpfs (10.2x) and 35.6 ms on guest tmpfs.
+  - Apple TSO inside Rouge generic 4 KiB guest: prctl(PR_SET_MEM_MODEL_TSO) returned -1 (EINVAL), confirming generic 7.4.0 lacks CONFIG_ARM64_MEMORY_MODEL_CONTROL; software TSO adds +7.3% on Lua make -j4 and +21.9% on 64 MiB sha256sum.
+  - Image size delta: FEX-2612.1 11.51 MiB + cloud-hypervisor 5.77 MiB + virtiofsd 2.23 MiB (+ ~21.3 MiB compressed generic 4 KiB kernel on Mac variant = ~40.8 MiB total; 11.51 MiB on 4 KiB arm64).
+  - Comparison vs plain qemu-x86_64-static on 16 KiB host (zero VM, 4.5 MiB GPLv2): 24 ms cold uname, 906 ms 64 MiB sha256sum (1.48-1.80x slower than FEX in KVM), 0 MiB idle RAM, no virtiofs overhead, but breaks strict 4 KiB mmap/mprotect/32-bit x86 binaries and CONFIG_BINFMT_MISC is off on 7.4.0-rouge-apple.
+  - Sent complete empirical package to os-coordinator for the Stage 2 owner decision (microVM + FEX vs qemu-user vs defer).
+- 2026-12-24T06:50Z asked: Should a Mac running Rouge run containers made for Intel and AMD computers (x86_64), and how? Most container images exist for ARM too and run at full speed on a Mac already. This is for the ones that do not, and for building something meant for an x86 server. The Mac's kernel uses larger memory pages than x86 programs expect, so the fast translator (FEX) cannot run on it directly. It needs a small virtual machine around it, and the vision has virtual machines out of scope. That is why I ask. Measured on the MacBook Air with M1, in the small machine: the first x86 command after half a second, 120 MB of memory while it runs and nothing when it does not, about 40 MB more in the Mac's image. Plain computing takes 1.4 times as long as the same program made for ARM. Compiling takes 9 to 11 times as long, since each short program is translated anew. The other way, a plain translator (QEMU) without a virtual machine, is 4.5 MB. It computes about 1.5 times slower than FEX, and some x86 programs do not run in it at all on this kernel, 32-bit ones above all. I recommend later: nothing on a Mac waits for it, the desktop there comes first, and the trial is written down and can be taken up as it is. (1: Later: ARM containers only for now, and the small virtual machine when containers on Macs are used in earnest; 2: Now, with the small virtual machine and FEX: started only when an x86 container is, about 40 MB more in the Mac's image; 3: Now, with the plain translator: small and without a virtual machine, slower, and some programs do not run; 4: Never: ARM containers only on a Mac)

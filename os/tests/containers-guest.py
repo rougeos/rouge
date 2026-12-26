@@ -31,7 +31,7 @@ WORK = "/run/ct"
 BASE, COUNT, STRIDE, FIRST, LAST = 0x70000000, 65536, 0x40000, 1000, 2022
 # The rootfs of the test image: the image's own programs and their libraries.
 BINS = ["/usr/bin/sh", "/usr/bin/id", "/usr/bin/chown", "/usr/bin/stat", "/usr/bin/sleep", "/usr/bin/cat",
-        "/usr/bin/touch", "/usr/bin/mkdir", "/usr/bin/ls", "/usr/bin/setpriv"]
+        "/usr/bin/touch", "/usr/bin/mkdir", "/usr/bin/ls", "/usr/bin/setpriv", "/usr/bin/dmesg", "/usr/bin/genl"]
 RESULTS = []
 CARRY = {}
 
@@ -234,6 +234,7 @@ def before(u1, pw1, u2, pw2, u3, pw3):
     guard("CT2", lambda: built.update(ct2(u1, ids[u1])))
     guard("CT3", lambda: ct3(u1, u2, ids))
     guard("CT5", lambda: ct5(u1, ids[u1], roots_before[u1], built))
+    guard("CT10", lambda: ct10(u1))
     guard("CT6", lambda: ct6(u1, ids[u1]))
     guard("CT7", lambda: ct7(u2, ids[u2], u3, pw3))
     guard("CT9", ct9)
@@ -397,6 +398,25 @@ def ct5(u1, ids, root_before, built):
     result("CT5", checks, ev)
 
 
+def ct10(u1):
+    """What a container reaches of the kernel (os/files/hardening, task
+    T513): as the container's root, nothing of the kernel's log, and no
+    module loaded by asking for a netlink family that nothing uses."""
+    # genl's own answer for a family that is not there says that the question
+    # reached the kernel. (Where the family is there, this image's genl aborts
+    # while printing it, so its success is no control.)
+    probe = "dmesg >/dev/null 2>&1; echo dmesg=$?; genl ctrl get name nbd 2>&1; echo nbd=$?"
+    checks = {"nbd not loaded before": not os.path.isdir("/sys/module/nbd"),
+              "the kernel has the module": sh("modprobe --show-depends nbd")[1].count("nbd.ko") == 1}
+    rc, out = as_user(u1, f"podman run --rm --network=none --pull=never --user 0 localhost/ct-multi sh -c '{probe}'")
+    got = dict(l.split("=", 1) for l in lines(out) if "=" in l)
+    checks["the kernel's log is refused"] = got.get("dmesg", "0") != "0"
+    checks["the kernel says there is no nbd family"] = got.get("nbd") == "255" and "No such file or directory" in out
+    checks["asking for nbd loads nothing"] = not os.path.isdir("/sys/module/nbd")
+    checks["root on the machine reads the log"] = sh("dmesg | head -1")[1] != ""
+    result("CT10", checks, {"container": out})
+
+
 def ct6(u1, uid_gid):
     """Sign-out with containers running leaves no process of the account
     or of its range: one whose process 1 runs as a user inside and ignores
@@ -411,9 +431,10 @@ def ct6(u1, uid_gid):
     checks["a container's process in the range before"] = any(p[1] == "sleep" for p in running)
     rc, ev["ps"] = as_user(u1, "podman ps --format '{{.Names}} {{.Status}}'")
     checks["both containers up"] = "ct-sleep Up" in ev["ps"] and "ct-root Up" in ev["ps"]
-    t0 = time.time()
+    t0 = time.time_ns()
     ok, reply = fe("signout", u1)
-    ev["signout"] = {"ok": ok, "seconds": round(time.time() - t0, 1), "reply": reply}
+    note(t0, condition="programs that do not end when asked")
+    ev["signout"] = {"ok": ok, "seconds": round((time.time_ns() - t0) / 1e9, 1), "reply": reply}
     left = owners_of(of_account(uid))
     ev["left after sign-out"] = left
     checks["sign-out succeeded"] = ok
@@ -433,7 +454,9 @@ def ct7(u2, uid_gid, u3, pw3):
     rc, ev["run -d"] = as_user(u2, "podman run -d --name ct-sleep --network=none --pull=never localhost/ct-multi")
     checks["storage and a running container before"] = b["built"] and len(owners_of(
         lambda i: rule(uid) <= i < rule(uid) + COUNT)) >= 1
+    t0 = time.time_ns()
     ok, reply = fe("wipe", u2)
+    note(t0, condition="programs that do not end when asked")  # the container's
     ev["wipe"] = reply
     checks["wiped"] = ok
     checks["no process of the account or its range"] = owners_of(of_account(uid)) == []
@@ -443,6 +466,11 @@ def ct7(u2, uid_gid, u3, pw3):
     # The list of given IDs outlives a restart of the service.
     ev["restart"] = restart_service()
     checks["the service restarted"] = ev["restart"] is True
+    # Its programs have 5 s to end, and a wipe's limit is 3 s: it is slow in
+    # every run, so the service must say so (os/accounts/src/slow.rs).
+    _, said = sh("journalctl --sync && journalctl -b -u rouge-accounts -p warning -o cat --no-pager")
+    ev["the journal"] = [l for l in said.splitlines() if ": slow, " in l]
+    checks["the journal names the slow wipe"] = any(l.startswith(f'"wipe" "{u2}": slow, ') for l in ev["the journal"])
     ok, reply = fe("create", u3, "--size", "1G", env={"NEWPASSWORD": pw3})
     ev["create u3"] = {k: reply.get(k) for k in ("uid", "error")}
     uid3 = reply.get("uid")
@@ -454,6 +482,13 @@ def ct7(u2, uid_gid, u3, pw3):
                                                                   and rule(uid3) != rule(uid))
     CARRY["u3"] = su.get(u3)
     result("CT7", checks, ev)
+
+
+def note(t0, **kw):
+    """For os/tests/request_times.py: what this test did to requests from
+    `t0` until now (accounts-guest.py, `note`)."""
+    with open("/run/ag/request-notes", "a") as f:
+        f.write(json.dumps({"t0": t0, "t1": time.time_ns(), **kw}) + "\n")
 
 
 def restart_service():
@@ -501,6 +536,7 @@ def ct9():
     # the service there: the intent written, no image yet).
     with open(PAUSE, "w") as f:
         f.write("create ct6 1\n")
+    t0 = time.time_ns()
     proc = subprocess.Popen([FE, "create", "ct6", "--size", "1G"], env={**os.environ, "NEWPASSWORD": pw},
                             stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
     for _ in range(600):
@@ -515,6 +551,7 @@ def ct9():
         if os.path.exists(p):
             os.unlink(p)
     out = proc.communicate(timeout=300)[0]
+    note(t0, op="create", user="ct6", what="held at step 1")
     ev["create ct6"] = out[-500:]
     uid6 = uid_of("ct6") if exists("ct6") else None
     checks["paused at the creation's first step"] = ev["paused"]

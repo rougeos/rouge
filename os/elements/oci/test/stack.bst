@@ -54,6 +54,9 @@ depends:
 # lets it do (rouge/leave-rights.bst): TEST/dev image only until both outside
 # readings are done and the desktop calls it (os/files/product-absent).
 - services/leave/leave.bst
+# Unprivileged per-user power and brightness session service (task T601, D300):
+# TEST/dev image only for now (os/files/product-absent).
+- services/power/power.bst
 # The framework's native module and fonts (task T257, stage 1), built
 # without the renderer's spell checking (the owner's open licence question):
 # TEST/dev image only, never in a product image (the lint job checks).
@@ -77,6 +80,10 @@ depends:
 # framework, Files and Quick Look get the pixels of a picture or a PDF page
 # they do not trust. dev/TEST image only, with them.
 - rouge/picture-helper.bst
+# The picture of the song that plays (task T882, os/services/now-playing):
+# the socket and the unit of the framework's kit-artwork, which kit/system.bst
+# builds. dev/TEST image only, with the framework.
+- services/now-playing/now-playing.bst
 # The power modes of the battery menu (task T899, os/docs/power-modes.md).
 # TEST/dev image only until a mode has been seen to reach a real processor.
 - rouge/power-modes.bst

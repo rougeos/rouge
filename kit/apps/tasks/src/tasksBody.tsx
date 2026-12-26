@@ -88,7 +88,7 @@ const ListPane = tiwi(Column)`
     panels: {
       one: `
         w-[300px]
-        border-r
+        border-e
         border-line-0
       `,
       two: "w-full",

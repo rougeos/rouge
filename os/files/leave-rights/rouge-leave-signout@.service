@@ -28,3 +28,5 @@ ProtectSystem=strict
 ProtectHome=yes
 PrivateNetwork=yes
 RestrictAddressFamilies=AF_UNIX
+SystemCallFilter=~@aio
+SystemCallErrorNumber=EPERM

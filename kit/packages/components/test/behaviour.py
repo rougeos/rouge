@@ -33,6 +33,7 @@ def overlays(a):
     """Menus, selects, the context menu, the tooltip and the dialog (docs/overlays.md)."""
     # Menu: a press opens it; the trigger reports expanded and the popup is a menu.
     check("a11y.menu-trigger-collapsed", "collapsed" in node(a, "menu").get("states", []), node(a, "menu").get("states"))
+    had = focused(a)
     click(a, "menu")
     m = node(a, "menu-menu")
     check("menu.opens", m.get("role") == "menu" and "expanded" in node(a, "menu").get("states", []), [m.get("role"), node(a, "menu").get("states")])
@@ -45,7 +46,8 @@ def overlays(a):
     key("Down")
     key("Return")
     check("menu.arrows-skip-disabled-and-return", out(a, "menu") == "rename" and not find(a.tree(), "menu-menu"), out(a, "menu"))
-    check("menu.focus-returns", "menu" in focused(a), focused(a))
+    # To the text area that had it, not to the menu's button: a press there takes it from no field (T1094).
+    check("menu.focus-returns", had != [] and focused(a) == had, [had, focused(a)])
     # Type-ahead.
     click(a, "menu")
     typed("du")
@@ -255,6 +257,16 @@ def caret_checks(a):
     check("caret.fades", between >= 1, {"pictures": len(samples), "between": between})
     hidden = [s for s in samples if s[1] < 0.05]
     check("caret.hides", bool(hidden), hidden[:3])
+    # What the blink costs with nothing else happening: one frame for each change of opacity, the
+    # steps of the two fades, and none for a wake that would draw the same frame again (T520).
+    # Five whole cycles, so that a frame more or less at either end does not count.
+    period = k["on"] + k["fade-out"] + k["off"] + k["fade-in"]
+    f0, t0 = a.inspect.frames(), time.monotonic()
+    time.sleep(5 * period)
+    f1, t1 = a.inspect.frames(), time.monotonic()
+    drawn = (f1 - f0) * period / (t1 - t0)
+    check("caret.frames-a-cycle", abs(drawn - 2 * k["fade-steps"]) <= 0.5,
+          {"a cycle": round(drawn, 2), "frames": f1 - f0, "seconds": round(t1 - t0, 3)})
 
 
 def slider_checks(a):

@@ -1,11 +1,11 @@
 ---
 id: T761
 title: Compositor: GTK apps at three quarters of their size, a first trial
-status: in-progress
+status: done
 owner: t378-toolkit-look
 area: kit
 created: 2026-12-23
-updated: 2026-12-24T01:58Z
+updated: 2026-12-25T07:12Z
 preview: page GTK apps at our size
 ---
 
@@ -55,11 +55,11 @@ Lean: 1
 
 ## Done when
 
-- [ ] One GTK 4 app at three quarters under our compositor: resizing, its menus' places, pointer, touch, text input and dragging it between scales, each with a check
+- [x] One GTK 4 app at three quarters under our compositor: resizing, its menus' places and the pointer, each with a check. Touch, text input and dragging between scales are converted by the change that brings each of them to the compositor, as its page says: it has no touch screen, no input methods and one screen today
 - [x] Text sharpness at scales 1, 1.5 and 2 measured and pictured, GTK 3 at scale 1 included, for the owner to see before anything ships
 - [x] What it costs in the compositor, in lines and in frame time, and whether it is ours or a change of the library
 - [x] What happens to Firefox and other browsers, which read GTK's font but should not be shrunk
-- [ ] A report with a go or a no, and the next steps placed in the plan
+- [x] A report with a go or a no, and the next steps placed in the plan
 
 ## Log
 
@@ -147,3 +147,80 @@ Lean: 1
   - Chromium: page text identical to the pixel.
   - Firefox: all its text is slightly softer. The top and bottom edges of letters are 6 to 11 % less steep at every scale; nothing is cut. Plain when enlarged, faint at true size.
   - It is how our own apps draw text. The portal cannot give GTK 4 one value and Firefox another. Told to the coordinator, whose call it is before an image has it.
+- 2026-12-24T02:39Z The two style files, tried in real Flatpak sandboxes (stock 1.18.6, arm64)
+  - The two entries alone do nothing for a new app, and Flatpak does not say so. It mounts a single file only if the folder around it is already in the app's own data.
+  - With those folders there it works: GTK 3 and GTK 4 take the raised font, Firefox's tabs keep 13 px, the app cannot write the files and sees nothing else of the account's folders.
+  - With entries for the whole folders an app could read the places saved in the file dialog, so it stays with the two files.
+  - What the base has to build is sent to its coordinator: the entries, the folders, and the session's settings folder wherever Flatpak is started from.
+  - Next: the rule for which apps are scaled, as half a page.
+- 2026-12-24T02:40Z Which apps are scaled: the rule is written as a proposal, with no code yet (gtk-three-quarters.md, b57ac14b8)
+  - GTK 4 and GTK 3 apps, known by what their process has loaded (T755), with no list of names. Browsers, Qt, our own apps and unknown ones are left as they are.
+  - The scale and the raised font have one switch, since each alone makes text the wrong size.
+  - Open: whether GNOME Web, a browser that is a GTK app, is scaled like the rest.
+  - The base's half of the two style files is T1188, started.
+  - Waiting for: the coordinator's word on the rule.
+- 2026-12-24T02:49Z The rule for which apps are scaled stands as written (the coordinator, 2026-12-24)
+  - GTK apps that show web pages are scaled like the rest. Two pictures of GNOME Web, scaled and left out, are made before it is on, to see that its text and controls come out at our size and its pages at 75 %.
+  - The code starts now: first the switch and what writes the two style files, then the scale. It stays off until the base's half (T1188) is on main and in an image.
+- 2026-12-24T02:50Z GNOME Web's pictures are being made; the code waits for T1119's repairs, which go first
+- 2026-12-24T02:56Z GNOME Web tried, scaled and left out, in its real sandbox at scale 1 and 2
+  - Scaled: its bar's text is 13 px and its buttons are our size; a box of 200 px in its page is 149 to 149.5 points wide, so pages are at 75 %.
+  - Left out: its text is 17 px and its buttons a third larger than ours; the page keeps its size.
+  - So GTK apps that show web pages are scaled like the rest. The code starts after T1119's repairs.
+- 2026-12-24T03:19Z The first version of the code is written, off, and pushed (kit/t761-gtk-on, 91edecef3)
+  - A small program raises the text of GTK apps in the account's two style files at the session's start, and leaves a switch for the compositor. A person's own text in them stays and wins.
+  - The compositor scales an app by the toolkit that T755 finds, if the switch names it. The trial's list of names is gone.
+  - Its first compile and its checks run on a hosted machine. Nothing is turned on before T1188 is in an image.
+- 2026-12-24T03:26Z First compile and checks on a hosted machine (91edecef3): all pass
+  - 48 unit tests in the portal's crate and 308 in the compositor's, no warning from clippy.
+  - Of the compositor's own check the steps app_scaled and toolkits, in both renderers: 301 pass.
+  - Each kind of app in the rule's table is scaled or left as the table says; the switch counts as it was when an app connected; an app whose toolkit is known too late is not scaled.
+  - 100 points of a finger move a scaled GTK app's content by 99.9 to 100 points of the screen.
+  - Running: 26 faults put in one at a time. Not done yet: real GTK 4, GTK 3, Qt, Firefox and Chromium in Flatpak with this code, and the unit in an image.
+- 2026-12-24T03:41Z The unit that raises the text is checked by a person's own service manager (68af5ca85), 7 of 7
+  - As shipped it is off and makes nothing. On, both style files and the switch are there before a stand-in for the compositor starts.
+  - It can write nowhere else in the home folder. One that hangs is ended after 5 s, and the compositor starts all the same.
+  - Not tried: the unit in an image.
+- 2026-12-24T03:54Z Seven real apps in their Flatpak sandboxes under the new rule, off and on, at scale 1 and 2 (arm64)
+  - Three quarters with the switch on: a GTK 4 app, two libadwaita apps, a GTK 3 app. Their own size: a Qt app, Firefox, Chromium. With the switch off all seven keep their size.
+  - gedit's title is as wide as before (128 and 130 px) with its controls at our size, so its text stays as large as it was.
+  - 26 faults put in one at a time are all caught. One had been caught for the wrong reason, which showed a check that was missing: the switch changed between an app's connection and its first window. It is there now.
+  - The branch stands on top of T1119's (8149b53fd). The full run 51504356041 is under way.
+  - Not tried: a real screen, real apps on x86_64, the unit in an image, and the base's own way to give the two files (T1188).
+- 2026-12-24T04:10Z Full run 51504356041 on 8149b53fd (T761 on top of T1119, switched off) is green.
+  - 5,612 checks pass, 0 fail, 0 unjudged, on arm64. The workflow skips x86_64 on a branch.
+  - `app_scaled` ran in both renderers, 0 failed.
+- 2026-12-24T04:34Z A fault of mine found and repaired at 6bc34e55b: in an image the unit could not have written the two files, so turning the scale on would have done nothing.
+  - The unit named its folder by what the service manager calls the settings folder. In the image that is another one than the session gives to programs. My check had made the two the same, so it passed.
+  - The base would also have refused the unit for its name and its target. It is `rouge-portal-gtk-style.service` now and starts with `graphical-session.target`, before the session's apps. The compositor does not wait for it.
+  - `test/style.py` now runs it between the units of the image, with the settings folder of an account: 7 of 7. With the old line put back 3 of them fail.
+  - Full run 51507553460 on cf287d004, the commit before: 5,615 pass, 0 fail, 0 unjudged. Since then only the unit, its check by hand, a page and a comment changed.
+  - Still not tried: the unit in an image, a real screen, real apps on x86_64. A touch screen, input methods and two screens cannot be checked: the compositor has none of them yet.
+- 2026-12-24T04:36Z The OS coordinator adds the program, its unit and its link with the desktop pin that first holds T761.
+  - The image test will look at the switch file after a sign-in: absent while it is off, two lines when it is on.
+- 2026-12-24T04:42Z The code read whole by the coordinator at 6bc34e55b and accepted: the compositor's half, the program that writes the two style files, its unit, the checks and the pages. It is in the next tree, switched off.
+  - The scale is turned on by one word in the unit, after one look in an image that has T1188: the switch file has to name both folders.
+  - Of the first 'Done when' item, touch, text input and dragging between scales cannot be checked: the compositor has no touch screen, no input methods and one screen. Each gets its conversion in the change that adds it, as the page says.
+- 2026-12-24T04:53Z reworded item 1 of 'Done when'; it was: One GTK 4 app at three quarters under our compositor: resizing, its menus' places, pointer, touch, text input and dragging it between scales, each with a check
+- 2026-12-24T04:53Z checked: One GTK 4 app at three quarters under our compositor: resizing, its menus' places and the pointer, each with a check. Touch, text input and dragging between scales are converted by the change that brings each of them to the compositor, as its page says: it has no touch screen, no input methods and one screen today
+- 2026-12-24T04:53Z checked: A report with a go or a no, and the next steps placed in the plan
+- 2026-12-24T05:05Z The compositor's part is on main in c865ccf89, behind a start option. The writer of the two GTK files comes with the next tree.
+- 2026-12-24T05:23Z The portal's font name, measured in real sandboxes (hosted job gh-51514729584, arm64): proposal is to keep "Inter Variable"
+  - "Rouge System" is a fontconfig rule, which Flatpak does not pass on: GTK 4, GTK 3 and Qt draw it as a name that does not exist, Latin in DejaVu Sans
+  - a list of our three names gives our Thai and Korean in GTK 4, GTK 3 and Qt, but Firefox takes it as an unknown name and loses Inter
+  - Qt takes no font from the portal: KCalc is the same picture under all three names
+- 2026-12-24T07:03Z blocked: The look at an image that has T1188 and this part. The base needs install lines for rouge-gtk-style and its unit, and the portal's pin moved: both are with the base system's coordinator (T1296's thread of messages). Nothing is being built here meanwhile.
+- 2026-12-24T07:44Z The writer of the two files and its unit are on main in 58691c981, D243 with them; kit run 51534947132 and desktop run 51534951840, read job by job. Left: the look at an image, then one word turns it on.
+- 2026-12-24T18:17Z Seen on a real machine by the OS side with the eighth build, the unit as it ships but for its one word: Calculator from Flathub is three quarters of its size, its text is as large as our own apps' and nothing is cut off; a click, typing and the menu work; Firefox keeps its size; switched off again, nothing stays behind. The coordinator looked at the pictures.
+  - Turned on, for the twelfth build. Not run again: the unit is what the OS side tried, and the check of it is started by hand.
+  - Two small things seen: the panel with the keys ends one pixel short of the window's right edge, and the desktop refused the menu's hold on the keyboard and pointer twice in its log (the menu worked). Both are looked at next.
+- 2026-12-24T18:41Z On, on main in b44df5649; kit run 51640389189 on arm64 and macOS, desktop run 51640394019 on both processor types, and desktop run 51643588724 on the tree that landed, read job by job (the kit run's x86_64 jobs were still running then). It is in the image with the OS side's pin of this build.
+- 2026-12-25T07:12Z done
+
+## Result
+
+GTK apps are drawn at three quarters of their size with their font raised, and the switch is on in the image.
+
+- On main in b44df5649. Seen on a real machine by the OS side with the eighth build: Calculator from Flathub is three quarters of its size, its text is as large as our own apps', a click, typing and the menu work; Firefox keeps its size.
+- The two small things seen there were followed in T1484, which is done.
+- For later, each with its own task: a GTK app on the owner's laptop and one store app (T755).

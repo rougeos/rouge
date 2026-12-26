@@ -27,7 +27,7 @@ not two, because a short list needs no list component at all.
 | What a row may contain | Anything | Anything: hooks, state of its own, any event, a structure that depends on the data | Text bound to fields, styles chosen by a field, elements shown by a field (`when`), press handlers. Anything else is an error at the first render that names the element |
 | Scrolling while the app's JavaScript is busy | Goes on (every row is already in the core) | Waits for its rows: about 350 ms stalled in a fling during a 500 ms handler, no blank row | Goes on: longest gap 47 ms in the same fling |
 | Scrolling far or fast when the app is idle | Nothing to wait for | A frame may wait for JavaScript: a far jump waits a median of 26 ms, 77 ms at worst; flings do not wait | Never waits |
-| Memory | Every row mounted, whatever is in view | Up to about 0.25 MB a mounted row, at most 200 mounted | The records, and the rows near the view |
+| Memory | Every row mounted, whatever is in view | About 8 KB a mounted row; at most 200 mounted, or five viewports of them | The records, and the rows near the view |
 | A change of data | A React render of the list | A React render of the mounted rows | The records that changed, spliced by identity; no row function runs |
 | Row height | Any, from the content | One height for every row (`rowHeight`) | `rowHeight` is the estimate for rows not yet built; a built row takes its content's height, which is what the Messages thread relies on. Not yet checked for long lists of very different rows (see below) |
 | Writing it | Ordinary React | Ordinary React, one `renderRow` | A row function with the rules above; the components `List`, `Table` and `Sidebar` already are template lists |
@@ -62,8 +62,9 @@ table above.
 ## Where rows come from
 
 The backend lays out a list of `count` rows of an estimated height and builds the rows it
-mounts, by index, during layout, on the drawing thread: the visible rows and up to two
-viewports either side, filled in over a few frames. Scrolling never runs the app's view.
+mounts, by index, during layout, on the drawing thread: the visible rows and three quarters of a
+viewport either side (in a fast scroll, one viewport ahead and a quarter behind), filled in over a
+few frames. Scrolling never runs the app's view.
 
 Which list to use, and why, is in the next section.
 
@@ -72,21 +73,56 @@ Which list to use, and why, is in the next section.
 1. **Ahead of time.** When the visible rows change, the core sends `range`, and only then: the
    last range sent to each list is kept across builds of its element (T471), and at the list's end
    it is the last rows a viewport holds, never a first row past the last. `<VirtualList>` keeps
-   a band of rows mounted around them: 2.5 viewports behind, 3 ahead, plus what the list travels
-   in 250 ms at its current speed, at most 200 rows; it renders again only when the visible rows
-   come within a viewport (plus half the look-ahead) of the band's edge. A mounted row costs up
-   to about 0.25 MB (JavaScript, the core and the renderer together), hence the cap.
-   Measured with `tests/bench/lists.py --cap N` (`KIT_VLIST_MAX`, 0 for none) at 800x600, load
-   about 2, two runs each: 200, 400 and 600 rows give the same frame work within noise (jump
-   14 to 24 ms median, glide p95 23 to 41 ms); 800 and no cap add waits of 220 to 340 ms on a
-   jump or glide, when a large band is rendered at once, and no cap holds about 600 MB against
-   about 200 to 250 MB for 200 rows. 200 is kept: the least memory, no cost in frame work.
+   a band of rows mounted around them, in this order (T1576):
+   - a viewport either side, always: it holds what the renderer builds;
+   - more ahead, up to three viewports plus what the list travels in 250 ms at its current speed;
+   - more behind, up to two and a half viewports;
+   - all within 200 rows, or five viewports of rows where that is more.
+
+   It renders again once fewer than two and a half viewports (plus half the look-ahead) are left
+   ahead, so each renewal brings in about half a viewport of new rows. A row that stays in the band
+   is not rendered again: rows are memoized by item, index, row height and `renderRow`. That holds
+   when the list scrolls. An inline `renderRow` renders every mounted row again when the list's
+   **parent** renders, so pass the same function where that matters, and bring what a row shows from
+   outside its item in through a new item or a new `renderRow`.
+
+   **The renderer's rows must never be trimmed from the band.** Until T1576 the cap was 200 rows at
+   any height. With 80 rows in view the renderer wants about 200, and a list left alone asked without
+   end: a frame asked for rows 2320 to 2481 and got them, which dropped rows it wanted below; it then
+   asked for 2480 to 2641, which dropped the first ones; and so on, at rest. From 60 rows in view a
+   scroll already waited, and upward the band did not even hold the rows in view.
+
+   **What a mounted row costs:** about 8 KB of the app's private memory for a row of four elements
+   beyond what the renderer builds: React's and the core's, since the renderer holds only the rows
+   near the view (hosted arm64, 2026-12-25: the process's private memory from
+   `/proc/PID/smaps_rollup` with `KIT_VLIST_MAX` at 1,100 to 2,600 mounted rows, 228 to 240 MB,
+   medians of three). A row the renderer also builds costs more; that was not measured apart.
+
+   **Before and after**, the demo's 10,000-row list (28 pt rows) for memory and the jump, and the
+   bench's `flick-react` scene for the rest, on one hosted arm64 runner (software drawing, two runs
+   of three rounds; sizes in points at scale 2):
+
+   | | 800x600, before | after | 800x1440, before | after |
+   | --- | --- | --- | --- | --- |
+   | Private memory after a jump | 133.4 MB | 133.0 MB | 139.4 MB | 137.8 MB |
+   | Waits in the jump | 1 | 1 | 2 | 1 |
+   | React's work for one change, middle | 8.7, 7.1 ms | 2.0, 2.2 ms | 4.5, 6.8 ms | 2.3, 1.9 ms |
+   | The same, largest | 17.2, 21.3 ms | 6.1, 7.1 ms | 12.5, 15.0 ms | 6.2, 12.1 ms |
+   | The longest frame | 35.6, 34.8 ms | 32.7, 33.3 ms | 76.9, 75.5 ms | 75.1, 76.4 ms |
+
+   At 1280x800 the longest frame was 89 and 73 ms before and 72 ms after; at 2560x1440, 65 and
+   61 ms before and 61 and 48 ms after. The longest frames are mostly drawing, which the band does
+   not change. Renewing at one viewport left, two left and two and a half left were compared this
+   way: the last has the shortest work in React, and longest frames no worse at the two large sizes,
+   by less than the two runs differ. `KIT_VLIST_MAX` sets a fixed cap for measurements (0 for none).
 2. **On demand.** When layout needs a row the core lacks, the frame does not draw an empty slot.
    The backend sends `rows` (`id`, `first`, `last`, `req`) for a viewport and a half past the row
    in the direction it lies and half a viewport behind it, and blocks the drawing thread until
    the batch marked `answers: req` arrives. The renderer handles `rows` before anything else:
    it renders synchronously (`flushSync`), widening the list's window to cover the rows, and
-   answers even when nothing changed (the rows may already be in a batch on its way).
+   answers even when nothing changed (the rows may already be in a batch on its way). The window
+   only grows toward what is asked: it never drops the rows asked for, nor a viewport either side
+   of the view.
 3. **Building the rows of a batch not yet applied.** The frame is in the middle of layout and
    cannot change the core's tree, so the backend applies the batches submitted but not yet
    applied to a small tree of its own and builds the missing rows from it. The same batches are
@@ -101,6 +137,13 @@ Which list to use, and why, is in the next section.
    steps 2 and 3 are the same code, but there is nothing to wait for: `rows` is emitted as a
    direct call into the app, which answers before the call returns. The cost of rows is then the
    app's render time, inside the frame.
+
+The renderer knows a `VirtualList`'s rows by keys (`crates/core/src/row_keys.rs`). A row has the same
+key mounted or not, so a scroll changes none and the renderer asks for none again; it keeps a row's
+measured height, focus and selection by that key. A new `rowHeight` renames the rows not mounted.
+Where a row with the focus, or any row while text is selected, is taken away, its place gets a new
+key. So does every row taken from a list drawn in a further window, a shell surface or a popup, whose
+focus and selection the app's own state cannot see.
 
 Files: `crates/backend-rune/src/rows.rs` (the wait and the small tree), the `vlist` arm of
 `crates/backend-rune/src/view.rs`, `packages/react/src/virtualList.tsx`, and the `rows` case in
@@ -199,6 +242,23 @@ eight (T872):
 
 Checked by `long-press.*` in the behaviour suite.
 
+### A row's place, for assistive technology
+
+A list draws only the rows near its view, and only those exist for a screen reader. Each says its true
+place and how many rows there are ("row 18 of 40"), and it does so by itself: the row is the one element
+in its slot with the role `row`, `option`, `treeitem`, `listitem` or `article`, however many boxes stand
+around it.
+
+- A row that is no item, such as a heading between them, is left out of the count with `countedField`:
+  the name of a record field that is `true` for the rows that count. `Sidebar` does this for its headings.
+- Two such elements in one row, as in a grid of cards, have no place: which of them is the row is not known.
+- The places are worked out only while something reads the window.
+- On macOS a list box over a template list (`List`) is told as an outline and its options as rows, as the
+  system's own lists are (`Tree::mac_role`). VoiceOver finds a row that was not there before by the index
+  it states, and asks that only of rows. A row says its `aria-label` alone, so nothing inside it is told
+  there. The place is said as VoiceOver steps into the list, and not at each row, as in the system's own
+  table. A select's list is a menu, and a list where nothing can be chosen (`role="list"`) keeps its role.
+
 ### A row for assistive technology
 
 `Table` and `List` do this (T947); a list of your own that selects says it on the row's element:
@@ -228,6 +288,19 @@ Checked by `long-press.*` in the behaviour suite.
   Open does nothing on any row: the draft, the field and the selection stay.
 
 Checked by `table-open.*` in the behaviour suite.
+
+### Results under a field, for assistive technology
+
+Where the arrow keys choose a row while the focus stays in a field above it, as in a launcher, the field
+names the chosen row with `aria-activedescendant`: the `testID` of the row's element. The row has the role
+`option`, in a `listbox`, and `aria-selected`.
+
+- VoiceOver says the row and its place at each arrow key, and the new first result after a letter. Orca, on
+  Linux, says the row by its name. Without `aria-activedescendant` VoiceOver says nothing of it.
+- While a row is named the reader follows the row, so on macOS a letter typed is not repeated by VoiceOver.
+  Name no row while none is chosen.
+
+Checked by `assistive.chosen` and `os.mac.reader-rows.chosen` (T1122).
 
 ### Three rows in the template form
 
@@ -283,7 +356,7 @@ Nothing of the renderer appears here (spec 13, section 2).
 | op `["sh", id, place]` | Show a place now, in the frame that draws this batch (the same places). React: `native.show(node, place)` from a layout effect travels with the commit that changed the records, so a list given new content (another folder) shows its start, or the row asked for, in its first frame. |
 | a record's field `{"pixels": N}` | A picture decoded elsewhere, by its number (`docs/images.md`, "Decoded pixels"): the list keeps its pixels while one of its records names them. |
 | event `row` `{id, key, action}` and `shift`, `cmd`, `alt` when held, `count` above 1 | A template row's handler `action` fired for the record `key`; the handler receives the modifiers held and the press count, as a press does (`{type: "press", key, shift, cmd, alt, count}`: `count` 2 on the second press of a double press). |
-| inspect `{"op":"lists"}` | Each list's visible rows in the last frame and which were empty slots; `record: true` starts recording every presented frame, `record: false` stops and returns it. |
+| inspect `{"op":"lists"}` | Each list's visible rows in the last frame, which were empty slots, and how many row keys the renderer has asked for (`keys`; a scroll that changes no data adds none); `record: true` starts recording every presented frame, `record: false` stops and returns it. |
 | inspect `{"op":"scroll","id":S,"y":N,"glide":ms}` | Scroll by id, at once or gliding (a fling or a scroll-bar jump in a script). |
 
 A template node: `{kind, props, bind: {id, label, text, checked, selected, expanded, shown, glyph, filled, pixels, disabled}, styles:
@@ -415,6 +488,9 @@ list the visible rows and which of them were empty slots. The inspect request `l
 - `tests/bench/lists_mac.sh` measures the jump and glide scripts on macOS off screen (the
   renderer's headless host on the GPU, no window, no system input), with the macOS build's
   environment.
+- The behaviour part `tall-list` (`packages/components/test/tallList.py`) flicks a
+  `<VirtualList>` with 60, 80 and 100 rows in view down and up, and fails on any wait for a row, any
+  empty slot, or more rows rendered than the flick went past plus two bands.
 - The conformance check `lists` (`tests/conformance/run.py`) fails when any frame of the wheel,
   fling and jump scripts shows an empty slot, for either list, and records the frame times of
   the same scrolls.
@@ -442,6 +518,88 @@ What the pointer costs, the boxed map against the other:
   set before the run allowed an error of 4 %. The machine did the same work in 0.7 ms in one run and
   1.6 in another, with either map.
 
+**What an element weighs (T566).** An element of the core's tree was 3,640 bytes, whatever it used, and
+a template list keeps the elements of up to 1,200 rows. It is at most 280 bytes now, with its class list
+beside it:
+
+- **The styles are shared.** Class lists and inline styles took 2,448 of those bytes. Few differ: in
+  Files, 4,277 elements of rows had 17 class lists. The rows of a list now point to the template's. A row
+  that differs by its record (selected, or a value that chooses a style) has a copy of its own, for as
+  long as it differs.
+- **The rare props are apart** (`Rare` in `crates/core/src/props.rs`): shell, overlay, drag, bindings, keys
+  and so on, each on fewer than 1 element in 100 over our apps and the canvas. An element with none of
+  them has one empty pointer. A row's named actions are there too.
+- **A patch reads again only the styles it names.** Most change a text or a flag. A change to 1,000 texts
+  is applied in 2.1 ms, 2.4 (x86_64) and 2.8 (arm64) before.
+
+A list's first frame, a scroll through 1,200 rows and a change to every row take what they did, or a
+little less.
+
+Private memory on hosted runners on 2026-12-23, before and after, medians of three runs of each app and
+six of the others:
+
+| | arm64 | x86_64 |
+| --- | --- | --- |
+| Files over 3,000 files, a few screens scrolled and back | 82.5 to 67.8 MB | 80.7 to 67.6 MB |
+| Tasks, the same | 147.8 to 144.4 MB | 115.4 to 111.8 MB |
+| A list of 1,200 rows, scrolled to its end | 137.7 to 113.1 MB | 105.2 to 79.8 MB |
+| A window of 3,000 plain elements | 136.4 to 130.4 MB | 104.0 to 97.4 MB |
+
+A new prop goes in `Rare`, unless most elements have it or it is a flag: the core's test
+`an_element_stays_small` fails when an element grows. What is left beside it is the props as they were
+sent, kept for the next patch, about 1 KB for an element of the window's own tree.
+
+**Equal class lists are one (T1100).** Each element of a window's own tree had its class list twice, as it
+was sent and as it was read, about 2.8 KB together. All elements with the same list now point to one
+(`ClassList` in `crates/core/src/styles.rs`). It is never changed: an element whose classes change points to
+another.
+
+- **It is kept only while an element has it.** An interface never says that it is done with a list, and 41
+  entries of the canvas defined 623. The table keeps what was sent, and reads it again if it is wanted
+  again.
+- **What cannot be read of a list** is kept with it, and named once for each kind of element that has it.
+- **A list is read with the batch**, on the interface's thread, and no longer in the frame. A batch takes up to
+  0.15 ms longer to read for it; read and applied together, it takes no longer.
+
+On hosted runners on 2026-12-23, before and after, by turns:
+
+| | arm64 | x86_64 |
+| --- | --- | --- |
+| Tasks, what the core holds | 1.87 to 1.22 MB | 1.87 to 1.22 MB |
+| 41 canvas entries, the same (not the same 41) | 12.2 to 7.0 MB | 7.6 to 4.5 MB |
+| 3,000 plain elements, their first batch applied | 7.0 to 3.2 ms | 5.5 to 2.7 ms |
+| A change to all of them, applied | 2.2 to 1.9 ms | 2.3 to 1.8 ms |
+| Private memory of their window | 95 to 87 MB | 93 to 85 MB |
+
+In a whole app the gain is small: under 1 MB of the private memory of Tasks, and nothing to be seen in
+Files, which has 49 elements of its own beside its rows.
+
+**What a record weighs (T1145).** The records of a list were kept as JSON objects, each with its fields'
+names written out: 3.4 KB for a file whose record is 235 bytes of text. They are kept in a closer form
+now (`crates/core/src/record.rs`): an object is its values in a row and a pointer to its names, which
+all objects with the same names share.
+
+- **Nothing changes for an app**, nor in what the reconciler sends.
+- **A batch's records are read straight into that form.** Read as JSON first and then rewritten, they took
+  longer than before.
+- **A row looks at its record and copies nothing** but the text it draws. A field is found by its name, in
+  the sorted names of the record.
+- **A record whose fields differ has names of its own.** So give the records of a list the same fields, with
+  `null` where one has nothing.
+
+On hosted runners on 2026-12-23, before and after, by turns:
+
+| | arm64 | x86_64 |
+| --- | --- | --- |
+| The 3,002 records of Files, held | 10.4 to 2.3 MB | 10.4 to 2.3 MB |
+| Their batches, read | 8.0 to 4.8 ms | 4.9 to 3.0 ms |
+| One row of Files, its props made | 2.7 to 2.2 us | 1.8 to 1.65 us |
+| All of a list's 1,200 rows changed, the batch applied | 2.3 to 0.8 ms | 2.3 to 0.6 ms |
+| Private memory of Files, just opened | 61.8 to 54.9 MB | 60.8 to 53.3 MB |
+
+A list's first frame and its scroll take what they did, or a little less. So does a window of 3,000 plain
+elements, but only as a batch is kept whole until all of it is read: freed op by op, it left the new
+elements scattered in memory, and on arm64 they took about 5 percent longer to draw.
 ## Open
 
 - **The busy limit.** 1 s, a proposal (docs/threads.md). The owner decided the busy state
@@ -472,9 +630,7 @@ What the pointer costs, the boxed map against the other:
 - **Selection and keyboard navigation:** selection as a record field (spec 10: UI state lives in
   tables) bound to the `selected` state; arrow keys move it in the core and report it as an
   event, so moving through ten thousand rows needs no JavaScript per key.
-- **Accessibility and agents:** the list reports its row count and each mounted row its position
-  (set size and position in set) so assistive technology and agents know about rows that are not
-  mounted; the inspect interface can answer "row 7000" from the records without mounting it.
+- **Agents:** the inspect interface can answer "row 7000" from the records without mounting it.
 - **More events:** toggle, context menu and drag carry the record key the same way as press.
 - **The Rust interface** (`crates/kit`): the same template type, built by a Rust function that
   returns elements with bindings (`text(field("name"))`), or, since Rust rows are native anyway,

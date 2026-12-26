@@ -77,8 +77,8 @@ calls, the results by name and where the code lives are in [open-file.md](open-f
    the kind the caller resolves is the kind the app is checked against.
 2. Finds the effective default, or asks with the chooser.
 3. Starts or reaches the app:
-   - by `Open` on the session bus for an app whose entry is `DBusActivatable` (all of ours), unless
-     it is a Flatpak's;
+   - by `Open` on the session bus for an app whose entry is `DBusActivatable`, or says
+     `X-Rouge-OnBus=true` (all of ours; T1315), unless it is a Flatpak's;
    - otherwise by the entry's `Exec`, its field codes expanded by us into an argument list,
      never through a shell;
    - a Flatpak by its exported entry, with its file forwarding, so that the file is handed

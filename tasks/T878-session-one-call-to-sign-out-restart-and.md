@@ -5,9 +5,7 @@ status: in-progress
 owner: coordinator
 area: os
 created: 2026-12-23
-updated: 2026-12-24T02:42Z
-blocked: waiting for the owner's answer
-waiting: the owner
+updated: 2026-12-26T08:49Z
 ---
 
 ## Goal
@@ -43,10 +41,14 @@ A firmware update being written always holds a restart, whatever you choose here
 2. Ask for an administrator's password
 3. Refuse until they sign out
 
+## Answer
+
+- 2026-12-26T08:47Z option 2: Ask for an administrator's password; (Or biometric auth). Also, we can just say "Marie is signed in", no need to describe what they're doing.
+
 ## Done when
 
-- [ ] One page of design: where it lives, who may call, the answers, what happens with a second person signed in; read by Kit before any code
-- [ ] The owner has said what a restart does while another person is signed in
+- [x] One page of design: where it lives, who may call, the answers, what happens with a second person signed in; read by Kit before any code
+- [x] The owner has said what a restart does while another person is signed in
 - [ ] Built, read by both outside harnesses, and tested on the image: each of the three, with a line of the person's, a line of another account's and one of the system's
 
 ## Log
@@ -149,3 +151,18 @@ A firmware update being written always holds a restart, whatever you choose here
   - LV1: the folder is closed 5.9 s after a restart is asked for. The slowest stop of a user manager in the guard's part was 3.2 s, its mark is 4.5 s.
   - On aarch64 the image is built and linted; the timing tests run on x86_64 only.
   - It merges into today's main without a conflict. Waiting for the coordinator to land it.
+- 2026-12-24T02:44Z checked: One page of design: where it lives, who may call, the answers, what happens with a second person signed in; read by Kit before any code
+- 2026-12-24T02:48Z The three limits, LV1 and the guard are on main (0dec41368).
+  - base/leave has merged main (ec2e7d056, not pushed) and holds the service alone: the service, its rights, its user number and LV2.
+  - Checked after the merge: the service builds, its 21 tests pass, and LV2's script gives every line as wanted in a container with a stand-in for the account service.
+  - Not run on an image since the merge: that is the full run, after the owner's answer.
+  - At the service's landing, base.yml's branch line goes back to main alone.
+- 2026-12-24T05:03Z For the merge: its units need the line SystemCallFilter=~@aio (T1228), or the checker refuses them.
+- 2026-12-24T07:11Z main's run 51519454364 was red on LV1 alone, by the test's own mistake; nothing was lost.
+  - The program's 182 lines were all there and in order. One had no time beside its number: the order to end goes to every process of the unit, and it ended the `date` that was writing it.
+  - Tried apart, 40 programs told to end 30 times each: 35 lines of 2,864 without a time, none missing. With bash's own clock none of 3,719. The script uses that now.
+- 2026-12-26T08:47Z answered: option 2 (Ask for an administrator's password); (Or biometric auth). Also, we can just say "Marie is signed in", no need to describe what they're doing.
+- 2026-12-26T08:49Z checked: The owner has said what a restart does while another person is signed in
+- 2026-12-26T08:49Z The owner's answer is D422: with someone else signed in, a restart or a shutdown asks for an administrator's password, or a fingerprint where the computer can check one.
+  - The question says "Marie is signed in" and nothing of what they are doing. So the service no longer sends another person's lines, only the names.
+  - What changes in the service: one step that checks an administrator. How the password reaches the check is designed first, on the page.

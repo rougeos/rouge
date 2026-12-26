@@ -1,12 +1,11 @@
 ---
 id: T1144
 title: Files — Recheck the original file before carrying out a delayed rename
-status: in-progress
+status: done
 owner: Files actions agent
 area: apps
 created: 2026-12-24
-updated: 2026-12-24T01:27Z
-blocked: Waiting for Kit to run the integrated rename checks on both Linux architectures and land them. The live browser remains read-only.
+updated: 2026-12-24T05:06Z
 parent: T634
 ---
 
@@ -20,7 +19,7 @@ Apply the findings of T1143 to the nonvisual writer only. Keep the T634 design i
 
 - [x] Check replacement under the same name, another visit to the same folder, a competing destination, successful changes, conflicts and no usable identity. Preserve byte names and the selection behavior of T715.
 - [x] Cover a completed change whose result cannot be confirmed. Keep it completed without an automatic retry or undo. Document the final limits of the check.
-- [ ] Review the change and run the relevant Linux checks on both architectures before landing.
+- [x] Review the change and run the relevant Linux checks on both architectures before landing.
 
 ## Log
 
@@ -44,3 +43,15 @@ Apply the findings of T1143 to the nonvisual writer only. Keep the T634 design i
 - 2026-12-24T01:26Z Reviewed the integrated patch against the first version. It preserves the shared transfer handling, restored window cases and stable error listing. Signed local 34c13e606 on cce66ee2b and sent that version to Kit for both Linux targets.
 - 2026-12-24T01:26Z blocked: Waiting for Kit to run the integrated rename checks on both Linux architectures and land them. The live browser remains read-only.
 - 2026-12-24T01:27Z Kit included 34c13e606 in the seventh shared tree, with T891. Kit also saw clean types and passing focused checks with 52 skips on macOS. Both Linux architectures follow the sixth tree.
+- 2026-12-24T02:50Z Verified that 44b5610e3 in kit/joint-g0 carries the reviewed 34c13e606 change. Applying the eleven Apps changes to main reproduced every Apps file at 5064ce351. The shared Linux checks are still pending.
+- 2026-12-24T04:11Z In shared Kit run 51506102329 at 02425fd8d. Applied the 17 Apps changes to main separately and matched the complete Apps source tree. Arm64 was still running at 04:08 UTC. The x86_64 jobs follow it. T1212 tracks the joint follow-up.
+- 2026-12-24T05:06Z unblocked
+- 2026-12-24T05:06Z Landed as 71ce9d66a on main. Compared all of apps and kit at 3687a4105 with the tested 02425fd8d8. Both match. Read the arm64 and x86_64 results of 51506102329. Each passed 630 app tests and 65 Files window checks. Two tests for an absent decoder skipped on each.
+- 2026-12-24T05:06Z checked: Review the change and run the relevant Linux checks on both architectures before landing.
+- 2026-12-24T05:06Z done
+
+## Result
+
+Rename checks the file and its folder again after the naming prompt. A changed item or visit stops the write. A completed rename stays final even when the new entry cannot be confirmed.
+
+The visible commands still depend on T634.

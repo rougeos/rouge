@@ -5,7 +5,7 @@ status: in-progress
 owner: apps coordinator
 area: apps
 created: 2026-12-23
-updated: 2026-12-23T17:31Z
+updated: 2026-12-24T12:18Z
 blocked: waiting for the owner's answer
 waiting: the owner
 parent: T524
@@ -45,3 +45,5 @@ Lean: 1
   - In a small stress test this kept all 60 list thumbnails while giving up two large icons. A larger budget would remember more large icons. You can suggest a different limit here too.
   - (1: Remove on confirmed deletion or loss of access. Keep temporarily unavailable items.; 2: Also remove on temporary failures, even if the drive is simply unplugged.; 3: Let the space limit evict old entries. Always recheck the original before display.)
 - 2026-12-23T17:31Z The stress test used a 2 MiB allowance for compressed images. The 32 MiB total is a proposed starting point, including the database index. Files does not yet write thumbnails to a permanent cache.
+- 2026-12-24T12:18Z T1433 tried the full 32 MiB with 480 generated pictures. Protecting List alone kept the list but lost all 480 large icons after 240 selections in Columns. Rereading the full grid took 1,633 ms.
+  - Discarding older Columns pictures first kept all 480 large icons and took 244 ms on return. An immediate revisit in Columns could only reuse 31 pictures instead of 170. This is a tradeoff within the same proposed limit. No policy change.

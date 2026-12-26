@@ -5,7 +5,7 @@ status: in-progress
 owner: t486-app-lifetime
 area: kit
 created: 2026-12-23
-updated: 2026-12-24T02:35Z
+updated: 2026-12-24T09:55Z
 waiting: the owner
 preview: canvas kit/t662-bar: Menu bar: an app that does not answer (try)
 ---
@@ -124,3 +124,77 @@ What exists: the launch knows when it was asked and when the first window came, 
   - Eight faults put in, each caught.
   - Not checked yet: the hook in the desktop's real program, with the compositor. That comes with the bar's two places, which wait for the owner's answers.
   - The coordinator accepted both of my additions to step 2, and wants launches from ordinary windows as a task of their own; its text is sent.
+- 2026-12-24T02:47Z Step 2, the readers' remarks, first compile (892d1b5b8, hosted job gh-51491936640): 310 unit tests pass, and the eight other steps pass on both painters.
+  - The step app_states stopped early by a fault of its own, not the compositor's; repaired at bd4c89f04. It runs again now (gh-51494600475), on a head that has kit/joint-g0 merged in.
+  - Seen to fail so far: the three unit faults, an old window that holds a launch, a window that goes alone, and a sandbox with no id told as a program.
+- 2026-12-24T02:48Z Step 3, a launch that names its app: the module compiles with the renderer's proposed patch, and launches go on as before (hosted job gh-51491777989, arm64).
+  - Whether the name arrives is not shown yet: both checks for it had a fault of their own. Repaired at c47f64c89 (kit/t662-token-name), and running again with kit/joint-g0 merged in (gh-51494732574).
+- 2026-12-24T03:08Z Step 3: a launch by an app's id now names its app to the compositor (hosted job gh-51494732574, arm64, with the renderer's proposed patch and kit/joint-g0). With the naming taken out both checks fail.
+  - One open failure in the same job, in several windows: a window that comes and goes leaves 126 kB, where 25 is allowed. Measured now on the joint tree alone and on step 1's branch (gh-51497660803, gh-51497673653).
+- 2026-12-24T03:10Z Step 2 is with the kit coordinator to read: kit/t662-apps at 515b2922e, the readers' remarks done and kit/joint-g0 merged in.
+  - Hosted job gh-51494600475 (arm64): 318 unit tests, six steps on both painters, 768 checks. One check failed on each painter by its own fault, a press on the wrong window; repaired since.
+  - Each remark has a check that was seen to fail without its repair.
+  - 30,000 changes of a title cost 20 to 30 ms of processor time, where they cost 150 to 170.
+  - The whole desktop workflow runs on that head now, both painters (51497875418).
+- 2026-12-24T03:14Z The memory that windows leave is not step 1's: the same check fails on the joint tree itself, on both architectures (the kit coordinator, #9264). T820's agent settles it; the two measurements that run here go to them. Step 1 counts as checked on everything else.
+- 2026-12-24T03:16Z Step 1 adds nothing to what windows leave behind: the same picture with it as without (gh-51497673653 beside gh-51497660803, four runs of 130 windows each). It fills once by about window 50 to 70, and at most 4 kB a window comes after. The numbers are with T820's agent.
+- 2026-12-24T03:23Z Step 2: the desktop workflow on 515b2922e (51497875418) stopped in one of its four parts by a lint in a unit test; the other three are green (3,781 checks). Repaired at fd5b31f7d, and the whole workflow runs again (51499954455).
+- 2026-12-24T03:39Z Step 2: the whole desktop workflow is green on fd5b31f7d (51499954455, arm64, both painters): 5,183 checks, none failed, and 318 unit tests. x86_64 has not run it. It waits for the coordinator's reading.
+- 2026-12-24T03:40Z Step 2 (kit/t662-apps fd5b31f7d) read whole and accepted by the coordinator; desktop run 51499954455 green on arm64, 5,183 checks. It lands with step 3, in the tree after the seventh.
+- 2026-12-24T03:40Z Step 2 is read whole and accepted by the coordinator at fd5b31f7d.
+  - Both open choices stand: a second launch keeps the first one's number, and a program only just started, with its press unconfirmed, names nobody.
+  - It lands with step 3 and the token's name in the tree after the seventh. Once the seventh is on main, main is merged into kit/t662-apps once and settled there; that tree's run judges x86_64.
+  - Step 2 is merged into the three branches on top (kit/t662-system 9adfe4908, kit/t662-token-name 0e20189f2, kit/t662-hook 200d5c850). Two hosted jobs check the last two: gh-51502348058 and gh-51502371544.
+- 2026-12-24T03:53Z Steps 3 and 4 with step 2 merged in: both hosted jobs have passed their checks (arm64).
+  - kit/t662-token-name at 0e20189f2, with both proposed renderer patches (gh-51502348058): the module compiles, 34 app tests, and 205 checks of launch-token and launches, none failed.
+  - Four of launches are not judged: that machine gives a process no namespace of its own.
+  - launch-token.app-opening passes now that it expects both apps to be told of. With the naming taken out it read none, on the head before (gh-51494732574).
+  - kit/t662-hook at 200d5c850, which holds kit/t662-system (gh-51502371544): lock check, types, tests of five packages (372), and 397 checks of the system helper, none failed.
+  - The job is marked failed: its last command was a search for failures that found none. Every check in it ended with 0.
+  - Not run on these heads: Clippy (not in hosted jobs), the kit workflow, x86_64.
+- 2026-12-24T05:05Z Step 1 is on main in 9fdd0c8db; kit run 51506102329 and desktop run 51506106486, read job by job (Linux on both processors, macOS). Steps 2 and 3 can merge main now and take their full run.
+- 2026-12-24T05:05Z The seventh tree is on main, with step 1 (9fdd0c8db) and the renderer's pin that has the ping hook and the token's app id. main is merged into kit/t662-apps now and settled there.
+- 2026-12-24T05:07Z main with the seventh tree is merged into kit/t662-apps (38eebb6b3) and carried up: kit/t662-system bc4a2f13c, kit/t662-token-name d74667b50, kit/t662-hook d9bac111c.
+  - Weighed against step 1's head there was no conflict: main holds the joint tree as new commits, so a plain merge showed 38 that were none.
+  - The proposed patch for the token is gone from the branch, since the renderer's pin has it.
+  - gh-51514841664 compiles the compositor, kit and the helper with their tests. Then the full runs of kit and desktop start on kit/t662-token-name, both processors: that head holds steps 2 and 3 and the token's name.
+- 2026-12-24T05:12Z gh-51514841664 passed: the compositor, kit and the helper compile with their tests on the merged head.
+  - The full runs are started on kit/t662-token-name d74667b50, which holds steps 2 and 3 and the token's name: kit 51515584446 (arm64, x86_64, macOS), desktop 51515588983 (arm64, x86_64).
+- 2026-12-24T05:20Z Step 3 (the helper's source of starts and ends, and Force Quit) read whole by the coordinator. One fault to repair before the outside readers:
+  - A reload of the service manager says of every unit that it was removed, and then that it is new. The helper drops every app at the first and passes over the second, so running apps would be missing, and Force Quit would answer "done" without ending anything.
+  - The repair keeps the list through a reload and reads it again at its end; the stand-in learns to reload, so that the check can fail.
+- 2026-12-24T05:23Z The coordinator read step 3's helper (units.rs) whole and found one fault: a reload of the person's service manager empties the list of runs, and an app that still runs is then answered as ended. The repair goes on top of d74667b50, with a stand-in that reloads as the manager does and three cases. The full runs on d74667b50 go on.
+- 2026-12-24T05:29Z The compositor's workflow is green on kit/t662-token-name (d74667b50, run 51515588983): steps 1 and 2 with the app's name in a launch token. The framework's run still goes.
+  - The reload of the service manager is repaired on kit/t662-system (d4f3848dd): what runs stays as it was told, the list is read again once the manager is done, and what it lacks is dropped with no end told. A hosted job runs the unit tests and tests/units.py, and each part of the repair taken out once.
+- 2026-12-24T05:33Z The reload repair (d4f3848dd) read by the coordinator: right, and the stand-in reloads in the manager's own order. Both outside readers have the helper's source as it is with the repair. Desktop run 51515588983 read, green on both processors. Merging into the next tree shows one real conflict, two lines of clients.rs.
+- 2026-12-24T05:38Z Read by the coordinator: the reload repair's job (gh-51518034670), 40 of 40 three times, and each of the four parts taken out fails its cases; without the repair Force Quit does answer "done" for an app that still runs. The framework's run 51515584446 on d74667b50 is green on arm64 and macOS, no stage at its bound; x86_64 follows. Steps 2 and 3, with the token's name and the repair, are in the next tree's local form.
+- 2026-12-24T05:38Z The repair of step 3 is proved (d4f3848dd on kit/t662-system; hosted job gh-51518034670, arm64): all unit tests, and tests/units.py three times with 40 of 40.
+  - Each part taken out once is seen: without the word that the manager reloads all six new checks fail; without dropping what the list lacks, or has as over, the one of each; without passing over the removals, three and the unit test.
+  - A write that comes during a reload is judged by the runs that were kept. The manager's order is from its source; the OS coordinator has a short script to record it on an image.
+  - The compositor's workflow is green at d74667b50 (run 51515588983). The framework's run still goes; the merge with the repair is pushed once it has ended.
+- 2026-12-24T05:47Z Both outside readers have answered on the helper that ends apps; the coordinator judged each point against the code and the service manager's own source.
+  - Correction: the reload repair (d4f3848dd), accepted by the coordinator, does not work with the real manager. It asks to be told of changes a second time on the same connection, which the manager refuses, so each reload would end in "not known". The stand-in said yes to any such call, so the check was green.
+  - To repair with it: a force quit is seen through also when both pipes close at once; no kill before the manager took the stop; an answer names its word; signals are taken before later answers; a start that the manager does not know is over; a list that fails gives up nothing; the limit of 512 counts what runs; and some small ones.
+  - Not taken: that a stop could reach a later start of the same app. The manager's address for a start is that start's alone (its source says so).
+- 2026-12-24T05:59Z Run 51515584446 at d74667b50 is read to its end: arm64, x86_64, macOS 15 and macOS 27, 0 FAIL, 107 stages, no wait at its bound. Not judged: the four launches.* cases that need a namespace the runner refuses, and the two display-scale cases. This covers everything but the reload repair, which is being done again.
+- 2026-12-24T05:59Z Step 3, both outside readers have answered: their list is repaired in kit/t662-system b24c0ccb7.
+  - The largest was the coordinator's: the manager refuses a second Subscribe on one connection, so every real reload ended as unknown; the stand-in now refuses it too.
+  - Others: a kill only after a stop that the manager took, a list that fails gives up nothing that is being ended, a removal counts by when it was said, 512 units with those that run first.
+  - A hosted job with each repair taken out once is running (gh-51522399615).
+- 2026-12-24T06:00Z Both runs of kit/t662-token-name d74667b50 are green on both processors: the desktop's (51515588983) and the framework's (51515584446).
+- 2026-12-24T06:01Z The repair of the reload and the readers' nine points (b24c0ccb7) is read whole by the coordinator, each call against the service manager's own source, its refusals included. One line to add: an id of zeros names the caller's own unit and must be refused. The job that takes each repair out once is running (gh-51522399615).
+- 2026-12-24T06:22Z Step 3 accepted at baffcfbe8 and in the next batch, in place of the first repair.
+  - Job gh-51524476609 (9fe542424): 127 unit tests; the check passes in six unbroken rounds, 55 of 55 each. The five repairs that were weakly held are each caught now, the id of zeros among them.
+  - Still to come: the batch's full run, and the script against a real service manager on the next image.
+- 2026-12-24T06:27Z Step 3 is ready for the eighth tree: kit/t662-system baffcfbe8, merged in kit/t662-token-name be751d481.
+  - Six unbroken rounds of 55 checks with no FAIL (gh-51525448604), and each repair of the readers' list caught when it is taken out (that job and gh-51522399615).
+  - Added at the coordinator's reading: the id of all zeros is refused, for the manager takes it for the unit of whoever asks.
+  - Not shown: the 30 s limit on a helper whose input has closed; no case reaches it.
+- 2026-12-24T06:37Z The first trial of a reload on the lab PC: a unit keeps the id of its start through it, as we count on. The order of the manager's signals could not be seen, since nobody was subscribed then.
+  - A second trial is with the base system's coordinator: our own helper is the one that subscribes, follows the unit through two reloads and ends it.
+- 2026-12-24T06:40Z The second trial of a reload, on the lab PC with our own helper: at both reloads the service manager says what its source promised, in that order; the helper kept the unit as running through both, and its end was answered as done.
+  - The two sentences that said this was not recorded are corrected on the branch, words only.
+- 2026-12-24T07:44Z Steps 2 and 3 are on main in 99d5dad3a, a0623c6ee and 9c689d262; kit run 51534947132 and desktop run 51534951840, read job by job. The bar's round is with the owner.
+- 2026-12-24T09:55Z The reload trial ran on the test PC (systemd 261.5). Across a daemon-reload a running app's unit keeps its state and its InvocationID; the manager says UnitRemoved and UnitNew for it between Reloading true and Reloading false. The whole answer is with t486-app-lifetime.
+- 2026-12-24T09:55Z The OS coordinator's record of a reload on the test PC (systemd 261.5) agrees with the helper on main: no removal counts as an end between Reloading true and false, the list is read again after it, and a unit said to be new starts nothing. No change of code.
+  - To do with the next step here: kit/system/README.md still says that this order is not recorded from an image.

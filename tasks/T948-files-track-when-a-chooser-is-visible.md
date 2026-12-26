@@ -5,8 +5,8 @@ status: in-progress
 owner: Files dialogs agent
 area: apps
 created: 2026-12-23
-updated: 2026-12-24T02:03Z
-blocked: Live first presentation and close events depend on Kit T949 and T664. The actual destination review is in T659.
+updated: 2026-12-24T08:19Z
+blocked: Kit T949 and the Files guard are on main. Waiting for T659, the live presenter and the installed portal on both Linux targets.
 parent: T659
 ---
 
@@ -18,7 +18,7 @@ Follow Kit T935. Only the first presented frame of this dialog starts its 500 ms
 
 ## Done when
 
-- [ ] Report each request from preparation through first presentation, handoff, retry and close. Keep concurrent dialogs independent and ignore late events after caller loss or shutdown.
+- [x] Report each request from preparation through first presentation, handoff, retry and close. Keep concurrent dialogs independent and ignore late events after caller loss or shutdown.
 - [x] Check 499 and 500 ms with a controlled clock. Refuse a held key, a press begun too early and repeat input across refocus. Check the default button, double press and assistive action without delaying Escape or Cancel.
 - [ ] When a caller suggests where to save, show the whole destination before confirmation. Review in T659 and check the actual per-window signals with Kit T664 and T935 on both Linux targets.
 
@@ -51,3 +51,18 @@ Follow Kit T935. Only the first presented frame of this dialog starts its 500 ms
 - 2026-12-24T02:02Z Reviewed the two proposed Kit T949 calls against the server in T1069. The first content frame can call the current chooser’s presented callback. A synchronous check can guard each gesture before confirmation. No separate focus listener is needed.
   - Asked Kit to keep the delay when the cause of focus is unclear and to distinguish the time of a press from the time a busy thread receives it. These are proposed calls. Native coverage remains pending.
 - 2026-12-24T02:03Z Kit agreed to keep the 500 ms delay on uncertain focus changes. Their planned two-dialog case checks whether a second press intended for a dismissed dialog can reach the one underneath. The time of first presentation belongs to the new content even when Kit reuses a window.
+- 2026-12-24T03:15Z unblocked: Kit T949 now has onShown and mayConfirm on b7f21d86e. Exercise the public calls with the actual Files request adapter before wiring a window. Keep native presentation and owner review open.
+- 2026-12-24T03:16Z Kit b7f21d86e keeps mayConfirm true only inside a valid input handler. The Files adapter already exposes presented on the dialog and keeps the waiting flag true through checks. I will wire those entry points to Kit’s JS window and reconciler using a recording host. It supplies early flags and generated identity replies. No native focus or portal is involved.
+- 2026-12-24T03:19Z The real Kit JS handler refused seven marked early or held gestures. A fresh press was accepted immediately and rejected both in layout and after a microtask. Two choices held at once stayed independently marked waiting until the actual dialog closed. A new Save name invalidated the old Replace action.
+- 2026-12-24T03:20Z Files at 6781bad31 with Kit b7f21d86e passed 20 active-list assertions, including handoff, changed selection, retry, caller loss, ID reuse and shutdown. Cancel and Escape worked before a frame. Disposing a pending choice reported failure once, ignoring a late result.
+  - Using the public ID alone as the window key deliberately failed. A stale frame marked a new request waiting. A unique key for each dialog lifetime fixed it. Route onShown directly to presented. Guard the live request and displayed state inside each confirming handler, including a fresh press for Replace. Kit does not restart the window delay for an inline prompt.
+  - Replay with bash build/t948-input/check. The host supplied early and held input labels. Native focus, timing and Save review are still open.
+- 2026-12-24T03:20Z checked: Report each request from preparation through first presentation, handoff, retry and close. Keep concurrent dialogs independent and ignore late events after caller loss or shutdown.
+- 2026-12-24T03:20Z blocked: Awaiting live Files window checks on both Linux targets with Kit T949, T935 and T664, plus the Save destination review in T659.
+- 2026-12-24T03:21Z Repeated the JS trial with both Kit and Files from b7f21d86e. The 20 checks matched. Using the caller’s ID alone reproduced the false waiting report after the first frame of an earlier dialog. The key tied to the current dialog kept the replacement waiting for its own frame.
+- 2026-12-24T04:56Z Kit T949 is included on the next shared branch at 3becc92a1. T1235 will use the per-request first frame and synchronous gesture check. The guard applies to the window and does not start another delay for an inline Replace question. Save destination review in T659 remains open.
+- 2026-12-24T07:07Z Kit T949 reports three macOS arm64 passes of its eight checks on the framework question window in 51530000443. Removing the half-second guard broke the two timing checks. The corrected check is in 7ecf14c7d. Files still needs its own approved Open and Save windows on Linux.
+- 2026-12-24T07:51Z T949 and T1235 are together on main in the tree at 6dd6c9db3. The hosted arm64 app tests passed. This does not exercise real chooser presentation or replace the T659 design review.
+- 2026-12-24T08:19Z T1333 passed 22 activity checks and 14 refused inputs in the real JS handlers with a recording host. Controls caught a reused window key, a missing early-input mark and a press delivered to a sibling.
+  - For the native test overlap Save and Open. Hold Return through Save appearing, require a separate Replace and check the remaining Open on refocus. Include immediate Cancel during a delayed check and a deliberate retry.
+- 2026-12-24T08:19Z blocked: Kit T949 and the Files guard are on main. Waiting for T659, the live presenter and the installed portal on both Linux targets.

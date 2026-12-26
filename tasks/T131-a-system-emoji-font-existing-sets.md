@@ -5,7 +5,7 @@ status: in-progress
 owner: t131-emoji
 area: kit
 created: 2026-12-18
-updated: 2026-12-24T00:51Z
+updated: 2026-12-24T03:04Z
 waiting: the owner
 preview: canvas kit/t131-emoji-render: Emoji: old, new and the Mac's size, in text fields; Emoji: 48, 64 or exact-size images, at 13, 14 and 16 pt; Emoji: at the text's opacity, or fully opaque; Emoji: Noto 3D and Noto Color, drawn by us; Emoji: drawn by us, at 20 and 28 pt; Emoji: drawn by us, at 64 pt; Emoji: drawn by us, sequences; Emoji: drawn by us, flags, keycaps and Emoji 18.0; Emoji: drawn by us, in text, fields and a conversation
 ---
@@ -295,3 +295,4 @@ Lean: 1
   - The letters are the same pixels in the old and new columns; in the third they differ by at most 2 of 255. The six earlier live entries are unchanged.
   - The estimate for the Mac's way is in kit/docs/proposals/emoji-size.md on the branch: decided in the renderer where a line is shaped, about 150 lines and one check, one more patch to carry. Nothing of it is built.
   - Not settled: the owner is asked for old, new or the Mac's.
+- 2026-12-24T03:04Z The design note with the estimate is on main in 4e7b33605 (kit/docs/proposals/emoji-size.md).

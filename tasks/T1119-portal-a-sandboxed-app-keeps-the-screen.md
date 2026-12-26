@@ -1,12 +1,11 @@
 ---
 id: T1119
 title: Portal: a sandboxed app keeps the screen on through the portal's Inhibit
-status: in-progress
+status: done
 owner: t378-toolkit-look
 area: kit
 created: 2026-12-23
-updated: 2026-12-24T02:39Z
-blocked: The coordinator reads the design page before any code is written
+updated: 2026-12-24T07:44Z
 parent: T340
 ---
 
@@ -23,13 +22,13 @@ The rule is the owner's (D241): "Yes, while the app's window can be seen. The me
 
 ## Done when
 
-- [ ] A page of one or two screens in desktop/portal/docs, read by the kit coordinator before the code
-- [ ] The request holds only while a window of that app is seen, and ends with the request, the app's connection and its last visible window
-- [ ] The menu bar's list names the right app, and stopping it there holds for the portal's request too
-- [ ] The bounds: how many at once for one app, and a request that never closes
-- [ ] Sign-out and switching user are answered as not held, and the page says so
-- [ ] Measured: what browsers and a video player really send, the older screen saver name included
-- [ ] Both outside readers on the code before it lands
+- [x] A page of one or two screens in desktop/portal/docs, read by the kit coordinator before the code
+- [x] The request holds only while a window of that app is seen, and ends with the request, the app's connection and its last visible window
+- [x] The menu bar's list names the right app, and stopping it there holds for the portal's request too
+- [x] The bounds: how many at once for one app, and a request that never closes
+- [x] Sign-out and switching user are answered as not held, and the page says so
+- [x] Measured: what browsers and a video player really send, the older screen saver name included
+- [x] Both outside readers on the code before it lands
 
 ## Log
 
@@ -76,3 +75,45 @@ The rule is the owner's (D241): "Yes, while the app's window can be seen. The me
 - 2026-12-24T02:39Z Ready for the outside readers: 3b4544bb4 on kit/t1119-portal-awake
   - The full desktop run on that head, arm64: 5,323 checks pass, none fails, none unjudged. The log is read.
   - Waiting for: both readers, whom the coordinator starts.
+- 2026-12-24T02:50Z Both outside readers are done; the coordinator's rulings are with the agent. Repairs under way before it lands.
+- 2026-12-24T02:50Z Both outside readers are done; the repairs are under way
+  - When they are made, the coordinator reads the whole difference, and one reader reads the service's part once more.
+- 2026-12-24T03:02Z The repairs are written and pushed (fb5f71c0c); their first build and checks run on a hosted machine
+  - Each of them has a check that is to fail with the old code; that is shown next.
+  - Read in the front end's source, 1.22.1 and 1.22.2: a new request can never come before the end of an older one with the same path.
+- 2026-12-24T03:12Z First results on the repairs (5f6e5ef82): both programs build without a warning, 55 and 299 unit tests, the service's check but for one line, the compositor's step in both renderers
+  - The one line: a second copy of the service already ended by itself, before the repairs too. The bus library answers a taken name with an error. That change was taken back; its check stays.
+  - Running now: the new checks on the old code, 41 faults put in one at a time, and the full run 51498175061.
+- 2026-12-24T03:25Z The full run 51498175061 on 5f6e5ef82 passes: 5,352 checks, none failed, none unjudged (arm64; x86_64 is not run on a branch)
+  - The service's new checks ran in it, with the real portal front end too, and the compositor's in both renderers.
+  - On the service as it was before the repairs, 11 of the new checks fail, as they should.
+  - Still running: 41 faults put in one at a time, real Firefox and Chromium in their sandboxes, and the time that the compositor's look takes.
+- 2026-12-24T03:41Z 41 faults put in one at a time: 40 are caught by the check meant for each
+  - The one that was missed showed a check that did not reach its case (a watch that the bus refused, asked for again while an older request is still open). The check is mended (f95fd8baf), the program is unchanged.
+  - Real Firefox 162 and Chromium 159 in their sandboxes pass every step on the repaired service.
+  - x86_64, for the first time: both programs build without a warning, 55 and 299 unit tests, the service's check and the compositor's step pass.
+  - The compositor's look at who keeps the screen on takes 9.6 us a frame (median) with 40 windows and one app asking that has none of them, 0.1 us with nobody asking.
+  - The full run 51502076531 on the new head is under way.
+- 2026-12-24T03:51Z The full run 51502076531 on the head f95fd8baf passes: 5,353 checks, none failed, none unjudged
+  - All 41 faults are caught now, the one that was missed too.
+  - Repairs reported to the coordinator, who reads the whole difference and has two files read by one outside reader once more.
+- 2026-12-24T04:16Z Both outside readers are done; two small repairs, at c28ee8c1b.
+  - On a hosted arm64 runner (gh-51506371640): 57 unit tests, 84 checks of `awake.py` and 79 of `check.py` pass, clippy is clean.
+  - Each repair has a unit test, and it fails with the old lines put back. Eleven deliberate breaks around them: all caught.
+  - `awake.py` ran there without the real front end.
+- 2026-12-24T04:19Z The coordinator has read c28ee8c1b whole and accepted it. It lands before T761.
+  - The full run 51507553460, with T761 on top, is under way: its portal job runs the checks with the real front end.
+- 2026-12-24T04:34Z The full run 51507553460 has this head in it, under T761: 5,615 pass, 0 fail, 0 unjudged.
+  - Its portal job runs the real front end: 57 unit tests, `awake.py` 91, `check.py` 88 and `dialogs.py` 236, no failure.
+- 2026-12-24T07:44Z checked: A page of one or two screens in desktop/portal/docs, read by the kit coordinator before the code
+- 2026-12-24T07:44Z checked: The request holds only while a window of that app is seen, and ends with the request, the app's connection and its last visible window
+- 2026-12-24T07:44Z checked: The menu bar's list names the right app, and stopping it there holds for the portal's request too
+- 2026-12-24T07:44Z checked: The bounds: how many at once for one app, and a request that never closes
+- 2026-12-24T07:44Z checked: Sign-out and switching user are answered as not held, and the page says so
+- 2026-12-24T07:44Z checked: Measured: what browsers and a video player really send, the older screen saver name included
+- 2026-12-24T07:44Z checked: Both outside readers on the code before it lands
+- 2026-12-24T07:44Z done
+
+## Result
+
+On main in 2089fa39b: a sandboxed app that asks through the portal keeps the screen on while its window can be seen; the menu bar names it and can stop it. Both outside readers before it landed; kit run 51534947132 and desktop run 51534951840, read job by job. On an image, the compositor's pin goes before the service's or with it.

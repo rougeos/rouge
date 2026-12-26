@@ -5,7 +5,7 @@ status: in-progress
 owner: Files actions agent
 area: apps
 created: 2026-12-23
-updated: 2026-12-24T02:32Z
+updated: 2026-12-24T13:08Z
 waiting: the owner
 parent: T572
 preview: canvas kit/t625-chooser-preview: Prototypes/Open With/Open With: to try; Prototypes/Open With/Open With: a list or radio buttons (compare); Prototypes/Open With/Open With: when it comes up; Prototypes/Open With/Open With: what Always can save; Prototypes/Open With/Open With: long names, many apps; Prototypes/Open With/Open With: Files’ smallest window; Prototypes/Open With/Open With: no app opens it; Prototypes/Open With/Open With: the file and the choice each have an answer
@@ -124,3 +124,12 @@ Keep the current selection and folder on cancellation, failure or a missing app.
 - 2026-12-23T23:02Z Kit T1001 has landed. T1054 reproduced and corrected four skipped Open actions when a previous viewer or default was still pending. Keep the T1001 edit and eligibility guard at integration. The live document action is still disconnected.
 - 2026-12-24T02:32Z D413 rules out launching a downloaded AppImage or plain executable. Explain why when someone tries to start one. Opening a document with an installed viewer remains a separate action.
   - On main the installed app list passes an ID to startApp. Document opening uses openFiles. No direct execution in the app sources. OS enforcement is still open in T276.
+- 2026-12-24T03:10Z T1195 found that a delayed layout or file check can reach Kit after a second press. T1198 covers preserving the original request or declining to bring the viewer forward.
+  - When wiring the chooser, compare the current selection before submitting the chosen app. A forced selection change and an old callback in the same call stack can still use the earlier file before the next render.
+- 2026-12-24T05:56Z Kit T1198 supplies takePress on its integration branch. T1266 covers the existing row controller and a choice delivered before a changed selection renders. Quick Look still needs the displayed item if Open stays.
+- 2026-12-24T06:01Z Reviewed T1266 against Kit T1198. The table now saves the original press before it waits. An old chooser cannot save a default or open the file as the selection changes. A sort change can also retire the chooser. This is controller work only.
+- 2026-12-24T06:48Z In T1288 an old Open With request reached a different viewer after the chosen account copy vanished. Both had the same desktop ID. The recorder received the system viewer. Kit T1290 covers a changed choice before launch or saving a default. The design round is unchanged.
+- 2026-12-24T07:19Z T1300 repeated 70 close and reopen cases using real Files controllers and generated host answers. A queued reply made no new call. Only a forced callback during teardown could try to use a closed browser and, after a refused window deletion, submit Open and Save.
+  - When connecting the chooser, check the browser and session are still live before reading the row or starting or cancelling work. A submitted request continues independently. Native gesture timing remains to verify.
+- 2026-12-24T11:17Z T1413 followed two selected JPEG names through the existing Open controller. Each produced one call with its own press and original filename. Browse Home on main still opens only a directory. Preserve that navigation and the command state when connecting the file action.
+- 2026-12-24T13:08Z T1458 confirmed one valid two-document Open reached the chosen generated viewer once on the installed arm64 system. Both path and content pairs arrived in order. T1460 checks the case with two different viewers.

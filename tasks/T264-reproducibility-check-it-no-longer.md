@@ -1,11 +1,11 @@
 ---
 id: T264
 title: Reproducibility check: it no longer finishes within a job's time limit
-status: in-progress
-owner: coordinator
+status: done
+owner: os-coordinator
 area: os
 created: 2026-12-21
-updated: 2026-12-24T02:15Z
+updated: 2026-12-25T00:39Z
 ---
 
 ## Goal
@@ -23,9 +23,9 @@ AGENTS.md: bit-for-bit identical images are a goal, measured on every build.
 ## Done when
 
 - [x] Where the 312 minutes go is measured per element (kernel, Node, the module, the rest), and why two builds of the same thing differ by two hours
-- [ ] The check is split so that no job is near the limit (for instance one pair of jobs per heavy element, compared separately), or made lighter in a way that still proves what it claims;
+- [x] The check is split so that no job is near the limit (for instance one pair of jobs per heavy element, compared separately), or made lighter in a way that still proves what it claims;
   - a run on main is green with Node and the module in it
-- [ ] os/docs/ci.md says how long it takes and when it runs
+- [x] os/docs/ci.md says how long it takes and when it runs
 
 ## Log
 
@@ -77,3 +77,55 @@ AGENTS.md: bit-for-bit identical images are a goal, measured on every build.
   - freedesktop-sdk's part: 185 of 185, 156 minutes on a Xeon 8573C. 184 were built; cryptsetup its own cache serves again, so that copy was compared.
   - bootc and the framework: 4 of 5, 50 minutes on an EPYC 9V74, red for the one known file.
   - The 245 verdicts are saved in one file of 12 kB for the next run.
+- 2026-12-24T02:50Z Ready to land: base/repro-split, code at 5b6a67daa, the docs after it. The second run on that code, 51489851023, took 34 minutes and 65 of runner time.
+  - The verdicts carry over: kernel, Node and freedesktop-sdk's part had nothing new and ended in a minute and a half each.
+  - The image job built the 29 of 60 elements that had moved, all identical, and found every planted difference. The framework's module is red for the one known file.
+  - Built two times by hand works on a hosted runner: run 51489855353, 3 minutes, test/cargo-vendor.bst, identical.
+  - os/docs/ci.md says when it runs (every day at 18:17 UTC and by hand), what it costs a day, what to do when a job is red, and what is lost: nobody builds the whole chain from nothing any more.
+- 2026-12-24T02:54Z checked: os/docs/ci.md says how long it takes and when it runs
+- 2026-12-24T02:54Z Read whole by the coordinator and landed on main. What cannot be compared is never called identical, and every run shows with a planted element that a difference is found.
+  - The daily run is read by the coordinator with the day's report. A red run holds nothing up, so nobody else would see it.
+  - Left: the first green run on main with Node and the module in it. It needs the desktop's next pin (T1110), so it is started by hand once that is on main.
+  - How a release compares what it signs is written as open in the boot integrity spec.
+- 2026-12-24T03:14Z The agent's worktree, local branch and scratch files are removed; the logs of the runs named here are kept. The remote branch and its caches are the coordinator's.
+- 2026-12-24T06:39Z Run 51524230431 (by hand, main's artifacts of 3be34aea2): the job for freedesktop-sdk's own elements stopped before it compared anything.
+  - os/tools/own-cache export-keys copies the artifacts it is given and died on an object that is named and not in the cache (FileNotFoundError). The same job passed in 51489855353.
+  - The other four jobs are still building. What to do about it is decided when they have ended.
+- 2026-12-24T08:07Z Run 51524230431 has ended: image, rust, kernel and node are green, each built twice and identical. With them the framework's module is identical for the first time.
+  - The job for freedesktop-sdk's part stopped on one incomplete artifact in the restored cache, before it compared anything. An agent repairs it: the element is named, the others are compared, and it is found out how a cache entry can hold half an artifact.
+- 2026-12-24T08:08Z assigned: t264-repro
+- 2026-12-24T08:08Z Started on the fdsdk job's FileNotFoundError (run 51524230431); worktree base/repro-missing.
+- 2026-12-24T08:11Z Cause found in the code, being confirmed: own-cache.py traverses only the first ref of a strong key and copies every ref of it; two elements with one key (cryptsetup and cryptsetup-lvm2-stage1) then leave the second's log out of the saved entry.
+  - Repair pushed to base/repro-missing; a temporary diagnostic run on it: 51542837041 (restores main's two fdsdk entries, builds only test/cargo-vendor).
+- 2026-12-24T08:22Z Confirmed on main's own entries (run 51543068334): in the fdsdk-cache entry (run-51227671453) cryptsetup-lvm2-stage1's refs lack their high diversity meta (2f54e9e5) and build log; the fdsdk-all entry is whole (934 of 934).
+  - BuildStream 2.8.2 shows that element as buildable, not cached, so an image build pulls or builds it and is not misled.
+- 2026-12-24T08:29Z Repair proven on main's own entries (run 51544748560, green): main's own-cache dies on object 2f54e9e5 again; the repaired one copies 184 artifacts and leaves out and names cryptsetup-lvm2-stage1 (high diversity meta, build log); test/cargo-vendor built twice goes through the whole comparison, identical.
+  - Ready on base/repro-missing (repro.yml unchanged in the net diff; the temporary diagnosis commits are in its history). Left for the coordinator: base.yml's 'cp -an fdsdk-new' keeps a restored broken ref over a rebuilt one.
+- 2026-12-24T08:30Z The repair is read and on main: an artifact that lacks a piece is left out and named, and the others are compared. Elements with one and the same key are told apart.
+  - A saved entry with a missing piece is mended when the element is built again; before, the old one was kept.
+  - Until then the daily check names one element as not compared.
+- 2026-12-24T10:08Z On main's full run 51550102608 the change of the cache tool behaves: every image job green. Left: one daily check on main that is green with Node and the module in it.
+- 2026-12-24T20:25Z The daily run has not started by its clock: the first turn was 18:17Z today, and at 20:25Z GitHub had started none (it has never started any run of this repository by a clock). GitHub reports no trouble.
+  - Today's check is started by hand as soon as main's run 51640776557 has ended, on what main then ships.
+  - If tomorrow's turn passes as well, the cause is looked for, or main's own run starts the check once a day.
+- 2026-12-24T21:16Z Today's identical-build check is started by hand on main, after main's green run. Tomorrow after 18:17Z: whether GitHub starts it by its clock.
+- 2026-12-24T22:56Z assigned: os-coordinator
+- 2026-12-24T22:56Z Today's check (51668423135): image, Rust, Node and kernel are green, each built twice and identical. The part for freedesktop-sdk's own elements is still building (1 h 40 min so far). The coordinator reads it when it ends.
+- 2026-12-24T23:14Z GitHub's clock did start today's check, 4 h 47 min late: due at 18:17Z, started at 23:04Z (51683179520, on 909d540dd). It waits until the one started by hand has ended.
+  - So nothing is moved into main's own run. A daily check that has not come by the evening is late, not missing.
+- 2026-12-24T23:53Z Today's check (51668423135) has ended: 183 of 185 parts that we build of freedesktop-sdk are identical, none differs, and image, Rust, kernel and Node are green. It is red for two parts that were not compared.
+  - cryptsetup: main has freedesktop-sdk's own copy, which its cache serves. Nothing of ours was built, so there is nothing to compare.
+  - cryptsetup-lvm2-stage1: main's saved copy lacks a part since 23 December. BuildStream takes it as absent, so main would build it when it next needs it.
+  - The check now settles both: the first is named as not ours, the second is built two times and compared. One of our own parts that is missing stays red.
+  - It is run once more by hand on main with that.
+- 2026-12-24T23:54Z Built twice on their own (51688883235): cryptsetup-lvm2-stage1 is identical. cryptsetup came from freedesktop-sdk's own cache both times, as thought.
+  - The full check with the repaired tool is queued on main: 51689640057.
+- 2026-12-25T00:39Z checked: The check is split so that no job is near the limit (for instance one pair of jobs per heavy element, compared separately), or made lighter in a way that still proves what it claims;
+- 2026-12-25T00:39Z done
+
+## Result
+
+The check ends, and is green on main with Node and the framework's module in it (run 51689640057).
+- Of 258 parts, 257 come out the same, byte for byte, when built again. The last one is freedesktop-sdk's own copy, served by its cache, and not ours to compare.
+- A planted difference still turns it red.
+- It runs once a day; a part is built again only when its key is new, so a day with few changes takes minutes.

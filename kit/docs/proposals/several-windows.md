@@ -1,11 +1,12 @@
 # Several windows in one app (T820)
 
-**State: partly built** (T820). Step 1 of section 8 is on `main`; step 2, several windows, is being
-built.
+**State: built on Linux and macOS** (T820): steps 1 and 2 of section 8, and the macOS part of step 3. The
+test PC has not been read. How an app uses several windows is in
+[app-structure.md](../app-structure.md), "Several windows"; this page is the design and its reasons.
 
-Accepted by the kit coordinator on 2026-12-23. Today an app
-draws one window; a second `<Window>` is not drawn, and the app's log says so. Files needs several: New
-Window, transfers in a window of their own, and one dialog for each app that asks for a file (T935).
+Accepted by the kit coordinator on 2026-12-23. Before it an app drew one window; a second `<Window>`
+was not drawn, and the app's log said so. Files needs several: New Window, transfers in a window of
+their own, and one dialog for each app that asks for a file (T935).
 
 It stands on [several-surfaces.md](several-surfaces.md) (T808), which made the tree, the protocol and
 the state of the drawing side ready for several roots.
@@ -74,8 +75,9 @@ const open = (path: string) => {
   once there are two.
 - **`bringForward` shows a minimized window again.**
 - **Which window was used last** the app keeps itself, from each window's own focus event. That event, with
-  what caused it, and the one for a window's first frame on the screen are T949's: their public form is
-  written there. Both name their window.
+  what caused it, and the one for a window's first frame on the screen were T949's to give a public form. It
+  is `<Window onShown>` and `mayConfirm()` ([app-structure.md](../app-structure.md), "A press that
+  confirms"); the focus event itself stays inside the framework.
 - **Where a window goes on the screen** stays the desktop's to say.
 
 ## 2. Moving a view into a window of its own
@@ -170,9 +172,11 @@ a folder in a new window would raise another window and leave the new one withou
 - **A window that the app opens after that** still opens in front with the keyboard: the app has it by
   then, and a new window of the app that has the keyboard takes it (R,
   `desktop/compositor/docs/activation.md`).
-- **One that is open already, and is named only after that**, does not come forward under the compositor's
-  rule of today: the launch's one press is spent, so it asks for attention (R). To be settled before
-  step 3: a window of the app that has the keyboard may bring another of its own forward.
+- **One that is open already, and is named only after that**, comes forward too, though the launch's one
+  press is spent: an app that has the keyboard may bring another of its own windows forward
+  (`desktop/compositor/docs/activation.md`, "Who takes the keyboard without a token"). It could have the
+  same by closing that window and opening it again, and nothing is taken from another app. When the person
+  has gone to another app meanwhile, it asks for attention.
 - An app with one window sees it come forward a few milliseconds later than today.
 
 **Commands** go to the window that has the keyboard. Each window has its own `CommandWindow` and
@@ -204,10 +208,21 @@ gh-51427645867).
 - **A second app instead** would cost a whole process with its JavaScript, about 135 MB for a part of
   the desktop ([several-surfaces.md](several-surfaces.md)).
 
-Two things this does not say:
+**Read again in an app, once it was built (M)**, on a hosted machine with no graphics card:
 
-- **What our own part adds**: the tree, React and the menus of each window. The checks of section 7
-  read it in an app.
+- In an app that starts as an installed one does, with two memory pools, a second and a third window take
+  1 and 3 MB more, with the tree, React and the menus of each. They are on the screen 23 ms after they are
+  asked for (gh-51480080273, the part `several-windows`). Larger ones that also move take 9 and 2 MB
+  (gh-51489597998, `tests/bench/several_windows.sh`).
+- The first window keeps its frames: 62 a second and 16.3 ms at worst, alone, beside a second at rest, and
+  with a second and a third in which a large square turns. The program's use of a processor goes from 9 to
+  16 and 22 percent (the same run).
+- Windows that come and go leave 1 kB each in the allocator (gh-51499891744), and no thread and no open file
+  (300 of them, gh-51487179841). Before that some 3 to 5 MB fill once, nearly all between the 10th window and
+  the 50th. What they are is not known; JavaScript's garbage they are not.
+
+What this does not say:
+
 - **What a window costs on a graphics card.** The renderer makes a graphics device for each window
   unless one was made ahead (R), and the machine of the trial has no card to read that on. It is read
   on the test PC as soon as an app can show two windows, with what a second window does to the frames of
@@ -255,6 +270,11 @@ Two more events name their window, for T949, which gives them their public form:
 window whose frame is on the screen, where today it names a batch; and one for the keyboard that comes to
 a window or leaves it, with room for the cause.
 
+A batch that changed several windows is on the screen (`presented`) as the first of them shows it. For
+shell surfaces it waits for all (T808); a window that another covers whole is given no frame until it is
+seen again, so waiting for all of an app's might never end (M, on sway: a start with one window over the
+other had no first frame).
+
 **The backend** keeps these once for the program today, and must keep them for each window (R):
 
 | What | Where |
@@ -275,7 +295,9 @@ way.
 **The first window** is made before the app's code has run, as now, and the first `<Window>` takes it.
 
 **macOS.** The code for the window's buttons takes the first window that AppKit lists (R, `window.rs`).
-The renderer hands out each window's own, and it uses that.
+The renderer hands out each window's own, and it uses that. And the renderer keeps the app's own window,
+hidden, when it closes and the app goes on (R). Shown again it would not wait for its content or take its
+first size, so the app lets go of it as it closes, as an app that runs without a window does.
 
 **The compositor** needs nothing new: it keeps a window's shape by its surface (R).
 
@@ -307,6 +329,8 @@ Under our compositor and on macOS, each seen to fail on today's code first:
 - two launches at once, the first one answered last, and one refused;
 - a menu open in one closes at a press on another;
 - text typed in one stays, with its caret, while others come and go;
+- a word marked or corrected, and an element dragged, are of their own window where both have a field and an
+  element of the same name; the correcting and the drag go on when the other window closes (on Linux);
 - `bringForward`, and each kind of launch, with the right window in front and the keyboard in it; one that
   the app answers late, and one it never answers;
 - the last window replaced by another in one commit: something is on the screen at every moment, and the
@@ -315,7 +339,7 @@ Under our compositor and on macOS, each seen to fail on today's code first:
   a third window draws: the old one stays until the one now in its place has its first frame, or until half
   a second after its own removal;
 - an app that is stuck, with two windows;
-- the memory after 40 windows have come and gone;
+- what 120 windows leave in memory that come and go;
 - one window: every check of today, unchanged.
 
 ## 8. The order
@@ -324,15 +348,22 @@ Under our compositor and on macOS, each seen to fail on today's code first:
    asks reaches it by that root. Nothing to see. Its time to the first frame and its memory are held to
    today's. `<Window>` takes `id` and `title` from here on, so an app with one window can already be
    written to section 1.
-2. **Several**: the table of section 5, `id`, `title`, closing. Then the reading on the test PC (section 4).
-3. **Launches, `bringForward`, commands by window.**
-4. **macOS**, and one graphics device for an app's windows, if the reading asks for it.
-5. **The pages for authors**, with the example of section 2, and `changes.md`. Files moves to it.
+2. **Several**, in four parts that land one by one:
+   - 2a. A second window and any number: the table of section 5, the settings and the close of each, the
+     app's own window closed before the others, and the page for authors with its example. A launch brings
+     forward the window used last. This is what the file dialogs wait for.
+   - 2b. `presented` for each window and the keyboard's coming and going, for T949.
+   - 2c. The rest of closing: one window handing over to another in one commit while others are open
+     (section 3), and unfinished work that names its window.
+   - 2d. Launches by the app's answer, `bringForward`, commands by window.
+3. **macOS** (the window's buttons differ), then the reading on the test PC (section 4), and one graphics
+   device for an app's windows, if it asks for that.
 
 ## 9. A dialog over another program's window (T1070)
 
-**Status: accepted by the kit coordinator, 2026-12-23, and being built.** Files shows the Open and Save dialogs of other apps (T935). Each is a window of Files
-that belongs to the window of the app that asked: it stands over that window and, when it is modal, holds it.
+**Status: accepted by the kit coordinator, 2026-12-23, and built.** Files shows the Open and Save dialogs
+of other apps (T935). Each is a window of Files that belongs to the window of the app that asked: it stands
+over that window and, when it is modal, holds it.
 
 ```tsx
 <Window
@@ -378,7 +409,8 @@ inside a window.
   the app has said anything (section 5), and letting go while the app is stuck. That is one small patch.
 - **The core**: two more fields of the element's `window` prop. The backend passes them on in the batch that brings
   them, ahead of the window's first picture. So every window goes the same way, whoever made it.
-- One dialog that is the app's only window needs nothing of step 2. Several, or one beside a browser, do.
+- Each window has a parent and a mark of its own, the app's own window like any other. An app that is stuck
+  lets go with all of them, and holds again what each held.
 
 **Not in it.** A dialog over another window of the same app would be another form of `parent`. A handle of a window of
 ours, for our apps when they are the ones that ask, is a task of its own.
@@ -386,7 +418,8 @@ ours, for our apps when they are the ones that ask, is a task of its own.
 **The checks**, under our compositor, each seen to fail without its line: the dialog as the app's only window, made
 before its code runs and opened later; every way that it lets go, and the hold again once a stuck app answers; every case
 of an ordinary window with its log line, and the next window without a parent; a list with a Quick Look panel, the focus
-in the list, Escape twice; two dialogs for two apps beside a browser (after step 2).
+in the list, Escape twice; two dialogs for two apps beside a window of the app's own, where one changes or
+closes alone and a launch passes over both.
 
 ## Ruled
 

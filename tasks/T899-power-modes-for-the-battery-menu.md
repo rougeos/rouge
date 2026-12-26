@@ -1,11 +1,11 @@
 ---
 id: T899
 title: Power modes for the battery menu
-status: in-progress
+status: done
 owner: os-coordinator
 area: os
 created: 2026-12-23
-updated: 2026-12-24T01:23Z
+updated: 2026-12-24T06:49Z
 parent: T197
 ---
 
@@ -15,7 +15,7 @@ The battery menu's power modes: a service of the image that sets the processor's
 
 ## Done when
 
-- [ ] The chosen mode reaches the processor on the lab machine
+- [x] The chosen mode reaches the processor on the lab machine
 - [x] A person in the background is refused
 
 ## Log
@@ -63,3 +63,10 @@ The battery menu's power modes: a service of the image that sets the processor's
 - 2026-12-24T01:21Z checked: A person in the background is refused
 - 2026-12-24T01:22Z Landed on main at 745cde586. Left: the real processor, on the lab machine, when it runs an image that has it.
 - 2026-12-24T01:23Z Landed by the coordinator at 745cde586. The worktree, its local branch and the trial VM (5.4 GB) are removed.
+- 2026-12-24T06:49Z checked: The chosen mode reaches the processor on the lab machine
+- 2026-12-24T06:49Z On the lab PC (Intel, intel_pstate, 24 threads), asked for as the signed-in person: power-saver sets power (bias 15), balanced balance_performance (6), performance performance (0), on all 24 within half a second. The service takes 1.2 s to start, beside other work of the start, and holds 2 MB.
+- 2026-12-24T06:49Z done
+
+## Result
+
+The three modes reach all 24 threads of the lab PC's processor.

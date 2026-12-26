@@ -340,7 +340,7 @@ impl Pass<'_> {
         if sources.takes_a_path {
             wanted.retain(|(id, icon)| {
                 let is_path = icon.starts_with('/');
-                if let Some(icon) = Some(icon).filter(|_| is_path).and_then(|path| icons::at(path)) {
+                if is_path && let Some(icon) = icons::at(icon) {
                     self.found.icons.insert(id.clone(), icon);
                 }
                 !is_path

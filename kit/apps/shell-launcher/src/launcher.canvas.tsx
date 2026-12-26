@@ -6,6 +6,7 @@ import { useState, type FC } from "react";
 import { entry } from "@rouge-kit/canvas";
 import { fake, Fakes, type Fake } from "@rouge-kit/react";
 import { LauncherPanel } from "./launcherPanel.tsx";
+import { useIconsAhead } from "./useIconsAhead.ts";
 import { useLauncherApps, type LauncherApp } from "./useLauncherApps.ts";
 
 //
@@ -32,6 +33,7 @@ const MANY: readonly LauncherApp[] = [
 
 const fakesOf = (apps: readonly LauncherApp[] | undefined, failed?: LauncherApp): readonly Fake[] => [
   fake(useLauncherApps, () => ({ apps, failed, start: () => {} })),
+  fake(useIconsAhead, () => {}),
 ];
 
 const MANY_APPS = fakesOf(MANY);
@@ -58,7 +60,7 @@ const Panel: FC<PanelProps> = props => {
 
   return (
     <Fakes fakes={fakes}>
-      <LauncherPanel closings={closings} testID="launcher" onClose={() => setClosings(closings + 1)} />
+      <LauncherPanel key={closings} testID="launcher" onClose={() => setClosings(closings + 1)} />
     </Fakes>
   );
 };
