@@ -383,6 +383,60 @@ most of its 8.3 ms. What would cure it, none of them built:
 - The launcher and the shell's layer surfaces that name no output are on the main screen, until
   step 6.
 
+**Step 3, part A** is built, behind `ROUGE_COMPOSITOR_SCREENS=all`, off: every connector with a
+monitor at the start is a screen, the built-in panel first, then the others after its first frame.
+With the switch on, every screen has a `DrmCompositor` of its own in place of the output
+manager's output, whose making ends with a commit that waits for the screen's next refresh. On a
+virtual card, taking up a screen that a thread had lit held our thread 1.3 to 1.5 ms that way and
+19.7 ms with the manager. Apps are told the monitor's maker and model. No app's own picture is
+shown on a plane with two screens.
+
+**Part B** is built behind the same switch: at each of the kernel's notices the connectors are read
+again and the screens made to match, so only the latest state counts, however many notices there
+were. A screen whose monitor is gone lets its planes and CRTC go; a CRTC with a frame still in
+flight is given to no other until that frame's end has been heard, or given up. The last screen
+stays for apps, dark, until a monitor comes. A new screen is set up on our own thread, which holds
+it for as long as that takes.
+
+**Part C1:** after a notice a thread of its own asks the monitors, and our loop only reads what the
+kernel then holds. Whether that is enough turns on the kernel's locks (read in its source, the
+`drivers/gpu/drm` folder of its main line, 2026-12-26):
+
+- A probe holds the card's `mode_config.mutex` (`drm_mode_getconnector`, `drm_connector.c`) and,
+  for as long as it asks the monitor, `connection_mutex`
+  (`drm_helper_probe_single_connector_modes`, `drm_probe_helper.c`).
+- Our ordinary page flip names planes and the CRTC's `ACTIVE` and `VRR_ENABLED` (the library's
+  `page_flip`, `src/backend/drm/surface/atomic.rs`), no connector and no mode. The kernel takes
+  `connection_mutex` for a commit that adds a connector (`drm_atomic_get_connector_state`,
+  `drm_atomic_add_affected_connectors`, `drm_atomic.c`), and adds them on its own only where a
+  CRTC needs a mode set (`drm_atomic_helper_check_modeset`, `drm_atomic_helper.c`). So a flip
+  does not wait for a probe in the kernel's common code. A driver's own check may take that lock;
+  none was read.
+- Reading any object's properties takes every modeset lock (`drm_mode_obj_get_properties_ioctl`,
+  `drm_mode_object.c`), and reading a connector without asking it takes `mode_config.mutex`. So
+  while the thread lives, our loop reads neither.
+- A virtual card answers a probe at once: that our flips run on beside a slow one is to be seen
+  on real monitors.
+
+**Part C2:** the same thread lights each new screen, one at a time. Our thread makes the screen's
+compositor first (test commits only) and a black picture in the format and layout its frames will
+have; the worker sets the mode with it (an atomic commit that names that screen's connector, CRTC
+and primary plane alone); our thread then takes it up, and its first frame is a page flip. A screen
+that is then not as it was set up stays dark with a warning until the next notice: a mode is never
+set on the drawing thread. A page flip refused while a mode is being set counts as no failure and is
+asked for again. A screen lit while the session went behind is dropped, and set up anew at the
+return.
+
+**Part C3:** a screen the card refuses, at the library's test commits or at the thread's commit, is
+tried again once every screen has shown a frame with no plane but its first, then in each smaller
+size of its own, the largest first; the other screens keep their planes off until it is in. If
+nothing is taken it stays dark, with one line, until the next notice. A thread that has not ended in
+ten seconds is given up: what it was lighting stays dark, it is never joined, and no other starts
+while it lives; one that died with no word is found so then, and the screens are followed again.
+
+Not built: sleep and other sessions with several screens in a check. Seen on virtual cards only,
+which set a mode at once and never refuse a flip or a screen (the refusals are planted).
+
 Step 1 is large and dull, and it touches files that others work in. It lands in three parts: the
 screen's state moved into its struct; then the readers in the files nobody else is changing; then the
 rest.
