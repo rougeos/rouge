@@ -92,7 +92,8 @@ def main():
             by_name.setdefault(e.name, []).append(e)
         said = {name: [(e.role, e.description) for e in by_name.get(name, [])] for name in ("Network", "Gamma", "Show All Apps", "Alpha", "Beta")}
         texts = [e.text for e in seen if e.text]
-        check("section.read.section", "Network" in by_name, said["Network"])
+        # The group and its heading, both named by the title (AT-SPI's panel and heading).
+        check("section.read.section", sorted(r for r, _ in said["Network"]) == ["39", "83"], said["Network"])
         check("section.read.opens", said["Gamma"] == [(BUTTON, "A line, 12 GB")] and [r for r, _ in said["Show All Apps"]] == [BUTTON], said)
         check("section.read.label-once", len(by_name.get("Alpha", [])) == 1 and "Alpha" not in texts, {"named": said["Alpha"], "texts": texts})
         check("section.read.plain", "Beta" in by_name or "Beta" in texts, {"named": said["Beta"], "texts": texts})
