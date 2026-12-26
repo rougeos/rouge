@@ -2149,16 +2149,19 @@ def t_greeter():
 
     def cover(name, limit):
         """Whether the screen is the sign-in screen's cover: one dark ground
-        with the lock's sign in its middle and nothing else lit."""
+        with the lock's sign in its middle and nothing else lit, but for what
+        stands in the password's field under it (240 x 36 points, desktop/
+        compositor/src/lock.rs)."""
         end = time.time() + limit
         while True:
             w, h, px = screendump(qsock, name)
             lit = [(i % w, i // w) for i in range(w * h) if px[3 * i + 1] > 0x80]
             middle = [p for p in lit if abs(p[0] - w // 2) < 40 and abs(p[1] - h // 2) < 40]
-            if len(middle) > 100 and len(middle) == len(lit):
+            field = [p for p in lit if abs(p[0] - w // 2) <= 120 and abs(p[1] - h // 2 - 74) <= 18]
+            if len(middle) > 100 and len(middle) + len(field) == len(lit):
                 return True
             if time.time() > end:
-                ev.append(f"--- {name}: {w}x{h}, {len(lit)} lit pixels, {len(middle)} of them in the middle")
+                ev.append(f"--- {name}: {w}x{h}, {len(lit)} lit pixels, {len(middle)} of them in the middle, {len(field)} in the field")
                 return False
             time.sleep(1)
 
