@@ -82,6 +82,10 @@ pub struct ScreenState {
     pub redrawn: crate::damage::Shares,
     /// The grips' tints over its windows, while they are shown (grips_show.rs).
     pub grip_tints: crate::grips_show::Tints,
+    /// How each window was cut in its last frame, by the window's number (frames.rs).
+    pub round_shown: HashMap<u64, crate::frames::Cut>,
+    /// The painter's pieces its last frame wanted (painter.rs).
+    pub wanted: Vec<crate::painter::Key>,
 }
 
 impl ScreenState {
@@ -108,6 +112,8 @@ impl ScreenState {
             cursor_arrow: crate::cursor::arrow(scale),
             redrawn: Default::default(),
             grip_tints: Default::default(),
+            round_shown: HashMap::new(),
+            wanted: Vec::new(),
         }
     }
 }
