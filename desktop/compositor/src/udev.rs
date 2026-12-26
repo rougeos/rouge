@@ -545,11 +545,13 @@ impl Udev {
         // For the checks: a slow monitor, which a virtual card does not have.
         let delay = std::env::var("ROUGE_COMPOSITOR_SCREENS_TEST_DELAY_MS").ok().and_then(|ms| ms.parse().ok());
         let thread = std::thread::Builder::new().name("screens".into()).spawn(move || {
+            let result = work(card);
+            // (After it, so that what comes meanwhile is news to what was asked.)
             if let Some(ms) = delay {
                 std::thread::sleep(Duration::from_millis(ms));
             }
             // (No one listens once the compositor ends.)
-            let _ = done.send(work(card));
+            let _ = done.send(result);
         });
         match thread {
             Ok(_) => self.worker = Some(Work { is_old: false, lighting }),
