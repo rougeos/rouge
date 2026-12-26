@@ -470,8 +470,14 @@ pub fn take_back_passes(names: &[String], keep: u64, short: &mut dyn FnMut() -> 
                     took = true;
                     p.taken.push(format!("{}: {} -> {} MiB", names[i], h.size >> 20, x >> 20));
                     // Enough already: nobody else is asked.
-                    if short().is_ok_and(|s| s == 0) {
-                        return p;
+                    match short() {
+                        Ok(0) => return p,
+                        Ok(_) => {}
+                        Err(e) => {
+                            p.failed = true;
+                            p.taken.push(format!("the partition cannot be read: {e}"));
+                            return p;
+                        }
                     }
                 }
                 Shrunk::To(_) => {
@@ -1398,6 +1404,7 @@ pub enum Stop {
 }
 
 /// How a resize ended.
+#[derive(Debug)]
 pub enum Resized {
     Done,
     /// Stopped for a request: the kernel was not heard to say what it did.
@@ -1440,15 +1447,18 @@ fn btrfs(user: &str, dir: &File, args: &[&str], what: &str, budget: Duration, st
     }
     let t0 = Instant::now();
     let mut for_request = false;
+    let mut error = move || {
+        let mut b = vec![0u8; 4096];
+        let n = se.as_mut().and_then(|p| p.read(&mut b).ok()).unwrap_or(0);
+        Resized::Failed(format!("{what}: {}", String::from_utf8_lossy(&b[..n]).trim()))
+    };
     let why = loop {
         match child.try_wait() {
             Ok(Some(st)) => {
                 if st.success() {
                     return Resized::Done;
                 }
-                let mut b = vec![0u8; 4096];
-                let n = se.as_mut().and_then(|p| p.read(&mut b).ok()).unwrap_or(0);
-                return Resized::Failed(format!("{what}: {}", String::from_utf8_lossy(&b[..n]).trim()));
+                return error();
             }
             Ok(None) => {}
             Err(e) => break format!("waiting for btrfs: {e}"),
@@ -1467,11 +1477,13 @@ fn btrfs(user: &str, dir: &File, args: &[&str], what: &str, budget: Duration, st
     let t1 = Instant::now();
     while t1.elapsed() < kill_wait() {
         if let Ok(Some(st)) = child.try_wait() {
-            // It had ended well before the kill reached it.
-            return match st.success() {
-                true => Resized::Done,
-                false if for_request => Resized::ForRequest,
-                false => Resized::Failed(format!("{what}: {why}; killed")),
+            // With a status of its own it had ended before the kill
+            // reached it: done, or a failure with its error as any other.
+            return match st.code() {
+                Some(0) => Resized::Done,
+                Some(_) => error(),
+                None if for_request => Resized::ForRequest,
+                None => Resized::Failed(format!("{what}: {why}; killed")),
             };
         }
         std::thread::sleep(Duration::from_millis(20));
@@ -1783,6 +1795,7 @@ fn moved_since(before: (usize, u64), now: (usize, u64)) -> bool {
 /// allocation from it, is made under it, so that no two plans race for the
 /// same free space. Taken after a user's lock and a folder's lock, never
 /// before them; a sign-out never takes it before its folder is closed.
+#[cfg(test)]
 pub fn lock() -> MutexGuard<'static, ()> {
     SPACE.lock().unwrap_or_else(|e| e.into_inner())
 }
@@ -2101,8 +2114,8 @@ fn grow_within(user: &str, o: &Open, by: u64, budget: Duration, gives_way: &dyn 
     }
     // A request that comes now stops the setting aside, never what follows:
     // what is set aside is grown into, or no plan would count it again.
-    let (_, reached) = allocate_while(&o.image, DATA_OFFSET + size, DATA_OFFSET + to, &|| stop() || gives_way())?;
-    if reached < DATA_OFFSET + to && !stop() {
+    let (set_aside, reached) = allocate_while(&o.image, DATA_OFFSET + size, DATA_OFFSET + to, &|| stop() || gives_way())?;
+    if set_aside > 0 && reached < DATA_OFFSET + to && !stop() {
         // Stopped before `allocate_while`'s own.
         o.image.sync_all().map_err(|e| format!("fsync the image: {e}"))?;
     }
@@ -2171,10 +2184,14 @@ fn empty_chunks(dir: &File, until: Instant, stop: &dyn Fn() -> bool) {
 /// punched); a resize that failed for any other reason is (H2).
 /// A try that is refused or cut short is noted (`Refusal`), however the
 /// shrink then ends: an accepted size may remove no chunk, and leave the mark.
+#[cfg(test)]
 pub fn shrink_open(user: &str, o: &Open, to: u64, budget: Duration, stop: &dyn Fn() -> bool) -> Res<u64> {
     // With nothing to give way to, there is always a size.
     shrink_giving(user, o, to, budget, stop, &|| false)?.ok_or_else(|| "stopped for a request".to_string())
 }
+
+/// How long the program has to say that the folder has the size it has.
+const ASKED_AGAIN_FOR: Duration = Duration::from_secs(2);
 
 /// `shrink_open`, which also stops moving data where `gives_way` says so: None
 /// then, nothing refused (a resize that was done is finished, its punch too).
@@ -2214,20 +2231,18 @@ fn shrink_giving(user: &str, o: &Open, to: u64, budget: Duration, stop: &dyn Fn(
             o.refusal().refused(std::mem::take(&mut first));
         }
     };
-    // Stopped for a request while the program ran. Once it is quiet, a size
-    // that is smaller says that the resize was done: it is returned, with
-    // nothing punched, which wants the program's own word.
-    let for_request = || match quiet(dir).and_then(|()| dev_info(dir)) {
-        Ok((now, _)) if now < size => Ok(Some(now)),
-        _ => Ok(None),
-    };
+    let mut for_request = false;
+    let wait_before = o.refusal().wait;
     for k in 0..64 {
         let t = if k == 0 { to } else { round_up(to.saturating_add(CLIMB << (k - 1).min(40))) };
         if t >= size || left() < Duration::from_millis(100) {
             break;
         }
         match ask() {
-            Some(Stop::Request) => return Ok(None),
+            Some(Stop::Request) => {
+                for_request = true;
+                break;
+            }
             Some(Stop::Closing) => break,
             None => {}
         }
@@ -2236,7 +2251,10 @@ fn shrink_giving(user: &str, o: &Open, to: u64, budget: Duration, stop: &dyn Fn(
                 done = Some(t);
                 break;
             }
-            Resized::ForRequest => return for_request(),
+            Resized::ForRequest => {
+                for_request = true;
+                break;
+            }
             Resized::Failed(e) => {
                 refused(&e);
                 eprintln!("{user:?}: shrink to {} MiB: {e}", t >> 20);
@@ -2260,7 +2278,10 @@ fn shrink_giving(user: &str, o: &Open, to: u64, budget: Duration, stop: &dyn Fn(
                 break;
             }
             match ask() {
-                Some(Stop::Request) => return Ok(None),
+                Some(Stop::Request) => {
+                    for_request = true;
+                    break;
+                }
                 Some(Stop::Closing) => break,
                 None => {}
             }
@@ -2269,7 +2290,10 @@ fn shrink_giving(user: &str, o: &Open, to: u64, budget: Duration, stop: &dyn Fn(
                     done = Some(t);
                     break;
                 }
-                Resized::ForRequest => return for_request(),
+                Resized::ForRequest => {
+                    for_request = true;
+                    break;
+                }
                 Resized::Failed(e) => {
                     refused(&e);
                     eprintln!("{user:?}: shrink to {} MiB after removing empty chunks: {e}", t >> 20);
@@ -2282,6 +2306,27 @@ fn shrink_giving(user: &str, o: &Open, to: u64, budget: Duration, stop: &dyn Fn(
         if strays(user) > 0 {
             break;
         }
+    }
+    if for_request {
+        // Cut short for someone else's sake: what was refused before it
+        // does not keep the passes away any longer than before.
+        o.refusal().wait = wait_before;
+        // Once it is quiet, a size that is smaller says that the resize was
+        // done. Nothing is punched without the program's own word for it:
+        // asked for that very size, it has nothing to move.
+        let now = match quiet(dir).and_then(|()| dev_info(dir)) {
+            Ok((now, _)) if now < size => now,
+            _ => return Ok(None),
+        };
+        let t1 = Instant::now();
+        let closing = || stop().then_some(Stop::Closing);
+        let again = resize_for(user, dir, now, ASKED_AGAIN_FOR, &closing);
+        eprintln!("{user:?}: stopped for a request at {} MiB; asked for that size: {again:?} after {:.3} s", now >> 20,
+                  t1.elapsed().as_secs_f64());
+        if !matches!(again, Resized::Done) {
+            return Ok(Some(now));
+        }
+        done = Some(now);
     }
     let Some(t) = done else { return Ok(Some(size)) };
     // It gives room again: the next refusal counts as the first of a row.
@@ -2322,9 +2367,11 @@ fn punch_beyond(o: &Open, t: u64, stop: &dyn Fn() -> bool) -> Res<u64> {
 /// Then, here only, the growth after a refused shrink: never in the middle of
 /// someone's sign-in or room request, whose time and room it would take.
 pub fn rebalance() -> Vec<String> {
-    // Never waited for: a lock that is taken, or waited for by a request,
-    // leaves it to the next tick.
-    let mut done = match try_lock_for(&SPACE, Duration::ZERO) {
+    // With a request waiting, left to the next tick. A lock that is taken is
+    // waited for briefly, so that a request that happens to hold it at the
+    // tick does not put the sharing off by a whole tick.
+    let lock = (!somebody_waits()).then(|| try_lock_for(&SPACE, Duration::from_secs(1))).flatten();
+    let mut done = match lock {
         Some(_g) => rebalance_pass(),
         None => Vec::new(),
     };
@@ -2364,6 +2411,10 @@ fn after_refusals() -> Vec<String> {
         }
         // Not `lock_within`: the pass is not a request that waits.
         let Some(_g) = try_lock_for(&SPACE, Duration::ZERO) else { break };
+        // A request may have come meanwhile: nothing is set aside then.
+        if somebody_waits() {
+            break;
+        }
         // The partition is read before the folder's lock is had: a sign-out
         // does not wait for it. Without a commit: as long as the partition
         // stays that full, every pass comes here.
@@ -2628,7 +2679,7 @@ pub fn before_mount(user: &str, image: &File, dev: &str) -> Res<Plan> {
         return Err(format!("the folder's file system says it is {} bytes, which its {} MiB image cannot hold: the folder is damaged",
                            sb.size, file_len(image)? >> 20));
     }
-    let (psize, pfree) = partition()?;
+    let (psize, mut pfree) = partition()?;
     // Read once (F4): the reserve and a floor held for an update.
     let fl = Floor::now(psize);
     // Decided (T227): written back if anything is pending. Nothing is
@@ -2666,7 +2717,6 @@ pub fn before_mount(user: &str, image: &File, dev: &str) -> Res<Plan> {
     // each: somebody waits for this, and a shrink can take its whole budget.
     let mut taken_back = Vec::new();
     let keep = settings().min_free;
-    let mut pfree = partition()?.1;
     if need_short(&fl, holes_now, need, pfree) > 0 {
         let others = listed(Some(user));
         let names: Vec<String> = others.iter().map(|(u, _)| u.clone()).collect();
@@ -2682,23 +2732,22 @@ pub fn before_mount(user: &str, image: &File, dev: &str) -> Res<Plan> {
         pfree = partition()?.1;
     }
     let rooms = signin_rooms(&fl, pfree as i64 - holes_now as i64);
-    // Above the reserve, for what it needs, and for the upgrade path below.
-    let room = pfree as i64 - fl.reserve as i64;
     let mut plan_ = Plan { found: sb.size, shrink_to: None, grow_to: sb.size, taken_back, allocated: 0, seconds: 0.0 };
     // Setting aside the folder's own file system, as it was at its last
-    // sign-out, may draw on up to half the reserve: a user whose folder is
-    // full must still be able to sign in and delete files. Growth comes only
-    // from above the reserve. (Our choice; spec 26 section 15.)
+    // sign-out, and what it needs to be usable may draw on up to half the
+    // reserve: a user whose folder is full must still be able to sign in and
+    // delete files. Growth beyond that comes only from above the reserve, or
+    // the floor held for an update. (Our choice; spec 26 section 15.)
     if holes_now == 0 || pfree as i64 - (fl.reserve / 2) as i64 >= holes_now as i64 {
         let grow = signin_grow(want, need, rooms, max.saturating_sub(sb.size));
         if my_free.saturating_add(grow) < min_free {
-            eprintln!("{user:?}: signed in with {} MiB free, less than {} MiB: the partition has no more above its reserve",
+            eprintln!("{user:?}: signed in with {} MiB free, less than {} MiB: the partition has no more to give",
                       my_free.saturating_add(grow) >> 20, min_free >> 20);
         }
         if my_free.saturating_add(grow) < min_free.min(FULL) {
             return Err(format!("NoDiskSpace: the folder of {user} would have {} MiB free \
-                                (the partition has {} MiB free above its reserve of {} MiB)",
-                               my_free.saturating_add(grow) >> 20, room.max(0) >> 20, fl.reserve >> 20));
+                                (the partition has {} MiB free; its reserve is {} MiB)",
+                               my_free.saturating_add(grow) >> 20, pfree >> 20, fl.reserve >> 20));
         }
         plan_.allocated = allocate(image, DATA_OFFSET, DATA_OFFSET + sb.size).map_err(|e| format!("NoDiskSpace: {e}"))?;
         let (more, reached) = allocate_upto(image, DATA_OFFSET + sb.size, DATA_OFFSET + sb.size + grow)?;
@@ -2716,7 +2765,7 @@ pub fn before_mount(user: &str, image: &File, dev: &str) -> Res<Plan> {
         // as much of its start as there is room for, then shrink it to that
         // once mounted, before the user can write (spec 26 section 10, the
         // upgrade path).
-        let room = room.max(0) as u64;
+        let room = pfree.saturating_sub(fl.reserve);
         // The longest start of the range that `room` can complete: what is
         // already allocated costs nothing, each hole its length.
         let mut n = DATA_OFFSET + sb.size;
@@ -2732,12 +2781,12 @@ pub fn before_mount(user: &str, image: &File, dev: &str) -> Res<Plan> {
         let floor = sb.used.saturating_add(min_free).max(MIN_FS);
         eprintln!("{user:?}: the file system ({} MiB, {} MiB in chunks, {} MiB used) is larger than what can be set aside; \
                    set aside {} MiB, to shrink it to once mounted \
-                   ({} MiB free above the reserve, {} MiB of holes in its range)", sb.size >> 20, sb.chunks >> 20, sb.used >> 20, n >> 20,
-                  room >> 20, holes_now >> 20);
+                   ({} MiB free on the partition, reserve {} MiB, {} MiB of holes in its range)", sb.size >> 20, sb.chunks >> 20, sb.used >> 20, n >> 20,
+                  pfree >> 20, fl.reserve >> 20, holes_now >> 20);
         if n < floor {
             let need = hole_bytes(image, DATA_OFFSET, DATA_OFFSET + floor.min(sb.size))?;
-            return Err(format!("NoDiskSpace: the folder of {user} needs {} MiB more set aside and the partition has {} MiB free above its reserve of {} MiB",
-                               need >> 20, room >> 20, fl.reserve >> 20));
+            return Err(format!("NoDiskSpace: the folder of {user} needs {} MiB more set aside and the partition has {} MiB free; its reserve is {} MiB",
+                               need >> 20, pfree >> 20, fl.reserve >> 20));
         }
         let (more, reached) = allocate_upto(image, DATA_OFFSET, DATA_OFFSET + n)?;
         let n = round_down(reached - DATA_OFFSET);
@@ -5776,7 +5825,8 @@ mod root {
     }
 
     /// A shrink that was done just before its program was ended for a
-    /// request: the size says so, and nothing is punched on that alone.
+    /// request: the program is asked for that size once more, and what the
+    /// shrink freed is given back on its word.
     #[test]
     #[ignore = "root, private mount namespace, dm-crypt and btrfs"]
     fn a_shrink_done_as_it_is_stopped_is_read_from_the_folder() {
@@ -5788,12 +5838,17 @@ mod root {
         let flag = slow_btrfs_with(&base, &format!("{} \"$@\"; touch {}; exec sleep 60 >/dev/null 2>&1", base.join("btrfs.real").display(), done.display()));
         let o = opened("da");
         let (size, held) = (dev_info(&o.dir).unwrap().0, allocated_bytes(&o.image));
+        let free = partition().unwrap().1;
         std::fs::write(&flag, b"").unwrap();
         let r = shrink_giving("da", &o, size - (512 << 20), Duration::from_secs(30), &|| false, &|| done.exists()).unwrap();
         let now = dev_info(&o.dir).unwrap().0;
         eprintln!("da: {} -> {} MiB, told {r:?}", size >> 20, now >> 20);
         assert!(now < size && r == Some(now));
-        assert_eq!(allocated_bytes(&o.image), held, "punched without the program's word");
+        // Punched from the next multiple of 64 MiB above the new end.
+        sh("sync");
+        let (after, free1) = (allocated_bytes(&o.image), partition().unwrap().1);
+        eprintln!("da: {} -> {} MiB allocated, partition free {} -> {} MiB", held >> 20, after >> 20, free >> 20, free1 >> 20);
+        assert!(held - after >= 448 * M && free1 >= free + 384 * M, "what the shrink freed is still set aside");
         assert!(!o.refusal().mark);
         rule_holds("da");
         drop(o);
@@ -5814,10 +5869,13 @@ mod root {
         let size = dev_info(&opened("fa").dir).unwrap().0;
         let vk = create("fb", 6 << 30);
         assert_eq!(dev_info(&opened("fa").dir).unwrap().0, size, "the creation shrank a folder");
+        // No slack left: what the new folder lacks is the other person's.
+        leave_free(reserve(p) / 2);
         let plan = sign_in("fb", &vk).unwrap();
         let free = statfs_free("fb");
         eprintln!("fb: {plan:?}; {} MiB free", free >> 20);
         assert_eq!(plan.found, MIN_FS, "{plan:?}");
+        assert!(plan.taken_back.iter().any(|t| t.starts_with("fa:")), "{plan:?}");
         // What it lacks is read from its superblock, which says more free than
         // the mounted file system does (as in g3): a usable folder is asked.
         assert!(plan.grow_to > plan.found && free >= settings().min_free / 2, "{plan:?}, {} MiB free", free >> 20);
@@ -5835,21 +5893,35 @@ mod root {
     fn a_creation_keeps_half_the_reserve_and_a_floor_held() {
         let base = setup("t1557-floor", "8G");
         let _torn = Torn(base.clone());
-        let p = partition().unwrap().0;
-        let least = MIN_FS + (16 << 20);
+        // 8 GiB: a reserve of 1024 MiB. The smallest folder and its header
+        // are 272 MiB: above half the reserve 784, above 700 held 972.
+        assert_eq!(reserve(partition().unwrap().0), 1024 * M);
         let begin = |u: &str| disk().begin(u, 1 << 30);
-        leave_free(creation_floor(p) + least - 24 * M);
+        leave_free(760 * M);
         assert!(begin("ca").unwrap_err().starts_with("NoDiskSpace"));
-        leave_free(creation_floor(p) + least + 24 * M);
+        leave_free(808 * M);
         begin("cb").unwrap();
-        leave_free(900 * M);
-        let _h = hold_for_test(700 * M);
+        let h = hold_for_test(700 * M);
+        leave_free(948 * M);
         assert!(begin("cc").unwrap_err().starts_with("NoDiskSpace"));
-        drop(_h);
+        leave_free(996 * M);
         begin("cd").unwrap();
+        drop(h);
         for u in ["ca", "cb", "cc", "cd"] {
             let _ = disk().remove_unfinished(u);
         }
+        // Short by less than a STEP, with a folder open: it gives.
+        assert!(sh(&format!("rm -rf {}/.fill; sync", folder::IMAGES)));
+        let vk = create("ce", 4 << 30);
+        sign_in("ce", &vk).unwrap();
+        leave_free(760 * M);
+        let size = dev_info(&opened("ce").dir).unwrap().0;
+        begin("cf").unwrap();
+        let now = dev_info(&opened("ce").dir).unwrap().0;
+        eprintln!("ce gave: {} -> {} MiB", size >> 20, now >> 20);
+        assert!(now < size);
+        let _ = disk().remove_unfinished("cf");
+        sign_out("ce");
     }
 
     /// The partition filled but for the reserve and a little.
@@ -6253,12 +6325,10 @@ mod root {
         assert_eq!((asked, said, o.refusal().wait), (4, 0, 8 * ASK_AGAIN));
         assert!((size..=size + asked * PIECE).contains(&size1) && blocks1 <= blocks + asked * PIECE);
         let n = lines(&tries);
-        let r = sign_in("md", &vk);
+        let r = sign_in("md", &vk).unwrap();
         eprintln!("md's sign-in: {r:?}, {} tries", lines(&tries) - n);
         assert_eq!(lines(&tries), n, "the sign-in asked, and waited for, a folder it could do without");
-        if r.is_ok() {
-            sign_out("md");
-        }
+        sign_out("md");
         // Under half the reserve: what "mf" lacks is asked of "mc", which
         // refused lately.
         leave_free(400 * M);

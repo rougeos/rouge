@@ -2057,8 +2057,11 @@ def _emptied(user):
     os.makedirs(d)
     # A sign-in beside another person's gives what the folder lacks; its share
     # comes with the space manager's next pass (T1557).
-    end = time.time() + 20
-    while os.statvfs(d).f_bavail * os.statvfs(d).f_frsize < (GB_FILES + 4) * GB_EACH and time.time() < end:
+    end = time.time() + 40
+    while os.statvfs(d).f_bavail * os.statvfs(d).f_frsize < (GB_FILES + 4) * GB_EACH:
+        if time.time() >= end:
+            log(f"{d}: still too little free for the files after 40 s")
+            break
         time.sleep(0.5)
     for i in range(GB_FILES):
         data = os.urandom(GB_EACH)
@@ -2449,12 +2452,32 @@ def _words_of_signout(user):
             t.start()
 
 
+def fill_to(d, free_mib):
+    """One preallocated file in `d`, so that its file system keeps `free_mib`
+    free: `fill` with a level goes on past it."""
+    os.makedirs(d, exist_ok=True)
+
+    def free():
+        st = os.statvfs(d)
+        return st.f_bavail * st.f_frsize
+
+    res = {"free_before": free()}
+    if res["free_before"] > free_mib << 20:
+        with open(f"{d}/f", "wb") as f:
+            os.posix_fallocate(f.fileno(), 0, res["free_before"] - (free_mib << 20))
+    os.sync()
+    res["free_after"] = free()
+    return res
+
+
 def cmd_gb_waits(user, other, third):
     """Task T1557: the space manager's shrink of USER's folder does not end;
     OTHER signs in and out, and THIRD is created and signs in for the first
     time, meanwhile. The service's btrfs is wrapped: the first resize after
     `slow` is made sleeps. Before each request the partition is brought under
-    its reserve again, so that the pass has a shrink to do."""
+    its reserve again, so that the pass has a shrink to do. The sign-out is
+    last: it does not end the sleeping shrink, which runs into its budget and
+    leaves its folder marked."""
     res = {"created": new_space_user(other), "signin_user": _in(user, "GB-waits")}
     real, d = os.path.realpath(shutil.which("btrfs")), "/run/ag/slow-resize"
     os.makedirs(d, exist_ok=True)
@@ -2476,12 +2499,12 @@ def cmd_gb_waits(user, other, third):
     subprocess.run(["mount", "--bind", f"{d}/btrfs", real], check=True)
     try:
         for what, request in (("signin", lambda: fe("signin", other, env={"PASSWORD": S["users"][other]["pw"]})),
-                              ("signout", lambda: signout(other)),
                               ("create", lambda: fe("create", third, env={"NEWPASSWORD": S["users"][other]["pw"]})),
                               # Made at the smallest size: the partition is as full.
-                              ("first", lambda: fe("signin", third, env={"PASSWORD": S["users"][other]["pw"]}))):
+                              ("first", lambda: fe("signin", third, env={"PASSWORD": S["users"][other]["pw"]})),
+                              ("signout", lambda: signout(other))):
             # Under its reserve by an eighth of it: the pass takes that back.
-            filled = fill(f"{IMAGES}/.fill-waits/{what}", reserve_mib=(svc_space()["reserve"] >> 20) * 7 // 8)
+            filled = fill_to(f"{IMAGES}/.fill-waits/{what}", (svc_space()["reserve"] >> 20) * 7 // 8)
             arm()
             end = time.time() + 40
             while not os.path.exists(f"{d}/slowing") and time.time() < end:
@@ -2489,23 +2512,27 @@ def cmd_gb_waits(user, other, third):
             under_way = os.path.exists(f"{d}/slowing")
             t0 = time.time()
             ok, reply, secs = request()
-            res[what] = {"ok": ok, "resize_under_way": under_way, "client_seconds": round(secs, 2),
-                         "error": (reply or {}).get("error"), "filled": filled}
-            # The pass's own line: a shrink, and what ended it.
-            time.sleep(1)
+            res[what] = {"ok": ok, "resize_under_way": under_way, "client_seconds": round(secs, 2), "filled": filled,
+                         **{k: (reply or {}).get(k) for k in ("error", "outcome", "shrink")}}
+            if what == "first" and ok:
+                res[what].update({k: reply.get(k) for k in ("seconds", "space_seconds", "fs_found", "fs_size")},
+                                 free_mib=free_mib())
+            # The pass's own line: a shrink, and what ended it. One that
+            # nothing ends has it after its budget.
+            end = time.time() + 15
+            while not _ops_since(t0, "rebalance") and time.time() < end:
+                time.sleep(0.2)
             res[what]["pass"] = [e.get("result") for e in _ops_since(t0, "rebalance")]
             res[what]["shrink_ended_for_it"] = any("shrink stopped for a request that waits" in line
                                                    for r in res[what]["pass"] for line in r or [])
             if what == "first" and ok:
-                res[what].update({k: reply.get(k) for k in ("seconds", "space_seconds", "fs_found", "fs_size")},
-                                 free_mib=free_mib())
-        # The pass let through again: what it gives the new folder.
-        with contextlib.suppress(FileNotFoundError):
-            os.unlink(f"{d}/slow")
+                # The later passes: what they give the new folder.
+                end = time.time() + 30
+                while free_mib() <= res[what]["free_mib"] and time.time() < end:
+                    time.sleep(0.5)
+                res[what]["free_mib_after_pass"] = free_mib()
         if res["first"]["ok"]:
-            time.sleep(12)
-            res["first"]["free_mib_after_pass"] = free_mib()
-            res["signout_third"] = signout(third)[0]
+            res["signout_third"] = _gb_signout(third)
     finally:
         with contextlib.suppress(FileNotFoundError):
             os.unlink(f"{d}/slow")
@@ -3438,8 +3465,11 @@ def part_c_space(meta_rounds):
     if reply.get("outcome") != "closed":
         event("fail2-d155-signout-not-clean", ctx="C-two", reply=res["signout_c1"])
     # The space manager's next pass hands on what c1 gave back.
-    end = time.time() + 20
-    while os.statvfs("/home/c2/user").f_bavail * os.statvfs("/home/c2/user").f_frsize < (300 << 20) and time.time() < end:
+    end = time.time() + 40
+    while os.statvfs("/home/c2/user").f_bavail * os.statvfs("/home/c2/user").f_frsize < (300 << 20):
+        if time.time() >= end:
+            log("C-two: c2 still has less than 300 MiB free after 40 s")
+            break
         time.sleep(0.5)
     res["space_after"] = svc_space()
     w3 = write_until_full("/home/c2/user/c-two-more", 256)
@@ -5156,6 +5186,14 @@ def wiped_is_not_counted(say):
     gone = "spcgone"
     say(f"create {gone}", gone, new_space_user(gone))
     _in(gone, "SPC9")
+    # A sign-in beside folders that hold the free space gives what the folder
+    # lacks; its share comes with the space manager's next pass (T1557).
+    end = time.time() + 40
+    while os.statvfs(f"/home/{gone}/user").f_bavail * os.statvfs(f"/home/{gone}/user").f_frsize < (450 << 20):
+        if time.time() >= end:
+            log(f"SPC9: {gone} still has less than 450 MiB free after 40 s")
+            break
+        time.sleep(0.5)
     rc, out = as_account(gone, f"dd if=/dev/urandom of=/home/{gone}/user/spc9 bs=1M count=400 conv=fsync 2>&1")
     say(f"{gone} writes 400 MiB", out, rc == 0)
     ok, reply, _ = signout(gone)

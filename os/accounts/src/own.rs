@@ -611,7 +611,7 @@ fn signin_with(name: &str, mut pw: impl Secret, noted: bool, caller: Option<&Uni
         // used; then the volume is opened with the key it gave. Then, under
         // the space lock and before anything is mounted, the folder's file
         // system is given its space (D155): what it needs allocated, and
-        // its share of the free space (spec 26 section 6.5).
+        // what is free toward its share (spec 26 section 6.5).
         let dev = svc().disk.device(name)?;
         let slot = {
             let (slot, vk) = steps::authenticate(&rec, &dev, pw.secret())?;

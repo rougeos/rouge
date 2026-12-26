@@ -1459,6 +1459,9 @@ def part_hc():
     """HC1 to HC7: what a person waits for, at the moments when it is most
     likely to be slow, each made on purpose and shown to have been."""
     b = Box("HC")
+    # 20 GiB, as part GB's: eight accounts are made side by side, and a
+    # creation leaves half the reserve free (T1557).
+    sh("qemu-img", "resize", "-q", b.disk, GB_DISK)
     b.boot()
     b.push(HC, "/run/ag/hc.py")
     for tid, (cond, how) in HC_CONDITIONS.items():
@@ -1886,11 +1889,17 @@ def gb_alone_ok(r):
 
 def gb_waits_ok(r):
     """Every request within its limit (request_times.py), made during a
-    shrink; those that wait for the space lock ended it (a sign-out does not)."""
-    limits = {"signin": 5, "signout": 5, "create": 7, "first": 5}
-    return r.get("created") is True and all(
-        (r.get(k) or {}).get("ok") is True and r[k]["resize_under_way"] and r[k]["client_seconds"] <= limit
-        and (k == "signout" or r[k]["shrink_ended_for_it"]) for k, limit in limits.items())
+    shrink; those that wait for the space lock ended it, and a sign-out did
+    not. The new account's folder is usable and grows at a later pass, and
+    the sign-outs are clean."""
+    limits = {"signin": 5, "create": 7, "first": 5, "signout": 5}
+    if not (r.get("created") is True and all(
+            (r.get(k) or {}).get("ok") is True and r[k]["resize_under_way"] and r[k]["client_seconds"] <= limit
+            and r[k]["shrink_ended_for_it"] is (k != "signout") for k, limit in limits.items())):
+        return False
+    free = r["first"].get("free_mib", 0)
+    return (free >= 128 and r["first"].get("free_mib_after_pass", 0) > free
+            and all(gb_out(r.get(k) or {}) for k in ("signout", "signout_third", "signout_user")))
 
 
 def gb_back_ok(r):
