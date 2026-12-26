@@ -1466,6 +1466,9 @@ TOLD = {c.code: c.sentence for c in (DiscardStuck, RoomShort)}
 class Install:
     def __init__(self, t, o, keys, arch, image):
         self.t, self.o, self.keys, self.arch, self.image = t, o, keys, arch, image
+        # What the stick was told, for the installed computer's setup; only the
+        # installer's service gives it.
+        self.answers = o.get("answers")
         self.seq = f"/dev/disk/by-diskseq/{t['diskseq']}"
         self.mounts = []
         self._phase = "nothing written"
@@ -1686,11 +1689,14 @@ class Install:
         sh("btrfs", "-q", "subvolume", "delete", st)
         self.phase = "installed; the metadata's room being made"
         make_metadata_room(top)
+        if self.keys or self.answers:
+            self.same()
+            self.mount(p1, esp)
+        if self.answers:
+            write_answers(esp, self.answers)
         if self.keys:
             self.phase = "installed; the SSH keys being written"
             self.doing = "write the SSH keys"
-            self.same()
-            self.mount(p1, esp)
             os.makedirs(f"{esp}/loader/credentials", exist_ok=True)
             fd = os.open(f"{esp}/loader/credentials/rouge.dev.authorized_keys.cred",
                          os.O_WRONLY | os.O_CREAT | os.O_TRUNC | os.O_NOFOLLOW | os.O_CLOEXEC, 0o600)
@@ -1898,6 +1904,22 @@ def why_refused(e, disk):
         return f"there is no {disk}: check the disk's name", None
     return ("the computer or the disk could not be checked: run the command again, or choose another disk",
             getattr(e, "detail", None) or traceback.format_exc())
+
+
+def write_answers(esp, answers):
+    """What the installed computer's setup offers first (os/docs/setup.md),
+    on its ESP. Only a preselection: what cannot be written is left out, and
+    the installation goes on."""
+    try:
+        os.makedirs(f"{esp}/loader/rouge", exist_ok=True)
+        fd = os.open(f"{esp}/loader/rouge/setup.json", os.O_WRONLY | os.O_CREAT | os.O_TRUNC | os.O_NOFOLLOW | os.O_CLOEXEC,
+                     0o600)
+        with os.fdopen(fd, "w", encoding="utf-8") as f:
+            json.dump({"version": 1, **answers}, f, separators=(",", ":"))
+            f.flush()
+            os.fsync(f.fileno())
+    except OSError as e:
+        journal(f"the setup's suggestions could not be written: {e}")
 
 
 def execute(t, o, keys, arch, image):

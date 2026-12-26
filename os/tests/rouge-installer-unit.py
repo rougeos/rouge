@@ -300,6 +300,23 @@ with open(tmp + "/job") as f:
 check("the child gets the disk's facts and nothing from the caller",
       job["diskseq"] == 7 and job["facts"]["serial"] == "S2" and set(job) == {"facts", "diskseq", "image", "follows", "swap"} and job["swap"] == 0, job)
 
+for f in ("go", "job"):
+    if os.path.exists(f"{tmp}/{f}"):
+        os.unlink(f"{tmp}/{f}")
+p = call(address, "Plan", {"disk": 7})["parameters"]["plan"]["plan"]
+with_answers = {"plan": p, "answers": {"timeZone": "Europe/Berlin", "language": None}}
+r = call(address, "Start", with_answers)
+check("Start with answers", r == {"parameters": {}}, r)
+# A screen whose answer was lost: neither is a failure of the installation.
+check("a second Start while it runs: Busy", error(call(address, "Start", with_answers)) == "Busy")
+w = watcher()
+check("and Watch says which plan runs", reply(w)["parameters"]["plan"]["plan"] == p)
+go("ok")
+to_end(w)
+with open(tmp + "/job") as f:
+    check("the child gets the answers that are known", json.load(f)["answers"] == {"timeZone": "Europe/Berlin"})
+check("a second Start once it ended: UnknownPlan", error(call(address, "Start", with_answers)) == "UnknownPlan")
+
 # The plan's swap: from the computer's memory and the disk's size, and the run
 # is told the same.
 kept_size, disks["sdb"]["size"] = disks["sdb"]["size"], 512 * 10 ** 9
@@ -659,6 +676,38 @@ def fits(value, kind):
         return fits(value, types[kind])
     return type(value) is {"bool": bool, "int": int, "string": str}[kind]
 
+
+# -- what Start's answers may hold ---------------------------------------------
+def start_with(answers):
+    try:
+        return s.parse_call(json.dumps({"method": "com.rougeos.Installer.Start",
+                                        "parameters": {"plan": "x", "answers": answers}}))[1]
+    except s.Error as e:
+        return (e.name, e.parameters["parameter"])
+
+
+whole_answers = {"language": "de_DE.UTF-8", "keyboard": {"layout": "de,us", "variant": ""}, "timeZone": "Etc/UTC",
+                 "accessibility": {"largerText": True, "moreContrast": False, "lessMotion": None}}
+kept = {**whole_answers, "accessibility": {"largerText": True, "moreContrast": False}}
+check("answers: null is unknown, false and an empty variant are kept",
+      start_with(whole_answers) == {"plan": "x", "answers": kept}, start_with(whole_answers))
+check("answers: null and none at all are the same", start_with(None) == {"plan": "x"})
+for answers, field in (([], "answers"), ({"name": "x"}, "answers.name"), ({"timeZone": 1}, "answers.timeZone"),
+                       ({"timeZone": "x" * 65}, "answers.timeZone"), ({"keyboard": {"layout": "de"}}, "answers.keyboard.variant"),
+                       ({"keyboard": {"layout": "x" * 129, "variant": ""}}, "answers.keyboard.layout"),
+                       ({"accessibility": {"largerText": "yes"}}, "answers.accessibility.largerText"),
+                       ({"accessibility": {"zoom": True}}, "answers.accessibility.zoom")):
+    got = start_with(answers)
+    check(f"answers refused, the field named: {field}", got == ("org.varlink.service.InvalidParameter", field), got)
+esp = os.path.join(tmp, "esp")
+os.mkdir(esp)
+ri.write_answers(esp, kept)
+with open(os.path.join(esp, "loader", "rouge", "setup.json"), encoding="utf-8") as f:
+    check("the answers are written for the setup, as version 1", json.load(f) == {"version": 1, **kept})
+with open(os.path.join(tmp, "a-file"), "w") as f:
+    f.write("x")
+ri.write_answers(os.path.join(tmp, "a-file"), kept)
+check("answers that cannot be written stop nothing", True)
 
 STANDIN = os.path.join(here, "installer-standin.py")
 for ending, state, untouched, code in (
