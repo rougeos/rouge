@@ -9,6 +9,7 @@ bar of the shell (`.shell`). Each, TRIES times:
 
 `.window-escape` and `.surface-escape`, and the `-chosen` pair, press the button right after Escape
 or Return, sent while the app is busy: that press is after the menu's and reaches the button once.
+`.surface-clicked` does the same with an item of the menu pressed by the pointer.
 `.window-submenu` and `.surface-submenu` press it with a submenu open: both close, and the button
 is not pressed.
 
@@ -43,9 +44,10 @@ def open_menus(said):
     return open_
 
 
-def tries(name, ctl, said, busy_file, trigger, behind, is_open, key=None, closer=None, submenu=False):
+def tries(name, ctl, said, busy_file, trigger, behind, is_open, key=None, closer=None, submenu=False, item=None):
     """`trigger`, `behind`: where they are on the screen. `closer`: a key that closes the menu, so
-    that the press after it is an ordinary one."""
+    that the press after it is an ordinary one. `item`: where an item of the open menu is, pressed
+    instead of a key, with the same result."""
     got, after = [], []
     presses = lambda: len(said("slow-press: pressed"))
     for _ in range(TRIES):
@@ -69,6 +71,8 @@ def tries(name, ctl, said, busy_file, trigger, behind, is_open, key=None, closer
             return
         if key or closer:
             o.key(ctl, key or closer)
+        if item:
+            o.click(ctl, *item())
         o.click(ctl, *behind)
         time.sleep(1.2)
         got.append((not is_open(), presses() - n))
@@ -81,15 +85,10 @@ def tries(name, ctl, said, busy_file, trigger, behind, is_open, key=None, closer
         wait_for(lambda: presses() > n, 3, 0.02)
         time.sleep(0.3)
         after.append(presses() - n)
-    want = (True, 1 if closer else 0)
-    verdict, said_got = f"slow-press.{name}.{'passed' if closer else 'kept'}", f"(menu closed, button pressed) per try: {got}"
-    # In its own surface the press right after the key that closes the menu, Escape or Return, is at
-    # times swallowed with it on a busy machine (T1617): only that, and only here. A press that
-    # reaches the button when it should not still fails.
-    if name in ("surface-escape", "surface-chosen") and any(g != want for g in got) and all(g in (want, (True, 0)) for g in got):
-        print(f"KNOWN {verdict}: T1617: {said_got}", flush=True)
-    else:
-        check(verdict, all(g == want for g in got), said_got)
+    passes = bool(closer or item)
+    want = (True, 1 if passes else 0)
+    verdict, said_got = f"slow-press.{name}.{'passed' if passes else 'kept'}", f"(menu closed, button pressed) per try: {got}"
+    check(verdict, all(g == want for g in got), said_got)
     check(f"slow-press.{name}.after", all(a == 1 for a in after), f"presses per try: {after}")
 
 
@@ -114,6 +113,12 @@ def window(work, surfaces):
         tries(f"{path}-escape", ctl, said, busy_file, trigger, behind, is_open, closer=o.ESC)
         tries(f"{path}-chosen", ctl, said, busy_file, trigger, behind, is_open, closer=ENTER)
         tries(f"{path}-submenu", ctl, said, busy_file, trigger, behind, is_open, submenu=True)
+        if surfaces:
+            # The middle of the menu's surface is its second item's.
+            def middle():
+                placed = dict(re.findall(r" (rx|ry|w|h)=([-\d.]+)", said("kit: overlay-placed")[-1]))
+                return w["x"] + float(placed["rx"]) + float(placed["w"]) / 2, w["y"] + float(placed["ry"]) + float(placed["h"]) / 2
+            tries("surface-clicked", ctl, said, busy_file, trigger, behind, is_open, item=middle)
     finally:
         o.end(comp, log, log_path, a, f"slow-{path}")
 
