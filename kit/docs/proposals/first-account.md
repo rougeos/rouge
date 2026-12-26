@@ -1,7 +1,7 @@
 # The first account of a new computer, in one operation
 
-**State: a proposal, nothing built** (T1817, 2026-12-26). OS and Apps read it before any code; the code goes to
-outside readers after that.
+**State: a proposal, nothing built** (T1817, 2026-12-26). OS and Apps have agreed to it; what they
+answered is at the end. The code goes to outside readers.
 
 For the setup program of a new computer ([D528](../../../decisions/D528-first-setup-handoff.md), T497, T1757). The
 account service's side is on `main` ([spec 26](../../../specs/26-account-service.md), section 6.9), but for the last
@@ -78,7 +78,8 @@ export function useFirstAccount(): FirstAccount;
 
 - **The operation belongs to the program, not to a page.** A page that goes away ends nothing. Only `leave` does.
 - **Going back.** A creation is held open only while its key is on the screen. Back from that page is `leave`: the
-  connection closes, the service undoes the creation, and the key is void. So Back there asks first. The answers of a
+  connection closes, the service undoes the creation, and the key is void. So Back there asks first, and Cancel stays
+  on the key. The question belongs to the key's page: when the 30 minutes end, both go together. The answers of a
   creation are fixed at `create`; to change one, the person leaves and gets another key.
 - **After `confirm` there is no way back and no time limit.** To cut the connection then would itself be what makes
   the end uncertain.
@@ -105,7 +106,8 @@ export const AccountStep: FC<AccountStepProps> = props => {
   switch (account.kind) {
     case "asking":
       return <Waiting />;
-    // One page for both, so that its fields keep what was typed when the name is refused.
+    // One page for both, so that its fields keep what was typed when the name is refused. They are closed
+    // while the folder is made: what they show is what was sent.
     case "ready":
     case "making":
       return <PasswordPage account={account} answers={answers} />;
@@ -126,6 +128,7 @@ export const PasswordPage: FC<PasswordPageProps> = props => {
   const password = useRef("");
   const repeated = useRef("");
   const [isRepeated, setIsRepeated] = useState(false);
+  const isMaking = account.kind === "making";
   const type = (field: RefObject<string>, text: string) => {
     field.current = text;
     setIsRepeated(password.current !== "" && password.current === repeated.current);
@@ -134,9 +137,9 @@ export const PasswordPage: FC<PasswordPageProps> = props => {
   return (
     <Layout>
       {account.kind === "ready" && account.before ? <Before before={account.before} /> : undefined}
-      <TextInput label={t`Password`} isSecure onChange={text => type(password, text)} />
-      <TextInput label={t`Repeat Password`} isSecure onChange={text => type(repeated, text)} />
-      <Button isDisabled={account.kind !== "ready" || !isRepeated}
+      <TextInput label={t`Password`} isSecure isDisabled={isMaking} onChange={text => type(password, text)} />
+      <TextInput label={t`Repeat Password`} isSecure isDisabled={isMaking} onChange={text => type(repeated, text)} />
+      <Button isDisabled={isMaking || !isRepeated}
         onPress={() => account.kind === "ready" && account.create(answers, password.current)}>
         <Tr>Continue</Tr>
       </Button>
@@ -171,12 +174,12 @@ told here, since the system shows the sign-in screen for it.
 | **`confirm`** | `done` | The account is there, for good | `signin` is sent at once |
 | | `again` | It is not, and nothing is left of it | `ready`, `undone` |
 | | `unavailable`, a closed connection, or a line we cannot read | Nothing yet | Asks, still in `confirming` |
-| | … and `not-new` | The account was made, and its key is the one confirmed | `over` |
+| | … and `not-new` | There is an account. The answer does not say whose, nor that anybody is signed in, and neither do the pages | `over` |
 | | … and `new` | It was not | `ready`, `undone` |
 | | … and no answer for 30 s | Nothing | `notKnown`, `isKeyConfirmed`. The pages say: keep the key. The person may ask again or restart the computer |
 | **`signin`** | `done` | The person's session is in front | `over` |
 | | `wrong`, `early`, `busy`, `failed` with its `at`, `unavailable` with its reason | The account is there. Nobody is signed in | `over`. The sign-in screen comes |
-| | The connection closed, also because 5 minutes passed | The account is there. Not whether the person is signed in | `over` (question 1) |
+| | The connection closed, also because 5 minutes passed | The account is there. Not whether the person is signed in | `over`. The program asks until it is answered, and `not-new` lets the system end it |
 | **The program ends and is started again** | It asks, as at the start | A creation that was held is undone, as spec 26 says | `ready`, where the password is typed again. Or `over` |
 
 - **The one false `not-new`** is the one that spec 26 names: a disk that failed in the middle of the publishing and
@@ -296,29 +299,27 @@ In `packages/system/test/firstAccount.test.mjs`, in Node, over a real socket. Ea
    first page, never at a picture that stays.
 4. The program is made to crash with the key on the screen. The journal, the kept dumps and the setup's folder are
    then searched for the password and the key.
-5. The unit's environment has no `KIT_` trace and no `KIT_INSPECT`.
+5. The running program has no core limit above zero, no `KIT_` trace and no `KIT_INSPECT` (OS's test).
 
 The full 30 minutes are run nowhere: the service's own test has them shortened, and ours closes the connection.
 
-## Questions
+## Agreed
 
-**For OS**
+**With OS**, its coordinator, 2026-12-26. Way (a) too.
 
-1. What ends the setup when no last line comes: the service ended during `signin`, or just after `done`? Proposed: the
-   answer `not-new` on this socket is what ends it, to whoever hears it. After any lost connection past `confirm` the
-   program then asks `state` until it is answered, and needs no way of its own to end.
-2. The setup's unit: `LimitCORE=0`, no `KIT_` trace, no `KIT_INSPECT`. Proposed: yes, all three, and the image's
-   test reads them.
-3. Are `signin`'s lines those of the sign-in screen, `{"step":"checking"}` and then `{"answer":…}`? Proposed: yes. And
-   one file of every line that this socket says, in `os/accounts`, which the service's unit tests and ours both read,
-   so that the stand-in cannot drift from the service.
+1. The answer `not-new` ends the setup, whoever hears it, when no sign-in is under way. One that is under way ends the
+   setup itself. So after a lost connection past `confirm` the program asks `state` until it is answered, and needs no
+   way of its own to end.
+2. The setup's unit has `LimitCORE=0`, no `KIT_` trace and no `KIT_INSPECT`. The image's test reads all three from the
+   running process.
+3. `signin` speaks as the sign-in screen's request does: `{"step":"checking"}`, and last `{"answer":…}`. One file in
+   `os/accounts` will have every line that this socket says. The service's unit tests and ours both read it, so that
+   the stand-in cannot drift from the service.
 
-**For Apps**
+**With Apps**, its coordinator, 2026-12-26.
 
-4. No page between the key and the desktop: the press on the key's page is the last one. Proposed: yes. A page in
-   between would leave an account made and nobody signed in, for as long as it stands. The third sample has one.
-5. Back on the key's page asks first, since the key becomes void, and the page after it says so. Proposed: yes; the
-   words are yours.
-6. After an undone creation the password is typed again, both times. The name may come back from the saved answers.
-   Proposed: yes.
-7. No Copy button beside the key. Proposed: yes, for the reason above.
+4. The press on the key's page is the last one: that the key was saved. After it only progress is shown, until the
+   system takes over. The next sample drops its page for the sign-in. Personal setup begins in a real session only.
+5. Back on the key's page asks first. Once the key is void, by leaving or by the time, the page after it says so.
+6. After an undone creation the name stays, and both password fields are empty.
+7. No Copy button beside the key, and its text cannot be selected.
