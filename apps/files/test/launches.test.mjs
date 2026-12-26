@@ -422,6 +422,100 @@ for (const windowless of [false, true]) {
   });
 }
 
+// An offer from another desktop request can arrive before Open has answered.
+for (const first of ["Work", "missing"]) {
+  test("late restore while opening " + first, { timeout: 5000 }, async t => {
+    const { windows, key, user, session, shown } = await sizeSession(t, { windowless: true, retired: true });
+    await mkdir(join(user, "Saved"));
+    const saved = windows.create("Saved");
+    assert.notEqual(saved, key);
+    assert.equal(windows.placement(saved), key);
+    const release = holdRead(t, session, "prepareRequest");
+    const open = host.launch({ kind: "open", paths: [join(user, first)] });
+    const offer = { kind: "restore", windows: ["gone", key, key] };
+    const restore = host.launch(offer);
+    assert.equal(host.launch(offer), undefined);
+    assert.equal(host.browserId, undefined);
+    await act(async () => {
+      release();
+      await (first === "Work" ? shown : Promise.race([shown, restore]));
+    });
+    if (first === "missing") {
+      assert.equal(await open, false);
+      assert.equal(await restore, key);
+      assert.equal(host.browserId, key);
+      assert.deepEqual(windows.keys(), [saved]);
+    } else {
+      const [original, fresh] = windows.keys();
+      assert.equal(original, saved);
+      assert.ok(fresh);
+      assert.equal(await open, fresh);
+      assert.equal(await restore, undefined);
+      assert.equal(host.browserId, fresh);
+      assert.equal(windows.get(fresh).path, "Work");
+    }
+    assert.equal(windows.get(saved).path, "Saved");
+  });
+}
+
+for (const stop of ["close", "quit", "reuse"]) {
+  test("late restore cannot claim a retired window on " + stop, { timeout: 5000 }, async t => {
+    const { windows, key, user, session } = await sizeSession(t);
+    const release = holdRead(t, session, "prepareRequest");
+    let open, restore;
+    await act(() => {
+      open = host.launch({ kind: "open", paths: [join(user, "missing")] });
+      restore = host.launch({ kind: "restore", windows: [key] });
+    });
+    assert.notEqual(host.browserId, key);
+    let remaining = key;
+    if (stop === "reuse") {
+      windows.retire(key);
+      remaining = windows.create("Work");
+      assert.equal(windows.placement(remaining), key);
+    }
+    await act(async () => {
+      if (stop === "close") host.close();
+      if (stop === "quit") host.finish("quit");
+      release();
+      assert.deepEqual(await Promise.all([open, restore]), [false, false]);
+    });
+    const db = await openFilesDb();
+    try {
+      assert.deepEqual(new FilesWindows(db).keys(), [remaining]);
+    } finally {
+      db.raw.close();
+    }
+  });
+}
+
+test("a provisional Close during a late restore leaves the offered visit intact", { timeout: 5000 }, async t => {
+  const { windows, key, user, session } = await sizeSession(t);
+  const reading = Promise.withResolvers();
+  const release = Promise.withResolvers();
+  t.after(release.resolve);
+  const read = session.cache.prepareForOpen.bind(session.cache);
+  t.mock.method(session.cache, "prepareForOpen", async path => {
+    await read(path);
+    if (path === "") {
+      reading.resolve();
+      await release.promise;
+    }
+  });
+  let open, restore;
+  await act(() => {
+    open = host.launch({ kind: "open", paths: [join(user, "missing")] });
+    restore = host.launch({ kind: "restore", windows: [key] });
+  });
+  assert.equal(await open, false);
+  await reading.promise;
+  assert.notEqual(host.browserId, key);
+  await act(() => host.close());
+  release.resolve();
+  assert.equal(await restore, false);
+  assert.deepEqual(windows.keys(), [key]);
+});
+
 test("a refused first Open leaves the last place available and its callbacks expire", async t => {
   const { windows, key, session, user } = await sizeSession(t, { retired: true });
   let answer;
