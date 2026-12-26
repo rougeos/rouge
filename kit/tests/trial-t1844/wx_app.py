@@ -9,7 +9,11 @@ elif kind == "list":     # wxListCtrl: wxWidgets draws it
     w.EnsureVisible(1500); where = lambda: w.GetTopItem() * w.GetItemRect(w.GetTopItem()).height
 elif kind == "data":     # wxDataViewListCtrl: GTK's own tree view
     w = dv.DataViewListCtrl(f); w.AppendTextColumn("a", width=300); [w.AppendItem([f"row {i}"]) for i in range(3000)]
-    w.EnsureVisible(w.RowToItem(1500)); where = lambda: -w.GetItemRect(w.RowToItem(0)).y
+    w.EnsureVisible(w.RowToItem(1500)); where = lambda: w.ItemToRow(w.GetTopItem()) * w.GetItemRect(w.GetTopItem()).height
+elif kind == "wheel":    # an app that draws and scrolls by itself: the turns it is told, 120 a click
+    w = wx.Panel(f); total = [0]; w.Bind(wx.EVT_MOUSEWHEEL, lambda e: total.__setitem__(0, total[0] - e.GetWheelRotation())); where = lambda: total[0]
+elif kind == "stc":      # wxStyledTextCtrl: an editor that scrolls by whole lines from those turns
+    import wx.stc; w = wx.stc.StyledTextCtrl(f); w.SetText("\n".join(f"line {i}" for i in range(9000))); w.ScrollToLine(3000); where = lambda: w.GetFirstVisibleLine() * w.TextHeight(0)
 elif kind == "text":     # wxTextCtrl: GTK's own text view
     w = wx.TextCtrl(f, value="\n".join(f"line {i}" for i in range(3000)), style=wx.TE_MULTILINE); w.ShowPosition(w.GetLastPosition() // 2)
     where = lambda: -w.PositionToCoords(0).y if w.PositionToCoords(0) != wx.DefaultPosition else -1

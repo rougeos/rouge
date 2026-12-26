@@ -3,7 +3,7 @@ style("on")
 for what, target in (("before", OLD), ("after", NEW)):
     name = f"wl-scroll-{what}"; comp, ctl, env, log = start(target, name, 1, (1000, 800))
     hc.ask(ctl, {"cmd": "set_scrolling", "gain": 1, "v_half": 0, "top": 1}); clock = 5_000_000_000
-    for kind in ("window", "list", "data", "text"):
+    for kind in ("window", "data", "wheel", "stc"):
         had = len(answers(name)); said = O / f"wx-{kind}.log"
         app = subprocess.Popen(["python3", "/src/kit/tests/trial-t1844/wx_app.py", kind], env={**os.environ, "WAYLAND_DISPLAY": name, "GDK_BACKEND": "wayland"}, stdout=open(said, "w"), stderr=subprocess.STDOUT)
         got = until(lambda: answers(name)[had:], 25)

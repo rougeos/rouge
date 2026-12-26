@@ -32,6 +32,6 @@ for app in org.tenacityaudio.Tenacity org.filezillaproject.Filezilla org.aegisub
   flatpak --user info "$app" | grep -E "^ *(ID|Version|Runtime):" | tr -s ' ' | tr '\n' ' '; echo
 done
 mkdir -p ~/.local/share/fonts; cp /src/kit/fonts/files/*.ttf ~/.local/share/fonts/ 2>/dev/null; fc-cache -f; fc-list | grep -c Inter
-at "real apps"; timeout 1100 python3 -u -B "$here/apps.py" 2>&1 | grep -vE "^dbus-daemon|WARNING \*\*|^$|SpiRegistry"; echo "apps: exit ${PIPESTATUS[0]}"
-at "scrolling"; timeout 400 python3 -u -B "$here/scroll.py" 2>&1 | grep -vE "^dbus-daemon|WARNING \*\*|^$|SpiRegistry"; echo "scroll: exit ${PIPESTATUS[0]}"
+at "real apps"; timeout 1100 python3 -u -B "$here/apps.py" 2>&1 | grep -avE "^dbus-daemon|WARNING \*\*|^$|SpiRegistry"; echo "apps: exit ${PIPESTATUS[0]}"
+at "scrolling"; timeout 400 python3 -u -B "$here/scroll.py" 2>&1 | grep -avE "^dbus-daemon|WARNING \*\*|^$|SpiRegistry"; echo "scroll: exit ${PIPESTATUS[0]}"
 tail -5 "$O/service.log"; at end
