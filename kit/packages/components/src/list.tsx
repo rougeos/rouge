@@ -38,6 +38,9 @@ export interface ListItem {
   readonly id: string;
   readonly title: Text;
   readonly subtitle?: Text;
+  /** Trial (T1593): a line of its own under the subtitle, in a sidebar with two preview lines (a
+   *  mail's first words under its subject). */
+  readonly detail?: Text;
   readonly icon?: IconData;
   /** The icon is drawn as its filled twin, in the same place, size and ink as the outline; a glyph
    *  that has no filled twin keeps its outline. Default: the outline. */
@@ -74,6 +77,12 @@ interface Rec {
   name: string;
   subtitle: string;
   hasSubtitle: boolean;
+  /** The line under the title is one line, or two (`isClamped`). */
+  isLine: boolean;
+  isClamped: boolean;
+  isSubject: boolean;
+  detail: string;
+  hasDetail: boolean;
   glyph: IconData | null;
   hasIcon: boolean;
   isIconFilled: boolean;
@@ -100,6 +109,9 @@ interface Rec {
 const ROW_HEIGHTS: Record<ControlSize, number> = { small: 20, regular: 24, large: 28 };
 const TWO_LINE_HEIGHT = 40;
 const AVATAR_ROW_HEIGHT = 52;
+// A sidebar's row for an item with a line under its title (T1593): 10.5 pt above the title and
+// under the last line, whether there is one preview line or two.
+const SIDEBAR_ROW_HEIGHTS = { 1: 52, 2: 67 } as const;
 
 function iconInk({ iconTone = "primary", isDisabled }: ListItem, ink: RowInk): IconInk {
   if (isDisabled || iconTone === "primary") {
@@ -148,6 +160,10 @@ export interface ListProps {
    *  out at its ends, and the room under the last row and the scroll bar's ends are the Sidebar's
    *  (sidebar-ends.ts). */
   readonly isInSidebar?: boolean;
+  /** Trial (T1593): the preview lines of a sidebar's row. */
+  readonly subtitleLines?: 1 | 2;
+  /** Trial (T1593): a sidebar as it was, for the comparison. */
+  readonly isTodayRow?: boolean;
   /** The list takes the keyboard focus as it appears, as a field's `shouldAutoFocus` does: in
    *  the window's first frame or mounted later, the first element that asks, only when nothing in
    *  the window has the focus, never inside an `ignoresAutoFocus` container (a canvas entry). The
@@ -509,6 +525,11 @@ const TextLine = tiwi.view`
   items-center
   w-full
   min-w-0
+
+  ${{
+    // The line under a title keeps its height under a count, which is a point taller.
+    fixed: "h-[15px]",
+  }}
 `;
 
 const LineTitle = tiwi.text`
@@ -544,6 +565,63 @@ const LineSubtitle = tiwi.text`
       `,
     },
   }}
+`;
+
+const ClampSubtitle = tiwi.text`
+  grow
+  w-0
+  min-w-0
+  h-[30px]
+  line-clamp-2
+  whitespace-normal
+  text-secondary
+  text-[12px]
+  leading-[15px]
+
+  ${{
+    ink: {
+      none: "",
+      contrast: `
+        text-accent-ink
+        inactive:text-secondary
+      `,
+      primary: `
+        text-primary
+        inactive:text-secondary
+      `,
+    },
+  }}
+`;
+
+// A mail's subject, over the first words of its body: in the title's ink.
+const Subject = tiwi.text`
+  grow
+  w-0
+  min-w-0
+  truncate
+  text-primary
+  text-[12px]
+  leading-[15px]
+
+  ${{
+    ink: {
+      none: "",
+      contrast: `
+        text-accent-ink
+        inactive:text-primary
+      `,
+      primary: "",
+    },
+  }}
+`;
+
+// The second line's row when the preview is two lines: the count stands on the first of them.
+const ClampLine = tiwi.view`
+  flex
+  flex-row
+  items-start
+  w-full
+  min-w-0
 `;
 
 const Badge = tiwi.view`
@@ -597,14 +675,18 @@ export const List: FC<ListProps> = props => {
     label, items, selectionMode = "single", selected, defaultSelected, size = DEFAULT_SIZE, rowHeight: rowHeightGiven,
     isAlternating = false, accessoryPlacement = "center", titleCut = "end", reveal, contentKey, look: ownLook = "fill",
     emptyText = t`No Items`, shouldBounce = false, isInSidebar = false, shouldAutoFocus, focusRing = "row", forceState, className,
-    testID = "list", onSelectionChange,
+    testID = "list", onSelectionChange, subtitleLines = 1, isTodayRow = false,
   } = props;
   const forced = useForced(forceState);
-  const m = useMetrics(size);
   const isTwoLine = useMemo(() => items.some((i) => i.subtitle), [items]);
+  // In a sidebar an item with a line under its title has the one row, whatever the list is given.
+  const isSidebarRow = isInSidebar && isTwoLine && !isTodayRow;
+  const m = useMetrics(isSidebarRow ? "regular" : size);
+  const lines = isSidebarRow ? subtitleLines : 1;
   const hasPeople = useMemo(() => items.some((i) => i.avatar), [items]);
-  const rowHeight = rowHeightGiven ?? (hasPeople ? AVATAR_ROW_HEIGHT : isTwoLine ? TWO_LINE_HEIGHT : ROW_HEIGHTS[size]);
-  const isOnTitle = accessoryPlacement === "title" && isTwoLine;
+  const rowHeight = isSidebarRow ? SIDEBAR_ROW_HEIGHTS[lines]
+    : rowHeightGiven ?? (hasPeople ? AVATAR_ROW_HEIGHT : isTwoLine ? TWO_LINE_HEIGHT : ROW_HEIGHTS[size]);
+  const isOnTitle = isSidebarRow || (accessoryPlacement === "title" && isTwoLine);
   const TitleText = titleCut === "middle" ? TitleWithEnds : Title;
   const LineTitleText = titleCut === "middle" ? LineTitleWithEnds : LineTitle;
   const order = useMemo(() => items.map((i) => i.id), [items]);
@@ -628,7 +710,7 @@ export const List: FC<ListProps> = props => {
       const band = isAlternating && i % 2 === 1 ? "odd" : "even";
       // The cursor's row draws the ring, unless its selection already shows the focus.
       const isCursor = s.state.cursor === it.id && !(isOn && selectionShowsFocus(look));
-      const sig = `${sel}${band}${isCursor ? "c" : ""}`;
+      const sig = `${sel}${band}${isCursor ? "c" : ""}${lines}`;
       const old = cache.current.get(it.id);
       if (old && old.item === it && old.sig === sig) {
         next.set(it.id, old);
@@ -637,7 +719,9 @@ export const List: FC<ListProps> = props => {
       const ink = isOn ? rowInk(family) : "none";
       // Rows are data the core draws: their text is made now (formatting in the core is a later stage).
       const made: Rec = {
-        key: it.id, title: String(it.title), name: it.badge && it.badgeLabel ? `${it.title}, ${it.badgeLabel}` : String(it.title), subtitle: String(it.subtitle ?? ""), hasSubtitle: !!it.subtitle, glyph: it.icon ?? null, hasIcon: !!it.icon,
+        key: it.id, title: String(it.title), name: it.badge && it.badgeLabel ? `${it.title}, ${it.badgeLabel}` : String(it.title), subtitle: String(it.subtitle ?? ""), hasSubtitle: !!it.subtitle,
+        isLine: lines === 1, isClamped: lines === 2 && !it.detail, isSubject: lines === 2 && !!it.detail,
+        detail: String(it.detail ?? ""), hasDetail: lines === 2 && !!it.detail, glyph: it.icon ?? null, hasIcon: !!it.icon,
         isIconFilled: !!it.isIconFilled, iconInk: iconInk(it, ink),
         accessory: it.accessory != null ? String(it.accessory) : "", hasAccessory: it.accessory != null && it.accessory !== "",
         avatar: it.avatar ?? "", hasAvatar: !!it.avatar, badge: it.badge ? String(it.badge) : "", hasBadge: !!it.badge,
@@ -651,7 +735,7 @@ export const List: FC<ListProps> = props => {
     });
     cache.current = next;
     return out;
-  }, [items, order, s.state.selected, s.state.cursor, family, look, isAlternating]);
+  }, [items, order, s.state.selected, s.state.cursor, family, look, isAlternating, lines]);
 
   const ends = useSidebarEnds();
   const titleText = { size: m.text, lh: m.line };
@@ -737,10 +821,25 @@ export const List: FC<ListProps> = props => {
                               <LineTitleText style={titleText}>{r.title}</LineTitleText>
                               {when(r.hasAccessory, <Accessory $ink={r.ink.is(...ROW_INKS)} $onTitle>{r.accessory}</Accessory>)}
                             </TextLine>
-                            <TextLine role="none">
-                              <LineSubtitle $ink={r.ink.is(...ROW_INKS)}>{r.subtitle}</LineSubtitle>
-                              {when(r.hasBadge, <Badge role="none" $ink={r.ink.is(...ROW_INKS)}><BadgeText $ink={r.ink.is(...ROW_INKS)}>{r.badge}</BadgeText></Badge>)}
-                            </TextLine>
+                            {when(r.isClamped, (
+                              <ClampLine role="none">
+                                <ClampSubtitle $ink={r.ink.is(...ROW_INKS)}>{r.subtitle}</ClampSubtitle>
+                                {when(r.hasBadge, <Badge role="none" $ink={r.ink.is(...ROW_INKS)}><BadgeText $ink={r.ink.is(...ROW_INKS)}>{r.badge}</BadgeText></Badge>)}
+                              </ClampLine>
+                            ))}
+                            {when(r.isLine, (
+                              <TextLine role="none" $fixed>
+                                <LineSubtitle $ink={r.ink.is(...ROW_INKS)}>{r.subtitle}</LineSubtitle>
+                                {when(r.hasBadge, <Badge role="none" $ink={r.ink.is(...ROW_INKS)}><BadgeText $ink={r.ink.is(...ROW_INKS)}>{r.badge}</BadgeText></Badge>)}
+                              </TextLine>
+                            ))}
+                            {when(r.isSubject, (
+                              <TextLine role="none" $fixed>
+                                <Subject $ink={r.ink.is(...ROW_INKS)}>{r.subtitle}</Subject>
+                                {when(r.hasBadge, <Badge role="none" $ink={r.ink.is(...ROW_INKS)}><BadgeText $ink={r.ink.is(...ROW_INKS)}>{r.badge}</BadgeText></Badge>)}
+                              </TextLine>
+                            ))}
+                            {when(r.hasDetail, <Subtitle $ink={r.ink.is(...ROW_INKS)}>{r.detail}</Subtitle>)}
                           </Texts>
                         ) : (
                           <Texts role="none">
