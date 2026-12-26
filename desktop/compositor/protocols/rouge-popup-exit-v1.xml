@@ -24,7 +24,9 @@
         the window and goes with it.
       - Make the compositor draw and hold pictures: in any quarter of a second
         at most 16, and together at most one output's worth of pixels, whatever
-        becomes of its windows. A popup past that goes at once.
+        becomes of its windows. Three quarters of both are kept for the window
+        with the keyboard, and all the others share the last. A popup past that
+        goes at once.
     </description>
     <enum name="error">
       <entry name="bad_exit" value="0" summary="an exit that is not in the enum"/>
