@@ -26334,6 +26334,14 @@ def screens_pace(renderer, target, work):
         heard = len(json.loads(c("pace 500 0", 30))["told"])
         say(heard >= 20, f"and each of them hears of its screen's frames: {heard} in half a second")
 
+        # A window that goes over to the other screen: the one it left lets go of it.
+        dragged(b, 120, SIZE[0] + 200, 400)
+        dragged(b, 120, 200, 300)
+        time.sleep(0.3)
+        heard = len(json.loads(b("pace 500 0", 30))["told"])
+        say(heard >= 20 and frames("HEADLESS-2")["windows"] == 21,
+            f"a window that leaves a screen hears of the frames of the one it came to: {heard} in half a second")
+
         # A menu of a window with no shadow that reaches onto the other screen.
         dragged(b, 120, SIZE[0] - 120 + 20 - 10, 320)
         w = sized(120)
@@ -26352,7 +26360,10 @@ def screens_pace(renderer, target, work):
         shade, bare = pixel(pic("HEADLESS-2"), 2, w["y"] + 45), pixel(pic("HEADLESS-2"), 2, 590)
         say(sum(shade) + 3 < sum(bare), f"a shadow that reaches onto the other screen is drawn there: {shade} beside {bare}")
 
-        # A window that fills the first screen, beside the second.
+        # A window that fills the first screen, beside the second, with corners that would
+        # give it a shadow were it not maximized.
+        a("shape radius 18")
+        a("shape commit")
         a("maximize")
         time.sleep(0.3)
         a.p.stdin.write("damages 1 16 32 1000000\n")

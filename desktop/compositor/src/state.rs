@@ -3777,7 +3777,14 @@ impl SeatHandler for Comp {
             self.tell_scale_tree(s, self.scale(self.pointer_screen()));
         }
         self.cursor_status = image;
-        self.schedule_redraw_on(self.pointer_screen().bit());
+        if self.screens.is_one() {
+            self.schedule_redraw();
+        } else {
+            // Where the pointer is, is not to be asked here: the library may hold the pointer
+            // while it says this, and would wait for itself.
+            self.handle.insert_idle(|state| state.schedule_redraw_on(state.pointer_screen().bit()));
+            self.loop_signal.wakeup();
+        }
     }
 
     fn focus_changed(&mut self, seat: &Seat<Self>, focused: Option<&WlSurface>) {
