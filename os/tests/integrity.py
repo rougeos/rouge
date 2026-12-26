@@ -4414,6 +4414,25 @@ def launcher_steps(state, press, shot, app, name):
     return checks, seen, [round(t / 1000) for t in times(s2)[count:]]
 
 
+def last_words(v, unit):
+    """What a program of the session that ended too early leaves to read (T1583,
+    T863). `unit` is its service in the user's manager, or the start of its
+    name for one with an instance. Of each such service: its core dumps (when,
+    by which signal, as what) and the last lines of the processes that dumped;
+    then its own lines among the manager's, which say its result and its exit
+    status (none of an end means status 0), and those of the session's unit."""
+    _, t = v.run("n=0; for u in $(for f in USER_UNIT _SYSTEMD_USER_UNIT COREDUMP_USER_UNIT; do journalctl -q -F $f; done | "
+                 f"sort -u | awk -v u='{unit}' 'index($0, u) == 1' | head -4); do n=1; echo \"-- $u\"; "
+                 "journalctl -b -q COREDUMP_USER_UNIT=$u --no-pager -o verbose | grep -a -E "
+                 "'^[A-Z][a-z]{2} 2|COREDUMP_(PID|SIGNAL_NAME|TIMESTAMP|CMDLINE|INVOCATION_ID)=|#[0-9]+ ' | cut -c1-240 | head -60; "
+                 "for p in $(journalctl -b -q COREDUMP_USER_UNIT=$u -o cat --output-fields=COREDUMP_PID | head -3); do "
+                 "echo \"-- last lines of $p\"; journalctl -b -q _PID=$p --no-pager -o short-precise | tail -15 | cut -c1-300; done; "
+                 "echo '-- the unit and the session then'; journalctl -b -q --no-pager -o short-precise USER_UNIT=$u "
+                 "+ _SYSTEMD_USER_UNIT=$u + UNIT=rouge-session@s1.service | tail -40 | cut -c1-300; done; "
+                 f"[ $n = 1 ] || echo 'the journal has no unit {unit}'", timeout=60)
+    return t.strip()
+
+
 def t_play():
     """G7 (task T299): the dev/TEST image's play set (kit/play.bst) and the
     desktop's painter (kit/painter.bst) in a user's session with ours. The
@@ -5006,6 +5025,16 @@ def t_play():
             and ds.split()[:2] == ["inactive", "success"])
         ev.append(f"--- windows at the start: {ws}\n--- rouge-dev-apps.service: {ds}\n"
                   f"--- units: {unit_of('com.rougeos.Tasks')} {unit_of('com.rougeos.Demo')}")
+        # One that is missing, now or once the desktop is still: why (T863).
+        told = set()
+
+        def tell_missing():
+            there = {w.get("app_id") for w in windows()}
+            for a in ("com.rougeos.Tasks", "com.rougeos.Demo"):
+                if a not in told and not (a in there and unit_ok(a)):
+                    told.add(a)
+                    ev.append(f"--- {a} is missing:\n{last_words(v, f'app-{a}@')}")
+        tell_missing()
 
         # No virtual keyboard for a program of the person's (T838), in a
         # session of theirs on the screen: the graphics card, which logind
@@ -5162,6 +5191,7 @@ def t_play():
             elif time.time() - still_since >= 2:
                 break
             time.sleep(0.5)
+        tell_missing()
         # How long after ours started the strip's zone came (T351: READY waits
         # for it up to 2 s), from the journal's monotonic clock.
         _, zt = v.run(f"echo start=$({comp_show(mgr, u, '-P ExecMainStartTimestampMonotonic')}); "
@@ -6325,14 +6355,7 @@ def t_play():
         checks8["no core dump of Files in this boot"] = not dumps.strip()
         ev8.append(f"--- how Files ended with a window open (pid {gone}):\n{ended}\n--- its core dumps: {dumps.strip() or 'none'}")
         if dumps.strip():
-            # What a rare crash leaves to read (T1583): when, by which signal, as what, and its last lines.
-            _, t = v.run(f"journalctl -b -q COREDUMP_USER_UNIT={files_unit} --no-pager -o verbose | grep -a -E "
-                         "'^[A-Z][a-z]{2} 2|COREDUMP_(PID|SIGNAL_NAME|TIMESTAMP|CMDLINE|INVOCATION_ID)=|#[0-9]+ ' | cut -c1-240 | head -60; "
-                         f"for p in $(journalctl -b -q COREDUMP_USER_UNIT={files_unit} -o cat --output-fields=COREDUMP_PID | head -3); do "
-                         "echo \"-- last lines of $p\"; journalctl -b -q _PID=$p --no-pager -o short-precise | tail -15 | cut -c1-300; done; "
-                         f"echo '-- the unit and the compositor then'; journalctl -b -q --no-pager -o short-precise USER_UNIT={files_unit} "
-                         "+ UNIT=rouge-session@s1.service | tail -30 | cut -c1-240", timeout=60)
-            ev8.append(f"--- the crash:\n{t.strip()}")
+            ev8.append(f"--- the crash:\n{last_words(v, files_unit)}")
         v.run("rm -rf /run/systemd/system/rouge-session@.service.d /run/systemd/user/rouge-dev-apps.service; "
               f"systemctl daemon-reload; {mgr} systemctl --user daemon-reload")
         ev8.append(f"--- the compositor killed four times, then once without the unit's two lines ({round(time.time() - t_fo)} s): "
