@@ -5,9 +5,7 @@ status: in-progress
 owner: t616-emoji-picker
 area: kit
 created: 2026-12-23
-updated: 2026-12-23T17:36Z
-blocked: waiting for the owner's answer
-waiting: the owner
+updated: 2026-12-26T08:45Z
 ---
 
 ## Goal
@@ -43,6 +41,20 @@ Their license lets us use, change and ship them for free, as long as its notice 
 3. Yes, but Windows-period opens it too
 
 Lean: 1
+
+## Answer
+
+- 2026-12-26T08:27Z wrote: 1. Yes. But let's also support the global key on mac keyboards. 2. Let's do nothing for now. 3. Why can't they receive text? Is the problem that we don't know where the cursor is? Could we paste it instead? Or even simulate the keyboard input or something? 4. Let's start an inventory in the repo of all the notices that will need to go in settings and that can get updated over time. Not with the actual notices, but the list to include.
+
+## Thread
+
+- 2026-12-26T08:29Z agent: Thank you, all four are taken. Your question on the third:
+  - It is not about where the cursor is. An app only takes text from outside if it listens for it, and some games, terminals and GTK 4 apps listen for keys alone.
+  - Your last idea is the promising one. The desktop can type the emoji as if from a keyboard that has that key, with nothing asked of the app. I had set it aside too early. It gets a trial now with about 30 real apps, GTK 4 and terminals among them.
+  - Pasting for you is the weaker way: the paste key differs in terminals, does something else in some apps, and what you had copied would be replaced.
+  - Where typing fails too, the picker copies the emoji, as in the question.
+  - Keys: Control-Command-Space, the Globe key on a Mac keyboard, and Windows-period on a PC keyboard. On a Mac keyboard Command-period stays Cancel.
+  - I read your fourth point as a yes to Unicode's name lists with their notice. Say so if it was not.
 
 ## Done when
 
@@ -121,3 +133,13 @@ Lean: 1
   - Found: keys sent before the panel is there are lost. A second short run looks for the moment from which none is.
 - 2026-12-23T17:36Z The first keys (run 51394771819): sent as the panel is asked to open, some are always lost; sent from its first picture on, none, 24 times of 24. So the compositor keeps them until the panel says it is shown.
   - It is in the page (251f75c59). Nothing more is to be tried before the owner has answered here and on T332, but for what the page lists as tried with the part that rests on it.
+- 2026-12-26T08:27Z answered: 1. Yes. But let's also support the global key on mac keyboards. 2. Let's do nothing for now. 3. Why can't they receive text? Is the problem that we don't know where the cursor is? Could we paste it instead? Or even simulate the keyboard input or something? 4. Let's start an inventory in the repo of all the notices that will need to go in settings and that can get updated over time. Not with the actual notices, but the list to include.
+- 2026-12-26T08:28Z -
+- 2026-12-26T08:29Z The owner, in the chat right after this answer: "For the emoji response I just wrote: is Windows + period the standard on windows? If so, I would also support."
+  - It is: Microsoft's list of shortcuts gives Windows key and period, or semicolon, for the emoji panel on Windows 10 and 11.
+  - So the keys are: Control-Command-Space everywhere, the Globe key on a Mac keyboard, Windows-period on a PC keyboard. On a Mac keyboard Command-period stays Cancel (the coordinator's design): the compositor knows which keyboard a press came from.
+  - The Globe key: pressed and let go by itself. To find out: whether it reaches us from each kind of Mac keyboard, and that Fn with another key never opens the picker.
+  - With no text field active the key does nothing (the owner's second point).
+  - The third point, typing the emoji as if from a keyboard, gets a trial of its own before anything is built. It was set aside on the page as an open interface for programs. Here the compositor itself would do it, so that reason does not hold.
+  - The fourth point is taken as a yes to Unicode's lists with their notice, and starts an inventory of notices, as a task of its own.
+- 2026-12-26T08:45Z The keys: the Globe key arrives as a key of its own, so it can open the picker. It opens as the key is let go, and only if no other key, click or scroll came while it was held, since the same key also changes the function and arrow keys. A PC keyboard with an emoji key of its own opens it too.

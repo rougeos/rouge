@@ -5,7 +5,8 @@ status: in-progress
 owner: t783-home-trash
 area: os
 created: 2026-12-23
-updated: 2026-12-24T10:08Z
+updated: 2026-12-26T10:17Z
+blocked: The first half is on main. The second half, which gives each account its Trash and moves the old ones, comes one published version later, so that going back a version still works.
 parent: T723
 ---
 
@@ -67,3 +68,4 @@ Keep payloads and their original locations inaccessible through an app’s gener
 - 2026-12-24T08:21Z Read by the coordinator: 199 of 199, with the six known ones recorded; TR1 to TR3, F21 and GB1 to GB6 pass, and the machine was off 2 s after a shutdown in the middle of a give-back. First half merged to main with D415; no account changes yet.
   - Left: the second half, once a published version has the first. Then new accounts get the Trash, the others are moved, and Files follows (T1222).
 - 2026-12-24T10:08Z The first half is on main and its full run there is green (51550102608: 231 pass, 6 recorded, none failed). The second half, which makes new accounts the new way and moves the others, comes once a published version with the first half is the one to go back to.
+- 2026-12-26T10:17Z blocked: The first half is on main. The second half, which gives each account its Trash and moves the old ones, comes one published version later, so that going back a version still works.

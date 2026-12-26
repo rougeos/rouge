@@ -5,8 +5,7 @@ status: in-progress
 owner: Files actions agent
 area: apps
 created: 2026-12-23
-updated: 2026-12-24T13:08Z
-waiting: the owner
+updated: 2026-12-26T12:02Z
 parent: T572
 preview: canvas kit/t625-chooser-preview: Prototypes/Open With/Open With: to try; Prototypes/Open With/Open With: a list or radio buttons (compare); Prototypes/Open With/Open With: when it comes up; Prototypes/Open With/Open With: what Always can save; Prototypes/Open With/Open With: long names, many apps; Prototypes/Open With/Open With: Files’ smallest window; Prototypes/Open With/Open With: no app opens it; Prototypes/Open With/Open With: the file and the choice each have an answer
 ---
@@ -36,6 +35,10 @@ Keep the current selection and folder on cancellation, failure or a missing app.
   - The sample uses invented apps and files. It never opens a document or changes your preferences. Find Apps in Store would pass only the file type.
   - In the comparison, do you prefer the list with icons (A) or the radio buttons (B)?
   - Separately, should Other Apps let you try a file once in an app that doesn’t list that type? I’d allow that and reserve Always for apps that do.
+- 2026-12-26T10:28Z owner: - I'm not sure we need a "choice can't be read". The entire files app will be based on its SQLite db, if that db doesn't work, nothing works.
+  - The app list is good.
+  - I think I'd like to see an option where we use two buttons instead of a checkbox to decide open once/always open.
+- 2026-12-26T12:02Z agent, state: I’ll show Open Once and Always Open as separate actions. An unavailable viewer preference can be handled when it actually occurs. It does not need its own standard step.
 
 ## Done when
 

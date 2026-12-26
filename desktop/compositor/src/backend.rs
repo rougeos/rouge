@@ -758,7 +758,7 @@ impl Comp {
 
     /// The last screen goes: nothing moves. Nothing is drawn, a locked screen counts as covered,
     /// and clients still hear, at the pace of a window nobody sees, that they may draw.
-    fn darken_screen(&mut self, screen: ScreenId) {
+    pub fn darken_screen(&mut self, screen: ScreenId) {
         let s = &mut self.screens[screen];
         (s.is_dark, s.dirty) = (true, false);
         if let Some(token) = s.overdue_timer.take() {

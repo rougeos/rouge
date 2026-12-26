@@ -427,10 +427,29 @@ set on the drawing thread. A page flip refused while a mode is being set counts 
 asked for again. A screen lit while the session went behind is dropped, and set up anew at the
 return.
 
-Not built: the answer to a card short of bandwidth (a screen it cannot set up stays dark), the
-giving up of a thread that never ends, sleep and other sessions with several screens in a check.
-Seen on virtual cards only, which set a mode at once and never refuse a flip (the refusals are
-planted).
+**Part C3:** a screen the card refuses, at the library's test commits or at the thread's commit, is
+tried again once every screen has shown a frame with no plane but its first, then in each smaller
+size of its own, the largest first; the other screens keep their planes off until it is in. If
+nothing is taken it stays dark, with one line, until the next notice. A thread that has not ended in
+ten seconds is given up: what it was lighting stays dark, it is never joined, and no other starts
+while it lives; one that died with no word is found so then, and the screens are followed again.
+
+**Part D:** another session in front, and sleep, are one way back: the card is activated, then the
+connectors are read again before a frame is handed to any screen. The main monitor gone meanwhile
+leaves its screen dark until a monitor is there, where the manager's one screen is tried again and at
+last ends us. The new screen's black picture is made by the renderer, not zeroed by the processor,
+and the thread switches off a cursor or an overlay left on the CRTC it lights (nothing else does:
+the card is opened, and taken back, without a reset).
+
+Not built: a check of sleep and other sessions, which the harness cannot do (its seat daemon opens no
+card to a session that is behind): the rules are unit tests. Seen on virtual cards only, which set a
+mode at once and never refuse a flip or a screen (the refusals are planted). To be seen on real
+monitors:
+
+- a return from another session, and from sleep, with two screens;
+- a monitor pulled, and one plugged in, while behind or asleep, the main one included;
+- how long the drawing thread is held when a screen is set up and when it is let go (both are
+  logged).
 
 Step 1 is large and dull, and it touches files that others work in. It lands in three parts: the
 screen's state moved into its struct; then the readers in the files nobody else is changing; then the

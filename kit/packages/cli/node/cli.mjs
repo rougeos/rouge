@@ -14,7 +14,7 @@
 //                   the compositor's declaration of this app as a piece of the desktop
 //                   (node/piece.mjs); written to FILE, or to standard output
 //   kit-react service-files --installed DIR [--bundle dist/app.mjs] [--launcher PATH] --out DIR
-//                   the app's desktop entry, its bus service file and its user unit
+//                   the app's desktop entry, its bus service file, its user unit and its icon
 //                   (node/service-files.mjs), written under the --out folder
 //   kit-react package --framework FILE --arch x86_64|aarch64 --out DIR [--id ID]
 //                   the folder this app's Flatpak is made from (node/package.mjs), built,

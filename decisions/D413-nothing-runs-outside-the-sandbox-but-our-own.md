@@ -30,6 +30,10 @@ The same day, to the coordinator of the base system:
 
 > "Just to make sure: is it correctly recorded that we don't allow any programs to run outside of the sandbox? (That isn't our own) Like if a user downloads an appimage or a binary, they can't run it pretty much."
 
+On 2026-12-26, answering whether command-line tools without a sandbox may read and set the clipboard (board task T1008):
+
+> "We WILL NOT allow programs outside of a sandbox. [...] We will allow terminals to run command line tools in dev environments. Think about how these dev environments, and the programs within them, should get clipboard access."
+
 ## The context
 
 [D21](D021-flatpak.md) made every app that a person installs a Flatpak. That says how apps are installed; it does not stop a file that was downloaded some other way.
@@ -42,6 +46,7 @@ The same day, to the coordinator of the base system:
 
 - **Which programs may run outside a sandbox:** the system's own. D183 had left open whether a program signed by someone else could be allowed too. It cannot.
 - **Nothing is built for the others.** A downloaded program gets no display of the older kind, no exception and no "run anyway".
+- **Command-line tools run in development environments.** What the system offers them is designed for a program inside an environment, never for one outside a sandbox. How they copy and paste is open (board task T1031).
 
 ## Options considered, and why
 

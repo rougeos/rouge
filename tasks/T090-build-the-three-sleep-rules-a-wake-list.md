@@ -5,7 +5,7 @@ status: in-progress
 owner: t090-sleep
 area: os
 created: 2026-12-17
-updated: 2026-12-25T16:50Z
+updated: 2026-12-26T09:47Z
 blocked: waiting for the owner's answer
 waiting: the owner
 ---
@@ -96,3 +96,6 @@ Lean: 1
 - 2026-12-25T15:54Z The rule for a network card that is asked to wake the computer is on main, and so is its check in every build. It asks each time the card appears or changes, so taking a card out and putting it back no longer loses the setting.
   - Left: seen on the test PC's real card, and going back to sleep by itself, which waits for the owner's answer about the times.
 - 2026-12-25T16:50Z The rule for network cards is seen on the test PC's real card, in every case. What is left is going back to sleep by itself, which waits for the owner's answer about the times.
+- 2026-12-26T09:47Z The Mac's own rule for what may wake the laptop is merged into main. Its Bluetooth part no longer has the right; the lid, the power button and the keyboard keep theirs.
+  - The variant's run 51920460212 is green: the file is in the Mac's image and in no other.
+  - Which Bluetooth devices may wake a computer is T1585. The list on the laptop is read with the next image from main.

@@ -5,7 +5,7 @@ status: in-progress
 owner: kit-coordinator
 area: kit
 created: 2026-12-25
-updated: 2026-12-26T05:26Z
+updated: 2026-12-26T07:58Z
 parent: T1566
 ---
 
@@ -21,8 +21,8 @@ First the reading and the list, no change to the framework.
 
 ## Done when
 
-- [ ] The time of an app's frame is read by its steps, from the change in React to the picture handed over, for a scroll, an animation, typing and a resize, at three sizes up to 5K
-- [ ] It is known what is drawn again when a small part of a window changes, on the processor and on the card
+- [x] The time of an app's frame is read by its steps, from the change in React to the picture handed over, for a scroll, an animation, typing and a resize, at three sizes up to 5K
+- [x] It is known what is drawn again when a small part of a window changes, on the processor and on the card
 - [x] A ranked list of what to cut, on a page, with what each saves and whether it survives the renderer's move in January (T385)
 - [ ] What is accepted is built, one change at a time, each with its reading before and after
 
@@ -77,3 +77,6 @@ First the reading and the list, no change to the framework.
 - 2026-12-26T04:27Z assigned: kit-coordinator
 - 2026-12-26T05:26Z On main: the renderer's pin in 48816eb2d, and the check in aac02510e: a window tells the desktop only what differs from its last picture; kit run 51897486052 and desktop run 51899452460, read job by job.
   - Left here: the readings of the real machines, which decide what is cut next.
+- 2026-12-26T07:43Z checked: The time of an app's frame is read by its steps, from the change in React to the picture handed over, for a scroll, an animation, typing and a resize, at three sizes up to 5K
+- 2026-12-26T07:43Z checked: It is known what is drawn again when a small part of a window changes, on the processor and on the card
+- 2026-12-26T07:58Z The bench's sum of a frame's work counted the commit's parts twice, so the slowest hundredths on the page are too high. Found in T1586, corrected there.

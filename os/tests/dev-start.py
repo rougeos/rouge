@@ -14,7 +14,8 @@ What it checks, each a failure when not so:
      is the one pushed (the first line of --digest-file);
   4. nothing is staged and there is no rollback (a fresh install);
   5. with --version, bootc's status shows that version for the booted image
-     (its label, D194, task T325).
+     (its label, D194, task T325);
+  6. the kernel says it runs a woken thread at once, `preempt=full` (D419).
 What it reports and does not judge: systemd's state of the system after
 the login (`systemctl is-system-running`) with its failed units, and the
 time each step took.
@@ -96,8 +97,20 @@ def self_test():
         got = None
     fails += got != {"a": {"b": 1}}
     print(f"{'ok  ' if got == {'a': {'b': 1}} else 'FAIL'} the shell's prompt after the JSON: {got}")
+    for name, text, want in (("full preemption", "[    0.000000] Dynamic Preempt: full\r\n", False),
+                             ("the kernel's own default", "[    0.000000] Dynamic Preempt: lazy\r\n", True),
+                             ("no word of it", "[    0.000000] Linux version 7.4.0\r\n", True)):
+        got = bool(preempt_fault(text))
+        fails += got != want
+        print(f"{'ok  ' if got == want else 'FAIL'} {name}: {'a fault' if got else 'no fault'}")
     print(f"{fails} failed")
     return 1 if fails else 0
+
+
+def preempt_fault(text):
+    """What is wrong with the preemption the kernel says it took, or ""."""
+    said = re.findall(r"Dynamic Preempt: (\w+)", text)
+    return "" if said and set(said) == {"full"} else f"the kernel's preemption is {said or 'not said'}, not full (D419)"
 
 
 def kernel_faults(path):
@@ -168,6 +181,10 @@ def main():
         if not faults:
             print("ok   bootc status: the image followed and pushed, nothing staged, no rollback"
                   + (f", version {a.version}" if a.version else ""))
+        fault = preempt_fault(open(vm.log_path, errors="replace").read())
+        print(f"FAIL kernel: {fault}" if fault else "ok   kernel: a woken thread runs at once (preempt=full)")
+        if fault:
+            faults.append(fault)
         rc, state = vm.run("systemctl is-system-running --wait", timeout=300)
         _, failed = vm.run("systemctl --failed --no-legend --plain | cut -d' ' -f1")
         print(f"system state (reported, not judged): {state.strip()}; failed units: {' '.join(failed.split()) or 'none'}")
