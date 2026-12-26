@@ -254,8 +254,8 @@ const ControlsWindow: FC<ControlsWindowProps> = props => {
       <Toolbar label={w.title}>
         <ToolbarTitle title={w.title} testID={`${id}-title`} />
         <ToolbarSpace />
-        <Button testID={`${id}-new`}>{w.newFolder}</Button>
-        <Button testID={`${id}-share`}>{w.share}</Button>
+        <Button variant="light" testID={`${id}-new`}>{w.newFolder}</Button>
+        <Button variant="light" testID={`${id}-share`}>{w.share}</Button>
         <SegmentedControl label={w.view} options={[{ value: "icons", label: w.icons }, { value: "list", label: w.list }, { value: "columns", label: w.columns }]} defaultValue="list" testID={`${id}-view`} />
         <Select label={w.sort} options={[{ value: "modified", label: w.sorted }, { value: "name", label: w.byName }]} defaultValue="modified" testID={`${id}-sort`} />
       </Toolbar>
