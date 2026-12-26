@@ -750,7 +750,9 @@ impl Backend for RuneBackend {
             rows::applying(seq);
             let batch = Arc::try_unwrap(b).unwrap_or_else(|b| (*b).clone());
             let landing = Rc::new(host::Landing { input });
+            let held = rows::held(host, tx);
             let is_drawn_again = host.apply_batch(batch, &landing, tx);
+            rows::settle(host, held);
             rows::applied(seq);
             present::applied(seq);
             rows::watch(host, seq);
