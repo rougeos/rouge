@@ -122,6 +122,10 @@ const Pill = tiwi(Row)`
       bg-fill-3
       inactive:bg-fill-2
     `,
+    look: {
+      today: "",
+      proposed: "inactive:text-secondary",
+    },
   }}
 `;
 
@@ -239,7 +243,7 @@ export const FaintFiles: FC<FaintFilesProps> = props => {
           <Header><HeaderText $look={look}><Tr>Favorites</Tr></HeaderText></Header>
           {PLACES.map(place => (
             <Place key={place.key}>
-              <Pill $selected={place.key === "documents"}>
+              <Pill $selected={place.key === "documents"} $look={look}>
                 <IconCell><Icon icon={place.icon} size={16} /></IconCell>
                 <PlaceName>{place.title}</PlaceName>
               </Pill>
@@ -247,7 +251,7 @@ export const FaintFiles: FC<FaintFilesProps> = props => {
           ))}
           <Header><HeaderText $look={look}><Tr>Devices</Tr></HeaderText></Header>
           <Place>
-            <Pill>
+            <Pill $look={look}>
               <IconCell><Icon icon={monitor} size={16} /></IconCell>
               <PlaceName><Tr>This Computer</Tr></PlaceName>
             </Pill>

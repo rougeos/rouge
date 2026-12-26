@@ -1,11 +1,12 @@
 // A section of the Store for the faint text comparison (T862): a heading with an action at its end,
-// and two apps. The action's color is given: the accent, the accent's darker shade for text, or
-// the primary ink, as the Store's newer drawing has it (T508).
+// and two apps. The action is in the accent today, and in the primary ink as proposed, as the
+// Store's newer drawing has it (T508).
 import type { FC } from "react";
 import { tiwi } from "@rouge-kit/style";
 import { Tr, t } from "@rouge-kit/intl";
 import { Column, Icon, Row } from "@rouge-kit/components";
 import { bookOpen, chevronRight, music } from "@rouge-kit/icons";
+import type { FaintLook } from "./faint-look.ts";
 
 //
 // Constants.
@@ -21,7 +22,7 @@ const APPS = [
 //
 
 interface FaintStoreProps {
-  readonly action: "accent" | "shade" | "primary";
+  readonly look: FaintLook;
 }
 
 //
@@ -55,13 +56,9 @@ const Action = tiwi(Row)`
   gap-1
 
   ${{
-    ink: {
-      accent: "text-accent",
-      shade: `
-        text-[#926a00]
-        dark:text-accent
-      `,
-      primary: "text-primary",
+    look: {
+      today: "text-accent",
+      proposed: "text-primary",
     },
   }}
 `;
@@ -114,12 +111,12 @@ const Purpose = tiwi.text`
 //
 
 export const FaintStore: FC<FaintStoreProps> = props => {
-  const { action } = props;
+  const { look } = props;
   return (
     <Card>
       <Heading>
         <Title role="heading"><Tr>This Week’s Picks</Tr></Title>
-        <Action $ink={action}>
+        <Action $look={look}>
           <ActionText><Tr>See All</Tr></ActionText>
           <Icon icon={chevronRight} size={14} />
         </Action>

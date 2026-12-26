@@ -80,7 +80,6 @@ const Title = tiwi.text`
 const Subtitle = tiwi.text`
   text-[11px]
   leading-[14px]
-  -mt-[2px]
   truncate
 
   ${{

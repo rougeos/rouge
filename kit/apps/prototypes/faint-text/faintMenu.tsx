@@ -1,6 +1,5 @@
 // A menu for the faint text comparison (T862): a copy of the library's menu (menuList.tsx) whose
-// shortcuts, group label and disabled item take the look given. The shortcuts have a look of their
-// own, because the owner asked for them lighter (T125).
+// shortcuts, group label and disabled item take the look given.
 import type { FC } from "react";
 import { tiwi } from "@rouge-kit/style";
 import { Tr, t } from "@rouge-kit/intl";
@@ -26,7 +25,6 @@ const ITEMS = [
 
 interface FaintMenuProps {
   readonly look: FaintLook;
-  readonly shortcuts: FaintLook;
 }
 
 //
@@ -55,9 +53,12 @@ const Item = tiwi(Row)`
   text-primary
 
   ${{
-    fade: {
+    off: {
       today: "opacity-disabled",
-      proposed: "opacity-40",
+      proposed: `
+        text-black/36
+        dark:text-white/36
+      `,
     },
   }}
 `;
@@ -81,6 +82,7 @@ const Faint = tiwi.text`
     look: {
       today: "text-tertiary",
       proposed: "text-secondary",
+      off: "",
     },
     group: `
       px-3.5
@@ -95,15 +97,15 @@ const Faint = tiwi.text`
 //
 
 export const FaintMenu: FC<FaintMenuProps> = props => {
-  const { look, shortcuts } = props;
+  const { look } = props;
   return (
     <Surface role="menu" aria-label={t`Edit`}>
       <Faint $look={look} $group><Tr>Selected files</Tr></Faint>
       {ITEMS.map(item => (
-        <Item key={item.key} role="menuitem" $fade={item.isDisabled ? look : undefined}>
+        <Item key={item.key} role="menuitem" $off={item.isDisabled ? look : undefined}>
           <Slot><Icon icon={item.icon} size={14} /></Slot>
           <Label>{item.label}</Label>
-          <Faint $look={shortcuts}>{formatShortcut(item.shortcut)}</Faint>
+          <Faint $look={item.isDisabled && look === "proposed" ? "off" : look}>{formatShortcut(item.shortcut)}</Faint>
         </Item>
       ))}
     </Surface>

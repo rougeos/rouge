@@ -1,7 +1,17 @@
 # Faint text: two grays, and one fade for what cannot be used (T862)
 
-A proposal. Nothing in the library has changed; the owner chooses in the canvas (`Foundations/Faint
-text`, three entries, branch `kit/t862-faint-text`).
+Answered in part; nothing in the library has changed yet. The second look is in the canvas
+(`Foundations/Faint text`, three entries, branch `kit/t862-faint-text`).
+
+The owner, 2026-12-26:
+
+- "I'm good with your proposals. Though when you say "2.4 light, 3.0 dark", should that be a standard
+  color?" It becomes one: "One color for what cannot be used", below.
+- "I don't think we should use the accent as text for now. Let's go with black/white." So the
+  accents' darker shades are dropped.
+- "For when a window is in background, I think the sidebar text too should move to 2nd gray." Added.
+
+Open: the stronger second gray on the see-through material, asked with the second look.
 
 ## In short
 
@@ -13,8 +23,10 @@ text`, three entries, branch `kit/t862-faint-text`).
   placeholder's own gray goes too.
 - The second gray reads on every opaque surface. On the see-through material in dark, over a white
   window, small text in it is 3.8 to 1: a fault of today's that this proposal leaves open.
-- What cannot be used is primary at 40%, in both appearances, and nothing else is that faint.
-- The accent as text takes a darker shade in light. Yellow on white is 1.9 to 1 today.
+- What cannot be used takes one named color, `text-disabled`: primary at 40%, in both appearances.
+  Nothing else is that faint.
+- Words are never in the accent. Yellow on white is 1.9 to 1 today. Icons and fills keep it.
+- In a window behind another, the sidebar's names and icons take the second gray, as the title does.
 
 ## The numbers
 
@@ -37,7 +49,9 @@ an empty folder, as the pictures give.
 
 **An inactive window** has the same surfaces, but its selected rows are lighter (`fill-2`: secondary
 5.1 / 6.2 in a table, 4.8 / 5.4 in a sidebar). What changes is the ink: the title, the toolbar's
-icons and the table's header go to the third gray.
+icons and the table's header go to the third gray today, and the sidebar's names stay in primary.
+Proposed: all of these in the second gray. A sidebar's headers and names are then the same gray there,
+and the headers' weight tells them apart.
 
 **Where secondary falls short, in dark only.** The table's figures are for a window's own opaque
 surfaces, and for a menu over a window like them. On the see-through material, what is behind
@@ -63,8 +77,7 @@ which has a design round of its own.
 
 The lean is the second: 68% on the material only, in dark (4.5 over white). It keeps the rank between a
 title and its rows, which primary would lose, and leaves the material's look alone. In light nothing
-changes. Its pair is drawn, in a hidden entry, and is for the owner once the questions below are
-answered.
+changes. Its pair is on the third page.
 
 A button on the window's material is the other place (3.9). The library draws primary on it
 already; in an inactive window its icon would take secondary, and 3 to 1 is enough for an icon.
@@ -74,24 +87,38 @@ and 4.2 to 6.7 in dark, where secondary text is 6 to 7: in dark a disabled butto
 ordinary secondary text. A disabled row in a list, a table or a sidebar uses the third gray instead,
 so there are two ways to look disabled.
 
-**The accent as text**, on a window's content:
+## One color for what cannot be used
 
-| Accent | Itself, light / dark | Shade for text | Then |
-| --- | --- | --- | --- |
-| Yellow (the default) | 1.9 / 7.0 | `#926a00` in light | 4.9 / 7.0 |
-| Orange | 2.8 / 7.3 | `#b9540d` in light | 4.8 / 7.3 |
-| Red | 3.9 / 5.2 | `#ca3e43` in light | 4.9 / 5.2 |
-| Pink | 3.8 / 5.3 | `#cb3470` in light | 4.9 / 5.3 |
-| Violet | 5.2 / 4.0 | `#9b65ce` in dark | 5.2 / 5.0 |
-| Blue | 3.3 / 6.3 | `#0073ce` in light | 4.8 / 6.3 |
-| Teal | 3.1 / 6.7 | `#0b8072` in light | 4.8 / 6.7 |
-| Green | 3.2 / 6.5 | `#248154` in light | 4.8 / 6.5 |
-| Graphite | 3.3 / 6.2 | `#6f7079` in light | 4.9 / 6.2 |
+`text-disabled`: `rgb(0 0 0 / 0.36)` in light and `rgb(255 255 255 / 0.36)` in dark, which is primary
+(90%) at 40%. The 2.4 and 3.0 the owner asked about are not two colors: they are this one's contrast on
+a button, in light and in dark.
 
-The accents are the nine the Settings prototype offers (T372). The rule: the accent, mixed in Oklab
-with black in light or white in dark, by the smallest step that reaches 4.5 to 1 on a grouped panel
-in light and on a card in dark. It holds on content, cards and panels; on the toolbar and the
-sidebar in light the shades give 3.8 to 4.1, so text there stays gray.
+- **A word or an icon** with no surface of its own takes the color: a disabled row, a link, a menu's
+  item with its icon and its shortcut.
+- **A control with a surface** (a button, a checkbox, a switch) fades whole, by the same 40%, because
+  its fill has to fade too. Its label ends within 0.2 of the color's contrast.
+
+Read from the pictures at scale 2, light / dark:
+
+| What | Today | Proposed |
+| --- | --- | --- |
+| A button's label, an icon button | 2.4 / 5.8 to 6.2 | 2.4 / 3.0 |
+| A checkbox's label | 2.5 / 7.0 | 2.5 / 3.2 |
+| A sidebar's row, a link | 2.1 / 2.5 | 2.5 / 3.2 |
+| A menu's item | 2.5 / 6.4 | 2.5 / 3.3 |
+| Its shortcut | 1.3 / 1.9 | 2.5 / 3.3 |
+
+## The accent, never on words
+
+Today the accent as text is 1.9 to 3.9 to 1 in light for all of the nine accents the Settings
+prototype offers (T372) but violet. An action's words take primary: 17.6 / 16.4 on a window's content.
+Marks, icons and fills keep the accent.
+
+In the library no control draws words in it. On `main` one place does: the Tasks app's "latest" badge
+in a thread. It takes primary.
+
+A darker shade of each accent for text in light was drawn first, and dropped by the owner's answer.
+The history of the branch keeps it.
 
 ## What would change
 
@@ -101,16 +128,18 @@ sidebar in light the shades give 3.8 to 4.1, so text there stays gray.
 | A sidebar's headers and counts | third | second |
 | An empty list or table; Quick Look's reason | third | second |
 | A menu's group labels | third | second |
-| A menu's shortcuts | third, at the owner's request (T125) | **the owner's choice**: second, or as today |
+| A menu's shortcuts | third, at the owner's request (T125) | second |
 | The search field's icon | third | second |
 | Its placeholder, and every field's | `#767676` / `#8c8c8c` | second |
 | An inactive window's title, toolbar icons, table header | third | second |
+| An inactive window's sidebar: names and icons | primary | second |
 | The code view's line numbers; the light icon button | third | second |
-| A disabled row, link or segment | third | primary at 40% |
-| A disabled control in dark | 65% | 40%, as in light |
+| A disabled row, link or menu item | third, or a fade | `text-disabled` |
+| A disabled control in dark | fades to 65% | to 40%, as in light |
+| An action's words in the accent | the accent | primary |
 
 Two color tokens go (`tertiary`, `placeholder`, with the first one's solid twin) and `opacity-disabled`
-is one number. One comes: the accent's shade for text.
+is one number. One comes: `disabled`.
 
 **What it costs.** Headers, counts and placeholders are darker than on the screens the owner has
 seen. An inactive window differs less from the active one. A disabled button in dark is much fainter
@@ -138,7 +167,7 @@ A folder that cannot be opened is not an empty one: it needs its own words and a
 
 ## For the owner
 
-1. **Two grays instead of three?** My pick: yes.
-2. **A menu's shortcuts:** the second gray as well, or lighter as you asked in T125? My pick: the
-   second gray. They stay lighter than their labels, and no gray is kept for them alone.
-3. **The accent as text:** its darker shade, or never the accent on words? My pick: the shade.
+1. **The launcher and menus in dark, over a white window:** a second gray of 68% on the see-through
+   material only? My pick: yes. Small text there goes from 3.8 to 4.5 or more, and nothing else changes.
+2. **Is the rest right as drawn?** The disabled color, the black and white actions and the sidebar of a
+   window behind another are new since the first look.
