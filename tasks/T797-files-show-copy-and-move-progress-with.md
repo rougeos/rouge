@@ -5,7 +5,7 @@ status: in-progress
 owner: Files transfers agent
 area: apps
 created: 2026-12-23
-updated: 2026-12-24T13:30Z
+updated: 2026-12-24T13:42Z
 waiting: the owner
 parent: T117
 preview: canvas kit/t1421-files-transfer-results: Apps/Files/Copy and move; Apps/Files/Copy and move — last browser closed; Apps/Files/Copy and move — compact; Apps/Files/Copy and move — check destinations
@@ -117,3 +117,4 @@ Compare a compact summary, a window with all transfers and a separate window for
   - The four short arm64 copies in T1447 gave no measured interval. Keep their speeds absent instead of showing zero. This checks the numbers independently of how the window displays them.
 - 2026-12-24T13:12Z T1461 found that two close updates after a stall can hide newly written bytes. Delaying only the window clock did not lose speed. T1462 corrects the underlying rate for every view.
 - 2026-12-24T13:30Z T1471 exercised two concurrent real copies in the arm64 test account with the virtual disk capped at 10 MiB/s. The copies averaged 9.787 MiB/s together, but 176 timer ticks showed zero and 49 had no rate. The queue agreed with the seven reports. Kit T1474 tracks the long reporting gap. No visible window or physical device was tested.
+- 2026-12-24T13:42Z T1478 reproduced 19.575 seconds between a Stop request and cancellation on a slow Home copy. Both originals and the other copy survived. T1480 covers this wait and distinguishes stopping a copy from skipping a conflict.

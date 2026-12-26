@@ -5,9 +5,7 @@ status: in-progress
 owner: apps coordinator
 area: apps
 created: 2026-12-24
-updated: 2026-12-24T08:20Z
-blocked: waiting for the owner's answer
-waiting: the owner
+updated: 2026-12-26T11:48Z
 parent: T508
 ---
 
@@ -24,6 +22,10 @@ I suggest showing progress. Update Now would give the existing job priority as a
 1. Show progress while the automatic update runs.
 2. Offer Update Now to take over the existing update.
 
+## Answer
+
+- 2026-12-26T11:48Z wrote: Auto updating will follow some rules to only trigger when the user is either not using the machine, or not using the apps being updated. Update now is needed to let the user update anyway, with a confirmation dialog in case some apps will need to be closed.
+
 ## Done when
 
 - [ ] Record how to present a running automatic update and whether the person may explicitly take it over. Apply the answer to the Store action and the next design review.
@@ -32,3 +34,4 @@ I suggest showing progress. Update Now would give the existing job priority as a
 
 - 2026-12-24T08:20Z started
 - 2026-12-24T08:20Z asked: When apps are already updating automatically, should the Store just show progress, or offer an Update Now button? I suggest showing progress. Update Now would give the existing job priority as a manual request and let the person cancel the group. It would not start a second download. (1: Show progress while the automatic update runs.; 2: Offer Update Now to take over the existing update.)
+- 2026-12-26T11:48Z answered: Auto updating will follow some rules to only trigger when the user is either not using the machine, or not using the apps being updated. Update now is needed to let the user update anyway, with a confirmation dialog in case some apps will need to be closed.

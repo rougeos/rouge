@@ -1,0 +1,25 @@
+---
+id: T1625
+title: Apps — Apply the 26 December decisions and review each current preview
+status: in-progress
+owner: apps-coordinator
+area: apps
+created: 2026-12-26
+updated: 2026-12-26T11:59Z
+parent: T118
+---
+
+## Goal
+
+Resume from the feedback in Tasks. Record the settled decisions, distinguish proposals from policy and route the common controls and app platform needs to their owners. Review the existing work against the reactive SQLite model.
+
+## Done when
+
+- [ ] Account for the active owner threads and answers in the plan, decisions and task logs. Give an answer where a question came back.
+- [ ] Recheck each approved change against current Kit and confirm which previews can advance. Preserve the new design requests until the owner can see them.
+
+## Log
+
+- 2026-12-26T11:59Z started
+- 2026-12-26T11:59Z Resumed on 26 December after a usage limit interrupted work for about 46 hours. Checked both subscriptions, current threads and the message history. The Preview and Onboarding reviews are active again.
+  - The owner’s answers cover the SQLite model, file views and transfers, removal, Settings, Notes, Task Manager, the store and first setup. I am keeping the decisions separate from choices still under discussion.

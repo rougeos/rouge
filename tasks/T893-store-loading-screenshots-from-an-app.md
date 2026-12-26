@@ -5,9 +5,7 @@ status: in-progress
 owner: Apps coordinator
 area: apps
 created: 2026-12-23
-updated: 2026-12-23T15:37Z
-blocked: waiting for the owner's answer
-waiting: the owner
+updated: 2026-12-26T08:59Z
 parent: T508
 ---
 
@@ -32,6 +30,10 @@ We could also serve copies from our own infrastructure, which takes hosting and 
 
 Lean: 1
 
+## Answer
+
+- 2026-12-26T08:59Z option 3: Serve screenshots from our own infrastructure.; We will expose an endpoint as part of the rouge registry. We can figure that out later. For now, load 3rd party without confirmation. Make a note of the future work needed.
+
 ## Done when
 
 - [ ] Decide when screenshots may be requested and from whom. Record the implications for privacy, offline pages and the Store’s network access.
@@ -40,3 +42,4 @@ Lean: 1
 
 - 2026-12-23T15:37Z started
 - 2026-12-23T15:37Z asked: Should opening an app page contact that app’s screenshot host? I recommend showing artwork that came with the catalog automatically. For other screenshots, show a Load Screenshots button with the host name. That keeps browsing private until the person chooses to load the pictures. We could also serve copies from our own infrastructure, which takes hosting and update work. (1: Load third-party screenshots only on request.; 2: Show only artwork already in the catalog.; 3: Serve screenshots from our own infrastructure.; 4: Load directly from the publisher when the app page opens.)
+- 2026-12-26T08:59Z answered: option 3 (Serve screenshots from our own infrastructure.); We will expose an endpoint as part of the rouge registry. We can figure that out later. For now, load 3rd party without confirmation. Make a note of the future work needed.

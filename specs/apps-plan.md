@@ -4,6 +4,16 @@ Start with the parts that other apps need to work. A risk of losing a document t
 
 T1453 checked both image recipes and the current source. Files opens the read-only Home browser. The other apps below are still in development. A controller working with an installed service is one step toward a running window.
 
+## 26 December review (T1625)
+
+1. **Protect work on disk.** Write each transfer to SQLite before the engine runs it. Derive open windows, their sidebar widths and transfer status from the database. Check the existing queue against this model (T875, T881) before adding automatic recovery. Ask OS what space remains for a final write on a full account (T1207).
+2. **Recheck what has already shipped.** T1624 brings Files to Kit’s approved 24 point rows (T642) and checks T1446, T1462 and T1472 against the new Kit build. Restore the highlight by name and kind (T1052, T1428). Recheck the item separately before an action.
+3. **Fix the active previews.** Trace the small-image, Fit and scrollbar motion problems before adding the four Preview menu commands (T643, T1120). Have a second reader trace the Onboarding flow before the next fixed-size sample (T497). Route common components to Kit.
+4. **Apply the answers to the other designs.** T496 uses one editor. T506 keeps focus out of Search after Quit and T1148 adds individual launches. Revisit card spacing, discovery and the name of the store (T508). Group installed programs, data and shared runtimes under Apps in Settings (T802), with a separate breakdown per app.
+5. **Check the remaining Files designs.** Compare explicit actions for Rename and Open With (T634, T644), adjust Quick Look’s bar (T650), and compare a side panel with the compact file dialog (T659). Check the app actions, grid, columns and name alignment (T771, T775, T1133). Review T866 with Kit’s empty state.
+6. **Follow the platform changes.** Review the common command proposal for Files, Preview and Notes (T1613, T747). Plan document signatures (T1610) after viewing. T745 will use one PC installer download. OS provides the manifest and stick verification.
+7. **Recover the missing reports.** Review the local days of 24 and 25 December separately (T1328, T1623).
+
 ## Order of work
 
 1. **Make Open and Save work across apps.** Files already browses Home. Connect its chooser (T659) to the system route (T935) after design review. Check links (T943), confirmation while a window is appearing (T948) and Quick Look for the selection (T650). Test with a second installed app. T929 asks how to handle a file changed before access arrives. T1082 covers documents at risk when an app saves to a temporary Home through its own dialog.
@@ -27,6 +37,8 @@ T1453 checked both image recipes and the current source. Files opens the read-on
    - T1461 reproduced an understated rate after a stall. T1462 checks whether retaining the first count after the stall corrects all three views.
    - In T1471 two copies averaged 9.787 MiB/s together. Every 100 ms reading showed zero or no estimate. Kit T1474 tracks the 19.78 s gap between reports.
    - T1478 checks whether stopping one of two copies leaves both originals and reports the correct result for each destination.
+   - T1480 distinguishes a pending Stop request from a confirmed stop or a skipped conflict. Keep the other copy’s rate visible.
+   - T1481 keeps the outcome of Skip available when a transfer moves between windows or a reader joins later.
    - T1451 found no private Trash on the current account layout. Retry Put Back and the name conflict after OS T783 switches new accounts.
 4. **Finish viewing and delivery.** Quick Look comes before the separate Preview window. Open an image and a PDF from Files and prove read-only access on the installed system. Check the same launch after closing every window.
    - T1413 traces the current Preview package after the last window closes. Open one picture at a time and check the second launch.

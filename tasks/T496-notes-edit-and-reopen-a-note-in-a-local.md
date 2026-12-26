@@ -5,9 +5,8 @@ status: in-progress
 owner: apps-t496
 area: apps
 created: 2026-12-22
-updated: 2026-12-24T05:28Z
+updated: 2026-12-26T12:01Z
 blocked: Waiting for owner review of iteration 2. Kit T791 separately covers the editable title and short-note layout.
-waiting: the owner
 parent: T118
 preview: canvas kit/t496-app: Apps/Notes/Local library; Apps/Notes/Long note; Apps/Notes/Unsaved changes at minimum size
 ---
@@ -25,6 +24,10 @@ Start with durable notes in one local library. Preserve library identity so a se
 - 2026-12-23T14:44Z agent, iteration 2: Try hiding the list with the toolbar button, then open Long note. On a narrow window the list now uses 30% of the width and can be hidden entirely.
   - Unsaved changes at minimum size shows a sample save failure. Retry uses the same draft. All three examples reset on close.
   - The shared editor still leaves a gap below short notes. T791 covers that and the title style. How does the balance between the list and the writing area feel?
+- 2026-12-26T08:25Z owner: The sidebar is awkward, we need standard style for these biffer side bar items so that their sizing (padding/margin, line spacing) looks consistent between apps. This looks super different compared to messages.
+  - For the content of a note itself, I don't want multiple field, just one big editor panel: where we can write directly in it. The title will be the first paragraph.
+- 2026-12-26T08:25Z agent, state: seen
+- 2026-12-26T12:01Z agent, state: I’ll use one editor and take the title from its first paragraph. Kit is building the shared sidebar row in T1593 and the editor in T791. I’ll include Search and the New Note icon.
 
 ## Done when
 
