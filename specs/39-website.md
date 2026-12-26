@@ -43,6 +43,10 @@ The owner, 2026-12-26: "The tech stack is cloudflare/tanstack start/vite/react/t
 - **User Guide execution — modeled on `olo-desktop.com`:**
   - The owner, 2026-12-26: "One example of a well executed website: https://olo-desktop.com/ I like the user guide execution. But it's a completely different style."
   - Clear, well-structured guide covering the user mental model (three-folder home, immutable updates and rollback, encrypted accounts, one-dialog permissions, snapshots and backup, containers, and agents), styled in our own visual language.
+- **Public RFD archive — curated for external readers (`T1646`, `T1669`):**
+  - The owner, 2026-12-26: "For the public RFD portal: we'll make sure to cleanup each and present them in a way that's easily digestible by an external audience. Not just the internal text as-is."
+  - `decisions/D*.md` remains strictly read-only (owned by each area coordinator and validated by `tools/decisions`).
+  - `web/` layers an editorial curation system (`T1669`) on top: per-record visibility (`featured` / `public` / `internal`, keeping internal operational records such as GitHub billing plans, agent delegation, and raw process logs off the public portal by default), a scannable **At a Glance / TL;DR** header card, cleaned-up prose stripped of internal task IDs (`T###`), orchestrator jargon, and "reference app" phrasing, transparent links to the raw git records, and build-time source-hash drift detection whenever a decision is refined or superseded.
 - **Honest pre-release discipline:**
   - Never publish vaporware claims or unverified hardware metrics.
   - Respect cross-area disclosure rules: no unpublished test-PC GPU or laptop timing/power numbers before OS clearance; no open security issues before fixes land on `main`; no Apple wire-protocol or MMIO notes (`D195`); no other makers' icons, assets, or comparison UI screenshots; distinguish planned app roles (`D537`, `Q536`) from shipped features.
