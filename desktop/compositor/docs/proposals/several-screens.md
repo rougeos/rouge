@@ -389,9 +389,17 @@ With the switch on, every screen has a `DrmCompositor` of its own in place of th
 manager's output, whose making ends with a commit that waits for the screen's next refresh. On a
 virtual card, taking up a screen that a thread had lit held our thread 1.3 to 1.5 ms that way and
 19.7 ms with the manager. Apps are told the monitor's maker and model. No app's own picture is
-shown on a plane with two screens. Not built: screens that come and go, the thread, the answer to a
-card short of bandwidth (one it cannot set up stays dark), sleep and other sessions with several
-screens in a check.
+shown on a plane with two screens.
+
+**Part B** is built behind the same switch: at each of the kernel's notices the connectors are read
+again and the screens made to match, so only the latest state counts, however many notices there
+were. A screen whose monitor is gone lets its planes and CRTC go; a CRTC with a frame still in
+flight is given to no other until that frame's end has been heard, or given up. The last screen
+stays for apps, dark, until a monitor comes. A new screen is set up on our own thread, which holds
+it for as long as that takes.
+
+Not built: the thread that lights a screen, the answer to a card short of bandwidth (one it cannot
+set up stays dark), sleep and other sessions with several screens in a check.
 
 Step 1 is large and dull, and it touches files that others work in. It lands in three parts: the
 screen's state moved into its struct; then the readers in the files nobody else is changing; then the
