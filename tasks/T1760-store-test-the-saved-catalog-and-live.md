@@ -5,8 +5,7 @@ status: in-progress
 owner: Store index agent
 area: apps
 created: 2026-12-26
-updated: 2026-12-26T20:27Z
-blocked: OS T1707 still needs to land on main. Recheck the Store patch there with the new lock file and send Kit one branch for Linux verification.
+updated: 2026-12-26T20:40Z
 parent: T1728
 ---
 
@@ -46,3 +45,5 @@ Prove that a saved listing from a retired source cannot still be used. Keep the 
 - 2026-12-26T20:03Z Compared the latest joint OS (c843411a5) and Kit (55a059862) branches against the local trial inputs. Neither changed the Store or its Kit reader. The desktop and image checks remain in progress. T1766 must also verify catalog origin before a new import supplies visible results.
 - 2026-12-26T20:26Z Kit build 31 is on main in 186cef199. The OS T1707 source fields and corresponding Store snapshot are still missing. Start the combined branch after they land and use a fresh install from the updated lock file.
 - 2026-12-26T20:27Z blocked: OS T1707 still needs to land on main. Recheck the Store patch there with the new lock file and send Kit one branch for Linux verification.
+- 2026-12-26T20:40Z unblocked: OS T1707 landed in 0fac40097 alongside the Kit 31 reader. Recheck the combined change in an isolated worktree on that commit, with dependencies from the new lock file.
+- 2026-12-26T20:40Z Verified the reviewed patch digest and the merged base 0fac40097. Preparing only the Store and its dependency entry on that revision. The earlier test snapshot adjustment is already on main.

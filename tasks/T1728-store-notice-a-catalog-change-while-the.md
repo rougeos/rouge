@@ -5,8 +5,8 @@ status: in-progress
 owner: Store inventory agent
 area: apps
 created: 2026-12-26
-updated: 2026-12-26T19:36Z
-blocked: Waiting with T1727 for the catalog fields in OS T1707. Verify the combined change on Linux and the installed service.
+updated: 2026-12-26T20:40Z
+blocked: Waiting for the combined branch in T1760 and the two Linux checks. Keep new catalog imports separate until T1765 and T1766.
 parent: T1727
 ---
 
@@ -36,3 +36,5 @@ Use the existing Store subscription to update local inventory even with no app s
 - 2026-12-26T18:30Z T1652 landed in 4995895dc with both Linux suites green. The combined catalog reader still needs OS T1707 on main. Check the public reader and both Store changes together at that point.
 - 2026-12-26T18:30Z blocked: Waiting with T1727 for the catalog fields in OS T1707. Verify the combined change on Linux and the installed service.
 - 2026-12-26T19:36Z T1760 handles loss of a previously known aggregate mark with one local List. The delayed first answer no longer starts an offer lookup. Both reader combinations passed the 162 Store tests locally.
+- 2026-12-26T20:40Z unblocked: T1707 is on main in 0fac40097. T1760 now checks both Store changes together.
+- 2026-12-26T20:40Z blocked: Waiting for the combined branch in T1760 and the two Linux checks. Keep new catalog imports separate until T1765 and T1766.
