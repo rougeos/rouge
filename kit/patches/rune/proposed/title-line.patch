@@ -67,6 +67,18 @@ index 072744d6..f481302b 100644
                              ..Span::default()
                          }),
                          _ => {}
+diff --git a/crates/rune-edit/src/document.rs b/crates/rune-edit/src/document.rs
+index 7d9393ed..a9bc746b 100644
+--- a/crates/rune-edit/src/document.rs
++++ b/crates/rune-edit/src/document.rs
+@@ -53,6 +53,7 @@ impl TextEdit {
+             text_replacements: None,
+             quote_style: None,
+             drag_anchor: amend::DragAnchorSlot::default(),
++            title_line: false,
+         }
+     }
+ 
 diff --git a/crates/rune-edit/src/format.rs b/crates/rune-edit/src/format.rs
 index 7a564d62..1cc854dd 100644
 --- a/crates/rune-edit/src/format.rs
