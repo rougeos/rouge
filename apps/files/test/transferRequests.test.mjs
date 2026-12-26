@@ -53,11 +53,36 @@ test("an upgrade from v4 preserves the window and creates no work", async t => {
   const { db, windows, store } = await session(t);
   const key = windows.create();
   const before = windows.get(key);
-  db.raw.exec("DROP TABLE transfer_requests; PRAGMA user_version = 4");
+  db.raw.exec(`DROP TABLE last_closed_window;
+    ALTER TABLE open_windows DROP COLUMN placement_id;
+    DROP TABLE transfer_requests;
+    PRAGMA user_version = 4`);
   const after = new FilesWindows(db);
   assert.deepEqual(after.get(key), before);
-  assert.equal(db.get("PRAGMA user_version").user_version, 5);
+  assert.equal(db.get("PRAGMA user_version").user_version, 6);
   assert.deepEqual(store.read(), []);
+});
+
+test("a v5 upgrade preserves an open window ID and pending transfer through rollback and retry", async t => {
+  const { db, windows, store } = await session(t);
+  const key = windows.create("Work");
+  db.raw.exec(`DROP TABLE last_closed_window;
+    ALTER TABLE open_windows DROP COLUMN placement_id;
+    INSERT INTO transfer_requests (id, session, batch, request, state)
+      VALUES ('one', 'earlier', 'original', '{"name":"note"}', 'pending');
+    PRAGMA user_version = 5`);
+  const before = store.read();
+  assert.throws(() => db.transaction(() => {
+    new FilesWindows(db);
+    throw new Error("interrupted");
+  }), /interrupted/);
+  assert.equal(db.get("PRAGMA user_version").user_version, 5);
+  const after = new FilesWindows(db);
+  assert.equal(after.placement(key), key);
+  assert.equal(after.get(key).path, "Work");
+  assert.deepEqual(store.read(), before);
+  after.retire(key);
+  assert.equal(after.nextPlacement(), key);
 });
 
 test("a refused group and an outer rollback leave no work or Quit guard, even with a later identical selection", async t => {

@@ -98,19 +98,24 @@ test("Browse Home offers Open on directory rows and only for one selected folder
   assert.deepEqual(opened, ["Work", "Work"]);
 });
 
-test("one row action opens an unselected folder and Back restores the folder selection", async t => {
+test("a reopened browser answers Open, opens an unselected folder and restores selection with Back", async t => {
   const home = await mkdtemp(join(dir, "home-"));
   await mkdir(join(home, "Study"));
   await writeFile(join(home, "Readme.txt"), "");
   await writeFile(join(home, "Study/Marker.txt"), "");
   // Keep the browser, Table's row template and Kit's event dispatch together.
   const ops = [];
+  const replies = [];
   let send;
   const previous = globalThis.__kitHost;
   globalThis.__kitHost = {
     connect(listener) { send = event => listener(JSON.stringify(event)); },
     apply(batch) { ops.push(...JSON.parse(batch).ops); },
-    request() { return "null"; },
+    request(json) {
+      const message = JSON.parse(json);
+      if (message.op === "launched") replies.push(message);
+      return "null";
+    },
     dropBytes() {},
   };
   t.after(() => {
@@ -119,6 +124,8 @@ test("one row action opens an unselected folder and Back restores the folder sel
   });
   const db = await LiveDb.open(":memory:");
   const windows = new FilesWindows(db);
+  const last = windows.create("Study");
+  windows.retire(last);
   const session = await startFiles(home, db);
   await session.open();
   const [key] = windows.keys();
@@ -128,6 +135,13 @@ test("one row action opens an unselected folder and Back restores the folder sel
     assert.ok(ready());
   };
   await until(() => row("Readme.txt"));
+  // Kit resolves the Open answer to a root by its first frame's ID.
+  const browser = ops.find(op => op[0] === "c" && op[2] === "window");
+  assert.equal(browser[3].window.id, last);
+  assert.notEqual(key, last);
+  send({ t: "launch", kind: "open", paths: [home], ask: 1 });
+  await until(() => replies.length);
+  assert.deepEqual(replies, [{ op: "launched", ask: 1, root: browser[1] }]);
   const id = row("Readme.txt")[1];
   send({ t: "row", id, key: "Readme.txt", action: 0 });
   await until(() => row("Readme.txt")[4].some(item => item.key === "Readme.txt" && item.isSelected));
