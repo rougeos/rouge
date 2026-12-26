@@ -17,9 +17,13 @@ What it does not check: that an app reaches no X server but its own. Here the
 apps are handed their sockets; on the image, Flatpak's sandbox does it (T919).
 What an app reads of the clipboard and of a drag by itself is T781's.
 
-It needs Xwayland and xkbcomp, and nothing of any toolkit. A line that fails on
-two servers is a security fault: it is told to the coordinator by message, not in
-a public run or on the board.
+It needs Xwayland and xkbcomp, and nothing of any toolkit. run.sh, beside it, builds
+the bridge that the image ships and runs this against it; the workflow's touchpad
+job runs that.
+
+Ends 0 when every line is as it must be, 1 with a FAIL line, and 0 with one
+UNJUDGED line when the X server here lacks an extension that the check uses. A
+line that must fail, and does, says RED.
 """
 import argparse
 import json
@@ -92,7 +96,7 @@ class Desk:
             if answer := done():
                 return answer
             time.sleep(0.02)
-        raise SystemExit(f"NOT JUDGED: {what} did not come\n" + open(self.log_path).read()[-1500:])
+        raise SystemExit(open(self.log_path).read()[-1500:] + f"\nFAIL {what} did not come")
 
     def window(self, app):
         return next((w for w in self.ask(cmd="windows")["windows"] if app.word in (w["title"] or "")), None)
@@ -109,14 +113,15 @@ class Desk:
 
 
 class Check:
-    def __init__(self, desk, apps):
-        self.desk, self.apps = desk, apps
+    def __init__(self, desk, apps, red):
+        """`red`: the kinds of line that this run must see fail."""
+        self.desk, self.apps, self.red = desk, apps, red
         self.lines = []
 
     def line(self, kind, text, ok):
         """`kind`: a tool that must work (`works`), or what is checked."""
         self.lines.append((kind, text, ok))
-        print("PASS" if ok else "FAIL", text, flush=True)
+        print("PASS" if ok else "RED" if kind in self.red else "FAIL", text, flush=True)
 
     def pump(self, seconds=0.0, done=lambda: False):
         end = time.monotonic() + seconds
@@ -138,7 +143,7 @@ class Check:
             self.desk.ask(cmd="test_key", code=TYPED["last"])
             if self.pump(0.25, lambda: len(app.keys) > before):
                 return
-        raise SystemExit(f"NOT JUDGED: {app.name} is in front and gets no key")
+        raise SystemExit(f"FAIL {app.name} is in front and gets no key")
 
     def type(self, app, code):
         """The person types a key; whether the app in front got it."""
@@ -259,16 +264,21 @@ def main():
     fault.add_argument("--one-server", action="store_true")
     fault.add_argument("--no-copy", action="store_true")
     args = args.parse_args()
+    red = {"apart"} if args.one_server else {"paste"} if args.no_copy else set()
 
     desk = Desk(os.path.abspath(args.compositor), os.path.abspath(args.satellite), args.scale)
     try:
-        first = desk.server(61)
+        # Numbers of its own for each kind of run: run.sh has two at a time.
+        first = desk.server(63 if args.one_server else 61)
         second = first if args.one_server else desk.server(62)
         apps = [App(first, "one", secrets.token_hex(8), 0xC81E5A), App(second, "two", secrets.token_hex(8), 0x1E9BC8)]
+        if lacks := apps[0].lacks():
+            print(f"UNJUDGED x11: this X server has no {lacks}")
+            return
         for app in apps:
             app.copies = not args.no_copy
             desk.wait(f"{app.name}'s window", lambda app=app: (w := desk.window(app)) and w["mapped"])
-        check = Check(desk, apps)
+        check = Check(desk, apps, red)
         for a, b in (apps, apps[::-1]):
             check.looks(a, b)
             check.reads(a, b)
@@ -279,16 +289,15 @@ def main():
     finally:
         desk.stop()
 
-    # The lines that this run must see fail.
-    red = {"apart"} if args.one_server else {"paste"} if args.no_copy else set()
-    wrong = [text for kind, text, ok in check.lines if ok == (kind in red)]
-    failed = sum(not ok for _, _, ok in check.lines)
-    print(f"{len(check.lines) - failed} PASS, {failed} FAIL; the end was reached")
-    if red:
-        print(f"{sum(kind in red for kind, _, _ in check.lines)} lines had to fail in this run, and no other")
-    for text in wrong:
-        print("NOT AS IT MUST BE:", text)
-    sys.exit(1 if wrong else 0)
+    failed = [text for kind, text, ok in check.lines if not ok and kind not in red]
+    # A line that had to fail and did not: the check does not find what it is for.
+    missed = [text for kind, text, ok in check.lines if ok and kind in red]
+    seen = sum(not ok and kind in red for kind, _, ok in check.lines)
+    print(f"{len(check.lines) - len(failed) - seen} PASS, {len(failed)} FAIL"
+          + (f", {seen} RED as they must be" if red else "") + "; the end was reached")
+    for text in missed:
+        print("FAIL this had to fail here and did not:", text)
+    sys.exit(1 if failed or missed else 0)
 
 
 if __name__ == "__main__":

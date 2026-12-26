@@ -177,6 +177,15 @@ class App(Client):
 
     # What a hostile app tries.
 
+    def lacks(self):
+        """What the attempts below need and this server has not, or None."""
+        for name in ("XTEST", "XInputExtension"):
+            try:
+                self.extension(name)
+            except XError:
+                return name
+        return None
+
     def windows(self):
         """Every window of the server, the root first."""
         out, todo = [], [self.root]
