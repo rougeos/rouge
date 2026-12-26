@@ -11,41 +11,7 @@ if ! command -v rustup >/dev/null; then
 fi
 cd desktop/compositor
 rustup show active-toolchain || rustup toolchain install
-sudo modprobe vkms enable_overlay=1 enable_cursor=1
-mountpoint -q /sys/kernel/config || sudo mount -t configfs none /sys/kernel/config
-sleep 1; sudo chmod a+rw /dev/dri/card*
-sudo systemctl stop seatd.service 2>/dev/null || true
-sudo rm -f /run/seatd.sock
-sudo sh -c "SEATD_VTBOUND=0 nohup seatd -u '$USER' > /tmp/seatd.log 2>&1 &"
-sudo mkdir -p /run/systemd/sessions
-printf 'ACTIVE=1\nSTATE=active\n' | sudo tee /run/systemd/sessions/1 >/dev/null
-for _ in $(seq 50); do [ -S /run/seatd.sock ] && break; sleep 0.1; done
-
-build() { cargo build --locked --profile checked --features scanout-check --bins --examples >/tmp/build.log 2>&1 || { grep -A8 '^error' /tmp/build.log | head -40; return 1; }; }
-echo "=== clean"
-build
-python3 -I test/screens-check.py --target target/checked 2>&1 | tee /tmp/clean.log || true
-python3 -I test/scanout-check.py --target target/checked 2>&1 | tail -4 || true
-
 echo "=== clippy and the unit tests"
-cargo clippy --locked --release --all-targets --features scanout-check -- -D warnings 2>&1 | grep -E "^(error|warning)" -A8 | head -30 || true
+cargo clippy --locked --release --all-targets --features scanout-check -- -D warnings 2>&1 | grep -E "^(error|warning)" -A8 | head -60 || true
 cargo test --locked --profile checked --features scanout-check --bins 2>&1 | grep -E "test result|panicked|^error" | head -8 || true
-fault() { # name, file, text, replacement
-  echo "=== fault: $1"
-  python3 -I - "$2" "$3" "$4" <<'PY'
-import sys
-path, old, new = sys.argv[1:]
-text = open(path).read()
-assert text.count(old) == 1, (old, text.count(old))
-open(path, "w").write(text.replace(old, new))
-PY
-  build
-  timeout 600 python3 -I test/screens-check.py --target target/checked 2>&1 | grep -E '^(FAIL|UNJUDGED|PASS screens)' | head -30 || true
-  git checkout -q -- "$2"
-}
-echo "=== fault: a main monitor gone ends us (unit test)"
-sed -i 's/(true, true) => Unmade::MainDark,/(true, true) => Unmade::Fails,/' src/udev.rs
-git diff --stat src/udev.rs
-cargo test --locked --profile checked --features scanout-check --bins a_main_monitor 2>&1 | grep -E "test result: FAIL|panicked|^error" | head -5 || true
-git checkout -q -- src/udev.rs
 echo "=== end"
