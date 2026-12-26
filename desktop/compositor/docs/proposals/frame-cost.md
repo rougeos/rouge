@@ -363,6 +363,29 @@ in every picture, and a desktop at rest draws nothing already.
 as ours are and as the trial's are now, and for the blurred ones each step's time (`card_times`,
 `steps`). Only that says whether cut 1 is worth its change of look.
 
+### Windows as ours, cascaded: which strips are blurred
+
+Counted on a runner, three and six windows as ours, each with its glass strip, on the compositor's
+own `material` count.
+
+- **No strip is hidden.** Each window stands 32 points down and right of the one below. A strip
+  shows 64 pixels of itself bare, and the rest of it through the glass strips above. A blur is left
+  out only where one opaque rectangle covers all of it with no blur between reading it, and none of
+  these is so covered.
+- **All windows drawing:** one blur fewer than there are windows, a picture. The lowest has nothing
+  behind it that changes, and keeps its picture.
+- **Only the front window drawing:** no strip is blurred at all. What a window draws is in front of
+  its own glass. The dock, where there is one, is blurred once a picture.
+- **None shares its steps.** Each reads the strip below it, so each begins a group of its own.
+  Sharing gives nothing to cascaded windows.
+
+**The step timers where steps are shared.** A timer is opened and closed round each draw. Shared
+steps draw several parts into one picture one after another, and a timer's end between them likely
+makes a card that draws in tiles end its pass over the whole shared picture each time (a guess, from
+step times that add up to far more than the same work untimed). Nothing is to be concluded from the
+steps where blurs are shared. A timer round all the draws into one picture, in place of each, would
+end no pass that would not end anyway; not built.
+
 ### Cut 1 as a plan: what is behind a blur drawn at half size at once
 
 No code until the reading above is in.
