@@ -4,8 +4,9 @@
 // over stays the one told.
 import { surfaceOf, type Surface, type Told } from "./surfaces.ts";
 
-/** An edit that a text field does itself, by its key and from the Edit menu. */
-export type FieldEdit = "undo" | "redo" | "cut" | "copy" | "paste" | "selectAll";
+/** An edit that a text field does itself, by its key and from the Edit menu. A document also has
+ *  `taskList`: the selected lines become tasks, or text again; from its title, a new task under it. */
+export type FieldEdit = "undo" | "redo" | "cut" | "copy" | "paste" | "selectAll" | "taskList";
 
 /** The text field with the focus. */
 export interface FocusedField {

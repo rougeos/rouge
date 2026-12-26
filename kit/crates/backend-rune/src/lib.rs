@@ -38,6 +38,7 @@ mod first_rows;
 mod group_focus;
 mod group_press;
 mod caret;
+mod document;
 mod host;
 mod icons;
 mod image;

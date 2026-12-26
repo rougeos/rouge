@@ -1,4 +1,4 @@
-//! The edits a text field does itself (Undo, Cut, Copy, Paste, Select All), asked of it from outside:
+//! The edits a text field does itself (Undo, Cut, Copy, Paste, Select All; a document's task list), asked of it from outside:
 //! Edit > Copy in a menu does what the key does in the field with the focus (docs/commands.md, "The
 //! field with the focus"; T1094).
 //!
@@ -19,7 +19,7 @@ use crate::host::Host;
 use crate::multiline::box_key;
 
 /// Every edit, in the order the app is told of them.
-const EDITS: [FieldEdit; 6] = [FieldEdit::Undo, FieldEdit::Redo, FieldEdit::Cut, FieldEdit::Copy, FieldEdit::Paste, FieldEdit::SelectAll];
+const EDITS: [FieldEdit; 7] = [FieldEdit::Undo, FieldEdit::Redo, FieldEdit::Cut, FieldEdit::Copy, FieldEdit::Paste, FieldEdit::SelectAll, FieldEdit::TaskList];
 
 /// What a state keeps of the field with the focus.
 #[derive(Default)]
@@ -27,7 +27,7 @@ pub(crate) struct FieldEdits {
     /// What had the focus when a field or a menu last gained or lost it.
     focused: Option<NodeId>,
     /// The field the edits go to, and which of [`EDITS`] it can do, as the app was last told.
-    told: Cell<Option<(NodeId, [bool; 6])>>,
+    told: Cell<Option<(NodeId, [bool; 7])>>,
     /// A field that an edit was just done in: its caret is brought into view once a frame has drawn
     /// the edit ([`show_caret`]).
     edited: Option<NodeId>,
@@ -47,10 +47,10 @@ pub(crate) fn takes_focus(p: &Props) -> bool {
 }
 
 /// What a field can do now: what its keys would do something for.
-fn can(edit: &TextEdit) -> [bool; 6] {
+fn can(edit: &TextEdit) -> [bool; 7] {
     let (undo, redo) = edit.history_len();
     let copies = edit.has_any_selection() && !edit.is_secure();
-    [undo > 0, redo > 0, copies, copies, true, !edit.text.is_empty()]
+    [undo > 0, redo > 0, copies, copies, true, !edit.text.is_empty(), edit.has_title_line()]
 }
 
 /// Called at the end of the window's view, when every move of the focus is over: which field the
@@ -67,7 +67,7 @@ pub(crate) fn tell(h: &Host) {
         return;
     }
     h.field_edits.told.set(now);
-    let can = now.map_or([false; 6], |(_, can)| can);
+    let can = now.map_or([false; 7], |(_, can)| can);
     emit(Event::Edits {
         id: now.map(|(id, _)| id),
         can: EDITS.into_iter().zip(can).filter_map(|(edit, can)| can.then_some(edit)).collect(),
@@ -131,6 +131,14 @@ impl Host {
                     h.tell_text(id);
                 });
             }
+            FieldEdit::TaskList => {
+                if e.has_title_line() && !e.is_composing() {
+                    crate::document::toggle_task_list(e);
+                    self.field_edits.edited = Some(id);
+                    self.tell_text(id);
+                }
+                return;
+            }
             FieldEdit::Undo => ('z', false),
             FieldEdit::Redo => ('z', true),
             FieldEdit::Cut => ('x', false),
@@ -138,11 +146,12 @@ impl Host {
             FieldEdit::SelectAll => ('a', false),
         };
         let before = e.content_revision();
+        let marked = if e.has_title_line() { crate::document::copied(e) } else { None };
         let out = e.key(&KeyEvent { key: Key::Command(key), mods: Mods { cmd: true, shift, ..Mods::default() } }, None);
         let is_changed = e.content_revision() != before;
         // With nothing selected, what is in the clipboard stays.
         if let Some(text) = out.copy.filter(|t| !t.is_empty()) {
-            tx.copy(text);
+            tx.copy(marked.unwrap_or(text));
         }
         self.field_edits.edited = Some(id);
         if is_changed {

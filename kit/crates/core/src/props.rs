@@ -478,6 +478,9 @@ pub struct Props {
     /// A password field.
     pub secure: bool,
     pub multiline: bool,
+    /// A multi-line field whose text is a document (document.rs, T791): its first line is drawn as
+    /// the title, `value` carries its lists as marks, and typing a mark starts one.
+    pub document: bool,
     /// A multi-line field where Return submits and Shift+Return or Option+Return starts a new
     /// line (a message's compose field), instead of Return starting a line.
     pub return_submits: bool,

@@ -62,6 +62,8 @@ pub struct InputState {
     pub seq: u64,
     pub secure: bool,
     pub multiline: bool,
+    /// `value` is a document's string (document.rs).
+    pub document: bool,
 }
 
 /// Work for the backend that an op asked for.
@@ -96,7 +98,7 @@ pub enum Effect {
     AutoFocusCreated(NodeId),
     /// The interface replaced an input's text; the backend replaces its editor's text.
     InputReplaced(NodeId),
-    /// An input's `secure` or `multiline` changed.
+    /// An input's `secure`, `multiline` or `document` changed.
     InputConfigured(NodeId),
     InputRemoved(NodeId),
     /// The nodes an `Op::Remove` deleted, the subtree's root and every descendant: a backend that
@@ -356,7 +358,7 @@ impl Tree {
                 }
                 let key = key_for(id, &props);
                 if kind == Kind::Input {
-                    let state = InputState { value: String::new(), seq: 0, secure: props.secure, multiline: props.multiline };
+                    let state = InputState { value: String::new(), seq: 0, secure: props.secure, multiline: props.multiline, document: props.document };
                     self.inputs.insert(id, state);
                     self.ask(id, Effect::InputCreated(id));
                 } else if props.autofocus {
@@ -423,10 +425,11 @@ impl Tree {
                 n.classes = classes;
                 if n.kind == Kind::Input
                     && let Some(i) = self.inputs.get_mut(&id)
-                    && (i.secure != props.secure || i.multiline != props.multiline)
+                    && (i.secure != props.secure || i.multiline != props.multiline || i.document != props.document)
                 {
                     i.secure = props.secure;
                     i.multiline = props.multiline;
+                    i.document = props.document;
                     self.effects.push((About::Node(id), Effect::InputConfigured(id)));
                 }
                 if was.draggable != props.draggable {

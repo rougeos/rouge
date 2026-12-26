@@ -223,6 +223,7 @@ pub fn batches() -> Vec<Value> {
             ["ed", 5, "copy"],
             ["ed", 5, "paste"],
             ["ed", 5, "selectAll"],
+            ["ed", 5, "taskList"],
             ["rv", 4],
             ["ff", 1, 7],
             ["fp", 1, 8],

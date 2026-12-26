@@ -237,6 +237,39 @@ pub fn selection_from(css: &str) -> ColorValue {
     })
 }
 
+/// The box of a document's task, as the Checkbox component draws its own (T791).
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct TaskBox {
+    pub fill: ColorValue,
+    pub edge: ColorValue,
+    /// Its fill and its check, once done.
+    pub done: ColorValue,
+    pub check: ColorValue,
+}
+
+pub fn task_box() -> TaskBox {
+    static BOX: std::sync::OnceLock<TaskBox> = std::sync::OnceLock::new();
+    *BOX.get_or_init(|| {
+        task_box_from(DESIGN_THEME).unwrap_or_else(|| {
+            eprintln!("kit: the theme's colors of a checkbox do not read; using the accent on white");
+            let accent = ColorValue::Fixed(Color::rgb(0xf0b100));
+            let white = ColorValue::Fixed(Color::rgb(0xffffff));
+            TaskBox { fill: white, edge: accent, done: accent, check: white }
+        })
+    })
+}
+
+/// [`task_box`] from a theme file's text; `None` where a token does not read.
+pub fn task_box_from(css: &str) -> Option<TaskBox> {
+    let (light, dark) = (token(css, "--color-surface-1:")?, token(css, "--color-fill-3:")?);
+    Some(TaskBox {
+        fill: ColorValue::LightDark { l: light.resolve(false), d: dark.resolve(true) },
+        edge: token(css, "--color-line-2:")?,
+        done: token(css, "--color-accent:")?,
+        check: token(css, "--color-on-accent:")?,
+    })
+}
+
 /// The overlay scroll bar every scrolling element draws: its size, place, timing and colours.
 /// Ours, not a renderer's; the values are the `--scroll-bar-*` tokens of `kit/design/theme.css`
 /// (kit/docs/scrolling.md, "The overlay scroll bar").

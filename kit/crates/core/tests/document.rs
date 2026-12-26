@@ -1,6 +1,6 @@
 //! A document's one string and the lists that typing starts (T791).
 
-use kit_core::document::{Document, Line, Start, marked_offset, starts, text_offset};
+use kit_core::document::{Document, Line, Start, copied, marked_offset, starts, text_offset};
 
 const TODO: Line = Line::Task { level: 0, done: false };
 
@@ -126,4 +126,28 @@ fn a_paste_starts_each_of_its_lines() {
     assert_eq!(kinds, [(1, Line::Bullet(0)), (2, Line::Bullet(1)), (3, Line::Number(0)), (4, Line::Number(0)), (6, Line::Task { level: 0, done: true })]);
     // Pasted over everything: its first line is the title.
     assert_eq!(starts("", "- a\n- b", &[]).iter().map(|s| s.line).collect::<Vec<_>>(), [1]);
+}
+
+#[test]
+fn a_list_pasted_into_an_item_goes_on_from_it() {
+    let lines = [Line::Text, Line::Bullet(1)];
+    let found = starts("T\n", "T\n- a\n  - b\n- c", &lines);
+    let kinds: Vec<_> = found.iter().map(|s| (s.line, s.kind, s.typed)).collect();
+    assert_eq!(kinds, [(1, Line::Bullet(1), 2), (2, Line::Bullet(1), 4), (3, Line::Bullet(0), 2)]);
+    // Into the middle of an item it is that item's text.
+    assert_eq!(starts("T\nab", "T\na- b", &lines), []);
+}
+
+#[test]
+fn what_is_copied_carries_its_marks() {
+    let d = Document::parse("Title\n1. one\n2. two\n  - [x] done\n\\- text\nend");
+    let find = |s: &str| d.text.find(s).unwrap();
+    let copy = |from, to| copied(&d.text, &d.lines, from, to);
+    assert_eq!(copy(0, d.text.len()), "Title\n1. one\n2. two\n  - [x] done\n- text\nend");
+    // From inside a line, a list keeps its numbers; its first line gives what was taken.
+    assert_eq!(copy(find("ne"), find("done") + 2), "ne\n2. two\n  - [x] do");
+    assert_eq!(copy(find("two"), find("two") + 3), "two");
+    // To the start of the next line, as a triple press takes it.
+    assert_eq!(copy(find("two"), find("done")), "2. two\n  - [x] ");
+    assert_eq!(copy(3, 3), "");
 }

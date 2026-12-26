@@ -291,8 +291,16 @@ fn build_inner(h: &Host, id: NodeId, inh: &Inherited, env: Env, flow: Option<Cur
             if let Some((composed, _)) = edit.preedit() {
                 crate::script_fonts::prepare(composed);
             }
-            let mut e = text_input(edit, paint::text_style(&ts));
+            let style = if p.document { crate::document::text_style(&ts, edit.text.is_empty()) } else { paint::text_style(&ts) };
+            let mut e = text_input(edit, style);
             e = paint::apply_text(e, &st, &inh2, dark);
+            if p.document {
+                let ink = color(inh2.color.as_ref().map(|c| c.resolve(dark)).unwrap_or(theme::text(dark)));
+                e = e
+                    .rich_style(crate::document::rich_style(style.size, ink, dark))
+                    .on_input_press(move |h: &mut Host, press: &rune::InputPress, _tx: &mut Tx| press.task().is_some_and(|line| h.press_task(id, line)))
+                    .on_input_copy(move |h: &mut Host, _is_cut, _tx: &mut Tx| h.copied_document(id));
+            }
             if let Some(ph) = &p.placeholder {
                 crate::script_fonts::prepare(ph);
                 let c = match &st.ph {
@@ -335,9 +343,10 @@ fn build_inner(h: &Host, id: NodeId, inh: &Inherited, env: Env, flow: Option<Cur
             e = e.on_edit_opt(rune::edit_access_opt(move |h: &mut Host| h.editors.get_mut(&id))).on_input_change(move |h: &mut Host, _tx: &mut Tx| h.tell_text(id));
             if p.listens(listen::SUBMIT) {
                 e = e.on_submit(move |h: &mut Host, tx: &mut Tx| {
-                    let seq = h.tree().inputs.get(&id).map(|i| i.seq);
-                    if let (Some(ed), Some(seq)) = (h.editors.get(&id), seq) {
-                        emit(Event::Submit { id, v: ed.text.clone(), seq, early: crate::signals::early(h, tx, 0) })
+                    let told = h.tree().inputs.get(&id).map(|i| (i.seq, i.document.then(|| i.value.clone())));
+                    if let (Some(ed), Some((seq, document))) = (h.editors.get(&id), told) {
+                        let v = document.unwrap_or_else(|| ed.text.clone());
+                        emit(Event::Submit { id, v, seq, early: crate::signals::early(h, tx, 0) })
                     }
                     tx.live_only();
                 });
@@ -966,6 +975,7 @@ pub fn view(h: &Host, cx: &mut Cx<Host>) -> El {
         root = crate::popups::after_build(h, cx, root);
     }
     crate::image::prune(h);
+    crate::document::tell(h);
     crate::caret::tell(h);
     crate::field_edits::tell(h);
     let us = t0.elapsed().as_secs_f64() * 1e6;

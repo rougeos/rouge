@@ -15,6 +15,7 @@ use std::collections::{HashMap, HashSet};
 use std::rc::Rc;
 use std::time::Instant;
 
+use kit_core::document::text_offset;
 use kit_core::props::{ScrollOffset, WindowProps};
 use kit_core::protocol::{Batch, Event, Kind, Op};
 use kit_core::style::Env;
@@ -252,6 +253,8 @@ pub struct Host {
     pub initial_selections: HashSet<NodeId>,
     /// Each input's anchor, focus and edit count when its caret was last looked at (caret.rs).
     pub(crate) carets: RefCell<HashMap<NodeId, (usize, usize, u64)>>,
+    /// What each document's lines were when the app was last told its text (document.rs).
+    pub(crate) told_blocks: RefCell<HashMap<NodeId, Vec<rune::Block>>>,
     /// Texts the app inserts at an input's caret and that are not in it yet (`insert_waiting`).
     pub(crate) waiting_inserts: Vec<(NodeId, String)>,
     /// The input with the focus, for the edits asked of it from outside it (field_edits.rs).
@@ -457,8 +460,21 @@ impl Host {
     }
 
     /// Tells the app an input's text, which its editor has just changed.
-    pub(crate) fn tell_text(&self, id: NodeId) {
-        let Some(v) = self.editors.get(&id).map(|e| e.text.clone()) else { return };
+    pub(crate) fn tell_text(&mut self, id: NodeId) {
+        let document = self.tree().inputs.get(&id).filter(|i| i.document).map(|i| i.value.clone());
+        let Some(e) = self.editors.get_mut(&id) else { return };
+        let v = match document {
+            Some(before) => crate::document::read(e, &before),
+            None => e.text.clone(),
+        };
+        if e.has_title_line() {
+            self.told_blocks.get_mut().insert(id, e.blocks().to_vec());
+        }
+        self.tell_input(id, v);
+    }
+
+    /// Tells the app that an input has the text `v` now.
+    pub(crate) fn tell_input(&self, id: NodeId, v: String) {
         let seq = self.tree_mut().input_edited(id, &v);
         if let Some(seq) = seq {
             emit(Event::Input { id, v, seq })
@@ -473,8 +489,13 @@ impl Host {
             return;
         }
         let Some(sel) = self.tree().nodes.get(&id).and_then(|n| n.props.initial_selection) else { return };
-        if let Some(e) = self.editors.get_mut(&id) {
-            let (start, end) = sel.byte_range(&e.text);
+        if let (Some(i), Some(e)) = (self.program.tree().inputs.get(&id), self.editors.get_mut(&id)) {
+            let (start, end) = if i.document {
+                let (start, end) = sel.byte_range(&i.value);
+                (text_offset(&i.value, start), text_offset(&i.value, end))
+            } else {
+                sel.byte_range(&e.text)
+            };
             e.set_selection(start, end);
         }
     }
@@ -645,6 +666,9 @@ impl Host {
             let mut edit = TextEdit::new(&i.value);
             edit.set_single_line(!i.multiline);
             edit.set_secure(i.secure);
+            if i.document {
+                crate::document::fill(&mut edit, &i.value);
+            }
             self.editors.insert(id, edit);
         }
         if self.editors.contains_key(&id) {
@@ -659,6 +683,7 @@ impl Host {
         self.initial_selections.remove(&id);
         self.waiting_inserts.retain(|(i, _)| *i != id);
         self.carets.get_mut().remove(&id);
+        self.told_blocks.get_mut().remove(&id);
         if let Some(e) = self.editors.remove(&id) {
             crate::autocorrect::set_correcting(e.model_id(), false);
         }
@@ -752,9 +777,14 @@ impl Host {
             Effect::InputCreated(id) => self.make_editor(id),
             Effect::InputReplaced(id) => {
                 if let (Some(i), Some(e)) = (self.program.tree().inputs.get(&id), self.editors.get_mut(&id)) {
-                    e.replace_text(&i.value);
+                    if i.document {
+                        crate::document::fill(e, &i.value);
+                    } else {
+                        e.replace_text(&i.value);
+                    }
                     // The edit count is unchanged, and the caret may be at the same byte.
                     self.carets.get_mut().remove(&id);
+                    self.told_blocks.get_mut().remove(&id);
                 }
                 self.select_initially(id);
             }
@@ -762,6 +792,13 @@ impl Host {
                 if let (Some(i), Some(e)) = (self.program.tree().inputs.get(&id), self.editors.get_mut(&id)) {
                     e.set_secure(i.secure);
                     e.set_single_line(!i.multiline);
+                    if i.document != e.has_title_line() {
+                        e.set_title_line(i.document);
+                        e.set_blocks(Vec::new());
+                        if i.document {
+                            crate::document::fill(e, &i.value);
+                        }
+                    }
                 }
             }
             Effect::InputRemoved(id) => self.forget_input(id),

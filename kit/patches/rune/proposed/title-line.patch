@@ -1,0 +1,409 @@
+edit: a title line, and the sizes of the headings from the field
+
+What: a field's first line may be its document's title
+(TextEdit::set_title_line). It is drawn as a heading of level 1 and stays a
+paragraph in the model: a list, a quote or code is never set on it, Return in
+it starts a paragraph, and nothing about it is an undo step. RichStyle takes
+the size of each heading level, as a multiple of the text's, and a heading's
+weight; the defaults are the sizes and the weight that were built in.
+
+An empty heading above other lines is now as tall as one with words, and its
+caret with it: it was a line of the text's height, so the page moved when a
+heading's last letter went. The field gives an empty span for it, which holds
+the size.
+
+Why: a note is one field whose first line is its title, 24 pt over a text of
+14 (T791). A heading in the model would not do: Return in an empty one only
+clears it, and Backspace records a step that shows nothing.
+
+Not changed: a field without a title line whose headings have words; a text
+that is empty as a whole, which has the field's own style.
+
+diff --git a/crates/rune-edit/src/display.rs b/crates/rune-edit/src/display.rs
+index 072744d6..f481302b 100644
+--- a/crates/rune-edit/src/display.rs
++++ b/crates/rune-edit/src/display.rs
+@@ -129,7 +129,7 @@ impl TextEdit {
+         if self.secure {
+             return (Vec::new(), Vec::new(), Vec::new(), Vec::new());
+         }
+-        let has_blocks = !self.blocks.is_empty();
++        let has_blocks = !self.blocks.is_empty() || self.title_line;
+         let has_marks = !self.marks.is_empty();
+         let preedit = self.preedit();
+         if !has_blocks && !dense_blocks && !has_marks && preedit.is_none() {
+@@ -167,14 +167,19 @@ impl TextEdit {
+             };
+         let map = (has_marks || (has_blocks && has_transforms)).then(|| self.display_map_cow());
+         let display_blocks = if has_blocks {
+-            let blocks = self.display_blocks(disp_text, preedit_range, map.as_deref());
+-            let bold_weight = (base_style.weight + 250.0).clamp(600.0, 900.0);
++            let mut blocks = self.display_blocks(disp_text, preedit_range, map.as_deref());
++            if self.title_line && let Some(first) = blocks.first_mut() {
++                *first = Block::Heading(1);
++            }
++            let heading_weight = style.heading_weight.unwrap_or((base_style.weight + 250.0).clamp(600.0, 900.0));
+             let push_block_span =
+                 |line_idx: usize, start: usize, end: usize, spans: &mut Vec<Span>| {
+-                    if start >= end {
++                    let block = blocks.get(line_idx).copied().unwrap_or(Block::Paragraph);
++                    // An empty heading keeps its span, which holds the height of its line.
++                    if start >= end && block.heading_level().is_none() {
+                         return;
+                     }
+-                    match blocks.get(line_idx).copied().unwrap_or(Block::Paragraph) {
++                    match block {
+                         Block::Code => spans.push(Span {
+                             start: start as u32,
+                             end: end as u32,
+@@ -185,8 +190,8 @@ impl TextEdit {
+                         blk @ Block::Heading(_) => spans.push(Span {
+                             start: start as u32,
+                             end: end as u32,
+-                            weight: Some(bold_weight),
+-                            size: blk.heading_size(base_style.size),
++                            weight: Some(heading_weight),
++                            size: blk.heading_size(base_style.size, &style.heading_sizes),
+                             ..Span::default()
+                         }),
+                         _ => {}
+diff --git a/crates/rune-edit/src/format.rs b/crates/rune-edit/src/format.rs
+index 7a564d62..1cc854dd 100644
+--- a/crates/rune-edit/src/format.rs
++++ b/crates/rune-edit/src/format.rs
+@@ -111,6 +111,6 @@ impl TextEdit {
+     /// No marks, pending style or non-paragraph blocks: draws exactly as plain text.
+     #[doc(hidden)]
+     pub fn is_plain(&self) -> bool {
+-        self.marks.is_empty() && self.typing == Typing::Inherited && self.blocks.is_empty()
++        self.marks.is_empty() && self.typing == Typing::Inherited && self.blocks.is_empty() && !self.title_line
+     }
+ }
+diff --git a/crates/rune-edit/src/lib.rs b/crates/rune-edit/src/lib.rs
+index 35cfc385..176face0 100644
+--- a/crates/rune-edit/src/lib.rs
++++ b/crates/rune-edit/src/lib.rs
+@@ -156,6 +156,8 @@ pub struct TextEdit {
+     plain_map: PlainMapCache,
+     /// Strict left-to-right byte-order drawing, bypassing UAX #9 bidi reordering.
+     byte_order: bool,
++    /// The first line is the document's title ([`TextEdit::set_title_line`]).
++    title_line: bool,
+     /// Automatic text substitutions (`smart_quotes`, `smart_dashes`, `text_replacement`).
+     substitutions: TextSubstitutions,
+     /// User-defined text replacements consulted when `substitutions.text_replacement` is on.
+@@ -240,6 +242,9 @@ impl std::hash::Hash for TextEdit {
+         if self.byte_order {
+             self.byte_order.hash(h);
+         }
++        if self.title_line {
++            self.title_line.hash(h);
++        }
+     }
+ }
+ 
+@@ -458,6 +463,7 @@ impl TextEdit {
+             replacements: self.replacements.clone(),
+             plain_map: self.plain_map.clone(),
+             byte_order: self.byte_order,
++            title_line: self.title_line,
+             substitutions: self.substitutions,
+             text_replacements: self.text_replacements.clone(),
+             quote_style: self.quote_style.clone(),
+@@ -523,6 +529,7 @@ impl TextEdit {
+             replacements,
+             plain_map,
+             byte_order,
++            title_line,
+             substitutions,
+             text_replacements,
+             quote_style,
+@@ -603,6 +610,7 @@ impl TextEdit {
+         dst.replacements.clone_from(replacements);
+         dst.plain_map.clone_from(plain_map);
+         dst.byte_order = *byte_order;
++        dst.title_line = *title_line;
+         dst.substitutions = *substitutions;
+         dst.text_replacements = text_replacements.clone();
+         dst.quote_style = quote_style.clone();
+@@ -650,6 +658,7 @@ impl TextEdit {
+             replacements,
+             plain_map,
+             byte_order,
++            title_line,
+             substitutions,
+             text_replacements,
+             quote_style,
+@@ -684,6 +693,7 @@ impl TextEdit {
+         *replacements = Vec::new();
+         *plain_map = PlainMapCache::default();
+         *byte_order = false;
++        *title_line = false;
+         *substitutions = TextSubstitutions::default();
+         *text_replacements = None;
+         *quote_style = None;
+diff --git a/crates/rune-edit/src/marks.rs b/crates/rune-edit/src/marks.rs
+index 5d11a9ad..208f53a7 100644
+--- a/crates/rune-edit/src/marks.rs
++++ b/crates/rune-edit/src/marks.rs
+@@ -74,6 +74,9 @@ impl TextEdit {
+         }
+         let line_count = 1 + count_newlines(self.text.as_bytes());
+         self.blocks.sync(line_count, self.allowed_blocks, &self.text);
++        if self.title_line && self.blocks.get(0) != Block::Paragraph {
++            self.blocks.set(0, Block::Paragraph);
++        }
+         if !self.soft_breaks.is_empty() {
+             let valid = |&idx: &u32| {
+                 let i = idx as usize;
+diff --git a/crates/rune-edit/src/marks/block.rs b/crates/rune-edit/src/marks/block.rs
+index 7c540124..5ee1d59c 100644
+--- a/crates/rune-edit/src/marks/block.rs
++++ b/crates/rune-edit/src/marks/block.rs
+@@ -16,6 +16,26 @@ impl TextEdit {
+         (first, last.max(first))
+     }
+ 
++    /// The first line is the title of the document: drawn as a [`Block::Heading`] of level 1,
++    /// and never a list item, a quote or code. The model has it as a paragraph, so Return in it
++    /// starts a paragraph and nothing about it is an undo step. For a multi-line field.
++    pub fn set_title_line(&mut self, on: bool) {
++        self.title_line = on;
++        self.sync_invariants();
++    }
++
++    /// Whether the first line is the document's title ([`Self::set_title_line`]).
++    pub fn has_title_line(&self) -> bool {
++        self.title_line
++    }
++
++    /// The selected lines that a block can be set on: all but a title.
++    fn selected_block_range(&self) -> Option<(usize, usize)> {
++        let (first, last) = self.selected_line_range();
++        let first = first.max(usize::from(self.title_line));
++        (first <= last).then_some((first, last))
++    }
++
+     /// The [`Block`] attribute of the paragraph at the caret or selection.
+     pub fn active_block(&self) -> Block {
+         if self.blocks.is_empty() {
+@@ -68,7 +88,7 @@ impl TextEdit {
+         }
+         let block = block.normalize();
+         self.sync_invariants();
+-        let (first, last) = self.selected_line_range();
++        let Some((first, last)) = self.selected_block_range() else { return };
+         if block == Block::Rule {
+             if first == last && self.line_range(first).is_empty() {
+                 self.break_history_group();
+@@ -97,7 +117,7 @@ impl TextEdit {
+         }
+         let block = block.normalize();
+         self.sync_invariants();
+-        let (first, last) = self.selected_line_range();
++        let Some((first, last)) = self.selected_block_range() else { return };
+         if (first..=last).all(|i| self.blocks.get(i).same_kind(block)) {
+             self.set_block(Block::Paragraph);
+         } else if block == Block::Rule {
+diff --git a/crates/rune-edit/src/model.rs b/crates/rune-edit/src/model.rs
+index cf6a9294..b6cd6f0d 100644
+--- a/crates/rune-edit/src/model.rs
++++ b/crates/rune-edit/src/model.rs
+@@ -4,7 +4,7 @@ use std::ops::Range;
+ 
+ use rune_core::color::{Color, oklch, oklcha};
+ 
+-pub use rune_text_types::{Block, MAX_HEADING_LEVEL, MAX_LIST_LEVEL};
++pub use rune_text_types::{Block, HEADING_SIZES, MAX_HEADING_LEVEL, MAX_LIST_LEVEL};
+ 
+ /// An inline formatting mark stored alongside [`TextEdit::text`](super::TextEdit::text). More
+ /// marks may come, so a `match` needs a `_` arm.
+@@ -140,6 +140,10 @@ pub struct RichStyle {
+     pub link: Color,
+     pub quote_bar: Color,
+     pub marker: Option<Color>,
++    /// The size of each heading level, as a multiple of the text's.
++    pub heading_sizes: [f32; MAX_HEADING_LEVEL as usize],
++    /// A heading's weight; `None` for 250 over the text's, from 600 to 900.
++    pub heading_weight: Option<f32>,
+ }
+ 
+ impl Default for RichStyle {
+@@ -151,6 +155,8 @@ impl Default for RichStyle {
+             link: oklch(0.68, 0.16, 250.0),
+             quote_bar: oklcha(0.6, 0.04, 255.0, 0.45),
+             marker: None,
++            heading_sizes: HEADING_SIZES,
++            heading_weight: None,
+         }
+     }
+ }
+diff --git a/crates/rune-el/src/edit_stub/types.rs b/crates/rune-el/src/edit_stub/types.rs
+index 25c5a45b..d905fc64 100644
+--- a/crates/rune-el/src/edit_stub/types.rs
++++ b/crates/rune-el/src/edit_stub/types.rs
+@@ -5,7 +5,7 @@ use std::ops::Range;
+ use rune_core::color::{Color, oklch, oklcha};
+ use rune_core::keys::KeySide;
+ use rune_core::Affinity;
+-use rune_text_types::Block;
++use rune_text_types::{Block, HEADING_SIZES, MAX_HEADING_LEVEL};
+ 
+ pub const IMAGE_FALLBACK_LABEL: &str = "\u{fffc}";
+ #[doc(hidden)]
+@@ -397,6 +397,8 @@ pub struct RichStyle {
+     pub link: Color,
+     pub quote_bar: Color,
+     pub marker: Option<Color>,
++    pub heading_sizes: [f32; MAX_HEADING_LEVEL as usize],
++    pub heading_weight: Option<f32>,
+ }
+ 
+ impl Default for RichStyle {
+@@ -408,6 +410,8 @@ impl Default for RichStyle {
+             link: oklch(0.68, 0.16, 250.0),
+             quote_bar: oklcha(0.6, 0.04, 255.0, 0.45),
+             marker: None,
++            heading_sizes: HEADING_SIZES,
++            heading_weight: None,
+         }
+     }
+ }
+diff --git a/crates/rune-text-types/src/block.rs b/crates/rune-text-types/src/block.rs
+index bef9ef0a..e883cfe2 100644
+--- a/crates/rune-text-types/src/block.rs
++++ b/crates/rune-text-types/src/block.rs
+@@ -6,6 +6,9 @@ pub const MAX_LIST_LEVEL: u8 = 3;
+ /// Maximum heading level (`1..=MAX_HEADING_LEVEL`) for [`Block::Heading`].
+ pub const MAX_HEADING_LEVEL: u8 = 6;
+ 
++/// The size of each heading level, as a multiple of the text's (`RichStyle::heading_sizes`).
++pub const HEADING_SIZES: [f32; MAX_HEADING_LEVEL as usize] = [1.5, 1.3, 1.15, 1.05, 1.0, 0.92];
++
+ /// Paragraph-level block attribute for a `\n`-delimited line.
+ #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
+ pub enum Block {
+@@ -103,18 +106,12 @@ impl Block {
+         }
+     }
+ 
+-    /// Default heading font size in points derived from a field's body `base_size`.
++    /// Heading font size in points over a field's body `base_size`, from a table of the levels'
++    /// (the default is [`HEADING_SIZES`]).
+     #[doc(hidden)]
+-    pub fn heading_size(self, base_size: f32) -> Option<f32> {
+-        let scale = match self.heading_level()? {
+-            1 => 1.5,
+-            2 => 1.3,
+-            3 => 1.15,
+-            4 => 1.05,
+-            5 => 1.0,
+-            _ => 0.92,
+-        };
+-        Some((base_size * scale).round().max(1.0))
++    pub fn heading_size(self, base_size: f32, sizes: &[f32; MAX_HEADING_LEVEL as usize]) -> Option<f32> {
++        let level = self.heading_level()?.clamp(1, MAX_HEADING_LEVEL);
++        Some((base_size * sizes[level as usize - 1]).round().max(1.0))
+     }
+ 
+     /// Left indentation in points (before scale) for this block type.
+diff --git a/crates/rune-text-types/src/lib.rs b/crates/rune-text-types/src/lib.rs
+index f014eeae..8a4a60b7 100644
+--- a/crates/rune-text-types/src/lib.rs
++++ b/crates/rune-text-types/src/lib.rs
+@@ -24,7 +24,7 @@ pub mod segmenter;
+ pub mod span;
+ pub mod spec;
+ 
+-pub use block::{Block, MAX_HEADING_LEVEL, MAX_LIST_LEVEL};
++pub use block::{Block, HEADING_SIZES, MAX_HEADING_LEVEL, MAX_LIST_LEVEL};
+ #[doc(hidden)]
+ pub use block::{CodeBlockLayout, CodeLineGeometry, code_digits_for_count, code_run_digits};
+ #[doc(hidden)]
+diff --git a/crates/rune-text/src/paragraphs/keying.rs b/crates/rune-text/src/paragraphs/keying.rs
+index 8b3b6019..9e4d0bf8 100644
+--- a/crates/rune-text/src/paragraphs/keying.rs
++++ b/crates/rune-text/src/paragraphs/keying.rs
+@@ -21,6 +21,14 @@ pub(super) use code_runs::CodeRunCursor;
+ pub(super) use hints::*;
+ use settled::settled_paragraph_bounds;
+ 
++/// The text size of an empty heading, from the empty span at `a..b` that its field gives for it.
++pub(super) fn blank_heading_size(spans: &[Span], block: Block, a: usize, b: usize) -> Option<f32> {
++    if a != b || block.heading_level().is_none() {
++        return None;
++    }
++    spans.iter().find(|s| s.start == s.end && s.start as usize == a)?.size.filter(|size| *size > 0.0)
++}
++
+ #[cfg(test)]
+ thread_local! {
+     static GROUP_FIRST_HITS: Cell<usize> = const { Cell::new(0) };
+@@ -362,6 +370,9 @@ pub(super) fn key_paragraphs_with_bounded(spec: &TextInput<'_>, layout_spans: &[
+             let digits = if spec.code_block.line_numbers { code_runs.digits_at(k) } else { 0 };
+             (spec.code_block.pad_x_bits(), spec.code_block.line_numbers, digits).hash(&mut h);
+         }
++        if let Some(size) = blank_heading_size(spec.spans, blk, a, b) {
++            size.to_bits().hash(&mut h);
++        }
+         hash_layout_spans(layout_spans, a, b, &isolates, disjoint_spans, &mut h);
+         for p in pills_in(spec.pills, a, b, &isolates) {
+             hash::hash_pill_layout(&p, &mut h);
+diff --git a/crates/rune-text/src/paragraphs/layout/place.rs b/crates/rune-text/src/paragraphs/layout/place.rs
+index 00d5c59e..b4610c58 100644
+--- a/crates/rune-text/src/paragraphs/layout/place.rs
++++ b/crates/rune-text/src/paragraphs/layout/place.rs
+@@ -9,12 +9,12 @@ use crate::layout::{id, indent, line_break};
+ use crate::{
+     Alignment, Block, BrokenParagraph, CodeBlockLayout, Flow, HangingIndent, Keep, LineLayout,
+     LineWidgetRun, PillChip, PlacedLineWidget, Span, SpanBoxRun, SpanStyle, TextDir, TextInput,
+-    TextSystem,
++    TextStyle, TextSystem,
+ };
+ 
+ use super::super::fallback_retain::{self, PrimaryFace};
+ use super::super::flow;
+-use super::super::keying::{CodeRunCursor, Found};
++use super::super::keying::{CodeRunCursor, Found, blank_heading_size};
+ use super::super::lazy::{self, AsciiLine};
+ use super::super::types::{
+     Paragraph, ParagraphLayout, Top2Width, no_wrap_ranges_in, pills_in, span_boxes_in,
+@@ -95,6 +95,11 @@ impl<'a, 'b> ParagraphPlacer<'a, 'b> {
+         let (spec, content, style) = (ctx.spec, ctx.spec.content, ctx.spec.style);
+         let k = self.paragraphs.len();
+         let block = ctx.active_blocks.get(k).copied().unwrap_or(Block::Paragraph);
++        // An empty heading is as tall as one with words, and its caret with it.
++        let (style, line) = match blank_heading_size(spec.spans, block, a, b).map(|size| (size, size / style.size)) {
++            Some((size, k)) => (TextStyle { size, line_height: style.line_height * k, ..style }, ctx.line * k),
++            None => (style, ctx.line),
++        };
+         let is_code = block == Block::Code;
+         let is_first_code = is_code && (k == 0 || ctx.active_blocks.get(k - 1).copied().unwrap_or(Block::Paragraph) != Block::Code);
+         let is_last_code = is_code && (k + 1 >= ctx.n || ctx.active_blocks.get(k + 1).copied().unwrap_or(Block::Paragraph) != Block::Code);
+@@ -180,7 +185,7 @@ impl<'a, 'b> ParagraphPlacer<'a, 'b> {
+                 defer_rebreak::note_shaped_rebreak();
+                 line_break::rebreak_rc_at_y_with_gaps(&mut ts.engine_scratch, &mut ts.layouts, &mut l, &text, blocks, para_code, para_indent, spec.hanging_indent, para_ll, style.size, ctx.scale, ctx.max_width, spec.wrap_anywhere, ctx.align, 0.0, &[]);
+                 id::stamp(&l);
+-                let (h, w) = (if a == b { l.height().max(ctx.line) } else { l.height() }, [l.width(), l.full_width()]);
++                let (h, w) = (if a == b { l.height().max(line) } else { l.height() }, [l.width(), l.full_width()]);
+                 if blank_eligible && l.len() <= 1 { self.shared_blank = Some((l.clone(), h, w)); }
+                 if rebreak_shareable && (l.len() <= 1 || ((self.y - self.y.floor()) as f32).abs() <= 1e-5) {
+                     let src_l = if kept_is_again { &source.old_slice()[kept_idx.expect("checked Some")].layout } else { &twin.expect("checked Some").layout };
+@@ -216,7 +221,7 @@ impl<'a, 'b> ParagraphPlacer<'a, 'b> {
+             let para_in = TextInput { shape_key: Some(key), blocks, code_block: para_code, text_indent: para_indent, hanging_indent: spec.hanging_indent, line_layouts: para_ll, pills: &self.scratch.pills, span_boxes: &self.scratch.span_boxes, no_wrap_ranges: &self.scratch.no_wrap, span_styles: &self.scratch.span_styles, element_features: spec.element_features, mono_tab_columns: spec.mono_tab_columns, line_height_mode: spec.line_height_mode, wrap_anywhere: spec.wrap_anywhere, pretty: ctx.pretty, dir: para_dir, language: spec.language, redacted: spec.redacted, ..TextInput::plain(&text, &self.scratch.spans, style) };
+             let prev_hint = if ctx.old_len == ctx.n && ctx.before + 1 + ctx.after == ctx.n && k == ctx.before { source.old_slice().get(k).filter(|p| p.is_shaped()).map(|p| &*p.layout) } else { None };
+             let l = ts.layout_input_with_prev(&para_in, ctx.scale, ctx.max_width, ctx.align, Keep::Owned, prev_hint);
+-            let (h, w) = (if a == b { l.height().max(ctx.line) } else { l.height() }, [l.width(), l.full_width()]);
++            let (h, w) = (if a == b { l.height().max(line) } else { l.height() }, [l.width(), l.full_width()]);
+             if blank_eligible && l.len() <= 1 { self.shared_blank = Some((l.clone(), h, w)); }
+             self.fresh_reuse.record(fresh_eligible, k, a, b, key, flow, ts.shaped_epoch, &l, self.y);
+             (l, h, w)
+@@ -229,7 +234,7 @@ impl<'a, 'b> ParagraphPlacer<'a, 'b> {
+             line_break::rebreak_rc_at_y_with_gaps(&mut ts.engine_scratch, &mut ts.layouts, &mut layout, &text, blocks, para_code, para_indent, spec.hanging_indent, para_ll, style.size, ctx.scale, ctx.max_width, spec.wrap_anywhere, ctx.align, f64::from(want_frac), &resolved_widgets.interior_gaps);
+             let new_id = id::stamp(&layout);
+             if resolved_widgets.interior_gaps.is_empty() && let Some(old_id) = old_id { ts.rebind_incremental_layout_id(old_id, new_id); }
+-            let base_h = if a == b { layout.height().max(ctx.line) } else { layout.height() };
++            let base_h = if a == b { layout.height().max(line) } else { layout.height() };
+             (height, widths) = (base_h + resolved_widgets.total_interior_gap as f32, [layout.width(), layout.full_width()]);
+         }
+         let py = if want_frac != 0.0 { self.y.floor() as f32 } else { self.y.round() as f32 };

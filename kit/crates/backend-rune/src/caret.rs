@@ -6,6 +6,7 @@
 //! editors are read at the end of each run: typing, the arrows, a press, undo and a text the app
 //! gave are all seen there, once a frame at most, and nothing is sent while the view is built.
 
+use kit_core::document::marked_offset;
 use kit_core::props::utf16_range;
 use kit_core::protocol::{Event, listen};
 
@@ -34,7 +35,10 @@ pub(crate) fn tell(h: &Host) {
             if seen.insert(id, at) == Some(at) {
                 continue;
             }
-            let range = utf16_range(&edit.text, edit.anchor, edit.focus);
+            let range = match tree.inputs.get(&id).filter(|i| i.document) {
+                Some(i) => utf16_range(&i.value, marked_offset(&i.value, edit.anchor), marked_offset(&i.value, edit.focus)),
+                None => utf16_range(&edit.text, edit.anchor, edit.focus),
+            };
             if sh.carets.insert(id, range).is_some_and(|before| before != range) && p.listens(listen::SELECTION) {
                 moved.push(Event::Selection { id, start: range.0, end: range.1 });
             }

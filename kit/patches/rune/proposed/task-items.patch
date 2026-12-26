@@ -1,0 +1,566 @@
+edit: a task as a third kind of list item
+
+What: Block::Task { level, done }, beside Bullet and Numbered. It nests,
+continues with Return, ends with Return or Backspace and is undone as they
+are; the item that Return starts is to be done. TextEdit::toggle_task turns
+the box of a line, as one undo step that leaves the selection. The box is
+drawn where a bullet is, in the colors of RichStyle::task, and
+InputPress::task gives the line whose box was pressed to a field's
+on_input_press, which may claim the press: the caret and the focus stay. Over
+a box the pointer is the arrow.
+
+Return in an empty nested item, of any kind, goes up one level, as Backspace
+at its start does. It ended the whole list.
+
+A copy as HTML gives a task as a bullet's item.
+
+Why: a note's to-do list (T791).
+
+Not in it: a checkbox in the accessibility tree for each task, with its line
+as the name. It is the next piece, before this is in an app.
+
+Applies over title-line.patch.
+
+diff --git a/crates/rune-edit/src/history_json.rs b/crates/rune-edit/src/history_json.rs
+index 26e7f6ac..cfc3a127 100644
+--- a/crates/rune-edit/src/history_json.rs
++++ b/crates/rune-edit/src/history_json.rs
+@@ -605,6 +605,7 @@ fn block_json(b: Block) -> Value {
+         Block::Rule => json!("r"),
+         Block::Bullet(l) => json!(["b", l]),
+         Block::Numbered(l) => json!(["n", l]),
++        Block::Task { level, done } => json!([if done { "x" } else { "t" }, level]),
+         Block::Heading(l) => json!(["h", l]),
+     }
+ }
+@@ -673,6 +674,8 @@ fn meta_from(v: HistNode<'_>) -> Option<(WipeGuard<Meta>, Option<usize>)> {
+             (Some("r"), ..) => Some(Block::Rule),
+             (_, Some("b"), Some(l)) => Some(Block::Bullet(list(l))),
+             (_, Some("n"), Some(l)) => Some(Block::Numbered(list(l))),
++            (_, Some("t"), Some(l)) => Some(Block::Task { level: list(l), done: false }),
++            (_, Some("x"), Some(l)) => Some(Block::Task { level: list(l), done: true }),
+             (_, Some("h"), Some(l)) => Some(Block::Heading(
+                 u8::try_from(l)
+                     .unwrap_or(u8::MAX)
+diff --git a/crates/rune-edit/src/html/serialize.rs b/crates/rune-edit/src/html/serialize.rs
+index 5075a0ca..f3265590 100644
+--- a/crates/rune-edit/src/html/serialize.rs
++++ b/crates/rune-edit/src/html/serialize.rs
+@@ -193,13 +193,13 @@ pub(crate) fn serialize_html_with(
+                 }
+                 out.push_str("</code></pre>");
+             }
+-            Block::Bullet(_) | Block::Numbered(_) => {
++            Block::Bullet(_) | Block::Numbered(_) | Block::Task { .. } => {
+                 // Group consecutive list items and emit properly nested `<ul>` / `<ol>`
+                 let mut open_lists: Vec<ListKind> = Vec::new();
+                 while idx < paras.len() && paras[idx].2.is_list() {
+                     let blk = paras[idx].2;
+                     let (kind, level) = match blk {
+-                        Block::Bullet(l) => (ListKind::Bullet, l as usize),
++                        Block::Bullet(l) | Block::Task { level: l, .. } => (ListKind::Bullet, l as usize),
+                         Block::Numbered(l) => (ListKind::Numbered, l as usize),
+                         _ => unreachable!(),
+                     };
+diff --git a/crates/rune-edit/src/input.rs b/crates/rune-edit/src/input.rs
+index 88edaa30..1c4eb979 100644
+--- a/crates/rune-edit/src/input.rs
++++ b/crates/rune-edit/src/input.rs
+@@ -356,7 +356,7 @@ impl TextEdit {
+                     let is_soft = self.soft_breaks.binary_search(&(line_idx as u32)).is_ok();
+                     if !line && !word && a == line_range.start && !is_soft && blk != Block::Paragraph {
+                         match blk {
+-                            Block::Bullet(lvl) | Block::Numbered(lvl) => {
++                            Block::Bullet(lvl) | Block::Numbered(lvl) | Block::Task { level: lvl, .. } => {
+                                 self.set_block(if lvl > 0 { blk.with_level(lvl - 1) } else { Block::Paragraph });
+                             }
+                             Block::Quote | Block::Code if a == 0 || line_range.is_empty() => self.set_block(Block::Paragraph),
+@@ -579,7 +579,17 @@ impl TextEdit {
+         }
+         let empty = a == b && line_range.is_empty();
+         match blk {
+-            Block::Code | Block::Bullet(_) | Block::Numbered(_) | Block::Quote => {
++            // An empty nested item goes up a level, as Backspace at its start does.
++            Block::Bullet(_) | Block::Numbered(_) | Block::Task { .. } if empty && blk.list_level() > Some(0) => {
++                self.set_block(blk.with_level(blk.list_level().map_or(0, |l| l - 1)));
++            }
++            // The new line is to be done: the one after the caret, or the one above a whole item.
++            Block::Task { done: true, .. } if a == line_range.start && !empty => self.undo_group(|e| {
++                e.insert_newline(blk, false);
++                e.toggle_task(line_idx);
++            }),
++            Block::Task { level, .. } if !empty => self.insert_newline(Block::Task { level, done: false }, false),
++            Block::Code | Block::Bullet(_) | Block::Numbered(_) | Block::Task { .. } | Block::Quote => {
+                 let next_is_code = self.blocks.get(line_idx + 1) == Block::Code;
+                 if empty && !continues_on_empty_line(blk, next_is_code) {
+                     self.set_block(Block::Paragraph);
+diff --git a/crates/rune-edit/src/lib.rs b/crates/rune-edit/src/lib.rs
+index 176face0..144681bd 100644
+--- a/crates/rune-edit/src/lib.rs
++++ b/crates/rune-edit/src/lib.rs
+@@ -69,7 +69,7 @@ pub use keys::{Key, KeyEvent, KeyModifierState, KeyPlatform, KeySide, MediaKey,
+ pub use keys::{ALT, CTRL, HYPER, PRIMARY, SHIFT, SUPER, fold, held};
+ pub use model::{
+     Block, CodeBlockStyle, MAX_HEADING_LEVEL, MAX_LIST_LEVEL, Mark, MarkRange, ParagraphInfo,
+-    RichStyle,
++    RichStyle, TaskStyle,
+ };
+ pub use multi_caret::{Caret, SavedCaret};
+ #[doc(hidden)]
+diff --git a/crates/rune-edit/src/marks/block.rs b/crates/rune-edit/src/marks/block.rs
+index 5ee1d59c..367abfe7 100644
+--- a/crates/rune-edit/src/marks/block.rs
++++ b/crates/rune-edit/src/marks/block.rs
+@@ -36,6 +36,15 @@ impl TextEdit {
+         (first <= last).then_some((first, last))
+     }
+ 
++    /// Turns the box of the [`Block::Task`] on `line`, as one undo step that leaves the selection.
++    /// Returns whether the line is a task.
++    pub fn toggle_task(&mut self, line: usize) -> bool {
++        self.sync_invariants();
++        let block @ Block::Task { level, done } = self.blocks.get(line) else { return false };
++        self.commit_block_change(line, line, block, |_| Block::Task { level, done: !done });
++        true
++    }
++
+     /// The [`Block`] attribute of the paragraph at the caret or selection.
+     pub fn active_block(&self) -> Block {
+         if self.blocks.is_empty() {
+@@ -126,6 +135,7 @@ impl TextEdit {
+             self.commit_block_change(first, last, block, |cur| match (cur.list_level(), block) {
+                 (Some(lvl), Block::Bullet(0)) => Block::Bullet(lvl),
+                 (Some(lvl), Block::Numbered(0)) => Block::Numbered(lvl),
++                (Some(level), Block::Task { level: 0, done }) => Block::Task { level, done },
+                 _ => block,
+             });
+         }
+diff --git a/crates/rune-edit/src/model.rs b/crates/rune-edit/src/model.rs
+index b6cd6f0d..73a6b757 100644
+--- a/crates/rune-edit/src/model.rs
++++ b/crates/rune-edit/src/model.rs
+@@ -144,6 +144,29 @@ pub struct RichStyle {
+     pub heading_sizes: [f32; MAX_HEADING_LEVEL as usize],
+     /// A heading's weight; `None` for 250 over the text's, from 600 to 900.
+     pub heading_weight: Option<f32>,
++    /// The box of a [`Block::Task`].
++    pub task: TaskStyle,
++}
++
++/// The box of a [`Block::Task`]: its fill and edge while it is to be done, then its fill and the
++/// check on it.
++#[derive(Clone, Copy, Debug, PartialEq)]
++pub struct TaskStyle {
++    pub fill: Color,
++    pub edge: Color,
++    pub done: Color,
++    pub check: Color,
++}
++
++impl Default for TaskStyle {
++    fn default() -> Self {
++        Self {
++            fill: Color::TRANSPARENT,
++            edge: oklcha(0.55, 0.02, 260.0, 0.6),
++            done: oklch(0.6, 0.17, 255.0),
++            check: Color::WHITE,
++        }
++    }
+ }
+ 
+ impl Default for RichStyle {
+@@ -157,6 +180,7 @@ impl Default for RichStyle {
+             marker: None,
+             heading_sizes: HEADING_SIZES,
+             heading_weight: None,
++            task: TaskStyle::default(),
+         }
+     }
+ }
+diff --git a/crates/rune-el/src/edit_stub/mod.rs b/crates/rune-el/src/edit_stub/mod.rs
+index 7af6d1a3..58dfe968 100644
+--- a/crates/rune-el/src/edit_stub/mod.rs
++++ b/crates/rune-el/src/edit_stub/mod.rs
+@@ -31,7 +31,7 @@ pub use types::{
+     HtmlOptions, HtmlPill, IMAGE_FALLBACK_LABEL, IME_WINDOW_BYTES, Ime, ImeText, InputBudget,
+     KeyCommands, Landing as CaretLanding, LastEdit, LengthUnit, MULTILINE_SECURE_MASK, Mark,
+     MarkRange, Masking, ParagraphInfo, PreeditDisplay, QuoteStyle, RichStyle, SavedCaret,
+-    TextReplacement, TextSubstitutions,
++    TaskStyle, TextReplacement, TextSubstitutions,
+ };
+ 
+ fn is_ws_only(s: &str) -> bool {
+diff --git a/crates/rune-el/src/edit_stub/types.rs b/crates/rune-el/src/edit_stub/types.rs
+index d905fc64..9675654f 100644
+--- a/crates/rune-el/src/edit_stub/types.rs
++++ b/crates/rune-el/src/edit_stub/types.rs
+@@ -399,6 +399,26 @@ pub struct RichStyle {
+     pub marker: Option<Color>,
+     pub heading_sizes: [f32; MAX_HEADING_LEVEL as usize],
+     pub heading_weight: Option<f32>,
++    pub task: TaskStyle,
++}
++
++#[derive(Clone, Copy, Debug, PartialEq)]
++pub struct TaskStyle {
++    pub fill: Color,
++    pub edge: Color,
++    pub done: Color,
++    pub check: Color,
++}
++
++impl Default for TaskStyle {
++    fn default() -> Self {
++        Self {
++            fill: Color::TRANSPARENT,
++            edge: oklcha(0.55, 0.02, 260.0, 0.6),
++            done: oklch(0.6, 0.17, 255.0),
++            check: Color::WHITE,
++        }
++    }
+ }
+ 
+ impl Default for RichStyle {
+@@ -412,6 +432,7 @@ impl Default for RichStyle {
+             marker: None,
+             heading_sizes: HEADING_SIZES,
+             heading_weight: None,
++            task: TaskStyle::default(),
+         }
+     }
+ }
+diff --git a/crates/rune-el/src/el/text/pills.rs b/crates/rune-el/src/el/text/pills.rs
+index 0cd5767a..d95d1a25 100644
+--- a/crates/rune-el/src/el/text/pills.rs
++++ b/crates/rune-el/src/el/text/pills.rs
+@@ -21,6 +21,7 @@ pub struct InputPress {
+     glyph_offset: Option<usize>,
+     mods: crate::Mods,
+     clicks: u32,
++    task: Option<usize>,
+ }
+ 
+ impl InputPress {
+@@ -32,9 +33,18 @@ impl InputPress {
+         mods: crate::Mods,
+         clicks: u32,
+     ) -> Self {
+-        Self { point, pointer, offset, glyph_offset, mods, clicks }
++        Self { point, pointer, offset, glyph_offset, mods, clicks, task: None }
+     }
+ 
++    #[doc(hidden)] pub fn with_task(mut self, line: Option<usize>) -> Self {
++        self.task = line;
++        self
++    }
++
++    /// The line of the [`Block::Task`](crate::Block::Task) whose box was pressed, to turn it with
++    /// [`TextEdit::toggle_task`](crate::TextEdit::toggle_task).
++    pub fn task(&self) -> Option<usize> { self.task }
++
+     /// Press position in window points (suitable for anchoring a popover or context menu).
+     pub fn point(&self) -> PointerPress { self.point }
+ 
+diff --git a/crates/rune-el/src/lib.rs b/crates/rune-el/src/lib.rs
+index 069714ad..aa164436 100644
+--- a/crates/rune-el/src/lib.rs
++++ b/crates/rune-el/src/lib.rs
+@@ -195,7 +195,7 @@ pub use edit::{
+     HtmlOptions, HtmlPill, IMAGE_FALLBACK_LABEL, Ime, InputBudget, Key, KeyEvent, KeyModifierState,
+     KeySide, LengthUnit, MAX_HEADING_LEVEL, MAX_LIST_LEVEL, Mark, MarkRange, MediaKey, Modifier,
+     Mods, ParagraphInfo, QuoteStyle, RichStyle, SecretInput, SecretString, SecretVisibility,
+-    TextEdit, TextReplacement, TextSubstitutions,
++    TaskStyle, TextEdit, TextReplacement, TextSubstitutions,
+ };
+ pub use rune_core::keys::KeyPlatform;
+ pub use text::{
+diff --git a/crates/rune-runtime-paint/src/runtime/paint/build/snapshot/text/deco.rs b/crates/rune-runtime-paint/src/runtime/paint/build/snapshot/text/deco.rs
+index aa95fcf6..5d9e93c1 100644
+--- a/crates/rune-runtime-paint/src/runtime/paint/build/snapshot/text/deco.rs
++++ b/crates/rune-runtime-paint/src/runtime/paint/build/snapshot/text/deco.rs
+@@ -307,7 +307,7 @@ impl PaintBuildSnapshotTextDecoCoreExt for RuntimeCore {
+                     }
+                     if first_line_of_para {
+                         match blk {
+-                            Block::Bullet(lvl) => {
++                            Block::Bullet(lvl) | Block::Task { level: lvl, .. } => {
+                                 let l = (lvl.min(MAX_LIST_LEVEL)) as usize;
+                                 for c in &mut list_counts[l + 1..] {
+                                     *c = 0;
+@@ -353,7 +353,7 @@ impl PaintBuildSnapshotTextDecoCoreExt for RuntimeCore {
+                             code_run = Some((top, bot, 1, nums));
+                         }
+                         Block::Quote => quote_run = Some((top, bot)),
+-                        Block::Bullet(_) => {
++                        Block::Bullet(_) | Block::Task { .. } => {
+                             let indent = (blk.indent_pt(spec_style.size) * s).round();
+                             markers.push((indent, baseline, 0, blk, 0));
+                         }
+@@ -476,6 +476,19 @@ impl PaintBuildSnapshotTextDecoCoreExt for RuntimeCore {
+                                     baseline_y,
+                                 );
+                             }
++                            Block::Task { done, .. } => {
++                                let style = rich_style.task;
++                                let [x, y, side] = helpers::decorations::task_box(origin[0] + indent_px * tk, baseline_y, spec_style.size, s, tk);
++                                rec.push(PaintCommand::fill(rune_runtime::runtime::paint::build::snapshot::types::PaintFillFields {
++                                    element_index: Some(i),
++                                    key: key.clone(),
++                                    role: "task_box",
++                                    shape: rounded_box_pt([x + glide[0], y + glide[1], side, side], [side * helpers::decorations::TASK_RADIUS; 4], inv_s),
++                                    color: scale_color_alpha(if done { style.done } else { style.edge }, o),
++                                    text_line_index: Some(line_idx),
++                                    text_bytes: None, decoration_style: None, composition_target: false,
++                                }));
++                            }
+                             Block::Numbered(_) => {
+                                 let mut label_buf = [0u8; 12];
+                                 let label = helpers::fmt_u32_label(&mut label_buf, num, true);
+diff --git a/crates/rune-runtime-paint/src/runtime/paint/helpers/decorations.rs b/crates/rune-runtime-paint/src/runtime/paint/helpers/decorations.rs
+index f18b6dbe..b5771e5f 100644
+--- a/crates/rune-runtime-paint/src/runtime/paint/helpers/decorations.rs
++++ b/crates/rune-runtime-paint/src/runtime/paint/helpers/decorations.rs
+@@ -34,6 +34,17 @@ use super::{
+     core::str::from_utf8(&buf[i..]).unwrap_or("0")
+ }
+ 
++/// A task's box in shares of its side: its corners, and the check, a stroke with round ends.
++#[doc(hidden)] pub const TASK_RADIUS: f32 = 4.0 / 14.0;
++const TASK_CHECK: [[f32; 2]; 3] = [[0.214, 0.5], [0.393, 0.679], [0.786, 0.286]];
++const TASK_CHECK_WIDTH: f32 = 0.107;
++
++/// [`Block::task_box`] on whole pixels, but in a text that is changing its scale (`tk`).
++#[doc(hidden)] pub fn task_box(x: f32, baseline: f32, size: f32, s: f32, tk: f32) -> [f32; 3] {
++    let at = Block::task_box(x, baseline, size, s * tk);
++    if tk == 1.0 { at.map(f32::round) } else { at }
++}
++
+ /// Paragraph block backgrounds, quote bars and list markers under a rich text's glyphs.
+ #[doc(hidden)] pub fn emit_block_decorations(
+     instances: &mut Vec<Instance>,
+@@ -144,7 +155,7 @@ use super::{
+ 
+         if first_line_of_para {
+             match blk {
+-                Block::Bullet(lvl) => {
++                Block::Bullet(lvl) | Block::Task { level: lvl, .. } => {
+                     let l = (lvl.min(MAX_LIST_LEVEL)) as usize;
+                     for c in &mut list_counts[l + 1..] {
+                         *c = 0;
+@@ -194,7 +205,7 @@ use super::{
+                 code_run = Some((top, bot, 1, nums));
+             }
+             Block::Quote => quote_run = Some((top, bot)),
+-            Block::Bullet(_) => {
++            Block::Bullet(_) | Block::Task { .. } => {
+                 let indent = (blk.indent_pt(spec.style.size) * s).round();
+                 markers.push((indent, baseline, blk, 0));
+             }
+@@ -292,6 +303,24 @@ use super::{
+                     let c = if lvl == 1 { premul(marker_color.alpha(marker_color.a * 0.65), o, srgb) } else { mc };
+                     instances.push(rect_inst([cx + glide[0], cy + glide[1], d, d], c, radius, clip, fade));
+                 }
++                Block::Task { done, .. } => {
++                    let style = spec.rich_style().task;
++                    let [x, y, side] = task_box(origin[0] + indent_px * tk, baseline_y, spec.style.size, s, tk);
++                    let at = [x + glide[0], y + glide[1]];
++                    let (fill, edge) = if done { (style.done, style.done) } else { (style.fill, style.edge) };
++                    instances.push(Instance {
++                        border: premul(edge, o, srgb),
++                        params: [(s * tk).max(1.0), crate::render::KIND_RECT, 0.0, 1.0],
++                        ..rect_inst([at[0], at[1], side, side], premul(fill, o, srgb), side * TASK_RADIUS, clip, fade)
++                    });
++                    if done {
++                        let points = TASK_CHECK.map(|[cx, cy]| [at[0] + cx * side, at[1] + cy * side]);
++                        crate::runtime::paint::shape::push_stroke_segments(
++                            instances, &points, false, TASK_CHECK_WIDTH * side * 0.5, true, false, &|p| p,
++                            premul(style.check, o, srgb), clip, fade,
++                        );
++                    }
++                }
+                 Block::Numbered(_) => {
+                     let mut label_buf = [0u8; 12];
+                     let label = fmt_u32_label(&mut label_buf, num, true);
+diff --git a/crates/rune-runtime/src/runtime/input/pointer/cursor/resolve.rs b/crates/rune-runtime/src/runtime/input/pointer/cursor/resolve.rs
+index d84148f9..2ef542e6 100644
+--- a/crates/rune-runtime/src/runtime/input/pointer/cursor/resolve.rs
++++ b/crates/rune-runtime/src/runtime/input/pointer/cursor/resolve.rs
+@@ -67,6 +67,8 @@ impl RuntimeCore {
+                 dc
+             } else if self.input_pointer_cursor(i, x, y) {
+                 crate::el::Cursor::Pointer
++            } else if self.input_task_at(i, x, y).is_some() {
++                crate::el::Cursor::Default
+             } else {
+                 crate::el::Cursor::Text
+             };
+diff --git a/crates/rune-runtime/src/runtime/selection/click.rs b/crates/rune-runtime/src/runtime/selection/click.rs
+index 8ae550d6..9682ca1c 100644
+--- a/crates/rune-runtime/src/runtime/selection/click.rs
++++ b/crates/rune-runtime/src/runtime/selection/click.rs
+@@ -481,6 +481,31 @@ impl RuntimeCore {
+         unit_at(&inp.edit, ha, Unit::Char) != unit_at(&inp.edit, hb, Unit::Char)
+     }
+ 
++    /// The line of the task in text field `i` whose box is at window point `(x, y)`: anywhere on
++    /// its first line from 3 points before the box to the text.
++    #[doc(hidden)] pub fn input_task_at(&self, i: usize, x: f32, y: f32) -> Option<usize> {
++        let n = self.tree.node(i);
++        n.input.as_ref()?.on_input_press.as_ref()?;
++        let (spec, laid) = (n.text_spec()?, n.text_layout()?);
++        if !spec.cold.blocks.iter().any(|b| matches!(b, crate::edit::Block::Task { .. })) {
++            return None;
++        }
++        let (s, size) = (self.env.scale, spec.style.size);
++        let [tx, ty] = self.input_text_point(i, x, y)?.map(|v| v * s);
++        let (mut line, mut is_first) = (0, true);
++        for l in laid.view().block_lines(spec.style.line_px() * s) {
++            if (l.top..l.bottom).contains(&ty) {
++                let block = spec.cold.blocks.get(line).copied().filter(|b| is_first && matches!(b, crate::edit::Block::Task { .. }))?;
++                let text = block.indent_pt(size) * s;
++                let [left, ..] = crate::edit::Block::task_box(text, 0.0, size, s);
++                return (left - 3.0 * s..text).contains(&tx).then_some(line);
++            }
++            is_first = l.last;
++            line += usize::from(l.last);
++        }
++        None
++    }
++
+     /// Whether text field node `i` shows `Cursor::Pointer` at window point `(x, y)` (over an
+     /// `on_link` link or an `on_pill_press` pill chip when not dragging a selection).
+     #[doc(hidden)] pub fn input_pointer_cursor(&self, i: usize, x: f32, y: f32) -> bool {
+@@ -626,7 +651,7 @@ impl RuntimeCore {
+                 (Some(h.caret), glyph)
+             } else { (None, None) }
+         } else { (None, None) };
+-        crate::InputPress::new(crate::PointerPress { x, y }, pointer, offset, glyph_offset, mods, clicks)
++        crate::InputPress::new(crate::PointerPress { x, y }, pointer, offset, glyph_offset, mods, clicks).with_task(self.input_task_at(i, x, y))
+     }
+ 
+     #[doc(hidden)] pub fn focus_input_impl(&mut self, app: &mut dyn AppDriver, path: String, x: f32, y: f32, one: &mut Tx) -> bool {
+diff --git a/crates/rune-runtime/src/runtime/selection/stub/runtime.rs b/crates/rune-runtime/src/runtime/selection/stub/runtime.rs
+index c65f3d6c..11a83979 100644
+--- a/crates/rune-runtime/src/runtime/selection/stub/runtime.rs
++++ b/crates/rune-runtime/src/runtime/selection/stub/runtime.rs
+@@ -279,6 +279,7 @@ impl RuntimeCore {
+         #[doc(hidden)] pub fn input_pointer_cursor(&self, _i: usize, _x: f32, _y: f32) -> bool = false;
+         #[doc(hidden)] pub fn input_selection_drag_cursor(&self, _i: usize, _x: f32, _y: f32) -> Option<Cursor> = None;
+         #[doc(hidden)] pub fn selectable_selection_drag_cursor(&self, _i: usize, _x: f32, _y: f32) -> Option<Cursor> = None;
++        #[doc(hidden)] pub fn input_task_at(&self, _i: usize, _x: f32, _y: f32) -> Option<usize> = None;
+         #[doc(hidden)] pub fn input_text_point(&self, _i: usize, _x: f32, _y: f32) -> Option<[f32; 2]> = None;
+         #[doc(hidden)] pub fn input_visual_line(&self, _key: &str) -> Option<(usize, usize)> = None;
+         #[doc(hidden)] pub fn is_caret_browsing_node(&self, _n: &Node) -> bool = false;
+diff --git a/crates/rune-text-types/src/block.rs b/crates/rune-text-types/src/block.rs
+index e883cfe2..adcc436e 100644
+--- a/crates/rune-text-types/src/block.rs
++++ b/crates/rune-text-types/src/block.rs
+@@ -1,6 +1,7 @@
+ //! Paragraph-level block attributes for `\n`-delimited lines.
+ 
+-/// Maximum nesting level (`0..=MAX_LIST_LEVEL`) for [`Block::Bullet`] and [`Block::Numbered`].
++/// Maximum nesting level (`0..=MAX_LIST_LEVEL`) for [`Block::Bullet`], [`Block::Numbered`] and
++/// [`Block::Task`].
+ pub const MAX_LIST_LEVEL: u8 = 3;
+ 
+ /// Maximum heading level (`1..=MAX_HEADING_LEVEL`) for [`Block::Heading`].
+@@ -18,6 +19,8 @@ pub enum Block {
+     Bullet(u8),
+     /// Numbered list item (`1.`, `2.`, …) at nesting level `0..=MAX_LIST_LEVEL`.
+     Numbered(u8),
++    /// Task list item (a box, checked when `done`) at nesting level `0..=MAX_LIST_LEVEL`.
++    Task { level: u8, done: bool },
+     /// Indented quote paragraph with a vertical left bar.
+     Quote,
+     /// Monospace code block line with a background fill; inline marks do not apply.
+@@ -30,12 +33,12 @@ pub enum Block {
+ 
+ impl Block {
+     pub fn is_list(self) -> bool {
+-        matches!(self, Block::Bullet(_) | Block::Numbered(_))
++        matches!(self, Block::Bullet(_) | Block::Numbered(_) | Block::Task { .. })
+     }
+ 
+     pub fn list_level(self) -> Option<u8> {
+         match self {
+-            Block::Bullet(l) | Block::Numbered(l) => Some(l),
++            Block::Bullet(l) | Block::Numbered(l) | Block::Task { level: l, .. } => Some(l),
+             _ => None,
+         }
+     }
+@@ -61,6 +64,7 @@ impl Block {
+         match self {
+             Block::Bullet(_) => Block::Bullet(l),
+             Block::Numbered(_) => Block::Numbered(l),
++            Block::Task { done, .. } => Block::Task { level: l, done },
+             other => other,
+         }
+     }
+@@ -70,18 +74,20 @@ impl Block {
+         match self {
+             Block::Bullet(l) => Block::Bullet(l.min(MAX_LIST_LEVEL)),
+             Block::Numbered(l) => Block::Numbered(l.min(MAX_LIST_LEVEL)),
++            Block::Task { level, done } => Block::Task { level: level.min(MAX_LIST_LEVEL), done },
+             Block::Heading(l) => Block::Heading(l.clamp(1, MAX_HEADING_LEVEL)),
+             other => other,
+         }
+     }
+ 
+-    /// Whether `self` and `other` share the same block kind (ignoring list nesting level, while
+-    /// distinct heading levels differ so toggling H2 on an H1 switches levels instead of clearing).
++    /// Whether `self` and `other` share the same block kind (ignoring list nesting level and
++    /// whether a task is done, while distinct heading levels differ so toggling H2 on an H1 switches levels instead of clearing).
+     pub fn same_kind(self, other: Block) -> bool {
+         match (self, other) {
+             (Block::Paragraph, Block::Paragraph)
+             | (Block::Bullet(_), Block::Bullet(_))
+             | (Block::Numbered(_), Block::Numbered(_))
++            | (Block::Task { .. }, Block::Task { .. })
+             | (Block::Quote, Block::Quote)
+             | (Block::Code, Block::Code)
+             | (Block::Rule, Block::Rule) => true,
+@@ -103,6 +109,7 @@ impl Block {
+             Block::Code => 4,
+             Block::Heading(l) => 5 + (l.clamp(1, MAX_HEADING_LEVEL) - 1),
+             Block::Rule => 11,
++            Block::Task { .. } => 12,
+         }
+     }
+ 
+@@ -114,13 +121,22 @@ impl Block {
+         Some((base_size * sizes[level as usize - 1]).round().max(1.0))
+     }
+ 
++    /// The box of a [`Block::Task`] whose text starts at `x` with this `baseline`: its left, top
++    /// and side, in device px. As tall as the text of `font_size` points (`k` px each), its middle
++    /// at the capitals', and at the outermost level its left where a paragraph's text starts.
++    #[doc(hidden)]
++    pub fn task_box(x: f32, baseline: f32, font_size: f32, k: f32) -> [f32; 3] {
++        let side = font_size * k;
++        [x - side * 1.43, baseline - side * 0.86, side]
++    }
++
+     /// Left indentation in points (before scale) for this block type.
+     #[doc(hidden)]
+     pub fn indent_pt(self, font_size: f32) -> f32 {
+         let unit = (font_size * 1.45).round().max(18.0);
+         match self {
+             Block::Paragraph | Block::Heading(_) | Block::Rule => 0.0,
+-            Block::Bullet(l) | Block::Numbered(l) => unit * (l.min(MAX_LIST_LEVEL) as f32 + 1.0),
++            Block::Bullet(l) | Block::Numbered(l) | Block::Task { level: l, .. } => unit * (l.min(MAX_LIST_LEVEL) as f32 + 1.0),
+             Block::Quote => (font_size * 1.1).round().max(14.0),
+             Block::Code => (font_size * 0.75).round().max(10.0),
+         }
+diff --git a/crates/rune/src/lib.rs b/crates/rune/src/lib.rs
+index 1481c347..986caa49 100644
+--- a/crates/rune/src/lib.rs
++++ b/crates/rune/src/lib.rs
+@@ -324,7 +324,7 @@ pub use edit::{
+     HtmlOptions, HtmlPill, IMAGE_FALLBACK_LABEL, Ime, InputBudget, Key, KeyEvent, KeyModifierState,
+     KeySide, LengthUnit, MAX_HEADING_LEVEL, MAX_LIST_LEVEL, Mark, MarkRange, MediaKey, Modifier,
+     Mods, ParagraphInfo, QuoteStyle, RichStyle, SecretInput, SecretString, SecretVisibility,
+-    TextEdit, TextReplacement, TextSubstitutions,
++    TaskStyle, TextEdit, TextReplacement, TextSubstitutions,
+ };
+ #[cfg(feature = "full-runtime")]
+ pub use el::MultiCaretClick;

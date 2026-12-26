@@ -1068,7 +1068,8 @@ impl Request {
     }
 }
 
-/// An edit that a text input does itself: the platforms' own, by their keys and from the Edit menu.
+/// An edit that a text input does itself: the platforms' own, by their keys and from the Edit menu,
+/// and a document's.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub enum FieldEdit {
@@ -1078,6 +1079,9 @@ pub enum FieldEdit {
     Copy,
     Paste,
     SelectAll,
+    /// The selected lines of a document become tasks, or text again; from its title, a new task
+    /// under it.
+    TaskList,
 }
 
 /// Where the held close of a window is ([`Event::WindowClosed`]).

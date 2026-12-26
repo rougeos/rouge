@@ -20,6 +20,26 @@ pub enum Line {
     Task { level: u8, done: bool },
 }
 
+impl Line {
+    /// How deep an item is in its list.
+    fn level(self) -> Option<u8> {
+        match self {
+            Line::Text => None,
+            Line::Bullet(level) | Line::Number(level) | Line::Task { level, .. } => Some(level),
+        }
+    }
+
+    fn below(self, by: u8) -> Self {
+        let deeper = |level: u8| (level + by).min(MAX_LEVEL);
+        match self {
+            Line::Text => Line::Text,
+            Line::Bullet(level) => Line::Bullet(deeper(level)),
+            Line::Number(level) => Line::Number(deeper(level)),
+            Line::Task { level, done } => Line::Task { level: deeper(level), done },
+        }
+    }
+}
+
 /// What a string holds: the text as the editor shows it, and what each of its lines is.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Document {
@@ -92,18 +112,7 @@ impl Document {
                 out.push('\n');
             }
             let kind = lines.get(at).copied().filter(|_| at > 0).unwrap_or_default();
-            let number = count(&mut counts, kind);
-            let level = match kind {
-                Line::Text => 0,
-                Line::Bullet(l) | Line::Number(l) | Line::Task { level: l, .. } => l,
-            };
-            (0..level).for_each(|_| out.push_str("  "));
-            match kind {
-                Line::Text => {}
-                Line::Bullet(_) => out.push_str("- "),
-                Line::Number(_) => out.push_str(&format!("{number}. ")),
-                Line::Task { done, .. } => out.push_str(if done { "- [x] " } else { "- [ ] " }),
-            }
+            write_mark(&mut out, kind, count(&mut counts, kind));
             if at > 0 && is_misread(kind, line) {
                 out.push('\\');
             }
@@ -113,19 +122,53 @@ impl Document {
     }
 }
 
+/// The mark of a line of this kind, `number` its number in its list.
+fn write_mark(out: &mut String, kind: Line, number: u32) {
+    (0..kind.level().unwrap_or(0)).for_each(|_| out.push_str("  "));
+    match kind {
+        Line::Text => {}
+        Line::Bullet(_) => out.push_str("- "),
+        Line::Number(_) => out.push_str(&format!("{number}. ")),
+        Line::Task { done, .. } => out.push_str(if done { "- [x] " } else { "- [ ] " }),
+    }
+}
+
+/// Bytes `from..to` of a text as they are copied, for any app: a list's lines with their marks. A
+/// part of one line is that text alone, and so is what is taken of a first line that is not whole.
+pub fn copied(text: &str, lines: &[Line], from: usize, to: usize) -> String {
+    if !text[from..to].contains('\n') {
+        return text[from..to].to_string();
+    }
+    let mut out = String::with_capacity(to - from);
+    let mut counts = [0u32; MAX_LEVEL as usize + 1];
+    let mut start = 0;
+    for (at, line) in text.split('\n').enumerate() {
+        let end = start + line.len();
+        let kind = lines.get(at).copied().unwrap_or_default();
+        let number = count(&mut counts, kind);
+        if end >= from && start <= to {
+            if start > from {
+                out.push('\n');
+            }
+            if start >= from {
+                write_mark(&mut out, kind, number);
+            }
+            out.push_str(&text[start.max(from)..end.min(to)]);
+        }
+        start = end + 1;
+    }
+    out
+}
+
 /// The number a line has in its list, after `counts`, each level's last one. As the editor draws
 /// them: a line that is no item ends every list, and an item ends the ones below its level.
 fn count(counts: &mut [u32; MAX_LEVEL as usize + 1], kind: Line) -> u32 {
-    let (level, is_number) = match kind {
-        Line::Text => {
-            *counts = Default::default();
-            return 0;
-        }
-        Line::Number(l) => (l.min(MAX_LEVEL) as usize, true),
-        Line::Bullet(l) | Line::Task { level: l, .. } => (l.min(MAX_LEVEL) as usize, false),
+    let Some(level) = kind.level().map(|level| level.min(MAX_LEVEL) as usize) else {
+        *counts = Default::default();
+        return 0;
     };
     counts[level + 1..].fill(0);
-    counts[level] = if is_number { counts[level] + 1 } else { 0 };
+    counts[level] = if matches!(kind, Line::Number(_)) { counts[level] + 1 } else { 0 };
     counts[level]
 }
 
@@ -175,7 +218,8 @@ pub struct Start {
 ///
 /// `- `, `* ` and `• ` start bullets, `1. ` and `1) ` numbers, `[] `, `[ ] ` and `[x] ` tasks,
 /// after a bullet's mark too. Another number does only where it goes on from the line above, so
-/// that a line that opens with a year stays text.
+/// that a line that opens with a year stays text. Typed in an item a mark is text, but a list
+/// pasted into one goes on from it.
 pub fn starts(before: &str, after: &str, lines: &[Line]) -> Vec<Start> {
     let (a, b) = (before.as_bytes(), after.as_bytes());
     let head = a.iter().zip(b).take_while(|(x, y)| x == y).count();
@@ -195,7 +239,7 @@ pub fn starts(before: &str, after: &str, lines: &[Line]) -> Vec<Start> {
         let mut kind = lines.get(at).copied().unwrap_or_default();
         let is_edited = at > 0 && from + line.len() > edited.start;
         if is_edited
-            && let Some((item, typed)) = typed_mark(line, kind, &counts)
+            && let Some((item, typed)) = asked_mark(line, kind, &counts, edited.start <= from)
             && edited.contains(&(from + typed - 1))
         {
             kind = item;
@@ -205,6 +249,17 @@ pub fn starts(before: &str, after: &str, lines: &[Line]) -> Vec<Start> {
         from += line.len() + 1;
     }
     found
+}
+
+/// The item that a line of this kind becomes by the mark at its start. `is_pasted`: the edit put the
+/// mark there whole.
+fn asked_mark(line: &str, kind: Line, counts: &[u32; MAX_LEVEL as usize + 1], is_pasted: bool) -> Option<(Line, usize)> {
+    if let Some(level) = kind.level().filter(|_| is_pasted) {
+        let above = [counts[level as usize], 0, 0, 0];
+        let (item, typed) = typed_mark(line, Line::Text, &above)?;
+        return Some((item.below(level), typed));
+    }
+    typed_mark(line, kind, counts)
 }
 
 /// The item that what is typed at the start of a line of this kind asks for.
