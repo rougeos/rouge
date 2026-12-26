@@ -100,7 +100,7 @@ const App: FC = () => {
         <TextInput label="Other" testID="fs-other" onSubmit={replace} onChange={text => console.error(`fs-other-typed: ${text}`)} />
       ) : null}
       {MODE === "moved" ? <Elsewhere ref={elsewhere} focusable testID="fs-elsewhere" /> : null}
-      {MODE === "replaced-button" && !isAsked ? <Button label="Ask" testID="fs-button" onPress={() => setIsAsked(true)} /> : null}
+      {MODE === "replaced-button" && !isAsked ? <Button testID="fs-button" onPress={() => setIsAsked(true)}>Ask</Button> : null}
       {MODE === "replaced-button" && isAsked ? (
         <TextInput label="Asked" shouldAutoFocus testID="fs-asked" onChange={text => console.error(`fs-asked-typed: ${text}`)} />
       ) : null}
