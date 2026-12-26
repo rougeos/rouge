@@ -25292,6 +25292,8 @@ def held_pictures(renderer, target, work):
     def fresh():
         p = Held(target, cenv, node)
         probes.append(p)
+        # The pointer starts in the middle, where its arrow would be in what is read.
+        ask(ctl, {"cmd": "test_motion", "x": 5, "y": 5})
         r = p("open 400 300 0000ff")
         check(r.startswith("ok"), f"{renderer}: held: a window of the card's pictures opens: {r}")
         w = wait_for(lambda: (v := held_window()) and v["mapped"] and v)
@@ -25308,11 +25310,11 @@ def held_pictures(renderer, target, work):
         is_seen(*mid, yellow, "the next finished picture is shown")
         check(held()["made"] == made, f"{renderer}: held: a client whose pictures are finished at the commit is never held: {held()}")
 
-        frames = p.frames()
+        had = p.frames()
         p("commit 400 300 00ff00 held")
         stays(*mid, yellow, "the slow window never shows an unfinished picture: the last one stays")
-        check(held()["now"] == 1 and p.frames() == frames,
-              f"{renderer}: held: the commit waits, with its frame callback: {held()}, {p.frames()} callbacks after {frames}")
+        check(held()["now"] == 1 and p.frames() == had,
+              f"{renderer}: held: the commit waits, with its frame callback: {held()}, {p.frames()} callbacks after {had}")
 
         # Beside it, another app's animation and the pointer go on. The worst answer counts.
         apps.append(subprocess.Popen([os.path.join(target, "examples", "test-client"), "100", "80", "808080", "beside", "animate"],
@@ -25336,7 +25338,7 @@ def held_pictures(renderer, target, work):
 
         p("finish")
         is_seen(*mid, green, "finished, it is shown")
-        check(wait_for(lambda: p.frames() > frames) and held()["now"] == 0,
+        check(wait_for(lambda: p.frames() > had) and held()["now"] == 0,
               f"{renderer}: held: and its frame callback is answered, and nothing is left held: {held()}")
 
         # A synchronized subsurface's picture and its parent's next one go together.
@@ -25460,11 +25462,11 @@ def held_pictures(renderer, target, work):
         apps.append(subprocess.Popen([os.path.join(target, "examples", "test-client"), "64", "64", "808080", "beside", "animate"],
                                      env=cenv, stdout=subprocess.DEVNULL))
         assert wait_for(lambda: window(ctl, "org.rouge.CompositorTest")), "the other app did not map"
-        frames = p.frames()
+        had = p.frames()
         p("commit 400 300 00ff00 held")
         check(held()["now"] == 1, f"{renderer}: held: no wake: the commit waits: {held()}")
         p("finish")
-        got = wait_for(lambda: held()["now"] == 0 and p.frames() > frames, 2)
+        got = wait_for(lambda: held()["now"] == 0 and p.frames() > had, 2)
         h = held()
         check(got and h["at_pass"] >= 1 and h["woken"] == 0,
               f"{renderer}: held: a picture finished before a pass is in it though no wake has come: {h}")
