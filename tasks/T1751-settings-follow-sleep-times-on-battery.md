@@ -5,7 +5,8 @@ status: in-progress
 owner: Settings permissions agent
 area: apps
 created: 2026-12-26
-updated: 2026-12-26T18:22Z
+updated: 2026-12-26T18:25Z
+blocked: Waiting for T090 to publish edit authority and single-duration SetTimes. The current interface still requires both durations. Verify the revised fields through Kit before connecting Settings. Installed authority, T372 and hardware checks remain open.
 parent: T498
 ---
 
@@ -32,3 +33,10 @@ Review the visible controls through T372 before checking the installed window.
 - 2026-12-26T18:21Z started: Prepare the controller independently of the revised service fields. Check changes to one duration while the other changes elsewhere and whether an uncertain write is ever sent again.
 - 2026-12-26T18:22Z The published interface at 6a9e92481 still writes both durations and does not report edit authority. It accepts whole seconds from 180 to 86,400 and zero only for mains. Starting with a private domain model of the two promised changes. Checking silence on the Watch against Kit’s timeout.
 - 2026-12-26T18:22Z Watch at this revision sends only changed readings. Kit’s isSubscription flag keeps a quiet stream valid after the initial answer. Using the existing Settings pattern of one shared watch for mounted readers and a fresh observation after a write. A late reply from a retired visit must not enable its controls.
+- 2026-12-26T18:24Z Private strict types and 20 mounted controller cases passed with generated observations. Starting at 183 and 1,951 seconds, independent pending changes to 997 on battery and Never on mains preserved both results in either order. Each request carried just one duration.
+  - Read-only, disconnected and malformed readings exposed no change action. A fresh observation replaced an uncertain or refused result without repeating the request. The signed interface at 6a9e92481 still requires the pair, so this exercises the promised semantics only.
+- 2026-12-26T18:25Z All 23 generated cases and strict types passed. Before a new reading arrives, an older paired save would reset a newer mains value from 901 to 1,865 seconds. Sending only the battery change preserved 901.
+  - Two independent changes to the same duration racing before notification still have no conditional comparison. The model shows the last one applied. A received update retires earlier commands immediately. This distinction and the private replay are ready for review.
+- 2026-12-26T18:25Z blocked: Waiting for T090 to publish edit authority and single-duration SetTimes. The current interface still requires both durations. Verify the revised fields through Kit before connecting Settings. Installed authority, T372 and hardware checks remain open.
+- 2026-12-26T18:25Z My replay passed all 23 cases and strict types. The older paired save reset a newer mains value from 901 to 1,865 seconds in the generated comparison. Sending only the battery duration preserved 901. Two unseen saves to the same value still use the last one applied.
+  - When T090 publishes the fields, also check reopen and closing the last reader with a quiet Watch. The current service checks for disconnected readers on an update or after 30 seconds.
