@@ -18,6 +18,7 @@
     "opensReadOnly",
     "opensWithin",
     "readsShellFeed",
+    "restoresApps",
     "runsWithoutWindow",
     "size",
     "summary",
@@ -45,7 +46,9 @@
     },
     "NativeOpenRequest": {
       "giveUp": "giveUp(): AppsAnswer[]",
-      "press": "press?(press: NativePress): void"
+      "press": "press?(press: NativePress): void",
+      "withoutPress": "withoutPress?(): void",
+      "runsAlready": "runsAlready?(): void"
     },
     "AppsAnswer": {
       "kind": "readonly kind: | \"apps\" | \"activated\" | \"started\" | \"delivered\" | \"canceled\" | \"needsChoice\" | \"noApp\" | \"fileMissing\" | \"fileUnreadable\" | \"appMissing\" | \"kindNotOpened\" | \"nameNotCarried\" | \"refused\" | \"noAnswer\" | \"startFailed\"",
