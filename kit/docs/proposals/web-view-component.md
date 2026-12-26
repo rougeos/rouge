@@ -33,7 +33,8 @@ It lives in a package of its own, `@rouge-kit/web` (today `WebView` is in `@roug
 ```ts
 interface WebState {
   readonly address: string;          // the document on screen: what an address bar shows
-  readonly pending?: string;         // an address on its way, not yet the document
+  readonly pending?: { readonly address: string; readonly isFromPerson: boolean };   // on its way
+  readonly refused?: { readonly address: string; readonly isRedirect: boolean };     // kept out by `stays`
   readonly origin: string;
   readonly title: string;
   readonly icon?: DecodedImage;
@@ -53,6 +54,12 @@ interface WebState {
 ```
 
 Commands are methods on the page: `go(address)`, `back(steps?)`, `forward(steps?)`, `reload()`, `stop()`, `find(text)`, `findNext(isBackward)`, `setZoom(factor)`, `setMuted(isMuted)`, `sleep()`, `close()`, `keep()` (an opaque record of its history, to open it again after a restart, D501).
+
+**The address bar** shows the committed address. It shows a pending one only when the person asked for it (`go`), or the tab is new and empty. Otherwise a link to a slow site would put that site's name over another's content. `isFromPerson` is true for what `go` asked, as it was asked (a redirect does not change it), and false for what the page started.
+
+**Nobody gets stuck.** A page's dialog says which site is speaking and never looks like one of the app's own. It holds only the page: the tab or view can be left and closed while it is open. After the second in a row the person can silence the page's dialogs.
+
+**Leaving the allowed sites.** With `stays`, a navigation or a redirect to an address outside the list is not loaded, and the address is in `state.refused`. During a sign-in this happens with a company's own login server: the app says so and offers the person's browser.
 
 A page with no view is hidden: it keeps running and stops drawing. A page **asleep** has given up its process; showing it loads it again. Scroll position and history come back; what was typed in a form may not **[inf]**, so a browser does not put a page with unsent input to sleep.
 
@@ -86,6 +93,8 @@ export const useProviderSignIn = controller(function useProviderSignIn(accounts:
 export const useAccountSignIn = controller(function useAccountSignIn(accounts: AccountWriter, onDone: () => void): AccountSignInController {
   const [request] = useState(() => accounts.startSignIn());
   const [isFailed, setFailed] = useState(false);
+  const openInBrowser = () => void signInWithBrowser(request.address, { returnsTo: request.returnsTo, press: takePress() })
+    .then((answer) => (answer.kind === "returned" ? accounts.finishSignIn(request, answer.address).then(onDone) : undefined));
   const page = useWebPage({
     profile: privateProfile(),
     address: request.address,
@@ -93,14 +102,14 @@ export const useAccountSignIn = controller(function useAccountSignIn(accounts: A
     endsAt: request.returnsTo,        // this address is never loaded; the app is given it
     onEnd: (address) => void accounts.finishSignIn(request, address).then(onDone, () => setFailed(true)),
   });
-  return { page, isFailed };
+  return { page, isFailed, openInBrowser };
 });
 ```
 
 ```tsx
 // accountSignIn.tsx
 import type { FC } from "react";
-import { Column, Text } from "@rouge-kit/components";
+import { Button, Column, Text } from "@rouge-kit/components";
 import { t, Tr } from "@rouge-kit/intl";
 import { tiwi } from "@rouge-kit/style";
 import { useWebState, WebView } from "@rouge-kit/web";
@@ -141,13 +150,14 @@ const Page = tiwi(Column)`
 
 export const AccountSignIn: FC<AccountSignInProps> = props => {
   const { accounts, onDone } = props;
-  const { page, isFailed } = useAccountSignIn(accounts, onDone);
-  const { origin } = useWebState(page);
+  const { page, isFailed, openInBrowser } = useAccountSignIn(accounts, onDone);
+  const { origin, refused } = useWebState(page);
 
   return (
     <Layout>
       <Origin>{origin}</Origin>
       {isFailed ? <Text><Tr>Sign-in did not finish.</Tr></Text> : null}
+      {refused ? <Button onPress={openInBrowser}><Tr>Continue in Browser</Tr></Button> : null}
       <Page>
         <WebView page={page} label={t`Sign In`} />
       </Page>
@@ -250,7 +260,7 @@ import { PageQuestion } from "./pageQuestion.tsx";
 // Constants.
 //
 
-// Keys the page never gets: the person can always leave it.
+// Keys a page never gets in this browser, beside the system's own.
 const RESERVED = [NewTab, CloseTab, OpenAddress];
 
 //
@@ -312,7 +322,7 @@ export const BrowserTab: FC<BrowserTabProps> = props => {
           : <IconButton icon={x} label={t`Stop`} onPress={() => page.stop()} />}
         <TextInput
           label={t`Address`}
-          value={typed ?? state.pending ?? state.address}
+          value={typed ?? (state.pending && (state.pending.isFromPerson || state.address === "") ? state.pending.address : state.address)}
           onChange={setTyped}
           onCancel={() => setTyped(undefined)}
           onSubmit={(address) => { setTyped(undefined); page.go(address); }}
@@ -356,7 +366,7 @@ export const BrowserTab: FC<BrowserTabProps> = props => {
 | Refuse a navigation; leave the allowed sites | no | F | `stays`, `outside`, `endsAt`; a list the framework checks, not a callback | 1 |
 | Links to other programs (`mailto:`) | no | F, A | a question; an ordinary app opens them on a press | 2 |
 | New window or tab | loads in the same view | E, A | `onNewPage(page)`, made already, keeps its opener; no handler closes it | 1 |
-| Alert, confirm, prompt, "leave this page?" | no | E, F | drawn by the element, or `state.question` | 1 |
+| Alert, confirm, prompt, "leave this page?" | no | E, F | drawn by the element, or `state.question`; names the site; never holds the person; can be silenced after the second | 1 |
 | Choose a file, a folder | no | F | the system's file dialog (D239); nothing to write | 1 (one file), 2 |
 | Download | no | E, A | `onDownload`; no handler refuses it, and the page's person is told | 2 (refuse with a notice in 1) |
 | Camera, microphone, place, notifications, clipboard reading, screen | refused | E, F, A | a question; refused unless the app holds that permission itself | 2 (refused in 1) |
@@ -372,7 +382,7 @@ export const BrowserTab: FC<BrowserTabProps> = props => {
 | Spelling | no | E | the person's setting | 2 |
 | Input methods, emoji picker, dictation | forwarded, not tried | F, system | nothing; on our system it waits for the compositor's text input (T616) | 1 |
 | Copy, cut, paste, undo, select all from menus | keys only | F | the standard commands act on a focused page | 1 |
-| Keyboard shortcuts | page takes all | E, F | reserved ones declared beforehand; an unused key comes back to the app's commands | 1 |
+| Keyboard shortcuts | page takes all | E, F | Quit, close window, switch window and the system's keys never reach a page, in any app; more are reserved by `reservedCommands`; an unused key comes back to the app's commands | 1 |
 | Media keys, what is playing | no | E, F | `state.sound`, `setMuted`; the system's media interface is the app's declaration (D408) | 2 |
 | Find in page | no | E | `find`, `state.found` | 2 |
 | Zoom | no | E | `setZoom`, pinch | 2 |
@@ -388,6 +398,8 @@ export const BrowserTab: FC<BrowserTabProps> = props => {
 | Inspector | no | E | `page.inspect()`; development builds and the browser | 2 |
 | Extensions | no | E | `@rouge-kit/web/browser`, not for ordinary apps | 3 |
 | Protected media | no | E | set aside (the owner) | later |
+
+**Keys no page ever gets.** Quit, closing the window, switching windows and the system's own keys are kept from the page by the framework, in every app, with nothing for the developer to write. `reservedCommands` adds to them, for an app such as the browser.
 
 Where the three "cannot be asked" cases come from **[code, T1659: read in the engine's public headers]**: a new window is made inside one call, keys are routed in one call, and Tab leaving is a notice. All the others can be answered later.
 
@@ -515,6 +527,7 @@ web_view(&page).reserved_commands(RESERVED).has_own_questions(true)
 - Go, follow, back and forward with their lists, reload, stop, title, icon, progress, error, crash.
 - A page kept alive with no view, across side and top tabs.
 - The default and private profiles; `stays` and `endsAt`; `onNewPage`.
+- The proof's `eval` leaves the public interface.
 - Dialogs, one-file chooser, a small context menu, Tab in and out, reserved shortcuts, editing commands, input methods, dark mode.
 - Downloads and permissions refused, visibly.
 - `fakeWebPage` for the canvas.
@@ -522,6 +535,8 @@ web_view(&page).reserved_commands(RESERVED).has_own_questions(true)
 The sign-in needs no more than this. The outside-provider sign-in (`signInWithBrowser`) is a separate, small piece of `@rouge-kit/apps`.
 
 **Second: a browser to use every day.** Accessibility, downloads, permissions, find, zoom, drag and drop, full screen, passwords, many profiles, sleeping tabs, restoring after restart, media, the inspector, app files and `outside: "browser"`, the message channel.
+
+Nothing of ours is released with a web view before accessibility is in.
 
 **Later:** extensions, printing, picture in picture, protected media.
 
