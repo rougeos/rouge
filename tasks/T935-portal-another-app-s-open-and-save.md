@@ -5,7 +5,7 @@ status: in-progress
 owner: t378-toolkit-look
 area: kit
 created: 2026-12-23
-updated: 2026-12-26T00:37Z
+updated: 2026-12-26T02:18Z
 blocked: waiting for the owner's answer
 waiting: the owner
 ---
@@ -197,3 +197,11 @@ Lean: 1
   - So the file chooser is served as soon as rouge.portal names it, and its line in that file is no longer a step here.
   - It lands after outside readings, not before 26 December.
 - 2026-12-26T00:37Z On main in 7f95b284d: the check of a bus that stands still no longer trips over the program's end; kit run 51867236382 and desktop run 51867239540, read job by job.
+- 2026-12-26T01:31Z The file dialogs' check failed twice in one run (desktop 51875964419), in the case where Files quits with its dialog open.
+  - The program did right: a Files that quits before it has said that its dialog is before the person is waited for.
+  - The check's stand-in quit before that answer. It now waits for the answer, in three places (branch `kit/t935-quit-check`).
+  - A job repeats the old and the new check side by side, also with the answer held back.
+- 2026-12-26T01:48Z The second red line of the dialogs check is explained: repeated 72 times each (gh-51878545842), with the stand-in's answer made late on purpose.
+  - The old check: the first line red in 72 of 72, the second ("and serves them") in 37 of 72. The repaired check: 72 clean rounds, 2,376 lines, none red.
+  - So the second line only follows from the first; the dialogs themselves have no fault here. The repair is in the next build.
+- 2026-12-26T02:18Z On main in 1b313a631: the dialogs check waits until the program has heard who shows the dialog, before its Files quits; kit run 51878237684 and desktop run 51878240395, read job by job.

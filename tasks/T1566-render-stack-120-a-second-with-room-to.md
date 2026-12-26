@@ -5,7 +5,7 @@ status: in-progress
 owner: kit-coordinator
 area: kit
 created: 2026-12-25
-updated: 2026-12-26T00:37Z
+updated: 2026-12-26T02:18Z
 ---
 
 ## Goal
@@ -52,3 +52,9 @@ The number for the room is the coordinator's proposal: under half of a refresh, 
   - The timer of a whole pass reached the card with the next frame, so at a paced rate the wait was counted as work.
   - A second pack is made for both kinds of machine and handed over.
 - 2026-12-26T00:37Z The three measuring tools are on main, with their pages; kit run 51867236382 and desktop run 51867239540, read job by job. The readings of the two real machines come next and rank the cuts.
+- 2026-12-26T01:18Z The readings of the test PC so far are thrown away. The OS coordinator found that the machine ran far below its speed the whole time. Nothing is ranked by them. It is read again now, with a guard that stops when that happens.
+- 2026-12-26T01:31Z The next build, `kit/joint-v`, did not compile: the blur's comparison (T1563) read a field at the place it had before the several-screens change (T985). Each branch was green alone; the coordinator put them together without compiling.
+  - Repaired in `kit/joint-v2`, laid on main again. A short job compiles it and runs its steps before the whole runs start.
+- 2026-12-26T01:48Z The next build (kit/joint-v2) compiles: clippy clean with and without the scanout check, 368 unit tests, the four steps its branches touch 138 lines and none red (gh-51878212434). Its two whole runs are going.
+- 2026-12-26T02:18Z On main in ec73c9fc4: the compositor without a screen of its own can draw on a card, so an app's window there is drawn as in a session; kit run 51878237684 and desktop run 51878240395, read job by job.
+  - The PC's readings were taken again with its cooling right, and they count. A fault they led to in our own list is filed as T1576.

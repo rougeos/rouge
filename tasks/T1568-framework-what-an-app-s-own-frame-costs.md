@@ -5,7 +5,7 @@ status: in-progress
 owner: t1568-app-frame
 area: kit
 created: 2026-12-25
-updated: 2026-12-26T00:46Z
+updated: 2026-12-26T02:18Z
 parent: T1566
 ---
 
@@ -42,3 +42,12 @@ First the reading and the list, no change to the framework.
 - 2026-12-26T00:37Z On main in 05fb674bd: the bench of an app's own frame and the page with the ranked cuts; kit run 51867236382 and desktop run 51867239540, read job by job.
   - At work: the first cut, a window tells the desktop only what differs from its last picture.
 - 2026-12-26T00:46Z The told check is sound: without the planner every step's picture is the picture told whole (gh-51871011476). Found: a window with a list has a moved spatial node, so the proposed patch tells the whole window there; its gain is only in windows without one. A run with and without a list is in gh-51872910364.
+- 2026-12-26T01:06Z gh-51872910364: every run without a fault passes (also without the planner), and the faults in colors and in nodes are seen red; the replaced-picture fault is not (a new picture changes its instance, so no step needs that guard). The patch now reads the paint runtime's damage hints under spatial nodes, so that a scrolled list is not told as the whole window; not yet built or checked.
+- 2026-12-26T01:28Z gh-51875156603: the patch with damage hints builds, and every run without a fault passes, a scrolled list then typed in and hovered among them; faults in colors and in the hints are seen red. With a list in the window most small changes are still told whole; asking why in gh-51877540700.
+- 2026-12-26T02:02Z gh-51879290332, the proposed patch comparing instances where their spatial nodes put them: every run without a fault passes (27 steps), and the three faults (colors, a changed node forgotten, a rectangle not carried) are seen red. With a list in the window 21 of 27 steps are told in part, a flick 2 to 6 percent of the screen.
+  - Over the bound: comparing a flick in the large window takes 0.27 ms in the middle at 2,130 shapes (0.15 allowed); typing and unchanged frames take 0.05 or less at 1,200. Stopped here for the coordinator.
+- 2026-12-26T02:06Z Coordinator's go for the flick: a moved node is now one rectangle over its clip. Checking against a run with every frame told whole, so the module is judged as it ships: gh-51881612829.
+- 2026-12-26T02:13Z The comparing works with a list in the window (job 51879290332): four clean runs pass, three planted faults are red, and 21 of 27 steps tell only a part, against 4 before.
+  - A flick in a large window costs 0.271 ms to compare, over the bound of 0.15 ms (hosted runner). So a moved list is now told as one rectangle and its contents are not compared; that is built and being run.
+  - The check now judges the module as it ships, against a run that tells every frame whole.
+- 2026-12-26T02:18Z On main in f906475b3: the bench's scenes of a changing patch also measure on a card that draws every frame whole; kit run 51878237684 and desktop run 51878240395, read job by job.
