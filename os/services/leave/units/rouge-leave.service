@@ -25,6 +25,8 @@ NoNewPrivileges=yes
 # The file system: read-only; no users' folders; a /tmp of its own; no
 # devices.
 ProtectSystem=strict
+# The run folder is read-only but for what the unit names.
+ReadOnlyPaths=/run
 ProtectHome=yes
 PrivateTmp=yes
 PrivateDevices=yes

@@ -31,6 +31,8 @@ TimeoutStartSec=30s
 CapabilityBoundingSet=
 NoNewPrivileges=yes
 ProtectSystem=strict
+# The run folder is read-only but for what the unit names.
+ReadOnlyPaths=/run
 ReadWritePaths=/var/lib/rouge/area/shared /etc /proc/sys/kernel/hostname
 ProtectHome=yes
 PrivateTmp=yes

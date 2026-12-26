@@ -2042,10 +2042,12 @@ def secrets_after(user):
             "app": ask_as(user, APP), "second_app": ask_as(user, SECOND)}
 
 
-# --- F24: the size of one message on the session bus (T1538) ------------------
+# --- F24: the size of one message on a bus (T1538, T1698) ----------------------
 
-# One call of the portal's front end of each size asked, spoken by hand: the
-# size is that of the whole message, and no program here makes such a one.
+# One call of each size asked, spoken by hand: of the portal's front end on the
+# session bus, of the name resolver (which anyone may call, and which holds no
+# session up) on the system bus. The size is that of the whole message, and no
+# program here makes such a one.
 BIG = r"""
 import os, socket, struct, sys
 
@@ -2062,7 +2064,7 @@ def message(serial, dest, path, interface, member, body=b"", signature=""):
     return pad(struct.pack("<cBBBIII", b"l", 1, 0, 1, len(body), serial, len(fields)) + fields, 8) + body
 
 def answered(s, got):
-    "Whether an answer to the last call came, or the bus closed the connection."
+    "The kind of the answer to the last call, or 0: the bus closed the connection."
     while True:
         while len(got) >= 16:
             body, _, fields = struct.unpack_from("<III", got, 4)
@@ -2072,31 +2074,36 @@ def answered(s, got):
             kind = got[1]
             del got[:total]
             if kind in (2, 3):
-                return True
+                return kind
         more = s.recv(65536)
         if not more:
-            return False
+            return 0
         got += more
 
-for size in map(int, sys.argv[1:]):
+bus = sys.argv[1]
+for size in map(int, sys.argv[2:]):
     s = socket.socket(socket.AF_UNIX)
     s.settimeout(60)
-    s.connect(os.environ["XDG_RUNTIME_DIR"] + "/bus")
+    s.connect(os.environ["XDG_RUNTIME_DIR"] + "/bus" if bus == "session" else "/run/dbus/system_bus_socket")
     s.sendall(b"\0AUTH EXTERNAL " + str(os.getuid()).encode().hex().encode() + b"\r\n")
     assert s.recv(200).startswith(b"OK")
     s.sendall(b"BEGIN\r\n")
     got = bytearray()
     s.sendall(message(1, "org.freedesktop.DBus", "/org/freedesktop/DBus", "org.freedesktop.DBus", "Hello"))
     assert answered(s, got)
-    to = ("org.freedesktop.portal.Desktop", "/org/freedesktop/portal/desktop", "org.freedesktop.DBus.Peer", "Ping")
+    called = (("org.freedesktop.portal.Desktop", "/org/freedesktop/portal/desktop") if bus == "session"
+              else ("org.freedesktop.resolve1", "/org/freedesktop/resolve1"))
+    to = (*called, "org.freedesktop.DBus.Peer", "Ping")
     rest = size - len(message(2, *to, struct.pack("<I", 0), "ay"))
     whole = message(2, *to, struct.pack("<I", rest) + bytes(rest), "ay")
     try:
         s.sendall(whole)
         said = answered(s, got)
     except (BrokenPipeError, ConnectionResetError):
-        said = False
-    print(f"{len(whole)} {'answered' if said else 'refused'}")
+        said = 0
+    # On the system bus an error could be the bus's own, with nothing called.
+    word = "refused" if not said else "answered" if said == 2 or bus == "session" else "error"
+    print(f"{len(whole)} {word}")
 """
 
 
@@ -2116,9 +2123,20 @@ def message_size(user):
                              "org.freedesktop.DBus.Peer Ping")[0]
     res = {"ping": ping(), "before": pids()}
     res["bus"] = sh(f"tr '\\0' ' ' < /proc/{(res['before'] or ['0'])[0]}/cmdline")[1]
-    res["under"] = as_user(user, f"python3 -I {script} {limit - 1024}", timeout=240)
-    res["over"] = as_user(user, f"python3 -I {script} {limit + 1024}", timeout=240)
+    res["under"] = as_user(user, f"python3 -I {script} session {limit - 1024}", timeout=240)
+    res["over"] = as_user(user, f"python3 -I {script} session {limit + 1024}", timeout=240)
     res["ping_after"], res["after"] = ping(), pids()
+
+    def system_pids():
+        return sh("for u in dbus.service systemd-resolved.service; do systemctl show -P MainPID $u; done")[1].split()
+
+    def system_ping():
+        return as_user(user, "busctl --system call org.freedesktop.resolve1 /org/freedesktop/resolve1 "
+                             "org.freedesktop.DBus.Peer Ping")[0]
+    res["system"] = sys_ = {"ping": system_ping(), "before": system_pids()}
+    sys_["under"] = as_user(user, f"python3 -I {script} system {limit - 1024}", timeout=240)
+    sys_["over"] = as_user(user, f"python3 -I {script} system {limit + 1024}", timeout=240)
+    sys_["ping_after"], sys_["after"] = system_ping(), system_pids()
     return res
 
 

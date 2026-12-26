@@ -2408,13 +2408,20 @@ def f23_secrets(b):
 def judge_message_size(m):
     """F24's verdicts, by name, from what flatpak-guest.py message_size() saw."""
     limit = 16 * 1024 * 1024
-    before, after = m.get("before") or [], m.get("after") or []
-    both = len(before) == 2 and "0" not in before
+
+    def bus(name, saw, service):
+        before, after = saw.get("before") or [], saw.get("after") or []
+        both = len(before) == 2 and "0" not in before
+        return {
+            f"a message just under is answered on the {name} bus": saw.get("under") == [0, f"{limit - 1024} answered"],
+            f"a message over is refused on the {name} bus": saw.get("over") == [0, f"{limit + 1024} refused"],
+            f"the {name} bus and {service} go on": (both and before == after and saw.get("ping") == 0
+                                                   and saw.get("ping_after") == 0),
+        }
     return {
-        "the bus runs with our settings": "--config-file=/usr/share/rouge/session-bus.conf" in m.get("bus", ""),
-        "a message just under is answered": m.get("under") == [0, f"{limit - 1024} answered"],
-        "a message over is refused": m.get("over") == [0, f"{limit + 1024} refused"],
-        "the bus and the front end go on": (both and before == after and m.get("ping") == 0 and m.get("ping_after") == 0),
+        "the session bus runs with our settings": "--config-file=/usr/share/rouge/session-bus.conf" in m.get("bus", ""),
+        **bus("session", m, "the front end"),
+        **bus("system", m.get("system") or {}, "the name resolver"),
     }
 
 
@@ -2775,13 +2782,13 @@ def part_fp():
            "loaded, and the kernel answers that there is no such family (task T513)",
            all(f22.values()), ", ".join(f"{k} {v}" for k, v in f22.items()) + "\n" + json.dumps(kr, indent=1)[:3000])
 
-    # F24: the size of one message on the session bus (T1538).
+    # F24: the size of one message on a bus (T1538, T1698).
     ms_ = r.get("message_size", {})
     f24 = judge_message_size(ms_)
-    record("F24", "A message far larger than any program needs is refused by the session bus",
-           "the person's bus runs with our settings; a call of the portal's front end of just under 16 MiB is "
-           "answered, one just over is refused with its sender's connection, and the bus and the front end are the "
-           "same processes and answer on",
+    record("F24", "A message far larger than any program needs is refused by the session bus and the system bus",
+           "the person's bus runs with our settings; on it a call of the portal's front end, and on the system bus "
+           "one of the name resolver, of just under 16 MiB is answered, one just over is refused with its sender's "
+           "connection, and each bus and the service called are the same processes and answer on",
            all(f24.values()), ", ".join(f"{k} {v}" for k, v in f24.items()) + "\n" + json.dumps(ms_, indent=1)[:3000])
 
     # F12: each app's folders (patch 0005).

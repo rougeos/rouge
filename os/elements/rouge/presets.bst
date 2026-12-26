@@ -137,6 +137,11 @@ config:
   # Our drop-in states the whole command: it must not outlive a change of theirs.
   - |
     grep -qxF 'ExecStart=/usr/bin/dbus-daemon --session --address=systemd: --nofork --nopidfile --systemd-activation --syslog-only' "%{indep-libdir}/systemd/user/dbus.service"
+  # Our limit holds because the stock file sets none of its own.
+  - |
+    grep -qF '<includedir>system.d</includedir>' "%{datadir}/dbus-1/system.conf"
+    if grep -qE '^[[:space:]]*<limit name="max_message_size"' "%{datadir}/dbus-1/system.conf"; then exit 1; fi
+  - install -Dm644 50-rouge-system-bus-limit.conf "%{install-root}%{datadir}/dbus-1/system.d/rouge-message-size.conf"
   - install -Dm644 session-bus.conf "%{install-root}%{datadir}/rouge/session-bus.conf"
   - install -Dm644 50-rouge-session-bus.conf "%{install-root}%{indep-libdir}/systemd/user/dbus.service.d/50-rouge-session-bus.conf"
   - install -Dm644 50-rouge-portal-front.conf "%{install-root}%{indep-libdir}/systemd/user/xdg-desktop-portal.service.d/50-rouge-portal-front.conf"

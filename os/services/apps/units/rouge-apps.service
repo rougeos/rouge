@@ -23,6 +23,8 @@ UMask=0077
 NoNewPrivileges=yes
 # The user manager runs these in a user namespace of their own.
 ProtectSystem=strict
+# The run folder is read-only but for what the unit names.
+ReadOnlyPaths=/run
 # It speaks to the network, so it sees little of the person's: Flatpak's
 # folder, where a source's list and its catalogue are written, the one where
 # Flatpak notes the apps that are open, and the one with the socket of
@@ -34,6 +36,8 @@ StateDirectoryMode=0700
 ProtectHome=tmpfs
 BindPaths=%h/config/flatpak %S/rouge-apps
 BindReadOnlyPaths=%t/.flatpak %t/rouge-apps
+# The kernel's settings are read-only here.
+BindReadOnlyPaths=/sys
 PrivateTmp=yes
 PrivateDevices=yes
 # No PrivateNetwork=: it asks the sources, over IPv4 and IPv6. Netlink is how

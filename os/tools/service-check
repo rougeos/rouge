@@ -519,7 +519,44 @@ def refuses_uring(lines):
     return refused == URING
 
 
+# Not held to check_run_folder yet: units whose owner is another coordinator.
+RUN_NOT_YET = {"rouge-apple-biometrics.service", "rouge-apple-fwextract.service",
+               "rouge-apple-fwextract-isp.service", "rouge-apple-wireless-load.service"}
+
+
+def check_run_folder(p, lines, bad):
+    """A unit with ProtectSystem=strict names what it writes: the run folder
+    is read-only but for that (ReadOnlyPaths=/run), or is an empty read-only
+    one of the unit's own (TemporaryFileSystem=/run:ro)."""
+    if not p.endswith(".service") or os.path.basename(p) in RUN_NOT_YET:
+        return
+    system, lists = "", {"ReadOnlyPaths": set(), "ReadWritePaths": set()}
+    own_run = False  # the last TemporaryFileSystem= word for /run has ro
+    for s, k, v in lines:
+        if s != "Service":
+            continue
+        if k == "ProtectSystem":
+            system = v
+        elif k == "TemporaryFileSystem":
+            own_run = own_run and bool(v)
+            for word in v.split():
+                path, _, options = word.partition(":")
+                if path.rstrip("/") == "/run":
+                    own_run = "ro" in options.split(",")
+        elif k in lists:
+            if v:
+                lists[k] |= {w.lstrip("-+").rstrip("/") for w in v.split()}
+            else:
+                lists[k].clear()
+    if system != "strict":
+        return
+    if not ("/run" in lists["ReadOnlyPaths"] or own_run) or "/run" in lists["ReadWritePaths"]:
+        bad.append(f"{p}: ProtectSystem=strict needs ReadOnlyPaths=/run, and no ReadWritePaths=/run: the run folder "
+                   "is read-only but for what the unit names")
+
+
 def check_refused(p, lines, bad):
+    check_run_folder(p, lines, bad)
     if p.endswith(".service") and os.path.basename(p) not in NOT_HELD and not refuses_uring(lines):
         bad.append(f"{p}: SystemCallFilter= must refuse @aio (~@aio), or, where the older calls of that group "
                    f"are needed, {' '.join(sorted(URING))}, with the reason in a comment")
@@ -1162,6 +1199,19 @@ def check_base_sources(users, reserved, top, bad):
     bad += [as_in_repository(m, top, sources) for m in said]
 
 
+def check_unit_sources(bad):
+    """Every unit file of the repository's, wherever its element takes it
+    from: those the two checks above read by name say it again, once."""
+    for top in ("os", "desktop", "hardware"):
+        for root, dirs, files in os.walk(os.path.join(REPO, top)):
+            dirs[:] = sorted(d for d in dirs if d not in ("target", "node_modules", "tests"))
+            for f in sorted(files):
+                path = os.path.join(root, f)
+                if f.endswith(".service") and not os.path.islink(path):
+                    rel = os.path.relpath(path, REPO)
+                    check_run_folder(rel, unit_lines(path, bad, rel), bad)
+
+
 def cmd_sources():
     bad = []
     notes = Notes()
@@ -1172,6 +1222,7 @@ def cmd_sources():
             if name in users:
                 check_service_source(name, users[name][1], os.path.join(tmp, name), notes, bad)
         check_base_sources(users, reserved, os.path.join(tmp, "base"), bad)
+        check_unit_sources(bad)
     # Each `paths` reads the registry again, and says its faults again.
     return report(list(dict.fromkeys(bad)))
 
