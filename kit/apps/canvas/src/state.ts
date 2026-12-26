@@ -9,6 +9,8 @@ export type BackgroundChoice = "preferred" | Background;
 
 export interface Settings {
   selected: string | null;
+  /** The focused canvas: the task's entries that `selected` was chosen among. */
+  selectedAmong: string | null;
   dark: boolean;
   size: SizeChoice;
   background: BackgroundChoice;
@@ -20,7 +22,7 @@ export interface Settings {
 }
 
 // KIT_CANVAS_DARK=1: the system is dark (open-mac reads it); only the first value, before any is kept.
-export const DEFAULTS: Settings = { selected: null, dark: process.env.KIT_CANVAS_DARK === "1", size: "preferred", background: "preferred", scale: 1, filter: "", showHidden: false };
+export const DEFAULTS: Settings = { selected: null, selectedAmong: null, dark: process.env.KIT_CANVAS_DARK === "1", size: "preferred", background: "preferred", scale: 1, filter: "", showHidden: false };
 
 const path = process.env.KIT_CANVAS_STATE;
 
