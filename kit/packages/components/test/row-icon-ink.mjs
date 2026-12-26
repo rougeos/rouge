@@ -14,6 +14,10 @@
 //     in an inactive window) it keeps its own tone: the same as the icon of a row at rest of that
 //     tone (Projects, Untitled);
 //   - a disabled row's icon (Locked Archive, a folder) is as dim as its text, with a tone and without.
+// In the table's entry of rows whose item is not there now (`isAbsent`, T772):
+//   - at rest such a row's text is paler than another row's and stronger than a disabled one's, its
+//     icon is as pale as its text, and its picture is at half strength, as a disabled row's is;
+//   - selected, its text and its icon are those of any selected row, and its picture is whole.
 // And in the list, where a row says for itself what its icon is, an icon that asks for no tone has the
 // text's ink, at rest and on every selection, also beside rows that have one.
 // An icon's ink is its strongest pixel against the row's own fill: in a table in the 17 pt from its
@@ -119,6 +123,43 @@ for (const [name, title, prefix, plain, rowOf, looks] of [
       if (r) check(`${name}.${what}.${mode}`, dist(r.icon, r.text) <= SAME, `the icon ${rgb(r.icon)} over ${rgb(r.fill)}, the row's text ${rgb(r.text)}: wanted the text's ink`);
     }
   }
+}
+const apps = open("table-absent", "table-rows-whose-item-is-not-there-now");
+for (const mode of apps ? ["light", "dark"] : []) {
+  const name = "table-absent";
+  const pic = apps.picture(mode);
+  // The last cell ends past the selection's round end, where the ground shows.
+  const read = reader(name, apps, mode, (...given) => {
+    const boxes = tableRow(...given);
+    return typeof boxes === "string" ? boxes : { ...boxes, text: boxes.text.map((v, i) => (i === 2 ? v - 16 : v)) };
+  });
+  const [there, absent, off] = ["terminal", "radio", "player"].map((id) => read(`tab-rest-${id}`));
+  if (there && absent && off) {
+    const [a, b, c] = [there, absent, off].map((r) => dist(r.text, r.fill));
+    check(`${name}.rest.text.${mode}`, a - b > APART && b - c > APART, `the text's contrast ${a} there, ${b} absent, ${c} disabled: wanted three steps`);
+    check(`${name}.rest.icon.${mode}`, dist(absent.icon, absent.text) <= SAME, `the icon ${rgb(absent.icon)}, the row's text ${rgb(absent.text)}: wanted the text's ink`);
+  }
+  for (const look of ["focused", "unfocused"]) {
+    const [other, one] = ["notes", "radio"].map((id) => read(`tab-${look}-${id}`));
+    if (other && one) check(`${name}.${look}.${mode}`, dist(one.fill, other.fill) <= 2 && dist(one.text, other.text) <= SAME && dist(one.icon, one.text) <= SAME,
+      `selected, text ${rgb(one.text)} and icon ${rgb(one.icon)} over ${rgb(one.fill)}; another's text ${rgb(other.text)} over ${rgb(other.fill)}: wanted the same`);
+  }
+  // A point of the picture's flat part, 5 pt above its middle and clear of its disc, against the same
+  // point of it whole. The picture is 16 pt in a place of 22, 8 pt inside the row.
+  const point = (id) => {
+    const row = apps.byId.get(id);
+    if (!row) return void check(`${name}.${id}.${mode}`, false, `no row #${id}`);
+    const [x, y, , h] = apps.local(row.bounds);
+    return at(pic, Math.round((x + 19) * scale), Math.round((y + h / 2 - 5) * scale));
+  };
+  const [whole, faded, plain] = ["tab-unfocused-music", "tab-rest-music", "tab-focused-music"].map(point);
+  const [calendar, camera] = ["tab-rest-calendar", "tab-rest-camera"].map(point);
+  if (whole && faded && plain && absent) {
+    const half = whole.slice(0, 3).map((v, i) => Math.round((v + absent.fill[i]) / 2));
+    check(`${name}.picture.${mode}`, dist(faded, half) <= 6 && dist(whole, plain) <= 2, `at rest ${rgb(faded)}, selected ${rgb(whole)} and ${rgb(plain)}: wanted ${rgb(half)} at rest`);
+  }
+  // The camera's own colors are known (Table.canvas.tsx): blue leads red by 24 to 30, and by half of it faded.
+  if (calendar && camera) check(`${name}.disabled-picture.${mode}`, camera[2] - camera[0] >= 8 && camera[2] - camera[0] <= 18, `the disabled row's picture ${rgb(camera)}: wanted at half strength`);
 }
 // Not process.exit() (toolbar-size.mjs says why).
 process.exitCode = failed;

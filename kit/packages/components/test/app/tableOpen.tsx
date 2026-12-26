@@ -1,5 +1,6 @@
 // A small file chooser (test/table_open.py): a folder, a link to a folder, two files and a link to a
-// file, which is disabled. What the app does with a row is under test, by the pointer, the keyboard
+// file, which is disabled. The link to a folder is drawn as one whose item is not there (`isAbsent`),
+// which changes nothing it does. What the app does with a row is under test, by the pointer, the keyboard
 // and an assistive client: a folder or a link to one is entered, and only a file is ever chosen.
 // "Places only" makes the table open folders alone (`isOpenable`), "Music shut" takes that from one of
 // them, under the same key, and "Rename" edits a name until Escape.
@@ -36,6 +37,7 @@ const COLUMNS: readonly TableColumn<Row>[] = [
 
 const keyOf = (row: Row) => row.id;
 const isFileLink = (row: Row) => row.kind === "file link";
+const isFolderLink = (row: Row) => row.kind === "folder link";
 const isPlace = (row: Row) => row.kind.startsWith("folder");
 const isPlaceButMusic = (row: Row) => isPlace(row) && row.id !== "music";
 
@@ -105,7 +107,7 @@ const App: FC = () => {
     <Page>
       <Pane>
         <Table testID="v" label="Files" rows={ROWS} rowKey={keyOf} columns={COLUMNS} className="grow" shouldAutoFocus
-          isDisabled={isFileLink} isOpenable={opens === "all" ? undefined : opens === "places" ? isPlace : isPlaceButMusic}
+          isDisabled={isFileLink} isAbsent={isFolderLink} isOpenable={opens === "all" ? undefined : opens === "places" ? isPlace : isPlaceButMusic}
           edit={draft === undefined ? undefined : {
             row: "report", column: "name", label: "Name of report.txt", text: draft,
             onChange: setDraft, onCommit: () => {}, onCancel: () => setDraft(undefined),

@@ -196,6 +196,21 @@ test("each thing a row shows is sent when it changes, alone", async () => {
   assert.deepEqual((await sent({ ...anew({ d: { isFolder: true } }), selected: ["c"] })).map((r) => [r.key, r.gi]), [["d", "accent"]]);
 });
 
+test("a row whose item is not there is sent as absent, and as any other row while it is selected", async () => {
+  const sent = table();
+  const given = { ...anew({ d: { isFolder: true } }), selected: ["b"] };
+  const marks = (records) => records.map((r) => [r.key, r.sel, r.gi]);
+  await sent(given);
+  const isAbsent = (r) => r.id === "d";
+  assert.deepEqual(marks(await sent({ ...given, isAbsent })), [["d", "absent", "row"]]);
+  const others = (await sent({ ...given, isAbsent, selected: ["b", "d"] })).find((r) => r.key === "d");
+  const plain = table();
+  assert.deepEqual(others, (await plain({ ...given, selected: ["b", "d"] })).find((r) => r.key === "d"));
+  // Disabled as well, it is a disabled row.
+  await sent({ ...given, isAbsent });
+  assert.deepEqual(marks(await sent({ ...given, isAbsent, isDisabled: isAbsent })), [["d", "off", "row"]]);
+});
+
 test("another width for a column makes no record again", async () => {
   const sent = table();
   let made = 0;

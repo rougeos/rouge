@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Opening a row of a table (`onOpen`, src/table.tsx), in the file chooser of test/app/tableOpen.tsx:
-a folder and a link to a folder are entered, a file is chosen, a link to a file is disabled.
+a folder and a link to a folder are entered, a file is chosen, a link to a file is disabled. The link to
+a folder is absent (`isAbsent`, T772): all that is held of it here holds of a row that is only paler.
 
 - the pointer: a press selects, a double press opens;
 - the keyboard: the arrows reach the link to a folder and pass the disabled row over, and Return,

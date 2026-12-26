@@ -29,6 +29,13 @@ Each entry says what changed, and one of:
 
 ## 2026-12-26
 
+- **New. A table's row can say that its item is not there now: `Table`'s `isAbsent`** (T772). For an app
+  that was removed and whose data was kept, or a disk that is not plugged in: the row is paler at rest, and
+  is selected, opened and reached with the keyboard as any other. Selected, it looks as the others do. Say
+  what it is in words too, in one of its cells: a screen reader hears nothing of a paler row. A row that
+  cannot be used stays `isDisabled`.
+  - **Note.** The picture of a disabled row is drawn at half strength now, as its icon and text were dimmed
+    already.
 - **Note. An app of the image has its icon there** (T869). `kit-react service-files` writes `Icon=<id>` in the
   app's desktop entry and the drawing that `kit.icon` names at `icons/hicolor/scalable/apps/<id>.svg`, as
   `kit-react package` does for a Flatpak: a fourth file, which the app's element installs. A `kit.icon` that

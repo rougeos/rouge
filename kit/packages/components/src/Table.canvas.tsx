@@ -23,7 +23,9 @@ type File = { id: string; name: string; kind: string; size: number; modified: st
 type Item = { id: string; name: string; kind: string; size: string; icon: IconData; tone: "primary" | "secondary" | "accent" };
 /** A pixel's red, green, blue and alpha (0 to 255) at `x`, `y`, each from 0 to 1 across the picture. */
 type Paint = (x: number, y: number) => readonly [number, number, number, number];
-type Sample = { id: string; name: string; kind: string; size: string; pixels?: { width: number; height: number; paint: Paint; isCut?: boolean } };
+type Pixels = { width: number; height: number; paint: Paint; isCut?: boolean };
+type Sample = { id: string; name: string; kind: string; size: string; pixels?: Pixels };
+type AppRow = { id: string; name: string; status: "Installed" | "Installing" | "Uninstalled"; pixels?: Pixels };
 
 //
 // Constants.
@@ -151,6 +153,31 @@ const LIST_ICON_CASES = [
 // so it is refused, and one has not arrived: both keep their icons.
 const mix = (a: number, b: number, t: number) => a + (b - a) * t;
 const inDisc = (x: number, y: number, radius: number, blur: number) => Math.min(1, Math.max(0, (radius - Math.hypot(x, y)) / blur + 0.5));
+// An app's icon: a round-cornered square from one color to another, a light disc on it.
+const appIcon = (from: readonly [number, number, number], to: readonly [number, number, number]): Pixels => ({ width: 32, height: 32, paint: (x, y) => {
+  const disc = inDisc(x - 0.5, y - 0.5, 0.2, 0.05) * 0.85;
+  const inside = inDisc(Math.max(0, Math.abs(x - 0.5) - 0.24), Math.max(0, Math.abs(y - 0.5) - 0.24), 0.22, 0.04);
+  return [mix(mix(from[0], to[0], y), 255, disc), mix(mix(from[1], to[1], y), 255, disc), mix(mix(from[2], to[2], y), 255, disc), 255 * inside];
+} });
+const APPS: readonly AppRow[] = [
+  { id: "calendar", name: "Calendar", status: "Installed", pixels: appIcon([250, 120, 90], [214, 48, 70]) },
+  { id: "notes", name: "Notes", status: "Installed", pixels: appIcon([255, 214, 90], [240, 160, 30]) },
+  { id: "terminal", name: "Terminal", status: "Installed" },
+  { id: "camera", name: "Camera", status: "Installing", pixels: appIcon([120, 130, 150], [60, 66, 84]) },
+  { id: "player", name: "Player", status: "Installing" },
+  { id: "music", name: "Music", status: "Uninstalled", pixels: appIcon([240, 90, 170], [130, 60, 220]) },
+  { id: "sketchbook", name: "Sketchbook", status: "Uninstalled", pixels: appIcon([70, 200, 180], [20, 110, 190]) },
+  { id: "radio", name: "Radio", status: "Uninstalled" },
+];
+const appColumns = (pictures: ReadonlyMap<string, DecodedImage>): readonly TableColumn<AppRow>[] => [
+  { id: "name", title: "Name", value: (a) => a.name, icon: () => appWindow, iconTone: () => "primary", picture: (a) => pictures.get(a.id), flex: 2 },
+  { id: "status", title: "Status", value: (a) => a.status, width: 120 },
+];
+const ABSENT_CASES = [
+  { id: "rest", caption: "At Rest", selected: [], isFocused: false },
+  { id: "focused", caption: "Selected, with the Focus", selected: ["notes", "music", "radio"], isFocused: true },
+  { id: "unfocused", caption: "Selected, without the Focus", selected: ["notes", "music", "radio"], isFocused: false },
+] as const;
 const SAMPLES: readonly Sample[] = [
   { id: "folder", name: "Selected Work", kind: "Folder", size: "--" },
   { id: "wide", name: "Harbor at Dusk", kind: "Wide, 3 to 2", size: "2.4 MB", pixels: { width: 32, height: 21, paint: (x, y) => {
@@ -250,6 +277,12 @@ interface EmptyTableProps {
 
 interface FocusPairProps {
   readonly focused: "list" | "table" | undefined;
+  readonly testID: string;
+}
+
+interface AppsTableProps {
+  readonly selected: readonly string[];
+  readonly isFocused: boolean;
   readonly testID: string;
 }
 
@@ -578,11 +611,11 @@ const IconList: FC<IconListProps> = props => {
   );
 };
 
-/** The samples' pictures, by row: what an app keeps of those its decoder has handed over. */
-function usePictures(): ReadonlyMap<string, DecodedImage> {
+/** The rows' pictures, by row: what an app keeps of those its decoder has handed over. */
+function usePictures(rows: readonly { readonly id: string; readonly pixels?: Pixels }[]): ReadonlyMap<string, DecodedImage> {
   return useMemo(() => {
     const pictures = new Map<string, DecodedImage>();
-    for (const { id, pixels } of SAMPLES) {
+    for (const { id, pixels } of rows) {
       if (!pixels) continue;
       const { width, height, paint, isCut } = pixels;
       const rgba = new Uint8Array(width * (isCut ? height - 1 : height) * 4);
@@ -591,7 +624,7 @@ function usePictures(): ReadonlyMap<string, DecodedImage> {
       if (made.kind === "decoded") pictures.set(id, made.image);
     }
     return pictures;
-  }, []);
+  }, [rows]);
 }
 
 /** A table with no rows that says why, and what can be done. */
@@ -607,7 +640,7 @@ const EmptyTable: FC<EmptyTableProps> = props => {
 /** Messages' list and Files' table side by side, in the look they have by themselves. */
 const FocusPair: FC<FocusPairProps> = props => {
   const { focused, testID } = props;
-  const pictures = usePictures();
+  const pictures = usePictures(SAMPLES);
   const columns = useMemo(() => filesColumns(pictures), [pictures]);
   return (
     <Row4>
@@ -623,10 +656,23 @@ const FocusPair: FC<FocusPairProps> = props => {
   );
 };
 
+/** An apps folder: installed apps, two being installed, whose rows are disabled, and removed ones whose
+ *  data was kept, whose rows are absent. */
+const AppsTable: FC<AppsTableProps> = props => {
+  const { selected, isFocused, testID } = props;
+  const pictures = usePictures(APPS);
+  const columns = useMemo(() => appColumns(pictures), [pictures]);
+  return (
+    <Table label="Apps" rows={APPS} rowKey={(a) => a.id} columns={columns} defaultSelected={selected}
+      isDisabled={(a) => a.status === "Installing"} isAbsent={(a) => a.status === "Uninstalled"}
+      isFramed forceState={isFocused ? ["focus"] : undefined} testID={testID} />
+  );
+};
+
 /** The samples in a table, those with a picture showing it in their icon's place. */
 const PictureTable: FC<PictureTableProps> = props => {
   const { size, look, testID } = props;
-  const pictures = usePictures();
+  const pictures = usePictures(SAMPLES);
   const columns = useMemo(() => sampleColumns(pictures), [pictures]);
   return (
     <Table label="Files" rows={SAMPLES} rowKey={(f) => f.id} columns={columns} defaultSelected={["tall", "square"]} size={size} look={look}
@@ -835,6 +881,22 @@ export const TablePictures = entry("Table: pictures in rows", () => (
       ))}
     </Row4>
   </Stack3>
+), { group: "Components/List and Table", size: "content", padding: 24 });
+
+export const TableAbsentRows = entry("Table: rows whose item is not there now", () => (
+  <Preview>
+    <Stack3>
+      <PictureNote>Music, Sketchbook and Radio were removed and their data kept: their rows are paler, and are still selected, opened and reached with the keyboard as any other. Camera and Player are being installed: their rows are disabled, paler still, and cannot be selected. A selected row has its full contrast, whether its app is there or not; the Status column then tells them apart.</PictureNote>
+      <Row4>
+        {ABSENT_CASES.map((c) => (
+          <Labeled key={c.id}>
+            <Caption>{c.caption}</Caption>
+            <PictureBox><AppsTable selected={c.selected} isFocused={c.isFocused} testID={`tab-${c.id}`} /></PictureBox>
+          </Labeled>
+        ))}
+      </Row4>
+    </Stack3>
+  </Preview>
 ), { group: "Components/List and Table", size: "content", padding: 24 });
 
 export const ListsSelection = entry("Lists: the selection follows the focus", () => (
