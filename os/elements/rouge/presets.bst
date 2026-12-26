@@ -87,6 +87,15 @@
 #
 # And a limit on the size of one message on a person's session bus (T1538),
 # which takes settings of our own that the bus is started with.
+#
+# And the two sound servers started with the graphical session, not with the
+# person's service manager (T1570): rtkit gives real-time priority only to a
+# person who has a session at a screen (polkit, allow_any: no), and PipeWire
+# asks once, when it starts a thread. A manager that runs before any session
+# (a lingering one, as the TEST image's dev account has) started them refused.
+# Sockets still start them for whoever asks first. Not covered: a socket used
+# before any session, or a server started again in the minute after a sign-out.
+# Integrity test G3.
 kind: manual
 
 sources:
@@ -139,6 +148,12 @@ config:
     for u in systemd-pcrproduct.service systemd-pcrlogin@.service; do
       [ -e "%{indep-libdir}/systemd/system/$u" ]
       install -Dm644 50-rouge-no-nvpcr.conf "%{install-root}%{indep-libdir}/systemd/system/$u.d/50-rouge-no-nvpcr.conf"
+    done
+  - |
+    u="%{install-root}%{indep-libdir}/systemd/user"
+    install -d "$u/graphical-session.target.wants"
+    for s in pipewire pipewire-pulse; do
+      ln -s "../$s.service" "$u/graphical-session.target.wants/$s.service"
     done
   - install -d "%{install-root}%{sysconfdir}/systemd/system-generators"
   - ln -s /dev/null "%{install-root}%{sysconfdir}/systemd/system-generators/systemd-ssh-generator"
