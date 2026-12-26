@@ -197,8 +197,14 @@ pub(crate) fn read_by(s: &mut UnixStream, to: &mut [u8], end: Instant) -> Option
 /// then).
 pub(crate) fn ended(pidfd: RawFd) -> bool {
     let mut p = libc::pollfd { fd: pidfd, events: libc::POLLIN, revents: 0 };
-    // SAFETY: one pollfd; no wait.
-    unsafe { libc::poll(&mut p, 1, 0) != 0 }
+    loop {
+        // SAFETY: one pollfd; no wait.
+        let r = unsafe { libc::poll(&mut p, 1, 0) };
+        // An interrupted question is no answer.
+        if r >= 0 || io::Error::last_os_error().kind() != io::ErrorKind::Interrupted {
+            return r != 0;
+        }
+    }
 }
 
 /// Until there is something to read on `s`, for as long as that takes; None

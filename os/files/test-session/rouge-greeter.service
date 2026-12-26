@@ -5,9 +5,11 @@
 Description=Sign-in screen
 After=systemd-user-sessions.service rouge-accounts.service systemd-logind.service getty@tty1.service
 Conflicts=getty@tty1.service
-# There is nothing else to sign in with: it is started again for as long as it
-# ends, at once and then in pauses that grow to 10 s.
-StartLimitIntervalSec=0
+# It is started again, at once and then in pauses that grow to 10 s. One that
+# ends 8 times within 5 minutes, ready or not, gives way to the text login.
+StartLimitIntervalSec=300
+StartLimitBurst=8
+OnFailure=rouge-screen@-failed.service
 
 [Service]
 User=rouge-greeter

@@ -10,6 +10,7 @@ by drop-ins: the image's compositor has no sign-in words and says no `shown N`
 yet. `ask` is one request by whoever runs it.
 """
 
+import glob
 import json
 import os
 import signal
@@ -122,7 +123,11 @@ def kills():
             break
         t = time.monotonic()
         os.kill(int(pid), 9)
-        back = wait(lambda: active("rouge-greeter") and out("systemctl show -P MainPID rouge-greeter") not in (pid, "0"), 20)
+        def another():
+            new = out("systemctl show -P MainPID rouge-greeter")
+            return active("rouge-greeter") and new.isdigit() and new not in (pid, "0")
+
+        back = wait(another, 20)
         times.append(round(time.monotonic() - t, 1) if back else None)
     check("greeter back after each of six kills, within 12 s", all(t is not None and t <= 12 for t in times), times)
     check("greeter in front after them", wait(greeter_front, 5), state())
@@ -202,11 +207,14 @@ def failing():
         os.chmod(f"{RUN}/bin/loginctl", 0o755)
         sh("chvt 5")
         rc = sh(f"PATH={RUN}/bin:$PATH sh {screen}")[0]
-        check(f"a session in front whose {what} cannot be asked counts as somebody's",
-              rc == 0 and front() == "tty5", f"rc={rc} {state()}")
+        # With a failure, so that its unit asks again.
+        check(f"a session in front whose {what} cannot be asked is not come over",
+              rc == 1 and front() == "tty5", f"rc={rc} {state()}")
     sh("systemctl start rouge-screen.service; chvt 1")
 
     # Killed once: run again.
+    if os.path.exists(f"{RUN}/killed"):
+        os.unlink(f"{RUN}/killed")
     with open(f"{RUN}/once", "w") as f:
         f.write(f"#!/bin/sh\n[ -e {RUN}/killed ] || {{ : >{RUN}/killed; kill -KILL $$; }}\nexec {screen}\n")
     drop_in("rouge-screen.service", "g20", f"[Service]\nExecStart=\nExecStart=/bin/sh {RUN}/once\n")
@@ -242,6 +250,15 @@ def failing():
     # On an empty terminal and with a screen that could start, only the text
     # login that was fallen back to holds the late call back.
     broken(False)
+
+    # A screen that gets ready and then ends, each time.
+    drop_in("rouge-greeter.service", "g20", "[Service]\nNotifyAccess=all\nRestartSteps=0\n"
+            "ExecStart=\nExecStart=/bin/sh -c \"systemd-notify --ready; sleep 2; exit 1\"\n")
+    sh("systemctl stop getty@tty1; rm -f /run/rouge-text-login; systemctl restart rouge-screen.service")
+    check("a sign-in screen that gets ready and ends again and again ends in the text login", wait(text_login, 40),
+          f"{out('systemctl show -P Result rouge-greeter')} {state()}")
+    undo("rouge-greeter.service", "g20")
+    sh("systemctl reset-failed rouge-greeter")
 
     def getty():
         return out("systemctl show -P InvocationID getty@tty1.service")
@@ -297,9 +314,9 @@ def noted():
 
 
 def clean():
-    return (greeter_front() and not open_folder() and not active(session())
+    return (greeter_front() and not open_folder() and out(f"systemctl is-active {session()}") in ("inactive", "failed")
             and not os.path.exists(f"/run/rouge-session/{USER}.permit")
-            and not os.path.exists("/run/rouge/accounts/try"))
+            and not glob.glob("/run/rouge/accounts/try-*"))
 
 
 def helper():
@@ -392,13 +409,24 @@ def helper():
     absent = not os.path.exists(space)
 
     before = len(noted())
+    cursor = out("journalctl -b -n 0 --show-cursor | sed -n 's/^-- cursor: //p'")
+    t = time.monotonic()
     a = try_password(PASSWORD)
+    took = time.monotonic() - t
     told = out(f"cat {space}")
     check("a sign-in from the sign-in screen writes that person's space file before it is answered",
           absent and '"view":"own"' in told, f"absent before: {absent}, after: {told}")
     check("the right password: the session in front, the greeter gone",
           a == {"answer": "done"} and wait(lambda: front() == "tty8" and not active("rouge-greeter"), 10),
-          f"{a} {state()}")
+          f"{a} in {took:.2f} s {state()}")
+
+    def rules_after():
+        # The unit's own lines: the greeter stopped, then the rules started.
+        said = out(f"journalctl -b --after-cursor='{cursor}' -o cat --no-pager -u rouge-greeter -u rouge-screen@{USER}").splitlines()
+        stops = [i for i, x in enumerate(said) if x.startswith("Stopped ")]
+        return bool(stops) and any(x.startswith("Starting ") for x in said[stops[0]:])
+
+    check("and the rules are run again once the greeter has stopped", wait(rules_after, 10))
     # A time of the clock since the start, in microseconds, still to come when
     # it was read.
     got = noted()[before:]
@@ -408,7 +436,8 @@ def helper():
     check("and a start that is no sign-in is given none", noted()[-1].startswith("none:"), noted()[-1:])
     logs = f"{{ journalctl -b -o cat --no-pager; cat /run/rouge/accounts/ops.log; }} | grep -c -F -e {PASSWORD} -e not-the-password"
     check("neither password, right or wrong, is in a journal or a log of the service",
-          os.path.getsize("/run/rouge/accounts/ops.log") > 0 and out(logs) == "0", out(logs))
+          os.path.getsize("/run/rouge/accounts/ops.log") > 0 and out(logs) == "0"
+          and sh("journalctl -b -q -u rouge-accounts -n 1 | grep -q .")[0] == 0, out(logs))
     # The greeter was stopped by the sign-in.
     if os.path.exists(f"{RUN}/ended"):
         os.unlink(f"{RUN}/ended")
