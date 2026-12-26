@@ -17,7 +17,7 @@ const APP = {
 };
 const SOURCE = {
   name: "flathub", title: "Flathub", ours: false, state: "on", branch: "stable",
-  catalogue: { path: "/home/ana/config/flatpak/appstream/flathub/x86_64/active", asked: 1798027200, mark: "4c1f" },
+  catalogue: { path: "/home/ana/config/flatpak/appstream/flathub/x86_64/8c1e47", asked: 1798027200, mark: "4c1f" },
   mark: "a07b",
 };
 

@@ -608,9 +608,19 @@ fn bring(
     Ok(true)
 }
 
-fn catalogue(remote: &Remote, mark: Or<String>) -> Option<Catalogue> {
+fn catalogue(remote: &Remote, there: Or<changed::There>) -> Option<Catalogue> {
     let asked = std::fs::metadata(&remote.asked).ok()?.modified().ok()?.duration_since(UNIX_EPOCH).ok()?.as_secs();
-    remote.catalogue.join("appstream.xml.gz").is_file().then(|| Catalogue { path: remote.catalogue.to_string_lossy().into_owned(), asked, mark })
+    let has_it = |folder: &Path| folder.join("appstream.xml.gz").is_file();
+    // The folder itself, not the link that leads there now: the mark and what
+    // is read under the path are then of one catalogue. One that went since it
+    // was seen is named by the link again, and by no mark.
+    let seen = there.map(|c| (remote.catalogue.with_file_name(c.folder), c.mark)).ok().filter(|(folder, _)| has_it(folder));
+    let (path, mark) = match seen {
+        Some((folder, mark)) => (folder, Ok(mark)),
+        None if has_it(&remote.catalogue) => (remote.catalogue.clone(), Err("not-known")),
+        None => return None,
+    };
+    Some(Catalogue { path: path.to_string_lossy().into_owned(), asked, mark })
 }
 
 /// FLATPAK_ERROR_NOT_CACHED.

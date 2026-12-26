@@ -23,6 +23,6 @@ Each file is a list of the messages that one call got, in order: several for `Re
 | `watch-update-all` | `Watch`: an `UpdateAll` that is done, with a row for each app, one of them open; before it a job that was cut, and its repeat |
 | `settings`, `set-updates` | `Settings`, `SetUpdates`: updates by themselves are off |
 
-- Replaced by fixed values, because each run has its own: every `commit` and `installation` (the same app keeps the same one), every `job`, the times `asked`, `date` and `installed`, and every `open_mark`, `sources_mark` and `mark` of a source or a catalogue. Sizes are those of the recorded run.
+- Replaced by fixed values, because each run has its own: every `commit` and `installation` (the same app keeps the same one), every `job`, the times `asked`, `date` and `installed`, and every `open_mark`, `sources_mark` and `mark` of a source or a catalogue, and the folder's name at the end of a `catalogue.path`. Sizes are those of the recorded run.
 - `access-with-grant` is put together from two recorded pieces: its `access`, and the fields around it from the same call for another app of the same source.
 - What an app gets in four more cases is in `os/tests/flatpak-would-get`, compared word for word.

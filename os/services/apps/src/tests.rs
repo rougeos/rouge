@@ -2311,11 +2311,63 @@ fn a_watch_tells_of_the_sources() {
     };
     assert_eq!(next(), listed["sources_mark"]);
     set_source(&apps, SOURCE, "xa.disable", "true");
-    let off = std::iter::repeat_with(&mut next).find(|m| *m != listed["sources_mark"]).unwrap();
+    // Within some of the answers, which are repeated: else this would not end.
+    let off = std::iter::repeat_with(&mut next).take(50).find(|m| *m != listed["sources_mark"]).expect("the change is told");
     drop((ours, reader));
     ended.join().unwrap();
     set_source(&apps, SOURCE, "xa.disable", "false");
     assert_ne!(listed["sources_mark"], off);
     assert_eq!(watched(&service), listed["sources_mark"]);
+}
+
+// A reader reads files under `path` while refreshes may move on: what is under
+// one path is one catalogue's.
+#[test]
+fn a_catalogues_path_is_of_that_catalogue_alone() {
+    let source = copied();
+    let apps = account(&format!("{}/ok", serve(source.join("repo"))));
+    let catalogue = || apps.list().unwrap().sources.remove(0).catalogue.unwrap();
+    let read = |path: &str| std::fs::read(Path::new(path).join("appstream.xml.gz"));
+    apps.refresh(SOURCE, &|_| {}).unwrap();
+    let a = catalogue();
+    let of_a = read(&a.path).unwrap();
+    assert!(!a.path.ends_with("/active"), "{}", a.path);
+
+    publish(&source.join("repo"), "app org.example.Newer org.example.Platform 1; flatpak build-export repo org.example.Newer stable");
+    apps.refresh(SOURCE, &|_| {}).unwrap();
+    let b = catalogue();
+    assert!(a.path != b.path && a.mark != b.mark);
+    let of_b = read(&b.path).unwrap();
+    assert_ne!(of_a, of_b);
+    // Gone, or still as it was.
+    assert!(read(&a.path).map_or(true, |now| now == of_a));
+
+    // The first again, as Flatpak puts it there: a new folder of the same name.
+    std::fs::create_dir_all(&a.path).unwrap();
+    std::fs::write(Path::new(&a.path).join("appstream.xml.gz"), &of_a).unwrap();
+    let active = Path::new(&a.path).with_file_name("active");
+    let point = |to: &std::ffi::OsStr| {
+        std::fs::remove_file(&active).unwrap();
+        std::os::unix::fs::symlink(to, &active).unwrap();
+    };
+    point(Path::new(&a.path).file_name().unwrap());
+    let again = catalogue();
+    assert_eq!((&again.path, &again.mark), (&a.path, &a.mark));
+    assert_eq!(read(&again.path).unwrap(), of_a);
+
+    // A link that leads to no folder beside it: no path is made of it.
+    let arch_dir = active.parent().unwrap();
+    std::fs::create_dir_all(arch_dir.join("sub/dir")).unwrap();
+    std::fs::write(arch_dir.join("sub/dir/appstream.xml.gz"), &of_a).unwrap();
+    std::fs::write(arch_dir.join("file"), "").unwrap();
+    std::os::unix::fs::symlink(&a.path, arch_dir.join("link")).unwrap();
+    let known = sources::of_image(&apps.folders);
+    for to in [".", "..", "sub/dir", "nothing", "file", "link", &a.path, "sub/"] {
+        point(to.as_ref());
+        assert_eq!(changed::look(&apps.account, &known).sources[0].catalogue.as_ref().map(|c| &c.mark), Err(&"not-known"), "{to}");
+    }
+    point("sub/dir".as_ref());
+    let odd = catalogue();
+    assert_eq!((odd.path.ends_with("/active"), odd.mark), (true, Err("not-known")));
 }
 

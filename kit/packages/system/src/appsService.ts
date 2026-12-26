@@ -84,7 +84,7 @@ export function installationsOf(app: Pick<InstalledApp, "installation" | "otherB
 }
 
 export interface AppCatalogue {
-  /** The folder of its files, which a refresh replaces whole. */
+  /** The folder of its files: of this catalogue alone, and gone once another one is there. */
   readonly path: string;
   /** When the source last answered: seconds since 1970. */
   readonly askedAt: number;

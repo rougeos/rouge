@@ -135,7 +135,9 @@ type Job (
 )
 
 type Catalogue (
-  # AppStream's folder: appstream.xml.gz and icons/.
+  # AppStream's folder: appstream.xml.gz and icons/. It is of this catalogue
+  # alone, and gone once another one is there. With mark_missing it may be the
+  # link that leads to the one that is there.
   path: string,
   # When the source last answered.
   asked: int,

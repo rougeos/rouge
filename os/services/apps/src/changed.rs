@@ -12,6 +12,7 @@ use crate::flatpak::{self, KeyFile};
 use crate::open::note;
 use crate::sources::Source;
 use crate::wire::Or;
+use std::ffi::OsString;
 use std::path::Path;
 
 /// The bytes of the account's configuration and of a source's keys.
@@ -23,7 +24,15 @@ pub struct Seen {
     /// Missing when the account does not have the source.
     pub mark: Or<String>,
     /// Missing when there is no catalogue that says which it is.
-    pub catalogue: Or<String>,
+    pub catalogue: Or<There>,
+}
+
+/// The catalogue that is there, by one reading of the link to it.
+#[derive(Clone)]
+pub struct There {
+    pub mark: String,
+    /// The name of its folder, beside the link.
+    pub folder: OsString,
 }
 
 pub struct Look {
@@ -73,12 +82,23 @@ fn source(repo: &Path, config: &KeyFile, known: &Source) -> Or<(Seen, bool, Stri
         get("gpgkeypath").as_bytes(),
         &keys,
     ]);
-    // Flatpak's own word for the catalogue that is there: where `active`
-    // leads, a folder with the commit's name.
-    let link = repo.with_file_name("appstream").join(name).join(flatpak::arch()).join("active");
-    let catalogue = std::fs::read_link(link).map(|to| digest(&[to.as_os_str().as_encoded_bytes()])).map_err(|_| "not-known");
+    let catalogue = there(&repo.with_file_name("appstream").join(name).join(flatpak::arch()).join("active"));
     let is_on = !matches!(get("xa.disable").trim(), "true" | "1");
     Ok((Seen { mark: Ok(mark), catalogue }, is_on, get("xa.default-branch")))
+}
+
+/// Flatpak's own word for the catalogue that is there: where `active` leads,
+/// a folder with the commit's name. Flatpak puts such a folder in place whole
+/// and never changes it, so its path is of one catalogue. A link that leads
+/// anywhere else than to a folder beside it says nothing.
+fn there(active: &Path) -> Or<There> {
+    let to = std::fs::read_link(active).map_err(|_| "not-known")?.into_os_string();
+    let is_name = !to.as_encoded_bytes().contains(&b'/') && to != "." && to != "..";
+    let folder = active.with_file_name(&to);
+    if !is_name || !std::fs::symlink_metadata(folder).is_ok_and(|m| m.is_dir()) {
+        return Err("not-known");
+    }
+    Ok(There { mark: digest(&[to.as_encoded_bytes()]), folder: to })
 }
 
 /// What is there of the sources that the image names, in the account.
@@ -91,7 +111,7 @@ pub fn look(account: &Path, known: &[Source]) -> Look {
         match config.as_ref().map_err(|why| *why).and_then(|config| source(&repo, config, k)) {
             Ok((seen, is_on, branch)) => {
                 let or_none = |m: &Or<String>| m.clone().unwrap_or_default();
-                parts.extend([k.name.clone(), k.title.clone(), branch, is_on.to_string(), or_none(&seen.mark), or_none(&seen.catalogue)]);
+                parts.extend([k.name.clone(), k.title.clone(), branch, is_on.to_string(), or_none(&seen.mark), seen.catalogue.as_ref().map(|c| c.mark.clone()).unwrap_or_default()]);
                 sources.push(seen);
             }
             Err(why) => {

@@ -95,7 +95,7 @@ It reads only what is on the machine, so it also answers offline.
       "state": "on",
       "branch": "stable",
       "catalogue": {
-        "path": "/home/ana/config/flatpak/appstream/flathub/x86_64/active",
+        "path": "/home/ana/config/flatpak/appstream/flathub/x86_64/8c1e47…64 characters…",
         "asked": 1798027200,
         "mark": "4c1f…32 characters…"
       },
@@ -174,7 +174,7 @@ For a reader written before this field, `can` is a field that is missing with it
 | `ours` | whether it is our own |
 | `state` | `on`, or `off`: turned off or removed in this account. A removed one comes back at the next sign-in |
 | `branch` | its default branch, as the account has it: Flatpak notes it when it installs or updates something. `Look` goes by the same. Missing: `not-given` |
-| `catalogue.path` | the folder of its catalogue |
+| `catalogue.path` | the folder of its catalogue: of this one alone, and gone once another is there. With `catalogue.mark` missing it may be the link that leads to the one that is there |
 | `catalogue.asked` | when the source last answered, in seconds since 1970 |
 | `catalogue.mark` | which catalogue it is: see [Results that are kept](#results-that-are-kept). Missing: `not-known` |
 | `mark` | which source this is, under this name. Missing: `not-known` |
@@ -197,15 +197,15 @@ A store that keeps what it read, from one start to the next, has to know without
 - `sources_mark_missing`: it cannot be told of all sources together. Go by each source's own.
 - A change while `List` reads is not lost: its `sources_mark` is from before the reading, so `Watch` says another.
 - Compare the two `sources_mark` as the two `open_mark`: at each word of `watch` and when a `list` comes back, holding back only where your `list` had no mark, and never let an older `list` replace a newer one. Nothing is told of what changed while nobody listened, and nothing needs to be: the next `List` or `Watch` has the mark of then.
-- You read the catalogue's files yourself. If a `Refresh` may have run while you did, `List` again and compare `catalogue.mark`.
+- You read the catalogue's files yourself, all under one `path`. Note the folder's inode before you read, and look again after: if it is gone or another, `List` again and read that. Do not keep a `path` beyond the next `List`; `sources_mark` says when to make one.
 - A source's `mark` says nothing of who signs in at its address or what follows `?` in it: those are left out before it is made, so that nothing private is in it or can be tried against it. So a change of them alone is no change.
 
 ```ts
 type Saved = { mark: string; catalogue: string; branch: string };
-const word = (g: Given<string, unknown>) => (g.kind === "value" ? g.value : undefined);
+const word = (g: Given<string, string>) => (g.kind === "value" ? g.value : undefined);
 
 function mayShow(saved: Saved, now: AppSource): "show" | "read again" | "hold back" {
-  if (now.state === "off" || now.mark.kind === "missing") return "hold back";
+  if (!now.isOn || now.mark.kind === "missing") return "hold back";
   if (now.catalogue.kind === "missing" || now.catalogue.value.mark.kind === "missing") return "hold back";
   const same = saved.mark === now.mark.value && saved.catalogue === now.catalogue.value.mark.value && saved.branch === (word(now.branch) ?? "");
   return same ? "show" : "read again";
