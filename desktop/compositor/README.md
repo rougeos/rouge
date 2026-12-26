@@ -1233,6 +1233,9 @@ shares no build with the renderer.
     WAYLAND_DISPLAY=wayland-N`, which has 5 s to answer, and starts the shell's processes (the
     pieces from folders and `--shell`). On a screen `XDG_SESSION_ID` goes with it: the person's
     manager outlives a session, and the next one has another id (T1324).
+  - It never waits for the service manager (T1739, `Manager` in `src/session.rs`). While that one's socket is
+    full, what it was to be told is told again with the next word, or 100 ms later: of each name the last word.
+    The log says so once. If `READY=1` cannot be told at all, the compositor ends.
   - It sends `READY=1` once every shell process it waits for (all but a piece with `shows = no`)
     is in, or 2 s after its start (`READY_BOUND` in
     `src/shell.rs`), whichever comes first (task T351). Why: `READY=1` is what lets
@@ -2519,7 +2522,8 @@ comes at once. And a strip whose zone comes after
 `READY=1` was sent at the bound (T361, case h): of four windows opened at `READY=1`, the one too tall
 for the room left is fitted with one configure, the one that only overhangs the zone is moved in at
 its size with none, the one the person moved over the zone's place stays, and the one inside gets
-nothing.
+nothing. And with that socket full as the compositor starts (T1739), it answers all the while, and
+`READY=1` comes once it is read, one time.
 
 Then a window handled without its app (task T120, stage 1), with a ping delay of 0.6 s
 (`ROUGE_COMPOSITOR_TEST_PING_MS`, test input only): a press pings the client, which answers; ten
