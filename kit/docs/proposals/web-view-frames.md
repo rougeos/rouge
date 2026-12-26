@@ -31,8 +31,9 @@ Under our compositor with no screen, frames as pixels in memory, renderer on llv
 | A select's list (the engine's second picture) | arrived and drawn |
 | Resize | frames of the new width arrive; the last one holds meanwhile |
 
-**Did not work: a change of scale on an open view.** The view was told scale 2 and the engine went on
-painting 380x836 points at 380x836 pixels, on both processors. macOS doubled. Cause not found.
+**Did not work: a scale of 2**, on an open view or a new one. The engine asks for the screen's scale, is
+answered 2, and paints one pixel a point all the same (M); `--force-device-scale-factor=2` changes nothing.
+macOS doubled. Cause not found. Only frames from the processor were seen; a card may differ.
 
 **Repaired: the window was not woken.** Nothing called the renderer surface's `set_waker`, so a new frame
 was seen only when something else drew the window. Before: 7 of about 300 frames drawn in 5 s, and a page
@@ -178,6 +179,9 @@ a run shows), and libraries the system lacks. Those it can, it takes from the pa
 
 ## Not verified
 
+- The reading pack on a card. It was rehearsed on hosted runners: it ran to its end on both processor types,
+  with frames from the processor. Its frame sizes say whether a card's frames are doubled (2528x1512 for the
+  2560x1600 screen) or not (1264x756), and every figure is read with that in mind.
 - Anything on a graphics card: that frames come as dmabuf at all, their format and modifier, the import.
 - The scale change on an open view.
 - 120 pictures a second from the engine.

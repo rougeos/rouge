@@ -12,6 +12,9 @@ with a screen that is not there, on the machine's graphics card, and a test page
 Send back `web-view-reading.txt`, the one file it writes. The file names no card and no driver by
 purpose; read it before you send it.
 
+Each line of frames ends with their size. At 2560x1600 a doubled page is 2528x1512; 1264x756 means the engine
+painted one pixel a point (seen with frames from the processor), and the figures are for a quarter of the pixels.
+
 It counts, at 2560x1600 and 5120x2880, with the engine asked for 60 and for 120 pictures a second:
 
 - whether the engine can run at all: the memory page against the library's alignment, and

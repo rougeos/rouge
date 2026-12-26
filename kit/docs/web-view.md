@@ -138,7 +138,8 @@ launcher must account for it (and the reason should be found).
 
 - **Linux on a graphics card.** The probe runs with frames from the processor; the dmabuf import is wired and
   has never run on a card (`docs/proposals/web-view-frames.md`, which also says why a frame may tear).
-- **A change of scale on an open view** (Linux): the engine goes on at the old scale.
+- **A device scale of 2** (Linux): the engine asks, is told 2, and paints one pixel a point, on an open view
+  or a new one. `--force-device-scale-factor=2` did not change it.
 - **Windows.** Not started (shared D3D11 textures; Rune's surface has them).
 - **Focus leaving the page.** Tab cycles inside the page: the Embedded Framework's off-screen
   mode did not ask us to take focus back in our tests.
