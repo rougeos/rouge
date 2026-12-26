@@ -3,7 +3,8 @@
 // dark, for an active and an inactive window, beside the frame assembled from those same pictures
 // the way the compositor puts them together: the shadow cut in nine and stretched around the
 // window, the bar's start and end with its middle stretched between them, the controls and the
-// title over the bar, and the four corners cut by the corner mask. The frame is assembled at the
+// title over the bar, the four corners cut by the corner mask, and the light line on the window's
+// edge cut in nine as the shadow is, over all of it. The frame is assembled at the
 // design's geometry (a 38-point bar, the lights 12 points wide with the first one's center 19 in
 // from the corner, the corner radius 18); the compositor still asks for its older sizes (a
 // 28-point bar, 14-point buttons, radius 10) until its constants change. Two more rows: a long
@@ -177,9 +178,14 @@ async function paintFrame(appearance: Appearance, scale: number, isActive: boole
   // twice the largest reach and the corner's whole curve, plus one. A continuous corner runs 1.25
   // times its radius, here with the line one point outside the window. The active window's holds
   // more of the window, and room for its wide blur to end (T832).
-  const inside = isActive ? SHADOW.inside + SHADOW.fade : Math.ceil(1.25 * (RADIUS + 1) - 1);
+  const curve = Math.ceil(1.25 * (RADIUS + 1) - 1);
+  const inside = isActive ? SHADOW.inside + SHADOW.fade : curve;
   const side = (2 * px(SHADOW.reach + inside) + 1) / scale;
   const shadow = await ask("Shadow", { piece: "shadow", width: side, height: side, isActive, radius: RADIUS });
+  // The rim at the size the compositor asks it at (`rim_key`, frames.rs): the corner's curve twice,
+  // plus one.
+  const rimSide = (2 * px(curve) + 1) / scale;
+  const rim = await ask("Rim", { piece: "rim", width: rimSide, height: rimSide, radius: RADIUS });
 
   const w = px(WINDOW.width);
   const h = px(WINDOW.height);
@@ -192,6 +198,7 @@ async function paintFrame(appearance: Appearance, scale: number, isActive: boole
   buttons.forEach((b, i) => place(window, b.picture, px(CONTROL_START + i * CONTROL), px(CONTROL_START)));
   place(window, titlePiece.picture, px(TITLE_INSET), 0);
   cut(window, mask.picture);
+  nineSlice(window, rim.picture, px(curve), 0, 0, w, h);
   const b = px(shadow.answer.reach ?? 0);
   const a = px(shadow.answer.corner ?? 0);
   const frame = blank(w + 2 * b, h + 2 * b);

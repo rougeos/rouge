@@ -1,13 +1,14 @@
 // The desktop's painter (docs/painter.md): a process of the shell that draws the pieces of the
 // desktop's look the compositor puts together for every window (the title bar's parts, its
-// buttons and title, the shadow, the corner's mask, the cursor, the spinner). The compositor asks for a piece;
+// buttons and title, the shadow, the light line on its edge, the corner's mask, the cursor, the
+// spinner). The compositor asks for a piece;
 // `paint` answers with a tree, rendered off screen (docs/pictures.md) at exactly the size asked.
 // Linux only, and only in a process the shell started as its painter.
 import type { ReactElement, ReactNode } from "react";
 import { batchOf } from "./reconciler.ts";
 import { loadHost, takeShellDisplay } from "./platform.ts";
 
-export type PieceKind = "barStart" | "barMiddle" | "barEnd" | "button" | "shadow" | "cornerMask" | "title" | "cursor" | "spinner";
+export type PieceKind = "barStart" | "barMiddle" | "barEnd" | "button" | "shadow" | "cornerMask" | "title" | "cursor" | "spinner" | "rim";
 
 /** A piece asked for. Sizes in points; the fields after `appearance` only for the pieces they
  *  describe. */
@@ -24,7 +25,7 @@ export interface PieceRequest {
   readonly isActive?: boolean;
   readonly button?: "close" | "minimize" | "zoom";
   readonly look?: "normal" | "hover" | "pressed" | "inactive";
-  /** Shadows and corner masks: the window's corner radius in points. */
+  /** Shadows, rims and corner masks: the window's corner radius in points. */
   readonly radius?: number;
   /** Titles: the window's title. */
   readonly title?: string;

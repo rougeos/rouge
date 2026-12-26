@@ -1,7 +1,7 @@
 # The desktop's painter
 
 The compositor draws every window's frame (its title bar, the buttons, the title, the shadow, the
-rounded corners), the cursor and the spinner over a window whose app is not answering from pieces
+light line on its edge, the rounded corners), the cursor and the spinner over a window whose app is not answering from pieces
 that a process of the shell paints for it: the
 painter. The painter is a kit app with no window. It names the set of pieces it paints (a look),
 and the compositor asks it for each piece it needs, by kind, state, size, scale and appearance.
@@ -30,10 +30,10 @@ painter.serve("rouge", request => {
 ```
 
 - **The request** (`PieceRequest`): `piece` (`barStart`, `barMiddle`, `barEnd`, `button`,
-  `shadow`, `cornerMask`, `title`, `cursor`, `spinner`), its size in points (`width`, `height`)
+  `shadow`, `cornerMask`, `title`, `cursor`, `spinner`, `rim`), its size in points (`width`, `height`)
   and in pixels (`pixelWidth`, `pixelHeight`), `scale`, `appearance`; then, by piece: `isActive`
   (bars, titles, shadows), `button` (`close`, `minimize`, `zoom`) and `look` (`normal`, `hover`,
-  `pressed`, `inactive`), `radius` in points (shadows, corner masks), `title`, `cursor` and
+  `pressed`, `inactive`), `radius` in points (shadows, rims, corner masks), `title`, `cursor` and
   `frame`, and the spinner's `phases` (116) and `columns` (11).
 - **The spinner** (D202): one square sheet of its phases, `columns` cells a row, left to right
   then top to bottom, the first `phases` of them one clockwise turn starting at twelve o'clock
@@ -72,10 +72,11 @@ painter.serve("rouge", request => {
 `kit/apps/shell-painter` (`com.rougeos.Painter`, set `rouge-1`) paints the frame of the window frame
 our apps draw for themselves (`packages/components/src/windowFrame.tsx`), from the same parts: the
 controls are `WindowControl` and the title `WindowTitle` (both taken out of the window frame,
-which uses them), the bar is the divided layout's bar (its tone, the line under it, the frame's
-hairline edge along its top and outer side), the shadow is the window's own token
-(`shadow-window`, `shadow-window-inactive`) cast by a box with the window's continuous corners,
-and the corner mask is that corner. It paints at whatever size it is asked: the geometry is the
+which uses them), the bar is the divided layout's bar (its tone and the line under it), the shadow
+is the window's own token (`shadow-window`, `shadow-window-inactive`) cast by a box with the
+window's continuous corners, the rim is the frame's ring on that box (the light line just inside the
+edge: one line around the whole window, laid over the app's content by the compositor; T828), and
+the corner mask is that corner. It paints at whatever size it is asked: the geometry is the
 compositor's. `src/paint.tsx` answers each request; the app serves it, and the canvas entries under
 "Desktop/Window frame" (light and dark, 1x and 2x) show it, each piece beside the frame assembled
 from them as the compositor assembles it, at the design's geometry, with a long title and a
@@ -160,8 +161,8 @@ it the part prints an UNJUDGED line (in the run's summary, never a pass), except
 where a missing binary is a FAIL.
 
 The same part then starts the desktop's painter app as the shell starts it (`kit-react start
---app`), at scale 1 and 2, and reads its pieces back: its set named; the bar's hairline edge above
-its tone and the line under it; the controls in the accent, each a step darker, grey when
+--app`), at scale 1 and 2, and reads its pieces back: its set named; the bar's tone up to its top
+row and the line under it; the rim on every side and corner and nowhere else; the controls in the accent, each a step darker, grey when
 inactive; a title's ink; a corner mask; the active shadow refused (`badNumbers`) and the inactive
 one painted, at the compositor's size on `main`; the active one painted when asked large enough;
 a cursor refused; the spinner's sheet, phase 0 and a quarter turn read on the track's circle

@@ -112,6 +112,9 @@ pub const WANTED_MAX: usize = 48;
 /// to 20 points; a larger radius there, or a larger scale, has the shadow
 /// made in code (frames.rs, `shadow_key`).
 pub const SHADOW_SIDE_MAX: u32 = 512;
+/// The largest rim piece, in pixels a side (the protocol's bound): the
+/// largest radius's corners up to scale 3 (frames.rs, `rim_key`).
+const RIM_SIDE_MAX: u32 = 256;
 /// The largest piece but the spinner's sheet, in bytes: a shadow of 512x512
 /// or a title of 2048x128.
 const PIECE_MAX: usize = 1024 * 1024;
@@ -142,6 +145,7 @@ pub const CORNER_MASK: u32 = Kind::CornerMask as u32;
 pub const TITLE: u32 = Kind::Title as u32;
 pub const CURSOR: u32 = Kind::Cursor as u32;
 pub const SPINNER: u32 = Kind::Spinner as u32;
+pub const RIM: u32 = Kind::Rim as u32;
 
 /// The spinner's phases in a sheet (one turn), and its cells a row.
 pub const SPINNER_PHASES: u32 = 116;
@@ -160,6 +164,7 @@ fn bound(kind: u32) -> Option<(u32, u32)> {
         SHADOW => (SHADOW_SIDE_MAX, SHADOW_SIDE_MAX),
         TITLE => (2048, 128),
         SPINNER => (SPINNER_COLUMNS * SPINNER_CELL_MAX, SPINNER_COLUMNS * SPINNER_CELL_MAX),
+        RIM => (RIM_SIDE_MAX, RIM_SIDE_MAX),
         _ => return None,
     })
 }
@@ -170,7 +175,7 @@ fn state_ok(kind: u32, state: u32) -> bool {
         BAR_START | BAR_MIDDLE | BAR_END | TITLE => state <= 1,
         BUTTON => state < 12,
         SHADOW => (1..=RADIUS_MAX).contains(&(state >> 1)),
-        CORNER_MASK => (1..=RADIUS_MAX).contains(&state),
+        CORNER_MASK | RIM => (1..=RADIUS_MAX).contains(&state),
         CURSOR => state < 256,
         SPINNER => state == 0,
         _ => false,
@@ -278,7 +283,7 @@ fn name_ok(s: &str) -> bool {
 pub struct Piece {
     /// For the kinds drawn as they are.
     buf: Option<MemoryRenderBuffer>,
-    /// For the kinds frames.rs cuts or multiplies (shadow, corner mask):
+    /// For the kinds frames.rs cuts or multiplies (shadow, rim, corner mask):
     /// premultiplied ARGB, as in memory.
     px: Option<Vec<u8>>,
     /// The kind's two numbers (a shadow's corner and reach, a cursor's hotspot).
@@ -639,9 +644,9 @@ fn fallback(key: &Key) -> Option<MemoryRenderBuffer> {
 
 /// Fallback pictures, made in code (premultiplied ARGB, as in memory): a
 /// plain light bar (paler when inactive), a gray disc for a button
-/// (lighter when inactive, darker when pressed); nothing for a title, a
-/// shadow or a corner (square), and nothing for a cursor (the built-in
-/// arrow is drawn instead).
+/// (lighter when inactive, darker when pressed); nothing for a title or a
+/// corner (square), for a shadow or a rim (frames.rs makes its own), and
+/// nothing for a cursor (the built-in arrow is drawn instead).
 pub fn fallback_px(key: &Key) -> Option<Vec<u8>> {
     if !matches!(key.kind, BAR_START | BAR_MIDDLE | BAR_END | BUTTON) {
         return None;

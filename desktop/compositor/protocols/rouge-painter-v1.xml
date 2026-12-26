@@ -120,7 +120,7 @@
       <description summary="what a piece is, its state, and its bound in pixels">
         The bounds: a bar's start or end 256x128, its middle 1024x128, a button 128x128, a
         shadow 512x512, a corner mask 128x128, a title 2048x128, a cursor 256x256, a spinner
-        1012x1012.
+        1012x1012, a rim 256x256.
       </description>
       <entry name="bar_start" value="0" summary="the title bar's start; state: 0 active, 1 inactive"/>
       <entry name="bar_middle" value="1" summary="its middle, stretched; state as bar_start"/>
@@ -131,6 +131,7 @@
       <entry name="title" value="6" summary="a window's title; state: 0 active, 1 inactive; text: the title"/>
       <entry name="cursor" value="7" summary="state: the frame of an animated cursor (0 to 255); text: its name"/>
       <entry name="spinner" value="8" summary="the spinner over a window whose app is not answering, as one sheet of its 116 phases: square cells, 11 a row, left to right then top to bottom, one clockwise turn from the first cell to after the last (the 5 cells after the 116th are not read); the sheet is 11 cells a side; state: 0"/>
+      <entry name="rim" value="9" summary="the light line just inside a window's edge, as a nine-slice picture whose edges are the window's, clear but for the line, its one middle pixel stretched; state: the window's corner radius in points (1 to 32)"/>
     </enum>
 
     <enum name="appearance">

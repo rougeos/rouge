@@ -15,8 +15,9 @@ at scale 1 and 2:
   refused on our side, with no protocol error.
 
 Then the desktop's own painter (apps/shell-painter), started as the shell starts it, at scale 1
-and 2: it names its set; its bar has the light line of the window's edge above the bar's tone and the line
-below it; the three controls are the accent, each a step darker, and grey when inactive; a title
+and 2: it names its set; its bar is the bar's tone up to its top row, with the line below it; the
+light line on the window's edge is one ring of its own, on every side and round every corner, clear
+inside and outside it (T828); the three controls are the accent, each a step darker, and grey when inactive; a title
 has ink; a corner mask is painted; its shadows, asked exactly as the compositor asks them for a
 window (`test_shadow`: the compositor's own size for the radius and the scale, not a copy of it
 here), are all accepted, active and inactive, light and dark, at our frame's radius and a kit
@@ -161,6 +162,9 @@ APP_BUTTONS = [(3, b * 4 + look, 20, 20, "", 160 + 24 * i, y, False)
 APP_TITLE = (6, 0, 160, 28, "Documents", 240, 20, False)
 APP_MASK = (5, 18, 18, 18, "", 160, 100, False)
 APP_CURSOR = (7, 0, 24, 24, "default", 20, 180, False)
+# The window's light line at our frame's radius, as the compositor asks it (`rim_key`, frames.rs):
+# twice the corner's whole curve and a pixel; here a point, which gives it one or two of them.
+APP_RIM = (9, 18, 47, 47, "", 60, 200, False)
 # The spinner's sheet (D202) as the compositor asks for it: 11 cells of 32 points a row, 116
 # phases; the cell's drawing is the wait cursor's 28 unit box scaled to fill it, the track's
 # radius 5.875 units. The piece's bound is 1012 pixels a side (11 cells of 92).
@@ -213,7 +217,7 @@ def run_app(scale, work, tag, extra_env=None, judge=True):
             seen = wait_for(lambda: (lambda r: r if r[0] else None)(arrow()), 10) or arrow()
             check(f"{t}.cursor-under-pointer", seen[0], seen[1])
             ask(ctl, {"cmd": "test_motion", "x": SIZE[0] - 1, "y": SIZE[1] - 1})
-        for p in [APP_BAR, APP_BAR_INACTIVE, *APP_BUTTONS, APP_TITLE, APP_MASK]:
+        for p in [APP_BAR, APP_BAR_INACTIVE, *APP_BUTTONS, APP_TITLE, APP_MASK, APP_RIM]:
             r = show(ctl, p)
             if judge and not r.get("ok"):
                 check(f"{t}.shown", False, {"piece": p, "answer": r})
@@ -234,7 +238,7 @@ def run_app(scale, work, tag, extra_env=None, judge=True):
         top, bottom = int(by * scale), int((by + bh) * scale) - 1
         tone = pixel(rows, mid, top + bh * scale // 2)
         edge, line = pixel(rows, mid, top), pixel(rows, mid, bottom)
-        check(f"{t}.bar", sum(edge) > sum(tone) and sum(line) < sum(tone) and min(tone) > 200,
+        check(f"{t}.bar", edge == tone and sum(line) < sum(tone) and min(tone) > 200,
               {"top edge": edge, "tone": tone, "line under": line})
         lum = lambda c: 0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2]
         sat = lambda c: max(c) - min(c)
@@ -254,6 +258,20 @@ def run_app(scale, work, tag, extra_env=None, judge=True):
         corner, inside = at(rows, mx, my), at(rows, mx + ms - 1, my + ms - 1)
         unpainted = lines("could not paint")
         check(f"{t}.corner-mask", corner != inside and not unpainted, {"outer corner": corner, "inside": inside, "not painted": unpainted[:3]})
+
+        # The light line on the window's edge (T828): one ring, half a point wide. At the middle of
+        # each side it is the first pixel in, whole at scale 2 (white at 90%), and not the second;
+        # on the corners' diagonal it is where the curve is, 4.9 points in, and nothing is outside.
+        rx, ry = APP_RIM[5] * scale, APP_RIM[6] * scale
+        last, half = 47 * scale - 1, 47 * scale // 2
+        ring = lambda i, j: pixel(rows, rx + i, ry + j)
+        sides = lambda deep: [ring(half, deep), ring(half, last - deep), ring(deep, half), ring(last - deep, half)]
+        diagonals = lambda deep: [ring(deep, deep), ring(last - deep, deep), ring(deep, last - deep), ring(last - deep, last - deep)]
+        lit = lambda c: sum(c) - sum(ground)
+        curve = [max((diagonals(d)[k] for d in range(4 * scale, 6 * scale + 1)), key=sum) for k in range(4)]
+        check(f"{t}.rim", all(lit(c) > (550 if scale == 2 else 60) for c in sides(0)) and all(near(c, ground, 2) for c in sides(1) + sides(8))
+              and all(lit(c) > 60 for c in curve) and all(near(c, ground, 2) for d in (*range(4 * scale - 1), 8 * scale) for c in diagonals(d)),
+              {"the sides' first pixels": sides(0), "their second": sides(1), "the corners": curve, "outside the corners": diagonals(2 * scale), "ground": ground})
 
         # The window's shadows as the compositor asks them (its own size for the radius and the
         # scale), for the design's tokens: each painted, none refused (T329).

@@ -130,6 +130,8 @@ painter.serve("kit-check", request => {
       return { element: <Arrow />, hotspot: { x: 3, y: 3 } };
     case "spinner":
       throw new Error("no spinner in this set: the desktop's painter has it");
+    case "rim":
+      throw new Error("no rim in this set: the desktop's painter has it");
   }
 }, {
   onFailed: f => process.stderr.write(`painter-check: not painted: ${f.kind}: ${f.detail}\n`),

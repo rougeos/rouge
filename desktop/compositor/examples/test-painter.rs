@@ -6,6 +6,7 @@
 //!                [--mode MODE] [--back NAME] [--count N] [--rebind MS]
 //!                [--exit-on-error CODE] [--first-delay MS] [--shadow-reach PT]
 //!                [--no-shadow] [--design-shadow] [--shadow-under]
+//!                [--rim RRGGBB]
 //!
 //! --styled: each kind and state its own color (a bar's `--color` when
 //! active, a0a8b0 inactive; a button cc8800, 664400 pressed, 999999
@@ -16,14 +17,17 @@
 //! check can count them.
 //! --wait: before it binds the global. --slow: each answer waits this long;
 //! --first-delay: the first answer only.
-//! Pieces are plain `--color`, but for two kinds: a shadow is a band all
+//! Pieces are plain `--color`, but for some kinds: a shadow is a band all
 //! round, opaque, reaching 24 points outside its window when active (or
 //! `--shadow-reach`) and 12 when inactive (black, and gray 0x606060), clear
 //! inside (a reach the picture cannot hold is answered as failed, with the
 //! reason kit's painter gives, `badNumbers`); a corner mask is the
 //! design's continuous corner, anti-aliased (`sd_continuous`); a spinner's
 //! sheet, each of its 116 cells a dark disc with a white arc a third of a
-//! turn long, turned by its phase.
+//! turn long, turned by its phase; a rim is clear.
+//!
+//! --rim: a rim is a line of this color, 1 point wide, just inside the edge
+//! of the window's continuous corners, so that a check can follow it.
 //!
 //! --design-shadow: a shadow as the design states it for a window (light;
 //! T155): black, 0 18 41 at 42% active, 0 7 17 at 24% inactive (offset
@@ -88,6 +92,7 @@ const CORNER_MASK: u32 = mgr::Kind::CornerMask as u32;
 const SPINNER: u32 = mgr::Kind::Spinner as u32;
 const CURSOR: u32 = mgr::Kind::Cursor as u32;
 const TITLE: u32 = mgr::Kind::Title as u32;
+const RIM: u32 = mgr::Kind::Rim as u32;
 
 struct Paint {
     serial: u32,
@@ -289,6 +294,7 @@ fn main() {
     let shadow_reach: u32 = opt("--shadow-reach").map_or(24, |v| v.parse().expect("--shadow-reach PT"));
     let styled = args.iter().any(|a| a == "--styled");
     let line = args.iter().any(|a| a == "--line");
+    let rim = opt("--rim").map(|v| u32::from_str_radix(&v, 16).expect("--rim RRGGBB").to_be_bytes()).map(|[_, r, g, b]| [r, g, b]);
     let wait = Duration::from_millis(opt("--wait").map_or(0, |v| v.parse().unwrap()));
     let slow = Duration::from_millis(opt("--slow").map_or(0, |v| v.parse().unwrap()));
 
@@ -432,6 +438,17 @@ fn main() {
                         let from = cell as f64 / 116.0;
                         let on = (at - from).rem_euclid(1.0) < 1.0 / 3.0 && d > n as f64 * 0.2;
                         if on { [255, 255, 255, 255] } else { [0x20, 0x20, 0x20, 255] }
+                    });
+                    (buf, file, 0, 0)
+                }
+                RIM => {
+                    let half = w as f64 / 2.0;
+                    let r = p.state as f64 * p.scale as f64 / 120.0;
+                    let (buf, file) = buffer(&shm, &qh, w.max(1), h.max(1), |x, y| {
+                        let d = sd_continuous((x as f64 + 0.5 - half, y as f64 + 0.5 - half), (half, half), r);
+                        let a = (0.5 - d).clamp(0.0, 1.0) * (d + px(1) as f64 + 0.5).clamp(0.0, 1.0);
+                        let [cr, cg, cb] = rim.unwrap_or_default();
+                        if rim.is_some() { [cb, cg, cr, 255].map(|c| (c as f64 * a).round() as u8) } else { [0; 4] }
                     });
                     (buf, file, 0, 0)
                 }

@@ -2067,7 +2067,7 @@ pub fn popup_px(base: Point<i32, Physical>, from: Point<i32, Logical>, scale: f6
 
 /// A framed window, front to back: its popups (one that has gone and is
 /// still seen over the one it opened from, or under them all; leaving.rs),
-/// its bar, a stuck window's spinner, its corners, a stuck window's dark layer, its surfaces cut to
+/// the light line on its edge, its bar, a stuck window's spinner, its corners, a stuck window's dark layer, its surfaces cut to
 /// its body (or whole), its shadow.
 #[allow(clippy::too_many_arguments)]
 fn window_framed<R>(
@@ -2162,28 +2162,32 @@ fn window_framed<R>(
     // The window's fill (whatever the blur does, and fullscreen too: the
     // client painted nothing there; fill.rs), its material, then its shadow
     // behind it, which its backdrop leaves out (blur.rs, `skip`).
+    // By the pixel, not in points: a line at the window's edge stays sharp
+    // and on it at a fractional scale (T622).
+    let around = |r: &mut R, out: &mut Vec<OutElem<R>>, picture: &Option<crate::frames::NineSlice>, kind: &str| -> usize {
+        let before = out.len();
+        for (buf, src, geo) in picture.iter().flat_map(|p| p.place(placed(p.around))) {
+            let size = geo.size.to_f64().to_logical(scale).to_i32_ceil();
+            match MemoryRenderBufferRenderElement::from_buffer(r, geo.loc.to_f64(), &buf, None, Some(src), Some(size), Kind::Unspecified) {
+                Ok(e) => out.push(OutElems::Snapped(Snapped { inner: e, geo })),
+                Err(e) => tracing::warn!("{kind}: {e:?}"),
+            }
+        }
+        tag(s, &out[before..], kind);
+        out.len() - before
+    };
     let shadow_behind = |r: &mut R, out: &mut Vec<OutElem<R>>, m: Option<crate::blur::MaterialElement<R::TextureId>>| {
         out.extend(crate::fill::FillElement::new(surface, crate::material::fill_of(surface), parts(), outline, tint).map(OutElems::Fill));
         let at = m.map(|m| {
             out.push(OutElems::Material(m));
             out.len() - 1
         });
-        let before = out.len();
-        // By the pixel, not in points: its line beside the window's edge
-        // stays sharp and on it at a fractional scale (T622).
-        for (buf, src, geo) in f.shadow.iter().flat_map(|s| s.place(placed(s.around))) {
-            let size = geo.size.to_f64().to_logical(scale).to_i32_ceil();
-            match MemoryRenderBufferRenderElement::from_buffer(r, geo.loc.to_f64(), &buf, None, Some(src), Some(size), Kind::Unspecified) {
-                Ok(e) => out.push(OutElems::Snapped(Snapped { inner: e, geo })),
-                Err(e) => tracing::warn!("shadow: {e:?}"),
-            }
-        }
-        let n = out.len() - before;
-        tag(s, &out[before..], "shadow");
+        let n = around(r, out, &f.shadow, "shadow");
         if let Some(OutElems::Material(m)) = at.and_then(|i| out.get_mut(i)) {
             m.skip = n;
         }
     };
+    around(r, out, &f.rim, "rim");
     let before = out.len();
     memory(r, out, &f.bar);
     if let Some(s) = &f.spinner {

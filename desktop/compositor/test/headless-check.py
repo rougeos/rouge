@@ -6512,8 +6512,8 @@ def server_frames(renderer, target, work):
     FB_BAR, FB_BAR_INACTIVE, FB_DISC_INACTIVE = (0xd8, 0xd8, 0xd8), (0xf0, 0xf0, 0xf0), (0xc0, 0xc0, 0xc0)
     BLACK, GREY, C1 = (0, 0, 0), (0x60, 0x60, 0x60), (0x33, 0x55, 0xaa)
 
-    def run_one(name, scale, body, painter=True):
-        extra = ("--no-shell-folders",) + (("--shell", f"{tp} --set s --styled") if painter else ()) + (("--scale", str(scale)) if scale != 1 else ())
+    def run_one(name, scale, body, painter=True, asked=""):
+        extra = ("--no-shell-folders",) + (("--shell", f"{tp} --set s --styled{asked}") if painter else ()) + (("--scale", str(scale)) if scale != 1 else ())
         comp, ctl, cenv, log = start(renderer, target, rt, name, env, extra)
         probes = []
         try:
@@ -6793,6 +6793,80 @@ def server_frames(renderer, target, work):
               f"{renderer}: the inactive fallback is visibly paler (bar f0, discs c0): {got} (fallback, inactive)")
 
     run_one(renderer + "-fallback", 1, fallback, painter=False)
+
+    def rim(comp, ctl, cenv, probes, scale):
+        """T828: the light line just inside the frame's edge is one ring around the bar and the
+        content, over both, that follows the corners. The painter's is 1 point wide here, yellow."""
+        ask(ctl, {"cmd": "test_motion", "x": SIZE[0] / scale - 1, "y": SIZE[1] / scale - 1})
+        p1, id1 = open_window(ctl, cenv, probes, "3355aa", "server")
+        fr = byid(ctl, id1)["frame"]
+        X, Y, W, H = (int(v * scale) for v in (fr["x"], fr["y"], fr["width"], fr["height"]))
+        # How much of the line a pixel has: neither the bar, the content, the shadow nor the
+        # desktop is yellow.
+        yellow = lambda c: min(c[0], c[1]) - c[2]
+        wait_for(lambda: yellow(pixel(pic(ctl), X + W // 2, Y)) > 200, 5)
+        rows = pic(ctl)
+        # The corner's curve runs 22.5 points in from the sides.
+        run = 23 * scale
+
+        def side(name, deep):
+            if name in ("top", "bottom"):
+                return [pixel(rows, X + i, Y + (deep if name == "top" else H - 1 - deep)) for i in range(run, W - run)]
+            return [pixel(rows, X + (deep if name == "left" else W - 1 - deep), Y + i) for i in range(run, H - run)]
+        sides = ("top", "bottom", "left", "right")
+        on = {s: min(yellow(c) for deep in range(scale) for c in side(s, deep)) for s in sides}
+        off = {s: max(yellow(c) for deep in (-1, scale) for c in side(s, deep)) for s in sides}
+        check(all(v > 200 for v in on.values()) and all(v <= 0 for v in off.values()),
+              f"{renderer}: at scale {scale} the light line is just inside the frame's four sides, along the bar and the content without a gap: "
+              f"the least of it on the line {on}, the most beside it {off} (rim)")
+        # From the top of each corner's square to its foot, every row crosses the line; the square's
+        # own corner, which the curve cuts off, has none of it, and the diagonal has it on the curve.
+        at_corner = lambda right, bottom, i, j: pixel(rows, X + (W - 1 - i if right else i), Y + (H - 1 - j if bottom else j))
+        for right, bottom in ((False, False), (True, False), (False, True), (True, True)):
+            crossed = min(max(yellow(at_corner(right, bottom, i, j)) for i in range(run)) for j in range(run))
+            diagonal = [yellow(at_corner(right, bottom, i, i)) for i in range(9 * scale)]
+            first = next((i for i, v in enumerate(diagonal) if v > 40), None)
+            check(crossed > 90 and first is not None and 4 * scale <= first <= 5 * scale and max(diagonal[7 * scale:]) <= 0,
+                  f"{renderer}: at scale {scale} the line follows the {'bottom' if bottom else 'top'} {'right' if right else 'left'} corner: "
+                  f"the least a row has {crossed}, on the diagonal from pixel {first} (rim)")
+        # The same with the keyboard elsewhere; none on a window that has no bar of ours.
+        p2, id2 = open_window(ctl, cenv, probes, "aa5533", None)
+        ask(ctl, {"cmd": "test_radius", "id": id2, "radius": 18})
+        wait_for(lambda: byid(ctl, id2)["framed"] and not byid(ctl, id1)["focused"], 3)
+        time.sleep(0.2)
+        rows, w2 = pic(ctl), byid(ctl, id2)
+        bare = [pixel(rows, int((w2["x"] + w2["width"] // 2) * scale), int(w2["y"] * scale)), pixel(rows, int(w2["x"] * scale), int((w2["y"] + w2["height"] // 2) * scale))]
+        left = yellow(pixel(rows, X, Y + 40 * scale))
+        check(left > 200 and all(yellow(c) <= 0 for c in bare),
+              f"{renderer}: at scale {scale} the line is there without the keyboard ({left}), and not on a window that draws its own header: {bare} (rim)")
+        p2("unmap")
+        p1("maximize")
+        p1("frame 500")
+        wait_for(lambda: byid(ctl, id1)["maximized"], 3)
+        time.sleep(0.2)
+        rows = pic(ctl)
+        full = [pixel(rows, SIZE[0] // 2, 0), pixel(rows, 0, SIZE[1] // 2), pixel(rows, SIZE[0] - 1, SIZE[1] // 2), pixel(rows, SIZE[0] // 2, SIZE[1] - 1)]
+        check(byid(ctl, id1)["maximized"] and all(yellow(c) <= 0 for c in full), f"{renderer}: at scale {scale} a maximized window has none: {full} (rim)")
+
+    for scale in (1, 2):
+        run_one(f"{renderer}-rim{scale}", scale, rim, asked=" --rim ffee00")
+
+    def rim_fallback(comp, ctl, cenv, probes, scale):
+        ask(ctl, {"cmd": "test_motion", "x": SIZE[0] / scale - 1, "y": SIZE[1] / scale - 1})
+        p1, id1 = open_window(ctl, cenv, probes, "3355aa", "server")
+        fr = byid(ctl, id1)["frame"]
+        X, Y, W, H = (int(v * scale) for v in (fr["x"], fr["y"], fr["width"], fr["height"]))
+        lit = lambda c: tuple(round(v + (255 - v) * 230 / 255) for v in c)
+        wait_for(lambda: close(pixel(pic(ctl), X + W // 2, Y), lit(FB_BAR)), 5)
+        rows = pic(ctl)
+        got = {"top": [pixel(rows, X + W // 2, Y + d) for d in (0, 1)], "bar's side": [pixel(rows, X + d, Y + 25 * scale) for d in (0, 1)],
+               "content's side": [pixel(rows, X + W - 1 - d, Y + H // 2) for d in (0, 1)], "bottom": [pixel(rows, X + W // 2, Y + H - 1 - d) for d in (0, 1)]}
+        want = {"top": FB_BAR, "bar's side": FB_BAR, "content's side": C1, "bottom": C1}
+        check(all(close(got[k][0], lit(c)) and close(got[k][1], c) for k, c in want.items()),
+              f"{renderer}: at scale {scale} with no painter the light line is made in code, one pixel wide on every side: {got} (rim, fallback)")
+
+    for scale in (1, 2):
+        run_one(f"{renderer}-rim-fallback{scale}", scale, rim_fallback, painter=False)
 
     def kde(comp, ctl, cenv, probes, scale):
         # KDE's older protocol (GTK 3's way to ask): server side is the same frame.

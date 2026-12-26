@@ -8,6 +8,7 @@ import { ButtonPiece } from "./buttonPiece.tsx";
 import { CornerMaskPiece } from "./cornerMaskPiece.tsx";
 import { CursorPiece } from "./cursorPiece.tsx";
 import { CURSORS } from "./cursorSet.ts";
+import { RimPiece } from "./rimPiece.tsx";
 import { ShadowPiece } from "./shadowPiece.tsx";
 import { SpinnerPiece } from "./spinnerPiece.tsx";
 import { TitlePiece } from "./titlePiece.tsx";
@@ -25,12 +26,13 @@ const INSIDE = { active: 60, inactive: 26 };
 export function paint(request: PieceRequest): ReactElement | PieceAnswer {
   const { piece, isActive = true } = request;
   switch (piece) {
-    case "barStart": return <BarPiece part="start" />;
-    case "barMiddle": return <BarPiece part="middle" />;
-    case "barEnd": return <BarPiece part="end" />;
+    case "barStart":
+    case "barMiddle":
+    case "barEnd": return <BarPiece />;
     case "button": return <ButtonPiece button={request.button ?? "close"} look={request.look ?? "normal"} />;
     case "title": return <TitlePiece title={request.title ?? ""} isActive={isActive} />;
     case "cornerMask": return <CornerMaskPiece radius={request.radius ?? 0} />;
+    case "rim": return <RimPiece radius={request.radius ?? 0} />;
     case "shadow": {
       // The picture is a nine-slice around one stretched middle pixel: the corner is all but it,
       // on each side. The reach is at least the token's own (painter.shadowReach), whatever the size

@@ -62,6 +62,7 @@ fn bound(piece: Piece) -> (u32, u32) {
         Piece::BarMiddle => (1024, 128),
         Piece::Button | Piece::CornerMask => (128, 128),
         Piece::Shadow => (512, 512),
+        Piece::Rim => (256, 256),
         Piece::Title => (2048, 128),
         Piece::Cursor => (256, 256),
         // 11 cells of at most 92 pixels a side: under 4 MiB.
@@ -98,6 +99,7 @@ fn decode(serial: u32, kind: u32, state: u32, scale120: u32, appearance: u32, wi
         6 => Piece::Title,
         7 => Piece::Cursor,
         8 => Piece::Spinner,
+        9 => Piece::Rim,
         _ => return None,
     };
     if scale120 == 0 || width == 0 || height == 0 {
@@ -146,7 +148,7 @@ fn decode(serial: u32, kind: u32, state: u32, scale120: u32, appearance: u32, wi
             r.is_active = Some(state & 1 == 0);
             r.radius = Some(state >> 1);
         }
-        Piece::CornerMask => r.radius = Some(state),
+        Piece::CornerMask | Piece::Rim => r.radius = Some(state),
         Piece::Cursor => {
             r.frame = Some(state);
             r.cursor = Some(text);
@@ -410,7 +412,9 @@ mod tests {
         assert_eq!((r.piece, r.radius, r.is_active), (Piece::Shadow, Some(10), Some(false)));
         let r = decode(7, 6, 0, 180, 0, 300, 42, "Documents".into()).unwrap();
         assert_eq!((r.title.as_deref(), r.is_active, r.width), (Some("Documents"), Some(true), 200.0));
-        assert!(decode(8, 9, 0, 120, 0, 10, 10, String::new()).is_none(), "an unknown kind");
+        let r = decode(15, 9, 18, 240, 1, 93, 93, String::new()).unwrap();
+        assert_eq!((r.piece, r.radius, r.is_active, r.width), (Piece::Rim, Some(18), None, 46.5));
+        assert!(decode(8, 10, 0, 120, 0, 10, 10, String::new()).is_none(), "an unknown kind");
         assert!(decode(9, 0, 2, 120, 0, 10, 10, String::new()).is_none(), "a bar's unknown state");
         assert!(decode(10, 3, 12, 120, 0, 10, 10, String::new()).is_none(), "a fourth button");
         let r = decode(11, 8, 0, 240, 0, 704, 704, String::new()).unwrap();
