@@ -5,7 +5,7 @@ status: in-progress
 owner: t1732-column
 area: kit
 created: 2026-12-26
-updated: 2026-12-26T17:57Z
+updated: 2026-12-26T18:06Z
 parent: T1599
 ---
 
@@ -40,3 +40,4 @@ The page: kit/docs/proposals/notifications-and-controls.md, sections 1, 7 and 9.
 - 2026-12-26T17:54Z Part 1, the setting behind Dark Mode, contrast and motion: read and accepted (kit/t1732-column 38b58a4d7). 33 checks; each of eight faults put back is caught. A real desktop service with it: 17 of 17, and windows of ours turn dark and back.
   - It leads the next build. The battery is plain text in the column until there are power modes to choose: nothing that looks pressable and does nothing.
 - 2026-12-26T17:57Z Part 2: the column's package (kit/apps/shell-controls) is written and pushed with the clock wiring, the feed's area and motion lines, the brightness source and the piece file's area key; types, tests and canvas pictures are running in a hosted job. The behaviour part waits for T1731's branch.
+- 2026-12-26T18:06Z Part 2: clippy, system, package and prototype tests passed in the hosted job; its type errors (message values where a string was typed, a focus call) are fixed; canvas pictures looked at. Main and kit/t1731-edge merged, a whole kit run started with the column's behaviour part.

@@ -5,7 +5,7 @@ status: in-progress
 owner: t1731-edge
 area: kit
 created: 2026-12-26
-updated: 2026-12-26T17:55Z
+updated: 2026-12-26T18:31Z
 parent: T1599
 ---
 
@@ -35,3 +35,7 @@ No window is told of it, resized or drawn again.
   - Three points are the coordinator's to decide: whether the word on motion holds for all that the compositor moves, what Command-Space does while the column is in, and where the keyboard goes after it.
 - 2026-12-26T17:31Z The lines are accepted and sent to T1732's agent. The word on motion holds for all that the compositor moves. A system key does what it always does and the edge goes back. The keyboard goes back to the window that had it.
 - 2026-12-26T17:55Z The compositor's side is written (8e87a5d54, not compiled before): edge.rs, the piece's area key, the feed's lines, input, endings, drawing. The first hosted build runs.
+- 2026-12-26T18:02Z The compositor's side builds; clippy and the unit cases are green, and the steps desktop_corners, launcher, pieces, system_keys on both painters (gh-51985911994, 290 lines). Main is merged (6414492cd). The two new steps, edge and edge_ends, and the cost scene run for the first time (gh-51986693023); the faults come after they are green.
+- 2026-12-26T18:31Z The steps edge (38 lines) and edge_ends (23) are green on both painters (gh-51988381609, gh-51989613865). Each frame of the movement is within half a point of the standard Move, 0.65 s in and 0.45 s back to rest, also turned round on the way.
+  - Cost, one pass a frame: 0.15 million pixels written at 2560x1600 and 0.27 at 5120x2880, at most 0.75 and 1.27 in one frame; a list that scrolls writes 2.37 and 8.31.
+  - 29 faults are being put back now, in three jobs.
