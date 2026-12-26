@@ -29,6 +29,17 @@ Each entry says what changed, and one of:
 
 ## 2026-12-26
 
+- **Note. A field that takes the place of the focused control gets the focus it asks for** (T1629).
+  `shouldAutoFocus` now counts a control that the same change removes as no focus at all, so a panel
+  that turns into another one needs no `native.focus` in an effect. A control that stays keeps the
+  focus, and a focus the app moves in that change still wins.
+- **Note. What is brought into view keeps the content's padding in sight** (T1628). `native.reveal`,
+  the keys moving a selection and the focus moving now stop as far from a scroll view's edges as the
+  padding of the view, plus that of the one box that holds its content, so a padded list's first and
+  last rows are no longer flush with the edge. It is one number for every edge: a row in the middle
+  stops that far from the edge too. A view that was made larger or given a margin to get this can
+  drop it.
+
 - **Note. An app of the image has its icon there** (T869). `kit-react service-files` writes `Icon=<id>` in the
   app's desktop entry and the drawing that `kit.icon` names at `icons/hicolor/scalable/apps/<id>.svg`, as
   `kit-react package` does for a Flatpak: a fourth file, which the app's element installs. A `kit.icon` that
