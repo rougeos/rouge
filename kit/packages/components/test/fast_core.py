@@ -260,7 +260,7 @@ def refused(work, side):
     # no_new_privs first, without which only root may set a filter.
     if LIBC.prctl(38, 1, 0, 0, 0) != 0 or LIBC.prctl(22, 2, ctypes.byref(Program(4, filters)), 0, 0) != 0:
         raise OSError(ctypes.get_errno(), "the filter was not set")
-    s = Several(work, side, "refused", ids="a", n=2)
+    s = Several(work, side, "refused", ids="a", n=2, env={"KIT_OVERLAY_SURFACES": "1"})
     try:
         asked = wait_for(lambda: calls(s)[-1:] == [True], 3, 0.02)
         opened, _, closed = menu_of(s)
