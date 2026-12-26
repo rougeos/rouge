@@ -2,10 +2,10 @@
 id: T1650
 title: Web: one-click preview window with auto-closing dev server and thread panel
 status: queued
-owner: unassigned
+owner: web preview agent
 area: branding
 created: 2026-12-26
-updated: 2026-12-26T12:54Z
+updated: 2026-12-26T12:58Z
 ---
 
 ## Goal
@@ -23,3 +23,7 @@ Resolve the branch worktree via git worktree list, install web/node_modules if m
 - [ ] Right-hand thread panel displays the task thread live and lets the owner reply via tools/task thread owner
 - [ ] Viewport presets (desktop/mobile) and light/dark switch work with live HMR
 - [ ] Checked by the branding coordinator and landed on main
+
+## Log
+
+- 2026-12-26T12:58Z assigned: web preview agent
