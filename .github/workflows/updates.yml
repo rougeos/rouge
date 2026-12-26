@@ -27,6 +27,11 @@
 #      counter and the next start writes nothing to the EFI partition; a
 #      kernel that panics (GP), and (GN) a version that never gets good, are left
 #      after three starts and not taken again by themselves; power cuts.
+#      G also takes signatures (task T1546): what is not signed by a key the
+#      image accepts is not staged.
+# The images of G, ST and B require a signature from the tests' registry (the
+# policy and TEST public keys added before the variants, every tag signed by
+# os/tests/signing.py with keys made in the job); the other parts' do not.
 # Sealed with THROWAWAY test keys made in this job (as integrity.yml); the
 # images are served from a registry on the runner (os/tests/oci-registry.py).
 #
@@ -142,6 +147,19 @@ jobs:
         zstd -d -c in/seal-tools-x86_64.tar.zst | sudo tar -C /var/tmp/seal-tools -xf -
         mkdir -p /var/tmp/oci/a && zstd -d -c in/rouge-test-x86_64.oci.tar.zst | tar -C /var/tmp/oci/a -xf -
         rm -rf in
+        # Signatures (task T1546), in the parts whose way of staging differs:
+        # G (--to, a typed bootc switch, the trial), ST (the version in
+        # between, by digest) and B (back, again, --auto). Decided here only.
+        # Their images get the policy and TEST public keys before the
+        # variants are made; the other parts run with no policy.
+        signed=; [[ "$PART" = G || "$PART" = ST || "$PART" = B ]] && signed=1
+        echo "SIGNED=$signed" >> "$GITHUB_ENV"
+        if [ -n "$signed" ]; then
+          os/tests/signing.py keys "$RUNNER_TEMP/sigkeys"
+          python3 os/tests/make-variant.py /var/tmp/oci/a /var/tmp/oci/a-policy \
+            $(os/tests/signing.py variant-args "$RUNNER_TEMP/sigkeys") | tee out/variant-policy.txt
+          rm -rf /var/tmp/oci/a && mv /var/tmp/oci/a-policy /var/tmp/oci/a
+        fi
         if [ "$PART" = MS ] || [ "$PART" = R ] || [ "$PART" = P ]; then
           # One small file of one of our own elements (rouge/bootc-config.bst).
           # Part R's has 600 MiB more that no compression makes smaller, so
@@ -319,6 +337,32 @@ jobs:
             rm -rf /var/tmp/oci/$tag-reg /var/tmp/oci/$tag
           done
         fi
+        if [ -n "$SIGNED" ]; then
+          # Every tag is signed. Part G also takes copies that must be
+          # refused, one signed with the second key and an index of two
+          # architectures over it, and an image with no layers, unsigned.
+          chosen=()
+          if [ "$PART" = ST ]; then
+            # ST1: the version in between, published with no signature.
+            os/tests/signing.py relabel /var/tmp/registry between between-unsigned org.rouge.test.unsigned=1
+            chosen=(between-unsigned=)
+          elif [ "$PART" = G ]; then
+            for spec in sig-two:2 sig-unsigned:3 sig-other:4 sig-bad:7 sig-elsewhere:8 sig-newer:9; do
+              os/tests/signing.py relabel /var/tmp/registry two "${spec%:*}" \
+                org.opencontainers.image.version=1.20000101."${spec#*:}"
+            done
+            os/tests/signing.py index /var/tmp/registry sig-two sig-index
+            os/tests/signing.py tiny /var/tmp/registry tiny
+            chosen=(sig-two=two sig-index=two sig-other=other sig-elsewhere=one@rouge-other sig-unsigned= sig-newer= tiny=)
+          fi
+          t0=$(date +%s)
+          os/tests/signing.py sign /var/tmp/registry "$RUNNER_TEMP/sigkeys" "${chosen[@]}" | tee out/signed.txt
+          echo "sign_seconds=$(( $(date +%s) - t0 ))" | tee -a out/timing.txt
+          if [ "$PART" = G ]; then
+            os/tests/signing.py copy-signature /var/tmp/registry two sig-newer
+            os/tests/signing.py break-signature /var/tmp/registry sig-bad
+          fi
+        fi
         for t in a ours kernel; do
           sudo podman image exists localhost/rouge-test:$t || continue
           d=$(jq -r --arg t "$t" '.manifests[] | select(.annotations["org.opencontainers.image.ref.name"] == $t) | .digest' /var/tmp/registry/index.json)
@@ -340,7 +384,8 @@ jobs:
         elif [ "$PART" = FN ]; then
           args=(--fail noroot)
         elif [ "$PART" = G ]; then
-          args=(--trial good)
+          # and signatures (task T1546), in a part with room that every run has.
+          args=(--trial good --signature two)
         elif [ "$PART" = GP ]; then
           args=(--trial panic)
         elif [ "$PART" = GN ]; then
@@ -426,14 +471,14 @@ jobs:
           p=$(sed -n 's/^part=//p' parts/part.txt)
           [ -n "$p" ] && mkdir -p "out/parts/$p" && cp -r parts/. "out/parts/$p/"
         fi
-        want="S-ABCA S-ABCA-same-manifest S-ABA R1 R2 R3 R4 I1 I2 I3 P-b P-c P-a P-d B1 B2 B3 B4 B5 B6 B7 ST1 ST2 ST3 E-bundle C-cuts G1 G2 G3"
+        want="S-ABCA S-ABCA-same-manifest S-ABA R1 R2 R3 R4 I1 I2 I3 P-b P-c P-a P-d B1 B2 B3 B4 B5 B6 B7 ST1 ST2 ST3 E-bundle C-cuts G1 G2 G3 TS1 TS2 TS3 TS4"
         [ "$MEASURE" = true ] && want="M-ours M-kernel $want"
         [ "$FAIL" = true ] && want="F-hang F-noroot $want"
         # Parts named by hand: only their tests are wanted.
         if [ -n "$PARTS" ]; then
           picked=
           for t in $want; do
-            case "$t" in F-hang) p=F;; F-noroot) p=FN;; M-*|S-*) p=MS;; R*) p=R;; ST*) p=ST;; I*) p=I;; P-*) p=P;; B*) p=B;; C-*|E-*) p=E;; G3) p=GN;; G2) p=GP;; G1) p=G;; *) p=;; esac
+            case "$t" in F-hang) p=F;; F-noroot) p=FN;; M-*|S-*) p=MS;; R*) p=R;; ST*) p=ST;; I*) p=I;; P-*) p=P;; B*) p=B;; C-*|E-*) p=E;; G3) p=GN;; G2) p=GP;; G1|TS*) p=G;; *) p=;; esac
             echo "$PARTS" | jq -e --arg p "$p" 'index($p) != null' >/dev/null && picked="$picked $t"
           done
           want=$picked
