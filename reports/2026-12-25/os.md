@@ -48,7 +48,7 @@ Twelve finished pieces wait for a second outside review, or land behind one that
 - **Short turns for the threads that draw** (T1579, T274): with every processor busy, the thread that draws the screen waited longer than it should for its turn. Now a woken thread runs at once, and the desktop and our apps ask for short turns. A slow app no longer holds up the desktop. Every build checks that exactly those threads have it. The twenty-first version was left out, for a fault at the screen's edges.
 - **Seen on the test PC, with the eighteenth:** it starts, and the open apps come back in place, also after a power cut. A menu that a browser opens on a held press stays until the button is let go. With the nineteenth, that press also brings the window forward, and a bookmark can be dragged out of its menu.
 - **A program may ask for a fast core on every computer** (T1519), as it already could on the Mac. The desktop asks for the thread that draws. On a PC this picks the core; how fast the core runs is T1575.
-- **The Mac's kernel** repairs the first start of a newly installed computer (T1544). It is still to be tried on a Mac.
+- **The Mac's kernel** repairs the first start of a newly installed computer (T1544). Seen on the laptop the same evening, by the Mac area: the first start sets up the encrypted area, and Touch ID answers in that same start.
 
 **Apps**
 
@@ -77,7 +77,7 @@ Twelve finished pieces wait for a second outside review, or land behind one that
 - **The installer's second stage** (T1561): finished, and tested whole in a virtual machine. The USB stick starts in a mode of its own under Secure Boot, with no network, no shell and nothing running but what the installer needs. It refuses every caller but its own screens. Killed halfway, it leaves nothing running, and a new installation takes the unfinished disk. A stick that cannot start says so and switches the computer off. The first outside review of both stages is done, its points are repaired, and their run is green. The second review follows. The screens a person sees are a later stage.
 - **The graphics card in a container** (T1562): works on the test PC's Nvidia card. A container that asks computes, draws, and encodes and decodes video on it; one that does not ask has none. It makes the image for Nvidia computers 59 MB larger to download. It has a small program that runs as root, so it waits for the second outside review too. The first review's points are repaired, among them a lock and a node that could set the screen: both are gone.
 - **A picture of ours early in start-up** (T217): tried on the test PC, with a placeholder. It is there before the kernel starts, at the screen's full resolution, and stays until the desktop appears. The study had said that the Nvidia driver would blank it; it does not. Nothing is built: one question for you, not urgent.
-- **A steady 120 Hz, the base's part** (T274): both halves are on `main` for PCs, the woken thread that runs at once and the short turns. What is left is to read it on the test PC with the new version, and on the laptop, where the Mac area tries the same.
+- **A steady 120 Hz, the base's part** (T274): both halves are on `main` for PCs, the woken thread that runs at once and the short turns. Read together on the test PC the same evening: with every processor busy, the thread that draws now runs within half a millisecond of its turn in 99 of 100 frames, which it missed before under each such load. No frame is missed. The laptop follows, where the Mac area tries the same.
 - **The processor's speed while something is drawn** (T1575): between two frames the processor slows down, so the next frame takes longer. Leaning a little more to speed while plugged in makes an app's slowest frames much shorter, and at rest the computer draws what it draws today. Five settings were read on the test PC to find the right one. It was built as a program of ours first; the outside review showed that it belongs inside the program behind the power modes, in a few lines. That waits for your answer to T1186.
 - **A secret for each app** (T1536), so that an app can keep its sign-in safe: finished and green, waits for T1487.
 - **Which signers a computer accepts at start** (T246): designed and tried in virtual machines. One question for you.
@@ -117,7 +117,8 @@ Twelve finished pieces wait for a second outside review, or land behind one that
 ## Next
 
 - The joint branch lands once T1487 is answered and its reviews are read.
-- The desktop's newest version is seen and measured on the test PC (T1579, T274).
-- What it costs at rest when many programs ask for a fast core, read on the test PC; if it is nothing, apps ask too.
+- The desktop's twenty-third version is seen on the test PC (T1580).
+- The Mac's kernel gets the same change, after the laptop's reading (T274).
+- Apps ask for a fast core while they are in front, if the desktop's side takes the advice: at rest it costs almost nothing, but many programs that draw at once cost clearly more power (T1519).
 - The processor's lean to speed, after T1186's answer (T1575).
 - A sign-in beside another person's resize is measured on a nearly full disk (T1557), after the joint branch.

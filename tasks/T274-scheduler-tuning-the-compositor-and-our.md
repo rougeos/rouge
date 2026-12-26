@@ -5,8 +5,8 @@ status: in-progress
 owner: t274-smooth
 area: os
 created: 2026-12-21
-updated: 2026-12-26T06:07Z
-blocked: Waits for main's next image on the test PC, which has both halves; the coordinator takes the readings. No agent is on it.
+updated: 2026-12-26T07:16Z
+blocked: Waits for the Mac area's reading on the laptop (aarch64), and for what a game mode is (Q212), which comes to the owner later. No agent is on it.
 ---
 
 ## Goal
@@ -21,8 +21,8 @@ Today the image only weights the session's own services ten to one over apps for
 
 ## Done when
 
-- [ ] Measured on the lab desktop, under a processor-bound load, memory pressure and heavy disk writes: the compositor's missed frames, the delay from input to picture, and the time for the launcher to open
-- [ ] A proposal from those measurements: which levers (weights, a low-latency or real-time class for the compositor's frame thread, the kernel scheduler's settings or a loadable policy, I/O and memory protection) and what each costs
+- [x] Measured on the lab desktop, under a processor-bound load, memory pressure and heavy disk writes: the compositor's missed frames, the delay from input to picture, and the time for the launcher to open
+- [x] A proposal from those measurements: which levers (weights, a low-latency or real-time class for the compositor's frame thread, the kernel scheduler's settings or a loadable policy, I/O and memory protection) and what each costs
 - [ ] What a game mode is, with the desktop's coordinator (Q212), put to the owner
 
 ## Log
@@ -81,3 +81,13 @@ Today the image only weights the session's own services ten to one over apps for
 - 2026-12-26T06:07Z The readings before the desktop's half are taken, on the test PC with the kernel's half alone (1.20261226.5413): at rest, with every processor busy, with many short programs, and with large writes beside them. No frame was missed in any; the drawing thread's wait is within the target at rest and over it under each load.
   - The desktop's half is on main (T1579). The same readings are taken again once its image is on the test PC.
 - 2026-12-26T06:07Z blocked: Waits for main's next image on the test PC, which has both halves; the coordinator takes the readings. No agent is on it.
+- 2026-12-26T07:16Z unblocked
+- 2026-12-26T07:16Z checked: Measured on the lab desktop, under a processor-bound load, memory pressure and heavy disk writes: the compositor's missed frames, the delay from input to picture, and the time for the launcher to open
+- 2026-12-26T07:16Z checked: A proposal from those measurements: which levers (weights, a low-latency or real-time class for the compositor's frame thread, the kernel scheduler's settings or a loadable policy, I/O and memory protection) and what each costs
+- 2026-12-26T07:16Z Read on the test PC with main's own image, which has both halves (1.20261226.5429), with the same command as before it.
+  - With every processor busy, with many short programs, and with large writes beside them, the drawing thread now runs within half a millisecond of its wake in 99 of 100 frames. Each of the three missed that before.
+  - No frame was missed, and at rest nothing changed.
+  - The desktop's drawing thread has the short turn, and in each of our apps the two threads that draw and compute; no other thread has it.
+  - The first two items are done: the measurements, and the proposal, which is D419.
+  - Left: aarch64 after the laptop's reading, the clock (T1575, waits for T1186), and what a game mode is (Q212).
+- 2026-12-26T07:16Z blocked: Waits for the Mac area's reading on the laptop (aarch64), and for what a game mode is (Q212), which comes to the owner later. No agent is on it.
