@@ -204,27 +204,25 @@ X11 apps have. The connecting process's unit name says it, and an app cannot for
 - **The largest new surface is Xwayland itself.** It is a large C program, outside the app's sandbox and fed by the app. So the
   unit's sandbox (section 7) is part of the protection, not an extra. It must be in the first version.
 - **The two outside readings** (T346) should be given the Flatpak patch, the units and our patch of the satellite.
-- **X11 programs with no sandbox** (the person's own) are not covered by any of this, and can already read what the person can
-  (D183).
+- **X11 programs with no sandbox** are not covered by any of this. They are not to run at all (D413), which is not enforced
+  yet.
 
 ## 9. Order of work
 
 1. **One app on one server, on the image** (OS and Kit): the element, the Flatpak patch, the units with their sandbox. A check with
    two apps: neither can list, read or send keys to the other; copy and paste works; no abstract socket; no server without a security context; ends as in section 3.
-2. **Drags** (Kit), from Wayland into X11 first, then out of it.
+2. **Drags** (Kit): from Wayland into X11 for the first release. Out of X11 comes in a later one.
 3. **The video editor on the lab PC** (Flatpak coordinator): its menus, its inner drags, its second screen, scale 1.5, memory and
    start time. Its menu and dragging faults with the satellite are closed upstream (issues 307 and 325, read), not tried by us.
    **This is where the satellite is kept or replaced.**
 4. **Scale, cursors, the switch in the system menu** (Kit).
 
-## 10. Questions
+## 10. What the owner has answered
 
-**For the owner**
-
-1. **May the first release ship with drags into X11 apps only?** Dropping a file on the video editor would work. Dragging
-   something out of an X11 app into another app would come later. Recommended: yes.
-2. **X11 programs with no sandbox** (started from a terminal, or in a dev container): in the first release, none. A server for each
-   dev container would come next, the same way. Recommended: yes, as the image has no such program.
-3. **The license of our changes to the satellite.** It is MPL-2.0, and changes to its files stay under that license, in a repository
-   that is MIT (D122). The OS coordinator has asked the owner, together with the same question for our Flatpak patches. Until the
-   answer, the satellite is tried only as it is released, and no patch to it is pushed.
+1. **The first release may ship while nothing can be dragged out of an X11 app** (2026-12-26, on the board: "Yes, dragging
+   out comes later"). Dragging a file into one is part of the first release: the question was asked with that said.
+2. **A program with no sandbox gets no X server, because it does not run** (2026-12-23, D413): "We won't allow any
+   executable to run that isn't sandboxed, so this doesn't apply." Programs in a development environment are a design of
+   their own.
+3. **Our changes to the satellite are kept in this repository as patch files** (2026-12-26, D423), under its MPL-2.0. Their
+   folder has a `NOTICE` naming the project and its license, in the same commit as the first patch.
