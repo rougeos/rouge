@@ -47,6 +47,7 @@ To see the screen yourself, in a QEMU window: `os/tools/mac-vm start --window` (
 - **Accelerated graphics.** Homebrew's QEMU has no `virtio-gpu-gl-pci` and no OpenGL display, so there is no virgl or Venus with it. UTM's own QEMU (UTM 5.0.9) does have `virtio-gpu-gl-pci` (virgl, drawn through ANGLE on Metal) and Venus; our image has Mesa's virgl driver (`virtio_gpu_dri.so`), so OpenGL through virgl may work in UTM. Venus would also need Mesa's Venus Vulkan driver, which the image lacks (its Vulkan drivers are lavapipe and hardware ones). Not tried.
 - **The saved variable store and another device order.** `efivars.fd` holds boot entries that name `start`'s PCI slots. A QEMU command line with the devices in another order may fall into the firmware's shell; start such a one with an empty 64 MiB store instead (as `test-graphics` does).
 - **Sound, clipboard, shared folders, resizing the screen to a window.** None.
+- Do not take a processor offline and online again inside this VM: under HVF the guest kernel panics as the processor comes back (`kernel BUG at arch/arm64/kernel/smp.c`, seen with kernel 7.4); emulated (`-accel tcg`) it works.
 
 ## Opening the same disk in UTM (written, not tried)
 

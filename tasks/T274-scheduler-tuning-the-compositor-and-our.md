@@ -5,7 +5,7 @@ status: in-progress
 owner: t274-smooth
 area: os
 created: 2026-12-21
-updated: 2026-12-26T00:20Z
+updated: 2026-12-26T03:00Z
 ---
 
 ## Goal
@@ -69,3 +69,9 @@ Today the image only weights the session's own services ten to one over apps for
   - On the way: sound has no priority after a start of the computer (T1570).
 - 2026-12-26T00:20Z base/smooth: --cold added and rehearsed (the caches come back, also from a run stopped part-way); each row has realtime=, unknown until the compositor says it.
   - Spec 34 section 9: soft limit 500 ms proposed, both RTPRIO limits, a child's limits in the image test, the word in info is named realtime.
+- 2026-12-26T02:23Z A simpler way holds the target, and takes the place of the real-time design (D419).
+  - The kernel runs a woken thread at once (preempt=full), and the drawing thread asks for a short time slice. Either alone misses the target; both together hold it under the three loads that failed, also with two processors only.
+  - Cost, in alternating starts of the test PC: none for computing, for programs that wake each other, for fresh memory and for the power at rest; starting very many tiny programs is 4 to 7 % slower.
+  - The kernel's half is in base/next-1226 for x86_64, with a check in P2. The slice is one value in the compositor (kit, told by message). aarch64 after a reading on the laptop (mac, asked by message).
+  - An outside reading of the real-time design advised trying this first. That design stays the fallback.
+- 2026-12-26T03:00Z In base/next-1226's full run (51883545018, green on every job: 261 checks pass, 6 only record, none fails). It lands on main now.

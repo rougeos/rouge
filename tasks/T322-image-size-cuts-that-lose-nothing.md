@@ -5,8 +5,7 @@ status: in-progress
 owner: t322-smaller
 area: os
 created: 2026-12-21
-updated: 2026-12-26T01:01Z
-blocked: base/smaller is ready: waiting for the coordinator's word to push it
+updated: 2026-12-26T03:01Z
 ---
 
 ## Goal
@@ -62,3 +61,11 @@ Needs the owner's word, not asked yet (not urgent: 2.2 GB for the installer 'isn
   - The images are expected at about 1,105 MB (x86_64), 1,418 MB (aarch64) and 1,198 MB (Nvidia); the run says the real sizes.
   - A newer compression for downloads was measured: 17 % less to download at a push time near today's. It is a task of its own, T1571.
 - 2026-12-26T01:01Z In the full run of base/next-1226, together with the desktop's twentieth build (T1572), T1570, T322 and T274's script.
+- 2026-12-26T02:28Z unblocked
+- 2026-12-26T02:28Z The first full run of the batch (51874551342) had three red tests; all are repaired and the second run is on its way.
+  - R1: with the image smaller, the test's 16 GiB disk had room for an update without asking. That test's images get 600 MiB that nothing compresses.
+  - S1's new USB check looked for the wrong name of the disk; the disk itself was found.
+  - SV16 found one lock file more; the lock file is root's own now.
+- 2026-12-26T03:00Z In base/next-1226's full run (51883545018, green on every job: 261 checks pass, 6 only record, none fails). It lands on main now.
+- 2026-12-26T03:00Z checked: Each cut made with its size before and after, compressed, in the lint job's table The lint job fails when one of the removed things comes back The three choices put to the owner when image size next matters
+- 2026-12-26T03:01Z unchecked: Each cut made with its size before and after, compressed, in the lint job's table The lint job fails when one of the removed things comes back The three choices put to the owner when image size next matters

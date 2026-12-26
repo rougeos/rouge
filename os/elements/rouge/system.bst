@@ -19,7 +19,12 @@ depends:
 - freedesktop-sdk.bst:components/bash-config.bst
 - freedesktop-sdk.bst:components/btrfs-progs.bst
 - freedesktop-sdk.bst:components/ccid.bst
-- freedesktop-sdk.bst:components/cups-daemon.bst
+# CUPS and its filters: freedesktop-sdk's components/cups-daemon.bst less
+# the printer database (foomatic-db), 97 MB of XML and PPD files that CUPS
+# does not offer (T322). Printing (Q157) brings it back with one line here,
+# wired to CUPS then.
+- freedesktop-sdk.bst:components/cups-daemon-only.bst
+- freedesktop-sdk.bst:components/cups-filters.bst
 - freedesktop-sdk.bst:components/dbus.bst
 # update-desktop-database (T564): its integration command builds
 # /usr/share/applications/mimeinfo.cache when the image is composed, the

@@ -500,6 +500,8 @@ stop() {
 
 # One start or stop at a time: two at once would share machine.area.new and
 # the mapping's name, and the second would read "the key does not open".
+# The lock is root's own to open: whoever can open a file can hold its lock.
+(umask 077; : >> /run/rouge-machine-area.lock)
 exec 9>/run/rouge-machine-area.lock
 flock 9
 

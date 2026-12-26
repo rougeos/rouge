@@ -5,7 +5,7 @@ status: in-progress
 owner: t246-signers
 area: os
 created: 2026-12-25
-updated: 2026-12-25T15:26Z
+updated: 2026-12-26T02:44Z
 blocked: waiting for the owner's answer
 waiting: the owner
 parent: T214
@@ -78,3 +78,5 @@ Lean: 1
   - A refused update leaves no trace that Settings could show. That is a small piece for later, with the Settings page for updates.
 - 2026-12-25T15:26Z checked: Tried in a virtual machine: whether the policy holds on the way our updater pulls (T246's trial D)
 - 2026-12-25T15:26Z checked: A second trusted key works, so that a key can be changed without locking a computer out
+- 2026-12-26T02:31Z The first outside reading is done, and its points are being repaired on base/image-policy. The second reader follows.
+- 2026-12-26T02:44Z Review points repaired. Local self-test, unit tests and source checks pass; pushed for one run with [updates]: 51885738813.

@@ -10,7 +10,7 @@ lever of the base system at a time. Runs as root on the TEST image.
 Every change a run makes is first written to the undo journal (UNDO), so
 that `restore` puts it back after any end of the run.
 """
-import argparse, ctypes, fcntl, json, math, mmap, os, pwd, random, re, resource, shutil, signal, socket, struct
+import argparse, bisect, contextlib, ctypes, glob, fcntl, json, math, mmap, os, pwd, random, re, resource, shutil, signal, socket, struct
 import subprocess, sys, threading, time
 
 HERE = "/run/smooth"
@@ -22,6 +22,7 @@ ME = os.path.abspath(__file__)
 
 # The bound agreed with the desktop (T274): wake to running, in 99 of 100.
 WAIT_BOUND_MS = 0.5
+COMM = "rouge-composito"  # the compositor's name as the kernel keeps it
 LOADS = ["none", "cpu", "build", "bigwrite", "smallwrite", "memory", "cpu+bigwrite"]
 # The levers of a run that names none. The others gave no gain on the test PC
 # (bfq, iocost) or are refused at run time (preempt), and run when named.
@@ -107,6 +108,25 @@ def undo_one(e):
             os.rmdir(TRACE)
     elif kind == "session":
         sh("rouge-session", "stop", e["user"], check=False)
+    elif kind == "aside":
+        # Only where the copy that was moved aside is there is anything removed. With
+        # the session down, so that nothing writes into the folder that goes away.
+        if os.path.lexists(e["to"]):
+            unit = f"rouge-session@{e['user']}.service"
+            running = sh("systemctl", "is-active", unit, check=False) == "active"
+            if running:
+                sh("rouge-session", "stop", e["user"], timeout=90)
+            as_user(e["user"], "rm", "-rf", "--", e["path"])
+            as_user(e["user"], "mv", "-T", "--", e["to"], e["path"])
+            if running:
+                sh("rouge-session", "start", e["user"], timeout=90)
+    elif kind == "session-again":
+        if sh("systemctl", "is-active", f"rouge-session@{e['user']}.service", check=False) != "active":
+            sh("rouge-session", "start", e["user"], timeout=90)
+    elif kind == "scale":
+        Desk(e["user"]).ask("set_scale", scale=e["scale"], way=e["way"])
+    elif kind == "vt":
+        sh("chvt", e["vt"])
 
 
 def undo_to(mark=0):
@@ -164,7 +184,7 @@ def sched_set(tid, policy, flags, nice, priority, runtime):
 def load(args):
     kind = args.kind
     signal.signal(signal.SIGTERM, lambda *_: os._exit(0))
-    cpus = os.cpu_count()
+    cpus = len(os.sched_getaffinity(0))
 
     def forked(n, work):
         for i in range(n):
@@ -239,12 +259,12 @@ class Desk:
         self.uid = pwd.getpwnam(user).pw_uid
         self.unit = f"rouge-session@{user}.service"
 
-    def ask(self, cmd):
+    def ask(self, cmd, **fields):
         s = socket.socket(socket.AF_UNIX)
         s.settimeout(10)
         with s:
             s.connect(f"/run/user/{self.uid}/wayland-1.control")
-            s.sendall(json.dumps({"cmd": cmd}).encode() + b"\n")
+            s.sendall(json.dumps({"cmd": cmd, **fields}).encode() + b"\n")
             b = b""
             while not b.endswith(b"\n"):
                 got = s.recv(65536)
@@ -320,11 +340,65 @@ class Input:
 
 # --- one window of measurement --------------------------------------------------------------
 
-def front_window(desk):
+def front_window(desk, app=None):
+    """The window that has the keyboard, or `app`'s newest one."""
     ws = [w for w in desk.ask("windows")["windows"] if w["mapped"] and not w.get("minimized")]
     if not ws:
         raise Failed("no window on the desktop to move")
+    if app:
+        named = [w for w in ws if w["app_id"] == app]
+        if not named:
+            raise Failed(f"no window of {app}")
+        return max(named, key=lambda w: w["id"])
     return ([w for w in ws if w["focused"]] or ws)[0]
+
+
+def grip(w):
+    """Where a window is held to be moved: its frame's title, or else a point of what it
+    says of itself can be dragged (its title bar is its own, with controls in it)."""
+    g = w["frame"] or w
+    if w["frame"]:
+        return g["x"] + g["width"] * 0.45, g["y"] + 14
+    areas = (w.get("shape") or {}).get("drag") or []
+
+    def drags(x, y):
+        held = False
+        for how, ax, ay, aw, ah in areas:
+            if ax <= x < ax + aw and ay <= y < ay + ah:
+                held = how == "add"
+        return held
+
+    for part in (0.45, 0.3, 0.6, 0.2, 0.7, 0.1, 0.8, 0.9):
+        x = w["width"] * part
+        for y in (6, 22):
+            if drags(x, y):
+                return g["x"] + x, g["y"] + y
+    return g["x"] + g["width"] * 0.45, g["y"] + 4
+
+
+def bring_up(desk, pointer, app):
+    """Gives `app`'s newest window the keyboard, and with it the top: a window that a script
+    opens comes under the one in use. Clicks near its edges until one of them shows."""
+    for part in (None, 0.5, 0.9, 0.1, 0.7, 0.3):
+        w = front_window(desk, app)
+        if w["focused"]:
+            return
+        if part is None:
+            continue
+        g = w["frame"] or w
+        for x, y in ((g["x"] + g["width"] - 8, g["y"] + g["height"] * part),
+                     (g["x"] + g["width"] * part, g["y"] + g["height"] - 8),
+                     (g["x"] + 8, g["y"] + g["height"] * part)):
+            if 0 <= x < pointer.w and 0 <= y < pointer.h:
+                pointer.to(x, y)
+                time.sleep(0.1)
+                pointer.button(1)
+                time.sleep(0.05)
+                pointer.button(0)
+                time.sleep(0.4)
+                if front_window(desk, app)["focused"]:
+                    return
+    raise Failed(f"{app}'s window could not be brought to the front")
 
 
 def percentile(values, q):
@@ -332,13 +406,13 @@ def percentile(values, q):
     return v[min(len(v) - 1, int(q * len(v)))] if v else 0
 
 
-def drag(desk, pointer, seconds):
+def drag(desk, pointer, seconds, period=2.5, reach=150, app=None):
     """Moves the front window round a circle by its title and reads the compositor's frame log
     meanwhile."""
-    w = front_window(desk)
+    w = front_window(desk, app)
     g = w["frame"] or w
-    x0, y0 = g["x"] + g["width"] * 0.45, g["y"] + (14 if w["frame"] else 4)
-    radius = max(20, min(150, (pointer.h - y0) / 3, (pointer.w - x0) / 2, x0 / 2))
+    x0, y0 = grip(w)
+    radius = max(20, min(reach, (pointer.h - y0) / 3, (pointer.w - x0) / 2, x0 / 2))
     recent, whole, stop, moved = {}, {}, threading.Event(), [0.0]
 
     def reader():
@@ -346,7 +420,7 @@ def drag(desk, pointer, seconds):
             f = desk.ask("frames")["frames"]
             recent.update((at, us) for at, us in f["recent"])
             whole.update((at, us) for at, us in f["whole"])
-            now = front_window(desk)
+            now = front_window(desk, app)
             n = now["frame"] or now
             moved[0] = max(moved[0], math.hypot(n["x"] - g["x"], n["y"] - g["y"]))
             stop.wait(0.2)
@@ -361,7 +435,7 @@ def drag(desk, pointer, seconds):
     late_ticks = []
     t0 = last = time.monotonic()
     while (now := time.monotonic()) - t0 < seconds:
-        a = 2 * math.pi * (now - t0) / 2.5
+        a = 2 * math.pi * (now - t0) / period
         pointer.to(x0 + radius * math.sin(a), y0 + radius * (1 - math.cos(a)))
         late_ticks.append((now - last) * 1000 - 4)
         last = now
@@ -439,7 +513,7 @@ class Trace:
         for c in os.listdir(TRACE + "/per_cpu"):
             lost += int(re.search(r"overrun: (\d+)", read(f"{TRACE}/per_cpu/{c}/stats")).group(1))
         waits = {"wake": [], "preempted": []}
-        running, since = False, None
+        running, since, began, busy = False, None, None, 0.0
         line_re = re.compile(r" (\d+\.\d+): (sched_waking|sched_switch): (.*)")
         with open(TRACE + "/trace") as f:
             for line in f:
@@ -455,9 +529,11 @@ class Trace:
                 if int(re.search(r"next_pid=(\d+)", rest).group(1)) == self.tid:
                     if since:
                         waits[since[1]].append((t - since[0]) * 1000)
-                    running, since = True, None
+                    running, since, began = True, None, t
                 elif int(prev.group(1)) == self.tid:
                     running = False
+                    if began:
+                        busy += t - began
                     since = (t, "preempted") if prev.group(2).startswith("R") else None
         wake, again = waits["wake"], waits["preempted"]
         return {
@@ -468,8 +544,337 @@ class Trace:
             "preempted": len(again),
             "preempted_ms_p99": round(percentile(again, 0.99), 3),
             "preempted_ms_max": round(max(again, default=0), 3),
+            "busy_s": round(busy, 3),
             "lost": lost,
         }
+
+
+# --- the longest stretch without a sleep ----------------------------------------------------
+
+class Switches:
+    """Every switch to and from a thread: all of them are recorded, since the thread of a
+    session that is only starting has no number yet."""
+
+    def __init__(self):
+        journal(kind="tracing")
+        if not os.path.isdir(TRACE):
+            os.mkdir(TRACE)
+        write(TRACE + "/tracing_on", "0")
+        write(TRACE + "/trace_clock", "mono")
+        write(TRACE + "/buffer_size_kb", "16384")
+        write(TRACE + "/events/sched/sched_switch/enable", "1")
+
+    def only(self, tid):
+        write(TRACE + "/events/sched/sched_switch/filter", f"prev_pid == {tid} || next_pid == {tid}" if tid else "0")
+
+    def start(self):
+        write(TRACE + "/trace", "")
+        write(TRACE + "/tracing_on", "1")
+
+    def stop(self, tid):
+        """The thread's runs: (from, to, whether it then slept), in seconds. Only while it
+        was the compositor: at a session's start the same process is a script first."""
+        write(TRACE + "/tracing_on", "0")
+        lost = 0
+        for c in os.listdir(TRACE + "/per_cpu"):
+            lost += int(re.search(r"overrun: (\d+)", read(f"{TRACE}/per_cpu/{c}/stats")).group(1))
+        runs, began = [], None
+        line_re = re.compile(r" (\d+\.\d+): sched_switch: .*?prev_comm=(.+?) prev_pid=(\d+) prev_prio=\d+ prev_state=(\S+) ==> .*next_pid=(\d+)")
+        mine = f"_pid={tid} "
+        with open(TRACE + "/trace") as f:
+            for line in f:
+                if mine not in line:
+                    continue
+                m = line_re.search(line)
+                if not m:
+                    continue
+                t = float(m.group(1))
+                if int(m.group(5)) == tid:
+                    began = t
+                elif int(m.group(3)) == tid and began is not None:
+                    if m.group(2) == COMM:
+                        runs.append((began, t, not m.group(4).startswith("R")))
+                    began = None
+        return runs, lost
+
+
+def longest_stretch(runs):
+    """The most processor time the thread had between two sleeps: what RLIMIT_RTTIME counts."""
+    most = now = 0.0
+    for a, b, slept in runs:
+        now += b - a
+        most = max(most, now)
+        if slept:
+            now = 0.0
+    return most
+
+
+def highest_share(runs, span=1.0):
+    """The largest part of any `span` seconds that the thread was running."""
+    starts, before = [a for a, _, _ in runs], [0.0]
+    for a, b, _ in runs:
+        before.append(before[-1] + b - a)
+
+    def busy_until(t):
+        i = bisect.bisect_right(starts, t)
+        if not i:
+            return 0.0
+        a, b, _ = runs[i - 1]
+        return before[i - 1] + min(t, b) - a
+
+    places = starts + [b - span for _, b, _ in runs]
+    return max((busy_until(t + span) - busy_until(t) for t in places), default=0.0) / span
+
+
+def audio(user):
+    """Whether the audio services' data threads are real time while a silent stream plays."""
+    unit = "smooth-silence.service"
+    journal(kind="unit", user=user, unit=unit)
+    # Zeros, at no volume; and nothing of it is remembered for the next stream.
+    as_user(user, "systemd-run", "--user", "--quiet", "--collect", f"--unit={unit}", "-p", "RuntimeMaxSec=30",
+            "/usr/bin/pw-cat", "--playback", "--raw", "--rate", "48000", "--channels", "2", "--format", "s16",
+            "--volume", "0", "-P", "{ state.restore-props = false state.restore-target = false }", "/dev/zero")
+    time.sleep(4)
+    nodes = json.loads(as_user(user, "pw-dump"))
+    playing = any((n.get("info") or {}).get("props", {}).get("application.name") == "pw-cat"
+                  and n["info"].get("state") == "running" for n in nodes if n.get("type") == "PipeWire:Interface:Node")
+    uid = pwd.getpwnam(user).pw_uid
+    found = []
+    for pid in filter(str.isdigit, os.listdir("/proc")):
+        with contextlib.suppress(OSError):
+            name = read(f"/proc/{pid}/comm")
+            if name not in ("pipewire", "wireplumber", "pipewire-pulse", "pw-cat") or os.stat(f"/proc/{pid}").st_uid != uid:
+                continue
+            for tid in map(int, os.listdir(f"/proc/{pid}/task")):
+                thread = read(f"/proc/{pid}/task/{tid}/comm")
+                if thread.startswith("data-loop"):
+                    a = sched_get(tid)
+                    found.append({"process": name, "thread": thread, "priority": a["priority"],
+                                  "policy": {0: "OTHER", 1: "FIFO", 2: "RR"}.get(a["policy"], str(a["policy"]))})
+    as_user(user, "systemctl", "--user", "stop", unit, check=False)
+    for f in found:
+        say("audio-thread " + " ".join(f"{k}={v}" for k, v in f.items()))
+    services = [f for f in found if f["process"] != "pw-cat"]
+    realtime = bool(services) and all(f["policy"] in ("FIFO", "RR") for f in services)
+    say(f"audio stream_running={'yes' if playing else 'no'} services_data_threads={len(services)} "
+        f"all_realtime={'yes' if realtime else 'no'}")
+    return {"playing": playing, "threads": found, "all_realtime": realtime}
+
+
+def picture(desk):
+    s = socket.socket(socket.AF_UNIX)
+    s.settimeout(30)
+    with s:
+        s.connect(f"/run/user/{desk.uid}/wayland-1.control")
+        s.sendall(b'{"cmd":"picture"}\n')
+        f = s.makefile("rb")
+        head = json.loads(f.readline())
+        if not head.get("ok") or len(f.read(head["bytes"])) != head["bytes"]:
+            raise Failed(f"no picture: {head}")
+
+
+def app_units(user):
+    out = as_user(user, "systemctl", "--user", "list-units", "--no-legend", "--plain", "app-*.service")
+    return {line.split()[0] for line in out.splitlines() if line}
+
+
+def run_longest(args):
+    """The drawing thread alone through what the desktop does, one thing at a time."""
+    active = sh("systemctl", "list-units", "--no-legend", "--plain", "--state=active", "rouge-session@*.service")
+    running = active.split()[0].split("@")[1].removesuffix(".service") if active else None
+    user = args.user or running or "dev"
+    desk = Desk(user)
+    had = sh("systemctl", "is-active", desk.unit, check=False) == "active"
+    trace = Switches()
+    results, state = [], {}
+
+    def wait_ready():
+        for _ in range(90):
+            with contextlib.suppress(Failed, OSError):
+                if desk.ask("launcher")["launcher"]["ready"]:
+                    return
+            time.sleep(1)
+        raise Failed("the desktop is not ready after 90 s")
+
+    def step(name, act, rest=3):
+        try:
+            tid = state.get("tid")
+            trace.only(tid)
+            trace.start()
+            t0 = time.monotonic()
+            note = act() or ""
+            time.sleep(rest)
+            took = time.monotonic() - t0
+            runs, lost = trace.stop(tid or desk.pid())
+            if lost:
+                raise Failed(f"the trace lost {lost} events")
+            if not runs:
+                raise Failed("the drawing thread was never seen")
+            if tid and desk.pid() != tid:
+                raise Failed("the compositor was restarted")
+            r = {"step": name, "stretch_ms": round(longest_stretch(runs) * 1000, 2),
+                 "share_1s_pct": round(100 * highest_share(runs), 1),
+                 "busy_ms": round(1000 * sum(b - a for a, b, _ in runs)), "seconds": round(took, 1),
+                 "realtime": real_time(desk)}
+            results.append(r)
+            say("longest " + " ".join(f"{k}={v}" for k, v in r.items()) + note)
+        except (Failed, OSError, subprocess.TimeoutExpired) as err:
+            results.append({"step": name, "invalid": str(err)})
+            say(f'longest step={name} valid=no why="{err}"')
+        finally:
+            write(TRACE + "/tracing_on", "0")
+
+    def skip(name, why):
+        say(f'skipped step={name} why="{why}"')
+
+    pointer = None
+    bad = []
+    try:
+        # A session's start: only the test account's running session is ended for it.
+        if had and user != "dev" and not args.restart_session:
+            skip("session-start", f"{user}'s session is running; --restart-session ends and starts it")
+            if args.cold:
+                raise Failed("--cold needs the session ended")
+        else:
+            journal(kind="session-again" if had else "session", user=user)
+            if had:
+                sh("rouge-session", "stop", user, timeout=90)
+                time.sleep(3)
+            if args.cold:
+                say(f"cold: moved aside: {', '.join(card_caches(user)) or 'nothing was there'}")
+
+            def start():
+                sh("rouge-session", "start", user, timeout=90)
+                wait_ready()
+            step("session-start", start, rest=8)
+        if sh("systemctl", "is-active", desk.unit, check=False) != "active":
+            journal(kind="session", user=user)
+            sh("rouge-session", "start", user, timeout=90)
+        wait_ready()
+        if desk.ask("lock_state")["lock"]["stage"] != "open":
+            raise Failed("the screen is locked")
+        time.sleep(5)
+        state["tid"] = desk.pid()
+        out = desk.ask("info")["output"]
+        say(json.dumps({"image": sh("sh", "-c", ". /usr/lib/os-release; echo $PRETTY_NAME $IMAGE_VERSION"),
+                        "cpus": len(os.sched_getaffinity(0)), "backend": desk.ask("info")["backend"], "output": out}))
+        step("idle", lambda: None)
+        skip("wallpaper-change", "this desktop has no way to change its wallpaper yet; it is drawn anew at a scale change")
+
+        was = desk.ask("scale")["outputs"][0]
+        journal(kind="scale", user=user, scale=was["scale"], way=was["way"])
+
+        def rescale():
+            for scale in (1.5 if was["scale"] != 1.5 else 1.25, 2, was["scale"]):
+                desk.ask("set_scale", scale=scale)
+                time.sleep(2)
+        step("scale-change", rescale)
+
+        vt = read("/sys/class/tty/tty0/active").removeprefix("tty")
+        journal(kind="vt", vt=vt)
+
+        def away():
+            sh("chvt", "1")
+            time.sleep(3)
+            sh("chvt", vt)
+        step("vt-away-and-back", away, rest=5)
+
+        if args.sleep:
+            def sleep():
+                # The system's own way to sleep: its unit runs what prepares the graphics
+                # driver, which rtcwake goes past. The clock is set first, so that a
+                # machine that cannot be woken by it is not put to sleep.
+                write("/sys/class/rtc/rtc0/wakealarm", "0")
+                write("/sys/class/rtc/rtc0/wakealarm", "+12")
+                sh("systemctl", "start", "systemd-suspend.service", timeout=90)
+            step("sleep-and-wake", sleep, rest=8)
+        else:
+            skip("sleep-and-wake", "only with --sleep")
+
+        def pictures():
+            for _ in range(3):
+                picture(desk)
+                time.sleep(1)
+        step("picture-of-screen", pictures)
+
+        opened = []
+
+        def open_app(name):
+            before = app_units(user)
+            as_user(user, "/usr/libexec/rouge-dev/rouge-dev-app", name, timeout=60)
+            time.sleep(3)
+            for unit in app_units(user) - before:
+                journal(kind="unit", user=user, unit=unit)
+                opened.append(unit)
+
+        def apps():
+            names = [l.split("\t")[0] for l in read("/usr/lib/rouge/dev/apps.list").splitlines() if l and l[0] != "#"][:5]
+            for name in names:
+                open_app(name)
+            return f" apps={','.join(names)}"
+        step("five-apps", apps, rest=5)
+
+        pointer = Input(round(out["size"][0] / out["scale"]), round(out["size"][1] / out["scale"]))
+
+        def fast_drag(app, needs_blur):
+            def act():
+                before = desk.ask("material")["stats"]["blurs"]
+                f = drag(desk, pointer, 8, period=0.7, reach=300, app=app)
+                blurs = desk.ask("material")["stats"]["blurs"] - before
+                if f["moved_pt"] < 10:
+                    raise Failed(f"{app}'s window did not move: it is covered where it is held")
+                if needs_blur and not blurs:
+                    raise Failed("nothing was blurred again")
+                return f" window={app} blurs={blurs} frames={f['drawn']}"
+            return act
+
+        # Messages is the app with a blur behind a part of its window. The windows this run
+        # opened are ended first; then it is dragged itself, and then an opaque window over it.
+        for unit in opened:
+            as_user(user, "systemctl", "--user", "stop", unit, check=False)
+        for name, top, app, needs_blur in (
+                ("drag-blurred-window", "messages", "com.rougeos.prototypes.Messages", True),
+                ("drag-over-blurred-window", "demo", "com.rougeos.Demo", False)):
+            open_app(top)
+            time.sleep(3)
+            try:
+                bring_up(desk, pointer, app)
+            except Failed as err:
+                say(f'note step={name} why="{err}"')
+            step(name, fast_drag(app, needs_blur))
+
+        sound = audio(user)
+    finally:
+        if pointer:
+            pointer.close()
+        bad = undo_to(0)
+        say("put back: " + ("everything" if not bad else f"NOT ALL: {bad}"))
+    valid = [r for r in results if "stretch_ms" in r]
+    if valid:
+        say(f"longest of-all stretch_ms={max(r['stretch_ms'] for r in valid)} share_1s_pct={max(r['share_1s_pct'] for r in valid)}")
+    json.dump({"results": results, "audio": sound}, open(HERE + "/results.json", "w"), indent=1)
+    return 1 if bad or len(valid) != len(results) or not results else 0
+
+
+def card_caches(user):
+    """Moves the folders of the graphics card's compiled programs aside, to be put back."""
+    cache = pwd.getpwnam(user).pw_dir + "/config/cache"
+    found = [p for n in ("nvidia", "mesa_shader_cache*") for p in sorted(glob.glob(f"{cache}/{n}"))
+             if not p.endswith(".smooth-aside")]
+    for path in found:
+        to = path + ".smooth-aside"
+        if os.path.lexists(to):
+            raise Failed(f"{to} is there from before: look at it first")
+        journal(kind="aside", user=user, path=path, to=to)
+        as_user(user, "mv", "-T", "--", path, to)
+    return [os.path.basename(p) for p in found]
+
+
+def real_time(desk):
+    """What the compositor says of its drawing thread; "unknown" until it says anything."""
+    with contextlib.suppress(Failed, OSError, ValueError):
+        return str(desk.ask("info").get("realtime", "unknown")).replace(" ", "_")
+    return "unknown"
 
 
 def stalls(cgroup):
@@ -556,7 +961,7 @@ class Loads:
                 continue
             busy = (b["cpu_us"] - a["cpu_us"]) / 1e6 / seconds
             did[kind] = {"cores_busy": round(busy, 2)}
-            if kind in ("cpu", "build") and busy < 0.25 * os.cpu_count():
+            if kind in ("cpu", "build") and busy < 0.25 * len(os.sched_getaffinity(0)):
                 bad.append(f"the {kind} load used only {busy:.1f} cores")
             if kind in ("bigwrite", "smallwrite"):
                 did[kind]["disk_written_mib"] = written >> 20
@@ -694,6 +1099,35 @@ LEVERS = {"slice": lever_slice, "rt": lever_rt, "preempt": lever_preempt, "memlo
           "bfq": lever_bfq, "iocost": lever_iocost}
 
 
+# --- fewer processors ------------------------------------------------------------------------
+
+CPUS = "/sys/devices/system/cpu"
+
+
+def keep_cpus(keep):
+    """Takes every processor but `keep` offline, through the undo journal."""
+    have = sorted(int(d[3:]) for d in os.listdir(CPUS) if re.fullmatch(r"cpu\d+", d))
+    if len(keep) < 1 or any(c not in have for c in keep):
+        raise Failed(f"--keep-cpus names processors this machine does not have: {keep}")
+    for c in have:
+        online = f"{CPUS}/cpu{c}/online"
+        if c not in keep and os.path.exists(online) and read(online) == "1":
+            set_file(online, "0")
+    if read(f"{CPUS}/online") != read_list(keep):
+        raise Failed(f"processors online are {read(CPUS + '/online')}, asked for {keep}")
+
+
+def read_list(cpus):
+    """The kernel's way of writing a set of processors: 0-1,4."""
+    runs = []
+    for c in sorted(set(cpus)):
+        if runs and c == runs[-1][1] + 1:
+            runs[-1][1] = c
+        else:
+            runs.append([c, c])
+    return ",".join(str(a) if a == b else f"{a}-{b}" for a, b in runs)
+
+
 # --- the run --------------------------------------------------------------------------------
 
 def snapshot(desk, disk):
@@ -706,7 +1140,14 @@ def snapshot(desk, disk):
         "drawing thread": sched_get(pid),
         "rttime limit": list(resource.prlimit(pid, resource.RLIMIT_RTTIME)),
         "disk scheduler": scheduler(disk),
+        "processors online": read(CPUS + "/online"),
     }
+    for c in os.listdir(CPUS):
+        for name in ("scaling_governor", "energy_performance_preference"):
+            path = f"{CPUS}/{c}/cpufreq/{name}"
+            if re.fullmatch(r"cpu\d+", c) and os.path.exists(path):
+                with contextlib.suppress(OSError):  # an offline processor has no answer
+                    s[f"{c} {name}"] = read(path)
     for cg in (CG, f"{CG}/user.slice", user, scope, f"{user}/user@{desk.uid}.service",
                f"{user}/user@{desk.uid}.service/session.slice"):
         for name in ("cgroup.subtree_control", "memory.low", "io.weight", "io.bfq.weight", "io.cost.qos"):
@@ -731,6 +1172,7 @@ def measure(desk, pointer, trace, loads, args, proof):
     opened = launcher(desk, pointer, args.openings)
     waits = trace.stop()
     took = time.monotonic() - t0
+    waits["busy_pct"] = round(100 * waits["busy_s"] / took)
     after = loads.counters()
     did, bad = loads.check(before, after, took)
     if proof:
@@ -750,7 +1192,7 @@ def measure(desk, pointer, trace, loads, args, proof):
     if opened["openings"] != args.openings or opened["shown"] != args.openings:
         bad.append(f"the launcher opened {opened['shown']} of {args.openings} times")
     after_p = stalls(scope)
-    return {"in_force": in_force, "frames": frames, "launcher": opened, "thread": waits,
+    return {"in_force": in_force, "realtime": real_time(desk), "frames": frames, "launcher": opened, "thread": waits,
             "scope_stalled_ms": {k: round((after_p[k] - pressure[k]) / 1000) for k in pressure},
             "load_did": did, "invalid": bad}
 
@@ -759,14 +1201,16 @@ def row(r):
     """One line a load and lever, for a person and a program: `row` then key=value, no spaces in a
     value but in the quoted `why`, which comes last."""
     f, t, l = r.get("frames"), r.get("thread"), r.get("launcher")
-    v = {"load": r["load"], "lever": r["lever"], "valid": "no" if r["invalid"] else "yes"}
+    v = {"load": r["load"], "lever": r["lever"], "valid": "no" if r["invalid"] else "yes",
+         "realtime": r.get("realtime", "unknown")}
     if f:
         v.update(fps=f["per_s"], frames=f["drawn"], missed=f["missed"], gap_max_ms=f["longest_gap_ms"],
                  draw_p99_ms=f["draw_ms_p99"],
                  wait_p50_ms=t["wait_ms_p50"], wait_p99_ms=t["wait_ms_p99"], wait_max_ms=t["wait_ms_max"],
                  wait_ok="unknown" if r["invalid"] else "yes" if t["wait_ms_p99"] <= WAIT_BOUND_MS else "no",
-                 preempted=t["preempted"], preempted_max_ms=t["preempted_ms_max"],
-                 launch_p50_ms=l["ms_p50"], launch_max_ms=l["ms_max"])
+                 preempted=t["preempted"], preempted_max_ms=t["preempted_ms_max"], thread_busy_pct=t["busy_pct"],
+                 launch_p50_ms=l["ms_p50"], launch_max_ms=l["ms_max"],
+                 load_cores=round(sum(d["cores_busy"] for d in r["load_did"].values()), 2))
     line = "row " + " ".join(f"{k}={x}" for k, x in v.items())
     return line + (' why="' + "; ".join(r["invalid"]).replace('"', "'").replace("\n", " ") + '"' if r["invalid"] else "")
 
@@ -792,6 +1236,10 @@ def run(args):
     os.sched_setscheduler(0, os.SCHED_RR | os.SCHED_RESET_ON_FORK, os.sched_param(2))
     if not os.path.isdir("/sys/kernel/tracing/events"):
         raise Failed("no tracefs")
+    if args.cold and not args.longest:
+        raise Failed("--cold goes with --longest")
+    if args.longest:
+        return run_longest(args)
 
     active = sh("systemctl", "list-units", "--no-legend", "--plain", "--state=active", "rouge-session@*.service")
     user = args.user or (active.split()[0].split("@")[1].removesuffix(".service") if active else "dev")
@@ -803,7 +1251,11 @@ def run(args):
         time.sleep(15)
     if desk.ask("lock_state")["lock"]["stage"] != "open":
         raise Failed("the screen is locked")
-    if not desk.ask("launcher")["launcher"]["ready"]:
+    for _ in range(60):  # a session just started is not all there yet
+        if desk.ask("launcher")["launcher"]["ready"]:
+            break
+        time.sleep(1)
+    else:
         raise Failed("the launcher is not ready")
     source = sh("findmnt", "-no", "SOURCE", "/sysroot").split("[")[0]
     disk = sh("lsblk", "-no", "PKNAME", source).split()[0]
@@ -815,18 +1267,22 @@ def run(args):
     as_user(user, "mkdir", "-m", "700", scratch)
     as_user(user, "chattr", "+C", scratch, check=False)  # overwritten in place: the disk does not fill
 
+    base = mark()  # what is undone before the machine is compared with how it was
+    everything = snapshot(desk, disk)
+    if args.keep_cpus:
+        keep_cpus([int(c) for c in args.keep_cpus.split(",")])
+        time.sleep(3)
     info = desk.ask("info")
     out = info["output"]
     preempt_boot = sh("journalctl", "-k", "-b", "-o", "cat", "--grep", "Dynamic Preempt", check=False)
     head = {
         "image": sh("sh", "-c", ". /usr/lib/os-release; echo $PRETTY_NAME $IMAGE_VERSION"),
-        "kernel": os.uname().release, "cpus": os.cpu_count(), "preempt": preempt_boot,
+        "kernel": os.uname().release, "cpus": len(os.sched_getaffinity(0)), "online": read(CPUS + "/online"), "preempt": preempt_boot,
         "backend": info["backend"], "output": out, "disk": disk, "scheduler": scheduler(disk),
         "slice_ns": sched_get(desk.pid())["runtime"],
     }
     say(json.dumps(head))
     pointer = Input(round(out["size"][0] / out["scale"]), round(out["size"][1] / out["scale"]))
-    before = snapshot(desk, disk)
     scope = desk.cgroup()
     args.at_rest = [int(read(c + "/memory.current")) for c in
                     (scope, f"{os.path.dirname(scope)}/user@{desk.uid}.service/session.slice")]
@@ -885,9 +1341,15 @@ def run(args):
                 loads.stop()
     finally:
         pointer.close()
+        left = undo_to(base)
         after = snapshot(desk, disk)
-        changed = {k: [before.get(k), after.get(k)] for k in {*before, *after} if before.get(k) != after.get(k)}
-        left = undo_to(0)
+        if args.keep_cpus:
+            # The default slice goes by the number of processors, and a thread that has not run
+            # since still shows the old one; a slice a lever set is undone by the journal.
+            for x in (everything, after):
+                x["drawing thread"].pop("runtime")
+        changed = {k: [everything.get(k), after.get(k)] for k in {*everything, *after} if everything.get(k) != after.get(k)}
+        left += undo_to(0)
         if os.path.isdir(TRACE) or os.path.exists(scratch):
             left.append("the trace instance or the scratch folder is still there")
         say("put back: " + ("everything" if not changed and not left else f"NOT ALL: {changed} {left}"))
@@ -906,6 +1368,11 @@ def main():
     p.add_argument("--levers")
     p.add_argument("--all-pairs", action="store_true")
     p.add_argument("--user")
+    p.add_argument("--keep-cpus")
+    p.add_argument("--longest", action="store_true")
+    p.add_argument("--sleep", action="store_true")
+    p.add_argument("--cold", action="store_true")
+    p.add_argument("--restart-session", action="store_true")
     p.add_argument("--seconds", type=float, default=8)
     p.add_argument("--settle", type=float, default=2)
     p.add_argument("--openings", type=int, default=4)

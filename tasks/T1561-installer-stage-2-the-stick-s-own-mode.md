@@ -5,7 +5,7 @@ status: in-progress
 owner: t1558-installer
 area: os
 created: 2026-12-25
-updated: 2026-12-26T01:27Z
+updated: 2026-12-26T02:34Z
 blocked: Both outside readings, and the pieces before it (T1521, T1559)
 parent: T1558
 ---
@@ -77,3 +77,4 @@ It is the second stage of the installer's design (T1558), after the engine (T155
   - With a mount that fails, or with its list empty, it says that it cannot start and switches off, with no shell.
   - To settle at the merge: the stick's boot image must name the same version as the image's own (T568 came to main meanwhile).
 - 2026-12-26T01:27Z blocked: Both outside readings, and the pieces before it (T1521, T1559)
+- 2026-12-26T02:34Z The first outside reading of the installer (engine, service and stick) is done. Its points are being repaired on base/installer-stick, the engine's too, so T1559 and T1561 land together. The second reader follows.
