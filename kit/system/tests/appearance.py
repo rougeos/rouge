@@ -249,7 +249,7 @@ target_file.close()
 linked = broken("a-link-is-put-aside", lambda p: os.symlink(target_file.name, p),
                 lambda p: os.path.islink(p) and os.readlink(p) == target_file.name)
 report(holds(b'{"contrast":"high"}')(target_file.name), "the-link-is-not-written-through")
-broken("a-pipe-is-put-aside", os.mkfifo, lambda p: stat.S_ISFIFO(os.lstat(p).st_mode))
+broken("a-pipe-is-put-aside", os.mkfifo, lambda p: os.path.exists(p) and stat.S_ISFIFO(os.lstat(p).st_mode))
 
 account = Account()
 os.mkdir(account.path)
