@@ -6,8 +6,9 @@ TARGET_DIR holds kit-system and kit-system-fake-power (cargo's release folder). 
 PASS or FAIL line a case, and exits non-zero on any FAIL. The cases are the apps side's: no
 service, a value, what is not known as null (never 0), no battery as a value of its own, a battery
 the service says nothing about (unknown, not absent), the service going and coming back (a
-reconnect), signals of others among its own, an answer that does not come in time, the bus going, no bus at all; a bus that comes, answers or lets the helper subscribe
-only later (found with no restart); and the helper at rest: no line and no wakeup of any of its
+reconnect), signals of others among its own, an answer that does not come in time, a helper that
+stood still meanwhile, the bus going, no bus at all; a bus that comes, answers or lets the helper
+subscribe only later (found with no restart); and the helper at rest: no line and no wakeup of any of its
 threads in 10 seconds.
 """
 import json, os, select, signal, socket, subprocess, sys, tempfile, time
@@ -155,6 +156,22 @@ try:
     line, then = out.json(8.0), value(out.json(8.0))
     report(line == {"source": "power.battery", "state": "unknown"} and then and then["percentage"] == 53.0,
            "no-answer-then-read-again", f"{json.dumps(line)}, {json.dumps(then)}")
+
+    # The helper stands still while the service says much, while it comes and goes, and while it does
+    # both: the state is had at once after it, nothing else is told, and the next change is heard.
+    for name, changes, restarts in (("it-changed", 200, 0), ("it-restarted", 0, 12), ("both", 100, 1)):
+        os.kill(helper.pid, signal.SIGSTOP)
+        for n in range(changes):
+            tell(fake, fake_out, {"display": {"Percentage": n / 4}})
+        for _ in range(restarts):
+            fake.stdin.write(b"quit\n"); fake.stdin.flush(); fake.wait(5)
+            fake, fake_out = start_fake()
+        os.kill(helper.pid, signal.SIGCONT)
+        line, more = out.json(8.0), out.next(3.5)
+        tell(fake, fake_out, {"display": {"Percentage": 33}})
+        v, after = value(line), value(out.json())
+        report(v and v["percentage"] == (57.0 if restarts else 49.75) and more is None and after and after["percentage"] == 33.0,
+               f"stood-still-while-{name}", f"{json.dumps(line)}, {more}, then {after and after['percentage']}")
 
     # A machine with no battery: the service runs, and says so. Not the same as no service.
     tell(fake, fake_out, {"display": {"IsPresent": False, "Percentage": 0}, "battery": None})
