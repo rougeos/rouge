@@ -1,11 +1,11 @@
 ---
 id: T1671
 title: Table — Align the Name heading with file icons
-status: in-progress
+status: done
 owner: t642-table-pictures
 area: kit
 created: 2026-12-26
-updated: 2026-12-26T14:05Z
+updated: 2026-12-26T15:26Z
 parent: T1133
 ---
 
@@ -17,7 +17,7 @@ Try aligning the first heading to the icon when the column shows icons. The tabl
 
 ## Done when
 
-- [ ] Compare the Name heading above a folder and file with icons and the same first column without icons. Keep the other headings and sort marks aligned. Show both sizes in T1133 and check mirrored direction.
+- [x] Compare the Name heading above a folder and file with icons and the same first column without icons. Keep the other headings and sort marks aligned. Show both sizes in T1133 and check mirrored direction.
 
 ## Log
 
@@ -29,3 +29,10 @@ Try aligning the first heading to the icon when the column shows icons. The tabl
   - A new check reads all 40 tables of the canvas, with icons, with pictures and with neither: 22 of them fail on the old table, none on the new one.
   - Not seen: mirrored. Nothing can lay a window out from right to left yet; the table uses start and end throughout, so it turns with the rest.
 - 2026-12-26T14:05Z Hosted job gh-51956926595 (4823e72d8, arm64) passed: 284 behaviour checks of the table's parts, 94 of the Files screens, 1,279 picture checks with the 84 new ones of the headings; none failed, none left unjudged. Two Linux pictures looked at: pictures in rows (dark), filled icons (light). x86_64 is the joint tree's to cover.
+- 2026-12-26T15:26Z checked: Compare the Name heading above a folder and file with icons and the same first column without icons. Keep the other headings and sort marks aligned. Show both sizes in T1133 and check mirrored direction.
+- 2026-12-26T15:26Z done
+
+## Result
+
+On main in 4d1679ffb: a row's icon stands under the start of its column's heading, in every table; the whole runs 51964774395 (kit) and 51965202683 (desktop) read job by job.
+- Not seen mirrored: nothing can lay a window out from right to left yet. The table uses start and end throughout.

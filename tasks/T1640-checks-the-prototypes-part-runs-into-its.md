@@ -1,11 +1,11 @@
 ---
 id: T1640
 title: Checks: the prototypes part runs into its time limit
-status: in-progress
+status: done
 owner: t203-design-round
 area: kit
 created: 2026-12-26
-updated: 2026-12-26T14:20Z
+updated: 2026-12-26T15:26Z
 ---
 
 ## Goal
@@ -59,3 +59,8 @@ First the limit is raised, so that a run says what it found. Then the part is ma
   - A correction: the plan said shard 1 was the shortest with 519 s. That count left out one line of its log that names four parts together (322 s). It was 841 s, and the shortest is shard 3. Nothing was moved on that figure.
 - 2026-12-26T14:20Z checked: The part takes under four minutes, or is two parts, with the same checks
 - 2026-12-26T14:20Z checked: The table of the parts in kit/docs/ci.md says today's times
+- 2026-12-26T15:26Z done
+
+## Result
+
+On main in 4d1679ffb: the prototypes' part waits for the app's answer and not for a fixed time, and has room again; the whole runs 51964774395 (kit) and 51965202683 (desktop) read job by job.

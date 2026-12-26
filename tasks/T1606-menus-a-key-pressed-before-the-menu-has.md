@@ -5,7 +5,7 @@ status: in-progress
 owner: t1584-lost-key
 area: kit
 created: 2026-12-26
-updated: 2026-12-26T13:44Z
+updated: 2026-12-26T15:26Z
 parent: T1584
 ---
 
@@ -20,9 +20,9 @@ Most of these are sent by the compositor to the window, since it still has the k
 ## Done when
 
 - [x] The eight losses with the menu holding the keyboard are traced to their cause
-- [ ] Keys that reach the window while its menu is opening are handed to the menu, in order, and to nothing else
+- [x] Keys that reach the window while its menu is opening are handed to the menu, in order, and to nothing else
 - [ ] No loss in 5,000 presses in each scene, before the first picture and after it
-- [ ] A key that opens nothing, and a menu that never comes, leave the window's typing as it was
+- [x] A key that opens nothing, and a menu that never comes, leave the window's typing as it was
 
 ## Log
 
@@ -53,3 +53,7 @@ Most of these are sent by the compositor to the window, since it still has the k
   - No new task: nothing of ours was seen.
   - Item 3 not ticked: it also asks for 5,000 presses before the first picture, and a trial that can judge those (one that waits for the menu before counting a key done) has not run.
 - 2026-12-26T13:44Z With the change and after the menu's first picture: no key lost in 13,739 tries. Before the first picture 8 of 1,431 were counted as lost, by a trial that judges those rounds wrongly. So it is not known yet; the trial is repaired and run again after T1666. The change itself goes into the twenty-eighth build.
+- 2026-12-26T15:26Z checked: Keys that reach the window while its menu is opening are handed to the menu, in order, and to nothing else
+- 2026-12-26T15:26Z checked: A key that opens nothing, and a menu that never comes, leave the window's typing as it was
+- 2026-12-26T15:26Z On main in 4d1679ffb: keys typed while a menu is opening reach the menu, in order, and nothing else; the whole runs 51964774395 (kit) and 51965202683 (desktop) read job by job.
+  - Left: the count of 5,000 presses in each scene, whose trial needs a repair first.

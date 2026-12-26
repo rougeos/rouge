@@ -1,11 +1,11 @@
 ---
 id: T769
 title: Compositor: a closed menu in its own surface fades
-status: in-progress
+status: done
 owner: kit-coordinator
 area: kit
 created: 2026-12-23
-updated: 2026-12-26T13:09Z
+updated: 2026-12-26T15:26Z
 ---
 
 ## Goal
@@ -37,9 +37,9 @@ Lean: 1
 
 ## Done when
 
-- [ ] A popup of ours that is destroyed fades by the standard exit (D229), drawn by the compositor from its last picture; a press during the fade goes to what is behind it
-- [ ] Reduce Motion: the standard's short fade, in place
-- [ ] What it costs a frame is measured, and nothing is drawn once the fade has ended
+- [x] A popup of ours that is destroyed fades by the standard exit (D229), drawn by the compositor from its last picture; a press during the fade goes to what is behind it
+- [x] Reduce Motion: the standard's short fade, in place
+- [x] What it costs a frame is measured, and nothing is drawn once the fade has ended
 
 ## Log
 
@@ -116,3 +116,13 @@ Lean: 1
   - With each taken out, its own check fails, that of two screens too since it dismisses the menu with a press and does not destroy it.
   - Both outside readings are done.
   - Left: the landing with a line in kit/docs/changes.md, and telling the OS coordinator the line for the list of what apps are offered.
+- 2026-12-26T15:26Z checked: A popup of ours that is destroyed fades by the standard exit (D229), drawn by the compositor from its last picture; a press during the fade goes to what is behind it
+- 2026-12-26T15:26Z checked: Reduce Motion: the standard's short fade, in place
+- 2026-12-26T15:26Z checked: What it costs a frame is measured, and nothing is drawn once the fade has ended
+- 2026-12-26T15:26Z done
+
+## Result
+
+On main in 4d1679ffb: a menu of any app fades as it closes, drawn by the compositor from its last picture (D244); the whole runs 51964774395 (kit) and 51965202683 (desktop) read job by job.
+- A press during the fade goes to what is behind it, and an app that misuses the fade can only spend its own share of it.
+- With Reduce Motion there is a short fade in place.

@@ -5,7 +5,7 @@ status: in-progress
 owner: kit-coordinator
 area: kit
 created: 2026-12-22
-updated: 2026-12-26T15:06Z
+updated: 2026-12-26T15:27Z
 blocked: Step 3 is built and accepted; it lands after the second outside reading, which waits for T1487 (or 26 December). Steps 4 and 5 follow it. The pictures (step 6) wait for the answer on T1139.
 ---
 
@@ -291,3 +291,5 @@ Lean: 1
   - For the other five there is one commit: three new or changed cases, one case that fails with its sentence and not by falling over, and one condition taken away that nothing needed.
   - Hosted arm64 (a trial): 407 unit tests, windows_come_back 100, windows_return 79, sandboxed 40, clippy clean.
   - Next: the coordinator starts the second reading. main is merged on the coordinator's word.
+- 2026-12-26T15:27Z Step 3: the second reading is done, one reader of ours and one from outside. I held each point against the source.
+  - What is to be repaired is with the agent, most of it a line or two; some rare cases become lines under Limits on the page. It is the last round before main is merged in and the whole checks run.

@@ -5,14 +5,24 @@ status: in-progress
 owner: t804-progress
 area: kit
 created: 2026-12-23
-updated: 2026-12-26T13:39Z
+updated: 2026-12-26T15:27Z
+blocked: Waits for the twenty-eighth build, whose full checks run now; then the iteration for the owner is posted.
+waiting: the owner
 parent: T797
-preview: canvas kit/t804-progress-2: Progress bar
+preview: canvas main: Progress bar
 ---
 
 ## Goal
 
 A Files copy dialog needs determinate progress for 42 of 100 MB and an honest pending state while counting a folder. The current inventory lacks a linear progress control. T797 can use a candidate for the design round.
+
+## Thread
+
+- 2026-12-26T15:27Z agent, iteration 1: The new progress bar is on main. In the preview, the two bars at the top get a new share once a second, at 160 and 400 points wide. The switch under them makes the total unknown.
+  - The bar now moves without stopping between updates. It stays one update behind, so it never shows more than has been copied.
+  - While the total is unknown, a segment crosses at one speed and the next comes in as it leaves.
+  - If the preview is slow to open at first, its build for the Mac may still be in the making, for about 15 minutes.
+  - Two questions for you. Does the movement of the known share feel right? And while the total is unknown, is the speed and length of the segment right?
 
 ## Done when
 
@@ -46,3 +56,7 @@ A Files copy dialog needs determinate progress for 42 of 100 MB and an honest pe
   - Not run: a kit workflow run, macOS, the macOS accessibility role. The Mac's native module waits for the coordinator's word.
 - 2026-12-26T13:38Z checked: Give a short accessible example with a localized label, a fraction and an unknown total. Respect reduced motion and avoid announcing every byte.
 - 2026-12-26T13:39Z Step 2 is read and accepted too: the bar crosses at one speed while the total is not known, and a screen reader is told that it is a progress bar. Both steps go into the twenty-eighth build; the owner sees it from there.
+- 2026-12-26T15:19Z blocked: Waits for the twenty-eighth build, whose full checks run now; then the iteration for the owner is posted.
+- 2026-12-26T15:26Z On main in 4d1679ffb: the library's progress bar moves evenly between two shares and shows an unknown total without a jump. The owner sees it in this task's thread next.
+- 2026-12-26T15:26Z preview: canvas main: Progress bar
+- 2026-12-26T15:27Z On main in 4d1679ffb. Preview set to main, entry Progress bar; iteration posted for the owner.

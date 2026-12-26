@@ -1,12 +1,11 @@
 ---
 id: T1041
 title: Settings and Files — Return the outcome of showing one measured entry
-status: in-progress
+status: done
 owner: kit-coordinator
 area: kit
 created: 2026-12-23
-updated: 2026-12-26T13:13Z
-blocked: built and accepted; it lands after the second outside reading, which waits for T1487 (or 26 December)
+updated: 2026-12-26T15:26Z
 parent: T802
 ---
 
@@ -81,3 +80,10 @@ Check the smallest request that can reach Files with the exact entry under Home 
 - 2026-12-26T12:43Z Read and accepted by kit-coordinator; main 017dc27c9 merged (head dea53ce4e). Hosted job started: build, unit tests, clippy, types and the two behaviour parts.
 - 2026-12-26T12:56Z Head dea53ce4e green on a hosted arm64 runner: core 404+ and backend 73 tests, clippy, types, apps tests 79 pass 1 skipped, show-in-files and launches 217 PASS, 4 UNJUDGED (launches checks that need a namespace the runner does not give). Fault runs started.
 - 2026-12-26T13:13Z Head 69b64e888: show-in-files 24 of 24 PASS on the build machine; every fault of the outside reading's points was seen caught by its check (one check was repaired first, then seen to fail).
+- 2026-12-26T15:26Z done
+
+## Result
+
+On main in 4d1679ffb: Files opens the folder of an item that another of our apps points at, and selects it; the whole runs 51964774395 (kit) and 51965202683 (desktop) read job by job.
+- Each answer is its own: shown, not there any more, refused, or not confirmed. No path is in an error's text.
+- Still to be seen on an image: Files coming to the front by it.
