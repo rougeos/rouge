@@ -27,6 +27,26 @@ Each entry says what changed, and one of:
 - **New**: something an app can start using.
 - **Note**: nothing to change; worth knowing.
 
+## 2026-12-26
+
+- **New: `Section` and `SectionRow`**, the titled group of rows that Settings' Storage page draws
+  (T1589). Use them for settings and forms in place of a group of your own:
+
+  ```tsx
+  <Section title={t`Network`} note={t`Known networks are joined by themselves.`}>
+    <SectionRow label={t`Wi-Fi`} isLabelOfControl>
+      <Switch label={t`Wi-Fi`} isChecked={isOn} onChange={setIsOn} size="small" />
+    </SectionRow>
+    <SectionRow label={t`Address`} value={address} />
+    <SectionRow label={t`Show All`} spokenLabel={t`Show All Networks`} onPress={showAll} />
+  </Section>
+  ```
+
+  `isLabelOfControl` says that the control has the row's label as its name, so that it is read once.
+  A component of yours that returns several rows returns them in `<SectionRows>`, or they have no
+  lines between them. Leave an absent row out where the section is written, not inside a component.
+  `Pressable` also has a `description` and, for previews, `forceState`.
+
 ## 2026-12-25
 
 - **Note. A `<VirtualList>` row renders again only when its item, its place or `renderRow` changes**
