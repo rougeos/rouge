@@ -36,6 +36,9 @@ Each entry says what changed, and one of:
   gets three files, as before.
   - **For one of our own apps** the drawing is a copy of `kit/design/app-icons/<id>.svg`, where it is changed; a
     test fails while the two differ. Files has its own now, in place of the template's placeholder.
+- **Note.** On Linux, an app whose window is in front now asks for a fast core for its drawing and
+  JavaScript threads, and gives it back when it is not ([threads.md](threads.md), "A fast core";
+  T1586). Nothing to change in an app.
 
 ## 2026-12-25
 

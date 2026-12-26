@@ -8,6 +8,13 @@ also carries `at`, `encodeMs`, `applyMs` and `bytes`.
 Task T1581 then measured our own part of cut 4 and cut what a React list's scroll asked for again,
 and corrected cut 5.
 
+**A sum on this page was wrong** (found by T1586). The "slowest hundredth" figures, the sum of a
+frame's steps, added a commit's own parts (view, layout, text, apply) to the commit that holds them.
+They count that time twice and are **too high**; the run's frame logs are not kept, so they are not
+corrected here, only marked. The sum is now commit, paint, upload, record and submit. It can be more
+than a frame's `frame` time, which starts at the draw and so leaves out a commit that ran before it, as
+the batch arrived. T1581's table below is the drawing thread's processor time, not this sum.
+
 The budget it is read against: at 120 frames a second there are 8.3 ms, the desktop keeps 4.2 of
 them, so an app has about 4 ms, processor and card together, in 99 frames of 100.
 
@@ -62,7 +69,8 @@ Counted before the first cut was made: what the desktop was told then is in the 
   larger window (110, 206, 317 nodes).
 - **A frame's own processor time is 0.2 to 1.4 ms in the middle** in every case. The tail is where
   the budget is lost (see 4 to 6).
-  The slowest hundredth below is the sum of a frame's steps without its waits for a buffer.
+  The slowest hundredth below is the sum of a frame's steps without its waits for a buffer, which
+  counted a commit's parts twice.
 - **A small change from React is cheap**: about 0.5 ms in React, 0.05 ms to apply, 0.6 ms in the
   renderer, in the middle. About 129 bytes, 3 operations, 2 views run, 2 elements built by the view.
 - **Done again although unchanged**: every frame's list holds every shape of the window (380 to
@@ -128,8 +136,8 @@ Counted before the first cut was made: what the desktop was told then is in the 
 
 ### 4. New rows in a flicked list
 
-- **Counted.** The slowest hundredth of frames takes 6 to 10 ms of processor time with the
-  renderer's own list, against 1.1 ms on average; at 1200x800 nearly all of it is commit, layout and
+- **Counted, too high** (the wrong sum, above). The slowest hundredth of frames takes 6 to 10 ms of
+  processor time with the renderer's own list, against 1.1 ms on average; at 1200x800 nearly all of it is commit, layout and
   text. With `VirtualList` it is 10 ms at 1200x800, 15 at 2560x1600, and 34 in the one slowest frame
   at 5120x2880, mostly commit and view. That is up to 8 times the budget.
 - With `VirtualList`, the way from the list's report to React's batch also takes 6.5 to 9 ms in the
@@ -194,25 +202,27 @@ Counted before the first cut was made: what the desktop was told then is in the 
 
 ### 6. The tail of a sliding sidebar
 
-- **Counted.** The slowest hundredth of frames takes 7 to 10 ms at 1200x800 and 2560x1600, in upload,
-  commit and submit. In software, submit holds some of the drawing itself, so this needs a real
+- **Counted, too high** (the wrong sum, above). The slowest hundredth of frames takes 7 to 10 ms at
+  1200x800 and 2560x1600, in upload, commit and submit. In software, submit holds some of the drawing itself, so this needs a real
   card before anything is built.
 - The slide is drawn whole at 1200x800 and 2560x1600 (`most of it changed`, `many changed`: over the
   policy's share of the window, or over 1,024 shapes), and partial at 5120x2880 (57 % in the middle),
   where the same 200 points are a smaller share. A large window does not make this worse.
 - Saves: unknown (a guess: most of it on the card, if the sliding part were moved and not redrawn).
 
-### 7. The app's drawing thread may run on a slow core
+### 7. Done: the app's threads run on a fast core while it is in front (T1586)
 
-- **A guess.** The compositor asks for a fast core while it draws (T1513); an app does not ask. On a
-  machine with two kinds of core, an app could ask the same, only while it draws a scroll or an
-  animation. The table says on which kind of core frames ran, where the machine tells it.
+- An app whose window is in front asks for a fast core for its drawing and JavaScript threads
+  (`../threads.md`, "A fast core"). Measured on real machines with two kinds of core before it was
+  built; those figures are not on this page.
 
 ## Not worth cutting
 
 - React, the protocol and apply for a small change: about 0.5 ms together in the middle.
 - An animation the renderer runs itself (`mover`): 0.2 ms of processor time, 1 % of the window.
-- Typing: 0.6 ms of processor time, up to 6 % of the window.
+- Typing: 0.6 ms of processor time, up to 6 % of the window. A key is one frame or two (two when the
+  input's frame is drawn before React's batch arrives), so a figure per frame mixes both kinds; the
+  bench now also gives the work by the key.
 - Resize: every frame is whole, as a new size has to be. About 1.3 ms of processor time. The desktop
   is told of 75 % of the window a frame (T1581; the table had divided by the first size).
 
