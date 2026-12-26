@@ -1879,12 +1879,10 @@ struct Programs {
     last: Step,
     cut: GlesTexProgram,
     sat: GlesTexProgram,
-    /// What the filter asks the driver for once and keeps: the framebuffer it draws through,
-    /// the quad's corners, and whether there is a word for old pixels that do not matter
-    /// (OpenGL ES 3). They go with the context.
+    /// What the filter asks the driver for once and keeps: the framebuffer it draws through
+    /// and the quad's corners. They go with the context.
     fbo: ffi::types::GLuint,
     quad: ffi::types::GLuint,
-    discards: bool,
 }
 
 /// A program of the filter's, drawn by `filter`, with where its inputs are. Ours, not one of the
@@ -2143,7 +2141,7 @@ pub(crate) fn programs(r: &mut GlesRenderer) -> bool {
             )
             .map_err(|e| e.to_string())?;
         let sat = r.compile_custom_texture_shader(shader(SAT), &[UniformName::new("sat", UniformType::_1f)]).map_err(|e| e.to_string())?;
-        let (fbo, quad, discards) = r
+        let (fbo, quad) = r
             .with_context(|gl| {
                 let (mut fbo, mut quad) = (0, 0);
                 // SAFETY: the context is current; `QUAD` is static, and copied by the call.
@@ -2153,11 +2151,11 @@ pub(crate) fn programs(r: &mut GlesRenderer) -> bool {
                     gl.BindBuffer(ffi::ARRAY_BUFFER, quad);
                     gl.BufferData(ffi::ARRAY_BUFFER, std::mem::size_of_val(&QUAD) as isize, QUAD.as_ptr().cast(), ffi::STATIC_DRAW);
                     gl.BindBuffer(ffi::ARRAY_BUFFER, 0);
-                    (fbo, quad, discards(gl))
+                    (fbo, quad)
                 }
             })
             .map_err(|e| e.to_string())?;
-        Ok(Programs { down, up, last, cut, sat, fbo, quad, discards })
+        Ok(Programs { down, up, last, cut, sat, fbo, quad })
     })();
     match made {
         Ok(p) => {
@@ -2241,11 +2239,10 @@ fn filter(r: &mut GlesRenderer, p: &Programs, draws: &[Draw<'_>], fail: bool) ->
                     res = Err("a picture of the filter cannot be drawn into".to_string());
                     break;
                 }
-                // A card that draws in tiles loads a target's old pixels, unless it is told
-                // that they do not matter. The quad writes every one.
-                if p.discards {
-                    gl.InvalidateFramebuffer(ffi::FRAMEBUFFER, 1, &ffi::COLOR_ATTACHMENT0);
-                }
+                // A clear, and not an invalidate: both spare a tiled card the old pixels, and an
+                // invalidate is handed to the card as work of its own each time. The whole
+                // target, the scissor test being off; the quad then writes every pixel.
+                gl.Clear(ffi::COLOR_BUFFER_BIT);
                 if let Some(t) = &times {
                     t.begin(gl, d.times_as);
                 }
@@ -2286,18 +2283,6 @@ fn filter(r: &mut GlesRenderer, p: &Programs, draws: &[Draw<'_>], fail: bool) ->
         }
     })
     .map_err(|e| format!("{e:?}"))?
-}
-
-/// Whether the context has OpenGL ES 3's word for "what is in there does not matter".
-///
-/// # Safety
-/// The context is current.
-unsafe fn discards(gl: &ffi::Gles2) -> bool {
-    // SAFETY: the caller's; the string is the driver's, read at once.
-    unsafe {
-        let version = gl.GetString(ffi::VERSION);
-        !version.is_null() && !std::ffi::CStr::from_ptr(version.cast()).to_bytes().starts_with(b"OpenGL ES 2")
-    }
 }
 
 /// How the bound texture is sampled by the filter: smoothly, and past its edge it has the
@@ -3470,6 +3455,17 @@ mod tests {
         // The guard keeps both: a part far past it is brought to it, one within it is as it was.
         let (parts, _, _) = cut_to(&[seen], None, Rect::new((-500, -500).into(), (2000, 2000).into()));
         assert_eq!(parts, vec![seen]);
+    }
+
+    /// The filter's calls cannot be seen from here, so its source is read: a step makes no
+    /// invalidate, which the card is handed as work of its own, and clears instead.
+    #[test]
+    fn a_filter_step_clears_and_does_not_invalidate() {
+        let source = include_str!("blur.rs");
+        let from = source.find("\nfn filter(").expect("the filter");
+        let filter = &source[from..from + source[from..].find("\n}\n").expect("its end")];
+        assert!(!filter.contains("InvalidateFramebuffer("), "the filter invalidates");
+        assert!(filter.contains("gl.Clear(ffi::COLOR_BUFFER_BIT);"), "the filter does not clear");
     }
 
     /// Many rectangles that do not meet stay as they are; two that do become their union.
