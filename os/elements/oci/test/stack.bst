@@ -53,6 +53,10 @@ depends:
 # An app's own secret, through the Secret portal (task T1536): TEST/dev image
 # only, where the desktop's backend is (os/files/product-absent).
 - services/secrets/secrets.bst
+# Each person's answers to what an app may do (task T1733): TEST/dev image only
+# until both outside readings are done and the desktop asks
+# (os/files/product-absent).
+- services/answers/answers.bst
 # Unprivileged per-user power and brightness session service (task T601, D300):
 # TEST/dev image only for now (os/files/product-absent).
 - services/power/power.bst

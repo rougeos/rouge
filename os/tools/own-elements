@@ -134,6 +134,9 @@ cache_elements() {
   echo services/portal/portal.bst
   # An app's own secret (task T1536), TEST/dev image only: a small Rust build.
   echo services/secrets/secrets.bst
+  # What an app may do, each person's answers (task T1733), TEST/dev image
+  # only: a small Rust build.
+  echo services/answers/answers.bst
   # Unprivileged per-user power and brightness session service (task T601),
   # TEST/dev image only: a small Rust build.
   echo services/power/power.bst
