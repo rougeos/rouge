@@ -5,7 +5,7 @@ source is never committed here. `kit/Cargo.toml` pins it by commit from our own 
 `rougeos/rune`, branch `patched`: upstream at a chosen commit, plus one commit per patch below.
 We make no requests to Rune's maintainers for now (D67).
 
-This folder is the record of what each patch is for: one note per patch, and the file of a patch when it has one. `proposed/` holds patches that are written but not carried on the fork (how to build with one: "Building with a proposed patch" below): a Vulkan fix for the Linux VM (`wgpu-hal-vulkan-no-robust-buffer-access.patch`; spec 13, section 8.1), the fallback fonts' change as the port to a newer upstream needs it (`fallback-fonts-before-drawing-port.patch`; its note is below), and upstream's fix of a use-after-free in the Wayland drag source on a lost display (`wayland-dead-display.patch`, upstream's `f61b535cf4` of 2026-12-17, taken onto today's base without its tests, and seen to compile with kit's native module on Linux, T042; D215 has security fixes picked onto the base between moves).
+This folder is the record of what each patch is for: one note per patch, and the file of a patch when it has one. `proposed/` holds patches that are written but not carried on the fork (how to build with one: "Building with a proposed patch" below): a Vulkan fix for the Linux VM (`wgpu-hal-vulkan-no-robust-buffer-access.patch`; spec 13, section 8.1), the fallback fonts' change as the port to a newer upstream needs it (`fallback-fonts-before-drawing-port.patch`; its note is below).
 
 ## Building with a proposed patch
 
@@ -17,7 +17,7 @@ the patch applied, on the remote build machine (`docs/remote.md`), with nothing 
 ```sh
 set -e
 R=$PWD/../build/rune-proposed
-PIN=pin-2026-12-26s   # the tag of the commit kit/Cargo.toml pins (git tag --points-at REV)
+PIN=pin-2026-12-26t   # the tag of the commit kit/Cargo.toml pins (git tag --points-at REV)
 [ -d $R/.git ] || git clone -q --depth 1 --branch $PIN https://github.com/rougeos/rune $R
 git -C $R fetch -q --depth 1 origin tag $PIN
 git -C $R checkout -q -f $PIN
@@ -200,6 +200,10 @@ the current base. Each move comes with a dated reading of upstream's direction i
 9. At once after any landing that moves the pin, a fix between moves included, start a kit run on
    `main`: `gh workflow run kit.yml --ref main`. Other branches take the compiled renderer only
    from `main`, so until that run has kept it, each of them builds it from nothing.
+10. In the commit that moves the pin, a fix between moves included, read the fork's `LICENSE`, its
+    `THIRD_PARTY_NOTICES.md` and the crates' own notice files at the new commit, and move the commit
+    on every `source` and `part` line of `os/files/license-texts/index`, changing what changed. The
+    check of the list of notices and the image's build both stop until it is done (T1738).
 
 Upstream base today: `3df7625150d05d5b8a1f9b7b5abf056893e9d7f5` (upstream's head on 2026-12-21; the
 fork's branch `patched-2026-12-21`). The base before it was `2276b3dec29c5a7b4e03c38ee813e25e446d3348`.
@@ -386,6 +390,8 @@ Patches added after this base, with the checks their authors named (not reverted
 | A window drawn whole tells the compositor only what changed (`window-present-damage.patch`, `320e3eb8`, in the pin from `320e3eb8`) | behaviour `told`: every step's picture is the one of a window that tells all of it, and typing tells a few hundredths of it | T1568 |
 | A Wayland app whose connection fails ends its event loop (`wayland-failed-connection-ends-the-loop.patch`, `d6837cfe`, in the pin from `d6837cfe`) | behaviour `compositor-gone`, the case `starting`: an app whose compositor goes as it makes its first window ends, and does not spin | T1583 |
 | A range that wraps has one ring around its lines (`text-rings-one-shape.patch`, `463df184`, in the pin from `463df184`) | pictures of the entry "Text: inline runs", and its checks in `packages/components/test/inline-text.mjs`: one outline around a wrapped link, with round outer corners | T284 |
+| A window's button or key waits for what a popup was sent before it (`popup-input-before-window-input.patch`, `f1882176`, in the pin from `ed9fbb93`) | behaviour `slow-press.surface-escape`, `.surface-chosen` and `.surface-clicked`: a press right after a menu closes arrives, also on a busy machine | T1617 |
+| The software painter's layer blurs narrower than its pyramid's first step are drawn narrow (`cpu-small-layer-blurs.patch`, `ed9fbb93`, in the pin from `ed9fbb93`) | no check of its own; the canvas entry "Small blurs, at rest" shows them | T1714 |
 | A clamp with a kept tail fills the lines before its last (`middle-tail-clamp-last-line.patch`, `e5120854`, in the pin from `f17fb003`): a long name over two lines is cut in the second | behaviour `truncate-middle`, its cases of two lines: the first line whole, the cut in the second | T861 |
 | A due input timer draws its frame in a window at rest (`input-timers-at-rest.patch`, `978875d4`, in the pin from `f17fb003`): a press held still is told on time with nothing else moving | behaviour `long-press`, on both painters | T872 |
 | A press under a text area's last line goes to the end of the text (`press-under-the-text.patch`, `443d4036`, in the pin from `f17fb003`) | behaviour `text-foot.*` | T901 |
@@ -491,6 +497,8 @@ This is the renderer's part of the running list of patches that their own projec
 | A window drawn whole tells the compositor only what changed (`window-present-damage.patch`, `320e3eb8`) | yes | upstream does it for layer-shell surfaces only (its head of 2026-12-23); without it a caret makes the compositor redraw the whole window wherever no kept picture is used |
 | A Wayland app whose connection fails ends its event loop (`wayland-failed-connection-ends-the-loop.patch`, `d6837cfe`) | yes | without it an app whose compositor goes while events are queued spins for ever; not looked for in upstream's newer heads |
 | A range that wraps has one ring around its lines (`text-rings-one-shape.patch`, `463df184`) | yes | opt-in, and nothing changes without the call; a wrapped link's rings cross each other where its line boxes overlap |
+| A window's button or key waits for what a popup was sent before it (`popup-input-before-window-input.patch`, `f1882176`) | with the input hold | the hold is ours, and this is part of it |
+| The software painter's layer blurs narrower than its pyramid's first step are drawn narrow (`cpu-small-layer-blurs.patch`, `ed9fbb93`) | yes | a plain fault: an entrance with a blur snaps sharp at its end |
 | A clamp with a kept tail fills the lines before its last (`middle-tail-clamp-last-line.patch`, `e5120854`) | yes | a search that takes for granted what does not hold; no change of interface |
 | A due input timer draws its frame in a window at rest (`input-timers-at-rest.patch`, `978875d4`) | yes | a plain fault: a hold or a key sequence's timeout does not fire in a window at rest |
 | The caret stays in view when its viewport gets shorter (`caret-in-view-when-shorter.patch`, `da108480`) | yes | a case its own rule leaves out |
@@ -3121,3 +3129,51 @@ size.
 
 - A window on the CPU painter whose frame first needs the GPU (an effect slot, a shader) paints that frame once on the CPU without it, then moves to the GPU (seen in T226 on a software adapter). Our scenes avoid it by staying plain without a real GPU (docs/scenes.md, "Without a GPU"); a later use on a machine that has a GPU but opens a window on the CPU painter may meet it: the fix would keep the previous picture until the GPU draws.
 - A candidate to ride with the next pin that moves for another reason, not a proposed patch (T543): the renderer's inspect socket reaches an overlay by its name for `tree` and `input`, but not for `action`, `snap` or `wait` (they answer window-not-found for anything but a window). So on a shell surface our backend sends a press as pointer input, reads idle from the `windows` answer, and takes no picture of the app's own render: a surface's picture is what the display shows there (docs/backend.md, "The inspect interface"). If a check comes to need a piece's own off-screen render, or an accessibility action other than a press, those three methods would fall back to an overlay as `tree` and `input` already do.
+
+### Input: a window's waits for what a popup was sent before it (T1617)
+
+- **What**: `popup-input-before-window-input.patch`. Before a button or a key of a window's
+  is judged by the input hold (T444), what is already read into the popups' queue is sorted to its
+  hosts (the socket is not read), and the hosts are woken. While a popup has a button or a key it has
+  not handled, the window's input is held, and let go once the popups have handled theirs and the
+  app has answered, or at the latest as long after as the hold waits for a rebuilt tree (100 ms).
+- **Why**: a popup's input and a window's come over one connection, in one order, but in two queues,
+  and the window's is handled first. When the window's thread was busy as a key sent to a popup and a
+  press sent to the window both arrived, the press was judged before the key had had its effect, and
+  was lost with what the key closed.
+- **Where no order holds**: on two connections, or between two seats, nothing changes from before.
+- **Cost**: without a popup the probe is never set. With a popup opened before and none open now, it
+  looks at which displays have one and stops. It asks for no wake of its own beyond the one the
+  popups' events ask for anyway.
+- **Used by**: popups of kit's (`popups.rs`), where the input hold is set (Linux).
+- **Tests**: none in the renderer. Behaviour `slow-press.surface-escape`, `.surface-chosen` and
+  `.surface-clicked`, which lose presses on a busy machine without it.
+- **Measured** (T1617, hosted runners, five busy programs beside the check, 100 tries a case; lost
+  after Escape, after choosing by key, after pressing the item): on the pin 20, 10, 10 (x86_64) and
+  19, 20, 10 (arm64); with the patch 0, 0, 0 on both, and 0, 0, 0 with nothing beside it. Applied
+  after `anchored-fit-snap-areas.patch` and `scroll-fade-whole.patch` (T1543). On x86_64 the menu,
+  overlay and surface parts passed with all three (385 checks, one known from T577).
+- **Upstream**: goes with the input hold, which is ours.
+- **In the pin** since 2026-12-26: `f1882176`, on `463df184` (tag `pin-2026-12-26t`, whose commit is the next patch's).
+
+### The software painter's small layer blurs (T1714)
+
+- **What**: `cpu-small-layer-blurs.patch`. The software painter blurs a
+  layer with the backdrop's pyramid, whose first blur is 1.58 device pixels (`SIGMAS[0]`). A smaller
+  blur is now the sharp layer mixed with that first blur by the share of the variance, the rule the
+  pyramid follows between its own steps. One too small to change a pixel is left out. One function,
+  `blur_buffer` in `rune-cpu-boot/src/backdrop.rs`.
+- **Why**: every blur under 1.58 pixels was drawn that wide. An entrance with a blur stayed blurred to
+  its end and then snapped sharp, and an exit snapped blurred at its start.
+- **Unchanged**: blurs of 1.58 pixels and more, blurred backdrops, and everything a graphics card draws
+  (it has a kernel of its own for small blurs, and no jump).
+- **Limits**: around one pixel the text is sharper than the card's, with a slight halo.
+- **Measured** (a hosted arm64 runner, a panel of 640 by 300 points on a spring of 6 s, scale 1): the
+  text's sharpness at the end of the entrance goes from 95 to 98 % of the settled picture's between two
+  pictures, where it went from 3 to 98 %. Drawing a frame takes 51 ms with a blur under 1.58 pixels (48
+  before), 5 ms with one next to nothing (48 before), and the same 58 ms with a wider one. At scale 2:
+  200 ms (188 before), 20 ms (188 before) and 229 ms (227 before).
+- **Tests**: none in the renderer, and its own are not run. In the framework, the canvas entry "Small
+  blurs, at rest" shows a panel of text at 0 to 2 points; no check looks at it yet.
+- **Upstream**: a candidate.
+- **In the pin** since 2026-12-26: `ed9fbb93` (tag `pin-2026-12-26t`), on `f1882176`.

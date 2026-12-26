@@ -29,6 +29,14 @@ Each entry says what changed, and one of:
 
 ## 2026-12-26
 
+- **Act, when an app brings something of others with it. Everything whose notice the product has to show
+  is on one list, `settings-notices.toml` at the repository's root** (T1595; [notices.md](notices.md)). A
+  font, a picture, data or a tool that you add gets its entry in the same change. A package from npm is
+  read from the root's lock file and needs none. The check `kit/tests/ci/notices.py` fails without it.
+- **Note. A `Menu` opened by Space has its first item chosen** (T1756), the first that can be, so that
+  Return takes it at once; so does one a screen reader opens. A press of the pointer chooses none, as
+  before. It holds in a window and in a shell surface that has the keyboard. Return on a menu's
+  trigger is still the window's default button's, and the arrows do not open a menu.
 - **New. Settings can read and change what a person said an app may do: `answersService` in
   `@rouge-kit/system`** (T1744; [README](../packages/system/README.md#calling-a-service-of-the-systems),
   with the switch as an example). Today one thing, notifications. Read it in a controller.
@@ -44,6 +52,16 @@ Each entry says what changed, and one of:
   [app-structure.md](app-structure.md#windows-that-are-forgotten), with the function to copy). It gives those of the
   `ids` that the desktop will never ask for in a `restore` again. `undefined` is "nobody knows": let nothing go, and
   ask at the next start. On our desktop only.
+- **Note. Updates by themselves wait for an open app** (T1642). `appsService.list` can show an app with
+  `hasUpdate` and `isRunning` and no job for it: the service updates it once it is closed, or nobody uses the
+  computer. `update` on a person's press still goes ahead at once. Nothing new in the interface
+  ([os/docs/apps-service.md](../../os/docs/apps-service.md), "Updates by themselves").
+- **New. An app that keeps what it read of the sources knows offline whether it still holds** (T1707).
+  `list`'s sources have `mark` (which source it is) and `catalogue.mark` (which catalogue), and `list` and
+  `watch` have `sourcesMark`, one over all. All are `Given`s: compare the values. Keep a source's results
+  while it is on and its marks and `branch` are as saved; where a mark is missing, hold them back until it
+  is read again
+  ([os/docs/apps-service.md](../../os/docs/apps-service.md), "Results that are kept").
 - **New. An app that keeps `appsService.list` hears when to read it again** (T1448, T1527). `list` and
   `watch` both have `openMark`, a mark of the builds that are open now: when `watch` says another one than
   your `list`'s, read `list` again. It is a `Given`: compare the values, never the objects. Compare the two at each

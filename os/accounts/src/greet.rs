@@ -22,6 +22,7 @@
 use crate::check;
 use crate::own;
 use crate::signin::{self, Password};
+use crate::tries::{self, Refused, Said};
 use crate::turns::hung_up;
 use crate::util;
 use rouge_peer::session::{self, Real};
@@ -53,9 +54,11 @@ const ENDING: Duration = Duration::from_secs(20);
 /// reads it.
 const PERMIT: Duration = READY.saturating_add(FRAME).saturating_add(Duration::from_secs(2));
 const LINE_MAX: usize = 256;
+/// The longest a request's line takes to arrive.
+pub(crate) const ARRIVE: Duration = Duration::from_secs(10);
 /// How long a sign-in waits for the one before it: one taken back ends its
 /// check and its sign-out first.
-const TURN: Duration = Duration::from_secs(5);
+pub(crate) const TURN: Duration = Duration::from_secs(5);
 
 /// What a try has done that its undoing has to know of.
 #[derive(Debug, Clone, PartialEq)]
@@ -355,8 +358,24 @@ impl World for System<'_> {
         !matches!(own::state(user), "inactive" | "closing")
     }
 
-    fn signin(&mut self, user: &str, password: Password) -> Value {
-        own::screen_signin(self.caller, user, password)
+    fn signin(&mut self, user: &str, mut password: Password) -> Value {
+        // The account's count of wrong tries (tries.rs), with the lock
+        // screen's.
+        let gone = || self.caller.is_some_and(|c| hung_up(c.as_raw_fd()));
+        let ticket = match tries::shared().enter(user, password.bytes(), &gone) {
+            Ok(t) => t,
+            Err(Refused::Early(s)) => return json!({"answer": "early", "seconds": s}),
+            Err(Refused::Busy) => return json!({"answer": "busy"}),
+        };
+        let mut reply = own::screen_signin(self.caller, user, password);
+        match reply["answer"].as_str() {
+            Some("done") => {
+                ticket.finish(Said::Right);
+            }
+            Some("wrong") => reply["seconds"] = json!(ticket.finish(Said::Wrong)),
+            _ => {}
+        }
+        reply
     }
 
     fn locked(&mut self, user: &str, f: &mut dyn FnMut(&mut dyn World)) -> bool {
@@ -485,7 +504,7 @@ fn listed(reply: &Value) -> Value {
     })
 }
 
-fn send(s: &mut impl Write, v: &Value) -> bool {
+pub(crate) fn send(s: &mut impl Write, v: &Value) -> bool {
     s.write_all(format!("{v}\n").as_bytes()).is_ok()
 }
 
@@ -511,7 +530,7 @@ fn list(s: &mut UnixStream, leader: &OwnedFd) {
 
 /// The one sign-in's place, waited for `limit` at most and not once the
 /// caller has gone.
-fn turn(busy: &Mutex<()>, limit: Duration, gone: impl Fn() -> bool) -> Option<MutexGuard<'_, ()>> {
+pub(crate) fn turn(busy: &Mutex<()>, limit: Duration, gone: impl Fn() -> bool) -> Option<MutexGuard<'_, ()>> {
     let end = Instant::now() + limit;
     loop {
         if gone() {
@@ -526,12 +545,11 @@ fn turn(busy: &Mutex<()>, limit: Duration, gone: impl Fn() -> bool) -> Option<Mu
     }
 }
 
-/// The request's line, a byte at a time so that none of the password is taken
-/// with it.
-fn line(s: &mut UnixStream) -> Option<Value> {
-    let mut buf = [0u8; LINE_MAX];
-    let end = Instant::now() + Duration::from_secs(10);
-    for n in 0..LINE_MAX {
+/// A request's line of at most `MAX` bytes, all of it by `end`: a byte at a time
+/// so that none of the password is taken with it.
+pub(crate) fn line<const MAX: usize>(s: &mut UnixStream, end: Instant) -> Option<Value> {
+    let mut buf = [0u8; MAX];
+    for n in 0..MAX {
         check::read_by(s, &mut buf[n..n + 1], end)?;
         if buf[n] == b'\n' {
             return serde_json::from_slice(&buf[..n]).ok();
@@ -545,7 +563,7 @@ fn serve(mut s: UnixStream, leader: OwnedFd, busy: &Mutex<()>) {
     if !check::ready(&mut s, leader.as_raw_fd()) {
         return;
     }
-    let Some(req) = line(&mut s) else { return };
+    let Some(req) = line::<LINE_MAX>(&mut s, Instant::now() + ARRIVE) else { return };
     match req["op"].as_str() {
         Some("list") => list(&mut s, &leader),
         Some("signin") => {
@@ -590,12 +608,19 @@ fn serve(mut s: UnixStream, leader: OwnedFd, busy: &Mutex<()>) {
 }
 
 /// The number of the user `name`, as the system knows it.
-fn uid_of(name: &std::ffi::CStr) -> Option<u32> {
-    // SAFETY: a name with its end; the result is read at once, and no other
-    // thread of the service calls getpwnam.
-    let p = unsafe { libc::getpwnam(name.as_ptr()) };
-    // SAFETY: not null: an entry of libc's.
-    (!p.is_null()).then(|| unsafe { (*p).pw_uid })
+pub(crate) fn uid_of(name: &std::ffi::CStr) -> Option<u32> {
+    let mut entry = std::mem::MaybeUninit::<libc::passwd>::uninit();
+    let mut found = std::ptr::null_mut();
+    // The entry's texts: a user of the image's own.
+    let mut texts = [0u8; 4096];
+    // SAFETY: a name with its end; a place for the entry and one, with its
+    // size, for its texts, all of them this call's own.
+    let r = unsafe { libc::getpwnam_r(name.as_ptr(), entry.as_mut_ptr(), texts.as_mut_ptr().cast(), texts.len(), &mut found) };
+    if r != 0 {
+        eprintln!("the user {name:?}: {}", io::Error::from_raw_os_error(r));
+    }
+    // SAFETY: not null: `entry`, filled in.
+    (r == 0 && !found.is_null()).then(|| unsafe { (*found).pw_uid })
 }
 
 /// Make the socket and answer on it, on threads of their own. Nothing where

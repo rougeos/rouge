@@ -5,7 +5,7 @@ status: in-progress
 owner: Files restore review
 area: apps
 created: 2026-12-26
-updated: 2026-12-26T20:21Z
+updated: 2026-12-26T21:18Z
 blocked: waiting for the owner's answer
 waiting: the owner
 parent: T1490
@@ -78,3 +78,5 @@ Lean: 1
   - The release signal from Files and the desktop reply were both simulated. Releasing everything the desktop forgot lost a window five seconds after a crash. Keep all 47 existing rows until there is positive evidence that Files has finished with them.
 - 2026-12-26T20:21Z checked: Exercise the grace period over restarts with a controlled clock. Explicit close still forgets the row immediately. Reclaim only obsolete window state. Keep unrelated windows, preferences, transfers and documents intact.
 - 2026-12-26T20:21Z asked: Files crashes while you have two folders open. When you next open Files yourself, should it offer to reopen those windows, reopen them immediately, or start fresh? I recommend offering once. You could recover both folders without automatically opening one that may have caused the crash. Windows you closed yourself stay closed. Unfinished transfers are handled separately. (1: Offer to reopen the windows once; 2: Reopen them immediately; 3: Start fresh)
+- 2026-12-26T21:18Z T1792 checked the proposed T1771 answer with generated names and the real Files controllers. A late answer can name a position already reused by a different window. Compare both the original window key and placement after the reply, retaining claims made during the request.
+  - Keep the saved windows pending the recovery choice and a real Kit client check. No expiry rule or automatic cleanup was added.

@@ -111,7 +111,7 @@ cache_elements() {
   if [ "${accounts}" = homed ]; then echo rouge/accounts-homed.bst
   else printf '%s\n' rouge/accounts.bst test/accounts-test-hook.bst test/session.bst; fi
   printf '%s\n' rouge/machine-area.bst rouge/computer.bst rouge/bluetooth.bst rouge/upower-config.bst rouge/sleep.bst rouge/presets.bst rouge/system.bst rouge/initial-scripts.bst rouge/update.bst \
-    rouge/initramfs.bst rouge/oci-tools.bst rouge/seal-tools.bst rouge/layerkeep.bst rouge/crash-logs.bst rouge/game-controllers.bst rouge/firmware.bst rouge/memory.bst rouge/memory-guard.bst rouge/metadata-room.bst rouge/hardening.bst rouge/gpu-cdi.bst rouge/fonts.bst rouge/desktop-fonts.bst rouge/not-opened.bst rouge/esp-pieces.bst \
+    rouge/initramfs.bst rouge/oci-tools.bst rouge/seal-tools.bst rouge/layerkeep.bst rouge/crash-logs.bst rouge/game-controllers.bst rouge/firmware.bst rouge/memory.bst rouge/memory-guard.bst rouge/metadata-room.bst rouge/hardening.bst rouge/sound.bst rouge/gpu-cdi.bst rouge/fonts.bst rouge/desktop-fonts.bst rouge/not-opened.bst rouge/esp-pieces.bst \
     rouge/flatpak.bst rouge/flatpak-config.bst rouge/xdg-desktop-portal.bst rouge/xdg-desktop-portal-files.bst \
     test/autologin.bst test/dev.bst test/install.bst test/sleep-evidence.bst test/memory-tests.bst test/node-addon.bst test/btvirt.bst
   # test/btvirt.bst, the last of these, is in the TEST image only and never in
@@ -125,6 +125,9 @@ cache_elements() {
   echo services/apps/apps.bst
   # The picture of the song that plays (task T882), with the framework.
   echo services/now-playing/now-playing.bst
+  # An X11 app's own X server (task T919): the program, a Rust build of its
+  # own crates, and its units with their small check.
+  printf '%s\n' rouge/xwayland-satellite.bst services/x11/x11.bst
   # The graphics test tools (task T069), TEST image only.
   printf '%s\n' test/anvil.bst test/gfx-client.bst test/kmscube.bst test/graphics-helper.bst test/graphics.bst
   # Our own compositor (task T240), TEST/dev image only for now.
@@ -134,6 +137,9 @@ cache_elements() {
   echo services/portal/portal.bst
   # An app's own secret (task T1536), TEST/dev image only: a small Rust build.
   echo services/secrets/secrets.bst
+  # Sign out, restart and shut down (task T878), with what the base lets it
+  # do: TEST/dev image only for now; a small Rust build.
+  printf '%s\n' services/leave/leave.bst rouge/leave-rights.bst
   # Unprivileged per-user power and brightness session service (task T601),
   # TEST/dev image only: a small Rust build.
   echo services/power/power.bst
@@ -147,7 +153,7 @@ cache_elements() {
   # only; a small Rust build (58 crates), so in this entry.
   echo kit/system.bst
   # The battery menu's power modes (task T899): TEST/dev image only; one
-  # small C program.
+  # small Rust build.
   echo rouge/power-modes.bst
   # The picture helper (task T675): TEST/dev image only; one crate.
   echo rouge/picture-helper.bst

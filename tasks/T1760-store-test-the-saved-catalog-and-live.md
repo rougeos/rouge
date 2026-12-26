@@ -1,12 +1,11 @@
 ---
 id: T1760
 title: Store — Test saved search and live inventory with the new Kit reader
-status: in-progress
+status: done
 owner: Store index agent
 area: apps
 created: 2026-12-26
-updated: 2026-12-26T20:03Z
-blocked: Awaiting OS T1707 and Kit build 31 on main. Recheck the combined patch there and send Kit one branch for the next build.
+updated: 2026-12-26T21:06Z
 parent: T1728
 ---
 
@@ -44,3 +43,32 @@ Prove that a saved listing from a retired source cannot still be used. Keep the 
   - Kit has offered the next shared build once T1707 and build 31 are on main. Only the root dependency lock changes outside the Store. The upstream snapshot assertion stays with T1707.
 - 2026-12-26T19:36Z blocked: Awaiting OS T1707 and Kit build 31 on main. Recheck the combined patch there and send Kit one branch for the next build.
 - 2026-12-26T20:03Z Compared the latest joint OS (c843411a5) and Kit (55a059862) branches against the local trial inputs. Neither changed the Store or its Kit reader. The desktop and image checks remain in progress. T1766 must also verify catalog origin before a new import supplies visible results.
+- 2026-12-26T20:26Z Kit build 31 is on main in 186cef199. The OS T1707 source fields and corresponding Store snapshot are still missing. Start the combined branch after they land and use a fresh install from the updated lock file.
+- 2026-12-26T20:27Z blocked: OS T1707 still needs to land on main. Recheck the Store patch there with the new lock file and send Kit one branch for Linux verification.
+- 2026-12-26T20:40Z unblocked: OS T1707 landed in 0fac40097 alongside the Kit 31 reader. Recheck the combined change in an isolated worktree on that commit, with dependencies from the new lock file.
+- 2026-12-26T20:40Z Verified the reviewed patch digest and the merged base 0fac40097. Preparing only the Store and its dependency entry on that revision. The earlier test snapshot adjustment is already on main.
+- 2026-12-26T20:42Z Fresh offline npm ci on 0fac40097 installed 71 packages. The first cache lacked Vite. A private copy of Kit’s existing cache supplied the complete set. All 33 workspaces matched the lock and LiveDb resolved to this worktree.
+- 2026-12-26T20:42Z Signed local df5f52d67 on 0fac40097. Its tree matches an independent application of the reviewed patch alone. The landed snapshot was unchanged.
+  - Strict Store types, eight controller checks, all 21 Kit reader tests and 162 Store tests passed. The reference matcher agreed on all 395 saved pages across two languages. Per language 48 changed searches ran 48 queries and 32 identical renders ran none.
+  - Local Mac checks only. Kit handles both Linux targets. The catalog supplier check remains separate in T1766.
+- 2026-12-26T20:43Z An independent case failed at df5f52d67. The initial List had a source mark. The first Watch reported it as unknown. Both rows remained selectable before and after rendering, and the Store made zero local checks.
+  - Asked for a correction on the same branch. Distinguish the first actual Watch reply from waiting for one. Check unaffected sources and the number of rereads as well as the old press.
+- 2026-12-26T20:43Z The coordinator’s first-reply case reproduced on df5f52d67. With a marked List already displayed, a first Watch reply saying not-known produced no new local read. A press still selected the old row before React ran and after it rendered. The first explicit reply needs to be distinguished from waiting.
+- 2026-12-26T20:44Z Both new regressions failed before the correction. After it, the first not-known result retired the press synchronously and prompted exactly one List in both delivery orders. Both independent reproductions passed. Rechecking that two unknown marks keep individually proven entries usable.
+- 2026-12-26T20:45Z Signed 762f11d3a locally over df5f52d67. All 164 Store and 21 Kit reader checks, eight controller checks, strict Store types and 395 page comparisons passed.
+  - Both unknown readings kept the independently proven row selectable with no extra List. An already checked missing mark, a delayed List and a reconnect all remained bounded. Pending coordinator and Linux review.
+- 2026-12-26T20:45Z Verified both signatures, the scope of the eight files and the single dependency entry. At 762f11d3a the original failing press was refused in the same turn. Exactly one local List ran, and the independent source returned.
+  - My repeat passed 164 Store and 21 Kit reader tests, strict types, eight controller checks and 395 page comparisons. Sent df5f52d67 and 762f11d3a together to Kit for build 32.
+- 2026-12-26T20:45Z blocked: Waiting for Kit to verify both Linux targets and land the two reviewed commits. New imports still require T1765 and T1766.
+- 2026-12-26T20:48Z Kit accepted both changes for build 32. Compared the saved reader at cd79d1cb4 and the first Watch correction at 97a052ea8 with the reviewed branch. All Store files and the dependency lock match. Verified both signatures.
+  - Kit reports a clean install, types and plain tests passing. The test commit 1e7f1ae9c has the same tree. Both Linux results using the built module are pending.
+- 2026-12-26T20:48Z Both Kit jobs started on the checked tree at 1e7f1ae9c. Run 52006506299 covers arm64 and 52006511815 covers x86_64. Each includes Files T1770.
+- 2026-12-26T20:59Z I checked both Linux summaries for 1e7f1ae9c, arm64 52006506299 and x86_64 52006511815. On each, all 164 Store and 58 live query tests passed. Of 141 system tests, 140 passed and one needed a user service manager. No failures.
+  - The Store and lock file match 762f11d3a. The full tree matches the Kit 32 candidate 97a052ea8.
+- 2026-12-26T20:59Z blocked: Waiting for Kit to land build 32. New catalog imports are separate in T1765 and T1766.
+- 2026-12-26T21:06Z unblocked: Kit 32 landed on main. I verified the signatures of e3cdce65a and 29a9b5617. Apps, Kit, the compositor and both package manifests match the Linux test tree at 1e7f1ae9c.
+- 2026-12-26T21:06Z done
+
+## Result
+
+The combined reader landed in e3cdce65a and 29a9b5617. Both Linux runs passed all 164 Store tests. The saved page and the live selection use the same current source information. Catalog import remains separate in T1765 and T1766.

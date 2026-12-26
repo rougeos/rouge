@@ -400,7 +400,7 @@ impl Comp {
         }
         // (Also those whose session has gone. One that is to wait on is held again.)
         for tl in std::mem::take(&mut self.sessions.held).iter().filter(|t| t.alive()) {
-            crate::state::ensure_initial_configure(self, tl.wl_surface());
+            crate::state::ensure_initial_configure(self, tl.wl_surface(), false);
         }
     }
 

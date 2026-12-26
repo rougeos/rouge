@@ -43,7 +43,7 @@ pub enum Said {
     May(String),
     /// Every source was asked: the apps that have something newer, each with
     /// its source, and whether what they share has.
-    Newer { apps: Vec<(String, String)>, is_shared: bool },
+    Newer { apps: Vec<(String, String)>, shared: Vec<String> },
 }
 
 /// The words of a process, a line each, as they come. Not waited for: a
@@ -152,7 +152,7 @@ pub fn work() -> Result<(), String> {
             Err(reason) => Said::Failed(reason),
         },
         Call::Change(ask) => apps.may(ask).map_or_else(Said::Failed, Said::May),
-        Call::Newer => apps.ask_all(&|| drop(say(&Said::Fetched(0)))).map_or_else(Said::Failed, |(apps, is_shared)| Said::Newer { apps, is_shared }),
+        Call::Newer => apps.ask_all(&|| drop(say(&Said::Fetched(0)))).map_or_else(Said::Failed, |(apps, shared)| Said::Newer { apps, shared }),
         // Answered by the service itself.
         Call::Cancel { .. } | Call::Watch { .. } | Call::Settings | Call::SetUpdates { .. } => Said::Failed(Reason::Failed),
     })

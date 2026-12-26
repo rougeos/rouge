@@ -5,7 +5,7 @@ status: in-progress
 owner: apps-coordinator
 area: apps
 created: 2026-12-26
-updated: 2026-12-26T18:12Z
+updated: 2026-12-26T20:41Z
 blocked: Waiting for OS to check the installed Files window after T1710 on a desktop with 657851192. The fixture checks only establish expected pictures.
 parent: T524
 ---
@@ -35,3 +35,4 @@ Coordinate with the Show in Files trial on T1710 so that the same clean image an
 - 2026-12-26T17:41Z blocked: Waiting for OS to check the installed Files window after T1710 on a desktop with 657851192. The fixture checks only establish expected pictures.
 - 2026-12-26T17:43Z OS confirmed receipt. Check the new folder after both Show in Files cases, including the replacement in the original window.
 - 2026-12-26T18:12Z OS confirmed that desktop 30 uses 4f3325d13, matching the Files code for this trial. Inspect the installed List in the same session as T1710 if possible.
+- 2026-12-26T20:41Z Desktop 30 is in 0fac40097. The List check still needs the installed window on the test PC after the T1710 selection checks.

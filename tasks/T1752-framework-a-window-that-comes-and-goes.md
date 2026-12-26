@@ -1,11 +1,11 @@
 ---
 id: T1752
 title: Framework: a window that comes and goes left 13 KB behind, once
-status: in-progress
+status: done
 owner: kit-coordinator
 area: kit
 created: 2026-12-26
-updated: 2026-12-26T18:59Z
+updated: 2026-12-26T20:25Z
 ---
 
 ## Goal
@@ -28,3 +28,8 @@ Nine other readings on both processor types lie between -1.9 and 3.4 KB. So it i
 - 2026-12-26T18:46Z checked: It is known whether memory grows with each window, or jumps once
 - 2026-12-26T18:59Z The changed check was tried on both processor types, 12 runs each: as it is, 6 of 6 green on both (x86_64: -2.5 to 4.5 KB a window, arm64: 0.8 to 3.5); with 20 KB kept of each window on purpose, 6 of 6 red on both (16.4 to 20.5 and 18.4 to 22.4 KB). The limit stays 10 KB. Runs gh-51992111337 and gh-51992117709. It lands with the next build.
 - 2026-12-26T18:59Z checked: What is kept is let go, or the check reads so that one jump is not taken for a leak
+- 2026-12-26T20:25Z done
+
+## Result
+
+On main (186cef199). Memory did not grow with each window: it jumps once. The check now reads nine times and compares the slope, so that one jump is not taken for a leak.
