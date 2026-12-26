@@ -25938,17 +25938,20 @@ def screens(renderer, target, work):
             menu("move")
             ask(ctl, {"cmd": "test_motion", "x": SIZE[0], "y": y})
             ask(ctl, {"cmd": "test_button", "x": SIZE[0], "y": y, "state": "release"})
-            menu("popup-at 90 65 160 80 22aa22")
+            # (On its left edge, clear of the menu, for the grab's serial.)
+            ask(ctl, {"cmd": "test_click", "x": SIZE[0] - 90, "y": y + 60})
+            menu("popup-at 90 65 160 80 22aa22 grab last")
             menu("popup-exit standard")
             time.sleep(0.4)
             both = [pixel(pic(o)[2], *at) for o, at in ((None, (SIZE[0] - 20, y - 20)), ("HEADLESS-2", (20, y - 20)))]
             ask(ctl, {"cmd": "hold_leaving", "ms": 0})
             s0 = ask(ctl, {"cmd": "leaving"})["leaving"]["stats"]["made"]
-            menu("popup-destroy")
+            # Dismissed by a press on another app's window, its client yet to destroy it.
+            ask(ctl, {"cmd": "test_click", "x": first["x"] + 10, "y": first["y"] + 10})
             time.sleep(0.3)
             st = ask(ctl, {"cmd": "leaving"})["leaving"]
             check(all(close(c, (0x22, 0xaa, 0x22)) for c in both) and (st["stats"]["made"] - s0, len(st["leaving"])) == (1, 1),
-                  f"{renderer}: a menu over the edge of two screens, seen on both {both}: gone, it has "
+                  f"{renderer}: a menu over the edge of two screens, seen on both {both}: dismissed, it has "
                   f"{st['stats']['made'] - s0} picture, {len(st['leaving'])} held (screens)")
         finally:
             ask(ctl, {"cmd": "hold_leaving", "ms": None})
