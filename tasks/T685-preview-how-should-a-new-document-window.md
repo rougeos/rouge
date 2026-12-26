@@ -5,7 +5,7 @@ status: in-progress
 owner: apps coordinator
 area: apps
 created: 2026-12-23
-updated: 2026-12-26T07:53Z
+updated: 2026-12-26T12:34Z
 parent: T643
 ---
 
@@ -59,3 +59,5 @@ Lean: 1
 - 2026-12-23T14:05Z reworded: Your preferred image scale matches macOS Preview. We’ll use one point per image pixel at 100%. Two window choices remain. For a different document, I suggest opening a new window so both stay visible. We could instead reuse the current window and its size. For a new PDF, I suggest the 920 × 620 point window shown in T643 with the first page fitted inside. We could instead size the window around the page. Restored windows keep their saved size where it fits. Do those two defaults work for you? (1: Open a new window and fit the PDF page inside 920 × 620 points; 2: Change one or both as described in my reply)
 - 2026-12-23T16:18Z Kit T668 landed on main at 46d500b7d. Its initialContentSize takes the image dimensions in points before the window appears and adds the title bar itself. A load longer than 150 ms falls back to the configured size. The other two opening defaults remain open.
 - 2026-12-26T07:53Z answered: Open a new window: yes. For PDF documents: I think I'd like to match the Apple Preview behavior of sizing to the page (but will still need to decide what that means, since a standard letter sized page doesn't have a pixel automatic equivalent), so let's define maybe a max width/height that we're aiming for (a square), and find a size that fits the page aspect ratio inside to pick as the window sie.
+- 2026-12-26T12:34Z D542 keeps each new document separate and uses a square limit for a PDF’s first page. Pick the side length with examples. Restored windows keep their saved size when possible.
+  - Sent Kit and Preview the 864 × 540 point image at both 1× and 2× with its 880 × 592 example window. Kit confirmed that each document gets its own place.

@@ -5,7 +5,7 @@ status: in-progress
 owner: Apps coordinator
 area: apps
 created: 2026-12-23
-updated: 2026-12-26T12:17Z
+updated: 2026-12-26T12:31Z
 parent: T508
 ---
 
@@ -37,6 +37,9 @@ Lean: 1
 ## Thread
 
 - 2026-12-26T12:08Z agent: Flatpak already downloads the catalogs. My trial read the local files to search across sources. The current app interface looks up one app at a time. I compared two ways of packaging our reader without first checking how much we can reuse. I’ll compare that next, including how to feed the SQLite index you chose in T892.
+- 2026-12-26T12:31Z agent: Yes, Flatpak already downloads the catalogs and uses the system AppStream library to search them. Its search combines sources and leaves out details such as the full description and icons. Our existing system reader checks one app at a time.
+  - The prototype would ship with the Store. I compared two ways of packaging it too early. Those timings don’t show that we need another program.
+  - I’ll compare the system library with extending our existing reader to fill the SQLite index in T892. The library understands more fields but expands the entire catalog in memory. Our two samples were about 50 and 54 MB each. I’ll leave packaging open until we measure both options.
 
 ## Done when
 
@@ -57,3 +60,5 @@ Lean: 1
   - Flatpak also has cached JSON listing output. Its description is the summary. It omits the full description, publisher, categories and icon declarations. T989’s full listing replies were 2.54 and 2.18 MB. A system reader would need batches or another handoff, as Kit defaults to 1 MiB per reply.
 - 2026-12-26T12:17Z The reusable path is one local read per changed source into a rebuildable SQLite index. Kit can follow commits from a worker connection. Compare the two existing readers on complete listings before asking for a new package.
   - The signed Store still needs T516 access and a way to associate each read with its matching icons across replacement. No packaging choice or installed measurement was made.
+- 2026-12-26T12:31Z Read the review against the pinned Flatpak and AppStream sources and the current Store interface. The existing system helper limits address space to 16 MiB. The two sample XML files exceed that even before parsing.
+  - Compare the same per-source, per-branch fields from both readers and measure peak memory, elapsed time and cancellation through publication into SQLite. Sent to OS, Kit and the Flatpak coordinator.

@@ -185,6 +185,12 @@ Run `python3 tools/decisions` before you commit a record. It names each record w
 | [D535](D535-authorized-recovery-copy.md) | Let a recovery copy finish from the file already opened | decided | 2026-12-26 |
 | [D536](D536-folder-copy-name.md) | Give a copied folder its requested name from the start | decided | 2026-12-26 |
 | [D537](D537-productivity-suite.md) | Add word processing, spreadsheets and presentations to the first-party apps | decided | 2026-12-26 |
+| [D538](D538-store-sqlite-index.md) | Reuse the Store’s search index across launches | decided | 2026-12-26 |
+| [D539](D539-store-screenshots.md) | Serve Store screenshots through the registry | decided | 2026-12-26 |
+| [D540](D540-store-update-now.md) | Let people start app updates while using the computer | decided | 2026-12-26 |
+| [D541](D541-task-manager-quit-scope.md) | Quit one running copy or the whole app group | decided | 2026-12-26 |
+| [D542](D542-preview-document-windows.md) | Open another document in a new Preview window | decided | 2026-12-26 |
+| [D543](D543-notes-defer-recovery-file.md) | Defer a second recovery file for Notes | decided | 2026-12-26 |
 
 ### Apps
 

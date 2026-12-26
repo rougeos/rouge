@@ -20,7 +20,7 @@ The apps we ship use the [app framework](13-app-framework.md). This list (D92) s
 | Presentation app | Create, edit and present slide decks. | [D537](../decisions/D537-productivity-suite.md). PPTX is a candidate (Q536). |
 | Video player | "Video player for local files. Inspired by INAA." | Media and DRM in the browser are a separate matter (D145). |
 | Passwords manager | "Simple passwords manager. With agent transparent access." | Our own password manager and an autofill API (D148). |
-| Task Manager (working title) | A task manager, added by the owner on 2026-12-22 (T464). | [Ship with the desktop](../decisions/D523-task-manager-delivery.md) and read CPU and memory use for this account’s running apps directly. Broader visibility and actions are open (Q503). The existing Tasks app is the project board. |
+| Task Manager (working title) | A task manager, added by the owner on 2026-12-22 (T464). | [Ship with the desktop](../decisions/D523-task-manager-delivery.md) and read CPU and memory use for this account’s running apps directly. [Quit and Force Quit](#task-manager) apply to a group or a single launch. Broader visibility remains open (Q503). The existing Tasks app is the project board. |
 | Terminal | Only development images may offer a system terminal. In the product, Terminal opens into development sandboxes. | Planned with the developer experience ([D502](../decisions/D502-terminal-and-development-images.md)). libghostty and built-in multiplexing like Rex are candidates (Q150). A shortcut to a new terminal is under consideration with Kit (T507, T742). |
 | Bootable USB tool | An app built with Kit to prepare a bootable USB drive for someone trying the system. | [D511](../decisions/D511-bootable-usb-app.md), T745. This can follow launch. OS supplies the image. |
 | Agent manager | Reuse the reference app’s usage reporting. Plan for automatic switching between subscriptions as a limit approaches, selected system actions through MCP and background tasks. | [D512](../decisions/D512-agent-manager-scope.md), T746–T748. Provider support, permissions and the scope of automatic switching are open. |
@@ -67,7 +67,17 @@ Size a new image window around the picture where it fits. Center a small picture
 
 Animate zooming in and out with the toolbar and keyboard. A two-finger pinch zooms around the point under the gesture. With an image enlarged, two fingers can pan in both directions at once. Kit supplies these shared interactions (T1118). Preview uses them for the document and keeps its own commands and page navigation (T643, T1120).
 
-The second document and initial PDF window remain open in Q512. A restored window uses its saved placement under D501.
+[Open another document in its own window](../decisions/D542-preview-document-windows.md) (T685). For a new PDF, fit the first page proportionally within a square maximum, allowing for the window controls and available work area. Try the limit with both portrait and landscape pages before picking a side length. A restored window uses its saved placement where it fits (D501).
+
+## Task Manager
+
+[Expand an app to see its running copies](../decisions/D541-task-manager-quit-scope.md) (T1148). Show total CPU and memory use for the signed-in account on the app row. Quit and Force Quit on that row affect the displayed group and show the count. On an individual row they affect only that copy.
+
+Keep the resource readings read-only (D523). The desktop checks the original launch identifiers again before acting (T1151). A launch that has ended cannot be replaced by one that started later, even under the same name. Quit lets the app handle unsaved work. Warn before Force Quit (T662).
+
+## Notes
+
+[Defer a second recovery file](../decisions/D543-notes-defer-recovery-file.md) (T977). If the SQLite write fails, keep the unsaved text available for retry and warn before an ordinary close. A forced exit can still lose those edits.
 
 ## Browsing the Store
 
@@ -83,15 +93,17 @@ Within that source, take a build’s description and artwork only from an entry 
 
 T979 tried this with the Store controllers and two generated sources. A search returned 5,404 results with one inventory call. The selected offer could change branches while the installed copy kept its own access report. Replacing the catalog twice at the same path and service timestamp discarded the older read. An automatic reread requested the inventory and installed access only. Looking up the offer again required an explicit action. The trial used local artwork names and a simulated service.
 
-Two questions remain open. Should the Store keep a searchable index in its own cache between launches (Q522, T892)? When may it fetch screenshots from another server (Q523, T893)? The sample uses local artwork.
+[Keep the search index in the Store’s SQLite database](../decisions/D538-store-sqlite-index.md) (T892). On launch, search the last complete index for each enabled source. Refresh periodically in the background. Publish a complete replacement in one transaction so live views never see half of a catalog. A failed refresh is different from an empty source. Remove stale listings from search when a source is disabled or removed. Offline results can describe an app. Only the service can confirm its current offer.
+
+[Serve screenshots through the registry](../decisions/D539-store-screenshots.md) (T893). Until that endpoint exists, opening a listing may load its screenshots directly from their hosts without a prompt. This can reveal the viewed app and the person’s network address to a host. Search needs no screenshot requests. When offline or a request fails, keep the page usable with local artwork and text. Verify the signed Store’s access in T516. The sample uses local artwork.
 
 T989 measured the first 24 results after parsing and matching each of two public AppStream samples. On the same arm64 Mac, the x86_64 catalog yielded 3,425 matches in a median 210 ms and the aarch64 catalog yielded 2,991 in 197 ms. These medians cover three fresh processes per sample, from worker creation through delivery of the rows. They exclude app startup and drawing. The reader used under 4 MB, while the Node process including its worker grew by about 52 MB and 48 MB respectively.
 
 T989 let an obsolete read finish. In the follow-up trial (T993), replacing an active source while two readers ran and two more waited could cancel the old read and lose its replacement. Reserving one pending request per admitted source kept the latest version of all four catalogs through six changes each. Both shutdown and normal completion released every reader and catalog file. The limits in that trial are experimental. Packaging (Kit T992), read access in the signed Store (OS T516) and an installed test remain open.
 
-**Open in Q527 (T1003).** Apps recommends a native catalog reader for each architecture. OS checked the base toolchain on 2026-12-23. It can build the native reader offline. It lacks the Rust target and LLVM backend for WebAssembly, so shipping the worker trial would require maintaining another compiler build.
+**Open in Q527 (T1003).** Flatpak already fetches the catalogs. Its search can combine sources and omits full descriptions and artwork. Compare the system AppStream library with adapting the existing system reader to fill the index before deciding whether to package another program. T1000 compared two builds of the same prototype. OS checked the base toolchain on 2026-12-23. It can build the native reader offline. It lacks the Rust target and LLVM backend for WebAssembly, so shipping the worker trial would require maintaining another compiler build.
 
-The worker ends with the Store. A native helper needs packaging support in Kit (T992), a memory limit and explicit shutdown handling. Test delivery with the signed Store on both Linux architectures, including licenses, access through an open catalog file and what happens when the app exits. Q522 covers keeping an index between launches separately.
+If we ship a worker with the Store, it must exit with the app. A separate native helper would need packaging support in Kit (T992), a memory limit and explicit shutdown handling. Test delivery with the signed Store on both Linux architectures, including licenses, access through an open catalog file and what happens when the app exits.
 
 T1000 compared the same reader over three rounds per catalog on one arm64 Mac. Linux built the WebAssembly module. The labels below identify the catalogs. The times are medians from worker creation through receiving the first 24 matches, excluding the Store window.
 
@@ -111,6 +123,8 @@ If the system cannot read its bundled apps, keep showing the apps it found in th
 [The Store’s Install button starts installation](../decisions/D410-the-store-installs-without-a-system-question.md). Put it on the app’s page. Selecting a search result opens that page. The service checks the signed Store. First-launch permission questions still apply. Store removal keeps saved data. Files and Settings can [ask whether to remove it](../decisions/D520-files-app-removal.md).
 
 Settings shows the service’s automatic app updates switch. Updates are on by default and include the Store itself. If a new version has been staged while the app is running, show that it will be used the next time the app starts. The later [seamless restart](../decisions/D170-seamless-app-updates.md) is separate.
+
+[Update Now](../decisions/D540-store-update-now.md) (T1338) lets someone update while using the computer. Start automatically only when the machine is idle or the affected apps are unused. Ask before proceeding if any apps must close, identifying them first. Staging a version for the next launch does not itself require closing the app. Show the progress of an existing job without starting another installation. The service handoff and precise idle timing remain open (Q165).
 
 ## Storage in Settings
 

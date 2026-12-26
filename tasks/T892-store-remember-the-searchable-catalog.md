@@ -5,7 +5,7 @@ status: in-progress
 owner: Apps coordinator
 area: apps
 created: 2026-12-23
-updated: 2026-12-26T08:55Z
+updated: 2026-12-26T12:34Z
 parent: T508
 ---
 
@@ -42,3 +42,4 @@ Lean: 1
 - 2026-12-23T15:37Z asked: Should the Store keep a searchable copy of the catalog between launches? I recommend a rebuildable SQLite index in the Store’s own cache. It would hold public listing text only. A restart could show results right away, and clearing the cache would rebuild it from the local catalog. It would use extra disk space but stay out of backups. With memory only, every new process would read the catalog again. In the sample that took about half a second for both sources, before drawing. (1: Keep a rebuildable index in the Store cache.; 2: Build in memory at each start.)
 - 2026-12-23T15:38Z reworded: Should the Store keep a searchable copy of the catalog between launches? I recommend a rebuildable SQLite index in the Store’s own cache. It would hold public listing text only. Clearing the cache would rebuild it from the local catalog. It uses extra disk space but stays out of backups. With memory only, every new process would read the catalog again. In the expanded trial of 12 starts, the median time to have results from both sources was 862 ms before drawing. Most of the time went into the temporary reader. (1: Keep a rebuildable index in the Store cache.; 2: Build in memory at each start.)
 - 2026-12-26T08:55Z answered: The store, like our other apps, will be built using reactive UI from a SQLite DB. As such, it can use its db to store an index that can be updated in the background from time to time.
+- 2026-12-26T12:34Z D538 keeps a rebuildable index in the Store database. Verify launch offline, failed replacement without losing good rows, disabled or removed sources and rebuilding after deleting the index. T1003 compares the catalog readers.

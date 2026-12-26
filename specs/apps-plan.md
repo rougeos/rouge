@@ -53,7 +53,7 @@ T1453 checked both image recipes and the current source. Files opens the read-on
 
 The owner chose [five parallel starts](../decisions/D515-first-apps-in-parallel.md). An approved screen still needs its live controller, an installed launch and a check of what appears.
 
-- **Store (T508).** Search a catalog with thousands of entries, explain access on the app page and show when an update will run (T851). Keep the automatic update setting in Settings (T852). Open questions cover saving the index (T892), screenshot hosts (T893), the catalog reader (T1003) and Update All during an automatic update (T1338).
+- **Store (T508).** Search a catalog with thousands of entries, explain access on the app page and show when an update will run (T851). Keep the automatic update setting in Settings (T852). Refresh the SQLite search index in the background (T892). Compare existing catalog readers first (T1003). Verify direct screenshot loading before moving it to a registry endpoint (T893). Show Update Now and ask first if apps need to close (T1338).
   - T1470 traces a search and selected app on return while the catalog changes.
   - T1472 binds a press to the exact result in the current search. Use the selected source for the page even when another source offers the same app.
 - **Settings (T498).** Connect battery, power and updates to the T372 layout. Check defaults reached from Files (T645) and a viewer replaced during a choice (T1291, Kit T1290).
@@ -62,11 +62,11 @@ The owner chose [five parallel starts](../decisions/D515-first-apps-in-parallel.
   - T1475 checks how Files and Settings handle the preferred viewer disappearing and returning.
   - For Storage (T802, T1129), use the account report from OS T803 through Kit T1379. Show what is available now and what apps, files and users take up. Keep incomplete figures visible. Count shared app data once and require evidence that a named app owns it (T1404). T1115 asks what an administrator can see.
   - T1398 covers one folder. The nested Large Files trial (T1407) is on hold. Check exact identities before Show in Files and wait for the actual result (Kit T1041).
-- **Task Manager (T506).** Compare live CPU and memory with session counters on the image (T961, OS T853). Decide what Quit affects for multiple launches (T1148).
+- **Task Manager (T506).** Compare live CPU and memory with session counters on the image (T961, OS T853). Expand an app to quit a single copy or use the group action with a count (T1148, Kit T1151).
   - T1449 verified the CPU and memory readings on arm64. Check x86_64 and the installed window. A silent poll can separate two visible updates.
   - In T1459 the running app stayed visible under its ID after Files removed it. Check search when its displayed name changes.
   - T1469 traces the selected app through a search, removal and exit.
-- **Notes (T496).** Reopen the local library and preserve an edit through selection changes and rejected writes (T970, T978). The recovery-copy policy is open (T977).
+- **Notes (T496).** Reopen the local library and preserve an edit through selection changes and rejected writes (T970, T978). Defer a second recovery file (T977).
   - T1476 compares manual Retry with the T1289 final save after a second editor changes the same note.
   - T1477 checks the original text before retrying a rejected draft, even if a replacement reused its ID and revision.
 - **Onboarding (T497).** Derive progress from saved answers and explicit skips. Check a restart while an answer is being edited.
@@ -96,7 +96,7 @@ The owner chose [five parallel starts](../decisions/D515-first-apps-in-parallel.
   - T1416 shows a completed copy alongside those moves and keeps the active transfer rates visible in every view.
   - T1420 follows those warnings through the queue when the last browser closes or a transfer moves to its own window.
   - T1421 keeps a completed warning visible after the last browser closes. Closing the result leaves transfers in other windows alone.
-- **Preview (T103).** The first image window is on main. Check motion and gestures in the approved layout (T643, T1120) and settle opening size (T685). Verify the installed viewer grant (T844), runtime (T1017) and PDF delivery (T701).
+- **Preview (T103).** The first image window is on main. Check motion and gestures in the approved layout (T643, T1120) and try a square limit for fitting the first PDF page in a new window (T685). Verify the installed viewer grant (T844), runtime (T1017) and PDF delivery (T701).
 
 ## Shared checks
 
