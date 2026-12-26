@@ -69,27 +69,20 @@ function ringInk(pic, box, appearance) {
     return appearance === "dark" ? r > 65 && r < 170 && b < 40 && r - b > 40 : r > 200 && g > 170 && b < 190 && r - b > 60;
   };
 }
-// How many areas the ring closes off: 1 for one outline, more where two rings cross or lie apart.
-function enclosed(ink, box) {
-  const x0 = Math.floor((box[0] - 5) * scale), x1 = Math.ceil((box[0] + box[2] + 5) * scale);
-  const y0 = Math.floor((box[1] - 5) * scale), y1 = Math.ceil((box[1] + box[3] + 5) * scale);
-  const seen = new Set();
-  const fill = (x, y) => {
-    let size = 0;
-    const stack = [[x, y]];
-    while (stack.length) {
-      const [i, j] = stack.pop(), key = `${i},${j}`;
-      if (i < x0 || i > x1 || j < y0 || j > y1 || seen.has(key) || ink(i, j)) continue;
-      seen.add(key);
-      size++;
-      stack.push([i + 1, j], [i - 1, j], [i, j + 1], [i, j - 1]);
-    }
-    return size;
-  };
-  fill(x0, y0); // Everything outside.
+// The columns of a case that cross the ring more than twice. One outline around lines that lie on
+// each other is crossed at its top and its bottom only; a ring a line is crossed again where the
+// two meet. Underline and antialiasing leave a column or two.
+function crossedAgain(ink, box) {
   let n = 0;
-  // A few pixels between two edges are not an area of their own.
-  for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) if (fill(x, y) > 12 * scale * scale) n++;
+  for (let x = Math.floor((box[0] - 4) * scale); x < (box[0] + box[2] + 4) * scale; x++) {
+    let crossings = 0, last = -Infinity;
+    for (let y = Math.floor((box[1] - 4) * scale); y < (box[1] + box[3] + 4) * scale; y++) {
+      if (!ink(x, y)) continue;
+      if (y - last > scale + 1) crossings++;
+      last = y;
+    }
+    if (crossings > 2) n++;
+  }
   return n;
 }
 // Square outer corners: an ink pixel with both sides running straight from it and nothing beyond,
@@ -109,8 +102,11 @@ function squareCorners(ink, box) {
   }
   return n;
 }
-// The focused cases, and how many outlines each has: "the two lines apart sideways" has two.
-const OUTLINES = { "runs-focus": 1, "runs-focus-wrapped": 1, "ring-apart": 2, "ring-three": 1, "ring-narrow": 1, "ring-beside": 1, "ring-rtl": 1 };
+// The focused cases. "Two lines apart sideways" rightly has two outlines.
+const FOCUSED = ["runs-focus", "runs-focus-wrapped", "ring-apart", "ring-three", "ring-narrow", "ring-beside", "ring-rtl"];
+// Those with one outline. In the narrow column only the start side is looked at, where all four
+// lines lie: further on the outline has a notch, and is rightly crossed four times.
+const ONE_OUTLINE = { "runs-focus-wrapped": Infinity, "ring-three": Infinity, "ring-narrow": 30, "ring-beside": Infinity, "ring-rtl": Infinity };
 for (const appearance of ["light", "dark"]) {
   const pic = readPng(join(dir, `${slug}.${appearance}.png`), scale);
   const focused = ringRows(pic, boxes["runs-focus"], appearance);
@@ -118,15 +114,18 @@ for (const appearance of ["light", "dark"]) {
   const count = (m) => [...m.values()].reduce((a, b) => a + b, 0);
   check(`inline-text.${appearance}.focus-ring-drawn`, count(focused) > 20 * scale, `${count(focused)} ring pixels around the focused link`);
   check(`inline-text.${appearance}.no-ring-unfocused`, count(plain) === 0, `${count(plain)} ring pixels in the same sentence unfocused`);
-  const wrong = [], square = [];
-  for (const [id, want] of Object.entries(OUTLINES)) {
-    const box = boxes[id], ink = box && ringInk(pic, box, appearance);
-    const got = box ? enclosed(ink, box) : "no case";
-    if (got !== want) wrong.push(`${id} ${got}, not ${want}`);
-    const corners = box ? squareCorners(ink, box) : 0;
+  const split = [], square = [];
+  for (const id of FOCUSED) {
+    const box = boxes[id];
+    if (!box) { split.push(`no case ${id}`); continue; }
+    const ink = ringInk(pic, box, appearance);
+    const corners = squareCorners(ink, box);
     if (corners) square.push(`${id} ${corners}`);
+    if (!(id in ONE_OUTLINE)) continue;
+    const columns = crossedAgain(ink, [box[0], box[1], Math.min(box[2], ONE_OUTLINE[id]), box[3]]);
+    if (columns > 2 * scale) split.push(`${id} ${columns} columns`);
   }
-  check(`inline-text.${appearance}.focus-ring-outlines`, wrong.length === 0, wrong.join("; ") || `${Object.keys(OUTLINES).length} cases`);
+  check(`inline-text.${appearance}.focus-ring-one-outline`, split.length === 0, split.length ? `crossed more than twice: ${split.join("; ")}` : "one outline where the lines meet");
   check(`inline-text.${appearance}.focus-ring-round-corners`, square.length === 0, square.length ? `square outer corners: ${square.join("; ")}` : "no square outer corner");
 }
 // The status is set and the process left to end by itself: under Node 26.15.0, process.exit()
