@@ -5,7 +5,7 @@ status: done
 owner: t-gpu-container
 area: os
 created: 2026-12-25
-updated: 2026-12-26T14:20Z
+updated: 2026-12-26T14:29Z
 parent: T215
 ---
 
@@ -79,6 +79,7 @@ What it opens: programs in a dev environment that compute or draw on the card.
 - 2026-12-26T14:18Z Full run 51946780052 green, CT11 ten of ten. A real start of its aarch64 image: the unit is wanted by multi-user.target through its link and ran once, before the target was reached
 - 2026-12-26T14:20Z The coordinator has read the final form whole. It lands on main now, together with the desktop's twenty-sixth build, so that main builds once.
 - 2026-12-26T14:20Z done
+- 2026-12-26T14:29Z While joining: the workflow's longest step had grown to the length GitHub allows. The initramfs check has a step of its own now.
 
 ## Result
 

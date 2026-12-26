@@ -5,7 +5,8 @@ status: in-progress
 owner: t656-app-package
 area: kit
 created: 2026-12-21
-updated: 2026-12-26T14:35Z
+updated: 2026-12-26T14:42Z
+blocked: Waits for OS's T919: the bridge's element with change 534, its socket and its service. The check then runs on that service, and the two outside readings follow.
 ---
 
 ## Goal
@@ -102,3 +103,7 @@ Lean: 1
   - Each line was seen red: the 18 that say "cannot" with both apps on one server (three times), the two of copy and paste with a copy key that does nothing, since on one server pasting works anyway.
   - A hosted job runs the same against main's compositor.
   - Not covered: that an app reaches no server but its own. That is the sandbox's part, with T919.
+- 2026-12-26T14:42Z The hosted run agrees, with main's compositor of today (gh-51962396355, arm64, no graphics card): two servers 39 PASS, 0 FAIL at scales 1, 1.5 and 2; one server, exactly the 18 "cannot" lines fail; no copy, exactly the two paste lines fail.
+  - The check is ready to land: kit/t346-x11-apart, af87c50dd, two new files under desktop/compositor/test/x11. No workflow runs it yet: it needs Xwayland and the bridge's binary, which come with T919.
+  - Not tried: x86_64 and a graphics card.
+- 2026-12-26T14:42Z blocked: Waits for OS's T919: the bridge's element with change 534, its socket and its service. The check then runs on that service, and the two outside readings follow.

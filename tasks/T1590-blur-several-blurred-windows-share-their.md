@@ -5,7 +5,7 @@ status: in-progress
 owner: t1587-blur-chains
 area: kit
 created: 2026-12-26
-updated: 2026-12-26T14:25Z
+updated: 2026-12-26T14:49Z
 parent: T1566
 ---
 
@@ -45,3 +45,6 @@ This follows T1587, and matters for the owner's bar of 2026-12-25: a blur at 120
 - 2026-12-26T13:57Z 7be8ae6aef: unit tests 381 passed, clippy clean; the new step material_shared PASS: 0 failed (gh-51957203577); each of eight faults put back turned it or its unit test red (gh-51955583266, and the picture-at-each-size one in gh-51957203577). Full desktop checks running: 51957222758.
 - 2026-12-26T14:20Z Four review points at 6ae53b05b, the lost picture's case corrected at a0769dbb57 (a test file only). gh-51958632489: unit 381/0, materials, material_move, card_times PASS: 0 failed. gh-51959662659: unit 381/0, material_shared PASS: 0 failed; with the lost picture left in place, FAIL: 1 failed on that line. Full desktop run 51957222758 on 7be8ae6aef passed, both processors. Not yet read on the real machines in this final form.
 - 2026-12-26T14:25Z Not covered: no check reaches the guard for a scale with no level past the picture's (share_steps, review point 2); the final form is not read on the two real machines, to be asked with the image that has it. The last commit is a0769dbb58 (in kit/joint-ff as ba8eb4ca0).
+- 2026-12-26T14:49Z The desktop's run 51960922565 is green on both processor types but for one line of this task's check, on x86_64: under a small limit.
+  - The check took its limit from the regions of the frame before the windows had moved: 655,200 is one and a half times a region at the screen's edge.
+  - It draws at the new places first now. The compositor itself is unchanged.

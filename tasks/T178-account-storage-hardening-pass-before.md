@@ -5,7 +5,7 @@ status: in-progress
 owner: t178-room
 area: os
 created: 2026-12-18
-updated: 2026-12-26T13:52Z
+updated: 2026-12-26T14:29Z
 ---
 
 ## Goal
@@ -110,3 +110,8 @@ This task is that list, taken in one pass and reviewed by an outside harness bef
 - 2026-12-26T13:46Z Metadata room: still queued for one of the two open build slots (over two and a half hours in all).
 - 2026-12-26T13:49Z The coordinator has read the repairs of the second outside reading whole, before their commit, and accepts them. They are merged into the joint branch when the tests now queued have passed.
 - 2026-12-26T13:52Z Metadata room: still waiting for a build slot (two open, many builds waiting by polling; over three hours in all). Nothing else is left to do but the checks.
+- 2026-12-26T14:28Z Metadata room: both readings folded in, one commit on base/j1-room, not pushed. Unit tests 22 of 22, root tests 6 of 6, installer unit test and service-check pass; each repair taken out makes its test fail. Image build, SV15 and test GB not run.
+- 2026-12-26T14:29Z The review's points are repaired and joined into the joint branch (68b4de609), read whole.
+  - A start that wrote and gained nothing is recorded, and not repeated at every start of the same version. It is tried again when more is free.
+  - The installer and the disk builder now stop, or say so, when the room could not be made in full.
+  - 22 unit tests and 6 on a real disk pass. The first real run on the test PC comes with the joint branch's image.

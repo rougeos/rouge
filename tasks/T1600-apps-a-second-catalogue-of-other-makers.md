@@ -5,7 +5,7 @@ status: queued
 owner: os-coordinator
 area: os
 created: 2026-12-26
-updated: 2026-12-26T09:14Z
+updated: 2026-12-26T14:26Z
 ---
 
 ## Goal
@@ -24,3 +24,9 @@ It waits for the catalogue to be online at an address that lasts.
 - [ ] Its keys have a file of their own in the image, named for that source alone; a test shows that they cannot sign an app of ours, and that ours are not needed for theirs
 - [ ] It cannot offer an app under our own ids, and it is settled what a person gets when Flathub has the same app
 - [ ] A key of it can be changed and withdrawn with an OS update, and the check for keys near their end covers it
+
+## Log
+
+- 2026-12-26T14:26Z Sixteen third-party apps were tried on the test PC under the system's permissions, with nothing added.
+  - Fourteen start. One needs X11 (T919). One is packed wrongly by its maker.
+  - What some of them ask for and do not get, without failing: a place for passwords (now on main, T1536), an icon in the menu bar, notifications through the portal, and the drawing tablet's protocol.
