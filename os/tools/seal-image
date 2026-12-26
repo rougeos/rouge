@@ -247,9 +247,14 @@ fi
 #    --os-release wins over the one bootc passes. An image built before T568
 #    has a VERSION_ID of its own, which is dropped.
 { sed '/^VERSION_ID=/d' "${root}/usr/lib/os-release"; echo "VERSION_ID=${version:-unversioned}"; } > "${work}/osrel"
+# The picture of start-up (T217, D424), as the .splash section: the boot stub
+# draws it before the kernel. Only when the image has one, so that an image
+# built before it still seals.
+splash=()
+[ ! -f "${root}/usr/share/rouge/splash.bmp" ] || splash=(--splash /target/usr/share/rouge/splash.bmp)
 tool bootc container ukify --rootfs /target --kernel-dir "/work/kernel/${kver}" \
   --write-dumpfile-to /work/out/rootfs.dump \
-  -- --output "/work/out/${kver}.efi" --os-release @/work/osrel \
+  -- --output "/work/out/${kver}.efi" --os-release @/work/osrel ${splash[@]+"${splash[@]}"} \
   --signtool systemd-sbsign --no-sign-kernel \
   --secureboot-private-key /keys/db.key --secureboot-certificate /keys/db.crt
 tool ukify inspect "/work/out/${kver}.efi" | tee "${work}/out/uki-inspect.txt" | grep -A3 -E '^\.cmdline|^\.osrel' || true
@@ -268,6 +273,24 @@ for i in range(n):
 PY
 )
 echo "uki_cmdline=${cmdline}"
+# The picture in the signed file is the image's, byte for byte.
+if [ -f "${root}/usr/share/rouge/splash.bmp" ]; then
+  python3 -I - "${work}/out/${kver}.efi" "${root}/usr/share/rouge/splash.bmp" <<'PY'
+import struct, sys
+d, want = (open(f, "rb").read() for f in sys.argv[1:])
+pe = struct.unpack_from("<I", d, 0x3C)[0]
+n = struct.unpack_from("<H", d, pe + 6)[0]
+off = pe + 24 + struct.unpack_from("<H", d, pe + 20)[0]
+for i in range(n):
+    name = d[off:off + 8].rstrip(b"\0")
+    vsize, _, rsize, ptr = struct.unpack_from("<IIII", d, off + 8)
+    if name == b".splash" and d[ptr:ptr + min(vsize, rsize)] == want:
+        sys.exit(0)
+    off += 40
+sys.exit("seal-image: the signed start file does not hold the image's picture")
+PY
+  echo "uki_splash=$(sha256sum < "${root}/usr/share/rouge/splash.bmp" | cut -c1-64)"
+fi
 # The UKI's and the initramfs's size by part, and the guard of spec 24
 # section 12.12: every driver for a disk or its controller in the list, and
 # every module's dependencies, are in the initramfs, or nothing is sealed.

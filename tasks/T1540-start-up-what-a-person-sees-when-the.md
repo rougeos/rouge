@@ -5,7 +5,7 @@ status: in-progress
 owner: t054-fallback
 area: os
 created: 2026-12-25
-updated: 2026-12-26T14:02Z
+updated: 2026-12-26T15:48Z
 blocked: waiting for the owner's answer
 waiting: the owner
 parent: T054
@@ -84,3 +84,7 @@ Lean: 1
 - 2026-12-26T14:01Z checked: A design with the words on each screen, short enough for the owner to judge in a minute
 - 2026-12-26T14:02Z reworded: Is this the screen for a computer that cannot start, and which web address does it name for help? The picture is build/t1540/pictures/cannot-start-1920x1080.png in the project's folder, with the other sizes and the installation's screen beside it. It is drawn by a small signed program that runs before the system. It is the screen you chose, with the pointer to help you asked for. What changed since your answer: - The words are drawn in our own font, in the middle of the screen, and grow with it. On a 4K screen the first form was too small to read. - A square code for a phone's camera stands at the right. It opens the help address and hands over the code of the failure. - The code is said once, in the sentence about help, and no longer on a line of its own. When an installation is cut off, the same screen says: The installation did not finish. This computer has no system on it yet. Put the USB stick in and restart to install again. What is missing is the address. It is built into the signed program, so it has to stay good for years: short, on a domain of ours, readable on a phone without scripts. The picture shows a stand-in, example.invalid. (1: The screen is right; the address is /help on the project's own domain, which I name here; 2: The screen is right; I choose the address later; 3: I want something changed)
 - 2026-12-26T14:02Z The new look is built and signed (0efb0077e, run 51954644507 green, C1 to C6 with it). The coordinator has looked at it in three sizes and shown it to the owner. A full run comes before the merge.
+- 2026-12-26T15:36Z The help page that the screen leads to is being built by the site's coordinator (T1712). It waits for the owner's answer on the address like the screen does.
+- 2026-12-26T15:48Z The help page is on the site (T1712, 4702f45ec), read against the screen by the OS coordinator.
+  - Right for a computer that cannot start. Two sentences on an unfinished installation are being corrected: the installer begins again and does not continue.
+  - For part 2: after Restart with the stick in, many computers start from their own disk first and would show this screen again. Look whether the screen's Restart can start the stick itself.

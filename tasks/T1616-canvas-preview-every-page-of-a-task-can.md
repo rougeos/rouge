@@ -5,7 +5,7 @@ status: in-progress
 owner: kit-coordinator
 area: kit
 created: 2026-12-26
-updated: 2026-12-26T11:18Z
+updated: 2026-12-26T16:04Z
 parent: T131
 ---
 
@@ -21,3 +21,7 @@ The window also opens on the page that was looked at last, so a new page at the 
 
 - [ ] With more than three pages the toolbar shows a menu of them, and every page can be chosen in a narrow window
 - [ ] When a task's list of pages has changed, the preview opens on the first of the new list
+
+## Log
+
+- 2026-12-26T16:04Z The check of the preview's menu runs now: six pages are a menu inside the window, each is in it, the fifth is shown, and other pages open on their first. Two lines of the check itself were wrong (it closed the window before the choice was saved, and read the three side-by-side pages by the wrong kind of element); repaired, and running again three times.

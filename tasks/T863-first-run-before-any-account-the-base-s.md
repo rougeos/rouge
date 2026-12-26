@@ -5,7 +5,7 @@ status: in-progress
 owner: t863-first-account
 area: os
 created: 2026-12-23
-updated: 2026-12-26T15:22Z
+updated: 2026-12-26T16:06Z
 ---
 
 ## Goal
@@ -160,3 +160,7 @@ The building starts the same way for both answers.
 - 2026-12-26T15:22Z assigned: t863-first-account
 - 2026-12-26T15:22Z started
 - 2026-12-26T15:22Z Begun: the first account (stages 3 and 4), on base/first-account from base/joint-1. The design and the code of today are read.
+- 2026-12-26T16:06Z The first account's way in works on the real service, on a private stand in the build machine; not yet on an image.
+  - Unit tests: 239 pass (230 before). The two searches also run a creation that waits for its person: 1704 and 7241 states, no violation. Seven broken variants of the steps are each caught.
+  - End to end (FA1 to FA4): all pass, with real encrypted folders.
+  - Next: one more run after small changes, then the commit.

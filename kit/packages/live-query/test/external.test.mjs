@@ -7,7 +7,7 @@
 import { mock, test } from "node:test";
 import assert from "node:assert/strict";
 import { build } from "esbuild";
-import { spawn } from "node:child_process";
+import { spawn, spawnSync } from "node:child_process";
 import { EventEmitter, once } from "node:events";
 import fs, { mkdirSync, mkdtempSync, rmSync } from "node:fs";
 import { syncBuiltinESMExports } from "node:module";
@@ -39,10 +39,10 @@ const LIST = "SELECT id, name FROM items ORDER BY id";
 let made = 0;
 
 /** A database followed from the start, and another connection to it that stays open. */
-function followed(t) {
+function followed(t, options) {
   const file = join(dir, `${++made}.db`);
-  const db = new LiveDb(openSqliteSync(file));
-  db.raw.exec("CREATE TABLE items (id INTEGER PRIMARY KEY, name TEXT)");
+  const db = new LiveDb(openSqliteSync(file, options));
+  db.raw.exec("CREATE TABLE items (id INTEGER PRIMARY KEY, name TEXT); CREATE TABLE notes (name TEXT)");
   const other = new DatabaseSync(file);
   const stop = db.watchExternal(file);
   t.after(() => {
@@ -108,7 +108,7 @@ function stopClock(t) {
 
 test("commits by another process are seen while it keeps the database open", async (t) => {
   stopClock(t);
-  const { file, read } = followed(t);
+  const { file, read } = followed(t, { isShared: true });
   const list = read();
   const script = `
     const db = new (require("node:sqlite").DatabaseSync)(process.argv[1]);
@@ -328,4 +328,91 @@ test("a watch that ends by itself is replaced by the same", (t) => {
   insert("a");
   pass(1000);
   assert.equal(list.names(), "a");
+});
+
+test("a commit that a write of our own overtakes is told with it (T1699)", (t) => {
+  const { db, read, insert, write } = staged(t);
+  const list = read();
+  settle();
+  insert("theirs");
+  db.run("INSERT INTO notes VALUES ('ours')", [], ["notes"]);
+  assert.equal(list.names(), "theirs");
+  // The system's word of the two comes now, and finds nothing more.
+  const { queryRuns } = db.stats;
+  write();
+  settle();
+  assert.equal(db.stats.queryRuns, queryRuns);
+});
+
+test("the same for a query that nobody reads at that moment (T1699)", async (t) => {
+  const { db, insert } = staged(t);
+  const kept = db.entry(LIST, [], ["items"]);
+  await Promise.resolve();
+  insert("theirs");
+  db.run("INSERT INTO notes VALUES ('ours')", [], ["notes"]);
+  db.subscribe(kept, () => {});
+  assert.equal(db.current(kept).length, 1);
+});
+
+test("a write of our own alone runs only the queries of its tables", (t) => {
+  const { db, read } = staged(t);
+  read();
+  settle();
+  const { queryRuns } = db.stats;
+  db.run("INSERT INTO notes VALUES ('ours')", [], ["notes"]);
+  assert.equal(db.stats.queryRuns, queryRuns);
+});
+
+/** What another process gets that opens the file in the ordinary way and writes to it. */
+function fromAnotherProcess(file) {
+  const script = `
+    const db = new (require("node:sqlite").DatabaseSync)(process.argv[1]);
+    db.exec("INSERT INTO items (name) VALUES ('another process')");`;
+  return spawnSync(process.execPath, ["--no-warnings", "-e", script, file], { encoding: "utf8" });
+}
+
+// The index of the log is what a full disk would end the app by (T1694): no file of it, nothing mapped.
+test("a database of one process has its log's index in memory, and keeps other processes out", (t) => {
+  // A name with every letter that means something in an address.
+  const file = join(dir, "one process?#%41 ü.db");
+  const db = new LiveDb(openSqliteSync(file));
+  t.after(() => db.raw.close());
+  db.raw.exec("CREATE TABLE items (id INTEGER PRIMARY KEY, name TEXT)");
+  const second = new LiveDb(openSqliteSync(file));
+  second.run("INSERT INTO items (name) VALUES ('second connection')", [], ["items"]);
+  second.raw.close();
+  assert.ok(fs.existsSync(`${file}-wal`), "the log is beside it");
+  assert.ok(!fs.existsSync(`${file}-shm`), "and no index of it");
+  assert.match(fromAnotherProcess(file).stderr, /database is locked/);
+  assert.deepEqual(db.raw.all(LIST).map((r) => r.name), ["second connection"]);
+});
+
+test("the opening waits for the last start of the app, which is still ending", async (t) => {
+  const file = join(dir, "last-start.db");
+  const last = openSqliteSync(file);
+  last.exec("CREATE TABLE items (id INTEGER PRIMARY KEY, name TEXT)");
+  const script = `
+    const { LiveDb, openSqliteSync } = await import(process.argv[1]);
+    process.stdout.write("opening ");
+    const db = new LiveDb(openSqliteSync(process.argv[2]));
+    db.run("INSERT INTO items (name) VALUES ('next start')", [], ["items"]);
+    process.stdout.write("wrote");`;
+  const next = spawn(process.execPath, ["--no-warnings", "--input-type=module", "-e", script, pathToFileURL(join(dir, "live.mjs")).href, file], { stdio: ["ignore", "pipe", "inherit"] });
+  t.after(() => next.kill());
+  const ended = once(next, "close");
+  let said = "";
+  next.stdout.on("data", (d) => { said += d; });
+  await once(next.stdout, "data");
+  await new Promise((r) => setTimeout(r, 200));
+  assert.equal(said, "opening ", "it waits while the last start has the file");
+  last.close();
+  await ended;
+  assert.equal(said, "opening wrote");
+});
+
+test("a shared one lets another process write", (t) => {
+  const { db, file } = followed(t, { isShared: true });
+  assert.ok(fs.existsSync(`${file}-shm`));
+  assert.equal(fromAnotherProcess(file).status, 0);
+  assert.deepEqual(db.raw.all(LIST).map((r) => r.name), ["another process"]);
 });

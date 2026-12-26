@@ -5,7 +5,7 @@ status: in-progress
 owner: t1584-lost-key
 area: kit
 created: 2026-12-26
-updated: 2026-12-26T15:26Z
+updated: 2026-12-26T15:49Z
 parent: T1584
 ---
 
@@ -57,3 +57,9 @@ Most of these are sent by the compositor to the window, since it still has the k
 - 2026-12-26T15:26Z checked: A key that opens nothing, and a menu that never comes, leave the window's typing as it was
 - 2026-12-26T15:26Z On main in 4d1679ffb: keys typed while a menu is opening reach the menu, in order, and nothing else; the whole runs 51964774395 (kit) and 51965202683 (desktop) read job by job.
   - Left: the count of 5,000 presses in each scene, whose trial needs a repair first.
+- 2026-12-26T15:49Z Before-picture trial with the judging repaired (gh-51966759732, gap -1 only, traces on): a loss of ours, still there with the change.
+  - Without the change: 526 of 535 judged openings lost the key. With it: 138 of 5,507 (exact), 75 of 8,530 (plain).
+  - Where the key went, the same in all 71 kept traces: the compositor sent it to the window, before the menu's grab; the window read it a few milliseconds later, after the popup's own queue had said it has the keyboard. The window then takes it for not the menu's (it asks whether the popup has had the keyboard) and gives it to what has the window's focus.
+  - A repair to try: ask whether the window has heard that it lost the keyboard, not whether the popup has heard that it has it. A key the window is given before that was typed while the window had the keyboard.
+  - The trial's sight: 71 of 84 planted losses seen. The 13 missed are Down and C when the pick before was already the expected one, so those two keys are judged only part of the time.
+  - Item 3 is not met.

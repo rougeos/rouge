@@ -5,7 +5,7 @@ status: in-progress
 owner: t1448-open-builds
 area: os
 created: 2026-12-26
-updated: 2026-12-26T15:27Z
+updated: 2026-12-26T15:56Z
 parent: T1705
 ---
 
@@ -17,10 +17,16 @@ The Store needs to know whether a source is still enabled and is the same one th
 
 ## Done when
 
-- [ ] Identify or provide the smallest supported offline check on launch and on a change. Cover disable, removal and replacement under the same name, and a catalog refresh without a source change. Report when continuity cannot be established.
-- [ ] Exercise two sources, equal names and timestamps across replacement, and a change during the initial read or a reconnect. Keep unchanged sources usable. Give Kit and Apps the consumer example and the cost of watching.
+- [x] Identify or provide the smallest supported offline check on launch and on a change. Cover disable, removal and replacement under the same name, and a catalog refresh without a source change. Report when continuity cannot be established.
+- [x] Exercise two sources, equal names and timestamps across replacement, and a change during the initial read or a reconnect. Keep unchanged sources usable. Give Kit and Apps the consumer example and the cost of watching.
 
 ## Log
 
 - 2026-12-26T15:27Z started
 - 2026-12-26T15:27Z assigned: t1448-open-builds
+- 2026-12-26T15:43Z Built on base/apps-sources (local, 2804f936c): each source and each catalogue has a mark, and List and Watch carry one over all. SHA-256 of what is there, so it holds over restarts and new images. The service looks once a second while watched, about 40 microseconds a look with two sources. 98 unit tests, clippy and the service check pass; the image test is not run.
+- 2026-12-26T15:43Z checked: Identify or provide the smallest supported offline check on launch and on a change. Cover disable, removal and replacement under the same name, and a catalog refresh without a source change. Report when continuity cannot be established.
+- 2026-12-26T15:43Z checked: Exercise two sources, equal names and timestamps across replacement, and a change during the initial read or a reconnect. Keep unchanged sources usable. Give Kit and Apps the consumer example and the cost of watching.
+- 2026-12-26T15:44Z OS coordinator: written, read and accepted. Apps and Kit have the new fields and what to do with them. It lands after the joint branch, together with T1642.
+- 2026-12-26T15:51Z Apps T1716 tried mayShow in the documentation with a disabled source and matching marks. It said to show the result. The decoded AppSource field is isOn, so check !now.isOn in place of the wire field. Asked OS to correct the example.
+- 2026-12-26T15:56Z OS coordinator: one more change before it lands, from a question of Apps. List hands out the catalogue's own folder and no longer the link to the newest one, so what is read under one path is always of one catalogue.
