@@ -192,6 +192,7 @@ Run `python3 tools/decisions` before you commit a record. It names each record w
 | [D541](D541-task-manager-quit-scope.md) | Quit one running copy or the whole app group | decided | 2026-12-26 |
 | [D542](D542-preview-document-windows.md) | Open another document in a new Preview window | decided | 2026-12-26 |
 | [D543](D543-notes-defer-recovery-file.md) | Defer a second recovery file for Notes | decided | 2026-12-26 |
+| [D544](D544-standalone-apps.md) | Publish Cosmos and Apple ecosystem support as standalone apps | decided | 2026-12-26 |
 
 ### Apps
 
@@ -421,3 +422,4 @@ Most of the desktop's and the UI framework's decisions are D40 to D99 and D200 t
 | [D244](D244-every-app-may-have-its-menus-fade.md) | Every app may have its menus fade as they close, drawn by the desktop | decided | 2026-12-26 |
 | [D245](D245-a-window-opened-again-is-where-it-was.md) | A window that is opened again is where it was, always where it can be reached | decided | 2026-12-26 |
 | [D246](D246-every-app-may-say-a-window-is-a-dialog.md) | Every app may say that a window is a dialog, and lend its window to the system's dialogs | decided | 2026-12-26 |
+| [D247](D247-an-app-gets-what-was-copied-only-after-a-press.md) | An app gets what was copied only right after a press in it | decided | 2026-12-26 |
