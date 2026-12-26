@@ -1,0 +1,91 @@
+# 39. The public marketing website
+
+The public marketing website for the OS, owned by `branding-coordinator` (`area: branding`). Its working plan is [branding-plan.md](branding-plan.md). Communications strategy, outreach, and non-public launch materials remain in their separate private repository and are never tracked here.
+
+**Status: active foundation (2026-12-26).** Stack, scope, visual direction, preview workflow, and screenshot pipeline direction are set by the owner; individual page designs go through live preview rounds before hardening.
+
+## 1. Scope and boundary
+
+The owner, 2026-12-26: "As the branding coordinator, you'll also be responsible for the public website for rouge. This will be in the monorepo, deployed as a cloudlfare worker. We'll use tanstack start as the framework, with Vite/React. We're still quite a ways to a release, but we need to start the work now so that we can iterate."
+
+And the same day: "To be clear: you'll be responsible for the public marketing website. A different coordinator will be responsible for the web services/account/cloud sync work. You might have to sync on some things, but for the most part that will be out of your hands."
+
+- **Owned here (`web/`):** The public marketing site (home and feature showcase, User Guide, public RFD archive from `decisions/`, ecosystem and hardware pages, phone-friendly zero-JS `/help` recovery docs once the domain is settled, and press/media pages).
+- **Owned elsewhere (separate Cloud / Web Services coordinator):** User accounts, cloud sync, hosted backups, recovery-key escrow, and backend services. Coordinate at shared seams only (domain/subdomain splits, navigation links, and signup/waitlist endpoints if backed by those services).
+
+## 2. Tech stack (decided 2026-12-26)
+
+The owner, 2026-12-26: "The tech stack is cloudflare/tanstack start/vite/react/tailwind/tiwi for the website."
+
+- **Runtime & deployment:** Cloudflare Workers (`wrangler`, `@cloudflare/vite-plugin`), deployed from `web/`.
+- **Framework:** TanStack Start + TanStack Router on Vite and React 19.
+- **Styling:** Tailwind CSS v4 + Tiwi (`tiwi`), following the repository's `// Props.`, `// Style.`, `// Component.` component style ([kit/docs/component-style.md](../kit/docs/component-style.md)) with named Tiwi elements and no class strings in JSX.
+- **Workspace isolation:** `web/` keeps its own `package.json`, `package-lock.json`, and `.github/workflows/web.yml` outside the root npm workspace, so website changes never disrupt `kit/`'s lock-check, native reconciler, or OS/Kit CI builds.
+- **Rename readiness (`Q79`):** All brand names, taglines, repository URLs, and domain strings come from one module (`web/src/brand.ts`) until final naming and domains are settled.
+
+## 3. Visual, editorial, and motion direction (decided 2026-12-26)
+
+- **Feature showcase inspiration — Apple 2022–2023 WWDC OS preview pages (Ventura / Sonoma era):**
+  - The owner, 2026-12-26: "I think because of our OS design, we'll take inspiration from the pages Apple uses to list new OS features when they announce the betas at WWDC" and "(I like the Apple's web design from 3-4 years ago more than the latest crop, to be clear)."
+  - Calm, airy editorial pacing; strong high-contrast typography (`Inter` and `Fira Code`); neutral light and dark surfaces and hairlines sourced directly from [kit/design/tokens.md](../kit/design/tokens.md) and [kit/design/theme.css](../kit/design/theme.css); bento highlight cards with generous continuous corners and real app/OS screenshots; scannable multi-column "All features" breakdowns linked to real decision records and guide pages.
+  - Matches [D63](../decisions/D063-the-classic-macos-guidelines-are-the-ux-reference.md): classic clarity and usability before visual effect — no Liquid Glass gimmicks.
+- **Motion and interaction — modern and futuristic, never heavy:**
+  - The owner, 2026-12-26: "modern, futuristic, but not too heavy: I don't want full scroll hacking with 3D visuals. I prefer a straightforward scrolling page with delightful touches everywhere (except maybe for the user guide)."
+  - Straightforward native scrolling (no scroll-jacking, no WebGL/3D spectacle, no blocking splash animations).
+  - Delightful, purposeful micro-interactions on marketing pages (subtle interactive previews, crisp state switches, live light/dark appearance switching, micro-polish that respects `prefers-reduced-motion`).
+  - Keep the **User Guide** (`/guide`) and **RFD archive** (`/rfds`) calm, fast, and distraction-free for reading.
+- **User Guide execution — modeled on `olo-desktop.com`:**
+  - The owner, 2026-12-26: "One example of a well executed website: https://olo-desktop.com/ I like the user guide execution. But it's a completely different style."
+  - Clear, well-structured guide covering the user mental model (three-folder home, immutable updates and rollback, encrypted accounts, one-dialog permissions, snapshots and backup, containers, and agents), styled in our own visual language.
+- **Honest pre-release discipline:**
+  - Never publish vaporware claims or unverified hardware metrics.
+  - Respect cross-area disclosure rules: no unpublished test-PC GPU or laptop timing/power numbers before OS clearance; no open security issues before fixes land on `main`; no Apple wire-protocol or MMIO notes (`D195`); no other makers' icons, assets, or comparison UI screenshots; distinguish planned app roles (`D537`, `Q536`) from shipped features.
+
+## 4. One-click design-round preview workflow
+
+The owner, 2026-12-26: "When you want feedback on something, send a task to my inbox with a direct link that opens the local server and everything needed for me to see. We'll just need a system so that I don't have thousands of local servers running. Maybe a mix local-server + electron so that it opens a window with the website and on window close it closes the server too or something. The important thing is that I can quickly launch a preview without having to do any manual action, in the right worktree, and just provide feedback from there. Look at how we do it for desktop components."
+
+- Mirrors [kit/docs/design-rounds.md](../kit/docs/design-rounds.md) and [14-task-board.md](14-task-board.md):
+  - Task field: `preview: web <branch>: <route>` (implemented in `tools/task` and `kit/apps/tasks` under `T1651`).
+  - Launcher: `web/dev/preview-mac --task ID` (`T1650`), started directly by the Tasks app's **Open Preview** button.
+  - Resolves the branch's worktree via `git worktree list`, starts its Vite / TanStack Start dev server on a free ephemeral `127.0.0.1` port inside a managed process group, opens a dedicated Electron window (`web/dev/preview-app/`, kept outside `web/package.json` with `ELECTRON_CACHE` and `userData` inside `build/`), and shows the live HMR site beside the task's `## Thread` feedback panel (plus desktop/mobile viewport presets and Light/Dark switch).
+  - Closing the window — or force-killing it — terminates the entire dev server process group and updates `build/preview/<ID>/status.json` so zero local servers ever leak.
+
+## 5. Reproducible light, dark, and localized screenshot pipeline
+
+The owner, 2026-12-26: "Also, this website will rely on many screenshots from the actuall apps/OS. I think we need to build a pipeline that easily lets us regenerate all these so that we can always track the latest design, easily support light/dark mode, easily location the screenshots with the site. With the canvas system we already have the base bricks for this, but you may have to work with the kit coordinator to give you the exact tools to manage your own canvas that will reference real apps/components with mocked data and the tooling to get images out of that."
+
+### Goal
+Every app and desktop screenshot shown on the website is generated reproducibly from the **real native components and first-party apps** rendered by our own engine — never stale hand-cropped mockups — across:
+- **Appearances:** Light and Dark (`*.light.*`, `*.dark.*`), switching automatically with the site's appearance.
+- **Locales:** Matching the site's supported locales, driven by `@rouge-kit/intl` and localized fake-data fixtures (`<Fakes>`).
+- **Density:** Scale 2 (Retina) source renders, compressed to web-ready formats (WebP/PNG) with explicit pixel dimensions in a generated TypeScript manifest for zero layout shift.
+
+### Proposed architecture (coordinating with `kit-coordinator` and `apps-coordinator`)
+1. **Marketing canvas entries:** Dedicated `*.canvas.tsx` entries that import real screens/components from `apps/` and `kit/` over deterministic, localized `<Fakes>` data (kept in a workspace-visible folder agreed with `kit-coordinator`, outside `web/package.json` so `web/` stays isolated).
+2. **Headless capture command:** Uses `kit-canvas snapshot` / `kit/apps/canvas/dev/snapshot-mac` with `--scale 2` and locale selection (`--locale <code>`, to coordinate with `kit-coordinator`), emitting exact light and dark PNGs per entry and locale.
+3. **Web asset pipeline (`web/scripts/sync-shots`):** Converts rendered PNGs to optimized web assets (WebP + fallback PNG where needed) under `web/public/shots/<locale>/<id>.<light|dark>.webp` (or imported assets), writes a typed `web/src/shots/manifest.ts` (dimensions, alt text keys, light/dark paths per locale), and renders via a shared `<ProductShot />` Tiwi component that swaps light/dark and locale cleanly.
+4. **Regeneration cadence:** One command regenerates all website shots whenever visual changes land in `kit/` or `apps/`, keeping the website permanently in sync with the real OS look.
+
+## 6. Cross-area seams
+
+- **OS (`os-coordinator`):**
+  - Permanent zero-JS phone-friendly `/help` recovery route (`T1540`, `D425`) taking a short error code — requires settled domain before baking into signed images.
+  - Early boot splash mark (`T217`, `D424`): 200–320 px uncompressed mark on black, never scaled.
+  - `decisions/` front matter validated by `tools/decisions`; render read-only without editing records.
+- **Kit (`kit-coordinator`):**
+  - Source visual tokens from `kit/design/theme.css` and `kit/design/tokens.md` without drifting.
+  - `T1651`: `preview: web <branch>: <route>` in `tools/task` and `kit/apps/tasks`.
+  - Canvas screenshot tooling: dedicated marketing canvas entry location + `--locale` support in `kit-canvas snapshot` + approved desktop renders.
+  - Reserve a decision/question number range in `specs/open-questions.md` with `os-coordinator` before writing the first branding decision record.
+- **Apps (`apps-coordinator`):**
+  - Source app scope from [17-first-party-apps.md](17-first-party-apps.md); coordinate approved sample-data `<Fakes>` fixtures and screen exports for marketing canvas entries.
+- **Mac (`mac-coordinator`):**
+  - Source Apple Silicon hardware status from `hardware/apple/hil/SUPPORT.md` and `D300`–`D399`; keep all hardware wire-protocol notes out of public pages (`D195`).
+
+## 7. Open questions
+
+- **Naming and permanent domain (`Q79`):** Brand name, domain, and permanent `/help` recovery URL (`T1540`).
+- **Cloudflare deployment target (`T1647`):** Staging `workers.dev` vs. custom subdomain vs. local-only until first design round passes (waiting in owner's inbox).
+- **Website localization scope:** Which locales ship on the public website first and how URL routing (`/`, `/fr/`, `/ko/`, etc.) pairs with localized screenshots.
+- **Screenshot storage in git vs. R2/assets:** Whether regenerated WebP shots live directly in `web/public/shots/` (small, self-contained git diffs) or in Cloudflare R2 / build artifacts once multiple locales multiply image count.
