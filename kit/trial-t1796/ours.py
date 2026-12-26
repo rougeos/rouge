@@ -63,6 +63,8 @@ try:
     key(A, CTRL)
     key(C, LOGO)
     say("Control-A, then Command-C")
+    key(44, CTRL)
+    say("then Control-Z (undo after the loss)")
     key(A, CTRL)
     key(V, LOGO)
     say("Control-A, then Command-V")
