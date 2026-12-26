@@ -1,11 +1,11 @@
 ---
 id: T1787
 title: Store — Observe automatic updates on the installed desktop
-status: queued
+status: in-progress
 owner: Store integration agent
 area: apps
 created: 2026-12-26
-updated: 2026-12-26T20:54Z
+updated: 2026-12-26T20:58Z
 parent: T1786
 ---
 
@@ -23,3 +23,5 @@ The observer reads List and Watch only. Keep only observations of the selected t
 ## Log
 
 - 2026-12-26T20:54Z OS will run the observer on the test PC after the Files checks. Observe closure first. Leave the app open and the desktop idle in a second run. OS will note the time the session becomes idle independently.
+- 2026-12-26T20:57Z started
+- 2026-12-26T20:58Z Preparing the read-only observer against Kit at 0fac40097. Two independent Lists share one Watch. A selected Store page also asks Access, so this operator check uses public Kit reads directly. T1786 separately covers the Store controllers.
