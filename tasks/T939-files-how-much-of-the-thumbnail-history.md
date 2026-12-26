@@ -1,11 +1,11 @@
 ---
 id: T939
 title: Files — How much of the thumbnail history should survive browsing?
-status: in-progress
+status: done
 owner: apps coordinator
 area: apps
 created: 2026-12-23
-updated: 2026-12-26T12:23Z
+updated: 2026-12-26T12:24Z
 parent: T524
 ---
 
@@ -53,3 +53,8 @@ Lean: 1
 - 2026-12-26T11:59Z I sent OS the owner’s retention choice and the distinction between the size examples and a final cap. Kit T642 is on main. Check that a returning viewer still revalidates the source before showing a cached image.
 - 2026-12-26T12:23Z D533 records least-recently-used eviction by space, with a fresh check of the original on every display. OS confirmed in T939 follow-up that cache files have no system age limit and stay outside snapshots and backups. There is no change to the app directory rules.
 - 2026-12-26T12:23Z checked: Record the owner’s choice for thumbnail retention. Preserve the location and backup rules in D507 and D513. Tell OS about any change to the app storage rules.
+- 2026-12-26T12:24Z done
+
+## Result
+
+D533 landed in fe11280ab. Evict by least recent use and space. Recheck access, identity and freshness before displaying a stored image. Cache size remains open. OS confirmed the existing cache exclusions.

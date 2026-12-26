@@ -1,11 +1,11 @@
 ---
 id: T1115
 title: Settings — Scope of the administrator option for Show App Data
-status: in-progress
+status: done
 owner: Apps coordinator
 area: apps
 created: 2026-12-23
-updated: 2026-12-26T12:23Z
+updated: 2026-12-26T12:24Z
 parent: T778
 ---
 
@@ -57,3 +57,8 @@ Lean: 1
 - 2026-12-26T12:23Z D534 follows the owner’s same-day clarification on this task. The setting persists for each account. Both OS and Kit were told. OS T1607 owns the system check. T771 and Settings T498 retain the warning and the account switch.
 - 2026-12-26T12:23Z checked: Record the scope of the advanced option in the Files and Settings specifications. Tell OS and Kit which account and lifetime they need to check.
 - 2026-12-26T12:23Z checked: Track the implementation with the platform policy and preserve the confirmation step in both modes.
+- 2026-12-26T12:24Z done
+
+## Result
+
+D534 and both app specs are on main at fe11280ab. The remembered switch and all roles are with OS in T1607. Files still asks before showing the data. The switch is not yet implemented.

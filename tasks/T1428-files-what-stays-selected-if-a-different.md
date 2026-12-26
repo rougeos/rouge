@@ -1,11 +1,11 @@
 ---
 id: T1428
 title: Files — What stays selected if a different item takes the same name?
-status: in-progress
+status: done
 owner: Apps coordinator
 area: apps
 created: 2026-12-24
-updated: 2026-12-26T12:23Z
+updated: 2026-12-26T12:24Z
 parent: T776
 ---
 
@@ -41,3 +41,8 @@ Lean: 1
 - 2026-12-26T11:57Z answered: option 2 (Keep the highlight for the same name and kind while the window stays open.)
 - 2026-12-26T12:23Z D531 covers live changes. Keep the same name and kind highlighted after an edit or replacement. Drop missing entries and unconfirmed kinds. The first open after a refresh checks its target separately.
 - 2026-12-26T12:23Z checked: Record how an open window handles a replacement, an in-place edit and cases where Files cannot identify the item.
+- 2026-12-26T12:24Z done
+
+## Result
+
+D531 in fe11280ab keeps a matching name and kind highlighted within the same window. T1052 carries the implementation checks. D517 still covers reopening.

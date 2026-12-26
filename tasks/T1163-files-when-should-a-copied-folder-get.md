@@ -1,11 +1,11 @@
 ---
 id: T1163
 title: Files — When should a copied folder get its final name?
-status: in-progress
+status: done
 owner: apps-coordinator
 area: apps
 created: 2026-12-24
-updated: 2026-12-26T12:23Z
+updated: 2026-12-26T12:24Z
 parent: T797
 ---
 
@@ -51,3 +51,8 @@ Lean: 1
   - The name is settled. Dimming is a design trial.
 - 2026-12-26T12:23Z D536 records the requested name from the start. An existing name requires conflict resolution before creating the folder. Incomplete contents need a distinct status even after interruption. Sent that requirement to Kit.
 - 2026-12-26T12:23Z checked: Record the decision and its effect on interruption and name conflicts. Coordinate the folder operations with Kit before enabling copies.
+- 2026-12-26T12:24Z done
+
+## Result
+
+D536 in fe11280ab records the requested name from the start and separate completion tracking. Kit has the requirement. Folder copying is still to be integrated.

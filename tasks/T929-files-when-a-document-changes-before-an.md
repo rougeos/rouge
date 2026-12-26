@@ -1,11 +1,11 @@
 ---
 id: T929
 title: Files — When a document changes before an app receives access
-status: in-progress
+status: done
 owner: apps coordinator
 area: apps
 created: 2026-12-23
-updated: 2026-12-26T12:23Z
+updated: 2026-12-26T12:24Z
 parent: T644
 ---
 
@@ -47,3 +47,8 @@ Lean: 1
 - 2026-12-26T09:36Z answered: option 2 (Accept the latest matching file in the same folder.); I think with agents saving files in the background becoming more common, it's not realistic to break on content change.
 - 2026-12-26T12:23Z D532 permits the latest matching regular file at the exact name in the same folder for the first grant. I notified OS and Kit for Files, the chooser and T844. Read-only access for viewers stays in place.
 - 2026-12-26T12:23Z checked: Record the policy for a replacement between the Open command and the initial access grant. Coordinate the Files and Open dialog paths with Kit and the installed check with OS. Keep ordinary saves after a grant working.
+- 2026-12-26T12:24Z done
+
+## Result
+
+D532 in fe11280ab accepts a current matching file on the initial grant, with the type, exact name and containing folder checked. Kit and OS have the decision. T844 covers the installed path.
