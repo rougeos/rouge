@@ -28,7 +28,7 @@ The fixed values are not decoration. Once the portal answers a single value, GTK
 
 ## Where the setting lives
 
-`~/config/desktop/appearance.json`, in the folder [specs/04-state-model.md](../../specs/04-state-model.md) (9.3) gives the desktop's own settings. Settings writes it, through the framework's helper: a new file renamed over the old. This program only reads it, and is its only reader; our own apps and the shell ask the portal like any other app.
+`~/config/desktop/appearance.json`, in the folder [specs/04-state-model.md](../../specs/04-state-model.md) (9.3) gives the desktop's own settings. Settings and the desktop's program write it, through the framework's helper (`kit-system appearance`, [kit/system](../../kit/system/README.md)): a new file renamed over the old, under a lock on the folder. This program only reads it, and is its only reader but for that writer; our own apps and the shell ask the portal like any other app.
 
 ```json
 { "colorScheme": "dark", "accentColor": "#f0b100", "contrast": "high", "isMotionReduced": true }

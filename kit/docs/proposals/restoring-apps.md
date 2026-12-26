@@ -99,7 +99,7 @@ These come from the base system's coordinator, by reading, and go into the image
 
 ## Coming back
 
-1. **Before the desktop's first picture,** a thread writes the guard ("When it goes wrong"), reads the record, and
+1. **Before the desktop's first picture,** a thread reads the record, writes the guard ("When it goes wrong"), and
    unpacks pictures from the front to the back. Shift, the setting and the guard are settled before anything of the
    old session is drawn.
 2. **The first picture waits for that 100 ms at most.** What is ready is in it. The other pictures come in as they
@@ -397,9 +397,9 @@ What the rules do not cover, known and left so:
 
 ## When it goes wrong
 
-**The guard** is a tiny file of its own, with two marks and a count in it. It is written and synced before the record
-is opened, and again before a picture is unpacked or an app started. If it cannot be written, nothing comes back by
-itself.
+**The guard** is a tiny file of its own, with two marks and a count in it. It is written and synced before anything
+comes back, and again before a picture is unpacked or an app started. If it cannot be written, nothing comes back by
+itself. Where the windows were is had before that, as soon as the record is read.
 
 - **The first mark: a restore is under way.** It is set just before the first app may start, and none starts before it
   is on the disk. It goes 60 s after the last entry has settled, when none is waiting or starting any more. If it is
@@ -429,6 +429,7 @@ itself.
 | The compositor dies during a restore, or the machine does | everything is set aside, and the menu bar offers it |
 | A picture is missing or cannot be read | the frame alone |
 | The record is not understood, or is of a newer version after going back to an older system | nothing comes back. The file is put aside, and the log says so |
+| An app asks for its windows' places before the record is read | its answer waits, and so do the windows that it opens by their names, for 5 s at the most. After that they open as new ones. The app keeps its session, so that its other windows are where they were once the record is read |
 | The record is read late | it is as good for 5 s, while no window is open and nothing was pressed. After that everything is set aside |
 | The record cannot be read at all | nothing comes back. It is left as it is and not written over that time: the disk may answer the next. While that lasts, each start is like the first of a new person: no app opens, nothing is offered, and windows are placed as new. If a restore had gone wrong before, the apps are offered, and not opened, once it can be read |
 | The disk is full | the last record that was written stays, and counts for what it says. The next change tries again |

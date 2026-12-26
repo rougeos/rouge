@@ -1,12 +1,11 @@
 ---
 id: T1129
 title: Settings — Keep incomplete storage totals distinct from complete readings
-status: in-progress
+status: done
 owner: Settings storage agent
 area: apps
 created: 2026-12-24
-updated: 2026-12-26T17:47Z
-blocked: OS will run the probe on a generated TEST account with the first image containing the T803 space report. The visible Settings checks follow T802.
+updated: 2026-12-26T19:04Z
 parent: T802
 ---
 
@@ -22,7 +21,7 @@ Use generated answers and keep the service contract with OS T803. Keep the exist
 
 - [x] Trace the account totals in storageReport and the T802 sample. Give OS T803 any gaps or questions on its reply. Keep this exercise separate from choosing an interface for OS.
 - [x] Use generated whole, partial and missing readings. Check an ordinary answer directly after an administrator answer. Make sure an incomplete amount cannot be mistaken for the whole, counted twice or silently reported as zero.
-- [ ] Review any nonvisual correction with Apps and verify both Linux targets before landing. Coordinate visible changes in T802 and check the live service once T803 provides it.
+- [x] Review any nonvisual correction with Apps and verify both Linux targets before landing. Coordinate visible changes in T802 and check the live service once T803 provides it.
 
 ## Log
 
@@ -85,3 +84,15 @@ Use generated answers and keep the service contract with OS T803. Keep the exist
   - The TEST handoff is an eight-second ordinary user observation. No installation, live account or host storage helper was used. First check the account as-is. Leave controlled transitions and live verification open.
 - 2026-12-26T17:47Z I reviewed the wrapper and rebuilt the probe at 4d1679ffb. Both files match the previous checksums. Generated reports exercised busy Shared and System, partial zero, loss of detailed rows and recovery from an absent report. OS received the eight-second probe. The wrapper emits only categories, counts, timing and the public pin.
 - 2026-12-26T17:47Z blocked: OS will run the probe on a generated TEST account with the first image containing the T803 space report. The visible Settings checks follow T802.
+- 2026-12-26T19:00Z The OS coordinator ran the read-only probe once on the test PC, on main's image with desktop 4d1679ffb: first source-unknown, then one administrator's value with every account whole, then current and cleared, exit 0. The output went to Apps.
+- 2026-12-26T19:03Z unblocked: OS ran the installed helper on image 4b00596c4 with Kit 4d1679ffb. Reviewing the returned reading with the earlier paired checks.
+- 2026-12-26T19:03Z The installed helper delivered an administrator answer 2 ms after subscription. All seven amounts were whole, including Shared, System and Others. The partition was complete and the ceiling available. The breakdown had zero rows. At 8,012 ms the answer was current, and unsubscribe cleared it. Exit 0.
+  - The run did not exercise another user, an incomplete reading or a change of authority. The controlled cases for those remain separate. T1388 verified the calculation on Linux for both architectures. T802 carries the visible review.
+- 2026-12-26T19:03Z checked: Review any nonvisual correction with Apps and verify both Linux targets before landing. Coordinate visible changes in T802 and check the live service once T803 provides it.
+- 2026-12-26T19:04Z done
+
+## Result
+
+The calculation passed on both Linux architectures. Nine controlled readings exercised partial amounts, measured zero, busy sources and changes in access. On the test PC, the installed Kit helper returned seven complete amounts for an administrator and cleared the reading on unsubscribe.
+
+The installed observation covered one unchanged account. T802 keeps the visible review and checks with different access levels.

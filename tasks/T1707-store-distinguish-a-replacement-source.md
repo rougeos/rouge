@@ -1,11 +1,11 @@
 ---
 id: T1707
 title: Store — Distinguish a replacement source from a catalog update offline
-status: in-progress
+status: done
 owner: t1448-open-builds
 area: os
 created: 2026-12-26
-updated: 2026-12-26T16:48Z
+updated: 2026-12-26T20:38Z
 parent: T1705
 ---
 
@@ -33,3 +33,12 @@ The Store needs to know whether a source is still enabled and is the same one th
 - 2026-12-26T16:23Z catalogue.path is now the catalogue's own folder, from the same reading of the link as its mark; the page's example is corrected and type-checked. Each part of the source's mark, left out by hand, turns a test red. 99 unit tests and clippy pass.
 - 2026-12-26T16:33Z 81f7efcfb read by the OS coordinator: a catalogue's path is now the folder of that one catalogue. Apps checked it against its own trial (T1719) and will use it.
 - 2026-12-26T16:48Z Joined into the second joint branch (base/joint-2) with T1642; it lands with it.
+- 2026-12-26T18:14Z blocked: Finished and accepted. In the joint branch, whose full run is under way (51987783958); closes when that lands.
+- 2026-12-26T19:21Z The joint branch's full run is read (51989069045): 316 results, 306 pass, 6 recorded, 4 red, all four in the desktop's test group and all for the checks' own expectations: the sign-in screen's password field, and windows that now come back after a sign-out. The checks are changed to look for exactly that; their group runs once more, then the branch lands.
+- 2026-12-26T20:38Z done
+
+## Result
+
+On main with the second joint branch. Its full run: 316 results, and the four that were red (our own checks of the new desktop) are green since.
+
+The App Store can tell offline whether what it kept of a source still holds.

@@ -90,6 +90,8 @@ unit)
   # what the build job hands over).
   stage system-licences "python3 system/tests/licences.py" || failed=1
   stage system "bash system/tests/run.sh" || failed=1
+  # The list of notices against the repository and every lock file (kit/docs/notices.md; T1595).
+  stage notices "python3 tests/ci/notices.py" || failed=1
   # The image's own package resolver accepts this commit's workspace (T257): npm skips a folder
   # under apps/* with no package.json, the image's build refuses it.
   stage image-resolver "bash tests/ci/image-resolver.sh" || failed=1

@@ -5,7 +5,7 @@ status: queued
 owner: kit-coordinator
 area: kit
 created: 2026-12-26
-updated: 2026-12-26T17:49Z
+updated: 2026-12-26T19:02Z
 parent: T1733
 ---
 
@@ -36,3 +36,4 @@ Open and to be settled with T1733: how each permission is named in plain words, 
   - The app's own reason stands in quotes under the app's name, apart from our sentence.
   - The design round comes after the owner's four answers on T1733, which change what it shows.
 - 2026-12-26T17:49Z The base has named how a start says that it must not ask: the desktop sets it for the apps started at sign-in and for windows brought back. It goes in with the first dialog.
+- 2026-12-26T19:02Z For the question by itself (from the base's coordinator, T1733): when its app is removed while it is on the screen, it is taken down, and a press on it saves nothing. Otherwise the press would answer for the next install of that app.

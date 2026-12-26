@@ -5,7 +5,7 @@ status: done
 owner: kit-coordinator
 area: kit
 created: 2026-12-25
-updated: 2026-12-26T18:01Z
+updated: 2026-12-26T20:25Z
 parent: T090
 ---
 
@@ -59,6 +59,7 @@ The times wait for the owner's answer in T090. The mechanism does not depend on 
 - 2026-12-26T18:01Z checked: After a wake it says in use and at once idle again, so that the wait begins at the wake
 - 2026-12-26T18:01Z checked: A compositor that stops or hangs never leaves the session marked idle while someone uses it; the way is agreed with the OS
 - 2026-12-26T18:01Z done
+- 2026-12-26T20:25Z On main with the thirty-first build: a file with the sleep times that is missing is told of once in the log.
 
 ## Result
 

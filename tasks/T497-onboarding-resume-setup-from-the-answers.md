@@ -5,7 +5,7 @@ status: in-progress
 owner: apps-t497
 area: apps
 created: 2026-12-22
-updated: 2026-12-26T13:46Z
+updated: 2026-12-26T20:41Z
 blocked: Waiting for the owner to review the fixed Onboarding panel and sign-in handoff in iteration 3.
 waiting: the owner
 parent: T118
@@ -121,3 +121,20 @@ Follow D501 and T461. Coordinate with OS and Kit on which answers can be collect
   - The 504 × 480 panel stays in place at the larger text size. Drawings show the shared gold background. Its movement needs the live preview.
 - 2026-12-26T13:09Z blocked: Waiting for the owner to review the fixed Onboarding panel and sign-in handoff in iteration 3.
 - 2026-12-26T13:46Z OS T863 landed the computer’s language, keyboard and time zone beside its name. Use the services in os/docs/computer-answers.md for the values. The answered list identifies durable setup steps. A missing list means unknown. A successful restart of the computer settings service and the answer’s presence confirm that it persisted. Keep personal settings separate.
+- 2026-12-26T19:11Z Checked the third sample against OS T1561 and T1757. The USB stick has no network. Offer a network or Continue offline on the installed computer before its first account.
+  - Carry over confirmed language, keyboard, time zone, computer name, larger instructions, increased contrast and reduced motion. A preinstalled computer with no answers starts at Welcome. The current preview stays in review.
+- 2026-12-26T19:16Z OS clarified T1757. The USB choices arrive through an unprotected file on the start partition. Use only known options as suggestions. Apply accessibility from the first frame and let the person review the choices before saving them. A suggestion alone cannot complete a question.
+  - Ask for the computer name on the installed system until OS defines how to carry free text. A network remains optional there.
+- 2026-12-26T20:09Z T1769 compared 32 restarts using generated choices. The next question follows the confirmed answers. A missing list calls for another read. Keep the full locale and keyboard variant when returning to a step.
+  - OS T1757 needs a way to recover an explicit offline choice, reviewed accessibility changes and pending edits before account creation. The preview and its review stay as they are.
+- 2026-12-26T20:11Z OS proposed a private progress folder cleared at account creation and validated suggestions available before the first picture (T1757). Sent the three checkbox labels to Kit and OS. A generated example with page, explicit offline choice, reviewed accessibility settings and original plus unfinished keyboard pair took 237 bytes.
+  - The draft fits. How setup observes a later change to an already confirmed value is still open. The network page also depends on Q400.
+- 2026-12-26T20:12Z Kit T1772 covers applying accessibility before the first frame without a desktop session. T1774 covers typing with the chosen keyboard before entering a name or password.
+  - A live keyboard change is separate from saving it. The service can repeat a layout even when storage is full. Asked OS to distinguish a repeated answer that will survive restart.
+- 2026-12-26T20:19Z OS T1775 proposes the values read back from disk alongside the answered list. Compare the new value, including the layout and variant, to confirm a second change.
+  - T1776 gives a personal language and keyboard precedence on sign-in under D421. A signal from locale1 calls for rereading the live choice.
+- 2026-12-26T20:21Z OS confirmed that both the saved keyboard and a personal override include the variant. A plain layout has an empty variant string. Check that switching back from a variant clears it.
+  - T1774 and T1776 cover changes while signed in. A new personal language applies on the next sign-in.
+- 2026-12-26T20:36Z T1778 found that an active keyboard and a previously answered question can incorrectly confirm a new choice. The proposed OS T1775 and Kit T1780 interface separates the active choice from one saved on disk.
+  - Keep an unconfirmed edit and wait before submitting a newer choice. These were generated comparisons. The installed path and design review remain open.
+- 2026-12-26T20:41Z The first account service landed in 0fac40097. T1782 checks the handoff to sign-in after an interrupted confirmation with generated replies. The design review is unchanged.

@@ -8,7 +8,7 @@ import { tiwi } from "@rouge-kit/style";
 import { wifi } from "@rouge-kit/icons";
 import { Column, Preview, Row, type MenuEntry } from "@rouge-kit/components";
 import { QuickControls, type QuickDetailKind } from "./quickControls.tsx";
-import { QuickTile, type QuickTileState } from "./quickTile.tsx";
+import { QuickTile, type QuickTileState } from "@rouge-kit/shell-controls/quickTile";
 
 //
 // Constants.
