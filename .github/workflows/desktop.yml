@@ -249,6 +249,24 @@ jobs:
     - name: Clippy
       if: strategy.job-index == 0
       run: cargo clippy --locked --release --all-targets -- -D warnings
+    - name: A fence that a program can hold (the kernel's vgem)
+      # For the step held_pictures (T1573): pictures that are finished when the check says so. Its
+      # card node alone is opened to the check; the render node stays root's, so that no other step's
+      # OpenGL ES takes it for a card.
+      run: |
+        sudo modprobe vgem
+        # The node is made a moment after the module.
+        node=
+        for _ in $(seq 100); do
+          for c in /sys/class/drm/card*; do
+            case "$(readlink -f "$c")" in */vgem/*) node="/dev/dri/${c##*/}" ;; esac
+          done
+          [ -n "$node" ] && [ -e "$node" ] && break
+          sleep 0.1
+        done
+        [ -n "$node" ] && [ -e "$node" ] || { echo "::error::vgem loaded, and no node of it"; exit 1; }
+        sudo chmod a+rw "$node"
+        ls -l /dev/dri
     - name: Headless check, part ${{ matrix.part }} (pixman, and OpenGL ES on llvmpipe)
       env:
         PART: ${{ matrix.part }}

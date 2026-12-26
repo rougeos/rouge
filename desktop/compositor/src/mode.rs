@@ -161,12 +161,12 @@ impl Awaited {
     /// that has gone since becomes the serial of the last configure sent
     /// (that one, or a later one: waiting for it is waiting longer).
     pub fn reached(&mut self, tl: &ToplevelSurface) -> bool {
-        let (acked, last) = with_states(tl.wl_surface(), |s| {
-            s.data_map.get::<XdgToplevelSurfaceData>().map_or((None, None), |d| {
-                d.lock().map_or((None, None), |d| {
-                    let acked = d.last_acked.as_ref().map(|c| c.serial);
-                    (acked, d.pending_configures().last().map(|c| c.serial).or(acked))
-                })
+        // Acknowledged by the commit that is being taken up, which a held one (ready.rs) is
+        // later than the acknowledgment.
+        let acked = drawn_serial(tl);
+        let last = with_states(tl.wl_surface(), |s| {
+            s.data_map.get::<XdgToplevelSurfaceData>().and_then(|d| {
+                d.lock().ok().and_then(|d| d.pending_configures().last().or(d.last_acked.as_ref()).map(|c| c.serial))
             })
         });
         if let Awaited::Held = *self {
@@ -278,6 +278,20 @@ pub(crate) fn outstanding(tl: &ToplevelSurface) -> usize {
     with_states(tl.wl_surface(), |s| {
         s.data_map.get::<XdgToplevelSurfaceData>().map_or(0, |d| d.lock().map_or(0, |d| d.pending_configures().len()))
     })
+}
+
+/// The configure that the toplevel's committed state answers. Its role's `last_acked` is what
+/// the client has said last, which a commit that waits for its picture has not brought yet.
+fn drawn_serial(tl: &ToplevelSurface) -> Option<Serial> {
+    tl.with_cached_state(|s| s.last_acked.as_ref().map(|c| c.serial))
+}
+
+/// Whether an acknowledgment has not reached the committed state.
+pub(crate) fn is_ack_waiting(tl: &ToplevelSurface) -> bool {
+    let said = with_states(tl.wl_surface(), |s| {
+        s.data_map.get::<XdgToplevelSurfaceData>().and_then(|d| d.lock().ok().and_then(|d| d.last_acked.as_ref().map(|c| c.serial)))
+    });
+    said != drawn_serial(tl)
 }
 
 /// The most configures a toplevel may have sent and not acknowledged.
