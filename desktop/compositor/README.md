@@ -1834,7 +1834,9 @@ What a client can and cannot do today:
   - An app that has copied something and does not read what it is asked has 64 requests waiting at
     most; the next ones get the empty answer.
   - Not built, with their place in `may_read`: an app the person allows, and the desktop's own history
-    (T743). Paste chosen for an app in the bar is to count as a press of it.
+    (T743). Paste chosen for an app in the bar is to count as a press of it. So is a touch or a pen's tap,
+    which reach no app here yet: whoever adds them calls `Presses::went_down` and `went_up`, and
+    `copy_again` before the press is sent, as the keys and the buttons do.
   - The log says once a minute that an app got an empty answer, and why, never what is copied. The
     check shortens the 5 s with `ROUGE_COMPOSITOR_TEST_PASTE_MS` (headless and test input only).
 - A client's cursor surface is drawn only up to 256 logical pixels a side and 32 surfaces; a
