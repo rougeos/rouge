@@ -32,7 +32,8 @@ changing at all):
 
 `./run.sh --sharing` reads what the blurs' shared steps are worth: one, three and eight blurred
 strips over a window that draws, each blur on its own and with the steps shared, by turns
-(`sharing.txt`). "On its own" is today's compositor with the sharing off, not the build from before
+(`sharing.txt`). With one strip there is nothing to share: those scenes are the control (no blur
+in shared steps in either turn), not a result. "On its own" is today's compositor with the sharing off, not the build from before
 it.
 
 One pass in several hundred waits for the graphics driver, on each of the machines read so far, and
