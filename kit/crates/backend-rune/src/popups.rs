@@ -51,7 +51,7 @@ use std::time::Instant;
 
 use kit_core::NodeId;
 use kit_core::overlay::{Align, Overlay, Side};
-use kit_core::protocol::Event;
+use kit_core::protocol::{Event, listen};
 use kit_core::style::Env;
 use rune::popup::{
     PopupAnchorEdge, PopupAnchorRect, PopupConstraintAdjustment, PopupDismissReason, PopupGrabPolicy, PopupGravity, PopupHost, PopupId,
@@ -133,6 +133,10 @@ struct State {
     /// The in-window overlays of the last build and of this one (KIT_OVERLAY_TRACE).
     window_last: std::collections::HashSet<NodeId>,
     window_now: std::collections::HashSet<NodeId>,
+    /// The overlays whose popup has had the keyboard, and those whose popup never will: refused,
+    /// dismissed, or drawn in the window after all (`opening`).
+    keyed: std::collections::HashSet<NodeId>,
+    failed: std::collections::HashSet<NodeId>,
 }
 
 /// The popups of one window, or of one shell surface.
@@ -164,6 +168,9 @@ struct Popups {
     /// The modal overlay whose popup is open, as the other shell surfaces were last told
     /// (`tell_others`): a press on any of them closes it.
     open: Cell<Option<NodeId>>,
+    /// The keys pressed at the window that went to a menu still opening, whose release goes with
+    /// them.
+    taken: RefCell<Vec<rune::Key>>,
 }
 
 thread_local! {
@@ -191,6 +198,7 @@ impl Popups {
             is_focused: Cell::new(!crate::shell::active()),
             focused_at: Cell::new(None),
             open: Cell::new(None),
+            taken: RefCell::default(),
         })
     }
 
@@ -775,6 +783,7 @@ fn sync(popups: &Popups, s: &mut State, opening_only: bool) {
                     s.shown.insert(id, Shown { popup: handle.id(), asked, size, margin, held: None });
                     woken = true;
                 } else if let PopupOutcome::FallbackInWindow(reason) = outcome {
+                    s.failed.insert(id);
                     eprintln!("kit: overlay {id}: no popup ({reason:?})");
                 }
             }
@@ -855,6 +864,56 @@ fn catcher(id: NodeId) -> El {
         .on_middle_press(|_h: &mut Host, tx: &mut Tx| tx.live_only())
 }
 
+/// The menu a key at the window is for: on its way to a popup of this window, which has not had
+/// the keyboard yet, so the display server still gives the window what is typed for it (T1606).
+/// A key that was held for the app's answer (`is_late`) was typed before that, and is the menu's
+/// though its popup has the keyboard by now. With the menu's keys (`keys`). A popover with a field
+/// claims none, so nothing is taken for it: what is typed then goes to the window's focus.
+fn opening(h: &Host, is_late: bool) -> Option<(NodeId, Vec<String>)> {
+    let popups = of(h.slot);
+    let s = popups.state.try_borrow().ok()?;
+    let tree = h.tree();
+    tree.nodes
+        .iter()
+        .filter(|(id, _)| still_wanted(h, **id) && !s.failed.contains(*id) && (is_late || !s.keyed.contains(*id)))
+        .filter(|(_, n)| n.props.listens(listen::KEY))
+        // Not one whose anchor is nowhere: its popup never opens.
+        .filter(|(_, n)| n.props.overlay.as_ref().and_then(|o| o.anchor.as_deref()).is_none_or(|k| tree.find_key_in(h.root, k).is_some()))
+        .filter_map(|(id, n)| Some((*id, n.props.keys.clone().filter(|k| !k.is_empty())?)))
+        .max_by_key(|(id, _)| *id)
+}
+
+/// Before anything that has the focus in the window, and before the window's own shortcuts: what
+/// is pressed while a menu is opening goes to the menu as to its own element (`view.rs`), and to
+/// nothing else, as once its popup has the keyboard.
+fn keys_layer() -> El {
+    el().key("kit-popup-keys")
+        .pin(Some(0.0), Some(0.0), None, None)
+        .w(0.0)
+        .h(0.0)
+        .key_layer(|h: &mut Host, k: &rune::KeyEvent, tx: &mut Tx| {
+            let Some((id, keys)) = opening(h, rune::input_replayed()) else { return false };
+            of(h.slot).taken.borrow_mut().push(k.key.clone());
+            let typed = matches!(&k.key, rune::Key::Text(t) if !t.trim().is_empty()) && !k.mods.cmd && !k.mods.ctrl;
+            if let Some(key) = crate::keys::key_name(&k.key)
+                && kit_core::props::claims_key(&keys, &key, k.mods.cmd, k.mods.ctrl, typed)
+            {
+                let early = crate::signals::early(h, tx, 0);
+                emit(Event::KeyDown { id, key, shift: k.mods.shift, cmd: k.mods.cmd, alt: k.mods.alt, ctrl: k.mods.ctrl, repeat: tx.key_repeat(), early });
+            }
+            tx.live_only();
+            true
+        })
+        .key_layer_up(|h: &mut Host, k: &rune::KeyEvent, tx: &mut Tx| {
+            let popups = of(h.slot);
+            let mut taken = popups.taken.borrow_mut();
+            let had = taken.contains(&k.key);
+            taken.retain(|key| *key != k.key);
+            tx.live_only();
+            had
+        })
+}
+
 /// After the view built the tree: popups opened for new overlays, changed for changed ones,
 /// closed for those gone. Also lays a catcher over the window while a modal one is open
 /// (`catcher`).
@@ -869,6 +928,8 @@ pub(crate) fn after_build(h: &Host, cx: &Cx<Host>, root_el: El) -> El {
         s.window = window;
         // Gone from the tree, or no longer an overlay for a popup: no longer wanted.
         s.wanted.retain(|id, _| still_wanted(h, *id));
+        s.keyed.retain(|id| still_wanted(h, *id));
+        s.failed.retain(|id| still_wanted(h, *id));
         for (id, w) in &mut s.wanted {
             w.leaves = h.env.get().is_some_and(|env| h.overrides().effective_style(&h.tree(), *id, &env).0.exit.is_some());
             w.corner = h.env.get().and_then(|env| corner(h, *id, &env));
@@ -938,6 +999,9 @@ pub(crate) fn after_build(h: &Host, cx: &Cx<Host>, root_el: El) -> El {
         Some(id) => root_el.child(catcher(id)),
         None => root_el,
     };
+    // Laid in every view, not only one that has a menu: a key held for the app's answer comes
+    // after the answer's changes to the tree, and may come before the view that follows them.
+    let root_el = root_el.child(keys_layer());
     if above.is_empty() {
         return root_el;
     }
@@ -1000,6 +1064,7 @@ pub(crate) fn poll(h: &mut Host, tx: &mut Tx) -> bool {
                 PopupNotification::Dismissed { id: popup, reason } => {
                     let Some(node) = s.shown.iter().find(|(_, sh)| sh.popup == popup).map(|(n, _)| *n) else { continue };
                     s.shown.remove(&node);
+                    s.failed.insert(node);
                     crate::material::popup_gone(popups.at, node);
                     if let Some(f) = frames().get_mut(&popups.at) {
                         f.frames.remove(&node);
@@ -1012,8 +1077,13 @@ pub(crate) fn poll(h: &mut Host, tx: &mut Tx) -> bool {
                         changed = true;
                     }
                 }
-                PopupNotification::KeyboardFocusChanged { id: popup, focused } if tracing() => {
-                    eprintln!("kit: overlay-keyboard popup={popup:?} focused={focused} wall={:.1}", crate::now_ms());
+                PopupNotification::KeyboardFocusChanged { id: popup, focused } => {
+                    if tracing() {
+                        eprintln!("kit: overlay-keyboard popup={popup:?} focused={focused} wall={:.1}", crate::now_ms());
+                    }
+                    if let Some((&node, _)) = s.shown.iter().find(|(_, sh)| sh.popup == popup).filter(|_| focused) {
+                        s.keyed.insert(node);
+                    }
                 }
                 _ => {}
             }
