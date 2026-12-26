@@ -81,7 +81,7 @@ GTK, Qt, Electron, old X11 programs and browsers know only Control.
 
 | Choice | Command-C in them | Cost and risk |
 | --- | --- | --- |
-| A. Leave them | Nothing | None. Two habits on one desktop |
+| A. Leave them | Types the letter "c" today, over any selected text (tried). The desktop should at least keep the key from them | Small. Two habits on one desktop |
 | B. Copy, cut and paste only | Works | Small. The compositor sends Control-Insert, Shift-Insert and Control-X, as Omarchy does ([its bindings](https://github.com/omacom/omarchy/blob/master/default/hypr/bindings/clipboard.conf)). Command-A, -Z, -S, -T, -W still do nothing |
 | C. Every Command combination (advised) | Works, as do save, undo, new tab | More work, and the rules below |
 
@@ -89,7 +89,8 @@ GTK, Qt, Electron, old X11 programs and browsers know only Control.
 
 - **The combination is translated, not the key.** The app is given Control at the moment a letter,
   digit or click comes with Command held, and gets it back when that is let go. Giving Control for as
-  long as Command is down goes wrong when the window changes meanwhile (TRIAL-GTK).
+  long as Command is down goes wrong when the window changes meanwhile: the next window is told that
+  Control is held (tried).
 - **Copy and paste go as Control-Insert and Shift-Insert.** They copy and paste in text fields, and
   where a terminal sits inside an app (an editor) they do not interrupt the running program, as
   Control-C would. Not tried in such an app.
@@ -155,7 +156,23 @@ somewhere for a picture.
 
 ## What was tried
 
-TRIALS
+All on 2026-12-26, in hosted jobs. Branch `kit/t1796-command-key-trial`, which never lands.
+
+- **A field of the renderer on Linux, told to use the Mac's set of keys** (36 cases, events made as
+  the Linux host makes them, run 52011017222): as in section 2.
+- **A field of ours as built, under our compositor** (run 52011404282): with text selected, Command-C
+  left "c" in its place, Command-V "v".
+- **A GTK 4 entry and a Qt 6 line edit, under our compositor** (run 52011928576). The test input
+  pressed what a translating compositor would send; the compositor itself was not changed.
+  - Command-A and Command-C typed "a" and "c".
+  - Control-A, Control-Insert and Shift-Insert selected, copied and pasted.
+  - By combination (Command let go, Control and the key, Command down again): select all, copy and
+    paste worked in both, and the extra presses of Command did nothing visible.
+  - With the whole key given as Control and held while the keyboard moved to another window, that
+    window was told Control is held. By combination it was told nothing wrong.
+
+Not tried: a browser, Electron, an X11 app, a terminal, a layout without Latin letters, a click with
+Command, a real keyboard.
 
 ## Steps, each able to land
 
