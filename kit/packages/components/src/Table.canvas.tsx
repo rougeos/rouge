@@ -153,10 +153,11 @@ const LIST_ICON_CASES = [
 // so it is refused, and one has not arrived: both keep their icons.
 const mix = (a: number, b: number, t: number) => a + (b - a) * t;
 const inDisc = (x: number, y: number, radius: number, blur: number) => Math.min(1, Math.max(0, (radius - Math.hypot(x, y)) / blur + 0.5));
-// An app's icon: a round-cornered square from one color to another, a light disc on it.
+// An app's icon, in the shape and with the margin of ours (design/app-icons.md): a round-cornered
+// square of 832 in 1024 from one color to another, a light disc on it.
 const appIcon = (from: readonly [number, number, number], to: readonly [number, number, number]): Pixels => ({ width: 32, height: 32, paint: (x, y) => {
-  const disc = inDisc(x - 0.5, y - 0.5, 0.2, 0.05) * 0.85;
-  const inside = inDisc(Math.max(0, Math.abs(x - 0.5) - 0.24), Math.max(0, Math.abs(y - 0.5) - 0.24), 0.22, 0.04);
+  const disc = inDisc(x - 0.5, y - 0.5, 0.17, 0.05) * 0.85;
+  const inside = inDisc(Math.max(0, Math.abs(x - 0.5) - 0.203), Math.max(0, Math.abs(y - 0.5) - 0.203), 0.203, 0.03);
   return [mix(mix(from[0], to[0], y), 255, disc), mix(mix(from[1], to[1], y), 255, disc), mix(mix(from[2], to[2], y), 255, disc), 255 * inside];
 } });
 const APPS: readonly AppRow[] = [
@@ -170,7 +171,7 @@ const APPS: readonly AppRow[] = [
   { id: "radio", name: "Radio", status: "Uninstalled" },
 ];
 const appColumns = (pictures: ReadonlyMap<string, DecodedImage>): readonly TableColumn<AppRow>[] => [
-  { id: "name", title: "Name", value: (a) => a.name, icon: () => appWindow, iconTone: () => "primary", picture: (a) => pictures.get(a.id), flex: 2 },
+  { id: "name", title: "Name", value: (a) => a.name, icon: () => appWindow, iconTone: () => "primary", picture: (a) => pictures.get(a.id), isPictureIcon: true, flex: 2 },
   { id: "status", title: "Status", value: (a) => a.status, width: 120 },
 ];
 const ABSENT_CASES = [
@@ -886,7 +887,7 @@ export const TablePictures = entry("Table: pictures in rows", () => (
 export const TableAbsentRows = entry("Table: rows whose item is not there now", () => (
   <Preview>
     <Stack3>
-      <PictureNote>Music, Sketchbook and Radio were removed and their data kept: their rows are paler, and are still selected, opened and reached with the keyboard as any other. Camera and Player are being installed: their rows are disabled, paler still, and cannot be selected. A selected row has its full contrast, whether its app is there or not; the Status column then tells them apart.</PictureNote>
+      <PictureNote>Music, Sketchbook and Radio were removed and their data kept: their rows are paler, and are still selected, opened and reached with the keyboard as any other. Camera and Player are being installed: their rows are disabled, paler still, and cannot be selected. A selected row has its full contrast, whether its app is there or not; the Status column then tells them apart. The apps' icons are drawn as they are (isPictureIcon), without the corner and the line of a photo.</PictureNote>
       <Row4>
         {ABSENT_CASES.map((c) => (
           <Labeled key={c.id}>

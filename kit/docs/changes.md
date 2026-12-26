@@ -36,6 +36,10 @@ Each entry says what changed, and one of:
   cannot be used stays `isDisabled`.
   - **Note.** The picture of a disabled row is drawn at half strength now, as its icon and text were dimmed
     already.
+- **New. A table's column can say that its pictures are icons: `isPictureIcon`, beside `picture`** (T772).
+  An app's icon has a shape of its own, and is then drawn as it is, without the corner and the thin line of
+  a photo. **Act** in a table that shows apps' icons through `picture`: set it, or each icon has a frame
+  around it.
 - **Note. An app of the image has its icon there** (T869). `kit-react service-files` writes `Icon=<id>` in the
   app's desktop entry and the drawing that `kit.icon` names at `icons/hicolor/scalable/apps/<id>.svg`, as
   `kit-react package` does for a Flatpak: a fourth file, which the app's element installs. A `kit.icon` that

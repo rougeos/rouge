@@ -149,6 +149,9 @@ export interface TableColumn<T> {
    *  picture up, make none here. To show one that has arrived, render the table again; the same
    *  object for the same picture keeps the row as it is, and another object replaces it. */
   readonly picture?: (row: T) => DecodedImage | undefined;
+  /** The column's pictures are icons with a shape of their own (an app's): each is drawn as it is,
+   *  without the small corner and the thin line that a photo has. */
+  readonly isPictureIcon?: boolean;
   /** The separator at the column's end can be dragged to change its width (`onColumnResize`).
    *  Needs `width`, which the app then keeps: the table stores nothing. Not the last column,
    *  which has no separator at its end. */
@@ -514,16 +517,21 @@ const HeaderEnd = tiwi.view`
 `;
 
 // A row's picture in the icon's place. The box is the largest it may be: the core gives it each
-// picture's own shape (docs/lists.md), which the corner and the hairline follow.
+// picture's own shape (docs/lists.md), which a photo's corner and hairline follow.
 const Picture = tiwi(Image)`
   w-4
   h-4
   shrink-0
-  rounded-[3px]
-  border-hairline
-  border-line-2
 
   ${{
+    kind: {
+      photo: `
+        rounded-[3px]
+        border-hairline
+        border-line-2
+      `,
+      icon: "",
+    },
     dimmed: "opacity-50",
   }}
 `;
@@ -839,6 +847,7 @@ export function Table<T>(props: TableProps<T>) {
   const toneOf = cols[0]?.iconTone;
   // The same for every row: a constant of the template's icon, not a field of the records.
   const isIconFilled = !!cols[0]?.isIconFilled;
+  const isPictureIcon = !!cols[0]?.isPictureIcon;
   const pictureOf = cols[0]?.picture;
   // Read at each render, as `picture` promises: an app may keep its columns and look the pictures up
   // in a map it changes. The same ones again are the same list, which prepares no row.
@@ -1109,7 +1118,7 @@ export function Table<T>(props: TableProps<T>) {
                     {i === 0 && iconOf ? (
                       <CellIcon role="none" $ink={v.gi}>
                         {pictureOf ? when(v.hasNoPicture, icon) : icon}
-                        {pictureOf ? when(r.p0, <Picture source={{ pixels: r.p0! }} $dimmed={v.isDimmed} testID={`${testID}-${r.key}-picture`} isDecorative />) : undefined}
+                        {pictureOf ? when(r.p0, <Picture source={{ pixels: r.p0! }} $kind={isPictureIcon ? "icon" : "photo"} $dimmed={v.isDimmed} testID={`${testID}-${r.key}-picture`} isDecorative />) : undefined}
                       </CellIcon>
                     ) : undefined}
                     {field?.column === c.id ? field.content : <T style={lower}>{r[CELLS[i]!]}</T>}

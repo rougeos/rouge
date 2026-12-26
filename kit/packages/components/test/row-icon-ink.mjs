@@ -17,7 +17,9 @@
 // In the table's entry of rows whose item is not there now (`isAbsent`, T772):
 //   - at rest such a row's text is paler than another row's and stronger than a disabled one's, its
 //     icon is as pale as its text, and its picture is at half strength, as a disabled row's is;
-//   - selected, its text and its icon are those of any selected row, and its picture is whole.
+//   - selected, its text and its icon are those of any selected row, and its picture is whole;
+//   - the pictures there are apps' icons (`isPictureIcon`), so the row's ground shows around them, with
+//     no line at the edge of their place.
 // And in the list, where a row says for itself what its icon is, an icon that asks for no tone has the
 // text's ink, at rest and on every selection, also beside rows that have one.
 // An icon's ink is its strongest pixel against the row's own fill: in a table in the 17 pt from its
@@ -146,17 +148,22 @@ for (const mode of apps ? ["light", "dark"] : []) {
   }
   // A point of the picture's flat part, 5 pt above its middle and clear of its disc, against the same
   // point of it whole. The picture is 16 pt in a place of 22, 8 pt inside the row.
-  const point = (id) => {
+  const point = (id, dx = 0, dy = -5) => {
     const row = apps.byId.get(id);
     if (!row) return void check(`${name}.${id}.${mode}`, false, `no row #${id}`);
     const [x, y, , h] = apps.local(row.bounds);
-    return at(pic, Math.round((x + 19) * scale), Math.round((y + h / 2 - 5) * scale));
+    return at(pic, Math.floor((x + 19 + dx) * scale), Math.floor((y + h / 2 + dy) * scale));
   };
-  const [whole, faded, plain] = ["tab-unfocused-music", "tab-rest-music", "tab-focused-music"].map(point);
-  const [calendar, camera] = ["tab-rest-calendar", "tab-rest-camera"].map(point);
+  const [whole, faded, plain] = ["tab-unfocused-music", "tab-rest-music", "tab-focused-music"].map((id) => point(id));
+  const [calendar, camera] = ["tab-rest-calendar", "tab-rest-camera"].map((id) => point(id));
   if (whole && faded && plain && absent) {
     const half = whole.slice(0, 3).map((v, i) => Math.round((v + absent.fill[i]) / 2));
     check(`${name}.picture.${mode}`, dist(faded, half) <= 6 && dist(whole, plain) <= 2, `at rest ${rgb(faded)}, selected ${rgb(whole)} and ${rgb(plain)}: wanted ${rgb(half)} at rest`);
+  }
+  for (const id of ["tab-rest-calendar", "tab-focused-notes"]) {
+    const row = read(id);
+    const edges = [[-7.9, 0], [7.9, 0], [0, -7.9], [0, 7.9]].map(([dx, dy]) => point(id, dx, dy));
+    if (row && edges.every(Boolean)) check(`${name}.no-line.${id}.${mode}`, edges.every((c) => dist(c, row.fill) <= 2), `at the edges of the icon's place ${edges.map(rgb).join(" ")}: wanted the row's ground ${rgb(row.fill)}`);
   }
   // The camera's own colors are known (Table.canvas.tsx): blue leads red by 24 to 30, and by half of it faded.
   if (calendar && camera) check(`${name}.disabled-picture.${mode}`, camera[2] - camera[0] >= 8 && camera[2] - camera[0] <= 18, `the disabled row's picture ${rgb(camera)}: wanted at half strength`);
