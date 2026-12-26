@@ -1371,6 +1371,9 @@ impl Images for Disk {
         // SAFETY: a new descriptor.
         let f = unsafe { std::fs::File::from_raw_fd(fd) };
         set_nocow(&f)?;
+        // A multiple of 4096 (`parse_size`, `partition_size`), as the
+        // payload's offset is, and no growth passes it: libcryptsetup
+        // formats no other length, so no image has one.
         f.set_len(size).map_err(|e| format!("size {n}: {e}"))?;
         // The header region and the first file system, allocated in pieces
         // (D155, `space::STEP`): the file system is made at that size, so every

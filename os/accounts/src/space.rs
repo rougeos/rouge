@@ -818,7 +818,8 @@ impl Tally {
 /// pending, the image written back and mapped again, at most three times;
 /// what is still pending then counts as not set aside. A folder's loop
 /// device writes with direct I/O (`sys::loop_from`), but something can
-/// still be in the image's page cache: btrfs may send a single request
+/// still be in the image's page cache, and a direct write still under way
+/// shows as pending too: btrfs may send a single request
 /// through the cache even with the flag set (it then writes it out before it
 /// answers), and a kernel may not take the flag at all. So the write-back
 /// stays needed: without it, the last copies of the superblock of the commit
@@ -5188,10 +5189,24 @@ mod root {
         };
         assert!(sh("sync"));
         let before = sectors();
-        write_and_hand_on(&format!("{}/user/told", folder::home_of("da")), N);
+        let home = folder::home_of("da");
+        let random = crate::store::random(M as usize).unwrap();
+        write_and_hand_on(&format!("{home}/user/told"), N, &random);
         let arrived = (sectors() - before) * 512;
         eprintln!("MEASURE told: {} MiB of {} on the disk", arrived >> 20, N >> 20);
         assert!(arrived >= N, "told as written, {} MiB of {} on the disk", arrived >> 20, N >> 20);
+        // Data that compresses (half of each 4 KiB block is zeros): the
+        // answer may come while the last of it is still being compressed.
+        let mut half = random;
+        half.chunks_mut(4096).for_each(|c| c[2048..].fill(0));
+        assert!(sh("sync"));
+        let before = sectors();
+        write_and_hand_on(&format!("{home}/user/packed"), N, &half);
+        let arrived = (sectors() - before) * 512;
+        assert!(sh("sync"));
+        let all = (sectors() - before) * 512;
+        eprintln!("MEASURE told, compressible: {} MiB of {} on the disk", arrived >> 20, all >> 20);
+        assert!(all >= N / 4 && arrived + 16 * M >= all, "told as written, {} MiB of {} on the disk", arrived >> 20, all >> 20);
         sign_out("da");
     }
 
@@ -5259,11 +5274,12 @@ mod root {
 
     /// `n` bytes written to `path`, each part handed to the disk and waited
     /// for (what a copy that counts its progress does), nothing flushed.
-    fn write_and_hand_on(path: &str, n: u64) {
+    fn write_and_hand_on(path: &str, n: u64, part: &[u8]) {
         use std::os::fd::AsRawFd;
         let mut f = File::create(path).unwrap();
-        let part = crate::store::random(M as usize).unwrap();
+        let mut part = part.to_vec();
         for i in 0..n / M {
+            part[..8].copy_from_slice(&i.to_le_bytes());
             f.write_all(&part).unwrap();
             // SAFETY: sync_file_range on an open descriptor.
             let r = unsafe {

@@ -572,6 +572,9 @@ impl Keys for Device {
         if len == 0 || len > (16 << 20) {
             return Err(format!("key slot {slot}: area of {len} bytes"));
         }
+        // Every caller holds the account's lock, as every change of a slot
+        // does, through whichever loop device; a direct write drops the
+        // cached pages it replaces.
         let mut area = vec![0u8; len as usize];
         self.image.read_exact_at(&mut area, off).map_err(|e| format!("read key slot {slot}: {e}"))?;
         let mut h = Sha256::new();
