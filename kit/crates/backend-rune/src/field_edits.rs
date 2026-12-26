@@ -131,11 +131,16 @@ impl Host {
                     h.tell_text(id);
                 });
             }
+            // The person types the task next: the field has the focus again after a button's press.
             FieldEdit::TaskList => {
                 if e.has_title_line() && !e.is_composing() {
                     crate::document::toggle_task_list(e);
                     self.field_edits.edited = Some(id);
                     self.tell_text(id);
+                    if let Some(key) = self.key(id) {
+                        let ring = tx.focus_visible();
+                        tx.focus(key, ring);
+                    }
                 }
                 return;
             }

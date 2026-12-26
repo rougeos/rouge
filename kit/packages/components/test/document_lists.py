@@ -10,6 +10,7 @@ read after each: the string with the lists' marks.
   new item's start gives the plain line back;
 - a task's box is turned by a press, and the caret stays;
 - the button's edit: the selected lines, again to take it back, and from the title a line under it;
+  the field has the focus after it, so the person types on;
 - a list copied, cut and pasted is the same list, and the caret is told in the string's units;
 - the first line is as tall empty as with words;
 - a task is a checkbox for an assistive client, with its line as its name, which can press it.
@@ -18,14 +19,14 @@ Linux, in the shard's session:
 
     python3 packages/components/test/document_lists.py
 """
-import json, os, sys
+import json, os, subprocess, sys
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 KIT = os.path.abspath(os.path.join(HERE, "..", "..", ".."))
 sys.path.insert(0, HERE)
 sys.path.insert(0, os.path.join(KIT, "tests", "lib"))
-from behaviour import check, click, failures, key, node, out, typed, wait_for  # noqa: E402
-from kitapp import App, pointer  # noqa: E402
+from behaviour import check, click, failures, key, out, typed, wait_for  # noqa: E402
+from kitapp import App, pointer, window_rect  # noqa: E402
 import atspi  # noqa: E402
 
 # AT-SPI's role of a check box, and its state of one that is checked.
@@ -91,10 +92,15 @@ CASES = [
 ]
 
 
+def assistive(state):
+    subprocess.run([os.path.join(KIT, "tests", "lib", "session.sh"), "assistive", state], check=state == "on", capture_output=True, timeout=10)
+
+
 def main():
     if not os.path.exists(BUNDLE):
         check("document-lists.app", False, f"no bundle at {os.path.relpath(BUNDLE, KIT)} (its part builds it)")
         return len(failures)
+    assistive("on")  # before the start: a window keeps what it found then
     a = App(bundle=BUNDLE, size="620x420", n=0, painter="cpu", cwd=KIT)
     try:
         a.wait_first_frame(30)
@@ -109,12 +115,12 @@ def main():
         write("- ")
         says(a, "not-in-the-title", ["- Title", ""])
 
-        # The box is in the 20 points before the item's text, its line the second of the page.
+        # The box is in the 20 points before the item's text, on the line under the title.
         start(a)
-        write("[] abc", "<Left>")
-        x, y = node(a, "editor")["bounds"][:2]
-        middle = caret(a)[1]
-        pointer("move", int(x + 24 + 7), int(middle[1] + middle[3] / 2))
+        (x, y, _, height), window = caret(a)[1], window_rect(a.p.pid)
+        click(a, "editor")
+        write("<ctrl+End>", "[] abc", "<Left>")
+        pointer("move", int(window["x"] + x + 8), int(window["y"] + y + height / 2))
         pointer("click")
         says(a, "a-press-on-the-box", "- [x] abc")
         write("X")
@@ -185,6 +191,7 @@ def main():
         check("document-lists.a-reader-is-told", boxes() == [("deep", True)], boxes())
     finally:
         a.stop()
+        assistive("off")
     print(f"\n{len(failures)} failures" + (f": {', '.join(failures)}" if failures else ""))
     return len(failures)
 

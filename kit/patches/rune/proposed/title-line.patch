@@ -297,6 +297,21 @@ index 25c5a45b..d905fc64 100644
          }
      }
  }
+diff --git a/crates/rune-el/src/el/text/pills.rs b/crates/rune-el/src/el/text/pills.rs
+index 0cd5767a..01fc3df9 100644
+--- a/crates/rune-el/src/el/text/pills.rs
++++ b/crates/rune-el/src/el/text/pills.rs
+@@ -521,6 +521,10 @@ impl El {
+             Some(Span { start: p.start, end: p.end, color: Some(p.fg.or(pill_fg)?), ..Span::default() })
+         }));
+         let mut flat = crate::text::flatten_spans(&base_spans);
++        // An empty heading's span says how tall its line is; flattening leaves out empty ones.
++        for blank in base_spans.iter().filter(|s| s.start == s.end && s.size.is_some()) {
++            flat.insert(flat.partition_point(|s| s.start < blank.start), blank.clone());
++        }
+         for s in &mut flat {
+             if s.underline == Some(Color::TRANSPARENT) {
+                 s.underline = Some(s.color.unwrap_or(t.color));
 diff --git a/crates/rune-kit-core/src/controls/text_input/mod.rs b/crates/rune-kit-core/src/controls/text_input/mod.rs
 index daa705aa..1698a1ef 100644
 --- a/crates/rune-kit-core/src/controls/text_input/mod.rs
@@ -361,10 +376,10 @@ index f014eeae..8a4a60b7 100644
  pub use block::{CodeBlockLayout, CodeLineGeometry, code_digits_for_count, code_run_digits};
  #[doc(hidden)]
 diff --git a/crates/rune-text/src/paragraphs/keying.rs b/crates/rune-text/src/paragraphs/keying.rs
-index 8b3b6019..9e4d0bf8 100644
+index 8b3b6019..95a349f4 100644
 --- a/crates/rune-text/src/paragraphs/keying.rs
 +++ b/crates/rune-text/src/paragraphs/keying.rs
-@@ -21,6 +21,14 @@ pub(super) use code_runs::CodeRunCursor;
+@@ -21,6 +21,26 @@ pub(super) use code_runs::CodeRunCursor;
  pub(super) use hints::*;
  use settled::settled_paragraph_bounds;
  
@@ -376,10 +391,22 @@ index 8b3b6019..9e4d0bf8 100644
 +    spans.iter().find(|s| s.start == s.end && s.start as usize == a)?.size.filter(|size| *size > 0.0)
 +}
 +
++/// Mixes the sizes of the empty headings into a text's key: an empty span is in no other key.
++pub(super) fn mix_blank_headings(key: u64, spans: &[Span], blocks: &[Block]) -> u64 {
++    if !blocks.iter().any(|b| b.heading_level().is_some()) {
++        return key;
++    }
++    spans.iter().filter(|s| s.start == s.end).filter_map(|s| s.size).fold(key, |key, size| {
++        let mut h = hash::KeyHasher::default();
++        (key, size.to_bits()).hash(&mut h);
++        h.finish()
++    })
++}
++
  #[cfg(test)]
  thread_local! {
      static GROUP_FIRST_HITS: Cell<usize> = const { Cell::new(0) };
-@@ -362,6 +370,9 @@ pub(super) fn key_paragraphs_with_bounded(spec: &TextInput<'_>, layout_spans: &[
+@@ -362,6 +382,9 @@ pub(super) fn key_paragraphs_with_bounded(spec: &TextInput<'_>, layout_spans: &[
              let digits = if spec.code_block.line_numbers { code_runs.digits_at(k) } else { 0 };
              (spec.code_block.pad_x_bits(), spec.code_block.line_numbers, digits).hash(&mut h);
          }
@@ -389,6 +416,18 @@ index 8b3b6019..9e4d0bf8 100644
          hash_layout_spans(layout_spans, a, b, &isolates, disjoint_spans, &mut h);
          for p in pills_in(spec.pills, a, b, &isolates) {
              hash::hash_pill_layout(&p, &mut h);
+diff --git a/crates/rune-text/src/paragraphs/layout.rs b/crates/rune-text/src/paragraphs/layout.rs
+index b266643f..fd7c70f0 100644
+--- a/crates/rune-text/src/paragraphs/layout.rs
++++ b/crates/rune-text/src/paragraphs/layout.rs
+@@ -154,6 +154,7 @@ impl TextSystem {
+         let whole = if forced.unwrap_or(spec.plaintext_flow()) == Flow::Rtl { whole ^ 0x3c6e_f372_fe94_f82b } else { whole };
+         let whole = if forced.is_none() { whole ^ 0xa54f_f53a_5f1d_36f1 } else { whole };
+         let blocks = spec.blocks;
++        let whole = keying::mix_blank_headings(whole, spec.spans, blocks);
+         let indented = blocks.iter().any(|&b| b != Block::Paragraph).then_some(blocks);
+         let pretty = spec.by_line && spec.pretty && !input && max_width.is_some() && !matches!(spec.style.family, Family::Mono | Family::SystemMono);
+         let pretty_bit = if pretty { 0x7072_6574_7479_0001 } else { 0 };
 diff --git a/crates/rune-text/src/paragraphs/layout/place.rs b/crates/rune-text/src/paragraphs/layout/place.rs
 index 00d5c59e..b4610c58 100644
 --- a/crates/rune-text/src/paragraphs/layout/place.rs

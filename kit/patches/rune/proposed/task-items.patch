@@ -241,7 +241,7 @@ index d905fc64..9675654f 100644
      }
  }
 diff --git a/crates/rune-el/src/el/text/pills.rs b/crates/rune-el/src/el/text/pills.rs
-index 0cd5767a..d95d1a25 100644
+index 01fc3df9..6e1743dd 100644
 --- a/crates/rune-el/src/el/text/pills.rs
 +++ b/crates/rune-el/src/el/text/pills.rs
 @@ -21,6 +21,7 @@ pub struct InputPress {
