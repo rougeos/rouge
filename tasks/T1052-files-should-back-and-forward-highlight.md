@@ -5,7 +5,7 @@ status: in-progress
 owner: Files actions agent
 area: apps
 created: 2026-12-23
-updated: 2026-12-26T15:20Z
+updated: 2026-12-26T15:30Z
 parent: T117
 ---
 
@@ -62,3 +62,4 @@ Lean: 1
 - 2026-12-26T15:11Z Signed d80d6c263 on kit/t1682-apps, based on 022b60835. The 15 Files paths match the staged tree. Hosted arm64 trial 51966114572 is checking compilation, unit suites, Files windows and responsiveness. Check by 15:29 UTC.
 - 2026-12-26T15:20Z Hosted arm64 trial 51966114572 on d80d6c263 passed after 48 seconds of preparation and 451 seconds of checks. Clippy, types, Rust suites, 923 app checks including all 11 additions, 65 Files window checks and answering.two passed. Two app cases skipped with the helper present.
   - Each of the three racing opens showed all 22 right rows immediately. Whole run 51967195718 started on that commit for arm64 and x86_64. Check both by 16:15 UTC.
+- 2026-12-26T15:30Z Applied the 15 Files paths to Kit 4d1679ffb in a separate checkout and checked their contents against d80d6c263. Strict types and 596 Files cases passed locally, including all 11 new checks. Another 96 skipped. Run 51967195718 checks the earlier Kit base on Linux.

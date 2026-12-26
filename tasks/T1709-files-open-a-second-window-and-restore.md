@@ -5,7 +5,7 @@ status: queued
 owner: apps-coordinator
 area: apps
 created: 2026-12-26
-updated: 2026-12-26T15:26Z
+updated: 2026-12-26T15:28Z
 parent: T1490
 ---
 
@@ -20,3 +20,7 @@ Keep ordinary activation and folder Open distinct from New Window. T1684 covers 
 - [ ] Review the New Window command with the owner. Check that a new browser has a new identity, follows the last used view per T786 once available and can navigate without changing its neighbor. Keep commands with the focused window.
 - [ ] Check both close orders, closing during a read, activation and an outside Open. Only the first new window reuses the last place. Confirm that a closed controller cannot touch a replacement, and closing one browser leaves transfers and the other browser alive.
 - [ ] On restart, restore each known offered window once with its own folder, selection, size and position. Keep an unknown, missing or repeated ID from displacing another. Verify through the installed launcher on the desktop.
+
+## Log
+
+- 2026-12-26T15:28Z Confirmed the active session has one browser and no New Window command. T820 supports several windows per app. Keep T1684 with Kit’s T1509 integration and review the additional browser against that handoff.

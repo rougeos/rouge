@@ -5,7 +5,7 @@ status: in-progress
 owner: Files actions agent
 area: apps
 created: 2026-12-23
-updated: 2026-12-26T13:32Z
+updated: 2026-12-26T15:28Z
 blocked: Waiting for the owner’s review of Open Once and Always Open in iteration 5.
 waiting: the owner
 parent: T572
@@ -147,3 +147,5 @@ Keep the current selection and folder on cancellation, failure or a missing app.
 - 2026-12-26T13:32Z preview: canvas kit/t644-open-choice: Prototypes/Open With/Open With: to try; Prototypes/Open With/Open With: when it comes up; Prototypes/Open With/Open With: what Always can save; Prototypes/Open With/Open With: long names, many apps; Prototypes/Open With/Open With: Files’ smallest window; Prototypes/Open With/Open With: no app opens it; Prototypes/Open With/Open With: the file and the choice each have an answer
 - 2026-12-26T13:32Z Reviewed the list in dd1fcb880 with Kit Dialog e67b08bc6. At 680 × 360 the list scrolls and both choices and Cancel remain in view. Only Always Open requests a saved default. Open Once and double-click pass a one-time request. The error handling remains available without a separate routine screen. The in-place sample does not check native key routing.
 - 2026-12-26T13:32Z blocked: Waiting for the owner’s review of Open Once and Always Open in iteration 5.
+- 2026-12-26T14:10Z Kit 8c92c85e1 keeps Cancel and the default side by side and limits the alternate to one line. Open Once and Always Open use the same interface. Check the longest translations at the narrowest width when integrating the final Dialog.
+- 2026-12-26T15:28Z Kit T1664 is on main in 4d1679ffb. Its Dialog matches the final 8c92c85e1 control. Open Once and Always Open use the same interface as iteration 5. Recheck long labels at the narrow width when adopting it.

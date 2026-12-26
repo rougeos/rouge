@@ -5,7 +5,7 @@ status: in-progress
 owner: Files actions agent
 area: apps
 created: 2026-12-23
-updated: 2026-12-26T12:19Z
+updated: 2026-12-26T15:30Z
 blocked: Waiting on the owner’s review of the Apps total and Files breakdown in iteration 3.
 waiting: the owner
 parent: T498
@@ -147,3 +147,6 @@ Start with a storage overview and interactive drill-downs on generated data. Dis
   - “People section is good.”
 - 2026-12-26T12:19Z Reviewed the generated Storage examples on 7809f4624. The account shows 234 GB used, made up of 64 GB of app data and 170 GB of files. The Apps estimate adds 10 GB of programs and 12 GB shared once. Missing measurements remain unknown. Uses the shared Section and SectionRow.
 - 2026-12-26T12:19Z blocked: Waiting on the owner’s review of the Apps total and Files breakdown in iteration 3.
+- 2026-12-26T14:25Z OS T803 can temporarily omit the shared bytes during account changes. Kit T1379 already accepts a busy figure. A direct test of diskUsage on main kept free space measurable, withheld the upper limit and left the gap unmeasured while shared or both shared and system were busy. Complete readings recovered.
+  - Use a calculating state for missing shared bytes. Check the installed view against T803 when it lands.
+- 2026-12-26T15:30Z T1041 now provides the Kit protocol. The running Files app has no handler yet. T1710 tracks selecting the measured file and confirming its frame. Keep the sample action separate from an installed result.
