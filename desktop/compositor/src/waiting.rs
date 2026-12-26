@@ -8,11 +8,15 @@
 //! - **A program outside a sandbox** can pose as any app (D183), and so learn the
 //!   names of its windows if it knows the session's id, which is in no log and in
 //!   the app's own folder only.
+//! - **The answer waits** until it is decided what comes back, and for no longer than
+//!   that takes at a sign-in (restore.rs).
 //! - **What it costs an app that asks again and again:** a search among the windows
 //!   that are to come back, `places::ALL` at the most.
 
+use std::sync::OnceLock;
+
 use smithay::{
-    reexports::wayland_server::{Client, DataInit, DisplayHandle, New, backend::GlobalId},
+    reexports::wayland_server::{Client, DataInit, DisplayHandle, New, Resource, backend::GlobalId},
     wayland::{Dispatch2, GlobalDispatch2},
 };
 
@@ -42,11 +46,32 @@ use proto::{
 const _PROTOCOL: &[u8] = include_bytes!("../protocols/rouge-restore-v1.xml");
 
 pub struct Manager;
-/// Who asked, and for which session. None: nobody that anything is kept for.
-pub struct Waiting(Option<(String, String)>);
+/// None: it is nobody that anything is kept for.
+pub struct Waiting(Option<Asker>);
+pub type Question = RougeRestoreWaitingV1;
+
+struct Asker {
+    app: String,
+    session: String,
+    /// The windows that it was told of.
+    told: OnceLock<Vec<String>>,
+}
 
 pub fn global(dh: &DisplayHandle) -> GlobalId {
     dh.create_global::<Comp, RougeRestoreManagerV1, _>(1, Manager)
+}
+
+/// `names`: the windows of this app's session that are to come back.
+pub fn answer(question: &Question, names: impl FnOnce(&str, &str) -> Vec<String>) {
+    let asker = question.data::<Waiting>().and_then(|w| w.0.as_ref());
+    let names = asker.map(|a| names(&a.app, &a.session)).unwrap_or_default();
+    for name in &names {
+        question.window(name.clone());
+    }
+    question.done();
+    if let Some(asker) = asker {
+        _ = asker.told.set(names);
+    }
 }
 
 impl GlobalDispatch2<RougeRestoreManagerV1, Comp> for Manager {
@@ -60,13 +85,11 @@ impl Dispatch2<RougeRestoreManagerV1, Comp> for Manager {
         &self, state: &mut Comp, client: &Client, _: &RougeRestoreManagerV1, req: mgr::Request, _: &DisplayHandle, init: &mut DataInit<'_, Comp>,
     ) {
         let mgr::Request::GetWaiting { id, session } = req else { return };
-        let app = client.get_data::<ClientState>().and_then(awake::id_of).map(str::to_string);
-        let names = app.as_ref().map(|app| state.restore_asked(app, &session)).unwrap_or_default();
-        let waiting = init.init(id, Waiting(app.map(|app| (app, session))));
-        for name in names {
-            waiting.window(name);
-        }
-        waiting.done();
+        let Some(app) = client.get_data::<ClientState>().and_then(awake::id_of).map(str::to_string) else {
+            init.init(id, Waiting(None)).done();
+            return;
+        };
+        state.restore_asked(init.init(id, Waiting(Some(Asker { app, session, told: OnceLock::new() }))));
     }
 }
 
@@ -74,8 +97,8 @@ impl Dispatch2<RougeRestoreWaitingV1, Comp> for Waiting {
     fn request(
         &self, state: &mut Comp, _: &Client, _: &RougeRestoreWaitingV1, req: wait::Request, _: &DisplayHandle, _: &mut DataInit<'_, Comp>,
     ) {
-        if let (wait::Request::Brought, Some((app, session))) = (req, &self.0) {
-            state.restore_answered(app, session);
+        if let (wait::Request::Brought, Some(Asker { app, session, told })) = (req, &self.0) {
+            state.restore_answered(app, session, told.get().map_or(&[], Vec::as_slice));
         }
     }
 }

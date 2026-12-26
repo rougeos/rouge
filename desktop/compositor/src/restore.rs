@@ -26,12 +26,17 @@
 //!   something), and only with no key down. Under the lock (lock.rs) it has it as
 //!   that opens. No window that comes back asks for attention. What the person's own
 //!   press opened comes forward as ever.
+//! - **An app that asks which of its windows come back** (waiting.rs) is answered once
+//!   that is decided: the record is read, the session has been in front, and the guard is
+//!   on the disk or cannot be written. It waits for `LATE` at the most, and is told of
+//!   none then: the desktop's program starts it in its turn, and it can ask again.
 //! - **An end that is told** (ending.rs, login.rs): what is open is written there and
 //!   then, and that the end was on purpose (guard.rs), and whoever told it is answered
 //!   once both are on the disk, or once they wait no longer. From then on nothing
 //!   changes in it, whatever goes, and no app is started. Only the person's own word on
-//!   it still counts. If the compositor is still there `STAYS` later, it goes on, and
-//!   sets aside the windows that went meanwhile.
+//!   it still counts. What the apps and the desktop's program say meanwhile is taken as
+//!   ever, for the case that the session goes on. If the compositor is still there
+//!   `STAYS` later, it goes on, and sets aside the windows that went meanwhile.
 //! - **An end that nobody told** (the compositor alone is asked to stop): an app that
 //!   went in the last `GOES` counts as open, unless the person was seen to close its
 //!   window. One that they quit themselves by its own menu comes back once, by that.
@@ -42,7 +47,7 @@
 //! - **The desktop's program says back** (`Say`) which app it has started and which
 //!   it could not, and what the person wants: the offer opened or dismissed, the
 //!   setting, and whether the end that is coming keeps the open windows. That last
-//!   word stands until another, or until an end is taken back.
+//!   word stands until another, until an end is taken back, or for `STAYS` if none comes.
 
 use std::time::{Duration, Instant, SystemTime};
 
@@ -67,6 +72,7 @@ use crate::{
     record::{self, Kept, Opened, Record},
     sessions,
     state::Comp,
+    waiting::{self, Question},
 };
 
 /// How long the first picture waits for the record.
@@ -147,8 +153,8 @@ pub struct Restore {
     disk: Disk,
     /// The person's setting. None: nobody has said it yet.
     is_on: Option<bool>,
-    /// Their word on the end that is coming.
-    keeps_open: Option<bool>,
+    /// Their word on the end that is coming, and until when it has to come.
+    keeps_open: Option<(Duration, bool)>,
     /// The last session's windows, from the front to the back.
     order: Vec<(String, Option<Name>)>,
     /// The first picture has not waited any longer.
@@ -168,6 +174,10 @@ pub struct Restore {
     end: End,
     /// Who told it, each with the time until which they wait.
     answers: Vec<(Duration, Answer)>,
+    /// The apps that ask what comes back, each with the time until which it waits.
+    questions: Vec<(Duration, Question)>,
+    /// That was decided, as the session last went on.
+    is_decided: bool,
     /// When it is over by itself.
     ends_until: Duration,
     /// It cannot be taken back.
@@ -218,6 +228,16 @@ impl Restore {
 
     fn is_ending(&self) -> bool {
         self.end != End::No
+    }
+
+    /// Whether it is decided what comes back, so that an app can be told of its own. As
+    /// an end is told: whether it was.
+    fn decides(&mut self) -> bool {
+        if !self.is_ending() {
+            let is_guarded = !self.entries.is_under_way() || self.disk.may_start(&End::No);
+            self.is_decided = !self.is_kept() || (self.disk.is_read() && self.is_in_front && is_guarded);
+        }
+        self.is_decided
     }
 
     fn rank(&self, app: &str, name: Option<&Name>) -> Option<usize> {
@@ -301,19 +321,22 @@ impl Comp {
         let now = r.now();
         let is_in_time = !r.is_in_front || (is_nothing_done && now < r.began + LATE);
         // (As the session ends nothing is set aside that was not.)
-        let is_as_it_was = is_last || r.is_ending() || (is_in_time && !r.is_held_off);
+        let is_as_it_was = is_last || (is_in_time && !r.is_held_off);
         let is_on = *r.is_on.get_or_insert(is_on);
         r.order = entries.iter().map(|e| (e.app.clone(), e.name.clone())).collect();
-        r.entries = Entries::from_disk(if is_on { entries } else { Vec::new() }, if is_as_it_was { verdict } else { Verdict::SetAside }, date(), now);
+        let entries = if is_on { entries } else { Vec::new() };
+        let mut of_last = Entries::from_disk(entries.clone(), verdict, date(), now);
+        r.entries = Entries::from_disk(entries, if is_as_it_was { verdict } else { Verdict::SetAside }, date(), now);
         r.disk.opened(kept, guard, is_written);
         r.tries();
         let open = self.entries_open();
         let r = &mut self.restore;
-        r.entries.are_here(&open);
-        // (The session ends already: what was open then could not be written before.)
+        r.entries.are_here(&open, now);
+        // (The session ends already: what was open then could not be written before, and
+        // what the last one left comes back the next time.)
         if let End::Told(then) = &mut r.end {
-            r.entries.are_here(&then.entries);
-            then.entries = r.entries.kept(std::mem::take(&mut then.entries));
+            of_last.are_here(&then.entries, now);
+            then.entries = of_last.kept(std::mem::take(&mut then.entries));
             then.places = self.sessions.places().clone();
         }
         if r.entries.is_under_way() {
@@ -347,6 +370,7 @@ impl Comp {
             tracing::warn!("the session was to end and has not: what is open is kept again");
             self.end_is_over(true);
         }
+        self.questions_answered(now);
         let r = &mut self.restore;
         if !r.is_ending() && r.is_in_front {
             if r.entries.follow(now, date()) {
@@ -360,12 +384,13 @@ impl Comp {
         }
         self.disk_follows(now);
         let r = &self.restore;
-        let of_answers = r.answers.iter().map(|(until, _)| *until);
-        let due = if r.is_ending() {
-            of_answers.chain([r.ends_until]).min()
+        let of_who_waits = r.answers.iter().map(|(until, _)| *until).chain(r.questions.iter().map(|(until, _)| *until));
+        let of_its_own = if r.is_ending() {
+            [Some(r.ends_until), None]
         } else {
-            [r.entries.due().filter(|_| r.is_in_front), Some(r.settles).filter(|at| now < *at)].into_iter().flatten().min()
+            [r.entries.due().filter(|_| r.is_in_front), Some(r.settles).filter(|at| now < *at)]
         };
+        let due = of_who_waits.chain(of_its_own.into_iter().flatten()).min();
         self.restore_waits(due, now);
         let told = self.restore_told();
         if told != self.restore.told {
@@ -382,7 +407,7 @@ impl Comp {
             open: self.entries_open(),
             entries: &r.entries,
             is_on: r.is_on(),
-            keeps_open: r.keeps_open,
+            keeps_open: r.keeps_open.map(|(_, on)| on),
             end: &r.end,
             is_restoring: r.is_under_way || r.now() < r.settles,
             disk: &r.disk,
@@ -465,8 +490,7 @@ impl Comp {
         let commands = self.activation.presses.commands();
         let r = &mut self.restore;
         let now = r.now();
-        // (As the session ends nothing changes but by the person's word on that, and by
-        // the setting, which is for the next one.)
+        // (As the session ends there is no offer to be seen.)
         let is_ending = r.is_ending();
         for s in said {
             match s {
@@ -476,10 +500,15 @@ impl Comp {
                         r.entries = Entries::default();
                     }
                 }
-                Say::End(on) => r.keeps_open = Some(on),
-                _ if is_ending => {}
+                Say::End(on) => r.keeps_open = Some((now + STAYS, on)),
                 Say::Started(id) => _ = r.entries.is_started(&id, now),
-                Say::Failed(id) => _ = r.entries.is_over(&id),
+                Say::Failed(id) => {
+                    // (With some of it here, that counts as gone with the end no more.)
+                    if r.entries.is_over(&id) {
+                        r.went.leave(|e| e.app == id);
+                    }
+                }
+                Say::Open | Say::Dismiss if is_ending => {}
                 Say::Open => {
                     r.entries.take_offer(now);
                     r.commands = commands;
@@ -492,19 +521,29 @@ impl Comp {
     }
 
     /// An app asks which windows of its session are to come back (waiting.rs).
-    pub fn restore_asked(&mut self, app: &str, session: &str) -> Vec<String> {
+    pub fn restore_asked(&mut self, question: Question) {
         let r = &mut self.restore;
-        if r.is_ending() {
-            return Vec::new();
+        let now = r.now();
+        if r.decides() {
+            waiting::answer(&question, |app, session| r.entries.asked(app, session, now));
+        } else {
+            r.questions.push((now + LATE, question));
         }
         r.is_changed = true;
-        r.entries.asked(app, session, r.now())
     }
 
-    /// It has brought those that it brings.
-    pub fn restore_answered(&mut self, app: &str, session: &str) {
+    fn questions_answered(&mut self, now: Duration) {
+        let r = &mut self.restore;
+        let is_decided = r.decides();
+        for (_, question) in r.questions.extract_if(.., |(until, q)| is_decided || now >= *until || !q.is_alive()) {
+            waiting::answer(&question, |app, session| if is_decided { r.entries.asked(app, session, now) } else { Vec::new() });
+        }
+    }
+
+    /// It has brought those that it brings, of those that it was told.
+    pub fn restore_answered(&mut self, app: &str, session: &str, told: &[String]) {
         let is_made = |name: &str| self.sessions.has_window(session, name);
-        if !self.restore.is_ending() && self.restore.entries.answered(app, session, is_made) {
+        if self.restore.entries.answered(app, session, told, is_made) {
             self.restore.is_changed = true;
             self.sessions.changed();
         }
@@ -512,6 +551,7 @@ impl Comp {
 
     /// The app has a window of its forgotten, or (`name` is None) a session.
     pub fn restore_forgets(&mut self, app: &str, session: &str, name: Option<&str>) {
+        self.restore.went.leave(|e| e.is_of(app, session, name));
         self.restore.is_changed |= self.restore.entries.forget(app, session, name);
     }
 
@@ -520,13 +560,13 @@ impl Comp {
     pub fn restore_comes(&mut self, w: &Window) -> Option<Entry> {
         let app = self.app_of_window(w);
         sessions::with(w, |s| s.app.clone_from(&app));
-        if self.restore.is_ending() || dialogs::parent_of(w).is_some() {
+        if dialogs::parent_of(w).is_some() {
             return None;
         }
         let app = app?;
-        let name = sessions::name_of(w);
+        let (name, now) = (sessions::name_of(w), self.restore.now());
         self.restore.is_changed = true;
-        let entry = self.restore.entries.is_here(&app, name.as_ref())?;
+        let entry = self.restore.entries.is_here(&app, name.as_ref(), now)?;
         if name.is_none()
             && let Some([x, y, ..]) = entry.place.rect
         {
@@ -621,14 +661,11 @@ impl Comp {
     pub fn restore_window_goes(&mut self, w: &Window) {
         let now = self.restore.now();
         self.restore.keyboard_for.take_if(|k| k == w);
-        let Some((app, name, closed)) = sessions::with(w, |s| (s.app.clone(), s.last_name(), s.closed)) else { return };
+        let Some((name, closed)) = sessions::with(w, |s| (s.last_name(), s.closed)) else { return };
         let had_keyboard = self.window_with_keyboard().as_ref() == Some(w);
-        if closed.is_some_and(|at| now < at + CLOSES) {
-            // (One that came as the session was to end has its entry still.)
-            if let Some(app) = app {
-                self.restore.entries.is_here(&app, name.as_ref());
-            }
-        } else if let Some(entry) = self.entry_of(w, name, had_keyboard) {
+        if closed.is_none_or(|at| now >= at + CLOSES)
+            && let Some(entry) = self.entry_of(w, name, had_keyboard)
+        {
             self.restore.went.push(entry, now);
         }
     }
@@ -639,6 +676,7 @@ impl Comp {
         let now = self.restore.now();
         if !self.restore.is_ending() {
             tracing::info!("the session ends, by {by}: what is open is written");
+            self.restore.keeps_open.take_if(|(until, _)| now >= *until);
             self.places_noted(true);
             let entries = self.restore.entries.kept(self.entries_open());
             self.restore.end = End::Told(Kept { places: self.sessions.places().clone(), entries, is_on: true });
@@ -666,12 +704,9 @@ impl Comp {
         let open = self.entries_open();
         let r = &mut self.restore;
         let End::Told(then) = std::mem::take(&mut r.end) else { return };
-        let is_kept = r.keeps_open.take() != Some(false) && r.is_on();
+        let is_kept = r.keeps_open.take().is_none_or(|(_, on)| on) && r.is_on();
         // (Nobody could be started meanwhile.)
         r.entries.begins(r.now());
-        for e in &open {
-            r.entries.is_here(&e.app, e.name.as_ref());
-        }
         if goes_on && is_kept {
             r.entries.went(then.entries, &open, date());
         }
@@ -687,6 +722,7 @@ impl Comp {
         if !self.restore.is_ending() {
             self.places_noted(true);
             let (now, is_there) = (self.restore.now(), self.apps_there());
+            self.restore.keeps_open.take_if(|(until, _)| now >= *until);
             let went = self.restore.went.at(now).filter(|e| !is_there(&e.app)).cloned().collect();
             self.restore.end = if is_asked { End::Untold(went) } else { End::Fault };
         }

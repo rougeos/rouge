@@ -303,7 +303,8 @@ sandbox can ask for another.
   twice.
 - **The answer also goes back to the compositor.** What the app did not draw is over, and no picture waits for it.
 - **It costs one question and answer** while the app's code still loads. An app cannot open a window before the
-  compositor answers anyway, so there is no time limit on it. Under another compositor the question does not exist.
+  compositor answers anyway, so the app sets no time limit on it. Right after a sign-in the compositor may take a
+  moment, and never more than 5 s (step 4, below). Under another compositor the question does not exist.
 - It is a small protocol of ours beside the public one, which has no list to ask for **(S)**. A program outside a
   sandbox can pose as any app (D183), and would learn the names of its windows.
 
@@ -472,6 +473,9 @@ session's id, and in `kit/packages/react/src/launch.ts`.
 - **The question** is `rouge_restore_manager_v1.get_waiting(id, session)`, with the id in `.window-session`. The answer
   is a `window` event for each, from the front to the back, and then `done`. A session that is new has none, so there
   is nothing to ask.
+- **The answer may take a moment** right after a sign-in: until the record is read, the session is in front and the
+  guard is written. After 5 s it is `done` with no window. The desktop's program then starts the app in its turn, and
+  it asks again.
 - **To ask is to take the turn.** Nobody starts the app from then on, and its windows have 60 s to show.
 - **`brought`** says that the app has made those that it brings. A window that it was told of, and for which no
   toplevel was restored by then, is over at once. One that is made and has not drawn yet is waited for. To say

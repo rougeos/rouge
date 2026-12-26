@@ -22,6 +22,9 @@
         the desktop does not start the app for them. An app that asks before its
         turn has come has it by that.
 
+        Right after a sign-in the answer waits until it is decided which windows
+        come back, for a few seconds at the most.
+
         Windows that are offered to the person, and not on their way back, are not
         among them. Once the person takes that offer, an app that asks again is
         told of them.

@@ -1795,14 +1795,15 @@ What a client can and cannot do today:
     person's own press asked for comes forward as any window does, by a token or by its app's name (T1396).
   - **An app that names none** has its first window where the one was, at a size of its own.
   - **An app asks which of its windows are to come back** (`protocols/rouge-restore-v1.xml`, `src/waiting.rs`), and
-    says when it has made those that it brings. It has its turn by asking. An app in a sandbox is not offered this
-    for now, and starts as ever: whether an app of another maker is told is open.
+    says when it has made those that it brings. It has its turn by asking, or by a window that shows. The answer
+    waits until it is decided what comes back, for 5 s at the most. An app in a sandbox is not offered this for now,
+    and starts as ever: whether an app of another maker is told is open.
   - **Nothing is started before the session is in front** for the first time with its input devices open: after a
     sign-in it starts behind the sign-in screen.
   - **What is offered instead** is told to the same piece, for 7 days: after a fault while they came back, or the
     third fault within 10 minutes; with Shift held as the person signs in; and when the record was read only after
     the person had begun (a window is open, something was pressed, or 5 s went by). The first picture waits for it
-    100 ms at the most. An offer that was taken is written as one until each window is here or the session ends.
+    100 ms at the most. The 7 days are by the date at the start, and by our own time from then on. An offer that was taken is written as one until each window is here or the session ends.
   - **On the feed** its state line carries `"restore":{"on":true,"start":["org.example.Mail"],"offer":[]}`: the
     setting, the apps to start now, and those that are offered. An app is in `start` until the piece says
     `{"restore":"started","id":"…"}` or `"failed"`. The person's words are `"open"` and `"dismiss"` for the offer,
@@ -1822,8 +1823,8 @@ What a client can and cannot do today:
 - **The session's end is told to the compositor first** (`src/ending.rs`, `src/login.rs`;
   [spec 34](../../specs/34-session.md), section 5). What is open then is written, and that the end was on purpose,
   and whoever told it is answered once both are on the disk: the account service after 0.8 s at the most, the login
-  service after 2 s. Nothing that goes afterwards changes it. Only the person's word on it (`"end"`, above) counts
-  before and after.
+  service after 2 s. Nothing that goes afterwards changes it. Only the person's word on it (`"end"`, above) counts,
+  after it and up to 45 s before.
   - **At a sign-out** the account service calls `com.rougeos.Session.Ending()` on
     `$XDG_RUNTIME_DIR/rouge-compositor/session` (varlink; the folder is the person's alone).
   - **At a restart or a shutdown** the login service tells whoever holds a line there ("delay"). It may take that
@@ -2935,9 +2936,9 @@ Then the windows of the last session (task T426, `windows_come_back`): what is w
 their apps are to be started, and what a program that starts anew is told; where each window goes and who has the
 keyboard; a fault while they come back, one right after it, three in a row, and the offer after them; Shift; a disk
 that is slow, and one that takes neither the record nor the guard; an app that hangs, one that shows nothing, and
-nobody who starts any; what an app says that it brings; the setting; and each end: told by the account service, by
-the login service (a bus of the check's own, `LoginBus`), taken back, with no new line to be had and with the bus
-gone, told by nobody, and one that does not come. Time runs up to 60 times as fast where it is waited for
+nobody who starts any; what an app says that it brings, and one that asks before that is decided; the setting; and
+each end: told by the account service, by the login service (a bus of the check's own, `LoginBus`), taken back, with
+no new line to be had and with the bus gone, told by nobody, and one that does not come. Time runs up to 60 times as fast where it is waited for
 (`ROUGE_COMPOSITOR_TEST_RESTORE_SPEED`). `ROUGE_COMPOSITOR_TEST_RECORD_MS` is a disk that takes that long to be
 read, `ROUGE_COMPOSITOR_TEST_RECORD_WRITE_MS` one that takes it for each write, `ROUGE_COMPOSITOR_TEST_SHIFT=1`
 is Shift held, and `ROUGE_COMPOSITOR_TEST_BEHIND=1` a start behind another session, until `test_front` (all with

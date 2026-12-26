@@ -393,10 +393,29 @@ mod tests {
             assert_eq!(w.guard.as_ref().map(|g| (g.is_restoring, g.is_running)), *wants, "the marks of row {n}");
             let is_told = **end != End::No && disk.says(&w);
             assert_eq!((said, disk.may_start(end), is_told), (*first, *may_start, *is_answered), "row {n}");
+            // While the guard is written nobody knows what it says, and nobody starts.
+            let mut then = disk.clone();
+            assert!(!matches!(then.gives(&w), Some(Write::Guard(_))) || !then.may_start(end), "row {n}");
             // While something is written nothing else is.
             disk.writes = Some(Write::Record(Kept::default()));
             assert!(next(&w, &disk).is_none() && !disk.says(&w), "row {n}");
         }
+    }
+
+    #[test]
+    fn a_mark_that_could_not_be_taken_out_counts_as_there() {
+        let (places, entries) = (Places::default(), Entries::default());
+        let mut disk = Disk::default();
+        disk.opened(Some(kept(vec![window("a")])), Guard::new(true, true, vec![]), true);
+        let marks = |disk: &Disk| {
+            let state = State { places: &places, open: vec![], entries: &entries, is_on: true, keeps_open: None, end: &End::Told(kept(vec![])), is_restoring: false, disk };
+            let g = wanted(&state).guard.unwrap();
+            (g.is_restoring, g.is_running)
+        };
+        disk.guard_wrote(Guard::new(false, true, vec![]), false);
+        assert_eq!(marks(&disk), (true, false), "the record still brings back what was set aside");
+        disk.guard_wrote(Guard::new(false, true, vec![]), true);
+        assert_eq!(marks(&disk), (false, false));
     }
 
     #[test]
@@ -452,6 +471,15 @@ mod tests {
         assert!(!gives(&mut disk, "two") && !gives(&mut disk, "three"), "it is not tried again at once");
         disk.tries();
         assert!(gives(&mut disk, "two"));
+        disk.tries();
+        assert!(!gives(&mut disk, "three"));
+        disk.wrote(true);
+        assert!(gives(&mut disk, "three"), "it was due while another was written");
+        disk = Disk::default();
+        disk.tries();
+        assert!(!gives(&mut disk, "one"));
+        disk.opened(Some(Kept::default()), Guard::new(false, true, vec![]), true);
+        assert!(gives(&mut disk, "one"), "it was due before anything was read");
     }
 
     /// What can happen, at any moment at which it can.
@@ -648,7 +676,7 @@ mod tests {
                 self.entries.set_aside(DATE);
             }
             for e in &self.open {
-                self.entries.is_here(&e.app, e.name.as_ref());
+                self.entries.is_here(&e.app, e.name.as_ref(), NOW);
             }
             self.disk.opened(kept, guard, is_guarded);
             Some(())
@@ -717,7 +745,7 @@ mod tests {
         }
 
         fn shows(&mut self, app: &str) {
-            self.entries.is_here(app, window(app).name.as_ref());
+            self.entries.is_here(app, window(app).name.as_ref(), NOW);
             self.open.insert(0, window(app));
             self.is_no_offer(app);
         }
