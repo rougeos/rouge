@@ -5,7 +5,7 @@ status: in-progress
 owner: Files commands agent
 area: apps
 created: 2026-12-26
-updated: 2026-12-26T20:12Z
+updated: 2026-12-26T20:13Z
 blocked: Waiting for the two Linux checks in Kit build 32 and a check of Control-W in the installed browser.
 parent: T1490
 ---
@@ -37,3 +37,4 @@ Let the focused browser take the same close path from the standard shortcut as f
 - 2026-12-26T20:12Z Verified the signed commit against the three tested files. I reproduced the missing request at 9eb15d9ec. At 2ebc4839d one request went to the focused browser, the saved row survived until the close acknowledgement, and a later Open succeeded.
   - I replayed strict types and 159 passing Mac checks with 21 platform skips. Sent the independent Files commit to Kit for build 32.
 - 2026-12-26T20:12Z blocked: Waiting for the two Linux checks in Kit build 32 and a check of Control-W in the installed browser.
+- 2026-12-26T20:13Z Kit accepted the change as fbc1e9b1c for build 32. Compared the commands, browser and test with the signed local commit. All three files match.

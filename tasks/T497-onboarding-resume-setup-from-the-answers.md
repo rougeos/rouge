@@ -5,7 +5,7 @@ status: in-progress
 owner: apps-t497
 area: apps
 created: 2026-12-22
-updated: 2026-12-26T20:12Z
+updated: 2026-12-26T20:21Z
 blocked: Waiting for the owner to review the fixed Onboarding panel and sign-in handoff in iteration 3.
 waiting: the owner
 parent: T118
@@ -131,3 +131,7 @@ Follow D501 and T461. Coordinate with OS and Kit on which answers can be collect
   - The draft fits. How setup observes a later change to an already confirmed value is still open. The network page also depends on Q400.
 - 2026-12-26T20:12Z Kit T1772 covers applying accessibility before the first frame without a desktop session. T1774 covers typing with the chosen keyboard before entering a name or password.
   - A live keyboard change is separate from saving it. The service can repeat a layout even when storage is full. Asked OS to distinguish a repeated answer that will survive restart.
+- 2026-12-26T20:19Z OS T1775 proposes the values read back from disk alongside the answered list. Compare the new value, including the layout and variant, to confirm a second change.
+  - T1776 gives a personal language and keyboard precedence on sign-in under D421. A signal from locale1 calls for rereading the live choice.
+- 2026-12-26T20:21Z OS confirmed that both the saved keyboard and a personal override include the variant. A plain layout has an empty variant string. Check that switching back from a variant clears it.
+  - T1774 and T1776 cover changes while signed in. A new personal language applies on the next sign-in.
