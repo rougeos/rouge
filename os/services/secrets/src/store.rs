@@ -17,6 +17,8 @@ use rustix::rand::GetRandomFlags;
 /// libsecret takes exactly this many from the portal.
 pub const LENGTH: usize = 64;
 const NAME: &str = "secret";
+/// The one refusal that does not mend by itself.
+pub const DAMAGED: &str = "the secret is damaged; it is left as it is";
 
 /// A Flatpak app's id: a well-known D-Bus name. So it holds no `/` and starts with no dot.
 pub fn is_app_id(id: &str) -> bool {
@@ -61,7 +63,7 @@ fn read(folder: &OwnedFd) -> Result<Option<[u8; LENGTH]>, &'static str> {
         || stat.st_uid != rustix::process::geteuid().as_raw()
         || usize::try_from(stat.st_size) != Ok(LENGTH)
     {
-        return Err("the secret is damaged; it is left as it is");
+        return Err(DAMAGED);
     }
     let mut secret = [0; LENGTH];
     let mut rest: &mut [u8] = &mut secret;
@@ -71,7 +73,15 @@ fn read(folder: &OwnedFd) -> Result<Option<[u8; LENGTH]>, &'static str> {
             Ok(n) => rest = rest.get_mut(n..).ok_or("the secret cannot be read")?,
         }
     }
+    // Who made it may have ended before it was on the disk.
+    keep(&file, folder)?;
     Ok(Some(secret))
+}
+
+/// The file and its name put on the disk: no app may get what a power cut could take. For a file
+/// that has long been there, nothing is written.
+fn keep(file: &OwnedFd, folder: &OwnedFd) -> Result<(), &'static str> {
+    rustix::fs::fsync(file).and_then(|()| rustix::fs::fsync(folder)).map_err(|_| "the secret cannot be kept")
 }
 
 fn make(folder: &OwnedFd) -> Result<[u8; LENGTH], &'static str> {
@@ -93,16 +103,11 @@ fn make(folder: &OwnedFd) -> Result<[u8; LENGTH], &'static str> {
         Ok(()) => {
             // Again, under its name: btrfs does not promise that a file synced without one is
             // whole under the name given to it later.
-            rustix::fs::fsync(&file).map_err(|_| "the secret cannot be kept")?;
-            rustix::fs::fsync(folder).map_err(|_| "the secret cannot be kept")?;
+            keep(&file, folder)?;
             Ok(secret)
         }
         // Made by another in the meantime: theirs is the secret.
-        Err(Errno::EXIST) => {
-            // Its name may not be on the disk yet, and no app may get what a power cut could take.
-            rustix::fs::fsync(folder).map_err(|_| "the secret cannot be kept")?;
-            read(folder)?.ok_or("the secret cannot be read")
-        }
+        Err(Errno::EXIST) => read(folder)?.ok_or("the secret cannot be read"),
         Err(_) => Err("the secret cannot be kept"),
     }
 }

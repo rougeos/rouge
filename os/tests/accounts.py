@@ -2223,6 +2223,7 @@ def judge_secrets(s, signed_out, after, person="u1"):
         "a full disk leaves nothing": (run("full_mount")[0] == 0 and nothing(s.get("full") or {})
                                        and s.get("full_left") == "filler" and other(s.get("full_freed") or {})),
         "a full pipe holds nobody up": (same(pipe.get("next") or {}) and pipe.get("flags_kept") is True
+                                        and pipe.get("seconds", 99) < 5
                                         and "could not be written at once" in journal),
         "a link is not followed": (nothing(link.get("asked") or {}) and link.get("after") == ["symbolic link", "fg-kept"]
                                    and "the secret cannot be opened" in link.get("said", "")),

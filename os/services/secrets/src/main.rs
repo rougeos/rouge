@@ -8,9 +8,11 @@ mod store;
 use std::collections::HashMap;
 use std::fmt::Display;
 use std::io::Write;
+use std::os::unix::net::UnixDatagram;
 use std::path::PathBuf;
 use std::process::ExitCode;
 use std::sync::atomic::{AtomicU64, Ordering};
+use std::time::Duration;
 
 use zbus::Connection;
 use zbus::fdo::RequestNameFlags;
@@ -29,6 +31,8 @@ struct Secret {
     /// `~/apps`, which holds each app's folder.
     apps: PathBuf,
     refused: AtomicU64,
+    /// Counted apart, so that other refusals cannot hide its line.
+    damaged: AtomicU64,
 }
 
 #[zbus::interface(name = "org.freedesktop.impl.portal.Secret")]
@@ -44,9 +48,11 @@ impl Secret {
         #[zbus(header)] header: Header<'_>,
         #[zbus(connection)] connection: &Connection,
     ) -> (u32, HashMap<String, Value<'static>>) {
+        let fd = std::os::fd::OwnedFd::from(fd);
         let answered = if from_front_end(connection, &header).await {
-            self.give(&app_id, fd.into())
+            self.give(&app_id, fd)
         } else {
+            sink::close_at_once(&fd);
             Err("the caller is not the portal's front end")
         };
         let response = match answered {
@@ -76,7 +82,8 @@ impl Secret {
     /// A line for the journal: the first ten refusals, then one in a hundred, so that an app that
     /// asks in a loop cannot fill it. Never the bytes of a secret.
     fn refuse(&self, app: &str, why: &str) {
-        let n = self.refused.fetch_add(1, Ordering::Relaxed);
+        let count = if why == store::DAMAGED { &self.damaged } else { &self.refused };
+        let n = count.fetch_add(1, Ordering::Relaxed);
         if n < 10 || n.is_multiple_of(100) {
             let app = if store::is_app_id(app) { app } else { "(no app id)" };
             say(format_args!("refused {app}: {why} (refusal {})", n.saturating_add(1)));
@@ -103,9 +110,26 @@ fn say(line: impl Display) {
     let _ = std::io::stderr().write_all(format!("rouge-secrets: {line}\n").as_bytes());
 }
 
+/// Tells the service manager that the one thread still turns (the unit's WatchdogSec=), twice in the
+/// time it allows. It does nothing outside the manager.
+async fn alive() {
+    let Some(socket) = std::env::var_os("NOTIFY_SOCKET") else { return };
+    let allowed = std::env::var("WATCHDOG_USEC").ok().and_then(|usec| usec.parse().ok());
+    let Some(every) = allowed.map(|usec: u64| Duration::from_micros(usec / 2)).filter(|d| !d.is_zero()) else {
+        return;
+    };
+    let Ok(ping) = UnixDatagram::unbound() else { return };
+    loop {
+        // A ping that is lost is followed by the next.
+        let _ = ping.send_to(b"WATCHDOG=1", &socket);
+        tokio::time::sleep(every).await;
+    }
+}
+
 /// Returns when the bus is gone, which is no fault (a sign-out), or with why it could not start.
 async fn serve(apps: PathBuf) -> zbus::Result<()> {
-    let secret = Secret { apps, refused: AtomicU64::new(0) };
+    let secret = Secret { apps, refused: AtomicU64::new(0), damaged: AtomicU64::new(0) };
+    tokio::spawn(alive());
     let connection = zbus::connection::Builder::session()?.serve_at(PATH, secret)?.build().await?;
     connection.request_name_with_flags(NAME, RequestNameFlags::DoNotQueue.into()).await?;
     connection.closed().await;

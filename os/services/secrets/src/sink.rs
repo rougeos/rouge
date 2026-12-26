@@ -32,7 +32,12 @@ impl Sink {
             FileType::Socket => {
                 let unix = sockopt::socket_domain(&fd) == Ok(AddressFamily::UNIX);
                 let stream = sockopt::socket_type(&fd) == Ok(SocketType::STREAM);
-                if unix && stream { Ok(Sink::Socket(fd)) } else { Err(REFUSED) }
+                if unix && stream {
+                    Ok(Sink::Socket(fd))
+                } else {
+                    close_at_once(&fd);
+                    Err(REFUSED)
+                }
             }
             _ => Err(REFUSED),
         }
@@ -48,12 +53,21 @@ impl Sink {
     }
 }
 
+/// Called before a descriptor that is not written to is dropped. A socket's last close waits as long
+/// as its linger says, and the one thread with it; the option is the socket's, so this holds for
+/// every copy. For anything else it does nothing.
+pub fn close_at_once(fd: &OwnedFd) {
+    let _ = sockopt::set_socket_linger(fd, None);
+}
+
 #[cfg(test)]
 mod tests {
     use std::fs::File;
     use std::io::Read;
-    use std::net::UdpSocket;
+    use std::net::{TcpListener, TcpStream, UdpSocket};
     use std::os::unix::net::{UnixDatagram, UnixStream};
+    use std::sync::mpsc;
+    use std::time::Duration;
 
     use super::*;
 
@@ -109,6 +123,20 @@ mod tests {
         drop(read);
         // Rust's runtime ignores SIGPIPE, so this is an error and not the end of the program.
         assert!(Sink::new(write).unwrap().write(&BYTES).is_err());
+    }
+
+    #[test]
+    fn a_refused_socket_that_would_linger_is_dropped_at_once() {
+        let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+        let ours = TcpStream::connect(listener.local_addr().unwrap()).unwrap();
+        // Kept, and never read.
+        let _peer = listener.accept().unwrap();
+        let ours = OwnedFd::from(ours);
+        fill(&ours);
+        sockopt::set_socket_linger(&ours, Some(Duration::from_secs(60))).unwrap();
+        let (done, waited) = mpsc::channel();
+        std::thread::spawn(move || done.send(Sink::new(ours).is_err()));
+        assert_eq!(waited.recv_timeout(Duration::from_secs(5)), Ok(true));
     }
 
     #[test]

@@ -446,6 +446,8 @@ CASES = [
     ("portals: an image with another's", "", lambda fx: image_portal(fx, "usr/share/xdg-desktop-portal/portals/gtk.portal"), 1, "portals/gtk.portal: not ours"),
     ("portals: an image with other settings", "", lambda fx: image_portal(fx, "usr/share/xdg-desktop-portal/portals.conf"), 1, "portals.conf: not ours"),
     ("portals: an image with settings in /etc", "", lambda fx: image_portal(fx, "etc/xdg-desktop-portal/portals.conf"), 1, "reads it before the image's own"),
+    ("portals: an image with settings in /etc/xdg", "", lambda fx: image_portal(fx, "etc/xdg/xdg-desktop-portal/portals.conf"), 1, "etc/xdg/xdg-desktop-portal: the front end reads"),
+    ("portals: an image with a backend in /usr/local", "", lambda fx: image_portal(fx, "usr/local/share/xdg-desktop-portal/portals/rouge-secrets.portal"), 1, "usr/local/share/xdg-desktop-portal: the front end reads"),
     # Links.
     ("links: to an absolute path", "", lambda fx: link(fx, f"{LIBEXEC}/shadow", "/etc/shadow"), 1, "a link to the absolute path"),
     ("links: '..' in the middle", "", lambda fx: link(fx, f"{LIBEXEC}/mid", "a/../rouge-example"), 1, "'..' may only lead the target"),
