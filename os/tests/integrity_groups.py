@@ -69,6 +69,9 @@ GROUPS = {
         # starts, 130 s in run 51371718409, before CA4. Here and not in boot, which took
         # 12.2 minutes against this group's 10.5 in run 51909624100.
         "CA1",
+        # Idle sleep's system half (D166, D430): one start, about four and a half minutes,
+        # three and a half of them waiting.
+        "G23",
     ],
     # An update from main's image, and the machine area's migration (T260).
     "update": [

@@ -2792,6 +2792,51 @@ def t_sleep_record():
            len(checks) == 9 and all(checks.values()), "\n".join(ev) + f"\nchecks: {checks}")
 
 
+def t_idle_sleep():
+    """G23: idle sleep's system half (D166, D430), in idle-sleep-guest.sh. The
+    suspend there is a stand-in, so nothing has to wake the machine; a real
+    suspend is SL1's and SR1's."""
+    checks = ["image_says_never", "logind_restart_noticed", "same_guard", "the_file", "in_use_stays", "idle_sleeps",
+              "why_idle", "nobody_sleeps_again", "why_nobody", "hand_sleeps", "hand_has_no_why", "inhibitor_holds",
+              "inhibitor_gone_waits", "brief_inhibitor_starts_again", "console_hint_true", "console_stays",
+              "console_gone_waits", "killed_stays", "killed_no_file", "restarted_waits", "person_reads",
+              "person_may_not_set", "admin_may", "sandbox_reads", "sandbox_may_not_set", "never_said", "never_stays",
+              "never_wake_sleeps", "never_wake_why", "failed_sleep_is_no_wake", "never_after_a_console",
+              "one_time_is_set", "the_other_stays", "watcher_is_told", "infinity_says_never", "infinity_stays",
+              "finished"]
+    crit = ("The TEST image's file says never, its logind wait being infinity. With logind's two minutes 8 s, times of "
+            "14 s and every sign-in ended, the guard notices a restarted logind by itself; with a graphical sign-in it "
+            "orders a sleep only once that one says idle, the record saying why=idle, again with why=nobody at a wake "
+            "that nobody follows; a sleep by hand has an empty why; an idle inhibitor, a text console that says idle "
+            "too and a killed guard keep it awake, and after an inhibitor, a console or a restart of the guard the two "
+            "minutes pass before a sleep, also after an inhibitor held for under a second; never, chosen with the hint "
+            "true, orders nothing but after a wake that nobody follows: not after a sleep that failed, and not once "
+            "somebody has been at a console; with a wait of infinity nothing sleeps and the file says never; a person "
+            "reads the times and may not set them, nor may an administrator in a sandbox; an administrator sets one "
+            "time, the other stays, and the file and a watcher follow")
+    d = overlay("G23")
+    v = vm(d, "G23")
+    v.start()
+    try:
+        v.login(300)
+        push_file(v, os.path.join(os.path.dirname(os.path.abspath(__file__)), "idle-sleep-guest.sh"), "/run/g23.sh")
+        v.run("systemctl is-system-running --wait >/dev/null; true", timeout=120)
+        # The script ends every sign-in, this console's too, and starts the
+        # console again when it is done.
+        mark = v.mark()
+        v.send("systemd-run --collect --unit=g23 sh /run/g23.sh\n")
+        v.wait([r"g23: done"], 400, since=mark)
+        v.login(200)
+        _, result = v.run("systemctl is-active g23.service; cat /run/g23/result", timeout=60)
+        _, log = v.run("tail -n 80 /run/g23/log", timeout=60)
+        v.poweroff()
+    finally:
+        v.stop()
+    got = dict(l.split("=", 1) for l in result.splitlines() if re.match(r"^[a-z_]+=(ok|fail)\s*$", l))
+    record("G23", "Idle sleep: who is asked, and when", crit,
+           all(got.get(c, "").strip() == "ok" for c in checks), f"{result}\n{log}")
+
+
 def kv(out):
     """KEY=VALUE lines of a command's output, as a dict."""
     return dict(l.split("=", 1) for l in out.splitlines() if re.match(r"^[a-z_0-9]+=", l))
@@ -8755,6 +8800,7 @@ TESTS = {"B0": t_baseline, "S1": t_startup, "P0": t_product, "PN": t_product_nvi
          "T5": t5, "T6": t6, "T7": t7, "T8": t8, "T10": t10, "U1": t_update, "V1": t_verity_repro,
          "SL1": t_sleep_normal, "SL2": t_sleep_stuck, "SL3": t_sleep_hang_power_cut,
          "SR1": t_sleep_record,
+         "G23": t_idle_sleep,
          "M1": t_memory, "MG1": t_memory_guard}
 TESTS["G1"] = t_graphics  # graphics in the TEST image (task T069); records G1 and G2
 TESTS["G3"] = t_session  # a signed-in user's graphical session (task T208, spec 34); records G3, G4 and G5
