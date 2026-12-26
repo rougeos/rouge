@@ -1,6 +1,7 @@
 # The apps of the last session started again by the desktop's one program under our compositor
 # (apps/shell, T1806): after a sign-out, with one gone and one that ends, one that runs
-# already, with the program killed between, and with the setting off. UNJUDGED without the compositor's binary, which every shard
+# already, with the program killed between, with the setting off, with one opened by hand before
+# the call comes, and with Shift held. UNJUDGED without the compositor's binary, which every shard
 # fetches.
 part apps-again 1
 # The stand-in for the person's service manager is the one the build job put beside the native module
@@ -8,6 +9,7 @@ part apps-again 1
 # where cargo is, and apps_again.py says in one FAIL line when there is none.
 build() {
   (cd "$kit/apps/shell" && timeout 120 node "$cli" build --entry src/main.tsx --css src/app.css --out dist/app.mjs) || return
+  (cd "$kit/packages/components/test/app" && timeout 120 node "$cli" build --entry restoreWindows.tsx --css app.css --out dist/restoreWindows.mjs) || return
   if [ -x "$kit/target/addon/kit-system-fake-units" ] || [ -x "$kit/system/target/release/kit-system-fake-units" ]; then
     :
   elif command -v cargo >/dev/null; then
@@ -16,4 +18,4 @@ build() {
     echo "apps-again: no stand-in of the service manager and no cargo to build it"
   fi
 }
-run() { timeout 400 python3 apps/shell/test/apps_again.py; }
+run() { timeout 500 python3 apps/shell/test/apps_again.py; }

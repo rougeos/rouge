@@ -182,7 +182,7 @@ impl OpenRequest {
     #[napi]
     pub fn without_press(&self) {
         // (A token that never comes.)
-        self.0.for_press(Box::new(|_| std::sync::mpsc::channel().1));
+        self.0.without_press();
     }
 
     /// Of a start: the app runs already (`kit_core::apps::Request::runs_already`).

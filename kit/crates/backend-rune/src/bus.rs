@@ -487,6 +487,8 @@ struct Shared {
     /// A start by the bus of a kept app (its unit starts it windowless): it goes on, not ends,
     /// once its wait is over with no launch.
     is_kept: bool,
+    /// Started by the bus for a call it holds, whose launch is the app's first: it has no other.
+    is_for_a_call: bool,
     /// How many threads have replies in hand ([`InHand`]).
     in_hand: (Mutex<usize>, Condvar),
     /// The service that asks this app for the dialogs of others, for the app that shows them.
@@ -989,6 +991,7 @@ fn claim_name(id: &str, own: Option<&Launch>, actions: Vec<Action>, opens: Opens
         calls: AtomicUsize::new(0),
         quiet_for: quiet_for(),
         is_kept: matches!(from_bus, Some(None)),
+        is_for_a_call: matches!(from_bus, Some(Some(_))),
     });
     // Served before the name is asked for, so that a call that comes with the name finds it (the
     // bus may hand it over while the name is being asked for). Until the name is owned, only a
@@ -1897,7 +1900,10 @@ fn reach_owner<T>(id: &str, is_image: bool, handing: &Handing, times: Times, mut
     if is_image && unit.is_none() {
         return Err(Failed("its entry is the system's, which has no unit for it".into()));
     }
-    let platform_data = platform_data(handing.press_token());
+    let mut platform_data = platform_data(handing.press_token());
+    if handing.is_without_press() {
+        platform_data.insert(launch::WITHOUT_PRESS_IN_CALL.into(), Value::Bool(true));
+    }
     let began = Instant::now();
     let name_by = times.until.and_then(|until| until.checked_sub(show_requests::START_WITHIN + show_requests::ANSWER_WITHIN));
     let capped = |at: Instant| name_by.map_or(at, |by| at.min(by));
@@ -2690,7 +2696,14 @@ impl Interface for Application {
         if let Some(answer) = self.closed(&gate, ctx) {
             return answer.result(&self.id);
         }
-        crate::launches::deliver(launch, token(&platform_data));
+        let token = token(&platform_data);
+        // One that nobody pressed for is nothing to an app that is there already: asked for its
+        // windows by itself, it has them, or has them by asking once more (T1806).
+        if launch == Launch::Activate && token.is_none() && is_without_press(&platform_data) && (gate.has_given || !self.is_for_a_call) {
+            crate::launches::ask_for_windows();
+        } else {
+            crate::launches::deliver(launch, token);
+        }
         gate.has_given = true;
         // While the app's code loads, the reply is deferred, and answered once that is settled.
         let is_waiting = gate.code == Code::Loads && ctx.defer().map(|reply| gate.wait(reply)).is_some();
@@ -2713,6 +2726,11 @@ fn platform_data(token: Option<String>) -> VarDict {
         data.extend(launch::TOKENS_IN_CALL.map(|name| (name.into(), Value::Str(token.clone()))));
     }
     data
+}
+
+/// Whether a call's platform data says that nobody pressed for it.
+fn is_without_press(platform_data: &VarDict) -> bool {
+    matches!(platform_data.get(launch::WITHOUT_PRESS_IN_CALL).cloned().map(Value::into_unwrapped), Some(Value::Bool(true)))
 }
 
 /// The activation token in a call's platform data, when it is one.

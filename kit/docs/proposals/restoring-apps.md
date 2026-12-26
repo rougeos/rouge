@@ -569,6 +569,12 @@ The offer, the setting and the box are not built. The desktop's program starts w
 - **An app that runs already** (Files, from the sign-in on) is said to be `started` and nothing
   more. It is still listed, so it has not asked: one that is reached on the bus is asked once more,
   which makes it ask and starts no second one; one that only its command line reaches is left.
+- **One that has its windows hears nothing.** It may have asked for them by itself between the list
+  and the call (opened by the person, or by the session). The call says that nobody pressed
+  (`x-rouge-without-press` in its platform data), and an app of ours that was not started for it
+  asks the desktop once more instead of being given a launch: `restore`, or nothing, never an
+  `activate` that could raise a window or open one. One that the bus started for that very call has
+  it as its launch.
 - **Nobody is started before the apps' runs are known,** or known not to be had. If the helper that
   reads them does not answer at all, the runs stay unknown and nobody is started: the compositor's 120
   seconds then turn the list into the offer.

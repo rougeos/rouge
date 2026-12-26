@@ -425,6 +425,8 @@ struct State {
     is_claimed: bool,
     /// Of a start: the caller sees that the app runs ([`Request::runs_already`]).
     runs_already: bool,
+    /// Of a start: nobody pressed for it ([`Request::without_press`]).
+    is_without_press: bool,
     files: Vec<Stage>,
 }
 
@@ -472,7 +474,7 @@ impl State {
 impl Request {
     /// For as many files as [`open`] will be given.
     pub fn new(files: usize) -> Request {
-        Request { state: Arc::new(Mutex::new(State { is_given_up: false, is_claimed: false, runs_already: false, files: vec![Stage::Here; files] })), press: Arc::default() }
+        Request { state: Arc::new(Mutex::new(State { is_given_up: false, is_claimed: false, runs_already: false, is_without_press: false, files: vec![Stage::Here; files] })), press: Arc::default() }
     }
 
     /// Takes it for the one use it has: [`open`] with `files` of them, or [`start`] with one. False when
@@ -487,6 +489,13 @@ impl Request {
     /// `Activated`.
     pub fn runs_already(&self) {
         self.state().runs_already = true;
+    }
+
+    /// Of a start that nobody pressed for: no token goes with it, whatever is given later, and an app
+    /// of ours that is there already is given no launch for it.
+    pub fn without_press(&self) {
+        self.state().is_without_press = true;
+        self.for_press(Box::new(|_| std::sync::mpsc::channel().1));
     }
 
     /// The request is for a press of the person's, whose token `press` asks for: it lets one app's
@@ -576,6 +585,11 @@ impl<'a> Handing<'a> {
         };
         *press = Press::Sent(token.clone());
         Some(token)
+    }
+
+    /// Whether this is a start that nobody pressed for, which the app is to be told.
+    pub fn is_without_press(&self) -> bool {
+        self.is_start && self.request.state().is_without_press
     }
 
     /// Whether the request was given up.

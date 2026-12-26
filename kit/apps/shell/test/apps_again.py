@@ -15,7 +15,10 @@ session opens the apps and is signed out of; the next one, on the same record, i
   with one line in the log, which names no app;
 - one that runs with no window already is neither started nor given up;
 - the program killed between the first start and what it says of it: the next one starts nobody twice;
-- with the setting off, nobody is started.
+- with the setting off, nobody is started;
+- one that the person opens by hand while the list names it asks for its windows itself, and the
+  program's call that comes afterwards is nothing to it: no window, none raised, no launch;
+- with Shift held at the sign-in, one that runs is asked nothing.
 
 The compositor's binary as for the painter's (painter.py); without one all of it is UNJUDGED, except
 on arm64 in the workflow, where a missing one is a FAIL. kit-system-fake-units (kit/system; from
@@ -40,6 +43,9 @@ FAKE_UNITS = next((path for path in (os.path.join(KIT, folder, "kit-system-fake-
                    if os.access(path, os.X_OK)), None)
 A, B, C, D = (f"org.example.{n}" for n in ("Anna", "Ben", "Cleo", "Dora"))
 GONE, QUITS = "org.example.Gone", "org.example.Quits"
+# An app reached on the bus, that says which launches it hears (packages/components/test/app/restoreWindows.tsx).
+RITA = "org.example.Rita"
+RITA_BUNDLE = os.path.join(KIT, "packages", "components", "test", "app", "dist", "restoreWindows.mjs")
 BACKGROUND = "/user.slice/user-1000.slice/user@1000.service/background.slice"
 
 # An app's program. What it is to do is in the file of its name under "behave": "exit" (it ends at
@@ -62,7 +68,13 @@ try:
 except OSError:
     how = []
 tell(what="began", token=os.environ.get("XDG_ACTIVATION_TOKEN", ""))
-if how[:1] == ["kill"]:
+if how[:1] == ["stop"]:
+    os.remove(os.path.join(work, "behave", id))
+    pid_file = os.path.join(work, "program.pid")
+    wait_for(lambda: os.path.exists(pid_file), 15, 0.02)
+    os.kill(int(open(pid_file).read()), signal.SIGSTOP)
+    tell(what="runs")
+elif how[:1] == ["kill"]:
     os.remove(os.path.join(work, "behave", id))
     pid_file = os.path.join(work, "program.pid")
     wait_for(lambda: os.path.exists(pid_file), 15, 0.02)
@@ -85,8 +97,12 @@ with open(os.path.join(work, "units.lock"), "w") as lock:
     # The compositor takes an app's id from its unit as it connects; the check says which unit that is.
     fcntl.flock(lock, fcntl.LOCK_EX)
     ask(ctl, {"cmd": "test_units", "entries": given["entries"], "group": f"/user.slice/user-1000.slice/user@1000.service/app.slice/app-{id}-1.scope"})
-    app = subprocess.Popen([given["node"], given["cli"], "start", "--bundle", given["bundle"]], cwd=os.path.dirname(given["bundle"]),
-                           env=dict(given["env"], KIT_APP_ID=id))
+    # One app has a folder of its own, with its declaration, what it keeps and what it says.
+    own = given["own"].get(id)
+    app = subprocess.Popen([given["node"], given["cli"], "start", "--bundle", own["bundle"] if own else given["bundle"]],
+                           cwd=own["folder"] if own else os.path.dirname(given["bundle"]),
+                           env=dict(given["env"], KIT_APP_ID=id, **(own["env"] if own else {})),
+                           stderr=open(os.path.join(own["folder"], "said"), "a") if own else None)
     tell(what="process", process=app.pid)
     is_shown = wait_for(lambda: any(w["app_id"] == id and w["mapped"] for w in ask(ctl, {"cmd": "windows"})["windows"]), 40, 0.05)
     tell(what="shown" if is_shown else "never-shown")
@@ -125,6 +141,9 @@ class Person:
         self.is_over = False
         self.pump = threading.Thread(target=self.follow, daemon=True)
         open(self.at("events"), "w").close()
+        os.makedirs(self.at("rita", "data"))
+        with open(self.at("rita", "package.json"), "w") as f:
+            json.dump({"name": "rita", "private": True, "kit": {"id": RITA, "titleBar": "hidden", "size": [320, 220]}}, f)
         self.pump.start()
 
     def bus(self, name):
@@ -178,8 +197,26 @@ class Person:
 
     def install(self, desktop, app):
         desktop.install(app, app.split(".")[-1], command=f"/usr/bin/env python3 {self.at('app.py')} {app}")
+        if app == RITA:
+            with open(os.path.join(desktop.apps, app + ".desktop"), "a") as f:
+                f.write("DBusActivatable=true\n")
 
-    def sign_in(self, installed):
+    def launches(self):
+        """The launches that the app with the folder of its own has heard."""
+        try:
+            with open(self.at("rita", "launches")) as f:
+                return [json.loads(l)["kind"] for l in f if l.endswith("\n")]
+        except OSError:
+            return []
+
+    def rita_said(self):
+        try:
+            with open(self.at("rita", "said"), errors="replace") as f:
+                return f.read()
+        except OSError:
+            return ""
+
+    def sign_in(self, installed, is_shift_held=False):
         """A session: the compositor in a person's session, with the desktop's program."""
         self.starts += 1
         with self.lock:
@@ -192,6 +229,16 @@ class Person:
                    "DBUS_SYSTEM_BUS_ADDRESS": f"unix:path={self.at('no-system-bus')}", "ROUGE_COMPOSITOR_TEST_PLACES_MS": "50",
                    "PATH": self.at("bin") + ":" + os.environ["PATH"]}
 
+        if os.path.exists(self.at("creds", "permit")):
+            os.remove(self.at("creds", "permit"))
+        if is_shift_held:
+            session["ROUGE_COMPOSITOR_TEST_SHIFT"] = "1"
+            with open(self.at("creds", "permit"), "w") as f:
+                f.write(str(time.clock_gettime_ns(time.CLOCK_BOOTTIME) // 1000 + 15_000_000))
+        for name in ("launches", "said"):
+            if os.path.exists(self.at("rita", name)):
+                os.remove(self.at("rita", name))
+
         def prepare(desktop):
             for app in installed:
                 self.install(desktop, app)
@@ -202,7 +249,10 @@ class Person:
                      "env": {"PATH": os.environ["PATH"], "HOME": self.at("home"), "XDG_RUNTIME_DIR": desktop.work, "WAYLAND_DISPLAY": "desktop",
                              "DBUS_SESSION_BUS_ADDRESS": self.apps_bus, "SHELL_TEST_MODE": "window", "RUNE_CPU_FIRST": "only",
                              "KIT_ADDON": os.environ.get("KIT_ADDON") or os.path.join(KIT, "target", "addon", "kit_node_host.node"),
-                             "KIT_SYSTEM_HELPER": "/nonexistent"}}
+                             "KIT_SYSTEM_HELPER": "/nonexistent"},
+                     "own": {RITA: {"bundle": RITA_BUNDLE, "folder": self.at("rita"),
+                                    "env": {"RESTORE_OUT": self.at("rita", "launches"), "RESTORE_ROWS": '["a"]', "RESTORE_OPEN": '["a"]',
+                                            "XDG_DATA_HOME": self.at("rita", "data"), "KIT_TRACE_WINDOW": "1"}}}}
             with open(self.at("given.json"), "w") as f:
                 json.dump(given, f)
 
@@ -391,6 +441,52 @@ def setting_off(person):
           {"entries before": had, "started": person.began(), "restore": person.restore()})
 
 
+def opened_by_hand(person):
+    """The person, or the session, starts an app while the list still names it: it has its windows by
+    its own asking, and the program's call comes to it afterwards."""
+    apps = [B, RITA]
+    person.sign_in(apps)
+    person.open_apps([RITA, B])
+    person.sign_out()
+    person.behaves(B, "stop")
+    d = person.sign_in(apps)
+    program = person.program()
+    # Named to the program, which does not run: what the compositor said waits for it.
+    is_named = bool(wait_for(lambda: RITA in [e for e in person.restore()["told"]["start"]] and person.open_ids() == [B], 40, 0.05))
+    try:
+        person.open_apps([RITA])
+        is_given = bool(wait_for(lambda: not person.restore()["coming"], 15, 0.05))
+        time.sleep(1)
+        stacked, heard = person.stacked(), person.launches()
+    finally:
+        os.kill(program, signal.SIGCONT)
+    is_called = bool(wait_for(lambda: "launch:without-press" in person.rita_said() or len(person.launches()) > len(heard), 20, 0.05))
+    time.sleep(2)
+    windows = person.open_ids()
+    check("again.one-opened-by-hand-has-one-window-each", is_named and is_given and windows == sorted([B, RITA]) and person.began() == [B, RITA],
+          {"named": is_named, "windows": windows, "started": person.began(), "restore": person.restore()})
+    asking = [w["app_id"] for w in ask(d.ctl, {"cmd": "windows"})["windows"] if w["attention"]]
+    check("again.a-call-after-it-has-its-windows-is-nothing",
+          is_given and heard == ["restore"] and is_called and person.launches() == ["restore"] and person.stacked() == stacked and asking == [],
+          {"called": is_called, "launches": person.launches(), "before": stacked, "after": person.stacked(), "asking": asking,
+           "program": d.pid() == program})
+
+
+def shift_held(person):
+    apps = [B, RITA]
+    person.sign_in(apps)
+    person.open_apps([RITA, B])
+    person.sign_out()
+    person.sign_in(apps, is_shift_held=True)
+    person.open_apps([RITA])
+    time.sleep(3)
+    told = person.restore()["told"]
+    check("again.with-shift-one-that-runs-is-asked-nothing",
+          person.launches() == ["activate"] and "launch:without-press" not in person.rita_said() and person.began() == [RITA]
+          and told["start"] == [] and B in told["offer"],
+          {"launches": person.launches(), "started": person.began(), "told": told})
+
+
 def main():
     if not os.access(COMPOSITOR, os.X_OK):
         is_required = os.environ.get("GITHUB_ACTIONS") and os.uname().machine == "aarch64"
@@ -399,7 +495,8 @@ def main():
     if FAKE_UNITS is None:
         check("again.stand-in", False, "no kit-system-fake-units in target/addon or system/target/release (the build job or behaviour.sh makes it)")
         return 1
-    for name, scenario in (("came-back", came_back), ("given-up", given_up), ("killed", killed), ("windowless", windowless), ("setting-off", setting_off)):
+    for name, scenario in (("came-back", came_back), ("given-up", given_up), ("killed", killed), ("windowless", windowless), ("setting-off", setting_off),
+                           ("opened-by-hand", opened_by_hand), ("shift-held", shift_held)):
         person = Person()
         try:
             scenario(person)
