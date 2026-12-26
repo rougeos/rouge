@@ -112,7 +112,7 @@ Audience pages are surfaced cleanly in the footer and a quiet home-page section 
 
 - **OS (`os-coordinator`):**
   - Permanent zero-JS phone-friendly `/help` recovery route (`T1540`, `D425`, implemented in `T1712` at `4702f45ec`, path centralized in `BRAND.helpPath`) taking `?code=<CODE>` (`A`–`E` + optional version suffix) — ready to point at the final domain once `Q79` / `T1540` settles.
-  - Early boot splash mark (`T217`, `D424`): 200–320 px uncompressed mark on black, never scaled.
+  - Early boot splash mark (`T217`, `D424`, landed at `1dc62072f` in `os/files/splash/make-splash`): uncompressed BMP, at most 640×480, black around it, never scaled on any screen (awaiting final owner brand mark; no public claims on the site yet).
   - `decisions/` front matter validated by `tools/decisions`; render read-only without editing records.
   - Decision/question number range `D600`–`D699` / `Q600`–`Q699` reserved in [open-questions.md](open-questions.md).
 - **Kit (`kit-coordinator`):**

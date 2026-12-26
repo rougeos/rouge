@@ -1,12 +1,11 @@
 ---
 id: T261
 title: Hardware variants: a variant's boot pieces on the EFI partition, kept in step with the image
-status: in-progress
+status: done
 owner: coordinator
 area: os
 created: 2026-12-19
-updated: 2026-12-26T17:03Z
-blocked: Its review points are repaired and merged into base/joint-1. It lands with that branch, once the last repairs of its other parts are in and its full run is green.
+updated: 2026-12-26T17:36Z
 ---
 
 ## Goal
@@ -37,7 +36,7 @@ Lean: 1
 
 ## Done when
 
-- [ ] A proposal with a trial, then the form chosen, built and in the variant guide
+- [x] A proposal with a trial, then the form chosen, built and in the variant guide
 
 ## Log
 
@@ -211,3 +210,10 @@ Lean: 1
 - 2026-12-26T15:28Z OS coordinator: the joint branch's images did not build. One check in the start-up pieces' element used a program that the build's sandbox does not have, and two tests of the apps service needed a session folder there. Both are repaired and pushed (c83cb85af); the full run has started again.
 - 2026-12-26T17:03Z Step E11 failed again, for a reason of the test: its images lacked the one file that puts the check before the update's last step, so nothing was held back there.
   - The images now have all that the element installs, and a unit test keeps the two lists equal. The update tests run again.
+- 2026-12-26T17:35Z checked: A proposal with a trial, then the form chosen, built and in the variant guide
+- 2026-12-26T17:35Z unblocked
+- 2026-12-26T17:36Z done
+
+## Result
+
+On main. A variant's start-up pieces are kept in step with the image: a new set is tried once, and kept only after a good start. The eleven steps of the test pass, power cuts included.

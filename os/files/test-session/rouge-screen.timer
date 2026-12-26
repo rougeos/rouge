@@ -1,0 +1,12 @@
+# TEST IMAGE ONLY (task T1306): a computer whose card has no driver, or whose
+# card does not come, still gets something to sign in on.
+[Unit]
+Description=Sign-in screen where no graphics card came
+
+[Timer]
+OnStartupSec=10
+AccuracySec=1
+Unit=rouge-screen-late.service
+
+[Install]
+WantedBy=timers.target

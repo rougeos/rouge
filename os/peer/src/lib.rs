@@ -79,9 +79,10 @@ mod serve;
 mod sys;
 mod wire;
 
+pub mod session;
 pub mod state;
 
-pub use serve::{listen_activated, serve};
+pub use serve::{listen_activated, listen_activated_named, serve};
 pub use wire::{read_message, write_message, ReadError, Slot, Slots};
 
 use std::fmt;

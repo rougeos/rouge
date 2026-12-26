@@ -1,11 +1,11 @@
 ---
 id: T1595
 title: Notices: a list of everything whose license must be shown in Settings
-status: queued
-owner: kit-coordinator
+status: in-progress
+owner: t1595-notices
 area: kit
 created: 2026-12-26
-updated: 2026-12-26T08:29Z
+updated: 2026-12-26T17:22Z
 ---
 
 ## Goal
@@ -22,3 +22,9 @@ So this is the list, not the texts.
 - [ ] The base system's part and the apps' part are in it, by their coordinators or with their word
 - [ ] A check fails when a license or notice file, or a dependency, is in the repository and not on the list
 - [ ] How it is kept up to date is one sentence in the working rules that cover adding a dependency; T372 (Settings) knows where the list is
+
+## Log
+
+- 2026-12-26T17:21Z assigned: t1595-notices
+- 2026-12-26T17:22Z started
+- 2026-12-26T17:22Z Branch kit/t1595-notices from origin/main (ec8168156). Reading what is in the repository and what is compiled into the framework and the desktop.

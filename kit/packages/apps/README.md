@@ -235,13 +235,13 @@ A sandboxed app does not draw its own Open and Save dialogs: it asks the desktop
 
 ```ts
 const stop = serveFileRequests({
-  serves: ["openFiles", "openSeveralFiles", "save", "filters"],
+  serves: ["openFiles", "openSeveralFiles", "openFolders", "save", "filters", "access"],
   choose: async (request, turn) => {
     const picked = await dialogs.open(request, turn.signal);
     if (!picked) return { kind: "canceled" };
     const result = await turn.pinChoice(picked);
     // …say what `changed`, and let the person go on
-    return { kind: "chosen", choice: result.choice, filter: picked.filter };
+    return { kind: "chosen", choice: result.choice, filter: picked.filter, access: picked.access };
   },
   active: () => dialogs.all.map(({ id, isShown }) => ({ id, isWaitingForPerson: isShown })),
 });
@@ -256,6 +256,13 @@ const stop = serveFileRequests({
 - **What another app wrote is shown as text and nothing more.** `app.name` alone is safe as a name: it is that of
   the installed app. `title` and `acceptLabel` are the app's own words, `parent` is for the dialog's window alone, and
   `folder` and `file` may not exist.
+- **`request.access`: the person chooses whether the app may save, or only read.** The choice begins with what it says,
+  each time. Return what the person left it at as `access`; if you leave it out, the app can only read. Without
+  `request.access` there is no choice: show none, and say nothing of reading only. Name `access` in `serves` only once you
+  draw it: until then the app gets what the choice begins with.
+- **Folders:** `request.picks` is `folders`. The folder that is shown is the item with the name `""` and the folder's own
+  identity. An app gets a folder with all that is in it, so not every one can be given: `pinChoice` answers `notAllowed`
+  for Home as a whole, a hidden folder in it, and what is neither in Home nor on a disk that was put in.
 - **Confirm with `pinChoice`.** Pass the folder and each item as `identifyEntries` of `@rouge-kit/fs` saw them when
   the person chose. It looks at them once more and holds them. Only what it `pinned` can be sent.
 
@@ -263,7 +270,7 @@ const stop = serveFileRequests({
 | --- | --- | --- |
 | `pinned` | `choice` | Everything is as it was shown. Return it as `chosen`, or let it go with `releaseChoice`. |
 | `changed` | `items` | These are now other files, are gone, or took a name that was free. Show them again, and ask again before anything is replaced. |
-| `notAllowed` | `items` | No app can be given these: a link, a pipe, a device, or a folder where files are chosen. |
+| `notAllowed` | `items` | No app can be given these: a link, a pipe, a device, a folder where files are chosen, or a folder as above. |
 | `folderUnavailable` | | The folder is gone, is another one, or could not be opened. |
 | `noAnswer` | | The disk stood still for 5 seconds, or it took 30 in all. The person can try again or choose another place. |
 | `superseded` | | Another `pinChoice` or `releaseChoice` came after it, or the request ended. It comes at once. |

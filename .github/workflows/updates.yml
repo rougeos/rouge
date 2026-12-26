@@ -17,14 +17,24 @@
 #   B  after going back (task T265): rouge-update back, then each path a
 #      person can take, a later version published, and the updater's own
 #      rollback noticed; then (B7, stage B) versions in order: an older
-#      version is never taken, a later one is.
+#      version is never taken, a later one is;
+#   E  a hardware variant's boot bundle on the EFI partition (T261,
+#      os/tests/esp-pieces.py): tried, confirmed or given up through updates
+#      and rollbacks, then its writing under power cuts.
+#   ST a version that may not be skipped (task T1489): taken first, the newest
+#      by itself after the restart; straight for a computer that is new enough;
+#   G  a version on trial (task T054, spec 08): a good update leaves no
+#      counter and the next start writes nothing to the EFI partition; a
+#      kernel that panics (GP), and (GN) a version that never gets good, are left
+#      after three starts and not taken again by themselves; power cuts.
 # Sealed with THROWAWAY test keys made in this job (as integrity.yml); the
 # images are served from a registry on the runner (os/tests/oci-registry.py).
 #
 # Jobs side by side, each on its own overlays of its own disk A: F (the image
 # that hangs) and FN (the image whose root cannot be mounted), MS
 # (measurements and sequences), R (room for an update), I (the install
-# command), P (power cuts) and B (after going back); each seals
+# command), P (power cuts), B (after going back), E (the boot bundle), G, GP and GN
+# (a version on trial), ST (a version not to be skipped); each seals
 # only the images its tests use. A last job, verdict, merges their results
 # into one report, report-updates-x86_64, and fails if a test did not pass or
 # has no result, or if a job failed.
@@ -82,7 +92,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        part: ${{ fromJSON(inputs.parts || ((github.event_name == 'push' || inputs.fail == true || inputs.fail == 'true') && '["F","FN","MS","R","I","P","B"]' || '["MS","R","I","P","B"]')) }}
+        part: ${{ fromJSON(inputs.parts || ((github.event_name == 'push' || inputs.fail == true || inputs.fail == 'true') && '["F","FN","MS","R","I","P","B","E","ST","G","GP","GN"]' || '["MS","R","I","P","B","E","ST","G","GP","GN"]')) }}
     env:
       PART: ${{ matrix.part }}
     steps:
@@ -146,7 +156,7 @@ jobs:
             --append /usr/lib/bootc/install/00-rouge.toml $'\n# update-test variant\n' | tee out/variant-ours.txt
           rm -f /var/tmp/pad
           variants=(a ours)
-        elif [ "$PART" = I ] || [ "$PART" = B ]; then
+        elif [ "$PART" = I ] || [ "$PART" = B ] || [ "$PART" = ST ]; then
           # rouge-install (task T214): three images told apart by one line,
           # so that a test can say which one a disk runs: A (the installer,
           # and what --from-self copies), ours (installed from the
@@ -156,6 +166,31 @@ jobs:
           python3 os/tests/make-variant.py /var/tmp/oci/a /var/tmp/oci/two \
             --append /usr/lib/bootc/install/00-rouge.toml $'\n# install-test two\n' | tee out/variant-two.txt
           variants=(a ours two)
+        elif [ "$PART" = E ]; then
+          python3 os/tests/esp-pieces.py images /var/tmp/oci/a /var/tmp/oci | tee out/variant-esp.txt
+          rm -rf /var/tmp/oci/a
+          variants=(pa pb pc)
+        elif [ "$PART" = G ] || [ "$PART" = GP ]; then
+          # A version on trial (task T054): two is a good later version;
+          # panic's init stops the kernel.
+          python3 os/tests/make-variant.py /var/tmp/oci/a /var/tmp/oci/two \
+            --append /usr/lib/bootc/install/00-rouge.toml $'\n# trial-test two\n' | tee out/variant-two.txt
+          printf '#!/bin/sh\necho "update test: this image panics on purpose" > /dev/kmsg\necho 1 > /proc/sys/kernel/sysrq\necho c > /proc/sysrq-trigger\nwhile :; do sleep 60; done\n' > /var/tmp/panic
+          printf 'kargs = ["init=/usr/libexec/rouge-test-panic"]\n' > /var/tmp/panic.toml
+          python3 os/tests/make-variant.py /var/tmp/oci/a /var/tmp/oci/panic \
+            --add /usr/libexec/rouge-test-panic 755 /var/tmp/panic --add /usr/lib/bootc/kargs.d/99-rouge-test-panic.toml 644 /var/tmp/panic.toml
+          variants=(a two panic)
+        elif [ "$PART" = GN ]; then
+          # stall never gets good: a unit that never ends holds
+          # multi-user.target back. Its image gives the shipped deadline 60 s,
+          # so that three starts fit the job (A keeps 5 min; G3 reads it).
+          printf '[Unit]\nDescription=Update test: never ends\nBefore=multi-user.target\n[Service]\nType=oneshot\nExecStart=/usr/bin/sleep infinity\n' > /var/tmp/stall.service
+          printf 'kargs = ["systemd.wants=rouge-test-stall.service"]\n' > /var/tmp/stall.toml
+          python3 os/tests/make-variant.py /var/tmp/oci/a /var/tmp/oci/stall \
+            --add /usr/lib/systemd/system/rouge-test-stall.service 644 /var/tmp/stall.service \
+            --append /usr/lib/systemd/system/rouge-boot-deadline.timer $'\n[Timer]\nOnBootSec=\nOnBootSec=60s\n' \
+            --add /usr/lib/bootc/kargs.d/99-rouge-test-stall.toml 644 /var/tmp/stall.toml
+          variants=(a stall)
         else
           # Images that do not boot (F tests; part F takes hang, part FN
           # noroot). hang: the new image's init
@@ -184,23 +219,35 @@ jobs:
         # (part B then gives three copies made-up versions for B7, below).
         seal() {  # SOURCE TARGET KEYS NAME [VERSION]
           t0=$(date +%s)
-          sudo SEAL_VERSION="${5:-}" SEAL_OUT=out/seal-$4 os/tools/seal-image /var/tmp/seal-tools "$1" "$2" "$3" > out/seal-$4.log 2>&1 \
+          # SEAL_STEPS: the versions made up here are older than every real
+          # one, so no list of the tree's may go into these images.
+          sudo SEAL_STEPS=/dev/null SEAL_VERSION="${5:-}" SEAL_OUT=out/seal-$4 os/tools/seal-image /var/tmp/seal-tools "$1" "$2" "$3" > out/seal-$4.log 2>&1 \
             || { tail -40 out/seal-$4.log; exit 1; }
           echo "seal_seconds_$4=$(( $(date +%s) - t0 ))" | tee -a out/timing.txt
         }
         k="$RUNNER_TEMP/keys"
         versioned=; [[ "$PART" = MS || "$PART" = R ]] && versioned=1
-        seal localhost/rouge-test:unsigned-a localhost/rouge-test:a "$k" a "${versioned:+1.20000101.1}"
+        if [ "$PART" != E ]; then
+          seal localhost/rouge-test:unsigned-a localhost/rouge-test:a "$k" a "${versioned:+1.20000101.1}"
+        fi
         if [ -n "$versioned" ]; then
           seal localhost/rouge-test:unsigned-ours localhost/rouge-test:ours "$k" ours 1.20000101.2
           big=a; [ "$PART" = R ] && big=ours
           seal localhost/rouge-test:unsigned-$big localhost/rouge-test:kernel "$RUNNER_TEMP/keys-k" kernel 1.20000101.3
         elif [ "$PART" = P ]; then
           seal localhost/rouge-test:unsigned-ours localhost/rouge-test:ours "$k" ours
-        elif [ "$PART" = I ] || [ "$PART" = B ]; then
+        elif [ "$PART" = G ] || [ "$PART" = GP ]; then
+          seal localhost/rouge-test:unsigned-two localhost/rouge-test:two "$k" two
+          seal localhost/rouge-test:unsigned-panic localhost/rouge-test:panic "$k" panic
+        elif [ "$PART" = GN ]; then
+          seal localhost/rouge-test:unsigned-stall localhost/rouge-test:stall "$k" stall
+        elif [ "$PART" = I ] || [ "$PART" = B ] || [ "$PART" = ST ]; then
           # B (task T265): ours and two are the two later versions.
           seal localhost/rouge-test:unsigned-ours localhost/rouge-test:ours "$k" ours
           seal localhost/rouge-test:unsigned-two localhost/rouge-test:two "$k" two
+        elif [ "$PART" = E ]; then
+          for t in pa pb pc; do seal localhost/rouge-test:unsigned-$t localhost/rouge-test:$t "$k" $t; done
+          grep -h esp_piece out/seal-p*/seal-summary.txt
         elif [ "$PART" = FN ]; then
           seal localhost/rouge-test:unsigned-noroot localhost/rouge-test:noroot "$k" noroot
         else
@@ -214,12 +261,15 @@ jobs:
         # with the 600 MiB added above). So they need room taken back from
         # the folder of the person signed in, and bootc alone is refused,
         # which R1 checks. The file is sparse.
-        sudo env PATH="$PATH" os/tools/make-disk-subvol localhost/rouge-test:a out/a.raw 16G 1G > out/install-a.log 2>&1 || { tail -40 out/install-a.log; exit 1; }
+        first=a; [ "$PART" = E ] && first=pa
+        # ST: installed following the name the test then moves.
+        follow=(); [ "$PART" = ST ] && follow=(--target-imgref 10.0.2.2:5000/rouge-test:follow)
+        sudo env PATH="$PATH" os/tools/make-disk-subvol localhost/rouge-test:$first out/a.raw 16G 1G "${follow[@]}" > out/install-a.log 2>&1 || { tail -40 out/install-a.log; exit 1; }
         sudo chown "$(id -u)" out/a.raw
         # skopeo compresses the layers with gzip on the way into the layout,
         # as it does when pushing to a registry.
         sudo mkdir -p /var/tmp/registry
-        for t in a ours kernel hang noroot two; do
+        for t in a ours kernel hang noroot two panic stall pa pb pc; do
           sudo podman image exists localhost/rouge-test:$t || continue
           sudo skopeo copy -q containers-storage:localhost/rouge-test:$t oci:/var/tmp/registry:$t
         done
@@ -238,6 +288,21 @@ jobs:
             --label org.opencontainers.image.version=1.20000101.4 | tee out/variant-a2.txt
           skopeo copy -q oci:/var/tmp/oci/a2 oci:/var/tmp/registry:a2
           rm -rf /var/tmp/oci/a-reg /var/tmp/oci/a2
+        fi
+        if [ "$PART" = ST ]; then
+          # ST (task T1489): copies with made-up versions, which differ from
+          # their source in labels only: between (the version not to be
+          # skipped), newest and later, both listing it. later has the files
+          # of A, which the disk no longer holds by then.
+          list=org.rouge.update.steps=1.20000101.20
+          for spec in ours:between:1.20000101.20: two:newest:1.20000101.30:$list a:later:1.20000101.40:$list; do
+            IFS=: read -r src tag ver extra <<< "$spec"
+            skopeo copy -q oci:/var/tmp/registry:$src oci:/var/tmp/oci/$tag-reg
+            python3 os/tests/make-variant.py /var/tmp/oci/$tag-reg /var/tmp/oci/$tag \
+              --label org.opencontainers.image.version=$ver ${extra:+--label "$extra"} | tee out/variant-$tag.txt
+            skopeo copy -q oci:/var/tmp/oci/$tag oci:/var/tmp/registry:$tag
+            rm -rf /var/tmp/oci/$tag-reg /var/tmp/oci/$tag
+          done
         fi
         if [ "$PART" = B ]; then
           # B7 (task T265, stage B): made-up versions on images with the files
@@ -264,17 +329,32 @@ jobs:
         df -h / /var/tmp | tee -a out/images.txt
     - name: Update tests
       run: |
+        if [ "$PART" = E ]; then
+          sudo env PATH="$PATH" python3 os/tests/esp-pieces.py --disk out/a.raw --keys "$RUNNER_TEMP/keys" \
+            --layout /var/tmp/registry --out out/results --cuts 5 2>&1 | tee out/esp-pieces.log && rc=0 || rc=$?
+          cat out/results/results.md >> "$GITHUB_STEP_SUMMARY" || true
+          exit "$rc"
+        fi
         if [ "$PART" = F ]; then
           args=(--fail hang)
         elif [ "$PART" = FN ]; then
           args=(--fail noroot)
+        elif [ "$PART" = G ]; then
+          args=(--trial good)
+        elif [ "$PART" = GP ]; then
+          args=(--trial panic)
+        elif [ "$PART" = GN ]; then
+          args=(--trial never)
+        elif [ "$PART" = ST ]; then
+          # A version that may not be skipped (task T1489).
+          args=(--between between,newest,later)
         elif [ "$PART" = I ]; then
           # rouge-install (task T214): A run as the installer.
           args=(--install)
         elif [ "$PART" = P ]; then
           # Power cuts (task T270): 2 after a switch, 3 after a rollback, 3
-          # inside the finalize.
-          args=(--cuts 2,3,3)
+          # inside the finalize, 3 as rouge-update counts what it staged.
+          args=(--cuts 2,3,3,3)
         elif [ "$PART" = B ]; then
           # After going back (task T265): the tag the machine follows moves
           # to ours (the version that works), two (the one gone back from),
@@ -346,14 +426,14 @@ jobs:
           p=$(sed -n 's/^part=//p' parts/part.txt)
           [ -n "$p" ] && mkdir -p "out/parts/$p" && cp -r parts/. "out/parts/$p/"
         fi
-        want="S-ABCA S-ABCA-same-manifest S-ABA R1 R2 R3 R4 I1 I2 I3 P-b P-c P-a B1 B2 B3 B4 B5 B6 B7"
+        want="S-ABCA S-ABCA-same-manifest S-ABA R1 R2 R3 R4 I1 I2 I3 P-b P-c P-a P-d B1 B2 B3 B4 B5 B6 B7 ST1 ST2 ST3 E-bundle C-cuts G1 G2 G3"
         [ "$MEASURE" = true ] && want="M-ours M-kernel $want"
         [ "$FAIL" = true ] && want="F-hang F-noroot $want"
         # Parts named by hand: only their tests are wanted.
         if [ -n "$PARTS" ]; then
           picked=
           for t in $want; do
-            case "$t" in F-hang) p=F;; F-noroot) p=FN;; M-*|S-*) p=MS;; R*) p=R;; I*) p=I;; P-*) p=P;; B*) p=B;; *) p=;; esac
+            case "$t" in F-hang) p=F;; F-noroot) p=FN;; M-*|S-*) p=MS;; R*) p=R;; ST*) p=ST;; I*) p=I;; P-*) p=P;; B*) p=B;; C-*|E-*) p=E;; G3) p=GN;; G2) p=GP;; G1) p=G;; *) p=;; esac
             echo "$PARTS" | jq -e --arg p "$p" 'index($p) != null' >/dev/null && picked="$picked $t"
           done
           want=$picked
