@@ -40,6 +40,9 @@ Each entry says what changed, and one of:
   stops that far from the edge too. A view that was made larger or given a margin to get this can
   drop it.
 
+- **Note. A link that wraps has one focus ring** (T284). The keyboard focus, hover and press rings of a
+  `Link` over several lines are one outline around the lines, with round corners, instead of a ring a line.
+  Where two lines do not overlap sideways, each keeps its own. Nothing to change in an app.
 - **Note. An app of the image has its icon there** (T869). `kit-react service-files` writes `Icon=<id>` in the
   app's desktop entry and the drawing that `kit.icon` names at `icons/hicolor/scalable/apps/<id>.svg`, as
   `kit-react package` does for a Flatpak: a fourth file, which the app's element installs. A `kit.icon` that
