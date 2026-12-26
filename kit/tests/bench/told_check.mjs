@@ -52,7 +52,11 @@ async function until(what, ms, condition) {
   throw new Error(`waited ${ms} ms for ${what}`);
 }
 
-const env = { ...process.env, XDG_RUNTIME_DIR: runtime, ROUGE_COMPOSITOR_TEST_INPUT: "1" };
+// A caret that does not blink: the two pictures of a step would otherwise differ by its phase.
+mkdirSync(join(runtime, "config"));
+writeFileSync(join(runtime, "config", "kdeglobals"), "[KDE]\nCursorBlinkRate=0\n");
+const env = { ...process.env, XDG_RUNTIME_DIR: runtime, ROUGE_COMPOSITOR_TEST_INPUT: "1", XDG_CONFIG_HOME: join(runtime, "config"), XDG_CURRENT_DESKTOP: "KDE" };
+delete env.DBUS_SESSION_BUS_ADDRESS;
 delete env.WAYLAND_DISPLAY;
 delete env.NOTIFY_SOCKET;
 const log = openSync(join(OUT, "compositor.log"), "w");
@@ -75,7 +79,7 @@ writeFileSync(STEP, JSON.stringify({ n }));
 const out = openSync(trace, "w");
 const app = spawn(process.execPath, [join(HERE, "kit-react.mjs"), "start", "--bundle", "app.mjs"], {
   cwd: HERE, stdio: ["ignore", out, out],
-  env: { ...process.env, XDG_RUNTIME_DIR: runtime, WAYLAND_DISPLAY: "told", KIT_NEW_INSTANCE: "1", STEP_FILE: STEP, RUNE_TRIAL_WHOLE: WHOLE },
+  env: { ...env, WAYLAND_DISPLAY: "told", KIT_NEW_INSTANCE: "1", STEP_FILE: STEP, RUNE_TRIAL_WHOLE: WHOLE },
 });
 
 let window;
@@ -84,8 +88,19 @@ async function flick() {
   await at(0.75, 0.8);
   for (let i = 0; i < 6; i++) await ask({ cmd: "test_axis", source: "finger", dy: 17 });
   await ask({ cmd: "test_axis", source: "finger", stop_y: true });
-  // Until the glide has ended.
-  await pause(1500);
+}
+
+const frames = async () => (await ask({ cmd: "frames" })).frames;
+/** Waits until the desktop has drawn nothing for a while: every glide, transition and scroll bar is done. */
+async function quiet() {
+  let drawn = -1, since = 0;
+  const end = Date.now() + 30_000;
+  while (Date.now() - since < 1500) {
+    if (Date.now() > end) throw new Error("the screen never came to rest");
+    const now = (await frames()).drawn;
+    if (now !== drawn) drawn = now, since = Date.now();
+    await pause(100);
+  }
 }
 
 const STEPS = [
@@ -119,19 +134,21 @@ let failed = 0, ran = 0, partly = 0;
 try {
   await show({});
   window = (await ask({ cmd: "windows" })).windows.find(w => w.mapped);
-  await pause(1500);
+  await quiet();
   let before = (await ask({ cmd: "picture" })).png;
   for (const [what, step] of STEPS) {
-    const counted = (await ask({ cmd: "frames" })).frames;
+    const counted = await frames();
     await step();
-    await pause(450);
-    const now = (await ask({ cmd: "frames" })).frames;
+    await quiet();
+    const now = await frames();
     const told = now.drawn > counted.drawn ? (100 * (now.damaged_px - counted.damaged_px)) / (now.drawn - counted.drawn) / (1200 * 800) : 0;
     const a = (await ask({ cmd: "picture" })).png;
     // The same content again, told whole: a change of a name, which draws nothing.
     writeFileSync(WHOLE, "");
     await show({ unseen: n });
-    await pause(150);
+    await quiet();
+    // With no frame of the desktop's the two pictures would be one, whatever the app had told.
+    if ((await frames()).drawn === now.drawn) throw new Error("the whole frame was not drawn");
     const b = (await ask({ cmd: "picture" })).png;
     rmSync(WHOLE);
     const isSame = a.equals(b);
