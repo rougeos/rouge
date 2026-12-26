@@ -43,10 +43,9 @@ PY
   timeout 600 python3 -I test/screens-check.py --target target/checked 2>&1 | grep -E '^(FAIL|UNJUDGED|PASS screens)' | head -30 || true
   git checkout -q -- "$2"
 }
-fault "nothing is tried again" src/udev.rs 'u.retry = Some(Retry { connector, step, why, is_waiting: step == 1 });' 'u.dark.push(connector); let _ = (step, why);'
-fault "no smaller mode" src/udev.rs 'monitor.found.mode = mode;' 'let _ = mode;'
-fault "no thread is given up" src/udev.rs '        state.work_overdue();
-                        TimeoutAction::Drop' '        let _ = state;
-                        TimeoutAction::Drop'
-fault "a thread that died is taken for one that hangs" src/udev.rs 'if !work.thread.is_finished() {' 'if true {'
+echo "=== fault: a main monitor gone ends us (unit test)"
+sed -i 's/(true, true) => Unmade::MainDark,/(true, true) => Unmade::Fails,/' src/udev.rs
+git diff --stat src/udev.rs
+cargo test --locked --profile checked --features scanout-check --bins a_main_monitor 2>&1 | grep -E "test result: FAIL|panicked|^error" | head -5 || true
+git checkout -q -- src/udev.rs
 echo "=== end"
