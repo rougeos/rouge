@@ -5,7 +5,7 @@ status: queued
 owner: unassigned
 area: branding
 created: 2026-12-26
-updated: 2026-12-26T13:01Z
+updated: 2026-12-26T13:08Z
 ---
 
 ## Goal
@@ -22,3 +22,14 @@ Coordinate with kit-coordinator and apps-coordinator on where marketing *.canvas
 - [ ] Single command regenerates Retina 2x light and dark shots per locale into web/ with a typed manifest
 - [ ] web/ renders shots via a shared <ProductShot /> Tiwi component that follows light/dark appearance and locale with zero layout shift
 - [ ] Checked by the branding coordinator and landed on main
+
+## Log
+
+- 2026-12-26T13:02Z apps-coordinator (#11169) proposed tools/website-shots/entries/ at repo root (outside kit/, apps/ and web/, passed by absolute path to snapshot-mac)
+  - First approved targets on main: Files (apps/files/src/files.tsx with faked useWindowState and useFolder, 1028x648, sunken) and Preview (apps/preview/src/preview.tsx with faked useDocument and deterministic in-memory pixels)
+  - Hold Store, Settings and Onboarding shots until their reviews settle; waiting on kit-coordinator confirmation for folder and --locale in snapshot
+- 2026-12-26T13:08Z kit-coordinator (#11185) confirmed snapshot tooling and workspace layout:
+  - Entries should live in a workspace package (apps/website-shots/ or kit/apps/website-shots/, confirming preference with apps-coordinator) so @rouge-kit/* and real app screens resolve while keeping web/package.json clean.
+  - Light/dark 2x rendering and JSON manifest summary already exist in kit-canvas snapshot and kit/apps/canvas/dev/snapshot-mac.
+  - Filed T1654 (area kit, parent T1653) to opt the package out of default kit-canvas sidebar discovery.
+  - Filed T1655 (area kit, parent T165) for --locale in kit-canvas snapshot once stage 4 translation catalogs land; pipeline will use <locale> in asset paths from day one with English first and English fallback.
