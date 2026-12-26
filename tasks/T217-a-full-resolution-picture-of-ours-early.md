@@ -5,7 +5,7 @@ status: in-progress
 owner: os-coordinator
 area: os
 created: 2026-12-18
-updated: 2026-12-26T17:55Z
+updated: 2026-12-26T19:00Z
 blocked: On main. Left is one start on the test PC with its Nvidia card, with the first image that has the picture (main's run 51980147880 is testing it now). The owner's own picture replaces the placeholder whenever there is one.
 ---
 
@@ -134,3 +134,4 @@ Lean: 1
   - Left: one start of the product's kind on the test PC with the Nvidia driver. Kit's first frame is T1631.
 - 2026-12-26T16:15Z assigned: os-coordinator
 - 2026-12-26T17:55Z blocked: On main. Left is one start on the test PC with its Nvidia card, with the first image that has the picture (main's run 51980147880 is testing it now). The owner's own picture replaces the placeholder whenever there is one.
+- 2026-12-26T19:00Z The start as a product image makes it, on the test PC with the Nvidia driver: maker's logo, our placeholder, a very short black, then the sign-in screen. No text in any picture. The trial's boot entry is removed again.

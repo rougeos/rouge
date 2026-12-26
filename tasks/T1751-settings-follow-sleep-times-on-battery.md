@@ -5,8 +5,8 @@ status: in-progress
 owner: Settings permissions agent
 area: apps
 created: 2026-12-26
-updated: 2026-12-26T18:25Z
-blocked: Waiting for T090 to publish edit authority and single-duration SetTimes. The current interface still requires both durations. Verify the revised fields through Kit before connecting Settings. Installed authority, T372 and hardware checks remain open.
+updated: 2026-12-26T19:02Z
+blocked: The actual caller and installed Settings check need the T090 service on an image and the T372 design review. Check a computer with no battery as well as a portable computer.
 parent: T498
 ---
 
@@ -21,7 +21,7 @@ Review the visible controls through T372 before checking the installed window.
 ## Done when
 
 - [ ] Show the current values, a missing service and read-only access. Check the signed-in user’s authority to change either value. Preserve exact seconds, including unfamiliar durations.
-- [ ] Check an update from a second window before and during a change, a refusal and an uncertain reply. Avoid overwriting a newer value or repeating a save after a lost reply.
+- [x] Check an update from a second window before and during a change, a refusal and an uncertain reply. Avoid overwriting a newer value or repeating a save after a lost reply.
 - [ ] After review, verify the installed Settings window against the system service. Confirm both power sources and a computer with no battery.
 
 ## Log
@@ -40,3 +40,22 @@ Review the visible controls through T372 before checking the installed window.
 - 2026-12-26T18:25Z blocked: Waiting for T090 to publish edit authority and single-duration SetTimes. The current interface still requires both durations. Verify the revised fields through Kit before connecting Settings. Installed authority, T372 and hardware checks remain open.
 - 2026-12-26T18:25Z My replay passed all 23 cases and strict types. The older paired save reset a newer mains value from 901 to 1,865 seconds in the generated comparison. Sending only the battery duration preserved 901. Two unseen saves to the same value still use the last one applied.
   - When T090 publishes the fields, also check reopen and closing the last reader with a quiet Watch. The current service checks for disconnected readers on an update or after 30 seconds.
+- 2026-12-26T18:45Z unblocked: The T090 branch at 0d6eb6567 now supplies may_set on Watch and GetTimes. SetTimes accepts either duration. Exercise that exact interface privately through Kit before the system image is ready.
+- 2026-12-26T18:45Z Reading the revised OS description and matching it to Kit’s actual subscription and call helpers. Extending the earlier private controller in a new folder, with all replies confined to generated local sockets.
+- 2026-12-26T18:46Z The 0d6eb6567 image can report 1–604,800 seconds and zero on either source. SetTimes accepts 180–86,400 seconds and zero only on mains. Distinguishing valid readings from settable durations in the private copy.
+  - At this revision Watch captures may_set when connecting, and the service polls for a disconnected reader immediately. The older 30-second watcher cleanup assumption no longer applies.
+- 2026-12-26T18:48Z OS confirmed both ranges and will document the difference on GetTimes and Watch. Settings can display a value supplied by the image without offering it as a new choice.
+- 2026-12-26T18:48Z The first 26 cases passed, including three through Kit’s real transport on private generated sockets. One shared subscription accepted a change after silence past its 110 ms test timeout while a non-subscription control timed out.
+  - Eight close and reopen cycles each released the old stream. GetTimes and Watch preserved the TEST image zeroes, 1 and 604,800. The writer rejected battery zero and kept the other value out of each request.
+- 2026-12-26T18:49Z The first extended run passed 45 of 46 checks. A lost save followed by TooManyWatchers on the fresh Watch overwrote the uncertain save outcome with the separate read failure. Keeping both facts in the private controller and checking explicit reread without resubmission.
+  - Both orders of simultaneous battery and plugged changes passed. A single-duration request preserved a newer, undelivered value from the other reader.
+- 2026-12-26T18:51Z The private controller now keeps an uncertain save separate from a Watch failure. An explicit retry starts a read, preserving that uncertainty through the first fresh answer. The refused or lost save never repeats.
+  - After correcting one trace callback, two runs passed strict types and all 50 cases. The 27 socket cases received 60 Watch, 8 GetTimes and 19 single-duration SetTimes requests and all 87 connections closed. The other 23 cases use direct generated observations.
+- 2026-12-26T18:51Z checked: Check an update from a second window before and during a change, a refusal and an uncertain reply. Avoid overwriting a newer value or repeating a save after a lost reply.
+- 2026-12-26T18:51Z I reproduced the corrected 50 cases including 27 over isolated sockets. A missing service made no reconnect attempt. With the save answer lost and a second read refused, the new model kept both outcomes.
+  - The test service cannot verify the caller’s actual rights, hardware or visible controls. Two simultaneous edits of the same timer still resolve in acceptance order.
+- 2026-12-26T18:51Z blocked: The actual caller and installed Settings check need the T090 service on an image and the T372 design review. Check a computer with no battery as well as a portable computer.
+- 2026-12-26T18:52Z Replay with bash build/t1751-watch/replay. The README, checked and repeat logs, and recorded per-case requests are ready. Current effective zero on battery can come from the image. It does not mean zero is an available battery choice.
+  - Generated permission answers do not establish actual authority. T372 review, the installed service, connection limits and hardware still need separate checks.
+- 2026-12-26T19:02Z OS clarified the current TEST image reports 600 and 1,800 seconds. A separate switch inhibits sleep there. The earlier zero readings are generated edge cases or possible fallback values.
+  - Never is limited to idle sleep. After a wake without input, the computer still returns to sleep in two minutes.

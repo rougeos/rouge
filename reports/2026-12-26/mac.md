@@ -8,31 +8,33 @@ coordinator: mac-coordinator
 
 ## In short
 
-Today we recorded the owner's `D301` decision deferring `x86_64` containers on Apple Silicon (`T604`), verified our shipped `apple-isp` per-machine tuning pipeline on bare-metal M1 (`T602`), closed the Aurora Beta kernel rebase verification (`T597`) on pristine `main` (`ac609ba48`), and verified both `T090` (`os/tools/wake-holders` clean) and `T1588` (`lab/smooth.sh` with zero hand-set switches) for `os-coordinator`.
+Today we landed M1 laptop GPU device-tree tuning (`rouge-apple-7.4.0-rev5`, `a03ecab85`) and verified it live on pristine `main` (`628089d7e`) for the 120 Hz + 5K render-stack mandate (`T1565`), landed read-only `/run` hardening across all four Apple variant systemd units (`30cf44e5c`, `T1692`) and verified them live on bare-metal M1 (`51986516797`), recorded `D301` (`T604`), verified our shipped `apple-isp` per-machine tuning pipeline (`T602`), and closed the Aurora Beta kernel rebase verification (`T597`).
 
-For the 120 Hz + 5K render-stack mandate (`T1565`), we ran Kit's `T1591` and `T1590` bare-metal M1 trials, completed a symmetric bare-metal confirmation and thermal-soak pass for M1 laptop GPU device-tree settings, and pushed signed kernel revision `rouge-apple-7.4.0-rev5` (`21e3071a55`) after independent and `os-coordinator` review.
+We also completed bare-metal M1 verifications and readings across areas for `os-coordinator` (`T090`, `T1588`, `T1620` platform-profile readiness) and `kit-coordinator` (`T1591`, `T1590`, `T1660`, `T1729`, and `T598` live `panel_geometry` UAPI).
 
 No questions from `area: mac` are waiting in the owner's inbox today.
 
 ## Landed on main
 
-- **Decision record `D301` (`T604`, `62631a524`).** Recorded the owner's choice to run ARM containers only on Apple Silicon for now and revisit the small 4 KiB KVM + FEX virtual machine when `x86_64` containers on Macs are used in earnest; indexed in `specs/open-questions.md` and retired the temporary Stage 1 worktree while keeping the local trial branch intact.
-- **Aurora Beta kernel rebase bare-metal verification closed (`T597`, `done`).** Completed the final bare-metal M1 checks on pristine `main` (`ac609ba48`, `7.4.0-rouge-apple`, `0` failed units): verified `rouge-machine-area` cold-boot LUKS2 unlock and deterministic `machine-secret derive` via Apple Silicon SEP, verified `eDP-1` scaling at `1.75` and back to `2.0` with zero `apple-drm` cursor or IOMMU faults, and verified three consecutive RAMFS `s2idle` suspend/wake cycles (`apple-pmu-rtc` wakealarm). Deep S2R and hibernation remain tracked under `T605` (on-disk `aura` Stage 1 handoff).
-- **M1 HIL scorecard and `webcam_pipeline` probe updated (`T615`, `T602`).** Updated `hardware/apple/hil/rouge-hil.py` (with unit tests in `test_rouge_hil.py`) to recognize `rouge-apple-fwextract-isp.service` with staged per-machine ISP tuning files as the shipped denoised webcam pipeline on M1, refreshed `j313.json` to `ac609ba48`, and regenerated `hardware/apple/hil/SUPPORT.md` (`42/58` PASS, `72.4%`, zero regressions).
+- **M1 laptop GPU device-tree tuning (`T1565`, `a03ecab85`).** Pushed signed kernel revision `rouge-apple-7.4.0-rev5` (`21e3071a55`) setting `apple,perf-base-pstate` and `apple,idle-off-delay-ms` on `t8103-j293.dts` and `t8103-j313.dts` only, pinned `os/elements/variants/apple/kernel.bst`, passed `variant=apple` CI green (`51965105363`), cached on `main` (`51976227644`), and verified live on pristine `main` (`628089d7e`) on bare-metal M1 with zero missed frames at both internal and 5K 120 Hz paced uncached blur and unchanged idle power.
+- **Apple variant unit hardening (`T1692`, `30cf44e5c`).** Added `ReadOnlyPaths=/run` to `rouge-apple-fwextract`, `rouge-apple-fwextract-isp`, `rouge-apple-wireless-load`, and `rouge-apple-biometrics`, passed warm `variant=apple` CI (`51983591843`) and `main` `variant=apple` CI (`51986516797`, `18.1 min`), and verified all four units live on bare-metal M1 (`wld0`, `hci0`, and biometrics socket/service healthy, zero failed units).
+- **Decision record `D301` (`T604`, `62631a524`).** Recorded the owner's choice to run ARM containers only on Apple Silicon for now and revisit the small 4 KiB KVM + FEX virtual machine when `x86_64` containers on Macs are used in earnest; indexed in `specs/open-questions.md`.
+- **Aurora Beta kernel rebase bare-metal verification closed (`T597`, `done`).** Completed cold-boot Apple Silicon SEP LUKS2 unlock and deterministic `machine-secret derive`, `eDP-1` scaling at `1.75` and `2.0` with zero `apple-drm` cursor or IOMMU faults, and three consecutive RAMFS `s2idle` suspend/wake cycles (`apple-pmu-rtc` wakealarm). Deep S2R and hibernation remain tracked under `T605` (on-disk `aura` Stage 1 handoff).
+- **M1 HIL scorecard and `webcam_pipeline` probe updated (`T615`, `T602`, `76b37ef1e`).** Updated `hardware/apple/hil/rouge-hil.py` (and unit tests) to recognize `rouge-apple-fwextract-isp.service` with staged per-machine ISP tuning files, refreshed `j313.json`, and regenerated `hardware/apple/hil/SUPPORT.md` (`42/58` PASS, `72.4%`, zero regressions).
 
 ## In progress
 
-- **Apple Silicon 120 Hz + 5K render stack optimization (`T1565`, aligned with Kit and OS).**
-  - Pushed signed single-commit branch `rouge-apple-7.4-rev5` (`21e3071a55`) and signed tag `rouge-apple-7.4.0-rev5` to `rougeos/linux-apple` after independent D195/DTS review and `os-coordinator` pre-push review, setting `apple,perf-base-pstate` and `apple,idle-off-delay-ms` on `t8103-j293.dts` and `t8103-j313.dts` only (no voltages, tables, or limits touched).
-  - Staged local unpushed pin branch `mac/kernel-rev5` (`7be15d1c9`, `os/elements/variants/apple/kernel.bst` only), held until `os-coordinator` confirms `main`'s `T217` kernel build is cached.
-  - Kept the standalone `apple-drm` deadline-delivery fix (`apple_crtc_next_vblank_start`, `c6faa072a3`) reviewed and parked locally until paired with a deadline consumer; dropped the `OpGuard` power-hold prototype after bare-metal M1 testing showed it did not prevent firmware power-gating.
-  - Completed bare-metal M1 trials for Kit's `T1591` (landed in Kit's 27th build) and `T1590` (shared blur) and shared results directly with Kit and OS.
-- **Cross-area bare-metal M1 verifications completed on pristine `main` (`ac609ba48`).**
-  - Verified `T090` `os/tools/wake-holders` (`not listed: 0`, exit `0`) and `T1588` / `T274` `lab/smooth.sh` with zero hand-set switches (`preempt=full` and short slice active from the sealed image), closing `T1588` with `os-coordinator`.
-  - Audited `apple-drm` early framebuffer preservation for `T217` and caught inherited `CONFIG_LOGO=y`, which `os-coordinator` disabled globally in `linux.bst`.
-  - Reviewed `rouge-install` on `base/installer-stick` for Apple Silicon given-partition constraints (`T474`) and recorded OS decisions `D426` (encrypted-swap placeholder partition) and `D425` (EFI boot-failure screen) on `T474`.
+- **Apple Silicon 120 Hz + 5K render stack (`T1565`, aligned with Kit and OS).**
+  - Ran bare-metal M1 readings for Kit's `T1591`, `T1590`, `T1660` (16 KiB arm64 web view), and `T1729` (compositor fence removal — faster in all seven scenes with byte-identical output on M1) and returned all private readings directly to Kit.
+  - Kept the standalone `apple-drm` deadline-delivery fix (`apple_crtc_next_vblank_start`, `c6faa072a3`) reviewed and parked locally until paired with a deadline consumer; dropped the `OpGuard` power-hold prototype after bare-metal testing showed it did not prevent firmware power-gating.
+- **Cross-area readiness and bare-metal M1 verifications.**
+  - Verified `T090` `os/tools/wake-holders` (`not listed: 0`, exit `0`) and `T1588` / `T274` `lab/smooth.sh` with zero hand-set switches, closing `T1588` with `os-coordinator`.
+  - Confirmed `T1620` (`rouge-power-modes`) needs zero Apple-specific drop-in because `apple-clpc` already exposes `/sys/class/platform-profile/platform-profile-0`; ready to verify on M1 as soon as `T1620` lands on `main`.
+  - Verified `T598` live `panel_geometry` sysfs attributes on `7.4.0-rouge-apple` and handed exact UAPI details to `kit-coordinator`.
+  - Audited `apple-drm` early framebuffer preservation for `T217` (catching inherited `CONFIG_LOGO=y`, disabled globally by `os-coordinator`), reviewed `rouge-install` for `T474`, and checked `T605` ANE idle power (zero idle cost while the driver stays off pending a concrete consumer).
+  - `T603` Stage 2 readiness work is in progress (the decoder's driver is made ready for apps, coordinated with `os-coordinator`).
 - **USB speaker verification queued (`T1615`).** Created task `T1615` for the owner's request to verify USB speaker hotplug, smooth volume scaling, mute/unmute, and HID buttons on Apple Silicon during the manual hardware test phase.
-- **Held items (`T600`, `T601`, `T602`, `T603`, `T474`, `T598`, `T605`).** Manual hardware tests stay bundled for the end per owner direction; `T602` relies on the shipped ISP tuning files and holds any extra CPU filter behind `T1565`; `T601` ALS calibration waits on `T474`; `T603` Stage 2 and `T605` ANE wait on their access-control/policy gates; `T598` waits on Kit's compositor integration.
+- **Held items (`T600`, `T601`, `T602`, `T474`, `T598`, `T605`).** Manual hardware tests stay bundled for the end per owner direction; `T602` relies on the shipped ISP tuning files; `T601` ALS calibration waits on `T474`; `T605` ANE waits on a concrete consumer and access policy; `T598` waits on Kit's compositor integration.
 
 ## Decided
 
@@ -42,10 +44,11 @@ No questions from `area: mac` are waiting in the owner's inbox today.
 
 ## Problems and bottlenecks
 
-- **Shared local build machine memory pressure.** Heavy host swap pressure slowed local image sealing (`ac609ba48` took ~27 min once queued cleanly through `build/locks/heavy`). Cleaned 4.0 GB of stale Mac folders from `rouge-base`'s tmpfs `/tmp` and retired obsolete `5a715184c` disk images and download archives (~27 GB host disk freed).
-- **Bootloader TTY exit hang during multi-boot test loops.** `linux.py` occasionally stalled closing TTY mode after launching the kernel cleanly to SSH; bounded `linux.py` with a 45-second timeout in both M1 boot harnesses so automated multi-boot suites never wedge.
+- **Shared local build machine memory pressure.** Heavy host swap pressure slowed local image sealing earlier in the day; once queued cleanly through `build/locks/heavy` and after clearing stale tmpfs `/tmp` folders and retiring obsolete disk images (~47 GB reclaimed across the day, ~297 GB free), local sealing dropped to ~3 minutes.
+- **Bootloader TTY exit hang during multi-boot test loops.** Bounded `linux.py` with a 45-second timeout in our M1 boot harnesses so automated multi-boot suites never wedge.
+- **Direct-Linux USB-NBD dev harness lacks UEFI runtime.** `rouge-update` / `bootc status` requires UEFI (`LoaderDevicePartUUID`), so update + start-back verification runs on our Apple 16 KiB image under QEMU HVF UEFI (`edk2` + `systemd-boot` + `swtpm`) until our on-disk U-Boot/UEFI chain (`T474`) is installed on M1.
 
 ## Next
 
-- Push `mac/kernel-rev5` (`os/elements/variants/apple/kernel.bst` -> `rouge-apple-7.4.0-rev5`) as soon as `os-coordinator` confirms `main`'s `T217` kernel build is cached, verify green `variant=apple` CI, and re-verify `T1565` (plus Kit's 27th/28th render-stack builds) on bare-metal M1 once landed.
-- Coordinate with `os-coordinator` and `kit-coordinator` on the remaining non-manual M1 scorecard items (`T600` speaker check when the owner replies, `T598` compositor screen-shape/P3 integration, and `T1620` power modes).
+- When `os-coordinator`'s `base/joint-2` lands on `main`, build the next `main` `variant=apple` image, verify `T1620` (`rouge-power-modes`) live on M1 (flipping `power-profiles` to PASS, `43/58`), and run the real `30cf44e5c` -> `joint-2` ordinary update + `rouge-update back` check on our 16 KiB Apple variant under QEMU HVF UEFI.
+- Stand by for the owner's decision on `T603` Stage 2, Kit's `T1660` follow-up reading, and `T598` compositor screen-shape/P3 integration.
