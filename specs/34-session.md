@@ -161,33 +161,23 @@ Agreed with the desktop's coordinator on 2026-12-19 (between the two coordinator
 - `rouge-session start USER --compositor anvil` (TEST image) chooses anvil's rendering itself: software when the screen's card (the first with a connected connector) is virtio-gpu without virgl (the virtio device's feature bit 0, from sysfs), or a plain framebuffer or 2D card (simpledrm, efifb, bochs, qxl, cirrus, vkms, ast, mgag200); otherwise hardware (the lab desktop's Nvidia). It prints which and why; `--software` and `--hardware` override it. The desktop's compositor decides for itself; this is for anvil only.
 - On the lab desktop (Nvidia): the commands in `os/files/test-session/rouge-session`'s header; extra environment for the compositor goes in `ROUGE_SESSION_ENV`, as `ROUGE_GFX_ANVIL_ENV` does for `rouge-test-graphics`.
 
-## 9. Proposed: the drawing thread at real time (T274)
+## 9. The drawing thread runs on time (T274, D419)
 
-Not built. The compositor's drawing thread, and nothing else, runs at the lowest real-time priority, so that it runs within half a millisecond of waking however busy the processors are.
+The compositor draws every frame on one thread. However busy the processors are, that thread should run within half a millisecond of waking, in 99 of 100 frames.
 
-**Who does what.** The OS: two lines of the session unit, the image's test, this text. The desktop: the compositor's code and its check.
+It takes two settings, which work only together:
 
-**The grant.** `LimitRTPRIO=1` and `LimitRTTIME=500ms:2s`. The soft limit of 500 ms is a proposal, to be confirmed on the laptop from the thread's longest stretch without a sleep (`lab/smooth.sh --longest --cold`): a first start compiles the card's programs, and losing the priority on the first day would be worse than half a second on one processor. The hard limit of 2 s only ends a compositor whose handler did not work and that would otherwise hold a processor for good.
+1. **The kernel runs a woken thread at once** (`preempt=full`, `os/files/bootc/80-rouge-preempt.toml`). With the kernel's own default an ordinary thread that wakes waits for the next tick when every processor is busy: a millisecond on our PCs' kernel, four on the Mac's. On x86_64 since D419; on aarch64 after the same reading on a Mac.
+2. **The drawing thread asks for a short time slice**, 300 µs. The kernel then lets it run before threads with a longer one. This is the desktop's part, one value in the call the compositor already makes at its start (`ask_for_speed`). Not built yet.
 
-**The compositor**, in this order, before it starts a thread or a program:
+**What it does not take.** No privilege and no real-time priority. The thread gets no larger share of a processor than any other, so a compositor that loops cannot hold a computer. A thread or a program it starts does not inherit the slice.
 
-1. Asks for its speed (`ask_for_speed`, as today).
-2. Installs a handler for `SIGXCPU`.
-3. Takes `SCHED_RR` 1 with `SCHED_RESET_ON_FORK`, so that no thread or child of it has the priority.
-4. Sets both the soft and the hard limit of its own `RLIMIT_RTPRIO` to 0, so that nothing of it can take the priority again.
+**Who else may ask.** Any thread may, an app's drawing thread too. A short slice makes a thread run sooner, not more.
 
-**Giving it back.** The signal goes to the process, so the handler names the drawing thread by its id. It sets `SCHED_OTHER|SCHED_RESET_ON_FORK` (the kernel refuses the call without the second flag). The thread also watches its own share of a processor over a second and steps down the same way above a bound. Both steps are one way for the life of the process. The bound comes from measurements; the first suggestion is 80 %, not counted in the first ten seconds after a start or a resume, when a card's programs are compiled.
+**What was measured** (test PC, three loads with every core busy, and the same with only two processors left): the target is missed today, missed with either setting alone, and held with both. No refresh was missed.
 
-**Only where the card draws.** A compositor that draws in software does not take the priority, and one that falls back to software while running gives it back at once.
+**What it costs.** Programs that compute, that wake each other or that take fresh memory run as fast as before, and the computer at rest draws the same power. Starting very many tiny programs is 4 to 7 % slower.
 
-**Speed.** The minimum the compositor asked for (`util_min` 512) is its own setting, so the kernel keeps it across the change of policy. `/proc/PID/sched` shows it as `uclamp.min`, beside `policy` and `prio`. A kernel without `UCLAMP_TASK` (our generic kernels, until T1519) runs a real-time thread at full speed while it draws: accepted.
+**How it is checked.** The product image's own start says which preemption the kernel took (test P2). `lab/smooth.sh` reads the thread's waits on a real machine.
 
-**It says what it is.** The control socket's `info` has a word for it, `realtime`: real time, given back and why, or refused. Each change is one line in the log.
-
-**Tests.**
-
-- Image: the word, beside `chrt` on the drawing thread. Its other threads, its children and an app are `SCHED_OTHER`; `prlimit` shows both limits; a child inherits the time limit and not the priority. The test's machine draws in software, so the real-time state itself needs a machine with a card.
-- Image or card: `kill -XCPU` leaves the session running and the word says why.
-- Desktop's check: a thread kept busy steps down, both by the limit and by its share.
-
-**Before it lands on `main`:** an outside reading by both readers, since a fault here stops a computer.
+**The way not taken: real time.** The lowest real-time priority holds the target too, and was designed first. It needs a limit on the unit, a handler that gives the priority back, a watch on the thread's own share, and care that nothing inherits it, because a real-time thread that loops can stop a computer. It stays the fallback, should a machine turn up on which the two settings are not enough.
