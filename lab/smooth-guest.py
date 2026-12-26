@@ -10,7 +10,7 @@ lever of the base system at a time. Runs as root on the TEST image.
 Every change a run makes is first written to the undo journal (UNDO), so
 that `restore` puts it back after any end of the run.
 """
-import argparse, contextlib, ctypes, fcntl, json, math, mmap, os, pwd, random, re, resource, shutil, signal, socket, struct
+import argparse, bisect, contextlib, ctypes, fcntl, json, math, mmap, os, pwd, random, re, resource, shutil, signal, socket, struct
 import subprocess, sys, threading, time
 
 HERE = "/run/smooth"
@@ -22,6 +22,7 @@ ME = os.path.abspath(__file__)
 
 # The bound agreed with the desktop (T274): wake to running, in 99 of 100.
 WAIT_BOUND_MS = 0.5
+COMM = "rouge-composito"  # the compositor's name as the kernel keeps it
 LOADS = ["none", "cpu", "build", "bigwrite", "smallwrite", "memory", "cpu+bigwrite"]
 # The levers of a run that names none. The others gave no gain on the test PC
 # (bfq, iocost) or are refused at run time (preempt), and run when named.
@@ -107,6 +108,13 @@ def undo_one(e):
             os.rmdir(TRACE)
     elif kind == "session":
         sh("rouge-session", "stop", e["user"], check=False)
+    elif kind == "session-again":
+        if sh("systemctl", "is-active", f"rouge-session@{e['user']}.service", check=False) != "active":
+            sh("rouge-session", "start", e["user"], timeout=90)
+    elif kind == "scale":
+        Desk(e["user"]).ask("set_scale", scale=e["scale"], way=e["way"])
+    elif kind == "vt":
+        sh("chvt", e["vt"])
 
 
 def undo_to(mark=0):
@@ -239,12 +247,12 @@ class Desk:
         self.uid = pwd.getpwnam(user).pw_uid
         self.unit = f"rouge-session@{user}.service"
 
-    def ask(self, cmd):
+    def ask(self, cmd, **fields):
         s = socket.socket(socket.AF_UNIX)
         s.settimeout(10)
         with s:
             s.connect(f"/run/user/{self.uid}/wayland-1.control")
-            s.sendall(json.dumps({"cmd": cmd}).encode() + b"\n")
+            s.sendall(json.dumps({"cmd": cmd, **fields}).encode() + b"\n")
             b = b""
             while not b.endswith(b"\n"):
                 got = s.recv(65536)
@@ -320,11 +328,65 @@ class Input:
 
 # --- one window of measurement --------------------------------------------------------------
 
-def front_window(desk):
+def front_window(desk, app=None):
+    """The window that has the keyboard, or `app`'s newest one."""
     ws = [w for w in desk.ask("windows")["windows"] if w["mapped"] and not w.get("minimized")]
     if not ws:
         raise Failed("no window on the desktop to move")
+    if app:
+        named = [w for w in ws if w["app_id"] == app]
+        if not named:
+            raise Failed(f"no window of {app}")
+        return max(named, key=lambda w: w["id"])
     return ([w for w in ws if w["focused"]] or ws)[0]
+
+
+def grip(w):
+    """Where a window is held to be moved: its frame's title, or else a point of what it
+    says of itself can be dragged (its title bar is its own, with controls in it)."""
+    g = w["frame"] or w
+    if w["frame"]:
+        return g["x"] + g["width"] * 0.45, g["y"] + 14
+    areas = (w.get("shape") or {}).get("drag") or []
+
+    def drags(x, y):
+        held = False
+        for how, ax, ay, aw, ah in areas:
+            if ax <= x < ax + aw and ay <= y < ay + ah:
+                held = how == "add"
+        return held
+
+    for part in (0.45, 0.3, 0.6, 0.2, 0.7, 0.1, 0.8, 0.9):
+        x = w["width"] * part
+        for y in (6, 22):
+            if drags(x, y):
+                return g["x"] + x, g["y"] + y
+    return g["x"] + g["width"] * 0.45, g["y"] + 4
+
+
+def bring_up(desk, pointer, app):
+    """Gives `app`'s newest window the keyboard, and with it the top: a window that a script
+    opens comes under the one in use. Clicks near its edges until one of them shows."""
+    for part in (None, 0.5, 0.9, 0.1, 0.7, 0.3):
+        w = front_window(desk, app)
+        if w["focused"]:
+            return
+        if part is None:
+            continue
+        g = w["frame"] or w
+        for x, y in ((g["x"] + g["width"] - 8, g["y"] + g["height"] * part),
+                     (g["x"] + g["width"] * part, g["y"] + g["height"] - 8),
+                     (g["x"] + 8, g["y"] + g["height"] * part)):
+            if 0 <= x < pointer.w and 0 <= y < pointer.h:
+                pointer.to(x, y)
+                time.sleep(0.1)
+                pointer.button(1)
+                time.sleep(0.05)
+                pointer.button(0)
+                time.sleep(0.4)
+                if front_window(desk, app)["focused"]:
+                    return
+    raise Failed(f"{app}'s window could not be brought to the front")
 
 
 def percentile(values, q):
@@ -332,13 +394,13 @@ def percentile(values, q):
     return v[min(len(v) - 1, int(q * len(v)))] if v else 0
 
 
-def drag(desk, pointer, seconds):
+def drag(desk, pointer, seconds, period=2.5, reach=150, app=None):
     """Moves the front window round a circle by its title and reads the compositor's frame log
     meanwhile."""
-    w = front_window(desk)
+    w = front_window(desk, app)
     g = w["frame"] or w
-    x0, y0 = g["x"] + g["width"] * 0.45, g["y"] + (14 if w["frame"] else 4)
-    radius = max(20, min(150, (pointer.h - y0) / 3, (pointer.w - x0) / 2, x0 / 2))
+    x0, y0 = grip(w)
+    radius = max(20, min(reach, (pointer.h - y0) / 3, (pointer.w - x0) / 2, x0 / 2))
     recent, whole, stop, moved = {}, {}, threading.Event(), [0.0]
 
     def reader():
@@ -346,7 +408,7 @@ def drag(desk, pointer, seconds):
             f = desk.ask("frames")["frames"]
             recent.update((at, us) for at, us in f["recent"])
             whole.update((at, us) for at, us in f["whole"])
-            now = front_window(desk)
+            now = front_window(desk, app)
             n = now["frame"] or now
             moved[0] = max(moved[0], math.hypot(n["x"] - g["x"], n["y"] - g["y"]))
             stop.wait(0.2)
@@ -361,7 +423,7 @@ def drag(desk, pointer, seconds):
     late_ticks = []
     t0 = last = time.monotonic()
     while (now := time.monotonic()) - t0 < seconds:
-        a = 2 * math.pi * (now - t0) / 2.5
+        a = 2 * math.pi * (now - t0) / period
         pointer.to(x0 + radius * math.sin(a), y0 + radius * (1 - math.cos(a)))
         late_ticks.append((now - last) * 1000 - 4)
         last = now
@@ -473,6 +535,301 @@ class Trace:
             "busy_s": round(busy, 3),
             "lost": lost,
         }
+
+
+# --- the longest stretch without a sleep ----------------------------------------------------
+
+class Switches:
+    """Every switch to and from a thread: all of them are recorded, since the thread of a
+    session that is only starting has no number yet."""
+
+    def __init__(self):
+        journal(kind="tracing")
+        if not os.path.isdir(TRACE):
+            os.mkdir(TRACE)
+        write(TRACE + "/tracing_on", "0")
+        write(TRACE + "/trace_clock", "mono")
+        write(TRACE + "/buffer_size_kb", "16384")
+        write(TRACE + "/events/sched/sched_switch/enable", "1")
+
+    def only(self, tid):
+        write(TRACE + "/events/sched/sched_switch/filter", f"prev_pid == {tid} || next_pid == {tid}" if tid else "0")
+
+    def start(self):
+        write(TRACE + "/trace", "")
+        write(TRACE + "/tracing_on", "1")
+
+    def stop(self, tid):
+        """The thread's runs: (from, to, whether it then slept), in seconds. Only while it
+        was the compositor: at a session's start the same process is a script first."""
+        write(TRACE + "/tracing_on", "0")
+        lost = 0
+        for c in os.listdir(TRACE + "/per_cpu"):
+            lost += int(re.search(r"overrun: (\d+)", read(f"{TRACE}/per_cpu/{c}/stats")).group(1))
+        runs, began = [], None
+        line_re = re.compile(r" (\d+\.\d+): sched_switch: .*?prev_comm=(.+?) prev_pid=(\d+) prev_prio=\d+ prev_state=(\S+) ==> .*next_pid=(\d+)")
+        mine = f"_pid={tid} "
+        with open(TRACE + "/trace") as f:
+            for line in f:
+                if mine not in line:
+                    continue
+                m = line_re.search(line)
+                if not m:
+                    continue
+                t = float(m.group(1))
+                if int(m.group(5)) == tid:
+                    began = t
+                elif int(m.group(3)) == tid and began is not None:
+                    if m.group(2) == COMM:
+                        runs.append((began, t, not m.group(4).startswith("R")))
+                    began = None
+        return runs, lost
+
+
+def longest_stretch(runs):
+    """The most processor time the thread had between two sleeps: what RLIMIT_RTTIME counts."""
+    most = now = 0.0
+    for a, b, slept in runs:
+        now += b - a
+        most = max(most, now)
+        if slept:
+            now = 0.0
+    return most
+
+
+def highest_share(runs, span=1.0):
+    """The largest part of any `span` seconds that the thread was running."""
+    starts, before = [a for a, _, _ in runs], [0.0]
+    for a, b, _ in runs:
+        before.append(before[-1] + b - a)
+
+    def busy_until(t):
+        i = bisect.bisect_right(starts, t)
+        if not i:
+            return 0.0
+        a, b, _ = runs[i - 1]
+        return before[i - 1] + min(t, b) - a
+
+    places = starts + [b - span for _, b, _ in runs]
+    return max((busy_until(t + span) - busy_until(t) for t in places), default=0.0) / span
+
+
+def audio(user):
+    """Whether the audio services' data threads are real time while a silent stream plays."""
+    unit = "smooth-silence.service"
+    journal(kind="unit", user=user, unit=unit)
+    # Zeros, at no volume; and nothing of it is remembered for the next stream.
+    as_user(user, "systemd-run", "--user", "--quiet", "--collect", f"--unit={unit}", "-p", "RuntimeMaxSec=30",
+            "/usr/bin/pw-cat", "--playback", "--raw", "--rate", "48000", "--channels", "2", "--format", "s16",
+            "--volume", "0", "-P", "{ state.restore-props = false state.restore-target = false }", "/dev/zero")
+    time.sleep(4)
+    nodes = json.loads(as_user(user, "pw-dump"))
+    playing = any((n.get("info") or {}).get("props", {}).get("application.name") == "pw-cat"
+                  and n["info"].get("state") == "running" for n in nodes if n.get("type") == "PipeWire:Interface:Node")
+    uid = pwd.getpwnam(user).pw_uid
+    found = []
+    for pid in filter(str.isdigit, os.listdir("/proc")):
+        with contextlib.suppress(OSError):
+            name = read(f"/proc/{pid}/comm")
+            if name not in ("pipewire", "wireplumber", "pipewire-pulse", "pw-cat") or os.stat(f"/proc/{pid}").st_uid != uid:
+                continue
+            for tid in map(int, os.listdir(f"/proc/{pid}/task")):
+                thread = read(f"/proc/{pid}/task/{tid}/comm")
+                if thread.startswith("data-loop"):
+                    a = sched_get(tid)
+                    found.append({"process": name, "thread": thread, "priority": a["priority"],
+                                  "policy": {0: "OTHER", 1: "FIFO", 2: "RR"}.get(a["policy"], str(a["policy"]))})
+    as_user(user, "systemctl", "--user", "stop", unit, check=False)
+    for f in found:
+        say("audio-thread " + " ".join(f"{k}={v}" for k, v in f.items()))
+    services = [f for f in found if f["process"] != "pw-cat"]
+    realtime = bool(services) and all(f["policy"] in ("FIFO", "RR") for f in services)
+    say(f"audio stream_running={'yes' if playing else 'no'} services_data_threads={len(services)} "
+        f"all_realtime={'yes' if realtime else 'no'}")
+    return {"playing": playing, "threads": found, "all_realtime": realtime}
+
+
+def picture(desk):
+    s = socket.socket(socket.AF_UNIX)
+    s.settimeout(30)
+    with s:
+        s.connect(f"/run/user/{desk.uid}/wayland-1.control")
+        s.sendall(b'{"cmd":"picture"}\n')
+        f = s.makefile("rb")
+        head = json.loads(f.readline())
+        if not head.get("ok") or len(f.read(head["bytes"])) != head["bytes"]:
+            raise Failed(f"no picture: {head}")
+
+
+def app_units(user):
+    out = as_user(user, "systemctl", "--user", "list-units", "--no-legend", "--plain", "app-*.service")
+    return {line.split()[0] for line in out.splitlines() if line}
+
+
+def run_longest(args):
+    """The drawing thread alone through what the desktop does, one thing at a time."""
+    active = sh("systemctl", "list-units", "--no-legend", "--plain", "--state=active", "rouge-session@*.service")
+    running = active.split()[0].split("@")[1].removesuffix(".service") if active else None
+    user = args.user or running or "dev"
+    desk = Desk(user)
+    had = sh("systemctl", "is-active", desk.unit, check=False) == "active"
+    trace = Switches()
+    results, state = [], {}
+
+    def wait_ready():
+        for _ in range(90):
+            with contextlib.suppress(Failed, OSError):
+                if desk.ask("launcher")["launcher"]["ready"]:
+                    return
+            time.sleep(1)
+        raise Failed("the desktop is not ready after 90 s")
+
+    def step(name, act, rest=3):
+        try:
+            tid = state.get("tid")
+            trace.only(tid)
+            trace.start()
+            t0 = time.monotonic()
+            note = act() or ""
+            time.sleep(rest)
+            took = time.monotonic() - t0
+            runs, lost = trace.stop(tid or desk.pid())
+            if lost:
+                raise Failed(f"the trace lost {lost} events")
+            if not runs:
+                raise Failed("the drawing thread was never seen")
+            if tid and desk.pid() != tid:
+                raise Failed("the compositor was restarted")
+            r = {"step": name, "stretch_ms": round(longest_stretch(runs) * 1000, 2),
+                 "share_1s_pct": round(100 * highest_share(runs), 1),
+                 "busy_ms": round(1000 * sum(b - a for a, b, _ in runs)), "seconds": round(took, 1)}
+            results.append(r)
+            say("longest " + " ".join(f"{k}={v}" for k, v in r.items()) + note)
+        except (Failed, OSError, subprocess.TimeoutExpired) as err:
+            results.append({"step": name, "invalid": str(err)})
+            say(f'longest step={name} valid=no why="{err}"')
+        finally:
+            write(TRACE + "/tracing_on", "0")
+
+    def skip(name, why):
+        say(f'skipped step={name} why="{why}"')
+
+    pointer = None
+    bad = []
+    try:
+        # A session's start: only the test account's running session is ended for it.
+        if had and user != "dev" and not args.restart_session:
+            skip("session-start", f"{user}'s session is running; --restart-session ends and starts it")
+        else:
+            journal(kind="session-again" if had else "session", user=user)
+            if had:
+                sh("rouge-session", "stop", user, timeout=90)
+                time.sleep(3)
+
+            def start():
+                sh("rouge-session", "start", user, timeout=90)
+                wait_ready()
+            step("session-start", start, rest=8)
+        if sh("systemctl", "is-active", desk.unit, check=False) != "active":
+            journal(kind="session", user=user)
+            sh("rouge-session", "start", user, timeout=90)
+        wait_ready()
+        if desk.ask("lock_state")["lock"]["stage"] != "open":
+            raise Failed("the screen is locked")
+        time.sleep(5)
+        state["tid"] = desk.pid()
+        out = desk.ask("info")["output"]
+        say(json.dumps({"image": sh("sh", "-c", ". /usr/lib/os-release; echo $PRETTY_NAME $IMAGE_VERSION"),
+                        "cpus": len(os.sched_getaffinity(0)), "backend": desk.ask("info")["backend"], "output": out}))
+        step("idle", lambda: None)
+        skip("wallpaper-change", "this desktop has no way to change its wallpaper yet; it is drawn anew at a scale change")
+
+        was = desk.ask("scale")["outputs"][0]
+        journal(kind="scale", user=user, scale=was["scale"], way=was["way"])
+
+        def rescale():
+            for scale in (1.5 if was["scale"] != 1.5 else 1.25, 2, was["scale"]):
+                desk.ask("set_scale", scale=scale)
+                time.sleep(2)
+        step("scale-change", rescale)
+
+        vt = read("/sys/class/tty/tty0/active").removeprefix("tty")
+        journal(kind="vt", vt=vt)
+
+        def away():
+            sh("chvt", "1")
+            time.sleep(3)
+            sh("chvt", vt)
+        step("vt-away-and-back", away, rest=5)
+
+        if args.sleep:
+            step("sleep-and-wake", lambda: sh("rtcwake", "-m", "freeze", "-s", "10", timeout=90) and None, rest=8)
+        else:
+            skip("sleep-and-wake", "only with --sleep")
+
+        def pictures():
+            for _ in range(3):
+                picture(desk)
+                time.sleep(1)
+        step("picture-of-screen", pictures)
+
+        opened = []
+
+        def open_app(name):
+            before = app_units(user)
+            as_user(user, "/usr/libexec/rouge-dev/rouge-dev-app", name, timeout=60)
+            time.sleep(3)
+            for unit in app_units(user) - before:
+                journal(kind="unit", user=user, unit=unit)
+                opened.append(unit)
+
+        def apps():
+            names = [l.split("\t")[0] for l in read("/usr/lib/rouge/dev/apps.list").splitlines() if l and l[0] != "#"][:5]
+            for name in names:
+                open_app(name)
+            return f" apps={','.join(names)}"
+        step("five-apps", apps, rest=5)
+
+        pointer = Input(round(out["size"][0] / out["scale"]), round(out["size"][1] / out["scale"]))
+
+        def fast_drag(app, needs_blur):
+            def act():
+                before = desk.ask("material")["stats"]["blurs"]
+                f = drag(desk, pointer, 8, period=0.7, reach=300, app=app)
+                blurs = desk.ask("material")["stats"]["blurs"] - before
+                if f["moved_pt"] < 10:
+                    raise Failed(f"{app}'s window did not move: it is covered where it is held")
+                if needs_blur and not blurs:
+                    raise Failed("nothing was blurred again")
+                return f" window={app} blurs={blurs} frames={f['drawn']}"
+            return act
+
+        # Messages is the app with a blur behind a part of its window. The windows this run
+        # opened are ended first; then it is dragged itself, and then an opaque window over it.
+        for unit in opened:
+            as_user(user, "systemctl", "--user", "stop", unit, check=False)
+        for name, top, app, needs_blur in (
+                ("drag-blurred-window", "messages", "com.rougeos.prototypes.Messages", True),
+                ("drag-over-blurred-window", "demo", "com.rougeos.Demo", False)):
+            open_app(top)
+            time.sleep(3)
+            try:
+                bring_up(desk, pointer, app)
+            except Failed as err:
+                say(f'note step={name} why="{err}"')
+            step(name, fast_drag(app, needs_blur))
+
+        sound = audio(user)
+    finally:
+        if pointer:
+            pointer.close()
+        bad = undo_to(0)
+        say("put back: " + ("everything" if not bad else f"NOT ALL: {bad}"))
+    valid = [r for r in results if "stretch_ms" in r]
+    if valid:
+        say(f"longest of-all stretch_ms={max(r['stretch_ms'] for r in valid)} share_1s_pct={max(r['share_1s_pct'] for r in valid)}")
+    json.dump({"results": results, "audio": sound}, open(HERE + "/results.json", "w"), indent=1)
+    return 1 if bad or len(valid) != len(results) or not results else 0
 
 
 def stalls(cgroup):
@@ -833,6 +1190,8 @@ def run(args):
     os.sched_setscheduler(0, os.SCHED_RR | os.SCHED_RESET_ON_FORK, os.sched_param(2))
     if not os.path.isdir("/sys/kernel/tracing/events"):
         raise Failed("no tracefs")
+    if args.longest:
+        return run_longest(args)
 
     active = sh("systemctl", "list-units", "--no-legend", "--plain", "--state=active", "rouge-session@*.service")
     user = args.user or (active.split()[0].split("@")[1].removesuffix(".service") if active else "dev")
@@ -962,6 +1321,9 @@ def main():
     p.add_argument("--all-pairs", action="store_true")
     p.add_argument("--user")
     p.add_argument("--keep-cpus")
+    p.add_argument("--longest", action="store_true")
+    p.add_argument("--sleep", action="store_true")
+    p.add_argument("--restart-session", action="store_true")
     p.add_argument("--seconds", type=float, default=8)
     p.add_argument("--settle", type=float, default=2)
     p.add_argument("--openings", type=int, default=4)

@@ -32,6 +32,17 @@
 # force, window not moving) has valid=no and why=, and the exit status is 1.
 # Frames alone, with nothing changed: lab/smooth.sh --levers none [--loads none].
 #
+# lab/smooth.sh --longest [--sleep] [--restart-session] is the other
+# measurement: the drawing thread alone through a session's start (the dev
+# account's session is ended and started again; another's only with
+# --restart-session), a scale change, a switch away to terminal 1 and back, a
+# picture of the screen, five apps opened, a window with a blur dragged fast and
+# an opaque one dragged over it, and with --sleep a sleep of 10 s woken by the
+# clock. For each:
+# the most processor time it had without sleeping (stretch_ms) and the largest
+# part of any second it ran (share_1s_pct). Then a silent stream is played and
+# the audio services' data threads are read: real time or not. About 2 minutes.
+#
 # Needs: the machine running our TEST image, reachable with lab/ssh.sh (from a
 # git worktree, link build/lab to the main checkout's). Takes about six
 # minutes as it is. Do not use the machine meanwhile: the script moves
