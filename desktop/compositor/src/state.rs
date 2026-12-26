@@ -3261,7 +3261,7 @@ impl DmabufHandler for Comp {
             #[cfg(not(feature = "scanout-check"))]
             let tell = true;
             if self.scanout.is_on && tell {
-                let node = self.backend.render_node().filter(|_| crate::scanout::shown_alike(dmabuf.format().code));
+                let node = self.backend.render_node().filter(|_| crate::scanout::shown_alike(smithay::backend::allocator::Buffer::format(&dmabuf).code));
                 dmabuf.set_node(node);
             }
             let _ = notifier.successful::<Comp>();
