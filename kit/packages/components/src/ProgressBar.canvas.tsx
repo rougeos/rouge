@@ -1,53 +1,50 @@
-// ProgressBar: every state, and one that counts, then copies, for its two ways to change.
+// ProgressBar: every state, and one that gets a new share each second, at a sidebar's width and a
+// dialog's.
 import { useEffect, useState, type FC } from "react";
-import { entry, variants } from "@rouge-kit/canvas";
+import { entry } from "@rouge-kit/canvas";
 import { tiwi } from "@rouge-kit/style";
-import { Button } from "./button.tsx";
 import { Column } from "./column.tsx";
 import { Preview } from "./preview.tsx";
 import { ProgressBar } from "./progressBar.tsx";
 import { Row } from "./row.tsx";
+import { Switch } from "./switch.tsx";
 
 //
 // Constants.
 //
 
-const VALUES: Record<string, number | undefined> = {
-  "Total not known": undefined,
-  None: 0,
-  "A little": 0.004,
-  "42%": 0.42,
-  "99%": 0.99,
-  Done: 1,
-};
+const VALUES: [string, number | undefined][] = [
+  ["Total not known", undefined],
+  ["None", 0],
+  ["A little", 0.004],
+  ["42%", 0.42],
+  ["99%", 0.99],
+  ["Done", 1],
+];
 
-/** The live one: counted for this long, then copied in steps of uneven size, as disks do. */
-const COUNTING_MS = 3000;
-const STEP_MS = 200;
-const TOTAL_MB = 100;
+const WIDTHS = [160, 400];
 
-type Phase = "idle" | "counting" | "copying" | "done";
+/** The live one: a new share each second, in steps of uneven size, as disks give them. It rests a
+ *  few seconds when done and starts again. */
+const STEPS = [0.04, 0.11, 0.17, 0.31, 0.36, 0.52, 0.6, 0.66, 0.83, 0.95, 1, 1, 1, 0];
 
 //
 // Style.
 //
 
-const Note = tiwi.text`
+const Sample = tiwi(Column)`
+  gap-4
+`;
+
+const State = tiwi(Row)`
+  items-center
+  gap-4
+`;
+
+const Name = tiwi.text`
+  w-28
   text-xs
   text-tertiary
-  whitespace-normal
-  mt-4
-  w-[350px]
-`;
-
-const Sample = tiwi(Column)`
-  gap-2
-  w-[350px]
-`;
-
-const Buttons = tiwi(Row)`
-  gap-2
-  mt-2
 `;
 
 const Words = tiwi.text`
@@ -60,38 +57,30 @@ const Words = tiwi.text`
 // Component.
 //
 
-const CountThenCopy: FC = () => {
-  const [phase, setPhase] = useState<Phase>("idle");
-  const [done, setDone] = useState(0);
+const Live: FC = () => {
+  const [step, setStep] = useState(0);
+  const [isUnknown, setIsUnknown] = useState(false);
 
   useEffect(() => {
-    if (phase === "counting") {
-      const timer = setTimeout(() => setPhase("copying"), COUNTING_MS);
-      return () => clearTimeout(timer);
-    }
-    if (phase === "copying") {
-      let copied = 0;
-      const timer = setInterval(() => {
-        copied = Math.min(TOTAL_MB, copied + 1 + ((copied * 7) % 5));
-        setDone(copied);
-        if (copied === TOTAL_MB) setPhase("done");
-      }, STEP_MS);
-      return () => clearInterval(timer);
-    }
-  }, [phase]);
-
-  const start = () => {
-    setDone(0);
-    setPhase("counting");
-  };
+    const timer = setInterval(() => setStep((s) => (s + 1) % STEPS.length), 1000);
+    return () => clearInterval(timer);
+  }, []);
 
   return (
     <Sample>
-      <ProgressBar label="Copying a folder" value={phase === "counting" ? undefined : done / TOTAL_MB} testID="progress" />
-      <Words>{phase === "idle" ? "Not started" : phase === "counting" ? "Counting…" : `${done} of ${TOTAL_MB} MB`}</Words>
-      <Buttons>
-        <Button onPress={start}>Count, then copy</Button>
-      </Buttons>
+      {WIDTHS.map((width) => (
+        <State key={width}>
+          <Name>{`Live, ${width} pt`}</Name>
+          <view style={{ w: width }}>
+            <ProgressBar label="Copying a folder" value={isUnknown ? undefined : STEPS[step]} testID={`live-${width}`} />
+          </view>
+        </State>
+      ))}
+      <State>
+        <Name />
+        <Words>{isUnknown ? "Counting…" : `${Math.round(STEPS[step]! * 100)} of 100 MB`}</Words>
+      </State>
+      <Switch isChecked={isUnknown} onChange={setIsUnknown} testID="unknown">Total not known</Switch>
     </Sample>
   );
 };
@@ -102,13 +91,18 @@ const CountThenCopy: FC = () => {
 
 export const ProgressBars = entry("Progress bar", () => (
   <Preview>
-    {variants(VALUES, { "350 pt": {} }, (value) => <ProgressBar label="Copying 3 items" value={value} />, { columnWidth: 350 })}
-    <Note>A draft (T804). 6 pt high, the accent on fill-3, from the start; a share above none shows at least its round end. Total not known: a segment goes from end to end on a tinted track; with reduced motion the tinted track stands still, with no segment to read as a share.</Note>
-  </Preview>
-), { group: "Components/Progress bar", size: "content" });
-
-export const ProgressBarLive = entry("Progress bar: count, then copy", () => (
-  <Preview>
-    <CountThenCopy />
+    <Sample>
+      <Live />
+      {VALUES.map(([name, value]) => (
+        <State key={name}>
+          <Name>{name}</Name>
+          {WIDTHS.map((width) => (
+            <view key={width} style={{ w: width }}>
+              <ProgressBar label="Copying 3 items" value={value} />
+            </view>
+          ))}
+        </State>
+      ))}
+    </Sample>
   </Preview>
 ), { group: "Components/Progress bar", size: "content" });
