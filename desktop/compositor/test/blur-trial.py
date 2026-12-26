@@ -303,6 +303,9 @@ class Sizes(Trial):
 def sizes_table(title, rows):
     line = "{:<16}" + "{:>32}" * len(rows)
     print(f"-- {title}; ms: med/p90/p99/max (n), no p99 under 300 frames", flush=True)
+    first = rows[0][1]["times"]
+    if not first.get("why"):
+        print("card: " + ("a software painter (its times say nothing of a card)" if first["software"] else "a graphics card"))
     print(line.format("", *(name for name, _ in rows)))
     print(line.format("reads, px", *(" ".join(f"{w}x{h}" for w, h in r["regions"]) for _, r in rows)))
     print(line.format("reads, Mpx sum", *(f"{sum(w * h for w, h in r['regions']) / 1e6:.3f}" for _, r in rows)))
