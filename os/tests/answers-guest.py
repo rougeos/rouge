@@ -4,6 +4,9 @@ task T1733). Run as root by os/tests/accounts.py, part AN, on the TEST image.
 
     answers-guest.py first    makes the accounts an1, an2 and an3, signs the
                               first two in, and runs AN1 to AN5
+    answers-guest.py apps     (after `first`) AN8, with rouge-apps and a small
+                              signed repository (flatpak-repo.sh, beside this
+                              file), served to this machine alone
     answers-guest.py saves N  (after `first`) as an1, saves yes and no in turn
                               for ever, in the background; ends after N with
                               the last revision that was answered. The machine
@@ -16,6 +19,13 @@ task T1733). Run as root by os/tests/accounts.py, part AN, on the TEST image.
     answers-guest.py boxed METHOD PARAMETERS
                               (as a person) the same, in a sandbox of an app
     answers-guest.py loop     (as an1) the saves
+    answers-guest.py pair REVISION
+                              (as an1) two switches at the same moment, both
+                              drawn at REVISION; prints both replies
+    answers-guest.py five     (as an1) a fifth connection beside four that say
+                              nothing, and one more after them
+    answers-guest.py job METHOD PARAMETERS
+                              (as an1) a change by rouge-apps, to its end
 
 Prints one JSON object on its last line: {"results": [[id, passed, evidence],
 ...]}. A result passes only when every one of its checks ran and held.
@@ -23,26 +33,29 @@ Prints one JSON object on its last line: {"results": [[id, passed, evidence],
 import json
 import os
 import pwd
+import re
 import socket
 import subprocess
 import sys
+import threading
 import time
 
 SOCKET = "/run/rouge-answers/answers"
-GRANTS = "/run/rouge-answers/grants"
 STATE = "/var/lib/rouge/area/services/rouge-answers"
 UNIT = "rouge-answers.service"
+MASK = "/run/systemd/user/rouge-apps.service"
 ME = os.path.abspath(__file__)
 PASSWORD = "an-Tested-7713"
 APP, OTHER = "org.example.Maps", "org.example.Chat"
 CHECKS = {
     "AN1": ["starts", "user", "capabilities", "locks", "threads", "state", "limit"],
     "AN2": ["first", "saved", "other-none", "other-all", "other-own", "once", "stale", "forgotten", "kept"],
-    "AN3": ["own-folder", "not-the-others", "nobody-lists", "stopped", "socket-stays", "back"],
+    "AN3": ["nobody-reads", "together", "fifth", "other-served", "stopped", "socket-stays"],
     "AN4": ["person", "root", "system", "sandbox"],
     "AN5": ["closed", "opened", "held", "opened-again", "after"],
     "AN6": ["read", "not-older", "whole", "no-leftover", "on"],
     "AN7": ["gone", "same-number", "none", "file"],
+    "AN8": ["installed", "said", "removed", "reinstalled", "kept", "outside", "inside"],
 }
 done = {}
 
@@ -77,25 +90,31 @@ def must(cmd, env=None):
     return out
 
 
+def once(method, parameters, path=SOCKET, interface="com.rougeos.Answers"):
+    """The reply on one connection, or None when it ends without one."""
+    s = socket.socket(socket.AF_UNIX)
+    s.settimeout(100)
+    s.connect(path)
+    buf = b""
+    try:
+        s.sendall(json.dumps({"method": f"{interface}.{method}", "parameters": parameters}).encode() + b"\0")
+        while not buf.endswith(b"\0"):
+            b = s.recv(65536)
+            if not b:
+                return None
+            buf += b
+    except (ConnectionResetError, BrokenPipeError):
+        return None
+    return json.loads(buf[:-1])
+
+
 def call(method, parameters):
     """The reply; a connection that ends without one is tried again."""
     end = time.monotonic() + 15
     while True:
-        s = socket.socket(socket.AF_UNIX)
-        s.settimeout(20)
-        s.connect(SOCKET)
-        s.sendall(json.dumps({"method": f"com.rougeos.Answers.{method}", "parameters": parameters}).encode() + b"\0")
-        buf = b""
-        try:
-            while not buf.endswith(b"\0"):
-                b = s.recv(65536)
-                if not b:
-                    break
-                buf += b
-        except ConnectionResetError:
-            buf = b""
-        if buf.endswith(b"\0"):
-            return json.loads(buf[:-1])
+        r = once(method, parameters)
+        if r is not None:
+            return r
         if time.monotonic() > end:
             return {"closed": True}
         time.sleep(0.1)
@@ -193,29 +212,80 @@ def an2():
     r = [person("an1", "Forget", app=APP), save("an1", True, "settings", revision=2), said(person("an1", "Read", app=APP))]
     note("AN2", "forgotten", r == [{"parameters": {}}, error("Changed"), ("unanswered", True, 3)], r)
     first = said(save("an1", False))
-    sh(f"systemctl kill -s KILL {UNIT}")
+    was = show("InvocationID")
+    must(f"systemctl kill -s KILL {UNIT}")
     r = [first, said(person("an1", "Read")), said(person("an2", "Read"), OTHER)]
-    note("AN2", "kept", r == [("no", False, 4), ("no", False, 4), ("no", False, 1)], f"killed, then: {r}")
+    now = show("InvocationID")
+    note("AN2", "kept", r == [("no", False, 4), ("no", False, 4), ("no", False, 1)] and was and now and was != now,
+         f"killed, then: {r}; the service's start before {was}, after {now}")
+
+
+def by(user, args):
+    """What this script prints as `user`, in a unit of their own manager."""
+    rc, out = sh(f"systemd-run -M {user}@ --user --collect --wait -q -P /usr/bin/python3 -I {ME} {args}", timeout=150)
+    try:
+        return json.loads(out.splitlines()[-1])
+    except (ValueError, IndexError):
+        return {"rc": rc, "out": out[-400:]}
+
+
+def pair(revision):
+    gate, replies = threading.Barrier(2), []
+
+    def switch():
+        gate.wait()
+        replies.append(once("Save", {"app": APP, "origin": "settings", "answers": [{"word": "notifications", "yes": False}], "revision": revision}))
+    both = [threading.Thread(target=switch) for _ in range(2)]
+    for t in both:
+        t.start()
+    for t in both:
+        t.join()
+    return replies
+
+
+def five():
+    four = [socket.socket(socket.AF_UNIX) for _ in range(4)]
+    for s in four:
+        s.connect(SOCKET)
+    time.sleep(0.5)
+    fifth = once("Read", {})
+    # Another person's call, meanwhile: the test makes it while this file is there.
+    open("/tmp/an-four", "w").close()
+    end = time.monotonic() + 8
+    while os.path.exists("/tmp/an-four") and time.monotonic() < end:
+        time.sleep(0.05)
+    in_time = not os.path.exists("/tmp/an-four")
+    for s in four:
+        s.close()
+    return {"fifth": fifth, "in_time": in_time, "after": call("Read", {})}
 
 
 def an3():
-    one, two = f"{GRANTS}/{uid('an1')}", f"{GRANTS}/{uid('an2')}"
-    r = [as_uid("an1", f"ls -A {one}"), as_uid("an2", f"ls -A {two}")]
-    note("AN3", "own-folder", r == [(0, ""), (0, "")], r)
-    r = [as_uid("an2", f"ls -A {one}"), as_uid("an1", f"ls -A {two}"), as_uid("an2", f"cat {one}/{APP}"), as_uid("an1", f"touch {one}/{APP}")]
-    note("AN3", "not-the-others", all(rc != 0 and "Permission denied" in out for rc, out in r), r)
-    r = [as_uid("an1", f"ls {GRANTS}"), as_uid("an1", f"ls {STATE}")]
-    note("AN3", "nobody-lists", all(rc != 0 and "Permission denied" in out for rc, out in r), r)
+    r = [as_uid("an1", f"ls {STATE}"), as_uid("an1", f"cat {STATE}/{uid('an1')}.json"), as_uid("an2", f"cat {STATE}/{uid('an1')}.json")]
+    note("AN3", "nobody-reads", all(rc != 0 and "Permission denied" in out for rc, out in r), r)
+    r = by("an1", "pair 4")
+    ok = isinstance(r, list) and len(r) == 2 and None not in r
+    note("AN3", "together", ok and sorted(map(said, r), key=str) == [("no", False, 5), error("Changed")] and said(person("an1", "Read")) == ("no", False, 5), r)
+    sh("rm -f /tmp/an-four")
+    p = subprocess.Popen(["systemd-run", "-M", "an1@", "--user", "--collect", "--wait", "-q", "-P", "/usr/bin/python3", "-I", ME, "five"], stdout=subprocess.PIPE, text=True)
+    end = time.monotonic() + 20
+    while not os.path.exists("/tmp/an-four") and time.monotonic() < end:
+        time.sleep(0.05)
+    other = said(person("an2", "Read"), OTHER)
+    sh("rm -f /tmp/an-four")
+    out = p.communicate(timeout=60)[0]
+    r = json.loads(out.splitlines()[-1]) if out.strip() else {}
+    note("AN3", "fifth", "fifth" in r and r["fifth"] is None and said(r["after"]) == ("no", False, 5), r)
+    note("AN3", "other-served", other == ("no", False, 1) and r.get("in_time"), f"while an1 held four: {other}")
     must(f"systemctl stop {UNIT}")
-    note("AN3", "stopped", not os.path.exists(GRANTS), f"{GRANTS} is there: {os.path.exists(GRANTS)}")
+    note("AN3", "stopped", show("ActiveState") == "inactive" and os.path.exists(SOCKET), f"{show('ActiveState')}, socket there: {os.path.exists(SOCKET)}")
     r = said(person("an1", "Read"))
-    note("AN3", "socket-stays", r == ("no", False, 4), r)
-    note("AN3", "back", os.path.isdir(one) and not os.path.exists(two), f"after one call of an1: {sorted(os.listdir(GRANTS))}")
+    note("AN3", "socket-stays", r == ("no", False, 5) and show("ActiveState") == "active", r)
 
 
 def an4():
     r = said(person("an1", "Read"))
-    note("AN4", "person", r == ("no", False, 4), r)
+    note("AN4", "person", r == ("no", False, 5), r)
     r = call("Read", {})
     note("AN4", "root", r == error("NotAllowed"), r)
     r = run_as("systemd-run --wait -q -P -p User=rouge-example", "call", "Read", {})
@@ -236,22 +306,125 @@ def an5():
     note("AN5", "closed", r == error("Failed"), f"their manager runs, their folder is closed: {r}")
     sign_in("an1")
     r = said(person("an1", "Read"))
-    note("AN5", "opened", r == ("no", False, 4), r)
+    note("AN5", "opened", r == ("no", False, 5), r)
     # Root's, so that the sign-out does not end it.
     p = subprocess.Popen(["sleep", "300"], cwd="/home/an1/user")
     rc, out = sh("rouge-accounts signout an1")
     sign_in("an1")
+    # Both at once: the first opening, retired and still held, and the live one,
+    # on one file system.
     seen = must("for f in /sys/fs/btrfs/*-*; do for d in $f/devices/*; do echo ${f##*/} $(cat $f/metadata_uuid) $(cat /sys/block/${d##*/}/dm/name 2>/dev/null || echo -); done; done")
-    note("AN5", "held", p.poll() is None and seen.count("home-an1") >= 1, f"signout: {rc} {out[-200:]}; file systems (name, UUID, device):\n{seen}")
+    rows = [line.split() for line in seen.splitlines()]
+    live = [uuid for _, uuid, name in rows if re.fullmatch(r"home-an1(\.\d+)?", name)]
+    held = [uuid for _, uuid, name in rows if name.startswith("home-an1.retired-")]
+    note("AN5", "held", rc == 0 and p.poll() is None and len(live) == 1 and held == live,
+         f"signout: {rc} {out[-300:]}; live {live}, held {held}; file systems (name, UUID, device):\n{seen}")
     r = said(person("an1", "Read"))
-    note("AN5", "opened-again", r == ("no", False, 4), r)
+    note("AN5", "opened-again", r == ("no", False, 5), r)
     p.kill()
     p.wait()
-    r = said(save("an1", True, "settings"))
-    note("AN5", "after", r == ("yes", False, 5), r)
+    r = said(save("an1", True, "settings", revision=5))
+    note("AN5", "after", r == ("yes", False, 6), r)
+
+
+def job(method, parameters):
+    """A change that rouge-apps makes, followed to its end: its last row."""
+    path = f"/run/user/{os.getuid()}/rouge-apps/apps"
+
+    def ask(m, p):
+        r = once(m, p, path, "com.rougeos.Apps") or {}
+        return r.get("parameters") or {} if "error" not in r else r
+    if method == "Install":
+        parameters["commit"] = ask("Look", parameters).get("commit", "")
+    if method == "Remove":
+        app = next((a for a in ask("List", {}).get("apps", []) if a["id"] == parameters["id"]), {})
+        parameters["installations"] = [app.get("installation")]
+    begun = ask(method, parameters)
+    end = time.monotonic() + 120
+    while "job" in begun and time.monotonic() < end:
+        # The first message of a Watch is the list as it is.
+        row = next((j for j in ask("Watch", {}).get("jobs", []) if j["job"] == begun["job"]), {})
+        if row.get("step") in ("done", "failed", "cancelled"):
+            return row
+        time.sleep(0.2)
+    return {"asked": parameters, "said": begun}
+
+
+def an8():
+    """An app's answers go with it: through rouge-apps, by another way, and at
+    an install after which an old answer would count for a new app."""
+    here = os.path.dirname(ME)
+    app, stays, system = "org.rouge.Test", "org.rouge.Test.Greedy", "com.rougeos.Nothing"
+    source, port, remotes = "an-test", 8013, "/usr/share/rouge/flatpak/remotes"
+    as_an1 = "systemd-run -M an1@ --user --collect --wait -q -P"
+
+    def state(of):
+        r = said(person("an1", "Read", app=of), of)
+        return r[:2] if isinstance(r, tuple) else r
+
+    def yes(of):
+        revision = person("an1", "Read")["parameters"]["revision"]
+        return said(save("an1", True, "settings", app=of, revision=revision), of)[0]
+
+    def change(method, of):
+        r = by("an1", f"job {method} '{json.dumps({'id': of, 'source': source} if method == 'Install' else {'id': of})}'")
+        return r.get("step"), r
+    fresh = ("unanswered", True)
+    must(f"bash {here}/flatpak-repo.sh {here}/repo")
+    must(f"mkdir -p {here}/remotes && cp {remotes}/*.flatpakrepo {here}/remotes/ && printf '[Flatpak Repo]\nTitle=The test\n' > {here}/remotes/{source}.flatpakrepo")
+    # Nothing answers for Flathub: no install waits for it.
+    must("echo 127.0.0.1 dl.flathub.org >> /etc/hosts")
+    must(f"systemd-run --unit=an-web python3 -m http.server {port} --bind 127.0.0.1 -d {here}/repo/repo && mount --bind {here}/remotes {remotes}")
+    must(f"{as_an1} flatpak remote-add --user --gpg-import={here}/repo/key.gpg {source} http://127.0.0.1:{port}/")
+    os.unlink(MASK)
+    must("systemctl --user -M an1@ daemon-reload")
+    must("systemctl --user -M an1@ restart rouge-apps.service")
+    r = [change("Install", app), change("Install", stays)]
+    note("AN8", "installed", [x[0] for x in r] == ["done"] * 2, r)
+    r = [yes(app), yes(stays), state(app)]
+    note("AN8", "said", r == ["yes", "yes", ("yes", False)], r)
+
+    r = change("Remove", app), state(app), state(stays)
+    note("AN8", "removed", r[0][0] == "done" and r[1:] == (fresh, ("yes", False)), r)
+    # An answer to an app that is not there: the next one of that name is asked
+    # about anew.
+    r = yes(app), state(app), change("Install", app), state(app), state(stays)
+    note("AN8", "reinstalled", r[:2] == ("yes", ("yes", False)) and r[2][0] == "done" and r[3:] == (fresh, ("yes", False)), r)
+
+    # Gone by the flatpak command: forgotten at the service's next start. What
+    # is installed is kept, and so is the system's own, which Flatpak does not
+    # list.
+    before = [yes(app), yes(system)]
+    must(f"{as_an1} flatpak uninstall --user -y --noninteractive {app}")
+    before.append(state(app))
+    must("systemctl --user -M an1@ restart rouge-apps.service")
+    end = time.monotonic() + 20
+    while state(app) != fresh and time.monotonic() < end:
+        time.sleep(0.2)
+    r = before, [state(app), state(stays), state(system)]
+    note("AN8", "kept", r == (["yes", "yes", ("yes", False)], [fresh, ("yes", False), ("yes", False)]), r)
+
+    # The service's own unit, which reads what sources send, has no way here.
+    pid = must("systemctl --user -M an1@ show -P MainPID rouge-apps.service")
+    u = uid("an1")
+    probe = ("import socket,sys\nfor p in sys.argv[1:]:\n s = socket.socket(socket.AF_UNIX)\n try: s.connect(p); print('connected')\n except OSError as e: print(e.strerror)")
+    paths = f"{SOCKET} /run/user/{u}/rouge-apps/bus"
+    out = sh(f"setpriv --reuid={u} --regid={u} --clear-groups python3 -I -c \"{probe}\" {paths}")
+    note("AN8", "outside", out == (0, "connected\nconnected"), out)
+    out = sh(f"nsenter -t {pid} -U -m --preserve-credentials --setuid {u} --setgid {u} python3 -I -c \"{probe}\" {paths}")
+    note("AN8", "inside", out == (0, "Permission denied\nconnected"), out)
+    must(f"umount {remotes}; systemctl stop an-web; sed -i '/dl.flathub.org/d' /etc/hosts")
+
+
+def without_rouge_apps():
+    """At a person's sign-in it has the answers forgotten to every app that is
+    not installed, as those of AN1 to AN7 are not. Before anybody signs in."""
+    os.makedirs(os.path.dirname(MASK), exist_ok=True)
+    os.symlink("/dev/null", MASK)
 
 
 def first():
+    without_rouge_apps()
     for user in ("an1", "an2", "an3"):
         account(user)
     for user in ("an1", "an2", "an3"):
@@ -266,8 +439,14 @@ def first():
         r = said(save("an3", True))
         if r != ("yes", False, 1) or not on_disk("an3"):
             raise RuntimeError(f"an3: {r}")
+        # On the disk before the cut.
         with open(f"{STATE}/../an3-was", "w") as f:
             f.write(str(uid("an3")))
+            f.flush()
+            os.fsync(f.fileno())
+        folder = os.open(f"{STATE}/..", os.O_RDONLY)
+        os.fsync(folder)
+        os.close(folder)
         must("rouge-accounts signout an3")
         must("rouge-accounts wipe an3")
     finally:
@@ -304,6 +483,7 @@ def saves(n):
 
 
 def second(revision):
+    without_rouge_apps()
     was = int(open(f"{STATE}/../an3-was").read())
     os.unlink(f"{STATE}/../an3-was")
     sign_in("an1")
@@ -366,8 +546,19 @@ def main():
         boxed(*args)
     elif cmd == "loop":
         loop()
+    elif cmd == "pair":
+        print(json.dumps(pair(int(args[0]))))
+    elif cmd == "five":
+        print(json.dumps(five()))
+    elif cmd == "job":
+        print(json.dumps(job(args[0], json.loads(args[1]))))
     elif cmd == "first":
         first()
+    elif cmd == "apps":
+        try:
+            an8()
+        finally:
+            results(["AN8"])
     elif cmd == "saves":
         saves(int(args[0]))
     elif cmd == "second":

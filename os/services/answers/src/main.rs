@@ -7,15 +7,14 @@
 //! a sandbox get further than that.
 
 mod folder;
-mod grants;
 mod messages;
 mod store;
 mod words;
 
 use messages::{Call, Error};
 use rouge_peer::{read_message, state, write_message, Caller, Slots};
+use std::os::fd::AsRawFd;
 use std::os::unix::net::UnixStream;
-use std::path::PathBuf;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::Duration;
 use store::Store;
@@ -27,13 +26,15 @@ const WRITE_TIME: Duration = Duration::from_secs(5);
 const PER_UID: usize = 4;
 const TOTAL: usize = 32;
 
-fn answer(store: &Store, uid: u32, message: &[u8]) -> Result<String, Error> {
+/// `is_there`: whether the caller still waits. A change is not made for one
+/// that has gone: it was told nothing, and may have asked for another since.
+fn answer(store: &Store, uid: u32, message: &[u8], is_there: &dyn Fn() -> bool) -> Result<String, Error> {
     match messages::parse(message)? {
         Call::Read { app } => store.read(uid, app.as_deref()).map(|(apps, revision)| messages::read_reply(apps, revision)),
         Call::Save { app, origin, answers, revision } => {
-            store.save(uid, &app, origin, &answers, revision).map(|(app, revision)| messages::save_reply(app, revision))
+            store.save(uid, &app, origin, &answers, revision, is_there).map(|(app, revision)| messages::save_reply(app, revision))
         }
-        Call::Forget { app } => store.forget(uid, &app).map(|()| messages::forget_reply()),
+        Call::Forget { app } => store.forget(uid, &app, is_there).map(|()| messages::forget_reply()),
     }
 }
 
@@ -41,7 +42,7 @@ fn answer(store: &Store, uid: u32, message: &[u8]) -> Result<String, Error> {
 fn handle(store: &Store, mut s: UnixStream, c: Caller) {
     let reply = if c.is_user_unsandboxed() {
         match read_message(&mut s, messages::CALL_MAX, READ_TIME) {
-            Ok(b) => answer(store, c.uid(), &b).unwrap_or_else(Error::reply),
+            Ok(b) => answer(store, c.uid(), &b, &|| !has_left(&s)).unwrap_or_else(Error::reply),
             Err(rouge_peer::ReadError::TooLong) => Error::BadRequest.reply(),
             Err(_) => return,
         }
@@ -60,16 +61,17 @@ fn handle(store: &Store, mut s: UnixStream, c: Caller) {
     let _ = write_message(&mut s, reply.as_bytes(), WRITE_TIME);
 }
 
-/// The one folder of the unit's RuntimeDirectory=.
-fn runtime_dir() -> std::io::Result<PathBuf> {
-    let d = std::env::var_os("RUNTIME_DIRECTORY").map(PathBuf::from).filter(|d| d.is_absolute() && !d.as_os_str().as_encoded_bytes().contains(&b':'));
-    d.ok_or_else(|| std::io::Error::new(std::io::ErrorKind::InvalidInput, "RUNTIME_DIRECTORY: start me as a systemd unit with one RuntimeDirectory="))
+/// Whether the other end is closed. One that only said it will send no more
+/// is still there.
+fn has_left(s: &UnixStream) -> bool {
+    let mut p = libc::pollfd { fd: s.as_raw_fd(), events: 0, revents: 0 };
+    // SAFETY: one pollfd, for a descriptor that is open; it does not wait.
+    unsafe { libc::poll(&mut p, 1, 0) > 0 && p.revents & (libc::POLLHUP | libc::POLLERR) != 0 }
 }
 
 fn start() -> std::io::Result<std::io::Error> {
     let listener = rouge_peer::listen_activated()?;
-    let grants = grants::Grants { dir: runtime_dir()?, open_to: grants::open_to };
-    let store = Store::new(state::state_dir()?, words::of_the_image(), folder::Folders::default(), grants);
+    let store = Store::new(state::state_dir()?, words::of_the_image(), folder::Folders::default());
     store.clean()?;
     let slots = Slots::new(PER_UID, TOTAL);
     Ok(rouge_peer::serve(&listener, &slots, Error::NotAllowed.reply().into_bytes(), move |s, c| handle(&store, s, c)))
@@ -79,4 +81,20 @@ fn main() {
     let e = start().unwrap_or_else(|e| e);
     eprintln!("rouge-answers: {e}");
     std::process::exit(1);
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::net::Shutdown;
+
+    #[test]
+    fn one_that_sends_no_more_is_still_there() {
+        let (ours, theirs) = UnixStream::pair().unwrap();
+        assert!(!has_left(&ours));
+        theirs.shutdown(Shutdown::Write).unwrap();
+        assert!(!has_left(&ours));
+        drop(theirs);
+        assert!(has_left(&ours));
+    }
 }

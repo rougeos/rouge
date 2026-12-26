@@ -35,6 +35,10 @@ StateDirectory=rouge-apps
 StateDirectoryMode=0700
 ProtectHome=tmpfs
 BindPaths=%h/config/flatpak %S/rouge-apps
+# Of Flatpak's folder it writes the repository and the catalogues. The apps,
+# what the session starts of them and the person's own rules it only reads:
+# rouge-apps-place changes those. Its socket has made them.
+ReadOnlyPaths=%h/config/flatpak/app %h/config/flatpak/exports %h/config/flatpak/overrides
 BindReadOnlyPaths=%t/.flatpak %t/rouge-apps
 # Whoever reaches rouge-answers can say yes for the person, and this reads what
 # sources send. It has answers forgotten by rouge-apps-bus, which gives none.

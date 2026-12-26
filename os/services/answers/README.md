@@ -19,7 +19,7 @@ It makes one call at a time, and a notice waits its turn. A connection that clos
 
 **The question alone** is saved with `origin: "alone"`. There is one for each permission of an app, ever. A press that closes it without an answer is saved as a no. A question that vanishes by itself (sign-out, the desktop's program ends, the computer sleeps) is not saved, and comes again with the next notice.
 
-**Settings** saves with `origin: "settings"` and the last `revision` it was given, and shows what the reply says. After `Changed` it reads again and shows that.
+**Settings** saves with `origin: "settings"` and the last `revision` it was given, and shows what the reply says. Without a `revision` the call is a `BadRequest`. After `Changed` it reads again and shows that.
 
 **Whoever installs and removes apps** calls `Forget` when an app is removed, when one is installed that was not there, and for every app with answers that is no longer installed.
 
@@ -30,13 +30,13 @@ It makes one call at a time, and a notice waits its turn. A connection that clos
 | Where | What |
 | --- | --- |
 | `/var/lib/rouge/area/services/rouge-answers/<user number>.json` | one person's answers, replaced whole at each change. Limit: 128 KiB, 1,000 apps |
-| `/run/rouge-answers/grants/<user number>/<app id>` | for each yes that Flatpak has to know, the line of the app's grant file. In memory, and gone with the service |
 
-- **A user number can be given again** after an account is removed. So the answers carry the UUID of the file system in the person's encrypted folder, which is made with the account. With another UUID the old answers count for nothing. The service reads it from `/sys` and opens nothing of the person's.
+- **A user number can be given again** after an account is removed, from the machine's next start on: the account service keeps the numbers it gave since the last one (`subid::take` in `os/accounts`, `/run/rouge/accounts/ids-given`), so two accounts never have one number while this service runs. The answers carry the UUID of the file system in the person's encrypted folder, which is made with the account. With another UUID the old answers count for nothing. The service reads it from `/sys` and opens nothing of the person's.
 - **The files of removed accounts** go at the service's first call after a start.
 - **The person's folder has to be open.** For somebody who is signed out every call says `Failed`.
-- **A file that cannot be read,** or that a newer version wrote, is left as it is, and that person's calls say `Failed`. The service never starts again from nothing.
-- **The words** are in [words](words), built into the program. After a word stands the line of the grant file that a yes becomes. `notifications` has none, since Flatpak decides nothing there. Nothing reads the grants yet: that comes with the first dialog.
+- **A file that cannot be read,** or that a newer version wrote, is left as it is, and that person's calls say `Failed`. The service never starts again from nothing, and today the person has no way out of it but root's.
+- **At 1,000 apps** a new app's first answer is not kept, a no as little as a yes: `Full`. The question comes again with the next notice.
+- **The words** are in [words](words), built into the program. A permission that Flatpak decides, and how Flatpak hears of the yes, comes with the first dialog.
 - **A word that this image does not know** stays in the file, unseen, for the newer image that wrote it.
 
 ## Threat list
@@ -44,13 +44,15 @@ It makes one call at a time, and a notice waits its turn. A connection that clos
 - **Who can reach the socket.** Every local process (mode 0666). A Flatpak app does not see it by default.
 - **Who gets what.** A person's programs outside a sandbox: that person's answers, all three calls. Root, services and sandboxed apps: `NotAllowed`, before anything of the call is read. No call names a person.
 - **What it cannot tell.** One of a person's unsandboxed programs from another ([D183](../../../decisions/D183-an-apps-name-only-restricts.md)). Any of them can answer for the person. It already has what a yes gives.
-- **What it can do that its caller cannot.** Write the grants that Flatpak will trust, for the caller's own apps only, and only the lines that `words` lists.
-- **What it reads that others control.** One call of at most 4,096 bytes within 10 s, into its type. An app's id becomes a file's name, so it is checked first: letters, digits, `_` and `-` between dots, no empty part. The account's name comes from the account service, the UUID from the kernel.
+- **What it can do that its caller cannot.** Write its own folder in the machine area, and nothing else.
+- **What it reads that others control.** One call of at most 4,096 bytes within 10 s, into its type. An app's id is held to Flatpak's rule: letters, digits, `_` and `-` between dots, no empty part. The account's name comes from the account service, the UUID from the kernel.
 - **What one person can do to another.** Fill 128 KiB of the folder's 1 MiB; it takes seven people at their limit to leave no room. Four connections a person and 32 in all, on 37 threads made at the start: eight people who hold all theirs keep others out.
-- **What another person can learn.** Nothing of what is in a file: the grants are in a folder that an access list opens to that person alone, and nobody can list the folder above it. Whether somebody has called since the service started shows, by asking for the folder of their number.
+- **What another person can learn.** Nothing: the folder is open to the service alone.
 - **When it cannot tell** which folder is open for the caller, or whether the account service is right: `Failed`, and nothing is changed. An account's file is removed only when the account service has just named another account and says that this one is not there. It says so of an account whose record is damaged too: such an account cannot sign in until it is removed.
-- **A power cut** leaves the old answers or the new, never a part. A reply is sent when the new ones are on the disk.
+- **A power cut** leaves the old answers or the new, never a part. A reply is sent when the new ones are on the disk. When that is not known, the call says `Failed`, and so do the person's next ones until it is.
+- **A caller that has gone** before its change is written changes nothing.
+- **An app that goes and comes back** between two starts of `rouge-apps`, both by the `flatpak` command, keeps its answers. That has to be closed before the first permission that Flatpak decides.
 
 ## Tests
 
-The unit tests run in the element's build. On the image: part `AN` of the accounts test (`os/tests/answers-guest.py`), `AN1` to `AN7`, with two people signed in, a folder closed and opened again, an account removed and its number given again, and a power cut during saves.
+The unit tests run in the element's build. On the image: part `AN` of the accounts test (`os/tests/answers-guest.py`), `AN1` to `AN8`, with two people signed in, a folder closed and opened again, an account removed and its number given again, a power cut during saves, and `rouge-apps` that removes and installs apps. `AN6` is one cut, at one moment: that a file is replaced whole at any other is `rouge-peer`'s to show.

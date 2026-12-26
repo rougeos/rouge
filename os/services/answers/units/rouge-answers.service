@@ -21,17 +21,12 @@ Group=rouge-answers
 # The answers, on the disk.
 StateDirectory=rouge/area/services/rouge-answers
 StateDirectoryMode=0700
-# What Flatpak reads at an app's start, in memory: a folder a person, which
-# they alone can list. Not the socket's folder but one in it: systemd removes
-# this one when the service stops, and the socket stays.
-RuntimeDirectory=rouge-answers/grants
-RuntimeDirectoryMode=0711
 UMask=0077
 # No capability at all.
 CapabilityBoundingSet=
 AmbientCapabilities=
 NoNewPrivileges=yes
-# The file system: read-only but for those two folders; no users' folders (it
+# The file system: read-only but for that folder; no users' folders (it
 # learns from /sys which file system a person's folder is); a /tmp of its own;
 # no devices.
 ProtectSystem=strict
@@ -68,8 +63,10 @@ SystemCallFilter=~@privileged @resources @aio
 SystemCallErrorNumber=EPERM
 LimitCORE=0
 # Its numbers: 37 threads, made at the start (the accepting one, and PER_UID +
-# TOTAL = 4 + 32 that serve). Memory: a peak of 21 MB seen with two people at
-# every limit, each with four calls whose answers they did not read.
+# TOTAL = 4 + 32 that serve), with one heap for all of them. Memory: a peak of
+# 20 MiB with 32 calls at once of eight people at every limit, nobody reading
+# the answers (37 MiB with a heap for each thread; aarch64).
+Environment=MALLOC_ARENA_MAX=1
 MemoryMax=64M
 MemorySwapMax=0
 TasksMax=37

@@ -53,8 +53,9 @@ method Read(app: ?string) -> (apps: []App, revision: int)
 # was sent.
 #
 # With `revision`, the call holds only if nothing has changed since the Read or
-# the Save that gave that number. Settings always sends it: a switch that was
-# drawn before an app was removed must not answer for its next install.
+# the Save that gave that number. With origin settings it has to be there, or
+# the call is a BadRequest: a switch that was drawn before an app was removed
+# must not answer for its next install.
 method Save(app: string, origin: Origin, answers: []Answer, revision: ?int) -> (app: App, revision: int)
 
 # Forgets all answers for one app, for whoever installs and removes apps. An app

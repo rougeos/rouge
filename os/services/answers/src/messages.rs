@@ -126,8 +126,7 @@ impl Error {
 }
 
 /// An app's id as Flatpak allows it: at least two parts between dots, none
-/// empty, of `[A-Za-z0-9_-]`, at most 255 bytes. So it is one file name, and
-/// never hidden.
+/// empty, of `[A-Za-z0-9_-]`, at most 255 bytes.
 pub fn is_app_id(id: &str) -> bool {
     id.len() <= 255
         && id.split('.').count() >= 2
@@ -147,7 +146,8 @@ pub fn parse(message: &[u8]) -> Result<Call, Error> {
         Some("Save") => {
             let Object(p) = serde_json::from_str::<Object<SaveParameters>>(parameters).map_err(bad)?;
             let twice = (1..p.answers.len()).any(|i| p.answers[..i].iter().any(|a| a.word == p.answers[i].word));
-            if p.answers.is_empty() || p.answers.len() > WORDS_MAX || twice || p.revision > Some(REVISION_MAX) {
+            let is_blind = p.origin == Origin::Settings && p.revision.is_none();
+            if p.answers.is_empty() || p.answers.len() > WORDS_MAX || twice || is_blind || p.revision > Some(REVISION_MAX) {
                 return Err(Error::BadRequest);
             }
             Ok(Call::Save { app: id(p.app)?, origin: p.origin, answers: p.answers, revision: p.revision })
@@ -316,6 +316,8 @@ mod tests {
             ("Save", save(r#""answers":[{"word":"w","yes":true}],"revision":-1"#)),
             ("Save", save(r#""answers":[{"word":"w","yes":true}],"revision":9007199254740992"#)),
             ("Save", save(r#""answers":[{"word":"w","yes":true}],"revision":1.5"#)),
+            ("Save", save(r#""answers":[{"word":"w","yes":true}]"#).replace("alone", "settings")),
+            ("Save", save(r#""revision":null,"answers":[{"word":"w","yes":true}]"#).replace("alone", "settings")),
             ("Save", r#"{"app":"a.b","origin":"system","answers":[{"word":"w","yes":true}]}"#.into()),
             ("Save", r#"{"app":"a.b","answers":[{"word":"w","yes":true}]}"#.into()),
         ] {

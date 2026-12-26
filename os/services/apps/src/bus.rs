@@ -5,8 +5,8 @@
 //! with its own fixed command, and nothing of a source's in any of them but
 //! apps' ids. Both ends are this program.
 
-use crate::rules;
 use crate::wire::is_app_id;
+use crate::{reserved, rules};
 use rouge_peer::{read_message, write_message, ReadError};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
@@ -34,12 +34,18 @@ pub enum Errand {
     IsIdle,
     /// The portals and rouge-answers forget what the person allowed an app.
     Forget(String),
-    /// rouge-answers forgets every app but these.
+    /// rouge-answers forgets every app but these and the system's own.
     Keep(BTreeSet<String>),
 }
 
 /// The socket of rouge-answers (os/services/answers).
 const ANSWERS: &str = "/run/rouge-answers/answers";
+
+/// What an errand finds on the machine; other places in the tests.
+struct Places<'a> {
+    answers: &'a Path,
+    reserved: &'a Path,
+}
 /// The longest errand: every app of an account, 4,000 of the longest ids.
 const ERRAND_MAX: usize = 1 << 20;
 /// The longest reply of rouge-answers, as its interface promises it.
@@ -58,15 +64,15 @@ pub fn ask(socket: &Path, errand: &Errand) -> Result<Answer, String> {
 
 /// The other end: one errand, on the standard input.
 pub fn work(uid: u32) -> Result<(), String> {
-    answer(&mut rules::caller(uid)?, uid, &run, Path::new(ANSWERS))
+    answer(&mut rules::caller(uid)?, uid, &run, &Places { answers: Path::new(ANSWERS), reserved: Path::new(reserved::LIST) })
 }
 
 /// Starts a program with these arguments, and gives what it printed.
 type Run<'a> = &'a dyn Fn(&str, &[&str]) -> Result<String, String>;
 
-/// Does one errand with `run`, or at the socket `answers`. What is not one of
-/// the five, or names no app, starts nothing and gets no answer.
-fn answer(s: &mut UnixStream, uid: u32, run: Run, answers: &Path) -> Result<(), String> {
+/// Does one errand with `run`, or at the socket of rouge-answers. What is not
+/// one of the five, or names no app, starts nothing and gets no answer.
+fn answer(s: &mut UnixStream, uid: u32, run: Run, places: &Places) -> Result<(), String> {
     const BUS: &str = "/usr/bin/busctl";
     const RELOAD: [&str; 7] = ["--user", "--timeout=5", "call", "org.freedesktop.DBus", "/org/freedesktop/DBus", "org.freedesktop.DBus", "ReloadConfig"];
     const METERED: [&str; 7] =
@@ -82,20 +88,34 @@ fn answer(s: &mut UnixStream, uid: u32, run: Run, answers: &Path) -> Result<(), 
             run(BUS, &ask).ok().and_then(|said| is_idle(&said))
         }
         Errand::Forget(id) if is_app_id(&id) => {
-            // Both, whatever comes of the first.
-            let portals = run("/usr/bin/flatpak", &["permission-reset", &id]);
-            forget(answers, &id)?;
-            portals.map(|_| Some(true))?
+            // Both, whatever comes of the first. The portals second: their
+            // store can hang until this unit is ended.
+            let answers = forget(places.answers, &id);
+            run("/usr/bin/flatpak", &["permission-reset", &id])?;
+            answers.map(|()| Some(true))?
         }
         Errand::Forget(_) => return Err("not an app's id".into()),
         Errand::Keep(ids) => {
-            for id in answered(answers)?.difference(&ids) {
-                forget(answers, id)?;
-            }
+            keep(places, &ids)?;
             Some(true)
         }
     };
     write_message(s, &serde_json::to_vec(&done).map_err(|e| e.to_string())?, TIME).map_err(|e| e.to_string())
+}
+
+/// Has rouge-answers forget what is not among these apps. The system's own are
+/// not Flatpak's, so no list of what is installed has them: they are left
+/// alone, and nothing is forgotten while it is not known which they are.
+fn keep(places: &Places, installed: &BTreeSet<String>) -> Result<(), String> {
+    let mut gone = Vec::new();
+    for id in answered(places.answers)?.difference(installed) {
+        if !reserved::is_kept(places.reserved, id, false)? {
+            gone.push(id.clone());
+        }
+    }
+    // One that fails keeps no other from being forgotten.
+    let failed: Vec<String> = gone.iter().filter_map(|id| forget(places.answers, id).err()).collect();
+    failed.first().map_or(Ok(()), |e| Err(format!("{} of {} apps are not forgotten: {e}", failed.len(), gone.len())))
 }
 
 /// Has rouge-answers forget one app.
@@ -116,7 +136,10 @@ fn call(socket: &Path, method: &str, parameters: Value) -> Result<Option<Value>,
     // It closes a connection when the person has too many: then again.
     for _ in 0..10 {
         let mut s = match UnixStream::connect(socket) {
-            Err(e) if e.kind() == ErrorKind::NotFound => return Ok(None),
+            Err(e) if e.kind() == ErrorKind::NotFound => {
+                eprintln!("rouge-apps: no {}: nobody keeps answers here", socket.display());
+                return Ok(None);
+            }
             s => s.map_err(|e| format!("{}: {e}", socket.display()))?,
         };
         let said = write_message(&mut s, call.as_bytes(), TIME).map_err(|_| ReadError::Closed).and_then(|()| read_message(&mut s, ANSWERS_MAX, TIME));
@@ -165,19 +188,21 @@ mod tests {
     use std::sync::{Arc, Mutex};
 
     fn told(message: &str) -> (Vec<String>, Option<Answer>) {
-        told_at(message, Path::new("/none/answers"))
+        told_at(message, Path::new("/none/answers"), true)
     }
 
-    /// What one message has it start, and what it answers.
-    fn told_at(message: &str, answers: &Path) -> (Vec<String>, Option<Answer>) {
+    /// What one message has it start, and what it answers. `portals`: whether
+    /// they do what they are asked.
+    fn told_at(message: &str, answers: &Path, portals: bool) -> (Vec<String>, Option<Answer>) {
         let (mut ours, mut its) = UnixStream::pair().unwrap();
         write_message(&mut ours, message.as_bytes(), TIME).unwrap();
         let started = RefCell::new(Vec::new());
         let run = |program: &str, arguments: &[&str]| {
             started.borrow_mut().push(format!("{program} {}", arguments.join(" ")));
-            if arguments.contains(&"Metered") { Err("no such name".into()) } else { Ok(String::new()) }
+            let fails = arguments.contains(&"Metered") || (!portals && arguments.contains(&"permission-reset"));
+            if fails { Err("no such name".into()) } else { Ok(String::new()) }
         };
-        let result = answer(&mut its, 1000, &run, answers);
+        let result = answer(&mut its, 1000, &run, &Places { answers, reserved: Path::new("/none/reserved") });
         drop(its);
         let said = read_message(&mut ours, 64, TIME).ok().map(|m| serde_json::from_slice(&m).unwrap());
         assert_eq!(result.is_ok(), said.is_some());
@@ -220,28 +245,62 @@ mod tests {
         (socket, asked)
     }
 
+    const DONE: &str = r#"{"parameters":{}}"#;
+    const FAILED: &str = r#"{"error":"com.rougeos.Answers.Failed","parameters":{}}"#;
+
     #[test]
     fn the_persons_answers_go_with_an_app() {
         let forget = serde_json::to_string(&Errand::Forget("org.example.A".into())).unwrap();
+        let asked_to = r#"com.rougeos.Answers.Forget {"app":"org.example.A"}"#;
         let reset = vec!["/usr/bin/flatpak permission-reset org.example.A".to_string()];
-        let (socket, asked) = answers("forget", &["", r#"{"parameters":{}}"#, r#"{"error":"com.rougeos.Answers.Failed","parameters":{}}"#]);
-        assert_eq!(told_at(&forget, &socket), (reset.clone(), Some(Some(true))), "one that was turned away asks again");
-        assert_eq!(*asked.lock().unwrap(), [r#"com.rougeos.Answers.Forget {"app":"org.example.A"}"#]);
-        assert_eq!(told_at(&forget, &socket), (reset, None), "an error is no success");
+        let (socket, asked) = answers("forget", &["", DONE, FAILED, DONE]);
+        assert_eq!(told_at(&forget, &socket, true), (reset.clone(), Some(Some(true))), "one that was turned away asks again");
+        assert_eq!(*asked.lock().unwrap(), [asked_to]);
+        assert_eq!(told_at(&forget, &socket, true), (reset.clone(), None), "an error is no success, and the portals are asked");
+        assert_eq!(told_at(&forget, &socket, false), (reset, None));
+        assert_eq!(*asked.lock().unwrap(), [asked_to; 3], "portals that fail keep no answer");
+    }
+
+    /// The portals are asked when the answers are gone, not before.
+    #[test]
+    fn the_answers_go_first() {
+        let (socket, asked) = answers("first", &[DONE]);
+        let before = RefCell::new(None);
+        let run = |_: &str, _: &[&str]| {
+            *before.borrow_mut() = Some(asked.lock().unwrap().len());
+            Ok(String::new())
+        };
+        let (mut ours, mut its) = UnixStream::pair().unwrap();
+        write_message(&mut ours, br#"{"Forget":"org.example.A"}"#, TIME).unwrap();
+        answer(&mut its, 1000, &run, &Places { answers: &socket, reserved: Path::new("/none/reserved") }).unwrap();
+        assert_eq!(before.into_inner(), Some(1));
     }
 
     #[test]
     fn only_the_answers_to_what_is_gone_are_forgotten() {
         let keep = |ids: &[&str]| serde_json::to_string(&Errand::Keep(ids.iter().map(|i| i.to_string()).collect())).unwrap();
-        let have = r#"{"parameters":{"apps":[{"id":"org.example.A","words":[]},{"id":"org.example.B","words":[]}],"revision":4}}"#;
-        let (socket, asked) = answers("keep", Box::leak(Box::new([have, r#"{"parameters":{}}"#, have])));
-        assert_eq!(told_at(&keep(&["org.example.B", "org.example.C"]), &socket), (vec![], Some(Some(true))));
-        let read = "com.rougeos.Answers.Read {}";
-        assert_eq!(*asked.lock().unwrap(), [read, r#"com.rougeos.Answers.Forget {"app":"org.example.A"}"#]);
-        assert_eq!(told_at(&keep(&["org.example.A", "org.example.B"]), &socket), (vec![], Some(Some(true))));
-        assert_eq!(asked.lock().unwrap().len(), 3);
+        let app = |id: &str| format!(r#"com.rougeos.Answers.Forget {{"app":"{id}"}}"#);
+        let have = r#"{"parameters":{"apps":[{"id":"com.rougeos.Files","words":[]},{"id":"org.example.A","words":[]},{"id":"org.example.B","words":[]},{"id":"org.example.C","words":[]}],"revision":4}}"#;
+        let (socket, asked) = answers("keep", Box::leak(Box::new([have, DONE, have, have, FAILED, DONE, DONE])));
+        let read = "com.rougeos.Answers.Read {}".to_string();
+        assert_eq!(told_at(&keep(&["org.example.B", "org.example.C", "org.example.D"]), &socket, true), (vec![], Some(Some(true))));
+        assert_eq!(*asked.lock().unwrap(), [read.clone(), app("org.example.A")], "the system's own are left alone");
+        assert_eq!(told_at(&keep(&["org.example.A", "org.example.B", "org.example.C"]), &socket, true), (vec![], Some(Some(true))));
+        assert_eq!(asked.lock().unwrap()[2..], *std::slice::from_ref(&read));
+        assert_eq!(told_at(&keep(&[]), &socket, true), (vec![], None));
+        assert_eq!(asked.lock().unwrap()[3..], [read, app("org.example.A"), app("org.example.B"), app("org.example.C")], "it goes on after one that failed");
         // An image without that service.
         assert_eq!(told(&keep(&[])), (vec![], Some(Some(true))));
+    }
+
+    /// With a list of the system's own that has a fault, nobody is forgotten.
+    #[test]
+    fn nothing_is_forgotten_when_the_systems_own_are_not_known() {
+        let (socket, asked) = answers("reserved", &[r#"{"parameters":{"apps":[{"id":"org.example.A","words":[]}],"revision":4}}"#]);
+        let list = socket.with_extension("list");
+        std::fs::write(&list, "x").unwrap();
+        assert_eq!(super::keep(&Places { answers: &socket, reserved: &list }, &BTreeSet::new()), Err("not-known".into()));
+        assert_eq!(asked.lock().unwrap().len(), 1);
     }
 
     #[test]

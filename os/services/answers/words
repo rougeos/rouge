@@ -1,6 +1,4 @@
 rouge-answers-words 1
 # What a person may allow an app, one word a line (os/services/answers/README.md).
-# After the word, if Flatpak has to read the yes too, the line of the app's
-# grant file that it becomes (os/docs/flatpak-ceiling.md). A word is never
-# taken out or given another meaning: people have answered it.
+# A word is never taken out or given another meaning: people have answered it.
 notifications

@@ -3,10 +3,8 @@
 //! new. Nothing of it stays in memory: every call reads it.
 
 use crate::folder::{is_uuid, Account, Folders};
-use crate::grants::Grants;
 use crate::messages::{is_app_id, Answer, App, Error, Kept, Origin, State, REVISION_MAX};
-use crate::words::Word;
-use rouge_peer::state;
+use rouge_peer::state::{self, SaveError};
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, HashMap};
 use std::io;
@@ -17,8 +15,6 @@ use std::sync::{Arc, Mutex, MutexGuard};
 /// A person's file holds at most this. The folder's limit is 1 MiB
 /// (area.conf), and a replacement needs the old and the new for a moment.
 pub const FILE_MAX: usize = 128 << 10;
-/// For the revision's digits: a Forget and a no are never refused for room.
-const SLACK: usize = 64;
 pub const APPS_MAX: usize = 1000;
 const VERSION: u32 = 1;
 
@@ -79,25 +75,25 @@ impl Person {
         serde_json::to_vec(self).expect("strings and numbers")
     }
 
-    /// The length with every answer at its longest: changing an answer never
-    /// changes it, so nobody is kept from taking a yes back.
+    /// The length with every answer and the revision at their longest: neither
+    /// a change of an answer nor a higher revision changes it, so nobody is
+    /// kept from taking a yes back.
     fn full_length(&self) -> usize {
-        let mut p = self.clone();
+        let mut p = Person { revision: REVISION_MAX, ..self.clone() };
         p.apps.values_mut().flat_map(|w| w.values_mut()).for_each(|s| *s = Said::YesAsked);
         p.bytes().len()
     }
 }
 
-/// Which folder the person's grants were last written for, if they are in step
-/// with what is kept. Its lock is held for a whole call of that person.
-type Written = Option<String>;
+/// Whether it is not known that the last save is on the disk. Its lock is held
+/// for a whole call of that person.
+type Unsure = bool;
 
 pub struct Store {
     pub dir: PathBuf,
-    pub words: Vec<Word>,
+    pub words: Vec<String>,
     pub folders: Folders,
-    pub grants: Grants,
-    people: Mutex<HashMap<u32, Arc<Mutex<Written>>>>,
+    people: Mutex<HashMap<u32, Arc<Mutex<Unsure>>>>,
     swept: AtomicBool,
 }
 
@@ -117,15 +113,13 @@ fn lock<T>(m: &Mutex<T>) -> MutexGuard<'_, T> {
 }
 
 impl Store {
-    pub fn new(dir: PathBuf, words: Vec<Word>, folders: Folders, grants: Grants) -> Store {
-        Store { dir, words, folders, grants, people: Mutex::default(), swept: AtomicBool::new(false) }
+    pub fn new(dir: PathBuf, words: Vec<String>, folders: Folders) -> Store {
+        Store { dir, words, folders, people: Mutex::default(), swept: AtomicBool::new(false) }
     }
 
     pub fn read(&self, uid: u32, app: Option<&str>) -> Result<(Vec<App>, u64), Error> {
         let person = lock(&self.people).entry(uid).or_default().clone();
-        let mut written = lock(&person);
-        let p = self.load(uid)?;
-        self.write_grants(uid, &p, &mut written)?;
+        let p = self.load(uid, &mut lock(&person))?;
         let apps = match app {
             Some(id) => vec![self.app(&p, id)],
             None => p.apps.keys().map(|id| self.app(&p, id)).collect(),
@@ -133,11 +127,11 @@ impl Store {
         Ok((apps, p.revision))
     }
 
-    pub fn save(&self, uid: u32, app: &str, origin: Origin, answers: &[Answer], revision: Option<u64>) -> Result<(App, u64), Error> {
-        if !answers.iter().all(|a| self.words.iter().any(|w| w.word == a.word)) {
+    pub fn save(&self, uid: u32, app: &str, origin: Origin, answers: &[Answer], revision: Option<u64>, is_there: &dyn Fn() -> bool) -> Result<(App, u64), Error> {
+        if !answers.iter().all(|a| self.words.contains(&a.word)) {
             return Err(Error::UnknownWord);
         }
-        let p = self.change(uid, app, |p| {
+        let p = self.change(uid, is_there, |p| {
             if revision.is_some_and(|r| r != p.revision) {
                 return Err(Error::Changed);
             }
@@ -157,40 +151,47 @@ impl Store {
         Ok((self.app(&p, app), p.revision))
     }
 
-    pub fn forget(&self, uid: u32, app: &str) -> Result<(), Error> {
-        self.change(uid, app, |p| {
+    pub fn forget(&self, uid: u32, app: &str, is_there: &dyn Fn() -> bool) -> Result<(), Error> {
+        self.change(uid, is_there, |p| {
             p.apps.remove(app);
             Ok(())
         })
         .map(|_| ())
     }
 
-    /// A change of one app: on the disk first, then in the grants. When either
-    /// does not succeed, the grants are written anew at the next call.
-    fn change(&self, uid: u32, app: &str, change: impl FnOnce(&mut Person) -> Result<(), Error>) -> Result<Person, Error> {
+    /// A change of the person's answers, which is on the disk when this returns.
+    fn change(&self, uid: u32, is_there: &dyn Fn() -> bool, change: impl FnOnce(&mut Person) -> Result<(), Error>) -> Result<Person, Error> {
         let person = lock(&self.people).entry(uid).or_default().clone();
-        let mut written = lock(&person);
-        let mut p = self.load(uid)?;
-        self.write_grants(uid, &p, &mut written)?;
+        let mut unsure = lock(&person);
+        let mut p = self.load(uid, &mut unsure)?;
         change(&mut p)?;
         if p.revision == REVISION_MAX {
             return Err(failed("the revision", "no higher number"));
         }
         p.revision += 1;
-        let folder = written.take();
-        state::save(&self.dir, &format!("{uid}.json"), &p.bytes(), FILE_MAX + SLACK).map_err(|e| failed("the answers", e))?;
-        self.grants.put(uid, app, &self.lines(&p, app)).map_err(|e| failed("the grants", e))?;
-        *written = folder;
+        // Asked last: a call before this one may have taken long.
+        if !is_there() {
+            return Err(Error::Failed);
+        }
+        state::save(&self.dir, &format!("{uid}.json"), &p.bytes(), FILE_MAX).map_err(|e| {
+            *unsure = matches!(e, SaveError::Unsure(_));
+            failed("the answers", e)
+        })?;
         Ok(p)
     }
 
     /// The person's answers as they are on the disk, for the folder they have
     /// now. Those of an earlier account with this number are nobody's; its
     /// revision goes on, so that it never goes back.
-    fn load(&self, uid: u32) -> Result<Person, Error> {
+    fn load(&self, uid: u32, unsure: &mut Unsure) -> Result<Person, Error> {
+        // Nothing is said of a save that a power cut could still take back.
+        if *unsure {
+            std::fs::File::open(&self.dir).and_then(|d| d.sync_all()).map_err(|e| failed("the state folder", e))?;
+            *unsure = false;
+        }
         let folder = self.folders.uuid(uid).map_err(|e| failed(&format!("uid {uid}: the folder"), e))?;
         self.sweep();
-        let kept = state::load(&self.dir, &format!("{uid}.json"), FILE_MAX + SLACK)
+        let kept = state::load(&self.dir, &format!("{uid}.json"), FILE_MAX)
             .map_err(|e| e.to_string())
             .and_then(|b| b.map(|b| Person::parse(&b)).transpose())
             .map_err(|e| failed(&format!("uid {uid}: the answers"), e))?;
@@ -200,35 +201,12 @@ impl Store {
         })
     }
 
-    fn write_grants(&self, uid: u32, p: &Person, written: &mut Written) -> Result<(), Error> {
-        if written.as_ref() == Some(&p.folder) {
-            return Ok(());
-        }
-        let all = || {
-            self.grants.begin(uid)?;
-            p.apps.keys().try_for_each(|id| match self.lines(p, id) {
-                lines if lines.is_empty() => Ok(()),
-                lines => self.grants.put(uid, id, &lines),
-            })
-        };
-        *written = None;
-        all().map_err(|e: io::Error| failed("the grants", e))?;
-        *written = Some(p.folder.clone());
-        Ok(())
-    }
-
-    fn lines(&self, p: &Person, app: &str) -> Vec<&str> {
-        let said = p.apps.get(app);
-        let yes = |w: &&Word| said.and_then(|s| s.get(&w.word)).is_some_and(|s| s.yes());
-        self.words.iter().filter(yes).filter_map(|w| w.line.as_deref()).collect()
-    }
-
     fn app(&self, p: &Person, id: &str) -> App {
         let said = p.apps.get(id);
         let words = self.words.iter().map(|w| {
-            let s = said.and_then(|s| s.get(&w.word)).copied();
+            let s = said.and_then(|s| s.get(w)).copied();
             let state = s.map_or(State::Unanswered, |s| if s.yes() { State::Yes } else { State::No });
-            Kept { word: w.word.clone(), state, may_ask: !s.is_some_and(|s| s.asked()) }
+            Kept { word: w.clone(), state, may_ask: !s.is_some_and(|s| s.asked()) }
         });
         App { id: id.into(), words: words.collect() }
     }
@@ -278,7 +256,7 @@ mod tests {
     use super::*;
     use crate::folder::tests::{accounts, sys, ONE, TWO};
     use crate::messages::{read_reply, REPLY_MAX};
-    use crate::{grants, words};
+    use crate::words;
 
     const ANN: u32 = 1000;
     const BOB: u32 = 1001;
@@ -292,16 +270,16 @@ mod tests {
         let folders = Folders { accounts: d.join("accounts"), sys: d.join("sys") };
         accounts(&folders.accounts, &[(ANN, "ann"), (BOB, "bob")]);
         sys(&folders.sys, &[(ONE, ONE, "dm-1", Some("home-ann")), (TWO, TWO, "dm-2", Some("home-bob"))]);
-        Store::new(d.join("state"), words::of_the_image(), folders, grants::tests::new(d.join("grants")))
+        Store::new(d.join("state"), words::of_the_image(), folders)
     }
 
     fn again(s: &Store) -> Store {
-        Store::new(
-            s.dir.clone(),
-            s.words.clone(),
-            Folders { accounts: s.folders.accounts.clone(), sys: s.folders.sys.clone() },
-            grants::tests::new(s.grants.dir.clone()),
-        )
+        Store::new(s.dir.clone(), s.words.clone(), Folders { accounts: s.folders.accounts.clone(), sys: s.folders.sys.clone() })
+    }
+
+    /// A caller that waits for its answer.
+    fn there() -> bool {
+        true
     }
 
     fn answer(word: &str, yes: bool) -> Vec<Answer> {
@@ -316,7 +294,7 @@ mod tests {
     }
 
     fn save(s: &Store, uid: u32, app: &str, origin: Origin, yes: bool, revision: Option<u64>) -> Result<u64, Error> {
-        let (app, revision) = s.save(uid, app, origin, &answer("notifications", yes), revision)?;
+        let (app, revision) = s.save(uid, app, origin, &answer("notifications", yes), revision, &there)?;
         assert_eq!(app.words[0].state, if yes { State::Yes } else { State::No });
         Ok(revision)
     }
@@ -353,11 +331,11 @@ mod tests {
     fn a_stale_switch_changes_nothing() {
         let s = store("stale");
         let drawn = save(&s, ANN, MAPS, Origin::Settings, true, None).unwrap();
-        s.forget(ANN, MAPS).unwrap();
+        s.forget(ANN, MAPS, &there).unwrap();
         assert_eq!(save(&s, ANN, MAPS, Origin::Settings, true, Some(drawn)), Err(Error::Changed));
         assert_eq!(now(&s, ANN, MAPS), (State::Unanswered, true, 2));
         // Forgetting what is not there counts too: the switch was drawn before.
-        s.forget(ANN, MAPS).unwrap();
+        s.forget(ANN, MAPS, &there).unwrap();
         assert_eq!(save(&s, ANN, MAPS, Origin::Settings, true, Some(2)), Err(Error::Changed));
         assert_eq!(save(&s, ANN, MAPS, Origin::Settings, true, Some(3)), Ok(4));
         assert_eq!(save(&s, ANN, MAPS, Origin::Settings, true, Some(9)), Err(Error::Changed));
@@ -369,7 +347,7 @@ mod tests {
         save(&s, ANN, MAPS, Origin::Alone, true, None).unwrap();
         assert_eq!(now(&s, BOB, MAPS), (State::Unanswered, true, 0));
         assert_eq!(s.read(BOB, None), Ok((vec![], 0)));
-        s.forget(BOB, MAPS).unwrap();
+        s.forget(BOB, MAPS, &there).unwrap();
         save(&s, BOB, "org.x.Y", Origin::Alone, false, None).unwrap();
         assert_eq!(now(&s, ANN, MAPS), (State::Yes, false, 1));
         assert_eq!(s.read(ANN, None).unwrap().0.len(), 1);
@@ -380,7 +358,7 @@ mod tests {
         let s = store("word");
         let mut both = answer("notifications", true);
         both.extend(answer("network", true));
-        assert_eq!(s.save(ANN, MAPS, Origin::Alone, &both, None), Err(Error::UnknownWord));
+        assert_eq!(s.save(ANN, MAPS, Origin::Alone, &both, None, &there), Err(Error::UnknownWord));
         assert_eq!(now(&s, ANN, MAPS), (State::Unanswered, true, 0));
         // One that a newer image kept stays, unseen, through a change.
         let file = s.dir.join("1000.json");
@@ -402,7 +380,7 @@ mod tests {
         sys(&s.folders.sys, &[]);
         assert_eq!(s.read(ANN, None), Err(Error::Failed));
         assert_eq!(save(&s, ANN, MAPS, Origin::Alone, true, None), Err(Error::Failed));
-        assert_eq!(s.forget(ANN, MAPS), Err(Error::Failed));
+        assert_eq!(s.forget(ANN, MAPS, &there), Err(Error::Failed));
     }
 
     #[test]
@@ -411,11 +389,11 @@ mod tests {
         save(&s, BOB, MAPS, Origin::Alone, true, None).unwrap();
         let file = s.dir.join("1000.json");
         let whole = |version: u32, app: &str, said: &str| format!(r#"{{"version":{version},"folder":"{ONE}","revision":1,"apps":{{"{app}":{{"notifications":"{said}"}}}}}}"#);
-        for bad in ["", "{", &whole(2, MAPS, "yes"), &whole(1, "../x.y", "yes"), &whole(1, MAPS, "maybe"), &whole(1, MAPS, "yes").replace(ONE, "x"), &" ".repeat(FILE_MAX + SLACK + 1)] {
+        for bad in ["", "{", &whole(2, MAPS, "yes"), &whole(1, "../x.y", "yes"), &whole(1, MAPS, "maybe"), &whole(1, MAPS, "yes").replace(ONE, "x"), &" ".repeat(FILE_MAX + 1)] {
             std::fs::write(&file, bad).unwrap();
             assert_eq!(s.read(ANN, None), Err(Error::Failed), "{bad:.80}");
             assert_eq!(save(&s, ANN, MAPS, Origin::Settings, true, None), Err(Error::Failed));
-            assert_eq!(s.forget(ANN, MAPS), Err(Error::Failed));
+            assert_eq!(s.forget(ANN, MAPS, &there), Err(Error::Failed));
             assert_eq!(std::fs::read_to_string(&file).unwrap(), bad);
         }
         assert_eq!(now(&s, BOB, MAPS).0, State::Yes);
@@ -444,7 +422,7 @@ mod tests {
     /// Ann's file with as many apps as it takes, each with every word. All ids
     /// have one length.
     fn filled(s: &Store, id: impl Fn(usize) -> String) -> usize {
-        let all: Words = s.words.iter().map(|w| (w.word.clone(), Said::No)).collect();
+        let all: Words = s.words.iter().map(|w| (w.clone(), Said::No)).collect();
         let with = |n| Person { version: VERSION, folder: ONE.into(), revision: REVISION_MAX - 9, apps: (0..n).map(|i| (id(i), all.clone())).collect() };
         let (none, two, three) = (with(0).full_length(), with(2).full_length(), with(3).full_length());
         // Two apps have one comma between them.
@@ -465,7 +443,7 @@ mod tests {
             // Every answer can still be changed to its longest, and forgotten.
             save(&s, ANN, &id(0), Origin::Settings, true, None).unwrap();
             save(&s, ANN, &id(0), Origin::Settings, false, None).unwrap();
-            s.forget(ANN, &id(0)).unwrap();
+            s.forget(ANN, &id(0), &there).unwrap();
             save(&s, ANN, &id(0), Origin::Alone, true, None).unwrap();
             assert_eq!(s.read(ANN, None).unwrap().0.len(), most);
         }
@@ -477,7 +455,7 @@ mod tests {
     fn the_largest_answer_fits() {
         for more in [0, 11] {
             let mut s = store("largest");
-            s.words.extend((0..more).map(|n| Word { word: format!("{}{}", "microphone", (b'a' + n) as char), line: None }));
+            s.words.extend((0..more).map(|n| format!("microphone{}", (b'a' + n) as char)));
             for len in [60, 250] {
                 let apps = filled(&s, |n| format!("a.{n:0len$}"));
                 let (all, revision) = s.read(ANN, None).unwrap();
@@ -488,42 +466,91 @@ mod tests {
         }
     }
 
+    /// From one digit of the revision to the most, with a file that has no byte
+    /// to spare: every answer can still be changed and forgotten.
     #[test]
-    fn the_grants_follow_the_answers() {
-        let mut s = store("grants");
-        s.words = words::parse("rouge-answers-words 1\nfiles filesystem ~/user\nnotifications\n").unwrap();
-        let file = |uid: u32| std::fs::read_to_string(s.grants.dir.join(format!("{uid}/{MAPS}"))).ok();
-        let grant = Some("rouge-flatpak-grant 1\nfilesystem ~/user\n".to_string());
-        save_word(&s, "files", true);
-        assert_eq!((file(ANN), file(BOB)), (grant.clone(), None));
-        save_word(&s, "notifications", true);
-        assert_eq!(file(ANN), grant);
-        save_word(&s, "files", false);
-        assert_eq!(file(ANN), None);
-        save_word(&s, "files", true);
-        s.forget(ANN, MAPS).unwrap();
-        assert_eq!(file(ANN), None);
-        // Written again by the first call after a start, and not for a new
-        // account with the same number.
-        save_word(&s, "files", true);
-        std::fs::remove_dir_all(s.grants.dir.join("1000")).unwrap();
-        let next = again(&s);
-        next.read(ANN, Some("org.x.Y")).unwrap();
-        assert_eq!(file(ANN), grant);
-        sys(&s.folders.sys, &[(TWO, TWO, "dm-1", Some("home-ann"))]);
-        next.read(ANN, None).unwrap();
-        assert_eq!(file(ANN), None);
-        // A grant that cannot be written is an error, and mended by the next
-        // call that can.
-        save_word(&next, "files", true);
-        std::fs::remove_dir_all(&s.grants.dir).unwrap();
-        assert_eq!(next.save(ANN, "org.x.Y", Origin::Settings, &answer("files", true), None), Err(Error::Failed));
-        std::fs::create_dir_all(&s.grants.dir).unwrap();
-        next.read(ANN, None).unwrap();
-        assert_eq!(file(ANN), grant);
+    fn a_higher_revision_takes_no_room() {
+        let s = store("digits");
+        let file = s.dir.join("1000.json");
+        let none: Words = [("notifications".to_string(), Said::No)].into();
+        let mut p = Person { version: VERSION, folder: ONE.into(), revision: 9, apps: (0..715).map(|n| (format!("a.{n:0148}"), none.clone())).collect() };
+        let last = |length: usize| format!("b.{}", "x".repeat(length - 2));
+        // The longest id that is still taken makes the file exactly full.
+        let longest = (3..=255).rev().find(|length| {
+            std::fs::write(&file, p.bytes()).unwrap();
+            save(&s, ANN, &last(*length), Origin::Alone, false, None).is_ok()
+        });
+        let id = last(longest.unwrap());
+        p.apps.insert(id.clone(), none);
+        assert_eq!((p.full_length(), longest < Some(255)), (FILE_MAX, true));
+        for revision in [9, 99, REVISION_MAX - 5] {
+            std::fs::write(&file, Person { revision, ..p.clone() }.bytes()).unwrap();
+            assert_eq!(save(&s, ANN, &id, Origin::Alone, true, None), Ok(revision + 1));
+            assert_eq!(save(&s, ANN, &id, Origin::Settings, false, Some(revision + 1)), Ok(revision + 2));
+            assert_eq!(s.forget(ANN, &id, &there), Ok(()));
+            assert_eq!(save(&s, ANN, &id, Origin::Alone, true, None), Ok(revision + 4));
+            assert_eq!(save(&s, ANN, "c.x", Origin::Alone, false, None), Err(Error::Full));
+        }
     }
 
-    fn save_word(s: &Store, word: &str, yes: bool) {
-        s.save(ANN, MAPS, Origin::Settings, &answer(word, yes), None).unwrap();
+    #[test]
+    fn nothing_changes_for_a_caller_that_has_gone() {
+        let s = store("left");
+        save(&s, ANN, MAPS, Origin::First, true, None).unwrap();
+        assert_eq!(s.save(ANN, MAPS, Origin::Settings, &answer("notifications", false), Some(1), &|| false), Err(Error::Failed));
+        assert_eq!(s.forget(ANN, MAPS, &|| false), Err(Error::Failed));
+        assert_eq!(now(&s, ANN, MAPS), (State::Yes, true, 1));
+    }
+
+    /// Two programs of one person at the same moment: one change after the
+    /// other, none lost, and one switch of two that were drawn alike.
+    #[test]
+    fn two_calls_at_once() {
+        let s = store("at-once");
+        let both = |call: &(dyn Fn(usize) -> Result<u64, Error> + Sync)| {
+            let gate = std::sync::Barrier::new(2);
+            std::thread::scope(|t| {
+                let all = [0, 1].map(|n| {
+                    let gate = &gate;
+                    t.spawn(move || {
+                        gate.wait();
+                        call(n)
+                    })
+                });
+                all.map(|c| c.join().unwrap())
+            })
+        };
+        for round in 0..40 {
+            let revision = s.read(ANN, None).unwrap().1;
+            let mut said = both(&|n| save(&s, ANN, &format!("org.x.Y{round}-{n}"), Origin::Alone, true, None)).map(Result::unwrap);
+            said.sort();
+            assert_eq!(said, [revision + 1, revision + 2]);
+            let said = both(&|n| save(&s, ANN, MAPS, Origin::Settings, n == 0, Some(revision + 2)));
+            assert!(said.contains(&Ok(revision + 3)) && said.contains(&Err(Error::Changed)), "{said:?}");
+            assert_eq!(now(&s, ANN, MAPS).0, if said[0].is_ok() { State::Yes } else { State::No });
+        }
+        assert_eq!(s.read(ANN, None).unwrap().0.len(), 81);
+    }
+
+    /// A folder that can be written and not opened: the save is in place, and
+    /// cannot be made sure of.
+    #[test]
+    fn a_save_that_is_not_sure_is_not_told() {
+        use std::os::unix::fs::PermissionsExt;
+        let s = store("unsure");
+        let mode = |mode| std::fs::set_permissions(&s.dir, std::fs::Permissions::from_mode(mode)).unwrap();
+        s.read(ANN, None).unwrap();
+        mode(0o300);
+        if std::fs::File::open(&s.dir).is_ok() {
+            return eprintln!("not tested: this user opens every folder");
+        }
+        assert_eq!(save(&s, ANN, MAPS, Origin::Alone, true, None), Err(Error::Failed));
+        assert!(std::fs::read_to_string(s.dir.join("1000.json")).unwrap().contains("yes-asked"));
+        assert_eq!(s.read(ANN, None), Err(Error::Failed));
+        assert_eq!(s.forget(ANN, MAPS, &there), Err(Error::Failed));
+        assert_eq!(s.read(BOB, None), Ok((vec![], 0)));
+        mode(0o700);
+        assert_eq!(now(&s, ANN, MAPS), (State::Yes, false, 1));
+        assert!(!*lock(&lock(&s.people)[&ANN]));
     }
 }

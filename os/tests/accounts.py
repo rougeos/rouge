@@ -17,7 +17,7 @@ machine area's key comes from it).
 Parts: O (the ordinary path), FP (Flatpak: F1 to F3, F5 to F13, F15, F19, F20, F22 to F24, os/tests/flatpak-guest.py;
 F14, os/tests/apps-service-guest.py), SV (the
 service skeleton rouge-example: SV1 to SV16, os/tests/service-guest.py), AN (rouge-answers, what each person said an
-app may do: AN1 to AN7, os/tests/answers-guest.py), CT (containers: CT1 to CT11,
+app may do: AN1 to AN8, os/tests/answers-guest.py), CT (containers: CT1 to CT11,
 os/tests/containers-guest.py), AD (rouge-audio-dsp: AD1 to AD3,
 os/tests/audio-dsp-guest.py), HC (the hard conditions: HC1 to HC7,
 os/tests/hard-conditions-guest.py), A, B-power, B-restart, B-frontend, CDE, F,
@@ -1653,24 +1653,29 @@ AN_TITLES = {
             "area, 0700, with a declared limit of 1 MiB"),
     "AN2": ("Each person has their own answers", "with two people signed in: what one saves the other's calls do not have; "
             "the question alone is answered once; a switch drawn before a change, or before the app was removed, changes "
-            "nothing (Changed); all of it is there after a kill"),
-    "AN3": ("The grants are read by their person alone", "each person lists their own folder; the other's and the one above "
-            "say 'Permission denied', for a file by its name too; stopped, the folder is gone and the socket stays and "
-            "starts the service again"),
+            "nothing (Changed); all of it is there in the next process after a kill"),
+    "AN3": ("Calls at once, and a person who takes all their places", "nobody can list or read the service's folder; of two "
+            "switches at the same moment, drawn alike, one is kept and the other gets Changed; a person's fifth connection is "
+            "closed without an answer while another person is served, and the first is served again after it; stopped, the "
+            "service starts again at the next call"),
     "AN4": ("Refuses everyone but the person's own programs", "root, a service of the system, and a program in an app's scope "
             "and sandbox that was given the socket get NotAllowed; the person, in the same run, an answer"),
     "AN5": ("The answers follow the folder", "nothing for a person whose folder is closed; the same answers when it is open "
-            "again, also when the first opening is still held by a program"),
+            "again, also when the first opening is still held by a program (both are there at once, on one file system)"),
     "AN6": ("A power cut leaves the old answers or the new", "cut during saves that follow each other: the file is read, its "
             "revision is not before the last one answered, the answer is the one that belongs to it, nothing is left of a save "
             "that was cut, and the next save goes on"),
     "AN7": ("A removed account's answers are gone", "its file goes at the first call after a start; a new account with the same "
             "number has none, not even with an old file put back"),
+    "AN8": ("An app's answers go with it", "with rouge-apps and a small signed repository: a yes is gone after a removal, "
+            "after an install of the app that was not there, and at the service's start for an app that was removed by the "
+            "flatpak command; what is installed keeps its answer, and so does an app of the system's own; from inside "
+            "rouge-apps.service there is no way to the answers' socket, from outside there is"),
 }
 
 
 def part_an():
-    """AN1 to AN7: rouge-answers (os/services/answers, task T1733), with two
+    """AN1 to AN8: rouge-answers (os/services/answers, task T1733), with two
     people signed in and a third who is removed. The machine is cut while one
     of them saves, and started again."""
     t0 = time.time()
@@ -1680,6 +1685,7 @@ def part_an():
     def guest(args, timeout=600):
         b.run("mkdir -p /run/an && chmod 755 /run/an", check=True)
         b.push(os.path.join(HERE, "answers-guest.py"), "/run/an/an.py")
+        b.push(FG_REPO, "/run/an/flatpak-repo.sh")
         b.run("chmod 644 /run/an/an.py", check=True)
         rc, out = b.run(f"python3 -I /run/an/an.py {args} 2>/run/an/err", timeout=timeout)
         if rc != 0:
@@ -1693,6 +1699,8 @@ def part_an():
     try:
         b.boot()
         take(guest("first"), ["AN1", "AN2", "AN3", "AN4", "AN5"])
+        phase = "AN-apps"
+        take(guest("apps"), ["AN8"])
         phase = "AN-cut"
         revision = last_json(guest("saves 200"))["revision"]
         b.power_cut()
@@ -3265,7 +3273,7 @@ TABLE = [
     # and what each person said an app may do.
     stressed("F", part_f, "short-9", "F"),
     stressed("B-restart", functools.partial(part_b, "restart"), "short-9", "B-restart"),
-    Part("AN", part_an, "short-9", "O", ids=numbered("AN", 7)),
+    Part("AN", part_an, "short-9", "O", ids=numbered("AN", 8)),
 ]
 for _j in (1, 2, 3):
     TABLE.append(stressed(f"P-power-{_j}", functools.partial(part_p, "power", f"P-power-{_j}"), full=f"P-power-{_j}"))
