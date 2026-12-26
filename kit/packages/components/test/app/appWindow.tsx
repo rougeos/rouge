@@ -67,6 +67,19 @@ const JumpPanel = tiwi.view`
   translucent:bg-material
 `;
 
+// What pushes the panel in the check's `glide`: wider or narrower on a curve, which the panel
+// follows.
+const GlideGap = tiwi.view`
+  w-[40px]
+  bg-surface-1
+  transition-all
+  duration-500
+
+  ${{
+    wide: "w-[240px]",
+  }}
+`;
+
 const JumpContent = tiwi.view`
   w-[200px]
   bg-surface-1
@@ -118,7 +131,8 @@ const Readout = tiwi.text`
 //
 
 // A check's choice (material.py): the divided layout, whose frame is not the window's material;
-// `jump`, the window with a panel of material that jumps (JumpRoot); `colors`, the window behind
+// `jump`, the window with a panel of material that jumps (JumpRoot); `glide`, the same moved on a
+// curve (GlideGap); `colors`, the window behind
 // (ColorsRoot); `bare`, a panel of material and nothing else painted (BareRoot).
 const MODE = process.env.APP_WINDOW_LAYOUT ?? "unified";
 const LAYOUT = MODE === "divided" ? "divided" : "unified";
@@ -142,6 +156,22 @@ const AppWindow: FC = () => {
       <BareRoot>
         <BarePanel isWindowMaterial />
       </BareRoot>
+    );
+  }
+
+  if (MODE === "glide") {
+    return (
+      <JumpRoot>
+        <JumpTop>
+          <IconButton icon={squarePen} label="New" onPress={() => setPresses((n) => n + 1)} testID="win-new" />
+        </JumpTop>
+        <JumpBand>
+          <GlideGap $wide={presses % 2 === 1} />
+          <JumpPanel isWindowMaterial testID="jump" />
+          <JumpRest />
+        </JumpBand>
+        <JumpRest />
+      </JumpRoot>
     );
   }
 

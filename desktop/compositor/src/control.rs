@@ -7,7 +7,7 @@
 //! display's scale, the finger's scrolling, the touchpads, where a window
 //! resizes, how a dragged window resists where it lines up and the
 //! desktop's corners, until settings exist), and `test_click`, `test_drag`, `test_key`,
-//! `test_scroll`, `test_axis`, `test_hold` and `close`,
+//! `test_scroll`, `test_axis`, `test_hold`, `test_pinch` and `close`,
 //! which answer only on the headless backend started with
 //! `ROUGE_COMPOSITOR_TEST_INPUT=1`, for the check.
 //! It is not the product's way to read the screen (README, "Security notes").
@@ -20,6 +20,9 @@
 //!                       test input only)
 //!   {"cmd":"picture"}   the output as PNG: a header line
 //!                       {"ok":true,"width":W,"height":H,"bytes":N}, then N bytes
+//!   {"cmd":"frame_cost","mode":"pixels"}  what a frame is made of (cost.rs):
+//!                       "times" or "pixels" from now on, "off"; without
+//!                       `mode`, what was counted, and the screen's formats
 //!   {"cmd":"frames"}    the frame log: frames drawn since start, first-frame
 //!                       times, the last frames, the last frame's filters
 //!   {"cmd":"display_properties"}  each connector of the screen's device:
@@ -40,6 +43,22 @@
 //!   {"cmd":"set_tint","color":"#ba6047"}  what the materials' fills are
 //!                       tinted by (fill.rs) in place of the wallpaper's
 //!                       color; null for none. Only with test input on
+//!   {"cmd":"set_material","on":true,"reblur":true}  every material blurred
+//!                       again in each frame drawn: the kept picture off, to
+//!                       measure a blur; no picture changes
+//!   {"cmd":"set_material","on":true,"last_step":true}  the blur's picture made
+//!                       the old way, by one more step, to hold it against the new
+//!   {"cmd":"set_material","on":true,"stops_at_two":false}  the blur's picture
+//!                       half of each side, not a quarter, to hold the two together
+//!   {"cmd":"card_times","mode":"steps"}  what frames cost the card, step by
+//!                       step (card_times.rs); "one": one query round the whole
+//!                       pass; "off" as at the start; no mode: the readings.
+//!                       "slow": true traces each pass and keeps the slow ones;
+//!                       "calls": true makes a blur's calls with next to no pixels
+//!   {"cmd":"leaving"}   the popups that have gone and are still seen
+//!                       (leaving.rs), and what their pictures cost
+//!   {"cmd":"hold_leaving","ms":53}  each of them held as it is that long
+//!                       after it went; null: let run. Only with test input on
 //!   {"cmd":"set_scrolling","gain":1,"v_half":130,"top":2.5,"v_grow":5000}
 //!                       any of them set now, the others kept;
 //!                       "gain":"default" alone for the defaults
@@ -75,6 +94,13 @@
 //!   {"cmd":"feed"}      the focused window's feed (feed.rs): `built`, the
 //!                       state lines built so far, and the `pieces` that
 //!                       have one
+//!   {"cmd":"lock"}      the screen locked now (lock.rs); answers as `lock_state`
+//!   {"cmd":"unlock"}    opened again: refused where a password would, which is
+//!                       everywhere but in a compositor started open (`--start`)
+//!                       or for the check
+//!   {"cmd":"lock_state"}  its `stage` (open, locking, locked, opening), whether
+//!                       that it is locked was `shown`, whether the session is
+//!                       `in_front`, and whether it `may_open` once by itself
 //!   {"cmd":"cursor_debug","on":true}   the cursor debug mark on or off
 //!                       (cursor.rs, docs/cursors.md "Seeing a miss");
 //!                       answers what it is now
@@ -86,9 +112,16 @@
 //! `test_axis` (one axis frame sent as given, past scroll.rs: a value of 0
 //! that is not a stop, stops alone or together; T479's toolkit check),
 //! `test_hold` (fingers resting on a touchpad, through scroll.rs),
+//! `test_pinch` (fingers that spread, close or turn, the same way),
 //! `test_piece` (a painter's piece shown at a place), `test_radius` (a
 //! window's corner radius, until the shape protocol), `test_focus` (the
-//! keyboard on a window, mapped or not: the feed's check) and `bench`
+//! keyboard on a window, mapped or not: the feed's check), `test_ping` (its
+//! client asked whether it answers, mapped or not), `test_keys_held`
+//! (the keyboard held by something that is no menu, T890), `test_lock` (what
+//! else happens to the lock: a sleep, another session in front, ours again;
+//! T1360), `test_lookup`
+//! (what is under the pointer found the quick way and the long one, over the
+//! whole output, T1039) and `bench`
 //! (frames of the whole scene drawn in full, timed).
 //!
 //! What a client of it cannot do to the desktop:
@@ -124,6 +157,7 @@ use smithay::{
     wayland::{compositor::with_states, shell::xdg::XdgToplevelSurfaceData},
 };
 
+use crate::screens::ScreenId;
 use crate::state::{Comp, WinData, win_id};
 
 const MAX_REQUEST: usize = 64 * 1024;
@@ -140,6 +174,12 @@ enum Request {
     /// The materials' blurs (blur.rs): whether drawn, and their work.
     Material,
     /// Materials drawn or not; clients are told (material.rs).
+    /// `reblur`: every material blurred again in each frame that is drawn, the kept picture
+    /// off, until told otherwise or the compositor ends; no picture changes (blur.rs).
+    /// `last_step`: OpenGL ES, the blur drawn the way before T1563, by one more step into a
+    /// picture of the box (false from the start: the material's own draw does it).
+    /// `stops_at_two`: OpenGL ES, the blur's picture a quarter of each side (true from the
+    /// start; false: half, enlarged by the same draw).
     /// `freeze`: pixman's materials while they move, "auto" (the rule),
     /// "on" or "off" (blur.rs, `Cache::freeze`).
     /// `fail` (the check's): every blur fails, to show what a failing blur costs.
@@ -147,23 +187,32 @@ enum Request {
     /// again (schedule.rs, `Health`; 10 s otherwise). Both only with test input on (a headless
     /// compositor started for the check); like every request here, on the control socket
     /// (mode 0600, off unless asked), never on the Wayland socket: no client reaches them.
-    SetMaterial { on: bool, freeze: Option<String>, fail: Option<bool>, retry_ms: Option<u64>, steps: Option<bool> },
+    SetMaterial { on: bool, freeze: Option<String>, fail: Option<bool>, retry_ms: Option<u64>, steps: Option<bool>, reblur: Option<bool>, last_step: Option<bool>, stops_at_two: Option<bool> },
     /// The color the materials' fills are tinted by (fill.rs), in place of the wallpaper's own:
     /// "#rrggbb", or null for none. The check's alone.
     SetTint { color: Option<String> },
+    /// The popups that have gone and are still seen (leaving.rs), and what they cost.
+    Leaving,
+    /// Every one drawn as it is `ms` after it went, and held there; null: let run. The check's alone.
+    HoldLeaving { ms: Option<u64> },
     Windows,
     /// The output's last frame as a PNG; `rect` (x, y, width, height in pixels): only that part
     /// of it, cut to the output (a check sampling frames quickly).
-    Picture { rect: Option<[i32; 4]> },
-    Frames,
+    Picture { rect: Option<[i32; 4]>, output: Option<String> },
+    Frames { output: Option<String> },
+    /// What a frame is made of (cost.rs): `mode` "off", "times" or "pixels" switches the
+    /// looking; without it, what was counted. Nothing drawn changes.
+    FrameCost { mode: Option<String>, age: Option<usize>, output: Option<String> },
     /// Each output's scale, its default and why.
     Scale,
     /// The screen's connectors, their CRTC and primary plane: their
     /// properties as the kernel gives them, and what the EDID says of
     /// colour (display_props.rs, T537). Read only.
     DisplayProperties,
-    /// An output's scale set: a number, or "default".
-    SetScale { scale: Option<Value>, output: Option<String>, way: Option<String>, nudge: Option<bool> },
+    /// An output's scale set: a number, or "default". `slow_frame_ms`, with
+    /// the test input only: the loop then held that long (at most 5000), as
+    /// a slow first picture holds it (T830).
+    SetScale { scale: Option<Value>, output: Option<String>, way: Option<String>, nudge: Option<bool>, slow_frame_ms: Option<u64> },
     /// The touchpads' settings (touchpad.rs).
     Touchpad,
     /// Any of them set, or `default: true` for all of them back to the
@@ -213,6 +262,15 @@ enum Request {
     /// The focused window's feed (feed.rs): the state lines built so far and
     /// the pieces that have one. Never a line's text.
     Feed,
+    /// The launcher's panel (launcher.rs): how it stands, and how long its last
+    /// openings took, from the key to the screen.
+    Launcher,
+    /// The screen locked, opened, and how the lock stands (lock.rs).
+    Lock,
+    Unlock,
+    LockState,
+    /// For the check: `event` sleep, away or front.
+    TestLock { event: String },
     /// Test input, refused unless the check turned it on (headless only).
     /// `slow_frame_ms`: the loop then held that long (at most 5000) after
     /// the click, in the same turn, before anything the click made is sent,
@@ -232,6 +290,11 @@ enum Request {
     /// request, with no frame between (a grab let go and taken again within
     /// a frame). `time_us` as for `test_scroll`.
     TestButton { x: f64, y: f64, state: String, button: Option<u32>, still: Option<bool>, time_us: Option<u64> },
+    /// What is under each point of a grid, `step` points apart, found as a
+    /// motion finds it and by asking every window in full (decorations.rs,
+    /// `lookup_check`), and where the two differ; and the windows whose kept
+    /// place is not the list's (placed.rs).
+    TestLookup { step: usize },
     /// The quiet time after a take-out ended now (mode.rs), so that a
     /// check need not wait ten seconds before each part.
     TestQuietOver,
@@ -253,15 +316,38 @@ enum Request {
     /// T479's check of what other toolkits do with a glide sent as finger
     /// frames and its stop held back.
     TestAxis { source: String, dx: Option<f64>, dy: Option<f64>, stop_x: Option<bool>, stop_y: Option<bool>, v120_y: Option<f64>, time_us: Option<u64> },
-    /// A touchpad's hold, as the input library gives it (scroll.rs, Hold):
+    /// A touchpad's hold, as the input library gives it (scroll.rs, Holds):
     /// `phase` begin with `fingers` (1 to 5), or end, `cancelled` or not;
     /// `time_us` as for `test_scroll`; `device`: which of the check's
     /// touchpads it comes from (default 0).
     TestHold { phase: String, fingers: Option<u32>, cancelled: Option<bool>, time_us: Option<u64>, device: Option<u32> },
+    /// A touchpad's pinch, the same way: `phase` begin and end as for
+    /// `test_hold`, or change, with `scale` (since the begin), `turn` (degrees
+    /// clockwise since the last change) and `dx` and `dy` (the travel of the
+    /// fingers' middle since then), each left out for none.
+    TestPinch {
+        phase: String,
+        fingers: Option<u32>,
+        cancelled: Option<bool>,
+        scale: Option<f64>,
+        turn: Option<f64>,
+        dx: Option<f64>,
+        dy: Option<f64>,
+        time_us: Option<u64>,
+        device: Option<u32>,
+    },
     /// What keeps count of an unused machine (idle.rs): `wakes`, how often
     /// its timer woke us; `asked`, the requests there are; `awake`, whether
-    /// something keeps the screen on.
+    /// something keeps the screen on; `keepers`, the surfaces that ask and are
+    /// counted; `asks`, the objects that ask for an app through the portal;
+    /// `stops`, the apps the person stopped (awake.rs).
     TestIdle,
+    /// The places kept, the sessions in use and their windows, and whether a
+    /// write is due (sessions.rs).
+    TestPlaces,
+    /// Where apps are looked up from now on (awake.rs, `Places`), and the
+    /// control group each program that connects is taken to be in.
+    TestUnits { entries: std::path::PathBuf, group: Option<String> },
     Close { id: u64 },
     /// `frames` frames of the whole scene drawn in full, each waited for:
     /// their times (headless only); `reblur`: every material blurred again
@@ -269,15 +355,29 @@ enum Request {
     /// frame drawn as a real frame is, through `draw_sparing` (T588: its
     /// cost on a frame with nothing wrong, against the same frames drawn
     /// without it).
-    Bench { frames: usize, reblur: Option<bool>, watched: Option<bool> },
+    Bench { frames: usize, reblur: Option<bool>, watched: Option<bool>, output: Option<String> },
     /// A window's corner radius in points, declared for it (until the shape
     /// protocol, stage 4); 0 takes it away.
     TestRadius { id: u64, radius: u32 },
     /// The keyboard put on a window's surface, mapped or not (the feed's
     /// check, T431): what no request of a client can do.
     TestFocus { id: u64 },
+    /// The client of a window, mapped or not, asked whether it answers (`ping_window`): an app that is
+    /// still opening has nothing to act on.
+    TestPing { id: u64 },
+    /// An activation token for a press made here, as the person's own start
+    /// of an app gives one (activation.rs). Headless only, with or without
+    /// the test input: the check's clients open their windows with it.
+    TestToken,
+    /// The keyboard held by something that is no menu, its focus left where
+    /// it is (`on`), or let go: no request of a client does it (T890).
+    TestKeysHeld { on: bool },
     /// How many activation tokens are remembered (activation.rs); never what they are.
     TestTokens,
+    /// The windows' handles that open something, and their uses (foreign.rs).
+    TestHandles,
+    /// The answers on who started a program are held, or no more (launched.rs).
+    TestLaunchedHold { hold: bool },
     /// A painter's piece shown at a place (logical points), for the check.
     TestPiece { kind: u32, state: u32, width: u32, height: u32, text: Option<String>, x: i32, y: i32, dark: Option<bool> },
     /// The check's pieces taken off the screen.
@@ -285,9 +385,27 @@ enum Request {
     /// Test only: the renderer's largest texture side taken as `size`
     /// (the shrink way's bound; T292's check of a picture over it).
     TestMaxTexture { size: i32 },
+    /// Test only, headless: each pass takes `ms` longer from now on, or, `once`, the next alone
+    /// (pace.rs, T1390). Of one screen where `output` names it.
+    TestDrawTime { ms: u64, once: Option<bool>, output: Option<String> },
+    /// Another headless screen, right of the last (screens.rs): its size in pixels, its rate
+    /// (60 Hz) and its scale (1).
+    TestScreenAdd { width: u32, height: u32, refresh: Option<u32>, scale: Option<f64> },
+    /// A headless screen goes (screens.rs); the last one leaves none until the next is added.
+    TestScreenRemove { output: String },
+    /// A headless screen's size in pixels and its rate, each as it was where not given.
+    TestScreenSet { output: String, width: Option<u32>, height: Option<u32>, refresh: Option<u32> },
     /// A window's shadow piece as the frame asks it (frames.rs,
     /// `shadow_key`), shown at a place: whether it is painted yet.
     TestShadow { radius: u32, active: bool, dark: Option<bool>, x: i32, y: i32 },
+    /// What frames cost the card, step by step (card_times.rs). `mode`, when
+    /// said, "off" (the start), "steps" or "one" (one query round the whole
+    /// pass), forgets every reading; the answer's `times` are those read so
+    /// far, in ms, or `why` there are none.
+    /// `slow`: every pass traced by its parts, the slow ones kept one by one (`traces`), in any
+    /// mode. `calls`: each pass makes what one blur asks of the driver, on a picture of next to
+    /// nothing. Either, said, forgets every reading too.
+    CardTimes { mode: Option<crate::card_times::Mode>, slow: Option<bool>, calls: Option<bool> },
 }
 
 struct Conn {
@@ -659,7 +777,8 @@ fn flush(conn: &Shared, state: &mut Comp) -> bool {
     true
 }
 
-/// Forget the client: its queue is freed, its sources go.
+/// Forget the client: its queue is freed, its sources go, and its socket
+/// with them.
 fn close(conn: &Shared, state: &mut Comp) {
     let mut c = conn.borrow_mut();
     if c.dead {
@@ -673,10 +792,14 @@ fn close(conn: &Shared, state: &mut Comp) {
     }
     // The shutdown wakes the connection's own source, which sees it dead
     // and removes itself (a source is not removed from outside while it may
-    // be the one dispatching); its timer drops itself at its next tick.
+    // be the one dispatching). The timer holds the connection too, so it goes
+    // now and not at its next tick. (In the timer's own call as well: the
+    // loop lets go of a source removed there once the call returns.)
     let _ = c.stream.shutdown(std::net::Shutdown::Both);
     c.token = None;
-    c.timer = None;
+    if let Some(timer) = c.timer.take() {
+        state.handle.remove(timer);
+    }
     state.control_conns = state.control_conns.saturating_sub(1);
 }
 
@@ -693,23 +816,24 @@ fn handle_request(state: &mut Comp, req: Request) -> (Value, Option<Vec<u8>>) {
                 | Request::TestKey { .. }
                 | Request::TestScroll { .. }
                 | Request::TestHold { .. }
+                | Request::TestPinch { .. }
         )
     {
         state.person_input();
     }
     let answer = match req {
         Request::Info => {
-            let mode = state.output.current_mode();
+            let mode = state.screens[state.main_screen()].output.current_mode();
             json!({
                 "ok": true,
                 "pid": std::process::id(),
                 "wayland_display": state.socket_name,
                 "backend": state.backend.describe(),
                 "output": {
-                    "name": state.output.name(),
+                    "name": state.screens[state.main_screen()].output.name(),
                     "size": mode.map(|m| [m.size.w, m.size.h]),
                     "refresh_mhz": mode.map(|m| m.refresh),
-                    "scale": state.output.current_scale().fractional_scale(),
+                    "scale": state.screens[state.main_screen()].output.current_scale().fractional_scale(),
                 },
                 "dmabuf": state.dmabuf_global.is_some(),
                 "uptime_ms": state.ms_since_start(),
@@ -720,36 +844,43 @@ fn handle_request(state: &mut Comp, req: Request) -> (Value, Option<Vec<u8>>) {
             })
         }
         Request::Windows => json!({"ok": true, "windows": windows(state)}),
-        Request::Scale => json!({"ok": true, "outputs": [scale_report(state)]}),
+        Request::Scale => json!({"ok": true, "outputs": state.screens.ids().map(|s| scale_report(state, s)).collect::<Vec<_>>()}),
         Request::DisplayProperties => {
             let mut v = state.backend.display_properties();
             v["ok"] = json!(true);
             v
         }
-        Request::SetScale { output: Some(name), .. } if name != state.output.name() => {
+        Request::SetScale { output: Some(name), .. } if state.screen_named(&name).is_none() => {
             json!({"ok": false, "error": format!("no output {name:?}")})
         }
         Request::SetScale { way: Some(w), .. } if crate::scale::Way::parse(&w).is_none() => {
             json!({"ok": false, "error": "way is \"exact\" or \"shrink\""})
         }
-        Request::SetScale { scale, way, nudge, .. } => {
+        Request::SetScale { slow_frame_ms: Some(_), .. } if !state.test_input => json!({"ok": false, "error": "test input is off"}),
+        Request::SetScale { scale, way, nudge, slow_frame_ms, output } => {
+            // (An unknown name was answered above.)
+            let screen = output.and_then(|n| state.screen_named(&n)).unwrap_or_else(|| state.main_screen());
             let way = way.as_deref().and_then(crate::scale::Way::parse);
             let want = match &scale {
                 // The way alone: the scale as it is.
-                None if way.is_some() => Some(state.scale()),
-                Some(Value::String(s)) if s == "default" => state.output.user_data().get::<crate::scale::Defaults>().map(|d| d.default),
+                None if way.is_some() => Some(state.scale(screen)),
+                Some(Value::String(s)) if s == "default" => state.screens[screen].output.user_data().get::<crate::scale::Defaults>().map(|d| d.default),
                 Some(v) => v.as_f64(),
                 None => None,
             };
             // Nudged for the output's size: none, nothing to nudge for.
-            let px = crate::scale::mode_px(&state.output);
+            let px = crate::scale::mode_px(&state.screens[screen].output);
             let want = want.ok_or_else(|| "scale is a number or \"default\"".to_string()).and_then(|s| match (nudge == Some(true), px) {
                 (false, _) => Ok(s),
                 (true, Some(px)) => Ok(crate::scale::nudge(s, px)),
                 (true, None) => Err("the output has no size to nudge for".to_string()),
             });
-            match want.and_then(|s| state.set_scale(s, way)) {
-                Ok(s) => json!({"ok": true, "scale": s, "output": scale_report(state)}),
+            let set = want.and_then(|s| state.set_scale(screen, s, way));
+            if let Some(ms) = slow_frame_ms {
+                std::thread::sleep(std::time::Duration::from_millis(ms.min(5000)));
+            }
+            match set {
+                Ok(s) => json!({"ok": true, "scale": s, "output": scale_report(state, screen)}),
                 Err(e) => json!({"ok": false, "error": e}),
             }
         }
@@ -882,6 +1013,17 @@ fn handle_request(state: &mut Comp, req: Request) -> (Value, Option<Vec<u8>>) {
             }})
         }
         Request::Feed => json!({"ok": true, "feed": state.feed_report()}),
+        Request::Launcher => json!({"ok": true, "launcher": state.launcher_report()}),
+        Request::Lock => {
+            state.lock_on(crate::lock::Event::Order, "the test tool asks for it");
+            json!({"ok": true, "lock": state.lock.report()})
+        }
+        Request::Unlock if state.test_input || state.lock.opens_by_tool() => {
+            state.lock_on(crate::lock::Event::Right, "the test tool opens it");
+            json!({"ok": true, "lock": state.lock.report()})
+        }
+        Request::Unlock => json!({"ok": false, "error": "not here: only a password opens it"}),
+        Request::LockState => json!({"ok": true, "lock": state.lock.report()}),
         Request::Material => json!({
             "ok": true, "drawn": state.material_global.drawn, "stats": state.backend.material_stats(),
             "fill": state.backend.material_fills(), "tint": state.tint.by.map(|[r, g, b]| format!("#{r:02x}{g:02x}{b:02x}")),
@@ -903,7 +1045,13 @@ fn handle_request(state: &mut Comp, req: Request) -> (Value, Option<Vec<u8>>) {
                 }
             }
         }
-        Request::SetMaterial { on, freeze, fail, retry_ms, steps } => {
+        Request::Leaving => json!({"ok": true, "leaving": state.leaving.report()}),
+        Request::HoldLeaving { .. } if !state.test_input => json!({"ok": false, "error": "test input is off"}),
+        Request::HoldLeaving { ms } => {
+            state.hold_leaving(ms.map(std::time::Duration::from_millis));
+            json!({"ok": true})
+        }
+        Request::SetMaterial { on, freeze, fail, retry_ms, steps, reblur, last_step, stops_at_two } => {
             let freeze = match freeze.as_deref() {
                 None => Ok(None),
                 Some("auto") => Ok(Some(None)),
@@ -936,16 +1084,19 @@ fn handle_request(state: &mut Comp, req: Request) -> (Value, Option<Vec<u8>>) {
                     if let Some(ms) = retry_ms {
                         state.backend.set_material_retry(std::time::Duration::from_millis(ms.clamp(1, 600_000)));
                     }
+                    let reblur = state.backend.material_reblur(reblur);
+                    let last_step = state.backend.material_last_step(last_step);
+                    let stops_at_two = state.backend.material_stops_at_two(stops_at_two);
                     state.backend.redraw_all();
                     state.schedule_redraw();
-                    json!({"ok": true, "drawn": on})
+                    json!({"ok": true, "drawn": on, "reblur": reblur, "last_step": last_step, "stops_at_two": stops_at_two})
                 }
             }
         }
         Request::SetDesktopCorners { radius, corners } => {
             let max = crate::corners::RADIUS_MAX;
             let radius = match radius {
-                None => Ok(state.desktop_corners.radius),
+                None => Ok(state.screens[state.main_screen()].desktop_corners.radius),
                 Some(Value::String(d)) if d == "default" => Ok(0),
                 Some(v) => v
                     .as_u64()
@@ -954,38 +1105,61 @@ fn handle_request(state: &mut Comp, req: Request) -> (Value, Option<Vec<u8>>) {
                     .ok_or_else(|| format!("radius is a whole number of points from 0 (off) to {max}, or \"default\"")),
             };
             let top_only = match corners.as_deref() {
-                None => Ok(state.desktop_corners.top_only),
+                None => Ok(state.screens[state.main_screen()].desktop_corners.top_only),
                 Some("all") => Ok(false),
                 Some("top") => Ok(true),
                 Some(_) => Err("corners is \"all\" or \"top\"".to_string()),
             };
             match (radius, top_only) {
                 (Ok(r), Ok(t)) => {
-                    let d = &mut state.desktop_corners;
+                    let d = &state.screens[state.main_screen()].desktop_corners;
                     if (d.radius, d.top_only) != (r, t) {
                         tracing::info!("desktop corners: radius {r}, {}", if t { "top" } else { "all" });
                     }
-                    (d.radius, d.top_only) = (r, t);
+                    for screen in state.screens.ids() {
+                        let d = &mut state.screens[screen].desktop_corners;
+                        (d.radius, d.top_only) = (r, t);
+                    }
                     state.schedule_redraw();
                     json!({"ok": true, "desktop_corners": state.corners_report()})
                 }
                 (Err(e), _) | (_, Err(e)) => json!({"ok": false, "error": e}),
             }
         }
-        Request::Frames => json!({"ok": true, "frames": state.frames, "uptime_ms": state.ms_since_start()}),
+        Request::Frames { output } => match named_screen(state, output.as_deref()) {
+            Ok(screen) => json!({"ok": true, "frames": state.screens[screen].frames, "uptime_ms": state.ms_since_start(), "held": state.held.report()}),
+            Err(e) => json!({"ok": false, "error": e}),
+        },
+        Request::FrameCost { mode, age, output } => match named_screen(state, output.as_deref()) {
+            Ok(screen) => state.frame_cost(screen, mode.as_deref(), age),
+            Err(e) => json!({"ok": false, "error": e}),
+        },
         Request::TestClick { .. } | Request::TestButton { .. } | Request::TestDrag { .. } | Request::TestMotion { .. } | Request::TestKey { .. } | Request::Close { .. } | Request::TestPiece { .. }
             | Request::TestScroll { .. }
             | Request::TestAxis { .. }
             | Request::TestHold { .. }
+            | Request::TestPinch { .. }
             | Request::TestPieceClear
             | Request::TestMaxTexture { .. }
+            | Request::TestDrawTime { .. }
+            | Request::TestScreenAdd { .. }
+            | Request::TestScreenSet { .. }
+            | Request::TestScreenRemove { .. }
             | Request::TestShadow { .. }
+            | Request::TestLookup { .. }
             | Request::TestQuietOver
+            | Request::TestLock { .. }
             | Request::TestStall { .. }
             | Request::TestRadius { .. }
             | Request::TestFocus { .. }
+            | Request::TestPing { .. }
+            | Request::TestKeysHeld { .. }
             | Request::TestIdle
+            | Request::TestPlaces
+            | Request::TestUnits { .. }
             | Request::TestTokens
+            | Request::TestHandles
+            | Request::TestLaunchedHold { .. }
             | Request::Bench { .. }
             if !state.test_input => {
             json!({"ok": false, "error": "test input is off"})
@@ -993,8 +1167,7 @@ fn handle_request(state: &mut Comp, req: Request) -> (Value, Option<Vec<u8>>) {
         Request::TestClick { x, y, slow_frame_ms } => {
             use smithay::backend::input::{ButtonState, InputTime};
             const BTN_LEFT: u32 = 0x110;
-            let out = state.output_rect();
-            let pos = (x.clamp(0.0, out.size.w as f64 - 1.0), y.clamp(0.0, out.size.h as f64 - 1.0)).into();
+            let pos = state.in_screens((x, y).into());
             state.pointer_to(pos, InputTime::now());
             state.button_input(BTN_LEFT, ButtonState::Pressed, InputTime::now());
             state.button_input(BTN_LEFT, ButtonState::Released, InputTime::now());
@@ -1011,8 +1184,7 @@ fn handle_request(state: &mut Comp, req: Request) -> (Value, Option<Vec<u8>>) {
             use smithay::backend::input::{ButtonState, InputTime};
             const BTN_LEFT: u32 = 0x110;
             let time = time_us.map_or_else(InputTime::now, InputTime::from_micros);
-            let out = state.output_rect();
-            let pos = (x.clamp(0.0, out.size.w as f64 - 1.0), y.clamp(0.0, out.size.h as f64 - 1.0)).into();
+            let pos = state.in_screens((x, y).into());
             let states: &[ButtonState] = match which.as_str() {
                 "press" => &[ButtonState::Pressed],
                 "release" => &[ButtonState::Released],
@@ -1029,7 +1201,31 @@ fn handle_request(state: &mut Comp, req: Request) -> (Value, Option<Vec<u8>>) {
         }
         Request::TestIdle => {
             let (wakes, asked, awake) = state.idle.report();
-            json!({"ok": true, "wakes": wakes, "asked": asked, "awake": awake})
+            let (keepers, asks, stops) = state.awake.report();
+            json!({"ok": true, "wakes": wakes, "asked": asked, "awake": awake, "keepers": keepers, "asks": asks, "stops": stops})
+        }
+        Request::TestPlaces => {
+            let mut v = state.sessions.report();
+            v["ok"] = json!(true);
+            v
+        }
+        Request::TestUnits { entries, group } => {
+            state.awake.places = crate::awake::Places { entries, group };
+            json!({"ok": true})
+        }
+        Request::TestLookup { step } => {
+            let c = state.lookup_check(step.max(1));
+            json!({"ok": true, "points": c.points, "hits": c.hits, "passed": c.passed, "misplaced": c.misplaced, "differ": c.wrong.len(), "wrong": c.wrong.iter().take(5).collect::<Vec<_>>()})
+        }
+        Request::TestLock { event } => {
+            let event = match event.as_str() {
+                "sleep" => crate::lock::Event::Sleep,
+                "away" => crate::lock::Event::Away,
+                "front" => crate::lock::Event::Front,
+                _ => return (json!({"ok": false, "error": "event is sleep, away or front"}), None),
+            };
+            state.lock_on(event, "the check");
+            json!({"ok": true, "lock": state.lock.report()})
         }
         Request::TestQuietOver => {
             state.mode_quiet_over();
@@ -1042,18 +1238,13 @@ fn handle_request(state: &mut Comp, req: Request) -> (Value, Option<Vec<u8>>) {
         Request::TestDrag { x, y, to_x, to_y } => {
             use smithay::backend::input::{ButtonState, InputTime};
             const BTN_LEFT: u32 = 0x110;
-            let out = state.output_rect();
-            let clamp = |x: f64, y: f64| -> smithay::utils::Point<f64, smithay::utils::Logical> {
-                (x.clamp(0.0, out.size.w as f64 - 1.0), y.clamp(0.0, out.size.h as f64 - 1.0)).into()
-            };
-            state.pointer_to(clamp(x, y), InputTime::now());
+            state.pointer_to(state.in_screens((x, y).into()), InputTime::now());
             state.button_input(BTN_LEFT, ButtonState::Pressed, InputTime::now());
-            state.pointer_to(clamp(to_x, to_y), InputTime::now());
+            state.pointer_to(state.in_screens((to_x, to_y).into()), InputTime::now());
             state.button_input(BTN_LEFT, ButtonState::Released, InputTime::now());
             json!({"ok": true})
         }
         Request::TestMotion { x, y, dx, dy, time_us } => {
-            let out = state.output_rect();
             // To a place, or by an amount from where the pointer stands, as
             // the seat moves it for a touchpad's motion (udev.rs).
             let (x, y) = match (x, y, dx, dy) {
@@ -1064,7 +1255,7 @@ fn handle_request(state: &mut Comp, req: Request) -> (Value, Option<Vec<u8>>) {
                 }
                 _ => return (json!({"ok": false, "error": "x and y, or dx and dy (numbers within a million)"}), None),
             };
-            let pos = (x.clamp(0.0, out.size.w as f64 - 1.0), y.clamp(0.0, out.size.h as f64 - 1.0)).into();
+            let pos = state.in_screens((x, y).into());
             let time = time_us.map_or_else(smithay::backend::input::InputTime::now, smithay::backend::input::InputTime::from_micros);
             state.pointer_to(pos, time);
             // What the pointer shows there (our cursor's name, null for a
@@ -1149,18 +1340,38 @@ fn handle_request(state: &mut Comp, req: Request) -> (Value, Option<Vec<u8>>) {
             json!({"ok": true})
         }
         Request::TestHold { phase, fingers, cancelled, time_us, device } => {
-            use crate::scroll::Hold;
-            let hold = match (phase.as_str(), fingers, cancelled) {
-                ("begin", Some(n @ 1..=5), None) => Hold::Begin { fingers: n },
-                ("end", None, c) => Hold::End { cancelled: c.unwrap_or(false) },
+            use crate::scroll::{Kind, Step};
+            let step = match (phase.as_str(), fingers, cancelled) {
+                ("begin", Some(n @ 1..=5), None) => Step::Begin { fingers: n },
+                ("end", None, c) => Step::End { cancelled: c.unwrap_or(false) },
                 _ => return (json!({"ok": false, "error": "phase begin with fingers 1 to 5, or end with cancelled or not"}), None),
             };
             let time = time_us.map_or_else(smithay::backend::input::InputTime::now, smithay::backend::input::InputTime::from_micros);
-            state.hold_input(&format!("test:{}", device.unwrap_or(0)), hold, time);
+            state.gesture_input(&format!("test:{}", device.unwrap_or(0)), Kind::Hold, step, time);
+            json!({"ok": true})
+        }
+        Request::TestPinch { phase, fingers, cancelled, scale, turn, dx, dy, time_us, device } => {
+            use crate::scroll::{Kind, Step};
+            let given = [scale, turn, dx, dy];
+            let bare = given.iter().all(Option::is_none);
+            let within = given.iter().flatten().all(|v| v.is_finite() && v.abs() <= 1e4) && scale.is_none_or(|s| s > 0.0);
+            let step = match (phase.as_str(), fingers, cancelled) {
+                ("begin", Some(n @ 2..=5), None) if bare => Step::Begin { fingers: n },
+                ("change", None, None) if !bare && within => {
+                    Step::Change { by: [dx.unwrap_or(0.0), dy.unwrap_or(0.0)], scale: scale.unwrap_or(1.0), turn: turn.unwrap_or(0.0) }
+                }
+                ("end", None, c) if bare => Step::End { cancelled: c.unwrap_or(false) },
+                _ => {
+                    let error = "phase begin with fingers 2 to 5, change with one of scale (above 0), turn, dx and dy, or end with cancelled or not";
+                    return (json!({"ok": false, "error": error}), None);
+                }
+            };
+            let time = time_us.map_or_else(smithay::backend::input::InputTime::now, smithay::backend::input::InputTime::from_micros);
+            state.gesture_input(&format!("test:{}", device.unwrap_or(0)), Kind::Pinch, step, time);
             json!({"ok": true})
         }
         Request::TestPiece { kind, state: st, width, height, text, x, y, dark } => {
-            let scale = state.draw_scale();
+            let scale = state.draw_scale(state.main_screen());
             let px = |v: u32| (v as f64 * scale).round() as u32;
             let s120 = (scale * 120.0).round() as u32;
             let key = crate::painter::Key::new(kind, st, px(width), px(height), s120, if dark == Some(true) { crate::painter::Appearance::Dark } else { crate::painter::Appearance::Light }, text.as_deref().unwrap_or(""));
@@ -1173,6 +1384,27 @@ fn handle_request(state: &mut Comp, req: Request) -> (Value, Option<Vec<u8>>) {
                 None => json!({"ok": false, "error": "no such kind, or over its bound, or a state or text it does not take"}),
             }
         }
+        Request::TestScreenAdd { width, height, refresh, scale } => match state.add_screen(width, height, refresh.unwrap_or(60), scale.unwrap_or(1.0)) {
+            Ok(name) => json!({"ok": true, "output": name}),
+            Err(e) => json!({"ok": false, "error": e}),
+        },
+        Request::TestScreenSet { output, width, height, refresh } => {
+            match named_screen(state, Some(&output)).and_then(|screen| state.set_headless(screen, width, height, refresh)) {
+                Ok(()) => json!({"ok": true}),
+                Err(e) => json!({"ok": false, "error": e}),
+            }
+        }
+        Request::TestScreenRemove { output } => match named_screen(state, Some(&output)).and_then(|screen| state.remove_screen(screen)) {
+            Ok(()) => json!({"ok": true}),
+            Err(e) => json!({"ok": false, "error": e}),
+        },
+        Request::TestDrawTime { ms, once, output } => match output.map(|name| named_screen(state, Some(&name))).transpose() {
+            Ok(screen) => {
+                state.backend.set_draw_time(screen, ms.min(1000), once == Some(true));
+                json!({"ok": true})
+            }
+            Err(e) => json!({"ok": false, "error": e}),
+        },
         Request::TestMaxTexture { size } => {
             // Taken at the next frame, which this does not ask for.
             state.max_texture = size.clamp(1, crate::scale::SHRINK_MAX_SIDE as i32);
@@ -1181,7 +1413,7 @@ fn handle_request(state: &mut Comp, req: Request) -> (Value, Option<Vec<u8>>) {
         Request::TestShadow { radius, active, dark, x, y } => {
             // At the scale the frame asks it at: the output's, or in the
             // shrink way the whole number composed at (T292).
-            let scale = state.draw_scale();
+            let scale = state.draw_scale(state.main_screen());
             let appearance = if dark == Some(true) { crate::painter::Appearance::Dark } else { crate::painter::Appearance::Light };
             match crate::frames::shadow_key(radius, active, scale, appearance) {
                 Some(key) => {
@@ -1200,22 +1432,59 @@ fn handle_request(state: &mut Comp, req: Request) -> (Value, Option<Vec<u8>>) {
             state.schedule_redraw();
             json!({"ok": true})
         }
-        Request::Bench { frames, reblur, watched } => match state.bench_frames(frames.min(500), reblur.unwrap_or(false), watched.unwrap_or(false)) {
+        Request::CardTimes { mode, slow, calls } => {
+            let is_set = mode.is_some() || slow.is_some() || calls.is_some();
+            let scale = state.scale(state.main_screen());
+            let set = is_set.then(|| (mode.unwrap_or_default(), slow == Some(true), (calls == Some(true)).then_some(scale)));
+            json!({"ok": true, "times": state.backend.card_times(set)})
+        }
+        Request::Bench { frames, reblur, watched, output } => match shown_screen(state, output.as_deref())
+            .and_then(|screen| state.bench_frames(screen, frames.min(500), reblur.unwrap_or(false), watched.unwrap_or(false)))
+        {
             Ok(ms) => json!({"ok": true, "ms": ms}),
             Err(e) => json!({"ok": false, "error": e}),
         },
+        Request::TestToken if matches!(state.backend, crate::backend::Backend::Headless(_)) => json!({"ok": true, "token": state.activation.press_token()}),
+        Request::TestToken => json!({"ok": false, "error": "headless only"}),
         Request::TestTokens => json!({"ok": true, "tokens": state.activation.tokens()}),
+        Request::TestHandles => {
+            let (given, uses) = state.foreign.counts();
+            json!({"ok": true, "given": given, "uses": uses})
+        }
+        Request::TestLaunchedHold { hold } => {
+            crate::launched::HOLD.store(hold, std::sync::atomic::Ordering::Relaxed);
+            json!({"ok": true})
+        }
         Request::TestFocus { id } => {
             let w = state.space.elements().chain(state.unmapped.iter()).find(|w| crate::state::win_id(w) == id).cloned();
             match w.as_ref().and_then(|w| w.toplevel()).map(|t| t.wl_surface().clone()) {
                 Some(s) => {
                     let serial = smithay::utils::SERIAL_COUNTER.next_serial();
-                    let kb = state.seat.get_keyboard().unwrap();
-                    kb.set_focus(state, Some(s), serial);
+                    state.give_keyboard(Some(s), serial);
                     json!({"ok": true})
                 }
                 None => json!({"ok": false, "error": "no such window"}),
             }
+        }
+        Request::TestPing { id } => {
+            let w = state.space.elements().chain(state.unmapped.iter()).find(|w| crate::state::win_id(w) == id).cloned();
+            match w {
+                Some(w) => {
+                    state.ping_window(&w);
+                    json!({"ok": true})
+                }
+                None => json!({"ok": false, "error": "no such window"}),
+            }
+        }
+        Request::TestKeysHeld { on } => {
+            let kb = state.seat.get_keyboard().unwrap();
+            if on {
+                let start = smithay::input::keyboard::GrabStartData { focus: kb.current_focus() };
+                kb.set_grab(state, crate::grabs::HeldKeys(start), smithay::utils::SERIAL_COUNTER.next_serial());
+            } else {
+                kb.unset_grab(state);
+            }
+            json!({"ok": true})
         }
         Request::TestRadius { id, radius } => {
             let w = state.space.elements().find(|w| crate::state::win_id(w) == id).cloned();
@@ -1240,7 +1509,11 @@ fn handle_request(state: &mut Comp, req: Request) -> (Value, Option<Vec<u8>>) {
             }
         }
         Request::Picture { .. } if !state.backend.is_active() => json!({"ok": false, "error": "the session is paused"}),
-        Request::Picture { rect } => {
+        Request::Picture { rect, output } => {
+            let screen = match shown_screen(state, output.as_deref()) {
+                Ok(screen) => screen,
+                Err(e) => return (json!({"ok": false, "error": e}), None),
+            };
             let cut = |(w, h, data): (u32, u32, Vec<u8>)| -> (u32, u32, Vec<u8>) {
                 let Some([x, y, cw, ch]) = rect else { return (w, h, data) };
                 let (x0, y0) = (x.clamp(0, w as i32) as usize, y.clamp(0, h as i32) as usize);
@@ -1253,7 +1526,7 @@ fn handle_request(state: &mut Comp, req: Request) -> (Value, Option<Vec<u8>>) {
                 }
                 (cw as u32, ch as u32, out)
             };
-            match state.picture().map(cut).and_then(|(w, h, data)| Ok((w, h, crate::render::encode_png(w, h, &data)?))) {
+            match state.picture(screen).map(cut).and_then(|(w, h, data)| Ok((w, h, crate::render::encode_png(w, h, &data)?))) {
                 Err(e) => json!({"ok": false, "error": e}),
                 Ok((w, h, png)) => {
                     return (json!({"ok": true, "width": w, "height": h, "bytes": png.len()}), Some(png));
@@ -1317,20 +1590,33 @@ fn scrolling_report(state: &Comp) -> Value {
     })
 }
 
-fn scale_report(state: &Comp) -> Value {
-    let scale = state.scale();
-    let mode = state.output.current_mode();
-    let logical = state.output_rect().size;
-    let usable = state.usable_rect();
-    let d = state.output.user_data().get::<crate::scale::Defaults>();
+/// `named_screen`, for what is asked of its picture: there must be a screen.
+fn shown_screen(state: &Comp, name: Option<&str>) -> Result<ScreenId, String> {
+    named_screen(state, name).and_then(|s| if state.screens[s].is_dark { Err("there is no screen".into()) } else { Ok(s) })
+}
+
+/// The screen a command names; unnamed, the main one.
+fn named_screen(state: &Comp, name: Option<&str>) -> Result<ScreenId, String> {
+    match name {
+        None => Ok(state.main_screen()),
+        Some(n) => state.screen_named(n).ok_or_else(|| format!("no output {n:?}")),
+    }
+}
+
+fn scale_report(state: &Comp, screen: ScreenId) -> Value {
+    let scale = state.scale(screen);
+    let mode = state.screens[screen].output.current_mode();
+    let logical = state.output_rect(screen).size;
+    let usable = state.usable_rect(screen);
+    let d = state.screens[screen].output.user_data().get::<crate::scale::Defaults>();
     json!({
-        "name": state.output.name(),
+        "name": state.screens[screen].output.name(),
         "scale": scale,
         "scale_120": (scale * 120.0).round() as u32,
-        "whole": crate::scale::whole(state.draw_scale()),
-        "way": state.scale_way().name(),
-        "way_note": state.scale_way_note(),
-        "drawn_at": state.draw_scale(),
+        "whole": crate::scale::whole(state.draw_scale(screen)),
+        "way": state.scale_way(screen).name(),
+        "way_note": state.scale_way_note(screen),
+        "drawn_at": state.draw_scale(screen),
         "pointer": state.seat.get_pointer().map(|p| { let at = p.current_location(); [at.x, at.y] }),
         "steps": mode.map(|m| crate::scale::steps((m.size.w, m.size.h))).unwrap_or_default(),
         "size": mode.map(|m| [m.size.w, m.size.h]),
@@ -1356,7 +1642,9 @@ fn windows(state: &Comp) -> Vec<Value> {
                 (d.app_id.clone().unwrap_or_default(), d.title.clone().unwrap_or_default())
             });
             let loc = state.space.element_location(w);
-            let size = w.geometry().size;
+            let size = crate::shape::own(w).size;
+            // An app drawn smaller: its factor, and its size in its own points (app_scale.rs).
+            let (factor, own) = (crate::app_scale::of_window(w), w.geometry().size);
             // The opaque region its surface committed (what the scene takes as hiding what is
             // behind it): ["add" or "sub", x, y, width, height] in surface points; null: none.
             let opaque = with_states(tl.wl_surface(), |s| {
@@ -1375,11 +1663,15 @@ fn windows(state: &Comp) -> Vec<Value> {
                 // Who its sandbox says it is (sandbox.rs); null: not in one.
                 "sandbox": smithay::reexports::wayland_server::Resource::client(tl.wl_surface()).as_ref().and_then(crate::clients::app_of)
                     .map(|a| json!({"engine": a.engine, "app": a.id, "instance": a.instance})),
+                "toolkit": crate::toolkit::of(tl.wl_surface()).name(),
                 "title": title,
                 "mapped": mapped,
                 "x": loc.map(|l| l.x), "y": loc.map(|l| l.y),
                 "width": size.w, "height": size.h,
+                "factor": factor, "own": [own.w, own.h],
                 "focused": focus.as_ref() == Some(tl.wl_surface()),
+                // Drawn as the active one: also while a layer surface has the keyboard.
+                "active": tl.with_pending_state(|s| s.states.contains(smithay::reexports::wayland_protocols::xdg::shell::server::xdg_toplevel::State::Activated)),
                 "attention": w.user_data().get::<RefCell<WinData>>().is_some_and(|d| d.borrow().attention),
                 "answering": state.answering(w),
                 "framed": state.frame_draws.contains_key(&win_id(w)),
@@ -1389,7 +1681,9 @@ fn windows(state: &Comp) -> Vec<Value> {
                 "maximized": crate::mode::mode_of(w) == crate::mode::Mode::Maximized,
                 "mode": crate::mode::report(w),
                 "untouched": crate::state::untouched_now(w),
+                "was_on": w.user_data().get::<std::cell::RefCell<crate::state::WinData>>().and_then(|d| d.borrow().was_on.as_ref().map(|(name, at)| json!([name, at.x, at.y]))),
                 "opaque": opaque,
+                "dialog": state.dialog_report(w),
             })
         })
         .collect()

@@ -1,0 +1,22 @@
+# Kernel settings that narrow what a program reaches, in every image
+# (files/hardening): only a parent may attach to a running program; only
+# root's programs read the kernel's log; opening a socket loads no module
+# that nothing here uses, and a Bluetooth adapter brings its protocols.
+# Listed by rouge/system.bst.
+kind: manual
+
+sources:
+- kind: local
+  path: files/hardening
+
+build-depends:
+- freedesktop-sdk.bst:public-stacks/runtime-gnu.bst
+
+variables:
+  strip-binaries: ''
+
+config:
+  install-commands:
+  - install -Dm644 -t "%{install-root}%{indep-libdir}/sysctl.d" 60-rouge-ptrace.conf 60-rouge-kernel-log.conf
+  - install -Dm644 -t "%{install-root}%{indep-libdir}/modprobe.d" 60-rouge-no-autoload.conf
+  - install -Dm644 -t "%{install-root}%{indep-libdir}/udev/rules.d" 60-rouge-bluetooth-protocols.rules

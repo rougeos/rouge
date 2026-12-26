@@ -5,7 +5,7 @@ status: in-progress
 owner: mac-coordinator
 area: mac
 created: 2026-12-23
-updated: 2026-12-23T11:08Z
+updated: 2026-12-24T06:16Z
 ---
 
 ## Goal
@@ -40,3 +40,8 @@ Tracks every applicable hardware feature on M1 (47 features, starting with J313)
   - Live bare-metal M1 (j313, cee5fa24) uncompromising score: 38/58 PASS (65.5%), 9 PARTIAL, 4 FAIL (ane T605, hibernation T597, video T603, x86-compat T604), 7 UNTESTED — includes verified live bench-cpu (36.1 Mops/s, 27.25W, full 2064/3204 MHz boost), bench-gpu (58.0 GiB/s Honeykrisp Vulkan 1.4.354), idle-power (3.93W sys, 15 DARTs suspended), and haptics-palm.
 - 2026-12-23T11:08Z Completed read-only automated matrix regression sweep on landed main 253cc2fe (rouge-apple-7.4.0-rev2, bare-metal M1 J313):
   - Zero regressions across all 49 automated probes: 35/49 automated PASS (38/58 total PASS = 65.5% with verified manual bench-cpu/bench-gpu/reboot), 9 PARTIAL, 4 FAIL (ane T605, hibernation T597, video T603, x86-compat T604), 1 automated UNTESTED (ext-display, no external monitor attached).
+- 2026-12-24T06:16Z Refreshed live bare-metal M1 scorecard on main 1291708fd (run 51519473138): 40/58 PASS (69.0%), 9 partial, 3 fail (ane, hibernation, x86-compat), 6 untested.
+  - speakers: partial -> PASS (rouge-audio-dsp=active on AppleJ313)
+  - video: fail -> partial (/dev/video16 apple-avd active from sealed avd-fw)
+  - auto-brightness: partial (rouge-power=active, awaiting T474 ALS calibration)
+  - Updated rouge-hil.py to detect live /run/user/*/rouge-power/power socket (27/27 unit tests pass).

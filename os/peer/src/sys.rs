@@ -86,13 +86,11 @@ impl Kernel for Real {
     }
 
     fn read_cgroup(&self, pid: i32, max: usize) -> io::Result<Vec<u8>> {
-        let f = std::fs::File::open(format!("/proc/{pid}/cgroup"))?;
-        let mut buf = Vec::with_capacity(512);
-        f.take((max as u64).saturating_add(1)).read_to_end(&mut buf)?;
-        if buf.len() > max {
-            return Err(io::Error::new(io::ErrorKind::InvalidData, "longer than the bound"));
-        }
-        Ok(buf)
+        read_bounded(&format!("/proc/{pid}/cgroup"), max)
+    }
+
+    fn read_mounts(&self, pid: i32, max: usize) -> io::Result<Vec<u8>> {
+        read_bounded(&format!("/proc/{pid}/mountinfo"), max)
     }
 
     fn cgroup_id(&self, path: &str) -> io::Result<u64> {
@@ -106,4 +104,14 @@ impl Kernel for Real {
         }
         Ok(m.ino())
     }
+}
+
+fn read_bounded(path: &str, max: usize) -> io::Result<Vec<u8>> {
+    let f = std::fs::File::open(path)?;
+    let mut buf = Vec::with_capacity(512);
+    f.take((max as u64).saturating_add(1)).read_to_end(&mut buf)?;
+    if buf.len() > max {
+        return Err(io::Error::new(io::ErrorKind::InvalidData, "longer than the bound"));
+    }
+    Ok(buf)
 }

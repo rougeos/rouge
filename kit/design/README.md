@@ -15,6 +15,7 @@ The look of our framework's component library, written for someone who will neve
 | [notifications.md](notifications.md) | Notifications and where they are kept: what macOS, GNOME, Windows 11, KDE, iOS and Android do, three banner places and three centers in the canvas, each use of hover named; a proposal for the owner (T203) |
 | [lock-screen.md](lock-screen.md) | The lock and sign-in screen: choosing a person, the password field and its states, three layouts and two animated backgrounds in the canvas with their frame cost, what the base system must give before sign-in; a proposal for the owner (T205) |
 | [launcher.md](launcher.md) | The quick launcher: how the main systems and launchers do it, measured and described; three candidates, the rule on late answers, the speed targets; a proposal for the owner (T143) |
+| [app-icons.md](app-icons.md) | The apps' own icons (dock, app grid, launcher): the style (a white symbol with depth on a tile of the app's color), the tile's color rule and palette, the small-size rules, the SVG features allowed (T224) |
 | [motion.md](motion.md) | Motion: what Apple, Material 3, Fluent, Carbon and the spring libraries publish, every curve and duration we use today, what the framework can run; six purposes in three candidate sets in the canvas; a proposal for the owner (T291) |
 | [cursors.md](cursors.md) | Open pointer cursor sets reviewed beside macOS's, with a shortlist; the comparison page is built by `cursors/fetch.mjs` |
 | [icons/](icons/README.md) | The icon research (a record; D68 decided the set) and the drawings our icon package is generated from: the filled twins in `icons/lucide-filled/`, our overrides in `icons/overrides/` |
@@ -61,12 +62,12 @@ Things the reference does inconsistently:
 Web-only choices that need a decision for a native platform (as listed on 2026-12-15; where one has since been decided, it says so):
 
 - **Fonts.** The reference uses the platform's system fonts, which on macOS cannot be shipped elsewhere. Our OS needs an open font (tokens.md lists candidates), and the 13 / 18 scale must be checked against it. *Decided (D62): Inter for the interface, Fira Code for code.*
-- **Window chrome.** The reference sits in a macOS window with inset traffic lights, under-window vibrancy and drag regions. Our OS has no such chrome to borrow: the window frame, title bar, controls and material are ours to design (spec 02). *Decided (D62): our own frame, the controls at the top start; built as `WindowFrame` (`packages/components/src/Window.tsx`).*
+- **Window chrome.** The reference sits in a macOS window with inset traffic lights, under-window vibrancy and drag regions. Our OS has no such chrome to borrow: the window frame, title bar, controls and material are ours to design (spec 02). *Decided (D62): our own frame, the controls at the top start; built as `WindowFrame` (`packages/components/src/windowFrame.tsx`).*
 - **Scroll bars.** Hidden in popups and tab strips, the platform's elsewhere. We draw our own on Linux; their look is not defined by the reference. *Since built: our own overlay scroll bar, to the numbers measured on AppKit's (spec 13, section 10; `kit/docs/scrolling.md`).*
 - **Text selection.** Off in the chrome, on in content, accent-tinted. Our core must offer the same defaults.
 - **Focus rings.** The web engine's keyboard-versus-pointer heuristic decides when the ring shows; our core must make that decision itself.
 - **Materials.** The popup frost is a backdrop blur of the window's own content; blur of what is behind the window needs a compositor protocol on our OS. *Still open (T061, Q96).*
-- **Context and app menus.** The reference uses the operating system's native menus. On our OS there is no native menu to use: the drawn menu becomes the context menu too. *Since built: `ContextMenu` in `packages/components/src/menus.tsx`; the desktop has a global menu bar (D80).*
+- **Context and app menus.** The reference uses the operating system's native menus. On our OS there is no native menu to use: the drawn menu becomes the context menu too. *Since built: `ContextMenu` in `packages/components/src/contextMenu.tsx`; the desktop has a global menu bar (D80).*
 - **Corners.** Continuous corners are part of the look where available; the renderer's support is not known. *Decided (D62): a per-element choice, `corner-continuous`, used by all our components; the renderer's curve is patched on our fork.*
 
 ## Decided by the owner (2026-12-15, D62 and D63)

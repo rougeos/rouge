@@ -20,13 +20,14 @@ import argparse, json, os, shutil, signal, socket, statistics, subprocess, sys, 
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 KIT = os.path.abspath(os.path.join(HERE, "..", "..", ".."))
-BAR = os.path.join(KIT, "apps", "shell-menubar")
+# The program that draws the bar (T809): its declaration, and where it is built.
+PROGRAM = os.path.join(KIT, "apps", "shell")
 CLI = os.path.join(KIT, "packages", "cli", "node", "cli.mjs")
 SIZE, SCALE = (2560, 1600), 1.75
 POINTS = (round(SIZE[0] / SCALE), round(SIZE[1] / SCALE))
 # The bar as `main` has it: its whole surface is the bar, 28 tall, and takes every press.
 MAIN_28 = """import { render, ShellSurface } from "@rouge-kit/react";
-import { BAR_HEIGHT, TopBar } from "./topBar.tsx";
+import { BAR_HEIGHT, TopBar } from "../../shell-menubar/src/topBar.tsx";
 
 render(
   <ShellSurface name="menu-bar" level="aboveWindows" edge="top" isSpaceReserved thickness={BAR_HEIGHT} keyboard="never">
@@ -61,12 +62,12 @@ def wait_for(pred, timeout=20.0, step=0.1):
 
 
 def build(entry, out):
-    subprocess.run(["node", CLI, "build", "--entry", entry, "--out", out, "--css", "src/app.css"], cwd=BAR, check=True,
+    subprocess.run(["node", CLI, "build", "--entry", entry, "--out", out, "--css", "src/app.css"], cwd=PROGRAM, check=True,
                    stdout=subprocess.DEVNULL)
 
 
 def piece(work, bundle):
-    """The bar's piece file, as the image writes it, naming `bundle` (relative to the bar's folder)."""
+    """The bar's piece file, as the image writes it, naming `bundle` (relative to the program's folder)."""
     launcher = os.path.join(work, "bin", "kit-react")
     os.makedirs(os.path.dirname(launcher), exist_ok=True)
     addon = os.environ.get("KIT_ADDON", "")
@@ -75,9 +76,9 @@ def piece(work, bundle):
     os.chmod(launcher, 0o755)
     folder = os.path.join(work, "shell.d")
     os.makedirs(folder, exist_ok=True)
-    subprocess.run(["node", CLI, "shell-piece", "--name", "menu-bar", "--installed", BAR, "--bundle", bundle,
+    subprocess.run(["node", CLI, "shell-piece", "--name", "menu-bar", "--installed", PROGRAM, "--bundle", bundle,
                     "--launcher", launcher, "--order", "10", "--reserves", "--out", os.path.join(folder, "menu-bar.shell")],
-                   cwd=BAR, check=True)
+                   cwd=PROGRAM, check=True)
     return folder
 
 
@@ -170,7 +171,7 @@ def main():
     a.add_argument("--compositor", required=True)
     target = os.path.abspath(a.parse_args().compositor)
     work = tempfile.mkdtemp(prefix="bar-cost-")
-    entry28 = os.path.join(BAR, "src", "mainMeasure28.tsx")
+    entry28 = os.path.join(PROGRAM, "src", "mainMeasure28.tsx")
     try:
         build("src/main.tsx", "dist/app126.mjs")
         with open(entry28, "w") as f:

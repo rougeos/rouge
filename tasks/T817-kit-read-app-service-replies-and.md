@@ -1,11 +1,11 @@
 ---
 id: T817
 title: Kit — Read app service replies and progress for the Store and Settings
-status: in-progress
+status: done
 owner: t135-draggable
 area: kit
 created: 2026-12-23
-updated: 2026-12-23T14:00Z
+updated: 2026-12-23T17:20Z
 parent: T508
 ---
 
@@ -22,8 +22,8 @@ The current service contract allows 4096 UTF-8 request bytes before a zero termi
 
 ## Done when
 
-- [ ] Name the Kit entry point for each consumer and coordinate request limits and availability with T807. Keep the example independent of an installed service.
-- [ ] Check split and combined replies, missing values, terminal errors and interrupted reads against fixtures. Share any further dependencies with Apps.
+- [x] Name the Kit entry point for each consumer and coordinate request limits and availability with T807. Keep the example independent of an installed service.
+- [x] Check split and combined replies, missing values, terminal errors and interrupted reads against fixtures. Share any further dependencies with Apps.
 
 ## Log
 
@@ -104,3 +104,32 @@ The current service contract allows 4096 UTF-8 request bytes before a zero termi
   - No file and no folder: ENOENT. Nobody listening: ECONNREFUSED. A closed mode: EACCES. All as the code reads them.
   - The package's tests on Linux: 66 pass, 1 skipped (the service's interface file is not in the repository yet). The calls' and readers' tests also pass pinned at 2 and at 4 processors, twice each.
   - The trial did not run our own retry against a full queue, and no test did. One is added, against a real full queue. The head is `6618361be`, with `main` merged in; its remote job is `20261223-140028-cc93`, which also takes the retry out to see the test fail.
+- 2026-12-23T14:50Z Job `20261223-140028-cc93` passed at `6618361be`, on Linux: 67 of the package's tests pass, 1 is skipped until the service's interface file is in the repository (T807).
+  - The retry against a real full queue works: busy when no room comes, answered once there is. With the retry taken out, that test fails and the other 12 of its file pass.
+  - The calls' and readers' tests pass pinned at 2 and at 4 processors, five times each.
+  - The head to take is `6618361be`.
+- 2026-12-23T15:15Z The App Store asks to be told when the permission types can be checked. They still wait for the object's shape in the service's interface file: on `base/apps-service` at `ef72dd437` it is `?object`. Asked the OS coordinator for the fields, and for T782's three examples as the service answers them.
+- 2026-12-23T15:16Z For the permission fields, asked of the OS coordinator: Access's answer should carry the installed copy's `source` and `commit`, as Look's carries those of the build offered. Without them an app cannot tell that an update came between two answers.
+- 2026-12-23T15:21Z The permission types are written, on `kit/t817-permissions` at `1297e7577`, one commit on top of `6618361be`: `access`, and `permissions` and `version` in `look`.
+  - Agreed with the OS side: each right given also says whether the app asks for it, whatever gives it. Without that, an app that asks only for what every app has looked like one that asks for nothing.
+  - A package past the service's limit is answered `too-many`, never a shortened list.
+  - On the Mac: types clean, 21 tests pass against a draft of the interface file made from the OS agent's message; the test fails on each of 7 changes made to that draft. Not run on Linux, nor against the real file, which is not written yet.
+  - It lands before the service (T807): the OS coordinator holds that merge for it.
+- 2026-12-23T15:22Z `rules-not-readable` is added, for Look and Access: when this computer's own rules cannot be read, the answer is missing with that reason, never a list of refusals. The head to take is `8b50421d8`, two commits on top of `6618361be`; 21 tests pass on the Mac with the draft interface file.
+- 2026-12-23T15:22Z The service's real interface file is written (not committed yet), and the shared reader fits it: all 21 tests pass with it on the Mac, the one that compares the two included.
+  - The head to take is `eb1e3f5ec`. Since `8b50421d8` only comments and the changes page moved: they said that `look` leaves out what the person granted earlier, and it counts it.
+- 2026-12-23T15:32Z The head to take is `47802e2d8`: `main` merged in, since T817 had come to conflict with it in two documents. No code of T817 changed.
+  - On the Mac after the merge: 80 of the package's tests pass, 3 are skipped, and 2 fail, both old ones that work only on Linux. Not run on Linux.
+  - Two names collided with T613's. Settled by the coordinator: T817 keeps `InstalledApps`, T613's map of names becomes `AppNames`, and there is one `apps` object with `names` and `running`.
+- 2026-12-23T15:33Z T817 with the permission types is in the joint tree `kit/joint-j1` at `5dfa68d00`: its code and tests there are the same as at `47802e2d8`. Its run has started, on arm64, x86_64 and macOS; it is the first on Linux for the permission types.
+- 2026-12-23T15:41Z The apps service's final interface has a branch in three places, and the reader has them: a source's default (or not given), the one Look describes, and the installed one in Access. Commit ad2c7b2fd on kit/t817-permissions.
+  - Checked on the Mac against the service's file: 9 of 9 tests of the reader pass, and with any one of the file's branch lines taken out the interface test fails. Not run on Linux; the joint run under way does not have this commit.
+- 2026-12-23T17:20Z checked: Name the Kit entry point for each consumer and coordinate request limits and availability with T807. Keep the example independent of an installed service.
+- 2026-12-23T17:20Z checked: Check split and combined replies, missing values, terminal errors and interrupted reads against fixtures. Share any further dependencies with Apps.
+- 2026-12-23T17:20Z done
+
+## Result
+
+On main (ced1f0315, 6db11f9c4). callService and followService make one call a connection; the apps service has typed readers (list, look, access, refresh) and startFakeService is the stand-in for tests (D237).
+
+Split and combined replies, missing values, errors and cut-off reads are checked against fixtures. The real service (T807) lands on the base system's side.

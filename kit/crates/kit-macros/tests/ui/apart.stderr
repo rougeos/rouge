@@ -1,0 +1,23 @@
+error: `from-10%`: has no effect: alone and with the classes it is compiled with it sets nothing (a color, a width or a position whose shadow, ring or gradient is missing, or is written in another variant or another string: write them together) (character 1 of the string)
+ --> tests/ui/apart.rs:6:29
+  |
+6 |     Low = view "p-2" { low: "from-10%", lit: "bg-linear-to-b from-red-500 via-green-500 to-blue-500" }
+  |                             ^^^^^^^^^^
+
+error: `via-45%`: has no effect: alone and with the classes it is compiled with it sets nothing (a color, a width or a position whose shadow, ring or gradient is missing, or is written in another variant or another string: write them together) (character 1 of the string)
+ --> tests/ui/apart.rs:7:29
+  |
+7 |     Mid = view "p-2" { mid: "via-45%", lit: "bg-linear-to-b from-red-500 via-green-500 to-blue-500" }
+  |                             ^^^^^^^^^
+
+error: `to-90%`: has no effect: alone and with the classes it is compiled with it sets nothing (a color, a width or a position whose shadow, ring or gradient is missing, or is written in another variant or another string: write them together) (character 1 of the string)
+ --> tests/ui/apart.rs:8:31
+  |
+8 |     High = view "p-2" { high: "to-90%", lit: "bg-linear-to-b from-red-500 via-green-500 to-blue-500" }
+  |                               ^^^^^^^^
+
+error: `dark:ring-red-500`: has no effect: alone and with the classes it is compiled with it sets nothing (a color, a width or a position whose shadow, ring or gradient is missing, or is written in another variant or another string: write them together) (character 5 of the string)
+ --> tests/ui/apart.rs:9:19
+  |
+9 |     Ringed = view "p-2 dark:ring-red-500"
+  |                   ^^^^^^^^^^^^^^^^^^^^^^^

@@ -11,8 +11,9 @@
 //                      picture only.
 //   fp-forms-<key>     the same three Han characters, alone and then with a character that gives
 //                      the line a language (kana, bopomofo, Hangul): which regional forms Han is
-//                      drawn in when no language is known.
+//                      drawn in when no language is known, or in the app's (FONT_PROBE_LANGUAGE).
 import type { FC } from "react";
+import { setLanguage, type Language } from "@rouge-kit/intl";
 import { render } from "@rouge-kit/react";
 import { tiwi } from "@rouge-kit/style";
 import PROBE from "../../../../tests/tools/font-probe/lines.json";
@@ -33,9 +34,15 @@ const WEIGHTS: readonly (readonly [Weight, number])[] = [
   ["semibold", 600],
 ];
 
+const ENV = (globalThis as { process?: { env: Record<string, string | undefined> } }).process?.env;
+
 // FONT_PROBE_ONLY (keys, comma-separated) draws those lines alone: a script whose fallback is the
-// first the app loads, as in an app with no other.
-const ONLY = (globalThis as { process?: { env: Record<string, string | undefined> } }).process?.env.FONT_PROBE_ONLY?.split(",");
+// first the app loads, as in an app with no other. `forms` is the line of the Han characters.
+const ONLY = ENV?.FONT_PROBE_ONLY?.split(",");
+
+// FONT_PROBE_LANGUAGE (a BCP 47 tag) is the app's language from its start (T466). No app can be in
+// Chinese, Japanese or Korean yet; the tag takes the way to the text engine that an app's own takes.
+const LANGUAGE = ENV?.FONT_PROBE_LANGUAGE;
 
 //
 // Style.
@@ -115,7 +122,7 @@ const App: FC = () => (
         ))}
       </Line>
     )}
-    {!ONLY && (
+    {(!ONLY || ONLY.includes("forms")) && (
       <Line>
         <Label>{PROBE.forms.map(form => form.key).join(", ")}</Label>
         {PROBE.forms.map(form => (
@@ -128,4 +135,5 @@ const App: FC = () => (
   </Page>
 );
 
+if (LANGUAGE) setLanguage(LANGUAGE as Language);
 render(<App />);

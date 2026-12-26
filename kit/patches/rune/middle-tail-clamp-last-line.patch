@@ -1,0 +1,48 @@
+Subject: [PATCH] text: a clamp with a kept tail fills the lines before its last
+
+El::max_lines(n) with elide_middle_with(MiddleTruncate::tail(k)) keeps the last k letters and as
+much of the beginning as fits. The longest beginning is found by halving, which takes for granted
+that a shorter one fits where a longer one does. It does not: "North coast… rev 1.pdf" needs three
+lines in a box as wide as "North coast", since no line breaks before an ellipsis, while the longer
+"North coast s… rev 1.pdf" takes two. The search then ended at "North coa…", the first line cut
+although there was room.
+
+It now also starts one letter into the last line of the whole text, when that fits and is more than
+was found. So the lines before the last are whole where they can be, and the last holds the cut.
+The probe after the first word, for a result of fewer lines than allowed, stays as it is.
+
+Cost: at most one more layout for a text that is cut this way, and the search from there. One line,
+an even split and a cut at the end do not pass here.
+---
+diff --git a/changelog/unreleased/2026-12-23-middle-tail-clamp-last-line.md b/changelog/unreleased/2026-12-23-middle-tail-clamp-last-line.md
+new file mode 100644
+--- /dev/null
++++ b/changelog/unreleased/2026-12-23-middle-tail-clamp-last-line.md
+@@ -0,0 +1 @@
++- **A clamp with a kept tail fills the lines before its last (`rune-runtime`).** `El::max_lines(n)` with `elide_middle_with(MiddleTruncate::tail(k))` could end its first line early ("North coa… / rev 1.pdf") although a longer beginning fits ("North coast / s… rev 1.pdf"): the search for the longest head stopped at a head that ends with the line's last word. It now also looks from the last line on. Goldens with such a clamp move.
+diff --git a/crates/rune-runtime/src/runtime/commit/text_layout/elision/fitting.rs b/crates/rune-runtime/src/runtime/commit/text_layout/elision/fitting.rs
+--- a/crates/rune-runtime/src/runtime/commit/text_layout/elision/fitting.rs
++++ b/crates/rune-runtime/src/runtime/commit/text_layout/elision/fitting.rs
+@@ -356,6 +356,22 @@
+             }
+         }
+     }
++    // Fitting is not monotone in the head: one that ends with a line's last word can fail, the
++    // ellipsis and the tail joined to that word, where one that goes on past the break fits. So the
++    // search also starts one grapheme into the last line of the whole text.
++    if lines > 1
++        && let Some(last) = full.lines().nth(lines - 1)
++    {
++        let start = last.text_range().start;
++        let k_l = bounds.partition_point(|&b| b <= start);
++        if k_l > lo && k_l <= hi_max {
++            let e = cut(k_l);
++            let l = make(text, e);
++            if fits(&l) {
++                (lo, best) = search_elision(text, k_l, hi_max, Some((k_l, l, e)), &cut, make, &fits);
++            }
++        }
++    }
+     let (l, e) = finish_elision(text, lo, best, &cut, make);
+     match refine_middle_tail(
+         text, mt, content, &bounds, scale, l, e,

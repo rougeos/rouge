@@ -2,7 +2,7 @@
 // Rust interface's byte offsets become a byte range of the text, clamped and snapped outward to
 // whole graphemes.
 
-use kit_core::props::{InitialSelection, Props};
+use kit_core::props::{InitialSelection, Props, utf16_range};
 
 fn bytes(sel: InitialSelection, text: &str) -> (usize, usize) {
     sel.byte_range(text)
@@ -86,4 +86,24 @@ fn a_range_past_the_end_is_clamped() {
 #[test]
 fn ends_given_backwards_are_put_in_order() {
     assert_eq!(bytes(InitialSelection::utf16(9, 0), "Book list.txt"), (0, 9));
+}
+
+// What a field tells of its caret is what it takes back (T791).
+#[test]
+fn a_caret_told_to_the_app_and_given_back_is_the_same() {
+    // One, two, three and four bytes a character; one and two UTF-16 units.
+    let text = "aé✓👍 end";
+    let at = |c: char| text.find(c).unwrap();
+    assert_eq!(utf16_range(text, 0, 0), (0, 0));
+    assert_eq!(utf16_range(text, at('👍'), at('👍')), (3, 3));
+    assert_eq!(utf16_range(text, at(' '), at(' ')), (5, 5));
+    // A selection made backwards has its focus before its anchor.
+    assert_eq!(utf16_range(text, at('e'), at('é')), (1, 6));
+    assert_eq!(utf16_range(text, text.len(), text.len()), (9, 9));
+    for (a, _) in text.char_indices() {
+        for (b, _) in text.char_indices().filter(|&(b, _)| b >= a) {
+            let (start, end) = utf16_range(text, a, b);
+            assert_eq!(bytes(InitialSelection::utf16(start, end), text), (a, b));
+        }
+    }
 }

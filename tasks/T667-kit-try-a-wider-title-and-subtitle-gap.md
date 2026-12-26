@@ -1,11 +1,11 @@
 ---
 id: T667
 title: Kit — Try a wider title and subtitle gap in ToolbarTitle
-status: in-progress
+status: done
 owner: coordinator
 area: kit
 created: 2026-12-23
-updated: 2026-12-23T14:04Z
+updated: 2026-12-23T15:06Z
 parent: T643
 ---
 
@@ -34,3 +34,8 @@ Preview uses ToolbarTitle with an image name above dimensions. Please try the sp
   - Made in the shared control: 6 pt from the title's baseline to the subtitle's capitals, 4 before. Branch kit/t667-title-gap, 99bb63597, with its check and the design note.
   - It is in the joint run 1223x (134cea08c). It lands when that run is read.
 - 2026-12-23T14:04Z assigned: coordinator
+- 2026-12-23T15:06Z done
+
+## Result
+
+On main as e91a1d210: 6 pt between title and subtitle, the owner's word in T643's thread. Run 51351437019 read by the coordinator: green on arm64, x86_64 and macOS but for one test of T625's, which is not in what landed.

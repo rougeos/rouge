@@ -1,16 +1,19 @@
 # The framework's helper for system values, kit-system (kit/system, kit
 # T570, D228; this element, T571): the battery and power from the power
 # service on the system bus, and the sound output through the sound
-# server's own tools. TEST and dev images only, with the framework:
-# os/files/product-absent names this element.
+# server's own tools. With it, from the same workspace and the same build,
+# kit-artwork (kit T677, T882): the picture of the song that plays. TEST and
+# dev images only, with the framework: os/files/product-absent names this
+# element.
 #
 #   /usr/lib/rouge/kit/kit-system          beside the native module, in the folder the
 #                                          launcher's KIT_ADDON names, where the package
 #                                          @rouge-kit/system looks for it; root's, 0755
+#   /usr/lib/rouge/kit/kit-artwork         beside it; root's, 0755
 #   /usr/share/licenses/rouge-kit-system/  our LICENSE, and each compiled crate's licence
 #                                          files with an index
 #
-# What it is at run time (kit/system/README.md): a child of an app on a
+# What kit-system is at run time (kit/system/README.md): a child of an app on a
 # pipe, started at the app's first watch of a value and ended when the app
 # closes its input. It holds no privilege (no setuid, no file
 # capabilities), listens on no socket and takes no bus name: it reads the
@@ -22,24 +25,34 @@
 # (libgcc_s, as the native module does) and no other library: no libdbus,
 # nothing of PipeWire's. G9 holds it to that list.
 #
+# kit-artwork is one: a socket of the person's service manager starts it, and
+# what it reads is chosen by the players. This element only builds it. Its
+# socket, its unit and its threat list are the service rouge-now-playing's
+# (services/now-playing/now-playing.bst, os/services/now-playing/README.md),
+# a change to it goes to both outside readers, and G14 checks it.
+#
 # Built from our repository at the commit kit/node-host.bst is pinned to
 # (a build step refuses another: the package that starts it and the helper
 # speak one protocol), then the cargo-vendor source (docs/cargo-source.md),
 # which vendors every crate of kit/system/Cargo.lock at fetch time and pins
 # the tree by a digest. kit/system is a Cargo workspace of its own, with its
 # own lock: none of its crates enters kit's workspace, the renderer's build
-# or the compositor's. The lock names 81 crates; Cargo resolves a lock for
-# every platform, so all 81 are vendored, and 58 are compiled on Linux, the
-# same on x86_64 and aarch64. Moving the commit: with the other five
-# elements, `os/tools/bst source track kit/system.bst`, then the git_repo
+# or the compositor's. The helper is two packages of ours: kit-system, and
+# the library half of kit-artwork, which it links (what a song is, and what a
+# request for its picture says). The program kit-artwork is compiled from no
+# crate that the helper is not; the licence step reads both. The lock names 81 crates besides ours; Cargo
+# resolves a lock for every platform, so all 81 are vendored, and 58 are
+# compiled on Linux, the same on x86_64 and aarch64. Moving the commit: with the others built
+# from our repository, `os/tools/bst source track kit/system.bst`, then the git_repo
 # ref set back to the pin (os/docs/apps.md, "Moving the pin").
 #
 # Licences: the list of record is kit/system/README.md's table of the 58
 # compiled crates, which the framework's coordinator keeps with the lock.
-# The build fails if the crates compiled here (cargo tree, for this package
-# and platform) are not exactly that table's, if the vendored folders are
-# not exactly the lock's packages, if a compiled crate has neither a licence
-# file nor a licence field, or if its licence is MPL or GPL-family with no
+# The build fails if the crates compiled here (cargo tree, for both programs
+# and this platform) are not exactly that table's, if the packages of our own
+# among them are not kit-system and kit-artwork alone, if the vendored
+# folders are not exactly the lock's packages, if a compiled crate has neither
+# a licence file nor a licence field, or if its licence is MPL or GPL-family with no
 # permissive choice. Of the 23 crates vendored but never compiled, r-efi
 # offers LGPL-2.1-or-later beside MIT and Apache-2.0; nothing of it is built
 # or installed.
@@ -49,7 +62,7 @@ sources:
 - kind: git_repo
   url: github:rougeos/rouge.git
   track: main
-  ref: 96c357391872812f7f0b0e98b432d77d0bd8a704
+  ref: 013dce3f2bf62142ca5662c84077fad779c739a7
 - kind: cargo-vendor
   manifest: kit/system/Cargo.toml
   ref: 5f501f5b9201bc9f3d6c5c0afedcbe93aa55f01d41761f6c3f213f5e2f9f796f
@@ -86,16 +99,16 @@ config:
     fi
     echo "helper and module both at commit $h"
   # rust-toolchain.toml names the toolchain rustup would fetch; the element
-  # builds with freedesktop-sdk's Rust. The stand-in power service
-  # (fake-power) is for kit's checks only and is not built.
+  # builds with freedesktop-sdk's Rust. The stand-ins (fake-power, fake-player,
+  # fake-artwork and fake-helper) are for kit's checks only and are not built.
   - |
     cd kit/system
     rm -f rust-toolchain.toml
     echo "$(rustc --version); $(cargo --version)"
-    cargo build --release --frozen --offline -p kit-system --jobs "${MAXJOBS}"
+    cargo build --release --frozen --offline -p kit-system -p kit-artwork --jobs "${MAXJOBS}"
 
   install-commands:
-  - install -Dm755 kit/system/target/release/kit-system "%{install-root}%{kitdir}/kit-system"
+  - install -Dm755 -t "%{install-root}%{kitdir}" kit/system/target/release/kit-system kit/system/target/release/kit-artwork
   - install -Dm644 LICENSE "%{install-root}%{licensedir}/LICENSE"
   # Licences (as kit/node-host.bst's step, on the crates compiled), held to
   # the README's list of record. The build sandbox has no sed or grep: plain
@@ -136,21 +149,24 @@ config:
     [ "$nl" -eq 58 ] || { echo "licences: kit/system/README.md lists $nl compiled crates, 58 expected"; exit 1; }
     # To a file first: in a pipe, a failed cargo tree would leave an empty
     # list and a check that passes.
-    (cd kit/system && cargo tree --frozen --offline -p kit-system -e normal,build \
+    (cd kit/system && cargo tree --frozen --offline -p kit-system -p kit-artwork -e normal,build \
        --prefix none --format '{p}|{l}') > compiled.raw
     sort -u compiled.raw > compiled.txt
     mkdir -p "$out"
     printf 'crate\tlicence field\tfiles\n' > "$out/INDEX"
-    n=0; ours=0
+    n=0; ours=" "
     while IFS='|' read -r p lic; do
+      # The line between the two programs' trees.
+      [ -n "$p" ] || continue
       lic=${lic% (\*)}
       set -- $p
       c="$1-${2#v}"
       [ ! -e "$out/$c" ] || continue
       d="$v/$c"
       if [ ! -d "$d" ]; then
-        # The helper itself, a path package: the repository's LICENSE.
-        case "$p" in *"(/"*) ours=$((ours + 1)); continue ;; esac
+        # Ours, a path package: the repository's LICENSE. cargo tree can
+        # print one twice, the second time with (*).
+        case "$p" in *"(/"*) case "$ours" in *" $1 "*) ;; *) ours="$ours$1 " ;; esac; continue ;; esac
         echo "licences: $c is compiled but not vendored"; exit 1
       fi
       case "$listed" in *" $c "*) ;; *) echo "licences: $c is compiled but not in kit/system/README.md's list"; exit 1 ;; esac
@@ -174,6 +190,7 @@ config:
       printf '%s\t%s\t%s\n' "$c" "${lic:-(none)}" "${files# }" >> "$out/INDEX"
       n=$((n + 1))
     done < compiled.txt
-    [ "$ours" -eq 1 ] || { echo "licences: $ours packages of our own compiled, 1 expected (kit-system)"; exit 1; }
+    # In compiled.txt's order, by name.
+    [ "$ours" = " kit-artwork kit-system " ] || { echo "licences: packages of our own compiled:$ours, kit-artwork and kit-system expected"; exit 1; }
     [ "$n" -eq "$nl" ] || { echo "licences: $n crates compiled, $nl in kit/system/README.md's list"; exit 1; }
     echo "licences: $have vendored crates ($want in the lock file); $n compiled crates, as the README lists, with their licence files"

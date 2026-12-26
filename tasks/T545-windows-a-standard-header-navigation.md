@@ -5,9 +5,9 @@ status: in-progress
 owner: header navigation agent
 area: kit
 created: 2026-12-22
-updated: 2026-12-23T13:28Z
+updated: 2026-12-26T07:58Z
 waiting: the owner
-preview: canvas kit/t545-header-navigation: Header navigation (compare); Header navigation: three windows (compare)
+preview: canvas kit/t545-header-navigation: Header navigation (compare); Header navigation: in the toolbar (compare)
 ---
 
 ## Goal
@@ -78,6 +78,22 @@ For the developer: the fewest pieces to write (a header and a controller hook fo
   - No Panel would change every window with this layout, Files included. If you choose it, I take that to the coordinator as a decision of its own.
   - Close the preview and open it again.
   - your turn: which window, Panel, Lowered or No Panel? And do the two buttons in Messages look right to you?
+- 2026-12-23T14:56Z agent, state: main merged into the branch: the same design, with main's new Wi-Fi icon and its lists that fade at their ends; iteration 5 still waits for your choice of window
+- 2026-12-26T07:47Z owner: The problem right now is that I'm not sure that I want to support two app layout (the "panel" version, and the borderless version). So I'd like to see if we can find a way to make settings/messages work with the panel first before we go in a different direction. Can we have another option where the panel is not full height, and we put the header above it, in the toolbar, with search and/or buttons in that same bar?
+- 2026-12-26T07:47Z agent, state: seen
+- 2026-12-26T07:48Z agent, state: Working on it: a panel that starts under the toolbar, with the header in the toolbar itself, for Settings and Messages.
+- 2026-12-26T07:58Z agent, iteration 6: Yes, and it works with the panel: the header is now in the toolbar, with the panel under it, in Settings and Messages
+  - This is the layout Files already has, so every window would share one layout. The bar is the usual 44 pt, and the lights, the toolbar's button, Back, the title, the buttons and search are all centered on one line.
+  - It is the new first choice under Window, called Toolbar, and the preview opens on it. Your other picks are kept: the 20 pt title, and Back naming the parent.
+  - Start From has three ways to fill the bar. "In the toolbar" shows them side by side in both apps.
+  - Title Centered: Back, the title and two buttons. Search stays in the sidebar.
+  - Title Centered, With Search, which it opens on: search moves to the end of the bar. In a small window the field narrows, and the title sits right against the buttons.
+  - As in Files: Back and Forward, the title at the start, then the buttons and search.
+  - My pick is Title Centered. In both apps search is about what is in the sidebar, so it belongs above it, and the bar stays calm in a small window.
+  - Two things you give up: the soft header, because nothing scrolls under the title any more, and the full-height content you had asked for in Settings.
+  - The controls also set the title's place, search, the buttons and the bar's height one by one. Help and More in Settings are examples and do nothing, like the two in Messages.
+  - Close the preview if it is open, and open it again.
+  - your turn: does this layout work for both apps? If so, does search go in the toolbar or stay in the sidebar?
 
 ## Done when
 
@@ -162,3 +178,29 @@ For the developer: the fewest pieces to write (a header and a controller hook fo
   - A Button's label cannot hold a CrossFade: with pattern D, the parent's name on Back changes at once while the title fades.
   - There is no blur that weakens toward an edge: Soft is 15 stacked backdrop blurs, fine to judge the look and not to ship.
   - If the owner picks No Panel, the coordinator brings it as a decision for every window.
+- 2026-12-23T14:51Z On it again after the restart of the sessions; the three listeners are running. Next: main merged into the preview's branch, and every entry rendered off-screen.
+- 2026-12-23T14:56Z main merged into the preview's branch: 610a4dd67 (main at 30ef8c98e), signed, pushed, [skip ci]. Nothing was compiled: the native module is the one made by main's workflow.
+  - Two conflicts, build-mac and preview-mac: main's version taken, as this branch had only main's own earlier commit of them.
+  - Every entry renders off-screen, light and dark, 0 failed: the two of the preview, the six window and toolbar ones, the four Messages ones, CrossFade's. The window, toolbar and Messages pictures are byte for byte those of main's own files. tsc clean.
+  - What changed in the preview's pictures comes from main: the Wi-Fi icon, the conversation list fading at its end, and the selected first area in Settings with its top 4 pt softened (T539's rule for a first row with no title above it).
+  - CrossFade: only its box moved to the standard motion (Resize). The header uses the fade alone, with the box at once, so its change of title is as before: 0.25 s in and 0.25 s out, where Appear says 0.2 s out.
+  - Not checked: anything in a live window; nobody has yet opened this preview on a module made by the workflow.
+- 2026-12-25T07:03Z On it again, 2026-12-25 07:05Z: the session had been stopped since about 15:00Z on the 23rd, its three listeners with it. They are running again, and nothing had come in: the owner has not written since iteration 5.
+  - The owner's preview was opened on 2026-12-24 at 00:46Z and its window is still open, on this branch at 610a4dd67. Its native module is current.
+  - main is 1,458 commits ahead, with three conflicts (messages.tsx, windowFrame.tsx, windowContent.tsx). Not merged now: the open window reloads what changes in this worktree, and it would change under the owner while they judge it. It is merged with the owner's next remark.
+- 2026-12-26T07:48Z The owner answered iteration 5 (2026-12-26T07:47Z), in their words:
+  - "The problem right now is that I'm not sure that I want to support two app layout (the \"panel\" version, and the borderless version). So I'd like to see if we can find a way to make settings/messages work with the panel first before we go in a different direction. Can we have another option where the panel is not full height, and we put the header above it, in the toolbar, with search and/or buttons in that same bar?"
+  - So: No Panel is set aside for now; the panel is tried first. Next: a fourth window shape, the panel under the toolbar, with the header, search and buttons in the bar.
+- 2026-12-26T07:51Z main merged into the preview's branch (the owner's preview window was closed by then).
+  - Conflicts in messages.tsx, windowContent.tsx and windowFrame.tsx: main's versions, with this round's preview options put back on them.
+  - main's library now has Back and Forward as standard commands, with the mouse's back and forward buttons: the prototype's own two are gone and it uses those.
+  - Nothing compiled: the native module is the one made by main's workflow. tsc clean; both entries render.
+- 2026-12-26T07:58Z preview: canvas kit/t545-header-navigation: Header navigation (compare); Header navigation: in the toolbar (compare)
+- 2026-12-26T07:58Z Iteration 6 posted (commit c87237f57): a fourth window shape, Toolbar. The header is in the window's 44 pt bar and the panel starts under it, the layout Files has, in Settings and in Messages.
+  - Three ways to fill the bar: Title Centered (search in the sidebar; proposed), Title Centered With Search (what it opens on, as the owner asked to see it), As in Files.
+  - One component for both apps (toolbarHeader.tsx): a way back or none, the title, buttons or none, search or none.
+  - Measured in the rendered tree at 800 pt wide: everything in the bar centers on y = 22; the centered title is on the panel's center to 0.1 pt in both apps. With search in the bar it is still so in Settings, and 10 pt off in Messages.
+  - Found while measuring: a stand-in opposite Back and the buttons, meant to balance a centered title, did nothing, as what grows in this renderer grows from no width. Removed from the two older headers too: their pictures are byte for byte the same.
+  - Checked: tsc clean; both entries rendered light and dark and looked at, with long titles, 640 pt windows, an area page with no Back, and the three older shapes. 20 pictures of the ordinary Messages, window and toolbar entries are byte for byte those of main's own files.
+  - Not checked: anything in a live window (clicks, typing in the search field, the cross-fade in motion). No test suite and no workflow was run.
+  - What the owner would give up with it, said in the thread: the soft header, and Settings' full-height content (T372).

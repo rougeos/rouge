@@ -1,0 +1,5 @@
+# A thread that wakes runs at once when it is due, and not at the kernel's
+# next tick (D419, spec 34 section 9): what the drawing thread of the
+# compositor needs to stay on time while every processor is busy. Our kernel
+# is built with the choice open (PREEMPT_DYNAMIC); its own default is "lazy".
+kargs = ["preempt=full"]

@@ -7,10 +7,13 @@
 // (readHelper). Each later line is {"source":…,"state":"unknown"|"noService"|"value","value":…}. When
 // the helper ends, every value of its family is unknown again, and it is started again after a
 // pause (1 s, doubling to 30 s; back to 1 s once a helper has run a minute), while something
-// still watches it. Ending it is closing its input: it ends by itself.
+// still watches it. Ending it is closing its input: it ends by itself, a moment later, and a new
+// watch may have started another by then. The one told to end is no longer its family's: nothing
+// it still says is heard, its end included.
 //
 // A source read in the app's own process (OwnSource) is a family with no helper: it is observed
-// from the first watch to the last, and its value is unknown until it is read.
+// from the first watch to the last, and its value is unknown until it is read. It takes its own
+// writes, if any (serviceSource.ts).
 //
 // A write is a line on the helper's input, {"write":source,"id":N,"value":…}; its answer is a line
 // with the same id and a result (done, refused with the service's words, unavailable, invalid,
@@ -55,6 +58,8 @@ interface Family {
   pauseMs: number;
   /** A helper that cannot be started or speaks another protocol is not started again. */
   isRefused: boolean;
+  /** There is no helper program to start. */
+  isMissing: boolean;
   /** Writes sent and not answered, by id. */
   readonly pending: Map<number, (result: WriteResult) => void>;
 }
@@ -200,38 +205,48 @@ function start(family: Family): void {
   if (path === undefined) {
     log(`${family.name}: the helper kit-system was not found (set KIT_SYSTEM_HELPER); its values stay unknown`);
     family.isRefused = true;
+    family.isMissing = true;
     return;
   }
   const { spawn } = process.getBuiltinModule("node:child_process");
   const startedAt = performance.now();
-  const child = spawn(path, [family.name], { stdio: ["pipe", "pipe", "inherit"] });
-  let isOver = false;
+  // Two memory pools, as for an app (docs/environment.md, "The memory pools"): the C library reads the
+  // limit as a program starts, and the launcher took the app's own out of this environment.
+  const env = { ...process.env, MALLOC_ARENA_MAX: "2" };
+  const child = spawn(path, [family.name], { env, stdio: ["pipe", "pipe", "inherit"] });
+  /** Whether this helper is still its family's: it was not told to end, and has not ended. */
+  const isOurs = () => family.helper === helper;
   child.stdin.on("error", () => {});
   child.stdout.setEncoding("utf8");
   child.stdout.on("data", readHelper(family.name, {
     onAccept: () => {},
     onRefuse: (first) => {
+      if (!isOurs()) return;
       log(`${family.name}: the helper at ${path} speaks ${first}, not protocol ${PROTOCOL}; its values stay unknown`);
       family.isRefused = true;
       child.stdin.end();
     },
-    onLine: (line) => onLine(family, line),
+    onLine: (line) => {
+      if (isOurs()) onLine(family, line);
+    },
   }));
   const over = (why: string) => {
-    if (isOver) return;
-    isOver = true;
-    if (family.helper === helper) family.helper = undefined;
+    if (!isOurs()) return;
+    family.helper = undefined;
     answerAll(family, UNAVAILABLE);
     setAll(family, UNKNOWN);
+    if (!family.isRefused) {
+      family.pauseMs = performance.now() - startedAt > STEADY_MS ? FIRST_PAUSE_MS : family.pauseMs;
+      log(`${family.name}: the helper ${why}; started again in ${family.pauseMs / 1000} s`);
+      family.restart = setTimeout(() => start(family), family.pauseMs);
+      family.pauseMs = Math.min(LAST_PAUSE_MS, family.pauseMs * 2);
+    }
+    // Told last: a watcher that leaves as it hears this, and comes back, finds the restart to
+    // clear and starts the one helper itself.
     notifyAll(family);
-    if (family.watchers.size === 0 || family.isRefused) return;
-    family.pauseMs = performance.now() - startedAt > STEADY_MS ? FIRST_PAUSE_MS : family.pauseMs;
-    log(`${family.name}: the helper ${why}; started again in ${family.pauseMs / 1000} s`);
-    family.restart = setTimeout(() => start(family), family.pauseMs);
-    family.pauseMs = Math.min(LAST_PAUSE_MS, family.pauseMs * 2);
   };
   child.on("error", (e: NodeJS.ErrnoException) => {
-    if (e.code === "ENOENT" || e.code === "EACCES") family.isRefused = true;
+    if (isOurs() && (e.code === "ENOENT" || e.code === "EACCES")) family.isRefused = true;
     over(`could not start (${e.message})`);
   });
   child.on("exit", (code, signal) => over(signal ? `ended by ${signal}` : `ended with ${code}`));
@@ -258,7 +273,7 @@ export function watch<T>(source: Source<T>, onChange: () => void): () => void {
   if (family === undefined) {
     family = {
       name: source.family, watchers: new Map(), values: new Map(), sources: new Map(), helper: undefined,
-      restart: undefined, pauseMs: FIRST_PAUSE_MS, isRefused: false, pending: new Map(),
+      restart: undefined, pauseMs: FIRST_PAUSE_MS, isRefused: false, isMissing: false, pending: new Map(),
     };
     families.set(source.family, family);
   }
@@ -271,13 +286,16 @@ export function watch<T>(source: Source<T>, onChange: () => void): () => void {
   watching.add(onChange);
   if (f.helper === undefined && f.restart === undefined && !f.isRefused) {
     if ("observe" in source) {
-      f.helper = { end: source.observe((value) => set(f, source.name, { kind: "value", value })), send: () => {} };
+      const end = source.observe(
+        (value) => set(f, source.name, { kind: "value", value }), () => set(f, source.name, NO_SERVICE), () => set(f, source.name, UNKNOWN));
+      f.helper = { end, send: () => {} };
     } else {
       start(f);
     }
   } else if (isFirst && isOnDemand(f.sources.get(source.name))) {
     tellWatched(f);
   }
+  if (f.isMissing && "isAbsentWithoutHelper" in source && source.isAbsentWithoutHelper === true) f.values.set(source.name, NO_SERVICE);
   return () => {
     const isLast = watching.delete(onChange) && watching.size === 0;
     if (watching.size === 0) f.watchers.delete(source.name);
@@ -306,12 +324,14 @@ export function current<T>(source: Source<T>): SystemValue<T> {
   return (families.get(source.family)?.values.get(source.name) ?? UNKNOWN) as SystemValue<T>;
 }
 
-/** Asks the source's helper to write `value`. The family must be watched (useSystemWrite keeps a
- *  watch while it is mounted); with no helper running the answer is `unavailable` at once. */
+/** Asks the source's helper, or its service, to write `value`. The family must be watched
+ *  (useSystemWrite keeps a watch while it is mounted); with no helper running the answer is
+ *  `unavailable` at once. */
 export function write<T, W>(source: WritableSource<T, W>, value: W): Promise<WriteResult> {
   const family = families.get(source.family);
   const helper = family?.helper;
   if (family === undefined || helper === undefined) return Promise.resolve(UNAVAILABLE);
+  if ("request" in source) return source.request(value);
   const id = nextWrite++;
   return new Promise((resolve) => {
     family.pending.set(id, resolve);

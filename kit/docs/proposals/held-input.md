@@ -1,6 +1,8 @@
 # Input in order: a click or a key held while the app answers the one before
 
-A proposal (T444), written before anything is built. The choices in it are the kit coordinator's
+**State: built**, on Linux (T444). How it works now is in [threads.md](../threads.md).
+
+Written before anything was built. The choices in it are the kit coordinator's
 (2026-12-22), taken from the proposal's own picks. They are a design, not the owner's word: the
 owner is told the rule and may change it.
 

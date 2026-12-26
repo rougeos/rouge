@@ -12,11 +12,14 @@
 // pressed; the track's colour does not change (owner, 2026-12-16; macOS measured in the test VM:
 // only the knob changes). The track and the labelled row are groups (`group`), the thumb follows
 // their press (`group-active:`, group_press in the core).
+//
+// A label that does not fit its row wraps and the row grows, as a checkbox's and a radio's do
+// (T870). The track stays on the label's first line.
 import type { FC } from "react";
 import { tiwi } from "@rouge-kit/style";
 import { PressableContext, usePressable } from "./usePressable.ts";
 import { useForced, type ForcedState } from "./preview.tsx";
-import { useMetrics, useControlSize, controlStyle, labelStyle, type ControlSize } from "./scale.ts";
+import { useMetrics, useControlSize, wrappingLabelStyle, type ControlSize } from "./scale.ts";
 import { useControlled } from "./useControlled.ts";
 import type { Text } from "@rouge-kit/intl";
 
@@ -27,7 +30,8 @@ import type { Text } from "@rouge-kit/intl";
 export interface SwitchProps {
   /** Names the setting; required when there is no visible label. */
   readonly label?: Text;
-  /** A visible label before the switch, part of its click target (as a checkbox's). */
+  /** A visible label before the switch, part of its click target (as a checkbox's). Too long for
+   *  its row, it wraps. */
   readonly children?: string;
   readonly isChecked?: boolean;
   readonly isInitiallyChecked?: boolean;
@@ -89,21 +93,27 @@ const LabelledRow = tiwi.view`
   group
   flex
   flex-row
-  items-center
+  items-start
   min-w-0
   justify-between
   disabled:opacity-disabled
   text-primary
 `;
 
-// The label takes its text's width and shrinks, ending in an ellipsis, in a row too narrow for
-// it; the row's free space goes between the label and the track, which ends the row (a settings
-// list). A growing label is not used: a growing element starts from no width, so in a row sized
-// to its content the label had none. Nor is a clipping one (`truncate`): its box is its text's
-// width, and clipping to it cuts the ink a glyph draws past its advance.
+// As tall as a one-line row, so that the track is centred on the label's first line.
+const TrackLine = tiwi.view`
+  flex
+  items-center
+  shrink-0
+`;
+
+// The label takes its text's width and wraps in a row too narrow for it; the row's free space goes
+// between the label and the track, which ends the row (a settings list). A growing label is not
+// used: a growing element starts from no width, so in a row sized to its content the label had none.
 const Label = tiwi.text`
+  shrink
   min-w-0
-  text-ellipsis
+  whitespace-normal
 `;
 
 //
@@ -126,13 +136,15 @@ export const Switch: FC<SwitchProps> = props => {
   }
 
   return (
-    <LabelledRow style={controlStyle(m, { pad: false })} {...host} forceState={undefined} aria-checked={isChecked}>
+    <LabelledRow style={{ min_h: m.height, radius: m.radius, size: m.text, lh: m.line, gap: m.gap }} {...host} forceState={undefined} aria-checked={isChecked}>
       <PressableContext.Provider value={undefined}>
-        <Label style={labelStyle(m)}>{children}</Label>
+        <Label style={wrappingLabelStyle(m)}>{children}</Label>
       </PressableContext.Provider>
-      <Track aria-checked={isChecked} role="none" forceState={forced.forceState} testID={testID && `${testID}-track`}>
-        <Thumb $on={isChecked} testID={testID && `${testID}-thumb`} />
-      </Track>
+      <TrackLine style={{ h: m.height }} role="none">
+        <Track aria-checked={isChecked} role="none" forceState={forced.forceState} testID={testID && `${testID}-track`}>
+          <Thumb $on={isChecked} testID={testID && `${testID}-thumb`} />
+        </Track>
+      </TrackLine>
     </LabelledRow>
   );
 };

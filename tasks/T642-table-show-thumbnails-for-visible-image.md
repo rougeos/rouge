@@ -5,11 +5,9 @@ status: in-progress
 owner: t642-table-pictures
 area: kit
 created: 2026-12-23
-updated: 2026-12-23T12:15Z
-blocked: waiting for the owner's answer
-waiting: the owner
+updated: 2026-12-26T08:44Z
 parent: T524
-preview: canvas kit/t642-table-pictures: Table: icon and picture size (compare); Lists: the selection follows the focus; Table: pictures in rows, their edge (compare)
+preview: canvas kit/t642-table-pictures: Table: pictures in rows; Lists: the selection follows the focus
 ---
 
 ## Goal
@@ -36,6 +34,10 @@ Open Preview shows the three side by side, in light and in dark.
 
 Lean: 3
 
+## Answer
+
+- 2026-12-26T08:37Z option 3: Rounded corners and a thin line (my pick)
+
 ## Thread
 
 - 2026-12-23T12:04Z owner: Yes for accent. But only when that panel has focus (it acts like the focus ring on other controls). And yes for the outlined look for images.
@@ -53,6 +55,25 @@ Lean: 3
 - 2026-12-23T12:15Z agent, iteration 2: The accent is now every list's and table's own look, not only Files': the selection is in the accent where the keyboard is, and gray elsewhere. Sidebars keep their gray.
   - To look at: "Lists: the selection follows the focus", with Messages' list and Files' table side by side. The last pair is live: click in one, then in the other.
   - Your turn: does that hold for every list? Still open from before: icons and pictures of 16, 18 or 20 pt, and the outline around the square or around the picture itself.
+- 2026-12-23T14:36Z owner: Let's keep 16 for now. But you seem to have a bug where the border is always drawn as a square and doesn't follow the image aspect ratio.
+- 2026-12-23T14:36Z agent, state: seen
+- 2026-12-23T14:36Z agent, state: 16 pt it is; making the outline follow the picture's shape
+- 2026-12-23T15:00Z agent, iteration 3: The border follows each picture's shape again: a wide one, a tall one and a strip each have their own outline.
+  - It was my fault: the size I had set to compare 16, 18 and 20 pt also made the border square. That comparison is gone, and icons and pictures stay at 16 pt.
+  - Every picture in a row now has this outline by itself.
+  - To look at: "Table: pictures in rows", in three row heights; and "Lists: the selection follows the focus", where you can click in one list and then in the other, or press Tab.
+  - Is the look right now, for the pictures and for the accent in every list and table that has the focus?
+- 2026-12-26T08:37Z owner: - Accent color logic is good (3rd example, where the accent color is only used where the focus actually is).
+  - Picture previews are good.
+  - Which of small/regular/large is currently used in the other files app work? Is it regular?
+- 2026-12-26T08:37Z agent, state: seen
+- 2026-12-26T08:37Z agent: Yes, regular, with one difference: Files sets its rows to 26 pt, and regular is 24.
+  - The text (13 pt) and the icons and pictures (16 pt) are the same as in the regular example.
+  - On December 17 you chose 24 pt for tables. I would bring Files to 24 as well, so that it is simply regular. Shall we, or do you prefer 26 there?
+  - The accent and the pictures stay as you see them. I am now bringing them up to date with main and running the checks.
+- 2026-12-26T08:43Z owner: Yes, let's move to the standard 24. Ship it.
+- 2026-12-26T08:43Z agent, state: seen
+- 2026-12-26T08:44Z agent: Files goes to the standard 24, and the rest ships as you saw it, once its checks are through.
 
 ## Done when
 
@@ -160,3 +181,30 @@ Lean: 3
   - Two ring checks were about the gray look but named none: they name it now. One of them counts yellow pixels, so on an accent row it would have passed with no ring at all.
   - Two new cases check a list and a table that name no look. They have not run yet, nor has any behaviour check on this commit.
   - The Tasks app's own list names gray, so it stays gray.
+- 2026-12-23T14:36Z The owner, 2026-12-23, in the thread: "Let's keep 16 for now. But you seem to have a bug where the border is always drawn as a square and doesn't follow the image aspect ratio."
+  - So: icons and pictures stay at 16 pt, and the outline goes around the picture itself.
+  - On the accent as every list's look they said nothing against it, and nothing for it.
+- 2026-12-23T14:52Z On it again after the restart. The square outline the owner saw is a bug of mine, now understood.
+  - To compare 16, 18 and 20 pt I gave the picture a size of its own, which overrides the one the core fits to the picture's shape. Without it the outline follows each picture again; drawn and looked at.
+  - So the first entry's note and the two documents on main were right, and my correction of them on the branch was wrong. It goes, with the size comparison.
+- 2026-12-23T15:00Z preview: canvas kit/t642-table-pictures: Table: pictures in rows; Lists: the selection follows the focus
+- 2026-12-23T15:00Z The owner's two answers are in the branch (head 4b5636ca0).
+  - The owner, 14:36Z: "Let's keep 16 for now. But you seem to have a bug where the border is always drawn as a square and doesn't follow the image aspect ratio."
+  - The border follows the picture's shape; looked at off screen in light and dark, on gray and on the accent. Types clean, the package's plain tests pass.
+  - The comparisons and their settings are removed, and the documents say again what main says.
+  - Waiting for the owner's word that the look is right; then main is merged in and the checks run.
+- 2026-12-24T02:01Z The check of what small pictures leave (decoded-pixels.small.gone) was red once on the sixth tree, with nothing kept: what is in use is 0.32 to 0.44 MiB on it and on main, 80 turns.
+  - The process's own figure moves by itself since the checks start an app with two memory pools, as the image does: 0 to 5.4 MiB in 10 turns, against 0.4 to 0.7 with the usual number, in turns in one job (gh-51486422504).
+  - The check now judges what is in use, at most 1 MiB; a planted leak fails it, which the old limit of 8 would have let through.
+- 2026-12-26T08:37Z answered: option 3 (Rounded corners and a thin line (my pick))
+- 2026-12-26T08:37Z The owner declared the look right, on iteration 3 (2026-12-26T08:37Z).
+  - "Accent color logic is good (3rd example, where the accent color is only used where the focus actually is)."
+  - "Picture previews are good."
+  - On the choice of a picture's edge: option 3, rounded corners and a thin line. That is what the branch draws.
+  - They asked which size Files uses: regular, but Files sets rows of 26 pt where regular is 24. Asked back whether Files should go to 24, their choice for tables in T029.
+  - Next: main is merged into the branch, then the checks.
+- 2026-12-26T08:42Z What the rounds settled is one change on today's main: kit/t642-look, 89f553342. The branch of the preview stays as it is.
+  - Looked at off screen in light and dark: pictures in rows, the selection that follows the focus, and a name edited in its row, which was not there during the rounds and is now drawn in the accent too.
+  - Found by reading: when an edit ends, the table may draw its selected row gray for a frame before the focus is back. The gray look hid that. New checks read the row's color in every frame drawn; a hosted job now shows whether it happens.
+- 2026-12-26T08:44Z The owner, 2026-12-26T08:43Z, on the height of Files' rows: "Yes, let's move to the standard 24. Ship it."
+  - The line is in the Files app (rowHeight in filesTable.tsx), so it goes to the apps coordinator. The sample of Files' table in the canvas follows it here.

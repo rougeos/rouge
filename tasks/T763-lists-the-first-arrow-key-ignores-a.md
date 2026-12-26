@@ -1,11 +1,11 @@
 ---
 id: T763
 title: Lists: the first arrow key ignores a selection the app has set
-status: in-progress
+status: done
 owner: t317-spell
 area: kit
 created: 2026-12-23
-updated: 2026-12-23T13:12Z
+updated: 2026-12-23T15:00Z
 ---
 
 ## Goal
@@ -64,3 +64,9 @@ The list's cursor should start on the selected row. That also gives such a list 
 - 2026-12-23T13:12Z T763 is on main as 64e689b6d. The follow-up is on kit/t763-late-answer at 80fc33440, from that main, pushed: the late answer's fix and the rename tests.
   - The components' Node tests pass 104 of 104 and the type check is clean. The running-app check has not run with these lines.
   - The coordinator has the head; the run and the landing are theirs.
+- 2026-12-23T14:53Z The late answer's fix (80fc33440) is green on both architectures, by the coordinator's reading of 1223v; they land it. Nothing is left here for the agent.
+- 2026-12-23T15:00Z done
+
+## Result
+
+On main as 64e689b6d and 4991ce6b. Run 51347768497, green on arm64, x86_64 and macOS, read by the coordinator; main equals the tested tree.

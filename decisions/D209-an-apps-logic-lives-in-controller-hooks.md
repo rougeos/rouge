@@ -1,17 +1,17 @@
 ---
 id: D209
-title: An app's logic lives in controller hooks that the canvas can replace with fakes
+title: An app's logic lives in controller hooks that the canvas can replace with fakes, keeping all of the interface's logic
 status: decided
 date: 2026-12-21
 decided_by: owner (the direction); the desktop's coordinator, accepting the implementing agent's design (the mechanism)
 supersedes: []
 superseded_by: []
-refined_by: []
+refined_by: [D228]
 specs:
   - specs/13-app-framework.md
 ---
 
-# D209: An app's logic lives in controller hooks that the canvas can replace with fakes
+# D209: An app's logic lives in controller hooks that the canvas can replace with fakes, keeping all of the interface's logic
 
 An app's work with the world outside its window (reading data, live queries, writing files,
 running commands, the state of a request) lives in controller hooks, apart from its components,

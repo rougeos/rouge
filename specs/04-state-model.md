@@ -76,17 +76,17 @@ GPT disk
 ```
 
 - **Two partitions (decided, D101):** the EFI system partition, which the firmware requires, and one btrfs partition for everything else. The OS and the users' data are separate subvolumes of that one partition, so free space is shared and no sizes are fixed at install time. **Tested on x86_64**, in GitHub Actions, with the sealed image booted under Secure Boot with throwaway test keys ([08](08-base-build.md) sections 6.3 and 10): bootc 1.17.6 installs the OS into its own subvolume and the system boots; an update, and a fall-back to the previous version, leave a sibling subvolume and the file in it unchanged; and a factory reset done by deleting that sibling subvolume and creating it again empty leaves the OS booting. The signed kernel command line cannot name a disk, so the root is found by its partition type, and the image boots only from an OS subvolume named `@os`. **Not yet tested:** mounting the users' subvolume (below), and the same layout on aarch64. The test used the subvolume names `@os` and `@home`; the names here are the design's.
-- **Today's build** ([08](08-base-build.md) section 7, x86_64, test keys) matches the diagram's OS part: one signed UKI per version on the ESP, signed systemd-boot, and `/etc` and `/var` in memory. Since week three it also has the users' subvolume mounted at `/home`, a machine subvolume mounted at `/var/lib/rouge/machine`, and a machine ID that stays the same across reboots (tests E1 and U2, [08](08-base-build.md) section 7.2). It still differs elsewhere (Q110):
-  - **The machine ID's key is not bound to our signed boot policy.** The initrd derives the ID from a TPM key (section 8.4), but any system booted on the same machine can derive the same one.
-  - **Logs are lost at reboot** in the product image: the journal is volatile. This matches the proposal in section 4.3. The TEST image keeps its journal on the machine's subvolume, so that a hang on a test machine can be read afterwards ([22](22-sleep-and-power.md) section 11.5). Both images restart 10 s after a kernel panic and copy the kernel's crash records into the machine area at the next boot (D157; [22](22-sleep-and-power.md) sections 11.3 and 11.4; in the product image since the branch `base/startup-2`).
-  - **The machine subvolume is empty.** `@machine` exists and persists, but there is no encrypted machine area in it yet, and nothing reads or writes it.
-  - **Users come from the image's `/etc`**, so a user created at run time is gone at reboot.
+- **Today's build** (test keys) matches the diagram's OS part: one signed UKI per version on the ESP, signed systemd-boot, and `/etc` and `/var` in memory ([08](08-base-build.md) section 7).
+  - **Users' folders** are LUKS2 images on the `@homes` subvolume, mounted at `/var/lib/rouge/homes`; they are attached under `/home`, which is in memory (`os/files/bootc/rouge-data-mounts`, `os/accounts/`; [26](26-account-service.md)).
+  - **The machine area** is built: `machine.area` on the `@machine` subvolume, mounted at `/var/lib/rouge/area`. It holds the account service's records, paired Bluetooth devices, crash records and services' state (`os/files/machine-area/`). The hostname and saved networks are not kept in it yet: not built.
+  - **The machine ID** stays the same across reboots (`os/files/bootc/dracut/90rouge-machine-id/`). Its key is bound to the TPM only; binding it to our signed boot policy is not built. Without a TPM the ID is kept on `@machine` (D180, `os/files/bootc/rouge-machine-id-keep`).
+  - **Logs are lost at reboot** in the product image: the journal is volatile. This matches the proposal in section 4.3. The TEST image keeps its journal on the machine's subvolume, so that a hang on a test machine can be read afterwards ([22](22-sleep-and-power.md) section 11.5). Both images restart 10 s after a kernel panic and copy the kernel's crash records into the machine area at the next boot (D157; [22](22-sleep-and-power.md) sections 11.3 and 11.4; `os/files/crash-logs/`).
 
 - **Filesystems (decided, D36):** btrfs for the main partition and inside every encrypted image.
 - **The machine area** is a small fixed-size LUKS2 image file. It opens at boot through the TPM and, as a fallback, through any user's sign-in. Details in section 3.6.
 - **Nothing is encrypted twice.** An earlier revision put a TPM-only LUKS2 layer under the whole data partition of an older layout. It is dropped: it encrypted user data twice, and a TPM refusal locked out every user.
 - **What an offline reader of the btrfs partition can see:** file names and sizes: the usernames (also in each image's partition label), the users' folder sizes, nothing inside any image.
-- **Per-user encryption.** Each folder is a homed LUKS2 image. Its key is wrapped by the user's password, and optionally a FIDO2 key and a recovery key. homed has no TPM unlock option ([homectl](https://www.freedesktop.org/software/systemd/man/latest/homectl.html)). D120 binds each folder key to the TPM as well as the password, so this has to be built around homed ([21](21-boot-integrity.md) section 3.4); not built or tested.
+- **Per-user encryption.** Each folder is a LUKS2 image that our account service makes (D134), opened by the password or the recovery key (`os/accounts/`; [26](26-account-service.md)). FIDO2 keys are not built. D120 binds each folder key to the TPM as well as the password ([21](21-boot-integrity.md) section 3.4): not built.
 
 ### 1.4 What each state means for one user
 
@@ -136,14 +136,15 @@ What sharing removes: a Bluetooth keyboard works at the sign-in screen; a networ
 
 ### 3.3 NetworkManager, BlueZ and the hostname, as upstream runs them
 
-- **Wi-Fi.** NetworkManager keeps ordinary persistent keyfile profiles. Its keyfile directory, `/etc/NetworkManager/system-connections/`, is a bind mount of `shared/networkmanager/` in the machine area. Passwords are stored in the keyfile (system-owned secrets), so networks connect before anyone signs in. 802.1X certificate files are kept beside the profiles. Users add, change and remove networks through NetworkManager's own D-Bus API; a polkit rule lets any signed-in user do so. Proven (proof, step 5): a Wi-Fi profile saved with `nmcli` landed in the area with its password, and after a reboot with nobody signed in the machine joined that network.
-- **Bluetooth.** bluetoothd's state directory, `/var/lib/bluetooth`, is a bind mount of `shared/bluetooth/`. BlueZ stores pairings there as usual. One bluetoothd, loaded once at boot, with no per-user loading and no restart at sign-in. Not yet tested: the test bed had no virtual Bluetooth controller (proof, step 5).
+- **Wi-Fi.** NetworkManager keeps ordinary persistent keyfile profiles. Its keyfile directory, `/etc/NetworkManager/system-connections/`, is a bind mount of `shared/networkmanager/` in the machine area. Passwords are stored in the keyfile (system-owned secrets), so networks connect before anyone signs in. 802.1X certificate files are kept beside the profiles. Any signed-in user joins a saved network, leaves it and switches the radio through NetworkManager's own D-Bus API. **Saving, changing and forgetting a shared network go through a small service of ours** (T898), which alone holds the right for it and never returns a password. An earlier version of this section planned a polkit rule that gives that right to any signed-in user. It must not be built: NetworkManager uses one right, `settings.modify.system`, for adding a shared network and for handing out its password, so every program of every user could read every saved password (tried in a container with Fedora's NetworkManager 1.56.1, 2026-12-23, T197). Whether NetworkManager is what we ship is open: Q400. Proven (proof, step 5): a Wi-Fi profile saved with `nmcli` landed in the area with its password, and after a reboot with nobody signed in the machine joined that network.
+- **Bluetooth (built, on `main` since 2026-12-23, T896).** BlueZ keeps its files in `shared/bluetooth/`. It takes the folder from systemd (`StateDirectory=` in `50-rouge-bluetooth.conf`), so no mount is needed. One bluetoothd, loaded once at boot, with no per-user loading and no restart at sign-in. At each start the devices that a scan found nearby and nobody paired are removed: the area holds no list of other people's devices. Tested on our image with two virtual controllers: a pairing survives a restart with nobody signed in, and the two devices connect again (`BT1` to `BT3`).
 - **Hostname (stored in shared config, D33).** The name is the file `shared/hostname`. `/etc/hostname` cannot be that file: a bind mount on it fails, because `hostnamectl` replaces the file by rename ("Device or resource busy"), and a symlink into the area is replaced by a regular file, so the area is never updated (proof, step 5). Proposed instead:
   - At boot, a small unit of ours sets the running hostname from `shared/hostname`, as early as it can: in the initrd if the area is open there, otherwise before hostnamed and NetworkManager start.
   - Changes go through our Settings, which writes `shared/hostname` and then sets the running name. hostnamed's own file is not the store.
   - This unit exists only because hostnamed saves the name nowhere but `/etc/hostname`, which is in memory on our image. A copy-in and copy-back pair of units also worked in the proof, but the first change after boot raced the copy-in and was lost, and PID 1 first set a stale name, so it is not proposed.
   - First-boot setup proposes a name and the user may change it. Who may change it later: administrators only (D112).
-- **VPNs and wired 802.1X stay per user** (D35). At sign-in the session service adds them to NetworkManager in memory only (`AddConnection2` with `IN_MEMORY`; [NM Settings API](https://networkmanager.dev/docs/api/latest/gdbus-org.freedesktop.NetworkManager.Settings.html)), with `connection.permissions = user:alice` and secrets from Alice's keyring. NetworkManager disconnects such a connection when its user signs out: "the moment the user logs out, the connection becomes invisible and disconnects" (`nm-manager.c`, read 2026-12-10).
+- **VPNs are sandboxed apps** (D412): the system has none of its own, so nothing of a VPN is kept here or added to NetworkManager. The app keeps its settings in its own folder, and the interface through which it gets its tunnel is open (Q401).
+- **Wired 802.1X stays per user** (D35). At sign-in the session service adds it to NetworkManager in memory only (`AddConnection2` with `IN_MEMORY`; [NM Settings API](https://networkmanager.dev/docs/api/latest/gdbus-org.freedesktop.NetworkManager.Settings.html)), with `connection.permissions = user:alice` and secrets from Alice's keyring. NetworkManager disconnects such a connection when its user signs out: "the moment the user logs out, the connection becomes invisible and disconnects" (`nm-manager.c`, read 2026-12-10).
 
 ### 3.4 Layout and writers
 
@@ -151,7 +152,7 @@ What sharing removes: a Bluetooth keyboard works at the sign-in screen; a networ
 /var/lib/rouge/shared/            the machine area's shared/ directory, root-owned, mode 0700
 ├── hostname                      read at boot by our hostname unit; written by Settings (section 3.3)
 ├── networkmanager/               → /etc/NetworkManager/system-connections/ (keyfiles, mode 0600)
-└── bluetooth/                    → /var/lib/bluetooth
+└── bluetooth/                    → BlueZ's state directory
 ```
 
 - Only NetworkManager, bluetoothd and our hostname path write here, each in its own place. No user process writes the files directly. CI checks that nothing else ever appears in `shared/`. That is the "explicit, enumerated list" (D30) made testable.
@@ -169,9 +170,11 @@ Nothing else is shared config. One further system item sits in the machine area 
 
 ### 3.6 Offline protection: the machine area (decided: D110)
 
-**As built in week four** ([23-accounts-build.md](23-accounts-build.md) section 2.1): a 128 MiB LUKS2 image on the machine subvolume, opened at boot with a secret the TPM derives, holding homed's records. It is not yet bound to our signed boot policy, so today it protects against a removed disk and not against another system booted on the same machine.
+**Built:** a 128 MiB LUKS2 image on the machine subvolume, opened at boot with a key derived in the TPM (`os/files/machine-area/rouge-machine-area`, `machine-secret`). It holds the account service's records, paired Bluetooth devices, crash records and services' state.
 
-**What is built today, file by file** (2026-12-19): [os/docs/sealing.md](../os/docs/sealing.md). The design below is the target; the per-user key slots, the encrypted TPM session and the binding to the boot policy described in it are not built, and neither is the mode without a TPM.
+**Not built:** the binding of its key to our signed boot policy, the encrypted TPM session, the per-user key slots, the sharing of the hostname and saved networks through it, and the mode without a TPM, which belongs to a separate variant since D188. A machine without a TPM gets no machine area today, so no account can be made.
+
+The design below is the target. What exists, file by file: [os/docs/sealing.md](../os/docs/sealing.md).
 
 #### 3.6.1 The design in plain words
 
@@ -183,6 +186,10 @@ Nothing else is shared config. One further system item sits in the machine area 
 #### 3.6.2 How it works
 
 **Storage.** `machine.area` on the `@machine` subvolume is a LUKS2 image file of a small fixed size, with btrfs inside so that damage is reported by checksums. systemd-cryptsetup opens it from `/etc/crypttab`, which accepts a file as well as a device ([crypttab](https://www.freedesktop.org/software/systemd/man/latest/crypttab.html)), with `headless=yes` so it never prompts. A file rather than a partition: user folders are already stored this way, and it needs no extra partition. **Size:** btrfs needs at least about 109 MiB (proof, step 4), so the area is 128 MiB (part of D110). A smaller filesystem would allow less, at the cost of btrfs's checksums.
+
+**Room for each** (built, T916). Of the 128 MiB about 32 MiB can hold files. So each folder in the area is held by a limit of the file system's own, counted over everything under it: `shared/` 4 MiB, `services/` 6 MiB, `crash/` 6 MiB, and inside them each service the number it declares, at most 4 MiB. At least 16 MiB stay free for the accounts, which have no limit. A folder at its limit refuses more ("Disk quota exceeded") and keeps what it has. How a service declares its number: [os/docs/service.md](../os/docs/service.md).
+
+**Battery history (built, T1537).** UPower's history (seven days; five files a battery, mice and keyboards with batteries included) is in `services/upower/`, 4 MiB, and the choice of a charge limit in `services/upower-state/`, 256 KiB, both root's alone. Both are kept across restarts and erased by a factory reset. They are in the encrypted area because the file names hold the model and serial number of each device and the lines say when the computer was used. With no machine area UPower keeps them in memory, as before. Any account reads the history through UPower.
 
 **Keyslots: one for the TPM, one per user.**
 - **The TPM slot.** Its secret is computed inside the TPM, as an HMAC of a fixed label with the TPM-resident key (section 8.4), which the TPM uses only under our signed boot policy. It is not a blob sealed by the TPM: sealing needs only public information (the TPM's storage key and the policy), and systemd-cryptenroll even enrolls a TPM that is not present (`--tpm2-device-key`, v255; [systemd-cryptenroll](https://www.freedesktop.org/software/systemd/man/latest/systemd-cryptenroll.html)). With a sealed slot anyone could build an area that our boot would open, holding a planted keyboard or network. The published attacks on TPM-unlocked Linux disks exploit this kind of gap ([oddlama, January 2025](https://oddlama.org/blog/bypassing-disk-encryption-with-tpm2-unlock/); [Fedora ticket](https://forge.fedoraproject.org/security/tickets/issues/7)).
@@ -217,7 +224,7 @@ Nothing else is shared config. One further system item sits in the machine area 
 1. The area opens at the first sign-in. It stays protected offline, but before anyone signs in there are no networks or devices, and the sign-in screen is bare.
 2. The area's key is kept in a plain file on the btrfs partition, outside the area. Everything works as with a TPM, but nothing is protected offline. Setup says so.
 
-Proposed: 2, so the machine behaves the same everywhere. Taken as recommended with D110, not separately confirmed by the owner.
+Proposed: 2, so the machine behaves the same everywhere. Taken as recommended with D110, not separately confirmed by the owner. **Not built.** D188 has settled it since: the product image refuses to install on such a machine, and a separate variant is for it.
 
 **Cost.** Our code: one unit that computes the TPM secret; keyslot handling in the account service (add, wipe, re-enroll); the sign-in check. Everything else is systemd-cryptsetup, cryptsetup and btrfs as they are.
 
@@ -279,7 +286,7 @@ Legend: **U** = in a user's folder; **S** = shared config; **C** = account cards
 | **Wi-Fi networks and passwords**, enterprise ones included | Persistent NetworkManager profiles, available to every user (D35) | S |
 | Wired network without credentials | NetworkManager's automatic default profile, generated at run time | M |
 | Wired 802.1X | Per user, added in memory at sign-in | U |
-| **VPN profiles and credentials** | Per user, added in memory at sign-in (section 3.3). **Strain:** routes and DNS are machine-wide, so one user's full-tunnel VPN carries the other signed-in user's traffic. Linux can route by user ID range, but NetworkManager support for that is **(unverified)**. v1 shows "Alice's VPN is active on this device". | U |
+| **VPN settings and credentials** | A VPN is a sandboxed app (D412) and keeps them in its own folder. **Strain:** routes and DNS are machine-wide, so one user's VPN for all traffic would carry the other signed-in user's too; how that is kept apart is open (Q401, point d). | U |
 | NetworkManager state (`secret_key`, leases, timestamps) | `secret_key` seeds stable IPv6 privacy addresses and stable MAC randomization (`nm-core-utils.c`); derived. The rest in memory. | D, M |
 | **Bluetooth pairings** | BlueZ's normal state, available to every user (D35) | S |
 | **Sign-in screen language and layout** | Image default, with on-screen switches; then the selected user's (H2) | OS, C |
@@ -398,12 +405,12 @@ Pick: **signed records.** homed needs a signing key regardless, so a list would 
 
 ### 8.3 NetworkManager and BlueZ
 
-- **NetworkManager with wpa_supplicant** has every piece, all verified: persistent keyfile profiles for Wi-Fi; in-memory profiles restricted to one user with `permissions` ([settings](https://networkmanager.dev/docs/api/latest/settings-connection.html)) for VPNs; agent-owned secrets; disconnect when a profile's user signs out. iwd keeps its own per-network files and adds nothing here.
+- **NetworkManager with wpa_supplicant** has every piece, all verified: persistent keyfile profiles for Wi-Fi; in-memory profiles restricted to one user with `permissions` ([settings](https://networkmanager.dev/docs/api/latest/settings-connection.html)); agent-owned secrets; disconnect when a profile's user signs out. iwd keeps its own per-network files and adds nothing here.
 - **BlueZ** stores devices as files under its state directory ([settings storage](https://nest-open-source.googlesource.com/manifest_repos/bluez/+/0f58a92c1832a19f4dde9157887990db88e7c7fd/doc/settings-storage.txt)), which lives in the machine area (section 3.3). Nothing to change upstream.
 
 ### 8.4 One TPM-resident key, several derived values
 
-**Not built in this form** (2026-12-19; what exists is in [os/docs/sealing.md](../os/docs/sealing.md)): today the key is made again at every boot from the TPM's seed, bound to no boot policy, and only the machine ID and the machine area's key are derived from it; without a TPM the machine ID is a random one kept on the machine's subvolume (D180, built 2026-12-19), and there is no machine area. The list below is the design.
+**Not built in this form.** Built: the key is made again at every boot from the TPM's seed and bound to no boot policy, and only the machine ID and the machine area's key are derived from it (`os/files/bootc/dracut/90rouge-machine-id/`, `os/files/machine-area/machine-secret-tpm2`). Without a TPM the machine ID is a random one kept on the machine's subvolume (D180), and there is no machine area. The list below is the design; [os/docs/sealing.md](../os/docs/sealing.md) has the detail.
 
 - At first boot a keyed-hash key is created inside the TPM's non-volatile memory. It can be used only under our signed boot policy. It is firmware/TPM state, not a file.
 - Each boot, early services compute HMACs with it to produce: the machine ID; NetworkManager's `secret_key`; the seed of homed's signing key pair, written to `/var/lib/systemd/home/` in memory; and the machine area's TPM keyslot secret (section 3.6.2).
@@ -568,7 +575,7 @@ Goal: show that per-user homed LUKS folders, shared config in the machine area, 
 1. Image: freedesktop-sdk plus homed, NetworkManager with wpa_supplicant, BlueZ, Flatpak; `/etc` and `/var` in memory; the D101 layout, with the OS subvolume beside plain `@homes` and `@machine` subvolumes; the machine area as a small LUKS2 image, opened from crypttab with the TPM-computed secret, holding `shared/` and `cards/`.
 2. TPM-resident key: derive the machine ID, NetworkManager key, homed key pair and the machine area's secret at boot, over an encrypted TPM session. Check that homed accepts the provided key and that the machine ID is ready before PID 1 needs it.
 3. Two users with `homectl create --storage=luks --fs-type=btrfs`, root-owned read-only root, three subvolumes. Record what homed writes and where. Then empty the machine area's `cards/`, reboot, and check whether both users can still sign in and what `homectl adopt` needs.
-4. Wi-Fi (mac80211_hwsim) and Bluetooth (a virtual controller, if feasible): Alice saves a network and pairs a keyboard; reboot with nobody signed in. Check that the machine is online and the keyboard works at the sign-in screen, and that only time sync and OS update units ran. Add a VPN for Alice and check Bob never sees it and it drops when she signs out.
+4. Wi-Fi (mac80211_hwsim) and Bluetooth (a virtual controller, if feasible): Alice saves a network and pairs a keyboard; reboot with nobody signed in. Check that the machine is online and the keyboard works at the sign-in screen, and that only time sync and OS update units ran. (The VPN of this step is gone: a VPN is a sandboxed app, D412.)
 5. Accessibility: screen-reader shortcut on the sign-in screen; auto-start when one account has it on.
 6. Flatpak: the per-user installation in `~/config/flatpak/`, the global `!host:reset;~/user` override applied from an otherwise empty system installation, and the steps of [03](03-app-model.md) section 11.
 7. Measure: sign-in time; memory for two sessions; disk per user with a typical set of apps.

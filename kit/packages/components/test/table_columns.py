@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""The table's column header and resizable columns (T191; src/Table.tsx), in table `r` of
+"""The table's column header and resizable columns (T191; src/table.tsx), in table `r` of
 test/app/tables.tsx (four columns over 10,000 rows), with real pointer input, read from the
 window's pixels and the inspect tree:
   - a pressed header hides the separators on both of its sides, light and dark;
@@ -19,11 +19,13 @@ KIT = os.path.abspath(os.path.join(HERE, "..", "..", ".."))
 sys.path.insert(0, os.path.join(KIT, "tests", "lib"))
 sys.path.insert(0, HERE)
 from kitapp import App, centre, pointer, send_input, window_rect  # noqa: E402
-from behaviour import bounds, check, click, failures, focused, key, node, out, text_in  # noqa: E402
+from checks import check, failures  # noqa: E402
+from driving import click, key  # noqa: E402
+from reading import bounds, focused, node, out, text_in  # noqa: E402
 
 
 def header_press_checks(a):
-    """T191 (src/Table.tsx): while a column header is pressed, the separators on both of its sides
+    """T191 (src/table.tsx): while a column header is pressed, the separators on both of its sides
     are not drawn (the header's ground shows in their column), the others are; they return on
     release, and nothing moves. A header that does not sort takes no press and hides nothing.
     Read from the window's own pixels, light and dark, in table `r` (four columns: Name, Date
@@ -107,7 +109,7 @@ def header_press_checks(a):
 
 
 def resize_checks(a):
-    """T191 (src/Table.tsx): resizable columns in table `r` (10,000 rows; Name, Date Modified and
+    """T191 (src/table.tsx): resizable columns in table `r` (10,000 rows; Name, Date Modified and
     Size resizable, the app holding their widths in `out-widths`; Kind flexible). A drag on a
     column's separator changes its width by the drag's distance and reports it; the columns
     before it keep their widths and the ones after it move; the minimum (its title and sort mark)

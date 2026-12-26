@@ -1,0 +1,279 @@
+#!/usr/bin/env python3
+"""The framework's native module, compiled once: by the branch that changed
+it, and taken from that run by main (task T1491; os/docs/ci.md, "The native
+module from a branch's run").
+
+    os/tools/kit-module pack ENTRY OUT KEY WAS
+        In a branch's job that built the module: ENTRY, its cache folder
+        (os/tools/own-cache export), as OUT/module.tar with OUT/module.json
+        (the key, the run's attempt, the tar's SHA-256), to be uploaded as
+        the artifact module-KEY. WAS is BuildStream's state of the element
+        before the build; unless it says that the module was not in the
+        cache, it was not certainly compiled here and nothing is written.
+    os/tools/kit-module take ARCH KEY ENTRY
+        In main's job whose cache has no entry KEY: ENTRY becomes the module
+        of a run that meets all of these, else it is left as it was.
+          1. a run of base.yml in this repository, started by a push or by
+             hand;
+          2. its commit is a head that main merged: a second parent of a
+             merge on the first-parent line of the commit checked out here,
+             so its workflow and tools were read and merged;
+          3. the artifact and its module.json name KEY, and the tar has the
+             SHA-256 written there;
+          4. the image job of ARCH, in the attempt that made it, succeeded.
+        Prints one line, kit_module=..., which says where the module is from
+        or why it is compiled. It never fails: whatever goes wrong, the
+        module is compiled as before. Needs GH_TOKEN and GITHUB_REPOSITORY,
+        and history enough to see main's merges.
+    os/tools/kit-module self-test
+"""
+import hashlib
+import json
+import os
+import shutil
+import subprocess
+import sys
+import tarfile
+import tempfile
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+WORKFLOW = ".github/workflows/base.yml"
+EVENTS = ("push", "workflow_dispatch")
+# Runs of one name that are looked at, newest first.
+HANDFUL = 5
+# Merges of main's first-parent line whose heads count.
+MERGES = 100
+# BuildStream's states of an element that is not in the cache: only from one
+# of these does a build that succeeds mean that it was compiled here.
+NOT_CACHED = ("buildable", "waiting", "fetch needed", "no reference")
+
+
+class No(Exception):
+    pass
+
+
+def sha256(path):
+    h = hashlib.sha256()
+    with open(path, "rb") as f:
+        while block := f.read(1 << 20):
+            h.update(block)
+    return h.hexdigest()
+
+
+def api(path):
+    p = subprocess.run(["gh", "api", path], capture_output=True, text=True, timeout=60)
+    if p.returncode:
+        raise No(f"GitHub's API failed: {(p.stderr.strip().splitlines() or ['no message'])[-1][:200]}")
+    return json.loads(p.stdout)
+
+
+def fetch(name, dest, run):
+    p = subprocess.run([sys.executable, os.path.join(HERE, "ci-get-artifact"), name, dest, "--run", str(run)],
+                       stdout=sys.stderr, timeout=240)
+    if p.returncode:
+        raise No(f"the artifact of run {run} could not be fetched")
+
+
+def merged_heads(tree="."):
+    out = subprocess.run(["git", "-C", tree, "log", "--first-parent", "--merges", f"--max-count={MERGES}", "--format=%P", "HEAD"],
+                         capture_output=True, text=True, check=True, timeout=60).stdout
+    return {line.split()[1] for line in out.splitlines()}
+
+
+def pack(entry, out, key, was, attempt):
+    if was not in NOT_CACHED:
+        return f"kit_module_packed=no: not compiled in this run (before the build it was {was or 'unknown'})"
+    if not os.path.isdir(os.path.join(entry, "buildstream", "artifacts", "refs")):
+        return "kit_module_packed=no: there is no module to pack"
+    os.makedirs(out, exist_ok=True)
+    tar = os.path.join(out, "module.tar")
+    with tarfile.open(tar, "w") as t:
+        t.add(os.path.join(entry, "buildstream"), "buildstream")
+    with open(os.path.join(out, "module.json"), "w") as f:
+        json.dump({"key": key, "attempt": int(attempt), "sha256": sha256(tar)}, f)
+    return f"kit_module_packed=yes: {os.path.getsize(tar)} bytes"
+
+
+def checked(run, arch, key, entry, repo, heads, api, fetch, work):
+    """Puts run's module in entry, or raises No with the condition that failed."""
+    r = api(f"repos/{repo}/actions/runs/{run}")
+    if (r["repository"]["full_name"], r["head_repository"]["full_name"]) != (repo, repo):
+        raise No(f"run {run} is not this repository's (condition 1)")
+    if r["event"] not in EVENTS:
+        raise No(f"run {run} was started by {r['event']} (condition 1)")
+    if r["path"].split("@")[0] != WORKFLOW:
+        raise No(f"run {run} is not of {WORKFLOW} (condition 1)")
+    if r["head_sha"] not in heads:
+        raise No(f"run {run} is of {r['head_sha'][:9]}, which is not a head that main merged (condition 2)")
+    fetch(f"module-{key}", work, run)
+    with open(os.path.join(work, "module.json")) as f:
+        made = json.load(f)
+    tar = os.path.join(work, "module.tar")
+    if made["key"] != key:
+        raise No(f"run {run} made the module of another key (condition 3)")
+    if sha256(tar) != made["sha256"]:
+        raise No(f"the file of run {run} does not have the checksum written with it (condition 3)")
+    attempt = int(made["attempt"])
+    jobs = api(f"repos/{repo}/actions/runs/{run}/attempts/{attempt}/jobs?per_page=100")["jobs"]
+    ends = [j["conclusion"] for j in jobs if j["name"].startswith(f"image ({arch}, ")]
+    if ends != ["success"]:
+        raise No(f"the image job of run {run}, attempt {attempt}, did not succeed (condition 4)")
+    new = os.path.join(work, "entry")
+    with tarfile.open(tar) as t:
+        t.extractall(new, filter="data")
+    if not os.path.isdir(os.path.join(new, "buildstream", "artifacts", "refs")):
+        raise No(f"the file of run {run} holds no module")
+    shutil.rmtree(entry, ignore_errors=True)
+    shutil.move(new, entry)
+    return f"kit_module=taken from run {run}, attempt {attempt}, commit {r['head_sha'][:9]}"
+
+
+def take(arch, key, entry, repo, heads, api=api, fetch=fetch):
+    try:
+        found = api(f"repos/{repo}/actions/artifacts?name=module-{key}&per_page=100")["artifacts"]
+        runs = []
+        for a in sorted(found, key=lambda a: a["created_at"], reverse=True):
+            if not a["expired"] and a["workflow_run"]["id"] not in runs:
+                runs.append(a["workflow_run"]["id"])
+        if not runs:
+            return "kit_module=compiled here: no run has uploaded this module"
+        why = []
+        for run in runs[:HANDFUL]:
+            with tempfile.TemporaryDirectory(dir=".") as work:
+                try:
+                    return checked(run, arch, key, entry, repo, heads(), api, fetch, work)
+                except No as e:
+                    why.append(str(e))
+        return f"kit_module=compiled here: {'; '.join(why)}"
+    except Exception as e:  # never red: the module is compiled
+        return f"kit_module=compiled here: {e if isinstance(e, No) else f'{type(e).__name__}: {e}'}"
+
+
+def self_test():
+    repo, arch, key, head = "us/repo", "x86_64", "own-x86_64-kit-1", "a" * 40
+    failed = 0
+
+    def expect(what, got, want):
+        nonlocal failed
+        if want not in got:
+            failed += 1
+            print(f"FAIL {what}: {got!r}, wanted {want!r}")
+        else:
+            print(f"ok   {what}")
+
+    def module(folder, text):
+        ref = os.path.join(folder, "buildstream", "artifacts", "refs", "rouge")
+        os.makedirs(ref)
+        with open(os.path.join(ref, text), "w") as f:
+            f.write(text)
+
+    def holds(folder):
+        return " ".join(os.listdir(os.path.join(folder, "buildstream", "artifacts", "refs", "rouge")))
+
+    def case(what, want, taken=False, runs=(1,), event="push", path=WORKFLOW, origin=repo, sha=head, made_key=key,
+             spoil=False, job="success", job_name="image (x86_64, kernel rouge)", expired=False, broken=None, only=None):
+        nonlocal failed
+        with tempfile.TemporaryDirectory() as tmp:
+            here = os.getcwd()
+            os.chdir(tmp)
+            try:
+                module("made", "new")
+                module("entry", "old")
+                asked = []
+
+                def fake_api(p):
+                    asked.append(p)
+                    if broken and broken in p:
+                        raise No("GitHub's API failed: 502")
+                    if "artifacts?" in p:
+                        return {"artifacts": [{"created_at": f"{i:03}", "expired": expired, "workflow_run": {"id": i}} for i in runs]}
+                    run = int(p.split("/runs/")[1].split("/")[0])
+                    bad = only is not None and run not in only
+                    if "/jobs" in p:
+                        return {"jobs": [{"name": job_name, "conclusion": job},
+                                         {"name": "image products (x86_64, kernel rouge)", "conclusion": "success"}]}
+                    return {"event": "pull_request" if bad else event, "path": path, "head_sha": sha,
+                            "repository": {"full_name": repo}, "head_repository": {"full_name": origin}}
+
+                def fake_fetch(name, dest, run):
+                    pack("made", dest, made_key, "buildable", 1)
+                    if spoil:
+                        with open(os.path.join(dest, "module.tar"), "ab") as f:
+                            f.write(b"x")
+
+                got = take(arch, key, "entry", repo, lambda: {head}, fake_api, fake_fetch)
+                expect(what, got, want)
+                if holds("entry") != ("new" if taken else "old"):
+                    failed += 1
+                    print(f"FAIL {what}: the entry holds {holds('entry')}")
+                return asked
+            finally:
+                os.chdir(here)
+
+    case("a run that meets everything", "taken from run 1", taken=True)
+    case("by hand", "taken from run 1", taken=True, event="workflow_dispatch")
+    case("1: another repository", "condition 1", origin="them/repo")
+    case("1: a pull request", "condition 1", event="pull_request")
+    case("1: another workflow", "condition 1", path=".github/workflows/other.yml")
+    case("2: a commit main did not merge", "condition 2", sha="b" * 40)
+    case("3: another key", "condition 3", made_key="own-x86_64-kit-2")
+    case("3: a changed file", "condition 3", spoil=True)
+    case("4: the job failed", "condition 4", job="failure")
+    case("4: only the other architecture's job", "condition 4", job_name="image (aarch64, kernel rouge)")
+    case("no artifact", "no run has uploaded", runs=())
+    case("an expired artifact", "no run has uploaded", expired=True)
+    for where in ("artifacts?", "runs/1", "/jobs"):
+        case(f"the API fails at {where}", "compiled here: GitHub's API failed", broken=where)
+    case("the newest that meets everything", "taken from run 2", taken=True, runs=(1, 2, 3), only={1, 2})
+    asked = case("a handful at most", "compiled here", runs=range(1, 9), only=set())
+    expect("runs looked at", str(len(asked) - 1), str(HANDFUL))
+
+    with tempfile.TemporaryDirectory() as tmp:
+        module(os.path.join(tmp, "entry"), "new")
+        out = os.path.join(tmp, "out")
+        expect("a restored module is not packed", pack(os.path.join(tmp, "entry"), out, key, "cached", 1), "not compiled")
+        expect("nor one whose state is unknown", pack(os.path.join(tmp, "entry"), out, key, "", 1), "not compiled")
+        expect("and nothing is written", str(os.path.exists(out)), "False")
+        expect("a compiled one is", pack(os.path.join(tmp, "entry"), out, key, "buildable", 1), "packed=yes")
+
+    with tempfile.TemporaryDirectory() as tmp:
+        def git(*a):
+            return subprocess.run(["git", "-C", tmp, "-c", "user.name=t", "-c", "user.email=t@t", "-c", "commit.gpgsign=false",
+                                   *a], capture_output=True, text=True, check=True).stdout.strip()
+
+        def commit(what):
+            git("commit", "-q", "--allow-empty", "-m", what)
+            return git("rev-parse", "HEAD")
+
+        git("init", "-q", "-b", "main")
+        start = commit("start")
+        git("checkout", "-q", "-b", "work")
+        middle, tip = commit("one"), commit("two")
+        git("checkout", "-q", "main")
+        own = commit("on main")
+        git("merge", "-q", "--no-ff", "work", "-m", "merge")
+        heads = merged_heads(tmp)
+        expect("2: the head main merged", str(tip in heads), "True")
+        expect("2: a commit inside the branch", str(middle in heads), "False")
+        expect("2: main's own commits", str(bool(heads & {start, own, git("rev-parse", "HEAD")})), "False")
+
+    print("self-test: " + (f"{failed} FAILED" if failed else "all passed"))
+    return 1 if failed else 0
+
+
+def main():
+    args = sys.argv[1:]
+    if args == ["self-test"]:
+        return self_test()
+    if len(args) == 5 and args[0] == "pack":
+        print(pack(*args[1:], os.environ.get("GITHUB_RUN_ATTEMPT", "1")))
+        return 0
+    if len(args) == 4 and args[0] == "take":
+        print(take(*args[1:], os.environ.get("GITHUB_REPOSITORY", ""), merged_heads))
+        return 0
+    print(__doc__, file=sys.stderr)
+    return 2
+
+
+if __name__ == "__main__":
+    sys.exit(main())
