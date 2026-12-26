@@ -108,7 +108,7 @@ the visit and the listing in that frame are still the ones it matched. If the pe
 elsewhere meanwhile, the visit is over: it does not come forward any more, and the answer is `noAnswer`.
 
 **To build:** in Files, the visit (tried in T1042), and in Settings, the button. The word that a frame is on screen
-is `notifyOnNextCommit` (`@rouge-kit/react`), asked for before the change that shows the row.
+is `presentedIn` (`@rouge-kit/react`, T1713), asked for with the change that shows the row.
 
 ## Asked of T803
 

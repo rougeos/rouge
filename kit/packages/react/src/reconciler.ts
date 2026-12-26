@@ -192,7 +192,7 @@ export function presentedIn(windowId: string, { signal }: { readonly signal?: Ab
     // changed. So it is then known which window has the `id`, and the question goes in that batch.
     reconciler.updateContainer(mounted.element, mounted.root, null, () => {
       if (!shownAsks.has(ask)) return;
-      const claim = [...thread.windows].find((c) => c.isOpen && c.id === windowId);
+      const claim = windowCalled(windowId);
       const root = claim?.element.current?.id;
       if (!claim || root === undefined) return giveUp();
       ask.sent = { claim, number: ++lastAsk };
@@ -320,7 +320,7 @@ function flush(force = false) {
   // The `<Window>` that is to be told of an early close was never open: it goes first (claimWindow).
   if (thread.teller && thread.closedUnclaimed) return;
   if (focusAsks.length) sendFocusAsks();
-  for (const { sent, answer } of [...shownAsks]) if (sent && (!sent.claim.isOpen || !thread.windows.has(sent.claim))) answer(false);
+  for (const { sent, answer } of [...shownAsks]) if (sent && !isThere(sent.claim)) answer(false);
   syncHandles();
   syncSizes();
   if (commandsSource.size) sendCommands();
@@ -568,19 +568,28 @@ function claimOf(root: number | undefined): WindowClaim | undefined {
   return [...thread.windows].find((c) => c.isOpen && (root === undefined || c.element.current?.id === root));
 }
 
+const isThere = (claim: WindowClaim) => claim.isOpen && thread.windows.has(claim);
+const windowCalled = (id: string) => [...thread.windows].find((c) => c.isOpen && c.id === id);
+
 /** What the app answers the launch `ask` with (launch.ts) is sent as the window that comes forward for it:
  *  the one it names, or else the last one it has opened since that belongs to no other window (`parent`).
  *  It is looked for once what the handlers changed is drawn: React's own task is due before the second
- *  turn from here. */
+ *  turn from here.
+ *
+ *  The one it names is the window that has the `id` as it answers. Once that one has gone, none comes
+ *  forward: another that has taken the `id` since is another window (T1715). */
 function launchAnswerer(ask: number) {
   const before = new Set(thread.windows);
-  return (said: string | false | undefined) => nextTurn(() => nextTurn(() => {
-    const open = [...thread.windows].filter((c) => c.isOpen);
-    const isOpenedForIt = (c: WindowClaim) => !before.has(c) && !c.element.current?.props.window.parent;
-    const named = said === undefined ? open.filter(isOpenedForIt).at(-1) : open.find((c) => c.id === said);
-    const window = named ? { root: named.element.current?.id } : typeof said === "string" ? { window: said } : {};
-    host.request(JSON.stringify({ op: "launched", ask, ...(said === false ? { refused: true } : window) }));
-  }));
+  return (said: string | false | undefined) => {
+    const meant = typeof said === "string" ? windowCalled(said) : undefined;
+    nextTurn(() => nextTurn(() => {
+      const isOpenedForIt = (c: WindowClaim) => isThere(c) && !before.has(c) && !c.element.current?.props.window.parent;
+      const named = said === undefined ? [...thread.windows].filter(isOpenedForIt).at(-1) : said === false ? undefined : meant ?? windowCalled(said);
+      const window = named ? { root: named.element.current?.id } : typeof said === "string" ? { window: said } : {};
+      const isRefused = said === false || (meant !== undefined && !isThere(meant));
+      host.request(JSON.stringify({ op: "launched", ask, ...(isRefused ? { refused: true } : window) }));
+    }));
+  };
 }
 
 /** Brings the open window with this `id` to the front, with the keyboard; one that is minimized is shown
