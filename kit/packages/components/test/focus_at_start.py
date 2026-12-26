@@ -12,6 +12,10 @@ TextInput has shouldAutoFocus, once the window is the active one:
   focus;
 - list-scoped: that list first in the tree inside a container that ignores focus at start, and a
   field after it outside: the field takes the focus, the list does not;
+- replaced: a field that asks and has the focus is replaced by another that asks, in one change
+  (Enter): the new one has the focus and what is typed next lands in it (T1629);
+- replaced-button: the same where a focused button makes way for the field;
+- kept: the field that asks is replaced while the focus is in another field: it stays there;
 
 each under the test session's compositor (sway) and under ours (desktop/compositor, headless, with
 its test input; the binary as painter.py finds it, else that half is UNJUDGED). In each case the
@@ -47,7 +51,8 @@ from waits import at_rest  # noqa: E402
 BUNDLE = os.path.join(HERE, "app", "dist", "focusAtStart.mjs")
 COMPOSITOR = os.environ.get("KIT_COMPOSITOR") or os.path.join(KIT, "target", "compositor", "rouge-compositor")
 # evdev codes of the keys typed under our compositor.
-KEY_H, KEY_I = 35, 23
+KEY_H, KEY_I, KEY_ENTER = 35, 23, 28
+MODES = ("first", "later", "taken", "scoped", "list", "list-scoped", "replaced", "replaced-button", "kept")
 
 
 def ask(path, req, timeout=10):
@@ -100,6 +105,9 @@ class Sway:
     def type_hi(self, a):
         subprocess.run(["wtype", "hi"], capture_output=True, timeout=5)
 
+    def enter(self, a):
+        subprocess.run(["wtype", "-k", "Return"], capture_output=True, timeout=5)
+
     def stop(self):
         pass
 
@@ -136,6 +144,9 @@ class Ours:
             ask(self.ctl, {"cmd": "test_key", "code": code})
             time.sleep(0.05)
 
+    def enter(self, a):
+        ask(self.ctl, {"cmd": "test_key", "code": KEY_ENTER})
+
     def stop(self):
         self.comp.send_signal(signal.SIGTERM)
         try:
@@ -158,6 +169,9 @@ def case(host, mode):
         a.wait_first_frame(60)
         a.wait_sockets()
         is_active = wait(lambda: host.active(a), 10)
+        if mode in ("replaced", "replaced-button", "kept"):
+            replacing(host, a, mode, name, bool(is_active))
+            return
         if mode == "list":
             has_focus = wait(lambda: [i for i in focused(a) if str(i).startswith("fs-list")], 3)
             check(name, bool(is_active) and bool(has_focus), {"window active": bool(is_active), "focused": focused(a)})
@@ -202,6 +216,32 @@ def case(host, mode):
     finally:
         if a:
             a.stop()
+
+
+def replacing(host, a, mode, name, is_active):
+    """An element gives way to a field that asks for the focus, in one change, on Enter."""
+    def has(prefix):
+        return wait(lambda: [i for i in focused(a) if str(i).startswith(prefix)], 3)
+
+    def comes(prefix):
+        return wait(lambda: any(str(n).startswith(prefix) for n in ids(a)), 5)
+
+    before, after, line = {
+        "replaced": ("fs-turn-0", "fs-turn-1", "fs-turn-1-typed: "),
+        "replaced-button": ("fs-button", "fs-asked", "fs-asked-typed: "),
+        "kept": ("fs-other", "fs-turn-1", "fs-other-typed: "),
+    }[mode]
+    if mode != "replaced":
+        a.inspect.act(before, "focus")
+    had = has(before)
+    host.enter(a)
+    came = comes(after)
+    want = before if mode == "kept" else after
+    has_focus = has(want)
+    host.type_hi(a)
+    got = wait(lambda: "hi" in typed(a, line), 3)
+    check(name, is_active and bool(had) and came and bool(has_focus) and bool(got),
+          {"window active": is_active, "focused first": bool(had), "field came": came, "focused": focused(a), "typed": typed(a, line)})
 
 
 def ids(a):
@@ -334,7 +374,7 @@ def canvas_cases():
 
 
 def main():
-    for mode in ("first", "later", "taken", "scoped", "list", "list-scoped"):
+    for mode in MODES:
         case(Sway(), mode)
     if not os.access(COMPOSITOR, os.X_OK):
         # As painter.py: on arm64 the workflow always builds it and leaves `required` beside it.
@@ -343,7 +383,7 @@ def main():
         else:
             print(f"UNJUDGED focus-at-start.ours: no compositor binary at {COMPOSITOR}", flush=True)
     else:
-        for mode in ("first", "later", "taken", "scoped", "list", "list-scoped"):
+        for mode in MODES:
             ours = Ours()
             try:
                 case(ours, mode)

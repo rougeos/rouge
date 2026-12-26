@@ -1,0 +1,112 @@
+// Scroll areas whose content has padding, for the check that bringing the first or the last row
+// into view keeps that padding in sight (test/reveal_padding.py, T1628): 12 points around the rows,
+// given by a box that holds them inside the area (`held`), by the area itself (`own`), and by a box
+// in an area that scrolls sideways (`side`).
+import { useRef, type FC } from "react";
+import { native, render, type HostNode } from "@rouge-kit/react";
+import { tiwi } from "@rouge-kit/style";
+import { Column, Row } from "../../src/index.ts";
+
+//
+// Constants.
+//
+
+const ROWS = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9];
+const AREAS = ["held", "own", "side"] as const;
+
+//
+// Style.
+//
+
+const Layout = tiwi(Column)`
+  gap-3
+  p-4
+  w-full
+  h-full
+  bg-surface-1
+`;
+
+const Buttons = tiwi(Row)`
+  flex-wrap
+  gap-1
+`;
+
+const Button = tiwi.view`
+  w-16
+  h-6
+  bg-gray-300
+`;
+
+const Held = tiwi.scroll`
+  w-[200px]
+  h-[96px]
+  shrink-0
+`;
+
+const Own = tiwi.scroll`
+  w-[200px]
+  h-[96px]
+  shrink-0
+  py-3
+`;
+
+const Side = tiwi.scroll`
+  w-[200px]
+  h-10
+  shrink-0
+`;
+
+const Down = tiwi(Column)`
+  py-3
+`;
+
+const Across = tiwi(Row)`
+  px-3
+`;
+
+const Line = tiwi.view`
+  h-6
+  shrink-0
+  bg-gray-300
+`;
+
+const Cell = tiwi.view`
+  w-16
+  h-10
+  shrink-0
+  bg-gray-300
+`;
+
+//
+// Component.
+//
+
+const App: FC = () => {
+  const rows = useRef(new Map<string, HostNode>());
+  const keep = (key: string) => (node: HostNode | null) => {
+    if (node) rows.current.set(key, node); else rows.current.delete(key);
+  };
+  const lines = (area: string) => ROWS.map((n) => <Line key={n} testID={`${area}-${n}`} ref={keep(`${area}-${n}`)} />);
+
+  return (
+    <Layout>
+      <Buttons>
+        {AREAS.flatMap((area) => [9, 0].map((n) => (
+          <Button key={`${area}-${n}`} testID={`show-${area}-${n}`} role="button" aria-label={`show ${area} ${n}`}
+            onPress={() => native.reveal(rows.current.get(`${area}-${n}`)!)} />
+        )))}
+      </Buttons>
+      <Held testID="held">
+        <Down>{lines("held")}</Down>
+      </Held>
+      <Own testID="own">{lines("own")}</Own>
+      <Side testID="side" horizontal>
+        <Across>
+          {ROWS.map((n) => <Cell key={n} testID={`side-${n}`} ref={keep(`side-${n}`)} />)}
+        </Across>
+      </Side>
+    </Layout>
+  );
+};
+
+render(<App />);
