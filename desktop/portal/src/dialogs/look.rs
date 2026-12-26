@@ -5,6 +5,7 @@ use std::ffi::OsStr;
 use std::fmt::Write;
 use std::os::fd::{AsFd, AsRawFd, OwnedFd};
 use std::os::unix::ffi::OsStrExt;
+use std::os::unix::fs::MetadataExt;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
 
@@ -26,6 +27,8 @@ pub struct Answer {
     folders: Option<Vec<zvariant::OwnedFd>>,
     items: Option<Vec<Item>>,
     pub filter: Option<u32>,
+    /// What the person chose of saving and reading only, where the request offered it.
+    pub access: Option<String>,
 }
 
 /// What Files says is at a name.
@@ -41,8 +44,9 @@ enum There {
 #[derive(Debug)]
 pub struct Choice {
     folder: OwnedFd,
+    /// The name of the folder itself is empty.
     items: Vec<(Vec<u8>, There)>,
-    is_save: bool,
+    kind: Kind,
     /// The kernel's number of the mount it is on: what can stop answering as a whole.
     pub mount: u64,
 }
@@ -71,17 +75,18 @@ impl Choice {
                 (2, 0, 0) => There::Unnumbered,
                 _ => return Err("Files sent an item that is not as agreed"),
             };
-            if folder != 0 || !is_name(&name) {
+            let is_itself = name.is_empty() && kind == Kind::OpenFolders;
+            if folder != 0 || !(is_itself || is_name(&name)) {
                 return Err("Files sent an item with no name, or in no folder");
             }
             items.push((name, there));
         }
         let folder = folder.into();
-        Ok(Self { mount: mount(&folder), folder, items, is_save: kind == Kind::Save })
+        Ok(Self { mount: mount(&folder), folder, items, kind })
     }
 
-    /// Runs on a thread of its own.
-    pub fn look(self, progress: &Progress) -> Result<Found, &'static str> {
+    /// Runs on a thread of its own. `home` is the folder that the person sees as Home.
+    pub fn look(self, progress: &Progress, home: &Path) -> Result<Found, &'static str> {
         let path = self.path()?;
         progress.step();
         let (mut uris, mut is_writable) = (Vec::with_capacity(self.items.len()), true);
@@ -90,7 +95,12 @@ impl Choice {
                 return Err("nobody waits for it any more");
             }
             is_writable &= self.is_writable(name, *there)?;
-            uris.push(uri(&path.join(OsStr::from_bytes(name))));
+            // Joined with an empty name, a path gets a slash at its end.
+            let path = if name.is_empty() { path.clone() } else { path.join(OsStr::from_bytes(name)) };
+            if self.kind == Kind::OpenFolders && !may_be_given(&path, home) {
+                return Err("a chosen folder is one that no app is given");
+            }
+            uris.push(uri(&path));
             progress.step();
         }
         Ok(Found { uris, is_writable })
@@ -116,6 +126,7 @@ impl Choice {
     /// give.
     fn is_writable(&self, name: &[u8], there: There) -> Result<bool, &'static str> {
         let flags = OFlags::PATH | OFlags::NOFOLLOW | OFlags::CLOEXEC;
+        let name = if name.is_empty() { b"." } else { name };
         let item = match rustix::fs::openat(&self.folder, OsStr::from_bytes(name), flags, Mode::empty()) {
             Ok(item) => item,
             Err(Errno::NOENT) if there == There::Nothing => {
@@ -125,8 +136,12 @@ impl Choice {
             Err(_) => return Err("a chosen file is gone, or cannot be reached"),
         };
         let found = rustix::fs::fstat(&item).map_err(|_| "a chosen file cannot be read")?;
-        if FileType::from_raw_mode(found.st_mode) != FileType::RegularFile {
-            return Err("a chosen item is no plain file");
+        let (is_right, reading) = match (self.kind, FileType::from_raw_mode(found.st_mode)) {
+            (Kind::OpenFolders, kind) => (kind == FileType::Directory, Access::READ_OK | Access::EXEC_OK),
+            (Kind::OpenFiles | Kind::Save, kind) => (kind == FileType::RegularFile, Access::READ_OK),
+        };
+        if !is_right {
+            return Err("a chosen item is no plain file, or no folder where one was asked for");
         }
         match there {
             There::Item { device, inode } if (device, inode) == (found.st_dev, found.st_ino) => {}
@@ -134,12 +149,37 @@ impl Choice {
             _ => return Err("a chosen file is another one now, or a new name is taken"),
         }
         let is_writable = rustix::fs::access(link(&item), Access::WRITE_OK).is_ok();
-        match self.is_save {
-            true if !is_writable => Err("a file that is to be replaced cannot be written"),
-            false if rustix::fs::access(link(&item), Access::READ_OK).is_err() => Err("a chosen file cannot be read"),
+        match self.kind {
+            Kind::Save if !is_writable => Err("a file that is to be replaced cannot be written"),
+            Kind::OpenFiles | Kind::OpenFolders if rustix::fs::access(link(&item), reading).is_err() => Err("a chosen item cannot be read"),
             _ => Ok(is_writable),
         }
     }
+}
+
+/// Whether an app may be given this folder with all that is in it (docs/file-dialogs.md, 5): one
+/// inside the person's Home, unless it is hidden there, or a mounted disk and what is on it. Never
+/// Home as a whole, nor what is beside it: the settings, the keys, the folders of apps. What cannot
+/// be told is not given.
+fn may_be_given(folder: &Path, home: &Path) -> bool {
+    // Folders are compared, and not their paths: more than one can lead to the same.
+    let id = |path: &Path| std::fs::metadata(path).ok().map(|found| (found.dev(), found.ino()));
+    let Some(own) = id(folder) else { return false };
+    let Some(around) = std::fs::canonicalize(home).ok().and_then(|home| home.ancestors().map(id).collect::<Option<Vec<_>>>()) else { return false };
+    if around.contains(&own) {
+        return false;
+    }
+    let home = around.first().copied();
+    let is_in_home = folder.ancestors().zip(folder.ancestors().skip(1)).find(|(_, above)| id(above) == home);
+    match is_in_home {
+        Some((below, _)) => below.file_name().is_some_and(|name| !name.as_bytes().starts_with(b".")),
+        None => is_on_disk(folder),
+    }
+}
+
+/// Where the disks are that a person puts in: by account and name, and by name alone.
+fn is_on_disk(folder: &Path) -> bool {
+    [("/run/media", 2), ("/var/mnt", 1)].into_iter().any(|(place, least)| folder.strip_prefix(place).is_ok_and(|rest| rest.components().count() >= least))
 }
 
 /// btrfs, ext4, XFS and tmpfs, by the numbers the kernel gives file systems. On these Files can
@@ -231,7 +271,7 @@ mod tests {
 
         fn look(&self, kind: Kind, items: &[(&[u8], There)]) -> Result<Found, &'static str> {
             let items = items.iter().map(|(name, there)| (name.to_vec(), *there)).collect();
-            Choice { folder: self.open(), items, is_save: kind == Kind::Save, mount: 0 }.look(&Progress::default())
+            Choice { folder: self.open(), items, kind, mount: 0 }.look(&Progress::default(), &self.0)
         }
     }
 
@@ -256,7 +296,7 @@ mod tests {
         let [b, a] = ["b #1?%.txt", "a"].map(|name| folder.file(name));
         let items = vec![(b"b #1?%.txt".to_vec(), there(&b)), (b"a".to_vec(), there(&a))];
         let progress = Progress::default();
-        let found = Choice { folder: folder.open(), items, is_save: false, mount: 0 }.look(&progress).expect("both");
+        let found = Choice { folder: folder.open(), items, kind: Kind::OpenFiles, mount: 0 }.look(&progress, &folder.0).expect("both");
         assert_eq!(progress.done(), 3, "the folder is a step, and each item");
         let start = uri(&folder.0);
         assert_eq!(found, Found { uris: vec![format!("{start}/b%20%231%3F%25.txt"), format!("{start}/a")], is_writable: true });
@@ -277,26 +317,26 @@ mod tests {
         rustix::fs::mknodat(rustix::fs::CWD, folder.0.join("pipe"), FileType::Fifo, Mode::RUSR, 0).expect("a pipe");
         for name in ["folder", "link", "dead", "pipe"] {
             let there = there(&folder.0.join(name));
-            assert!(folder.look(Kind::Open, &[(name.as_bytes(), there)]).is_err(), "{name}");
+            assert!(folder.look(Kind::OpenFiles, &[(name.as_bytes(), there)]).is_err(), "{name}");
             assert!(folder.look(Kind::Save, &[(name.as_bytes(), there)]).is_err(), "{name}");
             assert!(folder.look(Kind::Save, &[(name.as_bytes(), There::Nothing)]).is_err(), "{name}");
         }
         let other = there(&folder.file("other"));
         for wrong in [other, There::Nothing] {
-            assert!(folder.look(Kind::Open, &[(b"file", wrong)]).is_err(), "{wrong:?}");
+            assert!(folder.look(Kind::OpenFiles, &[(b"file", wrong)]).is_err(), "{wrong:?}");
             assert!(folder.look(Kind::Save, &[(b"file", wrong)]).is_err(), "{wrong:?}");
         }
-        assert!(folder.look(Kind::Open, &[(b"gone", other)]).is_err());
+        assert!(folder.look(Kind::OpenFiles, &[(b"gone", other)]).is_err());
         // One of two that is wrong takes the other with it.
-        assert!(folder.look(Kind::Open, &[(b"file", there(&file)), (b"gone", other)]).is_err());
+        assert!(folder.look(Kind::OpenFiles, &[(b"file", there(&file)), (b"gone", other)]).is_err());
     }
 
     #[test]
     fn a_file_system_with_lasting_numbers_has_them_said() {
         let folder = Folder::at(Path::new("/dev/shm"), "numbers");
         let file = folder.file("file");
-        assert!(folder.look(Kind::Open, &[(b"file", there(&file))]).is_ok());
-        assert!(folder.look(Kind::Open, &[(b"file", There::Unnumbered)]).is_err());
+        assert!(folder.look(Kind::OpenFiles, &[(b"file", there(&file))]).is_ok());
+        assert!(folder.look(Kind::OpenFiles, &[(b"file", There::Unnumbered)]).is_err());
         assert!(!has_lasting_numbers(&rustix::fs::open("/proc/self/status", OFlags::PATH, Mode::empty()).expect("a file")));
     }
 
@@ -318,10 +358,10 @@ mod tests {
         let item = [(b"file".as_slice(), there(&file))];
         let with = |mode| fs::set_permissions(&file, fs::Permissions::from_mode(mode)).expect("its rights");
         with(0o400);
-        assert!(folder.look(Kind::Open, &item).is_ok_and(|found| !found.is_writable));
+        assert!(folder.look(Kind::OpenFiles, &item).is_ok_and(|found| !found.is_writable));
         assert!(folder.look(Kind::Save, &item).is_err());
         with(0o000);
-        assert!(folder.look(Kind::Open, &item).is_err());
+        assert!(folder.look(Kind::OpenFiles, &item).is_err());
         with(0o600);
         fs::set_permissions(&folder.0, fs::Permissions::from_mode(0o500)).expect("its rights");
         assert!(folder.look(Kind::Save, &item).is_ok());
@@ -330,29 +370,100 @@ mod tests {
     }
 
     #[test]
+    fn a_folder_is_given_with_the_persons_rights() {
+        let home = Folder::new("folders");
+        let photos = home.0.join("Photos");
+        fs::create_dir_all(photos.join("2026")).expect("folders");
+        home.file("file");
+        symlink(&photos, home.0.join("link")).expect("a link");
+        let item = |name: &str| (name.as_bytes().to_vec(), there(&home.0.join(name)));
+        let look = |folder: &Path, items| {
+            let folder = rustix::fs::open(folder, OFlags::PATH | OFlags::DIRECTORY, Mode::empty()).expect("the folder");
+            Choice { folder, items, kind: Kind::OpenFolders, mount: 0 }.look(&Progress::default(), &home.0)
+        };
+        let address = uri(&photos);
+        assert_eq!(look(&home.0, vec![item("Photos")]), Ok(Found { uris: vec![address.clone()], is_writable: true }));
+        assert_eq!(look(&photos, vec![(Vec::new(), there(&photos))]), Ok(Found { uris: vec![address], is_writable: true }), "itself, with no slash at its end");
+        for wrong in ["file", "link"] {
+            assert!(look(&home.0, vec![item(wrong)]).is_err(), "{wrong}");
+        }
+        assert!(look(&photos, vec![(Vec::new(), there(&home.0))]).is_err(), "another one than Files says");
+        assert!(look(&home.0, vec![item("Photos"), (Vec::new(), there(&home.0))]).is_err(), "Home takes the other with it");
+        if is_root() {
+            return; // Every folder is root's to read and write.
+        }
+        for (mode, expected) in [(0o500, Some(false)), (0o300, None), (0o600, None), (0o700, Some(true))] {
+            fs::set_permissions(&photos, fs::Permissions::from_mode(mode)).expect("its rights");
+            assert_eq!(look(&home.0, vec![item("Photos")]).ok().map(|found| found.is_writable), expected, "{mode:o}");
+        }
+    }
+
+    #[test]
+    fn only_folders_that_are_the_persons_are_given() {
+        let account = Folder::new("account");
+        let home = account.0.join("user");
+        for folder in ["user/Photos/.git", "user/.hidden/in it", "config/keys", "apps/org.example.App"] {
+            fs::create_dir_all(account.0.join(folder)).expect("a folder");
+        }
+        for (folder, expected) in [
+            ("user/Photos", true),
+            ("user/Photos/.git", true),
+            ("user/.hidden", false),
+            ("user/.hidden/in it", false),
+            ("user", false),
+            ("", false),
+            ("config", false),
+            ("config/keys", false),
+            ("apps/org.example.App", false),
+            ("not there", false),
+        ] {
+            let path = account.0.components().chain(Path::new(folder).components()).collect::<PathBuf>();
+            assert_eq!(may_be_given(&path, &home), expected, "{folder}");
+        }
+        for folder in ["/", "/usr", "/usr/share", "/etc", "/proc", "/tmp"] {
+            assert!(!may_be_given(Path::new(folder), &home), "{folder}");
+        }
+        // The account's folder can have a link above it, as /home is one to /var/home.
+        let beside = Folder::new("beside");
+        symlink(&account.0, beside.0.join("home")).expect("a link");
+        assert!(may_be_given(&home.join("Photos"), &beside.0.join("home/user")) && !may_be_given(&home, &beside.0.join("home/user")));
+        assert!(!may_be_given(&home.join("Photos"), &account.0.join("no home")), "with no Home, nothing is in it");
+    }
+
+    #[test]
+    fn a_disk_is_given_and_not_the_place_of_all_disks() {
+        for yes in ["/run/media/anna/STICK", "/run/media/anna/STICK/DCIM", "/var/mnt/nas", "/var/mnt/nas/a"] {
+            assert!(is_on_disk(Path::new(yes)), "{yes}");
+        }
+        for no in ["/", "/run", "/run/media", "/run/media/anna", "/run/mediator/anna/STICK", "/var/mnt", "/var/lib/a/b"] {
+            assert!(!is_on_disk(Path::new(no)), "{no}");
+        }
+    }
+
+    #[test]
     fn the_folder_is_followed_and_not_its_name() {
         let folder = Folder::new("moved");
         let file = folder.file("file");
-        let choice = Choice { folder: folder.open(), items: vec![(b"file".to_vec(), there(&file))], is_save: false, mount: 0 };
+        let choice = Choice { folder: folder.open(), items: vec![(b"file".to_vec(), there(&file))], kind: Kind::OpenFiles, mount: 0 };
         let moved = Folder(folder.0.with_extension("away"));
         fs::rename(&folder.0, &moved.0).expect("moved");
         fs::create_dir(&folder.0).expect("another one");
-        let found = choice.look(&Progress::default()).expect("the file");
+        let found = choice.look(&Progress::default(), Path::new("/")).expect("the file");
         assert_eq!(found.uris, [uri(&moved.0.join("file"))]);
 
         let deleted = Folder::new("deleted");
-        let choice = Choice { folder: deleted.open(), items: vec![(b"new".to_vec(), There::Nothing)], is_save: true, mount: 0 };
+        let choice = Choice { folder: deleted.open(), items: vec![(b"new".to_vec(), There::Nothing)], kind: Kind::Save, mount: 0 };
         fs::remove_dir(&deleted.0).expect("deleted");
-        assert!(choice.look(&Progress::default()).is_err());
+        assert!(choice.look(&Progress::default(), Path::new("/")).is_err());
     }
 
     #[test]
     fn a_look_that_nobody_waits_for_ends() {
         let folder = Folder::new("stopped");
-        let choice = Choice { folder: folder.open(), items: vec![(b"new".to_vec(), There::Nothing)], is_save: true, mount: 0 };
+        let choice = Choice { folder: folder.open(), items: vec![(b"new".to_vec(), There::Nothing)], kind: Kind::Save, mount: 0 };
         let progress = Progress::default();
         progress.stop();
-        assert!(choice.look(&progress).is_err());
+        assert!(choice.look(&progress, Path::new("/")).is_err());
         assert_eq!(progress.done(), 1, "the folder, and no item");
     }
 
@@ -365,22 +476,24 @@ mod tests {
     fn answer(folders: usize, items: Vec<(u32, &[u8], u32, u64, u64)>) -> Answer {
         let folder = || zvariant::OwnedFd::from(rustix::fs::open("/", OFlags::PATH, Mode::empty()).expect("a folder"));
         let items = items.into_iter().map(|(folder, name, there, device, inode)| (folder, name.to_vec(), there, device, inode)).collect();
-        Answer { folders: Some((0..folders).map(|_| folder()).collect()), items: Some(items), filter: None }
+        Answer { folders: Some((0..folders).map(|_| folder()).collect()), items: Some(items), filter: None, access: None }
     }
 
     #[test]
     fn an_answer_that_does_not_fit_is_refused() {
         let good: (u32, &[u8], u32, u64, u64) = (0, b"a", 1, 5, 6);
         let is_taken = |folders, items, kind, allows_several| Choice::read(answer(folders, items), kind, allows_several).is_ok();
-        assert!(is_taken(1, vec![good], Kind::Open, false) && is_taken(1, vec![good], Kind::Save, false));
-        assert!(is_taken(1, vec![good; 1000], Kind::Open, true) && !is_taken(1, vec![good; 1001], Kind::Open, true));
-        assert!(!is_taken(1, vec![good; 2], Kind::Open, false) && !is_taken(1, vec![good; 2], Kind::Save, false));
-        assert!(!is_taken(1, vec![], Kind::Open, true) && !is_taken(0, vec![good], Kind::Open, true) && !is_taken(2, vec![good], Kind::Open, true));
-        assert!(is_taken(1, vec![(0, b"a", 0, 0, 0)], Kind::Save, false) && !is_taken(1, vec![(0, b"a", 0, 0, 0)], Kind::Open, false));
-        assert!(is_taken(1, vec![(0, b"a", 2, 0, 0)], Kind::Open, false) && is_taken(1, vec![(0, b"a", 2, 0, 0)], Kind::Save, false));
+        assert!(is_taken(1, vec![good], Kind::OpenFiles, false) && is_taken(1, vec![good], Kind::Save, false));
+        assert!(is_taken(1, vec![good; 1000], Kind::OpenFiles, true) && !is_taken(1, vec![good; 1001], Kind::OpenFiles, true));
+        assert!(!is_taken(1, vec![good; 2], Kind::OpenFiles, false) && !is_taken(1, vec![good; 2], Kind::Save, false));
+        assert!(!is_taken(1, vec![], Kind::OpenFiles, true) && !is_taken(0, vec![good], Kind::OpenFiles, true) && !is_taken(2, vec![good], Kind::OpenFiles, true));
+        assert!(is_taken(1, vec![(0, b"a", 0, 0, 0)], Kind::Save, false) && !is_taken(1, vec![(0, b"a", 0, 0, 0)], Kind::OpenFiles, false));
+        assert!(is_taken(1, vec![(0, b"a", 2, 0, 0)], Kind::OpenFiles, false) && is_taken(1, vec![(0, b"a", 2, 0, 0)], Kind::Save, false));
+        assert!(is_taken(1, vec![(0, b"", 1, 5, 6)], Kind::OpenFolders, false) && !is_taken(1, vec![(0, b"", 1, 5, 6)], Kind::OpenFiles, false), "the folder itself");
+        assert!(!is_taken(1, vec![(0, b"a", 0, 0, 0)], Kind::OpenFolders, false) && !is_taken(1, vec![(0, b"..", 1, 5, 6)], Kind::OpenFolders, false));
         for wrong in [(1, b"a".as_slice(), 1, 5, 6), (0, b"", 1, 5, 6), (0, b"..", 1, 5, 6), (0, b"a/b", 1, 5, 6), (0, b"a\0", 1, 5, 6), (0, b"a", 3, 0, 0), (0, b"a", 0, 5, 6), (0, b"a", 2, 5, 6)] {
             assert!(!is_taken(1, vec![wrong], Kind::Save, false), "{wrong:?}");
         }
-        assert!(Choice::read(Answer { folders: None, items: None, filter: None }, Kind::Open, true).is_err());
+        assert!(Choice::read(Answer { folders: None, items: None, filter: None, access: None }, Kind::OpenFiles, true).is_err());
     }
 }

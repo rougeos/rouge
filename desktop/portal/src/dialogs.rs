@@ -20,6 +20,7 @@ use zbus::names::OwnedUniqueName;
 use zbus::zvariant::{DynamicType, Value};
 use zbus::{Connection, Message};
 
+use self::entry::Entry;
 use self::look::{Answer, Choice, Found, Progress};
 use self::request::{Kind, Request};
 use crate::bus::{BUS, is_from_bus, send};
@@ -58,9 +59,9 @@ const WHILE_HANGING: Duration = Duration::from_secs(2);
 /// How long a look may stand still, and how long it may take, the wait for its turn included.
 const LOOK_STILL: Duration = Duration::from_secs(5);
 const LOOK: Duration = Duration::from_secs(30);
-/// How long what was looked at waits for the app's entry, where that decides what the app may do. It
-/// has had the time since the request. Only an answer within milliseconds, or a slow disk, needs this.
-const UNTIL_ENTRY: Duration = Duration::from_secs(1);
+/// From the request to what the app's entry says, which Files is told with it. Files starts
+/// meanwhile. As long as a look may stand still: a disk that takes longer does not answer.
+const UNTIL_ENTRY: Duration = LOOK_STILL;
 /// All looks at the same time, one for a mount. Each has a thread, and one at a dead disk has it
 /// until the disk answers.
 const MAX_LOOKS: usize = 4;
@@ -74,7 +75,8 @@ const AT_A_STROKE: u32 = 4;
 const ONE_IN: Duration = Duration::from_secs(1);
 /// So many apps are counted each by itself.
 const MAX_APPS: usize = 64;
-/// How many entries are read at the same time. Each holds a thread while its disk does not answer.
+/// How many entries are read at the same time; the next one waits its turn. Each holds a thread while
+/// its disk does not answer.
 const MAX_ENTRIES: usize = 4;
 /// The same trouble is said once in this time.
 const SAID_ONCE_IN: Duration = Duration::from_secs(10);
@@ -90,8 +92,8 @@ pub enum Event {
     Answered(Call, u32, Message),
     /// A look has ended.
     Looked(u64, Result<Found, &'static str>),
-    /// An app's entry has been read: whether it only shows files.
-    Entry(u64, bool),
+    /// The entry of a request's app has been read.
+    Entry(u64, Entry),
 }
 
 /// What decides, where a message is read, whether it comes to the dialogs. It knows who may ask and
@@ -212,8 +214,15 @@ enum Stage {
     Asked(Asked),
     /// Files has answered. The choice is here until it is its turn.
     Looking { choice: Option<Choice>, end: Instant },
-    /// It is given as soon as the app's entry has been read, and at this time without it.
-    Found { found: Found, until: Instant },
+}
+
+/// What is known of the asking app.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum About {
+    /// Its entry waits to be read.
+    Nothing,
+    BeingRead,
+    Known(Entry),
 }
 
 /// A thread that looks at a disk, also when nobody waits for it any more.
@@ -277,11 +286,12 @@ struct Open {
     /// The Files that may go while this waits: the one that was there already as it came, or that
     /// has said it is ending. The next one is asked then.
     old_files: Option<String>,
+    about: About,
     stage: Stage,
-    /// The filter that was in use, once Files has answered.
+    /// The filter that was in use, and whether the app may save what was chosen: once Files has
+    /// answered.
     filter: Option<u32>,
-    /// None: its entry is still being read.
-    only_shows: Option<bool>,
+    may_save: bool,
 }
 
 pub struct Dialogs {
@@ -301,7 +311,10 @@ pub struct Dialogs {
     /// By the request each is for.
     looks: HashMap<u64, Look>,
     entries: Vec<PathBuf>,
+    /// One more for each that is being read.
     entries_read: Arc<()>,
+    /// What the person sees as Home: one folder in the account's own (D25).
+    home: PathBuf,
     said: HashMap<&'static str, Instant>,
 }
 
@@ -325,6 +338,7 @@ impl Dialogs {
             looks: HashMap::new(),
             entries: entry::folders(),
             entries_read: Arc::new(()),
+            home: PathBuf::from(std::env::var_os("HOME").unwrap_or_else(|| "/nowhere".into())).join("user"),
             said: HashMap::new(),
         };
         for name in [FRONT_END, FILES] {
@@ -374,12 +388,7 @@ impl Dialogs {
             Event::Named(name, owner) => self.has_name(name, owner, now)?,
             Event::Answered(call, serial, message) => self.answered(call, serial, &message, now)?,
             Event::Looked(id, found) => self.looked(id, found, now)?,
-            Event::Entry(id, only_shows) => {
-                if let Some(open) = self.requests.get_mut(&id) {
-                    open.only_shows = Some(only_shows);
-                }
-                self.give(id, now)?;
-            }
+            Event::Entry(id, entry) => self.learned(id, entry, now),
         }
         self.go_on(now)
     }
@@ -402,15 +411,15 @@ impl Dialogs {
         }
         let kind = match member {
             _ if path != PATH => return self.refuse(call, "org.freedesktop.DBus.Error.UnknownObject", "No such object"),
-            "OpenFile" => Kind::Open,
+            "OpenFile" => Kind::OpenFiles,
             "SaveFile" => Kind::Save,
-            "SaveFiles" => return self.turn_away(call, "several names to save are not served yet", now),
+            "SaveFiles" => return self.turn_away(call, "", "several names to save are not served yet", now),
             _ => return self.refuse(call, "org.freedesktop.DBus.Error.UnknownMethod", "No such method"),
         };
         match Request::read(kind, call) {
-            Err(reason) => self.turn_away(call, reason, now),
-            Ok(request) if !self.apps.may_ask(&request.app, now) => self.turn_away(call, "an app asks too often", now),
-            Ok(request) if self.is_full(&request) => self.turn_away(call, "too many dialogs at the same time", now),
+            Err(reason) => self.turn_away(call, "", reason, now),
+            Ok(request) if !self.apps.may_ask(&request.app, now) => self.turn_away(call, &request.app, "it asks too often", now),
+            Ok(request) if self.is_full(&request) => self.turn_away(call, &request.app, "too many dialogs at the same time", now),
             Ok(request) => {
                 self.begin(request, Message::method_return(&header)?, now);
                 Ok(())
@@ -429,27 +438,52 @@ impl Dialogs {
     fn begin(&mut self, request: Request, answer: Builder<'static>, now: Instant) {
         self.last = self.last.wrapping_add(1);
         let id = self.last;
-        let only_shows = match request.kind {
-            Kind::Open if !request.app.is_empty() => self.read_entry(id, request.app.clone()),
-            _ => Some(false),
-        };
+        // Only an Open asks what the app may do with a file, and without an id there is no entry.
+        let is_asked = request.kind != Kind::Save && !request.app.is_empty();
+        let about = if is_asked { About::Nothing } else { About::Known(Entry::Free) };
         let old_files = self.files.owner.clone();
-        self.requests.insert(id, Open { request, answer, started: now, old_files, stage: Stage::Waiting, filter: None, only_shows });
+        self.requests.insert(id, Open { request, answer, started: now, old_files, about, stage: Stage::Waiting, filter: None, may_save: false });
     }
 
-    /// None: it is being read. When that cannot begin, nothing is waited for, and the app gets its
-    /// files to read only.
-    fn read_entry(&self, id: u64, app: String) -> Option<bool> {
-        if Arc::strong_count(&self.entries_read) > MAX_ENTRIES {
-            return Some(true);
+    /// Reads the entries that wait for it, the oldest request's first. One that is not read in time is
+    /// waited for no longer.
+    fn read_entries(&mut self, now: Instant) {
+        let mut waiting: Vec<(u64, bool)> = self.requests.iter().filter(|(_, open)| !matches!(open.about, About::Known(_))).map(|(id, open)| (*id, after(open.started, UNTIL_ENTRY) <= now)).collect();
+        waiting.sort_unstable();
+        for (id, is_late) in waiting {
+            if is_late {
+                self.learned(id, Entry::Unreadable, now);
+                continue;
+            }
+            let Some(open) = self.requests.get_mut(&id).filter(|open| open.about == About::Nothing) else { continue };
+            if Arc::strong_count(&self.entries_read) > MAX_ENTRIES {
+                continue;
+            }
+            open.about = About::BeingRead;
+            let (tell, folders, under_way, app) = (self.tell.clone(), self.entries.clone(), self.entries_read.clone(), open.request.app.clone());
+            let begun = thread("entry").spawn(move || {
+                let entry = entry::read(&app, &folders);
+                drop(under_way);
+                let _ = tell.blocking_send(Event::Entry(id, entry));
+            });
+            if begun.is_err() {
+                self.learned(id, Entry::Unreadable, now);
+            }
         }
-        let (tell, folders, under_way) = (self.tell.clone(), self.entries.clone(), self.entries_read.clone());
-        let begun = thread("entry").spawn(move || {
-            let only_shows = entry::only_shows(&app, &folders);
-            drop(under_way);
-            let _ = tell.blocking_send(Event::Entry(id, only_shows));
-        });
-        begun.is_err().then_some(true)
+    }
+
+    /// What decides the app's right is known now, and stays: Files can be asked.
+    fn learned(&mut self, id: u64, entry: Entry, now: Instant) {
+        let Some(open) = self.requests.get_mut(&id).filter(|open| !matches!(open.about, About::Known(_))) else { return };
+        open.about = About::Known(entry);
+        match entry {
+            Entry::Sandboxed => open.request.offer_access(),
+            Entry::Unreadable => {
+                let app = open.request.app.clone();
+                self.say_once("its installed entry cannot be read, or not in time: it can only read what is chosen", &app, now);
+            }
+            Entry::Shows | Entry::Free => {}
+        }
     }
 
     // ---- What Files and the bus answer.
@@ -565,6 +599,12 @@ impl Dialogs {
             _ => return self.drop_with(id, "Files' answer is not as agreed", now),
         }
         open.filter = answer.filter;
+        // Where the choice was offered, no answer to it, or one that is not known, is reading only.
+        open.may_save = match open.about {
+            About::Known(Entry::Sandboxed) => answer.access.as_deref() == Some("save"),
+            About::Known(Entry::Free) => true,
+            _ => false,
+        };
         let choice = match Choice::read(answer, open.request.kind, open.request.allows_several) {
             Ok(choice) => choice,
             Err(reason) => return self.drop_with(id, reason, now),
@@ -576,26 +616,14 @@ impl Dialogs {
     fn looked(&mut self, id: u64, found: Result<Found, &'static str>, now: Instant) -> zbus::Result<()> {
         self.looks.remove(&id);
         // A request that ended meanwhile has nobody to tell.
-        let Some(open) = self.requests.get_mut(&id) else { return Ok(()) };
+        let Some(open) = self.requests.get(&id) else { return Ok(()) };
         match found {
             Ok(found) => {
-                open.stage = Stage::Found { found, until: after(now, UNTIL_ENTRY) };
-                self.give(id, now)
+                let results = open.request.results(found.uris, found.is_writable && open.may_save, open.filter);
+                self.finish(id, DONE, results)
             }
             Err(reason) => self.drop_with(id, reason, now),
         }
-    }
-
-    /// What was found goes to the app, unless its entry can still say whether it may write it.
-    fn give(&mut self, id: u64, now: Instant) -> zbus::Result<()> {
-        let Some(open) = self.requests.get_mut(&id) else { return Ok(()) };
-        let Stage::Found { found, until } = &mut open.stage else { return Ok(()) };
-        if found.is_writable && open.only_shows.is_none() && *until > now {
-            return Ok(());
-        }
-        let is_writable = found.is_writable && open.only_shows == Some(false);
-        let results = open.request.results(std::mem::take(&mut found.uris), is_writable, open.filter);
-        self.finish(id, DONE, results)
     }
 
     // ---- Who holds which name.
@@ -638,6 +666,7 @@ impl Dialogs {
     // ---- What follows from all of it.
 
     fn go_on(&mut self, now: Instant) -> Result<(), Failure> {
+        self.read_entries(now);
         self.begin_looks(now)?;
         self.begin_dialogs(now)?;
         Ok(())
@@ -652,7 +681,7 @@ impl Dialogs {
             let Some(Open { stage: Stage::Looking { choice: slot, .. }, .. }) = self.requests.get_mut(&id) else { continue };
             let Some(choice) = slot.take_if(|choice| self.looks.len() < MAX_LOOKS && !self.looks.values().any(|look| look.mount == choice.mount)) else { continue };
             let look = Look { mount: choice.mount, progress: Arc::default(), done: 0, since: now };
-            match look_at(id, choice, look.progress.clone(), self.tell.clone()) {
+            match look_at(id, choice, look.progress.clone(), self.home.clone(), self.tell.clone()) {
                 Ok(()) => drop(self.looks.insert(id, look)),
                 Err(_) => self.drop_with(id, "there is no thread for the look", now)?,
             }
@@ -660,7 +689,7 @@ impl Dialogs {
         Ok(())
     }
 
-    /// Starts Files, asks it, and hands it the requests that wait.
+    /// Starts Files, asks it, and hands it the requests that wait, each once its app is known.
     fn begin_dialogs(&mut self, now: Instant) -> zbus::Result<()> {
         let mut waiting: Vec<u64> = self.requests.iter().filter(|(_, open)| matches!(open.stage, Stage::Waiting)).map(|(id, _)| *id).collect();
         if waiting.is_empty() {
@@ -678,6 +707,10 @@ impl Dialogs {
         }
         self.files.ending = None;
         if self.files.is_ready && !self.files.hangs(now) {
+            waiting.retain(|id| self.requests.get(id).is_some_and(|open| matches!(open.about, About::Known(_))));
+            if waiting.is_empty() {
+                return Ok(());
+            }
             waiting.sort_unstable();
             for id in waiting {
                 let Some(open) = self.requests.get_mut(&id) else { continue };
@@ -716,6 +749,7 @@ impl Dialogs {
         let ending = self.files.ending.map(|ending| after(ending, UNTIL_GONE));
         let mut next: Vec<Instant> = [self.files.silent_at(), ending].into_iter().flatten().filter(|at| *at > now).collect();
         for open in self.requests.values() {
+            next.extend((!matches!(open.about, About::Known(_))).then_some(after(open.started, UNTIL_ENTRY)));
             match &open.stage {
                 Stage::Waiting => next.push(self.waits_until(open, now)),
                 Stage::Asked(asked) => {
@@ -725,7 +759,6 @@ impl Dialogs {
                     }
                 }
                 Stage::Looking { end, .. } => next.push(after(now, BETWEEN_LOOKS).min(*end)),
-                Stage::Found { until, .. } => next.push(*until),
             }
         }
         Ok(next.into_iter().min())
@@ -746,7 +779,7 @@ impl Dialogs {
         }
         let is_full = self.looks.len() >= MAX_LOOKS && self.looks.values().all(|look| look.is_stuck(now));
         let hangs = self.files.hangs(now);
-        let (mut failed, mut late, mut has_last_question) = (Vec::new(), Vec::new(), false);
+        let (mut failed, mut has_last_question) = (Vec::new(), false);
         for (id, open) in &mut self.requests {
             match &mut open.stage {
                 Stage::Asked(_) if hangs => failed.push((*id, "Files does not answer")),
@@ -768,7 +801,6 @@ impl Dialogs {
                         failed.push((*id, "too many disks do not answer"));
                     }
                 }
-                Stage::Found { until, .. } if *until <= now => late.push(*id),
                 _ => {}
             }
         }
@@ -776,7 +808,6 @@ impl Dialogs {
         if is_time || has_last_question {
             self.ask_files(now)?;
         }
-        late.into_iter().try_for_each(|id| self.give(id, now))?;
         failed.into_iter().try_for_each(|(id, reason)| self.fail(id, reason, now))
     }
 
@@ -784,18 +815,18 @@ impl Dialogs {
 
     /// It failed, and Files does not know: it is told.
     fn fail(&mut self, id: u64, reason: &'static str, now: Instant) -> zbus::Result<()> {
-        self.log(reason, now);
+        self.log(id, reason, now);
         self.end(id, ENDED)
     }
 
     /// It failed, and Files has ended it already.
     fn drop_with(&mut self, id: u64, reason: &'static str, now: Instant) -> zbus::Result<()> {
-        self.log(reason, now);
+        self.log(id, reason, now);
         self.finish(id, ENDED, HashMap::new())
     }
 
     fn end_waiting(&mut self, reason: &'static str, now: Instant) -> zbus::Result<()> {
-        let ids: Vec<u64> = self.requests.iter().filter(|(_, open)| !matches!(open.stage, Stage::Looking { .. } | Stage::Found { .. })).map(|(id, _)| *id).collect();
+        let ids: Vec<u64> = self.requests.iter().filter(|(_, open)| !matches!(open.stage, Stage::Looking { .. })).map(|(id, _)| *id).collect();
         ids.into_iter().try_for_each(|id| self.fail(id, reason, now))
     }
 
@@ -821,8 +852,8 @@ impl Dialogs {
     // ---- Words.
 
     /// A request that is never begun.
-    fn turn_away(&mut self, call: &Message, reason: &'static str, now: Instant) -> zbus::Result<()> {
-        self.log(reason, now);
+    fn turn_away(&mut self, call: &Message, app: &str, reason: &'static str, now: Instant) -> zbus::Result<()> {
+        self.say_once(reason, app, now);
         self.out.push(answer(call, &(ENDED, HashMap::<&str, Value<'_>>::new()))?);
         Ok(())
     }
@@ -832,12 +863,18 @@ impl Dialogs {
         Ok(())
     }
 
-    /// For the journal: why an app got nothing. An app can bring some of it about as often as it
-    /// likes, so each reason is said once in a while.
-    fn log(&mut self, reason: &'static str, now: Instant) {
+    fn log(&mut self, id: u64, reason: &'static str, now: Instant) {
+        let app = self.requests.get(&id).map(|open| open.request.app.clone()).unwrap_or_default();
+        self.say_once(reason, &app, now);
+    }
+
+    /// For the journal: which app got nothing, or less, and why. An app can bring some of it about as
+    /// often as it likes, so each reason is said once in a while. Its id may hold any letter: they are
+    /// written so that they are one line.
+    fn say_once(&mut self, reason: &'static str, app: &str, now: Instant) {
         if self.said.get(reason).is_none_or(|said| after(*said, SAID_ONCE_IN) <= now) {
             self.said.insert(reason, now);
-            say(format_args!("a file dialog ended with an error: {reason}"));
+            say(format_args!("a file dialog of the app {app:?}: {reason}"));
         }
     }
 
@@ -879,9 +916,9 @@ fn thread(name: &str) -> std::thread::Builder {
     std::thread::Builder::new().name(name.into()).stack_size(256 * 1024)
 }
 
-fn look_at(id: u64, choice: Choice, progress: Arc<Progress>, tell: mpsc::Sender<Event>) -> std::io::Result<()> {
+fn look_at(id: u64, choice: Choice, progress: Arc<Progress>, home: PathBuf, tell: mpsc::Sender<Event>) -> std::io::Result<()> {
     thread("look").spawn(move || {
-        let found = choice.look(&progress);
+        let found = choice.look(&progress, &home);
         let _ = tell.blocking_send(Event::Looked(id, found));
     })?;
     Ok(())
