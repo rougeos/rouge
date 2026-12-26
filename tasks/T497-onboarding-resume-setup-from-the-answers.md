@@ -5,7 +5,7 @@ status: in-progress
 owner: apps-t497
 area: apps
 created: 2026-12-22
-updated: 2026-12-26T13:46Z
+updated: 2026-12-26T19:11Z
 blocked: Waiting for the owner to review the fixed Onboarding panel and sign-in handoff in iteration 3.
 waiting: the owner
 parent: T118
@@ -121,3 +121,5 @@ Follow D501 and T461. Coordinate with OS and Kit on which answers can be collect
   - The 504 × 480 panel stays in place at the larger text size. Drawings show the shared gold background. Its movement needs the live preview.
 - 2026-12-26T13:09Z blocked: Waiting for the owner to review the fixed Onboarding panel and sign-in handoff in iteration 3.
 - 2026-12-26T13:46Z OS T863 landed the computer’s language, keyboard and time zone beside its name. Use the services in os/docs/computer-answers.md for the values. The answered list identifies durable setup steps. A missing list means unknown. A successful restart of the computer settings service and the answer’s presence confirm that it persisted. Keep personal settings separate.
+- 2026-12-26T19:11Z Checked the third sample against OS T1561 and T1757. The USB stick has no network. Offer a network or Continue offline on the installed computer before its first account.
+  - Carry over confirmed language, keyboard, time zone, computer name, larger instructions, increased contrast and reduced motion. A preinstalled computer with no answers starts at Welcome. The current preview stays in review.
