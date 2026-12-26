@@ -25,9 +25,11 @@ const at = (...parts) => join(root, ...parts);
 const elsewhere = mkdtempSync(join(tmpdir(), "kit-dialogs-test-"));
 const ERROR = "com.rougeos.FileDialogs1.Error.";
 const DENIED = "org.freedesktop.DBus.Error.AccessDenied";
-const EVERYTHING = ["openFiles", "openSeveralFiles", "openFolders", "openSeveralFolders", "save", "saveSeveral", "filters"];
+const EVERYTHING = ["openFiles", "openSeveralFiles", "openFolders", "openSeveralFolders", "save", "saveSeveral", "filters", "access"];
+/** What the person sees as Home: folders are given from it. */
+const HOME = at("home/user");
 
-mkdirSync(at("home"));
+mkdirSync(HOME, { recursive: true });
 mkdirSync(at("installed/applications"), { recursive: true });
 writeFileSync(at("installed/applications/org.example.Editor.desktop"), "[Desktop Entry]\nType=Application\nName=Example Editor\nExec=/bin/true\n");
 Object.assign(process.env, { HOME: at("home"), XDG_DATA_HOME: at("data"), XDG_CONFIG_HOME: at("config"), XDG_DATA_DIRS: at("installed"), KIT_TEST_IMAGE_SHARE: at("image") });
@@ -158,6 +160,7 @@ test("a request waits for the app's code, which has it as it was asked", options
     "'app': <'org.example.Editor'>", "'parent': <'wayland:abc'>", "'modal': <false>", "'title': <'Attach'>", "'accept': <'Add'>",
     `'folder': ${bytes("/home/caf\\303\\251")}`, "'picks': <'files'>", "'several': <true>",
     "'filters': <[('Images', [(uint32 1, 'image/*'), (uint32 0, '*.png')]), ('All', [(uint32 0, '*')])]>", "'filter': <uint32 1>",
+    "'access': <'save'>",
   ].join(", "));
   const save = choose("2", "save", `'app': <'org.example.Missing'>, 'name': <'a.txt'>, 'file': ${bytes("/a/\\377")}, 'filter': <uint32 0>`);
   const several = choose("3", "saveSeveral", "'names': <[b'one', b'\\377']>");
@@ -169,6 +172,7 @@ test("a request waits for the app's code, which has it as it was asked", options
     1: {
       id: "1", kind: "open", app: { id: "org.example.Editor", name: "Example Editor" }, parent: { handle: "wayland:abc" }, isModal: false,
       title: "Attach", acceptLabel: "Add", folder: "/home/café", picks: "files", allowsSeveral: true, filters: [Images, All], filter: 1,
+      access: "save",
     },
     // No app has that id, the path is no text, and it has no filter to begin with.
     2: {
@@ -265,16 +269,12 @@ test("several names are saved, those that are there too", options, async () => {
 
 test("what no app can be given, and a folder that is another one, are said", options, async () => {
   await owns(true);
-  const path = folder("a", "b");
+  const path = folderIn(HOME, "a", "b");
   symlinkSync("a", join(path, "link"));
   mkdirSync(join(path, "inner"));
   const seen = [];
   serve(async (request, { pinChoice }) => {
-    if (request.picks === "folders") {
-      const inner = await picked(path, ["inner"]);
-      const own = { name: "", identity: inner.folderIdentity };
-      return { kind: "chosen", choice: (await pinChoice({ ...inner, items: [...inner.items, own] })).choice };
-    }
+    if (request.picks === "folders") return { kind: "chosen", choice: (await pinChoice(await picked(path, ["inner", ""]))).choice };
     seen.push(await pinChoice(await picked(path, ["a", "link", "inner"])));
     const before = await picked(path, ["a"]);
     renameSync(path, `${path}-moved`);
@@ -287,6 +287,60 @@ test("what no app can be given, and a folder that is another one, are said", opt
   assert.deepEqual(items.map(({ name, inode }) => [name, inode]), [["inner", statSync(join(path, "inner")).ino], ["", statSync(path).ino]]);
   await choose("2", "open", "'several': <true>");
   assert.deepEqual(seen, [{ kind: "notAllowed", items: [1, 2] }, { kind: "folderUnavailable" }, { kind: "folderUnavailable" }]);
+});
+
+test("a folder that no app is given is said while the dialog is open", options, async () => {
+  await owns(true);
+  for (const path of [join(HOME, ".hidden"), join(HOME, "Photos"), at("home/config")]) mkdirSync(path, { recursive: true });
+  const seen = [];
+  serve(async (request, { pinChoice }) => {
+    for (const [path, names] of [[HOME, [""]], [HOME, ["Photos", ".hidden"]], [at("home"), ["user", "config"]], ["/", ["usr"]]]) {
+      seen.push(await pinChoice(await picked(path, names)));
+    }
+    // The person goes on to one that can be.
+    return { kind: "chosen", choice: (await pinChoice(await picked(HOME, ["Photos"]))).choice };
+  });
+  const { items } = chosen(await choose("1", "open", "'picks': <'folders'>, 'several': <true>"));
+  assert.deepEqual(seen, [[0], [1], [0, 1], [0]].map((items) => ({ kind: "notAllowed", items })));
+  assert.deepEqual(items.map(({ name }) => name), ["Photos"]);
+});
+
+test("the app may do what the person left the choice at, and no more than the request's own where none is drawn", options, async () => {
+  await owns(true);
+  const path = folder("a");
+  const before = EVERYTHING.filter((word) => word !== "access");
+  const said = [];
+  for (const [serves, begins, answer] of [
+    [EVERYTHING, "save", { access: "save" }], [EVERYTHING, "save", { access: "read" }], [EVERYTHING, "read", { access: "save" }],
+    // It draws the choice, and does not say what became of it.
+    [EVERYTHING, "save", {}], [EVERYTHING, "save", { access: "all" }], [EVERYTHING, "save", { access: true }],
+    // There was none.
+    [EVERYTHING, undefined, { access: "save" }], [EVERYTHING, "all", { access: "save" }],
+    [before, "save", {}], [before, "read", {}], [before, "read", { access: "save" }], [before, undefined, {}],
+  ]) {
+    stop?.();
+    let given;
+    serve(async (request, { pinChoice }) => {
+      given = request.access;
+      return { kind: "chosen", choice: (await pinChoice(await picked(path, ["a"]))).choice, ...answer };
+    }, { serves });
+    const { access } = chosen(await choose(`${said.length}`, "open", begins && `'access': <'${begins}'>`));
+    said.push([given, access]);
+  }
+  assert.deepEqual(said, [
+    ["save", "save"], ["save", "read"], ["read", "save"],
+    ["save", "read"], ["save", "read"], ["save", "read"],
+    [undefined, undefined], [undefined, undefined],
+    [undefined, "save"], [undefined, "read"], [undefined, "read"], [undefined, undefined],
+  ]);
+});
+
+test("a key that is not known here is passed over", options, async () => {
+  await owns(true);
+  const { next } = serve(canceled);
+  assert.deepEqual((await choose("1", "open", "'choices': <'a'>, 'name': <'b'>, 'title': <'Attach'>")).body, ["canceled", []]);
+  const { request } = await next();
+  assert.deepEqual([request.title, "choices" in request, "name" in request], ["Attach", false, false]);
 });
 
 test("a choice stands until another is begun, and goes with no other request", options, async () => {
@@ -433,7 +487,7 @@ test("what the app does not show, or is not a request, never reaches its code", 
     choose("2", "open", "'filters': <[('A', [(uint32 0, '*')])]>"),
     choose("3", "saveSeveral", "'names': <[b'a']>"),
     choose("4", "print"),
-    choose("5", "open", "'choices': <'a'>"),
+    choose("5", "open", "'picks': <'devices'>"),
     choose("6", "open", "'several': <'yes'>"),
     choose("7", "open", `'title': <'${"a".repeat(512 * 1024)}'>`),
     ask("Choose", "('8', 'open')"),
@@ -502,7 +556,9 @@ test("the Files that the portal service is checked with does as the title says",
   const [address, pid] = execFileSync("dbus-daemon", ["--session", "--fork", "--print-address=1", "--print-pid=1", `--address=unix:path=${at("bus-2")}`], { encoding: "utf8" }).trim().split("\n");
   const env = { ...process.env, DBUS_SESSION_BUS_ADDRESS: address };
   const program = (command, ...args) => {
-    const child = spawn(command, [fileURLToPath(new URL(args[0], import.meta.url)), ...args.slice(1)], { env, stdio: ["pipe", "pipe", "inherit"] });
+    const child = spawn(command, [fileURLToPath(new URL(args[0], import.meta.url)), ...args.slice(1)], { env, stdio: ["pipe", "pipe", "pipe"] });
+    child.log = "";
+    child.stderr.setEncoding("utf8").on("data", (text) => (child.log += text));
     const lines = createInterface({ input: child.stdout })[Symbol.asyncIterator]();
     return { child, line: async () => (await lines.next()).value };
   };
@@ -515,9 +571,19 @@ test("the Files that the portal service is checked with does as the title says",
     };
     await tell({ owns: true });
     const path = folder("a", "b c");
-    const asked = (n, title) => tell({ n, member: "Choose", args: `('${n}', 'open', @a{sv} {'several': <true>, 'folder': ${bytes(path)}, 'title': <'${title}'>})` });
-    assert.deepEqual(chosen(await asked(1, '["b c", "a"]')).items.map(({ name }) => name), ["b c", "a"]);
+    const asked = (n, title, more = "") => tell({ n, member: "Choose", args: `('${n}', 'open', @a{sv} {'several': <true>, 'folder': ${bytes(path)}, 'title': <'${title}'>${more}})` });
+    const first = chosen(await asked(1, '["b c", "a"]'));
+    assert.deepEqual([first.items.map(({ name }) => name), first.access], [["b c", "a"], undefined]);
     assert.deepEqual((await asked(2, "cancel")).body, ["canceled", []]);
+    assert.equal(chosen(await asked(3, '["a"]', ", 'access': <'save'>")).access, "save");
+    assert.equal(chosen(await asked(4, '{"names": ["a"], "access": "read"}', ", 'access': <'save'>")).access, "read");
+    // Each key that is not known is told once, with its name and not its value.
+    for (const n of [5, 6]) await asked(n, "cancel", ", 'later': <'secret'>, 'access': <'other'>");
+    // On a pipe of its own: it can come after the answer.
+    await new Promise((resolve) => setTimeout(resolve, 300));
+    const lines = files.child.log.split("\n").filter((line) => line.includes("passed over"));
+    assert.deepEqual(lines.map((line) => /the key (\w+),/.exec(line)?.[1]).sort(), ["access", "later"], files.child.log);
+    assert.ok(!files.child.log.includes("secret"));
   } finally {
     files.child.kill("SIGKILL");
     portal.child.kill("SIGKILL");
