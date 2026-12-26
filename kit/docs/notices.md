@@ -1,7 +1,7 @@
 # The list of notices
 
 Much of what we ship asks that its license or notice goes with it. Settings will show them.
-[`notices.toml`](../../notices.toml), at the repository's root, is the list of what belongs on that
+[`settings-notices.toml`](../../settings-notices.toml), at the repository's root, is the list of what belongs on that
 page. It holds no license texts: it says where each lies.
 
 The owner, 2026-12-26 (T1595): "Let's start an inventory in the repo of all the notices that will
@@ -11,7 +11,7 @@ list to include."
 ## What goes on it
 
 What ships and is not ours (a dependency, a font, data, a picture, copied code) gets its line in
-`notices.toml` in the same change.
+`settings-notices.toml` in the same change.
 
 - A `[[notice]]` line for each thing that is not a crate or an npm package: fonts, icons, word
   lists, pictures, copied code, tables made from others' data, a fork or a patched project, a

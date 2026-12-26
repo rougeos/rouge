@@ -1,4 +1,4 @@
-"""The list of what needs a notice (notices.toml at the repository's root) against the repository
+"""The list of what needs a notice (settings-notices.toml at the repository's root) against the repository
 and its lock files (kit/docs/notices.md).
 
     python3 kit/tests/ci/notices.py                  the check
@@ -19,7 +19,7 @@ listing = "--list" in sys.argv
 under = sys.argv[sys.argv.index("--under") + 1] + "/" if "--under" in sys.argv else ""
 failed, told = [], []
 
-with open(os.path.join(root, "notices.toml"), "rb") as f:
+with open(os.path.join(root, "settings-notices.toml"), "rb") as f:
     listed = tomllib.load(f)
 notices, locks = listed["notice"], listed["packages"]
 tracked = subprocess.run(["git", "-C", root, "ls-files"], capture_output=True, text=True, check=True).stdout.splitlines()
@@ -61,14 +61,14 @@ files = [p for p in tracked if NOTICE_FILE.search(os.path.basename(p)) and not p
          and "/docs/" not in p]
 for path in files:
     if path not in named:
-        failed.append(f"{path} is a license or notice file that no line of notices.toml names")
+        failed.append(f"{path} is a license or notice file that no line of settings-notices.toml names")
 
 # The lock files.
 in_repository = {p for p in tracked if os.path.basename(p) in ("Cargo.lock", "package-lock.json")}
 for lock in sorted(in_repository - {p["lock"] for p in locks}):
-    failed.append(f"{lock} is a lock file that notices.toml does not name")
+    failed.append(f"{lock} is a lock file that settings-notices.toml does not name")
 for lock in sorted({p["lock"] for p in locks} - in_repository):
-    failed.append(f"notices.toml names {lock}, which is not in the repository")
+    failed.append(f"settings-notices.toml names {lock}, which is not in the repository")
 
 
 def packages(lock):

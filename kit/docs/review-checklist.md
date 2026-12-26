@@ -136,7 +136,7 @@ answer (see [What the checks cover](#what-the-checks-cover)).
 ## What ships and is not ours
 
 - What ships and is not ours (a dependency, a font, data, a picture, copied code) gets its line in
-  `notices.toml` in the same change; a crate or npm package is read from its lock file, which the
+  `settings-notices.toml` in the same change; a crate or npm package is read from its lock file, which the
   list names. **(check)** for license files, lock files and packages' licenses [notices](notices.md)
 
 ## Not written anywhere yet
