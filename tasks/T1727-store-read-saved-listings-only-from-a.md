@@ -5,7 +5,7 @@ status: in-progress
 owner: Store index agent
 area: apps
 created: 2026-12-26
-updated: 2026-12-26T17:27Z
+updated: 2026-12-26T19:36Z
 blocked: Keep the reader private until the current Watch and List work in T1728 is reviewed and the T1707 service fields are available on main. Verify the combination on Linux before landing.
 parent: T892
 ---
@@ -34,3 +34,4 @@ T1725 saw two subscribers retain a withdrawn page. Use the existing catalog sele
   - The 147 Store cases passed with the new reader. All 155 passed with the earlier T1652 test setup. The combination with the newer service fixtures needs the T1728 adjustment.
 - 2026-12-26T17:26Z blocked: Keep the reader private until the current Watch and List work in T1728 is reviewed and the T1707 service fields are available on main. Verify the combination on Linux before landing.
 - 2026-12-26T17:27Z Private candidate ready for review. With T1707 public reader and matching fixtures, all 147 Store tests, strict types and controller checks passed. Two readers showed the first saved page in 7–8 ms. Across 48 changed queries per language the medians were 7.0 and 6.6 ms, with no new SQL for 32 unchanged rerenders. These are mounted local readings with warmed files. No worker, parser or screen change.
+- 2026-12-26T19:36Z T1760 passed on both reader versions. T1761 confirmed that replacing a source changes its identity before its local files change. A saved page is withheld by the current reader. T1765 covers the separate risk of attributing old files to the new source during a fresh import.

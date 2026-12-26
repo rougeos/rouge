@@ -222,9 +222,9 @@ In order, before the socket accepts anything: make the images directory root-own
 
 The test image needs cuts at exact steps (section 12). If `/run/rouge/accounts/test-pause` (root-only, in memory) names an operation, a user and a step, the service removes the file at that step, writes `/run/rouge/accounts/test-paused`, logs a line and waits until that file is removed (or it is killed, or the power is cut). **The hook is not in the product binary.** It is compiled only with the cargo feature `test-hook`. The test image alone gets a second build, `test/accounts-test-hook.bst`: the binary at `/usr/libexec/rouge/rouge-accounts-test-hook` and a drop-in that makes `rouge-accounts.service` run it. The product image's service has no hook (checked: the path is not in its binary).
 
-### 6.9 Proposed: the first account of a new computer (task T863)
+### 6.9 The first account of a new computer (task T863)
 
-For the coordinator to mark decided. The code is `os/accounts/src/first.rs`; the steps are in `steps.rs`.
+**Decided 2026-12-26** by the OS coordinator, after both outside readings. The code is `os/accounts/src/first.rs`; the steps are in `steps.rs`.
 
 **The way in.** A second socket, `/run/rouge/first-account`, 0600, for the user `rouge-setup` only. The service compares the caller's user ID, as the kernel gives it, and closes any other connection without a word, root's too. An image without that user has no socket.
 
@@ -794,7 +794,7 @@ Today only root reaches the service, so "a user wipes only their own account unl
 - **One form for every password,** made by the service at creation, sign-in, change, repair and this check: every other space becomes the plain space, then NFC (RFC 8265, OpaqueString; no character is refused). A new password is not empty and at most 256 bytes in that form, so that every way of typing it fits the request's 1024.
 - **The password in memory:** one locked block, left out of core dumps and empty in a child process, zeroed after each request. The one exception is the normalizer's own working space (`unicode-normalization`), used only for text that is not in NFC already.
 
-**Waits after wrong passwords (task T1307).** The waits and "never for good" are the owner's; the rest of this list is **Proposed**.
+**Waits after wrong passwords (task T1307).** The waits and "never for good" are the owner's; the rest of this list is the OS coordinator's, 2026-12-26, after both outside readings.
 
 - **One count for each account,** of wrong tries in a row, for the sign-in screen and the lock screen together. After the third it is 1 minute to the next try, then 5 and 15 minutes, 1, 3 and 8 hours, and 8 hours from then on.
 - **Only the two screens** count and are held by the count, for the callers they admit. No other request adds to it or reads it; root's sign-in neither waits nor sets it back. The exception: a change of password or a repair that succeeded sets it back, the tries of before having been at a password that is gone.

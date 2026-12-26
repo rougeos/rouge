@@ -26,6 +26,12 @@
 //   its own, when the key found no panel ready. The program can say one thing back,
 //   `{"launcher":"open","opening":3}` (`askForLauncher`), and only once it has read `"closed"`.
 //
+// - For the piece that has the column (`area`, T1731), the state line also says
+//   `"area":{"end":392,"backs":2}`: how far the desktop's end edge is in, and how many asks are over.
+//   `"why"` says what gave the edge back. The program says `{"area":"in","end":392}`,
+//   `{"area":"back"}` and, for all that the compositor moves, `{"motion":"reduced"}` or `"full"`. A
+//   compositor that says no `area` cannot do any of it, and is told nothing.
+//
 // A field not known here is ignored, never an error: later versions add to the lines.
 //
 // What the feed says of a window (its app id, its title) is that window's claim, set by its
@@ -53,6 +59,14 @@ export type SystemKey = "volumeUp" | "volumeDown" | "mute" | "brightnessUp" | "b
 
 /** How the launcher's panel stands: on the screen or off it. */
 export type LauncherState = "opened" | "closed";
+
+/** The desktop's end edge: how far in it is (0: not), how many asks for it are over, and what gave
+ *  it back where the program did not (`asked` where it did). */
+export interface DesktopArea {
+  readonly end: number;
+  readonly backs: number;
+  readonly why: string | undefined;
+}
 
 /** What became of it, or that its key found none ready. */
 export type LauncherEvent = LauncherState | "wanted";
@@ -85,6 +99,8 @@ const focusListeners = new Set<(app: FocusedApp | undefined) => void>();
 const capsLockListeners = new Set<(isOn: boolean | undefined) => void>();
 const keyListeners = new Set<(key: SystemKey, isRepeat: boolean) => void>();
 const launcherListeners = new Set<(event: LauncherEvent) => void>();
+const areaListeners = new Set<(area: DesktopArea | undefined) => void>();
+let area: DesktopArea | undefined;
 let focus: FocusedApp | undefined;
 let capsLock: boolean | undefined;
 let launcher: LauncherState | undefined;
@@ -113,6 +129,20 @@ function publishLauncher(state: LauncherState, openings: number | undefined): vo
   launcher = state;
   launcherOpenings = openings;
   events.forEach((event) => launcherListeners.forEach((listener) => listener(event)));
+}
+
+function publishArea(next: DesktopArea | undefined): void {
+  if (next?.end === area?.end && next?.backs === area?.backs && next?.why === area?.why) {
+    return;
+  }
+  area = next;
+  areaListeners.forEach((listener) => listener(next));
+}
+
+/** The area a line names, or undefined for one that is not understood. */
+function areaOf(value: unknown): DesktopArea | undefined {
+  const { end, backs, why } = (value !== null && typeof value === "object" ? value : {}) as { end?: unknown; backs?: unknown; why?: unknown };
+  return typeof end === "number" && typeof backs === "number" ? { end, backs, why: typeof why === "string" ? why : undefined } : undefined;
 }
 
 /** The focus a line names, or undefined for a line that names none or is not understood. */
@@ -177,6 +207,9 @@ function openFeed(): void {
       const isRepeat = message.repeat === true;
       keyListeners.forEach((listener) => listener(key, isRepeat));
     }
+    if ("area" in message) {
+      publishArea(areaOf(message.area));
+    }
     if (message.launcher === "wanted") {
       launcherListeners.forEach((listener) => listener("wanted"));
     } else if (message.launcher === "opened" || message.launcher === "closed") {
@@ -198,6 +231,7 @@ function openFeed(): void {
     log("[shell-feed] the compositor's feed ended: nothing of it is shown");
     publishFocus(undefined);
     publishCapsLock(undefined);
+    publishArea(undefined);
   });
 }
 
@@ -255,4 +289,37 @@ export function askForLauncher(opening: number | undefined): void {
   } catch (e) {
     log(`[shell-feed] the launcher could not be asked for: ${(e as Error).message}`);
   }
+}
+
+/** The desktop's end edge now (undefined: the compositor cannot move it), and each change of it;
+ *  returns the way to stop. */
+export function watchDesktopArea(listener: (area: DesktopArea | undefined) => void): { readonly now: DesktopArea | undefined; readonly stop: () => void } {
+  openFeed();
+  areaListeners.add(listener);
+  return { now: area, stop: () => areaListeners.delete(listener) };
+}
+
+/** Says a line to a compositor that has said `area`; to any other, nothing: a line it does not know
+ *  ends what it hears from the program. */
+function sayOfArea(line: object): void {
+  const fd = shellFeed();
+  if (fd === undefined || area === undefined) {
+    return;
+  }
+  try {
+    writeSync(fd, `${JSON.stringify(line)}\n`);
+  } catch (e) {
+    log(`[shell-feed] the compositor could not be told of the desktop's edge: ${(e as Error).message}`);
+  }
+}
+
+/** Asks for the desktop's end edge to be `end` points in, or back (undefined). What became of it
+ *  comes to `watchDesktopArea`. */
+export function askForDesktopEdge(end: number | undefined): void {
+  sayOfArea(end === undefined ? { area: "back" } : { area: "in", end });
+}
+
+/** Says whether motion is reduced, for all that the compositor moves. */
+export function sayMotion(isReduced: boolean): void {
+  sayOfArea({ motion: isReduced ? "reduced" : "full" });
 }

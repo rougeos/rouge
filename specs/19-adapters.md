@@ -57,6 +57,8 @@ Share discovery, authorization, status, version negotiation and disconnect handl
 | [Video player](17-first-party-apps.md#video-player) | Proposed in T1685. Choose a Plex or Jellyfin library, browse movies and shows, and find an episode by season. Where to connect the server and whether to use a shared adapter are open. |
 | Music | If chosen, search a catalog, manage playlists and start playback where allowed. The product choice remains open (Q207). |
 
+For the Video player, try two servers with a library called Movies and a film with the same title and item number. Let the person distinguish the servers before choosing. If they switch accounts while the first library loads, a late reply must leave the new account’s list alone. Test that case again after disconnecting and reconnecting (T1685).
+
 In [Files](16-files-app.md), a cached folder listing, downloaded bytes and an unsynced local edit have different lifetimes. A cloud item may have no local path. Protect dirty copies from eviction and preserve conflicting versions on reconnect. Mounts, opening a file in another app, offline pinning and backup policy remain open.
 
 ## One click, even offline

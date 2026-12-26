@@ -89,7 +89,8 @@
 //!                       move it to the nearest scale the screen divides by
 //!   {"cmd":"desktop_corners"}   the desktop's rounded corners (corners.rs):
 //!                       `radius`, `corners`, the `area` they round (points),
-//!                       whether they are `drawn` now, `square_px`
+//!                       whether they are `drawn` now, `square_px`, and how
+//!                       many times their pictures were `made`
 //!   {"cmd":"set_desktop_corners","radius":16,"corners":"top"}  either or
 //!                       both set now: a radius in points (0 or "default":
 //!                       off), "all" or "top"

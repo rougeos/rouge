@@ -5,7 +5,7 @@ status: in-progress
 owner: Files session agent
 area: apps
 created: 2026-12-26
-updated: 2026-12-26T18:21Z
+updated: 2026-12-26T18:43Z
 waiting: the owner
 parent: T1490
 preview: canvas kit/t1709-new-window: Apps/Files/New Window
@@ -71,3 +71,4 @@ Keep ordinary activation and folder Open distinct from New Window. T1684 covers 
   - The model handles the two orders independently. An installed check still needs both windows in a single render, correct focus, selected rows and the reply to an outside request.
 - 2026-12-26T18:21Z T1750 passed in the private launcher with both close orders. Capture the browser record at dispatch. Check that same record again after every delayed reply. A reused placement and a frame from a sibling cannot identify that record.
   - Target choice and actual focus, native file identity and the visible selected row still require the installed desktop.
+- 2026-12-26T18:43Z Desktop 30’s main run also saw a delayed restore in the compositor under x86_64. T426 tracks the window record arriving too late for the first frame. Keep this separate from the private Files launcher result and recheck the first placements with the installed session.

@@ -5,7 +5,7 @@ status: in-progress
 owner: kit-coordinator
 area: kit
 created: 2026-12-25
-updated: 2026-12-26T12:37Z
+updated: 2026-12-26T18:17Z
 parent: T664
 ---
 
@@ -54,3 +54,4 @@ Lean: 1
 - 2026-12-26T12:37Z checked: The answer is a decision record, and the compositor's table and the OS list of what is offered say who ruled
 - 2026-12-26T12:37Z unchecked: The answer is a decision record, and the compositor's table and the OS list of what is offered say who ruled
 - 2026-12-26T12:37Z D246 is on main in 45681b2d8, and the compositor's table says who ruled. Left: the base system's list of what is offered still says that these two are open; its coordinator changes the two rows.
+- 2026-12-26T18:17Z The base's two rows name D246 now, on its joint branch. This closes when that is on main.

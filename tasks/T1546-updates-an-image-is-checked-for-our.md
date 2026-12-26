@@ -5,7 +5,7 @@ status: in-progress
 owner: t246-signers
 area: os
 created: 2026-12-25
-updated: 2026-12-26T17:56Z
+updated: 2026-12-26T20:30Z
 blocked: Waits for the second reading (T1487) and for the joint branch. The publishing part is being built meanwhile.
 parent: T214
 ---
@@ -104,3 +104,6 @@ Lean: 1
 - 2026-12-26T14:47Z The publishing part is read and accepted. A run with the rehearsal and the update tests is under way (51962861104).
 - 2026-12-26T16:23Z Run 51962861104 is still building after 100 minutes: the branch's old base finds its cached elements gone, so the images build them again. Waiting on; nothing has failed.
 - 2026-12-26T17:56Z Merged main into base/image-policy and pushed with [all] [dev]. New: an unsigned version-in-between is refused (ST1), and the rehearsal's key file name is put right.
+- 2026-12-26T19:57Z Run 51985956169 is still going after 120 minutes, nothing failed: the images built the kernel and bootc from scratch (on aarch64 that step took 1 h 49 min). Asked the coordinator; waiting on.
+- 2026-12-26T20:30Z The full run of the branch, read: 304 results, 297 pass, 6 recorded, 1 red. The red one is the known mistake in our own check of the sign-in screen, which main has too; its repair lands with the second joint branch.
+  - Next: one joint branch with the installer (T1559, T1561) and the desktop's thirty-first build (T1779), so that one full run serves the three.
