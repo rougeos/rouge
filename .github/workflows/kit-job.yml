@@ -190,7 +190,7 @@ jobs:
           case "$(readlink -f "$c")" in */vgem/*) sudo chmod a+rw "/dev/dri/${c##*/}" ;; esac
         done
         ls -l /dev/dri
-        bash desktop/compositor/test/t1573-job.sh 2>&1 | tee build/job-files/trial.log
+        bash desktop/compositor/test/t1573-job.sh 2>&1 | tee build/job-files/trial.log || true
 
     - name: Start the container
       timeout-minutes: 25

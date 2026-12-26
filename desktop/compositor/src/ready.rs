@@ -84,17 +84,6 @@ impl Comp {
             Some(BufferAssignment::NewBuffer(buffer)) => get_dmabuf(buffer).ok().cloned(),
             _ => None,
         });
-        if let Some(p) = &picture {
-            for fd in p.handles() {
-                let mut q = libc::pollfd { fd: fd.as_raw_fd(), events: libc::POLLIN, revents: 0 };
-                // SAFETY: one entry of ours, no wait.
-                let n = unsafe { libc::poll(&mut q, 1, 0) };
-                let mut st: libc::stat = unsafe { std::mem::zeroed() };
-                // SAFETY: a stat of an open descriptor into ours.
-                unsafe { libc::fstat(fd.as_raw_fd(), &mut st) };
-                eprintln!("T1573DBG {:?} poll={n} revents={:#x} ino={}", surface.id(), q.revents, st.st_ino);
-            }
-        }
         let Some(picture) = picture.filter(|p| !is_finished(p)) else { return };
         let Some(client) = surface.client() else { return };
         let at = match self.held.all.iter().position(|o| o.client == client && o.picture == picture) {
