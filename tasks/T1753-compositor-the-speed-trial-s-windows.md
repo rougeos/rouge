@@ -5,7 +5,7 @@ status: in-progress
 owner: t1729-handovers
 area: kit
 created: 2026-12-26
-updated: 2026-12-26T20:40Z
+updated: 2026-12-26T21:29Z
 parent: T1729
 ---
 
@@ -28,3 +28,4 @@ Found with T1729's reading.
 - 2026-12-26T20:34Z started
 - 2026-12-26T20:35Z plan: the trial's window client draws into GBM buffers offered by linux-dmabuf feedback, the old shared-memory kind stays as a choice; scenes at two sizes with and without a blur, plus unchanged windows; long pictures described one by one. Told to kit-coordinator.
 - 2026-12-26T20:40Z client, pack and the test-only fence written on kit/t1753-card-windows (4a37020767). Trying: the pack made on both types (gh-52005596061, gh-52005602488), and the card way on the software driver with vgem on a trial branch.
+- 2026-12-26T21:29Z The trial's client and pack are read whole and joined to the next build. Next: the pack's first run on a real machine, with one window for a few seconds, then the whole.

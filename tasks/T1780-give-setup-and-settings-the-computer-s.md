@@ -1,11 +1,11 @@
 ---
 id: T1780
 title: Give setup and Settings the computer’s current and saved keyboard choices
-status: queued
+status: in-progress
 owner: kit-coordinator
 area: kit
 created: 2026-12-26
-updated: 2026-12-26T20:44Z
+updated: 2026-12-26T21:28Z
 parent: T1778
 ---
 
@@ -46,3 +46,6 @@ Please agree the smallest shared interface with Apps and OS under D228. Keep the
   - The language in force can be missing: nobody has chosen yet. Choosing English is then written like any other.
   - The time zone named UTC is never written on a new computer, as the service calls a computer without a choice that. The list of zones offers Etc/UTC in its place.
   - Now and then a change shows in the file only half a minute later. The end "unknown" covers it, and a later reading settles it.
+- 2026-12-26T21:28Z started
+- 2026-12-26T21:28Z Plan accepted with four points. Built to the list's document as it stands on base/answers-kept at 52b3c45be (not on main yet). Branch kit/t1780-computer-answers.
+  - A replaced choice ends superseded (the word for not sent, replaced); a write behind a call with no answer is given 30 s, then ends unavailable.

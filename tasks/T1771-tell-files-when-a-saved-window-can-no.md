@@ -5,7 +5,7 @@ status: in-progress
 owner: t486-app-lifetime
 area: kit
 created: 2026-12-26
-updated: 2026-12-26T21:04Z
+updated: 2026-12-26T21:21Z
 parent: T1678
 ---
 
@@ -53,3 +53,9 @@ T1678 gives an example. Accept the offer just before day seven and end the sessi
 - 2026-12-26T21:04Z The framework's first trial (gh-52005660941, arm64): 606 tests of the core with the interface list, clippy, typecheck, and 362 tests of the React, live query and CLI packages are green; the first five faults are red.
   - The check with a real app and compositor stopped at a fault of its own (a name in the stand-in for an older desktop), and one test waited without end where its fault was in; both are repaired.
   - The rest runs as gh-52008452857.
+- 2026-12-26T21:19Z The framework's part and the page with its example are committed, main is merged (the thirty-second build), and the head is pushed: 45f999dea.
+  - Second trial (gh-52008452857, arm64): window-restore 17 PASS with a real app and compositor, the older and the silent desktop included; the example on a real database green; the other ten faults red.
+  - Both workflows run on the head, on both architectures and macOS.
+- 2026-12-26T21:21Z Read whole by the coordinator (45f999dea): the protocol's second version, what the disk may still say, the framework's side and the page. Accepted; it goes into the next build once its whole runs are read.
+  - Told is only what is the app's own, to the same programs as today, and nothing changes by asking. So it is read by the coordinator alone and not by the outside readers.
+  - What convinced: every order of up to nine events is walked, and 20,000 longer ones, and in each it is asked whether a window can come back that was said to be forgotten.
