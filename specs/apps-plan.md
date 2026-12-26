@@ -56,7 +56,7 @@ The owner chose [five parallel starts](../decisions/D515-first-apps-in-parallel.
 - **Store (T508).** Search a catalog with thousands of entries, explain access on the app page and show when an update will run (T851). Keep the automatic update setting in Settings (T852). Refresh the SQLite search index in the background (T892). Compare existing catalog readers first (T1003). Verify direct screenshot loading before moving it to a registry endpoint (T893). Show Update Now and ask first if apps need to close (T1338).
   - T1470 traces a search and selected app on return while the catalog changes.
   - T1472 binds a press to the exact result in the current search. Use the selected source for the page even when another source offers the same app.
-- **Settings (T498).** Connect battery, power and updates to the T372 layout. Use the computer’s two idle sleep settings for battery and mains power (D430). Check defaults reached from Files (T645) and a viewer replaced during a choice (T1291, Kit T1290).
+- **Settings (T498).** Connect battery, power and updates to the T372 layout. Show separate idle sleep times for battery and mains power (D430). Check defaults reached from Files (T645) and a viewer replaced during a choice (T1291, Kit T1290).
   - The update preference survived two fresh Settings readers on arm64 (T1450). Check x86_64 and the visible control after design approval.
   - T1454 confirmed the saved viewer in Files and Settings across three processes on arm64. Clearing the choice remains untested.
   - T1475 checks how Files and Settings handle the preferred viewer disappearing and returning.

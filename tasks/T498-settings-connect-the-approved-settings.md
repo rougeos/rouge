@@ -5,7 +5,7 @@ status: in-progress
 owner: apps-t498
 area: apps
 created: 2026-12-22
-updated: 2026-12-26T12:49Z
+updated: 2026-12-26T12:52Z
 blocked: The T372 design, approved screen integration and a clean installed app following real UPower changes still need verification.
 parent: T118
 ---
@@ -79,3 +79,4 @@ Kit is designing the layout in T372. Start with one real setting or status, such
 - 2026-12-24T07:41Z Kit T1137 is on main at 057d1b9e4. T1319 connects the controller. Screen integration stays with the approved design. The service on main still needs testing on a machine with a sensor.
 - 2026-12-24T08:57Z Automatic brightness landed in 9f0b7bebd. T1319 covers the controller. T372 still needs design review before integration and an installed Settings window.
 - 2026-12-26T12:49Z D430 sets the computer’s idle sleep defaults to 10 minutes on battery and 30 minutes plugged in. Settings needs a control for each power source. Both apply to every account. OS will provide the interface. Closing the lid follows a separate rule.
+- 2026-12-26T12:52Z Clarification from OS on D430. Sharing the two settings across accounts is a proposal. Never is decided only for plugged in. For battery, offer times unless the owner settles otherwise in T090.

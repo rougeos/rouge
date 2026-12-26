@@ -5,7 +5,7 @@ status: in-progress
 owner: apps coordinator
 area: apps
 created: 2026-12-24
-updated: 2026-12-26T12:50Z
+updated: 2026-12-26T12:56Z
 parent: T508
 ---
 
@@ -41,3 +41,4 @@ I suggest showing progress. Update Now would give the existing job priority as a
 - 2026-12-26T12:47Z The public UpdateAll call takes no job ID. OS can adopt the existing group or, if it has ended or been cancelled during delivery, start or join a different one. Store can recheck the exact group at the press and compare the returned ID before offering Cancel. It cannot promise conditional delivery. Six mounted controls reproduced the missing action on e9c5898f6.
 - 2026-12-26T12:50Z Implemented the Store action on local branch kit/t1338-update-now at d2f2349e0. Update Now sends one explicit request for the group. Only the matching receipt and a current personal group permit Cancel. A lost or changed receipt grants no ownership.
   - A delayed check could leave Update All blocked after a replacement finished. The new reading now retires that stale check. All 144 generated Store checks passed, as did strict types and controller structure. No live service or app closures. Design review remains open.
+- 2026-12-26T12:56Z Reviewed d2f2349e0. The receipt and the personal group must agree for Cancel. A different group cannot take over this action. The Store controller is in the combined trial with T1637 at 63f088773. The window and installed service remain separate checks.

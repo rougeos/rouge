@@ -12,9 +12,9 @@ The owner chose a trial with native Kit rows and a separately updated test Flatp
 
 ## Automatic sleep
 
-The computer sleeps after 10 minutes of inactivity on battery or 30 minutes plugged in by default. Settings offers a separate time for each power source, including **Never** when plugged in. A change applies to everyone on the computer. Closing the lid and waking without anyone present follow [separate rules](22-sleep-and-power.md).
+The computer sleeps after 10 minutes of inactivity on battery or 30 minutes plugged in by default. Settings offers a separate time for each power source, including **Never** when plugged in. Closing the lid and waking without anyone present follow [separate rules](22-sleep-and-power.md).
 
-[D430](../decisions/D430-when-an-unused-computer-sleeps.md) sets the defaults. The system interface and the controls in Settings are pending (T090, T498).
+[D430](../decisions/D430-when-an-unused-computer-sleeps.md) sets the defaults. The OS team proposes one pair of settings shared by everyone on the computer. Whether to allow **Never** on battery is still open. The system interface and the controls in Settings are pending (T090, T498).
 
 ## Default apps
 
