@@ -121,12 +121,16 @@ a shortening are read from it and sent as `placed`. Nothing else is needed from 
   key (its title bar stays active, as with a menu (R)) and the renderer routes its keys to the
   popup. Arrow keys, Return, Escape and type-ahead (`keys: ["*"]`) reach the menu's own handlers,
   which are unchanged.
-- **Keys while a menu is opening** (T1606). Until its popup has had the keyboard, the window takes
+- **Keys while a menu is opening** (T1606). Until the window has heard that it gave up the keyboard (not
+  the popup that it has it, which can be read first), the window takes
   the keys and hands those the menu claims to it, in order. It swallows the rest, the window's
   main-modifier shortcuts included, as with the menu open, when the popup has the keyboard (that
   second half is read from the code, not checked). The window takes
   none for a popover, which claims no keys: what is typed while it opens goes to what has the
   window's focus, as before T1606, usually the button that opened it.
+  Measured by a trial of many openings, not by a check: the key is read late in a few of a hundred
+  openings. The trial cannot see a lost Down or letter when the menu's earlier pick is already the
+  one that key would choose.
 - **Escape.** Handled by the content as today (`modal` sends `dismiss`); the popup host's own
   Escape is turned off, so an overlay still never closes itself.
 - **A press outside.** On another app's window, the compositor ends the grab (`popup_done`); the
