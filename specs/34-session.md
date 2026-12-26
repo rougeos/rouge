@@ -160,3 +160,34 @@ Agreed with the desktop's coordinator on 2026-12-19 (between the two coordinator
 - **G6**: `--compositor anvil` runs anvil through the tool's drop-in, a client draws, a kill is a restart, a stop is clean; `--software` without the option is refused; the next start without it is ours.
 - `rouge-session start USER --compositor anvil` (TEST image) chooses anvil's rendering itself: software when the screen's card (the first with a connected connector) is virtio-gpu without virgl (the virtio device's feature bit 0, from sysfs), or a plain framebuffer or 2D card (simpledrm, efifb, bochs, qxl, cirrus, vkms, ast, mgag200); otherwise hardware (the lab desktop's Nvidia). It prints which and why; `--software` and `--hardware` override it. The desktop's compositor decides for itself; this is for anvil only.
 - On the lab desktop (Nvidia): the commands in `os/files/test-session/rouge-session`'s header; extra environment for the compositor goes in `ROUGE_SESSION_ENV`, as `ROUGE_GFX_ANVIL_ENV` does for `rouge-test-graphics`.
+
+## 9. Proposed: the drawing thread at real time (T274)
+
+Not built. The compositor's drawing thread, and nothing else, runs at the lowest real-time priority, so that it runs within half a millisecond of waking however busy the processors are.
+
+**Who does what.** The OS: two lines of the session unit, the image's test, this text. The desktop: the compositor's code and its check.
+
+**The grant.** `LimitRTPRIO=1` and `LimitRTTIME=SOFT:2s`. SOFT is set from the measured longest stretch of the thread without a sleep (`lab/smooth.sh --longest`). The hard limit of 2 s only ends a compositor whose handler did not work and that would otherwise hold a processor for good.
+
+**The compositor**, in this order, before it starts a thread or a program:
+
+1. Asks for its speed (`ask_for_speed`, as today).
+2. Installs a handler for `SIGXCPU`.
+3. Takes `SCHED_RR` 1 with `SCHED_RESET_ON_FORK`, so that no thread or child of it has the priority.
+4. Sets its own `RLIMIT_RTPRIO` to 0, so that nothing of it can take the priority again.
+
+**Giving it back.** The signal goes to the process, so the handler names the drawing thread by its id. It sets `SCHED_OTHER|SCHED_RESET_ON_FORK` (the kernel refuses the call without the second flag). The thread also watches its own share of a processor over a second and steps down the same way above a bound. Both steps are one way for the life of the process. The bound comes from measurements; the first suggestion is 80 %, not counted in the first ten seconds after a start or a resume, when a card's programs are compiled.
+
+**Only where the card draws.** A compositor that draws in software does not take the priority, and one that falls back to software while running gives it back at once.
+
+**Speed.** The minimum the compositor asked for (`util_min` 512) is its own setting, so the kernel keeps it across the change of policy. `/proc/PID/sched` shows it as `uclamp.min`, beside `policy` and `prio`. A kernel without `UCLAMP_TASK` (our generic kernels, until T1519) runs a real-time thread at full speed while it draws: accepted.
+
+**It says what it is.** The control socket's `info` has a word for it: real time, given back and why, or refused. Each change is one line in the log.
+
+**Tests.**
+
+- Image: the word, beside `chrt` on the drawing thread. Its other threads, its children and an app are `SCHED_OTHER`; `prlimit` shows both limits. The test's machine draws in software, so the real-time state itself needs a machine with a card.
+- Image or card: `kill -XCPU` leaves the session running and the word says why.
+- Desktop's check: a thread kept busy steps down, both by the limit and by its share.
+
+**Before it lands on `main`:** an outside reading by both readers, since a fault here stops a computer.
