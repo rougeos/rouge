@@ -1,11 +1,11 @@
 ---
 id: T1637
 title: Files — Commit transfer requests before starting the engine
-status: in-progress
+status: done
 owner: Files transfer agent
 area: apps
 created: 2026-12-26
-updated: 2026-12-26T13:15Z
+updated: 2026-12-26T13:59Z
 parent: T881
 ---
 
@@ -18,8 +18,8 @@ Start with regular files and the existing operation boundaries. Keep earlier ses
 ## Done when
 
 - [x] Use the existing Files database and a compatible migration. Exercise the real admission boundary. A failed request write cannot start work, and only a successful claim can dispatch an item.
-- [ ] Interrupt after publication and before the outcome write. Reopen, show both locations in the recovery reading and observe no retry, overwrite or deletion. Check multiple readers and cancellation without regressing ordinary copy and move.
-- [ ] Review the exact staged change and run the applicable Linux checks on both architectures before landing.
+- [x] Interrupt after publication and before the outcome write. Reopen, show both locations in the recovery reading and observe no retry, overwrite or deletion. Check multiple readers and cancellation without regressing ordinary copy and move.
+- [x] Review the exact staged change and run the applicable Linux checks on both architectures before landing.
 
 ## Log
 
@@ -35,3 +35,14 @@ Start with regular files and the existing operation boundaries. Keep earlier ses
   - Added the reviewed T1648 watch change on the same branch at ab7de7994. Hosted x86_64 trial 51951814328 is running with the matching framework. Check by 13:26 UTC.
 - 2026-12-26T13:15Z The hosted x86_64 check 51951814328 passed on ab7de7994 after 55 s of preparation and 460 s of checks. The 670 Files passes include Kit Copy across a process exit. All 65 Files window checks and answering.two passed. Three first frames each showed 22 correct rows.
   - Full Kit run 51952901489 started on the same commit for arm64 and x86_64. Check by 13:55 UTC.
+- 2026-12-26T13:35Z checked: Interrupt after publication and before the outcome write. Reopen, show both locations in the recovery reading and observe no retry, overwrite or deletion. Check multiple readers and cancellation without regressing ordinary copy and move.
+- 2026-12-26T13:35Z Full run 51952901489 on ab7de7994 passed the arm64 unit and Files window jobs. All 670 Files tests and 65 window cases passed, including the interrupted copy and two active windows. The three first draws each showed 22 matching rows. Waiting for the remaining jobs and x86_64.
+- 2026-12-26T13:55Z The x86_64 unit job passed the same 901 Apps tests including the interruption, with two expected helper skips. Five x86_64 behaviour jobs were still running at the 40 minute check, after 26 minutes of preparation and build. Asked Kit once and left them running while reviewing the List alignment and window restoration.
+- 2026-12-26T13:59Z checked: Review the exact staged change and run the applicable Linux checks on both architectures before landing.
+- 2026-12-26T13:59Z Reviewed the staged tree against ab7de7994. Apps matched exactly. Full Kit run 51952901489 passed. Each architecture passed 670 Files tests and 65 Files window checks, including three 22-row first draws and the two-window case. Two helper cases across Apps were skipped as expected.
+  - Landed at c2ec25a2f on main. The installed recovery notice is separate in T881.
+- 2026-12-26T13:59Z done
+
+## Result
+
+Files records each transfer before dispatch. After an interruption an uncertain result keeps both locations and is never retried automatically. Verified on arm64 and x86_64, landed in c2ec25a2f.

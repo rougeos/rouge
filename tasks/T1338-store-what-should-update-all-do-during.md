@@ -5,7 +5,7 @@ status: in-progress
 owner: apps coordinator
 area: apps
 created: 2026-12-24
-updated: 2026-12-26T13:16Z
+updated: 2026-12-26T13:59Z
 parent: T508
 ---
 
@@ -45,3 +45,6 @@ I suggest showing progress. Update Now would give the existing job priority as a
 - 2026-12-26T13:05Z The hosted arm64 trial at 63f088773 passed all 144 Store tests, including the eight Update Now cases. The x86_64 trial at ab7de7994 has the same Store sources.
 - 2026-12-26T13:16Z Hosted x86_64 run 51951814328 passed on ab7de7994. All 144 Store checks passed, including the eight Update Now cases.
   - Full Kit run 51952901489 started on the same commit for arm64 and x86_64. Check by 13:55 UTC.
+- 2026-12-26T13:36Z T508 iteration 3 compares the staged Waveform update with an example that needs to close Paperplane. Cancel is the default. The current OS stages beside running copies, so that example is for a future case. The 144 Store tests passed in the arm64 unit job of 51952901489. The existing automatic group and real service still need a joint trial.
+- 2026-12-26T13:59Z Landed the Store controller in c2ec25a2f. All 144 Store cases passed on each architecture in 51952901489, including eight Update Now cases. The controller checks the current group and only exposes cancellation for a matching manual request.
+  - T508 still needs a design showing the running automatic group itself. Testing against the live updater remains open.

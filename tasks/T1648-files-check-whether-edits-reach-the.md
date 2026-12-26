@@ -1,11 +1,11 @@
 ---
 id: T1648
 title: Files — Check whether edits reach the detail pane on a busy Mac
-status: in-progress
+status: done
 owner: Files review agent
 area: apps
 created: 2026-12-26
-updated: 2026-12-26T13:16Z
+updated: 2026-12-26T13:59Z
 parent: T1625
 ---
 
@@ -31,3 +31,9 @@ Kit saw two timeouts in five runs of the entry details test on a busy Mac. A qui
 - 2026-12-26T13:05Z Reviewed the controlled early signal and the genuine watcher gap. The Mac readings changed from 3 bytes alone to a cleared reading followed by 6 bytes. The test still rejects a stale 3 and checks the departed reader and modification time. Combined with T1637 and T1338 at ab7de7994 for x86_64 trial 51951814328.
 - 2026-12-26T13:16Z Hosted x86_64 run 51951814328 passed on ab7de7994, including the queued edit during a sibling refresh and 65 Files window checks.
   - Full Kit run 51952901489 started on the same commit for arm64 and x86_64. Check by 13:55 UTC.
+- 2026-12-26T13:59Z Kit run 51952901489 passed on arm64 and x86_64. Confirmed both the new pending-read case and the existing change notification test in the Files suites. The reviewed code is in c2ec25a2f on main.
+- 2026-12-26T13:59Z done
+
+## Result
+
+A refresh in the same folder retains its watch and notices edits made during an outstanding read. Both Linux suites and the repeated Mac checks passed. The exact sequence in the earlier Mac timeouts remains unknown.
