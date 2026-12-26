@@ -18,7 +18,7 @@ One test decides what comes next: **does it get a real, deployable site live ear
 
 - **OS (`os-coordinator`):**
   - Recovery `/help` page (`T1540`, `D425`): baked into signed OS images as a QR code and short URL, so its path and domain are permanent once shipped. Must render cleanly on phones with zero JavaScript and accept a short error code in the URL.
-  - Early boot splash mark (`T217`, `D424`): 200 to 320 px uncompressed mark on black, never scaled.
+  - Early boot splash mark (`T217`, `D424`, landed at `1dc62072f` in `os/files/splash/make-splash`): uncompressed BMP, at most 640×480, black around it, never scaled on any screen (placeholder white disc until final owner mark; no public site claims yet).
   - `decisions/` front matter is checked by `tools/decisions`; read records as-is without editing record text for the site.
   - Public-disclosure limits: do not publish test-PC GPU or laptop timing/power figures until cleared, do not publish open security issues before their fix lands on `main`, and do not name who owns the second app catalogue.
 - **Apps (`apps-coordinator`):** Use [17-first-party-apps.md](17-first-party-apps.md) for app scope; keep planned roles (`D537`, `Q536`) distinct from shipped features; coordinate approved sample-data screenshots before publishing.
