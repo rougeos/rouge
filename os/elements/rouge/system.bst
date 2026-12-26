@@ -87,6 +87,9 @@ depends:
 - rouge/flatpak.bst
 - rouge/flatpak-config.bst
 - rouge/xdg-desktop-portal.bst
+# What lets one X11 app run on an X server of its own (D118, D196; task
+# T919), beside freedesktop-sdk's Xwayland above.
+- rouge/xwayland-satellite.bst
 # freedesktop-sdk's linux-firmware less the files that no driver of the
 # kernel in the image can ask for (rouge/firmware.bst).
 - rouge/firmware.bst

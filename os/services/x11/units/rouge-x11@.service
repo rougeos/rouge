@@ -1,0 +1,72 @@
+# One app's X server: xwayland-satellite, which starts Xwayland, both reaching
+# the compositor through the app's own security context (os/docs/x11-apps.md;
+# task T919, D196). Started by the first connection to rouge-x11@.socket.
+#
+# Xwayland is a large C program that the app feeds, so the unit is part of what
+# protects the person: the two programs see no file of theirs, no socket of the
+# session or the system, no network and no other process.
+#
+# Left out: MemoryDenyWriteExecute= (Mesa compiles shaders into memory that it
+# then runs).
+[Unit]
+Description=X server of one app
+Documentation=https://github.com/rougeos/rouge/blob/main/os/docs/x11-apps.md
+BindsTo=app-flatpak-%i.scope
+After=app-flatpak-%i.scope
+CollectMode=inactive-or-failed
+
+[Service]
+# The compositor is reached by the start's own socket and no other. The
+# satellite makes its socket for Xwayland in its private /tmp.
+Environment=WAYLAND_DISPLAY=/run/rouge-x11/wayland XDG_RUNTIME_DIR=/tmp RUST_LOG=warn,xwayland_process=info
+UnsetEnvironment=DISPLAY XAUTHORITY WAYLAND_SOCKET DBUS_SESSION_BUS_ADDRESS
+# context-check refuses a connection that is not an app's security context,
+# and else becomes the satellite. One command, never a second one in this unit
+# (its source says why). Descriptor 3 is the socket. -nolisten local: no
+# abstract socket. Never -enable-ei-portal: it turns X11's fake input into the
+# portal's.
+#
+# -ac: Xwayland does not check who connects. The one socket is the file, 0600
+# in a 0700 folder, so only the person's processes and the sandbox it is given
+# to reach it. Without -ac, Xwayland admits the person by their name, which it
+# would have to ask the account service for, over a socket that this unit
+# does not have.
+ExecStart=/usr/libexec/rouge-x11/context-check /run/rouge-x11/wayland /usr/bin/xwayland-satellite :0 -listenfd 3 -ac -nolisten tcp -nolisten local
+Restart=no
+# The satellite gets the order to end and Xwayland is then killed: told both at
+# once, the satellite panics on the server it lost.
+KillMode=mixed
+TimeoutStopSec=5s
+
+NoNewPrivileges=yes
+ProtectSystem=strict
+# /run, /var and the homes are empty: no session or system socket, no file of
+# the person's. The one thing of theirs is the start's folder.
+TemporaryFileSystem=/run:ro /var:ro
+BindReadOnlyPaths="%t/rouge-x11/%i:/run/rouge-x11"
+ProtectHome=tmpfs
+PrivateTmp=yes
+PrivateNetwork=yes
+PrivateIPC=yes
+# It runs as the person: without this a fault in Xwayland could end or look at
+# the person's other processes.
+PrivatePIDs=yes
+# A /dev of its own with the graphics devices only.
+PrivateDevices=yes
+BindPaths=-/dev/dri -/dev/nvidiactl -/dev/nvidia-modeset -/dev/nvidia0 -/dev/nvidia1 -/dev/nvidia2 -/dev/nvidia3
+ProtectKernelTunables=yes
+ProtectControlGroups=yes
+RestrictAddressFamilies=AF_UNIX
+RestrictNamespaces=yes
+RestrictRealtime=yes
+RestrictSUIDSGID=yes
+LockPersonality=yes
+SystemCallArchitectures=native
+SystemCallFilter=@system-service
+SystemCallFilter=~@privileged @resources @aio
+# Xwayland sets its own user and group again before it runs xkbcomp.
+SystemCallFilter=setuid setgid
+SystemCallErrorNumber=EPERM
+UMask=0077
+LimitCORE=0
+TasksMax=256

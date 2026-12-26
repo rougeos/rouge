@@ -1,0 +1,13 @@
+The patches in this folder are not under the repository's MIT licence.
+
+They change xwayland-satellite (https://github.com/Supreeeme/xwayland-satellite, version 0.8.3),
+which is under the Mozilla Public License, version 2.0. The changes are under the same licence.
+Its text is at https://mozilla.org/MPL/2.0/ and in the project's LICENSE, which the image carries
+in /usr/share/licenses/xwayland-satellite/.
+
+  0001  drag and drop from a Wayland client into an X11 window. Not ours: the project's proposed
+        change 534, commit 390df8948c6300bd6b059f22f690c986b4b35650,
+        https://github.com/Supreeeme/xwayland-satellite/pull/534, not merged there.
+
+They are applied when the image is built (os/elements/rouge/xwayland-satellite.bst), so the source
+of the program in the image is that version of xwayland-satellite with these files.

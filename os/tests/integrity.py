@@ -4295,6 +4295,24 @@ def launcher_steps(state, press, shot, app, name):
     return checks, seen, [round(t / 1000) for t in times(s2)[count:]]
 
 
+# X1 to X3, recorded from G7's machine at the end of G8's second session (task T919): the ID, its
+# title and its pass criterion. os/tests/x11-guest.py holds the checks.
+X11_TESTS = {
+    "X1": ("Two X11 apps at once, each on a server of its own, see neither each other's windows nor keys",
+           "Two stand-ins for Flatpak each make a security context and a scope and start their socket. No server before "
+           "the first connection; then each has its own Xwayland and satellite and its window is the app's to the "
+           "compositor. A key on the machine's keyboard reaches the one in front only, neither server lists the other's "
+           "window, a key faked on one is not on the other; no abstract socket, no authority file."),
+    "X2": ("Ending an app's scope leaves no X server behind",
+           "The app's scope ends: its satellite, Xwayland, socket, folder and units are gone within 10 s, and the other "
+           "app's server goes on; after the second, no X process is left."),
+    "X3": ("Without the app's security context no X server starts",
+           "With no app asking there is no process and no socket, and no DISPLAY in the session. Without the context's "
+           "socket, or with no scope, the socket does not start; with the session's own socket in its place the check "
+           "refuses and no server starts."),
+}
+
+
 def t_play():
     """G7 (task T299): the dev/TEST image's play set (kit/play.bst) and the
     desktop's painter (kit/painter.bst) in a user's session with ours. The
@@ -4593,6 +4611,7 @@ def t_play():
               "systemd-user-sessions.service, started after it, is up in under 8 s. Recorded: the unit's state and "
               "the modes of the machine as it started")
     checks15, ev15 = {}, []
+    checks_x, ev_x = {i: {} for i in X11_TESTS}, {i: [] for i in X11_TESTS}
     # G17, recorded from the same machine, just before G15 in G8's second
     # session (task T601, os/services/power/README.md): os/tests/power-guest.py
     # holds the checks for rouge-power (com.rougeos.Power).
@@ -4766,6 +4785,8 @@ def t_play():
             record("G13", title13, crit13, False, f"the TEST image lacks the play set or the painter:\n{out}")
             record("G14", title14, crit14, False, f"the TEST image lacks the play set or the painter:\n{out}")
             record("G15", title15, crit15, False, f"the TEST image lacks the play set or the painter:\n{out}")
+            for i, (title_x, crit_x) in X11_TESTS.items():
+                record(i, title_x, crit_x, False, f"the TEST image lacks the play set or the painter:\n{out}")
             record("G17", title17, crit17, False, f"the TEST image lacks the play set or the painter:\n{out}")
             record("G18", title18, crit18, False, f"the TEST image lacks the play set or the painter:\n{out}")
             record("G19", title19, crit19, False, f"the TEST image lacks the play set or the painter:\n{out}")
@@ -6253,6 +6274,8 @@ def t_play():
         except (ValueError, IndexError, KeyError, TypeError, AttributeError):
             ev15.append(f"no result from the guest:\n{o[-3000:]}")
         ev15.append(f"--- G15 took {round(time.time() - t15)} s")
+        # X1 to X3: an X server of its own for each X11 app.
+        x11_apps(v, qsock, u, checks_x, ev_x)
         # The sign-out with the session running, as a person does it (T1136).
         rc2 = person_times.until_screen_changes(v, qsock, f"rouge-accounts signout {u} > /run/g7/so 2>&1",
                                                 person_times.SIGNOUT)
@@ -6279,6 +6302,9 @@ def t_play():
         ev14.append("--- the harness failed: the traceback is in G7's evidence")
         checks15["harness"] = False
         ev15.append("--- the harness failed: the traceback is in G7's evidence")
+        for i in checks_x:
+            checks_x[i]["harness"] = False
+            ev_x[i].append("--- the harness failed: the traceback is in G7's evidence")
         checks17["harness"] = False
         ev17.append("--- the harness failed: the traceback is in G7's evidence")
         checks18["harness"] = False
@@ -6297,6 +6323,9 @@ def t_play():
     record("G13", title13, crit13, all(checks13.values()) and bool(checks13), f"checks: {checks13}\n" + "\n".join(ev13))
     record("G14", title14, crit14, all(checks14.values()) and bool(checks14), f"checks: {checks14}\n" + "\n".join(ev14))
     record("G15", title15, crit15, all(checks15.values()) and bool(checks15), f"checks: {checks15}\n" + "\n".join(ev15))
+    for i, (title_x, crit_x) in X11_TESTS.items():
+        record(i, title_x, crit_x, all(checks_x[i].values()) and bool(checks_x[i]),
+               f"checks: {checks_x[i]}\n" + "\n".join(ev_x[i]))
     record("G17", title17, crit17, all(checks17.values()) and bool(checks17), f"checks: {checks17}\n" + "\n".join(ev17))
     record("G18", title18, crit18, all(checks18.values()) and bool(checks18), f"checks: {checks18}\n" + "\n".join(ev18))
     record("G19", title19, crit19, all(checks19.values()) and bool(checks19), f"checks: {checks19}\n" + "\n".join(ev19))
@@ -7212,6 +7241,59 @@ def press(qsock, x, y, size=(1280, 800)):
         to = [{"type": "abs", "data": {"axis": a, "value": round(v * 32767 / (n - 1))}} for a, v, n in zip("xy", (x, y), size)]
         button = [[{"type": "btn", "data": {"down": down, "button": "left"}}] for down in (True, False)]
         for c in ({"execute": "qmp_capabilities"}, *({"execute": "input-send-event", "arguments": {"events": e}} for e in (to, *button))):
+            f.write(json.dumps(c) + "\n")
+            f.flush()
+            while not {"return", "error"} & json.loads(f.readline()).keys():
+                pass
+            time.sleep(0.1)
+
+
+def x11_apps(v, qsock, user, checks, ev):
+    """X1 to X3 (task T919, os/docs/x11-apps.md): os/tests/x11-guest.py in the signed-in user's
+    session with ours, where the key and the click are the machine's. `checks` and `ev` are each
+    a dictionary and a list per ID."""
+    push_file(v, os.path.join(os.path.dirname(os.path.abspath(__file__)), "x11-guest.py"), "/run/g7/x11-guest.py")
+    v.run("chmod 644 /run/g7/x11-guest.py")
+
+    def guest(test, *args):
+        t = time.time()
+        _, o = v.run(f"python3 -I /run/g7/x11-guest.py {args[0]} {user} {' '.join(args[1:])} 2>&1 | tail -1", timeout=240)
+        try:
+            r = json.loads(o.strip().splitlines()[-1])
+            checks[test].update({str(k): x is True for k, x in r["checks"].items()})
+            ev[test].append(json.dumps(r["seen"], indent=1)[:12000])
+        except (ValueError, IndexError, KeyError, TypeError, AttributeError):
+            checks[test][f"{args[0]}: a result from the guest"] = False
+            ev[test].append(f"no result from the guest:\n{o[-3000:]}")
+            r = {}
+        ev[test].append(f"--- {' '.join(args)} took {round(time.time() - t)} s")
+        return r
+
+    guest("X3", "refused")
+    r = guest("X1", "start")
+    # The newest app's window, clicked in its middle, then the key "a" on the machine's keyboard.
+    at = r.get("seen", {}).get("B: the middle of its window")
+    if at:
+        press(qsock, *at)
+        press_key(qsock, "a")
+        guest("X1", "look")
+    else:
+        checks["X1"]["B's window was found to click"] = False
+    guest("X2", "end", "A")
+    guest("X2", "end", "B")
+
+
+def press_key(qsock, qcode):
+    """A press and release of one key of the machine's keyboard."""
+    import socket
+    s = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+    s.settimeout(30)
+    s.connect(qsock)
+    with contextlib.closing(s), s.makefile("rw") as f:
+        f.readline()
+        events = ({"execute": "input-send-event", "arguments": {"events": [
+            {"type": "key", "data": {"down": down, "key": {"type": "qcode", "data": qcode}}}]}} for down in (True, False))
+        for c in ({"execute": "qmp_capabilities"}, *events):
             f.write(json.dumps(c) + "\n")
             f.flush()
             while not {"return", "error"} & json.loads(f.readline()).keys():

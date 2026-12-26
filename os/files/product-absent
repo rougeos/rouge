@@ -13,6 +13,7 @@ services/power/power.bst  # per-user power and brightness service (T601): TEST/d
 kit/launcher.bst      # the framework's launcher and the desktop's program (T257, T809): TEST/dev image only for now
 kit/system.bst        # the framework's helper for system values, kit-system (T571): TEST/dev image only, with the framework
 services/now-playing/now-playing.bst  # the socket and unit of the song's picture (T882): TEST/dev image only, with the framework
+services/x11/x11.bst  # the units of an app's own X server (T919): TEST/dev image only until both outside readings
 rouge/picture-helper.bst  # the picture helper (T675): TEST/dev image only for now, with the framework and Files, which use it
 rouge/power-modes.bst  # the battery menu's power modes (T899): TEST/dev image only until seen on a real processor
 kit/painter.bst       # the desktop's painter (T258, T299): TEST/dev image only for now

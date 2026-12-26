@@ -1,0 +1,27 @@
+# Where one start of one app reaches its own X server (os/docs/x11-apps.md;
+# task T919, D196). The instance is the app's scope without "app-flatpak-" and
+# ".scope". Whoever starts the app makes the folder and the security context's
+# socket in it, then starts this unit; nothing in the image starts it.
+[Unit]
+Description=X server of one app (socket)
+Documentation=https://github.com/rougeos/rouge/blob/main/os/docs/x11-apps.md
+# It ends with the app: the socket and the server both.
+BindsTo=app-flatpak-%i.scope
+After=app-flatpak-%i.scope
+# No security context, no server.
+AssertPathExists=%t/rouge-x11/%i/wayland
+CollectMode=inactive-or-failed
+
+[Socket]
+# In the sandbox it is /tmp/.X11-unix/X0. No abstract socket: an app with the
+# network would reach another app's.
+ListenStream=%t/rouge-x11/%i/X0
+SocketMode=0600
+DirectoryMode=0700
+# One server for one start: a server that ended is not started again by the
+# next connection, since the app lost its windows with it.
+TriggerLimitIntervalSec=infinity
+TriggerLimitBurst=1
+FlushPending=yes
+# The folder is this start's alone.
+ExecStopPost=/usr/bin/rm -rf -- "%t/rouge-x11/%i"

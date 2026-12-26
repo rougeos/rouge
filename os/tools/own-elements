@@ -125,6 +125,9 @@ cache_elements() {
   echo services/apps/apps.bst
   # The picture of the song that plays (task T882), with the framework.
   echo services/now-playing/now-playing.bst
+  # An X11 app's own X server (task T919): the program, a Rust build of its
+  # own crates, and its units with their small check.
+  printf '%s\n' rouge/xwayland-satellite.bst services/x11/x11.bst
   # The graphics test tools (task T069), TEST image only.
   printf '%s\n' test/anvil.bst test/gfx-client.bst test/kmscube.bst test/graphics-helper.bst test/graphics.bst
   # Our own compositor (task T240), TEST/dev image only for now.
