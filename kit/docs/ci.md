@@ -521,6 +521,7 @@ seconds either way; x86_64 gives the same order):
 | `new-emoji` (the characters new in Emoji 18.0 drawn from an emoji font the check makes; T652, added after the measure) | under 1 (job gh-51395286688) | 4 |
 | `emoji-layers` (an emoji of colored layers keeps its colors at soft edges, on white and on black; T945, added after the measure) | 1 (job gh-51398234970) | 4 |
 | `older-bundle` (an app built as its interface was first published, on today's framework, and four copies spoiled on purpose; T427, added after the measure) | 28 (job gh-51419972221) | 4 |
+| `canvas-focus` (the window of a task's preview: a menu for more than three pages, and which page it opens on; T1616, added after the measure) | 12 on a hosted runner | 5 |
 
 Shard 2 then held about 590 s of parts and shard 3 about 520 s. Both came in under conformance once
 each job's set-up (about a minute) was added.
