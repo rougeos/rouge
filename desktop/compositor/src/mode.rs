@@ -845,9 +845,22 @@ impl Comp {
     /// Whether the front window is fullscreen, or a dialog that stands on one
     /// that is (T664): it is then above the top layer (below the overlay one).
     pub fn mode_front_fullscreen(&self, screen: ScreenId) -> bool {
+        self.front_fullscreen(screen).is_some()
+    }
+
+    /// Whether `w` is on the screen and over the whole of it, wherever in the stack (scanout.rs).
+    pub fn still_fullscreen(&self, w: &Window) -> bool {
+        matches!(mode_of(w), Mode::Fullscreen { .. }) && self.space.elements().any(|e| e == w)
+    }
+
+    /// The fullscreen window that is in front, or under the dialog in front.
+    pub fn front_fullscreen(&self, screen: ScreenId) -> Option<Window> {
         let is_full = |w: &Window| matches!(mode_of(w), Mode::Fullscreen { .. });
-        let Some(front) = self.windows_shown(screen).next_back() else { return false };
-        is_full(front) || crate::dialogs::parents(front).find(is_full).is_some_and(|w| self.stand_together(front, &w))
+        let front = self.windows_shown(screen).next_back()?;
+        if is_full(front) {
+            return Some(front.clone());
+        }
+        crate::dialogs::parents(front).find(is_full).filter(|w| self.stand_together(front, w))
     }
 
     /// The place the mode gives a window (None: the person's or the

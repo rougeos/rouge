@@ -5,7 +5,8 @@ status: in-progress
 owner: t1558-installer
 area: os
 created: 2026-12-25
-updated: 2026-12-25T23:13Z
+updated: 2026-12-26T01:27Z
+blocked: Both outside readings, and the pieces before it (T1521, T1559)
 parent: T1558
 ---
 
@@ -19,13 +20,13 @@ It is the second stage of the installer's design (T1558), after the engine (T155
 
 ## Done when
 
-- [ ] The stick starts into its own mode: no sign-in, no shell, no remote access, no update service
-- [ ] A whole installation runs through the service with the network cut, driven by a test program
-- [ ] Only the installer's own screens may talk to the service; every other caller is refused
-- [ ] A disk that changed between the plan and the start is not touched
-- [ ] If the screens die, the installation goes on and they can join it again
-- [ ] A disk that held an encrypted Linux, or one of several disks that belong together, gets a clear answer and no dead end
-- [ ] The mode leaves room for trying the system from the stick (D511)
+- [x] The stick starts into its own mode: no sign-in, no shell, no remote access, no update service
+- [x] A whole installation runs through the service with the network cut, driven by a test program
+- [x] Only the installer's own screens may talk to the service; every other caller is refused
+- [x] A disk that changed between the plan and the start is not touched
+- [x] If the screens die, the installation goes on and they can join it again
+- [x] A disk that held an encrypted Linux, or one of several disks that belong together, gets a clear answer and no dead end
+- [x] The mode leaves room for trying the system from the stick (D511)
 - [ ] Read by both outside readers before it merges
 
 ## Log
@@ -58,3 +59,21 @@ It is the second stage of the installer's design (T1558), after the engine (T155
 - 2026-12-25T23:01Z With the fix, the install in the mode ends installed on a 4 GiB VM: memory in use grew by about 440 MiB, memory-backed file systems by nothing. A smaller machine is being tried.
 - 2026-12-25T23:11Z Smallest memory tried: an install in the mode ends installed on a 1 GiB VM, so the refusal is under 900 MiB (to be measured again with the screens). A mount that fails: the stick says it cannot start and powers off.
 - 2026-12-25T23:13Z Correction of the space finding: the over 4 GB was my trial image, squashed into one layer. With the image's own layers the old call held 874 MiB in memory; with the fix, nothing. The new I4 check reads red on the old call.
+- 2026-12-25T23:16Z Pushed pieces a to e with the corrections; images, update tests and lint are running. Next: the second boot image and I9.
+- 2026-12-25T23:29Z Second boot image, stick maker and the I9 update-test part written; trying the stick's own script in a local VM before the push.
+- 2026-12-25T23:53Z Run of pieces a to e (51862961199): all passed but update part I, whose test disk failed to install on the runner (bootc: 'Expected pipeid for FinishPipe' importing a layer). Pushed pieces f and g.
+- 2026-12-26T00:14Z Disk space: removed this task's trial disks and trial VMs (about 59 GB, plus 11 GB of its cached sealed disks).
+- 2026-12-26T00:30Z Run 51867108011: all other parts pass, part I among them; the new part IS failed on three faults of the test itself (a console unit not listed, md members too small to be offered, the unit's own folder counted as a mount). Fixed and pushed.
+- 2026-12-26T01:07Z Pieces f and g done: run 51871121140 (5a260b45e) is green, every update part with I9 among them, and lint on both. Ready for the two outside readings; the last run before a merge is still to be made with no words.
+- 2026-12-26T01:27Z checked: The stick starts into its own mode: no sign-in, no shell, no remote access, no update service
+- 2026-12-26T01:27Z checked: A whole installation runs through the service with the network cut, driven by a test program
+- 2026-12-26T01:27Z checked: Only the installer's own screens may talk to the service; every other caller is refused
+- 2026-12-26T01:27Z checked: A disk that changed between the plan and the start is not touched
+- 2026-12-26T01:27Z checked: If the screens die, the installation goes on and they can join it again
+- 2026-12-26T01:27Z checked: A disk that held an encrypted Linux, or one of several disks that belong together, gets a clear answer and no dead end
+- 2026-12-26T01:27Z checked: The mode leaves room for trying the system from the stick (D511)
+- 2026-12-26T01:27Z Read whole and accepted, with the evidence of its run (51871121140, green): the stick starts under Secure Boot with no network, runs and listens to nothing but its list, refuses every caller but its own screens, and what it installs starts by itself.
+  - Killed in the middle of the copy, it leaves nothing running and an unfinished disk, which a new installation takes.
+  - With a mount that fails, or with its list empty, it says that it cannot start and switches off, with no shell.
+  - To settle at the merge: the stick's boot image must name the same version as the image's own (T568 came to main meanwhile).
+- 2026-12-26T01:27Z blocked: Both outside readings, and the pieces before it (T1521, T1559)

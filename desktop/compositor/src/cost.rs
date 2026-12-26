@@ -246,7 +246,7 @@ impl Cost {
                 v.sort_by(f64::total_cmp);
                 let at = |q: usize| v.get((v.len() * q / 100).min(v.len().saturating_sub(1))).copied().unwrap_or(0.0).round();
                 let mean = (v.iter().sum::<f64>() / v.len().max(1) as f64).round();
-                (name.to_string(), json!({"n": v.len(), "mean_us": mean, "p99_us": at(99), "max_us": at(100)}))
+                (name.to_string(), json!({"n": v.len(), "mean_us": mean, "p50_us": at(50), "p99_us": at(99), "max_us": at(100)}))
             })
             .collect();
         let passes: serde_json::Map<String, Value> = self
@@ -326,7 +326,9 @@ impl Comp {
             Some(m @ ("times" | "pixels")) => self.cost = Some(Cost::new(m == "pixels", age.unwrap_or(if screen { 2 } else { 1 }).clamp(1, 4))),
             Some(other) => return json!({"ok": false, "error": format!("mode is \"off\", \"times\" or \"pixels\", not {other:?}")}),
         }
-        let mut v = json!({"ok": true, "on": self.cost.is_some(), "screen": self.backend.screen_formats()});
+        // Apps' pictures the card took at its test and refused at the commit, since the start.
+        let refused = self.scanout.refused_pictures;
+        let mut v = json!({"ok": true, "on": self.cost.is_some(), "screen": self.backend.screen_formats(), "refused_pictures": refused});
         if let (None, Some(cost)) = (mode, &self.cost) {
             v["cost"] = cost.borrow().report();
         }

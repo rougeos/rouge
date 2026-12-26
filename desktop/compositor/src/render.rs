@@ -30,6 +30,7 @@ use smithay::{
             },
         },
     },
+    reexports::wayland_protocols::wp::presentation_time::server::wp_presentation_feedback,
     desktop::{
         LayerSurface, PopupKind, PopupManager, Window, layer_map_for_output,
         utils::{
@@ -1051,6 +1052,11 @@ const CORNER_MASKS_MAX: usize = 8;
 /// What a corner's coverage depends on: the radius, half the shorter side
 /// where the curve reaches it (0 where it does not), and the square's side.
 type CornerKey = (u64, u64, i32);
+
+/// Whether the pass now drawn enlarges by repeating pixels.
+pub(crate) fn is_sharp() -> bool {
+    SHARP.get()
+}
 
 thread_local! {
     /// Whether the pass enlarges by repeating pixels (`filters`): a frame
@@ -2757,6 +2763,7 @@ impl Comp {
             let ago: Duration = Duration::from(self.clock.now()).saturating_sub(self.screens[screen].pass_began.into());
             self.arm_overdue(screen, (self.start.elapsed() + self.frame_duration(screen)).saturating_sub(ago));
         }
+        self.scanout_advise(screen);
         self.space.refresh();
         self.popups.cleanup();
         layer_map_for_output(&output).cleanup();
@@ -2865,7 +2872,9 @@ impl Comp {
     /// The presentation-time feedback of everything shown in this frame.
     pub fn take_feedback(&self, screen: ScreenId, states: &RenderElementStates) -> OutputPresentationFeedback {
         let mut fb = OutputPresentationFeedback::new(&self.screens[screen].output);
-        let flags = |surface: &_, _: &_| surface_presentation_feedback_flags_from_states(surface, None, states);
+        // No app is told its picture was shown as it is: it would learn from that when something
+        // came over its window.
+        let flags = |surface: &_, _: &_| surface_presentation_feedback_flags_from_states(surface, None, states) - wp_presentation_feedback::Kind::ZeroCopy;
         let told = |surface: &WlSurface, states: &SurfaceData| frame_output(surface, states, &self.screens[screen].output);
         for w in self.space.elements() {
             w.take_presentation_feedback(&mut fb, told, flags);

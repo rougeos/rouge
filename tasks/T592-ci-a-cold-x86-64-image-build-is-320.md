@@ -5,7 +5,7 @@ status: in-progress
 owner: os-coordinator
 area: os
 created: 2026-12-23
-updated: 2026-12-25T22:25Z
+updated: 2026-12-26T01:00Z
 ---
 
 ## Goal
@@ -32,3 +32,4 @@ A warm run is not affected: this is the cost of losing the cache, which happened
   - One at a time was a setting of ours, never measured for compiled elements. What two at once does to the kernel's own time was not measured: that needs a cold run.
   - It goes to main with the next small build.
 - 2026-12-25T22:25Z Two at once is green on its own branch (run 51854250778), where little had to be compiled: the build step took 292 s. It lands with T1562's full run.
+- 2026-12-26T01:00Z Two at once is on main (full run 51866491629 green). What is left is the cold build: the kernel's own time beside another element, and the elements the public cache does not serve.

@@ -55,7 +55,7 @@ use smithay::{
             CompositorClientState, CompositorHandler, CompositorState, add_pre_commit_hook, get_children, get_parent, get_role, is_sync_subsurface, with_states,
         },
         cursor_shape::CursorShapeManagerState,
-        dmabuf::{DmabufFeedbackBuilder, DmabufGlobal, DmabufHandler, DmabufState, ImportNotifier},
+        dmabuf::{DmabufFeedback, DmabufFeedbackBuilder, DmabufGlobal, DmabufHandler, DmabufState, ImportNotifier},
         fractional_scale::{FractionalScaleHandler, FractionalScaleManagerState, with_fractional_scale},
         output::{OutputHandler, OutputManagerState},
         presentation::PresentationState,
@@ -240,6 +240,8 @@ pub struct Comp {
     pub shm_state: ShmState,
     pub dmabuf_state: DmabufState,
     pub dmabuf_global: Option<DmabufGlobal>,
+    /// The advice to an app that covers the screen (scanout.rs).
+    pub scanout: crate::scanout::Scanout,
     pub output_manager_state: OutputManagerState,
     pub seat_state: SeatState<Comp>,
     pub data_device_state: DataDeviceState,
@@ -536,6 +538,7 @@ impl Comp {
             shm_state,
             dmabuf_state,
             dmabuf_global,
+            scanout: crate::scanout::Scanout::from_environment(),
             output_manager_state,
             seat_state,
             data_device_state,
@@ -3269,10 +3272,31 @@ impl DmabufHandler for Comp {
 
     fn dmabuf_imported(&mut self, _global: &DmabufGlobal, dmabuf: Dmabuf, notifier: ImportNotifier) {
         if self.backend.import_dmabuf(&dmabuf) {
+            // The library shows an app's picture only when it knows the device it is of, and an
+            // app does not say: our renderer has just taken it on ours.
+            // Not for a picture that would not look as ours: unknown, it is never shown as is.
+            #[cfg(feature = "scanout-check")]
+            let tell = !crate::scanout_check::is_set("UNTOLD");
+            #[cfg(not(feature = "scanout-check"))]
+            let tell = true;
+            if self.scanout.is_on && tell {
+                if !crate::scanout::shown_alike(smithay::backend::allocator::Buffer::format(&dmabuf).code) {
+                    dmabuf.set_node(None);
+                } else if dmabuf.node().is_none() {
+                    // It may be another card's memory, which our renderer took as well: whether
+                    // the screen can show it is the card's answer, at its test and at the commit.
+                    // What an app said itself stands.
+                    dmabuf.set_node(self.backend.render_node());
+                }
+            }
             let _ = notifier.successful::<Comp>();
         } else {
             notifier.failed();
         }
+    }
+
+    fn new_surface_feedback(&mut self, surface: &WlSurface, _global: &DmabufGlobal) -> Option<DmabufFeedback> {
+        self.scanout_feedback_for(surface)
     }
 }
 
@@ -3364,6 +3388,7 @@ impl XdgShellHandler for Comp {
         // it (mode.rs).
         crate::shape::forget(surface.wl_surface());
         crate::mode::owed_forget(surface.wl_surface());
+        self.scanout_window_gone(surface.wl_surface());
         grabs::resize_forget(surface.wl_surface());
         // A good token was for this window, not for the next on its surface.
         self.activation.settled(surface.wl_surface());
