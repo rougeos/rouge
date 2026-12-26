@@ -229,7 +229,7 @@ fn forward(asked: Asked, named: Option<Slot>) {
 
 /// A window that is to come forward for a request to show an item, and is not open: its name (None:
 /// the next that opens), and the request's press. Apart from the launches above: no other window is
-/// given it.
+/// given it. It needs no end of its own: its press gives nothing once the request is over.
 static COMING: Mutex<Option<(Option<String>, Press)>> = Mutex::new(None);
 
 /// The app's code has a window come forward, for a request it is answering: the one called `named`,
