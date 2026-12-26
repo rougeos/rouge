@@ -1,7 +1,7 @@
 # The speed trial's pack (README.md), made by a hosted job (public) and tried there: built where
 # the C library is old enough for the machines it goes to. Run from kit/.
-# The job has no card and no vgem: what is tried there is the shared-memory way, and that the
-# card's way says it cannot be had.
+# The job has no card: what is tried there is the shared-memory way, and that the card's way says
+# it cannot be had.
 set -eo pipefail
 T=$(git rev-parse --show-toplevel); D=$T/build/compositor-libs
 mkdir -p "$D/rpms" "$D/root"

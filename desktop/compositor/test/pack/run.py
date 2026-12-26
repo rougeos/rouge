@@ -179,6 +179,7 @@ class Desktop:
         return sorted(got)
 
     def close(self):
+        ended = self.comp.poll()
         for app in self.apps:
             app.p.kill()
             app.close()
@@ -188,6 +189,8 @@ class Desktop:
             log = f.read().splitlines()
         Desktop.renderer = next((line[line.find("GL Renderer"):].strip() for line in log if "GL Renderer" in line), "not told")
         Desktop.last_said = log[-12:]
+        if ended is not None:
+            Desktop.last_said.append(f"the compositor had ended by itself, with status {ended}")
         self.tmp.cleanup()
 
 
@@ -358,6 +361,8 @@ def main():
         say(f"commit {f.read().strip()}, {platform.machine()}")
     say("windows draw " + ("ON THE CARD, into buffers made there (dmabuf)" if a.windows == "card"
                            else "IN SHARED MEMORY, which the compositor copies (asked for with --windows shm)"))
+    if a.windows == "card":
+        say("the card's way was tried on no machine before this one: a scene not measured may be the trial's fault")
     clocks = Clocks()
     say("speeds read: " + (", ".join(f"{what} from {len(files)} file(s)" for what, files in clocks.files.items() if files) or "none"))
     clocks.thread.start()
