@@ -68,11 +68,15 @@
 //!   raises SIGPIPE. Our end is shut down before it is dropped, so the piece
 //!   reads end-of-file at once. The piece cannot write to it (its side is
 //!   shut for writing), but for the one below.
-//! - **A lock screen, later**: while one is up, the feed says
-//!   `{"focus":null}` and sends no title. Entering it replaces a state not
-//!   yet started with null; a piece attached while it is up gets null; a
-//!   line already partly sent is finished (its bytes cannot be taken back);
-//!   and the bar itself is under the lock's surface. (There is no lock yet.)
+//! - **The lock** (lock.rs): while the screen is locked nobody has the
+//!   keyboard, so the feed says `{"focus":null}` and sends no title. Nothing
+//!   that is typed there comes on it. A piece whose file says `may_lock = yes`
+//!   (T1516) has `"canLock":true` in its state line while an order to lock is
+//!   taken (a password can be checked), else `false`. It can say one thing back,
+//!   by the rules below: `{"lock":"now"}`. It counts only when the person's last
+//!   press went to that piece, once for each press (`feed_lock`). One that is
+//!   refused changes nothing, and has its line in the log. While the screen is
+//!   locked `"capsLock"` (below) stays as it was: that key types too.
 //! - **The system keys** (T555): a piece whose file also says
 //!   `keys = system` (pieces.rs) is told of the keys the compositor keeps
 //!   for the system (state.rs, `key_input`): volume up, down and mute, the
@@ -308,6 +312,8 @@ struct Conn {
     awake: bool,
     /// Its file says `apps = yes`.
     apps: bool,
+    /// Its file says `may_lock = yes`.
+    may_lock: bool,
     /// Its file gives a `launcher`.
     launcher: bool,
     /// What it says is read; the line not yet whole.
@@ -321,13 +327,13 @@ struct Conn {
 }
 
 /// What a piece's state line holds beside the focus: Caps Lock (it has the
-/// keys), what keeps the screen on, how the launcher's panel stands, and how
-/// each app is.
-type Kind = (bool, bool, bool, bool);
+/// keys), what keeps the screen on, how the launcher's panel stands, whether the
+/// screen can be locked, and how each app is.
+type Kind = (bool, bool, bool, bool, bool);
 
 impl Conn {
     fn kind(&self) -> Kind {
-        (self.keys, self.awake, self.launcher, self.apps)
+        (self.keys, self.awake, self.launcher, self.may_lock, self.apps)
     }
 
     /// What the piece said, a turn's at most. Err: it is not heard any more,
@@ -342,6 +348,7 @@ impl Conn {
                     Said::Awake(_) => self.awake,
                     Said::Launcher(_) => self.launcher,
                     Said::Apps(_) => self.apps,
+                    Said::Lock(_) => self.may_lock,
                 };
                 if said.iter().all(is_its) { Ok(said) } else { Err(NOT_KNOWN) }
             }
@@ -536,6 +543,22 @@ enum Said {
     Launcher(Ask),
     /// Of a piece with `apps = yes` (apps.rs).
     Apps(apps::Say),
+    /// Of the piece that may lock the screen (lock.rs).
+    Lock(Order),
+}
+
+/// `{"lock":"now"}`.
+#[derive(Debug, PartialEq, serde::Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Order {
+    #[serde(rename = "lock")]
+    _now: Now,
+}
+
+#[derive(Debug, PartialEq, serde::Deserialize)]
+#[serde(rename_all = "lowercase")]
+enum Now {
+    Now,
 }
 
 /// `{"launcher":"open","opening":N}`: its panel is asked for again, for an app
@@ -638,14 +661,15 @@ impl Comp {
     /// now are its first lines. An earlier end of the same piece is closed.
     pub fn feed_attach(&mut self, i: usize, generation: u64, stream: UnixStream) {
         self.feed_detach(i);
-        let (keys, awake, launcher, apps) = (self.shell[i].keys, self.shell[i].awake, self.shell[i].launcher.is_some(), self.shell[i].apps);
+        let p = &self.shell[i];
+        let (keys, awake, launcher, may_lock, apps) = (p.keys, p.awake, p.launcher.is_some(), p.may_lock, p.apps);
         if apps {
             self.launches_look();
         }
-        let queue = Queue::new(self.feed_line((keys, awake, launcher, apps)));
-        let conn = Conn { stream, queue, watch: None, generation, keys, awake, launcher, apps, is_heard: false, heard: Vec::new(), is_current: false, unread_since: None };
+        let queue = Queue::new(self.feed_line((keys, awake, launcher, may_lock, apps)));
+        let conn = Conn { stream, queue, watch: None, generation, keys, awake, launcher, may_lock, apps, is_heard: false, heard: Vec::new(), is_current: false, unread_since: None };
         self.feed.conns.insert(i, conn);
-        if awake || launcher || apps {
+        if awake || launcher || may_lock || apps {
             self.feed_listen(i);
         }
         self.feed_flush(i);
@@ -677,17 +701,21 @@ impl Comp {
         let Some(c) = self.feed.conns.get_mut(&i).filter(|c| c.is_heard) else { return false };
         let why = match c.hear() {
             Ok(said) => {
-                let (mut awake, mut apps) = (Vec::new(), BTreeSet::new());
+                let (mut awake, mut apps, mut locks) = (Vec::new(), BTreeSet::new(), false);
                 for s in said {
                     match s {
                         Said::Awake(s) => awake.push(s),
                         Said::Launcher(a) => self.launcher_asked(a.opening),
                         Said::Apps(s) => _ = apps.insert(s),
+                        Said::Lock(_) => locks = true,
                     }
                 }
                 self.apps_said(apps);
                 if !awake.is_empty() {
                     self.awake_said(awake);
+                }
+                if locks {
+                    self.feed_lock(i);
                 }
                 return true;
             }
@@ -784,18 +812,38 @@ impl Comp {
             self.key_repeat_stop();
         }
         // (The panel went with it: a word on that is of no use now.)
-        let (mut awake, mut apps) = (Vec::new(), BTreeSet::new());
+        let (mut awake, mut apps, mut locks) = (Vec::new(), BTreeSet::new(), false);
         for s in said {
             match s {
                 Said::Awake(s) => awake.push(s),
                 Said::Launcher(_) => {}
                 Said::Apps(s) => _ = apps.insert(s),
+                Said::Lock(_) => locks = true,
             }
         }
         if c.awake {
             self.awake_said(awake);
         }
         self.apps_said(apps);
+        if locks {
+            self.feed_lock(i);
+        }
+    }
+
+    /// The piece's order to lock. It needs a press of the person's on that piece,
+    /// and one press gives one order. Else a piece that says it again and again
+    /// would lock the screen each time it has opened. (No press goes to the piece
+    /// for a screen reader's action, which no device made: it does not count yet.)
+    fn feed_lock(&mut self, i: usize) {
+        if self.shell[i].client.as_ref().is_some_and(|c| self.activation.presses.take(c)) {
+            // The lock takes the keyboard, and a key may be in hand here (`feed_is_open`):
+            // it goes where it was going, and the lock comes after it. The press is
+            // taken now, as that key may be the next one. (Refused, it says so in the log.)
+            self.handle.insert_idle(|state| _ = state.lock_order("the shell's menu"));
+        } else {
+            // (No louder, as a piece can say it as often as it likes.)
+            tracing::debug!("shell process `{}` asks for the lock with no press on it", self.shell[i].name());
+        }
     }
 
     /// The piece's end is broken while it runs (it closed its end, or the
@@ -867,6 +915,13 @@ impl Comp {
         }
     }
 
+    /// Whether the screen can be locked may have changed (check.rs).
+    pub fn feed_can_lock(&mut self) {
+        if self.feed.conns.values().any(|c| c.may_lock) {
+            self.feed_update();
+        }
+    }
+
     /// The launcher's panel came or went (launcher.rs): the state of the piece
     /// that has it.
     pub fn feed_launcher(&mut self) {
@@ -894,7 +949,7 @@ impl Comp {
     /// Caps Lock as the keyboard holds it now: a state line, to the pieces
     /// with the keys, when it changed.
     pub fn feed_caps_lock(&mut self, on: bool) {
-        if self.feed.caps_lock != on {
+        if self.feed.caps_lock != on && !self.lock.is_shut() {
             self.feed.caps_lock = on;
             if self.feed.conns.values().any(|c| c.keys) {
                 self.feed_update();
@@ -1069,7 +1124,7 @@ impl Comp {
     }
 
     /// The state line of a piece of that kind.
-    fn feed_line(&self, (keys, awake, launcher, apps): Kind) -> String {
+    fn feed_line(&self, (keys, awake, launcher, may_lock, apps): Kind) -> String {
         let mut v = match self.feed_focused().map(claims) {
             Some((app_id, title)) => serde_json::json!({"focus": {"app_id": app_id, "title": title}}),
             None => serde_json::json!({"focus": null}),
@@ -1095,6 +1150,9 @@ impl Comp {
         if launcher {
             let (now, openings) = self.launcher.told();
             (v["launcher"], v["launcherOpenings"]) = (now.into(), openings.into());
+        }
+        if may_lock {
+            v["canLock"] = self.can_lock().into();
         }
         v.to_string()
     }
@@ -1205,12 +1263,29 @@ mod tests {
         ] {
             assert_eq!(heard(&[bad, b"\n"].concat(), CHUNK), (0, Err(NOT_KNOWN)));
         }
+        // The order to lock.
+        assert_eq!(heard(b"{\"lock\":\"now\"}\n", CHUNK), (1, Ok(())));
+        for bad in [&br#"{"lock":"open"}"#[..], br#"{"lock":true}"#, br#"{"lock":"now","unlock":"now"}"#, br#"{"unlock":"now"}"#] {
+            assert_eq!(heard(&[bad, b"\n"].concat(), CHUNK), (0, Err(NOT_KNOWN)));
+        }
         // The longest line, and one byte more, with and without its end.
         let long = |len: usize| [&stop[..], &vec![b' '; len - stop.len()]].concat();
         for n in [1, 100, CHUNK] {
             assert_eq!(heard(&[&long(HEARD_MAX)[..], b"\n"].concat(), n), (1, Ok(())), "{n}");
             assert_eq!(heard(&[&long(HEARD_MAX + 1)[..], b"\n"].concat(), n), (0, Err("a line that is too long")), "{n}");
             assert_eq!(heard(&long(HEARD_MAX + 1), n), (0, Err("a line that is too long")), "{n}");
+        }
+    }
+
+    #[test]
+    fn only_the_piece_that_may_lock_is_heard_on_it() {
+        // T1516.
+        for may_lock in [true, false] {
+            let (stream, theirs) = pair(true).unwrap();
+            UnixStream::from(theirs).write_all(b"{\"apps\":\"ask\"}\n{\"lock\":\"now\"}\n").unwrap();
+            let queue = Queue::new(String::new());
+            let mut c = Conn { stream, queue, watch: None, generation: 0, keys: true, awake: true, apps: true, may_lock, launcher: true, is_heard: true, heard: Vec::new(), is_current: false, unread_since: None };
+            assert_eq!(c.hear().map(|said| said.len()), if may_lock { Ok(2) } else { Err(NOT_KNOWN) });
         }
     }
 
