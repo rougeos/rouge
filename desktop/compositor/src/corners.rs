@@ -4,7 +4,8 @@
 //! design's continuous curve, black outside them.
 //!
 //! - **The area** is the output less the space reserved at its top edge
-//!   (the bar): its sides and bottom are the output's, so a strip or a dock
+//!   (the bar), and less what lies beside its end edge while that is in
+//!   (edge.rs): its other sides are the output's, so a strip or a dock
 //!   at the bottom is inside it and cut by its bottom corners. With nothing
 //!   reserved at the top it is the whole output.
 //! - **Drawn as black over the scene**, not as a clip of it: one small
@@ -24,11 +25,13 @@
 //!   Set on a running session with the control socket's
 //!   `set_desktop_corners`; there is no session configuration for it yet
 //!   (the desktop's settings, when they exist).
-//! - **Input is unchanged**: a press in the black reaches what is under it.
+//! - **Input is unchanged** by a corner: a press in its black reaches what is
+//!   under it.
 //!
-//! The pictures are made once for a radius, a scale and an area, and kept:
-//! the same buffers frame after frame, so that the damage tracker draws them
-//! again only where something under them changed.
+//! The pictures are made once for a radius and a scale, and kept: the same
+//! buffers frame after frame, so that the damage tracker draws them again
+//! only where something under them changed. They are moved as the area's
+//! edge moves.
 
 use std::cell::RefCell;
 
@@ -53,13 +56,15 @@ pub struct DesktopCorners {
     pub top_only: bool,
     /// The pictures last made, with what they were made for.
     made: RefCell<Option<Made>>,
-    /// How many times pictures were made (a check that they are kept).
+    /// How many times pictures were made (the checks that they are kept).
     pub makes: std::cell::Cell<u64>,
 }
 
 struct Made {
-    key: (Rectangle<i32, Physical>, u64, bool),
-    pieces: Vec<Piece>,
+    /// The radius, how far along the sides the curve reaches (less in an area
+    /// smaller than it needs), a square's side, and whether only the top's.
+    key: (u64, u64, i32, bool),
+    pictures: Vec<MemoryRenderBuffer>,
 }
 
 /// A round corner's picture and the output pixels it is drawn on.
@@ -82,23 +87,25 @@ impl DesktopCorners {
     }
 
     /// The pictures for the area `area` (output pixels) at `scale`: none
-    /// when off. Made again only when the area, the scale, the radius or
-    /// the corners changed.
+    /// when off. Made again only when the scale, the radius or the corners
+    /// changed, or the area to one too small for the curve.
     pub fn pieces(&self, area: Rectangle<i32, Physical>, scale: f64) -> Vec<Piece> {
         if self.radius == 0 || area.is_empty() {
             return Vec::new();
         }
         let radius = self.radius as f64 * scale;
-        let key = (area, radius.to_bits(), self.top_only);
-        let mut made = self.made.borrow_mut();
-        if let Some(m) = made.as_ref().filter(|m| m.key == key) {
-            return m.pieces.clone();
-        }
         let clip = RoundClip { rect: area, radius, corners: self.corners(), dim: 0.0 };
-        let pieces: Vec<Piece> = clip.squares().into_iter().map(|at| Piece { at, buf: picture(&clip, at) }).collect();
-        *made = Some(Made { key, pieces: pieces.clone() });
-        self.makes.set(self.makes.get() + 1);
-        pieces
+        let squares = clip.squares();
+        let Some(side) = squares.first().map(|s| s.size.w) else { return Vec::new() };
+        let reach = (1.25 * radius).min(area.size.w.min(area.size.h) as f64 / 2.0);
+        let key = (radius.to_bits(), reach.to_bits(), side, self.top_only);
+        let mut made = self.made.borrow_mut();
+        if made.as_ref().is_none_or(|m| m.key != key) {
+            *made = Some(Made { key, pictures: squares.iter().map(|at| picture(&clip, *at)).collect() });
+            self.makes.set(self.makes.get() + 1);
+        }
+        let pictures = made.iter().flat_map(|m| m.pictures.iter().cloned());
+        squares.into_iter().zip(pictures).map(|(at, buf)| Piece { at, buf }).collect()
     }
 }
 
@@ -117,7 +124,7 @@ impl crate::state::Comp {
         let screen = self.main_screen();
         let d = &self.screens[screen].desktop_corners;
         let out = self.output_rect(screen);
-        let a = area(out, self.corners_top(screen));
+        let a = area(out, self.corners_top(screen), self.edge.at().round() as i32);
         let scale = self.screens[screen].output.current_scale().fractional_scale();
         let r = d.radius as f64 * scale;
         let (w, h) = ((a.size.w as f64 * scale).round(), (a.size.h as f64 * scale).round());
@@ -129,6 +136,7 @@ impl crate::state::Comp {
             "area": {"x": a.loc.x, "y": a.loc.y, "width": a.size.w, "height": a.size.h},
             "drawn": d.radius > 0 && !self.mode_front_fullscreen(screen),
             "square_px": side,
+            "made": d.makes.get(),
             "scale": scale,
             "radius_max": RADIUS_MAX,
         })
@@ -145,10 +153,11 @@ pub fn reserves_top(st: &LayerSurfaceCachedState) -> bool {
 }
 
 /// The area: the output (`out`, its own origin at 0, 0) less `top` points
-/// reserved at its top edge.
-pub fn area(out: Rectangle<i32, Logical>, top: i32) -> Rectangle<i32, Logical> {
-    let top = top.clamp(0, out.size.h.max(0));
-    Rectangle::new((0, top).into(), (out.size.w.max(0), out.size.h.max(0) - top).into())
+/// reserved at its top edge, and `end` that lie beside its end edge.
+pub fn area(out: Rectangle<i32, Logical>, top: i32, end: i32) -> Rectangle<i32, Logical> {
+    let (w, h) = (out.size.w.max(0), out.size.h.max(0));
+    let (top, end) = (top.clamp(0, h), end.clamp(0, w));
+    Rectangle::new((0, top).into(), (w - end, h - top).into())
 }
 
 /// The black outside the rounded rectangle `clip` in the square `at`,
@@ -285,19 +294,35 @@ mod tests {
         // The same buffers again, until something changes.
         d.pieces(area, 1.0);
         assert_eq!(d.makes.get(), 1);
-        d.pieces(area, 1.75);
+        // Nor as its end edge moves: they move with it, and are the ones that
+        // would be made there.
+        for end in 1..=640 {
+            let less = Rectangle::new(area.loc, (1280 - end, 767).into());
+            let q = d.pieces(less, 1.0);
+            assert_eq!((q[0].at, q[1].at.loc.x, q[2].at.loc.x), (p[0].at, 1280 - end - 21, 1280 - end - 21));
+        }
+        assert_eq!(d.makes.get(), 1);
+        let (wide, narrow) = (clip(1280, 767, 16.0), clip(887, 767, 16.0));
+        for (x, y) in (0..21).flat_map(|y| (0..21).map(move |x| (x as f64 + 0.5, y as f64 + 0.5))) {
+            assert!((coverage(&wide, 1280.0 - x, y) - coverage(&narrow, 887.0 - x, y)).abs() < 1e-9);
+        }
+        // An area too small for the curve has its own.
+        d.pieces(Rectangle::new((0, 33).into(), (30, 767).into()), 1.0);
         assert_eq!(d.makes.get(), 2);
+        d.pieces(area, 1.75);
+        assert_eq!(d.makes.get(), 3);
         let top = DesktopCorners { radius: 16, top_only: true, ..Default::default() };
         assert_eq!(top.pieces(area, 1.0).len(), 2);
         assert!(DesktopCorners::default().pieces(area, 2.0).is_empty());
     }
 
     #[test]
-    fn the_area_is_the_output_under_what_is_reserved_at_the_top() {
+    fn the_area_is_the_output_under_the_bar_up_to_its_end_edge() {
         let out = Rectangle::new((0, 0).into(), (1280, 800).into());
-        assert_eq!(area(out, 0), out);
-        assert_eq!(area(out, 33), Rectangle::new((0, 33).into(), (1280, 767).into()));
-        assert_eq!(area(out, 9999).size.h, 0);
-        assert_eq!(area(out, -5), out);
+        assert_eq!(area(out, 0, 0), out);
+        assert_eq!(area(out, 33, 0), Rectangle::new((0, 33).into(), (1280, 767).into()));
+        assert_eq!(area(out, 33, 392), Rectangle::new((0, 33).into(), (888, 767).into()));
+        assert_eq!(area(out, 9999, 0).size.h, 0);
+        assert_eq!(area(out, -5, -5), out);
     }
 }
