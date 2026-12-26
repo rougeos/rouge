@@ -23470,9 +23470,9 @@ def edge_ends(renderer, target, work):
         # where it goes at once.)
         d.say({"motion": "reduced"})
         takes = f"layer-keyboard {d.COLUMN} exclusive"
-        draws = f"layer-draw {d.COLUMN} {d.WIDE} {SIZE[1] - d.BAR} 0122aa44"
+        shows = f"layer-map {d.COLUMN} {d.WIDE} {SIZE[1] - d.BAR} 0122aa44"
         # (One whose picture was taken away begins anew, and asks for the keyboard again.)
-        for change, again in (("layer-keyboard", lambda: d.desk(takes)), ("layer-unmap", lambda: (d.desk(draws), d.desk(takes))), ("layer-destroy", d.column)):
+        for change, again in (("layer-keyboard", lambda: d.desk(takes)), ("layer-unmap", lambda: d.desk(shows)), ("layer-destroy", d.column)):
             d.into()
             backs = d.told()[-1]["backs"]
             d.desk(f"{change} {d.COLUMN}" + (" none" if change == "layer-keyboard" else ""))

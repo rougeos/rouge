@@ -2778,6 +2778,7 @@ impl CompositorHandler for Comp {
         let shown_before = if self.screens.is_one() { 0 } else { self.screens_showing(&tree_root(surface)) };
         let screen = self.surface_screen(surface);
         crate::damage::bound(surface, &mut self.screens[screen].redrawn);
+        let had_buffer = has_buffer(surface);
         smithay::backend::renderer::utils::on_commit_buffer_handler::<Self>(surface);
         self.cursor_commit(surface);
         self.drag_commit(surface);
@@ -2823,7 +2824,7 @@ impl CompositorHandler for Comp {
         // After an unmap the client commits again to ask for its initial
         // configure; it is not sent with the unmap.
         if !unmapped && !self.launcher_commit(surface) {
-            ensure_initial_configure(self, surface);
+            ensure_initial_configure(self, surface, had_buffer && !has_buffer(surface));
         }
         grabs::resize_commit(self, surface);
         self.pointer_recheck = true;
@@ -3358,7 +3359,9 @@ impl Comp {
     }
 }
 
-pub fn ensure_initial_configure(state: &mut Comp, surface: &WlSurface) {
+/// `hides`: this commit took the surface's picture away. A layer surface begins anew with that: it
+/// asks for nothing any more, and its next commit is the one to answer.
+pub fn ensure_initial_configure(state: &mut Comp, surface: &WlSurface, hides: bool) {
     if let Some(window) = state.window_for_surface(surface) {
         let toplevel = window.toplevel().unwrap();
         let sent = with_states(surface, |states| {
@@ -3391,14 +3394,14 @@ pub fn ensure_initial_configure(state: &mut Comp, surface: &WlSurface) {
         let answers = state.take_size_asked(l.layer_surface());
         let before = l.layer_surface().with_pending_state(|s| s.size);
         map.arrange();
-        if !sent || (answers && l.layer_surface().with_pending_state(|s| s.size) == before) {
+        if !hides && (!sent || (answers && l.layer_surface().with_pending_state(|s| s.size) == before)) {
             l.layer_surface().send_configure();
         }
         let zone = map.layer_for_surface(surface, WindowSurfaceType::TOPLEVEL).map(|l| l.cached_state().exclusive_zone);
         drop(map);
         state.layers_changed();
         if let Some(i) = surface.client().and_then(|c| crate::shell::running(state, &c)) {
-            crate::shell::layer_committed(state, i, !sent, has_buffer(surface), zone);
+            crate::shell::layer_committed(state, i, !sent && !hides, has_buffer(surface), zone);
         }
     }
 }
