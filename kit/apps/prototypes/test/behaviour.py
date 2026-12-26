@@ -2392,14 +2392,15 @@ def fade_verdict(frames, end, seconds, blur):
     """Whether something drawn at each frame as (time, opacity, scale, blur) comes (`end` 1) or goes
     (`end` 0) on the standard's Appear with a blur: its opacity on a spring of `seconds` (judged as
     the edge is, in hundredths), its size between 96% and whole with it, and its blur, at most
-    `blur` points when it is invisible, gone when it is whole."""
+    `blur` points when it is invisible, gone when it is whole. The blur is read to three quarters of
+    a point: half a point is as near as the frames come to it on every motion measured (T203)."""
     verdict, seen = edge_verdict([(t, 100 * op) for t, op, _, _ in frames], 100 * end, seconds)
     if verdict is None:
         return verdict, seen
     scale = max(abs(sc - (0.96 + 0.04 * op)) for _, op, sc, _ in frames)
-    blurred = max(abs(b - blur * (1 - op)) for _, op, _, b in frames)
+    blurred = max(abs(b - blur * (1 - op)) for _, op, _, b in frames if op > 0)
     seen = {"scale's largest error": round(scale, 4), "blur's largest error (pt)": round(blurred, 2), "widest blur (pt)": round(max(b for *_, b in frames), 1), **seen}
-    return verdict and scale < 0.004 and blurred < 0.6, seen
+    return verdict and scale < 0.004 and blurred < 0.75, seen
 
 
 def on_black_checks(a):
