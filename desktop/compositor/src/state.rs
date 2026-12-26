@@ -2604,6 +2604,8 @@ pub struct ClientState {
     pub unread: std::sync::atomic::AtomicU32,
     /// A window of its has been shown (activation.rs, `open_unasked`).
     pub has_shown: AtomicBool,
+    /// It has named a window of its (sessions.rs).
+    pub has_named: AtomicBool,
     /// The toolkits whose text was raised when it connected, and how much
     /// smaller than it draws itself the client is shown (app_scale.rs).
     pub raised: crate::app_scale::Raised,

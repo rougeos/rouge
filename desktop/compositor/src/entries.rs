@@ -350,6 +350,14 @@ impl Entries {
         self.drop_those(|e| e.is_of(app, session, name))
     }
 
+    /// The app calls a window of its by another name from now on.
+    pub fn rename(&mut self, app: &str, session: &str, old: &str, name: &str) {
+        let its = self.coming.iter_mut().filter(|e| e.is_of(app, session, Some(old)));
+        for n in its.filter_map(|e| e.name.as_mut()) {
+            name.clone_into(&mut n.name);
+        }
+    }
+
     /// The session was to end and has not: of those that were open then, what is
     /// neither `open` now nor still to come is offered.
     pub fn went(&mut self, were: Vec<Entry>, open: &[Entry], date: u64) {
@@ -713,6 +721,15 @@ mod tests {
         assert_eq!(left(&e), ["a/2", "a/3", "b/1"]);
         assert!(e.forget("a", "s", None));
         assert_eq!(left(&e), ["b/1"]);
+    }
+
+    #[test]
+    fn a_window_that_its_app_renames_before_it_shows_is_the_same() {
+        let mut e = back(&["a/1", "a/2", "b/1"]);
+        e.rename("a", "s", "1", "new");
+        e.rename("a", "another", "2", "new");
+        assert_eq!(left(&e), ["a/new", "a/2", "b/1"]);
+        assert!(e.is_here("a", Some(&name("new")), s(1)).is_some());
     }
 
     #[test]

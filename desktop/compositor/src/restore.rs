@@ -49,7 +49,10 @@
 //!   setting, and whether the end that is coming keeps the open windows. That last
 //!   word stands until another, until an end is taken back, or for `STAYS` if none comes.
 
-use std::time::{Duration, Instant, SystemTime};
+use std::{
+    sync::atomic::Ordering,
+    time::{Duration, Instant, SystemTime},
+};
 
 use smithay::{
     desktop::Window,
@@ -58,7 +61,7 @@ use smithay::{
             RegistrationToken,
             timer::{TimeoutAction, Timer},
         },
-        wayland_server::Resource,
+        wayland_server::{Client, Resource},
     },
     utils::Rectangle,
 };
@@ -71,7 +74,7 @@ use crate::{
     guard::Started,
     record::{self, Kept, Opened, Record},
     sessions,
-    state::Comp,
+    state::{ClientState, Comp},
     waiting::{self, Question},
 };
 
@@ -238,6 +241,16 @@ impl Restore {
             self.is_decided = !self.is_kept() || (self.disk.is_read() && self.is_in_front && is_guarded);
         }
         self.is_decided
+    }
+
+    /// The app calls a window by another name (sessions.rs), and it may be one that is
+    /// to come back.
+    pub fn renames(&mut self, app: &str, session: &str, old: &str, name: &str) {
+        self.entries.rename(app, session, old, name);
+        let of_app = self.order.iter_mut().filter(|(a, _)| a == app).filter_map(|(_, n)| n.as_mut());
+        for n in of_app.filter(|n| n.session == session && n.name == old) {
+            name.clone_into(&mut n.name);
+        }
     }
 
     fn rank(&self, app: &str, name: Option<&Name>) -> Option<usize> {
@@ -626,12 +639,13 @@ impl Comp {
     }
 
     /// What is written of a window: None of a dialog, of what is no app's, and of
-    /// one without a name if its app names others.
+    /// one without a name if its app has named another.
     fn entry_of(&self, w: &Window, name: Option<Name>, had_keyboard: bool) -> Option<Entry> {
         let app = sessions::with(w, |s| s.app.clone()).flatten()?;
         // (Its program may have ended already, and its connection with it.)
         let client = w.toplevel()?.wl_surface().client();
-        if name.is_none() && client.is_some_and(|c| self.sessions.are_used_by(&c.id())) {
+        let has_named = |c: &Client| c.get_data::<ClientState>().is_some_and(|c| c.has_named.load(Ordering::Relaxed));
+        if name.is_none() && client.as_ref().is_some_and(has_named) {
             return None;
         }
         Some(Entry { app, name, place: self.place_now(w)?, had_keyboard, aside: None, is_taken: false })

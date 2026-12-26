@@ -40,7 +40,7 @@
 //!   too long, a window for which there is no room (places.rs), and one session
 //!   too many in use (`places::SESSIONS`), which is told an id like any new one.
 
-use std::{cell::RefCell, collections::HashMap, time::Duration};
+use std::{cell::RefCell, collections::HashMap, sync::atomic::Ordering, time::Duration};
 
 use smithay::{
     desktop::Window,
@@ -223,11 +223,6 @@ impl Sessions {
     /// Something of what is written changed.
     pub fn changed(&mut self) {
         self.is_changed = true;
-    }
-
-    /// Whether this program names its windows.
-    pub fn are_used_by(&self, client: &ClientId) -> bool {
-        self.live.values().any(|l| l.client == *client)
     }
 
     fn knows(&self, app: &Owner, session: &str) -> bool {
@@ -469,6 +464,9 @@ impl Comp {
         if let (Some(tl), Some(live)) = (toplevel, self.sessions.live.get_mut(&session)) {
             live.windows.insert(name.clone(), tl.clone());
         }
+        if let Some(client) = toplevel.and_then(|t| t.wl_surface().client()).as_ref().and_then(|c| c.get_data::<ClientState>()) {
+            client.has_named.store(true, Ordering::Relaxed);
+        }
         self.name_had_no_more(&session, Some(&name));
         with(&w, |s| {
             s.returning = known.map(|place| (place, Some(object.clone())));
@@ -494,6 +492,9 @@ impl Comp {
             live.windows.insert(name.clone(), tl);
         }
         *is_changed = true;
+        if let Some(app) = &live.app.0 {
+            self.restore.renames(app, &session, &old, &name);
+        }
         with(&w, |s| {
             if let Some(n) = &mut s.named {
                 n.name.clone_from(&name);

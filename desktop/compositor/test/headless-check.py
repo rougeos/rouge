@@ -4514,7 +4514,12 @@ def windows_come_back(renderer, target, work):
         last("s get last - 1")
         last("s open l 200 100 aa5533 server")
         settled()
-        says(on_disk() == FIVE, f"nor a window without a name of an app that names its windows, with none of those open: {on_disk()}")
+        r = [e for e in on_disk() if e not in FIVE]
+        last("s open k 200 100 aa5533 in=last server name=main")
+        last("s close k")
+        last("s remove last main")
+        settled()
+        says(r == [("Last", None, False, False)] and on_disk() == FIVE, f"a window without a name counts as long as its app has named none, and none from the first that it names, with none of those open: {r}, {on_disk()}")
         last("s close l")
         was = {w: at(w) for w in ("m1", "m2", "t1", "f1", "f2")}
         order = shown()
@@ -4903,6 +4908,19 @@ def windows_come_back(renderer, target, work):
         t = time.monotonic()
         r = comes(([], [FILM, TERM, MANY]), 12), time.monotonic() - t
         says(r[0] == ([], [FILM, TERM, MANY]) and 4 < r[1] < 9, f"with nobody who starts them, all are offered after two minutes: {r}")
+        end()
+
+        # A window that its app renames before it shows.
+        fills()
+        begin()
+        film = starts(FILM)
+        film(f"s get one {ids[FILM]} 3")
+        film("s open f1 " + OPEN + "one waits")
+        film("s rename f1 1")
+        film("s draw f1")
+        r = at("f1") == was["f1"], coming(FILM)
+        film("s open f2 " + OPEN + "two")
+        says(r == (True, ["two"]) and shown() == (["f2", "f1"], "f2"), f"a window that its app calls by another name before it shows is the same: {r}, {shown()}")
         end()
 
         # What an app says that it brings, and what it has forgotten.

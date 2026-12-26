@@ -275,8 +275,9 @@ type Launch =
 - **It is the app's first launch.** It comes to a running app only when the person presses "Open the apps you had"
   and some of its windows are among them.
 - **A window that is not to come back says so:** `<Window isRestorable={false}>`, for a chooser, Quick Look or a
-  transfer. One with a `parent` never does. An app with only such windows open is not started again. Leaving out the
-  `id` cannot say it, because two windows without one count as the same window (T820).
+  transfer. One with a `parent` never does. An app with only such windows open is not started again, if it has shown
+  another since it started. One that has only ever shown such windows is: for the desktop it is like an app that
+  names none. Leaving out the `id` cannot say it, because two windows without one count as the same window (T820).
 - **An `id` is never used again for something else.** Else yesterday's picture of one document stands where another
   opens. It is no path and no name of a file. Files makes a random one for each window (T1113).
 - **An `id` holds from the window's first picture.** With another `id` it is another window
@@ -342,8 +343,9 @@ framework, by its text of December 2026 **(S)**:
   run (R).** So the name comes too late there. Our fork needs one change: the first window's commit waits until the
   app has said its `id` (`first-commit-hold.patch`, [the notes](../../patches/rune/README.md)). It costs a question
   and an answer after the first render: 0 to 1 ms to the first frame, measured on 2026-12-24.
-- **An app with a session names what comes back.** A window without a name is then left out, from its first moment,
-  and has neither picture nor frame. Our framework gives the window without an `id` a name of its own,
+- **An app that has named a window names what comes back.** From then on, and until its connection ends, a window
+  without a name is left out, and has neither picture nor frame.
+- **The names are ours:** our framework gives the window without an `id` a name of its own,
   `window`, and the others their `id` with `id/` before it, so that no `id` can be that one. It takes the word off
   again where the desktop hands an `id` back.
 - **A name is free again** as its window closes, or as the app lets go of the object that stands for it. An app that
@@ -490,7 +492,7 @@ session's id, and in `kit/packages/react/src/launch.ts`.
   person just opened from the shell, is taken for their own. Else the compositor gives the keyboard to the one that
   had it.
 - **A window that is not to come back** has no name today (`isRestorable={false}`). The compositor leaves it out of the
-  record as long as the app has a session in use, so an app with only such windows is not started again.
+  record once the app has named another window on the same connection.
 - **To try it:** the check's step `windows_come_back` has a program for each case (`s waiting`, `s brought` in
   `examples/probe-client.rs`). A real app's own check is `298-window-names.sh`; the desktop's program is not needed for
   it, since an app that asks has its turn.
