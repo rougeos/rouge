@@ -48,8 +48,9 @@ LimitCORE=0
 MemoryMax=128M
 # Without this line the limit ends nothing: what is over it goes to swap (seen).
 MemorySwapMax=0
-# 2 threads at rest, and at most 4 that look at a disk and 4 that read an app's entry.
-TasksMax=16
+# 2 threads at rest, and at most 4 that look at a disk and 4 that read an app's entry. Each of the
+# last may ask Flatpak, a program of some 4 threads and 10 MB, for 10 ms (measured).
+TasksMax=32
 
 [Install]
 WantedBy=graphical-session.target
