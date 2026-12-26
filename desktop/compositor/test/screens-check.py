@@ -291,7 +291,14 @@ def asks_off_the_loop(target, renderer):
         try:
             client("layer bar top 200 40 ff0000")
             done = []
-            drawing = threading.Thread(target=lambda: done.append(client("layer-frames bar 1200")))
+
+            def draw():
+                # A new picture each time, or nothing is drawn.
+                end = time.monotonic() + 1.2
+                while time.monotonic() < end:
+                    done.append(client(f"layer-draw bar 200 40 {('ff0000', '00ff00')[len(done) % 2]}"))
+                    time.sleep(0.008)
+            drawing = threading.Thread(target=draw)
             drawing.start()
             time.sleep(0.3)
             since = hc.ask(comp.control, {"cmd": "frames"})["uptime_ms"]
@@ -301,7 +308,7 @@ def asks_off_the_loop(target, renderer):
             frames = [at for at, _ in hc.ask(comp.control, {"cmd": "frames", "output": comp.names()[0]})["frames"]["recent"]]
             gaps = [b - a for a, b in zip(frames, frames[1:]) if b > since]
             check(came and len(gaps) > 20 and max(gaps) < 150, f"{name}: the first screen draws on while the second is asked about "
-                  f"({len(gaps)} frames since the cable went in, at most {max(gaps, default=0):.0f} ms apart; {done})")
+                  f"({len(gaps)} frames since the cable went in, at most {max(gaps, default=0):.0f} ms apart; {len(done)} pictures, {set(done)})")
             card.plug(1, False)
             check(hc.wait_for(lambda: len(comp.names()) == 1, 5), f"{name}: it goes")
             card.plug(1, True)
