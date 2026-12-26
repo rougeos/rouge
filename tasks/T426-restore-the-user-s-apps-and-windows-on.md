@@ -5,7 +5,7 @@ status: in-progress
 owner: kit-coordinator
 area: kit
 created: 2026-12-22
-updated: 2026-12-26T06:22Z
+updated: 2026-12-26T22:15Z
 blocked: Step 3 is built and accepted; it lands after the second outside reading, which waits for T1487 (or 26 December). Steps 4 and 5 follow it. The pictures (step 6) wait for the answer on T1139.
 ---
 
@@ -266,3 +266,57 @@ Lean: 1
   - Next: the second outside reading, on this head.
 - 2026-12-26T06:22Z The whole desktop check on step 3 and step 4 together, on today's main (7051073c9, arm64, run 51906734279), read by the coordinator: 7,000 checks, 0 red, 0 not judged. All of main's 210 steps are there; what is more is the new step `windows_come_back` on both painters, 80 checks.
   - One older line reads otherwise on purpose: beside the kept record there is now the guard's file. The framework's run on the same tree is still going.
+- 2026-12-26T12:31Z Step 3 has come back from the second readings. Before any repair, one page goes to the coordinator: for each point whether it holds in the source, and whether one function for what the disk is to say removes them by cause instead of one by one.
+- 2026-12-26T12:36Z The points of a second outside reading are taken. Several have one cause: what is to be on the disk is worked out in many places. Before a third round of repairs the author says whether one function can replace them.
+- 2026-12-26T12:38Z Step 3, points of an outside reading, taken: each was looked up in the source, by reading only. The analysis is with the coordinator, by message.
+  - One function that says what the disk should hold now replaces the places that decide it today; the rest are small repairs.
+  - Waiting for the coordinator's answer to five questions, among them two changes of a rule on the page. No code is changed before that.
+- 2026-12-26T12:42Z The author's answer is agreed: one function says what the disk should hold and what to write next, with a table of states and a walk over sequences of events as its unit test. It replaces about 260 lines spread over three files. The smaller points follow on top of it.
+- 2026-12-26T12:43Z Step 3: the coordinator agrees to the one function and to the five answers. Work starts on kit/t426-disk, from the accepted head with today's main merged first. The function with its table comes first, by itself, and is read before the rest.
+- 2026-12-26T13:31Z Step 3: the one function is on kit/t426-disk at 51d38240d, with main merged: disk.rs, a table of 35 states, and a walk over every sequence of up to nine events (127,160 states, 5.6 s).
+  - Its unit tests pass and clippy is clean on hosted arm64. Nothing asks the function yet.
+  - It is with the coordinator to read. The faults put into it run on the build machine.
+- 2026-12-26T13:32Z Step 3: the function that decides what is written for a restart (51d38240d) is read by the coordinator and accepted, with four small points for the next commit. That commit puts the ends and the thread on top of it; then a second reading from outside.
+- 2026-12-26T14:06Z Step 3: the function of the disk is accepted (51d38240d), and the wiring is on it (3ddeecddf, pushed).
+  - Faults of the function put in one at a time on the build machine: the six that no test saw are answered.
+  - Four are gone with the code that they were in: a mark was written before a due record, and nothing needed that. The other two have a case of their own now.
+  - Found on the way, by a case of the check: what the desktop's program is told could wait for the next event of the loop. It is sent at once now.
+  - The small repairs are two commits, compiled and being checked.
+- 2026-12-26T14:19Z Step 3: the small repairs are pushed, the head is de94dcd3d on kit/t426-disk, four commits.
+  - Hosted arm64 (a trial): 407 unit tests, windows_come_back 98, windows_return 79, sandboxed 40, clippy clean.
+  - All 58 faults of the rules are caught, one at a time. Those of the wiring (38) are running.
+  - Next: the coordinator reads, then the second outside reading.
+- 2026-12-26T15:06Z Step 3: the head for the second reading is d71b85a88 on kit/t426-disk.
+  - 38 faults were put into the wiring, one at a time: 33 were caught at once.
+  - For the other five there is one commit: three new or changed cases, one case that fails with its sentence and not by falling over, and one condition taken away that nothing needed.
+  - Hosted arm64 (a trial): 407 unit tests, windows_come_back 100, windows_return 79, sandboxed 40, clippy clean.
+  - Next: the coordinator starts the second reading. main is merged on the coordinator's word.
+- 2026-12-26T15:27Z Step 3: the second reading is done, one reader of ours and one from outside. I held each point against the source.
+  - What is to be repaired is with the agent, most of it a line or two; some rare cases become lines under Limits on the page. It is the last round before main is merged in and the whole checks run.
+- 2026-12-26T15:36Z Step 3: the points of the second reading are in, 15 to repair, and I am at them. Then main is merged as a commit of its own, a hosted trial on both architectures, and the head goes to the coordinator.
+- 2026-12-26T17:17Z Step 3: the last repairs are read and accepted, no third reading. They stand on kit/joint-hh-2 with the apps' half (T1509), Files' own (T1684) and sleep (T1552); trials are running. One check is red on x86_64 only, the case of a start that ends before any app was started: being repeated and looked at before the whole runs.
+- 2026-12-26T17:30Z Step 3: the red check on x86_64 is repaired (f8f8413db). It waited fixed times, and its files lay on a disk that was slow that day; nothing in the compositor changed. The whole check six times in a row on each processor type: 105 of 105 each time (gh-51981345388, gh-51981358562).
+- 2026-12-26T17:31Z Step 3, the last round: the points of the second reading are taken; head f8f8413db on kit/t426-disk, with main merged.
+  - Trials on that head, arm64 (gh-51981345388) and x86_64 (gh-51981358562): 446 unit tests, the windows that come back six times in a row, windows_return, sandboxed and the linter, all green.
+  - The check had a hole: it never read what the compositor tells the service manager, so late cases judged less than they said. It is read now, and an end that needs a kill fails.
+  - Not checked: the whole check and a desktop run on this head, and a real session. It is with the coordinator.
+- 2026-12-26T18:01Z Step 3 (windows come back at the next sign-in) and step 4 (our own apps, T1509) are on main with the thirtieth build (4f3325d13).
+  - Left here: the showing on a real start with two apps, several windows and a draft, and with a screen that is missing. It needs an image with this build, and Files with several windows (T1709).
+- 2026-12-26T18:24Z Main's desktop run on the thirtieth build (51986543689) is red in one part of eight, on x86_64: twice a window came back at an older place, or as a new one, after the desktop was started again. The same step is green in the seven other places and was in the branch's whole run.
+  - Read in the code: at a start the desktop writes its small safety file first and reads the record of windows after it, and waits 100 ms at most for both. On a disk that stalls longer, an app that opens in that time is taken for a new one, and its windows lose their places.
+  - A control comes first. Then the places are given as soon as they are read. It goes into the next build.
+- 2026-12-26T18:25Z Main's desktop run on 4f3325d13 is red in x86_64, windows_return on pixman: the second start did not have the record within the 100 ms of its first picture, and an app that asked for its session then was told a new one.
+  - The record is read after the guard's file is written and synced, so a disk that stalls there holds the places up too. Repair on kit/t1739-service-manager: the places are given as they are read, before the guard is written, and an app that asks before that waits for its answer.
+- 2026-12-26T18:56Z The late record (red on main in windows_return): repaired in 6fb967d28 on kit/t1739-service-manager, pushed with T1739 as 68896e4aa.
+  - The control: with the old order and 400 ms on the guard's first write alone, the check gives the same two red lines.
+  - The places are given as soon as they are read. What comes back by itself waits for the guard, as before.
+  - An app that names its session before that has its answer once they are read, after 5 s at the most, and keeps its id.
+  - Eight faults put in one at a time are each red. One case did not test what it said (its window was not held yet); it waits for that now.
+  - Hosted trials of the head on both architectures are running.
+- 2026-12-26T19:09Z The repair for a record that is read late is in the next build's tree. Its control: main's code with the guard's first write slowed by 400 ms gives the very two lines that were red on main. With the repair, 85 of 85 three times in a row on both processor types, and eight faults put in by hand each red for its own line.
+  - An app that names a window's id before the places are read has its answer once they are, after 5 s at the most, and keeps the id.
+- 2026-12-26T19:23Z Seen on the image for the first time, by the base's coordinator's session tests of the image that holds the thirtieth build: Files was open at the sign-out and came back in the next session, with the same row and the same placement. The tests' four red lines were expectations of the time before this change; they are put right on the base's branch.
+  - Still open: the showing on a real start with two apps, several windows, a draft and a missing screen.
+- 2026-12-26T20:25Z On main (186cef199): where the windows were is had as soon as it is read, and an app that asks before that waits for its answer. So an app is not taken for a new one on a slow disk.
+- 2026-12-26T22:03Z On the test PC with the thirtieth build: a Files window comes back over a sign-out at its moved place and in its folder, three times of three. A session ended by a command within a minute of a restore counts as an end nobody told, as designed; then the windows are only offered, and nothing on the screen shows the offer yet.
+- 2026-12-26T22:15Z Correction to the test PC's reading: Files starts with every session by its own unit, and then asks for its windows. So the trial shows that a window comes back at its place and in its folder when its app starts. That the desktop starts the apps of the last session is not built yet; Kit has a task for it.

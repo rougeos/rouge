@@ -36,6 +36,13 @@
 # its composefs digest, depends on them, and the same version gives the same
 # config and manifest.
 #
+# The versions that no computer may skip on the way to this one (task T1489,
+# os/files/update/steps, which the image carries as usr/lib/rouge/update/steps)
+# become the label org.rouge.update.steps of a versioned image; sealing stops
+# when there is no list file, or the list is out of order or names a version
+# that is not older than SEAL_VERSION. SEAL_STEPS=FILE takes another list instead: the update tests
+# (/dev/null), whose made-up versions are older than every real one.
+#
 # The kernel's steps below need the relink kit of the image's kernel in the
 # tools (usr/src/rouge-kernel-relink/<release>). A kernel built with an empty
 # certificate slot (CONFIG_SYSTEM_EXTRA_CERTIFICATE: ours, and a hardware
@@ -47,6 +54,13 @@
 #   - when the caller says the kernel is not ours, SEAL_KERNEL_NOT_OURS=1 in
 #     the environment (os/tools/swap-kernel without --kit).
 # Self-test: os/tools/seal-image-test.
+#
+# SEAL_STICK=1, in the environment (with SEAL_OUT): also write
+# SEAL_OUT/stick.efi, the installer stick's boot image (task T1561): the
+# same kernel, initramfs and root (one composefs digest), with the stick's
+# kernel options (os/files/test-install/installer/stick-kargs) after the
+# image's, signed with the same key. It is not part of the image;
+# os/tools/make-stick puts it on a disk's ESP in place of the image's own.
 #
 # This is the signing step of spec 21 section 6.4, run with TEST keys. With
 # our kernel (built unsigned, with an empty certificate slot), it also
@@ -268,9 +282,14 @@ fi
 #    --os-release wins over the one bootc passes. An image built before T568
 #    has a VERSION_ID of its own, which is dropped.
 { sed '/^VERSION_ID=/d' "${root}/usr/lib/os-release"; echo "VERSION_ID=${version:-unversioned}"; } > "${work}/osrel"
+# The picture of start-up (T217, D424), as the .splash section: the boot stub
+# draws it before the kernel. Only when the image has one, so that an image
+# built before it still seals.
+splash=()
+[ ! -f "${root}/usr/share/rouge/splash.bmp" ] || splash=(--splash /target/usr/share/rouge/splash.bmp)
 tool bootc container ukify --rootfs /target --kernel-dir "/work/kernel/${kver}" \
   --write-dumpfile-to /work/out/rootfs.dump \
-  -- --output "/work/out/${kver}.efi" --os-release @/work/osrel \
+  -- --output "/work/out/${kver}.efi" --os-release @/work/osrel ${splash[@]+"${splash[@]}"} \
   --signtool systemd-sbsign --no-sign-kernel \
   --secureboot-private-key /keys/db.key --secureboot-certificate /keys/db.crt
 tool ukify inspect "/work/out/${kver}.efi" | tee "${work}/out/uki-inspect.txt" | grep -A3 -E '^\.cmdline|^\.osrel' || true
@@ -289,6 +308,24 @@ for i in range(n):
 PY
 )
 echo "uki_cmdline=${cmdline}"
+# The picture in the signed file is the image's, byte for byte.
+if [ -f "${root}/usr/share/rouge/splash.bmp" ]; then
+  python3 -I - "${work}/out/${kver}.efi" "${root}/usr/share/rouge/splash.bmp" <<'PY'
+import struct, sys
+d, want = (open(f, "rb").read() for f in sys.argv[1:])
+pe = struct.unpack_from("<I", d, 0x3C)[0]
+n = struct.unpack_from("<H", d, pe + 6)[0]
+off = pe + 24 + struct.unpack_from("<H", d, pe + 20)[0]
+for i in range(n):
+    name = d[off:off + 8].rstrip(b"\0")
+    vsize, _, rsize, ptr = struct.unpack_from("<IIII", d, off + 8)
+    if name == b".splash" and d[ptr:ptr + min(vsize, rsize)] == want:
+        sys.exit(0)
+    off += 40
+sys.exit("seal-image: the signed start file does not hold the image's picture")
+PY
+  echo "uki_splash=$(sha256sum < "${root}/usr/share/rouge/splash.bmp" | cut -c1-64)"
+fi
 # The UKI's and the initramfs's size by part, and the guard of spec 24
 # section 12.12: every driver for a disk or its controller in the list, and
 # every module's dependencies, are in the initramfs, or nothing is sealed.
@@ -307,8 +344,27 @@ python3 -I "${here}/initramfs-check" \
   --modules-builtin "${root}/usr/lib/modules/${kver}/modules.builtin" \
   "${work}/out/${kver}.efi" \
   || { echo "seal-image: the initramfs lacks a storage driver or a module's dependency" >&2; exit 1; }
+# 4c. A hardware variant's boot bundle and pieces for the EFI partition (T261): the
+#     manifest and its files, checked as the machine's own copy of
+#     rouge-esp-pieces will read them; each piece goes into the summary.
+pieces=$(python3 -I "${here}/../files/bootc/rouge-esp-pieces" check "${root}") \
+  || { echo "seal-image: the image's boot pieces are refused" >&2; exit 1; }
+if [ -n "${pieces}" ]; then echo "${pieces}"; fi
 grep -q 'composefs.digest=v1-sha512-12:' <<<"${cmdline}"
 if grep -q 'composefs[.a-z]*=?' <<<"${cmdline}"; then echo "refusing: verity made optional" >&2; exit 1; fi
+
+# 4d. The stick's boot image (SEAL_STICK, see the header).
+if [ -n "${SEAL_STICK:-}" ]; then
+  [ -n "${SEAL_OUT:-}" ] || { echo "seal-image: SEAL_STICK needs SEAL_OUT" >&2; exit 1; }
+  stick=$(cat "${here}/../files/test-install/installer/stick-kargs")
+  tool ukify build --linux "/work/kernel/${kver}/vmlinuz" --initrd "/work/kernel/${kver}/initramfs.img" \
+    --uname "${kver}" --cmdline "${cmdline} ${stick}" --os-release @/work/osrel ${splash[@]+"${splash[@]}"} \
+    --output /work/out/stick.efi --signtool systemd-sbsign --no-sign-kernel \
+    --secureboot-private-key /keys/db.key --secureboot-certificate /keys/db.crt
+  mkdir -p "${SEAL_OUT}"
+  cp "${work}/out/stick.efi" "${SEAL_OUT}/stick.efi"
+  echo "stick_cmdline=${cmdline} ${stick}"
+fi
 
 # 5. Put the UKI in /boot/EFI/Linux, where bootc install finds it. /boot is
 #    not part of the composefs digest.
@@ -334,6 +390,14 @@ rm -rf "${work}/in"
 #     manifest only; step 6 checks the digest of the image as imported.
 labels=("org.rouge.composefs.digest=$(grep -o 'composefs.digest=v1-sha512-12:[0-9a-f]*' <<<"${cmdline}" | cut -d: -f2)")
 [ -z "${version}" ] || labels+=("org.opencontainers.image.version=${version}")
+# list:begin
+steps="${SEAL_STEPS:-${root}/usr/lib/rouge/update/steps}"
+if [ -n "${version}" ]; then
+  steps=$(python3 -I "${here}/../files/update/rouge_version.py" steps "${steps}" "${version}") \
+    || { echo "seal-image: the list of versions not to be skipped is wrong (see above)" >&2; exit 1; }
+  [ -z "${steps}" ] || labels+=("org.rouge.update.steps=${steps}")
+fi
+# list:end
 python3 -I "${here}/oci-labels" "${work}/sealed" "${labels[@]}" > "${work}/out/labels.txt"
 echo "labels: ${labels[*]}"
 cat "${work}/out/labels.txt"
@@ -380,6 +444,8 @@ if [ -n "${out}" ]; then
     echo "initramfs_sha256=$(sha256sum < "${work}/kernel/${kver}/initramfs.img" | cut -c1-64)"
     echo "systemd_boot_signed_sha256=$(sha256sum < "${work}/systemd-boot.signed" | cut -c1-64)"
     echo "layers=${layers}"
+    # esp_piece=<folder on the ESP> bundle <sha256> <size> <variant> | <path> machine
+    if [ -n "${pieces}" ]; then echo "${pieces}"; fi
   } > "${out}/seal-summary.txt"
   # The image's version and the config and manifest written with the labels
   # (the manifest before any push compresses its layers; the config stays).

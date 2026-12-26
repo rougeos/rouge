@@ -5,7 +5,7 @@ status: in-progress
 owner: os-coordinator
 area: os
 created: 2026-12-26
-updated: 2026-12-26T11:41Z
+updated: 2026-12-26T21:36Z
 blocked: waiting for the owner's answer
 waiting: the owner
 ---
@@ -87,3 +87,4 @@ Lean: 1
   - Apps that declare nothing were used through what screen readers use: Text Editor, KWrite, Firefox and Chromium.
   - The desktop's and the apps' coordinators read it next. The rules of permission go to the owner.
 - 2026-12-26T11:41Z asked: Agents using your apps: are these five rules right? A first trial works: an agent in a closed container found what an app of ours offers, used it and read the answers. Apps that offer nothing, such as Firefox, worked too, by pressing their buttons by name. What an app's author writes can be built now. These rules are yours. a) Your app or a copy. For "add these three things to my list", an agent uses your own app, with your data, after you allowed that app. For testing or trying things out, it uses an empty copy on a screen of its own that you don't see. b) When you are asked. Once for each app: "May this agent use Notes? It can read everything in it and change it." Then again each time, before anything that can't be undone or that goes to someone else, such as sending a mail. Not for each small change. c) What an agent never gets. The lock screen, the system's own questions, passwords, terminals, windows hidden from screenshots, and any setting that would give it more rights. d) Apps that offer nothing, on your own screen. Allowed once you said yes to that app. The agent presses buttons by their name only, and never while you are typing there. e) What you see. A mark on the window and in the menu bar with the agent's name, one key that stops everything, and a list of what it did. One thing no rule can prevent: an agent that reads your mail and has the network can be tricked by a mail into sending things away. The question in b) would therefore also offer to cut its network. (1: All five as written (Recommended); 2: Agents only use their own empty copies at first, never my apps; 3: I answer point by point)
+- 2026-12-26T21:36Z Apps reviewed the proposal against one command each in Files, Preview and Notes (T1800). Four rules for the declaration come from it and are in spec 38, part a: no offered action moves the selection, a call is tied to one window and exact items, an answer says what is done, and "not known" is an answer of its own. The five questions to the owner do not change.

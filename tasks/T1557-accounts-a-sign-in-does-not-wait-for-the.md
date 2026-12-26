@@ -1,11 +1,11 @@
 ---
 id: T1557
 title: Accounts: a sign-in does not wait for the resize of another person's folder
-status: queued
-owner: coordinator
+status: in-progress
+owner: t1482-agent
 area: os
 created: 2026-12-25
-updated: 2026-12-25T17:21Z
+updated: 2026-12-26T21:53Z
 parent: T1117
 ---
 
@@ -24,3 +24,20 @@ It touches files that the joint branch changes, so it starts after that has land
 - [ ] Measured: the slowest sign-in, sign-out and creation on a nearly full disk while another person's folder is being resized
 - [ ] A request somebody waits for goes before a resize that nobody waits for
 - [ ] A test of that case, held to the same limits as the others
+
+## Log
+
+- 2026-12-26T19:36Z assigned: t1482-agent
+- 2026-12-26T19:36Z Given to an agent, on top of the fifth joint branch (base/joint-5), where the account service's files are settled. T1557 first: it measures the worst case before anything is changed. Then T1634 on the same branch, base/account-waits.
+- 2026-12-26T19:36Z started
+- 2026-12-26T19:49Z Measured on the build machine (root test, a shrink that does not end): sign-in 10.08 s, sign-out 10.06 s, creation 10.35 s against limits of 5, 5, 7 s. A real shrink with data to move took up to 6.6 s. With the change: 0.07 s, 0.10 s, 0.38 s. Running the other root tests.
+- 2026-12-26T20:01Z Pushed on base/account-waits for the workflow ([image] [accounts]). Four older root tests needed a look after the change: two asserted the sharing at sign-in itself (now the pass's), one found that a full folder needs the higher threshold, one is a known device race of the build machine.
+- 2026-12-26T20:07Z Read by the coordinator: accepted in its form (735c3fc50). A request no longer waits for a resize that nobody waits for.
+  - Two outside readers have it now. Asked for one more step in the test: the first sign-in of an account that was made small on a nearly full disk.
+- 2026-12-26T20:19Z Both outside readings are in, and it does not merge as it is: one repair round, in a simpler form.
+  - A sign-in takes its first room from the reserve and hardly ever has to shrink another person's folder; the background pass fills the reserve up again seconds later.
+- 2026-12-26T20:35Z Working in the review points.
+- 2026-12-26T21:40Z Review points repaired, pushed (cd34a23be, runs 52012533097 and 52012533059).
+- 2026-12-26T21:53Z The review points are repaired, and I read the whole change (cd34a23be). Its second and last outside readings are running.
+  - A sign-in, a sign-out and a creation take back from others only what is truly missing; the sharing is the pass's. For the seconds until that pass a person who signs in beside another has the smallest free room.
+  - Accepted: a shrink that is ended loses the piece it was moving, so requests that come faster than about one a second would hold it. Only root's programs and the sign-in screen can ask.

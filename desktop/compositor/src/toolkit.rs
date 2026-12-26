@@ -347,7 +347,7 @@ impl Comp {
             None => tracing::info!("toolkit: {:?} not read within {} ms: unknown", data.process.and_then(Process::pid), WAIT.as_millis()),
         }
         for surface in waiting.iter().filter(|s| s.is_alive()) {
-            crate::state::ensure_initial_configure(self, surface);
+            crate::state::ensure_initial_configure(self, surface, false);
         }
         let _ = self.dh.flush_clients();
     }

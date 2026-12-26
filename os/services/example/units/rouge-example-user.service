@@ -18,6 +18,8 @@ UMask=0077
 NoNewPrivileges=yes
 # The user manager runs these in a user namespace of their own.
 ProtectSystem=strict
+# The run folder is read-only but for what the unit names.
+ReadOnlyPaths=/run
 ProtectHome=read-only
 PrivateTmp=yes
 PrivateDevices=yes

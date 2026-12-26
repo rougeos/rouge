@@ -355,6 +355,7 @@ systemd has several ways to add content at boot. Each is a hole unless switched 
   - change the timeout;
   - corrupt the random seed. systemd-boot mixes the seed with other entropy rather than trusting it alone (**from memory, unverified**).
 - **What an attacker cannot do:** produce a bootable program.
+- **Decided ([D416](../decisions/D416-a-version-that-does-not-start-is-left.md)): the boot counters are hints.** What the ESP may decide is which of our signed versions the loader tries. The counters are not evidence of anything: what a version did is recorded on the machine's own storage, and a version is set aside only when that record says the machine staged it ([08](08-base-build.md) section 10).
 - **Today** ([08](08-base-build.md) section 6.3). The install path builds the D101 layout with `bootc install to-filesystem`: no BIOS-boot partition, UEFI boot only. The 1 GB ESP holds systemd-boot, signed, and the UKI. One UKI is about 45 MB on x86_64 ([24](24-performance.md) section 12.12), so the ESP has ample room for the three it must hold: the running version, its fallback and an update being written. Week one's `bootc install to-disk` layout no longer boots once the image is sealed. The installer should produce the D101 layout.
 
 ### 2.9 Kernel command-line editing
@@ -747,7 +748,7 @@ The recommendation is the first. For one person the larger risk is losing the ke
 - **PCR 7 measures db and dbx.** Any change to them changes PCR 7. The TPM side must accept the new value before the change is made, as systemd-pcrlock does with its predictions ([systemd-pcrlock](https://www.freedesktop.org/software/systemd/man/latest/systemd-pcrlock.html)).
 - **The TPM key list.** Every TPM object our policy protects (the TPM-resident key of [04](04-state-model.md) section 8.4, from which the machine ID, the machine area's key and each user's folder key are derived; the security version index of section 5) uses a `PolicyAuthorizeNV` policy. That policy points at one NV index, the **key list**, which holds the current rule: any one of the trusted PCR policy keys (A, B1, B2) together with the allowed PCR 7 values. Only a system that satisfies the current rule may rewrite it. A rotation therefore rewrites the list and leaves the TPM-resident key, and every value derived from it, unchanged. This is pcrlock's mechanism, which needs a TPM implementing version 1.38 or later of the TPM 2.0 specification ([systemd-pcrlock](https://www.freedesktop.org/software/systemd/man/latest/systemd-pcrlock.html)). systemd-cryptenroll's signed-policy option takes a single public key ([systemd-cryptenroll](https://www.freedesktop.org/software/systemd/man/latest/systemd-cryptenroll.html)), so this is our own code. **Untested**, including whether the TPMs in the Framework 13 and the Alienware desktop support it.
 - **The update service** trusts image signatures from A, B1 and B2. Without B in that list, a machine could not accept the transition release after A is revoked.
-- **A transition release** is how a machine moves to a new db key: each release states which db keys it needs, and the update service installs the oldest release the machine still lacks before any later one. Transition releases stay downloadable indefinitely.
+- **A transition release** is how a machine moves to a new db key: each release states which db keys it needs, and the update service installs the oldest release the machine still lacks before any later one. Transition releases stay downloadable indefinitely. The mechanism for "the oldest release the machine still lacks" is proposed, for any such change, in [08](08-base-build.md) section 10 (task T1489).
 
 **a. Routine rotation (A to a new key C, planned).**
 
@@ -1052,7 +1053,13 @@ TPM 2.0 has been required by Windows 11, so most PCs sold in recent years have o
 A downloaded update is to be checked four times before it can affect the machine. Each check is independent of the others.
 
 1. **Transport and content addressing. Built.** bootc pulls by digest. Each layer's digest is checked against the manifest, and composefs stores objects by their own hash.
-2. **Our image signature, before anything is staged. Not on `main` yet** (T1546; the public test image comes first, with test keys of its own, D429). The image's `containers-policy.json` is to require our image key. Every pull obeys that file, bootc's included; bootc's default does **not** require a signature ([bootc switch](https://bootc.dev/bootc/man/bootc-switch.8.html)). `--enforce-container-sigpolicy` is not the way: bootc 1.17.6 refuses it together with `--target-imgref`, which `os/files/update/rouge-update` passes.
+2. **Our image signature, before anything is staged. Built for the TEST/dev image, with test keys of its own (T1546, D429); no product image asks for one yet (T246).**
+   - The image's `containers-policy.json` asks a signature of what it pulls from `ghcr.io/rougeos/rouge-dev`, by one of two keys (`os/files/image-policy`, `rouge/image-policy.bst`). Every pull obeys that file, bootc's included, so `rouge-update` and a typed command are held to it alike. Other registries and repositories are as before. `--enforce-container-sigpolicy` is not used: bootc 1.17.6 refuses it together with `--target-imgref`, which `rouge-update` passes.
+   - Each architecture's image is signed, and the index over them: `rouge-update` pulls an architecture's image by digest.
+   - The workflow signs after the index is written and before a tag that a computer follows moves, and reads back with the policy inside the images (`base.yml`, jobs `dev sign` and `dev tag`; `os/tools/dev-publish`). The first key signs; its private half is a secret that only runs of `main` may use. The second is the owner's spare.
+   - `rouge-update` says a refused image in one sentence and exits 4.
+   - Root can change the policy until the next start: the check is against the registry and the network, not against the computer's administrator.
+   - A version that no computer may skip (`os/files/update/steps`) has to be a signed one.
 3. **Version.** The update service is to refuse an image whose version or SVN is lower than the running one, so that an old, validly signed image is not taken as an update. Built by version number (D194, `os/files/update/rouge-update`); the SVN is not built.
 4. **At the next boot, the chain itself.**
    - The new UKI is signed or the firmware refuses it.
@@ -1063,7 +1070,7 @@ A downloaded update is to be checked four times before it can affect the machine
 **If a download is damaged or tampered with:**
 
 - A check that fails stages nothing: the running system is unchanged.
-- A tampered layer that somehow got staged fails at boot. The previous version stays bootable (`os/files/update/rouge-update`). Returning to it by itself needs boot counting: not built (Q156).
+- A tampered layer that somehow got staged fails at boot. The previous version stays bootable (`os/files/update/rouge-update`). The computer returns to it by itself after three failed starts ([D416](../decisions/D416-a-version-that-does-not-start-is-left.md)).
 
 **Until check 2 is built, an update channel carries TEST images only,** never a product image (Q132). It is in its first tests (T1546).
 

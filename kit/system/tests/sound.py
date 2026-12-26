@@ -255,12 +255,14 @@ try:
     v = output(out.next(4.0))
     report(v and v["name"] == "Speakers" and v["volume"] == 1.0, "server-back", json.dumps(v))
 
-    # The input closed: the helper and its monitor end.
-    monitors = subprocess.run(["pgrep", "-f", os.path.join(tools, "pw-dump")], capture_output=True, text=True).stdout.split()
+    # The input closed: the helper and its monitor end. (Its own: levels.py, beside this one, has a
+    # monitor from the same stand-in.)
+    monitors = subprocess.run(["pgrep", "-P", str(helper.pid), "-f", os.path.join(tools, "pw-dump")], capture_output=True, text=True).stdout.split()
     helper.stdin.close()
     code = helper.wait(3)
     time.sleep(0.3)
-    left = subprocess.run(["pgrep", "-f", os.path.join(tools, "pw-dump")], capture_output=True, text=True).stdout.split()
+    running = subprocess.run(["pgrep", "-f", os.path.join(tools, "pw-dump")], capture_output=True, text=True).stdout.split()
+    left = [pid for pid in monitors if pid in running]
     report(code == 0 and monitors and not left, "ends-with-its-monitor", f"exit {code}, monitors {monitors} then {left}")
 
     # No tool at all: no service, never started again, and a write is unavailable.

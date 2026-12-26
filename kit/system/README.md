@@ -48,9 +48,37 @@ apart at most, and the apps' folders, read again every five minutes. Between two
 sleep in a read: for power the runtime's on the bus and the input's; for sound the monitor's reader,
 the input's and the main loop's on its channel; for the player and the units the runtime's (which holds its
 loop) and the input's; for the apps one a folder on its watches, the one that writes their names, and the
-input's; for storage the one on its watch and timer, which the service's renewal wakes every 20 s, and the input's. The checks below count their wakeups.
+input's; for storage the one on its watch and timer, which the service's renewal wakes every 10 s, and the input's. The checks below count their wakeups.
 
 ## The families
+
+### `appearance`
+
+One source, `appearance.settings`: what the person has set in `~/config/desktop/appearance.json` (Dark Mode,
+the accent, contrast, motion). The file, its keys and what each says are in the
+[portal service's README](../../desktop/portal/README.md#where-the-setting-lives). That service reads it
+and tells every app; this family is how it is written (the desktop's program and Settings).
+
+- **The value** has the keys that are set to something understood: `colorScheme`, `accentColor`,
+  `contrast`, `isMotionReduced`. An absent one is the default. With no file it is `{}`. A file that
+  cannot be taken changes nothing: what was last understood stays, and at the start that is `{}`.
+- **A write** changes one key: `{"colorScheme":"dark"}`, or `{"colorScheme":null}` for the default.
+  Anything else is `invalid`. One that changes nothing writes nothing, so no app is told.
+- **Writers take turns** by an exclusive lock (`flock`) on the folder, and the file is read again under
+  it. A writer of another kind takes the same lock. A write waits 2 s for it at most, then is
+  `unavailable`. The wait is in this family's own process, on the thread that reads its input: no
+  other family waits.
+- **The file is replaced whole:** a new one, on the disk before it is renamed over the old. Keys that
+  are not known are kept. On a full disk, or past the 16 KB that the portal service reads, the write is
+  `refused` and the old file is as it was.
+- **A file that cannot be taken** (not a JSON object, over 16 KB, a link, a pipe) is put aside by the
+  next write as `appearance.json.broken` (one name, the last one wins), and the new file holds the one
+  key. A link is never followed, and one line in the log says it. A file that cannot be read at all, or
+  a folder in its place, is left, and the write is `unavailable`.
+- The helper makes `~/config/desktop` if `~/config` is there.
+- **An app in a sandbox has no helper.** The Framework that Flatpak apps use leaves `kit-system` out
+  (`os/elements/delivery/framework.bst`), and such an app cannot reach the person's `~/config`: the
+  source is `noService`. It learns the appearance from the settings portal, as every app does.
 
 ### `storage`
 
@@ -67,7 +95,7 @@ takes no writes and works out nothing: the figures, the view and the accounts' k
   it is gone. A timer on that clock waits for the moment, so a computer that slept says so as it
   wakes. A `taken` later than now is not understood.
 - **Lines.** `serial` and `taken` are not in them, and a line is written only when it says something
-  else than the last one. The service's renewal every 20 s renews the age and says nothing.
+  else than the last one. The service's renewal every 10 s renews the age and says nothing.
 - **Watching.** The file is opened by its name each time, as it is replaced by a rename. Its folder
   is watched; with no folder, the nearest parent that is there. So the account must be able to
   read the folder. Where no watch can be had the helper ends (`unknown`, started again as above).
@@ -76,14 +104,16 @@ takes no writes and works out nothing: the figures, the view and the accounts' k
 
 One source, `power.battery`, read from the power service (UPower) on the system bus: its display
 device, which sums up the machine, and the first battery that powers the machine, for what only a
-battery says. The helper subscribes to every signal under the service's objects and to its name's
-changes of owner, and reads the whole state again after each one; so the service going is a
-`noService` line, and its coming back (a restart, a reconnect) is read again.
+battery says. The helper subscribes to its name's changes of owner and to every signal under the
+service's objects from the connection that has the name, and reads the whole state again after that;
+so the service going is a `noService` line, and its coming back (a restart, a reconnect) is read
+again. What is said while it reads is taken as it comes, and means one more read, however much it was.
 
 A connection or a subscription that fails, or has no answer in 3 seconds, is tried again by the
-helper itself, after 1 second and then twice as long each time, to 60. Meanwhile the source is
-`noService` (no bus, or a silent one) or `unknown` (the bus refused the subscription), said once.
-In a sandbox with no system bus that is a try a minute in the end; once subscribed no clock runs.
+helper itself, after 1 second and then twice as long each time, to 60; so is a read with no answer in
+that time. Meanwhile the source is `noService` (no bus, or a silent one) or `unknown` (the bus refused
+the subscription, or the service does not answer), said once. In a sandbox with no system bus that is
+a try a minute in the end; once the state is read no clock runs.
 
 The value: `isPresent` (false on a machine with no battery: the service runs, and says so, which
 is not the same as no service; where the service does not say, the source is `unknown`, never "no
@@ -124,6 +154,30 @@ vector and never through a shell, and links no library of theirs:
 
 With no session manager (no `default` metadata) the value is `noService`: the server answers, but
 nothing says which output is the default.
+
+#### `sound.levels.N`
+
+What the default output plays as `N` numbers (1 to 8), for a visualizer
+(`helper/src/levels.rs`; why, and what it costs:
+[docs/proposals/live-visualizer.md](../docs/proposals/live-visualizer.md)). No sound is kept or
+passed on. It is served only while watched: `{"watch":["sound.levels.5"]}`.
+
+- The value: `{"bands":[…]}`, low to high, each 0 to 1 with two decimals. The bands are equally
+  many octaves wide, from 40 Hz to 12 kHz. At most 25 lines a second, and none where nothing
+  changed. A first line of zeros comes at once.
+- **The tool.** `pw-record` reads the output's monitor, `node.passive`, so that it never keeps an
+  output running: with nothing playing it writes nothing, and nothing wakes. 200 ms with no data
+  is told as zeros, once. It runs while something is watched, and follows the default output by
+  itself. It asks for a long cycle (`--latency 1s`), so that the server's stays what the players
+  ask for.
+- **The numbers.** A window of 2048 samples at 48 kHz (Hann), one transform of our own. A band's
+  loudness is its power in dB below a full-scale sine, with 3 dB an octave added above 1 kHz.
+  One reference for all bands follows the loudest, falling 2 dB a second, not below -40 dB; 30 dB
+  under it is 0, and so is anything below -70 dB. A level rises at once and falls at most 2.5 a
+  second.
+- When the tool ends it is started again after 1 second, doubled to 60; an output that appears
+  starts it at once. A tool that writes far faster than sound is ended. Not installed, the value is
+  `noService`.
 
 ### `player`
 
@@ -408,7 +462,7 @@ change comes whole in the manager's own signals, and nothing is read again but a
   follows. So a removal in between counts for nothing: the runs, their ends and what is being ended stay as they are.
   Once it is done the list is read again, and what the list does not have, or has as over, is dropped, with nothing
   said of how it ended. A unit that the manager will not tell of stays as it was. This order is from the manager's
-  source (systemd 261) and is not recorded from an image yet.
+  source (systemd 261), and was recorded twice on an image on the test PC, on 2026-12-24.
 - **A list that fails** makes the source `unknown`. It is read again after a pause, 1 second and doubled each time to
   60, and what was being ended still is: a manager that is slow is when that is needed.
 - **512 units at most.** Those that run are read first, and one that is over gives way to one that runs.
@@ -538,6 +592,7 @@ cargo test --release --locked               # the value's rules (helper/src/powe
 python3 tests/power.py target/release       # the family against the stand-in, on a private bus
                                             # (and an app's side: needs `npm ci` at the root)
 python3 tests/sound.py target/release       # the sound family against stand-ins of its tools
+python3 tests/levels.py target/release      # its levels, with sounds made in the check
 python3 tests/units.py target/release       # the units family against a stand-in manager
 python3 tests/apps.py target/release        # the apps family, on folders made for it
 python3 tests/storage.py target/release     # the storage family, on files written as the service writes them
@@ -553,7 +608,8 @@ share no bus, path or process name with another.
 - `fake-power/` is a stand-in for the power service, for the checks only; it is never shipped.
   `tests/power.py` starts a private bus, the stand-in and the helper, and checks each case: no
   service, a value, a change, what is not known as null, the battery device gone, no battery, a
-  battery the service does not speak of, the service going and coming back, the bus going, no bus
+  battery the service does not speak of, the service going and coming back, signals of others among
+  its own, an answer that does not come in time, a helper that stood still meanwhile, the bus going, no bus
   at all, a bus that comes, answers or takes the subscription only later, the input closed; and at
   rest no line and not one wakeup of any of the helper's threads in 10 seconds. Then an app's side
   (`tests/app.mjs`: Node with the package, after `npm ci` at the repository's root): the app
@@ -612,8 +668,12 @@ share no bus, path or process name with another.
   unchanged; values checked before any tool; a malformed and an oversized object skipped; 10 s at
   rest with no wakeup; the session manager gone and back; the server gone (no service), the
   monitor started again, the server back; the input closed ending the monitor too; no tool at all.
+- `tests/levels.py` runs `sound.levels` with a stand-in `pw-record` that writes sounds made by the
+  check: a low tone moves the low band and not the high one, a high tone the other way, silence
+  none, half as loud reads lower, quiet music reads well; the fall and the rate; data that stops;
+  no tool unwatched; a tool that ends, floods or is not installed.
 - `tests/sound-real.sh SCRATCH` is the same family against the real server, run by hand on the
-  remote build machine (the workflow's container has none): PipeWire and WirePlumber fetched into
+  remote build machine or a hosted runner (the workflow's container has none): PipeWire and WirePlumber fetched into
   SCRATCH from the container's distribution, nothing installed.
 - `tests/apps.py` runs the helper's apps family on folders made for it, laid out as on our image
   (`KIT_SYSTEM_IMAGE` stands for `/usr`). The cases: who names an id; the session's language; a

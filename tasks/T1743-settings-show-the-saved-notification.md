@@ -1,0 +1,54 @@
+---
+id: T1743
+title: Settings — Show the saved notification choice for each app
+status: in-progress
+owner: Settings permissions agent
+area: apps
+created: 2026-12-26
+updated: 2026-12-26T20:27Z
+blocked: Waiting for the Settings design (T372) and the installed OS service (T1733). Verify the Kit reader and notification receiver together while the app stays open.
+parent: T498
+---
+
+## Goal
+
+Follow the same answers as the desktop’s notification receiver. Start with the saved answer from OS T1733. A failed read leaves the answer unknown. Show only what the service confirms after a change. Removing and reinstalling an app must not carry a pending change to the new copy.
+
+Start with a private controller trial against generated replies. Keep the Settings design in T372. Do not settle the owner’s first-launch choices in T1733.
+
+## Done when
+
+- [x] Check two readers, a change in another window, a late save after removal and reinstall, and a lost reply. Read again on Changed or an uncertain result. Keep an unanswered question distinct from a refusal.
+- [ ] Review with Kit and OS. Once the design is approved, verify a change in the installed Settings app against the desktop receiver. Confirm that quitting an app is unnecessary for a change to notifications.
+
+## Log
+
+- 2026-12-26T17:48Z Reviewed the T1733 proposal with OS. A list of 1,000 answers with 192-character IDs uses 267,026 bytes, beyond the proposed 256 KiB. OS will size the reply for the full set and cover it with a test.
+  - Settings will supply the revision it read. OS will report Changed for an older one. The later change notice will update other open windows. Requested the public Kit reader in T1744.
+- 2026-12-26T17:48Z OS confirmed a revision from zero through 2^53−1. Forget advances it even when an app had no answers. Reinstalling it therefore invalidates the old row.
+- 2026-12-26T17:49Z Kit accepted T1744. Settings will use the public system package. The notification receiver has its own reader. OS fixed the first interface. A successful save includes the new answer and revision. A lost reply or Failed needs a fresh reading without another automatic save.
+- 2026-12-26T17:49Z started
+- 2026-12-26T17:50Z T1744 has not exposed its reader yet. The trial will use generated method replies and two mounted readers for one app. A per-app reading identifies an unanswered word explicitly. Another app changing still invalidates the account revision. I will route focus through Kit’s recording host and hold replies across refresh and removal.
+- 2026-12-26T17:52Z Fourteen generated cases passed with the real Kit renderer connected to a recording host. Two mounted readers share a pending change. An older switch could not submit when the other window refreshed, even in the same turn. Changed and uncertain saves triggered a read without a second save. The clear success path applied its returned word and exact revision. Checking the gap before a change notification next.
+- 2026-12-26T17:53Z checked: Check two readers, a change in another window, a late save after removal and reinstall, and a lost reply. Read again on Changed or an uncertain result. Keep an unanswered question distinct from a refusal.
+- 2026-12-26T17:53Z All 18 private checks passed, including independent app readings and revisions from zero through 2^53−1. A lost reply before or after the simulated commit and a Failed result each caused one read and no automatic repeat save.
+  - A kept reply for revision 22 can remain visible after two later Forget operations if the window never refocuses. A subsequent deliberate press still carries 22, gets Changed and reads 24. Refocusing while the reply was held suppressed the stale display. A future change notice is needed for a continuously open page. Public T1744 decoding and installed receiver behavior remain unverified.
+- 2026-12-26T17:57Z I repeated all 18 cases. The proposal for the written interface still matches the trial. Its separate explanatory page changed after the trial was packed. I checked the page again and sent the result to OS and Kit.
+  - Use the saved answer directly and refresh on activation. A continuously active page still needs the planned change signal.
+- 2026-12-26T17:57Z blocked: Waiting for Kit T1744, OS T1733 and the Settings review in T372 before connecting this to a visible switch. The installed notification receiver still needs checking.
+- 2026-12-26T18:11Z Kit started T1744. Its proposed save result distinguishes a confirmed revision, refusal including a changed revision and a lost reply. Read again after an uncertain result. Wait for the published interface before binding the control.
+- 2026-12-26T18:13Z unblocked: Kit accepted answersService on 86cf7cd48. Exercise it from the private controller and Kit fakes. The visible Settings review and installed service still wait.
+- 2026-12-26T18:14Z Kit 86cf7cd48 exposes read, kept, refused and notKnown through the system package. Updating the private trial to read again after every save other than kept, including a definite refusal, and comparing independent readers with a shared pair over the Kit test socket.
+- 2026-12-26T18:14Z The private controller now type-checks against both Kit answersService and startFakeAnswers.service. All 18 generated baseline cases passed. A Full refusal keeps the switch disabled until a fresh reading and remains distinct from a saved no. Exercising the public Kit stand-in and wire reader next.
+- 2026-12-26T18:16Z Strict types and 31 private controller checks passed with Kit 86cf7cd48, including 13 using its test socket and actual reader. Two independent readers submitted 41 before either reply. One save was kept at 42, the second received Changed and read 42. A shared pair issued one save.
+  - Two Forget operations before delivery advanced 41 to 43 and prevented stale changes. A dropped reply before or after commit, Failed and Full each led to one fresh read and no repeated save.
+  - With no change signal an active page retained 41 while the stand-in reached 43. A 30-minute simulated timer advance made no calls. Activation read 43. The controller also rejected a deliberately invalid duplicate notification word that the reader passed through. Installed Settings, receiver behavior and the T372 design remain open.
+- 2026-12-26T18:16Z blocked: The private Kit trial is ready for review. Installed verification still needs the T372 design review, T1733 service and T1744 integration, then a check against the desktop receiver while the app stays running.
+- 2026-12-26T18:21Z I repeated strict types and all 31 cases at Kit 86cf7cd48, including the 13 socket cases. Two saves with the same revision produced one success and one Changed followed by a read. A lost reply never caused an extra write.
+  - Told Kit and OS that an active page without a change signal can stay stale until activation. Also reported the duplicate word fixture. T1733 requires each word once.
+- 2026-12-26T18:22Z Kit agreed to reject duplicate known words and duplicate app IDs before landing T1744. Repeat the test on the corrected reader when it is available.
+- 2026-12-26T18:23Z Replayed the controller against Kit’s corrected reader at ddf5db754. Strict types, all 31 controller cases and all 14 Kit answer service tests passed. For the duplicate word fixture the public reader now reports notRead. The Settings controller was unchanged.
+  - The Kit interface copy after its source comment matches OS T1733 exactly. This used private sockets and generated answers.
+- 2026-12-26T19:02Z T1733 requires every Settings save to name the revision it displayed. The only save in the private reader supplies that revision. Kit at ddf5db754 requires it in the type and sends it on the wire. Confirmed this to OS and Kit.
+- 2026-12-26T20:26Z Kit T1744 landed in 186cef199. Its answer reader matches the corrected ddf5db754 trial. Settings still needs the installed service, receiver check and the T372 design review.
+- 2026-12-26T20:27Z blocked: Waiting for the Settings design (T372) and the installed OS service (T1733). Verify the Kit reader and notification receiver together while the app stays open.

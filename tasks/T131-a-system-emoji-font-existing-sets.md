@@ -5,9 +5,9 @@ status: in-progress
 owner: t131-emoji
 area: kit
 created: 2026-12-18
-updated: 2026-12-24T03:04Z
+updated: 2026-12-26T11:05Z
 waiting: the owner
-preview: canvas kit/t131-emoji-render: Emoji: old, new and the Mac's size, in text fields; Emoji: 48, 64 or exact-size images, at 13, 14 and 16 pt; Emoji: at the text's opacity, or fully opaque; Emoji: Noto 3D and Noto Color, drawn by us; Emoji: drawn by us, at 20 and 28 pt; Emoji: drawn by us, at 64 pt; Emoji: drawn by us, sequences; Emoji: drawn by us, flags, keycaps and Emoji 18.0; Emoji: drawn by us, in text, fields and a conversation
+preview: canvas kit/t131-emoji-render: Emoji: old, new and the Mac's size, in text fields
 ---
 
 ## Goal
@@ -85,6 +85,12 @@ Lean: 1
   - In the fields, the old size and the Mac's look nearly alike, and the new size is clearly smaller.
   - The last line, a 28 pt title, shows where they part: there the old size is a fifth larger than the Mac's, and the new size is the same as the Mac's.
   - The old and the new size need only the font. The Mac's needs a small change in how we draw text as well, and on our system emoji in web pages would then be smaller than in our own small text.
+  - your turn: old, new, or the Mac's?
+- 2026-12-26T11:04Z owner: The tabs at the top of canvas with the different options don't scroll, so I can't see the new pages you added.
+- 2026-12-26T11:04Z agent, state: seen: cutting the preview down to the one page you need, then the tabs themselves
+- 2026-12-26T11:05Z agent, iteration 4: The preview now has one page only, the one with the three sizes, so there are no tabs to reach it through. Press Open Preview and it opens straight on it.
+  - The window had reopened on the last page you looked at, and the new one was out of reach in a row of nine tabs. The tabs not scrolling is a fault of the canvas itself: I have passed it to the coordinator.
+  - On the page: the same text fields with emoji at the old size, the new size and the Mac's size, and a 28 pt title below.
   - your turn: old, new, or the Mac's?
 
 ## Done when
@@ -296,3 +302,8 @@ Lean: 1
   - The estimate for the Mac's way is in kit/docs/proposals/emoji-size.md on the branch: decided in the renderer where a line is shaped, about 150 lines and one check, one more patch to carry. Nothing of it is built.
   - Not settled: the owner is asked for old, new or the Mac's.
 - 2026-12-24T03:04Z The design note with the estimate is on main in 4e7b33605 (kit/docs/proposals/emoji-size.md).
+- 2026-12-26T11:05Z preview: canvas kit/t131-emoji-render: Emoji: old, new and the Mac's size, in text fields
+- 2026-12-26T11:05Z The owner could not reach the new page (2026-12-26T11:04Z): "The tabs at the top of canvas with the different options don't scroll, so I can't see the new pages you added."
+  - The preview now names the one entry with the three sizes: it opens on it, with no tabs. Drawn off-screen again today; its fonts and native module are in place. Iteration 4 is posted.
+  - The tabs are a fault of the focused canvas, not of this change: passed to the coordinator.
+  - Not settled: the size.

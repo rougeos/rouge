@@ -64,6 +64,14 @@ GROUPS = {
         # The ESP's check hung, failed, and the ESP dirty after a reset (T308);
         # records S2, S3 and S4: three starts and a reset, 114 s in run 50810699013.
         "S2",
+        # The computer's own language, keyboard, time zone and name, over a
+        # restart and through power cuts (T863); records CA1 to CA4: six
+        # starts, 130 s in run 51371718409, before CA4. Here and not in boot, which took
+        # 12.2 minutes against this group's 10.5 in run 51909624100.
+        "CA1",
+        # Idle sleep's system half (D166, D430): one start, about four and a half minutes,
+        # three and a half of them waiting.
+        "G23",
     ],
     # An update from main's image, and the machine area's migration (T260).
     "update": [
@@ -99,7 +107,8 @@ GROUPS = {
     ],
     # The product images only, no TEST disk; 157 s, job 793 s (before PD).
     "product": [
-        # The product image; also records P1 and P2.
+        # The product image; also records P1, P2 and P3 (its own start, and
+        # one more for P2: about half a minute).
         "P0",
         # The image rouge-nvidia.
         "PN",
@@ -119,6 +128,10 @@ GROUPS = {
         # Here and not in sleep, which took 11.5 minutes without it (run
         # 51753638440) against this group's 9.4, to keep both under 15.
         "SR1",
+        # The service rouge-leave, called by two people at one screen (T878):
+        # two starts, 165 s in run 51485400818. Here and not beside LV1 in
+        # machine: 14.8 minutes in run 51909624100 against this group's 11.4.
+        "LV2",
     ],
     # 762 s; this job also checks that sealing is deterministic.
     "tamper-2": [
@@ -137,7 +150,7 @@ GROUPS = {
     "graphics": [
         # Anvil and the test clients on a virtual screen; records G1 and G2.
         "G1",
-        # A signed-in user's session with ours (spec 34); records G3, G4 and G5.
+        # A signed-in user's session with ours (spec 34); records G3, G4, G5 and G24.
         "G3",
         # Anvil in a user's session, by option.
         "G6",
@@ -152,12 +165,22 @@ GROUPS = {
         # (G14, T882), the power modes (G15, T899), rouge-power (G17, T601), a
         # sandboxed app that keeps the screen on (G18, T1119), and what our
         # compositor offers and keeps there (G19, T426), and what it offers against the list in the
-        # repository (G21, T611).
+        # repository (G21, T611), and our services' locks against their unit files (G22, T1692).
         "G7",
+        # The sign-in screen and its helper (T1306): two boots.
+        "G20",
+    ],
+    # A new computer into its setup, over a power cut, to the sign-in screen
+    # (T1757): three starts, a job of its own (T1491).
+    "setup": [
+        "G26",
     ],
     "memory": [
         # The memory guarantees: one boot of a 4 GiB machine, a few minutes.
         "M1",
+        # The memory guard as shipped and with pausing on (T1308): one boot of
+        # a 4 GiB machine.
+        "MG1",
         # The development door (also records D2): two starts of the dev image.
         "D1",
         # The dev image with no TPM (T260): four starts.
@@ -183,6 +206,10 @@ GROUPS = {
 # What a test needs beyond the sealed, installed TEST disk; the job makes it
 # only when a test of its group needs it.
 NEEDS = {"P0": "product", "PN": "nvidia", "PD": "product", "PC": "product", "U1": "imageb", "U3": "imageb imageold", "DL1": "apprepo"}
+
+# The results a test must give, where one that is missing would otherwise go
+# unseen: the verdict fails without it (T1308).
+RECORDS = {"MG1": ("MG1",), "DL1": ("DL1", "DL2", "DL3", "DL4", "DL5")}
 
 # Tests that boot no installed TEST disk of this run: those of the product
 # images (with P0, P1 and P2; task T084), and U3, which boots main's image and
@@ -282,6 +309,8 @@ def merge(out, only, dirs, half="all"):
         n = len(runs.get(t, []))
         if n != 1:
             problems.append(f"{t} was run by {n} jobs (must be exactly one)")
+    got = {r["id"] for r in results}
+    problems += [f"{i} gave no result" for t in want for i in RECORDS.get(t, ()) if i not in got]
     for t in runs:
         if t not in want:
             problems.append(f"{t} was run but not asked for")

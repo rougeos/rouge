@@ -1,0 +1,24 @@
+[Unit]
+Description=Finish an update that takes more than one restart (rouge-update --then)
+Documentation=file:///usr/bin/rouge-update
+# Task T1489. It only finishes what a person or the timer already asked for: it
+# does nothing unless the record names a version still to come, it stages as
+# --auto does, and it restarts nothing.
+ConditionPathExists=/var/lib/rouge/machine/update/record.json
+# Not before the system has started: nothing of the start waits for it. On a
+# counted start, not before that start is marked good: systemd-bless-boot is
+# then part of the start (its generator), and ends only once the check has
+# passed. On a start that is not counted it is not, and this order says nothing:
+# --then then asks itself what the check asks, before it stages anything.
+After=multi-user.target systemd-bless-boot.service rouge-accounts.service rouge-boot-fallback.service
+WantsMountsFor=/var/lib/rouge/machine
+
+[Service]
+Type=exec
+ExecStart=/usr/bin/rouge-update --then
+# One more group of calls is refused (os/docs/service.md, task T1228).
+SystemCallFilter=~@aio
+SystemCallErrorNumber=EPERM
+
+[Install]
+WantedBy=multi-user.target

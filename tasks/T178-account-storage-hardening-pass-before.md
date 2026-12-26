@@ -5,8 +5,8 @@ status: in-progress
 owner: t178-room
 area: os
 created: 2026-12-18
-updated: 2026-12-26T12:17Z
-blocked: Its first item is finished. It lands after the second outside reading, which waits for the owner's answer in T1487. The other items keep their place before a first release.
+updated: 2026-12-26T20:40Z
+blocked: What is left here (fewer writes of the disk's own records at once, and the remaining points) touches the same files as T1557, which is being repaired. It goes on after that has landed.
 ---
 
 ## Goal
@@ -17,7 +17,7 @@ This task is that list, taken in one pass and reviewed by an outside harness bef
 
 ## Done when
 
-- [ ] Headroom for the outer file system's own bookkeeping is enforced, or shown by a longer experiment not to be needed
+- [x] Headroom for the outer file system's own bookkeeping is enforced, or shown by a longer experiment not to be needed
 - [ ] A slow growth of one folder does not fail another user's sign-in with Busy
 - [ ] Shutdown and a concurrent sign-in cannot interleave
 - [ ] Space left set aside by an interrupted operation is found and given back
@@ -103,3 +103,23 @@ This task is that list, taken in one pass and reviewed by an outside harness bef
 - 2026-12-25T08:34Z Metadata room: the second reading's four points done, one commit on base/metadata-room, not pushed. Unit tests 16 of 16, root tests 5 of 5, service-check and its test pass. SV15 and test GB not yet run.
 - 2026-12-25T08:35Z The repairs after the second reading are read and accepted (OS coordinator, 2026-12-25). They join the pieces' joint branch (T1521) after its run in progress; test GB there makes the room through the unit, inside its own limits.
 - 2026-12-26T12:17Z Metadata room, second reading: both points repaired, unit tests 18 of 18. The real-disk checks are waiting for the shared build lock (other builds, over 10 minutes).
+- 2026-12-26T12:47Z Metadata room: folding in the next reading. Still waiting on the shared build lock between steps (over 15 minutes each time, other builds).
+- 2026-12-26T13:13Z Metadata room: the code is ready; checks still queued behind other builds on the shared lock (load about 50, more than 25 minutes for one step).
+- 2026-12-26T13:31Z unblocked
+- 2026-12-26T13:31Z The second outside reading is done. Its points are being repaired by this task's agent. Then the branch base/joint-1 gets its last full run and lands.
+- 2026-12-26T13:35Z Metadata room: still queued for the shared build lock, over an hour now.
+- 2026-12-26T13:46Z Metadata room: still queued for one of the two open build slots (over two and a half hours in all).
+- 2026-12-26T13:49Z The coordinator has read the repairs of the second outside reading whole, before their commit, and accepts them. They are merged into the joint branch when the tests now queued have passed.
+- 2026-12-26T13:52Z Metadata room: still waiting for a build slot (two open, many builds waiting by polling; over three hours in all). Nothing else is left to do but the checks.
+- 2026-12-26T14:28Z Metadata room: both readings folded in, one commit on base/j1-room, not pushed. Unit tests 22 of 22, root tests 6 of 6, installer unit test and service-check pass; each repair taken out makes its test fail. Image build, SV15 and test GB not run.
+- 2026-12-26T14:29Z The review's points are repaired and joined into the joint branch (68b4de609), read whole.
+  - A start that wrote and gained nothing is recorded, and not repeated at every start of the same version. It is tried again when more is free.
+  - The installer and the disk builder now stop, or say so, when the room could not be made in full.
+  - 22 unit tests and 6 on a real disk pass. The first real run on the test PC comes with the joint branch's image.
+- 2026-12-26T15:01Z The joint branch is in its last full run before the merge (51965011710), with every repair of the readings in it.
+- 2026-12-26T16:41Z In the first joint branch. Its full run 51968231346 passed for this piece; the branch lands when the update tests, repeated after a correction of one test, are green (51975267137).
+- 2026-12-26T17:36Z checked: Headroom for the outer file system's own bookkeeping is enforced, or shown by a longer experiment not to be needed
+- 2026-12-26T17:36Z Item 1 is on main: the partition's own bookkeeping has its room and keeps it (SV15). The first run on a real disk with data comes with the test PC's next image.
+- 2026-12-26T19:00Z First real run on the test PC. At its start the room was 1 of 5 GB: the signed-in account's file held the rest of the disk. After a sign-out gave the space back, a second run made all 5 GB within its ten seconds.
+  - A disk that the installer writes gets its room at once; this one is older.
+- 2026-12-26T20:40Z blocked: What is left here (fewer writes of the disk's own records at once, and the remaining points) touches the same files as T1557, which is being repaired. It goes on after that has landed.

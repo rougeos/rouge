@@ -5,6 +5,7 @@ import { mkdir, mkdtemp, rm } from "node:fs/promises";
 import { createServer, type Socket } from "node:net";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
+import { answersServiceAt, type AnswerState, type AnswersRead, type AnswersSave, type AnswersService } from "./answersService.ts";
 import { powerService } from "./powerService.ts";
 import type { ServiceAddress, ServiceMethod } from "./serviceCall.ts";
 
@@ -177,10 +178,79 @@ export const unreadableImage = {
     }],
     image_apps: "not-known",
     shared_disk: 2469606195,
-    sources: [{ name: "flathub", title: "Flathub", ours: false, state: "on", branch: "stable", catalogue_missing: "never-fetched" }],
+    sources: [{ name: "flathub", title: "Flathub", ours: false, state: "on", branch: "stable", catalogue_missing: "never-fetched", mark: "a07b" }],
+    open_mark: "5e1f",
+    sources_mark: "5e88",
   },
   Look: {
     id: "org.gnome.Calculator", source: "flathub", branch: "stable", name: "Calculator", developer: "The GNOME Project", version: "49.1",
     commit: "9e02", download: 3145728, disk: 12582912, brings: [], can_missing: "not-known", permissions_missing: "not-given",
   },
 } as const;
+
+export interface FakeAnswers {
+  /** `answersService`, asked of this stand-in. */
+  readonly service: AnswersService;
+  /** Its socket. */
+  readonly path: string;
+  /** The calls that came, by method, in order. */
+  readonly calls: readonly string[];
+  /** What `rouge-apps` does when an app is removed: its answers are gone, and the revision is higher. */
+  readonly forget: (app: string) => void;
+  readonly stop: () => Promise<void>;
+}
+
+/** A stand-in for the answers service, which keeps `answers` (an app's id to what was said about its
+ *  notifications) from revision 41, and refuses a save for an older one. A test that wants another
+ *  end of a call takes it in `onCall`, and calls `serve` for the usual one. */
+export async function startFakeAnswers(
+  answers: Readonly<Record<string, boolean>> = {},
+  onCall: (call: FakeCall, serve: () => void) => void = (_, serve) => serve(),
+): Promise<FakeAnswers> {
+  const kept = new Map(Object.entries(answers));
+  let revision = 41;
+  const appOf = (id: string) => {
+    const yes = kept.get(id);
+    const state: AnswerState = yes === undefined ? "unanswered" : yes ? "yes" : "no";
+    return { id, words: [{ word: "notifications", state, may_ask: yes === undefined }] };
+  };
+  const serve = (call: FakeCall) => {
+    const { app, answers: given, revision: known } = call.parameters as { app?: string; answers?: { word: string; yes: boolean }[]; revision?: number };
+    if (call.method === "Read") return call.answer({ apps: (app === undefined ? [...kept.keys()].sort() : [app]).map(appOf), revision });
+    if (call.method !== "Save" || app === undefined || given === undefined) return call.fail("BadRequest");
+    if (known !== undefined && known !== revision) return call.fail("Changed");
+    if (given.some(({ word }) => word !== "notifications")) return call.fail("UnknownWord");
+    for (const { yes } of given) kept.set(app, yes);
+    revision++;
+    call.answer({ app: appOf(app), revision });
+  };
+  const fake = await startFakeService({ interface: "com.rougeos.Answers", socket: { path: "" } }, (call) => onCall(call, () => serve(call)));
+  const path = join(fake.folder, "service");
+  return {
+    path, service: answersServiceAt(path), calls: fake.calls, stop: fake.stop,
+    forget: (app) => {
+      kept.delete(app);
+      revision++;
+    },
+  };
+}
+
+/** What `answersService` answers, for the fake controller of a canvas entry: a list, a save refused
+ *  because something changed meanwhile, a save that is not known, and a system without the service. */
+export const fakeAnswers: {
+  readonly list: AnswersRead;
+  readonly changed: AnswersSave;
+  readonly notKnown: AnswersSave;
+  readonly noService: AnswersRead;
+} = {
+  list: {
+    kind: "read", revision: 41,
+    apps: [
+      { id: "org.gnome.Calendar", words: [{ word: "notifications", state: "yes", mayAsk: false }] },
+      { id: "org.gnome.Maps", words: [{ word: "notifications", state: "no", mayAsk: false }] },
+    ],
+  },
+  changed: { kind: "refused", reason: "changed" },
+  notKnown: { kind: "notKnown" },
+  noService: { kind: "noService" },
+};

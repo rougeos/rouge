@@ -5,7 +5,7 @@ status: in-progress
 owner: t448-resize-corners
 area: kit
 created: 2026-12-24
-updated: 2026-12-24T05:05Z
+updated: 2026-12-26T12:09Z
 blocked: waiting for the owner's answer
 waiting: the owner
 parent: T426
@@ -33,27 +33,21 @@ What is wanted: one word, "not in captures", heeded by recordings, screen sharin
 
 ## Choice
 
-After a restart, each window comes back behind a grayed picture of how it last looked, until its app is ready (your choice on T426). Which windows of other makers' apps should get such a picture?
+You asked what macOS does. It keeps a picture of every window, of every app, unless the app says no for that window. That is the first choice below, with one difference: on a Mac an app can say no.
 
-Why it is a question: other makers' apps have no way to tell the desktop that a window is private. We tried Firefox and Chromium. With a page open, Chromium's private window looks to the desktop exactly like an ordinary one. Firefox says it only in its title, late, and in the person's language. Neither browser brings a private window back, so its picture would stand there for a window that never returns.
+Firefox does say no there, for its private windows only. Its ordinary windows may be pictured. For Chromium's private windows I found no such word in the files I read, so I cannot say.
 
-New since this was first asked: two outside reviewers read the design, and both advise the second choice. They name messengers that lock themselves, banking apps and terminals too, whose last content would be seen in gray before the person unlocks the app.
+The Mac keeps the pictures encrypted, and shows them only until the app is ready. I read this in Apple's and Firefox's own code and in one developer's study. I did not try it on a Mac.
 
-They also point out that the second choice costs less than it sounds. Most other makers' apps do not tell us which window is which yet, so only one window of each could have a picture, and sometimes the wrong one.
+On Linux an app has no way to say no yet. So we cannot copy the Mac fully: we would picture Firefox's private windows, which a Mac never does.
 
-I still lean to the third, because it is nearest to what you asked for and to what a Mac does. The pictures are in the person's own locked folder, and are shown only after they have signed in.
+That is why I still lean to the third choice. It is the Mac's way for nearly all apps, and we say no for browsers and password managers, as they cannot say it themselves. Once the public proposal is agreed and browsers use it, their ordinary windows get a picture too, as on a Mac.
 
-With the third choice, most windows look as they did. A browser is a gray frame with its icon until it is back, so a private page never leaves a picture on the disk.
+What the third choice does not cover: messengers that lock themselves, banking apps and terminals. Their last content would be seen in gray for a moment after you sign in. For this reason two outside reviewers advise the second choice.
 
-For screenshots, recordings and shared screens, the page behind this proposes the following, unless you say otherwise.
+So, which windows of other makers' apps should get a picture after a restart?
 
-Our own apps can mark a window as hidden, and a password field is always covered. You can hide any window yourself from its menu or the dock, and also show one that its app hides.
-
-In a capture, a hidden window is a flat shape with a sign that it is hidden on purpose. Leaving it out would show what lies behind it. If you take a screenshot of that one window yourself, you get it as it is.
-
-There is a public proposal that would let browsers say it themselves. It is not agreed yet; when it is, we take it up and their ordinary windows get their picture too.
-
-1. All of them. Everything looks as it did, but a private window can leave a picture on the disk
+1. All of them, as on a Mac. A private window can leave a picture on the disk, as it cannot say no here
 2. None. Nothing private is kept, but other makers' apps come back as gray frames with their icon
 3. All but browsers and password managers, which come back as a gray frame
 
@@ -93,3 +87,11 @@ Lean: 3
 - 2026-12-24T01:38Z The page is accepted by the coordinator and the question is with the owner: which windows of other makers' apps get a picture for a restart. Nothing is built before the answer.
 - 2026-12-24T04:19Z reworded: After a restart, each window comes back behind a grayed picture of how it last looked, until its app is ready (your choice on T426). Which windows of other makers' apps should get such a picture? Why it is a question: other makers' apps have no way to tell the desktop that a window is private. We tried Firefox and Chromium. With a page open, Chromium's private window looks to the desktop exactly like an ordinary one. Firefox says it only in its title, late, and in the person's language. Neither browser brings a private window back, so its picture would stand there for a window that never returns. New since this was first asked: two outside reviewers read the design, and both advise the second choice. They name messengers that lock themselves, banking apps and terminals too, whose last content would be seen in gray before the person unlocks the app. They also point out that the second choice costs less than it sounds. Most other makers' apps do not tell us which window is which yet, so only one window of each could have a picture, and sometimes the wrong one. I still lean to the third, because it is nearest to what you asked for and to what a Mac does. The pictures are in the person's own locked folder, and are shown only after they have signed in. With the third choice, most windows look as they did. A browser is a gray frame with its icon until it is back, so a private page never leaves a picture on the disk. For screenshots, recordings and shared screens, the page behind this proposes the following, unless you say otherwise. Our own apps can mark a window as hidden, and a password field is always covered. You can hide any window yourself from its menu or the dock, and also show one that its app hides. In a capture, a hidden window is a flat shape with a sign that it is hidden on purpose. Leaving it out would show what lies behind it. If you take a screenshot of that one window yourself, you get it as it is. There is a public proposal that would let browsers say it themselves. It is not agreed yet; when it is, we take it up and their ordinary windows get their picture too. (1: All of them. Everything looks as it did, but a private window can leave a picture on the disk; 2: None. Nothing private is kept, but other makers' apps come back as gray frames with their icon; 3: All but browsers and password managers, which come back as a gray frame)
 - 2026-12-24T05:05Z The page is on main in cedadf6c4.
+- 2026-12-26T12:08Z answered: What does macOS do?
+- 2026-12-26T12:09Z asked: You asked what macOS does. It keeps a picture of every window, of every app, unless the app says no for that window. That is the first choice below, with one difference: on a Mac an app can say no. Firefox does say no there, for its private windows only. Its ordinary windows may be pictured. For Chromium's private windows I found no such word in the files I read, so I cannot say. The Mac keeps the pictures encrypted, and shows them only until the app is ready. I read this in Apple's and Firefox's own code and in one developer's study. I did not try it on a Mac. On Linux an app has no way to say no yet. So we cannot copy the Mac fully: we would picture Firefox's private windows, which a Mac never does. That is why I still lean to the third choice. It is the Mac's way for nearly all apps, and we say no for browsers and password managers, as they cannot say it themselves. Once the public proposal is agreed and browsers use it, their ordinary windows get a picture too, as on a Mac. What the third choice does not cover: messengers that lock themselves, banking apps and terminals. Their last content would be seen in gray for a moment after you sign in. For this reason two outside reviewers advise the second choice. So, which windows of other makers' apps should get a picture after a restart? (1: All of them, as on a Mac. A private window can leave a picture on the disk, as it cannot say no here; 2: None. Nothing private is kept, but other makers' apps come back as gray frames with their icon; 3: All but browsers and password managers, which come back as a gray frame)
+- 2026-12-26T12:09Z The owner asked what macOS does. Read, not tried on a Mac:
+  - Every window that takes part in the Mac's restoring is pictured, unless the app turns it off for that window (AppKit's header, `disableSnapshotRestoration`: "While snapshot restoration is disabled, the window will not be snapshotted for restorable state").
+  - Firefox turns it off for private windows only (its source, `nsCocoaWindow.mm`: "Make sure that window titles don't leak to disk in private browsing mode due to macOS' resume feature").
+  - Chromium: no such call in the three window files read. That does not show that there is none.
+  - The pictures are encrypted, with a key in the person's keychain (one developer's study of the format).
+  - The question is with the owner again, with this answer first. The lean stays 3.

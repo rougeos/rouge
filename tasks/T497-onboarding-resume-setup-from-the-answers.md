@@ -5,9 +5,11 @@ status: in-progress
 owner: apps-t497
 area: apps
 created: 2026-12-22
-updated: 2026-12-26T12:01Z
+updated: 2026-12-26T20:44Z
+blocked: Waiting for the owner to review the fixed Onboarding panel and sign-in handoff in iteration 3.
+waiting: the owner
 parent: T118
-preview: canvas kit/t497-app: Apps/Onboarding/Welcome to Rouge; Apps/Onboarding/Personal setup
+preview: canvas kit/t497-flow: Apps/Onboarding/Welcome to Rouge; Apps/Onboarding/Personal setup
 ---
 
 ## Goal
@@ -31,6 +33,9 @@ Follow D501 and T461. Coordinate with OS and Kit on which answers can be collect
   - Also, let's use the real animated background.
   - Also, let's try with a fixed window size (the controls and content inside can change size).
 - 2026-12-26T12:01Z agent, state: A second reviewer found that the sample creates the account before recovery is confirmed and treats skipped setup steps as finished. I’ll fix both, remove the duplicate computer summary and use the animated background with a fixed window and panel.
+- 2026-12-26T13:09Z agent, iteration 3: Try Welcome to Rouge offline. Confirm recovery, then sign in to reach one editable overview. The panel stays the same size over the lock screen’s animated gold background.
+  - Open Personal setup to try a second user online. Skipped choices stay marked Later. Both entries simulate setup and reset on reopening. Use sample details only.
+  - Does the handoff after sign-in make sense now, and how does the fixed panel feel?
 
 ## Done when
 
@@ -100,3 +105,39 @@ Follow D501 and T461. Coordinate with OS and Kit on which answers can be collect
 - 2026-12-26T12:01Z Independent review complete. The OS plan in T863 places account creation at recovery confirmation. Move the action there, keep sign-in for the new person and let only a successful sign-in open personal choices. Distinguish optional mail accounts from the local administrator.
   - The personal summary should distinguish deferral from completed setup. Use current Settings choices for apps. Both stages already have fixed dimensions. Hold the panel and navigation steady, and let the existing gold background move.
   - Sent detailed recommendations to Apps. Source and saved drawings only. No new preview or live checks.
+- 2026-12-26T12:54Z started: Prepare the third design round in a separate copy of the two full setup samples. Use the moving gold Sand scene, one fixed frame and the sign-in handoff in D528. The owner’s preview stays unchanged.
+- 2026-12-26T12:59Z Started the next sample on e007efd05. Only the full setup entry pair and their types are carried over. The registered branch and separate saved-answer example remain in place.
+  - The first administrator is a fixed example. Its creation follows confirmation, and the handoff at sign-in leads directly to one personal overview.
+- 2026-12-26T13:02Z The sample now uses the lock screen’s GoldBackground under a single fixed panel. Accessibility also offers Reduce motion.
+  - A confirmed sample key enables account creation. Sign-in hands off to a single editable overview. Later users start on that overview with a separate example account.
+  - The scoped type check passed. The first private drawing caught an unnamed translation value in the computer label. Named it and started fresh drawings.
+- 2026-12-26T13:05Z The connected example now has its own signed-in person. A personal language or keyboard override leaves the machine’s selection alone. Only a chosen app, account or backup destination replaces Later.
+  - Both entries and twelve other pages drew offscreen. Four additional drawings loaded another React instance from outside the worktree. Repeating those with the same dependencies as the sample.
+- 2026-12-26T13:06Z Signed local sample f16e75493 on kit/t497-flow is ready for Apps review. The existing preview remains registered.
+  - The Onboarding type check passed. The two opening screens drew at 1× and 2× in both appearances. Sixteen additional private drawings at 1× include Accessibility, recovery, sign-in and the personal overview.
+  - The shared Sand scene is still in snapshots. The sample desktop has a fixed Wi-Fi symbol and clock. No live interaction, setup service, password, system change, persistence, workflow or push.
+- 2026-12-26T13:09Z preview: canvas kit/t497-flow: Apps/Onboarding/Welcome to Rouge; Apps/Onboarding/Personal setup
+- 2026-12-26T13:09Z Reviewed the fixed panel in eight drawings after a second reviewer traced the flow. Recovery confirmation now precedes account creation. Sign-in leads to one editable overview. Skipped choices still read Later.
+  - The 504 × 480 panel stays in place at the larger text size. Drawings show the shared gold background. Its movement needs the live preview.
+- 2026-12-26T13:09Z blocked: Waiting for the owner to review the fixed Onboarding panel and sign-in handoff in iteration 3.
+- 2026-12-26T13:46Z OS T863 landed the computer’s language, keyboard and time zone beside its name. Use the services in os/docs/computer-answers.md for the values. The answered list identifies durable setup steps. A missing list means unknown. A successful restart of the computer settings service and the answer’s presence confirm that it persisted. Keep personal settings separate.
+- 2026-12-26T19:11Z Checked the third sample against OS T1561 and T1757. The USB stick has no network. Offer a network or Continue offline on the installed computer before its first account.
+  - Carry over confirmed language, keyboard, time zone, computer name, larger instructions, increased contrast and reduced motion. A preinstalled computer with no answers starts at Welcome. The current preview stays in review.
+- 2026-12-26T19:16Z OS clarified T1757. The USB choices arrive through an unprotected file on the start partition. Use only known options as suggestions. Apply accessibility from the first frame and let the person review the choices before saving them. A suggestion alone cannot complete a question.
+  - Ask for the computer name on the installed system until OS defines how to carry free text. A network remains optional there.
+- 2026-12-26T20:09Z T1769 compared 32 restarts using generated choices. The next question follows the confirmed answers. A missing list calls for another read. Keep the full locale and keyboard variant when returning to a step.
+  - OS T1757 needs a way to recover an explicit offline choice, reviewed accessibility changes and pending edits before account creation. The preview and its review stay as they are.
+- 2026-12-26T20:11Z OS proposed a private progress folder cleared at account creation and validated suggestions available before the first picture (T1757). Sent the three checkbox labels to Kit and OS. A generated example with page, explicit offline choice, reviewed accessibility settings and original plus unfinished keyboard pair took 237 bytes.
+  - The draft fits. How setup observes a later change to an already confirmed value is still open. The network page also depends on Q400.
+- 2026-12-26T20:12Z Kit T1772 covers applying accessibility before the first frame without a desktop session. T1774 covers typing with the chosen keyboard before entering a name or password.
+  - A live keyboard change is separate from saving it. The service can repeat a layout even when storage is full. Asked OS to distinguish a repeated answer that will survive restart.
+- 2026-12-26T20:19Z OS T1775 proposes the values read back from disk alongside the answered list. Compare the new value, including the layout and variant, to confirm a second change.
+  - T1776 gives a personal language and keyboard precedence on sign-in under D421. A signal from locale1 calls for rereading the live choice.
+- 2026-12-26T20:21Z OS confirmed that both the saved keyboard and a personal override include the variant. A plain layout has an empty variant string. Check that switching back from a variant clears it.
+  - T1774 and T1776 cover changes while signed in. A new personal language applies on the next sign-in.
+- 2026-12-26T20:36Z T1778 found that an active keyboard and a previously answered question can incorrectly confirm a new choice. The proposed OS T1775 and Kit T1780 interface separates the active choice from one saved on disk.
+  - Keep an unconfirmed edit and wait before submitting a newer choice. These were generated comparisons. The installed path and design review remain open.
+- 2026-12-26T20:41Z The first account service landed in 0fac40097. T1782 checks the handoff to sign-in after an interrupted confirmation with generated replies. The design review is unchanged.
+- 2026-12-26T20:44Z T1782 checked an interrupted account confirmation. Read the computer state again. When setup ends, wait for actual sign-in before reading that person’s choices. Keep skips separate from choices the person has not seen. The sample currently labels both Later.
+- 2026-12-26T20:44Z OS T1775 reports no current language on a new machine until chosen. The sample’s English and UTC selections are suggestions only. Send just LANG for language and use Etc/UTC for the UTC choice.
+  - A system reload can delay the saved answer by about 30 seconds. Keep an unanswered edit pending until a fresh reading resolves it. These service changes are still on the OS branch.

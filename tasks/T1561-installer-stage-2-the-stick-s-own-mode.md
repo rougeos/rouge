@@ -5,8 +5,8 @@ status: in-progress
 owner: t1558-installer
 area: os
 created: 2026-12-25
-updated: 2026-12-26T11:32Z
-blocked: Finished. It waits for the second outside review (T1487) and lands after the joint branch (T1521), together with T1559.
+updated: 2026-12-26T21:09Z
+blocked: The joint branch base/joint-6 (installer, signature rule, the desktop's thirty-second build) is in its full run, 52009046582.
 parent: T1558
 ---
 
@@ -90,3 +90,17 @@ It is the second stage of the installer's design (T1558), after the engine (T155
   - Before it lands with the first stage (T1559): the second outside review, a merge with what is on main by then, and one full run.
 - 2026-12-26T05:00Z blocked: Finished. It waits for the second outside review (T1487) and lands after the joint branch (T1521), together with T1559.
 - 2026-12-26T11:32Z Swap size (D426) added to base/installer-stick at 15365950a; run 51941568458.
+- 2026-12-26T12:31Z Two test failures of run 51941568458 repaired at 3dd1e0218; run 51947908857.
+- 2026-12-26T13:15Z Run 51947908857 (3dd1e0218) is green. Review points repaired at e030e3156, pushed with [updates]; run to follow.
+- 2026-12-26T13:56Z Run 51952886517 (e030e3156, review points repaired) is green.
+- 2026-12-26T19:04Z unblocked
+- 2026-12-26T19:04Z Next to land. Its branch takes the second joint branch in now, so that one full run is all that is left once that one is on main.
+- 2026-12-26T19:04Z Merging base/joint-2 (389192538) into base/installer-stick; nothing pushed.
+- 2026-12-26T19:06Z base/joint-2 merged into base/installer-stick locally; source checks and unit tests pass. Not pushed.
+- 2026-12-26T19:07Z The merge with the second joint branch is read and accepted (local). A disk without room for its file system's own bookkeeping now fails the installation, in words of its own.
+  - Being added: the list of notes for the screens, and a stand-in of the service with made-up disks, so that the screens can be built without a stick.
+- 2026-12-26T19:10Z Note codes listed in the interface, a stand-in service for the screens, sleep services held out of the stick's list. Committed locally, not pushed.
+- 2026-12-26T19:10Z The notes for the screens are listed in the interface, and the stand-in with made-up disks is written, read and tried by the coordinator (2c4d6d525, local). Kit and Apps have its command.
+- 2026-12-26T19:17Z Apps has gone through the stand-in with every disk and all seven endings, and it holds (T1758). Their screens match a state to its plan by the plan's id and never repeat Start by themselves.
+- 2026-12-26T20:44Z blocked: Built, read and accepted. It lands in the joint branch with the signature rule and the desktop's thirty-first build; no agent is on it now.
+- 2026-12-26T21:09Z blocked: The joint branch base/joint-6 (installer, signature rule, the desktop's thirty-second build) is in its full run, 52009046582.
