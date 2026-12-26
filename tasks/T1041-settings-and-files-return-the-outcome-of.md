@@ -5,7 +5,7 @@ status: done
 owner: kit-coordinator
 area: kit
 created: 2026-12-23
-updated: 2026-12-26T15:26Z
+updated: 2026-12-26T15:32Z
 parent: T802
 ---
 
@@ -81,6 +81,8 @@ Check the smallest request that can reach Files with the exact entry under Home 
 - 2026-12-26T12:56Z Head dea53ce4e green on a hosted arm64 runner: core 404+ and backend 73 tests, clippy, types, apps tests 79 pass 1 skipped, show-in-files and launches 217 PASS, 4 UNJUDGED (launches checks that need a namespace the runner does not give). Fault runs started.
 - 2026-12-26T13:13Z Head 69b64e888: show-in-files 24 of 24 PASS on the build machine; every fault of the outside reading's points was seen caught by its check (one check was repaired first, then seen to fail).
 - 2026-12-26T15:26Z done
+- 2026-12-26T15:32Z Correction to the result above: what is on main is the framework's side, the request, its answers and a window that serves it, seen in Kit's own example app.
+  - The Files app does not serve such a request yet, and an app that asks hears that nobody answered. That is T1710.
 
 ## Result
 

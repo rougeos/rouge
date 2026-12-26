@@ -5,7 +5,7 @@ status: in-progress
 owner: t555-bar-housing
 area: kit
 created: 2026-12-22
-updated: 2026-12-26T13:06Z
+updated: 2026-12-26T15:55Z
 waiting: the owner
 preview: canvas kit/t555-now-playing: Menu bar: try now playing
 ---
@@ -345,3 +345,4 @@ What is not known yet and comes first, as a short written design: where each val
 - 2026-12-26T13:01Z Iteration 5 taken over by t555-bar-housing: bar exactly as tall as the camera housing, a still visualizer, a Visualizer switch in the try entry.
 - 2026-12-26T13:05Z Iteration 5 on kit/t555-now-playing (main merged in): the housing bar is 34 pt like the housing (was 36); still level bars (white, 4 bars) after the title or after the housing; Visualizer Off/Quiet/Middle/Loud in the try entry. Type check clean; looked at off-screen pictures. No checks or workflow run (design round).
 - 2026-12-26T13:06Z preview: canvas kit/t555-now-playing: Menu bar: try now playing
+- 2026-12-26T15:55Z From the Mac coordinator: the base already tells the housing's exact height on the laptop, in whole panel pixels, in a file that every program can read, and nothing where there is no housing (T598). So the bar can take its height from the machine once the owner has settled this round.

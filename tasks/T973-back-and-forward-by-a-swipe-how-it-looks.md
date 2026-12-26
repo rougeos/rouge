@@ -5,7 +5,7 @@ status: in-progress
 owner: t369-scroll
 area: kit
 created: 2026-12-23
-updated: 2026-12-26T10:29Z
+updated: 2026-12-26T15:58Z
 waiting: the owner
 preview: canvas kit/t973-back-swipe: Back by a swipe: to try; Back by a swipe: the looks, held
 ---
@@ -42,6 +42,19 @@ Three looks to compare, on a page that really goes back and forward: an arrow th
   - your turn: Do A and B look right now?
   - Does the distance feel right? The sliders change it.
   - An app gets A unless it asks for B, and the swipe is on from the start: is that right? (my pick: yes)
+- 2026-12-26T15:51Z owner: Overall very good. Let's try the arrow bigger in the circle, and for the "the page follows" let's try rounding the corners of the page that slides on top.
+- 2026-12-26T15:51Z agent, state: seen
+- 2026-12-26T15:51Z agent, state: On it: a larger arrow, and rounded corners on the page on top.
+- 2026-12-26T15:53Z agent, iteration 3: The arrow is larger in its button, and in B the page on top has rounded corners.
+  - A: the arrow is 28 pt now, it was 20. The button is still 40. A new slider, "The arrow", sets the size while you look.
+  - B: the page that slides has the same corners as the window's card. They show only while it moves; at rest nothing changes.
+  - In dark, the corner is only a thin line, because both pages are nearly black.
+  - I checked these in pictures, light and dark, not in motion. If the preview is open, close it and open it again.
+  - your turn: Is 28 right for the arrow? If not, tell me the slider's number.
+  - Are the corners right, also in dark? I can make the line there stronger.
+  - Does the distance feel right? The other three sliders change it.
+  - An app gets A unless it asks for B, and the swipe is on from the start: is that right? (my pick: yes)
+- 2026-12-26T15:56Z agent, state: On it: a second shape for the arrow, a half-round tab at the window's edge.
 
 ## Done when
 
@@ -121,3 +134,16 @@ Three looks to compare, on a page that really goes back and forward: an arrow th
   - The largest step between two readings was 88 pt, about twice the ones beside it. A late frame or a reading that skipped one would both look like that; the trial cannot tell them apart.
   - One line in the focused canvas's log is not explained: an excerpt of the canvas's own sidebar code (`canvasSidebar.tsx`, line 142). The trial kept only that line, so what it warned of is not known. The strokes in the canvas all worked.
   - Not tried: real fingers on iteration 2, and macOS.
+- 2026-12-26T15:51Z started: Iteration 3: a larger arrow in the circle, and rounded corners on the page that slides on top.
+- 2026-12-26T15:53Z Iteration 3 is posted (7b9ce906b).
+  - Owner, 2026-12-26T15:51Z: "Overall very good. Let's try the arrow bigger in the circle, and for the "the page follows" let's try rounding the corners of the page that slides on top."
+  - A: the arrow is 28 points in its button of 40, from 20, with a slider to judge it by.
+  - B: the page that slides has the corners of the window's card (10 points), so they show only while it moves.
+  - The types are clean, and both entries are drawn in light and dark. The movement was not tried again: only the look changed.
+- 2026-12-26T15:55Z Owner, 2026-12-26, in chat: "For the back/previous gestures, let's also try a shape that looks more like the chrome previous/next swipe indicator."
+  - It is one more look beside the round button, not in its place. The next iteration shows both.
+- 2026-12-26T15:58Z The second shape of the arrow look is drawn (6d0c74f4e): a half-round tab, flat against the window's edge, beside the round button.
+  - It comes out with the fingers, is at its full 48 points when the swipe counts, and is twice as high. Only its fill turns to the accent.
+  - A switch under the window changes the shape. The arrow and the tab's width have sliders.
+  - Looked at in pictures: light and dark, both sides, at a half swipe and at one that counts.
+  - The strokes run on hosted Linux now (gh-51971768477), and the iteration is posted when they are right.
