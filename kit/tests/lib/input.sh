@@ -13,7 +13,7 @@ case "$1" in
   move) send move "$2" "$3" ;;
   click) send move "$2" "$3"; sleep 0.1; send click; sleep 0.1 ;;
   scroll) send scroll "$2" ;;
-  type) shift; wtype -d 15 "$*" ;;
+  type) shift; wtype -d 15 -- "$*" ;;
   key)
     shift
     # A key with any modifiers before it, joined by "+": "ctrl+a", "shift+ctrl+Home".
