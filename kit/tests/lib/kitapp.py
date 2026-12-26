@@ -5,29 +5,52 @@ read per-thread CPU and memory from /proc, and drive the headless session's poin
 Linux only, like the session they run in (tests/lib/session.sh). Nothing here talks to the
 renderer's own sockets.
 """
-import json, os, re, shutil, socket, statistics, subprocess, sys, time
+import atexit, functools, json, os, re, shutil, socket, statistics, subprocess, sys, time
 
 LIB = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(os.path.dirname(LIB))  # kit/
-RESULTS = os.path.join(ROOT, "tests", "results")
-# A Unix socket's path is limited to 107 bytes (sun_path), and the checks put their apps' sockets
+# A Unix socket's path is limited to 107 bytes, 103 on macOS (sun_path); the checks put their apps' sockets
 # in RUN (an inspect socket, the renderer's beside it with ".renderer" added, a canvas's control
 # socket), up to about 40 bytes below it. A workspace on a long path (a git worktree's) leaves too
 # little: binding then failed far from the cause. So RUN is tests/run when that leaves the room, and
 # otherwise a short folder of this workspace's own under the temporary directory (printed once).
-SOCKET_PATH_MAX = 107
+#
+# RUN and RESULTS (tests/results: what is kept to look at) are made when a name of theirs is first
+# asked for, `from kitapp import RUN` or `kitapp.RUN`, and when an app starts; not by importing this
+# file, which plain tests do on any machine (T1171). In this file: run_folder(), results_folder().
+SOCKET_PATH_MAX = 103 if sys.platform == "darwin" else 107
 _RUN_ROOM = 48
-RUN = os.path.join(ROOT, "tests", "run")
-if len(RUN) + _RUN_ROOM > SOCKET_PATH_MAX:
-    import zlib
-    RUN = os.path.join("/tmp", f"kit-run-{zlib.crc32(ROOT.encode()):08x}")
-    if len(RUN) + _RUN_ROOM > SOCKET_PATH_MAX:
-        raise SystemExit(f"kitapp: no short folder for the apps' sockets ({RUN})")
-    if not os.environ.get("KIT_RUN_NOTED"):
-        os.environ["KIT_RUN_NOTED"] = "1"
-        print(f"kitapp: run folder {RUN} (the workspace's path is too long for sockets under tests/run)",
-              file=sys.stderr, flush=True)
-os.makedirs(RUN, exist_ok=True)
+
+
+@functools.cache
+def run_folder():
+    run = os.path.join(ROOT, "tests", "run")
+    if len(run) + _RUN_ROOM > SOCKET_PATH_MAX:
+        import zlib
+        run = os.path.join("/tmp", f"kit-run-{zlib.crc32(ROOT.encode()):08x}")
+        if len(run) + _RUN_ROOM > SOCKET_PATH_MAX:
+            raise SystemExit(f"kitapp: no short folder for the apps' sockets ({run})")
+        if not os.environ.get("KIT_RUN_NOTED"):
+            os.environ["KIT_RUN_NOTED"] = "1"
+            print(f"kitapp: run folder {run} (the workspace's path is too long for sockets under tests/run)",
+                  file=sys.stderr, flush=True)
+    os.makedirs(run, exist_ok=True)
+    return run
+
+
+@functools.cache
+def results_folder():
+    results = os.path.join(ROOT, "tests", "results")
+    os.makedirs(results, exist_ok=True)
+    return results
+
+
+def __getattr__(name):
+    """RUN and RESULTS, asked of this module by another."""
+    folder = {"RUN": run_folder, "RESULTS": results_folder}.get(name)
+    if folder is None:
+        raise AttributeError(f"module {__name__!r} has no attribute {name!r}")
+    return folder()
 
 
 def socket_path(path):
@@ -35,7 +58,16 @@ def socket_path(path):
     if len(path) > SOCKET_PATH_MAX:
         raise SystemExit(f"socket path is {len(path)} bytes, over the {SOCKET_PATH_MAX} a Unix socket allows: {path}")
     return path
-os.makedirs(RESULTS, exist_ok=True)
+
+
+def inspect_path(path):
+    """`path` for KIT_INSPECT, if the renderer's own socket beside it can be reached too. The
+    renderer binds a longer one through an alias and says nothing, and every request then waits
+    for it (hosted macOS run 51274582400)."""
+    socket_path(path + ".renderer")
+    return path
+
+
 NODE = os.environ.get("KIT_NODE") or shutil.which("node") or "node"
 CLI = os.path.join(ROOT, "packages", "cli", "node", "cli.mjs")
 DEMO = os.path.join(ROOT, "apps", "demo")
@@ -151,9 +183,10 @@ class App:
     def __init__(self, tab="basics", size="1000x760", n=0, painter="cpu", bundle=BUNDLE, dev=False,
                  single=False, env=None, db=None, cwd=None, args=(), pass_fds=()):
         check_seat()
-        self.insp_path = os.path.join(RUN, f"inspect-{n}.sock")
-        self.prob = socket_path(os.path.join(RUN, f"probe-{n}.sock"))
-        socket_path(self.insp_path + ".renderer")
+        run = run_folder()
+        results_folder()  # the checks write their pictures there by its path
+        self.insp_path = inspect_path(os.path.join(run, f"inspect-{n}.sock"))
+        self.prob = socket_path(os.path.join(run, f"probe-{n}.sock"))
         for p in (self.insp_path, self.prob, self.insp_path + ".renderer"):
             if os.path.exists(p):
                 os.remove(p)
@@ -161,8 +194,10 @@ class App:
         # Only the demo opens the probe socket (apps/demo/src/probe.ts); waiting for it from any
         # other app sat out wait_sockets' whole timeout at every start.
         self.has_probe = dev or os.path.realpath(bundle).startswith(os.path.realpath(DEMO) + os.sep)
-        e = dict(os.environ, DEMO_TAB=tab, DEMO_DB=db or os.path.join(RUN, "bench.db"), DEMO_PROBE=self.prob,
+        e = dict(os.environ, DEMO_TAB=tab, DEMO_DB=db or os.path.join(run, "bench.db"), DEMO_PROBE=self.prob,
                  KIT_INSPECT=self.insp_path, DO_NOT_TRACK="1")
+        # As the scripts that start an installed app set it (docs/environment.md).
+        e.setdefault("MALLOC_ARENA_MAX", "2")
         for vs in PAINTER_ENV.values():
             for k in vs:
                 e.pop(k, None)
@@ -173,7 +208,7 @@ class App:
                 e.pop(k, None)
             else:
                 e[k] = v
-        self.err_path = os.path.join(RUN, f"app-{n}.err")
+        self.err_path = os.path.join(run, f"app-{n}.err")
         self.err = open(self.err_path, "w")
         # size None: no --size, the app's own (kit.size in its package.json) or kit's default.
         sized = ["--size", size] if size is not None else []
@@ -201,9 +236,13 @@ class App:
         raise RuntimeError("no first frame: " + open(self.err_path).read()[-2000:])
 
     def wait_sockets(self, timeout=10):
-        """Waits for the inspect socket, and for the probe socket when the app is the demo."""
+        """Waits for the inspect socket, and for the probe socket when the app is the demo. One that
+        is not there in time is an error: nothing could be asked of the app (T419)."""
+        wanted = [self.insp_path] + ([self.prob] if self.has_probe else [])
         end = time.time() + timeout
-        while time.time() < end and not (os.path.exists(self.insp_path) and (os.path.exists(self.prob) or not self.has_probe)):
+        while missing := [os.path.basename(p) for p in wanted if not os.path.exists(p)]:
+            if time.time() >= end:
+                raise RuntimeError(f"the app opened no {' and no '.join(missing)} in {timeout} s: " + open(self.err_path).read()[-2000:])
             time.sleep(0.01)
 
     def tree(self):
@@ -421,9 +460,43 @@ def centre(app, id):
     return o["x"] + b[0] + b[2] / 2, o["y"] + b[1] + b[3] / 2
 
 
+_unsent = []
+
+
+def send_input(text):
+    """Lines of test input to the session's virtual pointer and keyboard (vinput, through its
+    FIFO), as the scripts send them: one open of the FIFO a send. The one place a script writes
+    there (T596). A send that fails (the tool gone) prints a FAIL line and the script goes on, so
+    the checks after it still say what they see; the script then ends with a failing status
+    whatever it would have returned (`_unsent_exit`). True if sent.
+    The FIFO is opened without waiting for a reader: with the tool gone, the open fails at once
+    (ENXIO) instead of waiting forever; the write itself waits as usual."""
+    try:
+        fd = os.open(os.path.join(SESSION, "vinput"), os.O_WRONLY | os.O_NONBLOCK)
+        os.set_blocking(fd, True)
+        with open(fd, "w") as f:
+            f.write(text)
+        return True
+    except OSError as e:
+        first = text.strip().splitlines()[0][:80] if text.strip() else ""
+        print(f"FAIL session.input: a line of test input not sent ({first!r}): {e!r}", flush=True)
+        _unsent.append(text)
+        return False
+
+
+@atexit.register
+def _unsent_exit():
+    """At the script's end, after a send that failed: its status fails, whatever the script
+    returned (a stage is judged by its status). Registered as kitapp is imported, so that it runs
+    after the exit hooks registered later."""
+    if _unsent:
+        sys.stdout.flush()
+        sys.stderr.flush()
+        os._exit(1)
+
+
 def pointer(*cmd):
-    with open(os.path.join(SESSION, "vinput"), "w") as f:
-        f.write(" ".join(str(c) for c in cmd) + "\n")
+    send_input(" ".join(str(c) for c in cmd) + "\n")
     time.sleep(0.03)
 
 

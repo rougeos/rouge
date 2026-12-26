@@ -12,22 +12,26 @@ from statistics import median
 import tempfile
 import time
 
-from check import APP, KIT, MANIFEST, SIZE, App, rows, click, check, check_size, failures, node
+from check import APP, KIT, MANIFEST, SIZE, App, rows, click, check, check_size, failures, launch_env, node
 from kitapp import CLI, NODE, window_rect
+
+# The components' first: the bench has a launches.py of its own.
+sys.path[:0] = [str(KIT / "packages/components/test"), str(KIT / "tests/bench")]
+from bench import proc_cpu_ms
+from launches import owner_pid, pause
 from lifetime import sway_close
 from painter import wait_for
-
-sys.path.insert(0, str(KIT / "tests/bench"))
-from bench import proc_cpu_ms
 
 ID = MANIFEST["kit"]["id"]
 ROUNDS = int(os.environ.get("FILES_REOPENS", "3"))
 
 
-def opened(root):
+def opened(root, *, full=False):
     db = root / "apps" / ID / "data/windows.sqlite"
     with closing(sqlite3.connect(db.as_uri() + "?mode=ro", uri=True)) as connection:
-        return connection.execute("select window_key, path, selected from open_windows order by rowid").fetchall()
+        records = connection.execute(
+            "select window_key, path, selected, direction from open_windows order by rowid").fetchall()
+        return records if full else [record[:3] for record in records]
 
 
 def usage(pid, home):
@@ -49,7 +53,7 @@ def shipping_entry(root, home):
     # Measure idle work without the polling used by our in-process driver.
     bundle = str(APP / "dist/app.mjs")
     app = App(bundle=bundle, cwd=APP, size=None, args=["--windowless"],
-              env={"HOME": str(root)})
+              env=launch_env(root))
     pid = app.p.pid
     try:
         assert wait_for(lambda: usage(pid, home)["home"], 8, .05)
@@ -65,7 +69,7 @@ def shipping_entry(root, home):
 
     # Session end preserves the open row. Every subsequent user close must
     # retire only the new row while leaving this exact saved window intact.
-    app = App(bundle=bundle, cwd=APP, size=None, env={"HOME": str(root)})
+    app = App(bundle=bundle, cwd=APP, size=None, env=launch_env(root))
     try:
         app.wait_first_frame()
         app.wait_sockets()
@@ -93,8 +97,10 @@ def activate(root, windowless):
     child.mkdir(parents=True)
     (work / marker).touch()
     (child / "nested").touch()
+    outside = root / "external-folder"
+    outside.mkdir()
     bundle = str(APP / "dist/app.mjs")
-    with patch.dict(os.environ, HOME=str(root)):
+    with patch.dict(os.environ, launch_env(root)):
         os.environ.pop("KIT_NEW_INSTANCE", None)
         app = App(bundle=bundle, cwd=APP, size=None,
                   args=["--windowless"] if windowless else ["--files", str(work)],
@@ -105,6 +111,14 @@ def activate(root, windowless):
 
         def showing_work():
             return [row[1:] for row in opened(root)] == [("Work", "[]")] and rows(app) == work_rows
+
+        def outside_refused():
+            bus = subprocess.run(
+                ["gdbus", "call", "--session", "--dest", ID, "--object-path", "/" + ID.replace(".", "/"),
+                 "--method", "org.freedesktop.Application.Open", json.dumps([outside.as_uri()]), "{}"],
+                capture_output=True, text=True, timeout=10)
+            return (bus.returncode != 0 and "com.rougeos.Launch.NotInHome" in bus.stderr
+                    and str(root) not in bus.stdout + bus.stderr and owner_pid(ID) == pid)
 
         def launch(*extra):
             start = time.time_ns() / 1e6
@@ -119,8 +133,15 @@ def activate(root, windowless):
         try:
             app.wait_sockets()
             assert wait_for(lambda: usage(pid, home)["home"], 8, .05)
+            assert wait_for(lambda: owner_pid(ID) == pid, 8, .05)
             if windowless:
                 assert not opened(root) and window_rect(pid) is None
+                refused = outside_refused()
+                # Allow a wrongly delivered launch time to create a window or a saved row.
+                time.sleep(.3)
+                check("files-lifetime.windowless.refused-before-first-open",
+                      refused and app.p.poll() is None and window_rect(pid) is None and not opened(root),
+                      {"refused": refused, "saved": opened(root)})
                 launch("--open", str(work))
             else:
                 app.wait_first_frame()
@@ -129,21 +150,27 @@ def activate(root, windowless):
             check(f"files-lifetime.{mode}.open-folder", wait_for(showing_work), rows(app))
             click(app, "files-table-first")
             assert wait_for(lambda: json.loads(opened(root)[0][2]) == ["first"])
-            original = opened(root)
+            original = opened(root, full=True)
             launch()
 
             def unchanged():
-                return (opened(root) == original and rows(app) == work_rows
+                return (app.p.poll() is None and window_rect(pid) is not None
+                        and opened(root, full=True) == original and rows(app) == work_rows
                         and "selected" in node(app, "files-table-first").get("states", []))
 
             check(f"files-lifetime.{mode}.activate-visible", unchanged(), original)
             launch("--open", str(work))
             check(f"files-lifetime.{mode}.open-current", unchanged(), original)
-            # Kit delivers both requests. Files accepts one folder in Home.
-            outside = root / "external-folder"
-            outside.mkdir()
-            launch("--files", str(outside))
-            check(f"files-lifetime.{mode}.outside-home", unchanged(), rows(app))
+            # Kit refuses an outside folder before delivery, on both launch routes.
+            check(f"files-lifetime.{mode}.outside-home-bus", outside_refused() and unchanged(), rows(app))
+            refused = subprocess.run([NODE, CLI, "start", "--bundle", bundle, "--files", str(outside)],
+                                     cwd=APP, capture_output=True, text=True, timeout=10)
+            check(f"files-lifetime.{mode}.outside-home", refused.returncode == 1
+                  and len(refused.stderr.splitlines()) == 1 and "this app opens only what is in Home" in refused.stderr
+                  and str(root) not in refused.stdout + refused.stderr and unchanged(),
+                  {"status": refused.returncode, "rows": rows(app)})
+
+            # Kit delivers both paths. Files declines a multi-folder request.
             launch("--files", str(home), str(child))
             check(f"files-lifetime.{mode}.multiple-folders", unchanged(), rows(app))
 
@@ -158,8 +185,8 @@ def activate(root, windowless):
                   {"status": refused.returncode, "said": refused.stderr.replace(str(root), "$HOME")[-300:], "rows": rows(app)})
 
             key = original[0][0]
-            # Pace the extra requests before the timed activation loop.
-            time.sleep(.12)
+            # The bus allows ten calls per second. Start the next group in a fresh interval.
+            pause()
             launch("--open", str(child))
             check(f"files-lifetime.{mode}.open-visible",
                   wait_for(lambda: opened(root) == [(key, "Work/Child", "[]")] and rows(app) == ["nested"]),
@@ -225,7 +252,7 @@ def run(root):
     saved = shipping_entry(root, home)
     app = App(bundle=str(APP / "dist/reopen.mjs"), cwd=APP, size=None,
               args=["--windowless"],
-              env={"HOME": str(root), "FILES_TRIAL": str(root), "KIT_WATCH_DRAWN": "files-table-*"})
+              env={**launch_env(root), "FILES_TRIAL": str(root), "KIT_WATCH_DRAWN": "files-table-*"})
     pid = app.p.pid
     events = root / "events"
 

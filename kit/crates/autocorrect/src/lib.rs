@@ -7,18 +7,19 @@
 //!   apostrophe, dot, `@`, `/` or `_`, and no letter of another script), and it is at most
 //!   [`MAX_LETTERS`] letters long;
 //! - the user's dictionary rejects it, and it is not among the list's known words (its top
-//!   300,000, which hold the names, brands and slang the dictionary lacks);
+//!   300,000, which hold the names, brands and slang the dictionary lacks), but for the common
+//!   slips below;
 //! - of the words one edit away (a letter dropped, added or replaced, two neighbours swapped,
 //!   keeping the first letter or swapping the first two) that the dictionary accepts, the most
 //!   frequent is in the list's top 20,000 and at least [`RATIO`] times as frequent as the next
 //!   one; a known word outside the top counts as frequent as the last word of the top;
 //! - and that word is not on the language's never list (words it never corrects into).
 //!
-//! Two variants, off by default, lift the protection of known words for the common misspellings
-//! in print: a known word outside the top whose correction is among the [`COMMON_TOP`] most
-//! frequent words ([`Variant::CommonTypos`]), and the same only when the correction swaps two
-//! neighbouring letters or doubles or undoubles a letter ([`Variant::CommonSlips`]). They are a
-//! dev setting while the owner chooses (T343).
+//! The common slips: the misspellings frequent in print are known words too (`teh`, `untill`,
+//! `adress`). A known word outside the top is corrected when its correction swaps two
+//! neighbouring letters or doubles or undoubles a letter, and is among the [`COMMON_TOP`] most
+//! frequent words. Any other known word is left alone: `wifi` never becomes `wife` (the owner's
+//! choice, T343).
 //!
 //! Where it runs: on the thread that asks, which may be an interface thread. It waits for
 //! nothing: a [`Library`] loads a language's lists on a thread of its own and answers `None`
@@ -32,37 +33,15 @@ pub use load::{data_dirs, read, Library};
 
 use std::collections::{HashMap, HashSet};
 use std::io::Read;
-use std::sync::atomic::{AtomicU8, Ordering};
+use std::sync::atomic::{AtomicBool, Ordering};
 
 /// How many times as frequent as the next candidate the correction must be.
 pub const RATIO: f64 = 30.0;
 
-/// For [`Variant::CommonTypos`]: how high in the top a known word's correction must rank.
+/// How high in the top the correction of a known word must rank (the common slips).
 pub const COMMON_TOP: usize = 1_000;
 
-/// Which form of the rule corrects.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Variant {
-    /// The rule as measured and shipped: a known word is never corrected.
-    Measured,
-    /// Also a known word outside the top whose correction ranks in the first [`COMMON_TOP`]
-    /// (`teh`, `thier`, `goverment`): the bench's "A-1000" (docs/proposals/autocorrect.md).
-    CommonTypos,
-    /// [`Self::CommonTypos`], but only a correction that swaps two neighbouring letters (`teh`),
-    /// drops one of a doubled pair (`untill`) or doubles a letter (`adress`): the bench's
-    /// "A-1000-T2".
-    CommonSlips,
-}
-
-static VARIANT: AtomicU8 = AtomicU8::new(0);
-
-/// Dev setting (T343): the variant that corrects in this process, until the owner chooses one.
-/// Set from the canvas; not an interface to write an app against.
-pub fn set_variant(variant: Variant) {
-    VARIANT.store(variant as u8, Ordering::Relaxed);
-}
-
-static DEV_STAND_IN: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+static DEV_STAND_IN: AtomicBool = AtomicBool::new(false);
 
 /// Dev setting (T343): where the platform's checker cannot be asked which words it accepts
 /// (macOS), let the English word list stand in for the dictionary ([`Words::dev_stand_in_accepts`]), so
@@ -76,15 +55,6 @@ pub fn dev_stand_in() -> bool {
     DEV_STAND_IN.load(Ordering::Relaxed)
 }
 
-/// The variant that corrects in this process ([`Variant::Measured`] unless set).
-pub fn variant() -> Variant {
-    match VARIANT.load(Ordering::Relaxed) {
-        1 => Variant::CommonTypos,
-        2 => Variant::CommonSlips,
-        _ => Variant::Measured,
-    }
-}
-
 /// The correction of `word` in a field checked in several languages: `None` when the dictionary
 /// of any of them accepts the word, or when none of them is loaded; else the correction their
 /// rules agree on, and `None` when two give different ones. A language takes part when its
@@ -93,7 +63,6 @@ pub fn variant() -> Variant {
 pub fn correction_in(
     languages: &[&str],
     word: &str,
-    variant: Variant,
     words_of: impl Fn(&str) -> Option<std::sync::Arc<Words>>,
     accepted: impl Fn(&str, &[&str]) -> Option<Vec<bool>>,
 ) -> Option<String> {
@@ -108,7 +77,7 @@ pub fn correction_in(
     let mut found: Option<String> = None;
     for &language in &loaded {
         let Some(words) = words_of(language) else { continue };
-        if let Some(c) = words.correction_as(variant, word, |asked| accepted(language, asked)) {
+        if let Some(c) = words.correction(word, |asked| accepted(language, asked)) {
             match &found {
                 Some(f) if *f != c => return None,
                 _ => found = Some(c),
@@ -231,7 +200,8 @@ impl Words {
         (self.top.len(), self.top.len() + self.starts.len())
     }
 
-    /// Whether the list knows `word` (its top 300,000): such a word is never corrected.
+    /// Whether the list knows `word` (its top 300,000): such a word is corrected only as a common
+    /// slip (the crate's documentation).
     pub fn is_known(&self, word: &str) -> bool {
         if self.top.contains_key(word) {
             return true;
@@ -278,18 +248,10 @@ impl Words {
     /// the candidates, and says for each whether the user's dictionary of this language accepts
     /// it (learned words included), or `None` when it does not know: then nothing is corrected.
     pub fn correction(&self, word: &str, accepted: impl FnOnce(&[&str]) -> Option<Vec<bool>>) -> Option<String> {
-        self.correction_as(Variant::Measured, word, accepted)
-    }
-
-    /// [`Self::correction`] by a variant of the rule.
-    pub fn correction_as(&self, variant: Variant, word: &str, accepted: impl FnOnce(&[&str]) -> Option<Vec<bool>>) -> Option<String> {
         if !self.is_correctable(word) {
             return None;
         }
-        // A known word: never in the measured rule; for common typos, only outside the top, and
-        // then only into one of the first words.
-        let lifted = self.is_known(word);
-        if lifted && (variant == Variant::Measured || self.top.contains_key(word)) {
+        if self.top.contains_key(word) {
             return None;
         }
         let candidates = self.candidates(word);
@@ -314,7 +276,8 @@ impl Words {
         if !self.top.contains_key(chosen) || self.never.contains(chosen) {
             return None;
         }
-        if lifted && (!self.common.contains(chosen) || (variant == Variant::CommonSlips && !is_swap_or_doubling(word, chosen))) {
+        // A known word: only a common slip.
+        if self.is_known(word) && !(self.common.contains(chosen) && is_swap_or_doubling(word, chosen)) {
             return None;
         }
         if found.get(1).is_some_and(|&(next, _)| best < RATIO * next) {

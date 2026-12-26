@@ -18,10 +18,17 @@
 //! corner, never scaled. While the producer catches up with a new size, a frame smaller than
 //! the element leaves the element's background showing at the right and bottom, and a larger
 //! one is cropped: the page never stretches and then jumps.
+//!
+//! The renderer tells a listener its box by the listener's key, and again only when the box moves.
+//! A surface that takes the key and the box of another (an element's new source, or a new element
+//! under the same test id) would be told nothing, so what listens is a child of its own over the
+//! whole box, whose key names the element and the source: a new surface is told by its own first
+//! layout, once, as the box is then (T688).
 
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex, OnceLock};
 
+use kit_core::NodeId;
 use kit_core::surface::{self as ks, Alpha, Frame, FrameHandle, Input, Layer, SurfaceClient, SurfaceHost, SurfaceSize};
 use rune::native_surface::{ByteFrame, ColorInfo, Format};
 use rune::{Align, El, NativeSurface, SurfaceFit, Tx, el};
@@ -55,6 +62,7 @@ pub struct FrameStats {
 }
 
 pub struct RuneSurface {
+    name: String,
     main: NativeSurface,
     popup: NativeSurface,
     state: Mutex<State>,
@@ -73,7 +81,7 @@ pub fn get(name: &str) -> Arc<RuneSurface> {
         .unwrap()
         .entry(name.to_string())
         .or_insert_with(|| {
-            let s = RuneSurface { main: NativeSurface::new(), popup: NativeSurface::new(), state: Mutex::default() };
+            let s = RuneSurface { name: name.to_string(), main: NativeSurface::new(), popup: NativeSurface::new(), state: Mutex::default() };
             // A browser engine's output, like any compositor's, is premultiplied.
             s.main.set_premultiplied(true);
             s.popup.set_premultiplied(true);
@@ -115,15 +123,20 @@ pub fn revision() -> u64 {
     REVISION.load(std::sync::atomic::Ordering::Relaxed)
 }
 
-/// Re-runs the view: the popup, the cursor or the caret changed, which are element properties.
-fn rebuild() {
-    REVISION.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
-    if let Some(h) = HANDLE.get() {
-        h.update_if(|_h: &mut Host, _tx: &mut Tx| true);
-    }
-}
-
 impl RuneSurface {
+    /// Re-runs the view it is in: its popup, cursor or caret changed, which are element properties.
+    fn rebuild(&self) {
+        REVISION.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+        self.update(|_h: &mut Host, _tx: &mut Tx| true);
+    }
+
+    /// `f` runs in the state that draws the element that shows it.
+    fn update(&self, f: impl FnOnce(&mut Host, &mut Tx) -> bool + Send + 'static) {
+        let Some(h) = HANDLE.get() else { return };
+        let name = self.name.clone();
+        h.update_where(move |t| t.nodes.iter().find(|(_, n)| n.props.source.as_deref() == Some(name.as_str())).map(|(id, _)| *id), f);
+    }
+
     fn client(&self) -> Option<Arc<dyn SurfaceClient>> {
         self.state.lock().unwrap().client.clone()
     }
@@ -214,30 +227,28 @@ impl SurfaceHost for RuneSurface {
             self.popup.clear();
         }
         if changed {
-            rebuild()
+            self.rebuild()
         }
     }
 
     fn cursor(&self, cursor: ks::Cursor) {
         let changed = std::mem::replace(&mut self.state.lock().unwrap().cursor, cursor) != cursor;
         if changed {
-            rebuild()
+            self.rebuild()
         }
     }
 
     fn focus_next(&self, forward: bool) {
-        if let Some(h) = HANDLE.get() {
-            h.update_if(move |_h: &mut Host, tx: &mut Tx| {
-                if forward { tx.focus_next_in("kit-root", true) } else { tx.focus_previous_in("kit-root", true) }
-                false
-            });
-        }
+        self.update(move |_h: &mut Host, tx: &mut Tx| {
+            if forward { tx.focus_next_in("kit-root", true) } else { tx.focus_previous_in("kit-root", true) }
+            false
+        });
     }
 
     fn caret(&self, rect: Option<[f32; 4]>) {
         let changed = std::mem::replace(&mut self.state.lock().unwrap().caret, rect) != rect;
         if changed {
-            rebuild()
+            self.rebuild()
         }
     }
 
@@ -456,7 +467,9 @@ pub(crate) fn cursor(c: ks::Cursor) -> rune::Cursor {
     use ks::Cursor as C;
     use rune::Cursor as R;
     match c {
-        C::Default | C::ContextMenu | C::VerticalText => R::Default,
+        C::Default => R::Default,
+        C::ContextMenu => R::ContextMenu,
+        C::VerticalText => R::VerticalText,
         C::Pointer => R::Pointer,
         C::Text => R::Text,
         C::Wait => R::Wait,
@@ -513,8 +526,9 @@ fn key(k: &rune::KeyEvent) -> Option<(ks::Key, Option<String>)> {
 }
 
 /// The element for a `surface` node: the main picture, the popup above it, and input to the
-/// producer. Called from the view; `e`'s styles are applied by the caller.
-pub fn element(source: &str) -> El {
+/// producer. Called from the view, with the node's key and its border's widths (top, right, bottom,
+/// left); `e`'s styles are applied by the caller.
+pub fn element(id: NodeId, node_key: &str, source: &str, [top, right, bottom, left]: [f32; 4]) -> El {
     let s = get(source);
     let st = s.state.lock().unwrap();
     let (popup, cur, caret) = (st.popup, st.cursor, st.caret);
@@ -527,7 +541,13 @@ pub fn element(source: &str) -> El {
         .cursor(cursor(cur))
         .pointer_buttons([rune::PointerButton::Secondary]);
     let s1 = s.clone();
-    e = e.on_layout_any(move |r: [f32; 4], tx: &mut Tx| s1.laid_out(r[2], r[3], tx.scale()));
+    e = e.child(
+        el().key(format!("{node_key}-box-{id}-{source}"))
+            // From inside the border, out to the element's own box, which a frame covers whole.
+            .pin(Some(-left), Some(-top), Some(-right), Some(-bottom))
+            .inert()
+            .on_layout_any(move |r: [f32; 4], tx: &mut Tx| s1.laid_out(r[2], r[3], tx.scale())),
+    );
     let s2 = s.clone();
     e = e.on_pointer_move_any(move |p: rune::PointerEvent, tx: &mut Tx| {
         if !p.pressing {

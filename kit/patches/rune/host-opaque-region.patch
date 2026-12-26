@@ -1,0 +1,124 @@
+diff --git a/crates/rune-host/src/window/displays.rs b/crates/rune-host/src/window/displays.rs
+index 75e4357e78..357e26f64e 100644
+--- a/crates/rune-host/src/window/displays.rs
++++ b/crates/rune-host/src/window/displays.rs
+@@ -139,6 +139,16 @@ pub fn wayland_surface() -> Option<(std::ptr::NonNull<std::ffi::c_void>, std::pt
+     })
+ }
+ 
++/// Linux on Wayland: lets the host own the opaque region of the first window this thread made that
++/// is still open (`WindowExtWayland::set_host_owns_opaque_region`): the window then never sets or
++/// clears it, and the host sets it on the surface from `wayland_surface`. Only for a window
++/// opened transparent; `false` when it is not, on X11, elsewhere, or with no window open.
++#[cfg(all(unix, not(target_os = "macos"), not(target_os = "ios"), not(target_os = "android")))]
++pub fn wayland_host_owns_opaque_region(owns: bool) -> bool {
++    use winit::platform::wayland::WindowExtWayland;
++    WINDOWS.with(|windows| windows.borrow().iter().filter_map(Weak::upgrade).next().is_some_and(|w| w.set_host_owns_opaque_region(owns)))
++}
++
+ /// Keeps `displays` as the displays last read (the headless run's virtual desktop).
+ #[doc(hidden)] pub fn remember(displays: &[Display]) {
+     publish_primary_metrics(displays);
+diff --git a/crates/rune-window/src/platform/wayland.rs b/crates/rune-window/src/platform/wayland.rs
+index faa2dac53f..1287e29538 100644
+--- a/crates/rune-window/src/platform/wayland.rs
++++ b/crates/rune-window/src/platform/wayland.rs
+@@ -145,6 +145,12 @@ pub trait WindowExtWayland {
+     /// Sets the floating bottom corner radius in logical points for opaque-region updates.
+     fn set_content_corner_radius(&self, radius: f32);
+ 
++    /// Lets the host own this window's `wl_surface` opaque region: while set, the window never
++    /// sets or clears it (at configures, resizes, corner-radius changes), and the host sets it on
++    /// the surface. Only for a window opened transparent; returns `false` (and changes nothing)
++    /// for an opaque one or off Wayland. Cleared, the window sets it again at once.
++    fn set_host_owns_opaque_region(&self, owns: bool) -> bool;
++
+     /// Returns `true` when the Wayland compositor advertised `zxdg_decoration_manager_v1`.
+     fn has_server_decorations(&self) -> bool;
+ 
+@@ -240,6 +246,10 @@ impl WindowExtWayland for Window {
+         if_wayland!(if let Some(w) = as_wayland_window(self) { w.wayland_set_content_corner_radius(radius); }, else { let _ = radius; })
+     }
+ 
++    fn set_host_owns_opaque_region(&self, owns: bool) -> bool {
++        if_wayland!(as_wayland_window(self).is_some_and(|w| w.wayland_set_host_owns_opaque_region(owns)), else { let _ = owns; false })
++    }
++
+     fn has_server_decorations(&self) -> bool {
+         if_wayland!(as_wayland_window(self).is_some_and(WaylandWindow::has_server_decorations), else false)
+     }
+diff --git a/crates/rune-window/src/unix/wayland/event_loop.rs b/crates/rune-window/src/unix/wayland/event_loop.rs
+index 8a73c308f7..a50ecbbebe 100644
+--- a/crates/rune-window/src/unix/wayland/event_loop.rs
++++ b/crates/rune-window/src/unix/wayland/event_loop.rs
+@@ -203,6 +203,7 @@ impl ActiveLoopBackend for WaylandActiveLoop {
+             entered_outputs: Vec::new(),
+             title: attrs.title,
+             transparent: attrs.transparent,
++            host_opaque_region: false,
+             decorate: attrs.decorations,
+             resizable: attrs.resizable,
+             enabled_buttons: attrs.enabled_buttons,
+diff --git a/crates/rune-window/src/unix/wayland/window/mod.rs b/crates/rune-window/src/unix/wayland/window/mod.rs
+index 1066487101..81d13e3242 100644
+--- a/crates/rune-window/src/unix/wayland/window/mod.rs
++++ b/crates/rune-window/src/unix/wayland/window/mod.rs
+@@ -741,6 +741,21 @@ impl WaylandWindow {
+         }
+     }
+ 
++    pub(crate) fn wayland_set_host_owns_opaque_region(&self, owns: bool) -> bool {
++        let mut st = self.state.lock().unwrap();
++        if owns && !st.transparent {
++            return false;
++        }
++        if st.host_opaque_region != owns {
++            st.host_opaque_region = owns;
++            if !owns {
++                st.reload_opaque_region();
++                st.conn.flush().ok();
++            }
++        }
++        true
++    }
++
+     pub(crate) fn wayland_has_client_side_frame(&self) -> bool {
+         false
+     }
+diff --git a/crates/rune-window/src/unix/wayland/window/state.rs b/crates/rune-window/src/unix/wayland/window/state.rs
+index 17b78fdb6e..af0aa3ba32 100644
+--- a/crates/rune-window/src/unix/wayland/window/state.rs
++++ b/crates/rune-window/src/unix/wayland/window/state.rs
+@@ -179,6 +179,9 @@ pub(crate) struct WaylandWindowState {
+ 
+     pub(crate) title: String,
+     pub(crate) transparent: bool,
++    /// The host sets this window's opaque region itself (`set_host_owns_opaque_region`): the
++    /// window leaves it as the host last set it. Only for a window opened with alpha.
++    pub(crate) host_opaque_region: bool,
+     pub(crate) decorate: bool,
+     pub(crate) resizable: bool,
+     pub(crate) enabled_buttons: WindowButtons,
+@@ -356,6 +359,9 @@ impl WaylandWindowState {
+     }
+ 
+     pub(crate) fn reload_opaque_region(&self) {
++        if self.host_opaque_region {
++            return;
++        }
+         if self.transparent {
+             self.wl_surface.set_opaque_region(None);
+             return;
+diff --git a/crates/rune/src/lib.rs b/crates/rune/src/lib.rs
+index 4a49191ee8..8ee66598d6 100644
+--- a/crates/rune/src/lib.rs
++++ b/crates/rune/src/lib.rs
+@@ -1053,7 +1053,7 @@ pub use window::display_queue::{DisplayQueueWatch, watch_display_queue};
+ pub use window::displays::{DisplayEvent, displays, primary_display_scale};
+ #[cfg(feature = "full-runtime")]
+ #[cfg(all(unix, not(target_os = "macos"), not(target_os = "ios"), not(target_os = "android")))]
+-pub use window::displays::{wayland_surface, wayland_toplevel};
++pub use window::displays::{wayland_host_owns_opaque_region, wayland_surface, wayland_toplevel};
+ #[cfg(feature = "full-runtime")]
+ pub use rune_runtime::scroll_physics::{Glide, Release, RubberLength, ScrollPhysics, scroll_physics, set_scroll_physics};
+ #[cfg(feature = "full-runtime")]

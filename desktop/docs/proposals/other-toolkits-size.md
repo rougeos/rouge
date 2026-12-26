@@ -82,7 +82,7 @@ Conclusion: necessary, already decided, and enough for Qt. Not enough for GTK.
 
 ### 2. A smaller scale for those apps, set by the compositor
 
-What it is: the compositor shows a GTK app's window at 0.75 of its own size. Smithay, which our compositor is built on, has this: `CompositorClientState::set_client_scale` maps a client's coordinates to the compositor's by a factor, "used in the same way as if the client was setting the surface.buffer_scale on every surface" (P, [Smithay at our pin](https://github.com/Smithay/smithay/blob/82b88fd40dfe0c15bf2823d20964082911909d1c/src/wayland/compositor/mod.rs)). The client is then told a fractional scale of 0.75 times the screen's, so it draws at the screen's resolution and stays sharp.
+What it is: the compositor shows a GTK app's window at 0.75 of its own size. Smithay, which our compositor is built on, has this: `CompositorClientState::set_client_scale` maps a client's coordinates to the compositor's by a factor, "used in the same way as if the client was setting the surface.buffer_scale on every surface" (P, [Smithay at our pin](https://github.com/Smithay/smithay/blob/82b88fd40dfe0c15bf2823d20964082911909d1c/src/wayland/compositor/mod.rs)). For 0.75 the factor is 4/3. The client must then also be told a fractional scale of 0.75 times the screen's, so that it draws at the screen's resolution and stays sharp. Smithay does not do that part: our compositor sends that number, and would have to divide it (P, below).
 
 How it was tried: by running the apps on an output at 0.75 of the reference scale (0.75 for scale 1, 1.5 for scale 2). A GTK 4 app draws the same buffer there as it would under a per-client scale of 0.75 (T: GTK 4 reported a surface scale of 0.75 and 1.5). What was not tried is Smithay's own client scale; see the costs.
 
@@ -96,13 +96,16 @@ Text shrinks with everything else, to 9.75 px. So GTK's font has to be raised by
 
 What it blurs or breaks:
 
-- **Sharpness.** GTK 4 draws at fractional scales (since 4.12) and stayed sharp at 1 and 2 (T; [display-scale.md](display-scale.md)). **GTK 3 knows only whole scales**: it draws at 1 or 2 and the compositor shrinks it, so its text and lines go soft (T, visible in `gtk3-C`). It does not bind the fractional scale protocol at all (T).
+- **Sharpness.** GTK 4 draws at fractional scales (since 4.12) and stayed sharp at 1 and 2 (T; [display-scale.md](../../compositor/docs/proposals/display-scale.md)). **GTK 3 knows only whole scales**: it draws at 1 or 2 and the compositor shrinks it, so its text and lines go soft (T, visible in `gtk3-C`). It does not bind the fractional scale protocol at all (T).
 - **Everything shrinks, not only controls.** Icons go from 16 to 12 px, smaller than ours. Images, a document's page, a map, a web page in GNOME Web all show at 0.75. The raised font brings back the interface text, and a document's text if it follows the setting; nothing brings back the rest.
 - **1-pixel lines** land on fractions of a device pixel: 0.75 at scale 1, 1.5 at scale 2. How GTK rounds them was not measured (U).
 - **Hit areas** shrink with the controls, to about ours (25.5). That is right for a pointer, but small for a touch screen.
-- **The font setting becomes wrong for anything not scaled.** GTK apps and Firefox (a GTK 3 app) read the same font setting (P, see [other-toolkits-look.md](other-toolkits-look.md)); whether Chromium does was not checked (U). Any of them that the compositor does not scale would show 17-px text. The settings portal answers every app the same: its backend's `Read` takes no app id (U). So "scaled" and "13 pt font" must go together, app by app, and the compositor must never miss.
+- **The font setting becomes wrong for anything not scaled.** GTK apps and Firefox (a GTK 3 app) read the same font setting (P, see [other-toolkits-look.md](other-toolkits-look.md)); whether Chromium does was not checked (U). Any of them that the compositor does not scale would show 17-px text. The settings portal answers every app the same: its backend's `ReadAll` and `Read` take a namespace and a key, and no app id (P, [org.freedesktop.impl.portal.Settings](https://github.com/flatpak/xdg-desktop-portal/blob/main/data/org.freedesktop.impl.portal.Settings.xml)). So "scaled" and "13 pt font" must go together, app by app, and the compositor must never miss.
 - **A window dragged between screens** is told the new screen's scale times 0.75, as now. It keeps working, since the factor is per client and not per output (P, Smithay's design; U in our code).
-- **Smithay's warning:** "Only the minimal set of protocols used by xwayland are guaranteed to be supported" with a client scale (P, same link). Popups, positioners, cursors, drag icons, input regions and the fractional-scale protocol under a client scale would each have to be checked and fixed in our compositor.
+- **Smithay's warning:** "Only the minimal set of protocols used by xwayland are guaranteed to be supported" with a client scale (P, same link). Read in the source at our pin (P):
+  - Smithay converts for the client scale: surfaces and their buffers, subsurface offsets, damage and regions, `wp_viewporter`, `wl_output` and xdg-output, and the pointer, touch, tablet and gesture events.
+  - **It does not convert xdg-shell**, which every Wayland app's windows use: configure sizes and bounds, the window's geometry, minimum and maximum sizes, and the positioners that place menus. Nor does it convert the fractional scale it passes on, the text cursor's rectangle for input methods, or pointer constraints.
+  - So with `set_client_scale` alone, a GTK window would be told wrong sizes and its menus would open in the wrong place. That part is ours to write, in our compositor or as a patch to Smithay.
 
 How the compositor would know the toolkit:
 
@@ -197,7 +200,7 @@ For the recommendation (all of it lands in T482, D223's build):
 
 If the per-client scale were chosen instead:
 
-- **Compositor:** offer `wp_security_context_v1` and read each Flatpak instance's runtime; apply Smithay's client scale before the first configure; check and fix popups, positioners, cursors, drag icons, input regions and fractional scale under it; keep a table of what is scaled.
+- **Compositor:** offer `wp_security_context_v1` and read each Flatpak instance's runtime; apply Smithay's client scale before the first configure; convert what Smithay leaves out (xdg-shell's sizes, geometry and positioners, the fractional scale, the text cursor's rectangle, pointer constraints); check popups, cursors and drag icons under it; keep a table of what is scaled.
 - **Base system:** serve GTK's font at 13 pt and accept that any GTK reader left unscaled shows large text.
 
 ## The owner's questions

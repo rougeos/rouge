@@ -23,7 +23,7 @@ import { SystemMenu } from "./systemMenu.tsx";
 //
 
 /** The bar's height in points on a plain display: the prototype's, and the part of the surface's
- *  thickness it reserves at the top of the screen (main.tsx). It takes the pointer, the part of the
+ *  thickness it reserves at the top of the screen (menuBar.tsx). It takes the pointer, the part of the
  *  surface under it does not (T555). */
 export const BAR_HEIGHT = PLAIN_BAR.height;
 

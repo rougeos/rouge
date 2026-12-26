@@ -5,7 +5,7 @@ status: done
 owner: Files lifetime agent
 area: apps
 created: 2026-12-22
-updated: 2026-12-23T00:53Z
+updated: 2026-12-23T06:06Z
 parent: T117
 ---
 
@@ -186,6 +186,14 @@ Coordinate the request format, focus rules and limits with Kit T486. The visibil
 - 2026-12-23T00:53Z After landing, repeated an offline clean install of 0b640296a on Linux arm64 under Sway. Typecheck, all 126 checks and both bundles passed. The app bundle matched the one in the production trial.
   - OS confirmed the next image pin and planned a gio open check. Requested a distinct child inside Home to distinguish folder delivery from ordinary activation. That installed image result remains pending.
 - 2026-12-23T00:53Z done
+- 2026-12-23T01:07Z OS T576 follow-up at e1b7157f. Ran the exact G8 read-only Node query nine times with Files at 0b640296a in an isolated Linux session. Reads left the observed database version unchanged.
+  - Opening a new child through gio added one key and kept the previous Home row. Selecting an item then saved under the child key. The same Files process exited cleanly.
+  - The fixture used a temporary MIME default and the local CLI. It did not check installed registration or systemd. Sent the results to OS.
+- 2026-12-23T01:11Z OS reports that image run 51215608652 on base/next at 44ab366e includes Files 0b640296a and the folder checks. OS is monitoring the run.
+  - The installed handler, activation at sign-in, refusal outside Home and opening a child folder in the same process still need image results.
+- 2026-12-23T06:06Z OS verified the installed app on x86_64 and aarch64 in T519 and T576. Files was registered for folders, opened a child of Home in the same process and saved one row.
+  - On the physical x86_64 PC, OS opened Home in the process started at sign-in on dev 1.20261223.3262. The published 1.20261223.3346 installer also includes Files.
+  - The bar showed the application ID. Kit fixed that label on main in T613, after the image pin. T594 changes the future result outside Home.
 
 ## Result
 

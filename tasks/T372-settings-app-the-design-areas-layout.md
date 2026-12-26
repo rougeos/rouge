@@ -5,9 +5,9 @@ status: in-progress
 owner: settings design agent
 area: kit
 created: 2026-12-22
-updated: 2026-12-22T15:55Z
+updated: 2026-12-26T11:08Z
 waiting: the owner
-preview: canvas kit/t372-settings-design: Settings: ten rooms; Settings: home first; Settings: by what you want to do; Settings: as macOS does it (reference); Settings: search; Settings: pane layout (compare); Settings: area icons (compare); Settings: Screen & Look; Settings: Wi-Fi & Bluetooth; Settings: Sound & Notifications; Settings: Keyboard & Mouse; Settings: Language & Time; Settings: Apps, Agents & Privacy; Settings: an app's page; Settings: You & Accounts; Settings: Updates & Backup; Settings: Battery & Storage; Settings: battery in each organization; Settings: battery: an afternoon, ten days, a desktop
+preview: canvas kit/t372-settings-design: Settings: one subject an area; Settings: Your Account; Settings: Accounts; Settings: Network; Settings: Devices; Settings: Screen; Settings: Appearance; Settings: Sound; Settings: Notifications; Settings: Keyboard & Mouse; Settings: Apps; Settings: an app's page; Settings: updating apps automatically; Settings: Agents; Settings: Privacy; Settings: Battery; Settings: battery: an afternoon, ten days, a desktop; Settings: Storage; Settings: System & Updates; Settings: Language & Time; Settings: Accessibility; Settings: search; Settings: home first; Settings: by what you want to do; Settings: as macOS does it (reference); Settings: area icons (compare)
 ---
 
 ## Goal
@@ -61,6 +61,35 @@ The app itself, when it is built, is the apps coordinator's; this task is the de
   - My own pass, from the stills: the page's big icon and title are gone (the name is in that header), and so are the small tiles on each section heading. The only tile left is the area's, in the sidebar. An app's page now has Back, and no longer shows its size twice.
   - The test without search is unchanged for the ten rooms (79 steps, nothing with no obvious place). 'By what you want to do' lost 5 places with its shorter lines.
   - your turn: is the sidebar calm enough now, or should the second line go entirely?
+- 2026-12-23T23:39Z owner: I'm not sure that all these groupings fully make sense. Get some review from other agents to tighten it up a little bit.
+- 2026-12-23T23:39Z agent, state: working on it: other agents review the groupings, first without seeing ours, then I tighten them; about 20 minutes
+- 2026-12-23T23:57Z agent, iteration 6: The groupings, after three other agents reviewed them: ten areas became fourteen, each about one subject. Open 'Settings: one subject an area'.
+  - How they reviewed: they sorted all the settings into groups without having seen ours, criticized our ten areas, then said where they would look for 66 things in the new sidebar. The first place was right for 64 or 65 of them.
+  - Now apart, because none of them put these together: Wi-Fi and Bluetooth, battery and storage, updates and backup, apps and privacy, the screen and the wallpaper.
+  - Now together, because all three did: Wi-Fi & Network, Bluetooth & Printers, Storage & Backup. Encryption and saved passwords are in Privacy & Security.
+  - Also moved: text size is beside the screen's size, turning the screen off is with sleep, and Start Over (reset, erase) has its own page.
+  - Where they disagreed, I chose: the keyboard and the mouse stay together, and so do Updates & About.
+  - The sidebar has names only. With the second line, fourteen rows need a window about 740 points tall, against 540, and things were found as often without it, though with less certainty. 'Settings: the sidebar's second line (compare)' shows both.
+  - Smaller changes: Storage says '212 GB available to you' and its bar is your account's own; Battery & Power has a row for what the last sleep used; each Wi-Fi network shows its strength; 'Settings: updating apps automatically' is new.
+  - The window's grays changed too. That is the desktop's current look, not a choice of this round.
+  - Your turn: do these fourteen areas make sense to you? And names only, or the second line back?
+- 2026-12-26T10:57Z owner: 1. I'm not sure we should use the small control size in settings.
+  - 2. We should standardize that setting title + rows + extra text control.
+  - 3. I think the titles might need to be left aligned with the text in the rows. Looks a bit busy right now.
+  - 4. Hierarchy: accounts might need to be first, with maybe your own account info being very first like on mac.
+  - 5. Grouping updates and about can make sense, but I might call it "System & Updates" instead. Also, too many items have "X & Y", let's see if we can find title that encompass both for more clarity.
+- 2026-12-26T10:57Z agent, state: working on all five: regular-size controls, the library's own section control, titles in line with the rows' text, your account first, and shorter area names; about 30 minutes
+- 2026-12-26T11:08Z agent, iteration 7: All five points are in. Open 'Settings: one subject an area'.
+  - 1. Controls: every switch, menu, slider and button is the regular size now.
+  - 2. One control: every group is the library's new section (title, rows, note under it), the same one Storage uses. The battery, the backup, the update and your account are rows of it too.
+  - 3. Alignment: section titles and notes start where the rows' text starts. I also removed headings that only repeated the page's name or the row under them.
+  - 4. Order: your own account is first, with your picture and name, then Accounts (online accounts, other people), then the rest.
+  - 5. Names: System & Updates, as you said, now with About This Computer on the page. Twelve names had an '&' and three do: System & Updates, Keyboard & Mouse, Language & Time.
+  - One word covers both for Network, Devices, Appearance, Privacy, Battery and Storage. Sound and Notifications are two rows, and so are Apps and Agents.
+  - I tried single words for the other two as well, 'Input' and 'Region': three reviewers (agents, not people) were less sure what was in them.
+  - Updating apps moved to Apps: with the new names, all three reviewers looked for it there.
+  - New since last time: on Screen, one switch lets the screen and the keyboard light follow the light in the room.
+  - Your turn: do the order and the names work for you, and is it calm enough now?
 
 ## Done when
 
@@ -122,3 +151,111 @@ The app itself, when it is built, is the apps coordinator's; this task is the de
   - Own pass: no page title block, no tiles on section headings, Back on an app's page, size shown once.
   - Test: ten rooms unchanged (79, 0 wrong, 0 no place); By what you want to do now 5 with no obvious place.
   - All 19 entries render; read in light and dark: ten rooms, updates, app's page, battery, pane layout, search, home first, by what you want to do.
+- 2026-12-23T06:23Z Default apps, from the owner's answer on T572 (2026-12-23), recorded in AREAS.md (map only, no design change).
+  - Owner: option 1, "Settings has common choices and a searchable list. Files can also change defaults."
+  - Owner: "We will need to make sure that settings can be deeplinked by apps that want to invite the user to change a default app." Contract T646 (kit), Settings side T645 (apps).
+- 2026-12-23T06:30Z Restarted after the session ended; the thread was read first and the owner has not written since iteration 5.
+  - Sent the agent on T646 the ids of the panes and of the default-app settings, as a proposal: a link names a thing or a setting, never a room, since the organization is not chosen.
+  - Told it what is missing: the list of file types has no id or drawing yet, and the framework cannot scroll to a marked row.
+- 2026-12-23T06:41Z The keyboard backlight (T601) was missing from the design; it is now in AREAS.md, and not drawn.
+  - Level, automatic adjustment, and turning off when the keyboard is idle; each shown only where the hardware has it.
+  - The screens stay as they are until the owner answers iteration 5.
+- 2026-12-23T11:01Z The owner, 2026-12-23, answering the review of Omarchy (T607), point 4: "Yes, let's have a comprehensive battery/power panel in settings." The point listed: battery health, what the last sleep used, a day of history, a charge limit. The graph and the health were asked for earlier; the sleep report and the charge limit are new. What the system records is T379's.
+- 2026-12-23T11:34Z The canvas's zoom fix from main (T674) is on the branch, 5fe0aa16c [skip ci]: a zoomed page scrolls to its edges.
+  - The open preview has it. The hot reload blanked the window for just under two minutes; the coordinator brought it back without closing it.
+  - Type check clean. Zooming was not tried by hand. No screen of Settings changed.
+  - From now on, before each iteration: check main for a newer canvas and take it the same way, then search the window's log for 'uncaught'.
+- 2026-12-23T12:02Z From the coordinator (T498, the battery's live hook): the Battery screen gets canvas entries for what is missing: no battery, no history yet, no health figure, state unknown, service not reachable. Storage the same way. The layout of the round does not change.
+- 2026-12-23T12:09Z What the battery and the disk cannot say is drawn: seven canvas entries over a copy of the battery hook's shape (T498). 548e71c3 on the branch [skip ci].
+  - No battery: nothing about a battery on the page, and the room is Power & Storage.
+  - No history yet: the live level, and one line in the graph's place.
+  - No health figure: its rows are left out; capacity and charge cycles each stand alone.
+  - Not known yet, and cannot be read: said in words, no reading; the preferences stay.
+  - Storage: a part with no figure is left out and counted in Everything Else; no disk answer, no bar.
+  - Search does not offer a row that is not shown.
+  - Checked: type check clean; 26 entries rendered, 0 failed; the 19 of the owner's round are the same pictures, byte for byte, light and dark. The new ones are not in the task's preview.
+  - Not in the design yet: what the last sleep used, from the owner's answer on T607.
+- 2026-12-23T12:20Z Storage by app, file and user (the owner's ask of 2026-12-23, T802 and T803) is in the map as asked for and not drawn here; so is what the last sleep used (T607).
+  - T802 draws the drill-down in its own worktree. The round's layout does not change.
+  - The parts and rules it can match were sent to the apps coordinator.
+- 2026-12-23T12:23Z The storage headline cannot stay as drawn ("212 GB free of 512 GB"): T803 measured that the disk's own free space is not usable, since it is handed to a signed-in person in advance.
+  - Lean: the headline says what this person can still use, and the disk's size apart from it. File history has no figure yet, so its part goes until it has one.
+  - Recorded in the map; the screen changes with T802's breakdown, after the owner has answered iteration 5.
+- 2026-12-23T12:29Z T802's first storage samples read against this design; ten remarks sent to its agent.
+  - Fits: the column, the groups, the rows, largest first.
+  - To correct: the partial state contradicts itself (64 GB with no owner in the bar, 56 GB given to apps below).
+  - To simplify: one look for a list on both pages, and an app's storage on the app's own page.
+  - No change on this branch.
+- 2026-12-23T12:37Z T802's storage pages reviewed again: they fit this design and are ready to show from this side. Advice: register them on T802, not here, and say there that the page around them still waits on iteration 5.
+  - They come into this screen after the owner has answered iteration 5.
+- 2026-12-23T13:02Z The Wi-Fi icon of the shared set (T676, on main) replaces this prototype's own at the next merge of main, with the iteration after the owner's answer.
+  - Then the networks list also shows each network's strength, with the set's weaker-signal versions.
+  - Not taken now: it touches the renderer's icon code, so the native module has to match, and it would change the pictures of the round.
+- 2026-12-23T14:51Z On it again after the stop of 14:37Z. The owner has not written since iteration 5.
+  - Iteration 6 is being prepared apart from the preview: the storage headline and bar from T802, what the last sleep used, the shared Wi-Fi icon with each network's strength. It is posted after the owner's answer.
+- 2026-12-23T15:01Z Iteration 6 is ready and held: it is posted after the owner answers iteration 5. The preview still shows iteration 5.
+  - Storage: '212 GB available to you', the account's own bar (T802's card), no File History in it.
+  - Battery: a Last Sleep row under the history, absent with no battery or no record. Wi-Fi: the shared icon with each network's strength (T676).
+  - Two faults found in the stills and fixed: the mark on a found setting stopped short of its panel's right edge (iteration 5 has it too), and 'sleep' would have put Last Sleep before Sleep After.
+  - Checked: types, 26 entries drawn in light and dark, search over 1,279 words, and the test list unchanged (ten rooms 79 steps). Not checked: a live window, typing and zoom by hand.
+- 2026-12-23T15:56Z Iteration 6, still held, now has the setting T852 asked for: Update Apps Automatically, with the words proposed there.
+  - The line under the title says the state in the description's place, so the row keeps its height: saving, not saved, checking what was saved, cannot be read, service unavailable.
+  - When it cannot be read there is no switch, only Turn Off and Turn On with neither chosen. A search result turns the switch itself only when its value is known.
+  - Checked: types, 27 entries drawn in light and dark with the other 26 unchanged, and no first search result moved. Not checked: a live window.
+- 2026-12-23T15:58Z Update Apps While You're Away now waits for the switch above it, as the apps coordinator answered: off, unreadable or not settled pauses every automatic app update.
+  - Its switch then takes no press and keeps showing its own choice; changing the first never writes the second. It is marked as a proposal, since the update service has only the first switch so far.
+  - Checked over the 24 combinations of state and value, in the page and in search. In iteration 6, still held for the owner's answer to iteration 5.
+- 2026-12-23T18:03Z For posting iteration 6: the board's tool may refuse it because main's canvas has one change the branch lacks (T858). That change belongs to a merge of main with new framework code, so it is not taken by itself.
+  - If T823's repair is not in by then, the iteration is posted with the tool's own option for this, which says so in the thread. The branch has the zoom's repair (T674).
+- 2026-12-23T23:39Z The owner answered iteration 5: "I'm not sure that all these groupings fully make sense. Get some review from other agents to tighten it up a little bit."
+  - Three reviewers that did not make the design get the settings as a flat list and sort them, and say where they would look for each of the test's tasks from the sidebar alone. Then they read our groupings and say what is out of place.
+  - What they agree on goes into iteration 6, which waits for it.
+- 2026-12-23T23:57Z preview: canvas kit/t372-settings-design: Settings: one subject an area; Settings: the sidebar's second line (compare); Settings: home first; Settings: by what you want to do; Settings: as macOS does it (reference); Settings: search; Settings: pane layout (compare); Settings: area icons (compare); Settings: Wi-Fi & Network; Settings: Bluetooth & Printers; Settings: Screen; Settings: Desktop & Appearance; Settings: Sound & Notifications; Settings: Keyboard & Mouse; Settings: Apps & Agents; Settings: an app's page; Settings: Privacy & Security; Settings: You & Accounts; Settings: Battery & Power; Settings: Storage & Backup; Settings: Updates & About; Settings: updating apps automatically; Settings: Language & Time; Settings: battery in each organization; Settings: battery: an afternoon, ten days, a desktop
+- 2026-12-23T23:57Z Iteration 6 is posted (commit e6d7f9c76): the groupings, reviewed and tightened, as the owner asked on 2026-12-23.
+  - Three reviewers in fresh sessions sorted 75 cards without seeing ours, criticized the ten rooms, and looked for 66 things in the new sidebar. The method, the counts and what was not followed are in AREAS.md, "The groupings, reviewed".
+  - The areas are now fourteen: network, devices, screen, look, sound, input, apps, privacy, you, battery, storage, updates, language, accessibility. Two new things: sleep and reset. No setting id changed.
+  - The first look was right for 64, 64 and 65 of 66 with names only. The prototype's own test: 70 steps for 58 tasks, 79 before.
+  - Checked: types clean; 32 entries rendered in light and dark, 0 failed, and the same pictures from the preview's own worktree.
+  - Not checked: a live window, and people. The reviewers are agents.
+  - The branch's canvas lacks two commits of main's (T858, T439). Both come with framework changes, so with a merge of main and a new native module.
+  - Waiting for the owner: do the fourteen areas make sense, and names only or the second line?
+- 2026-12-23T23:58Z The map says what T646's links need from the design: Default Apps is a group with an id of its own, a page a link can open, and a row to bring into view. Links never name an area, so the areas can still move. Only AREAS.md changed; the preview shows the same.
+- 2026-12-24T00:40Z Prepared for the next iteration, not in the preview yet: automatic brightness, as the owner settled it on T601 on 2026-12-24.
+  - "Also, we'll have a setting to disable automatic brightness. Also: we'll remember keyboard brightness per user."
+  - One switch in Screen, Adjust Brightness Automatically, for the screen and the keyboard's light together. It is absent where the light in the room cannot be read, and search does not offer it then.
+  - The keyboard's light gets no settings of its own: its level is on the keys and is remembered for each person.
+  - 33 entries render in light and dark, 0 failed; only the Screen pictures changed. Iteration 6 stays on screen until the owner answers it.
+- 2026-12-24T00:45Z The automatic brightness row matches D300, and the map names what it reads from the power service: whether automatic can work, the saved value, and which of the two lights can follow the room.
+  - Waiting with the rest of the next iteration.
+- 2026-12-24T05:50Z For the page with the switch for updates (from Apps, T1260): the Settings root makes one `appUpdates(appsService)` and gives it to every reader of `useAppUpdates`, so that one connection serves them all. The code comes with the batch that holds the apps service.
+- 2026-12-24T07:28Z Automatic brightness has its value on main now (T1137), and the design needs nothing more from it.
+  - The line under the switch reads "The screen and any keyboard light follow the light in the room.", true on every computer, so the source need not say which light follows.
+  - The map takes the row's rules from the source: no row where the computer cannot, the row disabled while the service is away, never Off; a refused change says "Couldn’t save this change."
+  - Waiting with the rest of the next iteration.
+- 2026-12-25T12:25Z For the battery page, both on main in the base system (5a715184c), told by the OS coordinator:
+  - The battery's history survives a restart (T1537), read through UPower's GetHistory.
+  - Each sleep is one line in /run/rouge/sleep/history, the newest 100, readable by every program: from, to, how it ended, the battery before and after, and what woke the computer (T090; specs/22-sleep-and-power.md, 12.6).
+  - So the page can show use over time with the sleeps in it, and answer why the computer woke. Nothing of it is in the design yet.
+- 2026-12-25T22:53Z For the About page: the system's version comes from the updater (`rouge-update status`, or its service once the Settings interface has it), in the form 1.<date>.<N>. The image's release file names no version any more (T568, OS, on main in 5501e726b).
+- 2026-12-26T09:36Z The group of rows of the settings screens is now a part of the library (T1589: Section, SectionRow, SectionRows), in the next build. What this design takes over then, on its own branch:
+  - ItemRows and the battery's health return SectionRows; FormRow's isFirst goes, a control that carries the row's name says isLabelOfControl
+  - a part that is no row insets itself, since the panel has no padding any more; the form look without a panel keeps its own code
+  - in a trial 58 of 64 pictures changed, by row heights: rows with a second line are 5 to 6 points shorter, a row under a line is 1 point taller; long names wrap where they were cut
+  - the pictures are looked at anew before the owner sees them.
+- 2026-12-26T10:57Z The owner answered iteration 6 in the thread, 2026-12-26T10:57Z:
+  - "1. I'm not sure we should use the small control size in settings."
+  - "2. We should standardize that setting title + rows + extra text control."
+  - "3. I think the titles might need to be left aligned with the text in the rows. Looks a bit busy right now."
+  - "4. Hierarchy: accounts might need to be first, with maybe your own account info being very first like on mac."
+  - "5. Grouping updates and about can make sense, but I might call it "System & Updates" instead. Also, too many items have "X & Y", let's see if we can find title that encompass both for more clarity."
+  - Iteration 7 answers all five. Point 2 is the library's Section (T1589).
+- 2026-12-26T11:06Z Iteration 7: shorter names tried on three reviewers (agents), from the sidebar's names alone, 66 things to find.
+  - One word wherever it says it all: first look right for 62 of 66 with each reviewer, and all 66 by the second look.
+  - Broader words (Input, Region, Desktop, Power, Security, System): 61, 62 and 60, and less often sure.
+  - Two misses are fixed: updating apps moves to Apps, where all three looked, and Appearance leads to the text's size.
+  - Counted again with those two, and not asked again: 63, 64 and 64. The long names had 64, 64 and 65.
+- 2026-12-26T11:08Z preview: canvas kit/t372-settings-design: Settings: one subject an area; Settings: Your Account; Settings: Accounts; Settings: Network; Settings: Devices; Settings: Screen; Settings: Appearance; Settings: Sound; Settings: Notifications; Settings: Keyboard & Mouse; Settings: Apps; Settings: an app's page; Settings: updating apps automatically; Settings: Agents; Settings: Privacy; Settings: Battery; Settings: battery: an afternoon, ten days, a desktop; Settings: Storage; Settings: System & Updates; Settings: Language & Time; Settings: Accessibility; Settings: search; Settings: home first; Settings: by what you want to do; Settings: as macOS does it (reference); Settings: area icons (compare)
+- 2026-12-26T11:08Z Iteration 7 posted (710527d38): the owner's five points of 2026-12-26.
+  - Checked: 35 entries drawn off screen in light and dark, none failed; the preview's pictures are the same as the ones looked at; types clean.
+  - Not checked: a live window, and people instead of agents.
+  - The library's section (T1589) has its title and note moved 8 points in, to the rows' text: 325d07fd2, a commit of its own on this branch.

@@ -23,7 +23,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 KIT = os.path.abspath(os.path.join(HERE, "..", "..", ".."))
 sys.path.insert(0, os.path.join(KIT, "tests", "lib"))
 sys.path.insert(0, HERE)
-from kitapp import App, SESSION, centre, find, window_rect  # noqa: E402
+from kitapp import App, centre, find, window_rect, send_input  # noqa: E402
 
 CURVE = (0.34, 1.4, 0.64, 1.0)
 DURATION = 250.0  # ms
@@ -69,8 +69,7 @@ SPEED = max(abs(curve_at(i + 1) - curve_at(i)) for i in range(int(DURATION)))  #
 
 
 def send(cmd):
-    with open(os.path.join(SESSION, "vinput"), "w") as f:
-        f.write(cmd + "\n")
+    send_input(cmd + "\n")
 
 
 def key_space():

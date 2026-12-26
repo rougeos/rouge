@@ -25,16 +25,16 @@ from verdicts import results, failures, unjudged, check  # noqa: E402
 from demo_checks import t_inspect, t_accessibility, t_functional, t_screens, t_single  # noqa: E402
 from canvas_checks import t_canvas, t_clean_install, t_canvas_control, t_scroll_record, t_redraw, t_fixture_switch, t_sidebar  # noqa: E402
 from switch_checks import t_switch, t_assistive  # noqa: E402
-from motion_checks import t_motion, t_first_frame  # noqa: E402
+from motion_checks import t_motion, t_enter_delay, t_first_frame  # noqa: E402
 from list_checks import t_lists, t_busy, t_no_async_load, t_one_pass, t_list_place  # noqa: E402
 from scroll_checks import t_scroll_replay, t_scroll_bar, t_mac_list, t_pan_both  # noqa: E402
 
 
-TESTS = {"mac-list": t_mac_list, "pan-both": t_pan_both, "first-frame": t_first_frame, "fixture-switch": t_fixture_switch, "list-place": t_list_place, "scroll-bar": t_scroll_bar, "sidebar": t_sidebar, "scroll-replay": t_scroll_replay, "no-async-load": t_no_async_load, "one-pass": t_one_pass, "busy": t_busy, "motion": t_motion, "lists": t_lists, "canvas": t_canvas, "switch": t_switch, "scroll-record": t_scroll_record, "redraw": t_redraw, "canvas-control": t_canvas_control, "assistive": t_assistive, "clean-install": t_clean_install, "inspect": t_inspect, "accessibility": t_accessibility, "functional": t_functional, "screens": t_screens, "single": t_single}
+TESTS = {"mac-list": t_mac_list, "pan-both": t_pan_both, "first-frame": t_first_frame, "fixture-switch": t_fixture_switch, "list-place": t_list_place, "scroll-bar": t_scroll_bar, "sidebar": t_sidebar, "scroll-replay": t_scroll_replay, "no-async-load": t_no_async_load, "one-pass": t_one_pass, "busy": t_busy, "motion": t_motion, "enter-delay": t_enter_delay, "lists": t_lists, "canvas": t_canvas, "switch": t_switch, "scroll-record": t_scroll_record, "redraw": t_redraw, "canvas-control": t_canvas_control, "assistive": t_assistive, "clean-install": t_clean_install, "inspect": t_inspect, "accessibility": t_accessibility, "functional": t_functional, "screens": t_screens, "single": t_single}
 
 if __name__ == "__main__":
     ap = argparse.ArgumentParser()
-    ap.add_argument("--only", default="inspect,assistive,functional,screens,canvas,switch,fixture-switch,first-frame,list-place,scroll-record,redraw,sidebar,scroll-replay,mac-list,pan-both,scroll-bar,motion,lists,busy,one-pass,no-async-load,canvas-control,clean-install,single")
+    ap.add_argument("--only", default="inspect,assistive,functional,screens,canvas,switch,fixture-switch,first-frame,list-place,scroll-record,redraw,sidebar,scroll-replay,mac-list,pan-both,scroll-bar,motion,enter-delay,lists,busy,one-pass,no-async-load,canvas-control,clean-install,single")
     ap.add_argument("--out", default=os.path.join(RESULTS, "conformance.json"))
     args = ap.parse_args()
     results["load"] = loadavg()

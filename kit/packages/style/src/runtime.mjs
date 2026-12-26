@@ -12,7 +12,7 @@ const DEV = typeof process !== "undefined" && process.env.NODE_ENV !== "producti
 
 // The nested parts of a style object (resolve.mjs, NESTED; kept here so the run time does not
 // load the resolver).
-const NESTED = new Set(["hover", "press", "group_press", "adjacent_press", "group_focus_visible", "focus", "focus_visible", "open", "checked", "selected", "highlighted", "invalid", "disabled", "dark", "inactive", "sm", "md", "lg", "xl", "xxl"]);
+const NESTED = new Set(["hover", "press", "group_press", "adjacent_press", "group_focus_visible", "focus", "focus_visible", "open", "checked", "selected", "highlighted", "invalid", "disabled", "dark", "inactive", "translucent", "sm", "md", "lg", "xl", "xxl"]);
 
 function mergeInto(dst, src) {
   for (const k in src) {

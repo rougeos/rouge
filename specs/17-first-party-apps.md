@@ -6,18 +6,25 @@ The apps we ship use the [app framework](13-app-framework.md). This list (D92) s
 
 | App | What the owner asked for | Also decided elsewhere |
 | --- | --- | --- |
-| Files | "File explorer. Quick look. Preview, etc." | Nothing hidden (D90); a folder opens instantly (D91); `16-files-app.md`. Quick Look and Preview: D168, tasks T102, T103. |
-| Onboarding | Guide the user through setup. After a restart, resume from saved answers and unfinished input ([D501](../decisions/D501-restoring-work-in-apps.md)). | Added on 2026-12-22 (T461). The screens and timing relative to sign-in remain open (Q502). |
-| Settings | Settings, with an accounts section: "An accounts section makes it possible to add accounts that populate multiple apps (Apple ID will be one, Google will be another)." | The backup service is integrated in Settings, as simple as Time Machine (D100, `20-backup.md`). |
+| Files | "File explorer. Quick look. Preview, etc." | Nothing hidden (D90); a folder opens instantly (D91); `16-files-app.md`. [Files ships Quick Look and the native Open and Save dialogs](../decisions/D508-files-quick-look-and-dialogs.md) (T650, T659). Preview is a separate app (D168, T103). |
+| Preview | The built-in viewer for images and PDFs (D168, T103). | [Viewing first](../decisions/D510-preview-starts-with-viewing.md), with zoom, fit and PDF page navigation. Declare Preview as a [read-only viewer](../decisions/D239-a-file-given-to-an-app.md) for documents opened from Files and through Open. Share rendering with Quick Look. Offer it as the default for supported formats, respecting the person’s choice. Editing is deferred. |
+| Onboarding | Guide the user through setup. After a restart, resume from saved answers and unfinished input ([D501](../decisions/D501-restoring-work-in-apps.md)). | [First setup](#first-setup) hands off to personal choices at first sign-in (D528). |
+| Settings | “An accounts section makes it possible to add accounts that populate multiple apps (Apple ID will be one, Google will be another).” Settings also includes a comprehensive battery and power panel (T498, T607) and [storage management](#storage-in-settings) (T802). | The backup service is integrated in Settings, as simple as Time Machine (D100, `20-backup.md`). |
 | Web browser | "Based on the Chromium webview. With a choice of Arc style layout of Chrome style layout." | Built on the framework's Chromium web view, for this OS, macOS and Windows (D69). |
 | Mail and Calendar | "With an adapter model so that we can then support many providers, including IMAP/JMAP, iCloud, Gmail, etc." | |
 | Messages | "With an adapter model so that we can have multiple backends (WhatsApp, iMessage, etc)." | One-time codes from the messaging app are offered for autofill (D148). |
 | Photos | "Support for multiple libraries. Each library can have a different adapter for sync. Non destructive edits." | |
 | Notes | "Same: ability to have multiple libraries with different adapters." | |
+| Word processor | Create and edit formatted documents. | [D537](../decisions/D537-productivity-suite.md). DOCX is a candidate (Q536). |
+| Spreadsheet editor | Create and edit workbooks. | [D537](../decisions/D537-productivity-suite.md). XLSX is a candidate (Q536). |
+| Presentation app | Create, edit and present slide decks. | [D537](../decisions/D537-productivity-suite.md). PPTX is a candidate (Q536). |
 | Video player | "Video player for local files. Inspired by INAA." | Media and DRM in the browser are a separate matter (D145). |
 | Passwords manager | "Simple passwords manager. With agent transparent access." | Our own password manager and an autofill API (D148). |
-| Task Manager (working title) | A task manager, added by the owner on 2026-12-22 (T464). | The proposed first view shows running apps and their resource use. The scope is open (Q503). The existing Tasks app is the project board. |
-| Terminal | Only development images may offer a system terminal. In the product, Terminal opens into development sandboxes. | Planned with the developer experience ([D502](../decisions/D502-terminal-and-development-images.md)). libghostty and built-in multiplexing like Rex are candidates (Q150). |
+| Task Manager (working title) | A task manager, added by the owner on 2026-12-22 (T464). | [Ship with the desktop](../decisions/D523-task-manager-delivery.md) and read CPU and memory use for this account’s running apps directly. [Quit and Force Quit](#task-manager) apply to a group or a single launch. Broader visibility remains open (Q503). The existing Tasks app is the project board. |
+| Terminal | Only development images may offer a system terminal. In the product, Terminal opens into development sandboxes. | Planned with the developer experience ([D502](../decisions/D502-terminal-and-development-images.md)). libghostty and built-in multiplexing like Rex are candidates (Q150). A shortcut to a new terminal is under consideration with Kit (T507, T742). |
+| Bootable USB tool | An app built with Kit to prepare a bootable USB drive for someone trying the system. | [D511](../decisions/D511-bootable-usb-app.md), T745. This can follow launch. OS supplies the image. |
+| Agent manager | Reuse the reference app’s usage reporting. Plan for automatic switching between subscriptions as a limit approaches, selected system actions through MCP and background tasks. | [D512](../decisions/D512-agent-manager-scope.md), T746–T748. Provider support, permissions and the scope of automatic switching are open. |
+| Screen capture | Capture a window with its shadow (D161, T065). | Review scrolling capture, extracting text from a region and redaction when work begins. The exact feature set remains open (Q158). |
 | App store | Added by the owner on 2026-12-18: "Other app to add to the list: app store." | Apps are Flatpaks (D21) and the catalog includes all of Flathub (D124); the app model (`03-app-model.md`), its permissions and updates are the OS coordinator's, and the store is the app that shows them. |
 
 Across the apps:
@@ -32,6 +39,113 @@ Across the apps:
 - **Other platforms.** "Some of these we'll release for other platforms too. Including the browser and Mail/Calendar clients."
 - **The list adds to what was said before** (owner: "in addition to others I've mentioned before, like the backup service integrated in settings"): Quick Look and Preview (D168), dictation (D146), the emoji picker (D147), screenshots and screen capture (D161), the agent manager, and the Tasks app that exists today.
 
+## Productivity suite
+
+**Decided in [D537](../decisions/D537-productivity-suite.md) (T1635).** Plan three first-party editors covering the roles of Pages, Numbers and Keynote in iWork. The names, release order and feature scope are open.
+
+**Open in [Q536](open-questions.md) (T1636).** The owner suggested DOCX for documents, XLSX for workbooks and PPTX for presentations. Compare using each format directly with importing and exporting it. A file that looks right on opening can still lose content when saved.
+
+Try a small edit, save, then reopen the result in both the new editor and the originating application. Check whether pagination and tables survive in a document, formulas across sheets still calculate, and slide layouts and speaker notes remain intact. Include an edit away from an unsupported feature to see whether it survives untouched.
+
+## First setup
+
+The first person sees one continuous flow ([D528](../decisions/D528-first-setup-handoff.md), T864).
+
+1. The system starts at Welcome with accessibility controls. It asks for language and keyboard, offers a network with an equally visible offline choice, then asks for the time zone and computer name.
+2. The system creates the first administrator account and shows the recovery key once. Only the system handles the password and recovery key.
+3. At first sign-in the desktop opens personal setup in Onboarding. Appearance, apps, accounts and backup belong to that person. Later users start here.
+
+On restart, the system resumes unfinished computer setup from confirmed answers and the actual account state. If the administrator already exists, setup must not create another one. After sign-in Onboarding resumes at the [first applicable unanswered question](10-reactive-data.md#onboarding-without-a-step-counter) for that account, restoring unfinished choices and respecting explicit skips. Personal setup never replays the recovery key.
+
+The computer keeps the language, the keyboard and the time zone chosen here ([D421](../decisions/D421-the-computer-keeps-its-language-keyboard-and-time-zone.md)). A person's own language and keyboard win once they are chosen on the sign-in screen; the time zone is the computer's.
+
+## Image size in Preview
+
+At Actual Size (100%), [one image pixel occupies one screen point](../decisions/D522-preview-image-scale.md). On a 2× display, an 864 × 540 image therefore occupies 864 × 540 points. The display scale affects the pixels needed to draw the image. It does not halve the layout.
+
+Size a new image window around the picture where it fits. Center a small picture without stretching it at the window minimum. Fit an oversized picture in proportion within the available space. Keep the zoom command available independently of the initial fit.
+
+Animate zooming in and out with the toolbar and keyboard. A two-finger pinch zooms around the point under the gesture. With an image enlarged, two fingers can pan in both directions at once. Kit supplies these shared interactions (T1118). Preview uses them for the document and keeps its own commands and page navigation (T643, T1120).
+
+[Open another document in its own window](../decisions/D542-preview-document-windows.md) (T685). For a new PDF, fit the first page proportionally within a square maximum, allowing for the window controls and available work area. Try the limit with both portrait and landscape pages before picking a side length. A restored window uses its saved placement where it fits (D501).
+
+## Task Manager
+
+[Expand an app to see its running copies](../decisions/D541-task-manager-quit-scope.md) (T1148). Show total CPU and memory use for the signed-in account on the app row. Quit and Force Quit on that row affect the displayed group and show the count. On an individual row they affect only that copy.
+
+Keep the resource readings read-only (D523). The desktop checks the original launch identifiers again before acting (T1151). A launch that has ended cannot be replaced by one that started later, even under the same name. Quit lets the app handle unsaved work. Warn before Force Quit (T662).
+
+## Notes
+
+[Defer a second recovery file](../decisions/D543-notes-defer-recovery-file.md) (T977). If the SQLite write fails, keep the unsaved text available for retry and warn before an ordinary close. A forced exit can still lose those edits.
+
+## Browsing the Store
+
+T889 follows the source and app ID from the catalog to the app page. The same ID can appear in two sources. The system service supplies the catalog location and the details of a specific build. T516 plans read-only catalog access for the signed Store. The sandboxed launch still needs verification.
+
+In the offline trial on 2026-12-23, searching for “pictures PDF” found Preview by its packaged description among 5,407 listings. The trial included Preview’s package declaration before Flatpak had added its bundle. Finding the published build in a real catalog still needs verification. Browsing needed no calls for individual apps. After a refresh, reopening the catalog caught a replacement at the same path within the same second. A late reply for the old selection could no longer replace the new page.
+
+Across 12 starts, results from both sources took a median 862 ms. The temporary reader accounted for most of the delay. Preparing search text once reduced the median query from 3.02 ms to 0.94 ms. All 612 comparisons returned the same entries in the same order. These timings cover generated listings mixed with package samples on a shared machine. They exclude rendering and network access. The production reader and catalog still need measurement.
+
+When one source offers more than one branch of the same app, use the listings for this computer’s architecture. Pick the source’s default branch if available, then `stable`, then the first by name. Keep one entry per source and ID. On the app page, use the branch and commit reported by the service (T807, T817). Check the catalog again after a reported change, even if the path and time appear unchanged.
+
+Within that source, take a build’s description and artwork only from an entry whose Flatpak bundle matches `app/ID/ARCH/BRANCH` exactly (T508, T807). A component ID can name a desktop file and says nothing about the build. If no bundle matches, leave those details unavailable.
+
+T979 tried this with the Store controllers and two generated sources. A search returned 5,404 results with one inventory call. The selected offer could change branches while the installed copy kept its own access report. Replacing the catalog twice at the same path and service timestamp discarded the older read. An automatic reread requested the inventory and installed access only. Looking up the offer again required an explicit action. The trial used local artwork names and a simulated service.
+
+[Keep the search index in the Store’s SQLite database](../decisions/D538-store-sqlite-index.md) (T892). On launch, search the last complete index for each enabled source. Refresh periodically in the background. Publish a complete replacement in one transaction so live views never see half of a catalog. A failed refresh is different from an empty source. Remove stale listings from search when a source is disabled or removed. Offline results can describe an app. Only the service can confirm its current offer.
+
+[Serve screenshots through the registry](../decisions/D539-store-screenshots.md) (T893). Until that endpoint exists, opening a listing may load its screenshots directly from their hosts without a prompt. This can reveal the viewed app and the person’s network address to a host. Search needs no screenshot requests. When offline or a request fails, keep the page usable with local artwork and text. Verify the signed Store’s access in T516. The sample uses local artwork.
+
+T989 measured the first 24 results after parsing and matching each of two public AppStream samples. On the same arm64 Mac, the x86_64 catalog yielded 3,425 matches in a median 210 ms and the aarch64 catalog yielded 2,991 in 197 ms. These medians cover three fresh processes per sample, from worker creation through delivery of the rows. They exclude app startup and drawing. The reader used under 4 MB, while the Node process including its worker grew by about 52 MB and 48 MB respectively.
+
+T989 let an obsolete read finish. In the follow-up trial (T993), replacing an active source while two readers ran and two more waited could cancel the old read and lose its replacement. Reserving one pending request per admitted source kept the latest version of all four catalogs through six changes each. Both shutdown and normal completion released every reader and catalog file. The limits in that trial are experimental. Packaging (Kit T992), read access in the signed Store (OS T516) and an installed test remain open.
+
+**Open in Q527 (T1003).** Flatpak already fetches the catalogs. Its search can combine sources and omits full descriptions and artwork. Compare the system AppStream library with adapting the existing system reader to fill the index before deciding whether to package another program. T1000 compared two builds of the same prototype. OS checked the base toolchain on 2026-12-23. It can build the native reader offline. It lacks the Rust target and LLVM backend for WebAssembly, so shipping the worker trial would require maintaining another compiler build.
+
+If we ship a worker with the Store, it must exit with the app. A separate native helper would need packaging support in Kit (T992), a memory limit and explicit shutdown handling. Test delivery with the signed Store on both Linux architectures, including licenses, access through an open catalog file and what happens when the app exits.
+
+T1000 compared the same reader over three rounds per catalog on one arm64 Mac. Linux built the WebAssembly module. The labels below identify the catalogs. The times are medians from worker creation through receiving the first 24 matches, excluding the Store window.
+
+| Catalog | Matches | Native helper | Fresh WebAssembly module | Reused module |
+| --- | ---: | ---: | ---: | ---: |
+| x86_64 | 3,425 | 227 ms | 307 ms | 275 ms |
+| aarch64 | 2,991 | 206 ms | 299 ms | 258 ms |
+
+The reader output and both the first page and complete listings matched. Six worker stops during parsing took at most 0.89 ms. Truncated input never published a partial listing. The module used 1.25 MiB of a 32 MiB limit on its linear memory. That limit excludes the worker’s input, output and JavaScript heap. In separate runs the Node process peaked at 144–150 MB with a fresh module and 127–131 MB with the native helper, whose own peak was under 4 MB.
+
+## Installing and updating apps
+
+[D413](../decisions/D413-nothing-runs-outside-the-sandbox-but-our-own.md) applies to the Store as well as Files. The Store cannot launch a downloaded AppImage or plain executable. If someone tries, explain that the program needs a sandboxed package. T276 tracks system enforcement.
+
+If the system cannot read its bundled apps, keep showing the apps it found in the account. Mark the list as incomplete even if it contains no rows. The computer may already have an app missing from the list, and a different catalog build might be older than the installed one. Wait for the service to confirm eligibility before offering an update or installation (T1158, T1159, T1162).
+
+[The Store’s Install button starts installation](../decisions/D410-the-store-installs-without-a-system-question.md). Put it on the app’s page. Selecting a search result opens that page. The service checks the signed Store. First-launch permission questions still apply. Store removal keeps saved data. Files and Settings can [ask whether to remove it](../decisions/D520-files-app-removal.md).
+
+Settings shows the service’s automatic app updates switch. Updates are on by default and include the Store itself. If a new version has been staged while the app is running, show that it will be used the next time the app starts. The later [seamless restart](../decisions/D170-seamless-app-updates.md) is separate.
+
+[Update Now](../decisions/D540-store-update-now.md) (T1338) lets someone update while using the computer. Start automatically only when the machine is idle or the affected apps are unused. Ask before proceeding if any apps must close, identifying them first. Staging a version for the next launch does not itself require closing the app. Show the progress of an existing job without starting another installation. The precise idle timing remains open (Q165).
+
+The system can turn its automatic update into a manual one with the same job ID. `UpdateAll` takes no ID. The displayed group may finish before the request arrives. Recheck the group at the press and compare the returned ID before offering Cancel. A different job is a separate update. Offer to restart an open app when the current installed list reports `restart` for that app.
+
+An app can close while its Store page stays open (T1652). Use the [open build mark](../os/docs/apps-service.md) from the service to refresh the local list. A job remembers what was running when it finished. Only the current list can say whether the old version is still open. If the service cannot tell, omit the restart advice and any claim that the app is up to date. A failed read leaves the prior information marked as stale.
+
+## Storage in Settings
+
+**Decided in [D519](../decisions/D519-settings-storage.md) (T802).** Show where space goes by app, file and user.
+
+**Decided in [D525](../decisions/D525-show-app-data.md) and [D534](../decisions/D534-app-data-account-switch.md) (T778, T1115, T1607).** Put the option to allow changes in Files’ Show App Data view on each account page. It starts off and persists for that account. An administrator can change it for any account. A non-administrator can enable it for themselves with the system’s administrator password prompt. Everyone can disable it for themselves. Files asks for confirmation before showing data in either mode.
+
+**Decided in [D526](../decisions/D526-storage-by-account.md) (T805).** Everyone sees their own breakdown. For other accounts the system supplies a single Other People total to ordinary sessions, without account names, identifiers or counts. Mark incomplete readings as partial without identifying anyone. Only administrators can see individual totals. Neither view exposes other people’s files.
+
+**Under review.** Start from Battery & Storage (T372). Put the app’s program, data and cache on its existing page. Account for retained data after removal. Let people find their largest files and reveal them in Files.
+
+OS T803 covers measurements. On the trial image the outer volume reported 969 GB used out of 976 GB with 3 GB of files. The system had already allocated space to the account. Show disk capacity, the account’s free space and possible growth separately. Do not present space allocated to an account as bytes of files. Count shared runtimes once on their own line. Leave unknown usage unattributed. A reclaimable estimate is part of used space, so keep it separate from the capacity bar. Cleanup actions remain open.
+
+**Proposed accounting (T803, T831).** Show the program’s estimated installed size separately from the space the account uses for its data. The system image and the account can each carry a copy. Identify a copy by its location and full Flatpak reference, and show which one starts. Count the data shared by all copies of an app once, by app ID.
+
+Use a category total only when that measurement is complete. A complete total can stand alone if the service cannot break it down. For example, 70 MB of app data might include 30 MB for installed apps, 25 MB kept after removal and 15 MB that could not be matched. If the list of programs is incomplete, the 25 MB may still belong to installed apps. In that case show 40 MB unmatched and leave the retained amount unknown. The total stays 70 MB.
+
 ## Account packages and protocol adapters (D500, owner, 2026-12-21)
 
 Apple and Google each have a provider package, with multiple accounts per provider wherever possible. Our own future adapters use the signed-in system account without adding another account. Mail communicates with reusable OS protocol adapters according to the configured accounts. [D500](../decisions/D500-account-providers-and-protocol-adapters.md) records the direction. The [adapter proposal](19-adapters.md) also covers Messages, Calendar, Notes, Photos, cloud storage in Files and potentially Music. Shared protocols ship as signed Flatpaks with an offline copy in the image ([D503](../decisions/D503-offline-protocol-adapters.md)).
@@ -39,8 +153,8 @@ Apple and Google each have a provider package, with multiple accounts per provid
 ## How they are built and delivered (D203 and D402)
 
 - Each first-party app has its own folder under `apps/` at the repository root. The owner confirmed the layout and distribution in T118.
-- On Rouge, most apps ship individually as signed Flatpaks from our registry. Each manifest declares the stock Freedesktop Platform and one shared framework extension ([D402](../decisions/D402-first-party-apps-shared-framework-own-platform.md)). We publish the platform too, so a core installation or update can work without Flathub.
-- First-party releases carry two signatures for key rotation. The registry format remains open in OS T245. Use local signed repositories in delivery trials until it is settled.
+- On Rouge, most apps ship individually as signed Flatpaks from our own source, in Flatpak's native format as plain files on Cloudflare ([D406](../decisions/D406-app-source-native-format-keys-in-the-image.md)). Each manifest declares the stock Freedesktop Platform and one shared framework extension ([D402](../decisions/D402-first-party-apps-shared-framework-own-platform.md)). We publish the platform too, so a core installation or update can work without Flathub.
+- First-party releases carry two signatures for key rotation. The source's format is settled ([D406](../decisions/D406-app-source-native-format-keys-in-the-image.md)); OS T245 builds it. Use local signed repositories in the same format until it publishes.
 - Files, Settings and the desktop's own pieces ship directly in the OS image. JavaScript and TSX can shorten iteration. The owner named Files and the store as candidates for a later Rust rewrite to avoid shipping Node outside Flatpak. This leaves store packaging and the timing of any rewrite open ([D203](../decisions/D203-how-our-apps-are-built-and-delivered.md)).
 - For core Flatpaks, [D191](../decisions/D191-core-apps-start-in-the-image-as-flatpaks.md) sets the direction. An offline copy ships in the image. An account can receive a newer version from the registry between OS releases. T288 covers how to select the newer copy and whether the store can use this arrangement.
 
@@ -51,6 +165,7 @@ Apple and Google each have a provider package, with multiple accounts per provid
 
 ## Open
 
+- **Q536** covers the default file formats for the [productivity suite](#productivity-suite).
 - **Q207:** music.
 - **Q208** covers which preferences belong in Settings or in the app. See the [proposal for account providers and their pages](18-settings.md).
 - **Q209:** the shared architecture for apps with libraries and adapters, and its relation to the reactive data model (`10-reactive-data.md`).

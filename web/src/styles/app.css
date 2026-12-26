@@ -1,0 +1,72 @@
+@import "tailwindcss";
+
+/* Base web tokens derived from kit/design/tokens.md and kit/design/theme.css.
+   Light and dark values switch via CSS light-dark() with color-scheme: light dark. */
+@theme {
+  /* Surfaces */
+  --color-surface-1: light-dark(#ffffff, #121212);
+  --color-surface-2: light-dark(#fafafa, #262626);
+  --color-surface-3: light-dark(#f5f5f5, #2b2b2b);
+  --color-chrome: light-dark(#e5e5e5, #181818);
+  --color-window-content: light-dark(#ffffff, #040404);
+
+  /* Translucent interaction fills */
+  --color-fill-1: light-dark(rgb(0 0 0 / 0.03), rgb(255 255 255 / 0.05));
+  --color-fill-2: light-dark(rgb(0 0 0 / 0.06), rgb(255 255 255 / 0.12));
+  --color-fill-3: light-dark(rgb(0 0 0 / 0.1), rgb(255 255 255 / 0.17));
+
+  /* Hairlines and borders */
+  --color-line-0: light-dark(rgb(0 0 0 / 0.07), rgb(255 255 255 / 0.1));
+  --color-line-1: light-dark(rgb(0 0 0 / 0.1), rgb(255 255 255 / 0.1));
+  --color-line-2: light-dark(rgb(0 0 0 / 0.2), rgb(255 255 255 / 0.2));
+
+  /* Ink */
+  --text-color-primary: light-dark(rgb(0 0 0 / 0.9), rgb(255 255 255 / 0.9));
+  --text-color-secondary: light-dark(rgb(0 0 0 / 0.58), rgb(255 255 255 / 0.58));
+  --text-color-tertiary: light-dark(rgb(0 0 0 / 0.35), rgb(255 255 255 / 0.35));
+  --text-color-primary-solid: light-dark(#1a1a1a, #e7e7e7);
+  --text-color-secondary-solid: light-dark(#6b6b6b, #9b9b9b);
+  --text-color-tertiary-solid: light-dark(#b3b3b3, #595959);
+
+  /* Accent and monochrome inverse */
+  --color-accent: light-dark(#f0b100, #d08700);
+  --color-accent-hover: light-dark(#c18e00, #a86c00);
+  --color-accent-active: light-dark(#956c00, #805100);
+  --color-accent-ink: #1a1a1a;
+  --color-accent-tint: light-dark(rgb(240 177 0 / 0.16), rgb(208 135 0 / 0.22));
+  --color-focus-ring: light-dark(rgb(240 177 0 / 0.5), rgb(208 135 0 / 0.5));
+  --color-selection: light-dark(rgb(240 177 0 / 0.35), rgb(208 135 0 / 0.35));
+
+  --color-inverse: light-dark(#1a1a1a, #f0f0f0);
+  --color-on-inverse: light-dark(#ffffff, #1a1a1a);
+  --color-positive: light-dark(#18864b, #3fb950);
+
+  /* Typography */
+  --font-sans: "Inter", ui-sans-serif, system-ui, -apple-system, sans-serif;
+  --font-mono: "Fira Code", ui-monospace, SFMono-Regular, Menlo, monospace;
+}
+
+@layer base {
+  :root {
+    color-scheme: light dark;
+  }
+
+  html,
+  body {
+    background-color: var(--color-surface-1);
+    color: var(--text-color-primary);
+    font-family: var(--font-sans);
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+  }
+
+  code,
+  pre {
+    font-family: var(--font-mono);
+    font-feature-settings: "liga" 0, "calt" 0;
+  }
+
+  ::selection {
+    background-color: var(--color-selection);
+  }
+}

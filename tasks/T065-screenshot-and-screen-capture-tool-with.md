@@ -5,7 +5,7 @@ status: queued
 owner: apps coordinator
 area: apps
 created: 2026-12-17
-updated: 2026-12-18T22:46Z
+updated: 2026-12-23T11:03Z
 ---
 
 ## Goal
@@ -26,3 +26,6 @@ Open points are in tracker Q158.
 
 - 2026-12-18T22:46Z Held, not worked on: the owner, 2026-12-18, "Actual apps will also be a different coordinator."
   - This task waits for the apps coordinator; the kit coordinator only keeps the watch on the area until then.
+- 2026-12-23T11:03Z The owner in T607 on 2026-12-23
+  - “We will need a comprehensive screenshotting tool. We can add these to the future task. We’ll discuss the exact feature set when work starts on it.”
+  - Bring scrolling capture, text from a region and redaction to the design discussion alongside D161 and Q158. The list of extras is open.

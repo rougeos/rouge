@@ -12,14 +12,15 @@
 // pill shows under it, but the panel does not come out then (`isPanelBlocked`); the pointer asking
 // for it is told (`onPanelWanted`). A system change while the panel is out takes the panel's place
 // in its shape (`overlay`), and the item is back in the bar meanwhile, fading in where it stands.
-// Paused, the title is in the quieter ink. The tiny live level of the prototype comes with the
-// spectrum (step 4). What plays going away with the panel out: the panel goes back first, then the
+// Paused, the title is in the quieter ink, and the level's bars are low dots. The level
+// (NowPlayingLevels) is after the title; nothing tells it in the running bar until the spectrum
+// (step 4). What plays going away with the panel out: the panel goes back first, then the
 // item leaves.
 //
 // On a display with a camera housing (the prototype's NowPlayingNotch, T313; the owner, 2026-12-21: "a
 // dynamic island kind of feel, where we show the art on the left of the notch and the visualizer on the
-// right") the item goes around the housing: the artwork before it, and the same room kept after it for
-// the level. The rest is the same code: the panel, a change in its place, and the way back (the owner,
+// right") the item goes around the housing: the artwork before it, and the level after it, in a room as
+// wide. The rest is the same code: the panel, a change in its place, and the way back (the owner,
 // 2026-12-22: "The expand now playing animation is completely different in Notch mode, there's no reason
 // why. It should be the same code."). A new song's title shows under the housing for a moment
 // (NowPlayingNewSong); the artwork in the bar moves down into it and fades meanwhile.
@@ -34,6 +35,7 @@ import { Pressable } from "@rouge-kit/components";
 import type { BarShape } from "./barShape.ts";
 import { NowPlayingArtwork } from "./nowPlayingArtwork.tsx";
 import { NowPlayingExpanded } from "./nowPlayingExpanded.tsx";
+import { NowPlayingLevels } from "./nowPlayingLevels.tsx";
 import { NowPlayingNewSong } from "./nowPlayingNewSong.tsx";
 import { NowPlayingPanel } from "./nowPlayingPanel.tsx";
 import { NowPlayingTitle } from "./nowPlayingTitle.tsx";
@@ -62,6 +64,8 @@ interface NowPlayingItemProps {
   readonly shape: BarShape;
   /** What plays; undefined with nothing to show. */
   readonly nowPlaying: NowPlaying | undefined;
+  /** The level of what plays, for the bars beside it; undefined: no bars. */
+  readonly levels: readonly number[] | undefined;
   /** A system change's pill holds the space under the bar. */
   readonly isPanelBlocked: boolean;
   /** The position's line is held by the pointer: the panel stays out. */
@@ -161,8 +165,20 @@ const Item = tiwi(Pressable)`
   }}
 `;
 
-// What the camera housing covers, and the level's room after it.
+// What the camera housing covers.
 const Room = tiwi.view``;
+
+// The level's place: after the title, or after the housing in the artwork's room.
+const LevelPlace = tiwi.view`
+  flex
+  flex-row
+  shrink-0
+  justify-center
+
+  ${{
+    dim: `opacity-60`,
+  }}
+`;
 
 //
 // Functions.
@@ -183,7 +199,7 @@ const labelOf = (n: NowPlaying): Text =>
 //
 
 export const NowPlayingItem: FC<NowPlayingItemProps> = props => {
-  const { shape, nowPlaying, isPanelBlocked, isPanelHeld, overlay, footer, testID, onPanelWanted, onPrevious, onPlayPause, onNext } = props;
+  const { shape, nowPlaying, levels, isPanelBlocked, isPanelHeld, overlay, footer, testID, onPanelWanted, onPrevious, onPlayPause, onNext } = props;
   const { isHovered, isOut, isGrown, isMoving, isItemShown, onItemHover, onGapHover, onPanelHover, onPress } = useNowPlayingHover(isPanelBlocked, isPanelHeld);
   const isShown = nowPlaying !== undefined;
   const isReplaced = overlay !== undefined;
@@ -333,17 +349,22 @@ export const NowPlayingItem: FC<NowPlayingItemProps> = props => {
                 >
                   <NowPlayingArtwork cover={nowPlayingCover(drawn)} size={hasHousing ? art : 16} />
                   {hasHousing ? (
-                    <Room role="none" style={{ w: housing + 2 * gap + art }} />
+                    <Room role="none" style={{ w: housing + 2 * gap }} />
                   ) : (
                     <NowPlayingTitle
                       title={drawn.title}
                       artist={drawn.artist}
                       lines="one"
-                      maxWidth={NOW_PLAYING_ITEM_MAX - 16 - 16 - 8}
+                      maxWidth={NOW_PLAYING_ITEM_MAX - 16 - 16 - 8 - (levels === undefined ? 0 : art + 8)}
                       isDim={!drawn.isPlaying}
                       testID={`${testID}-text`}
                     />
                   )}
+                  {hasHousing || levels !== undefined ? (
+                    <LevelPlace role="none" $dim={!drawn.isPlaying} style={{ w: art }}>
+                      {levels === undefined ? null : <NowPlayingLevels levels={drawn.isPlaying ? levels : levels.map(() => 0)} />}
+                    </LevelPlace>
+                  ) : null}
                 </Item>
               </AwayFade>
             </Away>

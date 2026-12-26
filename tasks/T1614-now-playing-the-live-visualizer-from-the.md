@@ -1,0 +1,41 @@
+---
+id: T1614
+title: Now playing: the live visualizer, from the sound the computer plays
+status: in-progress
+owner: t1614-visualizer
+area: kit
+created: 2026-12-26
+updated: 2026-12-26T12:19Z
+parent: T555
+---
+
+## Goal
+
+The owner, 2026-12-26, in the thread of T555: "how are we doing on the work to get the live visualizer working?"
+
+Beside the song in the black bar a few small bars follow the music that is playing. The owner's earlier words on it: "It's not just output level. We need a breakdown by frequency so that we can properly animate that." and "It doesn't have to be display rate, we can animate in between points. But enough that it reads accurate on cursory glance."
+
+It is step 4 of T555 and nothing of it is built yet: only the volume, Caps Lock, brightness and the song itself are.
+
+The desktop's own helper program reads what the computer plays, turns it into a few numbers some twenty or thirty times a second, and the bar moves between them. No sound is kept or sent anywhere, and no app gets it.
+
+## Done when
+
+- [ ] A short page, read by the coordinator: how the sound is read, which program does it, when it runs and when it rests, what it costs, and that no microphone sign is shown for it
+- [ ] The helper gives the bands for a known sound: a low tone moves the low bar, a high one the high bar, silence none, each seen to fail when it is broken
+- [ ] It rests when nothing plays, when the song is not shown and while the screen is locked or off, and its cost while playing is measured
+- [ ] The bar shows it beside the song in the look settled in T555
+
+## Log
+
+- 2026-12-26T11:17Z assigned: t1614-visualizer
+- 2026-12-26T11:17Z started
+- 2026-12-26T11:22Z Hosted trial job gh-51940512287 started: pw-record on a null output (idle, chunking, delay, volume, default change, no output, restarts, processor time), the transform's cost, and whether our image has pw-record.
+- 2026-12-26T11:30Z Page written: kit/docs/proposals/live-visualizer.md on kit/t1614-visualizer.
+  - Trial job gh-51940512287 passed: pw-record is in the image; a passive capture of the output costs nothing while nothing plays; while playing about 1 ms a second in the tool and 0.3 in the server.
+  - The tool writes 4096 bytes at a time, so it records at 48 kHz in f32.
+  - Not measured: the bar's frames, and the lag on real hardware. Waiting for the coordinator's yes.
+- 2026-12-26T12:19Z Step 2, the helper: sound.levels.N on kit/t1614-visualizer.
+  - Job gh-51945217463 passed: levels 20 PASS, sound 28, sound-real 17, licences; 9 faults each turned its check red.
+  - The capture asks a 1 s cycle: at 20 ms it cut the server's cycle from 2048 to 512 samples for every player.
+  - Not done: the feed's away (waits for T1516 and T426), the bar's drawing (waits for T555's look), the bar's frame cost.

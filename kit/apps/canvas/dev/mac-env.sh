@@ -72,9 +72,14 @@ export PATH=$CARGO_HOME/bin:$PATH
 # arrangement write to from any worktree).
 export KIT_ADDON=$CARGO_TARGET_DIR/addon${MAC_KEY:--main}/kit_node_host.node
 
-# Where open-mac keeps its pid, log and inspect socket. Unix socket paths are limited to 104
-# bytes on macOS, so the socket goes in a short folder of our own when the checkout's path is long.
+# Where open-mac keeps its pid and its inspect socket.
 MAC_RUN=$KIT_MAC_BUILD/run$MAC_KEY
+# Whether each path is short enough for a socket: macOS takes 103 bytes, and the renderer opens a
+# socket of its own beside the inspect socket, named with ".renderer" after it, which leaves 94.
+sockets_fit() {
+  local path
+  for path in "$@"; do (( $(printf %s "$path" | wc -c) <= 94 )) || return 1; done
+}
 MAC_LOG=$KIT_MAC_BUILD/canvas$MAC_KEY.log
 # The canvas's control API keeps its session records and sockets here, not in /tmp.
 export KIT_CANVAS_RUN=$MAC_RUN

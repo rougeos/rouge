@@ -5,7 +5,7 @@ status: queued
 owner: os-coordinator
 area: os
 created: 2026-12-22
-updated: 2026-12-23T02:22Z
+updated: 2026-12-23T14:58Z
 ---
 
 ## Goal
@@ -33,3 +33,4 @@ Nothing of the framework's side exists yet; the first step there (the kept proce
 - 2026-12-22T14:26Z Coordinator: the unit's name agreed and written into spec 32, 'Who is asking': app-<appid>.service with no instance, the id escaped as systemd escapes a unit name, and never a launcher's name before the id. The rest waits for the framework's launch step
 - 2026-12-22T14:26Z checked: The unit's name agreed and written into spec 32 or 34
 - 2026-12-23T02:22Z Coordinator: the session's part is on main with the Files merge and checked by G8 on run 51215608652: started at sign-in by the session's target (our drop-in, kept until the generator writes the ordering itself, kit T574), with no window, in app.slice. Not built here: the memory guard ending a windowless system app first
+- 2026-12-23T14:58Z OS coordinator: asked by T858. When the part that ends a windowless system app first is built, it passes over an app that has a line in the login service's list of work under way (T859).

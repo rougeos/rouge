@@ -151,7 +151,7 @@ E4 (`e4.out`) measured a sign-out on an 8 GiB folder holding 6 GiB, with every o
 | Trim | 0.02 s | returned 615 MiB more |
 | Re-back the 4 GiB at the next sign-in | 0.04 s | |
 
-All 30 files were intact. Shrinking costs the time to move what lies above the new end, at disk speed, so it needs a time limit. Whether a running shrink can be interrupted cleanly was not tested.
+All 30 files were intact. Shrinking costs the time to move what lies above the new end, at disk speed, so it needs a time limit. A shrink that is killed while it moves data leaves the size unchanged and the files intact (T617: 20 of 20). In a later series, on folders that were being written, one kill made btrfs force the folder read-only, 33 others did nothing, and 37 cancels (`btrfs filesystem resize cancel`) did nothing.
 
 **(b) dm-thin with its low-water event.** Not recommended.
 
@@ -169,13 +169,13 @@ All 30 files were intact. Shrinking costs the time to move what lies above the n
 
 **Costs of (a).**
 
-- **Space.** Each open folder holds its current size: what it uses, plus its share of the free space, plus anything freed since sign-in. A closed folder holds what it uses plus about 128 MiB, because of the shrink at sign-out (there is no trim since review 5; the cost is in spec 26 section 10).
+- **Space.** Each open folder holds its current size: what it uses, plus its share of the free space, plus anything freed since sign-in. A closed folder holds its file system up to the end of its last allocated block, and what it uses plus 128 MiB at least. Where another account exists or an update waits for room, that end is brought down first (section 5b; there is no trim since review 5, the cost is in spec 26 section 10).
 - **Time.** At sign-in, about 0.2 s per TB set aside in 64 MiB pieces (E7; 1 MiB pieces took 11 to 13 s per TB, which is why they were replaced); milliseconds at each growth step. At sign-out, a shrink limited by a time budget (no trim since the fifth review).
 - **Complexity.** A growth loop in the service (watch each open folder's free space every second or two; set aside a step; grow). A weighted share between open folders and the reserve, as homed does. A shrink at sign-out. Checks that each image stays NOCOW and unshared.
 
 **Interactions of (a).**
 
-- **Snapshots inside the folder** count against the folder's own size, so their cost is seen honestly. Deleting old snapshots when space runs low (spec 09's "history gives way") frees space inside the folder at once. The partition gets it back at sign-out, or earlier by a shrink.
+- **Snapshots inside the folder** count against the folder's own size, so their cost is seen honestly. Deleting old snapshots when space runs low (spec 09's "history gives way") frees space inside the folder at once. The partition gets it back by a shrink while the person is signed in, or at sign-out if someone else can use it (section 5b).
 - **Updates** draw on the reserve, which folders never receive. If more is needed, the service can shrink open folders.
 - **Several users** share the free space by weight. A sign-in needs room only for its own share, and a small one at minimum.
 
@@ -233,7 +233,7 @@ The reserve for the system is sized from what an update needs: one OS version, p
 1. **Stop the overcommit (the minimum that removes the loss).** At creation: `mkfs.btrfs -K -b <initial size>`, and the image set aside up to that size in 1 MiB pieces. Mount `nodiscard`. At sign-in: re-back the file system's size, in 1 MiB pieces, before mounting; refuse cleanly if there is no room. Keep the trim at sign-out. The folder does not grow yet: its size is a fixed default (say 32 GiB, or less on small disks).
 2. **The system reserve.** A fixed amount kept free on the partition, never given to folders, sized from a measured update.
 3. **Growth while open.** The service watches each open folder. When its free space falls below a step, it sets aside the next step and grows the file system, within the folder's share. Shares are weighted as in homed, applied at sign-in and every few minutes.
-4. **Shrink at sign-out**, to what the folder uses plus a margin, within a time budget (for example 30 s). Commit the resize, then punch the tail, never the other way round.
+4. **Shrink at sign-out**, to what the folder uses plus a margin, within a time budget (for example 30 s). (Changed by T617: section 5b.) Commit the resize, then punch the tail, never the other way round.
 5. **Image checks at open:** NOCOW set and no shared extents. `@homes` is excluded from any OS-level snapshot.
 6. **Warnings and the snapshot thinning** of section 3, and the sign-in screen showing them and `data_may_be_lost`.
 
@@ -337,17 +337,21 @@ Twelve clean runs are not a proof, and what fails when the margin is wrong is th
 **What follows (the orchestrator's reading).**
 
 - D155 stays until the owner decides otherwise: nothing here loses data. The quota design is not ready to replace it.
-- Three changes inside D155 would remove most of the cost, none built yet:
-  - the shrink reads where the folder's data chunks end and picks a size btrfs can accept, where today it tries sizes that are refused after moving data;
-  - the full shrink at sign-out only where it gives something to someone (another account exists, or an update is waiting for room); otherwise only the empty end is cut, which moves nothing;
-  - the pass commits only after the service's own resizes.
+- **Decided on 2026-12-23 ([D404](../decisions/D404-a-folders-shrink-is-made-cheap-and-leaves-the-sign-out.md)):** the owner kept D155 with the three changes below, asked that giving space back run in the background and no longer delay the sign-out, and asked that the quota design keep being tested in the background. The changes are task T617, the tests T618.
+- **Measured on 2026-12-23 (T617).** On used folders the full shrink gives almost nothing beyond cutting the empty end: nothing on ten of 10 GiB; 0.1 and 1.3 GiB on two of 100 GiB on the lab PC, after 21 GB written and 17 to 19 s each. The cut takes about 0.03 s, writes under 1 MB and was never refused (41 of 41). A folder that was full and then mostly emptied is another matter: 2.3 GiB of files left, 20.6 GiB still held after the cut, 3.5 GiB after a full shrink (7 s, 3.2 GiB written).
+- **What is built (T617).** Spec 26 section 10 has the detail.
+  - **The sign-out always cuts the empty end:** one resize to the end of the folder's last allocated block. It moves nothing. No other size is tried.
+  - **Then, only where the room goes to someone, the shrink:** another account has a folder on the machine, or an update was refused for room. The new end is where the last block begins, then again, so each resize moves one block. A block of data gives back its length for what it holds; one of metadata is written twice; one under 64 MiB may give back nothing. Each block's space is returned before the next one starts, so the 10 s limit, a refusal or a power cut takes nothing from those before.
+  - **It is not begun where btrfs would refuse.** The new end must be at least 1.75 times what the folder uses. In 54 recorded tries on worn folders and 10 on emptied ones, btrfs refused every size up to 1.62 times the use but for 4, after writing up to twice what the block held; from 1.93 times on it accepted every one. Nor is it begun for less than 1 GiB in all.
+  - **The 5-second pass commits the partition only after the service's own resizes,** and before it makes one. A pass with nothing to do asks for no commit (before: one each pass).
+- **Accepted: on a machine with one account, a folder that was filled and then emptied holds its space after the sign-out.** It is that person's own space. An update's room request takes it back while they are signed in, and one that was refused makes the next sign-out give it back.
+- **Not built: giving back in the background while the person is signed in.** It was written and measured, then dropped. While btrfs shrinks a file system, that file system really is smaller, so a person copying at that moment can be told that the disk is full with gigabytes free. Stopping the shrink takes time: 1.4 to 1.6 s on a disk of 200 MB/s, in which the folder accepted 592 to 1,000 MiB more, and 7.25 s once on a CI machine, where a copy was refused. No fixed amount of room is safe on a slow enough disk. Moving the blocks with the file system's balance command leaves the size alone and is to be tried as a task of its own.
 - Not measured: a folder of several hundred GiB, a year of real use where this was 4 sessions, power cut during a quota run, and the quota design on a partition that other things fill.
 
 ## 6. Not verified
 
 - **Whether btrfs guarantees** that writing into set-aside NOCOW space never needs new metadata space. E2 found no failure in five rounds with metadata full; a mailing-list thread titled "fallocate does not prevent ENOSPC on write" exists, but its content could not be read (the page refused the fetch).
 - **Timings on real hardware,** on an aged partition, and at sizes above 64 GiB. All numbers here come from a VM on an SSD with young file systems, except the lab machine's sign-in on 1 TB (T188) and E7 on a 1 TB sparse partition.
-- **Whether a running btrfs shrink can be cancelled cleanly** (for the sign-out budget).
 - **The cost of the FIEMAP shared-extent check** on a large image.
 - **Option 1's emergency brake,** and a quota on `@homes` producing the same loss as ENOSPC (inferred from the loop device's error path, which E1 shows for ENOSPC).
 - **homed's own behaviour on our kernel** was not run; its behaviour here is from its documentation and source.

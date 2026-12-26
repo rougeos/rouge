@@ -5,7 +5,10 @@
 #   tests/lib/input.sh click X Y | move X Y | scroll DY | type TEXT | key NAME...
 set -euo pipefail
 P=${SESS_STATE:-$HOME/kit/sess}/vinput
-send() { echo "$*" >"$P"; sleep 0.05; }
+# A send that fails (vinput gone) says so and the rest goes on; the command then fails (T596).
+# In a subshell: a broken pipe's signal ends that, not this script.
+failed=0
+send() { ( echo "$*" >"$P" ) 2>/dev/null || { echo "FAIL session.input: a line of test input not sent ($*)"; failed=1; }; sleep 0.05; }
 case "$1" in
   move) send move "$2" "$3" ;;
   click) send move "$2" "$3"; sleep 0.1; send click; sleep 0.1 ;;
@@ -26,3 +29,4 @@ case "$1" in
     done ;;
   *) echo "unknown command $1" >&2; exit 2 ;;
 esac
+exit $failed

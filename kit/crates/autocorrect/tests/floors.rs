@@ -14,15 +14,11 @@
 //!   that are right;
 //! - changes: on correct text, how many words the rule changes per 10,000 (each a wrong change,
 //!   unless the text itself was wrong).
-//!
-//! The dev variants of the rule (`Variant::CommonTypos`, `Variant::CommonSlips`; T343) have
-//! floors of their own, held so that the figures measured for them stay true while the owner
-//! chooses; they say nothing about the default, which keeps its own.
 
 use std::collections::{HashMap, HashSet};
 use std::path::PathBuf;
 
-use kit_autocorrect::{Variant, Words};
+use kit_autocorrect::Words;
 
 /// What a language is held to. The floors sit a little below what the run measured on
 /// 2026-12-21 (in each comment), so that a change that makes the rule worse fails and noise
@@ -38,38 +34,14 @@ struct Floors {
 
 const SLIPS: usize = 5000;
 
-fn floors(language: &str, variant: Variant) -> Floors {
-    match variant {
-        Variant::Measured => {}
-        Variant::CommonTypos => return variant_floors(language, true),
-        Variant::CommonSlips => return variant_floors(language, false),
-    }
+fn floors(language: &str) -> Floors {
     match language {
-        // Measured: 3,320 slips rejected, 1,637 right, 23 wrong (49.3%, 98.6%); 3 changes in
-        // 122,545 words (0.24 per 10,000), all three typos of the sample's own. The bench, on
-        // all held-out sentences, gave 49.2% and 98.6%.
-        "en" => Floors { fixed: 0.47, precision: 0.975, changes_per_10k: 0.5 },
-        // Measured: 3,246 rejected, 1,661 right, 31 wrong (51.2%, 98.2%); 8 changes in 125,921
-        // words (0.64 per 10,000), each a typo of the sample's own.
-        "de" => Floors { fixed: 0.49, precision: 0.97, changes_per_10k: 1.0 },
-        _ => unreachable!(),
-    }
-}
-
-/// The floors of the dev variants (`wide`: common typos; else common slips).
-fn variant_floors(language: &str, wide: bool) -> Floors {
-    match (language, wide) {
-        // Measured on 2026-12-21, on the same slips and sample as the default:
-        // 1,851 right, 52 wrong (55.8%, 97.3%); 6 changes (0.49 per 10,000): casus, frei, ube.
-        ("en", true) => Floors { fixed: 0.54, precision: 0.965, changes_per_10k: 0.8 },
-        // 1,675 right, 24 wrong (50.5%, 98.6%); the default's 3 changes (0.24 per 10,000).
-        ("en", false) => Floors { fixed: 0.49, precision: 0.975, changes_per_10k: 0.5 },
-        // 1,844 right, 60 wrong (56.8%, 96.8%); 12 changes (0.95 per 10,000): eignem, eigner, ess,
-        // jetzo beside the default's.
-        ("de", true) => Floors { fixed: 0.55, precision: 0.955, changes_per_10k: 1.3 },
-        // 1,700 right, 32 wrong (52.4%, 98.2%); 9 changes (0.71 per 10,000): ess beside the
-        // default's.
-        ("de", false) => Floors { fixed: 0.51, precision: 0.97, changes_per_10k: 1.0 },
+        // Measured: 3,320 slips rejected, 1,675 right, 24 wrong (50.5%, 98.6%); 3 changes in
+        // 122,545 words (0.24 per 10,000), all three typos of the sample's own.
+        "en" => Floors { fixed: 0.49, precision: 0.975, changes_per_10k: 0.5 },
+        // Measured: 3,246 rejected, 1,700 right, 32 wrong (52.4%, 98.2%); 9 changes in 125,921
+        // words (0.71 per 10,000): "ess", and eight typos of the sample's own.
+        "de" => Floors { fixed: 0.51, precision: 0.97, changes_per_10k: 1.0 },
         _ => unreachable!(),
     }
 }
@@ -79,11 +51,6 @@ fn variant_floors(language: &str, wide: bool) -> Floors {
 /// software and terms of the trade typed in small letters (envd, restic, repart, modeset), a few
 /// real typos (fundations, negociable, arbitratry, inpout).
 const DOCS_CHANGES_PER_10K: f64 = 5.0;
-/// The same for the dev variants. Measured: common typos 291 changes (5.67 per 10,000), the 73
-/// beyond the default's names and words of the trade lifted (alsa, asker, aes); common slips the
-/// default's 218 (4.25).
-const DOCS_CHANGES_PER_10K_COMMON_TYPOS: f64 = 6.5;
-const DOCS_CHANGES_PER_10K_COMMON_SLIPS: f64 = 5.0;
 
 fn crate_dir() -> PathBuf {
     PathBuf::from(env!("CARGO_MANIFEST_DIR"))
@@ -188,16 +155,16 @@ fn slips(pool: &[&str], language: &str) -> Vec<(String, String)> {
     out
 }
 
-fn correct(words: &Words, dictionary: &spellbook::Dictionary, variant: Variant, word: &str) -> Option<String> {
-    words.correction_as(variant, word, |asked| Some(asked.iter().map(|w| dictionary.check(w)).collect()))
+fn correct(words: &Words, dictionary: &spellbook::Dictionary, word: &str) -> Option<String> {
+    words.correction(word, |asked| Some(asked.iter().map(|w| dictionary.check(w)).collect()))
 }
 
 /// The changes the rule makes over `tokens` (each occurrence), with the dictionary's view.
-fn changes<'a>(words: &Words, dictionary: &spellbook::Dictionary, variant: Variant, tokens: &[&'a str]) -> Vec<(&'a str, String)> {
+fn changes<'a>(words: &Words, dictionary: &spellbook::Dictionary, tokens: &[&'a str]) -> Vec<(&'a str, String)> {
     let mut memo: HashMap<&str, Option<String>> = HashMap::new();
     let mut out = Vec::new();
     for &t in tokens {
-        let c = memo.entry(t).or_insert_with(|| if dictionary.check(t) { None } else { correct(words, dictionary, variant, t) });
+        let c = memo.entry(t).or_insert_with(|| if dictionary.check(t) { None } else { correct(words, dictionary, t) });
         if let Some(c) = c {
             out.push((t, c.clone()));
         }
@@ -205,10 +172,10 @@ fn changes<'a>(words: &Words, dictionary: &spellbook::Dictionary, variant: Varia
     out
 }
 
-fn check(language: &str, variant: Variant) {
+fn check(language: &str) {
     let words = words(language);
     let dictionary = dictionary(language);
-    let floors = floors(language, variant);
+    let floors = floors(language);
     let sentences = sentences(language);
     let toks: Vec<&str> = sentences.iter().flat_map(|s| tokens(s)).collect();
 
@@ -223,7 +190,7 @@ fn check(language: &str, variant: Variant) {
     let started = std::time::Instant::now();
     let (mut right, mut wrong) = (0usize, 0usize);
     for (s, w) in &rejected {
-        match correct(&words, &dictionary, variant, s) {
+        match correct(&words, &dictionary, s) {
             Some(c) if w.contains(&c) => right += 1,
             Some(_) => wrong += 1,
             None => {}
@@ -233,10 +200,10 @@ fn check(language: &str, variant: Variant) {
     let fixed = right as f64 / rejected.len() as f64;
     let precision = right as f64 / (right + wrong).max(1) as f64;
 
-    let found = changes(&words, &dictionary, variant, &toks);
+    let found = changes(&words, &dictionary, &toks);
     let per_10k = found.len() as f64 * 10_000.0 / toks.len() as f64;
     println!(
-        "{language} ({variant:?}): slips {} made, {} rejected, {right} right, {wrong} wrong: fixed {:.1}%, precision {:.1}%; \
+        "{language}: slips {} made, {} rejected, {right} right, {wrong} wrong: fixed {:.1}%, precision {:.1}%; \
          sample {} sentences, {} words, {} changes, {per_10k:.2} per 10,000; {:?} per slip corrected or not",
         SLIPS,
         rejected.len(),
@@ -258,59 +225,33 @@ fn check(language: &str, variant: Variant) {
 #[test]
 #[ignore = "needs the dictionaries: tests/fetch-dictionaries.sh"]
 fn english() {
-    check("en", Variant::Measured);
+    check("en");
 }
 
 #[test]
 #[ignore = "needs the dictionaries: tests/fetch-dictionaries.sh"]
 fn german() {
-    check("de", Variant::Measured);
+    check("de");
 }
 
+/// The words the owner's choice was made on (T343), with the shipped lists and the real
+/// dictionary: the common slips are corrected, and a word typed on purpose never is.
 #[test]
 #[ignore = "needs the dictionaries: tests/fetch-dictionaries.sh"]
-fn english_common_typos() {
-    check("en", Variant::CommonTypos);
-}
-
-#[test]
-#[ignore = "needs the dictionaries: tests/fetch-dictionaries.sh"]
-fn german_common_typos() {
-    check("de", Variant::CommonTypos);
-}
-
-#[test]
-#[ignore = "needs the dictionaries: tests/fetch-dictionaries.sh"]
-fn english_common_slips() {
-    check("en", Variant::CommonSlips);
-}
-
-#[test]
-#[ignore = "needs the dictionaries: tests/fetch-dictionaries.sh"]
-fn german_common_slips() {
-    check("de", Variant::CommonSlips);
+fn the_owners_words() {
+    let (words, dictionary) = (words("en"), dictionary("en"));
+    for (typed, want) in [("teh", "the"), ("thier", "their"), ("untill", "until"), ("adress", "address"), ("becasue", "because")] {
+        assert_eq!(correct(&words, &dictionary, typed).as_deref(), Some(want), "{typed}");
+    }
+    for typed in ["wifi", "perf", "musl", "util", "txt", "goverment"] {
+        assert_eq!(correct(&words, &dictionary, typed), None, "{typed}");
+    }
 }
 
 /// Our own prose: the repository's specs and decisions, English, under the MIT licence.
 #[test]
 #[ignore = "needs the dictionaries: tests/fetch-dictionaries.sh"]
 fn our_docs() {
-    docs(Variant::Measured, DOCS_CHANGES_PER_10K);
-}
-
-#[test]
-#[ignore = "needs the dictionaries: tests/fetch-dictionaries.sh"]
-fn our_docs_common_typos() {
-    docs(Variant::CommonTypos, DOCS_CHANGES_PER_10K_COMMON_TYPOS);
-}
-
-#[test]
-#[ignore = "needs the dictionaries: tests/fetch-dictionaries.sh"]
-fn our_docs_common_slips() {
-    docs(Variant::CommonSlips, DOCS_CHANGES_PER_10K_COMMON_SLIPS);
-}
-
-fn docs(variant: Variant, ceiling: f64) {
     let words = words("en");
     let dictionary = dictionary("en");
     let root = crate_dir().join("../../..");
@@ -323,7 +264,7 @@ fn docs(variant: Variant, ceiling: f64) {
         }
     }
     let toks: Vec<&str> = text.iter().flat_map(|t| t.lines()).flat_map(tokens).collect();
-    let found = changes(&words, &dictionary, variant, &toks);
+    let found = changes(&words, &dictionary, &toks);
     let mut seen: HashMap<String, usize> = HashMap::new();
     for (t, c) in &found {
         *seen.entry(format!("{t} -> {c}")).or_default() += 1;
@@ -331,6 +272,6 @@ fn docs(variant: Variant, ceiling: f64) {
     let mut seen: Vec<_> = seen.into_iter().collect();
     seen.sort();
     let per_10k = found.len() as f64 * 10_000.0 / toks.len() as f64;
-    println!("docs ({variant:?}): {} files, {} words, {} changes, {per_10k:.2} per 10,000: {seen:?}", text.len(), toks.len(), found.len());
-    assert!(per_10k <= ceiling, "{per_10k:.2} changes per 10,000 words of our docs, over their ceiling {ceiling}");
+    println!("docs: {} files, {} words, {} changes, {per_10k:.2} per 10,000: {seen:?}", text.len(), toks.len(), found.len());
+    assert!(per_10k <= DOCS_CHANGES_PER_10K, "{per_10k:.2} changes per 10,000 words of our docs, over their ceiling {DOCS_CHANGES_PER_10K}");
 }

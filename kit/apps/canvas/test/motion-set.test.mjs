@@ -4,8 +4,9 @@
 // hold. Run by `npm test` (the unit job). The canvas's frame-by-frame check is motion-set.mjs.
 import { test } from "node:test";
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import {
-  PURPOSES, REDUCED_FADE_S, SETS, at, bezierAt, physical, physics, reduced, restTime, scaled, spring, stats, stiff, summary,
+  PURPOSES, REDUCED_FADE_S, SETS, STANDARD_ID, at, bezierAt, physical, physics, reduced, restTime, scaled, setById, spring, stats, stiff, summary,
 } from "../entries/motion-set.ts";
 
 const near = (a, b, tol, what) => assert.ok(Math.abs(a - b) <= tol, `${what}: ${a} is not within ${tol} of ${b}`);
@@ -73,9 +74,27 @@ test("the sets proposed without bounce never pass their target", () => {
       assert.equal(stats(c).overshoot, 0, `${what} passes its target: ${summary(c)}`);
     }
   });
-  // Each candidate has a value for every purpose, both ways.
-  for (const s of SETS.filter((x) => x.kind === "candidate")) {
-    assert.ok(s.isSettledWithoutBounce, `${s.id} is proposed with a bounce`);
+  // The standard never bounces (D229); another candidate may (A+, kept to try a little bounce).
+  assert.ok(setById(STANDARD_ID).isSettledWithoutBounce, "the standard is settled without bounce");
+});
+
+test("the standard set is the library's tokens (design/theme.css, --motion-*)", () => {
+  const css = readFileSync(new URL("../../../design/theme.css", import.meta.url), "utf8");
+  const token = (name) => {
+    const m = css.match(new RegExp(`--motion-${name}:\\s*(\\d+)ms;`));
+    assert.ok(m, `theme.css has --motion-${name}`);
+    return Number(m[1]) / 1000;
+  };
+  const standard = setById(STANDARD_ID);
+  assert.equal(standard.id, STANDARD_ID);
+  for (const p of PURPOSES) {
+    for (const part of ["space", "fade"]) {
+      const { in: i, out: o } = standard.uses[p.id][part];
+      assert.deepEqual([i.kind, i.bounce, o.kind, o.bounce], ["spring", 0, "spring", 0], `${p.id} ${part} is a spring with no bounce`);
+      near(i.duration, token(p.id), 1e-9, `${p.id} ${part} in`);
+      const out = css.includes(`--motion-${p.id}-out:`) ? token(`${p.id}-out`) : token(p.id);
+      near(o.duration, out, 1e-9, `${p.id} ${part} out`);
+    }
   }
 });
 

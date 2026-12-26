@@ -1,13 +1,12 @@
 // Text fields and key shortcuts.
-import { useEffect } from "react";
-import { entry, setAutocorrectStandIn, setAutocorrectVariant, setKnobs, useKnobs, variants, type AutocorrectVariant } from "@rouge-kit/canvas";
+import { useEffect, useState } from "react";
+import { entry, setAutocorrectStandIn, setKnobs, useKnobs, variants } from "@rouge-kit/canvas";
 import { tiwi } from "@rouge-kit/style";
 import { search } from "@rouge-kit/icons";
 import { TextInput, type TextInputProps } from "./textInput.tsx";
 import { TextArea } from "./textArea.tsx";
 import { SearchField } from "./searchField.tsx";
 import { Switch } from "./switch.tsx";
-import { SegmentedControl } from "./segmentedControl.tsx";
 import { Button } from "./button.tsx";
 import { Shortcut, type ShortcutProps } from "./shortcut.tsx";
 import { Column } from "./column.tsx";
@@ -42,13 +41,6 @@ const FORMS: Record<string, Pick<ShortcutProps, "form" | "platform">> = {
   "Text, other": { form: "text", platform: "other" },
 };
 
-// The rule's forms the owner chooses between (T343): a dev setting for the whole process.
-const AUTOCORRECT_VARIANTS: { value: AutocorrectVariant; label: string }[] = [
-  { value: "measured", label: "As Measured" },
-  { value: "common-slips", label: "Common Slips Too" },
-  { value: "common-typos", label: "Common Typos Too" },
-];
-
 const GROWN = ["Two lines,", "the second after Shift+Return."].join("\n");
 const FULL = ["One", "Two", "Three", "Four", "Five", "Six, past the fifth: it scrolls inside"].join("\n");
 // Four lines, the third blank, for a selection over several lines.
@@ -62,6 +54,14 @@ const SELECTIONS: { readonly title: string; readonly hint: string; readonly text
   { title: "One Paragraph That Wraps", hint: "Command-A", text: "One paragraph with no line break, long enough to wrap onto three rows" },
   { title: "Ending in a Line Break", hint: "Command-A", text: "Two lines, and a line\nbreak after the second\n" },
   { title: "Two Lines That Do Not Meet: Two Shapes", hint: "Click before \u201cend\u201d, Shift-click the end below", text: "Click before the word end\nShift-click here" },
+];
+
+// Rename fields that open with the name selected (T639): Files' rename, an emoji sequence and a
+// letter with its accent, each ending where the extension starts.
+const RENAMES: { readonly title: string; readonly name: string }[] = [
+  { title: "A Name", name: "Book list.txt" },
+  { title: "An Emoji Sequence", name: "\u{1F469}\u200D\u{1F469}\u200D\u{1F467} trip.txt" },
+  { title: "An Accent", name: "Cafe\u0301 menu.txt" },
 ];
 
 //
@@ -249,8 +249,8 @@ const NoteLine = tiwi.text`
   whitespace-normal
 `;
 
-// The autocorrect entry's choice of the rule's form: three labels side by side.
-const VariantChoice = tiwi.view`
+// The initial selection entry's button, which makes its fields anew.
+const StartAgain = tiwi.view`
   w-[440px]
 `;
 
@@ -464,13 +464,6 @@ export const TextSpelling = entry("Text fields: spelling", () => {
 }, { group: "Components/Text input", size: "content" });
 
 export const TextAutocorrect = entry("Text fields: autocorrect", () => {
-  const k = useKnobs({ variant: "measured" as AutocorrectVariant });
-
-  useEffect(() => {
-    setAutocorrectVariant(k.variant);
-    return () => setAutocorrectVariant("measured");
-  }, [k.variant]);
-
   useEffect(() => {
     setAutocorrectStandIn(true);
     return () => setAutocorrectStandIn(false);
@@ -480,15 +473,13 @@ export const TextAutocorrect = entry("Text fields: autocorrect", () => {
     <Preview>
       <SpellingStack>
         <AutocorrectNote>
-          <NoteLine>Type a slip, then a space, in both: becasue, whcih, abotu.</NoteLine>
+          <NoteLine>Type a slip, then a space, in both: becasue, whcih, teh.</NoteLine>
           <NoteLine>The left one corrects (a text area's default, D216), only when one fix is near certain; Backspace or Undo right after gives back what you typed. The right one only marks.</NoteLine>
-          <NoteLine>As Measured: misspellings common in print stay (teh, untill).</NoteLine>
-          <NoteLine>Common Slips Too: also swapped or doubled letters (teh → the, untill → until).</NoteLine>
-          <NoteLine>Common Typos Too: also any slip into the thousand commonest words (goverment → government), even on purpose (wifi → wife).</NoteLine>
+          <NoteLine>A misspelling common in print is corrected when two letters are swapped or one is doubled by mistake (teh → the, untill → until).</NoteLine>
+          <NoteLine>Any other word people use stays as typed (wifi, perf), and so does a slip with two likely fixes.</NoteLine>
           <NoteLine>On this Mac the English word list stands in for the dictionary, so it may correct a little more than our OS.</NoteLine>
           <NoteLine>Outside this entry nothing is corrected on a Mac yet: the system's own correction is not built (D216).</NoteLine>
         </AutocorrectNote>
-        <VariantChoice><SegmentedControl label="Corrects" options={AUTOCORRECT_VARIANTS} value={k.variant} size="small" testID="autocorrect-variant" onChange={(v) => setKnobs({ variant: v })} /></VariantChoice>
         <SpellingRow>
           <SpellingCell>
             <Text $tone="secondary">Corrects</Text>
@@ -503,6 +494,32 @@ export const TextAutocorrect = entry("Text fields: autocorrect", () => {
     </Preview>
   );
 }, { group: "Components/Text area", size: "content" });
+
+export const TextInitialSelection = entry("Text input: initial selection", () => {
+  const [round, setRound] = useState(0);
+
+  return (
+    <Preview>
+      <SpellingStack>
+        <AutocorrectNote>
+          <NoteLine>Each field opens with its name selected and the extension left out, as a rename does (initialSelection).</NoteLine>
+          <NoteLine>Press Tab to move into the first field, then type: the name is replaced and the extension kept. Tab again for the next.</NoteLine>
+          <NoteLine>A click puts the caret where you click instead; the selection is only for the first focus, by Tab, by code, or a field that takes the focus as it opens.</NoteLine>
+          <NoteLine>An entry cannot open with a field focused, so the first one is reached with Tab here. Start Again makes the fields anew.</NoteLine>
+        </AutocorrectNote>
+        <StartAgain><Button size="small" testID="initial-selection-again" onPress={() => setRound(n => n + 1)}>Start Again</Button></StartAgain>
+        <SpellingRow key={round}>
+          {RENAMES.map((r) => (
+            <SpellingCell key={r.title}>
+              <Text $tone="secondary">{r.title}</Text>
+              <TextInput label={r.title} defaultValue={r.name} initialSelection={{ start: 0, end: r.name.lastIndexOf(".") }} spelling="off" />
+            </SpellingCell>
+          ))}
+        </SpellingRow>
+      </SpellingStack>
+    </Preview>
+  );
+}, { group: "Components/Text input", size: "content" });
 
 export const Shortcuts = entry("Keyboard shortcut", () => (
   <ShortcutStack>

@@ -6,7 +6,7 @@ date: 2026-12-17
 decided_by: owner
 supersedes: []
 superseded_by: []
-refined_by: []
+refined_by: [D508, D510]
 refines: []
 specs:
   - specs/00-vision.md
@@ -36,6 +36,18 @@ The orchestrator's observations.
 - **It has to be instant.** The value of Quick Look is that it appears at once. A previewer that starts a sandbox and a renderer for each file must still feel immediate; that sets requirements on how previewers are started and kept warm.
 - **Preview's scope is open.** On macOS, Preview also marks up and signs PDFs, fills forms, reorders and merges pages, and crops, resizes and converts images. Whether ours only views at first is the owner's to say.
 - **Shared rendering.** The same code should render a PDF or an image in Quick Look, in Preview, in the Files app's thumbnails and in the screenshot tool's preview ([D161](D161-screenshot-and-screen-capture.md)).
+
+## Priority clarified on 2026-12-23
+
+The owner confirmed the order in T118 after choosing Preview as the next standalone app.
+
+> Quick look is more important than preview by the way. Even though they will probably share some code.
+
+[Files](../specs/16-files-app.md) is the first place to try Quick Look (T650, Kit T102). The [Apps plan](../specs/apps-plan.md) keeps the standalone viewer behind it. [D507](D507-files-thumbnail-storage.md) places thumbnails in Files’ own storage. The details of sharing code remain open.
+
+[D508](D508-files-quick-look-and-dialogs.md) settled delivery later that day. Files ships Quick Look and the native Open and Save dialogs. Other apps can use them through the desktop. The earlier suggestion that the shell itself draw the panel was a design assumption.
+
+[D510](D510-preview-starts-with-viewing.md) set the first release of Preview on 2026-12-23. It opens images and PDFs for viewing. Editing decisions come later.
 
 ## Links
 

@@ -5,6 +5,9 @@
 // 14 px). Pressed: off darkens one rung, on turns accent-active. A proposal for the owner to judge
 // in the canvas.
 //
+// A label that does not fit its row wraps and the row grows, as a radio's does: what a person agrees
+// to is never cut (T870). The box stays on the label's first line, and every line is the target.
+//
 // The row takes the control scale's height, text and gap; the box its box size (scale.ts). The
 // row is the pressable (its label is part of the target), so it is a group and the box inside it
 // shows the row's press (`group-active:`, at once; a press on the label shows on the box as a
@@ -15,7 +18,7 @@ import { check } from "@rouge-kit/icons";
 import { Icon } from "./icon.tsx";
 import { PressableContext, usePressable } from "./usePressable.ts";
 import { useForced, type ForcedState } from "./preview.tsx";
-import { useMetrics, useControlSize, controlStyle, labelStyle, type ControlSize } from "./scale.ts";
+import { useMetrics, useControlSize, wrappingLabelStyle, type ControlSize } from "./scale.ts";
 import { useControlled } from "./useControlled.ts";
 import type { Text } from "@rouge-kit/intl";
 
@@ -26,7 +29,7 @@ import type { Text } from "@rouge-kit/intl";
 export interface CheckboxProps {
   /** The accessible name when there is no visible label. */
   readonly label?: Text;
-  /** The visible label; it is part of the click target. */
+  /** The visible label; it is part of the click target. Too long for its row, it wraps. */
   readonly children?: string;
   readonly isChecked?: boolean;
   readonly isInitiallyChecked?: boolean;
@@ -50,10 +53,17 @@ const CheckRow = tiwi.view`
   group
   flex
   flex-row
-  items-center
+  items-start
   min-w-0
   disabled:opacity-disabled
   text-primary
+`;
+
+// As tall as a one-line row, so that the box is centred on the label's first line.
+const BoxLine = tiwi.view`
+  flex
+  items-center
+  shrink-0
 `;
 
 const CheckBox = tiwi.view`
@@ -96,7 +106,9 @@ const Dash = tiwi.view`
 `;
 
 const Label = tiwi.text`
-  truncate
+  shrink
+  min-w-0
+  whitespace-normal
 `;
 
 //
@@ -114,12 +126,14 @@ export const Checkbox: FC<CheckboxProps> = props => {
   const stroke = (3 * glyph) / 24;
 
   return (
-    <CheckRow style={controlStyle(m, { pad: false })} {...host} forceState={undefined} aria-checked={isMixed ? "mixed" : isChecked}>
+    <CheckRow style={{ min_h: m.height, radius: m.radius, size: m.text, lh: m.line, gap: m.gap }} {...host} forceState={undefined} aria-checked={isMixed ? "mixed" : isChecked}>
       <PressableContext.Provider value={undefined}>
-        <CheckBox style={{ w: m.box, h: m.box }} aria-checked={isFilled} role="none" forceState={forced.forceState} testID={testID && `${testID}-box`}>
-          {isMixed ? <Dash style={{ w: (14 * glyph) / 24 + stroke, h: stroke }} role="none" /> : isChecked ? <Icon icon={check} size={glyph} stroke={3} /> : undefined}
-        </CheckBox>
-        {children ? <Label style={labelStyle(m)}>{children}</Label> : undefined}
+        <BoxLine style={{ h: m.height }} role="none">
+          <CheckBox style={{ w: m.box, h: m.box }} aria-checked={isFilled} role="none" forceState={forced.forceState} testID={testID && `${testID}-box`}>
+            {isMixed ? <Dash style={{ w: (14 * glyph) / 24 + stroke, h: stroke }} role="none" /> : isChecked ? <Icon icon={check} size={glyph} stroke={3} /> : undefined}
+          </CheckBox>
+        </BoxLine>
+        {children ? <Label style={wrappingLabelStyle(m)}>{children}</Label> : undefined}
       </PressableContext.Provider>
     </CheckRow>
   );

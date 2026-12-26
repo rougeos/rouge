@@ -5,7 +5,7 @@ status: done
 owner: coordinator
 area: os
 created: 2026-12-22
-updated: 2026-12-23T02:57Z
+updated: 2026-12-23T05:48Z
 ---
 
 ## Goal
@@ -87,3 +87,5 @@ Not known: what GitHub bills for a GB above 10 on this plan; your earlier budget
 - 2026-12-23T02:57Z checked: The cache holds main's entries for both architectures after a run, measured, with the switch off
 - 2026-12-23T02:57Z checked: A second run of main is warm on x86_64 (an image job near 34 minutes)
 - 2026-12-23T02:57Z done
+- 2026-12-23T04:58Z Coordinator, after this task was closed, for the record of main's runs: run 51241183164 (ca0cc716, the sound service's merge) was green on every build and test job and red on one, the start of the aarch64 dev disk under emulation: the kernel died twice on one disk (init killed, then a write fault in the kernel's memset on the memory-set instructions that QEMU's 'max' processor offers), with the same kernel that had started on the runs before. Nothing in that merge is in that path. So latest did not move for that commit. Fixed in the test: the emulated processor is a fixed model (neoverse-n1), and a failed start names a dead kernel. Pushed to main, whose run also republishes
+- 2026-12-23T05:48Z Coordinator: the fix of the aarch64 start is confirmed on main's run 51251845661: on the fixed processor model the disk reached its login in 97 s under emulation and the job took 3.4 min; latest moved

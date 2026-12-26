@@ -1,11 +1,11 @@
 ---
 id: T379
 title: Battery history and health for the Settings app: what the OS records and how an app reads it
-status: queued
+status: done
 owner: coordinator
 area: os
 created: 2026-12-22
-updated: 2026-12-22T17:53Z
+updated: 2026-12-25T08:55Z
 ---
 
 ## Goal
@@ -21,7 +21,7 @@ Read on the lab PC's image the same day: UPower is in the image and its service 
 ## Done when
 
 - [x] The fields the Settings screen needs are received from the desktop side
-- [ ] A short report: what records battery history and health on our image, what is missing, and the options with their cost
+- [x] A short report: what records battery history and health on our image, what is missing, and the options with their cost
 
 ## Log
 
@@ -31,3 +31,24 @@ Read on the lab PC's image the same day: UPower is in the image and its service 
   - It also offers GetHistory and GetStatistics, and charge thresholds (ChargeThresholdSupported, EnableChargeThreshold, under its polkit action).
   - The finding: its history folder, /var/lib/upower, is on the image's temporary /var (spec 04: only named state persists). So on our image today the history is lost at every restart. Ten days of history needs either that folder kept on the machine's area, or a recorder of ours.
   - Not read: how long UPower keeps history and at what interval (its source), any of it on a machine with a battery, app energy by cgroup
+- 2026-12-23T11:08Z Coordinator: the owner, 2026-12-23, on the review of Omarchy (T607, point 4): 'Yes, let's have a comprehensive battery/power panel in settings.'
+  - So two things join this task: what the last sleep used, and a charge limit.
+  - The charge limit has a source already where the hardware offers it (UPower's thresholds, seen in the image). What a sleep used needs the level read before and after each sleep: no record of it exists yet.
+- 2026-12-25T08:20Z started
+- 2026-12-25T08:20Z Report agent: reading started (UPower 1.91.5 source, kernel accounting, how the image starts UPower).
+- 2026-12-25T08:23Z Report written, from sources only (nothing run).
+  - Keeping UPower's folder on the machine area gives live values, health, history and a charge limit that survives a restart; UPower keeps 7 days, not 10.
+  - It does not record sleeps: what a sleep used needs D166's mark extended with time and level.
+  - No honest per-app energy exists; processor-time share is the honest figure.
+  - test_power is not set in either kernel; a VM check needs it built as a test-only module.
+  - Four questions for the owner are with the coordinator.
+- 2026-12-25T08:23Z checked: A short report: what records battery history and health on our image, what is missing, and the options with their cost
+- 2026-12-25T08:26Z The report is accepted (OS coordinator, 2026-12-25).
+  - Keeping the folder of the program that is there already gives the page seven days of history, battery health and a charge limit that stays. T1537 builds that.
+  - What a sleep used goes with the mark before each sleep (T090).
+  - There is no honest figure for energy per app. A share of processor time is possible, if the page wants a list.
+- 2026-12-25T08:55Z done
+
+## Result
+
+The report is read and accepted. UPower, which the image already has, records what the battery screen needs: level, health and seven days of history. Keeping it over a restart, with the charge limit, is T1537. There is no honest energy figure per app; a share of processor time is what can be shown.

@@ -42,9 +42,10 @@ Status: **Partly decided.** Decided: off-machine backup is a launch feature, as 
 | Item | Backed up? | Why |
 | --- | --- | --- |
 | `user/` | **Yes**, all of it | The person's files |
-| `apps/<app>/` | **Yes** | App data and the app's record (`app.toml`), from which the app is reinstalled |
+| `apps/<app>/data/` and `apps/<app>/app.toml` | **Yes** | Restore durable data and the record used to reinstall the app. |
+| `apps/<app>/cache/` and `apps/<app>/tmp/` | **No** | Exclude these app directories automatically from history and backups ([D513](../decisions/D513-app-data-cache-and-temporary-folders.md), T756). Files regenerates thumbnails after a restore. A folder named `cache` inside app data or a person’s documents is outside this rule. |
 | `config/` | **Yes**, except the three below | Settings, keyring, VPNs, fonts, the account card (name, picture, language) |
-| `config/cache/` (the user's Flatpak installation: app code and runtimes; thumbnails; other caches) | No | Re-downloadable (D34). Already excluded from history ([09](09-agent-safety-snapshots.md) section 5.4) |
+| `config/cache/` and `config/flatpak/` | No | Rebuildable caches and the user’s downloadable apps and runtimes (D34). Already excluded from history ([09](09-agent-safety-snapshots.md) section 5.4) |
 | `config/machine/` (the key to the machine's shared-config area, [04](04-state-model.md) section 3.6) | No | Belongs to this machine only; useless elsewhere and a needless copy of a secret |
 | `config/backup/` (this computer's backup key and backup state) | No | Belongs to this computer; a restored account gets a new one |
 | Agent manager container images and nested container storage | No | Re-downloadable; already excluded from history |

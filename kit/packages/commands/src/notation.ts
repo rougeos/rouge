@@ -30,8 +30,8 @@ export interface Stroke {
   readonly isPhysical?: boolean;
   /** When the stroke acts: as the key goes down (the default) or as it comes up. */
   readonly on?: "down" | "up";
-  /** Whether a held key, repeating, acts again. Default: false for a stroke with Mod, Ctrl or
-   *  Meta (a held Command-N makes one folder), true otherwise (a held arrow keeps moving). */
+  /** Whether a held key, repeating, acts again. Default: true (a held arrow keeps moving, a held
+   *  Command-Z goes on undoing). */
   readonly doesRepeat?: boolean;
 }
 

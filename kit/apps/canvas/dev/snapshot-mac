@@ -7,6 +7,8 @@
 # Defaults: the canvas's own entries, --scale 2, --out build/kit-mac/snapshots in the main checkout (snapshots-<worktree> from a worktree).
 set -euo pipefail
 source "$(dirname "$0")/mac-env.sh"
+# A worktree's pictures take a module already made from the same Rust, as its previews do.
+[[ -n $MAC_KEY ]] && export KIT_ADDON_REUSE=${KIT_ADDON_REUSE:-1}
 "$CANVAS_DEV/build-mac"
 args=() out= scale=2
 while (( $# )); do

@@ -1,0 +1,10 @@
+[package]
+name = "kit-system-fake-artwork"
+version = "0.0.1"
+description = "kit-artwork with a stand-in decoder and stand-in control groups, for the checks only"
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+kit-artwork = { path = "../artwork" }

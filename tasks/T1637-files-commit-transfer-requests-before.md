@@ -1,0 +1,33 @@
+---
+id: T1637
+title: Files — Commit transfer requests before starting the engine
+status: in-progress
+owner: Files transfer agent
+area: apps
+created: 2026-12-26
+updated: 2026-12-26T12:56Z
+parent: T881
+---
+
+## Goal
+
+D529 makes SQLite the source of transfer requests. Integrate the current selection checks and queue with one committed request per group, then claim each item once before running the producer.
+
+Start with regular files and the existing operation boundaries. Keep earlier sessions’ uncertain outcomes available by source and destination. Preserve the checks for Move. Do not add a second copy mechanism or a new window.
+
+## Done when
+
+- [x] Use the existing Files database and a compatible migration. Exercise the real admission boundary. A failed request write cannot start work, and only a successful claim can dispatch an item.
+- [ ] Interrupt after publication and before the outcome write. Reopen, show both locations in the recovery reading and observe no retry, overwrite or deletion. Check multiple readers and cancellation without regressing ordinary copy and move.
+- [ ] Review the exact staged change and run the applicable Linux checks on both architectures before landing.
+
+## Log
+
+- 2026-12-26T12:23Z started: Tracing the approved selection and queue boundary on e9c5898f6 and preparing an isolated Files worktree.
+- 2026-12-26T12:29Z The isolated Files session now submits validated groups in one LiveDb transaction. A one-use query releases the original item proofs to the engine only after commit, so a nested savepoint alone cannot start work. The first Mac pass completed strict types and 141 existing checks with 18 platform skips. Next are rollback, claim and interruption controls.
+- 2026-12-26T12:32Z A controlled child exited after an exclusive fixture appeared and before the result write. Reopening recovered the two locations and a claim with no result. No producer ran again. SQLite controls also covered a refused second insert, silent outer rollback, two readers, Keep Both, cancellation and a lost Move result write. The real Kit copy variant needs Linux directory pins.
+- 2026-12-26T12:36Z checked: Use the existing Files database and a compatible migration. Exercise the real admission boundary. A failed request write cannot start work, and only a successful claim can dispatch an item.
+- 2026-12-26T12:36Z Signed local candidate 27774b66c on kit/t1637-transfer-request from e9c5898f6. The v5 migration preserves v4 windows. A rollback releases the group and leaves no Quit guard. Missing, rolled-back and uncertain claims never dispatched. Confirmed results are deleted on dismissal.
+  - Mac strict types passed. Across eight targeted Files suites 262 checks passed, 61 skipped and none failed. A private test process published the controlled fixture and exited before recording its outcome. The reopened claim retained both keys without a second dispatch. The Linux Kit copy, both architectures and coordinator review remain open. No screen changes.
+- 2026-12-26T12:43Z Verified the signed 27774b66c patch. Hosted trial 51948810097 on arm64 passed all 149 checks with no skips, including Kit Copy across a real process exit. Preparation took 38 seconds and checks 5 seconds. Linux x86_64 and full integration are still outstanding.
+- 2026-12-26T12:56Z Compared the staged Files and Store trees with 27774b66c and d2f2349e0. They match. Hosted arm64 trial 51950757901 on 63f088773 includes Clippy, types, Rust and app tests, Files opening and the two-window case. Review by 13:15 UTC. Both Linux suites still need to run.

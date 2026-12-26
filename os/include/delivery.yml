@@ -1,0 +1,8 @@
+# What the elements of an app's delivery share (os/elements/delivery/,
+# os/docs/app-delivery.md).
+variables:
+  # The stock Freedesktop Platform's branch, freedesktop-sdk's own.
+  (@): freedesktop-sdk.bst:include/repo_branches.yml
+  platform-branch: '%{freedesktop-sdk-flatpak-branch}'
+  # The extension's name.
+  framework-id: com.rougeos.Platform.Kit

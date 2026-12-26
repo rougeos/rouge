@@ -14,8 +14,7 @@
 # And drop-ins: one keeps systemd-network-generator.service from running
 # (systemd-networkd enables it with itself through Also=, which no preset can
 # stop); one lets systemd-boot-update.service run only in an image that holds
-# a signed loader; one keeps systemd-nsresourced's socket out of the user
-# database directory, so user lookups do not start it; one keeps the main
+# a signed loader; one keeps the main
 # system's half of systemd's TPM setup from running (T096).
 #
 # And systemd's SSH generator masked (task T216): with sshd in the image it
@@ -25,6 +24,16 @@
 # credentials ssh.listen and ssh.ephemeral-authorized_keys-all. No image of
 # ours uses it: the TEST/dev image runs sshd.service on its own terms
 # (test/dev.bst). Integrity test PD checks that the product takes no SSH.
+#
+# And, masked, the sockets systemd links statically, which no preset can turn
+# off: storage volumes and the factory reset (T247).
+#
+# And systemd-resolved's answers for this machine's name over LLMNR and mDNS
+# turned off (T247).
+#
+# And systemd's cloud metadata generator masked (task T247): on a machine it
+# takes for a cloud's, it would start the metadata socket and a network for
+# it, which nothing of ours uses.
 #
 # And system and configuration extensions shut (task T218, spec 21 section
 # 2.7): every sysext and confext unit systemd 261.5 ships masked (the image
@@ -38,20 +47,55 @@
 # initrd has no systemd-sysext (dracut-rouge.conf), and nothing copies them
 # past it. Integrity test PE plants them.
 #
-# And a bound on how long BlueZ's mpris-proxy may hold the end of a session:
-# it can ignore SIGTERM when stopped just after it started, and waited out
-# its 90 s stop timeout twice on the test runners (T213); it keeps no
-# state, so it is killed after 3 s. It stays enabled (the user preset).
+# And BlueZ's mpris-proxy ended at once when its session ends: it does not
+# always end on SIGTERM, and held the end of a session for its stop timeout
+# (T213, T1518); it keeps no state, so it is killed with SIGKILL, which is
+# named as a success. It stays enabled (the user preset).
+#
+# And a temporary folder of its own, named in TMPDIR, for every app that runs
+# as a service of a user's manager (app-*.service, T657).
+#
+# And the folder of the desktop's settings, ~/config/desktop, made at every
+# sign-in (T341). And the portal's front end: the
+# desktop's name, and a memory limit (T341).
+#
+# And how long a person's programs have to end, whatever stops them: 5 s
+# each, 30 s for all of them together, in place of systemd's 90 s and 120 s
+# (T878).
 #
 # And a setting of PID 1: a higher limit on how often it reads the mount
 # table, which held the ESP's mount back for about a second at every boot
 # (T096, spec 24 section 12.11).
+#
+# And what keeps a start from waiting for a graphics card (T1495, spec 24
+# section 12.13): status lines on the console only when something fails or
+# takes long, no spare text logins, the text prompt after the account
+# service, and dm_crypt loaded without waiting for other drivers.
 #
 # And a bound on the check of the EFI system partition (T308): systemd ships
 # systemd-fsck@.service with no time limit, and a check that never ended
 # stopped the start before any login. With the drop-in it is stopped after
 # 30 s and not tried again in that start; /boot is then absent for that start
 # and the journal says so. Integrity tests S2, S3 and S4.
+#
+# And the clock service's way to resolved's DNS address shut, so that a
+# lookup under way does not hold a shutdown for 5 s (T1193). Integrity test
+# CK1.
+#
+# And the firmware updater's look for a newer catalogue: daily and after a
+# start, not hourly (T1508).
+#
+# And a limit on the size of one message on a person's session bus (T1538),
+# which takes settings of our own that the bus is started with.
+#
+# And the two sound servers started with the graphical session, not with the
+# person's service manager (T1570): rtkit gives real-time priority only to a
+# person who has a session at a screen (polkit, allow_any: no), and PipeWire
+# asks once, when it starts a thread. A manager that runs before any session
+# (a lingering one, as the TEST image's dev account has) started them refused.
+# Sockets still start them for whoever asks first. Not covered: a socket used
+# before any session, or a server started again in the minute after a sign-out.
+# Integrity test G3.
 kind: manual
 
 sources:
@@ -60,6 +104,11 @@ sources:
 
 build-depends:
 - freedesktop-sdk.bst:public-stacks/runtime-gnu.bst
+# For the check of the session bus's unit below.
+- freedesktop-sdk.bst:components/dbus.bst
+- freedesktop-sdk.bst:components/grep.bst
+# The NvPCR definitions and units that are masked below (T1548).
+- freedesktop-sdk.bst:components/systemd.bst
 
 variables:
   strip-binaries: ''
@@ -69,15 +118,53 @@ config:
   - install -Dm644 -t "%{install-root}%{indep-libdir}/systemd/system-preset" 10-rouge.preset
   - install -Dm644 10-rouge-user.preset "%{install-root}%{indep-libdir}/systemd/user-preset/10-rouge.preset"
   - install -Dm644 rouge-boot-once.conf "%{install-root}%{indep-libdir}/tmpfiles.d/rouge-boot-once.conf"
+  - install -Dm644 rouge-fsck-lock.conf "%{install-root}%{indep-libdir}/tmpfiles.d/rouge-fsck-lock.conf"
   - install -Dm644 50-rouge-no-network-generator.conf "%{install-root}%{indep-libdir}/systemd/system/systemd-network-generator.service.d/50-rouge-no-network-generator.conf"
   - install -Dm644 50-rouge-boot-update-signed-only.conf "%{install-root}%{indep-libdir}/systemd/system/systemd-boot-update.service.d/50-rouge-boot-update-signed-only.conf"
-  - install -Dm644 50-rouge-nsresourced-not-in-userdb.conf "%{install-root}%{indep-libdir}/systemd/system/systemd-nsresourced.socket.d/50-rouge-nsresourced-not-in-userdb.conf"
+  - install -Dm644 50-rouge-no-name-answers.conf "%{install-root}%{indep-libdir}/systemd/resolved.conf.d/50-rouge-no-name-answers.conf"
   - install -Dm644 50-rouge-mpris-proxy-stop.conf "%{install-root}%{indep-libdir}/systemd/user/mpris-proxy.service.d/50-rouge-mpris-proxy-stop.conf"
+  - install -Dm644 50-rouge-timesyncd-no-stub.conf "%{install-root}%{indep-libdir}/systemd/system/systemd-timesyncd.service.d/50-rouge-timesyncd-no-stub.conf"
+  - install -Dm644 50-rouge-fwupd-refresh.conf "%{install-root}%{indep-libdir}/systemd/system/fwupd-refresh.timer.d/50-rouge-fwupd-refresh.conf"
+  - install -Dm644 50-rouge-user-stop.conf "%{install-root}%{indep-libdir}/systemd/user.conf.d/50-rouge-user-stop.conf"
+  - install -Dm644 50-rouge-user-manager-stop.conf "%{install-root}%{indep-libdir}/systemd/system/user@.service.d/50-rouge-user-manager-stop.conf"
+  - install -Dm644 50-rouge-session-stop.conf "%{install-root}%{indep-libdir}/systemd/system/session-.scope.d/50-rouge-session-stop.conf"
+  - install -Dm644 50-rouge-app-tmp.conf "%{install-root}%{indep-libdir}/systemd/user/app-.service.d/50-rouge-app-tmp.conf"
+  - install -Dm644 50-rouge-app-tmp-folders.conf "%{install-root}%{datadir}/user-tmpfiles.d/50-rouge-app-tmp-folders.conf"
+  # Our drop-in states the whole command: it must not outlive a change of theirs.
+  - |
+    grep -qxF 'ExecStart=/usr/bin/dbus-daemon --session --address=systemd: --nofork --nopidfile --systemd-activation --syslog-only' "%{indep-libdir}/systemd/user/dbus.service"
+  - install -Dm644 session-bus.conf "%{install-root}%{datadir}/rouge/session-bus.conf"
+  - install -Dm644 50-rouge-session-bus.conf "%{install-root}%{indep-libdir}/systemd/user/dbus.service.d/50-rouge-session-bus.conf"
+  - install -Dm644 50-rouge-portal-front.conf "%{install-root}%{indep-libdir}/systemd/user/xdg-desktop-portal.service.d/50-rouge-portal-front.conf"
+  - install -Dm644 50-rouge-desktop-folder.conf "%{install-root}%{datadir}/user-tmpfiles.d/50-rouge-desktop-folder.conf"
   - install -Dm644 50-rouge-no-tpm2-setup.conf "%{install-root}%{indep-libdir}/systemd/system/systemd-tpm2-setup.service.d/50-rouge-no-tpm2-setup.conf"
+  # No NvPCRs (T1548): every definition masked, and the two units that would
+  # write one off. The initramfs has the same masks (90rouge-tpm2-hwdb).
+  - |
+    install -d "%{install-root}%{sysconfdir}/nvpcr"
+    for f in "%{indep-libdir}"/nvpcr/*.nvpcr; do
+      [ -e "$f" ]
+      ln -s /dev/null "%{install-root}%{sysconfdir}/nvpcr/${f##*/}"
+    done
+    for u in systemd-pcrproduct.service systemd-pcrlogin@.service; do
+      [ -e "%{indep-libdir}/systemd/system/$u" ]
+      install -Dm644 50-rouge-no-nvpcr.conf "%{install-root}%{indep-libdir}/systemd/system/$u.d/50-rouge-no-nvpcr.conf"
+    done
+  - |
+    u="%{install-root}%{indep-libdir}/systemd/user"
+    install -d "$u/graphical-session.target.wants"
+    for s in pipewire pipewire-pulse; do
+      ln -s "../$s.service" "$u/graphical-session.target.wants/$s.service"
+    done
   - install -d "%{install-root}%{sysconfdir}/systemd/system-generators"
   - ln -s /dev/null "%{install-root}%{sysconfdir}/systemd/system-generators/systemd-ssh-generator"
+  - ln -s /dev/null "%{install-root}%{sysconfdir}/systemd/system-generators/systemd-imds-generator"
   - |
-    install -d "%{install-root}%{sysconfdir}/systemd/system"
+    install -d "%{install-root}%{sysconfdir}/systemd/system" "%{install-root}%{sysconfdir}/systemd/user"
+    ln -s /dev/null "%{install-root}%{sysconfdir}/systemd/user/systemd-storage-fs.socket"
+    for u in systemd-storage-block.socket systemd-storage-fs.socket systemd-factory-reset.socket; do
+      ln -s /dev/null "%{install-root}%{sysconfdir}/systemd/system/$u"
+    done
     for u in systemd-sysext.service systemd-sysext.socket systemd-sysext@.service \
              systemd-sysext-initrd.service systemd-sysext-sysroot.service \
              systemd-confext.service systemd-confext-initrd.service systemd-confext-sysroot.service; do
@@ -87,3 +174,8 @@ config:
   - install -Dm644 50-rouge-confext-no-images.conf "%{install-root}%{indep-libdir}/systemd/confext.conf.d/50-rouge-no-images.conf"
   - install -Dm644 50-rouge-fsck-limit.conf "%{install-root}%{indep-libdir}/systemd/system/systemd-fsck@.service.d/50-rouge-fsck-limit.conf"
   - install -Dm644 50-rouge-mount-rate-limit.conf "%{install-root}%{indep-libdir}/systemd/system.conf.d/50-rouge-mount-rate-limit.conf"
+  - install -Dm644 50-rouge-quiet-console.conf "%{install-root}%{indep-libdir}/systemd/system.conf.d/50-rouge-quiet-console.conf"
+  - install -Dm644 50-rouge-no-spare-text-logins.conf "%{install-root}%{indep-libdir}/systemd/logind.conf.d/50-rouge-no-spare-text-logins.conf"
+  - install -Dm644 50-rouge-prompt-after-accounts.conf "%{install-root}%{indep-libdir}/systemd/system/getty@.service.d/50-rouge-prompt-after-accounts.conf"
+  - install -Dm644 50-rouge-prompt-after-accounts.conf "%{install-root}%{indep-libdir}/systemd/system/serial-getty@.service.d/50-rouge-prompt-after-accounts.conf"
+  - install -Dm644 50-rouge-dm-crypt.conf "%{install-root}%{indep-libdir}/modprobe.d/50-rouge-dm-crypt.conf"

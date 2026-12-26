@@ -16,7 +16,7 @@ Run for the switch without a label (pressed on its track) and with one (pressed 
 Colours are compared as drawn over the window's background, in levels of 255."""
 import os, time
 
-from kitapp import SESSION, centre, find, window_rect
+from kitapp import centre, find, window_rect, send_input
 
 KNOB = (255, 255, 255)
 KNOB_PRESSED = (0xe6, 0xe6, 0xe6)  # --color-knob-pressed, light
@@ -43,8 +43,7 @@ def dist(a, b):
 
 
 def send(cmd):
-    with open(os.path.join(SESSION, "vinput"), "w") as f:
-        f.write(cmd + "\n")
+    send_input(cmd + "\n")
 
 
 def record(a, hold, d):

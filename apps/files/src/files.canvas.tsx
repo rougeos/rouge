@@ -41,7 +41,7 @@ const FOLDERS = new Map(Array.from(CONTENTS, ([path, items]) => [
 const FAKES = [
   fake(useWindowState, function usePreviewWindow() {
     const [state, setState] = useState<WindowState>({ path: "", selected: [], direction: "ascending" });
-    return { state, update: change => setState(current => ({ ...current, ...change })) };
+    return { state, get: () => state, update: change => setState(current => ({ ...current, ...change })) };
   }),
   fake(useFolder, path => ({
     snapshot: { entries: FOLDERS.get(path) ?? [] },

@@ -24,14 +24,18 @@ export const useFolder = controller(function useFolder(path: string, favorites?:
   useLayoutEffect(() => {
     displayed.current = snapshot === undefined ? undefined : path;
   }, [path, snapshot]);
-  // Hint only the first set of visible favorites after Home commits. A later
-  // filesystem change must not restart a scan of folders the cache evicted.
-  const hinted = useRef(false);
+  // A new account mapping gets one round of hints. Redrawing or refreshing
+  // Home alone must not restart a scan of folders the cache evicted.
+  const hinted = useRef<readonly string[] | undefined>(undefined);
   useEffect(() => {
-    if (hinted.current || path !== "" || !favorites || !snapshot || snapshot.error) {
+    if (path !== "" || !favorites || !snapshot || snapshot.error) {
       return;
     }
-    hinted.current = true;
+    const previous = hinted.current;
+    if (previous?.length === favorites.length && previous.every((name, index) => name === favorites[index])) {
+      return;
+    }
+    hinted.current = favorites;
     // Keep two reader slots free for navigation and refresh. Closing the
     // cache also resolves pending reads, so check Home again before each hint.
     let active = true;
@@ -40,7 +44,10 @@ export const useFolder = controller(function useFolder(path: string, favorites?:
         if (!active || cache.get("") !== snapshot) {
           return;
         }
-        if (snapshot.entries.some(entry => entry.kind === "directory" && entry.name === name)) {
+        // Kit has resolved the destination. Only its first component is
+        // listed in Home. The cache opens the full path without following links.
+        const root = name.split("/", 1)[0];
+        if (snapshot.entries.some(entry => entry.kind === "directory" && entry.name === root)) {
           await cache.preload(name);
         }
       }

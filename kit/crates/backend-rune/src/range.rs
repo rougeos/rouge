@@ -1,5 +1,6 @@
-//! Range controls (a slider): the core's `range` prop and the `adjust` and `track` events
-//! (docs/protocol.md) mapped onto the renderer's range semantics, step keys and drag gesture.
+//! Range controls (a slider) and pointer tracking: the core's `range` prop, the `adjust` and
+//! `track` events and the handles of `draggable` elements (docs/protocol.md) mapped onto the
+//! renderer's range semantics, step keys and drag gesture.
 
 use kit_core::NodeId;
 use kit_core::props::Props;
@@ -9,9 +10,9 @@ use rune::{Drag, El, Phase, Tx};
 use crate::emit;
 use crate::view::Host;
 
-/// Adds a node's range value, its adjust keys and its pointer tracking, when it asks for them.
-/// `follower`: the element around it that follows its drags (follow.rs), when one does.
-pub(crate) fn range_control(mut e: El, id: NodeId, p: &Props, follower: Option<NodeId>) -> El {
+/// Adds a node's range value, its adjust keys, its pointer tracking and what it is the handle of,
+/// when it has them.
+pub(crate) fn range_control(mut e: El, id: NodeId, p: &Props) -> El {
     if let Some(r) = p.range {
         e = e.range_value(r.v, r.min, r.max);
         if let Some(s) = r.step {
@@ -36,9 +37,17 @@ pub(crate) fn range_control(mut e: El, id: NodeId, p: &Props, follower: Option<N
                 tx.live_only();
             });
     }
-    if p.listens(listen::TRACK) && !p.disabled {
-        let key = p.id.clone();
-        e = e.on_drag_any(move |d: &mut Drag, tx: &mut Tx| {
+    let (is_tracked, dragged) = (p.listens(listen::TRACK), p.handle_of);
+    if (is_tracked || dragged.is_some()) && !p.disabled {
+        #[cfg(feature = "overlay-surfaces")]
+        let opens_popup = p.popup.is_some() && crate::popups::enabled();
+        e = e.on_drag(move |h: &mut Host, d: &mut Drag, tx: &mut Tx| {
+            // Its popup's grab takes the keyboard from the window while the button is still down:
+            // the press goes on, for the drag into the popup (menu-hold.ts).
+            #[cfg(feature = "overlay-surfaces")]
+            if opens_popup && d.phase == Phase::Down {
+                tx.keep_press_through_blur();
+            }
             let phase = match d.phase {
                 Phase::Down => "down",
                 Phase::Move => "move",
@@ -51,9 +60,17 @@ pub(crate) fn range_control(mut e: El, id: NodeId, p: &Props, follower: Option<N
             let dx = if d.direction() == rune::Direction::Rtl { -d.dx } else { d.dx };
             // Numbered, so the commit the app makes for it can be matched to it (drags.rs).
             let input = crate::drags::input(id, phase, d.time());
-            // What follows this drag is drawn where the app will put it, in this frame.
-            crate::follow::input(id, key.as_deref(), follower, input, d);
-            emit(Event::Track { id, phase, x, y: d.y, w: d.w, h: d.h, dx, dy: d.dy, canceled, input });
+            // What this drags is drawn at the place its constraints give, in this frame, and the
+            // app is told that place. Before `track`, which has the same number: the commit that
+            // answers the number must not leave before the place has been handled.
+            if let Some(event) = dragged.and_then(|dragged| crate::draggable::input(dragged, id, phase, input, d)) {
+                emit(event);
+            }
+            if is_tracked {
+                // Let go: a menu held open chooses by it.
+                let early = if phase == "up" { crate::signals::early(h, tx, 1) } else { None };
+                emit(Event::Track { id, phase, x, y: d.y, w: d.w, h: d.h, dx, dy: d.dy, canceled, input, early });
+            }
             tx.live_only();
         });
     }

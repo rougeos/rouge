@@ -13,6 +13,7 @@
 //!   curve if it has one, otherwise on the default enter and exit curves ([`crate::theme`]). A
 //!   `presence` style (a curve no spring draws, such as ease-in) times the entrance and exit
 //!   alone. An element without an `enter` appears whole; one without an `exit` is gone at once.
+//!   With an `enter_delay` the entrance starts that long after the element is added.
 //!
 //! The backend turns a [`Plan`] into its renderer's settings.
 
@@ -68,6 +69,9 @@ pub struct Plan {
     pub layout: Option<Curve>,
     /// How it appears when it is added; `None` shows it whole at once.
     pub enter: Option<Presence>,
+    /// How long after it is added that entrance starts, in seconds, on the renderer's clock: 0
+    /// starts it at once, and without an entrance it is always 0.
+    pub enter_delay: f32,
     /// How it leaves when it is removed; `None` removes it at once.
     pub exit: Option<Presence>,
     /// How the children a batch removes from it leave (`child_exit`), in place of their own exit,
@@ -108,9 +112,10 @@ pub fn plan(props: &Props, style: &Style, flow: Option<Curve>) -> Plan {
         })
     };
     let enter = presence(style.enter, own.unwrap_or(theme::ENTER_CURVE));
+    let enter_delay = style.enter_delay.filter(|d| enter.is_some() && d.is_finite() && *d > 0.0).unwrap_or(0.0);
     let exit = presence(style.exit, own.unwrap_or(theme::EXIT_CURVE));
     let child_exit = presence(style.child_exit, own.unwrap_or(theme::EXIT_CURVE));
-    Plan { change, layout: change.or(flow), enter, exit, child_exit }
+    Plan { change, layout: change.or(flow), enter, enter_delay, exit, child_exit }
 }
 
 /// The curve an element's children follow for their size and place when they have none of

@@ -1,0 +1,147 @@
+# The app framework as one Flatpak extension, which every app of ours that is
+# installed as a Flatpak declares (task T245; decisions D402 and D406;
+# os/docs/app-delivery.md). In no image: nothing under oci/ depends on it.
+#
+#   runtime/com.rougeos.Platform.Kit/ARCH/COMMIT-PLATFORM
+#
+# COMMIT is the first 12 digits of the commit the framework was built from
+# (the native module's source-commit): until the framework's interface has a
+# number of its own, each framework release is its own branch, and an app
+# runs on the one it was built with. PLATFORM is the stock Freedesktop
+# Platform's branch. Both are read here. The framework's own source is here
+# for one word of the metadata, the steps of its interface that it serves
+# (T1183): its ref is moved with kit/node-host.bst's, and compared with it.
+#
+# The files are the image's own, copied unchanged from the same artifacts and
+# compared after the copy (strip is off):
+#
+#   /files/bin/node                    rouge/nodejs.bst
+#   /files/bin/kit-run                 os/files/delivery/kit-run: starts an app
+#   /files/lib/libcares.so.2           freedesktop-sdk's c-ares: Node links it and the
+#                                      stock Platform does not have it (measured, T245)
+#   /files/kit/                        kit/node-host.bst's module, fonts and source-commit,
+#                                      kit/launcher.bst's kit-react.mjs
+#   /files/share/autocorrect/          kit/node-host.bst's word lists
+#   /files/libexec/rouge/picture-helper    rouge/picture-helper.bst's program and the
+#   /files/libexec/rouge/picture-decoders/ decoders it starts: how an app gets the pixels
+#                                      of a picture (T1017, os/docs/picture-helper.md).
+#                                      The framework starts it at this path, below where
+#                                      the app mounts the extension
+#   /files/share/licenses/             the licences of all of it (Node's file holds c-ares's too)
+#   /metadata, /branch, /ref           the extension's metadata, its branch, its full name.
+#                                      Its group [Rouge Framework] says which steps of the
+#                                      interface it serves, as an app's says which it needs
+#                                      (kit/docs/interface-number.md, "Before the download")
+#   /framework.json                    what an app's packaging needs to name it: extension,
+#                                      branch, platform, directory, libraries, start,
+#                                      app_branch. The names are written there once
+#
+# Left out: kit-system (kit/system.bst), the helper for system values. It
+# reads the system bus and runs two of the image's own programs, and a
+# sandboxed app has neither. And the picture helper's `page`, which reads a
+# PDF: it starts two programs of Poppler's, which the stock Platform does not
+# have, and the helper refuses a PDF in a Flatpak before it would start it.
+kind: manual
+
+sources:
+- kind: git_repo
+  url: github:rougeos/rouge.git
+  track: main
+  ref: 013dce3f2bf62142ca5662c84077fad779c739a7
+- kind: local
+  path: files/delivery
+  directory: os-delivery
+
+build-depends:
+- freedesktop-sdk.bst:public-stacks/runtime-gnu.bst
+- freedesktop-sdk.bst:components/c-ares.bst
+- rouge/nodejs.bst
+- kit/node-host.bst
+- kit/launcher.bst
+- rouge/picture-helper.bst
+
+(@):
+- include/delivery.yml
+
+variables:
+  # The files stay the image's own.
+  strip-binaries: ''
+  kitdir: '%{prefix}/lib/rouge/kit'
+  helperdir: '%{libexecdir}/rouge'
+  out: '%{install-root}/files'
+
+config:
+  build-commands:
+  - |
+    h=$(cat .git/HEAD)
+    case "$h" in "ref: "*) h=$(cat ".git/${h#ref: }") ;; esac
+    m=$(cat "%{kitdir}/source-commit")
+    if [ "$h" != "$m" ]; then
+      echo "delivery/framework.bst is at commit $h, kit/node-host.bst at $m: move the refs to the same commit"
+      exit 1
+    fi
+  # Every library Node, the module and the picture helper's programs link is
+  # in the stock Platform (platform-libraries, by name), brought by one that
+  # is, or carried here. A new one stops the build: an app would not start.
+  - |
+    set -eu
+    for ld in /lib64/ld-linux-x86-64.so.2 /lib/ld-linux-aarch64.so.1; do [ -e "$ld" ] && break; done
+    known=" libcares.so.2 "
+    while read -r n _; do case "$n" in ''|'#'*) ;; *) known="$known$n " ;; esac; done < os-delivery/platform-libraries
+    bad=0
+    for b in %{bindir}/node %{kitdir}/kit_node_host.node %{helperdir}/picture-helper %{helperdir}/picture-decoders/*; do
+      [ "${b##*/}" != page ] || continue
+      "$ld" --list "$b" > linked
+      # What the Platform's own libraries link is in the Platform with them.
+      brought=" "
+      while read -r n _ at _; do
+        case "$known" in *" $n "*) brought="$brought$("$ld" --list "$at" | while read -r m _; do printf '%s ' "${m##*/}"; done)" ;; esac
+      done < linked
+      while read -r n _; do
+        n=${n##*/}
+        # The file itself, the kernel's page and the loader.
+        case "$n" in '('*|linux-vdso.so.*|ld-linux*) continue ;; esac
+        case "$known$brought" in *" $n "*) ;; *) echo "$b links $n, which is not in platform-libraries"; bad=1 ;; esac
+      done < linked
+    done
+    exit $bad
+
+  install-commands:
+  - |
+    set -eu
+    same() { [ "$(sha256sum < "$1")" = "$(sha256sum < "$2")" ] || { echo "$2 is not $1"; exit 1; }; }
+    copy() { install -Dm"$1" "$2" "%{out}/$3"; same "$2" "%{out}/$3"; }
+    copy 755 %{bindir}/node bin/node
+    copy 755 %{libdir}/libcares.so.2 lib/libcares.so.2
+    copy 755 %{kitdir}/kit_node_host.node kit/kit_node_host.node
+    copy 644 %{kitdir}/kit-react.mjs kit/kit-react.mjs
+    copy 644 %{kitdir}/source-commit kit/source-commit
+    n=0
+    for f in %{kitdir}/fonts/*; do copy 644 "$f" "kit/fonts/${f##*/}"; n=$((n + 1)); done
+    [ "$n" -eq 5 ] || { echo "$n fonts, 5 expected (kit-run names them)"; exit 1; }
+    for f in %{datadir}/rouge-kit/autocorrect/*; do copy 644 "$f" "share/autocorrect/${f##*/}"; done
+    copy 755 os-delivery/kit-run bin/kit-run
+    copy 755 %{helperdir}/picture-helper libexec/rouge/picture-helper
+    for f in jpeg library loader processors.so; do copy 755 "%{helperdir}/picture-decoders/$f" "libexec/rouge/picture-decoders/$f"; done
+    # A decoder that is new there is taken or left out by name, never missed.
+    [ "$(ls %{helperdir}/picture-decoders | tr '\n' ' ')" = "jpeg library loader page processors.so " ] || { ls %{helperdir}/picture-decoders; exit 1; }
+    echo "the picture helper and its decoders: $(du -sb "%{out}/libexec/rouge" | cut -f1) bytes"
+    install -d "%{out}/share/licenses"
+    cp -R %{datadir}/licenses/rouge-kit "%{out}/share/licenses/rouge-kit"
+    cp -R %{datadir}/licenses/rouge-picture-helper "%{out}/share/licenses/rouge-picture-helper"
+    copy 644 %{datadir}/licenses/rouge/nodejs/LICENSE share/licenses/nodejs/LICENSE
+  - |
+    set -eu
+    commit=$(cat %{kitdir}/source-commit)
+    [ ${#commit} -eq 40 ] || { echo "source-commit is '$commit'"; exit 1; }
+    branch=${commit:0:12}-%{platform-branch}
+    serves=$(node kit/packages/cli/interface/serves.mjs)
+    # Both ends of one number. (No grep in this sandbox.)
+    [[ $serves =~ ^([0-9]+)\.[0-9]+-([0-9]+)\.[0-9]+$ && ${BASH_REMATCH[1]} = "${BASH_REMATCH[2]}" ]] || { echo "serves is '$serves'"; exit 1; }
+    printf '[Runtime]\nname=%{framework-id}\n\n[Rouge Framework]\nserves=%s\n' "$serves" | tee "%{install-root}/metadata"
+    # directory: where the app mounts the extension, below /app. libraries and
+    # start: below that directory.
+    printf '{\n  "extension": "%s",\n  "branch": "%s",\n  "platform": "%s",\n  "directory": "%s",\n  "libraries": "%s",\n  "start": "%s",\n  "app_branch": "%s"\n}\n' \
+      "%{framework-id}" "$branch" "%{platform-branch}" lib/kit lib bin/kit-run stable | tee "%{install-root}/framework.json"
+    echo "$branch" > "%{install-root}/branch"
+    echo "runtime/%{framework-id}/%{arch}/$branch" | tee "%{install-root}/ref"

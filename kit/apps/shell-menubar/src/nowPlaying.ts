@@ -81,7 +81,7 @@ export const NOW_PLAYING_ITEM_MAX = 380;
 export const NOW_PLAYING_ITEM_GUESS: readonly [number, number] = [236, 22];
 
 /** Beside a camera housing (the prototype's NowPlayingNotch, T313): the artwork's side, and
- *  the space between it and the housing. The same is kept after the housing, for the level (step 4). */
+ *  the space between it and the housing. The same is kept after the housing, for the level. */
 export const NOW_PLAYING_HOUSING = { art: 18, gap: 10 } as const;
 
 /** Under it, the new song's title: how far the shape reaches below the bar, the widest the text is,

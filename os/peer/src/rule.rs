@@ -61,6 +61,48 @@ fn unescape(s: &str) -> Option<String> {
     String::from_utf8(out).ok()
 }
 
+/// Whether a process with this mount list (`/proc/PID/mountinfo`) is in a
+/// Flatpak sandbox: Flatpak binds a file of its own over `/.flatpak-info`,
+/// for every app and every sub-sandbox, and an app can neither mount nor
+/// unmount. Only the mount point says so (the fifth field, whole): a mount's
+/// root and source can hold any text. None for a list that is not a whole
+/// one: empty (the process has ended), cut short, or with a line that is
+/// not a mount's.
+pub fn has_flatpak_mark(list: &[u8]) -> Option<bool> {
+    let list = list.strip_suffix(b"\n")?;
+    let mut found = false;
+    for line in list.split(|b| *b == b'\n') {
+        let mut fields = line.split(|b| *b == b' ');
+        found |= unescape_octal(fields.nth(4)?)? == b"/.flatpak-info";
+        // The mount's options, then some or no tags, then a lone dash.
+        fields.next()?;
+        fields.find(|f| f == b"-")?;
+    }
+    Some(found)
+}
+
+/// A mount list's `\ooo` escapes (a space, a tab, a newline, a backslash)
+/// decoded; None for a malformed one.
+fn unescape_octal(field: &[u8]) -> Option<Vec<u8>> {
+    let mut out = Vec::with_capacity(field.len());
+    let mut rest = field;
+    while let Some((&b, after)) = rest.split_first() {
+        rest = after;
+        if b != b'\\' {
+            out.push(b);
+            continue;
+        }
+        let digits = rest.get(..3)?;
+        if !digits.iter().all(|d| (b'0'..=b'7').contains(d)) {
+            return None;
+        }
+        let n = digits.iter().fold(0u32, |n, d| n * 8 + u32::from(d - b'0'));
+        out.push(u8::try_from(n).ok()?);
+        rest = &rest[3..];
+    }
+    Some(out)
+}
+
 fn slice_uid(seg: &str) -> Option<u32> {
     let n = seg.strip_prefix("user-")?.strip_suffix(".slice")?;
     if n.is_empty() || !n.bytes().all(|c| c.is_ascii_digit()) {

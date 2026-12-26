@@ -41,7 +41,7 @@ import { useContext, useState, type FC, type ReactNode } from "react";
 import { OnMaterial } from "./material-context.ts";
 import { TOOLBAR_SIZE, ToolbarSizeContext, useMetrics, type ControlSize } from "./scale.ts";
 import {
-  barMetrics, TOOLBAR_INSET, WINDOW_RADIUS, WindowChromeContext, WindowChromePreviewContext, WindowLayoutContext,
+  AppWindowContext, barMetrics, TOOLBAR_INSET, WINDOW_RADIUS, WindowChromeContext, WindowChromePreviewContext, WindowLayoutContext,
   type WindowChromePreview, type WindowLayout,
 } from "./window-context.ts";
 import { WindowControl } from "./windowControl.tsx";
@@ -66,9 +66,15 @@ export interface WindowFrameProps {
   readonly isActive?: boolean;
   /** The frame is the app's own window, filling it (see the top of this file): no drawn edge,
    *  shadow or size, no drawn lights, the window's own controls in their place, and a bar that
-   *  moves the window. `isActive`, `width`, `height`, `controls` and the handlers of the drawn
-   *  lights are for drawn frames only. */
+   *  moves the window. `isActive`, `isClosable`, `isMinimizable`, `width`, `height`, `controls`
+   *  and the handlers of the drawn lights are for drawn frames only. */
   readonly isAppWindow?: boolean;
+  /** The window may be closed; default true. False: its close control is drawn disabled and takes no
+   *  press. For a drawn frame; the app's own window says it on its `<Window>`, and its controls
+   *  follow. */
+  readonly isClosable?: boolean;
+  /** The window may be minimized; default true, as `isClosable`. */
+  readonly isMinimizable?: boolean;
   /** Previews only: show the glyphs, as when the pointer is over the controls. */
   readonly shouldShowGlyphs?: boolean;
   /** `divided` (the default): a line under the bar, the content on the window's own background.
@@ -109,7 +115,10 @@ export interface WindowFrameProps {
 //
 
 // The shadow is on an outer box: the frame clips its content, and a clipped box clips its shadow.
-// The frame's hairline edge is a ring: drawn on the edge, taking no room (a border would inset
+// The window's edge is two lines (T622): a dark one just outside, in the shadow tokens, and a
+// light one just inside, the frame's. An app's own window has the inside one from the framework
+// where our compositor frames it (crates/backend-rune/src/shape.rs), and none where the platform
+// does. The frame's is a ring: drawn on the edge, taking no room (a border would inset
 // the content by half a point). The bar's separator is a border, so the bar adds a point above
 // to keep its controls and title centred on the whole bar.
 // The window's own shadow tokens (theme.css), each with its dark value: in dark, on the model of a
@@ -126,9 +135,10 @@ const Shadow = tiwi.view`
   }}
 `;
 
-// Unified, the frame's background is the chrome tone (`bg-chrome`: the material made opaque, as
-// a window has nothing of its own behind it to blur until the compositor blurs behind windows,
-// T530; T061); `surface-3` is an alternative, for the canvas's comparison only.
+// Unified, the frame's background is the chrome tone (`bg-chrome`: the material made opaque, T061),
+// and the material itself (`bg-material`, the translucent tint) where the compositor blurs what is
+// behind the window (`translucent:`; the app's window marks its frame as the window's material,
+// T530); `surface-3` is an alternative, for the canvas's comparison only.
 const Frame = tiwi.view`
   flex
   flex-col
@@ -139,7 +149,10 @@ const Frame = tiwi.view`
   ${{
     layout: {
       divided: "bg-surface-1",
-      unified: "bg-chrome",
+      unified: `
+        bg-chrome
+        translucent:bg-material
+      `,
       "unified-surface-3": "bg-surface-3",
       "unified-material": "",
     },
@@ -147,7 +160,7 @@ const Frame = tiwi.view`
       rounded-window
       corner-continuous
       ring-[0.5px]
-      ring-line-2
+      ring-window-rim
     `,
     $defaultVariants: {
       layout: "divided",
@@ -247,7 +260,7 @@ const Body = tiwi.view`
 
 export const WindowFrame: FC<WindowFrameProps> = props => {
   const {
-    title, isActive = true, isAppWindow, shouldShowGlyphs, layout = "divided", controls = "start", chromePreview,
+    title, isActive = true, isAppWindow, isClosable = true, isMinimizable = true, shouldShowGlyphs, layout = "divided", controls = "start", chromePreview,
     toolbarSize = TOOLBAR_SIZE, width = 480, height = 320, closeLabel = t`Close`, minimizeLabel = t`Minimize`,
     zoomLabel = t`Zoom`, controlsLabel = t`Window Controls`, testID, toolbar, menuBar, children, onClose, onMinimize, onZoom,
   } = props;
@@ -267,12 +280,12 @@ export const WindowFrame: FC<WindowFrameProps> = props => {
     : toolbar
     ? { h: bar.height + (layout === "divided" ? 1 : 0), ...(controls === "start" ? { pl: bar.lightCentre - 6, pr: TOOLBAR_INSET } : { pl: TOOLBAR_INSET, pr: bar.lightCentre - 6 }) }
     : undefined;
-  const light = (kind: "close" | "minimize" | "zoom", label: Text, onPress?: () => void) => (
-    <WindowControl key={kind} kind={kind} isOff={!isActive && !hasGlyphs} hasGlyph={hasGlyphs} label={label}
+  const light = (kind: "close" | "minimize" | "zoom", label: Text, onPress?: () => void, isDisabled = false) => (
+    <WindowControl key={kind} kind={kind} isDisabled={isDisabled} isOff={!isActive && !hasGlyphs} hasGlyph={hasGlyphs} label={label}
       testID={testID && `${testID}-${kind}`} onPress={onPress} />
   );
   // Close outermost: first at the start, last at the end.
-  const order = [light("close", closeLabel, onClose), light("minimize", minimizeLabel, onMinimize), light("zoom", zoomLabel, onZoom)];
+  const order = [light("close", closeLabel, onClose, !isClosable), light("minimize", minimizeLabel, onMinimize, !isMinimizable), light("zoom", zoomLabel, onZoom)];
   const lights = isAppWindow ? (
     // The window's own controls, where the drawn lights would be: their start edge and center
     // line, from the window's top-start corner, which the bar's is.
@@ -292,6 +305,7 @@ export const WindowFrame: FC<WindowFrameProps> = props => {
       testID={testID}
       inactive={isAppWindow ? undefined : !isActive}
       windowRadius={isAppWindow ? WINDOW_RADIUS : undefined}
+      isWindowMaterial={isAppWindow && layout === "unified" && !material && !chromePreview}
       $edge={!isAppWindow}
       $layout={material ? "unified-material" : layout === "unified" && chromePreview === "surface-3" ? "unified-surface-3" : layout}
       style={material}
@@ -299,7 +313,7 @@ export const WindowFrame: FC<WindowFrameProps> = props => {
       {/* The unified layout's bar and sidebar are on the window's material (material-context.ts);
           its content card is not (windowContent.tsx). */}
       <OnMaterial.Provider value={layout === "unified"}>
-        <Bar $title={!toolbar} $pad={toolbar ? "yes" : `no-${at}`} $layout={layout} $nudge={!toolbar && layout === "divided"} style={barStyle} onTrack={chrome.onBarTrack} movesWindow={isAppWindow}>
+        <Bar $title={!toolbar} $pad={toolbar ? "yes" : `no-${at}`} $layout={layout} $nudge={!toolbar && layout === "divided"} ref={chrome.barRef} style={barStyle} movesWindow={isAppWindow}>
           {/* The controls' corner is physical, a design choice (D62), not a reading direction:
               when right to left is mapped (Q86), this row must keep them where `controls` says. */}
           {at === "start" ? lights : undefined}
@@ -321,7 +335,10 @@ export const WindowFrame: FC<WindowFrameProps> = props => {
         {menuBar}
         <WindowLayoutContext.Provider value={layout}>
           <WindowChromePreviewContext.Provider value={chromePreview}>
-            <Body>{children}</Body>
+            <AppWindowContext.Provider value={!!isAppWindow}>
+              {/* What a <Window>'s initialContentSize is the size of, when no WindowContent is in it. */}
+              <Body isWindowContent={isAppWindow}>{children}</Body>
+            </AppWindowContext.Provider>
           </WindowChromePreviewContext.Provider>
         </WindowLayoutContext.Provider>
       </OnMaterial.Provider>

@@ -188,6 +188,26 @@ Build our own compositor on upstream Smithay at a pinned git revision.
   - shadows, rounded corners and animations in the GLES renderer.
 - **Accept for v1:** no HDR and no tearing control.
 
+### 2.7 The desktop's own processes (D236, 2026-12-23)
+
+The desktop is two processes and the apps:
+
+- **The compositor** also draws the wallpaper, as a plain picture (T810). It starts the shell's program and starts it again when it ends.
+- **The shell's program**, `kit/apps/shell` (`com.rougeos.Shell`), holds every part of the desktop's interface: the menu bar today; the dock, the notifications, the overlays and the launcher as they are built. A part keeps its own folder and exports one component; the program is the list of them.
+- **Files** is an app of its own. Its process also holds the file dialogs, the copy windows and Quick Look.
+- **The lock screen** is not in the shell's program. It is a piece of the session's security.
+
+One program and not five because of memory: five parts took 276 MB as one program and 826 MB as five, measured on the build machine (T808).
+
+What keeps one part from harming the others:
+
+- An error while a part draws stops at that part. It is mounted again, and left out after a few failures in a row.
+- An error in a timer or a promise is written to the log, and everything goes on.
+- When the program itself dies, all its parts go and come back together. The windows do not move meanwhile, since the space of the bar stays kept (D86).
+- No part does slow work on the thread that they share.
+
+The design is [kit/docs/proposals/desktop-program.md](../kit/docs/proposals/desktop-program.md).
+
 ## 3. UI toolkit for the shell and first-party apps
 
 ### 3.1 Why software rendering dominates the choice
@@ -1587,7 +1607,7 @@ pixman is its default on a software device, because this stage only copies buffe
 
 **The shell's processes (the coordinator's design, 2026-12-19; tasks T241 and T242).** The desktop's own pieces (background, menu bar, dock, overlays, notifications, the launcher) are apps built on our framework that draw layer-shell surfaces, each in a process separate from the compositor, so that a fault in one of them cannot take the compositor or the windows down. They are told apart from ordinary apps by how they connect, not by what they claim to be: the compositor starts each shell process itself, on a connection it creates and hands over as a descriptor, and offers layer-shell, and any later privileged protocol, on those connections only. No path exists that another process could open, and no process number, executable or name is checked. The compositor starts a shell process again when it dies, a few times a minute at most. This is a design of the desktop's coordinator, not a decision of the owner's; it follows the owner's principle that no single app can crash or take over the desktop (`specs/15-desktop-guarantees.md`).
 
-**Decided (2026-12-21, D207 and D210): notifications, and the menu bar's status items.** A notification's banner appears at the top end of the screen, under the status items. Notifications are kept in a column at the screen's end, on the menu bar's own black, opened from the clock: the rounded area of the desktop is cropped from its end edge to make room, and nothing in it moves. A notice's close control and its actions show only under the pointer or with the keyboard's focus in it, as buttons, never behind a menu; Escape, or a press anywhere on the desktop, closes the column, and that press reaches no app. The status items open their own menus, as on the classic Mac, and a Control Center behind one icon gathers tiles for Bluetooth, brightness, night light, Do Not Disturb and accessibility, with larger controls for the network, the sound and the battery; it is the quick controls at the top of the same column. The design: `kit/design/notifications.md` (sections 13 and 14) and `kit/design/status-items.md`; the records: [D207](../decisions/D207-notifications-top-end-and-a-column-on-black.md), [D210](../decisions/D210-status-items-classic-plus-a-control-center.md).
+**Decided (2026-12-21, D207 and D210): notifications, and the menu bar's status items.** A notification's banner appears at the top end of the screen, under the status items. Notifications are kept in a column at the screen's end, on the menu bar's own black, opened from the clock: the rounded area of the desktop is cropped from its end edge to make room, and nothing in it moves. The column is 392 pt wide, and each notice has a box of its own in it, laid out as its banner is. A notice's close control and its actions show in its corners, only under the pointer or with the keyboard's focus in it, as buttons, never behind a menu; Escape, or a press anywhere on the desktop, closes the column, and that press reaches no app. The status items open their own menus, as on the classic Mac, and a Control Center at the top of that column, opened by the clock and with no icon of its own (refined 2026-12-26), gathers tiles for Bluetooth, brightness, night light, Do Not Disturb and accessibility, with larger controls for the network, the sound and the battery. The column, its notices and the banners appear and leave on the standard motion, with a blur. The design: `kit/design/notifications.md` (section 15) and `kit/design/status-items.md`; the records: [D207](../decisions/D207-notifications-top-end-and-a-column-on-black.md), [D210](../decisions/D210-status-items-classic-plus-a-control-center.md).
 
 **How the compositor learns its shell pieces (the coordinator's design, 2026-12-19; task T253).** The first run of the background on our image started it with an argument written into the unit by hand (T242). Three ways were weighed: arguments in the unit (it works today, but changing the desktop's pieces means editing a unit); a folder of small declarations that the compositor reads; and the compositor reading each app's own declaration (which would tie the compositor to the framework's package format and make it look for installed apps). The design is the folder: one small file a piece (a name, the command, an order), installed under the image's `/usr/share` by the element that installs the piece and made at build time from the app's own declaration, so that a piece is still defined in one place; the machine's administrator can add, replace or remove a piece in `/etc` without touching the unit; nothing under the user's control is read, because an installed app may be granted the user's folder, and a declaration there would turn that app into a program with the shell's rights at the next sign-in (a user replacing a piece of the desktop is a later feature, through a setting the system mediates); a folder or file that is not root's, or that others can write, is skipped; a file that cannot be read is logged and skipped; `--shell` stays for tests. Like the paragraph above, this is a design of the desktop's coordinator, not a decision of the owner's.
 

@@ -7,9 +7,11 @@
 use std::cell::RefCell;
 
 use smithay::{
+    backend::input::{InputTime, KeyState, Keycode},
     desktop::Window,
     input::{
         Seat,
+        keyboard::{self, KeyboardGrab, KeyboardInnerHandle, ModifiersState},
         pointer::{
             AxisFrame, ButtonEvent, GestureHoldBeginEvent, GestureHoldEndEvent, GesturePinchBeginEvent,
             GesturePinchEndEvent, GesturePinchUpdateEvent, GestureSwipeBeginEvent, GestureSwipeEndEvent,
@@ -50,7 +52,7 @@ macro_rules! pass_through {
             &mut self,
             data: &mut Comp,
             handle: &mut PointerInnerHandle<'_, Comp>,
-            focus: Option<(WlSurface, Point<f64, Logical>)>,
+            focus: Option<(crate::app_scale::Under, Point<f64, Logical>)>,
             event: &RelativeMotionEvent,
         ) {
             handle.relative_motion(data, focus, event);
@@ -100,12 +102,51 @@ pub struct MoveGrab {
     /// on a window already `Normal`.
     pub take_out_first: bool,
     pub before_first: bool,
+    /// Where it resists lining up (align.rs), and the press point less the
+    /// frame's origin, taken at the first motion that moves it.
+    align: crate::align::Hold,
+    offset: Option<Point<f64, Logical>>,
 }
 
 impl MoveGrab {
-    pub fn new(start_data: GrabStartData<Comp>, window: Window, initial: Point<i32, Logical>) -> Self {
+    /// `pressed`: the press's time (milliseconds, the event's own) when the
+    /// compositor saw it, the pointer's first sample for its speed.
+    pub fn new(start_data: GrabStartData<Comp>, window: Window, initial: Point<i32, Logical>, pressed: Option<u32>) -> Self {
         let take_out_first = crate::mode::mode_of(&window) != crate::mode::Mode::Normal;
-        MoveGrab { start_data, window, initial, take_out_first, before_first: true }
+        let align = pressed.map_or_else(Default::default, |t| crate::align::Hold::pressed(start_data.location, t));
+        MoveGrab { start_data, window, initial, take_out_first, before_first: true, align, offset: None }
+    }
+}
+
+impl Comp {
+    /// What a dragged window lines up with (align.rs): every other mapped
+    /// window's frame, bottom to top (a maximized or fullscreen one only
+    /// covers), and the output with its usable area. Not the dialogs that move
+    /// along with it.
+    fn align_scene(&self, except: &Window) -> crate::align::Scene {
+        let along = crate::dialogs::along(except);
+        let others = self
+            .space
+            .elements()
+            .filter(|w| *w != except && !along.contains(w))
+            .map(|w| (self.whole_of(w), crate::mode::mode_of(w) == crate::mode::Mode::Normal))
+            .collect();
+        let outputs = self.screens.ids().map(|s| (self.output_rect(s), self.usable_rect(s))).collect();
+        crate::align::Scene { others, outputs }
+    }
+
+    /// Whether the key in Option's place (Alt) is held: a drag then lines up
+    /// with nothing.
+    fn align_pass_key(&self) -> bool {
+        self.seat.get_keyboard().is_some_and(|k| k.modifier_state().alt)
+    }
+
+    /// The window's frame as it is (its bar and content, or the content of
+    /// a window that draws its own), and its content's place less the
+    /// frame's.
+    fn align_frame(&self, w: &Window, loc: Point<i32, Logical>) -> (Rectangle<i32, Logical>, Point<i32, Logical>) {
+        let frame = self.whole_of(w);
+        (frame, loc - frame.loc)
     }
 }
 
@@ -114,7 +155,7 @@ impl PointerGrab<Comp> for MoveGrab {
         &mut self,
         data: &mut Comp,
         handle: &mut PointerInnerHandle<'_, Comp>,
-        _focus: Option<(WlSurface, Point<f64, Logical>)>,
+        _focus: Option<(crate::app_scale::Under, Point<f64, Logical>)>,
         event: &MotionEvent,
     ) {
         handle.motion(data, None, event);
@@ -127,7 +168,7 @@ impl PointerGrab<Comp> for MoveGrab {
         }
         let delta = event.location - self.start_data.location;
         if self.before_first {
-            if delta.x.abs() + delta.y.abs() < 4.0 {
+            if delta.x.abs() + delta.y.abs() < crate::decorations::DOUBLE_PRESS_MOVE {
                 return;
             }
             self.before_first = false;
@@ -146,10 +187,39 @@ impl PointerGrab<Comp> for MoveGrab {
             handle.unset_grab(self, data, event.serial, event.time, true);
             return;
         }
-        let loc = data.mode_reach(&self.window, (self.initial.to_f64() + delta).to_i32_round());
+        // Where the pointer's travel puts it, through the rule of lining up
+        // (align.rs), then kept reachable.
+        let want = self.initial.to_f64() + delta;
+        let loc = match data.space.element_location(&self.window) {
+            Some(at) => {
+                let (now, bar) = data.align_frame(&self.window, at);
+                let press = self.start_data.location;
+                let initial = self.initial;
+                let offset = *self.offset.get_or_insert_with(|| press - (initial - bar).to_f64());
+                let scene = data.align_scene(&self.window);
+                let at = crate::align::aligned(
+                    want - bar.to_f64(),
+                    now,
+                    &scene,
+                    &data.align,
+                    &mut self.align,
+                    event.location,
+                    (event.time.micros() / 1000) as u32,
+                    offset,
+                    data.align_pass_key(),
+                );
+                at + bar
+            }
+            None => want.to_i32_round(),
+        };
+        let loc = data.mode_reach(&self.window, loc);
+        let was = data.space.element_location(&self.window).unwrap_or(loc);
+        // The screens it leaves and those it comes to, with its dialogs.
+        let left = data.screens_of_group(&self.window);
         data.space.relocate_element(&self.window, loc);
         crate::state::touch(&self.window);
-        data.schedule_redraw();
+        data.dialogs_along(&self.window, Point::from((loc.x.saturating_sub(was.x), loc.y.saturating_sub(was.y))));
+        data.schedule_redraw_on(left | data.screens_of_group(&self.window));
     }
 
     fn button(&mut self, data: &mut Comp, handle: &mut PointerInnerHandle<'_, Comp>, event: &ButtonEvent) {
@@ -171,9 +241,48 @@ impl PointerGrab<Comp> for MoveGrab {
             data.grab_window = None;
         }
         data.grab_cursor = None;
+        data.dialogs_inside(&self.window);
         // A material frozen during the move is made again in the next frame
         // (blur.rs).
         data.schedule_redraw();
+    }
+}
+
+/// What is left of a drag of data that Escape ended with its button still
+/// down (drag.rs): no surface is told of the pointer until the last button
+/// is up, so that the button starts nothing and its release goes to nobody,
+/// as in the drag itself. The library still counts the button, so the grab
+/// takes its release.
+pub struct SpentGrab(pub GrabStartData<Comp>);
+
+impl PointerGrab<Comp> for SpentGrab {
+    fn motion(
+        &mut self,
+        data: &mut Comp,
+        handle: &mut PointerInnerHandle<'_, Comp>,
+        _focus: Option<(crate::app_scale::Under, Point<f64, Logical>)>,
+        event: &MotionEvent,
+    ) {
+        handle.motion(data, None, event);
+        // Not what the drag's app set for it.
+        data.grab_cursor = Some("default");
+    }
+
+    fn button(&mut self, data: &mut Comp, handle: &mut PointerInnerHandle<'_, Comp>, event: &ButtonEvent) {
+        handle.button(data, event);
+        if handle.current_pressed().is_empty() {
+            handle.unset_grab(self, data, event.serial, event.time, true);
+        }
+    }
+
+    pass_through!();
+
+    fn start_data(&self) -> &GrabStartData<Comp> {
+        &self.0
+    }
+
+    fn unset(&mut self, data: &mut Comp) {
+        data.grab_cursor = None;
     }
 }
 
@@ -214,6 +323,8 @@ pub struct ResizeGrab {
     edges: u32,
     initial: Rectangle<i32, Logical>,
     last_size: Size<i32, Logical>,
+    /// Where its moving edges resist lining up (align.rs).
+    align: crate::align::Hold,
 }
 
 impl ResizeGrab {
@@ -222,8 +333,10 @@ impl ResizeGrab {
         window: Window,
         edges: xdg_toplevel::ResizeEdge,
         initial: Rectangle<i32, Logical>,
+        pressed: Option<u32>,
     ) -> Self {
         let edges = edges as u32;
+        let align = pressed.map_or_else(Default::default, |t| crate::align::Hold::pressed(start_data.location, t));
         let tl = window.toplevel().unwrap();
         // The person chooses a size: a crop from a restore no longer stands.
         crate::mode::crop_clear(&window);
@@ -231,7 +344,7 @@ impl ResizeGrab {
         with_resize_state(tl.wl_surface(), |s| *s = ResizeState::Resizing { edges, initial });
         tl.with_pending_state(|s| s.states.set(xdg_toplevel::State::Resizing));
         crate::mode::configure(tl, true);
-        ResizeGrab { start_data, window, edges, initial, last_size: initial.size }
+        ResizeGrab { start_data, window, edges, initial, last_size: initial.size, align }
     }
 }
 
@@ -240,7 +353,7 @@ impl PointerGrab<Comp> for ResizeGrab {
         &mut self,
         data: &mut Comp,
         handle: &mut PointerInnerHandle<'_, Comp>,
-        _focus: Option<(WlSurface, Point<f64, Logical>)>,
+        _focus: Option<(crate::app_scale::Under, Point<f64, Logical>)>,
         event: &MotionEvent,
     ) {
         handle.motion(data, None, event);
@@ -269,17 +382,59 @@ impl PointerGrab<Comp> for ResizeGrab {
             }
             h = (h as f64 + d.y) as i32;
         }
+        // The moving edges, through the rule of lining up (align.rs): judged
+        // on the frame with the size last asked, the opposite edges fixed.
+        if let Some(loc) = data.space.element_location(&self.window) {
+            let bar = data.align_frame(&self.window, loc).1.y;
+            let i = self.initial;
+            let (x0, y0) = (i.loc.x as f64, i.loc.y as f64);
+            let (x1, y1) = (x0 + i.size.w as f64, y0 + i.size.h as f64);
+            let (wf, hf) = (i.size.w as f64 + d.x, i.size.h as f64 + d.y);
+            // Each moving edge where the pointer puts it (frame coordinates;
+            // an end edge exclusive).
+            let want: Point<f64, Logical> = (
+                if self.edges & LEFT != 0 { x1 - wf } else { x0 + wf },
+                if self.edges & TOP != 0 { y1 - hf - bar as f64 } else { y0 + hf },
+            )
+                .into();
+            let (lw, lh) = (self.last_size.w, self.last_size.h);
+            let ax = if self.edges & LEFT != 0 { i.loc.x + i.size.w - lw } else { i.loc.x };
+            let ay = if self.edges & TOP != 0 { i.loc.y + i.size.h - lh } else { i.loc.y };
+            let now = Rectangle::new((ax, ay - bar).into(), (lw, lh + bar).into());
+            let scene = data.align_scene(&self.window);
+            let e = crate::align::aligned_edges(
+                self.edges,
+                want,
+                now,
+                &scene,
+                &data.align,
+                &mut self.align,
+                event.location,
+                (event.time.micros() / 1000) as u32,
+                data.align_pass_key(),
+            );
+            // An edge left where the pointer puts it keeps its size as
+            // before; one on a line takes the line's.
+            if e.x != want.x {
+                w = (if self.edges & LEFT != 0 { x1 - e.x } else { e.x - x0 }).round() as i32;
+            }
+            if e.y != want.y {
+                h = (if self.edges & TOP != 0 { y1 - (e.y + bar as f64) } else { e.y - y0 }).round() as i32;
+            }
+        }
         let tl = self.window.toplevel().unwrap();
         let (min, max) = with_states(tl.wl_surface(), |states| {
             let mut guard = states.cached_state.get::<SurfaceCachedState>();
             let c = guard.current();
             (c.min_size, c.max_size)
         });
+        let (min, max) = crate::app_scale::limits(min, max, crate::app_scale::of(tl.wl_surface()));
         let clamp = |v: i32, lo: i32, hi: i32| v.max(lo.max(1)).min(if hi == 0 { i32::MAX } else { hi });
         self.last_size = (clamp(w, min.w, max.w), clamp(h, min.h, max.h)).into();
+        let own = crate::app_scale::ask_resized(&self.window, tl, self.last_size);
         tl.with_pending_state(|s| {
             s.states.set(xdg_toplevel::State::Resizing);
-            s.size = Some(self.last_size);
+            s.size = Some(own);
         });
         crate::mode::configure(tl, true);
     }
@@ -316,9 +471,10 @@ impl PointerGrab<Comp> for ResizeGrab {
             with_resize_state(tl.wl_surface(), |s| *s = ResizeState::Idle);
             return;
         }
+        let own = crate::app_scale::ask_resized(&self.window, tl, self.last_size);
         tl.with_pending_state(|s| {
             s.states.unset(xdg_toplevel::State::Resizing);
-            s.size = Some(self.last_size);
+            s.size = Some(own);
         });
         let until = crate::mode::Awaited::from_sent(tl, crate::mode::configure(tl, true));
         let (edges, initial) = (self.edges, self.initial);
@@ -364,4 +520,33 @@ pub fn resize_commit(state: &mut Comp, surface: &WlSurface) {
     if moved {
         state.space.relocate_element(&window, loc);
     }
+}
+
+/// Test only (`test_keys_held`): a hold of the keyboard that is no menu's. The
+/// keys and the focus stay with the client that has them.
+pub struct HeldKeys(pub keyboard::GrabStartData<Comp>);
+
+impl KeyboardGrab<Comp> for HeldKeys {
+    fn input(
+        &mut self,
+        data: &mut Comp,
+        handle: &mut KeyboardInnerHandle<'_, Comp>,
+        keycode: Keycode,
+        state: KeyState,
+        modifiers: Option<ModifiersState>,
+        serial: Serial,
+        time: InputTime,
+    ) {
+        handle.input(data, keycode, state, modifiers, serial, time);
+    }
+    fn input_repeat(&mut self, data: &mut Comp, handle: &mut KeyboardInnerHandle<'_, Comp>, keycode: Keycode, serial: Serial, time: InputTime) {
+        handle.input_repeat(data, keycode, serial, time);
+    }
+    fn set_focus(&mut self, data: &mut Comp, handle: &mut KeyboardInnerHandle<'_, Comp>, focus: Option<WlSurface>, serial: Serial) {
+        handle.set_focus(data, focus, serial);
+    }
+    fn start_data(&self) -> &keyboard::GrabStartData<Comp> {
+        &self.0
+    }
+    fn unset(&mut self, _data: &mut Comp) {}
 }

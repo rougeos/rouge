@@ -27,8 +27,12 @@
 // place's next roll counted in the app's time replaced a digit that had hardly been drawn, the
 // place reading nearly empty for a few frames (T349).
 //
-// The spring is the design's `spring-settle` (0.35 s, overshoot under 1%): a proposal for the
-// owner to judge in the canvas.
+// The spring is the number's own, `spring-settle` (0.35 s, overshoot under 1%), not one of the
+// standard set (kit/docs/motion.md): the roll was settled on it with the owner (T283). On the set's
+// Resize, which has no bounce and so a longer tail, the roll takes 0.28 s to come to rest, not 0.24,
+// and the leaving digit, gone at 0.1 s on both, is seen for less than the 40% of the roll that the
+// check asks (test/animated_number.py, `exit-visible`; T291). The row's width is on
+// it too: the leaving digits play the row's spring, and an element has one.
 import { useEffect, useLayoutEffect, useReducer, useRef, type FC } from "react";
 import { notifyOnNextCommit } from "@rouge-kit/react";
 import { tiwi } from "@rouge-kit/style";

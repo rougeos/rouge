@@ -8,15 +8,16 @@
 //! becomes a `row` event with the record's key ([`translate`]).
 
 use std::borrow::Cow;
-use std::cell::RefCell;
+use std::cell::{OnceCell, RefCell};
 use std::collections::HashMap;
 use std::sync::Mutex;
 use std::sync::atomic::{AtomicU32, Ordering};
 
 use kit_core::NodeId;
-use kit_core::protocol::Event;
+use kit_core::protocol::{Event, PressMods};
 use kit_core::style::{Env, Inherited};
-use kit_core::template::TNode;
+use kit_core::record::Record;
+use kit_core::template::{ListData, TNode};
 use kit_core::tree::Node;
 use rune::{El, ScrollSpec, col, el};
 use serde_json::Map;
@@ -29,8 +30,22 @@ use crate::now_ms;
 const BASE: NodeId = 0xC000_0000;
 static NEXT: AtomicU32 = AtomicU32::new(BASE);
 
-/// Template row node -> (list, record key, action): what a press on it reports.
-static ACTIONS: Mutex<Option<HashMap<NodeId, (NodeId, String, u32)>>> = Mutex::new(None);
+/// Whether `id` is a template row's node.
+pub fn is_row(id: NodeId) -> bool {
+    id >= BASE
+}
+
+/// What a template row's node reports: its list, its record's key, and the action numbers of a
+/// press, of a held press and of its named actions.
+struct Actions {
+    list: NodeId,
+    key: String,
+    press: Option<u32>,
+    long_press: Option<u32>,
+    named: Vec<u32>,
+}
+
+static ACTIONS: Mutex<Option<HashMap<NodeId, Actions>>> = Mutex::new(None);
 
 #[derive(Default)]
 struct Scratch {
@@ -57,7 +72,7 @@ impl Scratch {
             self.rows.remove(&k);
             for p in 0..places {
                 if let Some(id) = self.ids.remove(&(k.clone(), p)) {
-                    self.host.tree.nodes.remove(&id);
+                    self.host.tree_mut().nodes.remove(&id);
                     if let Some(a) = actions.as_mut() {
                         a.remove(&id);
                     }
@@ -94,7 +109,7 @@ pub(crate) fn counts() -> serde_json::Value {
         let s = s.borrow();
         serde_json::json!({
             "scratches": s.len(),
-            "scratch_nodes": s.values().map(|sc| sc.host.tree.nodes.len()).sum::<usize>(),
+            "scratch_nodes": s.values().map(|sc| sc.host.tree().nodes.len()).sum::<usize>(),
             "scratch_rows": s.values().map(|sc| sc.rows.len()).sum::<usize>(),
             "scratch_ids": s.values().map(|sc| sc.ids.len()).sum::<usize>(),
             "actions": actions,
@@ -102,14 +117,24 @@ pub(crate) fn counts() -> serde_json::Value {
     })
 }
 
-/// A press the backend emits for a node of a template row becomes the row's event.
+/// A press, a held press or a named action the backend emits for a node of a template row becomes
+/// the row's event.
 pub fn translate(e: Event) -> Event {
-    match e {
-        Event::Press { id, mods } if id >= BASE => match ACTIONS.lock().unwrap().as_ref().and_then(|m| m.get(&id).cloned()) {
-            Some((list, key, action)) => Event::Row { id: list, key, action, mods },
-            None => Event::Press { id, mods },
-        },
-        e => e,
+    let (id, mods) = match e {
+        Event::Press { id, mods } | Event::LongPress { id, mods } if id >= BASE => (id, mods),
+        Event::Action { id, early, .. } if id >= BASE => (id, PressMods { early, ..Default::default() }),
+        e => return e,
+    };
+    let actions = ACTIONS.lock().unwrap();
+    let found = actions.as_ref().and_then(|m| m.get(&id));
+    let action = found.and_then(|a| match e {
+        Event::LongPress { .. } => a.long_press,
+        Event::Action { n, .. } => a.named.get(n).copied(),
+        _ => a.press,
+    });
+    match (found, action) {
+        (Some(a), Some(action)) => Event::Row { id: a.list, key: a.key.clone(), action, mods },
+        _ => e,
     }
 }
 
@@ -120,16 +145,21 @@ pub fn row_key(id: NodeId, k: &str) -> String {
 
 /// The scroll view and virtual rows of template list `id`.
 pub fn list(h: &Host, id: NodeId, ver: u64, key: &str, inh: &Inherited, env: Env) -> El {
-    let Some(data) = h.tree.lists.get(&id) else { return el() };
+    let tree = h.tree();
+    let Some(data) = tree.lists.get(&id) else { return el() };
+    // The rows are in a tree of their own, where they do not see the list box they are in.
+    if cfg!(target_os = "macos") {
+        SCRATCH.with(|s| s.borrow_mut().entry(id).or_default().host.tree_mut().rows_of = tree.mac_list_around(id));
+    }
     let count = data.records.len();
-    let est = h.tree.nodes.get(&id).and_then(|n| n.props.estimate).unwrap_or(kit_core::theme::VLIST_DEFAULT_ESTIMATE);
+    let est = tree.nodes.get(&id).and_then(|n| n.props.estimate).unwrap_or(kit_core::theme::VLIST_DEFAULT_ESTIMATE);
     let inh = inh.clone();
     let list_key = key.to_string();
     // Rows are built as they scroll into view, outside this build: they keep its groups.
     let groups = crate::group_focus::context();
     // A list that follows its end lands added rows at their full height at once (D70): the
     // growth spring would ease them in, and the end would be followed over several frames.
-    let follow = h.tree.nodes.get(&id).is_some_and(|n| n.props.follow_end);
+    let follow = tree.nodes.get(&id).is_some_and(|n| n.props.follow_end);
     let growth = if follow { rune::GrowthSpec { spring: rune::Spring::NONE, ..Default::default() } } else { rune::GrowthSpec::default() };
     let rows = col()
         .w_full()
@@ -141,14 +171,13 @@ pub fn list(h: &Host, id: NodeId, ver: u64, key: &str, inh: &Inherited, env: Env
             count,
             est,
             move |h: &Host, i| -> Cow<'_, str> {
-                match h.tree.row(id, i) {
-                    Some(c) => Cow::Owned(format!("r{c}")),
-                    None => Cow::Owned(format!("t{id}-{}", h.tree.lists.get(&id).map(|d| d.key(i)).unwrap_or_default())),
-                }
+                crate::rows::asked_key(id);
+                Cow::Owned(slot_key(h, id, i))
             },
             move |h: &Host, i| {
                 crate::rows::built(id, i, false);
-                match h.tree.row(id, i) {
+                let given = h.tree().row(id, i);
+                match given {
                     // A row the interface renders itself (the escape hatch) takes the slot.
                     Some(c) => {
                         crate::rows::row_root();
@@ -159,6 +188,17 @@ pub fn list(h: &Host, id: NodeId, ver: u64, key: &str, inh: &Inherited, env: Env
             },
         )
         .virtual_rows_version(ver);
+    // A row's place among those a reader counts. The renderer asks for it only while one reads, and the
+    // rows that do not count are looked for when it first does.
+    let rows = if data.counted_field.is_some() {
+        let (program, others) = (h.program.clone(), OnceCell::new());
+        rows.virtual_row_set_pos(move |i| {
+            let others = others.get_or_init(|| program.tree().lists.get(&id).and_then(ListData::uncounted).unwrap_or_default());
+            others.binary_search(&i).err().map(|before| (i - before + 1, Some(count.saturating_sub(others.len()))))
+        })
+    } else {
+        rows
+    };
     let rows = crate::rows::anchoring(rows, id);
     // Answers the `scroll` request with the top before the first scroll.
     shared().scrolls.entry(id).or_insert([0.0, 0.0]);
@@ -177,9 +217,19 @@ pub fn list(h: &Host, id: NodeId, ver: u64, key: &str, inh: &Inherited, env: Env
     view.child(rows)
 }
 
+/// The key of row `i`'s element in list `list`.
+pub(crate) fn slot_key(h: &Host, list: NodeId, i: usize) -> String {
+    let tree = h.tree();
+    match tree.row(list, i) {
+        Some(c) => format!("r{c}"),
+        None => format!("t{list}-{}", tree.lists.get(&list).map(|d| d.key(i)).unwrap_or_default()),
+    }
+}
+
 /// Builds row `i` of template list `list` from its record.
 fn row(h: &Host, list: NodeId, i: usize, inh: &Inherited, env: Env) -> Option<El> {
-    let data = h.tree.lists.get(&list)?;
+    let tree = h.tree();
+    let data = tree.lists.get(&list)?;
     let t = data.template.as_ref()?;
     let rec = data.records.get(i)?;
     let key = data.key(i);
@@ -198,7 +248,7 @@ fn row(h: &Host, list: NodeId, i: usize, inh: &Inherited, env: Env) -> Option<El
                 sc.evict(t.size());
                 let mut place = 0;
                 let now = now_ms();
-                let root = instantiate(sc, list, &key, t, rec, ver, now, &mut place)?;
+                let root = instantiate(sc, data, list, &key, t, rec, ver, now, &mut place)?;
                 sc.rows.insert(key.clone(), (root, ver, uses));
                 root
             }
@@ -215,31 +265,33 @@ fn row(h: &Host, list: NodeId, i: usize, inh: &Inherited, env: Env) -> Option<El
 /// Puts the nodes of `t` for one record into the scratch tree; returns the root's id, or `None`
 /// when the template hides it for this record.
 #[allow(clippy::too_many_arguments)]
-fn instantiate(sc: &mut Scratch, list: NodeId, key: &str, t: &TNode, rec: &serde_json::Value, ver: u64, now: f64, place: &mut usize) -> Option<NodeId> {
+fn instantiate(sc: &mut Scratch, data: &ListData, list: NodeId, key: &str, t: &TNode, rec: &Record, ver: u64, now: f64, place: &mut usize) -> Option<NodeId> {
     let here = *place;
     *place += 1;
-    let props = t.props_for(rec, now);
+    let props = data.props_for(t, rec, now);
     let Some(props) = props else {
         *place += t.size() - 1;
         return None;
     };
     let id = *sc.ids.entry((key.to_string(), here)).or_insert_with(|| NEXT.fetch_add(1, Ordering::Relaxed));
-    if let Some(a) = t.on_press {
-        ACTIONS.lock().unwrap().get_or_insert_with(HashMap::new).insert(id, (list, key.to_string(), a));
+    if t.on_press.is_some() || t.on_long_press.is_some() || !t.on_actions.is_empty() {
+        let actions = Actions { list, key: key.to_string(), press: t.on_press, long_press: t.on_long_press, named: t.on_actions.clone() };
+        ACTIONS.lock().unwrap().get_or_insert_with(HashMap::new).insert(id, actions);
     }
     let mut children = Vec::with_capacity(t.children.len());
     for c in &t.children {
-        if let Some(cid) = instantiate(sc, list, key, c, rec, ver, now, place) {
+        if let Some(cid) = instantiate(sc, data, list, key, c, rec, ver, now, place) {
             children.push(cid);
         }
     }
+    let mut tree = sc.host.tree_mut();
     for c in &children {
-        if let Some(n) = sc.host.tree.nodes.get_mut(c) {
+        if let Some(n) = tree.nodes.get_mut(c) {
             n.parent = id;
         }
     }
     let node_key = props.id.clone().unwrap_or_else(|| format!("n{id}"));
-    let node = Node { kind: t.kind, raw: Map::new(), props, parent: kit_core::ROOT, children, ver, inputs_below: 0, key: node_key };
-    sc.host.tree.nodes.insert(id, node);
+    let node = Node { kind: t.kind, raw: Map::new(), classes: None, props, parent: kit_core::ROOT, children, ver, inputs_below: 0, key: node_key };
+    tree.nodes.insert(id, Box::new(node));
     Some(id)
 }

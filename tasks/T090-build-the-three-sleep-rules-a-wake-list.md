@@ -1,11 +1,11 @@
 ---
 id: T090
 title: Build the three sleep rules: a wake list, back to sleep after an idle wake, a mark before each sleep (D166)
-status: queued
-owner: os coordinator
+status: in-progress
+owner: t090-sleep
 area: os
 created: 2026-12-17
-updated: 2026-12-17T22:06Z
+updated: 2026-12-26T12:41Z
 ---
 
 ## Goal
@@ -20,9 +20,97 @@ The owner adopted three sleep rules on 2026-12-17 (D166; spec 22 section 12.3):
 
 Rule 3 and rule 1 need nothing from the desktop; rule 2 needs to know about input and about agents, so its first form may cover only the case with no session.
 
+## Choice
+
+When may a computer that nobody uses go to sleep by itself?
+
+Today it never does. Only you, the lid or the power button put it to sleep. And when something wakes it by mistake, it stays awake until its battery is empty.
+
+A film, a call, a remote sign-in or an agent at work keeps it awake in every choice. A desktop computer counts as plugged in.
+
+I recommend the first. Two minutes after a stray wake is enough to look at the screen without touching anything, and Windows waits at least as long. Settings can change the times later.
+
+1. After 10 minutes on battery and 30 minutes plugged in. After a wake that nobody follows: 2 minutes, always
+2. The same on battery and after a stray wake, but never by itself when plugged in
+3. Sooner: 5 minutes on battery, 15 plugged in, 1 after a stray wake
+
+Lean: 1
+
+## Answer
+
+- 2026-12-26T12:40Z option 1: After 10 minutes on battery and 30 minutes plugged in. After a wake that nobody follows: 2 minutes, always; Explain the "after a wake" case. I don't understand. Also, yes we'll need settings to change this, like disabling sleep on power adapter for example.
+
+## Thread
+
+- 2026-12-26T12:41Z agent: What "after a wake" means, with an example.
+  - Your laptop sleeps on the desk with its lid open. The cat walks over the keyboard, or a USB device sends a stray signal, and the computer wakes up. Nobody is there.
+  - Without a rule of its own it would now wait the full 10 or 30 minutes before it sleeps again, each time this happens. With it, it looks for a key or the mouse for 2 minutes, and if there is none it goes back to sleep.
+  - As soon as you touch anything, the normal times count: 10 minutes on battery, 30 plugged in.
+  - We saw this on the test PC: a USB device woke it 14 minutes into a sleep, and it then stayed on.
+  - Settings: noted as decided (D430). The times can be changed for battery and for plugged in, each with "Never".
+
 ## Done when
 
-- [ ] Rule 3: the mark is written and cleared, and a start-up after a failed sleep records it; tested in a VM in every build
+- [x] Rule 3: the mark is written and cleared, and a start-up after a failed sleep records it; tested in a VM in every build
 - [ ] Rule 1: after start-up only the listed devices hold the right to wake, per machine profile; checked on the lab desktop with the remote keyboard that woke it
 - [ ] Rule 2: a wake with no input returns to sleep after the chosen time; the time and the exceptions written in spec 22
-- [ ] Spec 22 says what was built
+- [x] Spec 22 says what was built
+
+## Log
+
+- 2026-12-23T11:38Z Coordinator: what rule 2 needs from the desktop was told to the compositor's agent (T764).
+  - Idle times are asked for by the session's power part, not fixed in the compositor; the lengths are the owner's to choose.
+  - The time starts again at a wake, and only a person's input counts, so that 'no input since the wake for N seconds' can be asked.
+  - After a wake with nobody there the screen stays off until input, the lid or the power button
+- 2026-12-23T13:56Z Coordinator: rule 2 (a wake that nobody follows goes back to sleep) gets its place: the program os/services/power, which T601 starts with the lights. The compositor's idle notice (T764, on main) gives it what it needs to know about input.
+- 2026-12-25T08:39Z A proposal from T379 for rule 3: let the mark also answer 'what did the last sleep use'.
+  - The mark holds the time and the battery level (/sys/class/power_supply) before the sleep.
+  - After waking, one line 'from, to, level before, level after' is added and the mark cleared; a start that finds the mark records 'never woke'.
+  - One oneshot unit around sleep.target, no daemon; kept on the machine's subvolume, so it works without a TPM, with a readable copy in /run for Settings.
+  - UPower's history cannot give this: it writes nothing when the level has not changed, so sleep looks like an idle computer.
+- 2026-12-25T08:57Z assigned: t090-sleep
+- 2026-12-25T08:57Z Rules 1 and 3 are started (OS coordinator, 2026-12-25): the list of what may wake a computer, and the mark before each sleep, which also says what the sleep used. A short design comes first. Rule 2 follows on its own.
+- 2026-12-25T08:58Z started
+- 2026-12-25T09:00Z Design of rules 1 and 3 written; waiting for the coordinator's answer. Found: a USB receiver that is keyboard and mouse keeps the right under rule 1.
+- 2026-12-25T09:01Z The design is accepted (OS coordinator, 2026-12-25), and is being built. It is a short script around each sleep, a rules file for the devices, and no program that stays running.
+  - The record says when a computer slept, how it ended (woke, refused, never came back), the battery's level before and after, and what woke it. It lies in the machine's encrypted area.
+  - Network cards and touchpads lose the right to wake. A keyboard, the power button, the lid, the clock and the power supply keep it.
+  - The right belongs to a whole USB device. A receiver that serves a keyboard and a mouse keeps it for both. The lab's remote keyboard is such a device, so the wake that led to these rules is covered by rule 2 and not by rule 1.
+  - A Bluetooth keyboard does not wake a computer today, and does not with this. A task of its own, later.
+- 2026-12-25T09:10Z Design accepted; building rules 1 and 3. Bluetooth keyboards do not wake the computer: not changed now, a later task.
+- 2026-12-25T09:27Z Rules 1 and 3 built on base/sleep-rules (not pushed). Tried in an aarch64 VM: wake, refused sleep, killed during a sleep, start without the area.
+  - The unit's time over 21 sleeps: before median 42 ms, worst 65 ms; after median 59 ms, worst 74 ms.
+  - Not run: the build of the element, integrity test SR1 (x86_64, CI), real hardware.
+- 2026-12-25T09:39Z Review's four points done and pushed: e062b714c, run 51764175284 ([lint] [integrity:tamper-1]).
+  - The address lost in the aarch64 VM: reproduced with sleeps 0.3 to 2 s apart; 16 sleeps 7 s apart kept it.
+- 2026-12-25T10:21Z First run red on SR1: its sleeps used rtcwake, which does not go through systemd; its no-TPM start spent 4 minutes in the firmware's network boot; no QEMU card can wake. Test fixed: 53a64fdf4, run 51769601175.
+- 2026-12-25T10:49Z Run 51769601175 green (53a64fdf4): SR1 passes in 152 s; tamper-1 took 13.8 min. Ready for the coordinator.
+- 2026-12-25T11:42Z The record of each sleep and the list of what may wake the computer are finished: their test SR1 is green (51769601175). They are on the combined branch (T1549), whose full run is going, and land with it. After that: read on the test PC, then the third rule, back to sleep after a wake that nobody follows.
+- 2026-12-25T11:55Z checked: Rule 3: the mark is written and cleared, and a start-up after a failed sleep records it; tested in a VM in every build
+- 2026-12-25T12:25Z checked: Spec 22 says what was built
+- 2026-12-25T12:25Z Rules 1 and 3 are on main. Left: rule 1 seen on the test PC, and rule 2, back to sleep after a wake that nobody follows.
+- 2026-12-25T13:38Z Seen on the test PC, with main's image of today:
+  - Everything that holds the right to wake the computer is on the list, and nothing else.
+  - A network card that nobody asks for loses the right.
+  - One sleep of 10 seconds left one right line in the record.
+  - A fault found and repaired: a card that is asked to wake lost the right when its 'add' event came a second time. The repair was tried on the same card. It is on base/wake-once and goes with the next combined run.
+  - Left of rule 1: the keyboard that woke the PC at the time. It still may, because the right belongs to the whole device; rule 2 is for that.
+- 2026-12-25T13:38Z Rule 2: design started.
+- 2026-12-25T13:41Z Rule 2: design written (nothing built); waiting for the coordinator.
+- 2026-12-25T13:42Z Card wake rule: deciding from the .link file, on base/wake-once.
+- 2026-12-25T13:53Z Card wake rule redone on base/wake-once (signed, not pushed): decided from the .link file and drop-ins at every event. VM: udevadm verify passes, the rule answers disabled, then enabled with a drop-in. No VM card can wake, so the write itself is untried.
+- 2026-12-25T13:53Z Rule 2 design redone with idle sleep beside it (nothing built); two owner questions: the two times.
+- 2026-12-25T13:54Z The card's rule is written anew (base/wake-once e431d1e3c) and tried on the test PC's card: asked for, it has the right at every event; told off, or asked by nobody, it has not. It goes with the next combined run.
+  - My first repair was not enough: some cards start with wake switched on, and would have lost the right for good.
+  - Rule 2 is designed and the OS coordinator accepts it. The login service we already have puts the computer to sleep; the desktop only tells it when nobody is there. One mechanism does both: idle sleep, and back to sleep after a stray wake.
+- 2026-12-25T13:54Z asked: When may a computer that nobody uses go to sleep by itself? Today it never does. Only you, the lid or the power button put it to sleep. And when something wakes it by mistake, it stays awake until its battery is empty. A film, a call, a remote sign-in or an agent at work keeps it awake in every choice. A desktop computer counts as plugged in. I recommend the first. Two minutes after a stray wake is enough to look at the screen without touching anything, and Windows waits at least as long. Settings can change the times later. (1: After 10 minutes on battery and 30 minutes plugged in. After a wake that nobody follows: 2 minutes, always; 2: The same on battery and after a stray wake, but never by itself when plugged in; 3: Sooner: 5 minutes on battery, 15 plugged in, 1 after a stray wake)
+- 2026-12-25T15:54Z The rule for a network card that is asked to wake the computer is on main, and so is its check in every build. It asks each time the card appears or changes, so taking a card out and putting it back no longer loses the setting.
+  - Left: seen on the test PC's real card, and going back to sleep by itself, which waits for the owner's answer about the times.
+- 2026-12-25T16:50Z The rule for network cards is seen on the test PC's real card, in every case. What is left is going back to sleep by itself, which waits for the owner's answer about the times.
+- 2026-12-26T09:47Z The Mac's own rule for what may wake the laptop is merged into main. Its Bluetooth part no longer has the right; the lid, the power button and the keyboard keep theirs.
+  - The variant's run 51920460212 is green: the file is in the Mac's image and in no other.
+  - Which Bluetooth devices may wake a computer is T1585. The list on the laptop is read with the next image from main.
+- 2026-12-26T12:40Z answered: option 1 (After 10 minutes on battery and 30 minutes plugged in. After a wake that nobody follows: 2 minutes, always); Explain the "after a wake" case. I don't understand. Also, yes we'll need settings to change this, like disabling sleep on power adapter for example.
+- 2026-12-26T12:41Z The owner's times are recorded as D430: 10 minutes on battery, 30 plugged in, 2 minutes after a wake that nobody follows. Settings can change the times and switch sleep off while plugged in.
+  - What "after a wake" means is explained in the thread, as asked.
+  - The desktop's half is T1552; the system's half follows it.

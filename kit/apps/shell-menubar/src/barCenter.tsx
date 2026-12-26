@@ -102,7 +102,7 @@ const Fade = tiwi.view`
 
 export const BarCenter: FC<BarCenterProps> = props => {
   const { shape } = props;
-  const { nowPlaying, onPlayPause, onNext, onPrevious, onSeek } = useNowPlaying();
+  const { nowPlaying, levels, onPlayPause, onNext, onPrevious, onSeek } = useNowPlaying();
   const [isPanelWanted, setPanelWanted] = useState(false);
   const [isPanelHeld, setPanelHeld] = useState(false);
   const { change, isOverlayShown, isPanelBlocked, replacement } = useBarCenter(nowPlaying !== undefined, isPanelWanted);
@@ -210,6 +210,7 @@ export const BarCenter: FC<BarCenterProps> = props => {
       <NowPlayingItem
         shape={shape}
         nowPlaying={nowPlaying}
+        levels={levels}
         isPanelBlocked={isPanelBlocked}
         isPanelHeld={isPanelHeld}
         overlay={replacement && contentOf(replacement, "bar-now-playing-overlay")}

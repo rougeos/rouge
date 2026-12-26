@@ -52,7 +52,9 @@ Stretching would make the text jump in size on every step of a resize, which is 
 thin margin that lasts a few frames.
 
 **Device scale.** The element reports its size in points and the scale of its display; the
-engine renders `points × scale` pixels.
+engine renders `points × scale` pixels. A surface that takes another's place in a box that keeps
+its size (an element given another `source`, or a new element with the `testID` of the one it
+replaces, as tabs are) is told that size too, once, by the layout that first shows it.
 
 **Input.** The element takes pointer (move, leave, buttons with click counts, the secondary
 button), wheel (precise trackpad deltas with their phases, or line deltas), keys (with the text

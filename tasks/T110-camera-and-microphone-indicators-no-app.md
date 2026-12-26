@@ -5,7 +5,7 @@ status: queued
 owner: kit coordinator
 area: kit
 created: 2026-12-18
-updated: 2026-12-18T02:43Z
+updated: 2026-12-23T11:01Z
 ---
 
 ## Goal
@@ -37,3 +37,4 @@ For when the shell is built (D66); the design can come earlier.
 - 2026-12-18T02:43Z From the OS coordinator (D173, the owner's answers on how the guarantees are kept, 2026-12-18): an app may open a device directly when it asked for that permission and the user allowed it.
   - For this task: the way back to the desktop must hold while an app reads input devices itself (T107), and the indicator's list comes from a base-system monitor that also watches the devices, not only from PipeWire;
   - screen recording and location get the same indicator (T110).
+- 2026-12-23T11:01Z The owner, 2026-12-23, answering the review of Omarchy (T607), on always showing a state that lowers protection: "We had already planned system indicators for mic/camera and also screen recording and others, so yes, part of the same system." So this design covers screen recording and remote control too, in one place.

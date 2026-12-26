@@ -8,41 +8,48 @@ coordinator: mac-coordinator
 
 ## In short
 
-The Apple Silicon variant moved to Linux 7.4 and landed both its per-machine firmware extractor and its Touch ID service on `main`, after full outside security reviews and green variant CI builds.
+The Apple Silicon variant booted cold on bare-metal M1 (`cee5fa24`), closing per-machine firmware extraction (`T462`) and root-only Touch ID (`T463`) with zero failed units, automatic Wi-Fi/Bluetooth bring-up, and hardware Honeykrisp Vulkan 1.4.
 
-The speaker protection service (`T316`) was unparked, cut down to the kernel lease and continuous-safe ceiling, verified green in CI (`0.5 SAFE`), and is one small diff read away from its final merge run.
+The uncompromising M1/M5 hardware validation scorecard (`T615`) landed on `main` at **38 / 58 PASS (65.5%)** on M1, `rouge-apple-7.4.0-rev2` (`T597` + `T470` + `T595`/D405) was pushed and kicked off Batch 1 variant CI (`51273535864`), and the full signal-path speaker protection + DSP design (`T600`) was approved by `os-coordinator`.
 
-What most needs the owner: restarting the M1 test laptop into its boot loader when convenient so the staged trial disk (`cee5fa24`) can run its cold-boot check (firmware extraction, Wi-Fi/Bluetooth, Touch ID activation, and the early menu bar), plus choosing priorities from the Aurora Beta release review.
+Nothing is waiting on the owner right now; all active bricks are moving autonomously.
 
 ## Landed on main
 
-- **Apple Silicon kernel rebased to Linux 7.4 (T328, `4e940980`).** Passed variant CI (`50990960880`, 113 min cold build) and bare-metal M1 verification: booted in 48.3 s with zero failed units, verified SEP derive and machine-secret clear at the new ioctl numbers, and started the desktop session on OpenGL ES + Honeykrisp Vulkan.
-- **Per-machine vendor firmware extractor (T462, `22ec87f5`).** Extracts Wi-Fi, Bluetooth, Touch ID, ALS, and AVD firmware on boot into `/run/rouge-apple-firmware` under dedicated user `rouge-apple-fwextract` (UID 852). Passed outside security readings and variant CI (`51085814323`, 97.1 min cold build). Not yet checked: bare-metal cold boot of the landed image (`systemd-analyze blame` for `udev-settle` and `fwextract`, zero early-boot firmware warnings, automatic Wi-Fi/Bluetooth bring-up).
-- **Touch ID D-Bus service, root-only first landing (T463, `22ec87f5`).** Dedicated user `rouge-apple-biometrics` (UID 851), D-Bus activated, root-only at the bus until pre-consumer hardening (`T477`) and a real consumer are ready. Passed outside security readings and variant CI (`51085814323`). Not yet checked: bare-metal cold boot of D-Bus activation on the landed image.
-- **Speaker ceiling decision (T434, closed).** Per the owner's answer, skipped the temporary kernel speaker ceiling and kept internal speakers safely muted until `rouge-audio-dsp` lands.
+- **Apple Silicon kernel rebased to Linux 7.4 (`T328`, `4e940980`).** Passed variant CI (`50990960880`) and bare-metal M1 verification with zero failed units, verified SEP derive and machine-secret clear, and desktop session on OpenGL ES + Honeykrisp Vulkan.
+- **Per-machine vendor firmware extractor (`T462`, closed at `2327b9fc8`).** Verified cold-boot bare-metal M1 (`cee5fa24`): `fwextract` (`1.724 s`, `0.7 SAFE`) and `wireless-load` (`1.194 s`) automatically brought up `wld0` (`brcmfmac`), `hci0` (`hci_bcm4377`), and Touch ID calibration under `lockdown=[integrity]` and `module.sig_enforce=1`.
+- **Touch ID D-Bus service, root-only first landing (`T463`, closed at `2327b9fc8`).** Verified cold-boot D-Bus activation on bare-metal M1 as UID `851` (`1.1 OK`), with non-root callers refused at the bus until pre-consumer hardening (`T477`) lands.
+- **Uncompromising M1/M5 hardware validation matrix (`T615`, `f9608ffc1`..`bb9553fb6`).** Tracks 69 features (60 automated probes + 9 manual; 58 applicable on M1, 69 on M5) with 27 unit tests. Live bare-metal M1 sweep recorded **38 / 58 PASS (65.5%)**, 9 PARTIAL, 4 FAIL (`ane`, `hibernation`, `video`, `x86-compat`), 7 UNTESTED — including `bench-cpu` (36.1 Mops/s, 8 cores full boost), `bench-gpu` (58.0 GiB/s Honeykrisp Vulkan 1.4.354), `idle-power` (3.93 W display-on idle, 15 DARTs suspended), `haptics-palm`, and `awdl`.
+- **Kernel security audit & ANE audit (`T597`, `e4df85cbf`).** Full commit-by-commit audit of the Aurora Beta kernel plus focused ANE driver audit (`hardware/apple/docs/kernel-audit/7.4.0-aurora-beta.md`).
+- **Auto-brightness core crate (`T601`, `5f1c2329b`, `afacedfb4`).** Zero-crate, zero-`unsafe`, pure-integer Rust crate + `j313` profile (`13/13` tests); verified live zero-privilege `logind.Session.SetBrightness` for both panel and keyboard backlight from `user@1000.service`.
+- **User pain points & ideas synthesis (`e6ef3b821`).** Extracted Apple Silicon Linux feature priorities into `hardware/apple/docs/user-pain-points-and-ideas.md`.
+- **Speaker protection option (b) design (`T600`, `dc8244091`).** Replaced the timer-only prototype with a full signal-path DSP + limiter design approved by `os-coordinator` (`#4123`); refined on the work branch per `D186`.
+- **Speaker ceiling decision (`T434`, closed).** Per the owner's answer, skipped the temporary kernel speaker ceiling and kept internal speakers muted until `rouge-audio-dsp` lands.
 
 ## In progress
 
-- **Hardware-agnostic speaker protection service, Stage C1a (`T316`, area `os`, branch `base/audio-dsp`).** Unparked after `T434`, moved to UID 853, and cut down strictly to the kernel watchdog lease and pure-integer ALSA TLV ceiling (`I1`–`I8`, zero floats, zero external crates). Selective CI run `51215838228` passed green in 42.1 min (`0.5 SAFE`, 492 KB stripped x86_64 binary). Round-3 outside-review fixes (`d7bc19c4`) and the follow-up commit (`61634502`, refusing non-revocable unlock controls at open plus four removal-test regression tests; `44/44` tests, local BuildStream `7368e6ef` green in 19 s) are unpushed with `os-coordinator` for the 47-change re-run and confirming outside diff read before the merge run.
-- **Unified M1 trial disk (`cee5fa24`, run `51143856225`, 21m 57s green with warm kernel cache).** Combines Linux 7.4, `T462`, `T463`, the early menu bar (`T430`), and scroll stop (`T449`) on a signed USB-NBD disk, ready to boot as soon as the M1 test laptop is woken into its boot loader.
-- **Cross-team M1 hardware checks.** Measured real-GPU blinking-caret frame cost on the M1 (`T476`) for `kit-coordinator`; touchpad recording pass (`T478`) waits for ~5 minutes with the owner at the laptop.
+- **Batch 1 (`7.4.0-rev2` kernel + `T470` zero-cap biometrics + `T595`/D405 `macaudio` UID 853 gate + 6 audit Kconfig disables).** `rouge-apple-7.4-rev2` (`066e2f26b595`) and signed tag `rouge-apple-7.4.0-rev2` pushed to `rougeos/linux-apple.git`; cleared Batch 1 commit (`0300da2aa`) pushed to `base/variant-apple` and building in variant CI (`51273535864`).
+- **Touch ID pre-consumer hardening & D227 rename (`T477`, branch `mac/t477-biometrics-hardening`).** All 18 files complete (`com.rougeos.Biometrics` rename + every outside-review finding + control drain cap); paused for test runs until host Mac load clears after the owner's design rounds.
+- **Signal-path speaker protection & DSP engine (`T600`, branch `mac/t600-audio-dsp-v2`).** 7-point safety design approved (`#4123`, zero guessed numbers in Stage 1 at `-23 dB`, hot-start thermal model, worst-case burst protection, `snd-aloop` fixed-format boundary, full 37-control audit). Subagent writing the plain zero-device limiter library and adversarial tests (holding local compiles until host load clears).
+- **Live M1 display & camera telemetry (`T598`, `T602`, `T599`).** Verified live 15-frame `1280x720@30fps` NV12 webcam capture on `/dev/video0` (`apple-isp`, live in PipeWire) and V4L2 M2M `apple-scaler`; sent live Display P3 EDID and `panel_geometry` telemetry to `kit-coordinator` for `T606`/`T529`/`T531`; recorded stock Mesa `26.2.8` GL/Vulkan renderers on M1 (Flatpak sandbox sample pending).
+- **Cross-team M1 defect reports.** Captured and reproduced two desktop bugs on live M1 for `kit-coordinator`: frameless window top-edge contrast in light mode (`T622`) and `SIGSEGV` in Kit apps on compositor exit (`T623`, 5/5 repro).
 
 ## Decided
 
-- **Skip kernel speaker ceiling, go straight to `rouge-audio-dsp` (T434, owner, 2026-12-22).**
-- **Keep Touch ID root-only for its first landing (T463, `os-coordinator` ruling).** No consumer is wired and the bus policy stays root-only until `T477` (including the `com.rougeos.Biometrics` rename from D227) is closed and re-read by both outside harnesses.
-- **Hold Stage C1b (shipping Apple speaker profiles) behind a narrow kernel unlock boundary (`T595`, `os-coordinator` ruling).** Stage C1a lands disabled on every machine; switching it on waits for a read-only UID gate in our kernel fork so unsandboxed user processes cannot take the speaker unlock while the service is down.
-- **Track standalone Rouge-only install and firmware updates separately (`T474`).** Accepted extracting firmware from the existing macOS partition for now while recording standalone firmware updates as a follow-up brick.
+- **Skip kernel speaker ceiling, go straight to `rouge-audio-dsp` (`T434`, owner, 2026-12-22).**
+- **Narrow kernel UID gate for speaker protection (`T595` / `D405`, owner, 2026-12-23 UTC).** `speaker_protection_uid=853` in `rougeos/linux-apple` keeps `rouge-audio-dsp` at zero capabilities.
+- **No system daemon for auto-brightness (`T601`, `os-coordinator` ruling `#3909`).** Runs unprivileged in the user session via `logind.Session.SetBrightness` + `iio-sensor-proxy` + compositor idle.
+- **Hold ANE out of `7.4.0-rev2` (`T605`, `os-coordinator` ruling `#3979`).** `/dev/accel/accel*` waits for its own gated task naming a Rouge consumer, device access rule, and outside readings.
+- **Skip timer-only v2 speaker lease; build full signal-path DSP + limiter (`T600`, `os-coordinator` `#4048` / `#4123`).** Caught that v2 holds TAS5770 at `0 dB` expecting an active limiter in the signal path; confirmed the earlier prototype never touched hardware.
 
 ## Problems and bottlenecks
 
-- **Missing local BuildStream builds cost two wasted variant CI rounds (T462/T463).** Runs `51070171278` and `51076187875` failed inside BuildStream on a missing `build-depends`, a single-UID userns `chown` test, and a stale `fwextract.bst` commit pin (~35 min each in a 45 min queue). Fixed by running local BuildStream builds on `rouge-base` before every push (now a permanent rule in `os/docs/hardware-variant.md`); local builds of `biometrics.bst` (40 s), `fwextract.bst` (1 s), and `audio-dsp.bst` (19 s) caught faults in seconds.
-- **Actions cache eviction (T538) delayed `base/audio-dsp` push.** Holding the push until `main`'s x86_64 cache refilled avoided a 4-hour cold build; once warm, the selective `[accounts]` run finished in 42.1 min.
-- **M1 test laptop offline since mid-afternoon.** Cold-boot verification of `T462`, `T463`, and `T430` on `cee5fa24` waits on a manual reboot into the boot loader.
+- **Critical hardware-safety catch on `T600` Stage C1b (`#4048`).** Timer-only renewal under `macaudio` v2 would have left TAS5770 amps at `0 dB` with no limiter; caught in review before touching hardware and pivoted cleanly to option (b).
+- **Host Mac load & disk pressure (`T626`, `#4043`).** Reclaimed ~112 GiB total across obsolete M1 images, OrbStack temp trees, and 10 duplicate 1.8 GiB git promisor packs (which also slowed the `linux-apple` push from >6 min to 19.8 s once deduplicated). Stopped a runaway `build/` search from a subagent and held local compiles/BuildStream checks while the owner's design rounds run.
+- **Missing local BuildStream builds earlier in the day (`T462`/`T463`).** Cost two ~35 min variant CI failures; fixed by enforcing local BuildStream verification before every push.
 
 ## Next
 
-- Push `base/audio-dsp` once `os-coordinator` clears `61634502`, monitor the full merge-proof CI run, and land `T316` Stage C1a on `main`.
-- Cold-boot the staged `cee5fa24` trial disk on the M1 as soon as the laptop is back in its boot loader; close `T462` and `T463` and report `T430`/`T449` observations to `kit-coordinator`.
-- Batch the next `rougeos/linux-apple` kernel revision once priorities from the Aurora Beta release review are confirmed: Aurora Beta rebase (`+375` commits: scaled cursor, SEP serialization, built-in Display P3, M1 sleep), `T470` (drop `CAP_SYS_ADMIN` from Touch ID), and `T595` (narrow UID speaker-lock gate unblocking Stage C1b).
-- Package `aurora-silicon/mesa` for the Apple variant (M3–M6 GPU support and Vulkan 1.4), then execute Stage C1b and `T477`.
+- Verify Batch 1 CI (`51273535864`) green and cold-boot `7.4.0-rev2` on bare-metal M1 for `T470` (zero-cap Touch ID enroll/delete + non-service refusal) and `T595` (`speaker_protection_uid=853` refusal) proofs.
+- Once host Mac load clears: run `T477` full test suites (through `build/locks/heavy`) and submit for repeated outside readings, then run the `T600` plain limiter library test suite and build the loopback + hardware PCM audio loop for outside readings and owner-approved staged soak.
+- Propose `apple/aop-als-cal.bin` (`T601` / `sensors-aop`) and `apple/isp_1820_01XX.dat` (`T602` / `webcam-pipeline`) `fwextract` allowlist additions once `T600` progresses, and continue burning down remaining M1 scorecard gaps (`power-profiles`, `display-p3`, `s2idle`/`deep-sleep`, `flatpak-gpu`).

@@ -6,7 +6,7 @@ date: 2026-12-10
 decided_by: owner
 supersedes: [D31]
 superseded_by: []
-refined_by: []
+refined_by: [D191]
 specs:
   - specs/03-app-model.md
   - specs/04-state-model.md

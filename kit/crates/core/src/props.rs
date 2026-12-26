@@ -1,7 +1,10 @@
 //! A node's props, decoded from the JSON object an interface sends. Each is defined by what it
 //! means; `docs/protocol.md` lists them.
 
+use std::sync::{Arc, LazyLock};
+
 use serde::Deserialize;
+use serde::de::value::MapDeserializer;
 
 use crate::role::Role;
 use crate::style::Style;
@@ -17,6 +20,100 @@ pub enum Spelling {
     Off,
     Check,
     Correct,
+}
+
+/// A part of a text input's text that the input selects before it first takes the focus (the
+/// `initial_selection` prop, T639): a rename field showing "Book list.txt" with "Book list"
+/// selected, so that typing replaces the name and keeps the extension. Ends are offsets into the
+/// text in [`TextUnit`]s; [`Self::byte_range`] turns them into a byte range of the text the input
+/// holds. On the wire it is `[start, end]` in UTF-16 code units, the unit of the JavaScript string
+/// an app computes with (`lastIndexOf(".")`).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct InitialSelection {
+    pub start: usize,
+    pub end: usize,
+    pub unit: TextUnit,
+}
+
+/// What an [`InitialSelection`]'s offsets count.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum TextUnit {
+    /// UTF-16 code units: JavaScript's string indexes, the wire's unit.
+    Utf16,
+    /// Bytes of UTF-8: a Rust `str`'s indexes (`str::rfind`), for the Rust interface.
+    Byte,
+}
+
+/// Two byte offsets of `text` (an editor's anchor and focus) as a range in UTF-16 code units, its
+/// ends in order: where a field's caret is, as the app counts and as [`InitialSelection`] takes it
+/// back.
+pub fn utf16_range(text: &str, a: usize, b: usize) -> (usize, usize) {
+    let (lo, hi) = (a.min(b), a.max(b));
+    let (mut start, mut end) = (0, 0);
+    for (at, c) in text.char_indices().take_while(|&(at, _)| at < hi) {
+        if at < lo {
+            start += c.len_utf16();
+        }
+        end += c.len_utf16();
+    }
+    (start, end)
+}
+
+impl<'de> Deserialize<'de> for InitialSelection {
+    fn deserialize<D: serde::Deserializer<'de>>(d: D) -> Result<Self, D::Error> {
+        // As JavaScript's numbers: a negative end (`lastIndexOf` finding nothing) is 0, by the
+        // cast, and `Infinity`, which JSON writes as `null`, is the text's end.
+        let [start, end] = <[Option<f64>; 2]>::deserialize(d)?;
+        let offset = |n: Option<f64>| n.map_or(usize::MAX, |n| n as usize);
+        Ok(Self { start: offset(start), end: offset(end), unit: TextUnit::Utf16 })
+    }
+}
+
+impl InitialSelection {
+    /// A range in UTF-16 code units, as the wire carries it.
+    pub fn utf16(start: usize, end: usize) -> Self {
+        Self { start, end, unit: TextUnit::Utf16 }
+    }
+
+    /// A range in bytes of a Rust string.
+    pub fn bytes(range: std::ops::Range<usize>) -> Self {
+        Self { start: range.start, end: range.end, unit: TextUnit::Byte }
+    }
+
+    /// The selection as a byte range of `text`: the ends in order, each clamped to the text, and
+    /// snapped outward to whole graphemes (a start inside an emoji sequence or before a
+    /// combining mark moves to the grapheme's start, an end to its end), so that typing replaces
+    /// whole characters as a person sees them. An empty range stays empty, at the start of the
+    /// grapheme it falls in.
+    pub fn byte_range(&self, text: &str) -> (usize, usize) {
+        use unicode_segmentation::UnicodeSegmentation;
+        let (lo, hi) = (self.start.min(self.end), self.start.max(self.end));
+        // The byte at `offset` units, rounding an offset inside a character down or up.
+        let byte = |offset: usize, up: bool| -> usize {
+            let mut at = 0;
+            for (b, c) in text.char_indices() {
+                let len = match self.unit {
+                    TextUnit::Utf16 => c.len_utf16(),
+                    TextUnit::Byte => c.len_utf8(),
+                };
+                if offset <= at {
+                    return b;
+                }
+                if offset < at + len {
+                    return if up { b + c.len_utf8() } else { b };
+                }
+                at += len;
+            }
+            text.len()
+        };
+        let down = |b: usize| text.grapheme_indices(true).map(|(i, _)| i).chain([text.len()]).take_while(|&i| i <= b).last().unwrap_or(0);
+        let up = |b: usize| text.grapheme_indices(true).map(|(i, g)| i + g.len()).find(|&e| e >= b).unwrap_or(text.len());
+        if lo == hi {
+            let at = down(byte(lo, false));
+            return (at, at);
+        }
+        (down(byte(lo, false)), up(byte(hi, true)))
+    }
 }
 
 /// A light or dark appearance for a part of a window (the `appearance` prop).
@@ -100,62 +197,12 @@ pub struct Drag {
     pub spring: Option<[f32; 2]>,
 }
 
-/// The element follows a drag on the interface thread, in the frame of each pointer input, where
-/// the app will place it; the app is told as before (`track`) and still places it
-/// (docs/drags.md). Its place is the app's latest placement plus the part of the pointer's travel
-/// the app has not yet answered, mapped by `axes`, `within`, `step` or `stops`, and `grab`.
-#[derive(Deserialize, Clone, Debug, PartialEq, Default)]
-#[serde(default)]
-pub struct Follow {
-    /// The `id` (testID) of the element whose drag moves this one. Absent: this element, or any
-    /// element inside it that tracks the pointer (a window by its title bar).
-    pub handle: Option<String>,
-    /// The axes it moves along (`x` is the reading direction's).
-    pub axes: Axis,
-    /// Where it may be: inside its parent, or between limits of its place in its parent's points.
-    pub within: Option<Within>,
-    /// Points between the places it may stop at along its axes, from the lower limit (or 0).
-    pub step: Option<f32>,
-    /// The places it may stop at along its one axis, in its parent's points (a slider's ticks).
-    pub stops: Option<Vec<f32>>,
-    /// Where the pointer holds it.
-    pub grab: Grab,
-    /// Publish its drawn offset along its axis (x for both) as a shared value of this name, for
-    /// what must follow with it in the same frame (`bind`: a slider's fill).
-    pub value: Option<String>,
-}
-
-/// Where a followed element may be.
-#[derive(Deserialize, Clone, Debug, PartialEq)]
-#[serde(untagged)]
-pub enum Within {
-    /// `"parent"`: inside its parent's box.
-    Named(String),
-    /// Limits of its place (its start edge and top) in its parent's points, along each axis:
-    /// `[min, max]`, either end null for none. The x limits are from the parent's start edge.
-    Limits {
-        #[serde(default)]
-        x: Option<[Option<f32>; 2]>,
-        #[serde(default)]
-        y: Option<[Option<f32>; 2]>,
-    },
-}
-
-/// Where the pointer holds a followed element.
-#[derive(Deserialize, Clone, Copy, Debug, PartialEq, Eq, Default)]
-#[serde(rename_all = "kebab-case")]
-pub enum Grab {
-    /// Where it was pressed: it moves by the pointer's travel (a window by its title bar).
-    #[default]
-    WherePressed,
-    /// By its centre: a press outside it brings its centre to the pointer at once; a press on it
-    /// holds it where it was taken (a slider's knob).
-    Center,
-}
-
 /// What an `icon` element draws: path data on a square grid of `v` units (SVG path syntax). The
 /// outline `o` is stroked with round caps and joins at the element's stroke width; the filled
-/// form `f`, when there is one, is filled (non-zero winding) and drawn instead when `filled`.
+/// form `f`, when there is one, is filled (non-zero winding) and drawn instead when `filled`, and
+/// always when the outline is empty: such a drawing is only filled. `faint` is filled under
+/// either, in the same color at a fraction of its strength: the parts that are not lit (a
+/// signal's missing bars).
 #[derive(Deserialize, Clone, Debug, PartialEq, Eq, Hash)]
 pub struct Glyph {
     /// The grid's size, in units (24 for most sets).
@@ -166,7 +213,18 @@ pub struct Glyph {
     /// The filled twin: fill only.
     #[serde(default)]
     pub f: Option<String>,
+    /// The parts drawn faint: fill only.
+    #[serde(default)]
+    pub faint: Option<String>,
 }
+
+impl Glyph {
+    /// Whether the filled form is what is drawn, when the element's `filled` is `is_asked`.
+    pub fn is_drawn_filled(&self, is_asked: bool) -> bool {
+        self.f.is_some() && (is_asked || self.o.is_empty())
+    }
+}
+
 fn grid24() -> u32 {
     24
 }
@@ -188,14 +246,32 @@ pub struct Forced {
 /// A place in a list or scroll area to show: its start, its end, a template list's row by its
 /// record's key, centred unless it is already in view (`{"row": "<key>"}`), or the same row
 /// brought into view by the smallest move, none if it is already fully visible
-/// (`{"visible": "<key>"}`: the keyboard moving a selection). `"start"` and `"end"` on the wire.
-#[derive(Deserialize, serde::Serialize, Clone, Debug, PartialEq, Eq)]
+/// (`{"visible": "<key>"}`: the keyboard moving a selection), or that row as the first in view
+/// (`{"top": {"key": "<key>", "inset": 8}}`: a section's header), or so many points from its start
+/// (`{"offset": 240}` or `{"offset": {"x": 0, "y": 240}}`, [`ScrollOffset`]: a document shown
+/// where the person left it). `inset` is how far below the
+/// list's edge the row's top lands, in points; without one it lands clear of the list's whole
+/// `scroll-fade` there. `"start"` and `"end"` on the wire.
+#[derive(Deserialize, serde::Serialize, Clone, Debug, PartialEq)]
 #[serde(rename_all = "lowercase")]
 pub enum ScrollPlace {
     Start,
     End,
     Row(String),
     Visible(String),
+    Offset(ScrollOffset),
+    Top { key: String, inset: Option<f32> },
+}
+
+/// How many points from its start a scroll area shows.
+#[derive(Deserialize, serde::Serialize, Clone, Copy, Debug, PartialEq)]
+#[serde(untagged)]
+pub enum ScrollOffset {
+    /// Along the way it scrolls: down, or sideways for one that scrolls sideways only. One that
+    /// scrolls both ways stays where it is sideways.
+    Along(f32),
+    /// Both ways, as the `scroll` event tells it. A way it does not scroll is left out.
+    Both { x: f32, y: f32 },
 }
 
 /// When an element is shown, against the row (the nearest `group`) around it: a control a row
@@ -208,6 +284,84 @@ pub enum ScrollPlace {
 pub enum Reveal {
     Hover,
     Rest,
+}
+
+/// What the app says of one of its windows (the `window` prop of a `window` node).
+#[derive(Deserialize, Clone, PartialEq)]
+#[serde(default)]
+pub struct WindowProps {
+    /// The app's own name for it, the same after a restart. None in an app with one window.
+    pub id: Option<String>,
+    /// What a person reads and hears it called: where the desktop lists windows, in the platform's
+    /// title bar, by a screen reader. None: the app's name.
+    pub title: Option<String>,
+    /// It shows its loading state (`isLoading`): its first present waits a little more for its
+    /// content while it does (docs/proposals/first-content.md).
+    pub loading: bool,
+    /// The person may close it.
+    pub closable: bool,
+    /// The person may minimize it.
+    pub minimizable: bool,
+    /// The size it is first shown at (`initialSize`), its width and height in points; over
+    /// `content_size`. What counts is what it says when it is shown.
+    pub first_size: Option<(f32, f32)>,
+    /// The size its content has, for its first size (`initialContentSize`;
+    /// docs/proposals/window-content-size.md).
+    pub content_size: Option<crate::backend::ContentSize>,
+    /// The smallest it may be made (`minSize`), in points. None: the one the app declares
+    /// ([`crate::backend::window_min_size`]).
+    pub min_size: Option<(f32, f32)>,
+    /// The interface runs in development: a `content_size` that comes too late to be used, or one
+    /// used while the window's layout was still changing, is said in the app's log.
+    pub tells_late_size: bool,
+    /// The handle of the window that this one belongs to, one of another program
+    /// (`wayland:...`), as it came. None: it belongs to none.
+    pub parent: Option<String>,
+    /// Whether it holds that window while it is open. Without one, nothing.
+    pub modal: bool,
+    /// The desktop keeps its place for when it is opened again (`isRestorable`), by its `id`. One with a
+    /// `parent` has none.
+    pub restorable: bool,
+}
+
+/// Without the handle: whoever has it can hold that window, so it is in no log.
+impl std::fmt::Debug for WindowProps {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        let WindowProps { id, title, loading, closable, minimizable, first_size, content_size, min_size, tells_late_size, parent, modal, restorable } = self;
+        f.debug_struct("WindowProps")
+            .field("id", id)
+            .field("title", title)
+            .field("loading", loading)
+            .field("closable", closable)
+            .field("minimizable", minimizable)
+            .field("first_size", first_size)
+            .field("content_size", content_size)
+            .field("min_size", min_size)
+            .field("tells_late_size", tells_late_size)
+            .field("has_parent", &parent.is_some())
+            .field("modal", modal)
+            .field("restorable", restorable)
+            .finish()
+    }
+}
+
+impl Default for WindowProps {
+    fn default() -> WindowProps {
+        WindowProps {
+            id: None,
+            title: None,
+            loading: false,
+            closable: true,
+            minimizable: true,
+            first_size: None,
+            content_size: None,
+            min_size: None,
+            tells_late_size: false,
+            parent: None,
+            modal: false,
+            restorable: true,
+        }
+    }
 }
 
 /// How a trackpad gesture moves a scroll area that scrolls both ways.
@@ -230,13 +384,50 @@ pub enum SortDirection {
     Descending,
 }
 
-#[derive(Deserialize, Clone, Debug, Default, PartialEq)]
-#[serde(default)]
+/// Makes the two types a node's props are kept in, and the one they are read as: what is sent is one
+/// flat object, whatever is kept where.
+macro_rules! kept_apart {
+    ($(#[$of_props:meta])* pub struct Props { $($(#[$a:meta])* pub $f:ident: $t:ty,)* }
+     $(#[$of_rare:meta])* pub struct Rare { $($(#[$b:meta])* pub $g:ident: $u:ty,)* }) => {
+        $(#[$of_props])*
+        #[derive(Clone, Debug, Default, PartialEq)]
+        pub struct Props {
+            $($(#[$a])* pub $f: $t,)*
+            /// The props few elements have, when this one has any: read as if they were here.
+            pub rare: Option<Arc<Rare>>,
+        }
+
+        $(#[$of_rare])*
+        #[derive(Clone, Debug, Default, PartialEq)]
+        pub struct Rare { $($(#[$b])* pub $g: $u,)* }
+
+        impl<'de> Deserialize<'de> for Props {
+            fn deserialize<D: serde::Deserializer<'de>>(d: D) -> Result<Self, D::Error> {
+                #[derive(Deserialize, Default)]
+                #[serde(default)]
+                struct Sent { $($f: $t,)* $($g: $u,)* }
+                let Sent { $($f,)* $($g,)* } = Sent::deserialize(d)?;
+                let rare = Rare { $($g,)* };
+                let rare = (rare != *NONE_RARE).then(|| Arc::new(rare));
+                Ok(Props { $($f,)* rare })
+            }
+        }
+    };
+}
+
+/// What an element with none of the rare props reads.
+static NONE_RARE: LazyLock<Rare> = LazyLock::new(Rare::default);
+
+kept_apart! {
+/// An element's props. Every element in every open app holds one of these, and so does each row a
+/// list keeps, so it is small (T566): what few elements have is in [`Rare`], and a style or a
+/// drawing is one for all the rows of a list. A new prop goes in `Rare`, unless most elements have
+/// it or it is a flag; the test `an_element_stays_small` holds the size.
 pub struct Props {
     /// Compiled classes.
-    pub tw: Option<Style>,
+    pub tw: Option<Arc<Style>>,
     /// Inline style, the same shape; merged after `tw`.
-    pub style: Option<Style>,
+    pub style: Option<Arc<Style>>,
     /// The stable id for agents, tests and accessibility (React's `testID`).
     pub id: Option<String>,
     pub role: Option<Role>,
@@ -259,10 +450,10 @@ pub struct Props {
     pub sort: Option<SortDirection>,
     /// Several of the options or rows inside may be selected at once (a list or a table).
     pub multiselectable: bool,
-    /// Where a list or scroll area shows from when it is built, applied before its first frame
-    /// is drawn (a thread opening at its end, a table showing the row the user came back to).
-    /// Read when the node is created; later, the `show` op moves it.
-    pub scroll_start: Option<ScrollPlace>,
+    /// A press selects the node and does nothing else (a list's row). It is then reported as
+    /// selected or not selected, and assistive technology is offered the press only while it is not:
+    /// the platforms ask to take a node out of the selection by pressing it.
+    pub press_selects: bool,
     /// A template list that follows its end, as a conversation or a log does: it opens at its
     /// end (unless `scroll_start` says otherwise), and while it is at its end, records added
     /// there are drawn in view in their first frame; scrolled away from the end, it stays where
@@ -284,8 +475,6 @@ pub struct Props {
     pub ev: u32,
     /// A text node's text.
     pub text: Option<String>,
-    pub value: Option<String>,
-    pub placeholder: Option<String>,
     /// A password field.
     pub secure: bool,
     pub multiline: bool,
@@ -304,27 +493,10 @@ pub struct Props {
     /// else changes: a press, Tab, a focus the app asks for and a dialog's own focus as it opens
     /// work as everywhere.
     pub ignores_autofocus: bool,
-    // Motion that is not a style
-    /// The spring for this node's layout and paint changes: duration, bounce.
-    pub spring: Option<[f32; 2]>,
-    /// Shared-element transition id: an element leaving and one arriving with the same id
-    /// morph into each other.
-    pub matched: Option<String>,
     /// Animate changes of position and size.
     pub layout: bool,
-    // Virtual list
-    /// Number of rows.
-    pub count: Option<usize>,
-    /// Row height in points.
-    pub estimate: Option<f32>,
-    /// A row's index, on a child of a virtual list.
-    pub index: Option<usize>,
-    // UI-thread bindings
-    /// Publish this scroll area's vertical offset as a shared value of this name.
-    pub scroll_value: Option<String>,
-    pub bind: Option<Vec<Bind>>,
-    pub drag: Option<Drag>,
-    pub follow: Option<Follow>,
+    /// Tell the client this node's laid-out size ([`crate::protocol::Event::Size`]).
+    pub follows_size: bool,
     /// A scroll area that scrolls horizontally; with `vertical` too, both ways.
     pub horizontal: bool,
     /// With `horizontal`, a scroll area that scrolls both ways (alone, vertical is the default).
@@ -336,6 +508,88 @@ pub struct Props {
     pub no_scroll_bar: bool,
     /// Publish the drawn rectangle for [`crate::protocol::Request::Rect`].
     pub measure: bool,
+    /// What an `icon` element draws.
+    pub glyph: Option<Arc<Glyph>>,
+    /// The width of an icon's outline strokes, in grid units (Lucide's own is 2).
+    pub stroke: Option<f32>,
+    /// Draw the icon's filled form, when it has one.
+    pub filled: bool,
+    /// Arrow keys move focus among the focusable elements inside; Tab enters at the selected one.
+    pub focus_group: bool,
+    /// In a focus group, moving focus also presses the element focused (selection follows focus).
+    pub focus_follows: bool,
+    /// The window's default action: Return presses it unless the focused control uses Return.
+    pub default_action: bool,
+    /// The window's cancel action: Escape presses it unless something inside (a field, a popup)
+    /// uses Escape first.
+    pub cancel_action: bool,
+    /// Assistive technology is told that this element has the focus, wherever the keyboard's is: a
+    /// submenu's highlighted row, whose keys come through the menu it opened from.
+    pub reader_focus: bool,
+    /// Pressing and dragging this element moves the window, as a title bar does; the controls and
+    /// fields inside it keep their presses, and a double press does what the platform does on a
+    /// title bar.
+    pub moves_window: bool,
+    /// In a shell surface whose pointer is by regions (`shell::Pointer::Regions`): this
+    /// element's box takes presses and hovering; elsewhere they go through to what is under the
+    /// surface. Elsewhere it does nothing (T555).
+    pub takes_pointer: bool,
+    /// A panel beside the work (Quick Look): a press on it stops at it and leaves the keyboard
+    /// focus where it is, also a press on a control in it that takes no focus.
+    pub floating_panel: bool,
+    /// This element's background is the material of its window or shell surface: where the platform
+    /// blurs what is behind it (our compositor), it is asked to do so behind this element's
+    /// rectangle, cut to the window's corners or, in a shell surface, to the element's own, and
+    /// `translucent:` styles apply. Elsewhere it does nothing.
+    pub is_window_material: bool,
+    /// This element is the window's content, inside its bar and insets: the size the window is to
+    /// be first shown at (`Batch::content_size`) is this element's. Of one inside another, the
+    /// inner counts; none marked: the whole window.
+    pub is_window_content: bool,
+}
+
+/// The props that few elements have (under 1 in 100, over our apps and the canvas): apart, so that
+/// the others pay one empty pointer for them. Read through [`Props`] (`props.overlay`), changed
+/// through [`Props::rare_mut`].
+pub struct Rare {
+    /// The accessible description: a longer text that assistive technology offers after the name.
+    pub description: Option<String>,
+    /// What assistive technology can do with the node beside pressing it, by name, in the order of
+    /// the interface's list ([`crate::protocol::Event::Action`] carries the place in it). Neither
+    /// the pointer nor a key reaches them. None while the node is disabled. An action that is not to
+    /// be had now has no name (`null`) and is not offered; it keeps its place.
+    pub actions: Vec<Option<String>>,
+    /// Where a list, a scroll area or a multi-line input shows from when it is built, applied
+    /// before its first frame is drawn (a thread opening at its end, a table showing the row the
+    /// user came back to, a document where it was left). Read when the node is created; later, the
+    /// `show` op moves it.
+    pub scroll_start: Option<ScrollPlace>,
+    pub value: Option<String>,
+    pub placeholder: Option<String>,
+    /// A part of the text the input selects before it first takes the focus ([`InitialSelection`],
+    /// T639). Spent at that first focus, however it comes: focus by code, Tab or `autofocus`
+    /// shows it; a click places its own caret.
+    pub initial_selection: Option<InitialSelection>,
+    /// The spring for this node's layout and paint changes: duration, bounce.
+    pub spring: Option<[f32; 2]>,
+    /// Shared-element transition id: an element leaving and one arriving with the same id
+    /// morph into each other.
+    pub matched: Option<String>,
+    /// Number of rows.
+    pub count: Option<usize>,
+    /// Row height in points.
+    pub estimate: Option<f32>,
+    /// A row's index, on a child of a virtual list.
+    pub index: Option<usize>,
+    /// Publish this scroll area's vertical offset as a shared value of this name.
+    pub scroll_value: Option<String>,
+    pub bind: Option<Vec<Bind>>,
+    pub drag: Option<Drag>,
+    /// The user drags this node: how it is held and where it may go ([`crate::drag`]).
+    pub draggable: Option<crate::drag::Draggable>,
+    /// A press on this node drags the `draggable` node of this id (itself, when it has no handle
+    /// of its own).
+    pub handle_of: Option<crate::NodeId>,
     /// A surface's source: the name its producer presents frames under ([`crate::surface`]).
     pub source: Option<String>,
     /// A scene element's built-in scene, by name (`dust`).
@@ -348,19 +602,13 @@ pub struct Props {
     pub shape: Option<String>,
     /// A shell surface's place on the display ([`crate::shell::ShellSurface`]).
     pub shell: Option<crate::shell::ShellSurface>,
+    /// What a `window` node says of its window ([`WindowProps`]).
+    pub window: Option<Box<WindowProps>>,
     /// An image element's picture: where from, how it fits, where it sits ([`crate::image`]).
     pub image: Option<crate::image::Image>,
     /// A run's name for its place in a message (a paragraph's arrangement names it;
     /// [`crate::paragraph`]).
     pub slot: Option<String>,
-    // The icon element
-    /// What an `icon` element draws.
-    pub glyph: Option<Glyph>,
-    /// The width of an icon's outline strokes, in grid units (Lucide's own is 2).
-    pub stroke: Option<f32>,
-    /// Draw the icon's filled form, when it has one.
-    pub filled: bool,
-    // Keyboard
     /// Keys this element handles while it or a descendant has focus: names as in the `key` event
     /// (`ArrowUp`, `Escape`, `Enter`, ` ` for Space, a character). Each sends `keydown` and does
     /// nothing else. A name claims the key without the shortcut modifier (Command on macOS,
@@ -368,41 +616,35 @@ pub struct Props {
     /// so (`Mod+a`), and on macOS Control is `Ctrl+`. Every other chord goes on to the window, as
     /// a focused text field passes them on ([`claims_key`]).
     pub keys: Option<Vec<String>>,
-    /// Arrow keys move focus among the focusable elements inside; Tab enters at the selected one.
-    pub focus_group: bool,
-    /// In a focus group, moving focus also presses the element focused (selection follows focus).
-    pub focus_follows: bool,
-    /// The window's default action: Return presses it unless the focused control uses Return.
-    pub default_action: bool,
-    /// The window's cancel action: Escape presses it unless something inside (a field, a popup)
-    /// uses Escape first.
-    pub cancel_action: bool,
     /// The kind of popup this element opens (`menu`, `listbox`, `dialog`), for assistive
     /// technology; with `expanded`, whether it is open.
     pub popup: Option<String>,
+    /// The key of the element inside that is the active one while this one has the focus (a menu's
+    /// highlighted row), for assistive technology: ARIA's `activedescendant`.
+    pub active_descendant: Option<String>,
     /// Interaction states painted regardless of input (`press`, `focus`), for previews.
     pub force: Option<Vec<String>>,
     /// Drawn in the window's overlay layer, placed against an anchor (`crate::overlay`).
     pub overlay: Option<crate::overlay::Overlay>,
     /// A range control's value, for assistive technology (a slider's, a progress bar's).
     pub range: Option<RangeValue>,
-    // The window's own bar (a window opened without its title bar, `backend::TitleBar`)
-    /// Pressing and dragging this element moves the window, as a title bar does; the controls and
-    /// fields inside it keep their presses, and a double press does what the platform does on a
-    /// title bar.
-    pub moves_window: bool,
-    /// In a shell surface whose pointer is by regions (`shell::Pointer::Regions`): this
-    /// element's box takes presses and hovering; elsewhere they go through to what is under the
-    /// surface. Elsewhere it does nothing (T555).
-    pub takes_pointer: bool,
     /// The window's own controls go here ([`WindowControls`]).
     pub window_controls: Option<WindowControls>,
     /// The window's corners are this round, in points, where the platform rounds and shades the
     /// window for the app (a window opened without its title bar). Elsewhere it does nothing.
     pub window_radius: Option<f32>,
-    /// The pointer's shape while it is over this element (or a descendant that names none) and
-    /// while a press on it is held: a column's resize handle. Absent: what the role gives.
-    pub cursor: Option<crate::surface::Cursor>,
+}
+}
+
+impl std::ops::Deref for Props {
+    type Target = Rare;
+
+    fn deref(&self) -> &Rare {
+        match &self.rare {
+            Some(rare) => rare,
+            None => &NONE_RARE,
+        }
+    }
 }
 
 /// Where the window's own controls (macOS's three buttons) go, in a window opened without its
@@ -427,15 +669,51 @@ pub struct RangeValue {
 }
 
 impl Props {
-    /// Decodes props; props that cannot be decoded become the defaults, with a message. Read
+    /// Decodes props, all of them or none ([`crate::unread`] keeps those that can be read). Read
     /// from the map in place: copying it first was a whole copy of every node's props per
     /// create and patch (T075).
     pub fn decode(raw: &serde_json::Map<String, serde_json::Value>) -> Result<Props, String> {
-        Props::deserialize(raw).map_err(|e| format!("bad props {e}: {}", serde_json::Value::Object(raw.clone())))
+        Props::deserialize(raw).map_err(|e| format!("bad props: {e}"))
+    }
+
+    /// The names of the props that are shared, not copied: a patch that changes none of them has
+    /// them from the element as it was ([`Props::decode_again`]).
+    pub const SHARED: [&str; 3] = ["tw", "style", "glyph"];
+
+    /// Decodes the props of an element that was `was`, after a patch: `is_changed` says which of
+    /// [`Props::SHARED`] it names. The others are not read again: a class list is most of what an
+    /// element is sent, and most patches change a text or a flag beside it.
+    pub fn decode_again(raw: &serde_json::Map<String, serde_json::Value>, was: &Props, is_changed: [bool; 3]) -> Result<Props, String> {
+        let is_read = |key: &str| Self::SHARED.iter().zip(is_changed).all(|(shared, is_changed)| is_changed || key != *shared);
+        let read = raw.iter().filter(|(key, _)| is_read(key)).map(|(key, value)| (key.as_str(), value));
+        let mut props = Props::deserialize(MapDeserializer::<_, serde_json::Error>::new(read)).map_err(|e| format!("bad props: {e}"))?;
+        let [tw, style, glyph] = is_changed;
+        if !tw {
+            props.tw = was.tw.clone();
+        }
+        if !style {
+            props.style = was.style.clone();
+        }
+        if !glyph {
+            props.glyph = was.glyph.clone();
+        }
+        Ok(props)
+    }
+
+    /// The rare props, to change one: this element's own from then on, if a list's rows shared them.
+    pub fn rare_mut(&mut self) -> &mut Rare {
+        Arc::make_mut(self.rare.get_or_insert_default())
     }
 
     pub fn listens(&self, bit: u32) -> bool {
         self.ev & bit != 0
+    }
+
+    /// Whether the element takes the keyboard's focus, where its props say so: what `focusable`
+    /// says, or yes for one that is pressed (the window controls and a field's clear button say
+    /// `focusable: false`). `None` leaves it to the element's kind ([`crate::tree::Node::takes_focus`]).
+    pub fn focusable(&self) -> Option<bool> {
+        self.focusable.or(self.listens(crate::protocol::listen::PRESS).then_some(true))
     }
 
     /// What a text input does with spelling: what it asked for, and never anything in a secure

@@ -21,6 +21,10 @@ These apply to coordinators only: the orchestrating session of an area (see Task
 
 The owner told Apps on 2026-12-22 (T118) to keep advancing whatever is independent of an outstanding question. Record the choice on the task that needs it. Keep the other work active and tell the owner what still depends on the answer. During the Files design round, for instance, the window waited for feedback while the directory watcher was checked on Linux.
 
+The owner reiterated this for Apps on 2026-12-23 (T118). Before an assignment finishes, identify the next piece in the Apps plan that can proceed. When a review or dependency holds a change, move on to that work. If the queue really is empty, ask the owner for more work in Tasks.
+
+For Apps, put major architecture choices in the owner’s Tasks inbox before committing to a design. The owner specifically named thumbnail storage (T636) and folder view settings (T637) in T118 on 2026-12-23. Ask with `tools/task ask` and keep the independent work moving.
+
 ### Checking that a listener wakes its session
 
 A running listener can still leave an answer unattended. In T487 the Apps listener recorded a reply within a second. A follow-up to the same conversation worked while it was active. When it went idle, the harness suspended the follow-up code and a Files reply waited 37 minutes (T484).
@@ -36,6 +40,8 @@ On resuming, check `tools/task inbox --area apps`, `tools/task status --area app
 In T580 two messages arrived 15 seconds apart. The coordinator read both in history, yet its mailbox listener stayed absent across checks spanning 28 seconds. The board listeners kept running. Apps recovered by running the mailbox in its own session job. Leave a healthy board wait in place when restarting the mailbox. Check history back to the last handled message, including messages that have already been marked delivered. Verify that the next message reaches the new listener and that it starts listening again.
 
 The Apps backup also reads the coordinator’s mailbox history every five seconds. A listener can finish and restart between those checks. The backup sends the coordinator the new incoming IDs together, even when the listener is already back. It skips outgoing messages to other agents. During a continuing outage it repeats the alert after 15 seconds and again a minute later. New deliveries and task replies still wake the coordinator independently.
+
+For T118 the backup also checks `tools/task status --area apps --json` every two and a half minutes. If no implementation work has been active for five minutes, it wakes the coordinator once to pick up the next assignment. A blocked task, an owner review, a fully checked task or a coordinator’s planning task does not count as active implementation. The check rearms when work resumes. A failed status read tells us nothing about the queue.
 
 Test with an isolated board and separate listener state. Check that a reply starts a turn on an idle recipient, that the recipient reads the reply and records its action, and that a second reply also gets through. Include two replies close together and a reply while the primary listener is down. Never write simulated owner replies to the project board.
 

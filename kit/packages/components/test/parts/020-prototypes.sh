@@ -1,2 +1,2 @@
-part prototypes 3
-run() { timeout 300 python3 apps/prototypes/test/behaviour.py; }
+part prototypes 6
+run() { timeout 420 python3 apps/prototypes/test/behaviour.py; }

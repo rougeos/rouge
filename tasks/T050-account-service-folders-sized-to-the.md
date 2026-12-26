@@ -1,13 +1,11 @@
 ---
 id: T050
 title: Account service: folders sized to the space set aside for them
-status: in-progress
+status: done
 owner: accounts agent
 area: os
 created: 2026-12-17
-updated: 2026-12-22T10:14Z
-blocked: waiting for the owner's answer
-waiting: the owner
+updated: 2026-12-24T10:25Z
 ---
 
 ## Goal
@@ -41,6 +39,10 @@ Not measured: folders of several hundred GB, months of real use, a power cut dur
 3. Leave it all as it is for now
 4. Move toward the quota design; test it until it can be trusted
 
+## Answer
+
+- 2026-12-23T05:05Z option 2: The same, and keep testing the quota design in the background; Also, let's make sure we can do that in the background, without delaying the UI state of signing out (and handle things like signing back in and such).
+
 ## Done when
 
 - [x] Stage 1: folders made and opened at a bounded size; a full disk gives 'disk full' at the write, nothing lost (new Part C)
@@ -48,7 +50,7 @@ Not measured: folders of several hundred GB, months of real use, a power cut dur
 - [x] Space divided between signed-in users; given back at sign-out within a time limit
 - [x] Old sparse folders open and are brought under the rule
 - [x] No account can reach another account's folder (D158), tested
-- [ ] Full stress run passes; reviewed and merged to main; checked on the lab desktop
+- [x] Full stress run passes; reviewed and merged to main; checked on the lab desktop
 
 ## Log
 
@@ -252,3 +254,15 @@ Not measured: folders of several hundred GB, months of real use, a power cut dur
 - 2026-12-22T08:01Z answered: Ok. Let's wait to see what the research shows then. Mark the task in progress for now and put it back in my inbox when you have more info.
 - 2026-12-22T09:41Z Coordinator: not stalled. Nobody works on this task now: it waits for the research of T452 (in progress, three experiments), and goes back to the owner's inbox with its numbers, as the owner asked
 - 2026-12-22T10:14Z asked: Account storage: the research you asked to wait for is back (spec 31, section 5b). What do we do with a person's folder at sign-out? What was measured, on the lab PC (our kernel, NVMe): - A folder that has been used for a while and is half full: at 10 GB, sign-out takes 0.5 to 3 s and writes up to 3.7 GB. At 100 GB it takes 4 to 10 s and writes 3 to 12 GB, and one sign-out in three gives nothing back. - Even when it works, the folder keeps 2 to 4 GB more than its files need (7 GB or more at 100 GB). The trim this task first asked about would recover part of that. - Most of the writing comes from sizes the service tries and btrfs refuses after it has already moved data. Your idea, a limit by quota in place of resizing (nothing is moved): - The refusal at write is clean. - With our options as they are, the folder went read-only in 2 runs of 3. With two options changed it held in 12 runs of 12, as long as a margin of free space is kept. - Freed space does not all return to the disk, so a watcher is still needed. When the margin is wrong, the failure is the one we built this to avoid: a read-only folder, an accepted write lost. My lean: keep resizing and make it cheap, with three changes: the shrink reads where the data ends and picks a size that will be accepted; the full shrink at sign-out only when it gives room to someone (a second account, or an update waiting), otherwise only the empty end is cut, which moves nothing; the 5-second pass stops forcing a commit of the whole disk. No trim for now. Not measured: folders of several hundred GB, months of real use, a power cut during a quota run. (1: Keep resizing and make it cheap (the three changes); no trim; 2: The same, and keep testing the quota design in the background; 3: Leave it all as it is for now; 4: Move toward the quota design; test it until it can be trusted)
+- 2026-12-23T05:05Z answered: option 2 (The same, and keep testing the quota design in the background); Also, let's make sure we can do that in the background, without delaying the UI state of signing out (and handle things like signing back in and such).
+- 2026-12-23T05:06Z Coordinator: the owner's answer of 2026-12-23 is recorded as decision D404, which refines D155: the resizing is kept and made cheap by the three changes, giving space back runs after the sign-out has answered, and the limit-by-quota design keeps being tested in the background. No trim.
+  - The owner's addition, in their words: 'Also, let's make sure we can do that in the background, without delaying the UI state of signing out (and handle things like signing back in and such).'
+  - The work is two new tasks: T617 (the changes; its design first, since a folder that is still open after the screen says signed out changes what a sign-out promises) and T618 (the quota design's tests). Both are placed in the plan. What stays open on this task is its last item: the full stress run
+- 2026-12-24T10:25Z checked: Full stress run passes; reviewed and merged to main; checked on the lab desktop
+- 2026-12-24T10:25Z done
+
+## Result
+
+Every account's folder has its share of the space, and gives it back at sign-out. On main since T617 landed.
+  - The account jobs, the ones with sudden stops included, are green on main's last full run (51550102608), and the test PC has run it daily.
+  - What went on from here has its own tasks: the cheap giving back (T617, done) and the trial of limits by quota (T618).

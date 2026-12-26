@@ -1,5 +1,5 @@
-"""The menu bar (T430), started as it ships, from its own declaration (apps/shell-menubar), under the
-headless session's compositor (sway), with an ordinary window beside it (the shell part's test
+"""The menu bar (T430), started as it ships, in the desktop's one program (apps/shell, T809) and from
+its declaration, under the headless session's compositor (sway), with an ordinary window beside it (the shell part's test
 window, test/app/shell.tsx in the components' tests):
 
 - it is shown along the top of the display, as wide as the display and 28 high, drawn black,
@@ -23,42 +23,66 @@ window, test/app/shell.tsx in the components' tests):
   behind a write replaced by the last); a change from elsewhere shows, and the pill goes after
   1.5 s; with no sound service a key shows nothing and writes nothing, and the service's return
   shows nothing;
+- the brightness keys (T1262), over a stand-in of the power service (com.rougeos.Power) that keeps
+  every call: each of the four keys asks for one step of a sixteenth, and the pill says the level
+  answered ("Brightness, 66%", "Keyboard light, 56%"), one the bar could not work out included, and
+  at the end of the range too; a held key has one call under way at a time, the steps meanwhile added
+  into the next, and ends at the level of the last answer; with no service, a refusal or a keyboard
+  light the computer does not have, nothing shows and the next key asks again, one line in the log
+  for all; a volume key and then a brightness key make one pill; a level changed at the service by no
+  key shows nothing, and the bar never follows the service;
 - it never takes the keyboard: with the window's field focused, keys typed go to the field, and
   still do after a press on the bar;
 - the focused app's name follows the compositor's feed (a socket pair handed as the compositor
-  hands it, ROUGE_SHELL_FEED): "Tasks" for our app's id, "org.example.Other" for another id,
-  shown as itself, and no name with no focus;
+  hands it, ROUGE_SHELL_FEED): "Tasks" for our app's id, "org.example.Other" for an id nothing
+  installed names, shown as itself, and no name with no focus. The names are read by the system
+  helper from a folder that stands for the image (KIT_SYSTEM_IMAGE), holding the declaration of
+  every app the image ships, as it is here, and one desktop entry of another app; an entry added
+  while a window of its app has the focus changes the id into the name (T613);
 - the clock follows the session's zone (TZ): the clock of a bar in a zone 5:30 east of UTC and
   of a bar in UTC, read in the same minute, say that minute in each zone, in the bar's words
   ("Thu Jan 15  4:40 PM");
 - the battery is the machine's: with a fake power-supply folder (`--power-supply`) holding a
   battery at 57% on battery power, it reads "Battery 57%"; with one holding only the mains and a
-  mouse's own battery (scope Device), there is none.
+  mouse's own battery (scope Device), there is none;
+- started with no display at all, it exits 69, which the compositor reads as "do not start me
+  again", and says why on one line and nothing else, five times of five (the image's Node test
+  reads the same, os/files/test-node; T810).
 
 The words are read from the inspect interface's tree, which holds a shell surface's content
 (docs/backend.md, "The inspect interface").
 
-The bar's bundle is apps/shell-menubar/dist/app.mjs, the sound helper the build job's (beside the
-native module) or kit/system's release build (`cargo build --release` there), and MENUBAR_BUNDLE (a build of the bar with
+The program's bundle is apps/shell/dist/app.mjs, the system helper the build job's (beside the
+native module) or kit/system's release build (`cargo build --release` there), and MENUBAR_BUNDLE (a build of it with
 another keyboard mode, to show that the keyboard's check fails when it should). Linux, in the
 headless session:
 
     python3 apps/shell-menubar/test/menubar.py     # after building the bar and test/app/shell.tsx
 
 Each check prints PASS or FAIL with what it saw; the exit status is the number of failures."""
-import errno, fcntl, json, os, shutil, socket, sys, tempfile, threading, time
+import errno, fcntl, json, os, shutil, socket, subprocess, sys, tempfile, threading, time
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 KIT = os.path.abspath(os.path.join(HERE, "..", "..", ".."))
 COMPONENTS_TEST = os.path.join(KIT, "packages", "components", "test")
 sys.path.insert(0, os.path.join(KIT, "tests", "lib"))
 sys.path.insert(0, COMPONENTS_TEST)
-from kitapp import App, centre, find, pointer  # noqa: E402
-from behaviour import check, failures, typed  # noqa: E402
+from kitapp import CLI, NODE, App, centre, find, ids, pointer  # noqa: E402
+from checks import check, failures  # noqa: E402
+from driving import typed  # noqa: E402
 from shell import colour_at, log_tail, near, output_size, pixels, shown_surface, sway, window, window_y_once_moved  # noqa: E402
 
-BAR = os.path.join(KIT, "apps", "shell-menubar")
-BUNDLE = os.environ.get("MENUBAR_BUNDLE") or os.path.join(BAR, "dist", "app.mjs")
+PROGRAM = os.path.join(KIT, "apps", "shell")
+# The apps the image ships with a window (os/elements/apps/files.bst, os/elements/kit/play.bst),
+# by their folder. The bar shows each by the name its declaration gives (T613).
+REPO = os.path.dirname(KIT)
+SHIPPED = [
+    os.path.join(REPO, "apps", "files"),
+    os.path.join(KIT, "apps", "tasks"),
+    os.path.join(KIT, "apps", "demo"),
+    os.path.join(KIT, "apps", "prototypes", "messages"),
+]
+BUNDLE = os.environ.get("MENUBAR_BUNDLE") or os.path.join(PROGRAM, "dist", "app.mjs")
 HEIGHT = 28
 # The surface: the bar and, under it, the room for what grows out of its middle (src/overlay.ts).
 SURFACE = HEIGHT + 8 + 90
@@ -108,15 +132,35 @@ def power_supply(root, supplies):
     return root
 
 
-def start_bar(feed, zone, n, power, sound):
-    """The bar from its own folder, in `zone`, reading its battery from `power` and its sound from
-    the stand-in server whose state is `sound`, handed `feed` (one end of a socket pair, or None)
-    inheritable, as the compositor hands it."""
-    env = {"TZ": zone, "KIT_SYSTEM_HELPER": HELPER or HELPERS[-1], "KIT_SYSTEM_TOOLS": STANDIN, "FAKE_SOUND": sound}
+def image_folder(root):
+    """A folder laid out as the image's /usr, as far as an app's name goes: the shipped apps'
+    declarations and an entry of another app."""
+    for i, folder in enumerate(SHIPPED):
+        os.makedirs(os.path.join(root, "lib", "rouge", "apps", str(i)))
+        shutil.copy(os.path.join(folder, "package.json"), os.path.join(root, "lib", "rouge", "apps", str(i)))
+    entry(root, "org.example.Editor", "Editor")
+    return root
+
+
+def entry(root, app_id, name):
+    """Installs a desktop entry in `root`, as an installer does: written beside, then put in place."""
+    folder = os.path.join(root, "share", "applications")
+    os.makedirs(folder, exist_ok=True)
+    with open(os.path.join(folder, ".new"), "w") as f:
+        f.write(f"[Desktop Entry]\nType=Application\nName={name}\n")
+    os.rename(os.path.join(folder, ".new"), os.path.join(folder, app_id + ".desktop"))
+
+
+def start_bar(feed, zone, n, power, sound, image):
+    """The program from its own folder, in `zone`, reading its battery from `power`, its sound from the
+    stand-in server whose state is `sound` and the apps' names from `image`, handed `feed` (one end
+    of a socket pair, or None) inheritable, as the compositor hands it."""
+    env = {"TZ": zone, "KIT_SYSTEM_HELPER": HELPER or HELPERS[-1], "KIT_SYSTEM_TOOLS": STANDIN, "FAKE_SOUND": sound,
+           "KIT_SYSTEM_IMAGE": image, "FLATPAK_SYSTEM_DIR": os.path.join(image, "flatpak")}
     if feed is not None:
         fcntl.fcntl(feed, fcntl.F_SETFD, 0)
         env["ROUGE_SHELL_FEED"] = str(feed)
-    return App(bundle=BUNDLE, painter="shipped", n=n, cwd=BAR, pass_fds=(feed,) if feed is not None else (), env=env,
+    return App(bundle=BUNDLE, painter="shipped", n=n, cwd=PROGRAM, pass_fds=(feed,) if feed is not None else (), env=env,
                args=("--power-supply", power))
 
 
@@ -161,6 +205,97 @@ def writes(state):
     return open(path).read().splitlines() if os.path.exists(path) else []
 
 
+class FakePower:
+    """The power service (com.rougeos.Power) as far as the bar asks it, on the session's own socket for
+    it: two lights, `level` and `there` (whether the computer has it), answered as the service does (a
+    light that is not there answers 0; the display stays at 5% or above). `answer`, `refusal` and
+    `delay` change the next answers. `calls` holds each call, `most_open` how many were under way at
+    once, and `followers` how many follow its state."""
+
+    def __init__(self):
+        self.path = os.path.join(os.environ["XDG_RUNTIME_DIR"], "rouge-power", "power")
+        self.level = {"display": 6000, "keyboard": 5000}
+        self.there = {"display": True, "keyboard": True}
+        self.answer = self.refusal = None
+        self.delay = 0
+        self.calls, self.open, self.most_open, self.followers = [], 0, 0, []
+        self.lock = threading.Lock()
+        self.server = None
+        os.makedirs(os.path.dirname(self.path), exist_ok=True)
+        if os.path.exists(self.path):
+            raise RuntimeError("a power service's socket is there already, and is not this test's: " + self.path)
+
+    def start(self):
+        self.server = socket.socket(socket.AF_UNIX)
+        self.server.bind(self.path)
+        self.server.listen()
+        threading.Thread(target=self.accept, args=(self.server,), daemon=True).start()
+
+    def stop(self):
+        if self.server is not None:
+            self.server.shutdown(socket.SHUT_RDWR)
+            self.server.close()
+            self.server = None
+            os.remove(self.path)
+
+    def accept(self, server):
+        while True:
+            try:
+                connection, _ = server.accept()
+            except OSError:
+                return
+            threading.Thread(target=self.serve, args=(connection,), daemon=True).start()
+
+    def state(self):
+        return {name: {"available": self.there[name], "effective_bps": self.level[name] if self.there[name] else 0}
+                for name in self.level}
+
+    def set(self, light, level):
+        """A change no key made: told to whoever follows."""
+        self.level[light] = level
+        for follower in self.followers:
+            follower.sendall(json.dumps({"parameters": self.state(), "continues": True}).encode() + b"\0")
+
+    def serve(self, connection):
+        text = b""
+        while not text.endswith(b"\0"):
+            got = connection.recv(4096)
+            if not got:
+                return
+            text += got
+        call = json.loads(text[:-1])
+        method, asked = call["method"].rsplit(".", 1)[1], call.get("parameters", {})
+        with self.lock:
+            self.calls.append((method, asked))
+        reply = lambda message: connection.sendall(json.dumps(message).encode() + b"\0")
+        if method == "Subscribe":
+            self.followers.append(connection)
+            reply({"parameters": self.state(), "continues": True})
+            return
+        if method == "GetState":
+            reply({"parameters": self.state()})
+        else:
+            with self.lock:
+                self.open += 1
+                self.most_open = max(self.most_open, self.open)
+            time.sleep(self.delay)
+            target = asked["target"]
+            if self.there[target] and not self.refusal:
+                floor = 500 if target == "display" else 0
+                self.level[target] = max(floor, min(10000, self.level[target] + asked["delta_bps"]))
+            answer = self.state()[target]["effective_bps"] if self.answer is None else self.answer
+            with self.lock:
+                self.open -= 1
+            reply({"error": "com.rougeos.Power." + self.refusal, "parameters": {}} if self.refusal
+                  else {"parameters": {"effective_bps": answer}})
+        connection.close()
+
+
+def step(target, sixteenths):
+    """The call of `sixteenths` steps of a light."""
+    return ("StepBrightness", {"target": target, "delta_bps": 625 * sixteenths})
+
+
 def key(ours, name, repeat=False):
     send(ours, {"key": name, "repeat": repeat})
 
@@ -190,7 +325,19 @@ def clock_words(now, offset):
                                      "AM" if t.tm_hour < 12 else "PM")
 
 
+def no_display_check():
+    env = {k: v for k, v in os.environ.items() if k not in ("WAYLAND_DISPLAY", "WAYLAND_SOCKET", "DISPLAY", "ROUGE_SHELL_FEED")}
+    starts = []
+    for _ in range(5):
+        p = subprocess.run([NODE, CLI, "start", "--app", PROGRAM, "--bundle", BUNDLE], env=env, capture_output=True, text=True, timeout=60)
+        starts.append([p.returncode, p.stdout, [l for l in p.stderr.splitlines() if l.strip()]])
+    check("menubar.no-display",
+          all(code == 69 and out == "" and len(said) == 1 and said[0].startswith("kit: no shell surface: ") for code, out, said in starts),
+          starts)
+
+
 def main():
+    no_display_check()
     w = window()
     power = tempfile.mkdtemp(prefix="menubar-power-")
     on_battery = power_supply(os.path.join(power, "on-battery"), {
@@ -202,9 +349,13 @@ def main():
         "hid-mouse-battery": {"type": "Battery", "scope": "Device", "present": "1", "capacity": "30", "status": "Discharging"},
     })
     sound, utc_sound = sound_state(), sound_state()
+    image = image_folder(tempfile.mkdtemp(prefix="menubar-image-"))
     ours, theirs = socket.socketpair()
     send(ours, {"feed": 1}, {"focus": {"app_id": "com.rougeos.Tasks", "title": "Tasks"}})
-    bar = start_bar(theirs.fileno(), ZONE, 11, on_battery, sound)
+    # There from the bar's start: a bar that followed the service would be seen to.
+    lights = FakePower()
+    lights.start()
+    bar = start_bar(theirs.fileno(), ZONE, 11, on_battery, sound, image)
     theirs.close()
     utc = None
     try:
@@ -244,6 +395,27 @@ def main():
         none = label_once(bar, "menu-bar-app-name", None)
         check("menubar.name-follows-the-feed", first == "Tasks" and other == "org.example.Other" and none is None,
               {"com.rougeos.Tasks": first, "org.example.Other": other, "no focus": none})
+
+        # Every app the image ships shows the name it declares, Files first: none its id (T613).
+        named = {}
+        for folder in SHIPPED:
+            with open(os.path.join(folder, "package.json")) as f:
+                declared = json.load(f)["kit"]
+            send(ours, {"focus": {"app_id": declared["id"], "title": ""}})
+            named[declared["id"]] = [declared["name"], label_once(bar, "menu-bar-app-name", declared["name"])]
+        check("menubar.names-our-apps", named["com.rougeos.Files"][0] == "Files" and all(want == got for want, got in named.values()),
+              {"wanted, shown": named})
+        # An app of another maker: by its desktop entry, there from the start or installed since.
+        send(ours, {"focus": {"app_id": "org.example.Editor", "title": ""}})
+        editor = label_once(bar, "menu-bar-app-name", "Editor")
+        send(ours, {"focus": {"app_id": "org.example.Later", "title": ""}})
+        before = label_once(bar, "menu-bar-app-name", "org.example.Later")
+        entry(image, "org.example.Later", "Installed Since")
+        after = label_once(bar, "menu-bar-app-name", "Installed Since")
+        check("menubar.names-installed-apps", (editor, before, after) == ("Editor", "org.example.Later", "Installed Since"),
+              {"an entry there": editor, "none yet": before, "installed since": after})
+        send(ours, {"focus": None})
+        label_once(bar, "menu-bar-app-name", None)
 
         battery = label(bar, "menu-bar-battery")
         check("menubar.battery", battery == "Battery 57%", {"battery": battery})
@@ -329,12 +501,12 @@ def main():
                   {"error": "no system helper, so the volume's checks did not run: none at " + ", ".join(HELPERS)
                             + ", and no cargo to build one (the build job puts it beside the native module)"})
         else:
-            volume_checks(bar, ours, sound)
+            volume_checks(bar, ours, sound, lights)
 
         # A second bar in UTC, which the compositor puts under the first; both clocks read in the
         # same minute, away from a minute's turn. The words are compared space for space as words:
         # how the tree gives the two spaces before the time is not what is checked.
-        utc = start_bar(None, "UTC", 12, no_battery, utc_sound)
+        utc = start_bar(None, "UTC", 12, no_battery, utc_sound, image)
         utc.wait_sockets(30)
         shown_surface(utc)
         time.sleep(1.0)
@@ -358,16 +530,18 @@ def main():
         if utc is not None:
             utc.stop()
         ours.close()
+        lights.stop()
         if failures:
             log_tail(bar)
         w.stop()
         shutil.rmtree(power, ignore_errors=True)
         shutil.rmtree(sound, ignore_errors=True)
         shutil.rmtree(utc_sound, ignore_errors=True)
+        shutil.rmtree(image, ignore_errors=True)
     return len(failures)
 
 
-def volume_checks(bar, ours, sound):
+def volume_checks(bar, ours, sound, lights):
     """The volume's overlay, after Caps Lock's has gone. The stand-in server starts at full, not
     muted; the helper's tool is the stand-in wpctl, a Python start a write (some 30 to 60 ms, where
     the real tool takes 4 to 6)."""
@@ -449,6 +623,8 @@ def volume_checks(bar, ours, sound):
           gone_before is None and told and elsewhere == "Volume, 25%" and gone is None and 1.4 <= gone_after <= 4,
           {"before": gone_before, "told": told, "shown": elsewhere, "then": gone, "gone_after_s": gone_after})
 
+    light_checks(bar, ours, sound, lights)
+
     # No service (the session manager gone: no default output): a key shows and writes nothing;
     # its return is where the bar starts again, and shows nothing.
     before = len(writes(sound))
@@ -464,6 +640,128 @@ def volume_checks(bar, ours, sound):
           gone_told and back_told and without is None and back is None and len(writes(sound)) == before,
           {"told": [gone_told, back_told], "key_without_service": without, "service_back": back,
            "writes": writes(sound)[before:]})
+
+
+def light_checks(bar, ours, sound, power):
+    """The brightness keys, over the stand-in power service."""
+    pill = lambda want: label_once(bar, "bar-overlay-change", want)
+    said = lambda: open(bar.err_path, errors="replace").read().count("[menu-bar] the power service")
+
+    def gone():
+        return label_once(bar, "bar-overlay-change", None, 5)
+
+    def nothing_shows(name):
+        """A key, and a second later what the bar shows (nothing, if all is well)."""
+        key(ours, name)
+        time.sleep(1.0)
+        return label(bar, "bar-overlay-change")
+
+    gone()
+    sound_writes = len(writes(sound))
+    shown = []
+    for name, want in (("brightnessUp", "Brightness, 66%"), ("brightnessDown", "Brightness, 60%"),
+                       ("keyboardLightUp", "Keyboard light, 56%"), ("keyboardLightDown", "Keyboard light, 50%")):
+        key(ours, name)
+        shown.append([name, want, pill(want)])
+    calls = list(power.calls)
+    check("menubar.brightness-keys",
+          all(want == got for _, want, got in shown) and len(writes(sound)) == sound_writes
+          and calls == [step("display", 1), step("display", -1), step("keyboard", 1), step("keyboard", -1)],
+          {"shown": shown, "calls": calls, "sound_writes": writes(sound)[sound_writes:]})
+
+    # A level no sum of the bar's own gives: the pill says what was answered.
+    power.answer = 1234
+    key(ours, "brightnessUp")
+    odd = pill("Brightness, 12%")
+    power.answer = None
+    check("menubar.brightness-shows-the-answer", odd == "Brightness, 12%", {"shown": odd})
+
+    ends = []
+    for light, level, name, want in (("display", 10000, "brightnessUp", "Brightness, 100%"),
+                                     ("display", 500, "brightnessDown", "Brightness, 5%"),
+                                     ("keyboard", 0, "keyboardLightDown", "Keyboard light, 0%")):
+        gone()
+        power.level[light] = level
+        key(ours, name)
+        ends.append([name, want, pill(want)])
+    check("menubar.brightness-end-of-range", all(want == got for _, want, got in ends), {"shown": ends})
+
+    # A held key: a press and six repeats, 40 ms apart, each answer a quarter of a second late.
+    gone()
+    power.level["display"], power.delay, power.most_open = 10000, 0.25, 0
+    before = len(power.calls)
+    seen = []
+    for i in range(7):
+        key(ours, "brightnessDown", repeat=i > 0)
+        time.sleep(0.04)
+    end = time.time() + 3
+    while time.time() < end and seen[-1:] != ["Brightness, 56%"]:
+        got = label(bar, "bar-overlay-change")
+        if got and seen[-1:] != [got]:
+            seen.append(got)
+        time.sleep(0.02)
+    time.sleep(0.6)
+    power.delay = 0
+    held = power.calls[before:]
+    percents = [int(w.split()[-1].rstrip("%")) for w in seen]
+    check("menubar.brightness-held-key",
+          power.most_open == 1 and 1 < len(held) < 7 and held[0] == step("display", -1)
+          and sum(asked.get("delta_bps", 0) for _, asked in held) == -7 * 625 and power.level["display"] == 5625
+          and label(bar, "bar-overlay-change") in ("Brightness, 56%", None) and seen[-1:] == ["Brightness, 56%"]
+          and percents == sorted(percents, reverse=True),
+          {"calls": held, "most_at_once": power.most_open, "words_seen": seen})
+
+    gone()
+    power.stop()
+    without = [nothing_shows("brightnessUp"), nothing_shows("keyboardLightUp")]
+    power.start()
+    key(ours, "brightnessUp")
+    back = pill("Brightness, 63%")
+    check("menubar.brightness-no-service", without == [None, None] and back == "Brightness, 63%" and said() == 1,
+          {"without": without, "the service back": back, "log_lines": said()})
+
+    gone()
+    power.refusal, before = "NotAllowed", len(power.calls)
+    refused = [nothing_shows("brightnessUp"), nothing_shows("brightnessUp")]
+    asked = power.calls[before:]
+    power.refusal = None
+    key(ours, "brightnessDown")
+    power_back = pill("Brightness, 56%")
+    check("menubar.brightness-refused",
+          refused == [None, None] and asked == [step("display", 1)] * 2 and power_back == "Brightness, 56%" and said() == 1,
+          {"refused": refused, "calls": asked, "then": power_back, "log_lines": said()})
+
+    gone()
+    power.there["keyboard"], before = False, len(power.calls)
+    absent = [nothing_shows("keyboardLightUp"), nothing_shows("keyboardLightDown")]
+    asked = [method for method, _ in power.calls[before:]]
+    key(ours, "brightnessDown")
+    other_light = pill("Brightness, 50%")
+    check("menubar.brightness-no-such-light",
+          absent == [None, None] and asked == ["StepBrightness", "GetState"] * 2 and other_light == "Brightness, 50%",
+          {"shown": absent, "calls": asked, "the display's": other_light})
+
+    # Automatic brightness, Settings: no key, no pill.
+    gone()
+    power.set("display", 2000)
+    time.sleep(1.0)
+    elsewhere = label(bar, "bar-overlay-change")
+    methods = sorted({method for method, _ in power.calls})
+    check("menubar.brightness-changed-elsewhere",
+          elsewhere is None and methods == ["GetState", "StepBrightness"] and power.followers == [],
+          {"shown": elsewhere, "methods": methods, "followers": len(power.followers)})
+
+    # The volume and then the brightness: one pill, its content another.
+    key(ours, "mute")
+    muted = pill("Volume, muted")
+    key(ours, "brightnessUp")
+    then = pill("Brightness, 26%")
+    time.sleep(0.5)
+    pills = ids(bar.tree(), "bar-overlay").count("bar-overlay-change")
+    check("menubar.volume-then-brightness", muted == "Volume, muted" and then == "Brightness, 26%" and pills == 1,
+          {"volume": muted, "then": then, "pills": pills})
+    key(ours, "mute")
+    gone()
 
 
 if __name__ == "__main__":

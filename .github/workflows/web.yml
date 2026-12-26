@@ -1,0 +1,38 @@
+# Public website checks (web/): typecheck and production Cloudflare Worker build.
+# Runs only on changes under web/** or this workflow on main and branding/** branches.
+name: web
+
+on:
+  push:
+    branches: [main, 'branding/**']
+    paths: [web/**, .github/workflows/web.yml]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: web-${{ github.ref }}
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
+
+jobs:
+  build:
+    name: web
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    defaults:
+      run:
+        working-directory: web
+    steps:
+    - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      with:
+        persist-credentials: false
+    - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+      with:
+        node-version: '24'
+    - name: Install
+      run: node --version && npm --version && npm ci --no-audit --no-fund
+    - name: Typecheck
+      run: npm run typecheck
+    - name: Build
+      run: npm run build

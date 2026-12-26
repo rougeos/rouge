@@ -13247,10 +13247,11 @@
    "filled": null
   },
   "wifi": {
-   "outline": {
-    "from": "lucide"
-   },
-   "filled": null
+   "outline": null,
+   "filled": {
+    "from": "override",
+    "file": "design/icons/overrides/wifi.solid.svg"
+   }
   },
   "wifi-cog": {
    "outline": {
@@ -13259,10 +13260,11 @@
    "filled": null
   },
   "wifi-high": {
-   "outline": {
-    "from": "lucide"
-   },
-   "filled": null
+   "outline": null,
+   "filled": {
+    "from": "override",
+    "file": "design/icons/overrides/wifi-high.solid.svg"
+   }
   },
   "wifi-lock": {
    "outline": {
@@ -13271,16 +13273,18 @@
    "filled": null
   },
   "wifi-low": {
-   "outline": {
-    "from": "lucide"
-   },
-   "filled": null
+   "outline": null,
+   "filled": {
+    "from": "override",
+    "file": "design/icons/overrides/wifi-low.solid.svg"
+   }
   },
   "wifi-off": {
-   "outline": {
-    "from": "lucide"
-   },
-   "filled": null
+   "outline": null,
+   "filled": {
+    "from": "override",
+    "file": "design/icons/overrides/wifi-off.solid.svg"
+   }
   },
   "wifi-pen": {
    "outline": {
@@ -13295,10 +13299,11 @@
    "filled": null
   },
   "wifi-zero": {
-   "outline": {
-    "from": "lucide"
-   },
-   "filled": null
+   "outline": null,
+   "filled": {
+    "from": "override",
+    "file": "design/icons/overrides/wifi-zero.solid.svg"
+   }
   },
   "wind": {
    "outline": {

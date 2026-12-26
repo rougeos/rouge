@@ -15,7 +15,10 @@
 #     command, `bootc switch IMAGE` or `bootc upgrade`: pulls, imports and stages
 #     the image and writes its signed UKI. Its boot entry appears only when
 #     the staged deployment is finalized, which step 3 triggers. Download size (bytes received on the wired link) and time
-#     are recorded.
+#     are recorded. If rouge-update fails, or stages nothing while the
+#     machine does not already run the image named (an older version than
+#     the one that runs, a version set aside, the version kept), the script
+#     stops there with its words and exit status 2 (task T265).
 #  3. Tries the new entry ONCE: the running entry is pinned as systemd-boot's
 #     default (EFI variable LoaderEntryDefault) and the new one is set as the
 #     one-shot entry (LoaderEntryOneShot), then the machine restarts.
@@ -194,7 +197,10 @@ report | tee -a "$out"
 [ "$ref" = "--status" ] && exit 0
 
 log "== pull and stage $ref"
-ssh bash -s -- "$ref" <<'REMOTE' 2>&1 | tee -a "$out"
+# What rouge-update said and its exit status are kept apart (between the
+# marker lines below), for the check after the staging (task T265).
+said_file="$out.staging"
+ssh bash -s -- "$ref" <<'REMOTE' 2>&1 | tee -a "$out" | tee "$said_file"
 set -eu
 ref="$1"
 dev=$(ip -4 route show default | awk '{print $5; exit}')
@@ -204,13 +210,31 @@ cur=$(bootc status --json | python3 -c 'import json,sys; print(json.load(sys.std
 # needs, which a signed-in person's folder otherwise holds; an image older
 # than it is updated through bootc directly, as before.
 if command -v rouge-update >/dev/null; then
-  if [ "$cur" = "$ref" ]; then rouge-update; else rouge-update --to "$ref"; fi
+  echo "--- rouge-update said:"
+  rc=0
+  if [ "$cur" = "$ref" ]; then rouge-update 2>&1 || rc=$?; else rouge-update --to "$ref" 2>&1 || rc=$?; fi
+  echo "--- rouge-update exit status: $rc"
 elif [ "$cur" = "$ref" ]; then bootc upgrade; else bootc switch "$ref"; fi
 t1=$(date +%s); rx1=$(cat "/sys/class/net/$dev/statistics/rx_bytes")
 echo "download: $(( (rx1 - rx0) / 1048576 )) MiB received on $dev in $(( t1 - t0 )) s (pull, import and staging)"
 REMOTE
 staged=$(ssh "bootc status --json" | python3 -c 'import json,sys; s=json.load(sys.stdin)["status"]["staged"]; print(s["composefs"]["verity"] if s else "")')
-[ -n "$staged" ] || { log "nothing staged for $ref (bootc refuses an image the machine already runs or holds as its rollback; see its message above)"; exit 0; }
+# rouge-update's answer (task T265): an image was named (the argument, or
+# the default), so a run that failed, or that staged nothing while the
+# machine does not already run that image (an older version than the one
+# that runs, a version set aside, the version kept), stops here, non-zero,
+# with the command's own words; it never reads as a success. "Already runs"
+# is rouge-update's own answer when the machine runs the image named.
+st=$(sed -n 's/^--- rouge-update exit status: //p' "$said_file" | tail -1)
+said=$(sed -n '/^--- rouge-update said:$/,/^--- rouge-update exit status: /p' "$said_file" | sed '1d;$d')
+rm -f "$said_file"
+if [ -n "$st" ] && { [ "$st" != 0 ] || { [ -z "$staged" ] && ! printf '%s\n' "$said" | grep -q 'already runs'; }; }; then
+  log "== rouge-update $( [ "$st" != 0 ] && echo "failed (exit status $st)" || echo "staged nothing") for $ref; it said:"
+  printf '%s\n' "$said" | sed 's/^/   /' | tee -a "$out"
+  log "nothing else was done: no restart"
+  exit 2
+fi
+[ -n "$staged" ] || { log "nothing staged for $ref (the machine already runs it, or the updater refuses an image it holds; see its message above)"; exit 0; }
 log "staged composefs digest: $staged"
 
 # Try the new entry once; the running one stays the default.

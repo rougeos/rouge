@@ -10,6 +10,7 @@ import { mkdirSync, mkdtempSync, rmSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { createElement as h } from "react";
+import { until } from "./commits.mjs";
 
 // Inside the package (gitignored by node_modules), so `react` resolves from the workspace's
 // node_modules.
@@ -41,21 +42,24 @@ globalThis.__kitHost = {
 };
 const { render, setLanguage } = await import(pathToFileURL(join(dir, "bundle.mjs")).href);
 
-const settle = () => new Promise((r) => setTimeout(r, 20));
 const languages = () => calls.filter((c) => c.op === "language").map((c) => c.tag);
 
 test("the language is sent before the first commit, and again when it changes", async () => {
   render(h("view", null));
-  await settle();
+  await until(() => calls.some((c) => c.batch), "the first batch");
   const first = calls.findIndex((c) => c.op === "language");
   const batch = calls.findIndex((c) => c.batch);
   assert.ok(first >= 0, "no language was sent");
-  assert.ok(batch < 0 || first < batch, "the first commit came before the language");
+  assert.ok(first < batch, "the first commit came before the language");
   assert.deepEqual(languages(), ["en"]);
 
-  // The pseudo-language is English to the text engine.
+  assert.deepEqual(calls[first].words, { cut: "Cut", copy: "Copy", paste: "Paste", learnSpelling: "Learn Spelling", noGuesses: "No Guesses Found" });
+
+  // The pseudo-language is English to the text engine. The words are in the language they are sent with.
   setLanguage("pseudo-long");
   assert.deepEqual(languages(), ["en", "en"]);
+  const { cut } = calls.filter((c) => c.op === "language").at(-1).words;
+  assert.ok(cut !== "Cut" && cut.startsWith("⟦"), cut);
   // The same language again changes nothing.
   setLanguage("pseudo-long");
   assert.deepEqual(languages(), ["en", "en"]);

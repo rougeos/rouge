@@ -3,6 +3,10 @@
 
 use super::*;
 
+/// The pointer shapes `cursor-*` names: the core's `Cursor`, by CSS's names (the conformance list
+/// holds them equal to the TypeScript resolver's).
+const CURSORS: [&str; 25] = ["default", "none", "context-menu", "help", "pointer", "progress", "wait", "cell", "crosshair", "text", "vertical-text", "alias", "copy", "move", "not-allowed", "grab", "grabbing", "col-resize", "row-resize", "ew-resize", "ns-resize", "nesw-resize", "nwse-resize", "zoom-in", "zoom-out"];
+
 /// A shadow list as our shadows: `[x, y, blur, spread, colour]` (and `true` for inset), with the
 /// colour replaced when a shadow colour class is set. Zero layers are dropped.
 fn shadow_list(v: &str, color: Option<&Value>) -> Result<Vec<Value>, String> {
@@ -215,7 +219,7 @@ impl Resolver {
                     "--ui-bar-corners" => out.push(Set("bar_corners", json!(v != "none"))),
                     "--ui-fade" => out.push(Set("fade", json!(v != "none"))),
                     "--ui-edge-fade" => out.push(Set("edge_fade", json!(v != "none"))),
-                    "--ui-truncate" if v == "fade" => out.push(Set("truncate", json!("fade"))),
+                    "--ui-truncate" if v == "fade" || v == "middle" => out.push(Set("truncate", json!(v))),
                     // The material's backdrop (design/theme.css, `backdrop-material`): a blur in
                     // px and a saturation, as the CSS property writes them.
                     "backdrop-filter" => {
@@ -265,10 +269,11 @@ impl Resolver {
             "border-x" => Some(ok(vec![Width(&[1, 3], 1.0)])),
             "border-y" => Some(ok(vec![Width(&[0, 2], 1.0)])),
             "border-t" => Some(ok(vec![Width(&[0], 1.0)])),
-            "border-r" => Some(ok(vec![Width(&[1], 1.0)])),
+            // Start and end are written as left and right: the renderer swaps a right-to-left
+            // element's sides and corners, as it does its padding (`ps-`, `pe-`; D75).
+            "border-r" | "border-e" => Some(ok(vec![Width(&[1], 1.0)])),
             "border-b" => Some(ok(vec![Width(&[2], 1.0)])),
-            "border-l" => Some(ok(vec![Width(&[3], 1.0)])),
-            "border-s" | "border-e" => Some(no("logical borders follow the reading direction, which is not mapped (use border-l-*)")),
+            "border-l" | "border-s" => Some(ok(vec![Width(&[3], 1.0)])),
             "border-solid" => Some(ok(vec![Set("bstyle", json!("solid"))])),
             "border-dashed" => Some(ok(vec![Set("bstyle", json!("dashed"))])),
             "border-none" | "border-hidden" => Some(ok(vec![Width(&[0, 1, 2, 3], 0.0)])),
@@ -294,7 +299,6 @@ impl Resolver {
             "aspect-square" => Some(ok(vec![Set("aspect", json!(1.0))])),
             "aspect-video" => Some(ok(vec![Set("aspect", n(16.0 / 9.0))])),
             "aspect-auto" => Some(no("aspect-ratio auto")),
-            "cursor-default" => Some(ok(vec![])),
             // No focus ring of the element's own (core style.rs, `ring_off`).
             "outline-none" => Some(ok(vec![Set("ring_off", json!(true))])),
             "outline-hidden" => Some(ok(vec![])),
@@ -354,6 +358,22 @@ impl Resolver {
                 let px = self.spacing(v).ok_or_else(bad)?;
                 return Ok(keys.iter().map(|k| Set(k, n(px))).collect());
             }
+        }
+        // From or to a size in percent (utilities.css): enter-scale-94, in the renderer's range.
+        for (p, key, kind) in [("enter-scale-", "enter", "scale"), ("exit-scale-", "exit", "scale"), ("enter-zoom-", "enter", "zoom")] {
+            if let Some(v) = after(p) {
+                let size = v.parse::<u16>().ok().filter(|s| (50..=110).contains(s)).ok_or_else(bad)?;
+                return Ok(vec![Set(key, json!(format!("{kind}-{size}")))]);
+            }
+        }
+        // How long after it mounts an element's entrance starts (utilities.css): whole
+        // milliseconds, or a time in brackets.
+        if let Some(v) = after("enter-delay-") {
+            let s = match arbitrary(v) {
+                Some(a) => eval_num(&a).filter(|x| (x.unit == "s" || x.n == 0.0) && x.n >= 0.0).map(|x| x.n),
+                None => v.parse::<u32>().ok().filter(|ms| ms.to_string() == v).map(|ms| f64::from(ms) / 1000.0),
+            };
+            return s.map(|s| vec![Set("enter_delay", n(s))]).ok_or_else(bad);
         }
         // A pill's longer, smoother end (utilities.css): a theme value only (corner-smoothing-bar-pill).
         if let Some(v) = after("corner-smoothing-") {
@@ -473,9 +493,8 @@ impl Resolver {
             } else {
                 (sign * v.parse::<f64>().map_err(|_| bad())?, None)
             };
-            let mut out = vec![Var("grad_a", n(a)), Trigger("grad")];
-            if let Some(c) = corner { out.push(Var("grad_c", json!(c))) }
-            return ok(out);
+            // No corner is said too: it replaces the corner of a direction under this one.
+            return ok(vec![Var("grad_a", n(a)), Var("grad_c", json!(corner)), Trigger("grad")]);
         }
         if u == "bg-none" { return ok(vec![Set("grad", json!({"a": 180, "s": []}))]) }
         if after("bg-radial").is_some() || after("bg-conic").is_some() { return no("radial and conic gradients are not mapped yet") }
@@ -556,7 +575,7 @@ impl Resolver {
             return ok(vec![Set("clip", json!(true)), Set("lines", json!(k))]);
         }
         if let Some(v) = after("border-") {
-            for (p, sides) in [("x-", &[1, 3][..]), ("y-", &[0, 2]), ("t-", &[0]), ("r-", &[1]), ("b-", &[2]), ("l-", &[3])] {
+            for (p, sides) in [("x-", &[1, 3][..]), ("y-", &[0, 2]), ("t-", &[0]), ("r-", &[1]), ("b-", &[2]), ("l-", &[3]), ("s-", &[3]), ("e-", &[1])] {
                 if let Some(w) = v.strip_prefix(p) {
                     if let Some(px) = self.border_width(w) { return ok(vec![Width(sides, px)]) }
                     let c = self.color(w).ok_or_else(bad)?;
@@ -564,7 +583,6 @@ impl Resolver {
                     return no("a border colour for one side");
                 }
             }
-            if v.starts_with("s-") || v.starts_with("e-") { return no("logical borders follow the reading direction, which is not mapped (use border-l-*)") }
             if let Some(px) = self.border_width(v) { return ok(vec![Width(&[0, 1, 2, 3], px)]) }
             let c = self.color_ns(Some("border-color"), v).ok_or_else(bad)?;
             if c == Col::Current { return no("currentColor is not tracked") }
@@ -574,11 +592,13 @@ impl Resolver {
             let (corners, size): (&'static [usize], &str) = match v.split_once('-') {
                 Some(("t", s)) => (&[0, 1], s), Some(("r", s)) => (&[1, 2], s), Some(("b", s)) => (&[2, 3], s), Some(("l", s)) => (&[0, 3], s),
                 Some(("tl", s)) => (&[0], s), Some(("tr", s)) => (&[1], s), Some(("br", s)) => (&[2], s), Some(("bl", s)) => (&[3], s),
-                Some(("s" | "e" | "ss" | "se" | "es" | "ee", _)) => return no("logical corners follow the reading direction, which is not mapped (use rounded-tl-*)"),
+                // Start and end are left and right, as for borders above.
+                Some(("s", s)) => (&[0, 3], s), Some(("e", s)) => (&[1, 2], s),
+                Some(("ss", s)) => (&[0], s), Some(("se", s)) => (&[1], s), Some(("ee", s)) => (&[2], s), Some(("es", s)) => (&[3], s),
                 _ => match v {
                     "t" => (&[0, 1], ""), "r" => (&[1, 2], ""), "b" => (&[2, 3], ""), "l" => (&[0, 3], ""),
                     "tl" => (&[0], ""), "tr" => (&[1], ""), "br" => (&[2], ""), "bl" => (&[3], ""),
-                    "s" | "e" | "ss" | "se" | "es" | "ee" => return no("logical corners follow the reading direction, which is not mapped (use rounded-tl-*)"),
+                    "s" => (&[0, 3], ""), "e" => (&[1, 2], ""), "ss" => (&[0], ""), "se" => (&[1], ""), "ee" => (&[2], ""), "es" => (&[3], ""),
                     _ => (&[0, 1, 2, 3], v),
                 },
             };
@@ -683,7 +703,7 @@ impl Resolver {
             let e = if let Some(a) = arbitrary(v) { a } else if v == "linear" { "linear".into() } else if v == "initial" { "ease".into() } else { self.var_deep(&format!("--ease-{v}")).ok_or_else(bad)? };
             return ok(vec![Var("ease", json!(e)), Trigger("ease")]);
         }
-        if after("delay-").is_some() { return no("transition delays") }
+        if after("delay-").is_some() { return no("transition delays (an entrance can wait: enter-delay-40)") }
         if let Some(v) = after("animate-") {
             let spec = self.theme.var(&format!("--animate-{v}")).ok_or_else(bad)?;
             if v != "spin" { return no(&format!("Tailwind's {v} keyframes are not drawn as written; use loop-{v}, our loop")) }
@@ -697,7 +717,11 @@ impl Resolver {
             let (x, y): (f64, f64) = (x.trim().parse().map_err(|_| bad())?, y.trim().parse().unwrap_or(1.0));
             return ok(vec![Set("aspect", n(x / y))]);
         }
-        if after("cursor-").is_some() { return no("the cursor follows the element's role (only cursor-default is accepted)") }
+        if let Some(v) = after("cursor-") {
+            let k = arbitrary(v).unwrap_or_else(|| v.to_string());
+            if CURSORS.contains(&k.as_str()) { return ok(vec![Set("cursor", json!(k))]) }
+            return no(&format!("no pointer shape of this name; the kinds are {}", CURSORS.join(", ")));
+        }
         if after("overflow-x-").is_some() || after("overflow-y-").is_some() { return no("clipping one axis only") }
         if after("outline").is_some() { return no("outlines (use ring-*)") }
         if after("pointer-events-").is_some() { return no("pointer-events") }

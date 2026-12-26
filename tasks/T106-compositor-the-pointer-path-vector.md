@@ -1,12 +1,11 @@
 ---
 id: T106
 title: Compositor: the pointer path (vector cursors, animated by the renderer, standard cursors recognised)
-status: in-progress
+status: done
 owner: compositor agent
 area: kit
 created: 2026-12-18
-updated: 2026-12-22T02:20Z
-blocked: the coordinator: the work is on main; what is left is the coordinator's look on a booted image whose pin holds it (another toolkit's program with the debug mark on: green squares for the standard cursors), which comes with the pin after the one now building
+updated: 2026-12-23T12:47Z
 parent: T101
 ---
 
@@ -49,7 +48,7 @@ Lean: 1
 - [x] A measurement of what X11 programs and the common toolkits send for a themed cursor (exact pixels or rescaled), with Q98 put to the owner.
 - [x] The compositor draws the standard kinds from the vector set at scale 1, 1.5 and 2, the busy cursors turning at the display's rate.
 - [x] A program's bitmap of a standard cursor is replaced; a custom picture and a hidden pointer are honoured.
-- [ ] Checked by the coordinator and on main.
+- [x] Checked by the coordinator and on main.
 
 ## Log
 
@@ -147,3 +146,9 @@ Lean: 1
 - 2026-12-22T02:20Z checked: The compositor draws the standard kinds from the vector set at scale 1, 1.5 and 2, the busy cursors turning at the display's rate.
 - 2026-12-22T02:20Z checked: A program's bitmap of a standard cursor is replaced; a custom picture and a hidden pointer are honoured.
 - 2026-12-22T02:20Z blocked: the coordinator: the work is on main; what is left is the coordinator's look on a booted image whose pin holds it (another toolkit's program with the debug mark on: green squares for the standard cursors), which comes with the pin after the one now building
+- 2026-12-23T12:47Z checked: Checked by the coordinator and on main.
+- 2026-12-23T12:47Z done
+
+## Result
+
+On main and in the image: the compositor draws our vector pointer, recognizes a toolkit's standard kinds, and keeps a program's own picture. Seen by the coordinator in the picture taken on the test PC on 2026-12-23.

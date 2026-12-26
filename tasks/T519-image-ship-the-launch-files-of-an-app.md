@@ -1,11 +1,11 @@
 ---
 id: T519
 title: Image: ship the launch files of an app that runs without a window, the system apps' list, and their test (D225)
-status: in-progress
+status: done
 owner: os-coordinator
 area: os
 created: 2026-12-22
-updated: 2026-12-23T02:26Z
+updated: 2026-12-23T13:30Z
 ---
 
 ## Goal
@@ -24,7 +24,7 @@ It waits for the framework's launch step; the desktop's coordinator says when th
 
 - [x] The three files installed for Files from its declaration
 - [x] The list of system apps in the image, with Files alone
-- [ ] The image test passes on both architectures
+- [x] The image test passes on both architectures
 
 ## Log
 
@@ -95,3 +95,22 @@ It waits for the framework's launch step; the desktop's coordinator says when th
 - 2026-12-23T02:26Z checked: The three files installed for Files from its declaration
 - 2026-12-23T02:26Z checked: The list of system apps in the image, with Files alone
 - 2026-12-23T02:26Z Coordinator: items 1 and 2 ticked from G8's evidence. Item 3 stays open: G8 ran on x86_64 only (no integrity job runs on aarch64); on aarch64 the image and lint are green and the element's own build checks passed. To close it: the same checks by hand on the aarch64 dev image in a VM on the Mac, with the next dev image
+- 2026-12-23T04:07Z Coordinator: seen on the lab PC, on the published dev image of main at 4ae16f1f (x86_64, the real screen): Files active from sign-in with no window, its process owning com.rougeos.Files; folders' default app is com.rougeos.Files.desktop; gio open of the account's user folder opened one Files window in the same process, no restart. The system apps list is in the image with Files alone. Left for the third item: the same on the aarch64 image, by hand in the Mac's VM, since no integrity job runs there
+- 2026-12-23T04:08Z Coordinator: how the third item gets done: os/tools/mac-vm already runs integrity.py's graphics tests (G1, G2) on the aarch64 TEST image under the Mac's hypervisor. Extended to take a test's name, it can run G7 there, which records G8 (Files), G9 (the system helper) and G10 (the sandboxed caller): the first reading of any of them on aarch64. Given to the pin's agent when the pin has landed, since it knows those tests; one VM of 4 GB on the Mac, through the shared lock
+- 2026-12-23T04:38Z Pin agent: started the aarch64 reading of G7 to G10 in the Mac's VM (os/tools/mac-vm), on branch base/mac-vm-g7 from base/desktop-pin2's head, in the worktree build/worktrees/mac-vm-g7.
+- 2026-12-23T04:38Z Pin agent: making the aarch64 disk from main's run 51227671453 into build/mac-vm-g7 (SSH port 2291). The sealing and install run in rouge-base through the shared lock. Meanwhile mac-vm gains a named test.
+- 2026-12-23T04:45Z Pin agent: downloading image-aarch64 of run 51227671453. Meanwhile os/tools/mac-vm has gained 'test ID' (G1, G7); the test's VM holds a slot of the shared lock while it runs.
+- 2026-12-23T04:51Z Pin agent: the aarch64 disk is made (424 s download, 24 s load, 114 s seal, 112 s install; 5.3 GiB). Its first start reached SSH in 22 s, the system running, the framework at 0b640296. Now running 'mac-vm test G7' (4 GB, 4 processors, HVF, llvmpipe).
+- 2026-12-23T04:55Z Pin agent: mac-vm test G7 on the aarch64 TEST image of main's run 51227671453 (framework 0b640296), 4 GB, 4 processors, HVF, llvmpipe: G7, G8, G9 and G10 all PASS in 231 s.
+  - G10 passes on this older image too: com.rougeos.Launch.Sandboxed has been in kit/crates/core/src/launch.rs since 8f26d575, before 0b640296. Only Stalled (T584) is new at aaa818af.
+  - G9: the helper is 1,842,792 bytes. sound gave a value (Dummy Output, volume 1.0, not muted): PipeWire answers in this VM.
+  - G7: windows drawn on llvmpipe (gpu-software). Console switch answered in 0.3 s.
+  - Writing the docs next.
+- 2026-12-23T04:56Z Pin agent: committed and pushed e68793a1 on base/mac-vm-g7 (signed; the branch is not on base.yml's trigger, so no run). It holds mac-vm's 'test ID', the docs in os/docs/mac-vm.md and os/docs/apps.md, and the aarch64 results. The VM is stopped. build/mac-vm-g7 holds 5.4 GB (the disk, its TPM, and test-g7's pictures and results). Next: a second run for G10 at an aarch64 image of the new pin, when the coordinator gives its run id.
+- 2026-12-23T04:59Z Coordinator: the agent's report on aarch64 is read. In the Mac's VM under the hypervisor (4 GB, llvmpipe), on the aarch64 TEST image of main's run 51227671453: G7, G8, G9 and G10 all pass, in 231 s. G8: folders' default app is com.rougeos.Files.desktop, gio open of a folder outside Home opens no window and Files stays the same process, both Activates and the opener reach one process, a child folder opens one window. G10 passes there too: the refusal of a sandboxed caller was already in the framework at the pin before (only the stalled-caller refusal is new), so no second run is needed for it. The tool change (os/tools/mac-vm test ID) is on base/mac-vm-g7, one commit, to be read and merged by me. With the x86_64 runs and the lab PC, the third item holds: on aarch64 by hand, since no integrity job runs there
+- 2026-12-23T04:59Z checked: The image test passes on both architectures
+- 2026-12-23T04:59Z Pin agent: mac-vm test G7 is running; pictures up to G7's spelling were written within the first minute.
+- 2026-12-23T05:03Z Coordinator: the tool's commit (e68793a1, os/tools/mac-vm test ID) is read whole: a named test on a copy of the disk, a slot of the shared lock held while its VM runs, the download's temporary file under the VM's folder. On the combined branch base/next-1223; it changes nothing a workflow runs
+- 2026-12-23T05:16Z Coordinator: a measurement for the desktop's T590, on the lab PC (dev image 1.20261223.3262, a running session, KIT_TRACE_LAUNCH=1 by a runtime drop-in, removed after): Files' unit from systemd's start to the bus name owned, 84 and 80 ms with the page cache dropped, 36 ms warm. Nothing prints the first commit or first frame; the desktop adds a trace line, and G8 prints it once it is in a pin
+- 2026-12-23T06:05Z Coordinator: the Mac VM tool's named tests (test G1, G7) land on main as their own merge (fde8d401)
+- 2026-12-23T13:30Z done

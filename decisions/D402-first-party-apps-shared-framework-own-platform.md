@@ -6,7 +6,7 @@ date: 2026-12-22
 decided_by: owner
 supersedes: []
 superseded_by: []
-refined_by: []
+refined_by: [D406]
 refines: [D203, D191]
 specs:
   - specs/03-app-model.md
@@ -61,7 +61,7 @@ The owner chose the secret to start with, and gave the reason for the second sig
 
 ## Still open
 
-- **Where the apps are served from (point B).** The coordinator had leaned to a signed ostree repository served as plain files. The owner points to an OCI registry of ours on Cloudflare and asks whether a signing specification for Flatpaks already exists. One does, and Flatpak 1.18.6 implements it; what it does and does not protect is put back to the owner in T245.
+- **Settled on 2026-12-23 by [D406](D406-app-source-native-format-keys-in-the-image.md): where the apps are served from (point B).** The coordinator had leaned to a signed ostree repository served as plain files. The owner points to an OCI registry of ours on Cloudflare and asks whether a signing specification for Flatpaks already exists. One does, and Flatpak 1.18.6 implements it; what it does and does not protect is put back to the owner in T245.
 - **Where the second key lives:** both held by the workflow at the start, or the second kept away from it (as for the OS image's second key, [D125](D125-second-key-offline.md)). Flatpak accepts a publication that any one trusted key signed, so two signatures serve rotation, as the owner said, and do not by themselves contain a leak of a place that holds both. Put to the owner with point B.
 - **No real key exists.** None is made until the owner says who makes it and where.
 

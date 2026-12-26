@@ -1,12 +1,12 @@
 ---
 id: D173
-title: How the system keeps the guarantees to the user: eight choices (devices by permission, an automatic restart of a stalled desktop, a dialog when memory runs out, and five more)
+title: "How the system keeps the guarantees to the user: eight choices (devices by permission, an automatic restart of a stalled desktop, a dialog when memory runs out, and five more)"
 status: decided
 date: 2026-12-18
 decided_by: owner
 supersedes: []
 superseded_by: []
-refined_by: [D197]
+refined_by: [D197, D225]
 refines: [D084, D085, D086, D087, D088, D143]
 specs:
   - specs/32-guarantees-base-system.md

@@ -1,220 +1,225 @@
-# Drags that follow the pointer
+# Elements the user drags
 
-An element can declare that it follows a drag (`follow`). While the drag is held, the interface
-thread draws the element where the app will put it, in the frame of each pointer input. The app
-still receives every `track` event and still places the element. Built in T135 as an opt-in.
+An element that the user drags starts from `Draggable`: a slider's knob, a window inside a canvas, a
+divider. It declares where it may go, as an ordered list of constraints. The interface thread draws
+it there in the frame of each pointer input, and tells the app the place; the app puts it there, and
+keeps the last word.
 
-**D206 (2026-12-21).** D70 prefers a late frame to a frame that shows what the app has not
-produced. A followed element shows, for one trip to the app and back, a place the app has not
-produced yet. The owner has accepted that for drags, within constraints the app declares, as an
-exception of the same kind as typed keys (D206). How the constraints are declared is a proposal
-for the owner ([proposals/drag-constraints.md](proposals/drag-constraints.md)), and so is code
-on the interface thread ([proposals/interface-thread-code.md](proposals/interface-thread-code.md)).
-Until the first is chosen and built, the form below stays: nothing declares `follow` by default
-but the Materials desktop example, which has a switch to turn it off, and the slider declares it
-only with its `shouldFollowPointer` prop, shown beside today's slider in the canvas ("Slider:
-follows the pointer / today").
+Decided in D206 (drags may be drawn ahead of the app, within declared constraints) and D233 (the
+form). Built in T135.
 
-## The problem
+## How it is written
 
-A dragged element is placed by the app. The pointer event goes from the interface thread to the
-app's worker. The handler sets state, React commits, the batch comes back, and the next frame
-draws it (D76). Each trip costs a frame or more, and a frame's own drawing cost adds to it.
-Scrolling does not have this delay: the interface thread moves the content in the frame of the
-input, and the app hears of it afterwards.
+```tsx
+import { Draggable } from "@rouge-kit/components";
+import { axis, within } from "@rouge-kit/react";
 
-Measured on Linux (CPU painter, scale 1, `tests/bench/window_drag.py`, 2026-12-18), median delay
-from an input to the frame that shows it:
+const Knob = tiwi(Draggable)`
+  size-4.5
+  rounded-full
+  bg-knob
+`;
 
-| Case | Through the app | Following |
+<Knob
+  place={place}                                 // where it is in its parent
+  handle={track}                                // a ref: the element whose press drags it
+  grab="center"                                 // where the pointer holds it
+  constraints={[axis("x"), within("parent")]}   // where it may go
+  onDrag={(e) => setPlace(e.placed)}            // the place the constraints gave
+/>
+```
+
+- **`place`** is from the parent's start edge, then from its top, in points or as a share of the
+  parent's size (`"50%"`).
+- **`handle`** names by ref the element that is pressed: a window's title bar, a slider's track. It
+  can be anywhere in the window, and drags one element only. Without `handle`, the element is its
+  own. While the ref is empty, nothing drags it.
+- **`grab`** is `where-pressed` by default: the element moves by the pointer's travel. With
+  `center`, a press beside it brings its center to the pointer, and a press on it holds it where it
+  was taken. Beside it means along the axes it moves on: a press above a slider's knob is on it.
+- **`onDrag`** hears the press, each move and the release (`e.phase`). An app that always takes
+  `e.placed` is right in every case: when the drag is taken away (Escape, `e.isCanceled`), `placed`
+  is the place at the press. `e.room` is how far the element can go, its parent's size less its
+  own, so `e.placed[0] / e.room[0]` is a slider's value.
+- **`range`** and **`onAdjust`** are for one that the keyboard and assistive technology move too.
+
+## The constraints
+
+Each is given the place the one before it gave, and gives back its own. **Where two disagree, the
+last one wins.** Write where it may move first, where it likes to rest next, and where it must stay
+last.
+
+| Constraint | What it does |
+| --- | --- |
+| `axis("x")`, `axis("y")` | Moves along that axis only. The other stays where it was at the press, whatever the constraints after it say. |
+| `step(size, { from })` | Moves by whole steps, counted from `from` (default: the parent's start edge and top). |
+| `stops(places, { distance, measure })` | Goes to the nearest of `places`, along the axis it moves on (x, when on both). With `distance`, only to one at most that many points away. With `measure: "pointer"`, that distance is from the place the pointer asks for, not from the place the constraints before it gave. |
+| `within("parent", { padding })`, `within({ x: [min, max], y: [min, max] }, { padding })` | Stays inside its parent, or between limits of its place in points; `undefined` leaves an end open. `padding` is one number, or `start`, `end`, `top` and `bottom`. Where the area is smaller than the element, its start edge and top win. |
+
+A size or a place is in points, or a share of **the room**: the parent's size less the element's
+own. A slider of ten steps is `step("10%")` whatever its width.
+
+They are plain data, never functions: no app code runs on the interface thread. In Rust they are the
+functions of the same names in `kit_core::drag`:
+
+```rust
+use kit_core::drag::{Area, Axis, Length, axis, step, within};
+
+let constraints = [axis(Axis::X), step(Length::Percent(10.0)), within(Area::Parent)];
+```
+
+The Rust interface for apps (`crates/kit`) is not started, so there is no Rust `Draggable` yet;
+`kit_core::drag::Draggable` is the declaration it will take.
+
+**When the order matters.** A pane that keeps its smallest width, and collapses once the pointer is
+well past it: the stop at 0 is outside the limit, so it comes after it, and it is measured from the
+pointer, which goes on where the limit holds the divider back. A stop after a limit is deliberate
+here, so nothing warns about the order of a list.
+
+```tsx
+constraints={[
+  axis("x"),
+  within("parent", { padding: { start: smallest } }),
+  stops([0], { distance: smallest / 2, measure: "pointer" }),
+]}
+```
+
+For that measure the pointer counts as inside the parent, so the pane stays collapsed when the
+pointer goes on past the edge.
+
+Not built, and added when a drag asks for them: snapping to other elements' edges, `"siblings"`, a
+part that must stay visible, resistance past an edge, gliding to a place at release
+([the proposal](proposals/drag-constraints.md) has their form).
+
+## What moves with it
+
+What is inside the element moves with it. What is beside it and depends on its place (a slider's
+fill, the cells of a column) must be drawn with it in the same frame, or a frame shows them apart.
+For that the element drives a shared value, which the other binds:
+
+`name` is the shared value's name, and `at` is its value at rest, where the app has the element now;
+the interface thread adds the distance the element is drawn ahead of the app, along the axis it
+moves on.
+
+```tsx
+<Divider place={[width, 0]} constraints={[axis("x")]} drives={{ name: "pane", at: width }} onDrag={(e) => setWidth(e.placed[0])} />
+<Pane style={{ w: width }} bind={[{ p: "w", src: "pane", i: [0, 1], o: [0, 1], extend: true }]} />
+```
+
+The value is set in the frame that shows the app's new place, so the pane is `width` wide at rest
+and never counts a move twice. The slider gives `at: 0` and binds the distance alone, because its
+fill at rest is a share of a width it does not know.
+
+## How it works
+
+Everything runs on the interface thread, in `crates/backend-rune/src/draggable.rs`. The constraints
+and the arithmetic below are pure code, in `crates/core/src/drag.rs`, with their tests in
+`crates/core/tests/drag.rs`.
+
+- **At the press** it keeps the element's place and size, its parent's size, and where the pointer
+  is.
+- **At each input** the constraints give a place. Inputs are numbered (protocol.md, "Drag delay").
+  The element is drawn at the app's placement plus `the place given for this input - the place given
+  for the input the app last answered`.
+- **When the app's batch is applied**, it names the input it answers. The app's part and the
+  interface thread's part change in that one frame, by the same amount: the element never moves
+  twice and never moves back. A handler that changes nothing is answered for with an empty batch.
+- **When the app has answered the last input**, the second part is exactly zero. The element is
+  where the app put it, whatever the constraints said.
+- **On cancel** (Escape, or the window losing the gesture) it is drawn at its place at the press.
+- **A second press before the release is answered** starts from where the element is drawn, not from
+  where the app still has it. A window rarely sees one: it holds a press until the app has answered
+  what came before it (T444).
+
+**Where the app disagrees**, by putting the element somewhere other than `e.placed`: it is drawn at
+the app's place plus the travel not answered yet. The difference shows until the app has answered
+the last input, and it ends where the app put it. No frame shows it going back.
+
+**The handle.** A ref is filled only when React has committed, so the client sends which element a
+handle drags (`handle_of`) in the batch of that same commit (`syncHandles`,
+`packages/react/src/reconciler.ts`).
+
+**Right to left.** Every place, limit, stop and step counts from the start edge: the right one, in a
+parent that reads right to left. The slider itself is not yet mirrored as a whole (Q86).
+
+## How it stands with D70 and D76
+
+**D70** prefers a late frame to one that shows what the app has not produced. A dragged element shows,
+until the app answers, a place the app has not produced. The owner accepted that for drags (D206), as
+for typed keys. It is bounded: never more than the travel not answered yet, never left standing after
+the gesture, and inside what the app itself declared.
+
+**D76**: the app's commits still land whole, in one frame. No frame shows the app's new place with
+the old distance.
+
+## What it is worth
+
+A drag that goes through the app waits for its thread, for React and for the batch before a frame
+shows it. Measured on Linux (CPU painter, scale 1, `tests/bench/window_drag.py`, 2026-12-18, with the
+form before this one, whose drawing was the same), median delay from an input to the frame that shows
+it:
+
+| Case | Through the app | Drawn ahead |
 | --- | --- | --- |
 | Opaque window | 31.6 ms | 21.2 ms |
 | Opaque window, app answering each move 40 ms late | 70.3 ms | 20.6 ms |
 | Translucent window (material A) | 98.4 ms | 50.9 ms |
 
-With the translucent window, the rest is the frame's own cost: about 42 ms to encode on that
-machine.
-
-## How it is declared
-
-`follow` goes on the element that moves. Every field is optional.
-
-```tsx
-<view
-  style={{ abs: place }}
-  follow={{
-    handle: "title-bar",       // the testID of the element pressed; absent: this element or a descendant
-    axes: "both",              // "x" | "y" | "both"
-    within: { y: [28, null] }, // "parent", or limits in the parent's points per axis (null: none)
-    step: undefined,           // points between the places it may stop at
-    stops: undefined,          // or a list of places along its one axis
-    grab: "where-pressed",     // or "center": a press outside the element brings its center there
-    value: undefined,          // publishes the travel drawn ahead of the app under this name
-  }}
-  onTrack={move}               // unchanged: the app is told every input and places the element
-/>
-```
-
-- **The handle.** The element whose drag moves it. Without `handle`, a drag on the element or on
-  any descendant that listens to `track` moves it. With `handle`, a drag on the element with that
-  `testID` (`id` on the wire) moves it, wherever that element is in the tree: a slider's knob
-  follows a drag on the slider's catcher, its sibling.
-- **The app's code is unchanged.** It goes on answering `onTrack` and setting the element's place
-  from `dx` and `dy`. `follow` is a promise about where the app will put the element. The
-  interface thread draws that promise early, and the app remains free to break it.
-- **`value`.** The travel drawn ahead of the app, along the element's axis (x for `both`), is
-  published as a shared value. A `bind` can then make something else follow in the same frame.
-  The slider binds its fill's width (the bind target `w`) to the knob's value.
-- **The Rust interface.** The type is `kit_core::props::Follow`, with the same names. The Rust
-  interface for apps (`crates/kit`) is not started; it will take this type.
-
-## How it works
-
-Everything runs on the interface thread, in `crates/backend-rune/src/follow.rs`. The mapping
-from travel to place is in `kit_core::follow::place`, with its tests in
-`crates/core/tests/follow.rs`.
-
-- **At the press.** It keeps the element's place in its parent, its size, the parent's size, and
-  where the pointer pressed. That is the gesture's geometry.
-- **At each input.** Inputs are numbered (`track`'s `input`, protocol.md, "Drag delay"). The
-  place is `place(travel)`: the travel along the declared axes, the center grab, the steps, then
-  the limits, then the stops. The element is drawn at the app's layout plus
-  `place(travel now) - place(travel of the input the app last answered)`.
-- **When a batch is applied.** Each batch names the input it answers (`Batch.input`). The answered
-  place becomes that input's place, in the same frame that applies the batch's layout. The app's
-  part and the interface thread's part change together, so the element never moves twice and
-  never moves back.
-- **When the handler commits nothing.** The client sends a batch of no ops naming the input
-  (`packages/react/src/reconciler.ts`). Otherwise the offset would wait for the next commit.
-- **When the app answers the release.** The offset goes to zero. The element is then exactly where
-  the app put it, whatever the declaration said.
-- **On cancel.** Escape, or the window losing the gesture. The element is drawn at its place at the
-  press. The app's `up` with `canceled` puts it there too.
-
-**Where the app disagrees.** It may clamp somewhere else, snap to other windows, or refuse the
-move. The drawn place is still the app's placement plus the travel it has not yet answered. So
-the difference shows for at most one trip, and it ends where the app put it. No frame shows the
-element going back (the check `materials.follow-app-decides`).
-
-Nothing runs app code on the interface thread.
-
-## Right to left
-
-The axes are physical: `track`'s travel, x toward the right. In a parent that reads right to
-left:
-
-- `within`'s x limits are measured from the right edge;
-- `stops` are measured from the right edge;
-- steps count from the right edge.
-
-The tests are `right_to_left_limits_steps_and_stops_count_from_the_right` in
-`crates/core/tests/follow.rs`. The slider itself is not yet mirrored as a whole (Q86, slider.tsx).
-
-## How it stands with D70 and D76
-
-**D70.** A followed drag shows, for one trip, a place the app has not produced. This is the same
-kind of exception D76's refinement accepted for typed keys (Q87, 2026-12-16): drawn at once by
-default, with a field able to ask for the app to answer first. Here the exception is opt-in per
-element, and it is bounded:
-
-- it is never more than the travel the app has not answered;
-- it is never left standing after the gesture;
-- it is constrained by what the app itself declared.
-
-**D76.** The app's commits still land whole, in one frame. The offset is recomputed in that same
-frame from the input the commit names. So no frame shows the app's new place with the old
-offset.
-
-**What the owner decided (D206).** Drags may follow the pointer, within declared constraints,
-and the constraints API is to take inspiration from Floating UI. The two options first put
-(opt-in per element, or opting in only on macOS) were overtaken by that answer; how components
-opt in follows the choice on the constraints proposal.
-
-## What follows with it
-
-Other things in the same frame may depend on the element's place. Each must follow in the same
-frame, or a frame shows them apart.
-
-- **Part of the element.** A window's shadow and its translucent material follow with it.
-- **The slider's fill.** It ends at the knob: its width is bound (`bind` with `w`) to the knob's
-  `value`. Checked by `follow-slider.knob-and-fill`.
-- **A split view's divider** (not built). Its first pane's width would be bound the same way.
-
-An element whose dependents cannot follow does not declare `follow`.
+With the translucent window, the rest is the frame's own cost: about 42 ms to encode on that machine.
 
 ## Where it is used
 
-- **The Materials desktop example** (`apps/prototypes/materials/materialsDesktop.tsx`). Each window
-  follows the drag of its title bar, kept below the menu bar. The entry's "Dragging" switch has
-  two settings: follows the pointer (the default) and through the app.
-- **The slider** (`packages/components/src/slider.tsx`), with `shouldFollowPointer`. The knob follows the
-  catcher's drag:
-  - along x within the control;
-  - grabbed at its center when pressed on the track;
-  - in steps, with `step` or `shouldSnapToTicks`, once the control's width is known from its first drag.
-
-  The fill's width follows the knob's value. Not the component's default (D70 above).
-- **Not yet:** the split view, drag and drop, reordering.
+- **The slider** (`packages/components/src/slider.tsx`). The knob's handle is the catcher over the
+  whole control; its constraints are the axis, the step if it has one, and the parent.
+- **The Materials desktop example** (`apps/prototypes/materials/materialsDesktop.tsx`). A window's
+  handle is its title bar, which the window frame gives by ref (`WindowChromeContext`'s `barRef`); it
+  stays below the menu bar.
+- **The table's column resizing** (`packages/components/src/table.tsx`). What is dragged draws nothing:
+  its place along the header is the column's width, its handle is the separator's grab zone, and it
+  drives the value every cell of the column binds its width to. The separator is not dragged itself,
+  since the column that grows moves it already.
 
 ## What the inspect interface shows
 
-- **`drawn`.** A followed element has `following`: `offset` (drawn now, in points), `latest` (the
-  latest input), `answered` (the input the app last answered) and `held`.
-- **`drags`.** Each input that moved a followed element has `followed`: the first frame drawn
-  after the interface thread placed it. The stage `input-followed` gives its spread. The trip to
-  the app's own frame stays measured (`presented`), so both delays can be read side by side.
+- **`drawn`.** A draggable element has `dragging`: `offset`, how far from the app's placement it is
+  drawn now, in points, and `held`.
+- **`drags`.** Each input that moved one has `followed`: the first frame drawn after the interface
+  thread placed it. The stage `input-followed` gives its spread. The trip to the app's own frame stays
+  measured (`presented`), so both can be read side by side.
 
 ## Checks
 
-In `apps/prototypes/test/behaviour.py` (part `prototypes`), with the app answering each move
-40 ms late:
-
-- **`materials.follow-first-frame`.** In every frame, the window is at least where every move
-  handled before the frame began puts it. Timed on the window's own clock.
-- **`materials.follow-recorded`.** The record agrees.
-- **`materials.follow-lands`.** The window lands where the pointer took it.
-- **`materials.follow-app-decides`.** The declaration leaves out the menu bar limit that the app
-  keeps. The window ends where the app put it, with no frame going back.
-
-In `packages/components/test/behaviour.py` (part `desktop`), on a slider that follows, with the
-same 40 ms answers:
-
-- `follow-slider.first-frame`;
-- `follow-slider.knob-and-fill`;
-- `follow-slider.release` (the value, the end, and no frame going back);
-- `follow-slider.cancel`.
-
-**Without `follow`.** Every existing check and picture is unchanged, and the bench's
-`--through-app` gives the numbers of before. The first-frame checks fail when `follow` is taken
-away, as they should.
+- **`crates/core/tests/drag.rs`:** each constraint, their order, right to left, and an app that is 0
+  to 8 frames late, disagrees, is canceled or is pressed again.
+- **`packages/react/test/draggable.test.mjs`:** the handles, and an answer to every input.
+- **`apps/prototypes/test/behaviour.py`** (part `prototypes`), the app answering each move 40 ms late:
+  - `materials.follow-first-frame`: in every frame, the window is at least where every move handled
+    before the frame began puts it, timed on the window's own clock; `materials.follow-recorded`
+    says the record agrees;
+  - `materials.follow-lands`: it lands where the pointer took it;
+  - `materials.follow-press-again`: released and pressed again at once, it goes on from where it is,
+    with no frame behind the pointer's handled moves or going back;
+  - `materials.follow-app-decides`: the declaration leaves out the menu bar's limit, which the app
+    keeps; it ends where the app put it, with no frame going back;
+  - `materials.slow-cancel-restores`.
+- **`packages/components/test/behaviour.py`** (part `desktop`), a slider with the same late answers:
+  `follow-slider.first-frame`, `knob-and-fill`, `release`, `cancel`, and `press-on-track` (a press
+  beside the knob has the knob and the fill at the pointer before the app has answered).
+- **`packages/components/test/table_columns.py`** (part `table-columns`):
+  `table.resize.at-the-pointer-with-a-late-app` (header and rows together, no frame behind or going
+  back) and `table.resize.escape-restores`.
 
 ## What it does not cover
 
-- **Placements computed from more than the travel.** Snapping to other windows, guides,
-  magnetism, a list's neighbours making room: these show one trip late, as before.
-- **Drags that reflow content** beyond a bound width or height.
-- **Momentum** after release, multi-touch, and hover during a drag.
-- **Moving a whole system window.** That is the compositor's job on our OS, and the window
-  server's on macOS.
+- **Neighbors making room** (reordering a list, a tab strip, the dock): they move when the app
+  reorders, a trip later.
+- **Drags that lay out content again** beyond a bound width or height.
+- **Momentum** after release, more than one pointer, and hover during a drag.
+- **Moving a whole system window.** That is the compositor's job on our OS, and the window server's on
+  macOS.
 
-## What others do
-
-**AppKit.** A view tracked with `mouseDragged:` is moved by the app's own code on the main
-thread, which also draws, so there is no trip. A window dragged by its title bar is moved by the
-window server.
-
-**The web.** Browsers scroll on the compositor thread, but a drag runs script on the main
-thread. No declarative drag exists.
-
-## Precedent here
-
-The `drag` binding (protocol.md, "Bindings on the drawing thread") already makes an element
-follow the pointer on the interface thread, and spring back on release. `follow` differs in three
-ways:
-
-- the app answers it instead of a spring;
-- the declaration constrains it;
-- it is tied to the numbered inputs.
+The `drag` binding (protocol.md, "Bindings on the drawing thread") also has an element follow the
+pointer on the interface thread, with no app involved, and spring back on release.
 
 ## The frame's own cost: keeping a blur while what is under it is unchanged
 

@@ -1,0 +1,40 @@
+---
+id: T1590
+title: Blur: several blurred windows share their steps
+status: in-progress
+owner: t1587-blur-chains
+area: kit
+created: 2026-12-26
+updated: 2026-12-26T11:37Z
+parent: T1566
+---
+
+## Goal
+
+Several blurred windows in one picture are worked out one after the other today, each with its own set of steps on the graphics card.
+
+Read on the two real machines with T1587's trial: on one of them a further blurred window costs nearly as much as the first, also when all of them together cover the same pixels. So there it is the number of steps that costs, not the pixels.
+
+To look at: one working picture that holds the areas of all blurs that do not depend on each other, so that a frame takes the steps of one blur however many windows there are.
+
+This follows T1587, and matters for the owner's bar of 2026-12-25: a blur at 120 pictures a second without the kept picture.
+
+## Done when
+
+- [ ] Blurs of one pass that do not depend on each other are worked out in the same steps; one that lies over another still sees it blurred, as today
+- [ ] The picture is the same as before in every kind the blur's own check draws, still and moving, at each screen edge
+- [ ] Counted: the steps a frame takes with one, two and three blurred windows, before and after; memory at rest and at the most
+- [ ] Read on both real machines, by turns with the old way, before it is called a gain
+
+## Log
+
+- 2026-12-26T08:59Z assigned: t1587-blur-chains
+- 2026-12-26T09:00Z started
+- 2026-12-26T09:15Z The trial switch is on kit/t1590-shared-steps (shared steps for blurs that read no other blur's picture, two forms: taps held by the shader, or borders).
+  - first hosted run: clippy clean; pictures shared against each its own, software card: held taps 0 pixels differ, borders at most 1 level of 255
+  - the trial's narrowest windows could not be moved; fixed, the pack is being built again
+- 2026-12-26T09:57Z Reading packs for both processor types built and sent to the coordinator (branch at 6137722e2).
+  - switch off: unit tests 372/0 and the blur checks PASS 0 failed (gh-51930465514)
+  - software card: shared with taps held differs in 0 pixels, screen edges too; with borders, up to 1 level inside and 21 at the edges
+  - not measured: a shared picture partly empty (the trial's scenes pack fully)
+- 2026-12-26T11:37Z Waiting: the reading packs are with the coordinator, for the two real machines. Nothing of mine is running.

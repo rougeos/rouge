@@ -25,7 +25,7 @@ sys.path.insert(0, os.path.join(KIT, "tests", "lib"))
 from kitapp import summary, window_rect  # noqa: E402
 from launches import KEPT, Started, gdbus, owner_pid  # noqa: E402
 from lifetime import sway_close  # noqa: E402
-from painter import wait_for  # noqa: E402
+from compositor import wait_for  # noqa: E402
 
 
 def first_frame(s, timeout=20):

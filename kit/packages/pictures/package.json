@@ -1,0 +1,18 @@
+{
+  "name": "@rouge-kit/pictures",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "license": "MIT",
+  "description": "Pictures and PDF pages an app did not make: decoded by the base's confined helper, never in the app's process",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "scripts": {
+    "test": "node --test test/*.test.mjs"
+  },
+  "dependencies": {
+    "@rouge-kit/fs": "*",
+    "@rouge-kit/react": "*"
+  }
+}

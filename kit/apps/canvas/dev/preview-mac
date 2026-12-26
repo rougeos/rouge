@@ -13,7 +13,8 @@
 # - A page (`preview: page <name>`): its https address, kept in build/preview/targets.json of the
 #   main checkout, opened in the default browser.
 # Its state is in build/preview/<ID>/status.json of the main checkout, which the Tasks app reads;
-# the native module's build log beside it. It never stops or replaces the main checkout's own
+# the native module's build log beside it. Once the window is open, dev/preview-record waits for its
+# process to end and says so there. It never stops or replaces the main checkout's own
 # canvas, the Tasks app, or their module.
 set -euo pipefail
 here=$(cd "$(dirname "$0")" && pwd)
@@ -40,6 +41,7 @@ done
 tid=T$(printf '%03d' "$((10#${tid#[Tt]}))")
 dir=$main/build/preview/$tid
 status=$dir/status.json
+record=$here/preview-record
 mkdir -p "$dir"
 
 # A field of the JSON in $1 (a file or the text itself), or "".
@@ -78,10 +80,14 @@ fi
 
 if $close; then
   pid=$(field "$status" pid)
-  if alive "$pid"; then stop "$pid"; log "closed the preview of $tid"; else log "the preview of $tid is not open"; fi
+  # The record goes first: what follows the window (below) writes "closed" in one that is still there.
+  if "$record" is-running "$status"; then rm -f "$status"; stop "$pid"; log "closed the preview of $tid"; else log "the preview of $tid is not open"; fi
   rm -f "$status"
   exit 0
 fi
+
+# Windows that ended with nobody to write it down (the machine was started again).
+"$record" sweep "$main/build/preview" || true
 
 info=$(python3 "$tool" --dir "$main/tasks" preview "$tid" --print) || die "$tid has no preview"
 kind=$(field "$info" kind)
@@ -98,13 +104,14 @@ while IFS= read -r e; do [[ -n $e ]] && entries+=("$e"); done < <(field "$info" 
 
 state=$(field "$status" state)
 pid=$(field "$status" pid)
-if alive "$pid"; then
+if "$record" is-running "$status"; then
   if [[ $(field "$status" branch) == "$branch" ]]; then
     case $state in
       open) activate "$pid"; log "the preview of $tid is open (pid $pid)"; exit 0 ;;
       building|starting) log "the preview of $tid is $state"; exit 0 ;;
     esac
   fi
+  rm -f "$status"
   stop "$pid"
 fi
 
@@ -131,5 +138,16 @@ for e in "${entries[@]}"; do args+=(--entry "$e"); done
 # its own: its native module replaced the main checkout's, and a build would have gone into the
 # main checkout's target folder. Without them the branch's scripts work out their own.
 unset KIT_MAC_BUILD MAC_KEY MAC_TARGET CARGO_TARGET_DIR KIT_ADDON XDG_STATE_HOME KIT_CANVAS_RUN
-exec "$wt/kit/apps/canvas/dev/focus-mac" --task "$tid" --title "$title" --branch "$branch" --folder "$main/tasks" --tool "$tool" \
+# A branch whose own module is current does not wait for another worktree's compile. Its build-mac
+# sees to that itself once it has main's; this is for a branch from before (2026-12-23, T295).
+# Asked of the branch's own script, in the form of that time: a later one answers no here.
+module=$main/build/kit-mac/target/addon-$(basename "$wt")/kit_node_host.node
+if [[ $wt != "$main" && -f $module && -f $module.inputs ]] && "$wt/kit/apps/canvas/dev/addon-inputs" match "$wt" "$module.inputs" 2>/dev/null; then
+  export KIT_ADDON_LOCKED=1
+fi
+"$wt/kit/apps/canvas/dev/focus-mac" --task "$tid" --title "$title" --branch "$branch" --folder "$main/tasks" --tool "$tool" \
   --status "$status" "${args[@]}" "${background[@]+"${background[@]}"}"
+# The window is open. In a session of its own, as the window is: the record is this checkout's work
+# and not the branch's, which may be older.
+nohup python3 -c 'import os, sys; os.setsid(); os.closerange(3, 256); os.execv(sys.argv[1], sys.argv[1:])' \
+  "$record" follow "$status" > /dev/null 2>&1 < /dev/null &

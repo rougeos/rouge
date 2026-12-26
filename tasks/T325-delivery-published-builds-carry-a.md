@@ -1,11 +1,11 @@
 ---
 id: T325
 title: Delivery: published builds carry a version (D194)
-status: in-progress
+status: done
 owner: coordinator
 area: os
 created: 2026-12-21
-updated: 2026-12-23T04:04Z
+updated: 2026-12-25T22:52Z
 ---
 
 ## Goal
@@ -44,9 +44,9 @@ Lean: 1
 
 ## Done when
 
-- [ ] bootc status on an installed machine shows the version of the running and of the staged image, for both architectures
-- [ ] The registry holds a tag with the version for each published build, and the Release's title and notes show it
-- [ ] Two builds of one commit still give the same composefs digest: the version is in no file of the image
+- [x] bootc status on an installed machine shows the version of the running and of the staged image, for both architectures
+- [x] The registry holds a tag with the version for each published build, and the Release's title and notes show it
+- [x] Two builds of one commit still give the same composefs digest: the version is in no file of the image
 - [x] A helper that parses and orders versions, with its self-test, for T265 to use
 
 ## Log
@@ -94,3 +94,21 @@ Lean: 1
   - What happened there: the version tag 1.20261223.3262 was written and read back; then the copy to latest returned success, and the reading made just after gave the tag's earlier digest, so the job stopped before the Release and the pruning. Read a few minutes later from here: latest, the version tag and the commit's tag all hold the new index (sha256:e9dc1c29...). So the image is published and the tag moved; the GitHub Release still holds the build before, until main's next run.
   - The lab image's job did the same two writes in the same run and passed, so this is the registry answering a read just after a write with the earlier value, not the tool's logic.
   - Fixed in os/tools/lab-tag: after a copy the tag is read again for about a minute (0, 3, 7, 15, 30 s) before the copy is called failed; four cases in its self-test. Committed to main with no build of its own; main's next run is the first to use it. The failed job is not run again: by then a newer run of main holds the tag
+- 2026-12-23T04:07Z Coordinator: read on the published image of main at 4ae16f1f.
+  - The registry holds the version tag 1.20261223.3262 on the dev index, with both architectures in it (amd64 and arm64), and the lab image has the same tag.
+  - On the lab PC (x86_64), updated to it: bootc status shows version 1.20261223.3262 for the running image and 0.1 for the one before; rouge-update status says 'Runs: 1.20261223.3262' and 'Kept to go back to: unversioned'.
+  - Not yet seen: a staged image's version (the next update of the lab PC shows it), aarch64 (the Mac's VM), the Release's title and notes (that step was skipped in this run, see the entry before), and the two builds of one commit
+- 2026-12-23T05:48Z checked: The registry holds a tag with the version for each published build, and the Release's title and notes show it
+- 2026-12-23T05:48Z Coordinator: main's run 51251845661 (02ec9cc1) is read, green on every job in 48.4 min, and is the first to publish end to end with a version: tags rouge-dev:1.20261223.3346 and latest written (the tag tool's read-back in use, no stale reading this time), and the Release replaced as 'rouge-dev 2026-12-23.3346' with its four files and the version in its notes. So the second item holds. Its first item is seen for the running image on the lab PC and, in this run, on the aarch64 disk started under emulation ('booted ... version 1.20261223.3346'); the staged image's version is still to be seen, with T265's check on the lab PC
+- 2026-12-23T07:27Z Coordinator: bootc status on the lab PC (x86_64) shows the versions of the running image and of the one kept (1.20261223.3401 and 1.20261223.3262). aarch64 is still to be read
+- 2026-12-25T00:39Z checked: Two builds of one commit still give the same composefs digest: the version is in no file of the image
+- 2026-12-25T00:39Z Item 3 is shown by the daily check: the images' elements, the test and the Nvidia one included, come out the same, byte for byte, when built again (run 51683179520 for main's present ones). The version is written after that, at the sealing, as a label of the image and in no file of it.
+  - Left: item 1 on aarch64.
+- 2026-12-25T22:52Z checked: bootc status on an installed machine shows the version of the running and of the staged image, for both architectures
+- 2026-12-25T22:52Z done
+
+## Result
+
+Every published build carries a version, taken from its commit (D194): in the image's label, in a tag and in the release's title.
+
+A computer shows it for what runs and what is staged. The staged one is read in every full run on x86_64; the running one also on the test PC and in an arm64 virtual machine (T568).

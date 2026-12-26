@@ -12,13 +12,21 @@ from PIL import Image, ImageStat
 APP = Path(__file__).resolve().parents[1]
 KIT = APP.parents[1] / "kit"
 sys.path.insert(0, str(KIT / "tests/lib"))
-sys.path.insert(0, str(KIT / "packages/components/test"))
 from kitapp import App, centre, pointer, window_rect
-from behaviour import check, click, failures, node, typed, wait_for, walk
+from checks import check, failures
+from driving import click, typed, wait_for
+from reading import node, walk
 
 
 MANIFEST = json.loads((APP / "package.json").read_text())
 SIZE = MANIFEST["kit"]["size"]
+
+
+def launch_env(root):
+    home = Path(root).resolve()
+    data = home / "apps" / MANIFEST["kit"]["id"] / "data"
+    data.mkdir(mode=0o700, parents=True, exist_ok=True)
+    return {"HOME": str(home), "XDG_DATA_HOME": str(data)}
 
 
 def check_size(app, name):
@@ -36,6 +44,11 @@ def exercise(app, home):
     app.wait_sockets()
     app.inspect.idle(5)
     check_size(app, "files-home.window-size")
+    # The sidebar's list, and with it its fade and its scroll bar, starts on the content card's top line (T539).
+    ids = ("files-sidebar-list", "files-content")
+    drawn = app.inspect.call("drawn", ids=list(ids)) or {}
+    tops = [((drawn.get(i) or {}).get("bounds") or [None, None])[1] for i in ids]
+    check("files-home.sidebar-top", None not in tops and abs(tops[0] - tops[1]) < 0.5, dict(zip(ids, tops)))
     ascending = ["Documents", "Music", "Pictures", ".profile", "A.txt", "Z.txt"]
     descending = ["Pictures", "Music", "Documents", "Z.txt", "A.txt", ".profile"]
     check("files-home.contents", rows(app) == ascending, rows(app))
@@ -164,7 +177,7 @@ def main():
             (home / name).touch()
         app = App(bundle=str(APP / args[args.index("--bundle") + 1]), cwd=APP, size=None,
                   args=args[args.index("--bundle") + 2:],
-                  env={"HOME": root, "KIT_WATCH_DRAWN": "files-table-*"})
+                  env={**launch_env(root), "KIT_WATCH_DRAWN": "files-table-*"})
         try:
             exercise(app, home)
         finally:

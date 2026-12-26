@@ -1,0 +1,162 @@
+#!/usr/bin/env python3
+"""The list of what the compositor offers, against the compositor's own table, with no image
+(tasks T611, T699).
+
+    offered-globals-check            compare os/tests/offered-globals with the table
+    offered-globals-check self-test
+
+The table is desktop/compositor/src/globals.rs AT THE COMMIT os/elements/rouge/compositor.bst
+pins: the image is built from that commit, which may be older than the working tree. So the list
+changes in the commit that moves the pin. A shallow checkout lacks the commit and it is fetched;
+when it cannot be read, that is a failure and never a pass. A working tree whose table differs
+from the list gets a warning: the next move of the pin needs the list changed.
+
+Names and who is offered each are compared. Versions are NOT: globals.rs does not hold them.
+The image test (integrity G21) compares those.
+"""
+import os
+import re
+import subprocess
+import sys
+import tempfile
+
+ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+sys.path.insert(0, os.path.join(ROOT, "os/tests"))
+from offered_globals import HEADER, differences, parse  # noqa: E402
+
+LIST = "os/tests/offered-globals"
+ELEMENT = "os/elements/rouge/compositor.bst"
+TABLE = "desktop/compositor/src/globals.rs"
+RULES = {"All": "all", "NotApps": "programs", "Shell": "shell"}
+
+
+class CouldNotRead(Exception):
+    pass
+
+
+def table(source):
+    """{name: who} of the table in globals.rs. Anything in it that is not an entry or a comment
+    is refused, so that an entry written another way is not passed over."""
+    body = re.search(r"^const TABLE: &\[\(&str, Rule\)\] = &\[\n(.*?)^\];", source, re.M | re.S)
+    if not body:
+        raise CouldNotRead(f"{TABLE} has no TABLE as this check knows it")
+    code = re.sub(r"//[^\n]*", "", body[1])
+    entry = re.compile(r'\(\s*"([a-z0-9_]+)",\s*(All|NotApps|Shell),?\s*\),?')
+    rest = entry.sub("", code).strip()
+    if rest:
+        raise CouldNotRead(f"{TABLE}: not read as an entry of the table: {rest[:80]!r}")
+    return {name: RULES[rule] for name, rule in entry.findall(code)}
+
+
+def pinned(root):
+    """(the pinned commit, its globals.rs)."""
+    with open(os.path.join(root, ELEMENT)) as f:
+        refs = re.findall(r"^  ref: ([0-9a-f]{40})$", f.read(), re.M)
+    if len(refs) != 1:
+        raise CouldNotRead(f"{ELEMENT} has {len(refs)} commits pinned, not one")
+
+    def git(*args):
+        return subprocess.run(["git", "-C", root, *args], capture_output=True, text=True, timeout=180)
+
+    said = ""
+    if git("cat-file", "-e", f"{refs[0]}^{{commit}}").returncode:
+        said = git("fetch", "--quiet", "--no-tags", "--depth=1", "origin", refs[0]).stderr
+    shown = git("show", f"{refs[0]}:{TABLE}")
+    if shown.returncode:
+        raise CouldNotRead(f"{TABLE} at the pinned commit {refs[0]}: {(said + shown.stderr).strip()[-300:]}")
+    return refs[0], shown.stdout
+
+
+def compare(listed, found):
+    """One line a difference between the list and a table."""
+    out = [f"{n} is in the table ({w}) and not in the list" for n, w in sorted(found.items()) if n not in listed]
+    out += [f"{n} is in the list and not in the table" for n in sorted(listed) if n not in found]
+    out += [f"{n}: the table says {w}, the list {listed[n][0]}"
+            for n, w in sorted(found.items()) if n in listed and listed[n][0] != w]
+    return out
+
+
+def check(root):
+    try:
+        with open(os.path.join(root, LIST)) as f:
+            listed = parse(f.read())
+        commit, source = pinned(root)
+        differ = compare(listed, table(source))
+    except (CouldNotRead, OSError, ValueError, subprocess.TimeoutExpired) as e:
+        print(f"offered-globals: could not read: {e}", file=sys.stderr)
+        return 1
+    for d in differ:
+        print(f"offered-globals: at {commit[:9]}: {d}", file=sys.stderr)
+    if differ:
+        print(f"offered-globals: {LIST} is not the table of the pinned compositor. Who may have a global is "
+              "ruled before it is added (os/docs/apps.md)", file=sys.stderr)
+        return 1
+    try:
+        with open(os.path.join(root, TABLE)) as f:
+            ahead = compare(listed, table(f.read()))
+    except (CouldNotRead, OSError) as e:
+        ahead = [str(e)]
+    for d in ahead:
+        print(f"::warning::offered-globals: the working tree's compositor is ahead of the list: {d}")
+    print(f"offered-globals: {len(listed)} globals, as the table at {commit[:9]} has them")
+    return 0
+
+
+def self_test():
+    bad = 0
+
+    def case(name, ok):
+        nonlocal bad
+        bad += not ok
+        print(f"self-test: {'ok  ' if ok else 'FAIL'} {name}", file=sys.stderr)
+
+    def refused(f, *args):
+        try:
+            f(*args)
+        except (CouldNotRead, ValueError):
+            return True
+        return False
+
+    rows = "a | all | D1 | always | 2\nb | programs | not ruled | always | 1\nc | shell | D1 | always | -\n" \
+           "d | all | D1 | optional | 3\n"
+    listed = parse(f"{HEADER}\n# a comment\n\n{rows}")
+    source = ('const TABLE: &[(&str, Rule)] = &[\n    // why\n    ("a", All),\n    ("b", NotApps), // why\n'
+              '    ("c", Shell),\n    (\n        "d",\n        All,\n    ),\n];\n')
+    found = table(source)
+    case("a table and its list agree", compare(listed, found) == [])
+    case("a name too many in the table", len(compare(listed, {**found, "e": "shell"})) == 1)
+    case("a name the table lacks", len(compare(listed, {k: v for k, v in found.items() if k != "c"})) == 1)
+    case("another rule", len(compare(listed, {**found, "b": "all"})) == 1)
+    case("an entry written another way is refused", refused(table, source.replace('("a", All)', "(A, All)")))
+    case("no table is refused", refused(table, "fn main() {}\n"))
+    app = {"a": 2, "d": 3}
+    program = {**app, "b": 1}
+    case("an app finds its part", differences(listed, app, "app") == [])
+    case("a program finds its part", differences(listed, program, "program") == [])
+    case("an optional name may be absent", differences(listed, {"a": 2}, "app") == [])
+    case("a lower version passes", differences(listed, {**app, "a": 1}, "app") == [])
+    case("a higher version fails, with both numbers",
+         differences(listed, {**app, "a": 4}, "app") == ["a is offered at version 4; the highest the list holds is 2"])
+    case("a name not listed fails", len(differences(listed, {**app, "new": 1}, "app")) == 1)
+    case("a program's name offered to an app fails", len(differences(listed, program, "app")) == 1)
+    case("the shell's name offered to a program fails", len(differences(listed, {**program, "c": 1}, "program")) == 1)
+    case("a name missing fails", len(differences(listed, app, "program")) == 1)
+    for name, text in (("another header", f"x\n{rows}"), ("twice", f"{HEADER}\n{rows}{rows}"),
+                       ("four fields", f"{HEADER}\na | all | D1 | 2\n"), ("an unknown who", f"{HEADER}\na | any | D1 | always | 2\n"),
+                       ("no version", f"{HEADER}\na | all | D1 | always | -\n"), ("nothing listed", f"{HEADER}\n")):
+        case(f"a list is refused: {name}", refused(parse, text))
+    with tempfile.TemporaryDirectory() as root:
+        os.makedirs(os.path.join(root, os.path.dirname(ELEMENT)))
+        with open(os.path.join(root, ELEMENT), "w") as f:
+            f.write(f"sources:\n- kind: git_repo\n  ref: {'0' * 40}\n")
+        subprocess.run(["git", "init", "-q", root], check=True)
+        case("a commit that cannot be fetched is not read", refused(pinned, root))
+    return 1 if bad else 0
+
+
+if __name__ == "__main__":
+    if sys.argv[1:] == ["self-test"]:
+        sys.exit(self_test())
+    if sys.argv[1:]:
+        sys.exit(__doc__)
+    sys.exit(check(ROOT))

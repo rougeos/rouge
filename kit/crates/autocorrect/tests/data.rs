@@ -26,8 +26,14 @@ fn english() {
     }
     assert!(w.is_never("fuck"), "the never list is loaded");
     assert_eq!(w.correction("becasue", by_the_list(&w)), Some("because".into()));
-    // A slip common enough to be among the known words is left alone: the price of protecting names.
-    assert_eq!(w.correction("becuase", by_the_list(&w)), None);
+    // Slips common enough to be among the known words: two letters swapped, one doubled.
+    for (typed, want) in [("becuase", "because"), ("teh", "the"), ("untill", "until")] {
+        assert!(w.is_known(typed), "{typed}");
+        assert_eq!(w.correction(typed, by_the_list(&w)), Some(want.into()), "{typed}");
+    }
+    // Any other known word is left alone.
+    assert!(w.is_known("wifi"));
+    assert_eq!(w.correction("wifi", by_the_list(&w)), None);
 }
 
 #[test]

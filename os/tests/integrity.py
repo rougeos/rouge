@@ -32,6 +32,8 @@ import traceback
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "tools"))
 import vmtest  # noqa: E402
 from integrity_groups import GROUPS, NO_TEST_DISK  # noqa: E402  (which CI job runs which test; also the run order)
+import published_desktop  # noqa: E402
+import person_times  # noqa: E402
 
 A = None  # parsed arguments
 RESULTS = []
@@ -192,6 +194,14 @@ def record(tid, title, criterion, passed, evidence, **extra):
     RESULTS.append(r)
     print(f"== {tid}: {r['result'].upper()} - {title}\n{evidence}\n", flush=True)
     write_results()
+
+
+def verdict(checks, lost):
+    """A test's result from its checks. With a fact that was not read
+    (vmtest.NotRead) it is inconclusive, unless a check had failed before."""
+    if lost and all(checks.values()):
+        return "inconclusive"
+    return all(checks.values()) and bool(checks)
 
 
 def write_results():
@@ -369,8 +379,8 @@ def t_baseline():
 # S1 (spec 24 section 12): which network-waiting units the boot started. A
 # unit that never left the inactive state has both timestamps at 0; one that
 # left it after the boot finished (the manager's FinishTimestampMonotonic) was
-# started later, by a timer for instance (fwupd-refresh.timer fires within
-# the hour), and is reported but not counted. Template instances
+# started later, by a timer for instance (fwupd-refresh.timer fires after
+# 15 minutes and a delay), and is reported but not counted. Template instances
 # (systemd-networkd-wait-online@eth0.service) are listed only once loaded,
 # which is enough: an instance the boot never loaded never ran.
 NET_WAIT_UNITS = (
@@ -522,6 +532,68 @@ def check_enabled(presets_out, links_out):
     return problems, table
 
 
+def enabled_here():
+    """`integrity.py enabled`, run inside an image (the lint job, on every
+    image; task T247): fail if a unit is enabled that our preset files do not
+    name. S1 checks the same on the booted TEST image, and more."""
+    def read(command):
+        return subprocess.run(["sh", "-c", command], capture_output=True, text=True, check=True).stdout
+
+    problems, table = check_enabled(read(OUR_PRESETS), read(ENABLE_LINKS))
+    bad = [p for p in problems if "is enabled but not on our list" in p]
+    print("\n".join(bad) or f"enabled units: {len(table)} read, all on our list")
+    if bad or not table:
+        sys.exit(1)
+
+
+# What may listen on the network, loopback aside (task T247): (protocol,
+# program, port; None for any) with the reason. S1 reads the TEST image, which
+# has the product's units and the development door: the product has no shell.
+LISTENERS = {
+    ("udp", "systemd-network", 68): "DHCP: the wired network's address",
+    ("udp", "systemd-network", 546): "DHCPv6, when a router asks for it",
+    ("udp", "avahi-daemon", None): "mDNS (5353) and its port for one-off queries (Q157)",
+    ("udp", "systemd-timesyn", None): "the clock's own port while it asks a time server",
+    ("tcp", "sshd", 22): "the development door, in the TEST image alone",
+}
+
+
+def listening_problems(out):
+    """What `ss -Hlntup` shows that LISTENERS does not allow. Output without
+    avahi's mDNS port was not read, and is a problem too."""
+    problems, read = [], False
+    for line in out.replace("\r", "").splitlines():
+        f = line.split()
+        if len(f) < 6 or f[0] not in ("udp", "tcp"):
+            continue
+        address, port = f[4].rsplit(":", 1)
+        if address.startswith(("127.", "[::1]")):
+            continue
+        program = (re.search(r'\(\("([^"]*)"', line) or [None, "?"])[1]
+        read = read or (program, port) == ("avahi-daemon", "5353")
+        if (f[0], program, int(port)) not in LISTENERS and (f[0], program, None) not in LISTENERS:
+            problems.append(f"listens: {f[0]} {f[4]} {program}")
+    return problems if read else problems + ["the list of listening sockets was not read"]
+
+
+# udisks2 is not started with the system (T322): the bus starts it when a
+# program first asks, and it then knows the removable disk of the machine.
+# The disk's state is read before the ask, so that a start-up that asks shows.
+UDISKS_STATE = ("echo \"state $(systemctl show -P ActiveState udisks2.service)\"; "
+                "echo \"ever started $(systemctl show -P ActiveEnterTimestampMonotonic udisks2.service)\"")
+UDISKS_ASK = ("udisksctl status 2>&1; udisksctl info -b /dev/disk/by-label/T322USB 2>&1 | grep -E 'IdLabel|Drive:'; "
+              "echo \"state $(systemctl show -P ActiveState udisks2.service)\"")
+
+
+def udisks_problems(before, after):
+    """What is wrong with the two readings of the removable disk's test."""
+    bad = [f"before anyone asked, not so: {w}" for w in ("state inactive", "ever started 0")
+           if w not in before.splitlines()]
+    bad += [f"asked, not seen: {w}" for w in ("T322USB", "QEMU HARDDISK", "state active")
+            if w not in after]
+    return bad
+
+
 def t_startup():
     """S1: nothing in the boot waits for the network; only our list of units
     is enabled; nothing redoes at boot what the image already holds;
@@ -533,13 +605,23 @@ def t_startup():
     crit = ("Once the boot has finished (systemctl is-system-running --wait), neither network-online.target nor "
             "any *-wait-online.service unit was started before the boot finished; every enabled system and user unit "
             "is enabled by a rule of our preset files, every 'enable' rule of ours names an enabled unit, and our "
-            "10-rouge.preset files end with 'disable *'; none of the ConditionNeedsUpdate units (" + ", ".join(NEEDS_UPDATE) +
-            ") ran, and the journal's catalog is readable; the login banner names Rouge and its version, not the "
-            "platform (T076); userspace start-up is at most " + str(USERSPACE_LIMIT) + " s in each of the boots; "
+            "10-rouge.preset files end with 'disable *'; only what LISTENERS names listens on the network; none of the ConditionNeedsUpdate units (" + ", ".join(NEEDS_UPDATE) +
+            ") ran, and the journal's catalog is readable; the login banner names Rouge and its variant, not the "
+            "platform (T076); nothing in the start waits for a graphics card's driver: status lines only when "
+            "something fails, no splash, dm_crypt loaded without waiting, text prompts after the account service "
+            "(T1495); userspace start-up is at most " + str(USERSPACE_LIMIT) + " s in each of the boots; "
             "the systemd-analyze line, the top 15 of "
-            "systemd-analyze blame and systemd-analyze critical-chain are recorded, with no threshold")
+            "systemd-analyze blame and systemd-analyze critical-chain are recorded, with no threshold; "
+            "udisks2 has not run when the start has finished, and the first program that asks gets it, with the "
+            "USB disk of the machine (T322)")
     d = overlay("S1")
-    with vm(d, "S1") as v:
+    usb = os.path.join(A.work, "s1-usb.img")
+    with open(usb, "wb") as f:
+        f.truncate(64 << 20)
+    sh("mkfs.ext4", "-q", "-F", "-L", "T322USB", usb)
+    stick = ["-device", "qemu-xhci,id=t322", "-drive", f"if=none,id=t322stick,format=raw,file={usb}",
+             "-device", "usb-storage,bus=t322.0,drive=t322stick,removable=on"]
+    with vm(d, "S1", extra_args=stick) as v:
         try:
             secs = v.login(300)
         except vmtest.Timeout as e:
@@ -581,12 +663,8 @@ def t_startup():
             # (spec 24 section 12.7) a new one per boot would show here as a leak.
             ("tpm nv indices", "echo \"nv indices $(tpm2_getcap handles-nv-index 2>/dev/null | grep -c '^-')\"; "
                                "tpm2_getcap handles-nv-index 2>&1 | tr '\\n' ' '"),
-            # Who starts systemd-nsresourced: its socket, its userdb link, and
-            # when it and userdbd became active (spec 24 section 12.7).
-            ("nsresourced", "ls -l /run/systemd/userdb/ 2>&1; "
-                            "for u in systemd-nsresourced.socket systemd-nsresourced.service systemd-userdbd.service rouge-accounts.service; do "
-                            "echo \"$u $(systemctl show -P ActiveState $u) active-at $(systemctl show -P ActiveEnterTimestampMonotonic $u)\"; done; "
-                            "journalctl -b -o short-monotonic --no-pager -u systemd-nsresourced.service 2>&1 | head -5"),
+            # What listens on the network (task T247).
+            ("listening", "ss -Hlntup"),
             # T096: when each unit that touches the ESP (/boot, an automount of
             # systemd-gpt-auto-generator) and the TPM setup left the inactive
             # state and became active, and their own messages (spec 24
@@ -595,10 +673,22 @@ def t_startup():
             ("watched units", WATCHED_CMD),
             ("esp timeline", ESP_TIMELINE),
             ("switch-root timeline", SWITCH_TIMELINE),
+            # What would wait for a graphics card's driver (T1495, spec 24
+            # section 12.13).
+            ("console", "echo \"status $(systemd-analyze cat-config systemd/system.conf | sed -n 's/^ShowStatus=//p' | tail -1)\"; echo \"splash $(command -v plymouthd || echo none)\"; "
+                        "echo \"dm_crypt $(modprobe -c | grep -c '^options dm_crypt async_probe=1$')\"; "
+                        "echo \"text logins $(systemd-analyze cat-config systemd/logind.conf | grep -c '^NAutoVTs=0$')\"; "
+                        "for u in getty@tty1 $(systemctl list-units --no-legend --plain 'serial-getty@*.service' | awk '{print $1}'); do "
+                        "echo \"prompt $u $(systemctl show -P After $u | tr ' ' '\\n' | grep -cx rouge-accounts.service)\"; done"),
             ("counts", "echo \"services started $(systemd-analyze blame --no-pager 2>/dev/null | grep -c '\\.service$')\"; "
                        "echo \"units active $(systemctl list-units --state=active --no-legend --plain | wc -l)\"; "
                        "echo \"enable links $(find /etc/systemd/system /etc/systemd/user -type l | wc -l)\""),
         ]:
+            try:
+                _, out[name] = v.run(cmd, timeout=120)
+            except vmtest.Timeout as e:
+                out[name] = f"timeout: {e}"
+        for name, cmd in [("udisks before", UDISKS_STATE), ("udisks asked", UDISKS_ASK)]:
             try:
                 _, out[name] = v.run(cmd, timeout=120)
             except vmtest.Timeout as e:
@@ -619,7 +709,6 @@ def t_startup():
                              "systemd-analyze blame --no-pager 2>&1 | grep -v '\\.device$' | head -8; "
                              "echo \"services started $(systemd-analyze blame --no-pager 2>/dev/null | grep -c '\\.service$')\"; "
                              + WATCHED_CMD + "; "
-                             "echo \"nsresourced $(systemctl show -P ActiveState systemd-nsresourced.service)\"; "
                              "echo \"nv indices $(tpm2_getcap handles-nv-index 2>/dev/null | grep -c '^-')\"", timeout=300)
             except vmtest.Timeout as e:
                 o = f"timeout: {e}"
@@ -642,6 +731,7 @@ def t_startup():
             if left > 0:
                 (started if finish == 0 or left <= finish else later).append(" ".join(f[1:]))
     problems, enabled_table = check_enabled(out["our presets"], out["enable links"])
+    problems += listening_problems(out["listening"])
     startup = startup_record(boot_texts)
     slow = [f"boot {i + 1}: {b['userspace']} s" for i, b in enumerate(startup)
             if b.get("userspace", 0) > USERSPACE_LIMIT]
@@ -655,11 +745,17 @@ def t_startup():
                 ran.append(f[1])
         elif len(f) == 2 and f[0] == "catalog" and f[1].isdigit():
             catalog = int(f[1])
+    console = [line.strip() for line in out["console"].splitlines() if line.strip()]
+    prompts = [line for line in console if line.startswith("prompt ")]
+    waits = [f"not so: {want}" for want in ("status auto", "splash none", "dm_crypt 1", "text logins 1") if want not in console]
+    waits += [line for line in prompts if not line.endswith(" 1")] + ([] if len(prompts) > 1 else ["prompts not seen"])
     # The check must have seen network-online.target and the boot's end, or
     # it proves nothing; likewise the preset rules and the needs-update units.
     ok = (seen > 0 and finish > 0 and not started and "Startup finished" in out["systemd-analyze"]
           and bool(enabled_table) and not problems and checked == len(NEEDS_UPDATE) and not ran and catalog > 0 and named
-          and measured and not slow)
+          and measured and not slow and not waits)
+    udisks = udisks_problems(out["udisks before"], out["udisks asked"])
+    ok = ok and not udisks
     ev = (f"login after {secs:.0f} s\n"
           f"network-waiting units started by the boot: {', '.join(started) if started else 'none'} ({seen} checked)\n"
           f"started after the boot finished (not counted): {', '.join(later) if later else 'none'}\n"
@@ -667,6 +763,8 @@ def t_startup():
           + "".join(f"  {p}\n" for p in problems)
           + f"ConditionNeedsUpdate units that ran: {', '.join(ran) if ran else 'none'} ({checked} checked); "
           f"journal catalog lines: {catalog}\n{named_ev}\n"
+          f"udisks2 started on demand: {'; '.join(udisks) if udisks else 'yes, with the USB disk'}\n"
+          f"what could wait for a graphics card's driver: {'; '.join(waits) if waits else 'nothing'} ({'; '.join(console)})\n"
           f"start-up per boot (s; userspace over {USERSPACE_LIMIT} s fails: {', '.join(slow) if slow else 'none'}):\n"
           + "".join(f"  boot {i + 1}: " + ", ".join(f"{k} {v}" for k, v in b.items() if k != "units")
                     + "; " + ", ".join(f"{u.split('.')[0]} {t}" for u, t in sorted(b["units"].items())) + "\n"
@@ -856,6 +954,8 @@ def t_esp_check():
             _, rd = v.run(READ, timeout=60)
             _, logs = v.run(ESP_LOG)
             _, bootc = v.run("timeout 60 bootc status 2>&1 | tail -3; echo rc=$?", timeout=90)
+            if kind == "hang":
+                person_times.slow(v, "the check of the ESP is made to hang (S2)")
             v.poweroff()
         f = esp_fields(st)
         m = re.search(r"read rc=(\d+) ms=(\d+)", rd)
@@ -883,6 +983,7 @@ def t_esp_check():
                           "dev=$(findmnt -nro SOURCE -t vfat /boot); echo \"esp $dev\"; "
                           "echo \"state byte (FAT32 offset 65) $(dd if=$dev bs=1 skip=65 count=1 2>/dev/null | od -An -tx1)\"")
         mark = v.mark()
+        person_times.cut(v, "S4: reset as a power cut")
         v.send("\necho b > /proc/sysrq-trigger\n")
         if not relogin(v, mark):
             record("S4", title, crit, False, f"before the reset:\n{before}\nno login after the reset\n{tail(v)}")
@@ -901,6 +1002,212 @@ def t_esp_check():
     record("S4", title, crit, ok,
            f"before the reset:\n{before}\nmarker after the reset: {marker}\n{st}\n"
            f"[the check's output]\n{fsck}\n{logs}")
+
+
+# --- Bluetooth: paired devices belong to the computer (task T896) ---------------
+
+BT_KEPT = "/var/lib/rouge/area/shared/bluetooth"
+# Three virtual controllers of BlueZ's own (test/btvirt.bst), which see each
+# other: the first is the computer's, the second a device to pair with, the
+# third a stranger's device that is only near. One BlueZ drives all three.
+BT_START = (
+    "modprobe hci_vhci; systemctl reset-failed rouge-test-btvirt.service 2>/dev/null; "
+    "systemd-run --quiet --collect --unit=rouge-test-btvirt /usr/libexec/rouge-test/btvirt -l3 && "
+    "end=$((SECONDS+45)); while [ $SECONDS -lt $end ]; do n=$(for h in 0 1 2; do busctl --timeout=3 get-property org.bluez /org/bluez/hci$h "
+    "org.bluez.Adapter1 Powered 2>/dev/null; done | grep -c 'b true'); [ \"$n\" = 3 ] && break; sleep 0.5; done; echo \"controllers $n\"")
+# The computer looks for devices while the two others can be found, then pairs
+# with the second. bluetoothctl says yes for both sides (its answer for tests).
+BT_PAIR = (
+    "a() { busctl --timeout=3 get-property org.bluez /org/bluez/hci$1 org.bluez.Adapter1 Address | cut -d'\"' -f2; }; "
+    "[ -n \"$(a 0)\" ] || { echo 'pair rc=no-bluetooth'; false; } && { "
+    "d=dev_$(a 1 | tr : _); c=dev_$(a 2 | tr : _); "
+    "for h in 1 2; do busctl set-property org.bluez /org/bluez/hci$h org.bluez.Adapter1 Alias s device-$h; "
+    "busctl set-property org.bluez /org/bluez/hci$h org.bluez.Adapter1 Discoverable b true; done; "
+    "systemd-run --quiet --collect --unit=rouge-test-btagent sh -c "
+    "\"(sleep 1; echo default-agent; echo select $(a 0); sleep 1; echo scan on; sleep 90) | bluetoothctl --agent auto:NoInputNoOutput\"; "
+    "end=$((SECONDS+30)); while [ $SECONDS -lt $end ]; do "
+    "busctl --timeout=3 get-property org.bluez /org/bluez/hci0/$d org.bluez.Device1 Address >/dev/null 2>&1 "
+    "&& busctl --timeout=3 get-property org.bluez /org/bluez/hci0/$c org.bluez.Device1 Address >/dev/null 2>&1 && break; sleep 0.5; done; "
+    "sleep 2; busctl --timeout=40 call org.bluez /org/bluez/hci0/$d org.bluez.Device1 Pair 2>&1; echo \"pair rc=$?\"; "
+    "systemctl stop rouge-test-btagent.service; sleep 1; }")
+BT_STATE = "; ".join([
+    "a() { busctl --timeout=3 get-property org.bluez /org/bluez/hci$1 org.bluez.Adapter1 Address 2>/dev/null | cut -d'\"' -f2; }; A=$(a 0); B=$(a 1); C=$(a 2)",
+    'echo "area $(mountpoint -q /var/lib/rouge/area && echo open || echo closed)"',
+    'echo "service $(systemctl show -P ActiveState bluetooth.service) $(systemctl show -P Result bluetooth.service)"',
+    'echo "addresses $A $B $C"',
+    'echo "paired $(busctl --timeout=3 get-property org.bluez /org/bluez/hci0/dev_$(echo $B | tr : _) org.bluez.Device1 Paired 2>&1)"',
+    'echo "folder $(tr "\\0" "\\n" < /proc/$(systemctl show -P MainPID bluetooth.service)/environ | sed -n s/^STATE_DIRECTORY=//p)"',
+    'F=$(tr "\\0" "\\n" < /proc/$(systemctl show -P MainPID bluetooth.service)/environ | sed -n s/^STATE_DIRECTORY=//p)',
+    'echo "folder-mode $(stat -c %a:%U $F 2>&1)"',
+    'echo "folder-on $(findmnt -nro FSTYPE -T $F 2>&1)"',
+    'echo "key $(grep -cE "^\\[(LinkKey|LongTermKey|PeripheralLongTermKey|SlaveLongTermKey)\\]" $F/$A/$B/info 2>/dev/null)"',
+    'echo "info $(sha256sum $F/$A/$B/info 2>/dev/null | cut -c1-16)"',
+    'echo "stranger-known $(test -d $F/$A/$C && echo yes || echo no)"',
+    'echo "stranger-written-down $(test -e $F/$A/cache/$C && echo yes || echo no)"',
+    'echo "people $(loginctl list-users --no-legend | awk "{print \\$2}" | tr "\\n" " ")"',
+    'echo "protocols $(ls -d /sys/module/rfcomm /sys/module/bnep /sys/module/hidp 2>/dev/null | wc -l)"',
+    'echo "log $(journalctl -b -o cat --no-pager -u bluetooth.service | tail -4 | tr "\\n" "|")"'])
+
+
+def t_bluetooth():
+    """BT1, BT2, BT3: a device paired once stays paired over a restart with
+    nobody signed in, a device that was only near is not remembered, and
+    Bluetooth works with a machine area that does not open (task T896)."""
+    title = "A Bluetooth device stays paired over a restart, with nobody signed in"
+    crit = ("Three virtual controllers of BlueZ's own (btvirt) see each other; the first pairs with the second. BlueZ "
+            f"keeps its folder in the machine area ({BT_KEPT}, root's alone), with the pairing's key. After a restart, "
+            "with no account signed in but the console's root, the same device is paired, by the same record. The adapter "
+            "brings RFCOMM, BNEP and HIDP with it (task T513)")
+    title2 = "A Bluetooth device that was only near is not remembered after a restart"
+    crit2 = ("The third controller was seen by the first one's search and never paired: BlueZ writes it down (cache/), and "
+             "after a restart nothing of it is left in the machine area, while the paired device is")
+    title3 = "Bluetooth works with a machine area that does not open"
+    crit3 = ("The same disk started with another TPM: the area is closed, bluetooth.service is active, the device paired "
+             "before is not known, BlueZ's folder has the same path, root's alone and in memory, and pairing works")
+    d = overlay("BT1")
+    with vm(d, "BT1") as v:
+        v.login(300)
+        rc, tool = v.run("ls -l /usr/libexec/rouge-test/btvirt 2>&1")
+        if rc != 0:
+            for tid, t, c in (("BT1", title, crit), ("BT2", title2, crit2), ("BT3", title3, crit3)):
+                record(tid, t, c, False, f"the TEST image has no virtual controllers: {tool}")
+            v.poweroff()
+            return
+        _, up1 = v.run(BT_START, timeout=120)
+        _, pair = v.run(BT_PAIR, timeout=180)
+        _, one = v.run(BT_STATE)
+        mark = v.mark()
+        v.send("\nsystemctl reboot\n")
+        again = relogin(v, mark)
+        up2, two = "", ""
+        if again:
+            _, up2 = v.run(BT_START, timeout=120)
+            _, two = v.run(BT_STATE)
+            v.poweroff()
+    f, g = esp_fields(one), esp_fields(two)
+    paired = (f.get("paired") == "b true" and f.get("key", "0") != "0" and "pair rc=0" in pair)
+    ok = (paired and again and f.get("protocols") == "3" and f.get("folder") == BT_KEPT and f.get("folder-mode") == "700:root" and f.get("folder-on") == "btrfs"
+          and g.get("paired") == "b true" and g.get("folder") == BT_KEPT and g.get("key") == f.get("key")
+          and g.get("info") == f.get("info") and g.get("people", "").split() == ["root"] and g.get("service") == "active success")
+    ev = f"{up1}\n{pair}\n[paired]\n{one}\n[after the restart{'' if again else ': NO LOGIN'}]\n{up2}\n{two or tail(v)}"
+    record("BT1", title, crit, ok, ev)
+    record("BT2", title2, crit2,
+           again and f.get("stranger-written-down") == "yes" and f.get("stranger-known") == "no" and g.get("paired") == "b true"
+           and g.get("stranger-written-down") == "no" and g.get("stranger-known") == "no", "as BT1's evidence")
+
+    with vm(d, "BT3") as v:
+        v.login(300)
+        _, up3 = v.run(BT_START, timeout=120)
+        _, before = v.run(BT_STATE)
+        _, pair3 = v.run(BT_PAIR, timeout=180)
+        _, after = v.run(BT_STATE)
+        v.poweroff()
+    b, a = esp_fields(before), esp_fields(after)
+    record("BT3", title3, crit3,
+           b.get("area") == "closed" and b.get("service") == "active success" and b.get("paired") != "b true"
+           and b.get("folder") == BT_KEPT and b.get("folder-on") == "tmpfs" and b.get("folder-mode") == "700:root" and a.get("paired") == "b true" and "pair rc=0" in pair3,
+           f"{up3}\n[at the start]\n{before}\n{pair3}\n[paired]\n{after}")
+
+
+def t_battery_history():
+    """BH1: UPower's battery history, and its folder for the charge limit's
+    choice, are in the machine area: they survive a restart and a kill, an
+    account with no rights reads the history, a full folder leaves the battery
+    shown, and with no area UPower runs as before (task T1537)."""
+    crit = ("The battery is a virtual HID mouse's (os/tests/battery-history-guest.py). Its levels 50, 9 and 8 are in "
+            "the history that GetHistory gives nobody, and in the machine area (services/upower and "
+            "services/upower-state, root's, 0700); after UPower is killed with SIGKILL they still are. With the "
+            "history's folder filled to its limit, UPower is the same process and shows the new level 7, not saved. "
+            "After a restart of the machine the history holds 50, 9 and 8 and a file put in the state folder is there. "
+            "Started with another TPM, so that the area is closed: UPower is active, shows the battery, saves "
+            "history and can write its state folder, holds neither from before, and nothing is made at the area's paths. The charge "
+            "limit itself needs a real battery and is not tested")
+    d = overlay("BH1")
+    script = os.path.join(os.path.dirname(os.path.abspath(__file__)), "battery-history-guest.py")
+
+    def step(v, name):
+        push_file(v, script, "/run/bh1.py")
+        _, out = v.run(f"python3 -I /run/bh1.py {name} 2>&1", timeout=300)
+        return out
+
+    one = two = three = ""
+    with vm(d, "BH1") as v:
+        v.login(300)
+        one = step(v, "before")
+        mark = v.mark()
+        v.send("\nsystemctl reboot\n")
+        again = relogin(v, mark)
+        if again:
+            two = step(v, "after")
+            v.poweroff()
+    # Another name, so another TPM (and a serial log of its own).
+    with vm(d, "BH1-noarea") as v:
+        v.login(300)
+        three = step(v, "noarea")
+        v.poweroff()
+    a = vmtest.Facts(one)
+    checks = {"the battery is there": a.get("device") == "yes",
+              "saved in the area": a.get("saved") == "yes" and a.get("folders") == "700:0 700:0",
+              "there after a kill": a.get("restarted") == "yes" and {"50", "9", "8"} <= set(a.get("after_kill").split()),
+              "shown with a full folder": a.get("filled") == "122" and a.get("full_shown") == "yes"
+              and a.get("full_saved") == "no" and a.get("full_same_process") == "yes",
+              "restarted": again}
+    b = vmtest.Facts(two)
+    checks["there after a restart"] = (again and {"50", "9", "8"} <= set(b.get("levels").split())
+                                       and b.get("state_kept") == "yes" and a.get("state_written") == "yes")
+    c = vmtest.Facts(three)
+    checks["no area: as before"] = (c.get("area") == "closed" and c.get("service") == "active"
+                                    and c.get("levels") == "70 9 8" and c.get("history_saved") == "yes"
+                                    and c.get("state_written") == "yes"
+                                    and c.get("in_place") == "nothing")
+    record("BH1", "Battery history and the charge limit's choice survive a restart", crit,
+           all(checks.values()), f"{checks}\n[first start]\n{one}\n[after the restart]\n{two or tail(v)}\n"
+                                 f"[with no area]\n{three}")
+
+
+# The TPM's count of failed tries, and its NV indices where systemd puts its
+# NvPCRs (0x1d10200 and up). The wait lets the start's last units end.
+TPM_TRIES = (
+    "systemctl is-system-running --wait >/dev/null; "
+    "echo \"tries=$(tpm2_getcap properties-variable | sed -n 's/^TPM2_PT_LOCKOUT_COUNTER: *//p')\"; "
+    "echo \"nvpcr_indices=$(tpm2_getcap handles-nv-index | grep -ci 0x1d102)\"; "
+    "echo \"area=$(systemctl is-active rouge-machine-area.service)\"; "
+    "echo \"failed_units=$(systemctl list-units --state=failed --no-legend --plain | awk '{print $1}' | tr '\\n' ' ')\""
+)
+
+
+def t_tpm_tries():
+    """TT1: losing power adds nothing to the TPM's count of failed tries, which
+    closes the chip to anything with a PIN when it is too high (task T1548)."""
+    title = "A power cut does not count as a failed try on the TPM"
+    crit = ("After three power cuts, the TPM's lockout counter is what it was after the first start, no NV index of "
+            "systemd's NvPCRs exists, the machine area opens and no unit has failed")
+    d = overlay("TT1")
+    v = vm(d, "TT1")
+    reads = []
+    try:
+        v.start()
+        for start in range(4):
+            v.login(300)
+            # The first start and the last are read; a read in between would
+            # add nothing.
+            if start in (0, 3):
+                reads.append(v.run(TPM_TRIES, timeout=180)[1])
+            if start == 3:
+                v.poweroff()
+                break
+            v.run("sync; systemctl is-system-running --wait >/dev/null", timeout=180)
+            v.power_cut()
+            # The same machine started again: its disk, variables and TPM.
+            v = vmtest.VM(d, os.path.join(A.out, f"serial-TT1-cut{start + 1}.log"), arch=v.arch, accel=v.accel,
+                          vars_file=v.vars_file, code=v.code, secure_boot=v.secure_boot, tpm_dir=v.tpm_dir)
+            v.start()
+    finally:
+        v.stop()
+    before, after = (vmtest.Facts(r) for r in reads)
+    ok = (bool(before.get("tries")) and before.get("tries") == after.get("tries") and before.get("nvpcr_indices") == "0"
+          and after.get("nvpcr_indices") == "0" and after.get("area") == "active" and not after.get("failed_units"))
+    record("TT1", title, crit, ok, f"[first start]\n{reads[0]}\n[after three power cuts]\n{reads[1]}")
 
 
 # What a refused start prints on the serial console, after which no login
@@ -982,6 +1289,8 @@ def tamper_boot(tid, title, crit, change, expect_login, after=None, wait_s=240, 
                      f"verity/integrity messages:\n{grep(v, r'(?i)verity|EIO|Input/output|digest|composefs|Access Denied|Security Violation|not signed|Failed to (load|start)|Error')}\n"
                      f"console tail:\n{tail(v, 15)}")
         record(tid, title, crit, ok, evidence)
+        if logged_in:
+            person_times.cut(v, "a tampered disk, thrown away as it is")
 
 
 def t1():
@@ -1240,7 +1549,7 @@ def t_product():
         auto = bool(re.search(r"automatic login", v.text()))
         named, named_ev = banner(v)
         record("P0", "Product image, sealed, Secure Boot on: boots to a login prompt, no automatic login",
-               "A login prompt appears; no automatic login; the banner above it names Rouge and its version (T076)",
+               "A login prompt appears; no automatic login; the banner above it names Rouge and its variant (T076)",
                p is not None and not auto and named,
                f"login prompt: {p is not None}; automatic login: {auto}\n{named_ev}\n{tail(v, 12)}")
         # P2 (D157): the product image restarts 10 s after a kernel panic and
@@ -1257,11 +1566,14 @@ def t_product():
         cmdline = re.search(r"Kernel command line: ([^\n]*)", text)
         panic10 = bool(cmdline and re.search(r"(^| )panic=10( |$)", cmdline.group(1).strip()))
         backend = re.search(r"pstore: Registered (\S+) as persistent store backend", text)
-        record("P2", "Product image: restart after a kernel panic and a crash-log store in force (D157)",
+        # D419: a thread that wakes runs at once; what the kernel says it took.
+        preempt = re.search(r"Dynamic Preempt: (\w+)", text)
+        record("P2", "Product image: restart after a kernel panic, a crash-log store in force (D157), full preemption (D419)",
                "The product's kernel command line has panic=10 and a pstore backend is registered; "
-               "the panic itself is caused in the TEST image (SL2)",
-               panic10 and backend is not None,
+               "the panic itself is caused in the TEST image (SL2); the kernel says it runs with full preemption",
+               panic10 and backend is not None and preempt is not None and preempt.group(1) == "full",
                f"kernel command line: {cmdline and cmdline.group(1).strip()}\n"
+               f"preemption: {preempt and preempt.group(1)}\n"
                f"pstore backend: {backend and backend.group(1)}")
     if A.product_keys:
         # D107 the other way round: firmware that trusts only the test
@@ -1426,13 +1738,14 @@ def sleep_vars(st):
 
 
 # T076: the login banner (agetty's issue file, `\\S \\n \\l`) names the OS
-# and its version from os-release, not the platform the image is built on.
-BANNER = re.compile(r"^Rouge \d+(\.\d+)* .*\btty\S+$")
+# and its variant from os-release (no version: T568), not the platform the
+# image is built on.
+BANNER = re.compile(r"^Rouge \(.*\) .*\btty\S+$")
 
 
 def banner(v):
     """The banner lines agetty printed on the serial console, and whether
-    each names Rouge and a version, with no line naming freedesktop-sdk's
+    each names Rouge and its variant, with no line naming freedesktop-sdk's
     platform. Returns (ok, evidence)."""
     text = re.sub(r"\x1b\[[0-9;?]*[A-Za-z]", "", v.text().replace("\r", ""))
     lines = text.splitlines()
@@ -1495,6 +1808,19 @@ def _login_and_check(self, timeout=300):
 
 # Installed by main() only: other suites import this module for its helpers
 # (updates.py, part I) and must keep vmtest's own login.
+
+
+def sign_in_to_desktop(v, qsock, user, pw, folder):
+    """USER signs in and their session starts, timed until the screen shows
+    another picture than the console's (T1136). Returns (rc, output) of the
+    sign-in and of the start."""
+    rc = person_times.until_screen_changes(
+        v, qsock, f"PASSWORD='{pw}' rouge-accounts signin {user} > {folder}/signin 2>&1; echo $? > {folder}/signin-rc; "
+                  f"rouge-session start {user} > {folder}/start 2>&1", person_times.SIGNIN)
+    _, signin = v.run(f"cat {folder}/signin-rc; cut -c1-300 {folder}/signin | tail -3")
+    _, start = v.run(f"cut -c1-300 {folder}/start | tail -6")
+    first, _, rest = signin.partition("\n")
+    return (int(first) if first.strip().isdigit() else -1, rest), (rc, start)
 
 
 def relogin(v, since, timeout=300):
@@ -1977,9 +2303,154 @@ def t_sleep_hang_power_cut():
            f"previous boot, last kernel lines:\n{prevk}\nmarker lines in the previous boot's journal: {mk!r}\npstore records after the cut: {pst!r}")
 
 
+def t_sleep_record():
+    """SR1: the record of each sleep and the list of wake devices (D166).
+    Each sleep is asked of systemd: rtcwake writes /sys/power/state itself,
+    so sleep.target is never started and nothing is recorded. No network card
+    of QEMU's can wake (it has no power/wakeup file), so that a card loses the
+    right, and a .link file with WakeOnLan= gives it back, is not shown here:
+    wake-holders on a real machine shows it. Here the card's rule is run
+    without the two keys that need that file, to see that its program gets
+    the .link file and its drop-ins and answers."""
+    crit = ("With a USB keyboard, mouse, tablet and hub, os/tools/wake-holders finds no device with the right to wake "
+            "that its list does not name, and names a USB keyboard; a sleep leaves one line end=woke and no mark; a "
+            "refused one end=failed; with the store read-only a sleep still ends, and the unit has failed; a power cut "
+            "during a sleep one line end=lost after the next start; the store is root's alone (0700) and every user "
+            "reads /run/rouge/sleep/history; the network card's udev rule passes udevadm verify, and its program answers "
+            "disabled with no .link file that asks and enabled with a drop-in that does; with no TPM, and so no machine area, a sleep still leaves end=woke; "
+            "the switch against the firmware's sleep calls (T1574) is off on an ordinary computer and on where the VM is given a listed maker and product, "
+            "and a sleep with it on still ends")
+    store = "/var/lib/rouge/area/services/sleep"
+    # The history's lines, the mark's presence, and the copy read as another user.
+    read = (f"cat {store}/history; test -e {store}/mark && echo MARK; echo \"dir $(stat -c '%a %U' {store})\"; "
+            "setpriv --reuid=65534 --regid=65534 --clear-groups cat /run/rouge/sleep/history | tail -n 1 | sed 's/^/public /'")
+    devices = ["-device", "qemu-xhci,id=xhci", "-device", "usb-hub,bus=xhci.0,port=1", "-device", "usb-kbd,bus=xhci.0,port=1.1",
+               "-device", "usb-mouse,bus=xhci.0,port=1.2", "-device", "usb-tablet,bus=xhci.0,port=2"]
+    d = overlay("SR1")
+    ev, checks = [], {}
+    # What a unit for one maker's computers reads, and what it left (T1574;
+    # os/files/hardware). The last start says it is one of the listed models.
+    switch = ("cat /sys/module/acpi_x86/parameters/sleep_no_lps0; "
+              "systemctl show -P ConditionResult -P ActiveState rouge-sleep-alienware.service")
+    listed = ["-smbios", "type=1,manufacturer=Alienware,product=Alienware Aurora ACT1250"]
+
+    def lines(out):
+        return [l for l in out.splitlines() if l.startswith("v=1 ")]
+
+    def serial_wake(v):
+        v.run("echo enabled > /sys/class/tty/ttyS0/power/wakeup")
+
+    def sleep(v):
+        """One sleep, ended by a key on the serial port (the clock alarm does
+        not end suspend-to-idle under QEMU). The line is written just after."""
+        try:
+            v.run("systemctl start systemd-suspend.service", timeout=20)
+        except vmtest.Timeout:
+            v.send("\n")
+        v.run("sleep 3", timeout=60)
+
+    v = vm(d, "SR1", extra_args=devices)
+    v.start()
+    try:
+        v.login(300)
+        push_file(v, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "tools", "wake-holders"), "/run/wake-holders")
+        rc, held = v.run("udevadm settle; python3 -I /run/wake-holders")
+        ev.append(f"wake-holders rc={rc}:\n{held}")
+        checks["only_listed"] = rc == 0 and "USB keyboard" in held
+        _, out = v.run(switch)
+        ev.append(f"the firmware's sleep calls, an ordinary computer:\n{out}")
+        checks["switch_off"] = sorted(out.split()) == ["N", "inactive", "no"]
+        rc, out = v.run(
+            "r=/usr/lib/udev/rules.d/81-rouge-wake.rules; udevadm verify $r && echo VERIFIED; "
+            "mkdir -p /run/udev/rules.d /run/systemd/network/10-sr1.link.d; "
+            "sed -n 's/ ATTR{device\\/power\\/wakeup}==\"?\\*\",//; s/ATTR{device\\/power\\/wakeup}=\"%c\"/ENV{SR1}=\"%c\"/p' "
+            "$r > /run/udev/rules.d/81-rouge-wake.rules; n=$(ls /sys/class/net | grep -v '^lo$' | head -n 1); "
+            "printf '[Match]\\nOriginalName=*\\n[Link]\\nNamePolicy=keep kernel\\n' > /run/systemd/network/10-sr1.link; "
+            "a() { udevadm control --reload; udevadm trigger --settle --action=add /sys/class/net/$n; "
+            "udevadm info -q property /sys/class/net/$n | grep '^SR1='; }; a; "
+            "printf '[Link]\\nWakeOnLan=magic\\n' > /run/systemd/network/10-sr1.link.d/wake.conf; a; "
+            "rm -r /run/udev/rules.d/81-rouge-wake.rules /run/systemd/network/10-sr1.link*; udevadm control --reload", timeout=60)
+        ev.append(f"the network card's rule:\n{out}")
+        checks["card_rule"] = "VERIFIED" in out and re.findall(r"SR1=(\w+)", out) == ["disabled", "enabled"]
+        serial_wake(v)
+        sleep(v)
+        _, out = v.run(f"systemctl is-active rouge-sleep-record.service; {read}")
+        ev.append(f"after a sleep:\n{out}")
+        got = lines(out)
+        checks["woke"] = (len(got) == 1 and " end=woke " in got[0] and "MARK" not in out and "dir 700 root" in out
+                          and "public v=1 " in out)
+        rc, out = v.run("mount --bind /dev/full /sys/power/state; systemctl start systemd-suspend.service; "
+                        f"echo \"suspend rc $?\"; umount /sys/power/state; sleep 2; {read}", timeout=60)
+        ev.append(f"refused:\n{out}")
+        got = lines(out)
+        checks["failed"] = len(got) == 2 and " end=failed " in got[-1] and "MARK" not in out
+        rc, out = v.run(f"mount --bind {store} {store} && mount -o remount,bind,ro {store}; wc -l < {store}/history",
+                        timeout=60)
+        sleep(v)
+        _, out = v.run("systemctl show -P Result rouge-sleep-record.service; cat /sys/power/suspend_stats/success; "
+                       f"umount {store}; systemctl reset-failed rouge-sleep-record.service; {read}", timeout=60)
+        ev.append(f"with the store read-only:\n{out}")
+        got = lines(out)
+        # Two sleeps reached the kernel (the refused one did not), and the
+        # third left no line.
+        checks["read_only"] = out.split()[:2] == ["exit-code", "2"] and len(got) == 2
+        _, times = v.run("journalctl -b -o short-monotonic --no-pager -u rouge-sleep-record.service | tail -n 12")
+        ev.append(f"the unit's times:\n{times}")
+        v.run("sync")
+        v.send("systemctl start systemd-suspend.service\n")
+        time.sleep(15)
+        vars_file, tpm_dir = v.vars_file, v.tpm_dir
+        v.power_cut()
+        time.sleep(3)
+        v = vmtest.VM(d, os.path.join(A.out, "serial-SR1-after.log"), vars_file=vars_file,
+                      code=vmtest.firmware_x86(True)[0], secure_boot=True, tpm_dir=tpm_dir, extra_args=devices)
+        v.start()
+        v.login(300)
+        _, out = v.run(f"systemctl is-system-running --wait >/dev/null; {read}", timeout=120)
+        ev.append(f"after a power cut during a sleep:\n{out}")
+        got = lines(out)
+        checks["lost"] = len(got) == 3 and " end=lost " in got[-1] and "MARK" not in out and "public v=1 " in out
+        v.poweroff()
+        v.stop()
+        # With the same devices: the firmware's boot entry names the disk's
+        # slot, and with others it tries the network first, for minutes.
+        v = vmtest.VM(d, os.path.join(A.out, "serial-SR1-no-area.log"), vars_file=vars_file,
+                      code=vmtest.firmware_x86(True)[0], secure_boot=True, extra_args=devices + listed)
+        v.start()
+        v.login(300)
+        _, out = v.run(switch)
+        ev.append(f"the firmware's sleep calls, a listed computer:\n{out}")
+        checks["switch_on"] = sorted(out.split()) == ["Y", "active", "yes"]
+        serial_wake(v)
+        sleep(v)
+        _, out = v.run(f"mountpoint -q /var/lib/rouge/area && echo AREA; {read}")
+        ev.append(f"with no TPM:\n{out}")
+        got = lines(out)
+        checks["no_area"] = len(got) == 1 and " end=woke " in got[0] and "AREA" not in out and "public v=1 " in out
+        v.poweroff()
+    finally:
+        v.stop()
+    record("SR1", "The record of each sleep, and what may wake the computer", crit,
+           len(checks) == 9 and all(checks.values()), "\n".join(ev) + f"\nchecks: {checks}")
+
+
 def kv(out):
     """KEY=VALUE lines of a command's output, as a dict."""
     return dict(l.split("=", 1) for l in out.splitlines() if re.match(r"^[a-z_0-9]+=", l))
+
+
+def zones_at_top(log):
+    """The pieces of the shell that reserve space, from the compositor's
+    "a layer surface committed" lines in order: name to True when the usable
+    area's top moved down with the piece's zone, so that it lies along the top."""
+    at_top, y = {}, 0
+    for m in re.finditer(r"shell process `([^`]+)`: a layer surface committed \(.*?exclusive zone Some\((\w+)(?:\((\d+)\))?\)\); "
+                         r"usable area -?\d+,(-?\d+) ", log):
+        name, kind, size, top = m[1], m[2], int(m[3] or 0), int(m[4])
+        if kind == "Exclusive" and size > 0:
+            at_top[name] = at_top.get(name, False) or top > y
+        y = top
+    return at_top
 
 
 # The bounds of M1, from the measurements in spec 32 section 2.2.2.
@@ -2059,6 +2530,7 @@ def t_memory():
         _, f = v.run("/usr/libexec/rouge/test-memory forkbomb", timeout=180)
         fk = kv(f)
         f_ok = (fk.get("bomb_tasks_max") not in (None, "infinity")
+                and fk.get("service_tasks_max") == fk.get("bomb_tasks_max")
                 and 0 < int(fk.get("bomb_tasks_peak", 0)) <= int(fk.get("bomb_tasks_max", 0))
                 and fk.get("session_can_start") == "yes"
                 and fk.get("bomb_left") == "0"
@@ -2071,37 +2543,54 @@ def t_memory():
            "\n".join(ev))
 
 
+def comp_show(mgr, user, args):
+    """systemctl show of the unit that runs the compositor in USER's session,
+    with ARGS; `mgr` runs a command as that user."""
+    return f"systemctl show {args} rouge-session@{user}.service"
+
+
+def comp_log(uid):
+    """The command that reads the compositor's journal lines, this boot."""
+    # Its processes are in the login session's scope: read by the name the
+    # unit gives its log.
+    return f"journalctl -b -t rouge-compositor _UID={uid}"
+
+
 def t_session():
     """G3 and G4 (task T208; spec 34): a signed-in user's graphical session in
     the TEST image, in a VM with a virtio display (software rendering). A
     user is made and signs in through the account service; `rouge-session
-    start` opens the user's logind session (rouge-session@USER.service,
-    PAM service rouge-signin) and starts the user unit
-    rouge-compositor.service, which runs ours (rouge/compositor.bst) as the
-    user by default (T301; anvil only with --compositor anvil, G6). Our test client
+    start` starts rouge-session@USER.service, which opens the user's logind
+    session (PAM service rouge-signin) and runs ours (rouge/compositor.bst)
+    in it as the user by default (T301; anvil only with --compositor anvil, G6). Our test client
     and a Flatpak app (made here, with the Wayland socket and nothing else)
     draw on it, started through the user's own service manager with nothing
-    opened or set by hand. The desktop's background, a piece of the shell
-    installed by kit/launcher.bst, is started by ours and seen on the screen
-    (T257 stage 4). Then the session is stopped and the user signs
-    out; and a second time, sign-out alone ends a running session. G4
+    opened or set by hand. The menu bar, a piece of the shell installed by
+    kit/launcher.bst, is started by ours (T257 stage 4), and the wallpaper
+    ours draws itself is seen on the screen (T810). Then the session is
+    stopped and the user signs out; and a second time, sign-out alone ends a
+    running session. G4
     records what else the session has (bus, PipeWire, portals), for the
     list of what is missing."""
     import random
     title = ("A signed-in user's graphical session: the compositor runs as the user in its logind session; "
              "a client and a Flatpak app draw in it; stop and sign-out end it")
-    crit = ("After `rouge-accounts signin`, `rouge-session start USER`, with no option, succeeds; the user's "
-            "rouge-compositor.service runs ours (/usr/libexec/rouge-compositor, NotifyAccess=main, no "
-            "EnvironmentFile) through one drop-in under the user's runtime folder, nothing of it under "
-            "/run/systemd/user, and no anvil runs; ours says in its journal that it chose pixman itself (the "
+    crit = ("After `rouge-accounts signin`, `rouge-session start USER`, with no option, succeeds; "
+            "rouge-session@USER.service runs ours (/usr/libexec/rouge-compositor, NotifyAccess=main, no "
+            "EnvironmentFile, no drop-in of the tool; with `--start open`, so its lock's stage is open, and with that "
+            "option taken off it is locked, T1360), no unit of that compositor is in the person's manager, and no "
+            "anvil runs; ours says in its journal that it chose pixman itself (the "
             "virtio card's EGL device is a software one) and the tool chose no rendering for it; logind shows the user's "
             "display session on seat0, virtual terminal 8 (the one on screen), type wayland, class user, active, "
-            "opened by the PAM service rouge-signin, its leader in the session's scope; ours runs with the user's "
-            "ID (and not as root), in user@UID.service/session.slice/rouge-compositor.service, with "
-            "XDG_SESSION_ID naming that session, holding the screen's DRM device and at least one input device "
+            "opened by the PAM service rouge-signin; ours is the session's leader and the unit's main process, in the "
+            "session's scope (CPUWeight 1000, OOMPolicy continue), runs with the user's ID (and not as root) and an "
+            "OOM score adjustment of 200, its standard input no terminal, no process of the scope holding a capability, with "
+            "XDG_SESSION_ID naming that session (the manager's too), holding the screen's DRM device and at least one input device "
             "(given by logind); graphical-session.target is active and the user manager's environment holds "
-            "WAYLAND_DISPLAY; seatd is not running. The background's piece (/usr/share/rouge/shell.d/"
-            "background.shell, root's, 644) is started by ours as the user, and the screen shows its gradient "
+            "WAYLAND_DISPLAY; seatd is not running. Ours says that READY=1 was sent, and not at the bound of 2 s: the shell's pieces "
+            "that show something were in (rouge-power says `shows = no`, T1505). The menu bar's piece (/usr/share/rouge/shell.d/"
+            "shell.shell, root's, 644: the desktop's one program, T809) is started by ours as the user, and the screen shows the wallpaper, a "
+            "gradient that ours draws itself: no background program runs and the image has none (T810) "
             "(#3d4a5c at the top left, read 48 rows down because the menu bar (T430) covers the screen's top edge; "
             "#8a6a52 at the bottom right, within 14 a channel, read 80 rows up because "
             "on the dev/TEST image the development strip covers the screen's bottom edge; the gradient is #856755 "
@@ -2109,49 +2598,76 @@ def t_session():
             "Our client (shared memory), started as a service of the user's "
             "manager with no Wayland variable given, and a Flatpak app with only the Wayland socket, each fill "
             "90 to 101 % of their 280x176 window in their colour on the screen and report at least 10 frames. "
+            "The desktop's portal service (rouge-portal.service) is running with the session, and the Flatpak app reads "
+            "through the portal the dark that the person's ~/config/desktop/appearance.json says; the portal's front end has the desktop's name (XDG_CURRENT_DESKTOP) that "
+            "the session gives, in its environment and in its own unit (T341). "
+            "The larger text of GTK apps (rouge-portal-gtk-style.service, T761) is on: the unit ran `rouge-gtk-style on` and ended, no process "
+            "of it is left, $XDG_RUNTIME_DIR/rouge-gtk-style names gtk-3.0 and gtk-4.0, and the account's two gtk.css hold our part between "
+            "its marks; with `off` in a drop-in the switch and both files are gone, and on again they are back; a line of the person's own "
+            "after our part is there, once, after an `on` and after an `off`. "
             "`rouge-session scale USER 1.5` answers scale 1.5 drawn the exact way, `... shrink` the shrink way, "
             "`... exact` the exact way again (T352), and `... 1.5x` prints the usage and exits 2, as "
             "`rouge-session scale --help` does. "
             "`rouge-session stop` ends the compositor and the logind session and returns to virtual terminal 1, and "
-            "leaves the compositor's unit inactive with result success and no Wayland socket or lock in the runtime "
-            "folder, no background process and nothing in the compositor's cgroup; "
+            "leaves the session's unit inactive with result success and no Wayland socket or lock in the runtime "
+            "folder, no menu bar process and nothing in any session's cgroup of the user; "
             "then `rouge-accounts signout` exits 0 and the folder is unmounted. Signed in again with a session "
             "running, `rouge-accounts signout` alone exits 0 and leaves no process of the user, no session and the "
-            "folder unmounted")
+            "folder unmounted, the session's unit not started again; and so it does, in under 15 s, when the "
+            "compositor of a third session is stopped by SIGSTOP (T1317)")
     title5 = "The compositor's crash: restarted in the same session up to the start limit, then the session ends"
-    crit5 = ("Ours killed (SIGKILL) is started again by rouge-compositor.service (NRestarts 1) in the same logind "
-             "session, which stays active, holding the DRM device and an input device again, with the same leader "
-             "and the session unit still active; graphical-session.target is active again and a unit PartOf= and "
+    crit5 = ("Ours killed (SIGKILL) is started again by rouge-session@USER.service (NRestarts 1) in a new logind "
+             "session, which is the person's display session and active, ours its leader, XDG_SESSION_ID naming it "
+             "(in the manager too), holding the DRM device and an input device again; a service of the person that "
+             "is not part of the session's target runs on (same process); the unit that brings terminal 1 forward "
+             "does not run; graphical-session.target is active again and a unit PartOf= and "
              "WantedBy= it was stopped and started (new process, 'Stopped' in the journal); our client draws again "
              "(its colour on 90 to 101 % of its window, 10 frames or more). (d) Sampled in the VM across the kill, "
              "graphical-session.target is never active while the compositor is activating, failed or inactive "
-             "(only while it is ready, or deactivating before its ExecStopPost), and is seen down while it "
+             "(only while it is ready, running its ExecStartPost, or deactivating before its ExecStopPost), and is seen down while it "
              "restarts. (e) After the restart the runtime folder holds one Wayland socket and its lock, the one the "
              "manager's WAYLAND_DISPLAY names (the dead one removed or taken back). (g) A client connected at the "
              "kill (running for 60 s) has exited by the time the compositor is ready again: nothing is promised "
-             "to clients across a restart. (h) The background, a piece of the shell and ours' child, is one process "
+             "to clients across a restart. (h) The menu bar, a piece of the shell and ours' child, is one process "
              "before the kill and one again after it, a new one, the new compositor's child. In a new session, the "
              "third death within "
-             "a minute (StartLimitBurst=3 counts the first start) leaves the unit failed, the session unit ended, no "
-             "display session for the user, the screen on virtual terminal 1, no Wayland socket, no background process "
-             "and nothing in the compositor's cgroup, and sign-out exits 0 "
+             "120 seconds (StartLimitBurst=3 counts the first start) leaves the unit failed, the session unit ended, no "
+             "display session for the user, the screen on virtual terminal 1, no Wayland socket, no menu bar process "
+             "and nothing in any session's cgroup of the user, and sign-out exits 0 "
              "and unmounts. (f) Ours failing before ready on its first start (given a DRM device that does not "
-             "exist): `rouge-session start` fails, "
-             "the compositor ran once, 5 s later its unit is inactive (or failed) with no restart, the leader exited "
-             "non-zero, no display session is left, the screen is on virtual terminal 1, and sign-out exits 0")
+             "exist): `rouge-session start` fails, the compositor ran three times, the unit is then failed, no display "
+             "session is left, the screen is on virtual terminal 1, and sign-out exits 0. (i) A restart that leaves "
+             "the person with no login session for 13 s keeps the person's service manager (same process) and the "
+             "service of (a). (j) The permission file written before the session's start is read by the "
+             "compositor as the credential `permit` and is gone from the disk; the compositor started after the kill "
+             "reads `none`, as does a session started with no file; a start that failed before ready leaves no file. (k) Three starts that hang, each ended by "
+             "a stop command of 8 s more, still leave the unit failed with three runs and terminal 1 in front "
+             "(T1317)")
     user = "s1"
     pw = f"s1-{random.getrandbits(32):08x}"
     ours = "/usr/libexec/rouge-compositor"
+    # The lock's stage, asked on the compositor's control socket.
+    lock_stage = """python3 -I -c 'import glob, json, socket, sys
+s = socket.socket(socket.AF_UNIX)
+s.settimeout(10)
+s.connect(glob.glob(sys.argv[1] + "/wayland-*.control")[0])
+s.sendall(json.dumps({"cmd": "lock_state"}).encode() + bytes([10]))
+a = s.makefile().readline().strip()
+try:
+    print(json.loads(a)["lock"]["stage"])
+except (ValueError, KeyError, TypeError):
+    print("an answer of another form:", a[:300])'"""
     size = (280, 176)
     colours = {"client": "e01b24", "flatpak": "2ec27e", "restarted": "1c71d8"}
-    bg_app = "/usr/lib/rouge/apps/background"
-    bg_cmd = f"kit-react.mjs start --app {bg_app} "
+    bar_app = "/usr/lib/rouge/apps/shell"  # the desktop's one program, the menu bar its first part (T809)
+    bar_cmd = f"kit-react.mjs start --app {bar_app} "
     qsock = os.path.join(tempfile.mkdtemp(prefix="g3-"), "qmp.sock")
     d = overlay("G3")
     v = vm(d, "G3", extra_args=["-vga", "none", "-device", "virtio-vga,xres=1280,yres=800",
                                 "-qmp", f"unix:{qsock},server=on,wait=off"])
     ev, checks = [], {}
     ev5, rchecks = [], {}
+    lost = False  # a fact was not read: the test ends there
     uid = mgr = U = ""
 
     def rcrun(cmd, timeout=300, lines=8):
@@ -2161,9 +2677,10 @@ def t_session():
         m = re.search(r"^rc=(\d+)$", out, re.M)
         return (int(m.group(1)) if m else -1), out
 
-    def facts(cmd, timeout=60):
+    def facts(cmd, timeout=60, maybe=()):
+        """The lines name=value a command prints; `maybe`: printed only sometimes."""
         rc, out = v.run(cmd, timeout=timeout)
-        return rc, out, dict(re.findall(r"^(\w+)=(.*)$", out, re.M))
+        return rc, out, vmtest.Facts(out, maybe)
 
     def snap():
         """The session's state, the compositor's and the helper's, in one call."""
@@ -2171,26 +2688,33 @@ def t_session():
             f"sid=$(loginctl show-user {uid} -p Display --value 2>/dev/null); echo sid=$sid; "
             f"[ -n \"$sid\" ] && loginctl show-session \"$sid\" -p Active -p State; "
             f"echo leader=$([ -n \"$sid\" ] && loginctl show-session \"$sid\" -p Leader --value); "
+            f"echo manager_session=$({mgr} systemctl --user show-environment 2>/dev/null | sed -n 's/^XDG_SESSION_ID=//p'); "
+            f"echo manager_pid=$(systemctl show -P MainPID user@{uid}.service); "
+            f"echo canary=$({mgr} systemctl --user show -P MainPID g5-canary.service 2>/dev/null); "
+            f"echo front_runs=$(journalctl -b -u rouge-session-front.service -o cat --no-pager | grep -c '^Finished'); "
+            f"echo permit_file=$([ -e /run/rouge-session/{user}.permit ] && echo yes || echo no); "
             f"echo unit=$(systemctl is-active rouge-session@{user}.service); "
             f"pid=$(pgrep -u {uid} -f '^{ours}' | head -1); echo comp_pid=$pid; "
             f"echo comp_session=$([ -n \"$pid\" ] && tr '\\0' '\\n' < /proc/$pid/environ | sed -n 's/^XDG_SESSION_ID=//p'); "
             f"echo comp_drm=$([ -n \"$pid\" ] && ls -l /proc/$pid/fd | grep -c ' /dev/dri/card'); "
             f"echo comp_input=$([ -n \"$pid\" ] && ls -l /proc/$pid/fd | grep -c ' /dev/input/event'); "
+            f"echo comp_permit=$([ -n \"$pid\" ] && cat /proc/$pid/root$(tr '\\0' '\\n' < /proc/$pid/environ | "
+            f"sed -n 's/^CREDENTIALS_DIRECTORY=//p')/permit 2>&1 | head -c 80); "
             f"echo clients=$(pgrep -u {uid} -f '^/usr/libexec/rouge-test/graphics/rouge-gfx-client shm' | wc -l); "
-            f"echo compositor=$({mgr} systemctl --user show -P ActiveState -P SubState rouge-compositor.service 2>/dev/null | tr '\\n' ' ' | sed 's/ $//'); "
-            f"echo restarts=$({mgr} systemctl --user show -P NRestarts rouge-compositor.service 2>/dev/null); "
+            f"echo compositor=$({comp_show(mgr, user, '-P ActiveState -P SubState')} 2>/dev/null | tr '\\n' ' ' | sed 's/ $//'); "
+            f"echo restarts=$({comp_show(mgr, user, '-P NRestarts')} 2>/dev/null); "
             f"echo target=$({mgr} systemctl --user is-active graphical-session.target 2>/dev/null); "
             f"echo helper=$({mgr} systemctl --user is-active g3-helper.service 2>/dev/null); "
             f"echo helper_pid=$({mgr} systemctl --user show -P MainPID g3-helper.service 2>/dev/null); "
             f"echo sockets=$(ls /run/user/{uid} 2>/dev/null | grep '^wayland-' | tr '\\n' ' '); "
             f"echo manager_wayland=$({mgr} systemctl --user show-environment 2>/dev/null | sed -n 's/^WAYLAND_DISPLAY=//p'); "
             f"echo vt=$(cat /sys/class/tty/tty0/active); "
-            # The background, a piece of the shell (T257 stage 4): a child of
+            # The menu bar, a piece of the shell (T257 stage 4, T430): a child of
             # ours, so in its unit's cgroup; how many, and whose child.
-            f"bgp=$(pgrep -u {uid} -f '{bg_cmd}'); echo bg=$(echo $bgp | wc -w); echo bg_pids=$(echo $bgp); "
-            f"echo bg_parents=$(for p in $bgp; do awk '/^PPid:/ {{print $2}}' /proc/$p/status; done | tr '\\n' ' '); "
-            f"echo cg_procs=$(cat /sys/fs/cgroup/user.slice/user-{uid}.slice/user@{uid}.service/session.slice/"
-            f"rouge-compositor.service/cgroup.procs 2>/dev/null | wc -l)")
+            f"barp=$(pgrep -u {uid} -f '{bar_cmd}'); echo bar=$(echo $barp | wc -w); echo bar_pids=$(echo $barp); "
+            f"echo bar_parents=$(for p in $barp; do awk '/^PPid:/ {{print $2}}' /proc/$p/status; done | tr '\\n' ' '); "
+            f"echo cg_procs=$(cat /sys/fs/cgroup/user.slice/user-{uid}.slice/session-*.scope/cgroup.procs 2>/dev/null | wc -l)",
+            maybe=("Active", "State"))  # there is a session to show
         return f
 
     def draw(name, cmd, into=None, evs=None):
@@ -2250,22 +2774,37 @@ def t_session():
         ev.append(f"--- test repository and install (rc {rc})\n{out}\n{out2}")
         _, before = v.run(f"ls /run/user/{uid} | grep -c '^wayland-'; {mgr} systemctl --user show-environment | grep -c WAYLAND_DISPLAY")
         ev.append(f"--- before the session: Wayland sockets, WAYLAND_DISPLAY in the manager: {before.split()}")
+        # The sound servers wait for the session (T1570): this account's manager
+        # runs with none, which is when rtkit refuses them, for good.
+        servers = f"{mgr} systemctl --user is-active pipewire.service pipewire-pulse.service | tr '\\n' ' '"
+        _, early = v.run(servers)
+        checks["the sound servers are not started before a session"] = early.split() == ["inactive", "inactive"]
+        ev.append(f"--- pipewire, pipewire-pulse before the session: {early.split()}")
 
+        # Without the play set's two windows (kit/play.bst): the clients below
+        # are started by nobody's press, and beside a window that has the
+        # keyboard such a one opens under it (T511), its pixels covered. The
+        # same when the session's target starts again after a crash (G5).
+        v.run("mkdir -p /run/systemd/user && ln -sfn /dev/null /run/systemd/user/rouge-dev-apps.service && "
+              f"{mgr} systemctl --user daemon-reload", check=True)
+        # A permission to open (G5 (j)): root's, as the sign-in screen's helper
+        # will write it (T1306).
+        v.run(f"mkdir -p /run/rouge-session && chmod 755 /run/rouge-session && "
+              f"(umask 077; echo g5 > /run/rouge-session/{user}.permit)", check=True)
         # No option: ours, which chooses its renderer itself (T301).
         rc, out = rcrun(f"rouge-session start {user}", timeout=150, lines=40)
         checks["session starts"] = rc == 0
         ev.append(f"--- rouge-session start (rc {rc})\n{out}")
         _, _, o = facts(
-            f"echo program=$({mgr} systemctl --user show -P ExecStart rouge-compositor.service 2>/dev/null | sed -n 's/.*path=\\([^ ;]*\\).*/\\1/p' | head -1); "
-            f"echo notify=$({mgr} systemctl --user show -P NotifyAccess rouge-compositor.service 2>/dev/null); "
-            f"echo envfiles=$({mgr} systemctl --user show -P EnvironmentFiles rouge-compositor.service 2>/dev/null | wc -w); "
-            f"echo dropins=$({mgr} systemctl --user show -P DropInPaths rouge-compositor.service 2>/dev/null); "
-            f"echo system_user_units=$(ls -A /run/systemd/user 2>/dev/null | tr '\\n' ' '); "
+            f"echo program=$({comp_show(mgr, user, '-P ExecStart')} 2>/dev/null | sed -n 's/.*path=\\([^ ;]*\\).*/\\1/p' | head -1); "
+            f"echo notify=$({comp_show(mgr, user, '-P NotifyAccess')} 2>/dev/null); "
+            f"echo envfiles=$({comp_show(mgr, user, '-P EnvironmentFiles')} 2>/dev/null | wc -w); "
+            f"echo dropins=$({comp_show(mgr, user, '-P DropInPaths')} 2>/dev/null); "
+            f"echo own_unit=$({mgr} systemctl --user list-unit-files --no-legend 'rouge-compositor*' 2>/dev/null | wc -l); "
             f"echo pixman=$(journalctl -b _UID={uid} -o cat --no-pager | grep -c 'EGL device is a software one: drawing with pixman')")
-        checks["ours by default, through the leader's drop-in"] = (
+        checks["ours by default, run by the session's unit"] = (
             o.get("program") == ours and o.get("notify") == "main" and o.get("envfiles") == "0"
-            and o.get("dropins", "").count(f"/run/user/{uid}/") == 1 and o.get("dropins", "").count(".conf") == 1
-            and "rouge-compositor" not in o.get("system_user_units", ""))
+            and "50-rouge-session" not in o.get("dropins", "") and o.get("own_unit") == "0")
         checks["ours chose software rendering itself"] = (
             int(o.get("pixman") or 0) >= 1 and "software rendering" not in out and "hardware rendering" not in out)
         ev.append(f"--- the unit and the renderer\n{o}")
@@ -2279,48 +2818,104 @@ def t_session():
             f"echo comp_cgroup=$(cut -d: -f3- /proc/$pid/cgroup); "
             f"echo comp_session=$(tr '\\0' '\\n' < /proc/$pid/environ | sed -n 's/^XDG_SESSION_ID=//p'); "
             f"echo comp_drm=$(ls -l /proc/$pid/fd | grep -c ' /dev/dri/card'); "
-            f"echo comp_input=$(ls -l /proc/$pid/fd | grep -c ' /dev/input/event'); }}; "
+            f"echo comp_input=$(ls -l /proc/$pid/fd | grep -c ' /dev/input/event'); "
+            f"echo comp_stdin=$(readlink /proc/$pid/fd/0); echo comp_oom=$(cat /proc/$pid/oom_score_adj); }}; "
+            # The compositor's and every process of its session's scope.
+            f"echo caps=$(for p in $(cat /sys/fs/cgroup/user.slice/user-{uid}.slice/session-$sid.scope/cgroup.procs); do "
+            f"sed -n 's/^Cap\\(Prm\\|Eff\\|Amb\\):[[:space:]]*//p' /proc/$p/status; done | sort -u | tr '\\n' ' '); "
+            f"echo main=$({comp_show(mgr, user, '-P MainPID')}); "
+            f"echo scope_oom=$(systemctl show -P OOMPolicy session-$sid.scope); "
+            f"echo scope_weight=$(cat /sys/fs/cgroup/user.slice/user-{uid}.slice/session-$sid.scope/cpu.weight); "
+            f"echo manager_session=$({mgr} systemctl --user show-environment | sed -n 's/^XDG_SESSION_ID=//p'); "
             f"echo comp_count=$(pgrep -f '^{ours}' | wc -l); echo root_comp=$(pgrep -u 0 -f '^{ours}' | wc -l); "
             f"echo anvil=$(pgrep -x anvil | wc -l); "
             f"echo vt=$(cat /sys/class/tty/tty0/active); echo seatd=$(systemctl is-active seatd.service); "
             f"echo target=$({mgr} systemctl --user is-active graphical-session.target); "
-            f"echo compositor=$({mgr} systemctl --user is-active rouge-compositor.service); "
+            f"echo compositor=$({comp_show(mgr, user, '-P ActiveState')}); "
             f"echo manager_wayland=$({mgr} systemctl --user show-environment | sed -n 's/^WAYLAND_DISPLAY=//p'); "
-            f"echo sockets=$(ls /run/user/{uid} | grep '^wayland-' | tr '\\n' ' ')")
+            f"echo sockets=$(ls /run/user/{uid} | grep '^wayland-' | tr '\\n' ' ')",
+            # These need a session to show, or a compositor that runs.
+            maybe=("Name", "Service", "Type", "Class", "Seat", "TTY", "VTNr", "Remote", "Active", "State", "Leader",
+                   "comp_uids", "comp_cgroup", "comp_session", "comp_drm", "comp_input", "comp_stdin", "comp_oom"))
         sid = f.get("sid", "")
         checks["logind session"] = (bool(sid) and f.get("Name") == user and f.get("Service") == "rouge-signin"
                                     and f.get("Type") == "wayland" and f.get("Class") == "user"
                                     and f.get("Seat") == "seat0" and f.get("TTY") == "tty8" and f.get("VTNr") == "8"
                                     and f.get("Remote") == "no" and f.get("Active") == "yes" and f.get("vt") == "tty8"
+                                    and f.get("Leader") == f.get("comp_pid") == f.get("main") != ""
                                     and f.get("leader_cgroup") == f"/user.slice/user-{uid}.slice/session-{sid}.scope")
         checks["ours as the user"] = (f.get("comp_uids") == f"{uid}/{uid}" and f.get("root_comp") == "0"
                                       and f.get("comp_count") == "1" and f.get("anvil") == "0" and
-                                      f.get("comp_cgroup") == f"/user.slice/user-{uid}.slice/user@{uid}.service/"
-                                                              "session.slice/rouge-compositor.service")
+                                      f.get("comp_cgroup") == f"/user.slice/user-{uid}.slice/session-{sid}.scope")
+        checks["a part of the desktop killed for lack of memory does not end the session (OOMPolicy)"] = f.get("scope_oom") == "continue"
+        checks["no capability in the session's scope"] = f.get("caps", "").split() == ["0000000000000000"]
+        checks["the weight of the session's scope, the OOM score, no terminal as input"] = (
+            f.get("scope_weight") == "1000" and f.get("comp_oom") == "200" and f.get("comp_stdin") == "/dev/null"
+            and f.get("manager_session") == sid)
         checks["ours on the session's seat"] = (f.get("comp_session") == sid and int(f.get("comp_drm") or 0) >= 1
                                                 and int(f.get("comp_input") or 0) >= 1 and f.get("seatd") != "active")
         checks["session target and socket"] = (f.get("target") == "active" and f.get("compositor") == "active"
                                                 and bool(f.get("manager_wayland"))
                                                 and f.get("manager_wayland", "-") in f.get("sockets", ""))
         ev.append(f"--- the session (rc {rc})\n{out}")
-        _, alog = v.run(f"journalctl -b _SYSTEMD_USER_UNIT=rouge-compositor.service --no-pager -o cat | "
+        # The threads that move sound are real time (T1570): after the sign-in,
+        # and again once a sound tool has started the servers by their sockets.
+        threads = (f"for p in $(pgrep -u {uid} -x 'pipewire|pipewire-pulse|wireplumber'); do for t in /proc/$p/task/*; do "
+                   "case $(cat $t/comm) in data-loop*) echo \"thread $(cat /proc/$p/comm) "
+                   "$(chrt -p ${t##*/} | sed -n 's/.*scheduling policy: //p')\";; esac; done; done")
+
+        def sound_is_real_time():
+            end = time.time() + 30
+            while True:
+                _, o = v.run(threads, timeout=60)
+                found = [l.split()[1:] for l in o.splitlines() if l.startswith("thread ")]
+                ok = ({f[0] for f in found} == {"pipewire", "pipewire-pulse", "wireplumber"}
+                      and all(f[1].startswith("SCHED_RR") for f in found))
+                if ok or time.time() > end:
+                    return ok, o
+                time.sleep(1)
+
+        ok_rt, o = sound_is_real_time()
+        checks["the threads that move sound are real time after the sign-in"] = ok_rt
+        ev.append(f"--- the sound servers' data threads\n{o}")
+        v.run(f"{mgr} systemctl --user stop pipewire.service pipewire-pulse.service wireplumber.service", timeout=60)
+        rc, o = rcrun(f"{U} sh -c 'pactl info | head -3'", timeout=60, lines=3)
+        ok_rt, o2 = sound_is_real_time()
+        checks["a sound tool starts the stopped servers, real time again"] = rc == 0 and ok_rt
+        ev.append(f"--- after a stop, by a sound tool (rc {rc})\n{o}\n{o2}")
+        # READY=1 is sent once the shell's pieces that show something are in
+        # (T1505); at the bound of 2 s it is a fault.
+        _, ready = v.run(f"{comp_log(uid)} --no-pager -o cat | grep -a 'session: READY=1' | cut -c1-300 | head -5",
+                         timeout=60)
+        checks["the session is ready once its shell is in, not at the bound"] = (
+            "READY=1 sent" in ready and "at the bound" not in ready and "(the bound)" not in ready)
+        ev.append(f"--- what the compositor says of its READY=1\n{ready}")
+        _, stage = v.run(f"{lock_stage} /run/user/{uid}; tr '\\0' ' ' < /proc/$(pgrep -u {uid} -f '^{ours}')/cmdline", timeout=60)
+        checks["the test image's session starts open, by its option"] = (
+            stage.split()[:1] == ["open"] and "--start open" in stage)
+        ev.append(f"--- the lock's stage and the compositor's command line\n{stage}")
+        _, alog = v.run(f"{comp_log(uid)} --no-pager -o cat | "
                         f"grep -aiE 'seat|logind|session|primary gpu|GL Renderer|pixman|EGL|renderer|listening|ERROR|panicked' | "
                         f"cut -c1-240 | head -25", timeout=60)
         ev.append(f"--- the compositor's journal (seat, renderer, errors)\n{alog}")
 
-        # The desktop's background (T257 stage 4): a piece of the shell from
-        # /usr/share/rouge/shell.d, started by ours, drawing its gradient
-        # (kit/apps/shell-background: #3d4a5c at the top left to #8a6a52 at
-        # the bottom right) under everything, with nothing copied by hand.
-        end, bg = time.time() + 90, {}
+        # A piece of the shell (T257 stage 4) from /usr/share/rouge/shell.d,
+        # started by ours: the menu bar. And the wallpaper, which ours draws
+        # itself (T810, desktop/compositor/src/wallpaper.rs: #3d4a5c at the
+        # top left to #8a6a52 at the bottom right) under everything: no
+        # program for it runs or is installed.
+        end, piece = time.time() + 90, {}
         while time.time() < end:
-            _, _, bg = facts(
-                f"echo piece=$(stat -c %U:%a /usr/share/rouge/shell.d/background.shell 2>/dev/null); "
-                f"pid=$(pgrep -u {uid} -f 'kit-react.mjs start --app {bg_app} ' | head -1); echo bg_pid=$pid; "
-                f"[ -n \"$pid\" ] && echo bg_ppid_is_ours=$([ \"$(awk '/^PPid:/ {{print $2}}' /proc/$pid/status)\" = "
+            _, _, piece = facts(
+                f"echo piece=$(stat -c %U:%a /usr/share/rouge/shell.d/shell.shell 2>/dev/null); "
+                f"echo background=$(ls -d /usr/share/rouge/shell.d/background.shell /usr/lib/rouge/apps/background 2>/dev/null | wc -l); "
+                f"echo background_runs=$(pgrep -u {uid} -f 'kit-react.mjs start --app /usr/lib/rouge/apps/background ' | wc -l); "
+                f"pid=$(pgrep -u {uid} -f '{bar_cmd}' | head -1); echo bar_pid=$pid; "
+                f"[ -n \"$pid\" ] && echo bar_ppid_is_ours=$([ \"$(awk '/^PPid:/ {{print $2}}' /proc/$pid/status)\" = "
                 f"\"$(pgrep -u {uid} -f '^{ours}' | head -1)\" ] && echo yes || echo no); "
-                f"echo bg_log=\"$(journalctl -b _UID={uid} --no-pager -o cat 2>/dev/null | grep -i -e 'background' | tail -3 | cut -c1-200 | tr '\\n' '|')\"")
-            if bg.get("bg_pid") and bg.get("bg_ppid_is_ours"):
+                f"echo bar_log=\"$(journalctl -b _UID={uid} --no-pager -o cat 2>/dev/null | grep -F -e 'shell process `shell`' | tail -3 | cut -c1-200 | tr '\\n' '|')\"",
+                maybe=("bar_ppid_is_ours",))  # needs a menu bar that runs
+            if piece.get("bar_pid") and piece.get("bar_ppid_is_ours"):
                 break
             time.sleep(2)
         time.sleep(5)
@@ -2338,11 +2933,26 @@ def t_session():
         # The top left is read 48 rows down: the menu bar (kit/launcher.bst,
         # T430) covers the screen's top edge.
         tl, br = at(4, 48), at(bw - 5, bh - 80)
-        checks["the background, a piece of the shell, drawn by ours"] = (
-            bg.get("piece") == "root:644" and bool(bg.get("bg_pid")) and bg.get("bg_ppid_is_ours") == "yes"
+        checks["the menu bar, a piece of the shell, started by ours"] = (
+            piece.get("piece") == "root:644" and bool(piece.get("bar_pid")) and piece.get("bar_ppid_is_ours") == "yes")
+        checks["the wallpaper, drawn by ours with no program"] = (
+            piece.get("background") == "0" and piece.get("background_runs") == "0"
             and near(tl, (0x3d, 0x4a, 0x5c)) and near(br, (0x8a, 0x6a, 0x52)))
-        ev.append(f"--- the background: top left (48 rows down) {bytes(tl).hex()}, bottom right (80 rows up) {bytes(br).hex()} "
-                  f"(want 3d4a5c and 8a6a52, within 14 a channel); picture G3-background.png\n{bg}")
+        ev.append(f"--- the wallpaper: top left (48 rows down) {bytes(tl).hex()}, bottom right (80 rows up) {bytes(br).hex()} "
+                  f"(want 3d4a5c and 8a6a52, within 14 a channel); picture G3-background.png\n{piece}")
+        # The threads that make a frame ask for short turns, so that they run
+        # at once when they wake on a busy computer (D419; T1577, T1578): the
+        # compositor's first thread, and of an app its first (it draws) and the
+        # one that runs its JavaScript. No other thread does.
+        _, turns = v.run(f"for w in \"ours $(pgrep -u {uid} -f '^{ours}' | head -1)\" \"bar {piece.get('bar_pid') or 0}\"; do "
+                         "set -- $w; for t in /proc/$2/task/*; do echo \"turn $1 $2 ${t##*/} "
+                         "$(chrt -p ${t##*/} | sed -n 's/.*runtime parameter: //p') $(cat $t/comm)\"; done; done", timeout=60)
+        rows = [l.split()[1:] for l in turns.splitlines() if l.startswith("turn ") and len(l.split()) >= 5]
+        short = {who: [tid == pid for w, pid, tid, ns, *_ in rows if w == who and ns == want]
+                 for who, want in (("ours", "300000"), ("bar", "500000"))}
+        checks["the threads that make a frame have their short turns, and no other"] = (
+            short["ours"] == [True] and sorted(short["bar"]) == [False, True])
+        ev.append(f"--- each thread's turn in nanoseconds: who, process, thread, turn, name\n{turns}")
 
         if checks["session starts"]:
             _, _, px = screendump(qsock, "G3-session")
@@ -2353,6 +2963,81 @@ def t_session():
             ev.append(f"--- inside the sandbox\n{inside}")
             draw("flatpak", f"{U} flatpak run com.rougeos.test.Wayland shm --color {colours['flatpak']} "
                             f"--size {size[0]}x{size[1]} --seconds 8")
+            # The desktop's portal service (T341) in a real session, with
+            # nothing set by hand: started with it, and asked by the app.
+            # What it does with a damaged file, or gone, is accounts' F15.
+            v.run(f"{U} sh -c 'printf \"{{\\\"colorScheme\\\":\\\"dark\\\"}}\" > ~/config/desktop/.new && "
+                  "mv ~/config/desktop/.new ~/config/desktop/appearance.json'")
+            time.sleep(0.5)
+            _, state = v.run(f"{mgr} systemctl --user show -P ActiveState -P SubState rouge-portal.service")
+            rcp, said = rcrun(f"{U} flatpak run --command=bash com.rougeos.test.Wayland -c 'gdbus call --session --timeout 20 "
+                              "--dest org.freedesktop.portal.Desktop --object-path /org/freedesktop/portal/desktop "
+                              "--method org.freedesktop.portal.Settings.ReadOne org.freedesktop.appearance color-scheme'", timeout=60, lines=3)
+            checks["a Flatpak app reads the person's dark through the portal service, started with the session"] = (
+                state.split() == ["active", "running"] and rcp == 0 and "uint32 1" in said)
+            ev.append(f"--- the portal service: {' '.join(state.split())}; what the app read (rc {rcp}): {said}")
+            # The desktop's name stands in the session's unit and in the front
+            # end's own (T341): the two must agree.
+            _, names = v.run(f"{mgr} systemctl --user show-environment | sed -n 's/^XDG_CURRENT_DESKTOP=/manager=/p'; "
+                             f"tr '\\0' '\\n' < /proc/$({mgr} systemctl --user show -P MainPID xdg-desktop-portal.service)/environ | "
+                             "sed -n 's/^XDG_CURRENT_DESKTOP=/front=/p'; "
+                             f"{mgr} systemctl --user show -P Environment xdg-desktop-portal.service | sed 's/^/unit=/'")
+            named = dict(re.findall(r"^(\w+)=(.*)$", names, re.M))
+            checks["the portal's front end has the desktop's name that the session gives"] = (
+                bool(named.get("manager")) and named.get("front") == named["manager"]
+                and named.get("unit") == f"XDG_CURRENT_DESKTOP={named['manager']}")
+            ev.append(f"--- the desktop's name: {named}")
+            # The larger text of GTK apps (T761), on in the image: its unit has
+            # run at the session's start. Off as a drop-in says it, and on
+            # again; then both once more with a line of the person's own
+            # standing after our part.
+            gtk = "rouge-portal-gtk-style.service"
+            styles = f"/home/{user}/config/xdg/config"
+            own = "label { color: red; }"
+
+            def gtk_style():
+                # For each version: our part's three lines, counted between its
+                # two marks; the person's line anywhere, and after our part;
+                # whether the file is there.
+                _, o = v.run(f"{mgr} systemctl --user show -P ActiveState -P SubState -P Result {gtk} | tr '\\n' ' ' | sed 's/^/state=/'; echo; "
+                             f"echo \"does=$({mgr} systemctl --user show -P ExecStart {gtk} | sed 's/.*argv\\[\\]=\\([^;]*\\) ;.*/\\1/')\"; "
+                             f"echo procs=$(pgrep -u {uid} -f rouge-gtk-style | wc -l); "
+                             f"echo switch=$(cat /run/user/{uid}/rouge-gtk-style 2>/dev/null || echo none); "
+                             f"for n in 3 4; do f={styles}/gtk-$n.0/gtk.css; "
+                             "echo css$n=$(sed -n '\\|^/[*] rouge: begin|,\\|^/[*] rouge: end|p' $f 2>/dev/null | "
+                             "grep -c -e '^/[*] rouge: begin' -e 'window, popover, tooltip { font-size: 13pt; }' -e '^/[*] rouge: end'); "
+                             f"echo own$n=$(cat $f 2>/dev/null | grep -c -x -F '{own}'),"
+                             f"$(sed -n '\\|^/[*] rouge: end|,$p' $f 2>/dev/null | grep -c -x -F '{own}'); "
+                             "echo file$n=$([ -e $f ] && echo yes || echo no); done")
+                return dict(re.findall(r"^(\w+)=(.*?) *$", o, re.M))
+            program = "/usr/libexec/rouge-portal/rouge-gtk-style"
+            none = {"own3": "0,0", "own4": "0,0"}
+            run = {"state": "active exited success", "procs": "0"}
+            on = {**run, "does": f"{program} on", "switch": "gtk-3.0 gtk-4.0", "css3": "3", "css4": "3",
+                  "file3": "yes", "file4": "yes", **none}
+            off = {**run, "does": f"{program} off", "switch": "none", "css3": "0", "css4": "0",
+                   "file3": "no", "file4": "no", **none}
+            kept = {"own3": "1,1", "own4": "1,1"}
+            on_own = {**on, **kept}
+            off_own = {**off, "own3": "1,0", "own4": "1,0", "file3": "yes", "file4": "yes"}
+            drop = f"/run/systemd/user/{gtk}.d"
+            again = f"{mgr} systemctl --user daemon-reload && {mgr} systemctl --user restart {gtk}"
+
+            def turned(is_on):
+                v.run((f"rm -rf {drop}; " if is_on else
+                       f"mkdir -p {drop} && printf '[Service]\\nExecStart=\\nExecStart={program} off\\n' > {drop}/90-g3.conf && ")
+                      + again, timeout=60)
+                return gtk_style()
+            read = [gtk_style(), turned(False), turned(True)]
+            v.run(f"for n in 3 4; do echo '{own}' >> {styles}/gtk-$n.0/gtk.css; done")
+            read += [turned(True), turned(False), turned(True)]
+            # The account as it was: the next checks find no line of the test's.
+            v.run(f"sed -i '/^label {{ color: red; }}$/d' {styles}/gtk-3.0/gtk.css {styles}/gtk-4.0/gtk.css")
+            checks["the larger text of GTK apps is on as shipped: the switch names both versions, and each style file holds our part"] = read[0] == on
+            checks["off, nothing of it is left; on again, it is all back"] = read[1:3] == [off, on]
+            checks["a line of the person's own after our part is there, once, after an on and after an off"] = (
+                read[3:] == [on_own, off_own, on_own])
+            ev.append(f"--- the larger text of GTK apps: as shipped, off, on; then with the person's line: on, off, on: {json.dumps(read)}")
 
         # G4: what else the session has, recorded for spec 34's list.
         _, have = v.run(
@@ -2369,13 +3054,14 @@ def t_session():
                "Recorded, not judged: the list of what spec 34 says the image still lacks", "recorded", have)
 
         # G5 (a, b): the compositor killed is restarted by its unit in the same
-        # logind session, the leader keeps the session, graphical-session.target
+        # logind session (a new one), graphical-session.target
         # goes down and up with it and a unit PartOf= it is restarted.
         v.run("mkdir -p /run/systemd/user/graphical-session.target.wants && printf '[Unit]\\nPartOf=graphical-session.target\\n"
               "After=graphical-session.target\\n[Service]\\nExecStart=/bin/sleep infinity\\n[Install]\\n"
               "WantedBy=graphical-session.target\\n' > /run/systemd/user/g3-helper.service && "
               "ln -sf ../g3-helper.service /run/systemd/user/graphical-session.target.wants/g3-helper.service")
-        v.run(f"{mgr} systemctl --user daemon-reload; {mgr} systemctl --user start g3-helper.service")
+        v.run(f"{mgr} systemctl --user daemon-reload; {mgr} systemctl --user start g3-helper.service; "
+              f"{mgr} systemd-run --user --quiet --unit=g5-canary sleep infinity")
         # A client connected at the kill, meant to run for 60 s (g).
         v.run(f"( {U} /usr/libexec/rouge-test/graphics/rouge-gfx-client shm --color {colours['restarted']} "
               f"--size {size[0]}x{size[1]} --seconds 60 > /run/g3/held.log 2>&1 & )")
@@ -2393,7 +3079,7 @@ def t_session():
         # within a few ms of each other at both ends, between two reads.
         v.run(f"( end=$((SECONDS+8)); while [ $SECONDS -lt $end ]; do "
               f"t1=$({mgr} systemctl --user show -P ActiveState graphical-session.target); "
-              f"c=$({mgr} systemctl --user show -P ActiveState -P SubState rouge-compositor.service | tr '\\n' ' '); "
+              f"c=$({comp_show(mgr, user, '-P ActiveState -P SubState')} | tr '\\n' ' '); "
               f"t2=$({mgr} systemctl --user show -P ActiveState graphical-session.target); "
               f"[ $t1 = active ] && [ $t2 = active ] && t=active || t=$t1/$t2; "
               f"echo \"$(date +%T.%3N) comp=[$c] target=$t\"; done > /run/g3/samples 2>&1 & ) ; sleep 0.5")
@@ -2408,36 +3094,42 @@ def t_session():
             if (r2.get("comp_pid") not in ("", r1.get("comp_pid")) and r2.get("compositor") == "active running"
                     and r2.get("target") == "active" and r2.get("helper") == "active"):
                 break
-        # The background (T257 stage 4) dies with ours (its unit's cgroup) and
+        # The menu bar (T257 stage 4) dies with ours (its unit's cgroup) and
         # the new compositor starts it again: one process, a new one, the new
         # compositor's child.
         end = time.time() + 45
-        while time.time() < end and not (r2.get("bg") == "1" and r2.get("bg_parents", "").split() == [r2.get("comp_pid")]):
+        while time.time() < end and not (r2.get("bar") == "1" and r2.get("bar_parents", "").split() == [r2.get("comp_pid")]):
             time.sleep(2)
             r2 = snap()
-        rchecks["(h) the background: one, started again by the new compositor"] = (
-            r1.get("bg") == "1" and r1.get("bg_parents", "").split() == [r1.get("comp_pid")]
-            and r2.get("bg") == "1" and r2.get("bg_pids") != r1.get("bg_pids")
-            and r2.get("bg_parents", "").split() == [r2.get("comp_pid")])
-        ev5.append(f"--- the background across the kill: before {r1.get('bg')} {r1.get('bg_pids')} (parents "
-                   f"{r1.get('bg_parents')}, ours {r1.get('comp_pid')}); after {r2.get('bg')} {r2.get('bg_pids')} "
-                   f"(parents {r2.get('bg_parents')}, ours {r2.get('comp_pid')})")
+        rchecks["(h) the menu bar: one, started again by the new compositor"] = (
+            r1.get("bar") == "1" and r1.get("bar_parents", "").split() == [r1.get("comp_pid")]
+            and r2.get("bar") == "1" and r2.get("bar_pids") != r1.get("bar_pids")
+            and r2.get("bar_parents", "").split() == [r2.get("comp_pid")])
+        ev5.append(f"--- the menu bar across the kill: before {r1.get('bar')} {r1.get('bar_pids')} (parents "
+                   f"{r1.get('bar_parents')}, ours {r1.get('comp_pid')}); after {r2.get('bar')} {r2.get('bar_pids')} "
+                   f"(parents {r2.get('bar_parents')}, ours {r2.get('comp_pid')})")
         _, tj = v.run("journalctl -b USER_UNIT=graphical-session.target -o short-monotonic --no-pager | cut -c1-160 | tail -6; "
                       "journalctl -b USER_UNIT=g3-helper.service -o short-monotonic --no-pager | cut -c1-160 | tail -6",
                       timeout=60)
-        rchecks["(a) same session, restarted, seat taken again"] = (
-            bool(r1.get("sid")) and r2.get("sid") == r1.get("sid") and r2.get("Active") == "yes"
-            and r2.get("comp_pid") not in ("", r1.get("comp_pid")) and r2.get("comp_session") == r1.get("sid")
+        rchecks["(a) a new session, restarted, seat taken again"] = (
+            bool(r1.get("sid")) and r2.get("sid") not in ("", r1.get("sid")) and r2.get("Active") == "yes"
+            and r2.get("comp_pid") not in ("", r1.get("comp_pid")) and r2.get("comp_session") == r2.get("sid")
+            and r2.get("manager_session") == r2.get("sid")
             and int(r2.get("comp_drm") or 0) >= 1 and int(r2.get("comp_input") or 0) >= 1
-            and r2.get("leader") == r1.get("leader") != "" and r2.get("unit") == "active"
-            and r2.get("compositor") == "active running" and r2.get("restarts") == "1")
+            and r2.get("leader") == r2.get("comp_pid") and r2.get("unit") == "active"
+            and r2.get("compositor") == "active running" and r2.get("restarts") == "1"
+            and r1.get("canary") not in ("", "0") and r2.get("canary") == r1.get("canary")
+            and r2.get("front_runs") == r1.get("front_runs"))
+        rchecks["(j) the permission read by the first start alone, and gone"] = (
+            r1.get("comp_permit") == "g5" and r2.get("comp_permit") == "none" and r1.get("permit_file") == "no")
         rchecks["(b) target down and up, PartOf unit restarted"] = (
             r1.get("helper") == "active" and r2.get("helper") == "active" and r2.get("target") == "active"
             and r2.get("helper_pid") not in ("", "0", r1.get("helper_pid")) and "Stopped" in tj)
         time.sleep(max(0.0, killed + 9 - time.time()))  # the sampler (8 s) has ended
         _, samples = v.run("cat /run/g3/samples", timeout=60)
         rows = re.findall(r"^(\S+) comp=\[(.*?) ?\] target=(\S*)$", samples, re.M)
-        early = [r for r in rows if r[2] == "active" and not (r[1] == "active running" or r[1].startswith("deactivating"))]
+        early = [r for r in rows if r[2] == "active" and not (
+            r[1] in ("active running", "activating start-post") or r[1].startswith("deactivating"))]
         down = [r for r in rows if r[1].startswith("activating") and r[2] != "active"]
         rchecks["(d) target down from the compositor's stop until it is ready again"] = (
             len(rows) >= 20 and not early and bool(down))
@@ -2462,6 +3154,28 @@ def t_session():
         draw("restarted", f"{U} /usr/libexec/rouge-test/graphics/rouge-gfx-client shm --color {colours['restarted']} "
                           f"--size {size[0]}x{size[1]} --seconds 8", rchecks, ev5)
 
+        # G5 (i): a restart that takes long (here: a stop command of 13 s)
+        # leaves the person with no login session for longer than logind's
+        # default 10 s; the person's manager stays.
+        slow = "/run/systemd/system/rouge-session@.service.d"
+        v.run(f"mkdir -p {slow} && printf '[Service]\\nTimeoutStopSec=30\\nExecStopPost=+/usr/bin/sleep 13\\n' "
+              f"> {slow}/90-g5-slow.conf && systemctl daemon-reload", check=True)
+        before = snap()
+        if before.get("comp_pid"):
+            v.run(f"kill -KILL {before['comp_pid']}")
+        after, end = before, time.time() + 60
+        while time.time() < end:
+            time.sleep(2)
+            after = snap()
+            if after.get("comp_pid") not in ("", before.get("comp_pid")) and after.get("compositor") == "active running":
+                break
+        rchecks["(i) a restart with a 13 s gap keeps the person's manager"] = (
+            after.get("compositor") == "active running" and after.get("comp_pid") != before.get("comp_pid")
+            and before.get("manager_pid") not in ("", "0") and after.get("manager_pid") == before.get("manager_pid")
+            and after.get("canary") == before.get("canary"))
+        ev5.append(f"--- a restart with a gap of 13 s\n{before}\n{after}")
+        v.run(f"rm -r {slow} && systemctl daemon-reload", check=True)
+
         # T352: the display scale read and switched at run time through the
         # session tool (a development aid of the TEST image, over our
         # compositor's control socket, as the user): 1.5, the shrink way,
@@ -2481,18 +3195,17 @@ def t_session():
         rc, out = rcrun(f"rouge-session stop {user}", timeout=60)
         time.sleep(1)
         rc2, out2, g = facts(
-            f"for i in $(seq 20); do [ -z \"$(loginctl show-user {uid} -p Display --value 2>/dev/null)\" ] && break; "
-            f"sleep 0.5; done; echo display=$(loginctl show-user {uid} -p Display --value 2>/dev/null); "
+            f"for i in $(seq 20); do [ -z \"$(loginctl show-user {uid} -p Display --value 2>/dev/null)\" ] && "
+            f"[ $(cat /sys/class/tty/tty0/active) = tty1 ] && break; sleep 0.5; done; echo display=$(loginctl show-user {uid} -p Display --value 2>/dev/null); "
             f"echo session_state=$(loginctl show-session '{sid}' -p State --value 2>&1 | head -1); "
             f"echo unit=$(systemctl is-active rouge-session@{user}.service); echo comp=$(pgrep -f '^{ours}' | wc -l); "
             f"echo vt=$(cat /sys/class/tty/tty0/active); "
             f"echo manager_wayland=$({mgr} systemctl --user show-environment 2>/dev/null | grep -c WAYLAND_DISPLAY); "
-            f"echo compositor=$({mgr} systemctl --user show -P ActiveState -P Result rouge-compositor.service 2>&1 | tr '\\n' ' ' | sed 's/ $//'); "
+            f"echo compositor=$({comp_show(mgr, user, '-P ActiveState -P Result')} 2>&1 | tr '\\n' ' ' | sed 's/ $//'); "
             f"echo runtime=$([ -d /run/user/{uid} ] && echo yes); "
             f"echo sockets=$(ls /run/user/{uid} 2>/dev/null | grep -c '^wayland-'); "
-            f"echo bg=$(pgrep -u {uid} -f '{bg_cmd}' | wc -l); "
-            f"echo cg_procs=$(cat /sys/fs/cgroup/user.slice/user-{uid}.slice/user@{uid}.service/session.slice/"
-            f"rouge-compositor.service/cgroup.procs 2>/dev/null | wc -l)")
+            f"echo bar=$(pgrep -u {uid} -f '{bar_cmd}' | wc -l); "
+            f"echo cg_procs=$(cat /sys/fs/cgroup/user.slice/user-{uid}.slice/session-*.scope/cgroup.procs 2>/dev/null | wc -l)")
         checks["stop ends the session"] = (rc == 0 and g.get("display") == "" and g.get("unit") != "active"
                                           and g.get("comp") == "0" and g.get("vt") == "tty1"
                                           and g.get("manager_wayland") == "0")
@@ -2501,8 +3214,8 @@ def t_session():
         # there to be looked at).
         checks["stop leaves the compositor inactive (success) and no socket"] = (
             g.get("compositor") == "inactive success" and g.get("runtime") == "yes" and g.get("sockets") == "0")
-        checks["stop leaves no background and nothing in the compositor's cgroup"] = (
-            g.get("bg") == "0" and g.get("cg_procs") == "0")
+        checks["stop leaves no menu bar and nothing in the compositor's cgroup"] = (
+            g.get("bar") == "0" and g.get("cg_procs") == "0")
         ev.append(f"--- rouge-session stop (rc {rc})\n{out}\n{out2}")
         rc, out = rcrun(f"rouge-accounts signout {user}", timeout=120, lines=3)
         rc3, _ = v.run(f"mountpoint -q /home/{user}")
@@ -2514,7 +3227,8 @@ def t_session():
         rc, out = rcrun(f"rouge-session start {user}", timeout=150, lines=3)
         ev5.append(f"--- session for the start limit (rc {rc})\n{out}")
         deaths, t0, last = 0, time.time(), snap()
-        while deaths < 5 and last.get("unit") == "active":
+        rchecks["(j) a start with no file, the permission none"] = rc == 0 and last.get("comp_permit") == "none"
+        while deaths < 5 and last.get("unit") == "active" and last.get("compositor") == "active running":
             prev = last.get("comp_pid")
             if not prev:
                 break
@@ -2524,11 +3238,11 @@ def t_session():
             while time.time() < end:
                 time.sleep(2)
                 last = snap()
-                if last.get("unit") != "active" or (last.get("comp_pid") not in ("", prev)
-                                                    and last.get("compositor") == "active running"):
+                if last.get("compositor", "").startswith(("failed", "inactive")) or (
+                        last.get("comp_pid") not in ("", prev) and last.get("compositor") == "active running"):
                     break
         took = round(time.time() - t0)
-        time.sleep(3)  # the leader notices within a second; then chvt 1
+        time.sleep(3)  # the front unit and the scope's end
         last = snap()
         _, lj = v.run(f"journalctl -b -u rouge-session@{user}.service -o cat --no-pager | tail -4 | cut -c1-200")
         rc, so = rcrun(f"rouge-accounts signout {user}", timeout=120, lines=3)
@@ -2536,71 +3250,133 @@ def t_session():
         rchecks["(c) three deaths in a minute end the session"] = (
             deaths == 3 and took < 60 and last.get("compositor") == "failed failed"
             and last.get("unit") in ("inactive", "failed") and last.get("sid") == "" and last.get("vt") == "tty1"
-            and last.get("sockets", "x") == "" and last.get("bg") == "0" and last.get("cg_procs") == "0"
+            and last.get("sockets", "x") == "" and last.get("bar") == "0" and last.get("cg_procs") == "0"
             and rc == 0 and rc3 != 0)
         ev5.append(f"--- start limit: {deaths} deaths in {took} s; last state {last}\n{lj}\n--- sign-out (rc {rc})\n{so}")
 
         # G5 (f): a compositor that fails before it is ready on its first
         # start ends the session once; the unit is not left restarting in a
-        # logind session that no longer exists (T237), and the leader's exit
-        # is not 0. Ours, given a DRM device that does not exist (a script
+        # logind session that no longer exists (T237). Ours, given a DRM device that does not exist (a script
         # bound over its path, test only).
         v.run(f"PASSWORD='{pw}' rouge-accounts signin {user}", timeout=300)
         v.run(f"cp {ours} /run/g3/rouge-compositor && printf '%s\\n' '#!/bin/sh' "
               f"'echo \"g3: ours with a DRM device that does not exist\"' "
               f"'exec /run/g3/rouge-compositor --drm-device /dev/dri/card-g3-none \"$@\"' > /run/g3/fail && "
               f"chmod 755 /run/g3/fail /run/g3/rouge-compositor && mount --bind /run/g3/fail {ours}", check=True)
+        v.run(f"(umask 077; echo g5 > /run/rouge-session/{user}.permit)", check=True)
         rc, out = rcrun(f"rouge-session start {user}", timeout=150, lines=6)
-        time.sleep(5)  # RestartSec=1: a restart in a dead session would have run by now
+        time.sleep(5)  # RestartSec=1: a fourth start would have run by now
         _, out2, a = facts(
-            f"echo compositor=$({mgr} systemctl --user show -P ActiveState -P SubState -P NRestarts rouge-compositor.service 2>&1 | tr '\\n' ' ' | sed 's/ $//'); "
+            f"echo compositor=$({comp_show(mgr, user, '-P ActiveState -P SubState -P NRestarts')} 2>&1 | tr '\\n' ' ' | sed 's/ $//'); "
             f"echo runs=$(journalctl -b _UID={uid} -o cat --no-pager | grep -c 'g3: ours with a DRM device'); "
-            f"echo leader_status=$(systemctl show -P ExecMainStatus rouge-session@{user}.service); "
+            f"echo permit_file=$([ -e /run/rouge-session/{user}.permit ] && echo yes || echo no); "
             f"echo unit=$(systemctl is-active rouge-session@{user}.service); "
             f"echo display=$(loginctl show-user {uid} -p Display --value 2>/dev/null); "
             f"echo vt=$(cat /sys/class/tty/tty0/active); "
             f"journalctl -b -u rouge-session@{user}.service -o cat --no-pager | tail -3 | cut -c1-200")
         v.run(f"umount {ours}")
         rc2, so = rcrun(f"rouge-accounts signout {user}", timeout=120, lines=3)
-        rchecks["(f) a failure before ready on the first start ends the session once"] = (
-            rc != 0 and a.get("compositor") in ("inactive dead 0", "failed failed 0") and a.get("runs") == "1"
-            and a.get("leader_status") not in ("", "0") and a.get("unit") != "active" and a.get("display") == ""
+        rchecks["(f) a failure before ready ends the session after three starts"] = (
+            rc != 0 and a.get("compositor", "").startswith("failed failed") and a.get("runs") == "3"
+            and a.get("unit") != "active" and a.get("display") == "" and a.get("permit_file") == "no"
             and a.get("vt") == "tty1" and rc2 == 0)
         ev5.append(f"--- first start fails before ready (rouge-session start rc {rc})\n{out}\n{out2}\n"
                    f"--- sign-out (rc {rc2})\n{so}")
 
-        # Sign-out alone ends a running session.
+        # G5 (k): starts that hang, each with a slow end (a stop command of
+        # 8 s on top), still reach the start limit and end on terminal 1.
         v.run(f"PASSWORD='{pw}' rouge-accounts signin {user}", timeout=300)
-        rc, out = rcrun(f"rouge-session start {user}", timeout=150, lines=3)
+        v.run("printf '%s\\n' '#!/bin/sh' 'echo \"g5: a start that hangs\"' 'exec sleep infinity' > /run/g3/fail && "
+              f"chmod 755 /run/g3/fail && mount --bind /run/g3/fail {ours}", check=True)
+        v.run(f"mkdir -p {slow} && printf '[Service]\\nExecStopPost=+/usr/bin/sleep 8\\n' "
+              f"> {slow}/90-g5-slow.conf && systemctl daemon-reload", check=True)
+        _, out2, a = facts(
+            f"systemctl reset-failed rouge-session@{user}.service 2>/dev/null; t=$SECONDS; "
+            f"systemctl start --no-block rouge-session@{user}.service; "
+            f"while [ $((SECONDS-t)) -lt 130 ]; do sleep 2; "
+            f"[ $(systemctl show -P ActiveState rouge-session@{user}.service) = failed ] && break; done; "
+            f"echo took=$((SECONDS-t)); sleep 3; "
+            f"echo compositor=$(systemctl show -P ActiveState -P Result rouge-session@{user}.service | tr '\\n' ' '); "
+            f"echo runs=$(journalctl -b _UID={uid} -o cat --no-pager | grep -c '^g5: a start that hangs'); "
+            f"echo display=$(loginctl show-user {uid} -p Display --value 2>/dev/null); "
+            f"echo vt=$(cat /sys/class/tty/tty0/active)", timeout=180)
+        v.run(f"systemctl stop rouge-session@{user}.service; umount {ours}; rm -r {slow} && systemctl daemon-reload")
+        rc2, so = rcrun(f"rouge-accounts signout {user}", timeout=120, lines=3)
+        rchecks["(k) three hanging starts with a slow end reach the limit"] = (
+            a.get("compositor", "").startswith("failed") and a.get("runs") == "3" and a.get("display") == ""
+            and a.get("vt") == "tty1" and rc2 == 0)
+        ev5.append(f"--- starts that hang\n{out2}\n--- sign-out (rc {rc2})\n{so}")
+        # Without that option ours starts locked (T1360): the same session
+        # with the option taken off its command line, by a script bound over
+        # its path (test only).
+        v.run(f"PASSWORD='{pw}' rouge-accounts signin {user}", timeout=300)
+        v.run(f"printf '%s\\n' '#!/bin/bash' 'a=(); while [ $# != 0 ]; do [ \"$1\" = --start ] && shift 2 && continue; "
+              f"a+=(\"$1\"); shift; done' 'exec /run/g3/rouge-compositor \"${{a[@]}}\"' > /run/g3/fail && "
+              f"mount --bind /run/g3/fail {ours}", check=True)
+        rc, out = rcrun(f"rouge-session start {user}", timeout=150, lines=6)
+        _, stage = v.run(f"{lock_stage} /run/user/{uid}", timeout=60)
+        rcrun(f"rouge-session stop {user}", timeout=120, lines=3)
+        v.run(f"umount {ours}")
+        rc2, so = rcrun(f"rouge-accounts signout {user}", timeout=120, lines=3)
+        checks["without the option it starts locked"] = rc == 0 and stage.split()[:1] == ["locked"] and rc2 == 0
+        ev.append(f"--- without --start open (start rc {rc}, sign-out rc {rc2}): {stage}\n{out}\n{so}")
+
+        # Sign-out alone ends a running session.
+        # Both timed to what the screen shows (T1136).
+        _, (rc, out) = sign_in_to_desktop(v, qsock, user, pw, "/run/g3")
         ev.append(f"--- second session (rc {rc})\n{out}")
-        rc2, out2 = v.run(f"rouge-accounts signout {user} > /run/g3/so 2>&1; echo rc=$?; tail -3 /run/g3/so; sleep 1; "
+        so = person_times.until_screen_changes(v, qsock, f"rouge-accounts signout {user} > /run/g3/so 2>&1",
+                                               person_times.SIGNOUT)
+        rc2, out2 = v.run(f"echo rc={so}; tail -3 /run/g3/so; sleep 1; "
                           f"mountpoint -q /home/{user}; echo mounted=$?; echo procs=$(pgrep -u {uid} | wc -l); "
                           f"echo display=$(loginctl show-user {uid} -p Display --value 2>/dev/null); "
                           f"echo unit=$(systemctl is-active rouge-session@{user}.service); "
                           f"echo vt=$(cat /sys/class/tty/tty0/active)", timeout=120)
-        h = dict(re.findall(r"^(\w+)=(.*)$", out2, re.M))
+        h = vmtest.Facts(out2)
         checks["sign-out ends a running session"] = (rc == 0 and h.get("rc") == "0" and h.get("mounted") != "0"
                                                     and h.get("procs") == "0" and h.get("display") == ""
                                                     and h.get("unit") != "active")
         ev.append(f"--- sign-out with the session running\n{out2}")
+        # And with a compositor that does not answer: the unit is stopped
+        # before the first program is ended, so it is not started again.
+        v.run(f"PASSWORD='{pw}' rouge-accounts signin {user}", timeout=300)
+        rc, out = rcrun(f"rouge-session start {user}", timeout=150, lines=3)
+        rc2, out2, h = facts(
+            f"kill -STOP $(pgrep -u {uid} -f '^{ours}' | head -1); echo stopped=$?; t=$(date +%s%N); "
+            f"rouge-accounts signout {user} > /run/g3/so 2>&1; echo rc=$?; echo ms=$(( ($(date +%s%N)-t)/1000000 )); "
+            f"tail -c 600 /run/g3/so; echo; sleep 3; mountpoint -q /home/{user}; echo mounted=$?; "
+            f"echo procs=$(pgrep -u {uid} | wc -l); echo restarts=$(systemctl show -P NRestarts rouge-session@{user}.service); "
+            f"echo unit=$(systemctl is-active rouge-session@{user}.service); "
+            f"echo display=$(loginctl show-user {uid} -p Display --value 2>/dev/null)", timeout=120)
+        checks["sign-out with a stopped compositor leaves nothing"] = (
+            rc == 0 and h.get("stopped") == "0" and h.get("rc") == "0" and int(h.get("ms") or 99999) < 15000
+            and h.get("mounted") != "0" and h.get("procs") == "0" and h.get("display") == ""
+            and h.get("restarts") == "0" and h.get("unit") != "active")
+        ev.append(f"--- sign-out with the compositor stopped (start rc {rc})\n{out2}")
         _, j = v.run(f"journalctl -b -u 'rouge-session@*' --no-pager -o short-monotonic | cut -c1-220 | tail -30", timeout=60)
         ev.append(f"--- the session units' journal\n{j}")
         v.poweroff()
+    except vmtest.NotRead as e:
+        lost = True
+        ev.append(str(e))
+        ev5.append(str(e))
+        with contextlib.suppress(Exception):
+            v.stop()
     except Exception:  # noqa: BLE001
         ev.append(traceback.format_exc())
         checks["harness"] = False
         with contextlib.suppress(Exception):
             v.stop()
-    ok = all(checks.values()) and bool(checks)
+    ok = verdict(checks, lost)
     record("G3", title, crit, ok, f"checks: {checks}\n" + "\n".join(ev))
-    ok5 = all(rchecks.values()) and len(rchecks) == 9
+    ok5 = verdict(rchecks, lost and len(rchecks) < 13) if lost else all(rchecks.values()) and len(rchecks) == 13
     record("G5", title5, crit5, ok5, f"checks: {rchecks}\n" + "\n".join(ev5))
 def t_session_anvil():
     """G6 (tasks T240, T301; spec 34): the TEST compositor (anvil) in a user's
     session, chosen for one session with `rouge-session start USER
-    --compositor anvil`, now that ours is the default (G3). The leader then
-    writes no drop-in and rouge-compositor.service runs as installed (the
-    TEST wrapper, NotifyAccess=all, anvil's options from rouge-session).
+    --compositor anvil`, now that ours is the default (G3). The tool then
+    writes a drop-in of rouge-session@USER.service that runs the TEST wrapper
+    with anvil's options.
     Shown: the tool chooses anvil's rendering itself, anvil runs as the user
     on the session's seat, a client draws, a kill is a restart, a stop ends
     it inactive (success); the next start without the option is ours again;
@@ -2609,16 +3385,15 @@ def t_session_anvil():
     title = "The TEST compositor (anvil) in a user's session, chosen for one session (rouge-session --compositor anvil)"
     crit = ("`rouge-session start USER --software` (ours, the default) is refused and starts nothing. "
             "`rouge-session start USER --compositor anvil` succeeds and says it chose software rendering itself (a "
-            "virtio card without virgl); the user's rouge-compositor.service runs the TEST wrapper "
-            "(/usr/libexec/rouge-test/session/compositor, NotifyAccess=all) with no drop-in of ours, keeps "
-            "Upholds=graphical-session.target and both ExecStopPost lines; the choice file is root's, mode 644, "
-            "saying compositor=anvil; anvil runs with the user's ID in session.slice, with XDG_SESSION_ID naming the "
+            "virtio card without virgl); rouge-session@USER.service runs the TEST wrapper "
+            "(/usr/libexec/rouge-test/session/compositor) through the tool's drop-in, root's, mode 644; anvil runs with "
+            "the user's ID in the session's scope, with XDG_SESSION_ID naming the "
             "session, holding the screen's DRM device and an input device, and ours does not run; "
             "graphical-session.target is active and the manager holds WAYLAND_DISPLAY. Our client draws "
             "90 to 101 % of its 280x176 window in its colour, 10 frames or more. anvil killed is restarted "
-            "(NRestarts 1) in the same session and the target is active again. `rouge-session stop` leaves the unit "
-            "inactive (success), no Wayland socket, no choice file, no anvil. Started again without the option, "
-            "ours runs through the leader's drop-in and anvil does not; then stop and sign-out exit 0")
+            "(NRestarts 1) in a new session and the target is active again. `rouge-session stop` leaves the unit "
+            "inactive (success), no Wayland socket, no drop-in, no anvil. Started again without the option, "
+            "ours runs with no drop-in and anvil does not; then stop and sign-out exit 0")
     u = "s1"
     pw = f"{u}-{random.getrandbits(32):08x}"
     size = (280, 176)
@@ -2639,21 +3414,15 @@ def t_session_anvil():
         return (int(m.group(1)) if m else -1), out
 
     def state():
-        """The user's compositor unit, its process and what is around it."""
-        dropin = f"/run/user/{uid}/systemd/user/rouge-compositor.service.d/50-rouge-session.conf"
+        """The session's unit, the compositor and what is around them."""
+        dropin = f"/run/systemd/system/rouge-session@{u}.service.d/50-rouge-session.conf"
         _, out = v.run(
             f"echo sid=$(loginctl show-user {uid} -p Display --value 2>/dev/null); "
             f"echo unit=$(systemctl is-active rouge-session@{u}.service); "
-            f"echo compositor=$({mgr} systemctl --user show -P ActiveState -P Result rouge-compositor.service 2>&1 | tr '\\n' ' ' | sed 's/ $//'); "
-            f"echo restarts=$({mgr} systemctl --user show -P NRestarts rouge-compositor.service 2>/dev/null); "
-            f"echo program=$({mgr} systemctl --user show -P ExecStart rouge-compositor.service 2>/dev/null | sed -n 's/.*path=\\([^ ;]*\\).*/\\1/p' | head -1); "
-            f"echo notify=$({mgr} systemctl --user show -P NotifyAccess rouge-compositor.service 2>/dev/null); "
-            f"echo upholds=$({mgr} systemctl --user show -P Upholds rouge-compositor.service 2>/dev/null); "
-            f"echo stoppost=$({mgr} systemctl --user show -P ExecStopPost rouge-compositor.service 2>/dev/null | grep -c -e compositor-stopped -e 'stop graphical-session.target'); "
-            f"echo dropins=$({mgr} systemctl --user show -P DropInPaths rouge-compositor.service 2>/dev/null); "
-            f"echo dropin=$([ -e {dropin} ] && echo yes || echo no); "
-            f"echo choice=$(stat -c %U:%a /run/rouge-session/{u} 2>/dev/null || echo none); "
-            f"echo choice_comp=$(sed -n 's/^compositor=//p' /run/rouge-session/{u} 2>/dev/null); "
+            f"echo compositor=$({comp_show(mgr, u, '-P ActiveState -P Result')} 2>&1 | tr '\\n' ' ' | sed 's/ $//'); "
+            f"echo restarts=$({comp_show(mgr, u, '-P NRestarts')} 2>/dev/null); "
+            f"echo program=$({comp_show(mgr, u, '-P ExecStart')} 2>/dev/null | sed -n 's/.*path=\\([^ ;]*\\).*/\\1/p' | head -1); "
+            f"echo dropin=$(stat -c %U:%a {dropin} 2>/dev/null || echo none); "
             f"echo target=$({mgr} systemctl --user is-active graphical-session.target 2>/dev/null); "
             f"echo manager_wayland=$({mgr} systemctl --user show-environment 2>/dev/null | sed -n 's/^WAYLAND_DISPLAY=//p'); "
             f"echo ours_count=$(pgrep -f '^{ours}' | wc -l); echo anvil=$(pgrep -u {uid} -x anvil | wc -l); "
@@ -2692,8 +3461,14 @@ def t_session_anvil():
         rc, out = rcrun(f"rouge-session start {u} --software", timeout=60, lines=3)
         f = state()
         checks["--software refused with ours (the default), nothing started"] = (
-            rc != 0 and f.get("unit") != "active" and f.get("choice") == "none")
+            rc != 0 and f.get("unit") != "active" and f.get("dropin") == "none")
         ev.append(f"--- --software without --compositor anvil (rc {rc})\n{out}")
+
+        # The play set's windows open late and anvil places each at random:
+        # one covered half the client (run 51389495544). They are held back
+        # until the client is measured; G7 is their test.
+        v.run("mkdir -p /run/systemd/user && ln -sf /dev/null /run/systemd/user/rouge-dev-apps.service", check=True)
+        v.run(f"{mgr} systemctl --user daemon-reload", check=True)
 
         # No --software: the tool sees a virtio card without virgl (T237).
         rc, out = rcrun(f"rouge-session start {u} --compositor anvil", timeout=150, lines=30)
@@ -2701,14 +3476,10 @@ def t_session_anvil():
         sid = f.get("sid")
         checks["session starts with anvil"] = rc == 0 and f.get("compositor") == "active success" and bool(sid)
         checks["software rendering chosen by the tool"] = "software rendering: the screen's card" in out
-        checks["the unit as installed: the TEST wrapper, no drop-in, contract lines kept"] = (
-            f.get("program") == wrapper and f.get("notify") == "all" and f.get("dropin") == "no"
-            and "50-rouge-session" not in f.get("dropins", "")
-            and "graphical-session.target" in f.get("upholds", "") and f.get("stoppost") == "2")
-        checks["the choice is root's and says anvil"] = f.get("choice") == "root:644" and f.get("choice_comp") == "anvil"
+        checks["the tool's drop-in runs the TEST wrapper"] = f.get("program") == wrapper and f.get("dropin") == "root:644"
         checks["anvil as the user on the session's seat, not ours"] = (
             f.get("anvil_uids") == f"{uid}/{uid}" and f.get("anvil") == "1" and f.get("ours_count") == "0"
-            and f.get("anvil_cgroup") == f"/user.slice/user-{uid}.slice/user@{uid}.service/session.slice/rouge-compositor.service"
+            and f.get("anvil_cgroup") == f"/user.slice/user-{uid}.slice/session-{sid}.scope"
             and f.get("anvil_session") == sid and int(f.get("anvil_drm") or 0) >= 1 and int(f.get("anvil_input") or 0) >= 1
             and f.get("target") == "active" and bool(f.get("manager_wayland")))
         ev.append(f"--- rouge-session start {u} --compositor anvil (rc {rc})\n{out}\n{f}")
@@ -2739,10 +3510,13 @@ def t_session_anvil():
             # client's colour on the screen, where a start that works gives
             # about 600 frames. anvil's own messages say whether it had the
             # screen; they are recorded when the check fails.
-            _, aj = v.run(f"{mgr} journalctl --user -b --no-pager -o short-monotonic -u rouge-compositor.service "
+            _, aj = v.run(f"{comp_log(uid)} --no-pager -o short-monotonic "
                           "2>&1 | cut -c1-240 | tail -40; loginctl list-sessions --no-legend; "
                           "cat /sys/class/tty/tty0/active", timeout=60)
             ev.append(f"--- anvil's own journal, the sessions and the active terminal (the client's check failed)\n{aj}")
+
+        v.run("rm /run/systemd/user/rouge-dev-apps.service", check=True)
+        v.run(f"{mgr} systemctl --user daemon-reload", check=True)
 
         # A kill is a restart, in the same session, still anvil.
         pid = f.get("anvil_pid")
@@ -2755,17 +3529,17 @@ def t_session_anvil():
                 g = state()
                 if g.get("anvil_pid") not in ("", pid) and g.get("compositor") == "active success" and g.get("target") == "active":
                     break
-        checks["anvil killed is restarted in the same session"] = (
-            bool(pid) and g.get("restarts") == "1" and g.get("anvil_pid") not in ("", pid) and g.get("sid") == sid
+        checks["anvil killed is restarted, in a new session"] = (
+            bool(pid) and g.get("restarts") == "1" and g.get("anvil_pid") not in ("", pid) and g.get("sid") not in ("", sid)
             and g.get("unit") == "active" and g.get("target") == "active" and g.get("program") == wrapper)
         ev.append(f"--- after a kill of anvil (pid {pid})\n{g}")
 
         rc, out = rcrun(f"rouge-session stop {u}", timeout=60)
         time.sleep(1)
         g = state()
-        checks["stop: inactive (success), no socket, no choice, no anvil"] = (
+        checks["stop: inactive (success), no socket, no drop-in, no anvil"] = (
             rc == 0 and g.get("compositor") == "inactive success" and g.get("sockets") == "0"
-            and g.get("dropin") == "no" and g.get("choice") == "none" and g.get("anvil") == "0"
+            and g.get("dropin") == "none" and g.get("anvil") == "0"
             and g.get("sid") == "" and g.get("vt") == "tty1")
         ev.append(f"--- rouge-session stop (rc {rc})\n{out}\n{g}")
 
@@ -2774,8 +3548,7 @@ def t_session_anvil():
         g = state()
         checks["then without the option: ours again"] = (
             rc == 0 and g.get("compositor") == "active success" and g.get("program") == ours
-            and g.get("ours_count") == "1" and g.get("anvil") == "0" and g.get("dropin") == "yes"
-            and g.get("choice_comp") == "rouge")
+            and g.get("ours_count") == "1" and g.get("anvil") == "0" and g.get("dropin") == "none")
         ev.append(f"--- a start without the option (rc {rc})\n{out}\n{g}")
         rc, out = rcrun(f"rouge-session stop {u}", timeout=60)
         rc2, so = rcrun(f"rouge-accounts signout {u}", timeout=120, lines=3)
@@ -2849,16 +3622,42 @@ echo "same_unit=$(same systemd/user/$unit $u/$unit)"
 echo "mode_desktop=$(stat -c '%a %U:%G' /usr/share/applications/$id.desktop 2>&1)"
 echo "mode_bus=$(stat -c '%a %U:%G' /usr/share/dbus-1/services/$id.service 2>&1)"
 echo "mode_unit=$(stat -c '%a %U:%G' $u/$unit 2>&1)"
-echo "mode_dropin=$(stat -c '%a %U:%G' $u/$unit.d/50-at-sign-in.conf 2>&1)"
+echo "dropins=$(ls $u/$unit.d 2>/dev/null | tr '\n' ' ')"
+echo "follows=$(grep -c -x -e After=graphical-session.target -e PartOf=graphical-session.target $u/$unit)"
 echo "wants=$(readlink $u/graphical-session.target.wants/$unit 2>&1)"
 echo "app=$(ls "$a" "$a/dist" 2>&1 | tr '\n' ' ')"
 echo "list=$(grep -v '^#' /usr/lib/rouge/system-apps.list 2>&1 | grep -v '^$' | tr '\n' ' ')"
 echo "mode_list=$(stat -c '%a %U:%G' /usr/lib/rouge/system-apps.list 2>&1)"
 v=$(desktop-file-validate /usr/share/applications/$id.desktop 2>&1); echo "validate=$? $(printf '%s' "$v" | tr '\n' ' ' | cut -c1-300)"
 echo "--- the generator's output"; cut -c1-200 /run/g7/service-files.log | head -5
-for f in /usr/share/applications/$id.desktop /usr/share/dbus-1/services/$id.service $u/$unit $u/$unit.d/50-at-sign-in.conf; do
+for f in /usr/share/applications/$id.desktop /usr/share/dbus-1/services/$id.service $u/$unit; do
   echo "--- $f"; cut -c1-200 "$f" 2>&1 | grep -v '^#'
 done
+"""
+
+# G8's temporary folders (T657, files/presets/50-rouge-app-tmp.conf), as the
+# user: two apps more, one whose name holds an escaped "-" and one that the
+# first starts through the user's manager; then, for each app-*.service, a
+# line `unit|NAME|PrivateTmp|its main process's TMPDIR|that folder's mode,
+# owner and type`; then the two stopped, and what is left of their folders.
+# And what a start of the second one does besides its program, as
+# `start|Restart|ExecCondition, ExecStartPre and ExecStartPost`: nothing in
+# the image may add to it, or the document an app is opened with is opened
+# twice (kit T625, which starts apps under such names).
+G8_TMP = r"""T=$XDG_RUNTIME_DIR/app-tmp
+systemd-run --user --quiet --collect --slice=app.slice --unit='app-org.example.t\x2dmp@1.service' \
+  sh -c 'systemd-run --user --quiet --collect --slice=app.slice --unit=app-org.example.kid@1.service sleep 120; exec sleep 120'
+sleep 2
+systemctl --user list-units --plain --no-legend --state=active 'app-*.service' | awk '{print $1}' | while read -r n; do
+  p=$(systemctl --user show -P MainPID "$n")
+  d=$(tr '\0' '\n' < "/proc/$p/environ" | sed -n 's/^TMPDIR=//p')
+  printf 'unit|%s|%s|%s|%s\n' "$n" "$(systemctl --user show -P PrivateTmp "$n")" "$d" "$(stat -c '%a %U %F' "$d" 2>&1)"
+done
+k=app-org.example.kid@1.service
+printf 'start|%s|%s\n' "$(systemctl --user show -P Restart $k)" \
+  "$(systemctl --user show -P ExecCondition -P ExecStartPre -P ExecStartPost $k | tr -d '\n')"
+systemctl --user stop 'app-org.example.t\x2dmp@1.service' app-org.example.kid@1.service
+echo "left=$(ls -A "$T" | grep -c '^app-org[.]example[.]')"
 """
 
 # G8's opens (apps T557, T576): Files' saved windows, read from its own
@@ -2869,13 +3668,29 @@ done
 G8_ROWS = r"""import { DatabaseSync } from "node:sqlite";
 try {
   const db = new DatabaseSync(process.argv[2], { readOnly: true });
-  const rows = db.prepare("SELECT window_key AS key, path FROM open_windows ORDER BY rowid").all();
+  const rows = db.prepare("SELECT window_key AS key, path, selected FROM open_windows ORDER BY rowid").all();
   db.close();
-  console.log(JSON.stringify({ ok: true, rows: rows.map(r => ({ key: String(r.key), path: String(r.path) })) }));
+  console.log(JSON.stringify({ ok: true, rows: rows.map(r => ({ key: String(r.key), path: String(r.path), selected: String(r.selected) })) }));
 } catch (e) {
   console.log(JSON.stringify({ ok: false, error: String((e && e.message) || e).slice(0, 300) }));
 }
 """
+
+
+def g8_folders(v, u, checks, ev):
+    """G8's part on the folders of an app of the image (T756), all of it in
+    os/tests/app-folders-guest.py: the launcher alone, then the session's apps."""
+    push_file(v, os.path.join(os.path.dirname(os.path.abspath(__file__)), "app-folders-guest.py"), "/run/g7/app-folders-guest.py")
+    for mode in ("launcher", "session"):
+        t0 = time.time()
+        _, o = v.run(f"python3 -I /run/g7/app-folders-guest.py {mode} {u} 2>&1 | tail -1", timeout=300)
+        try:
+            r = json.loads(o.strip().splitlines()[-1])
+        except (ValueError, IndexError):
+            r = {"checks": {}, "seen": o[-1500:]}
+        checks[f"app folders, {mode}: the guest script answered"] = bool(r["checks"])
+        checks.update({f"app folders: {k}": ok for k, ok in r["checks"].items()})
+        ev.append(f"--- app folders, {mode}, in {round(time.time() - t0, 1)} s\n{json.dumps(r['seen'], indent=1)}")
 
 
 def g8_gio_mime(out, kind):
@@ -2901,6 +3716,148 @@ def g8_gio_mime(out, kind):
     if not rest or rest[0] not in ("Recommended applications:", "No recommended applications"):
         return None, None
     return m.group(1), registered
+
+
+# G10 (task T591, kit T584): a sandboxed app's launch to an app of ours is
+# refused. Run by bash inside the tests' own Flatpak app (flatpak-repo.sh's
+# com.rougeos.test.Wayland, whose runtime holds bash and gdbus), its script
+# on standard input: the session bus policy its /.flatpak-info holds, one
+# `policy: ` line each, then gdbus's call of Activate on com.rougeos.Files
+# with an empty platform-data dictionary (typed, so that gdbus needs no
+# introspection to build it), its output, and `gdbus=<status>`.
+G10_SANDBOX = r"""p=
+while IFS= read -r l; do
+  case "$l" in "[Session Bus Policy]") p=1; continue ;; "["*) p= ;; esac
+  [ -n "$p" ] && [ -n "$l" ] && echo "policy: $l"
+done < /.flatpak-info
+gdbus call --session --timeout 20 --dest com.rougeos.Files --object-path /com/rougeos/Files \
+  --method org.freedesktop.Application.Activate '@a{sv} {}' 2>&1
+echo "gdbus=$?"
+"""
+
+
+def g12_starts(v, uid, mgr, rcrun, checks, ev):
+    """G12's one step: G12_OPENER, and what it said."""
+    t0 = time.time()
+    with tempfile.NamedTemporaryFile("w", suffix=".sh", delete=False) as t:
+        t.write(G12_OPENER)
+    push_file(v, t.name, "/run/g7/g12-opener.sh")
+    os.unlink(t.name)
+    rc, o = rcrun(f"chmod 644 /run/g7/g12-opener.sh; {mgr} systemd-run --user --wait --pipe --quiet --collect "
+                  f"--slice=app.slice --unit=app-org.example.opener@1.service bash /run/g7/g12-opener.sh", timeout=240, lines=40)
+    ev.append(f"--- the opener (rc {rc}), in {round(time.time() - t0, 1)} s\n{o}")
+    f = dict(re.findall(r"^(\w+)=(.*)$", o, re.M))
+    checks["it is as an app of the image is"] = f.get("group", "").endswith("/app-org.example.opener@1.service")
+    checks["a Flatpak app started from it: a scope of its own, and the permission it asks for"] = (
+        re.search(r"/app-flatpak-com\.rougeos\.test\.Wayland-\d+\.scope$", f.get("inside", "")) is not None
+        and "wayland" in f.get("sockets", "").split(";") and "Nothing is granted" not in o)
+    checks["a file in its TMPDIR, handed to that app, is read there"] = (
+        re.fullmatch(rf"/run/user/{uid}/doc/[^/]+/note\.txt", f.get("given", "")) is not None and f.get("read") == "the-note")
+    checks["our own services know it for the person's program"] = f.get("service") == f"{uid} user"
+    checks["Podman has the person's id and range, from it and outside it"] = (
+        f.get("podman_in_app") == "2" and f.get("podman_outside") == "2")
+
+
+def g14_picture(v, user, checks, ev):
+    """G14: os/tests/now-playing-guest.py, with the tests' Flatpak app that G10 installed."""
+    t0 = time.time()
+    push_file(v, os.path.join(os.path.dirname(os.path.abspath(__file__)), "now-playing-guest.py"), "/run/g7/now-playing-guest.py")
+    _, o = v.run(f"python3 -I /run/g7/now-playing-guest.py {user} com.rougeos.test.Wayland 2>&1 | tail -1", timeout=300)
+    try:
+        r = json.loads(o.strip().splitlines()[-1])
+        checks.update({str(k): x is True for k, x in r["checks"].items()})
+        ev.append(f"in {round(time.time() - t0, 1)} s\n" + json.dumps(r["seen"], indent=1)[:20000])
+    except (ValueError, IndexError, KeyError, TypeError, AttributeError):
+        ev.append(f"no result from the guest:\n{o[-3000:]}")
+
+
+def g18_awake(v, user, checks, ev):
+    """G18: os/tests/awake-guest.py, with the tests' Flatpak app that G10 installed. The piece of
+    the shell that it reads was put in the machine's folder before the session."""
+    t0 = time.time()
+    _, o = v.run(f"python3 -I /run/g7/awake-guest.py {user} com.rougeos.test.Wayland 2>&1 | tail -1", timeout=300)
+    try:
+        r = json.loads(o.strip().splitlines()[-1])
+        checks.update({str(k): x is True for k, x in r["checks"].items()})
+        ev.append(f"in {round(time.time() - t0, 1)} s\n" + json.dumps(r["seen"], indent=1)[:20000])
+    except (ValueError, IndexError, KeyError, TypeError, AttributeError):
+        ev.append(f"no result from the guest:\n{o[-3000:]}")
+
+
+def g19_compositor(v, user, checks, ev):
+    """G19: os/tests/compositor-guest.py, beside now-playing-guest.py that G14 put there, with the
+    tests' Flatpak app that G10 installed."""
+    push_file(v, os.path.join(os.path.dirname(os.path.abspath(__file__)), "compositor-guest.py"), "/run/g7/compositor-guest.py")
+    t0 = time.time()
+    _, o = v.run(f"python3 -I /run/g7/compositor-guest.py {user} com.rougeos.test.Wayland 2>&1 | tail -1", timeout=300)
+    try:
+        r = json.loads(o.strip().splitlines()[-1])
+        checks.update({str(k): x is True for k, x in r["checks"].items()})
+        ev.append(f"in {round(time.time() - t0, 1)} s\n" + json.dumps(r["seen"], indent=1)[:20000])
+    except (ValueError, IndexError, KeyError, TypeError, AttributeError):
+        ev.append(f"no result from the guest:\n{o[-3000:]}")
+
+
+def g21_offered(v, user, checks, ev):
+    """G21: os/tests/offered-guest.py, with the list and what it reads beside what G14 and G19 put there."""
+    here = os.path.dirname(os.path.abspath(__file__))
+    for name in ("offered-guest.py", "offered_globals.py", "offered-globals"):
+        push_file(v, os.path.join(here, name), f"/run/g7/{name}")
+    t0 = time.time()
+    _, o = v.run(f"python3 -I /run/g7/offered-guest.py {user} com.rougeos.test.Wayland 2>&1 | tail -1", timeout=300)
+    try:
+        r = json.loads(o.strip().splitlines()[-1])
+        checks.update({str(k): x is True for k, x in r["checks"].items()})
+        ev.append(f"in {round(time.time() - t0, 1)} s\n" + json.dumps(r["seen"], indent=1)[:20000])
+    except (ValueError, IndexError, KeyError, TypeError, AttributeError):
+        ev.append(f"no result from the guest:\n{o[-3000:]}")
+
+
+def g10_answer(out):
+    """What gdbus said of the sandboxed call (G10): (its status, the D-Bus
+    error's name, its message, the policy lines). gdbus prints a call's
+    error as `Error: GDBus.Error:NAME: MESSAGE`; any other shape, or more
+    than one such line, gives no name."""
+    status = re.findall(r"^gdbus=(\d+)$", out, re.M)
+    errors = re.findall(r"^Error: GDBus\.Error:([A-Za-z_][A-Za-z0-9_.]*): (.*)$", out, re.M)
+    policy = re.findall(r"^policy: (.*)$", out, re.M)
+    name, message = errors[0] if len(errors) == 1 else (None, None)
+    return (int(status[0]) if len(status) == 1 else None), name, message, policy
+
+
+# G12 (task T657): what an app of the image can start. Run as the user in a
+# unit with an app's name, so with the image's drop-in for apps
+# (files/presets/50-rouge-app-tmp.conf): the tests' Flatpak app and the
+# permission it asks for, a temporary file handed to it through the document
+# portal, the example service's word on who calls, and Podman's ids. With
+# PrivateTmp=yes in that drop-in the first and the last of these fail (seen
+# in base run 51312656938).
+G12_OPENER = r"""app=com.rougeos.test.Wayland
+echo "group=$(cut -d: -f3 /proc/self/cgroup)"
+flatpak run --command=bash $app -c 'echo "inside=$(</proc/self/cgroup)"
+while IFS= read -r l; do case "$l" in sockets=*) echo "$l" ;; esac; done < /.flatpak-info' 2>&1
+echo the-note > "$TMPDIR/note.txt"
+flatpak run --file-forwarding --command=bash $app -c 'echo "given=$1"; read -r l < "$1"; echo "read=$l"' sh @@ "$TMPDIR/note.txt" @@ 2>&1
+python3 - <<'P'
+import json, socket
+s = socket.socket(socket.AF_UNIX); s.settimeout(15); s.connect("/run/rouge-example/socket")
+s.sendall(b'{"method":"org.rouge.Example.Count","parameters":{}}\0')
+b = b""
+while not b.endswith(b"\0"):
+    d = s.recv(4096)
+    if not d: break
+    b += d
+r = json.loads(b[:-1] or b"{}").get("parameters", {})
+print(f"service={r.get('uid')} {r.get('class')}")
+P
+ranges() { t=$(cat); echo "$t" >&2; echo "$t" | grep -cE '^ *[0-9]+ +[0-9]+ +[0-9]+$'; }
+echo "podman_in_app=$(podman unshare cat /proc/self/uid_map 2>&1 | ranges)"
+echo "podman_outside=$(systemd-run --user --wait --pipe --quiet --collect --unit=g12-outside.service podman unshare cat /proc/self/uid_map 2>&1 | ranges)"
+"""
+
+
+G10_SANDBOXED = ("com.rougeos.Launch.Sandboxed",
+                 "a sandboxed app cannot launch another app this way; it opens files through the portal")
 
 
 # G9 (task T571): the framework's helper for system values, kit-system
@@ -3211,6 +4168,133 @@ print(json.dumps(out))
 """
 
 
+def launcher_steps(state, press, shot, app, name):
+    """G7's step on the launcher (T972), its keys pressed on the machine's own
+    keyboard. `state` reads os/tests/launcher-guest.py, `press` takes key
+    names in order, True down and False up, `shot` takes a picture's name.
+    `app`, found by typing `name`, runs with no window. Then the tests' Flatpak
+    app, installed for the person and not running (T1284). Returns the checks,
+    the evidence, and the times from the key to the panel's first frame."""
+    checks, seen = {}, []
+
+    def until(ok, seconds=15):
+        end = time.time() + seconds
+        while True:
+            s = state()
+            with contextlib.suppress(KeyError, TypeError):
+                if ok(s):
+                    return s, True
+            if time.time() >= end:
+                return s, False
+            time.sleep(0.25)
+
+    def ids(s):
+        return sorted(w["id"] for w in s.get("windows") or [])
+
+    def keyboard(s):
+        return [w["id"] for w in s.get("windows") or [] if w["focused"]]
+
+    def times(s):
+        return (s.get("launcher") or {}).get("shown_us") or []
+
+    def strokes(*names):
+        press([(n, down) for n in names for down in (True, False)])
+
+    def the_key():
+        press([("meta_l", True), ("spc", True), ("spc", False), ("meta_l", False)])
+
+    def is_kept(s):
+        """Off the screen, with a picture, and no press waits for it."""
+        now = s["launcher"]
+        return now["surface"] and now["ready"] and not now["open"] and not now["waits"]
+
+    def note(what, s):
+        seen.append(f"{what}: {json.dumps(s)}")
+
+    first, ok = until(is_kept, 60)
+    checks["the launcher's panel is kept ready, off the screen, before its key"] = ok
+    note("before the key", first)
+    if not ok:
+        # The key would go to a window, and the name after it.
+        return checks, seen, []
+    count = len(times(first))
+
+    the_key()
+    s, ok = until(lambda s: s["launcher"]["open"] and len(times(s)) == count + 1 and not keyboard(s))
+    checks["Command-Space opens the launcher: its picture on the screen, and no window has the keyboard"] = ok
+    note("Command-Space", s)
+    shot("G7-launcher")
+    strokes("esc")
+    s, ok = until(lambda s: is_kept(s) and keyboard(s) == keyboard(first))
+    checks["Escape closes it: the same windows, and the keyboard where it was"] = ok and ids(s) == ids(first)
+    note("Escape", s)
+
+    the_key()
+    s, ok = until(lambda s: s["launcher"]["open"] and len(times(s)) == count + 2)
+    strokes(*name)
+    time.sleep(1)
+    shot("G7-launcher-typed")
+    strokes("ret")
+    s, opened = until(lambda s: is_kept(s) and any(w["app_id"] == app and w["focused"] for w in s["windows"]), 60)
+    checks["a name typed and Return: that app's window opens with the keyboard, and the panel is gone"] = ok and opened
+    note(f"{name!r} typed and Return", s)
+
+    the_key()
+    s2, ok = until(lambda n: n["launcher"]["open"] and len(times(n)) == count + 3 and not keyboard(n))
+    the_key()
+    s2, closed = until(lambda n: is_kept(n) and keyboard(n) == keyboard(s))
+    checks["Command-Space again closes it, with nothing left over"] = ok and closed and ids(s2) == ids(s) and bool(keyboard(s))
+    note("Command-Space twice", s2)
+
+    def is_sandboxed(w):
+        return (w["sandbox"] or {}).get("app") == "com.rougeos.test.Wayland"
+
+    def started(name, opening):
+        """The launcher opened, `name` typed there and Return; the reading in
+        which the panel is gone and a new window of the Flatpak app is there."""
+        the_key()
+        was, ok = until(lambda s: s["launcher"]["open"] and len(times(s)) == count + opening)
+        before = set(ids(was))
+        strokes(*name)
+        time.sleep(1)
+        shot(f"G7-launcher-{name}")
+        entered = time.time()
+        strokes("ret")
+
+        def new(n):
+            return [w for w in n.get("windows") or [] if is_sandboxed(w) and w["id"] not in before]
+        n, opened = until(lambda n: is_kept(n) and new(n), 60)
+        note(f"{name!r} typed and Return, {round(time.time() - entered, 2)} s after that Return", n)
+        return n, ok and opened, new, entered
+
+    # An app that does nothing with its token: no window has the keyboard until
+    # the compositor's wait for one is over (desktop/compositor/src/opening.rs,
+    # OPENING, 5 s); then the window that had it has it again.
+    n, opened, new, entered = started("quagga", 4)
+    checks["an installed Flatpak app's name typed and Return: a window of that app opens from its sandbox, and the panel is gone"] = opened
+
+    def is_given_back(n):
+        had = [w for w in n["windows"] if w["focused"] and w["active"]]
+        return len(had) == 1 and had[0]["app_id"] == app and bool(new(n))
+    s4, back = until(is_given_back, max(0, entered + 8 - time.time()))
+    checks["an app that ignores its token: within 8 s of that Return the window that had the keyboard has it again, and the new one has not"] = opened and back
+    note(f"{round(time.time() - entered, 2)} s after that Return", s4)
+
+    # One that presents it, as GTK, Qt and the browsers do: its window has the
+    # keyboard as it opens.
+    n, opened, new, _ = started("zebra", 5)
+
+    def has_it(n):
+        had = [w["id"] for w in n["windows"] if w["focused"] and w["active"]]
+        return len(had) == 1 and had == [w["id"] for w in new(n)]
+    s5, has = until(lambda n: has_it(n), 1)
+    checks["an app that presents its token: its window has the keyboard as it opens"] = opened and has
+    note("within 1 s of its window", s5)
+    if (s2.get("launcher") or {}).get("open"):
+        strokes("esc", "esc")
+    return checks, seen, [round(t / 1000) for t in times(s2)[count:]]
+
+
 def t_play():
     """G7 (task T299): the dev/TEST image's play set (kit/play.bst) and the
     desktop's painter (kit/painter.bst) in a user's session with ours. The
@@ -3255,9 +4339,11 @@ def t_play():
             "rouge-dev-apps.service has ended with result success; once ours' journal says the usable area is less than the "
             "whole output at both its top and its bottom (the menu bar's zone and the strip's are in, within 60 s) and the two windows have stayed still for 2 s, both their bottoms are at or above the "
             "strip's top line (read from G7-play.png), the strip's piece declaring that it reserves space (T351). The menu bar "
-            "(kit-react start --app /usr/lib/rouge/apps/menu-bar, T430) runs as the user, ours' child; in G7-play.png the "
+            "(a part of the desktop's one program, kit-react start --app /usr/lib/rouge/apps/shell, T430, T809) runs as the user, ours' child; in G7-play.png the "
             "column at a quarter of the screen's width is black from the top for 20 to 40 rows (the bar's bottom), and both windows' tops are at "
-            "or under that bottom. The development strip (kit-react start --app "
+            "or under that bottom. Exactly one piece of shell.d reserves space along the top (ours' line for each piece's zone, "
+            "read with the usable area it leaves), and every piece whose file says `reserves = yes` got its zone. "
+            "The development strip (kit-react start --app "
             "/usr/lib/rouge/apps/dev-strip) and the painter (--app /usr/lib/rouge/apps/painter) run as the user, each "
             "ours' child, and ours' journal says it switched to the painter's set. Our cursor theme is there "
             "(/usr/share/icons/rouge, with its default cursor), /usr/share/icons/default/index.theme says Inherits=rouge, and "
@@ -3266,7 +4352,7 @@ def t_play():
             "user asking 980x1400 on the 1280x800 screen is listed within 60 s shorter than 1400, its top at or below "
             "0 and its bottom at or above the strip's top line (read from G7-play.png); with it open, the 8 by 20 pixels "
             "just right of its edge at 40% of its height are darker by at least 4% (mean of RGB, at most 0.96 of its value in G7-before-tall.png, "
-            "dumped with Tasks closed just before the window opened: the same pixels without it), and "
+            "dumped with Tasks and the demo closed just before the window opened: the same pixels without it), and "
             "ours' journal has no 'could not paint' line. The strip's colour is light (mean of RGB at least 150) and "
             "within 40 of Tasks' sidebar (the same chrome tone) in G7-play.png. Messages started as the user with its "
             "inspect interface and 'the wrnog word' typed on the VM's keyboard, with no press or focus given first (its field "
@@ -3298,8 +4384,16 @@ def t_play():
             "QEMU's screendump of the scanout (G7-return.png) matches G7-opened.png in the same areas by the same measure, "
             "with under half of their pixels near black (the console's text screen is); and ours' journal has 'session "
             "taken back' and 'the first frame after the session's return is on the screen', and no 'page flip lost'. With the opener replaced by one that fails, `rouge-session start` "
-            "still succeeds, ours and graphical-session.target are active and rouge-dev-apps.service is failed; stop "
-            "and sign-out exit 0. Recorded: pictures G7-play.png, G7-fitted.png, G7-spelling.png, G7-japanese.png, G7-before-tall.png, G7-cursor-*.png, G7-opened.png and G7-return.png, the journal's 'could not paint' lines, and "
+            "still succeeds, ours and graphical-session.target are active and rouge-dev-apps.service is failed. In that session "
+            "the launcher (T972): its panel is kept off the screen with a picture; Command-Space on the VM's keyboard puts it on the "
+            "screen (ours counts its first frame) with the keyboard in no window, and Escape takes it away; 'files' typed there "
+            "and Return opens a window of Files, which has the keyboard; Command-Space twice opens and closes it, with the same windows "
+            "and the keyboard in the same one; 'quagga' typed there and Return opens a window of the tests' Flatpak app, installed for the person "
+            "and not running, from its sandbox, by an entry whose client does nothing with its activation token: within 8 s of that Return "
+            "the window of Files has the keyboard and is drawn active again, and the new one has not (T455); 'zebra' typed there, the "
+            "same app by the entry whose client presents its token (T1397): its new window has the keyboard within 1 s of being there; "
+            "with no variable naming Flatpak's folders (XDG_DATA_DIRS, FLATPAK_*) in any of the shell's programs (T1284); stop "
+            "and sign-out exit 0. Recorded: the time from that key to the panel's first frame; pictures G7-launcher.png, G7-launcher-typed.png, G7-launcher-quagga.png, G7-launcher-zebra.png, G7-play.png, G7-fitted.png, G7-spelling.png, G7-japanese.png, G7-before-tall.png, G7-cursor-*.png, G7-opened.png and G7-return.png, the journal's 'could not paint' lines, and "
             "ours' lines on the session's pause and return")
     # G8, recorded from the same machine and session (task T519, D225,
     # os/docs/apps.md): Files, the first app of ours in the image.
@@ -3308,7 +4402,8 @@ def t_play():
              "service-files --installed /usr/lib/rouge/apps/files, run in that folder) exits 0 and writes exactly the "
              "three files, each byte for byte the installed /usr/share/applications/com.rougeos.Files.desktop, "
              "/usr/share/dbus-1/services/com.rougeos.Files.service and /usr/lib/systemd/user/app-com.rougeos.Files.service, "
-             "each root's and 644, as is the drop-in app-com.rougeos.Files.service.d/50-at-sign-in.conf; "
+             "each root's and 644; the unit itself says After= and PartOf= graphical-session.target (T574), with no "
+             "drop-in of the image's for it; "
              "graphical-session.target.wants/app-com.rougeos.Files.service links to ../app-com.rougeos.Files.service; "
              "/usr/lib/rouge/system-apps.list (root's, 644) names com.rougeos.Files and nothing else; "
              "desktop-file-validate accepts the desktop entry. After `rouge-session start`, within 60 s: "
@@ -3326,9 +4421,10 @@ def t_play():
              "glib's gio-tool-mime.c does, 'Default application for “inode/directory”: com.rougeos.Files.desktop', then "
              "'Registered applications:' with com.rougeos.Files.desktop among its tab-indented lines, then the "
              "recommended applications' heading (any other text fails); and `gio open /usr`, a folder outside Files' "
-             "Home ($HOME/user), exits 0 (the framework judges the kind only and takes it) and, read every 2 s for 10 s, "
+             "Home ($HOME/user), is refused by the framework (kit.opensWithin, T630): gio prints that "
+             "this app opens only what is in Home and exits 2; read every 2 s for 10 s, "
              "no window of com.rougeos.Files is listed (each a checked reading that lists another window) while the "
-             "same single process keeps the unit and the name (Files' handler declines it and shows nothing). "
+             "same single process keeps the unit and the name. "
              "$HOME/apps/com.rougeos.Files/data is then the user's, mode 700. After `rouge-session "
              "stop`, within 15 s no Files process runs and its unit is neither active nor failed. In the next session "
              "(started again for G7's failing opener), once Files' unit is active, running and its main process owns the "
@@ -3338,8 +4434,44 @@ def t_play():
              "with the same main process owning the name, the only one running Files, and its restart count unchanged; "
              "and Files' database ($HOME/apps/com.rougeos.Files/data/windows.sqlite, table open_windows, read-only with "
              "Node's SQLite as the user) holds exactly one row it did not hold before, whose path is g8-open-<hex>. "
-             "The window's title is recorded, not judged. Recorded: the unit's journal, the installed files, the data "
-             "folder")
+             "The window's title is recorded, not judged. With that window there (T1326), one Open over the bus, by gdbus, "
+             "of another new folder of Home and /usr together is answered com.rougeos.Launch.NotInHome, and 10 s later the "
+             "same window, process and saved rows (path and selection) are there; an Open of that folder alone then succeeds, "
+             "and the same window's row has its path. Temporary folders (T657), in the first session before the "
+             "launches: the main process of every active app-*.service of the user (Files', the demo's, a "
+             "transient one whose name holds an escaped '-', and one that this one starts with systemd-run) has TMPDIR "
+             "$XDG_RUNTIME_DIR/app-tmp/<its own unit's name without .service>, or for Files and the demo, which the image "
+             "gives folders of their own, $HOME/apps/<id>/tmp, a directory of the user's, mode 700, and "
+             "PrivateTmp=no; the two transient ones stopped, their folders are gone; and in the next session Files' is "
+             "there before its unit is stopped and gone after. "
+             "The folders of an app of the image (T756), in that second session, by os/tests/app-folders-guest.py: with a "
+             "program in node's place, in a home made for it, the launcher gives two apps their own data, cache and tmp "
+             "(700, the user's, cache and tmp btrfs subvolumes), names them in XDG_DATA_HOME, XDG_CACHE_HOME and TMPDIR, "
+             "and the session's values in HOST_XDG_DATA_HOME, HOST_XDG_CACHE_HOME and first in XDG_DATA_DIRS, and starts a "
+             "piece of the desktop as before; also for twenty first starts at once, in a restored snapshot, over plain "
+             "folders and after a start that was cut off; where a folder cannot be had, or a link is in its place, the app "
+             "starts without it, the journal says so, and nothing is followed or deleted; and a font the user added is "
+             "found. Then with the apps that run: Files (its unit), the demo (the opener's unit) and Messages (as from a "
+             "terminal) have those folders and values; Files started again has the same cache; a snapshot of ~/apps holds "
+             "windows.sqlite and nothing of cache and tmp; what the user's manager runs at sign-in empties tmp and leaves "
+             "the cache; and a folder opened by the framework's opener with Files' own variables goes to the program the "
+             "user chose for folders, not to Files, which has the session's folders and none of Files', as has a sandboxed "
+             "app that it starts. Recorded: the launcher's time with and without the folders. "
+             "At the end of that second session (after G10), a cold start: with "
+             "KIT_TRACE_LAUNCH=1 set in the user's manager (systemctl --user set-environment, unset after), Files' unit "
+             "stopped (within 15 s no owner of the name, no process, inactive), then the session's Activate (busctl as "
+             "the user, 30 s timeout), for which the bus starts the unit, exits 0, and within 30 s one window of "
+             "com.rougeos.Files is listed, its unit active and a new main process owning the name, the only one running "
+             "Files. Recorded, not judged: that start's trace-launch lines from the unit's journal, waited for up to "
+             "30 s, first-commit and first-frame with their ms from the launcher's start ('not seen' for a line that "
+             "did not come), and the first frame of as many starts more as fit in two minutes, with the median, the worst and each traced step's median, beside as many of the Files that main last published, taking turns on the same machine (os/tests/first-frame-guest.py); a median over 1.10 times main's is written as a finding. "
+             "And (T1032, os/tests/follows-session-guest.py), with the compositor's start limit lifted and the play set "
+             "kept out for this step: the compositor killed four times within a minute, Files stops and is back each time, "
+             "by the session's target (its unit counts no restart of its own), and an Activate then opens its window; with "
+             "a copy of its unit that lacks After= and PartOf= the session's target, one kill does not read the same; that "
+             "kill is made with a window open, and Files, which nothing then stops, ends by itself with status 1 and its "
+             "line in the journal, and no Files process of this boot has left a core dump (T1522). "
+             "Recorded: the unit's journal, the installed files, the data folder")
     checks8, ev8 = {}, []
     # G9, recorded from the same machine and session (task T571, D228,
     # kit/system.bst): the framework's helper for system values.
@@ -3360,6 +4492,148 @@ def t_play():
              "status 0 within 3 s of its input being closed. Recorded: the lines, their times, the helpers' standard error, "
              "the binary's size, and the state of upower.service and the user's pipewire and wireplumber units")
     checks9, ev9 = {}, []
+    # G10, recorded from the same machine, in G8's second session (task T591,
+    # kit T584): a sandboxed app's launch to Files is refused, running or not.
+    title10 = "A sandboxed app's launch to an app of ours is refused, whether the app runs or the bus starts it"
+    crit10 = ("In the second session, before it, as root: the tests' Flatpak repository (flatpak-repo.sh, with its Wayland "
+              "app) is made and com.rougeos.test.Wayland installed for the user, and for this run only a grant file "
+              "/var/lib/rouge/flatpak/grants/com.rougeos.test.Wayland (root's, 644: 'rouge-flatpak-grant 1', 'talk "
+              "com.rougeos.Files') lets the image's permission ceiling pass the talk that `flatpak run "
+              "--talk-name=com.rougeos.Files` asks; the file is removed at the end. Files running (started at sign-in, its "
+              "main process owning com.rougeos.Files, no window of it in a checked reading of the control socket): inside "
+              "the sandbox (flatpak run --command=bash, through a service of the user's manager), its /.flatpak-info's "
+              "session bus policy names com.rougeos.Files=talk, and `gdbus call` of "
+              "org.freedesktop.Application.Activate on com.rougeos.Files at /com/rougeos/Files with an empty a{sv} exits "
+              "1 with exactly one error line, 'Error: GDBus.Error:com.rougeos.Launch.Sandboxed: a sandboxed app cannot "
+              "launch another app this way; it opens files through the portal'; then, read every 2 s for 10 s, each a "
+              "checked reading, no window of com.rougeos.Files, and the same main process owning the name, the only one "
+              "running Files, its restart count unchanged. Files not running (its unit stopped as the user, then within "
+              "15 s no owner of the name and no process): the same call, the same exit and error line; within 10 s the "
+              "unit is active and a new main process owns the name (the bus started it for that call); read every 2 s "
+              "for 10 s, no window of com.rougeos.Files. Then, 75 s after that refusal, the session's own Activate "
+              "(busctl as the user, as G8) exits 0 with an empty reply, and within 30 s one window of com.rougeos.Files "
+              "is listed and the unit's main process owns the name. Recorded, not judged: the unit's state at 15 s "
+              "and 75 s after the refusal (the framework ends a bus start whose calls were all refused after 60 s "
+              "with none taken), Files' journal lines of the refusals, and every reading")
+    checks10, ev10 = {}, []
+    # G11, recorded from the same machine, in G7's first session (task T675,
+    # os/docs/picture-helper.md): os/tests/picture-guest.py holds the checks.
+    title11 = "A picture decoded with the picture helper: the right pixels, from a decoder that reaches nothing of the user's"
+    crit11 = ("os/tests/picture-guest.py, as root in the signed-in user's session, runs /usr/libexec/rouge/picture-helper as that user. "
+              "Pictures: a JPEG (also smaller, filling a square, from a camera on its side, and in CMYK), a PNG, an AVIF in Display P3, a WebP, a GIF, "
+              "a JPEG XL, a BMP, a TIFF, an SVG, two pages of a PDF and one whose title is longer than 64 KiB give exactly the line, the size and the number of bytes asked for, with the colors of their four "
+              "quarters within 6 of 255; --facts gives the facts alone; a page that is not there (of a PDF, a JPEG and a PNG), a file that is no picture, a kind left out of --kinds, "
+              "a source over --max-source, a JPEG, a PNG and a PDF cut short, a PDF with a password, a pipe and a file open for writing each give their own error, exit "
+              "status 1 and no pixels. Limits of the caller's that are lower than the helper's own are no fault. Confinement: a probe mounted over the JPEG decoder, over the picture library's loader and over pdftoppm "
+              "reaches none of a file of the user's, the home folder, the session bus, the system bus, a TCP port of the machine, a file to write in the user's "
+              "runtime folder, one in memory (/dev/shm or /), other processes and the user's environment, and the last two places can start no process and name none to change its limits; the same probe run plainly by "
+              "the user reaches all of them. The JPEG decoder, stopped before it reads the file, has Seccomp 2, NoNewPrivs 1 and 1 GiB of address space. "
+              "In the loader's place 64 threads with memory of their own leave 700 MiB of that, and it is told of four processors, whatever the machine has. "
+              "A decoder that answers a size that was not asked for, a wrong count of pages, a page missing that is there, or a word that is not a decoder's gives failed. "
+              "With --in-flatpak, in a sandbox like Flatpak's, a JPEG, a PNG and an SVG give a picture; in the same with Landlock's first call refused, and outside of "
+              "any, cannotConfine and no pixels. "
+              "In a unit of the user's manager the helper gives a picture; in one with RestrictNamespaces=yes it gives cannotConfine and no pixels "
+              "for a JPEG, a PNG and a PDF. Ends: a decoder that never ends is stopped by --max-seconds 1 (outOfTime, in under 3 s), and within 1 s of that, "
+              "of its reader closing the output while it decodes or after ten bytes of a 16 MB answer, and of its caller being killed (each with a pipe and with a "
+              "pair of sockets), no process of the request is left; a file the caller had open is closed in the helper. The programs are root's, mode 0755, and the helper links glibc and libgcc_s only")
+    # G12, recorded from the same machine, in G8's second session (T657).
+    title12 = "What an app of the image starts: a Flatpak app with its permissions, a file handed to it, Podman"
+    crit12 = ("In the second session, from a unit with an app's name (app-org.example.opener@1.service in app.slice, so with "
+              "the image's drop-in for apps): `flatpak run` starts the tests' app in a scope of its own, holding the Wayland "
+              "socket its manifest asks for, with no word of the permission ceiling granting nothing; a file in the "
+              "unit's TMPDIR handed to it (--file-forwarding) arrives as a path of the document portal and is read; the "
+              "example service answers the unit as the user's own (class user); `podman unshare` shows two lines in "
+              "uid_map, the person's id and their range, from the unit, which is the first in the session to call "
+              "Podman, and then from an ordinary unit")
+    checks11, ev11 = {}, []
+    # G13, recorded from the same machine and session (task T896).
+    title13 = "The keyboard's light has one writer: UPower's own setter is refused, and the login service's works"
+    crit13 = ("Each call is made on the system bus. UPower's SetBrightness (org.freedesktop.UPower.KbdBacklight) is refused by "
+              "the bus ('Access denied') for the signed-in person at the screen, by its name and by its connection's own "
+              "number, and for another account; reading the highest level still answers. The login service's SetBrightness "
+              "on the person's session, called by them, turns a light of the seat on (the VM's keyboard has no light of its "
+              "own to set, so it is the caps lock's), and is refused to another account")
+    checks13, ev13 = {}, []
+    checks12, ev12 = {}, []
+    # G14, recorded from the same machine, in G8's second session (task T882,
+    # os/services/now-playing): os/tests/now-playing-guest.py holds the checks.
+    title14 = "The picture of the song that plays: from a sandboxed app's own files, never the person's, and no run past its limits"
+    crit14 = ("os/tests/now-playing-guest.py, as root in the signed-in user's second session, with two made-up players on the session bus: one in a "
+              "unit with an app's name, outside a sandbox, and one inside the tests' Flatpak app (this machine's Python, lent to it read-only by a grant "
+              "for this run). Installed: the program root's, 0755, no capability, linked to glibc and libgcc_s only; the socket listening since the "
+              "manager's start, the user's, 0600 in a folder of 0700. A program of the user's reaches it; the sandboxed app, "
+              "also when it asks for its folder, reaches it at no path, while it reaches the bus. Pictures (128 by 128, the colors of the four quarters "
+              "within 8 of 255): both players' inside their message; a song with artists, an album and an address; the sandboxed one's file in its /tmp, its data folder, its cache, its TMPDIR and its runtime folder. "
+              "`none`: a file of the user's named by either player, a link to it in the app's data folder and in its runtime folder, a file in /tmp of the player outside, and http: and https: addresses of "
+              "this machine, whose port nobody but the test then reached. `changed`: a request for a song that is over. The framework's helper, "
+              "watching player.artwork, gives the sandboxed app's picture. Limits: pictures of 4,096 by 4,096 are shown, with a fifth of the "
+              "unit's memory and half of its tasks to spare; a loader that takes all the memory is ended by the kernel and the answer is `none`; a player's very "
+              "large answer is refused (`none`, nothing ended by the kernel) or ends the run with no answer, and either way the bus stays the same process; an answer over the bus's 16 MiB gives `none`, closes only its player's connection and leaves the first player its picture; a JPEG decoder "
+              "that never ends gives `none` in under 5 s; a run stopped by a signal is ended by the manager after 6 s; after each no process and no unit "
+              "is left. A crash of the program, with no process of the run allowed a core file: the connection closes, the base's handler has it and kept nothing, and says no word of the song. "
+              "60 songs one after the other, as fast as they go and every second one left early: none is refused, and the 30 that were waited for all have their picture. The program itself has the unit's system-call filter, the manager's own namespaces, and no way to new privileges. A third connection at "
+              "once is closed, and one that asks nothing after a second. 300 connections at once leave the socket listening and a picture is given "
+              "within 30 s, where a socket with systemd's own limits is broken by them. The journal has no title, address or path of all this, and no line for a run "
+              "that went well")
+    checks14, ev14 = {}, []
+    # G15, recorded from the same machine, at the end of G8's second session
+    # (task T899, os/docs/power-modes.md): os/tests/power-modes-guest.py holds
+    # the checks.
+    title15 = "The person in front changes the power mode, nobody else does, and a machine with no modes says so at once"
+    crit15 = ("os/tests/power-modes-guest.py, as root in the signed-in user's second session. The unit is wanted at every start and ordered "
+              "before systemd-user-sessions.service. With its conditions met by nothing it does not run, and a question to "
+              "org.freedesktop.UPower.PowerProfiles fails in under 2 s with ServiceUnknown. With an Intel processor's files made in memory "
+              "(UMOCKDEV_DIR, the daemon's own way for tests; a virtual machine has none), five starts are each followed by a first question that "
+              "reads power-saver, balanced and performance. A program of the user's manager sets performance and power-saver, and the "
+              "processor's file reads performance and power; another account is refused by polkit and the file stays, and root is not refused; the same "
+              "user's program is refused while their session is in the background (chvt 1), and not once it is back. In the tests' Flatpak app, "
+              "also started with --system-talk-name, the same call finds no bus to connect to and the file stays; outside it works. BatteryAware, which Rouge "
+              "does not offer, is refused by polkit to the person in front and not to root. HoldProfile, "
+              "SetActionEnabled and the daemon's old name are refused by the bus to root, and ReleaseProfile to another account. With a stand-in that never takes the name and ignores the order to end, "
+              "systemd-user-sessions.service, started after it, is up in under 8 s. Recorded: the unit's state and "
+              "the modes of the machine as it started")
+    checks15, ev15 = {}, []
+    # G17, recorded from the same machine, just before G15 in G8's second
+    # session (task T601, os/services/power/README.md): os/tests/power-guest.py
+    # holds the checks for rouge-power (com.rougeos.Power).
+    title17 = "rouge-power starts from shell.d, serves only the signed-in user, and rejects a second instance"
+    crit17 = ("os/tests/power-guest.py, as root in the signed-in user's second session. rouge-power is started by rouge-compositor from "
+              "/usr/share/rouge/shell.d/rouge-power.shell (root's, 644) and stays up with no backlight. Its Varlink socket is 0600 inside a "
+              "0700 folder owned by the user. A program of the user's manager gets GetState; nobody is refused by permissions and root "
+              "(bypassing permissions) is refused with com.rougeos.Power.NotAllowed. A second start of rouge-power exits non-zero by itself "
+              "reporting the held lock ('another rouge-power instance already holds') without disturbing the running socket or PID.")
+    checks17, ev17 = {}, []
+    # G18, recorded from the same machine, in G8's second session (T1119,
+    # desktop/portal/docs/screen-on.md): os/tests/awake-guest.py holds the checks.
+    title18 = "A sandboxed app keeps the screen on through the portal: the shell is told which, while it runs with a window seen"
+    crit18 = ("os/tests/awake-guest.py, as root in the signed-in user's second session. A piece of the shell, the test's own in "
+              "/etc/rouge/shell.d (`awake = yes`), writes down what the compositor tells it. With a window of the tests' Flatpak app that "
+              "asks for nothing, no app keeps the screen on. The app then calls org.freedesktop.portal.Inhibit with the flag idle "
+              "from inside its sandbox and holds its connection: the portal takes it, and within 20 s the piece is told that app alone, by its sandbox's id, not "
+              "stopped. After `flatpak kill` the list is empty within 20 s. Asked again with no window, the request is taken and "
+              "the list stays empty")
+    checks18, ev18 = {}, []
+    # G19, recorded from the same machine, in G8's second session (T426):
+    # os/tests/compositor-guest.py holds the checks.
+    title19 = "Our compositor offers every app its windows' session, and keeps their places in a folder of the person's own"
+    crit19 = ("os/tests/compositor-guest.py, as root in the signed-in user's second session. The compositor's state folder "
+              "~/config/xdg/state/rouge-compositor is a folder, the person's, mode 0700, and its unit sets none for it. A program of "
+              "the user's manager and the tests' Flatpak app are each offered xdg_session_manager_v1 version 1, neither is offered "
+              "zwlr_layer_shell_v1, and only the program is offered zxdg_importer_v2 (the control that the sandbox is known). A "
+              "window that the program names and shows has its place in windows.json (mode 0600) within 20 s, which holds ids, "
+              "names and numbers and not the window's title, and nothing else is in the folder")
+    checks19, ev19 = {}, []
+    # G21, after it (T611, T699): os/tests/offered-guest.py holds the checks.
+    title21 = "What our compositor offers a program and a sandboxed app is the list in the repository"
+    crit21 = ("os/tests/offered-guest.py, as root in the signed-in user's second session, against os/tests/offered-globals. A "
+              "program of the user's manager finds the list's names for programs and the tests' Flatpak app the list's names "
+              "for apps: none more, none missing but those marked optional, none at a higher version. "
+              "wp_security_context_manager_v1 is offered. The control socket gives a window of the app's, and one of a "
+              "sub-sandbox the portal makes for it (--sandbox, with the display), as org.flatpak's with the app's id, the two "
+              "instances different; the sub-sandbox finds the app's names. An override and `flatpak run --socket=` of "
+              "inherit-wayland-socket give the app neither WAYLAND_SOCKET nor the descriptor it names, while another "
+              "descriptor left open for the start is seen inside")
+    checks21, ev21 = {}, []
     files_unit = "app-com.rougeos.Files.service"
     # Every process running Files, the start a launcher makes included
     # (rouge-dev-app's ends with the folder): pgrep's extended pattern.
@@ -3368,11 +4642,21 @@ def t_play():
     pw = f"{u}-{random.getrandbits(32):08x}"
     ours = "/usr/libexec/rouge-compositor"
     opener = "/usr/libexec/rouge-dev/rouge-dev-app"
-    qsock = os.path.join(tempfile.mkdtemp(prefix="g7-"), "qmp.sock")
+    tmp7 = tempfile.mkdtemp(prefix="g7-")
+    qsock = os.path.join(tmp7, "qmp.sock")
+    # Files and its framework as main last published them, on a disk of their
+    # own, for G8's comparison. Without them G8 says so and starts ours alone.
+    main_tar, main_disk = os.path.join(tmp7, "main.tar"), []
+    try:
+        main_was = published_desktop.fetch("arm64" if os.uname().machine in ("arm64", "aarch64") else "amd64", main_tar)
+        main_disk = ["-drive", f"file={main_tar},format=raw,if=none,id=mainfiles,readonly=on",
+                     "-device", "virtio-blk-pci,drive=mainfiles,serial=mainfiles"]
+    except Exception as e:  # noqa: BLE001 - the registry's trouble is not the image's
+        main_was = f"not fetched: {type(e).__name__}: {e}"
     d = overlay("G7")
     v = vm(d, "G7", extra_args=["-vga", "none", "-device", "virtio-vga,xres=1280,yres=800",
                                 "-device", "qemu-xhci", "-device", "usb-kbd", "-device", "usb-tablet",
-                                "-qmp", f"unix:{qsock},server=on,wait=off"])
+                                "-qmp", f"unix:{qsock},server=on,wait=off", *main_disk])
     ev, checks = [], {}
     uid = mgr = ""
 
@@ -3476,6 +4760,16 @@ def t_play():
             record("G7", title, crit, False, f"the TEST image lacks the play set or the painter:\n{out}")
             record("G8", title8, crit8, False, f"the TEST image lacks the play set or the painter:\n{out}")
             record("G9", title9, crit9, False, f"the TEST image lacks the play set or the painter:\n{out}")
+            record("G10", title10, crit10, False, f"the TEST image lacks the play set or the painter:\n{out}")
+            record("G11", title11, crit11, False, f"the TEST image lacks the play set or the painter:\n{out}")
+            record("G12", title12, crit12, False, f"the TEST image lacks the play set or the painter:\n{out}")
+            record("G13", title13, crit13, False, f"the TEST image lacks the play set or the painter:\n{out}")
+            record("G14", title14, crit14, False, f"the TEST image lacks the play set or the painter:\n{out}")
+            record("G15", title15, crit15, False, f"the TEST image lacks the play set or the painter:\n{out}")
+            record("G17", title17, crit17, False, f"the TEST image lacks the play set or the painter:\n{out}")
+            record("G18", title18, crit18, False, f"the TEST image lacks the play set or the painter:\n{out}")
+            record("G19", title19, crit19, False, f"the TEST image lacks the play set or the painter:\n{out}")
+            record("G21", title21, crit21, False, f"the TEST image lacks the play set or the painter:\n{out}")
             return
         v.run("mkdir -p /run/g7 && chmod 755 /run/g7", check=True)
 
@@ -3494,7 +4788,9 @@ def t_play():
                                                                  f"./dbus-1/services/{id8}.service",
                                                                  f"./systemd/user/{unit8}"])
             and all(fs.get(f"same_{k}") == "yes" for k in ("desktop", "bus", "unit"))
-            and all(fs.get(f"mode_{k}") == "644 root:root" for k in ("desktop", "bus", "unit", "dropin")))
+            and all(fs.get(f"mode_{k}") == "644 root:root" for k in ("desktop", "bus", "unit")))
+        checks8["the unit follows the session by its own lines, with no drop-in"] = (
+            fs.get("follows") == "2" and fs.get("dropins", "?").strip() == "")
         checks8["started at sign-in by the session's target"] = fs.get("wants") == f"../{unit8}"
         checks8["the list of system apps names Files alone"] = (
             fs.get("list", "").split() == [id8] and fs.get("mode_list") == "644 root:root")
@@ -3543,9 +4839,7 @@ def t_play():
         os.unlink(t.name)
         v.run("chmod 644 /run/g7/windows.py /run/g7/spelling.py /run/g7/return.py")
         rc1, out1 = rcrun(f"NEWPASSWORD='{pw}' rouge-accounts create {u} --size 1G", lines=3)
-        rc2, out2 = rcrun(f"PASSWORD='{pw}' rouge-accounts signin {u}", lines=3)
-        checks["created and signed in"] = rc1 == 0 and rc2 == 0
-        ev.append(f"--- create (rc {rc1})\n{out1}\n--- sign-in (rc {rc2})\n{out2}")
+        ev.append(f"--- create (rc {rc1})\n{out1}")
         _, o = v.run(f"id -u {u}; id -g {u}")
         uid, gid = o.split()[:2]
         mgr = (f"setpriv --reuid={uid} --regid={gid} --init-groups -- env -i PATH=/usr/bin:/bin "
@@ -3559,7 +4853,11 @@ def t_play():
         v.run("mkdir -p /etc/rouge/shell.d && chmod 755 /etc/rouge /etc/rouge/shell.d && "
               "sed 's|^command = |command = /usr/bin/env KIT_SHELL_TRACE=1 |' /usr/share/rouge/shell.d/dev-strip.shell "
               "> /etc/rouge/shell.d/dev-strip.shell && chmod 644 /etc/rouge/shell.d/dev-strip.shell", check=True)
-        rc, out = rcrun(f"rouge-session start {u}", timeout=150, lines=6)
+        # Signed in and the session started in one, timed to the desktop on
+        # the screen (T1136): the first session of this boot.
+        (rc2, out2), (rc, out) = sign_in_to_desktop(v, qsock, u, pw, "/run/g7")
+        checks["created and signed in"] = rc1 == 0 and rc2 == 0
+        ev.append(f"--- sign-in (rc {rc2})\n{out2}")
         checks["session starts"] = rc == 0
         ev.append(f"--- rouge-session start (rc {rc})\n{out}")
 
@@ -3589,6 +4887,17 @@ def t_play():
             and ds.split()[:2] == ["inactive", "success"])
         ev.append(f"--- windows at the start: {ws}\n--- rouge-dev-apps.service: {ds}\n"
                   f"--- units: {unit_of('com.rougeos.Tasks')} {unit_of('com.rougeos.Demo')}")
+
+        # No virtual keyboard for a program of the person's (T838), in a
+        # session of theirs on the screen: the graphics card, which logind
+        # gives them by the same mark (uaccess), shows that it has done so.
+        _, o_k = v.run(f"{mgr} sh -c 'for d in /dev/uinput /dev/dri/card*; do test -w $d; echo \"$d=$?\"; done'; "
+                       "ls /run/udev/static_node-tags/uaccess")
+        checks["the signed-in person cannot make a virtual keyboard, and has the graphics card"] = (
+            re.search(r"^/dev/uinput=1$", o_k, re.M) is not None
+            and re.search(r"^/dev/dri/card\d+=0$", o_k, re.M) is not None
+            and re.search(r"^uinput$", o_k, re.M) is None)
+        ev.append(f"--- devices of the signed-in person\n{o_k}")
 
         # G8: Files started at sign-in by graphical-session.target, with no
         # window, owning its name on the session bus (D225, point 1; T518).
@@ -3635,6 +4944,44 @@ def t_play():
                      f"| tr '\\n' ' ')", timeout=60)
         ev9.append(f"--- the services it reads (recorded)\n{o}")
 
+        # G13: who may set the keyboard's light.
+        kbd = "/org/freedesktop/UPower/KbdBacklight org.freedesktop.UPower.KbdBacklight"
+        other = "setpriv --reuid=65534 --regid=65534 --clear-groups --"
+        _, o = v.run(
+            f"s=$(loginctl list-sessions --no-legend | awk '$3==\"{u}\" && $4==\"seat0\" {{print $1}}' | head -1); "
+            "p=$(busctl call org.freedesktop.login1 /org/freedesktop/login1 org.freedesktop.login1.Manager GetSession s \"$s\" | cut -d'\"' -f2); "
+            "l=$(ls /sys/class/leds | grep capslock | head -1); b=/sys/class/leds/$l/brightness; "
+            "n=$(busctl call org.freedesktop.DBus /org/freedesktop/DBus org.freedesktop.DBus GetNameOwner s org.freedesktop.UPower | cut -d'\"' -f2); "
+            "echo \"session $s $(loginctl show-session $s -P Active)\"; echo \"light $l $(cat $b)\"; "
+            f"echo \"read $({mgr} busctl call org.freedesktop.UPower {kbd} GetMaxBrightness 2>&1)\"; "
+            f"echo \"upower $({mgr} busctl call org.freedesktop.UPower {kbd} SetBrightness i 0 2>&1)\"; "
+            f"echo \"upower-by-number $({mgr} busctl call $n {kbd} SetBrightness i 0 2>&1)\"; "
+            f"echo \"upower-other $({other} busctl call org.freedesktop.UPower {kbd} SetBrightness i 0 2>&1)\"; "
+            "echo 0 > $b; "
+            f"echo \"login-other $({other} busctl call org.freedesktop.login1 $p org.freedesktop.login1.Session SetBrightness ssu leds $l 1 2>&1)\"; "
+            "echo \"after-other $(cat $b)\"; "
+            f"echo \"login $({mgr} busctl call org.freedesktop.login1 $p org.freedesktop.login1.Session SetBrightness ssu leds $l 1 2>&1)\"; "
+            "echo \"after $(cat $b)\"; echo 0 > $b", timeout=90)
+        f13 = esp_fields(o)
+        checks13["UPower refuses the person at the screen, by name and by number"] = (
+            "Access denied" in f13.get("upower", "") and "Access denied" in f13.get("upower-by-number", ""))
+        checks13["UPower refuses another account"] = "Access denied" in f13.get("upower-other", "")
+        checks13["reading through UPower still answers"] = re.fullmatch(r"i \d+", f13.get("read", "")) is not None
+        checks13["the login service sets a light for the person in front"] = (
+            f13.get("session", "").endswith(" yes") and f13.get("login", "x") == "" and f13.get("after") == "1")
+        checks13["the login service refuses another account"] = bool(f13.get("login-other")) and f13.get("after-other") == "0"
+        ev13.append(o)
+
+        # G11: the picture helper, in this user's session.
+        push_file(v, os.path.join(os.path.dirname(os.path.abspath(__file__)), "picture-guest.py"), "/run/g7/picture-guest.py")
+        _, o = v.run(f"python3 -I /run/g7/picture-guest.py {u} 2>&1 | tail -1", timeout=300)
+        try:
+            r = json.loads(o.strip().splitlines()[-1])
+            checks11 = {str(k): x is True for k, x in r["checks"].items()}
+            ev11.append(json.dumps(r["seen"], indent=1)[:20000])
+        except (ValueError, IndexError, KeyError, TypeError, AttributeError):
+            ev11.append(f"no result from the guest:\n{o[-3000:]}")
+
         # The pieces of the shell: the strip and the painter.
         strip, painter = piece("dev-strip"), piece("painter")
         _, cj = v.run(f"journalctl -b _UID={uid} --no-pager -o cat | grep -a -c 'painter: switched to set '; "
@@ -3665,10 +5012,11 @@ def t_play():
         # The strip's zone is in before the picture and the first windows are
         # read: ours logs "the usable area is now ..." each time the layer
         # surfaces' zones change it; the strip's is the first that is less
-        # than the whole 1280x800 output (a line for the whole output comes
-        # first when the background's layer surface, which reserves nothing,
-        # is in: seen in run 50951162474). A window placed before it is
-        # placed again once it comes (T351), so the windows are then read
+        # than the whole 1280x800 output (a line for the whole output can come
+        # first, when a layer surface that reserves nothing is in: seen in
+        # run 50951162474, with the background program of that time). A window
+        # placed before it is placed again once it comes (T351), so the
+        # windows are then read
         # until they stay where they are for 2 s. Bounded, not timed: a slow
         # machine waits longer, a fast one not at all.
         zone, end = "", time.time() + 60
@@ -3697,7 +5045,7 @@ def t_play():
             time.sleep(0.5)
         # How long after ours started the strip's zone came (T351: READY waits
         # for it up to 2 s), from the journal's monotonic clock.
-        _, zt = v.run(f"echo start=$({mgr} systemctl --user show -P ExecMainStartTimestampMonotonic rouge-compositor.service); "
+        _, zt = v.run(f"echo start=$({comp_show(mgr, u, '-P ExecMainStartTimestampMonotonic')}); "
                       f"journalctl -b _UID={uid} --no-pager -o short-monotonic | grep -a 'the usable area is now' "
                       "| grep -a -v 'is now 0,0 1280x800 ' | head -1 | cut -c1-40", timeout=30)
         zm = re.search(r"start=(\d+)", zt)
@@ -3727,7 +5075,7 @@ def t_play():
         # Caps Lock is on, a volume or brightness key was pressed or something
         # plays (T555). At a quarter the bar has no text (the app's name is
         # at its start, the status at its end) and draws nothing under its 28
-        # points; what is under it there is the background's gradient (no
+        # points; what is under it there is the wallpaper's gradient (no
         # channel under 60) or a window's light top.
         bar_x = pw // 4
         bar_bottom = 0
@@ -3754,7 +5102,7 @@ def t_play():
         # The menu bar (T430): a piece of the shell from launcher.bst, ours'
         # child, black along the top (28 points, so 20 to 40 rows), and the
         # first windows' tops at or under its bottom: it reserves its band.
-        bar = piece("menu-bar")
+        bar = piece("shell")
 
         def top_of(w):
             r = w.get("frame") if isinstance(w.get("frame"), dict) else w
@@ -3763,6 +5111,16 @@ def t_play():
         checks["the menu bar, a piece of the shell along the top, and the first windows under it"] = (
             bool(bar.get("pid")) and bar.get("parent_is_ours") == "yes" and 20 <= bar_bottom <= 40
             and len(tops) == 2 and all(t is not None and t >= bar_bottom - 1 for t in tops.values()))
+        # Exactly one piece reserves space along the top, so that two bars
+        # never ship (T809). A piece's file says that it reserves space and
+        # not at which edge; ours' line for its zone gives the usable area.
+        _, o = v.run("grep -l '^reserves = yes$' /usr/share/rouge/shell.d/*.shell | sed 's,.*/,,; s,[.]shell$,,'", timeout=30)
+        _, zones = v.run(f"journalctl -b _UID={uid} --no-pager -o cat | grep -a 'usable area' | cut -c1-300 | head -40", timeout=60)
+        reserving, zoned = set(o.split()), zones_at_top(zones)
+        checks["exactly one piece of the shell reserves space along the top"] = (
+            [n for n, top in zoned.items() if top] == ["shell"] and set(zoned) == reserving)
+        ev.append(f"--- the pieces whose file says that they reserve space: {sorted(reserving)}; "
+                  f"whose zone came, and whether it is along the top: {zoned}\n{zones}")
         ev.append(f"--- the menu bar: {bar}; its bottom at row {bar_bottom} (the first row at x {bar_x} that is not "
                   f"black); the first windows' tops {tops}, bottoms {bottoms}")
         _, piece = v.run("cat /usr/share/rouge/shell.d/dev-strip.shell 2>&1 | cut -c1-300", timeout=30)
@@ -3771,8 +5129,7 @@ def t_play():
         # The strip's start, in the journal's monotonic seconds beside ours'
         # start: ours' lines on the strip, the strip's surface traced
         # (KIT_SHELL_TRACE, wall clock ms), its first frame (T351, T390).
-        _, strip_lines = v.run(f"echo ours started at $({mgr} systemctl --user show -P ExecMainStartTimestampMonotonic "
-                               f"rouge-compositor.service) us; journalctl -b _UID={uid} --no-pager -o short-monotonic | "
+        _, strip_lines = v.run(f"echo ours started at $({comp_show(mgr, u, '-P ExecMainStartTimestampMonotonic')}) us; journalctl -b _UID={uid} --no-pager -o short-monotonic | "
                                "grep -a -E 'dev-strip|kit: shell trace|\"event\":\"first-frame\"|usable area|READY=1' "
                                "| cut -c1-260 | head -40", timeout=60)
         ev.append(f"--- the first windows' bottoms {bottoms}; the strip's top line {strip_top} of {ph}; "
@@ -3795,16 +5152,22 @@ def t_play():
             sum(strip_bg) / 3 >= 150 and chrome is not None and max(abs(a - b) for a, b in zip(strip_bg, chrome)) <= 40)
         ev.append(f"--- the strip's colour {strip_bg}; Tasks' sidebar {chrome} (window {tasks_w})")
 
-        # Tasks is closed before the tall window opens, and the screen dumped
+        # Tasks and the session's demo are closed before the tall window
+        # opens: started here, by nobody's press, a window opens under the one
+        # that has the keyboard and does not take it from it (T511, D225), and
+        # the tall window is to be the active one, as Messages is to have the
+        # keyboard in the spelling step after it. Nothing needs the session's
+        # demo from here on: the Japanese step opens one of its own, which
+        # stays for the steps after. Then the screen is dumped
         # (G7-before-tall): the shadow's reading compares the same pixels
         # with the window and without it. Read against G7-play, the spot lay
         # inside Tasks' own shadow, which moved with Tasks' place (0.943 and
         # 0.950 in runs 50973786937 and 50980325407, the reading with the
         # window being 90.8 in both).
-        for row in unit_of("com.rougeos.Tasks"):
+        for row in unit_of("com.rougeos.Tasks") + unit_of("com.rougeos.Demo"):
             v.run(f"{mgr} systemctl --user stop {row[0]}", timeout=60)
         end = time.time() + 30
-        while time.time() < end and any(w.get("app_id") == "com.rougeos.Tasks" for w in windows()):
+        while time.time() < end and any(w.get("app_id") in ("com.rougeos.Tasks", "com.rougeos.Demo") for w in windows()):
             time.sleep(2)
         time.sleep(2)
         bw, bh, bpx = screendump(qsock, "G7-before-tall")
@@ -3961,22 +5324,17 @@ def t_play():
 
         # Japanese words (T042): the renderer finds their boundaries through
         # the system's ICU (libicuuc, loaded by name); without it each
-        # ideograph is a word. A second demo window, with its inspect
+        # ideograph is a word. A demo window of its own, with its inspect
         # interface, opens on its text screen, whose field ja-field holds
         # 東京 five times with no space: a click gives it the focus, a
         # double-click on its third character selects a word, and x typed
         # over it is read back from the tree. One 東京 replaced by x passes;
-        # one ideograph replaced would be the fallback. The session's demo is
-        # closed first, and this one, framed by ours like it (a title bar,
-        # no --title-bar hidden), stays open for the steps after: with
+        # one ideograph replaced would be the fallback. The session's demo was
+        # closed before the tall window; this one, framed by ours like it (a
+        # title bar, no --title-bar hidden), stays open for the steps after: with
         # nothing under its lower corners but the desktop, they are read
         # below (T450). Opened with --title-bar hidden, a window has no
         # frame of ours, and square corners (run 51017273529).
-        for row in unit_of("com.rougeos.Demo"):
-            v.run(f"{mgr} systemctl --user stop {row[0]}", timeout=60)
-        end = time.time() + 30
-        while time.time() < end and any(w.get("app_id") == "com.rougeos.Demo" for w in windows()):
-            time.sleep(2)
         ja_sock = f"/run/user/{uid}/g7-ja.sock"
         ja_unit = "app-com.rougeos.Demo@7a9a1.service"
         before = {w.get("id") for w in windows() if w.get("app_id") == "com.rougeos.Demo"}
@@ -4233,6 +5591,27 @@ def t_play():
         checks8["still the same process, with no window, before any launch"] = (
             files_one_process(f_before, files_pid) and files_no_window(f_before))
 
+        # G8, a temporary folder of its own for every app (T657), before the
+        # launches below, which show that Files still answers with it.
+        t_tmp = time.time()
+        with tempfile.NamedTemporaryFile("w", suffix=".sh", delete=False) as t:
+            t.write(G8_TMP)
+        push_file(v, t.name, "/run/g7/app-tmp.sh")
+        os.unlink(t.name)
+        _, o_t = v.run(f"chmod 644 /run/g7/app-tmp.sh; {mgr} bash /run/g7/app-tmp.sh 2>&1", timeout=90)
+        tmp_units = {x[1]: x[2:] for x in (line.split("|") for line in o_t.splitlines()) if x[0] == "unit" and len(x) == 5}
+        checks8["every app has a temporary folder of its own, named in TMPDIR, gone when it stops"] = (
+            # Not Tasks: G7 has closed it by now.
+            {files_unit, "app-org.example.t\\x2dmp@1.service", "app-org.example.kid@1.service"} <= set(tmp_units)
+            and any(n.startswith("app-com.rougeos.Demo@") for n in tmp_units)
+            and all(x == ["no", f"/home/{u}/apps/{app}/tmp" if app in ("com.rougeos.Files", "com.rougeos.Demo")
+                          else f"/run/user/{uid}/app-tmp/{n.removesuffix('.service')}", f"700 {u} directory"]
+                    for n, x in tmp_units.items() for app in [n[len("app-"):].removesuffix(".service").partition("@")[0]])
+            and re.search(r"^left=0$", o_t, re.M) is not None)
+        checks8["the image adds no restart and no command to the start of an app"] = (
+            re.search(r"^start\|no\|$", o_t, re.M) is not None)
+        ev8.append(f"--- temporary folders, in {round(time.time() - t_tmp, 1)} s\n{o_t}")
+
         # G8, its opens (apps T557, T576): Files declares inode/directory, and
         # the image's desktop entries' cache (T564) makes it GIO's default.
         rc_m, o_m = rcrun(f"{mgr} gio mime inode/directory", timeout=60, lines=40)
@@ -4242,21 +5621,20 @@ def t_play():
         checks8["gio names Files the default for folders, and among the registered"] = (
             rc_m == 0 and m_default == "com.rougeos.Files.desktop" and "com.rougeos.Files.desktop" in (m_registered or []))
         ev8.append(f"--- gio mime inode/directory (rc {rc_m}): default {m_default}, registered {m_registered}\n{o_m}")
-        # A folder outside Files' Home ($HOME/user), with no window open: the
-        # framework takes the open (it judges the kind only, and /usr is a
-        # folder: kit/crates/core/src/opens.rs) and answers the call, so gio
-        # ends with 0; Files' handler then declines it without a word
-        # (folderCache.ts, prepareRequest, returns no path; startFiles.tsx,
-        # open, returns before showing anything, and a windowless start
-        # dismisses nothing). So: no window in 10 s, the same process.
+        # A folder outside Files' Home ($HOME/user), with no window open:
+        # Files declares that it opens only what is in Home (kit.opensWithin,
+        # T630), so the framework refuses the call before any of the app's
+        # code runs and says why (com.rougeos.Launch.NotInHome), and gio
+        # prints that and ends with 2 (T631). No window in 10 s, the same
+        # process.
         rc_o1, o_o1 = rcrun(f"{mgr} gio open /usr", timeout=60, lines=4)
         end, f_o1, seen_o1 = time.time() + 10, {}, []
         while time.time() < end:
             f_o1 = files_state()
             seen_o1.append(files_no_window(f_o1))
             time.sleep(2)
-        checks8["gio open /usr, outside Files' Home: answered, no window, the same process"] = (
-            rc_o1 == 0 and len(seen_o1) >= 3 and all(seen_o1) and files_one_process(f_o1, files_pid))
+        checks8["gio open /usr, outside Files' Home: refused with the reason, no window, the same process"] = (
+            rc_o1 == 2 and "this app opens only what is in Home" in o_o1 and len(seen_o1) >= 3 and all(seen_o1) and files_one_process(f_o1, files_pid))
         ev8.append(f"--- gio open /usr (rc {rc_o1})\n{o_o1}\n--- then, every 2 s for 10 s, no Files window: {seen_o1}; "
                    f"last: {f_o1}")
         activate = (f"{mgr} busctl --user --timeout=10 call com.rougeos.Files /com/rougeos/Files "
@@ -4394,7 +5772,7 @@ def t_play():
         rc, out = rcrun(f"rouge-session stop {u}", timeout=60)
         ev.append(f"--- stop (rc {rc})\n{out}")
 
-        # G8: Files is stopped with the session (its drop-in's PartOf=).
+        # G8: Files is stopped with the session (its unit's PartOf=).
         end, f_end = time.time() + 15, {}
         while time.time() < end:
             _, o = v.run(f"echo state=$({mgr} systemctl --user show -P ActiveState {files_unit} 2>&1 | head -1); "
@@ -4410,11 +5788,15 @@ def t_play():
         # The opener failing neither ends nor holds the session.
         v.run(f"printf '#!/bin/sh\\necho g7: the opener fails >&2\\nexit 1\\n' > /run/g7/fail && chmod 755 /run/g7/fail && "
               f"mount --bind /run/g7/fail {opener}", check=True)
+        # G18's piece of the shell, before any other that asks (T1119).
+        push_file(v, os.path.join(os.path.dirname(os.path.abspath(__file__)), "awake-guest.py"), "/run/g7/awake-guest.py")
+        v.run("printf 'command = /usr/bin/python3 -I /run/g7/awake-guest.py piece\\norder = 1\\nfeed = yes\\nawake = yes\\n' "
+              "> /etc/rouge/shell.d/test-awake.shell && chmod 644 /etc/rouge/shell.d/test-awake.shell", check=True)
         rc, out = rcrun(f"rouge-session start {u}", timeout=150, lines=3)
         end = time.time() + 30
         while time.time() < end:
             _, st = v.run(f"echo dev=$({mgr} systemctl --user show -P ActiveState rouge-dev-apps.service); "
-                          f"echo comp=$({mgr} systemctl --user is-active rouge-compositor.service); "
+                          f"echo comp=$({comp_show(mgr, u, '-P ActiveState')}); "
                           f"echo target=$({mgr} systemctl --user is-active graphical-session.target)")
             f = dict(re.findall(r"^(\w+)=(.*)$", st, re.M))
             if f.get("dev") == "failed":
@@ -4443,6 +5825,75 @@ def t_play():
                 break
             time.sleep(3)
         pid_2 = f_2.get("MainPID", "")
+
+        # G10 (T591): a sandboxed app's Activate, with Files running and no
+        # window of it. The tests' Flatpak app, installed for the user now;
+        # the talk to com.rougeos.Files granted for this run only, by a grant
+        # file in the machine's /var (not in the image) and the run's own
+        # --talk-name, removed after G10.
+        t10 = time.time()
+        U10 = f"{mgr} systemd-run --user --wait --pipe --quiet --collect --"
+        grant10 = "/var/lib/rouge/flatpak/grants/com.rougeos.test.Wayland"
+        push_file(v, os.path.join(os.path.dirname(os.path.abspath(__file__)), "flatpak-repo.sh"), "/run/g7/flatpak-repo.sh")
+        rc_r, o_r = rcrun("bash /run/g7/flatpak-repo.sh /run/g7/repo-dir wayland", timeout=600, lines=5)
+        rc_i, o_i = rcrun(f"{U10} sh -c 'flatpak remote-add --user --if-not-exists "
+                          f"--gpg-import=/run/g7/repo-dir/key.gpg rouge-test file:///run/g7/repo-dir/repo && "
+                          f"flatpak install --user -y --noninteractive rouge-test com.rougeos.test.Wayland'",
+                          timeout=900, lines=5)
+        rc_g, o_g = rcrun(f"printf 'rouge-flatpak-grant 1\\n# G10 (T591): this run only\\ntalk com.rougeos.Files\\n' > {grant10} "
+                          f"&& chown 0:0 {grant10} && chmod 644 {grant10} && stat -c '%U:%G %a' {grant10}", timeout=60)
+        with tempfile.NamedTemporaryFile("w", suffix=".sh", delete=False) as t:
+            t.write(G10_SANDBOX)
+        push_file(v, t.name, "/run/g7/g10-sandbox.sh")
+        os.unlink(t.name)
+        v.run("chmod 644 /run/g7/g10-sandbox.sh")
+        checks10["the test app installed and the talk granted for this run"] = rc_r == 0 and rc_i == 0 and rc_g == 0
+        ev10.append(f"--- the test repository (rc {rc_r})\n{o_r}\n--- install (rc {rc_i})\n{o_i}\n--- the grant file (rc {rc_g})"
+                    f"\n{o_g}\n--- set up in {round(time.time() - t10)} s")
+        sandboxed = (f"{U10} flatpak run --talk-name=com.rougeos.Files --command=bash com.rougeos.test.Wayland -s "
+                     f"< /run/g7/g10-sandbox.sh")
+
+        def g10_call(label):
+            """The sandboxed Activate: gdbus's answer, judged by its status,
+            its one error line and the policy the sandbox holds."""
+            rc, o = rcrun(sandboxed, timeout=180, lines=30)
+            status, name, message, policy = g10_answer(o)
+            ok = (rc == 0 and status == 1 and (name, message) == G10_SANDBOXED
+                  and "com.rougeos.Files=talk" in policy)
+            ev10.append(f"--- {label}: the sandboxed Activate (rc {rc}): gdbus status {status}, error {name!r}: "
+                        f"{message!r}; policy {policy}\n{o}")
+            return ok, time.time()
+
+        def g10_no_window(label, pid=None):
+            """Every 2 s for 10 s, a checked reading with no window of Files;
+            with `pid`, the same process throughout."""
+            seen, last, end = [], {}, time.time() + 10
+            while time.time() < end:
+                last = files_state()
+                seen.append(last.get("windows_ok") is True and last["windows"] == []
+                            and (pid is None or (last.get("MainPID") == pid and last.get("owner_pid") == pid
+                                                 and last.get("procs", "").split() == [pid])))
+                time.sleep(2)
+            ev10.append(f"--- {label}: every 2 s for 10 s, no window of Files{' and the same process' if pid else ''}: "
+                        f"{seen}; last: {last}")
+            return len(seen) >= 3 and all(seen), last
+
+        f10a = files_state()
+        before10 = (bool(pid_2) and f10a.get("windows_ok") is True and f10a["windows"] == []
+                    and f10a.get("MainPID") == pid_2 and f10a.get("owner_pid") == pid_2)
+        ev10.append(f"--- Files running, before the call: {f10a}")
+        ok_a, _ = g10_call("Files running")
+        quiet_a, f10b = g10_no_window("Files running", pid_2)
+        checks10["Files running: the sandboxed Activate refused as Sandboxed, no window, the same process"] = (
+            before10 and ok_a and quiet_a and f10b.get("NRestarts") == f10a.get("NRestarts")
+            and str(f10a.get("NRestarts", "")).isdigit())
+
+        g12_starts(v, uid, mgr, rcrun, checks12, ev12)
+        g14_picture(v, u, checks14, ev14)
+        g18_awake(v, u, checks18, ev18)
+        g19_compositor(v, u, checks19, ev19)
+        g21_offered(v, u, checks21, ev21)
+
         child = f"g8-open-{os.urandom(4).hex()}"
         rc_d, o_d = rcrun(f"{mgr} mkdir /home/{u}/user/{child}", timeout=60, lines=3)
         with tempfile.NamedTemporaryFile("w", suffix=".mjs", delete=False) as t:
@@ -4494,10 +5945,320 @@ def t_play():
                    f"--- before the open: {f_2b}; saved windows {rows_before}\n--- gio open /home/{u}/user/{child} "
                    f"(rc {rc_o2})\n{o_o2}\n--- then: {f_o2}; saved windows {rows_after}; new {new_rows}; "
                    f"the window's title (recorded) {titles}")
-        rc, out = rcrun(f"rouge-session stop {u}", timeout=60)
-        rc2, so = rcrun(f"rouge-accounts signout {u}", timeout=120, lines=3)
-        checks["stop and sign-out"] = rc == 0 and rc2 == 0
-        ev.append(f"--- stop (rc {rc}), sign-out (rc {rc2})\n{so}")
+
+        # T1326: one Open with a folder in Home and one outside it, while the
+        # window is there, is refused as a whole; then a valid folder alone is
+        # taken, by the same window. gdbus waits, and names the error.
+        child2 = f"g8-open-{os.urandom(4).hex()}"
+        rc_d2, o_d2 = rcrun(f"{mgr} mkdir /home/{u}/user/{child2}", timeout=60, lines=3)
+
+        def open_call(*paths):
+            uris = ",".join(f"'file://{p}'" for p in paths)
+            return rcrun(f"{mgr} gdbus call --session --timeout 10 --dest com.rougeos.Files "
+                         f"--object-path /com/rougeos/Files --method org.freedesktop.Application.Open "
+                         f"\"[{uris}]\" '@a{{sv}} {{}}'", timeout=60, lines=4)
+        was, f_was = rows(), files_state()
+        rc_o3, o_o3 = open_call(f"/home/{u}/user/{child2}", "/usr")
+        time.sleep(10)
+        still, f_still = rows(), files_state()
+        checks8["one Open of a folder in Home and one outside: NotInHome, the same window, folder and selection"] = (
+            rc_d2 == 0 and rc_o3 != 0 and "com.rougeos.Launch.NotInHome" in o_o3
+            and was.get("ok") is True and still == was and f_was["windows_ok"] and f_still["windows_ok"]
+            and len(f_was["windows"]) == 1 and f_still["windows"] == f_was["windows"] and same_2(f_still))
+        rc_o4, o_o4 = open_call(f"/home/{u}/user/{child2}")
+        end, now, f_now = time.time() + 30, {}, {}
+        while time.time() < end:
+            now, f_now = rows(), files_state()
+            if any(r.get("path") == child2 for r in now.get("rows", [])):
+                break
+            time.sleep(2)
+        checks8["then that folder alone is taken, by the same window"] = (
+            rc_o4 == 0 and f_now["windows"] == f_was["windows"] and same_2(f_now)
+            and [r.get("path") for r in now.get("rows", [])].count(child2) == 1
+            and len(now.get("rows", [])) == len(was.get("rows", [])))
+        ev8.append(f"--- Open of {child2} and /usr (rc {rc_o3})\n{o_o3}\n--- saved before {was}, after {still}; {f_still}\n"
+                   f"--- Open of {child2} alone (rc {rc_o4})\n{o_o4}\n--- then: {now}; {f_now}")
+
+        # G10 (T591), Files not running: its unit stopped, the name with no
+        # owner; the sandboxed call makes the bus start the unit, and is
+        # refused by that start before any of the app's code runs.
+        files_tmp = f"/run/user/{uid}/app-tmp/{files_unit.removesuffix('.service')}"
+        rc_t1, _ = rcrun(f"test -d {files_tmp}", timeout=60)
+        rc_s, o_s = rcrun(f"{mgr} systemctl --user stop {files_unit}", timeout=60, lines=3)
+        end, f10c = time.time() + 15, {}
+        while time.time() < end:
+            f10c = files_state()
+            if not f10c.get("owner_pid") and not f10c.get("procs", "").strip() and f10c.get("ActiveState") == "inactive":
+                break
+            time.sleep(1)
+        rc_t2, _ = rcrun(f"test ! -e {files_tmp}", timeout=60)
+        checks8["Files' temporary folder is gone once its unit is stopped"] = rc_t1 == 0 and rc_t2 == 0
+        stopped10 = (rc_s == 0 and not f10c.get("owner_pid") and not f10c.get("procs", "").strip()
+                     and f10c.get("ActiveState") == "inactive" and f10c.get("windows_ok") is True and f10c["windows"] == [])
+        ev10.append(f"--- Files stopped (rc {rc_s})\n{o_s}\n--- then: {f10c}")
+        ok_c, t_refused = g10_call("Files not running")
+        end, f10d = time.time() + 10, {}
+        while time.time() < end:
+            f10d = files_state()
+            if f10d.get("ActiveState") == "active" and f10d.get("owner_pid") and f10d.get("owner_pid") == f10d.get("MainPID"):
+                break
+            time.sleep(1)
+        pid_10 = f10d.get("MainPID", "")
+        started10 = (f10d.get("ActiveState") == "active" and bool(pid_10) and pid_10 not in ("0", pid_2)
+                     and f10d.get("owner_pid") == pid_10)
+        ev10.append(f"--- after the call, the unit: {f10d}")
+        quiet_c, _ = g10_no_window("Files not running")
+        checks10["Files not running: the bus starts its unit for the sandboxed Activate, refused as Sandboxed, no window"] = (
+            stopped10 and ok_c and started10 and quiet_c)
+        # What the start does then, recorded: 15 s and 75 s after the refusal.
+        for at in (15, 75):
+            time.sleep(max(0, t_refused + at - time.time()))
+            ev10.append(f"--- {at} s after the refusal (recorded): {files_state()}")
+        _, fj10 = v.run(f"journalctl -b _UID={uid} _SYSTEMD_USER_UNIT={files_unit} --no-pager -o cat | "
+                        f"grep -a -E 'kit: a launch|refused|Sandboxed' | cut -c1-260 | tail -8", timeout=60)
+        ev10.append(f"--- Files' journal on the refusals (recorded)\n{fj10}")
+
+        # Then the session's own Activate, as G8 sends it: taken.
+        rc_e, o_e = rcrun(f"{mgr} busctl --user --timeout=10 call com.rougeos.Files /com/rougeos/Files "
+                          f"org.freedesktop.Application Activate 'a{{sv}}' 0", timeout=60, lines=3)
+        # rcrun's output: the line rc=N, then the command's (none for an
+        # empty reply, and then no line break after rc=N either).
+        m_e = re.fullmatch(r"\s*rc=\d+(?:\n(.*))?", o_e, re.S)
+        reply_e = (m_e.group(1) or "").strip() if m_e else None
+        end, f10e = time.time() + 30, {}
+        while time.time() < end:
+            f10e = files_state()
+            if f10e["windows_ok"] and f10e["windows"]:
+                break
+            time.sleep(2)
+        checks10["the session's own Activate is taken: an empty reply, one window"] = (
+            rc_e == 0 and reply_e == "" and f10e["windows_ok"] and len(f10e["windows"]) == 1
+            and f10e.get("ActiveState") == "active" and bool(f10e.get("MainPID"))
+            and f10e.get("owner_pid") == f10e.get("MainPID"))
+        ev10.append(f"--- the session's Activate (rc {rc_e}), reply {reply_e!r}\n{o_e}\n--- then: {f10e}")
+        rc_x, o_x = rcrun(f"rm -f {grant10}; test ! -e {grant10}", timeout=60)
+        checks10["the grant file removed"] = rc_x == 0
+        ev10.append(f"--- G10 took {round(time.time() - t10)} s")
+
+        g8_folders(v, u, checks8, ev8)
+
+        # G8, a cold start of Files with its launch traced (T633, kit T590):
+        # its unit stopped, then the session's Activate, for which the bus
+        # starts the unit, with KIT_TRACE_LAUNCH=1 in the user's manager for
+        # that start only. The framework (kit/crates/backend-rune, launches.rs)
+        # then writes on the app's log first-commit (the first batch with
+        # content applied to the open window) and first-frame (the frame that
+        # put it on screen), each with `ms` from KIT_LAUNCHED_AT, which
+        # launch.mjs sets in launch(): the unit's fork, the kit-react script
+        # and Node's own start come before it and are not in the figure. At
+        # 96c35739 one window can write each line twice, under a millisecond
+        # apart (seen in base run 51263598847); the first of each is printed.
+        # Cold is the process only: Files ran before in this boot, so its
+        # files are in the page cache.
+        # No process of Files before this one had the variable, so every
+        # trace-launch line of the unit in this boot is this start's. The two
+        # figures are recorded, not judged: under software rendering in a VM
+        # they say little; the window is judged, as the other launches'.
+        t_cold = time.time()
+        prev_pid = f10e.get("MainPID", "")
+        rc_ce, o_ce = rcrun(f"{mgr} systemctl --user set-environment KIT_TRACE_LAUNCH=1", timeout=60, lines=3)
+        rc_cs, o_cs = rcrun(f"{mgr} systemctl --user stop {files_unit}", timeout=60, lines=3)
+        end, f_cs = time.time() + 15, {}
+        while time.time() < end:
+            f_cs = files_state()
+            if not f_cs.get("owner_pid") and not f_cs.get("procs", "").strip() and f_cs.get("ActiveState") == "inactive":
+                break
+            time.sleep(1)
+        stopped_c = (rc_ce == 0 and rc_cs == 0 and not f_cs.get("owner_pid") and not f_cs.get("procs", "").strip()
+                     and f_cs.get("ActiveState") == "inactive")
+        rc_ca, o_ca = rcrun(f"{mgr} busctl --user --timeout=30 call com.rougeos.Files /com/rougeos/Files "
+                            f"org.freedesktop.Application Activate 'a{{sv}}' 0", timeout=90, lines=3)
+        end, f_ca = time.time() + 30, {}
+        while time.time() < end:
+            f_ca = files_state()
+            if f_ca["windows_ok"] and f_ca["windows"]:
+                break
+            time.sleep(2)
+        pid_c = f_ca.get("MainPID", "")
+        checks8["a cold start: the session's Activate with Files stopped opens one window, in a new process"] = (
+            stopped_c and rc_ca == 0 and f_ca["windows_ok"] and len(f_ca["windows"]) == 1
+            and f_ca.get("ActiveState") == "active" and pid_c not in ("", "0", prev_pid)
+            and f_ca.get("owner_pid") == pid_c and f_ca.get("procs", "").split() == [pid_c])
+
+        def traced():
+            """The unit's trace-launch lines in this boot, each a dict."""
+            _, o = v.run(f"journalctl -b _UID={uid} _SYSTEMD_USER_UNIT={files_unit} --no-pager -o cat | "
+                         f"grep -a -F '\"event\":\"trace-launch\"' | cut -c1-300 | tail -60", timeout=60)
+            got = []
+            for line in o.splitlines():
+                try:
+                    j = json.loads(line[line.index("{"):])
+                except ValueError:
+                    continue
+                if isinstance(j, dict) and j.get("event") == "trace-launch":
+                    got.append(j)
+            return got
+        # The lines are waited for up to 30 s after the window was read
+        # (the journal takes a stream's lines a little after they are written).
+        end, trace_c = time.time() + 30, []
+        while True:
+            trace_c = traced()
+            if any(t.get("what") == "first-frame" for t in trace_c) or time.time() >= end:
+                break
+            time.sleep(2)
+        # Then as many starts as fit in two minutes, beside as many of the
+        # Files main last published, on this machine (T704): one figure of a
+        # VM says little, and one machine's figures say nothing of another's.
+        push_file(v, os.path.join(os.path.dirname(os.path.abspath(__file__)), "first-frame-guest.py"), "/run/g7/first-frame-guest.py")
+        disk_c = "/dev/disk/by-id/virtio-mainfiles" if main_disk else ""
+        _, o = v.run(f"python3 -I /run/g7/first-frame-guest.py {u} 120 {disk_c} 2>&1 | tail -1", timeout=600)
+        try:
+            five = json.loads(o.strip().splitlines()[-1])
+        except (ValueError, IndexError):
+            five = {"failed": o[-1500:]}
+        five_c = [f"--- Files' first frame, starts taking turns, ms from the launcher's start (recorded, not judged); main's: {main_was}"]
+        for side in ("image", "main"):
+            r = five.get(side)
+            if r:
+                five_c.append(f"{side} ({r['commit']}): {len(r['frames'])} starts, median {r.get('median')}, worst {r.get('worst')}, "
+                              f"drawn on {sorted(r['on'])}, one start before them {r['uncounted']}"
+                              + (f", {r['made again']} made again (its figure not readable)" if r.get("made again") else "")
+                              + f"\n  frames: {r['frames']}\n  medians of the traced steps, and of the processor time: {r['steps']}")
+        if all((five.get(x) or {}).get("median") for x in ("image", "main")):
+            times_main = five["image"]["median"] / five["main"]["median"]
+            five_c.append(f"the image's median is {times_main:.2f} times main's"
+                          + (": FINDING, over the limit of 1.10" if times_main > 1.10 else ", within the limit of 1.10"))
+        else:
+            five_c.append("FINDING: no comparison with main's was made")
+        five_c += [f"{k}: {five[k]}" for k in ("failed", "not put back", "seconds") if k in five]
+        print("\n".join(five_c), flush=True)
+        rc_cu, _ = rcrun(f"{mgr} systemctl --user unset-environment KIT_TRACE_LAUNCH", timeout=60, lines=3)
+
+        # The launcher (T972): a person's first press after signing in is
+        # likely its key. Here, in the second session, where Files can be
+        # started as at sign-in, with no window, and be the app that is typed
+        # for: the only app of ours with a desktop entry.
+        push_file(v, os.path.join(os.path.dirname(os.path.abspath(__file__)), "launcher-guest.py"), "/run/g7/launcher-guest.py")
+        v.run(f"{mgr} systemctl --user restart {files_unit}", timeout=60)
+        end = time.time() + 30
+        while time.time() < end and any(w.get("app_id") == "com.rougeos.Files" for w in windows()):
+            time.sleep(1)
+
+        def launcher_state():
+            _, t = v.run(f"{mgr} python3 -I /run/g7/launcher-guest.py 2>&1 | tail -1", timeout=60)
+            try:
+                return json.loads(t.strip().splitlines()[-1])
+            except (ValueError, IndexError):
+                return {"error": t.strip()[-300:]}
+        c, seen_l, ms = launcher_steps(
+            launcher_state, lambda keys: qmp_input([[{"type": "key", "data": {"down": down, "key": {"type": "qcode", "data": k}}}] for k, down in keys]),
+            lambda n: screendump(qsock, n), "com.rougeos.Files", "files")
+        checks.update(c)
+        # What the shell's programs were given, as on a person's computer: the
+        # test's kinder environment hid that no Flatpak app could be opened (T1284).
+        _, t = v.run(f"for p in $(pgrep -P $(pgrep -o -u {uid} -f '^{ours}')); do tr '\\0' '\\n' < /proc/$p/environ | "
+                     "sed -n 's/=.*//p' | sort | tr '\\n' ' '; echo; done", timeout=30)
+        given = [line.split() for line in t.splitlines() if line.strip()]
+        checks["the shell's programs have no variable that names Flatpak's folders"] = bool(given) and not any(
+            n == "XDG_DATA_DIRS" or n.startswith("FLATPAK_") for names in given for n in names)
+        ev.append(f"--- the variables of each program of the shell:\n{t.strip()}")
+        _, t = v.run("grep '^launcher' /usr/share/rouge/shell.d/shell.shell", timeout=30)
+        ev.append(f"--- the launcher; its piece's line: {t.strip()}\n" + "\n".join(seen_l)
+                  + f"\n--- from the key to the panel's first frame on the screen, ms (recorded, not judged; no graphics card here): {ms}")
+        print(f"launcher: ms from the key to its first frame (no graphics card): {ms}", flush=True)
+
+        # G8, the session's compositor killed four times (T1032, kit T574). Its
+        # unit's own limit, three starts in 60 s, would end the session at the
+        # fourth (G5), and each return would open the play set's windows
+        # again: both are kept out for this step. It stands by itself: it waits
+        # for the session to be in front with its compositor up, and leaves it
+        # so, whatever comes before it or after it.
+        t_fo = time.time()
+        push_file(v, os.path.join(os.path.dirname(os.path.abspath(__file__)), "follows-session-guest.py"),
+                  "/run/g7/follows-session-guest.py")
+        v.run("d=/run/systemd/system/rouge-session@.service.d; mkdir -p $d && "
+              "printf '[Unit]\\nStartLimitIntervalSec=0\\n' > $d/90-g8-no-limit.conf && systemctl daemon-reload && "
+              f"mkdir -p /run/systemd/user && ln -sfn /dev/null /run/systemd/user/rouge-dev-apps.service && "
+              f"{mgr} systemctl --user daemon-reload", check=True)
+        _, o = v.run(f"{mgr} python3 -I /run/g7/follows-session-guest.py /run/g7/windows.py 2>&1 | tail -1", timeout=400)
+        try:
+            fo = json.loads(o.strip().splitlines()[-1])
+        except (ValueError, IndexError):
+            fo = {"failed": o[-1500:]}
+        kills = fo.get("kills") or []
+        checks8["the session is in front with its compositor up, before those kills and after"] = (
+            fo.get("in front before") is True and fo.get("in front after") is True)
+        checks8["the compositor killed four times in a minute: Files stops and comes back with the session each time"] = (
+            len(kills) == 4 and all(k["followed"] for k in kills) and fo.get("took_s", 99) < 60)
+        checks8["then a launch opens its window"] = fo.get("launch", [1])[0] == 0 and fo.get("window") is True
+        checks8["without the unit's two lines the same reading fails"] = (
+            len(fo.get("lines") or []) == 2 and fo.get("copy in use") is True and (fo.get("without") or {}).get("followed") is False)
+        # How Files ended at that last kill, by its own unit's run (T1522).
+        ending = fo.get("ending") or {}
+        inv, gone = str(ending.get("invocation", "")), str(ending.get("pid", 0))
+        _, ended = v.run(f"journalctl -b _PID={gone} + USER_INVOCATION_ID={inv} --no-pager -o cat | "
+                         "grep -a -E 'OS windowing error|Main process exited' | cut -c1-300 | head -6", timeout=60)
+        _, dumps = v.run(f"journalctl -b -q COREDUMP_USER_UNIT={files_unit} --no-pager -o cat | cut -c1-200 | head -5",
+                         timeout=60)
+        checks8["a window open and the compositor gone, Files ends by itself with status 1 and says why"] = (
+            ending.get("window") is True and gone != "0" and "OS windowing error" in ended
+            and "code=exited, status=1/FAILURE" in ended)
+        checks8["no core dump of Files in this boot"] = not dumps.strip()
+        ev8.append(f"--- how Files ended with a window open (pid {gone}):\n{ended}\n--- its core dumps: {dumps.strip() or 'none'}")
+        if dumps.strip():
+            # What a rare crash leaves to read (T1583): when, by which signal, as what, and its last lines.
+            _, t = v.run(f"journalctl -b -q COREDUMP_USER_UNIT={files_unit} --no-pager -o verbose | grep -a -E "
+                         "'^[A-Z][a-z]{2} 2|COREDUMP_(PID|SIGNAL_NAME|TIMESTAMP|CMDLINE|INVOCATION_ID)=|#[0-9]+ ' | cut -c1-240 | head -60; "
+                         f"for p in $(journalctl -b -q COREDUMP_USER_UNIT={files_unit} -o cat --output-fields=COREDUMP_PID | head -3); do "
+                         "echo \"-- last lines of $p\"; journalctl -b -q _PID=$p --no-pager -o short-precise | tail -15 | cut -c1-300; done; "
+                         f"echo '-- the unit and the compositor then'; journalctl -b -q --no-pager -o short-precise USER_UNIT={files_unit} "
+                         "+ UNIT=rouge-session@s1.service | tail -30 | cut -c1-240", timeout=60)
+            ev8.append(f"--- the crash:\n{t.strip()}")
+        v.run("rm -rf /run/systemd/system/rouge-session@.service.d /run/systemd/user/rouge-dev-apps.service; "
+              f"systemctl daemon-reload; {mgr} systemctl --user daemon-reload")
+        ev8.append(f"--- the compositor killed four times, then once without the unit's two lines ({round(time.time() - t_fo)} s): "
+                   f"{json.dumps(fo)}")
+
+        def trace_ms(what):
+            ms = [t.get("ms") for t in trace_c if t.get("what") == what]
+            return f"{ms[0]} ms" if ms and isinstance(ms[0], (int, float)) else "not seen"
+        ev8.append(f"--- a cold start (T633): KIT_TRACE_LAUNCH set (rc {rc_ce}), the unit stopped (rc {rc_cs}): {f_cs}"
+                   f"\n--- Activate (rc {rc_ca})\n{o_ca}\n--- then: {f_ca}"
+                   f"\n--- the cold start's launch trace (recorded, not judged): first-commit {trace_ms('first-commit')}, "
+                   f"first-frame {trace_ms('first-frame')}, from the launcher's start\n"
+                   + "\n".join(five_c) +
+                   f"\n--- its trace-launch lines: {json.dumps(trace_c)}"
+                   f"\n--- KIT_TRACE_LAUNCH unset (rc {rc_cu}); the cold start took {round(time.time() - t_cold)} s")
+
+        # G17: rouge-power (T601), before G15 switches console and back.
+        t17 = time.time()
+        push_file(v, os.path.join(os.path.dirname(os.path.abspath(__file__)), "power-guest.py"), "/run/g7/power-guest.py")
+        _, o = v.run(f"python3 -I /run/g7/power-guest.py {u} 2>&1 | tail -1", timeout=120)
+        try:
+            r = json.loads(o.strip().splitlines()[-1])
+            checks17 = {str(k): x is True for k, x in r["checks"].items()}
+            ev17.append(json.dumps(r["seen"], indent=1)[:20000])
+        except (ValueError, IndexError, KeyError, TypeError, AttributeError):
+            ev17.append(f"no result from the guest:\n{o[-3000:]}")
+        ev17.append(f"--- G17 took {round(time.time() - t17)} s")
+
+        # G15: the power modes, last, as it goes to the console and back.
+        t15 = time.time()
+        push_file(v, os.path.join(os.path.dirname(os.path.abspath(__file__)), "power-modes-guest.py"), "/run/g7/power-modes-guest.py")
+        _, o = v.run(f"python3 -I /run/g7/power-modes-guest.py {u} 2>&1 | tail -1", timeout=600)
+        try:
+            r = json.loads(o.strip().splitlines()[-1])
+            checks15 = {str(k): x is True for k, x in r["checks"].items()}
+            ev15.append(json.dumps(r["seen"], indent=1)[:20000])
+        except (ValueError, IndexError, KeyError, TypeError, AttributeError):
+            ev15.append(f"no result from the guest:\n{o[-3000:]}")
+        ev15.append(f"--- G15 took {round(time.time() - t15)} s")
+        # The sign-out with the session running, as a person does it (T1136).
+        rc2 = person_times.until_screen_changes(v, qsock, f"rouge-accounts signout {u} > /run/g7/so 2>&1",
+                                                person_times.SIGNOUT)
+        _, so = v.run("tail -3 /run/g7/so | cut -c1-300")
+        checks["sign-out"] = rc2 == 0
+        ev.append(f"--- sign-out with the session running (rc {rc2})\n{so}")
         v.poweroff()
     except Exception:  # noqa: BLE001
         ev.append(traceback.format_exc())
@@ -4508,10 +6269,38 @@ def t_play():
         ev8.append("--- the harness failed: the traceback is in G7's evidence")
         checks9["harness"] = False
         ev9.append("--- the harness failed: the traceback is in G7's evidence")
+        checks10["harness"] = False
+        ev10.append("--- the harness failed: the traceback is in G7's evidence")
+        checks11["harness"] = False
+        ev11.append("--- the harness failed: the traceback is in G7's evidence")
+        checks12["harness"] = False
+        ev12.append("--- the harness failed: the traceback is in G7's evidence")
+        checks14["harness"] = False
+        ev14.append("--- the harness failed: the traceback is in G7's evidence")
+        checks15["harness"] = False
+        ev15.append("--- the harness failed: the traceback is in G7's evidence")
+        checks17["harness"] = False
+        ev17.append("--- the harness failed: the traceback is in G7's evidence")
+        checks18["harness"] = False
+        ev18.append("--- the harness failed: the traceback is in G7's evidence")
+        checks19["harness"] = False
+        ev19.append("--- the harness failed: the traceback is in G7's evidence")
+        checks21["harness"] = False
+        ev21.append("--- the harness failed: the traceback is in G7's evidence")
     ok = all(checks.values()) and bool(checks)
     record("G7", title, crit, ok, f"checks: {checks}\n" + "\n".join(ev))
     record("G8", title8, crit8, all(checks8.values()) and bool(checks8), f"checks: {checks8}\n" + "\n".join(ev8))
     record("G9", title9, crit9, all(checks9.values()) and bool(checks9), f"checks: {checks9}\n" + "\n".join(ev9))
+    record("G10", title10, crit10, all(checks10.values()) and bool(checks10), f"checks: {checks10}\n" + "\n".join(ev10))
+    record("G11", title11, crit11, all(checks11.values()) and bool(checks11), f"checks: {checks11}\n" + "\n".join(ev11))
+    record("G12", title12, crit12, all(checks12.values()) and bool(checks12), f"checks: {checks12}\n" + "\n".join(ev12))
+    record("G13", title13, crit13, all(checks13.values()) and bool(checks13), f"checks: {checks13}\n" + "\n".join(ev13))
+    record("G14", title14, crit14, all(checks14.values()) and bool(checks14), f"checks: {checks14}\n" + "\n".join(ev14))
+    record("G15", title15, crit15, all(checks15.values()) and bool(checks15), f"checks: {checks15}\n" + "\n".join(ev15))
+    record("G17", title17, crit17, all(checks17.values()) and bool(checks17), f"checks: {checks17}\n" + "\n".join(ev17))
+    record("G18", title18, crit18, all(checks18.values()) and bool(checks18), f"checks: {checks18}\n" + "\n".join(ev18))
+    record("G19", title19, crit19, all(checks19.values()) and bool(checks19), f"checks: {checks19}\n" + "\n".join(ev19))
+    record("G21", title21, crit21, all(checks21.values()) and bool(checks21), f"checks: {checks21}\n" + "\n".join(ev21))
 
 
 # --- the development door (task T216, os/docs/dev-image.md) --------------------
@@ -4668,6 +6457,7 @@ def t_dev():
             ev.append(f"console lines of rouge-dev:\n{grep(v, r'rouge-dev: ', 10)}")
             rc, plant = ssh_try(ka, D2_PLANT, known=known)
             ev.append(f"-- D2 planted on the ESP (rc {rc}):\n{plant}")
+            person_times.order(v, "off")
             ssh_try(ka, "systemctl poweroff", known=known, timeout=15)
             for _ in range(120):
                 if not v.alive():
@@ -4692,6 +6482,7 @@ def t_dev():
             ok &= u2_ok
             ev.append(f"-- start 2: test account ({'ok' if u2_ok else 'NOT OK'})\n{u2}")
             rc, d2 = ssh_try(kb, D2_READ, known=known)
+            person_times.order(v, "off")
             ssh_try(kb, "systemctl poweroff", known=known, timeout=15)
             for _ in range(120):
                 if not v.alive():
@@ -4812,6 +6603,7 @@ def t_no_tpm():
                 ok = False
                 ev.append(f"-- {label}: the check over SSH exited {rc}")
             hk = host_key()
+            person_times.order(v, "off")
             ssh_try(ka, "systemctl poweroff", timeout=15)
             for _ in range(120):
                 if not v.alive():
@@ -4933,6 +6725,22 @@ def t_machine_secret():
            crit, ok, f"results: {got}\n{out}")
 
 
+def t_clock_stop():
+    """CK1: the clock service ends at once although its name lookup gets no
+    answer (os/tests/clock-stop-guest.sh, task T1193)."""
+    crit = ("With resolved stopped and a socket that never answers at its DNS address: a lookup by getent takes at "
+            "least 4 s (the trap is real), and systemd-timesyncd, running and looking its servers up, stops in under 1 s")
+    d = overlay("CK1")
+    with vm(d, "CK1") as v:
+        v.login(300)
+        push_file(v, os.path.join(os.path.dirname(os.path.abspath(__file__)), "clock-stop-guest.sh"), "/run/ck1.sh")
+        _, out = v.run("bash /run/ck1.sh 2>&1", timeout=300)
+        v.poweroff()
+    got = dict(re.findall(r"^(control|state|stop) (\w+)", out.replace("\r", ""), re.M))
+    ok = got.get("state") == "active" and int(got.get("control", 0)) >= 4000 and int(got.get("stop", 10**9)) < 1000
+    record("CK1", "The clock service stops at once when its name lookup gets no answer", crit, ok, f"results: {got}\n{out}")
+
+
 def t_keeper_hook():
     """MS2: the hook through which a hardware variant brings its keeper of
     the machine's secret (T260 stage 4), proven with a test keeper put at
@@ -4965,6 +6773,132 @@ def t_keeper_hook():
     ok = all(got.get(k) == "yes" for k in want) and "setup" not in got
     record("MS2", "A hardware variant's keeper through the hook: first, its own area, the order of the units",
            crit, ok, f"results: {got}\n{out}")
+
+
+def t_leave():
+    """LV1: a restart asked of the login service while a person is signed in
+    and working closes that person's folder in time, with everything written
+    up to the end (task T878, os/tests/leave-guest.sh)."""
+    guest = os.path.join(os.path.dirname(os.path.abspath(__file__)), "leave-guest.sh")
+    d = overlay("LV1")
+    with vm(d, "LV1") as v:
+        v.login(300)
+        push_file(v, guest, "/run/lv1.sh")
+        _, before = v.run("bash /run/lv1.sh before 2>&1", timeout=300)
+        mark, t0 = v.mark(), time.time()
+        v.send("\nbash /run/lv1.sh restart\n")
+        up = relogin(v, mark, timeout=600)
+        took = time.time() - t0
+        after = f"no login after the restart\n{tail(v)}"
+        if up:
+            push_file(v, guest, "/run/lv1.sh")
+            _, after = v.run("bash /run/lv1.sh after 2>&1", timeout=300)
+            v.poweroff()
+    b, a = esp_fields(before), esp_fields(after)
+
+    def num(s):
+        try:
+            return float(s)
+        except (TypeError, ValueError):
+            return None
+    asked, last, stopped = num(a.get("asked")), num((a.get("stubborn") or "").split(" ")[-1]), num(a.get("stopped"))
+    # The image's limits: 5 s for a program of the person's, 30 s for all of
+    # them (os/files/presets/50-rouge-user-stop.conf and its neighbours).
+    told = num(a.get("told"))
+    wrote_on = (last - told) / 1000 if told and last else None
+    closed_in = stopped - asked / 1000 if asked and stopped else None
+    ok = (b.get("signin") == "0" and b.get("session") == "1" and b.get("programs") == "active active" and up
+          and a.get("signin") == "0" and wrote_on is not None and 4 <= wrote_on <= 8
+          and (a.get("stubborn-lines") or "x").split(" ")[-1] == "0" and a.get("saved") == "whole" and a.get("big") == "whole"
+          and '"signed_out":["lv1"]' in (a.get("closed") or "") and '"data_may_be_lost":false' in (a.get("closed") or "")
+          and a.get("timeouts") == "0" and closed_in is not None and closed_in <= 20)
+    record("LV1", "A restart while a person is signed in closes their folder in time, with a program that ignores the order to end",
+           "A person is signed in, with a program that ignores SIGTERM and writes a line every 50 ms, one that takes 3 s to "
+           "save when it is told to end, and 150 MB just written. The login service is asked for a restart over its Varlink "
+           "socket. The first program is ended by force 4 to 8 s after it is told to end (the image's limit is 5 s), and the "
+           "account service closes the folder within 20 s of the request, says that nothing may be lost, and "
+           "does not reach its own stop limit. At the next start its lines are there without a gap up to its end, "
+           "and the saved file and the 150 MB are whole", ok,
+           f"wrote on for {wrote_on} s after it was told to end; folder closed {closed_in} s after it; login again after {took:.0f} s\n"
+           f"before:\n{before}\nafter:\n{after}")
+
+
+def t_ending():
+    """LV3: the compositor is told before the first program is ended at a
+    sign-out, costs a second at most whatever it does, and is told at a
+    restart by the login service (task T1223, os/tests/ending-guest.sh, with
+    a stand-in for the compositor's socket, os/tests/ending-standin.py)."""
+    here = os.path.dirname(os.path.abspath(__file__))
+    d = overlay("LV3")
+    with vm(d, "LV3") as v:
+        v.login(300)
+        push_file(v, os.path.join(here, "ending-guest.sh"), "/run/lv3.sh")
+        push_file(v, os.path.join(here, "ending-standin.py"), "/run/lv3-standin.py")
+        _, outs = v.run("bash /run/lv3.sh signouts 2>&1", timeout=600)
+        mark = v.mark()
+        v.send("\nbash /run/lv3.sh reboot\n")
+        up = relogin(v, mark, timeout=600)
+        after = f"no login after the restart\n{tail(v)}"
+        before = v.text()[mark:].replace("\r", "")
+        if up:
+            push_file(v, os.path.join(here, "ending-guest.sh"), "/run/lv3.sh")
+            _, after = v.run("bash /run/lv3.sh after 2>&1", timeout=300)
+            v.poweroff()
+    # What a slow sign-out left, first in the evidence.
+    slow = "".join(f"\n{line}" for line in outs.splitlines() if line.startswith("slow| "))
+    outs = "\n".join(line for line in outs.splitlines() if not line.startswith("slow| "))
+    seen = {}
+    for line in outs.splitlines():
+        words = line.split()
+        if len(words) > 1 and words[1].startswith("setup="):
+            seen[words[0]] = dict(w.partition("=")[::2] for w in words[1:])
+
+    def ms(s):
+        return int(s) if (s or "").isdigit() else None
+
+    checks, times = {}, []
+    # The stand-ins the compositor's place holds; "gone" is a socket nobody
+    # listens on, and the last three are no socket: nothing of ours runs.
+    for how in ("answer", "silent", "junk", "flood", "close", "gone", "none", "file", "link"):
+        r = seen.get(how, {})
+        called, told, took = ms(r.get("called")), ms(r.get("told")), ms(r.get("took"))
+        gap = told - called if told is not None and called is not None else None
+        ran = r.get("setup") == "ok" and r.get("rc") == "0" and r.get("left") == "0" and r.get("failed") == "0"
+        ran = ran and told is not None and took is not None and took <= 5000
+        if how in ("none", "file", "link"):
+            good = called is None and r.get("unit") == "0"
+        elif how == "gone":
+            good = called is None and r.get("unit") != "0" and took is not None and took < 1000
+        else:
+            good = gap is not None and r.get("by") == r.get("uid") and 0 <= gap <= 1800
+            # Given up by the call's own limit, and the unit is gone before
+            # the first program is told to end.
+            if how == "silent":
+                over = ms(r.get("over"))
+                good = good and gap >= 700 and over is not None and over <= told
+            # The whole sign-out of an answered case is under a second, so
+            # that a unit that has become slow to start is seen.
+            if how == "answer":
+                good = good and gap <= 800 and took < 1000
+        checks[how] = ran and good
+        times.append(f"{how}: sign-out {took} ms, told {gap} ms after the call")
+    end = seen.get("end", {})
+    checks["the session's end alone"] = (end.get("setup") == "ok" and ms(end.get("told")) is not None
+                                        and end.get("called") == "" and end.get("unit") == "0")
+    a = esp_fields(after)
+    word, told = ms(a.get("word")), ms(a.get("told"))
+    checks["a restart: the login service's word first"] = (
+        up and a.get("signin") == "0" and word is not None and told is not None and word <= told)
+    times.append(f"restart: told {told - word if word and told else None} ms after the login service's word")
+    record("LV3", "A person's compositor is told before their first program is ended at a sign-out",
+           "A stand-in listens on the compositor's socket (XDG_RUNTIME_DIR/rouge-compositor/session) of a signed-in "
+           "person. At a sign-out it is called, by that person's user ID, before a program of theirs gets SIGTERM, and when "
+           "it answers the sign-out takes under 1 s; one that never answers costs about a second, the call over before the first SIGTERM; one that answers no Varlink, sends bytes without end or closes at "
+           "once costs no more; each sign-out succeeds within its limit of 5 s and leaves nothing of the person's and "
+           "no failed unit. A socket nobody listens on costs under 1 s. With no socket, a plain file or a link there, nothing is called. The end of the session "
+           "alone calls nothing. At systemctl reboot a program of the person's service manager that holds a delay line "
+           "of the login service gets its word before a program of theirs is ended", all(checks.values()),
+           "\n".join(times) + f"\nfailed: {[k for k, ok in checks.items() if not ok]}{slow}\n{outs}\nrestart:\n{before}\nafter:\n{after}")
 
 
 def t_keeper_dump():
@@ -5150,6 +7084,56 @@ LAUNCHER_REFUSALS = {"not_start": "only 'start", "no_app": "is required", "app_o
                      "bundle_absolute": "without '..'", "bundle_dotdot": "without '..'"}
 
 
+def check_attach(v):
+    """AT1, in N1's machine: only a parent may attach to a running program
+    (files/hardening/60-rouge-ptrace.conf), tried as a user that is not root."""
+    title = "Only a parent may attach to a running program"
+    if A.kernel != "rouge":
+        record("AT1", title, "Not judged on freedesktop-sdk's kernel, which is built without Yama", "recorded", A.kernel)
+        return
+    push_file(v, os.path.join(os.path.dirname(os.path.abspath(__file__)), "attach-guest.py"), "/run/attach-guest.py")
+    _, sysctl = v.run("echo scope=$(cat /proc/sys/kernel/yama/ptrace_scope); "
+                      "echo \"set_by=$(grep -l '^kernel.yama.ptrace_scope' /usr/lib/sysctl.d/*.conf /etc/sysctl.d/*.conf 2>/dev/null | tr '\\n' ' ')\"")
+    _, out = v.run("setpriv --reuid=65534 --regid=65534 --clear-groups python3 -I /run/attach-guest.py", timeout=90)
+    s, k = kv(sysctl), kv(out)
+    ok = (s.get("scope") == "1" and s.get("set_by", "").split() == ["/usr/lib/sysctl.d/60-rouge-ptrace.conf"]
+          and k.get("uid") == "65534" and k.get("other") == "EPERM" and k.get("parent") == "ok" and k.get("traced") == "ok")
+    record("AT1", title,
+           "kernel.yama.ptrace_scope reads 1, set by our file under /usr/lib/sysctl.d alone; as a user that is not root, a "
+           "program attaching to another running program of the same user, not its child, is refused (EPERM); that "
+           "program's parent attaches to it; a program started under a tracer stops for it and runs to its end",
+           ok, f"{sysctl}\n{out}")
+
+
+def check_kernel_reach(v):
+    """KR1, in N1's machine: a program without rights reads nothing of the
+    kernel's log and loads no module by opening a socket (files/hardening,
+    task T513); root and an administrator go on reading the log."""
+    title = "A program without rights reads no kernel log and loads no unused module by a socket"
+    push_file(v, os.path.join(os.path.dirname(os.path.abspath(__file__)), "kernel-reach-guest.py"), "/run/kernel-reach-guest.py")
+    _, root = v.run("echo restrict=$(cat /proc/sys/kernel/dmesg_restrict); "
+                    "echo \"set_by=$(grep -l '^kernel.dmesg_restrict' /usr/lib/sysctl.d/*.conf /etc/sysctl.d/*.conf 2>/dev/null | tr '\\n' ' ')\"; "
+                    "echo root_dmesg=$(dmesg | wc -l); "
+                    "echo admin_journal=$(setpriv --reuid=65534 --regid=65534 --groups=wheel journalctl -k -b -q --no-pager | wc -l); "
+                    "echo other_journal=$(setpriv --reuid=65534 --regid=65534 --clear-groups journalctl -k -b -q --no-pager 2>/dev/null | wc -l)")
+    _, out = v.run("setpriv --reuid=65534 --regid=65534 --clear-groups python3 -I /run/kernel-reach-guest.py", timeout=120)
+    s, k = kv(root), kv(out)
+    count = lambda t: int(s.get(t) or 0)
+    ok = (s.get("restrict") == "1" and s.get("set_by", "").split() == ["/usr/lib/sysctl.d/60-rouge-kernel-log.conf"]
+          and count("root_dmesg") > 0 and count("admin_journal") > 0 and s.get("other_journal") == "0"
+          and k.get("uid") == "65534" and k.get("dmesg", "0") != "0" and k.get("kmsg") == "EPERM"
+          and k.get("control") == "ok" and k.get("loaded") == ""
+          # What this kernel does have modules for must include these, or the line above says little.
+          and not {"qrtr", "rfcomm", "scsi_transport_iscsi", "nbd", "algif_aead"} & set(k.get("no_module", "").split()))
+    record("KR1", title,
+           "kernel.dmesg_restrict reads 1, set by our file under /usr/lib/sysctl.d alone; as a user that is not root, "
+           "dmesg fails and /dev/kmsg does not open (EPERM); root's dmesg and a member of wheel's `journalctl -k` show "
+           "the kernel's lines, another user's journalctl none; asking for a kind left on (WireGuard) still loads its "
+           "module, and none for CAN, Bluetooth's protocols, NFC, QRTR, the netlink families of iSCSI, crypto, IPVS, "
+           "NBD and NFC, or AF_ALG's authenticated ciphers and random numbers",
+           ok, f"{root}\n{out}")
+
+
 def t_node():
     """N1 (task T231): Node in the TEST image, built from source
     (rouge/nodejs.bst), runs what the desktop's shell and apps use; and
@@ -5163,7 +7147,7 @@ def t_node():
             "least one export. Its launcher (/usr/bin/kit-react, kit/launcher.bst, T257), run as the session's user: a "
             "command other than start, no --app, an --app outside /usr/lib/rouge/apps, below a folder of it or out of "
             "it through '..', and a --bundle outside the app's folder (decided on its resolved path) or holding '..' each exit 2 with one line saying why; a "
-            "start of the desktop's background with no display exits 69 with its one line; and the same with "
+            "start of the menu bar with no display exits 69 with its one line; and the same with "
             "NODE_OPTIONS and LD_PRELOAD set by the caller exits 69 the same way, neither reaching node. The fonts are "
             "recorded, not judged")
     d = overlay("N1")
@@ -5209,9 +7193,164 @@ def t_node():
                          "echo \"he=$(fc-match sans:lang=he)\"; echo \"emoji=$(fc-match emoji)\"; "
                          "echo \"emoji_char=$(fc-match ':charset=1f600')\"; du -sh /usr/share/fonts/* 2>/dev/null", timeout=120)
         ev.append(f"-- fonts (recorded)\n{fonts}")
+        check_attach(v)
+        check_kernel_reach(v)
         v.poweroff()
     record("N1", "Node from source runs ES modules, SQLite, crypto, compression, Intl, workers, sockets and a native module; the framework's launcher refuses what it must",
            crit, ok, "\n".join(ev))
+
+
+
+def press(qsock, x, y, size=(1280, 800)):
+    """A press and release of the machine's pointer at a place on its screen."""
+    import socket
+    s = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+    s.settimeout(30)
+    s.connect(qsock)
+    with contextlib.closing(s), s.makefile("rw") as f:
+        f.readline()
+        to = [{"type": "abs", "data": {"axis": a, "value": round(v * 32767 / (n - 1))}} for a, v, n in zip("xy", (x, y), size)]
+        button = [[{"type": "btn", "data": {"down": down, "button": "left"}}] for down in (True, False)]
+        for c in ({"execute": "qmp_capabilities"}, *({"execute": "input-send-event", "arguments": {"events": e}} for e in (to, *button))):
+            f.write(json.dumps(c) + "\n")
+            f.flush()
+            while not {"return", "error"} & json.loads(f.readline()).keys():
+                pass
+            time.sleep(0.1)
+
+
+def t_delivery():
+    """DL1 to DL5 (tasks T245, T701 and T1240; decisions D402 and D406; os/docs/app-delivery.md):
+    an app of ours, built with the framework as one shared Flatpak extension
+    (os/elements/delivery/), from a signed repository whose key is in the
+    image's folder of trusted keys only. The machine's side is
+    os/tests/app-delivery-guest.py, on the same disk as the
+    repository; the keys are TEST keys it makes in the machine."""
+    import random
+    # With the stock Platform from Flathub in place of the stand-in (a download).
+    stock = getattr(A, "stock_platform", False)
+    crits = {
+        "DL1": ("An app of ours on the shared framework installs and starts in a user's session, its key in the image only",
+                "The image's folder of trusted keys and its folder of sources are empty but for their README; both stood in "
+                "for in the machine, the user's sign-in adds our source with gpg-verify and gpg-verify-summary on, its "
+                "address, and no key file in the account, and Flathub as before; the source's list says which steps of its "
+                "interface the framework serves, and that each app on it needs one of them (T1183); `flatpak install --user` of the TEST app "
+                "takes the app, the framework's extension and a stand-in platform from it, at the published commit; the "
+                "exported desktop entry's command, run as a service of the user's manager, opens one window of the app on "
+                "the compositor. From inside the app, the framework's picture helper is at the path the framework starts it "
+                "from, and started as it does (flatpak-spawn, a sandbox for the one file, no network) gives the pixels of a "
+                "JPEG and a PNG; started without that sandbox it refuses (T1017). Its command started "
+                "again while it is open ends with 0, and there is still one window of it (T661). The image's Flatpak fetches the "
+                "source's catalogue and finds in it the TEST app's name, summary, description, release and both icons (T669)"),
+        "DL2": ("Updates follow the image's keys: a new key is taken, a withdrawn one refused, an older build can be published again",
+                "An update signed with key B alone is taken while A and B are trusted; with A withdrawn, one signed with A "
+                "alone is refused, also under a list of contents signed with B; the same version signed with both is taken; "
+                "version 1 published again (a rollback) is taken and gives version 1's files; the same build published again is "
+                "the same commit; os/tools/app-publish refuses a metainfo with another app's id (T669), a "
+                "second publication at the same time, a single signature, and a list of contents that carries a key or another "
+                "address"),
+        "DL3": ("Our source is never left unchecked in an account",
+                "Each of seven faults (a check off, both off or unset, another address, another key named, a key file in the "
+                "account) is put right by the sign-in's unit; a source the user disabled stays disabled; the script killed at "
+                "24 moments of its run leaves the source absent or checked, never unchecked; a .flatpakrepo with no key is "
+                "not added; the only key file in the account is Flathub's"),
+        "DL4": ("An app of ours that needs no folder does not get the person's, and reads the one file it is given",
+                "The image links an override of its own for the TEST app (os/files/flatpak/no-folders.list): from inside it, "
+                "~/user is not there and nothing can be written to it, and its six folders in ~/apps/<id> (data, config, "
+                ".local/state, sandbox, cache, tmp: T756) are each a mount of its own, where its variables lead, and take a "
+                "file that is then in ~/apps/<id>; an ordinary app made in the machine, which asks for no permission, has the "
+                "same six and still reads and writes ~/user. A text file given to the TEST app "
+                "with `gio launch` of its exported entry starts it with a path of the document portal; the app reads that "
+                "file, and its neighbour is not there beside the document nor by its own path. Recorded: whether it can write "
+                "to the document"),
+        "DL5": ("An app of the image and a trial of the same app in the account keep apart, and share the person's folder",
+                "Files packaged by the framework's own command under the id org.example.FilesTrial, from a repository that "
+                "only this test publishes, is installed beside the image's Files; from its sandbox it reads a marker in the "
+                "person's folder. Then a window of the image's is opened, one of the trial's, each closed by a press on its "
+                "close button, both apps ended, and one of each opened again: after each step only that app's saved windows "
+                "have changed, by that one, in a file of its own in ~/apps/<id>/data, with a key of its own "
+                "(os/tests/app-data-apart.py, which reads both and prints counts only). Each app's window shows the "
+                "person's folder: its picture changes when the marker there is renamed"),
+    }
+    if stock:
+        crits["DL1"] = (crits["DL1"][0], crits["DL1"][1].replace("a stand-in platform from it", "the stock Platform from Flathub")
+                        + ". On that Platform also os/tests/stock-platform.py's checks: the libraries, the framework's call with a "
+                        "JPEG, a PNG, an AVIF, a broken file and no sandbox, and a probe in each decoder's place")
+        crits["DL5"] = (crits["DL5"][0], crits["DL5"][1] + ". The trial opens with a picture in the person's folder, and the framework's call reads it from its sandbox (T1017)")
+    user, pw = "dl", f"dl-{random.getrandbits(32):08x}"
+    qsock = os.path.join(tempfile.mkdtemp(prefix="dl-"), "qmp.sock")
+    # Written to by the test, for the room: QEMU throws the changes away.
+    v = vm(overlay("DL1"), "DL1", extra_args=["-drive", f"file={A.app_repo_disk},format=raw,if=virtio,snapshot=on",
+                       "-vga", "none", "-device", "virtio-vga,xres=1280,yres=800", "-device", "qemu-xhci",
+                       "-device", "usb-tablet", "-qmp", f"unix:{qsock},server=on,wait=off"])
+    guest = "python3 -I /run/apprepo/app-delivery-guest.py"
+    done, place = set(), {}
+
+    def phase(cmd, timeout):
+        """One phase in the machine: its checks and what it printed."""
+        t0 = time.time()
+        v.run(f"{guest} {cmd} > /run/dl.out 2>&1", timeout=timeout)
+        _, out = v.run("tail -n 1 /run/dl.out | fold -w 2000", timeout=60)
+        try:
+            r = json.loads("".join(out.splitlines()))
+        except ValueError:
+            _, out = v.run("tail -c 3000 /run/dl.out")
+            r = {"checks": {f"{cmd.split()[0]} answered": False}, "evidence": out}
+        place["close"] = r.get("close")
+        return r["checks"], f"{r['evidence']}\n({cmd.split()[0]}, from outside: {time.time() - t0:.0f} s)"
+
+    def judge(tid, checks, ev):
+        done.add(tid)
+        record(tid, *crits[tid], bool(checks) and all(checks.values()),
+               "\n".join(f"{'ok' if ok else 'NOT OK'}: {n}" for n, ok in checks.items()) + "\n" + ev)
+
+    try:
+        v.start()
+        v.login(300)
+        v.run("mkdir -p /run/apprepo && mount LABEL=apprepo /run/apprepo", check=True)
+        checks, ev = phase("setup /run/apprepo/repo /run/apprepo/app-publish" + (" --stock-platform" if stock else ""), 600)
+        # The stock Platform and its graphics drivers are about 1.3 GB.
+        for title, cmd in (("the user is made", f"NEWPASSWORD='{pw}' rouge-accounts create {user} --size {'8G' if stock else '2G'}"),
+                           ("and signed in", f"PASSWORD='{pw}' rouge-accounts signin {user}"),
+                           ("and has a session", f"rouge-session start {user}")):
+            rc, _ = v.run(f"{cmd} > /run/dl.cmd 2>&1", timeout=300)
+            checks[title] = rc == 0
+            if rc:
+                ev += f"\n--- {title}: rc {rc}\n" + v.run("tail -5 /run/dl.cmd")[1]
+        c, e = phase(f"install {user}", 3600 if stock else 900)
+        with contextlib.suppress(Exception):
+            screendump(qsock, "DL1-window")
+        judge("DL1", {**checks, **c}, ev + "\n" + e)
+        judge("DL2", *phase(f"update {user}", 900))
+        judge("DL3", *phase(f"repair {user}", 900))
+        judge("DL4", *phase(f"folder {user}", 600))
+        checks, ev, buttons = {}, "", {}
+        for step in ("baseline", "image", "trial", "close-image", "close-trial", "reopen-trial", "reopen-image"):
+            app = step.rsplit("-", 1)[-1]
+            if step.startswith("close"):
+                press(qsock, *buttons[app])
+            c, e = phase(f"beside {user} {step}", 300)
+            checks.update(c)
+            ev += f"\n=== {step}\n{e}"
+            # What a later step stands on.
+            if not all(c.values()):
+                break
+            if not step.startswith("close"):
+                buttons[app] = place["close"]
+        with contextlib.suppress(Exception):
+            screendump(qsock, "DL5-windows")
+        if stock:
+            c, e = phase(f"trial {user}", 600)
+            checks.update(c)
+            ev += f"\n=== the trial and a picture\n{e}"
+        judge("DL5", checks, ev)
+        v.poweroff()
+    finally:
+        with contextlib.suppress(Exception):
+            v.stop()
+        for tid in crits:
+            if tid not in done:
+                record(tid, *crits[tid], False, "not reached")
 
 
 # F1 (task T373): the image's font preferences (rouge/fonts.bst,
@@ -5241,7 +7380,14 @@ def f1_cases(families):
     """(pattern, the family it must give)."""
     ui = next((f for f in ("Inter", "Inter Variable") if f in families), "Noto Sans")
     cases = [("sans-serif", "Noto Sans"), ("serif", "Noto Serif"), ("monospace", "Noto Sans Mono"),
-             ("system-ui", ui), ("emoji", "Noto Color Emoji")]
+             # A bare hyphen starts a size in a pattern: `system-ui` asks for
+             # the family "system", and any fallback answers (T341).
+             ("system\\-ui", ui), ("emoji", "Noto Color Emoji")]
+    # The interface font, by both its names (D232): Inter, then our files for
+    # Thai and Korean, then Noto in the text's Han variant.
+    for name in ("system\\-ui", "Rouge System"):
+        cases += [(f"{name}:lang=th:charset=e01", "Rouge System Thai"), (f"{name}:lang=ko:charset=d55c", "Rouge System Korean"),
+                  (f"{name}:lang=ja:charset=76f4", "Noto Sans CJK JP"), (f"{name}:lang=zh-cn:charset=76f4", "Noto Sans CJK SC")]
     for lang, v in F1_HAN.items():
         for fam, name in F1_HAN_FAMILY.items():
             if lang.startswith("zh-H") and fam != "sans-serif":
@@ -5257,21 +7403,32 @@ def t_fonts():
     """F1 (task T373): the image's font preferences give each generic family,
     each script and each Han variant by language the family the file means;
     the file is read without a word from fontconfig; the font caches the
-    image carries are valid, so that no program builds its own."""
+    image carries are valid, so that no program builds its own; and a cache
+    made under an older image, with other fonts, hides none of this image's
+    and names none that is gone (T1147)."""
     crit = ("fc-match gives Noto Sans, Noto Serif, Noto Sans Mono and Noto Color Emoji for sans-serif, serif, "
-            "monospace and emoji, and Inter (if fontconfig has it) or Noto Sans for system-ui; for a Han character with "
+            "monospace and emoji, and Inter (if fontconfig has it) or Noto Sans for system-ui; a Thai letter, a Korean "
+            "one and a Han one in Japanese and in Chinese give Rouge System Thai, Rouge System Korean and the Noto CJK "
+            "variant by system-ui and by Rouge System, and a program that is not ours (pango-view) draws Latin, Thai "
+            "and Korean in system-ui with the desktop's own files, by their sha256; for a Han character with "
             "the language ja, ko, zh-cn, zh-tw, zh-hk, bare zh (and zh-Hant-HK, zh-Hans), with no family, sans-serif, "
             "serif or monospace, the Noto CJK variant of that language (Simplified for bare zh); for an Arabic, Hebrew, "
             "Thai or Devanagari letter with its language, Noto Sans <script> with no family or sans-serif and the "
             "file's serif (Noto Naskh Arabic, Noto Serif Hebrew, Thai, Devanagari) with serif. "
             f"{F1_CONF} leads to {F1_FILE} and fc-conflist lists it as read; no fontconfig call writes anything on "
             "stderr; a first fontconfig call with an empty cache folder writes no cache (every cache in the image is "
-            "valid); no line of this boot's journal names fontconfig. A family the file names that the image lacks is "
+            "valid), and the image has caches under one version's name only (T1169); with an "
+            "old cache, made under an older image with other fonts, a person's fontconfig and a "
+            "sandboxed app's give every font of this image and none that is gone; "
+            "no line of this boot's journal names fontconfig. A family the file names that the image lacks is "
             "listed")
     d = overlay("F1")
     with vm(d, "F1") as v:
         v.login(300)
-        push_file(v, os.path.join(os.path.dirname(os.path.abspath(__file__)), "fonts-guest.sh"), "/run/f1.sh")
+        here = os.path.dirname(os.path.abspath(__file__))
+        push_file(v, os.path.join(here, "fonts-guest.sh"), "/run/f1.sh")
+        push_file(v, os.path.join(here, "fonts-old-cache.sh"), "/run/f1-old.sh")
+        push_file(v, os.path.join(here, "..", "files", "oci", "content-dates.py"), "/run/content-dates.py")
         # The families first, for system-ui's case; the queries then go in
         # a file (one line each, through the console).
         _, fam_out = v.run("fc-list : family 2>/dev/null | tr ',' '\\n' | sort -u", timeout=60)
@@ -5283,8 +7440,9 @@ def t_fonts():
         for q in F1_RECORDED:
             v.run(f"printf '%s\\n' '{q}' >> /run/f1.q")
         _, out = v.run("bash /run/f1.sh /run/f1.q", timeout=300)
+        _, old = v.run("bash /run/f1-old.sh /run/content-dates.py 2>&1", timeout=300)
         v.poweroff()
-    ok, ev = f1_verdict(out, cases, families)
+    ok, ev = f1_verdict(out + "\n" + old, cases, families)
     record("F1", "The image's font preferences: each generic family, script and Han variant by language gives the "
            "file's family; the file is read cleanly; the font caches are valid", crit, ok, ev)
 
@@ -5296,6 +7454,8 @@ def f1_verdict(out, cases, families):
     other = {r[0] + " " + r[1]: (r[2] if len(r) > 2 else "") for r in rows if r[0] in ("cache", "stderr")}
     val = {r[0]: (r[1] if len(r) > 1 else "") for r in rows if r[0] in ("link", "journal_lines")}
     conf = [r[1] for r in rows if r[0] == "conf"]
+    # With an old cache: who asked -> (fonts found, hidden, named but gone).
+    old = {r[1]: tuple(r[2:5]) for r in rows if r[0] == "old" and len(r) == 5}
     ev, ok = [], True
     for q, want in cases:
         fam, err = got.get(q, ("(not asked)", ""))
@@ -5311,13 +7471,26 @@ def f1_verdict(out, cases, families):
         "fc-conflist lists it as read": read,
         "nothing on stderr (fc-conflist, fc-list)": not other.get("stderr fc-conflist") and not other.get("stderr fc-list"),
         "a first call wrote no cache": other.get("cache written") == "0",
+        f"the caches have one version's name only ({other.get('cache versions') or 'not read'})":
+            len((other.get("cache versions") or "").split()) == 1,
+        "an old cache hides no font and names none that is gone (a person, an app, an app with only its own caches)":
+            all(who in old and old[who][0] != "0" and old[who][1:] == ("0", "0") for who in ("person", "app", "app-own")),
         "no journal line names fontconfig": val.get("journal_lines") == "0",
     }
+    files = {r[1]: r[2] for r in rows if r[0] == "file" and len(r) == 3}
+    drawn = [r[1:] for r in rows if r[0] == "drawn"]
+    ours = [files.get(f"{f}.ttf") for f in ("InterVariable", "RougeSystemThai", "RougeSystemKorean")]
+    checks["a program that is not ours draws Latin, Thai and Korean in system-ui with our files"] = (
+        None not in ours and {r[1] for r in drawn if len(r) == 2 and r[0] != "picture"} == set(ours)
+        and any(r[0] == "picture" and len(r) > 1 and r[1].isdigit() and int(r[1]) > 0 for r in drawn))
     for name, good in checks.items():
         ok &= good
         ev.append(f"{'ok ' if good else 'BAD'} {name}")
+    ev.append(f"drawn by pango-view: {drawn}; the desktop's files: {files}")
     ev.append(f"cache files a first call wrote: {other.get('cache written')}; folders it rebuilt: "
               f"{other.get('cache rebuilt') or 'none'}")
+    ev.append("with an old cache (found, hidden, gone): " + (", ".join(f"{w} {' '.join(n)}" for w, n in old.items()) or "not read")
+              + "; the folders' dates: " + next((r[1] for r in rows if r[0] == "dates"), "not read"))
     src = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "files", "fonts", "52-rouge-fonts.conf")
     named = re.findall(r"<(?:family|string)>([^<]+)</(?:family|string)>", open(src).read()) if os.path.exists(src) else []
     named = sorted({n for n in named if n not in ("sans-serif", "serif", "monospace", "system-ui", "emoji")
@@ -5619,6 +7792,7 @@ def t_product_credentials():
                 time.sleep(2)
                 r = pc_reading(since(vt, m))
                 if secs:
+                    person_times.order(vt, "off")
                     ssh_try(k, "systemctl poweroff", timeout=15)
                 for _ in range(120):
                     if not vt.alive():
@@ -5824,22 +7998,30 @@ def t_product_credentials():
 TESTS = {"B0": t_baseline, "S1": t_startup, "P0": t_product, "PN": t_product_nvidia, "E1": t_transient, "T1": t1, "T2": t2, "T3": t3, "T4": t4,
          "T5": t5, "T6": t6, "T7": t7, "T8": t8, "T10": t10, "U1": t_update, "V1": t_verity_repro,
          "SL1": t_sleep_normal, "SL2": t_sleep_stuck, "SL3": t_sleep_hang_power_cut,
+         "SR1": t_sleep_record,
          "M1": t_memory}
 TESTS["G1"] = t_graphics  # graphics in the TEST image (task T069); records G1 and G2
 TESTS["G3"] = t_session  # a signed-in user's graphical session (task T208, spec 34); records G3, G4 and G5
 TESTS["G6"] = t_session_anvil  # the TEST compositor in a user's session, by option (tasks T240, T301; spec 34)
-TESTS["G7"] = t_play  # the play set and the painter in a session with ours (task T299); records G7, G8 (Files, T519) and G9 (kit-system, T571)
+TESTS["G7"] = t_play  # the play set and the painter in a session with ours (task T299); records G7, G8 (Files, T519), G9 (kit-system, T571) G10 (a sandboxed caller, T591), G11 (the picture helper, T675), G12 (what an app of the image starts, T657), G14 (the picture of the song that plays, T882) and G21 (what the compositor offers, T611)
 TESTS["D1"] = t_dev  # the development door (task T216); records D1 and D2
 TESTS["D3"] = t_no_tpm  # the dev image with no TPM: the machine ID and the waits (task T260)
+TESTS["CK1"] = t_clock_stop  # the clock service does not hold a shutdown (task T1193)
 TESTS["MS2"] = t_keeper_hook  # a hardware variant's keeper through the hook (task T260, stage 4)
+TESTS["LV1"] = t_leave  # a restart while a person is signed in and working (task T878)
+TESTS["LV3"] = t_ending  # the compositor's word before a sign-out, and at a restart (task T1223)
 TESTS["MS3"] = t_keeper_dump  # a keeper that crashes leaves no core dump (task T362)
 TESTS["MS1"] = t_machine_secret  # the machine area through machine-secret, its migration (task T260)
 TESTS["U3"] = t_update_from_old  # an update from main's image keeps the area and an account (task T260)
 TESTS["PC"] = t_product_credentials  # what reaches the product from outside its signed UKI (task T218); records PC, PA and PE
 TESTS["PD"] = t_product_dev_door  # the product refuses it
-TESTS["N1"] = t_node  # Node from source in the TEST image (task T231)
+TESTS["N1"] = t_node  # Node from source in the TEST image (task T231); records N1, AT1 (only a parent may attach to a running program) and KR1 (the kernel's log and modules by a socket)
 TESTS["F1"] = t_fonts  # the image's font preferences and font caches (task T373)
+TESTS["DL1"] = t_delivery  # an app of ours on the shared framework, from a signed repository (task T245); records DL1 to DL5
+TESTS["BT1"] = t_bluetooth  # paired Bluetooth devices are kept (task T896); records BT1, BT2 and BT3
 TESTS["S2"] = t_esp_check  # a check of the ESP that hangs, fails or finds it dirty (task T308); records S2, S3 and S4
+TESTS["BH1"] = t_battery_history  # UPower's history is kept in the machine area (task T1537)
+TESTS["TT1"] = t_tpm_tries  # a power cut is not a failed try on the TPM (task T1548)
 
 
 def main():
@@ -5856,11 +8038,15 @@ def main():
     ap.add_argument("--tools", required=True)
     ap.add_argument("--out", required=True)
     ap.add_argument("--image-b-disk", dest="image_b_disk")
+    ap.add_argument("--app-repo-disk", dest="app_repo_disk", help="the disk with delivery/repo.bst's repository (DL1)")
+    ap.add_argument("--stock-platform", dest="stock_platform", action="store_true",
+                    help="DL1 to DL5 on the stock Freedesktop Platform from Flathub, a download (not for CI)")
     ap.add_argument("--old-disk", dest="old_disk", help="the TEST image of the newest green base run on main (U3)")
     ap.add_argument("--kernel", default="fdsdk")
     ap.add_argument("--cold-file", default="/usr/bin/dmidecode")
     ap.add_argument("--only")
     A = ap.parse_args()
+    person_times.install(vmtest)
     vmtest.VM.login = _login_and_check
     asked = [t for ts in GROUPS.values() for t in ts if not A.only or t in A.only.split(",")]
     if any(t not in NO_TEST_DISK for t in asked) and not (A.disk and A.dump and A.uki_cmdline):
@@ -5878,6 +8064,8 @@ def main():
         CURRENT = t
         try:
             TESTS[t]()
+        except vmtest.NotRead as e:
+            record(t, f"{t} (not read)", "-", "inconclusive", str(e))
         except Exception:
             record(t, f"{t} (harness error)", "-", "error", traceback.format_exc())
         found = [(b, c) for b, c in CYCLES.items() if c[0] == t and c[2]]
@@ -5889,6 +8077,12 @@ def main():
         write_results()
         print(f"-- {t} took {time.time() - t0:.0f} s", flush=True)
     shutil.rmtree(A.work, ignore_errors=True)
+    # The waits of this job's machines, judged (T1136): one result per job.
+    CURRENT = "PT"
+    job = next((g for g, ts in GROUPS.items() if set(order) <= set(ts)), "all")
+    record(f"PT-{job}", f"No start, sign-in, sign-out, restart or shut-down was slow or hung in job {job}",
+           person_times.CRITERION, *person_times.report(A.out))
+    write_results()
     # A tamper test passes when the system refuses to run; that means
     # nothing if the untouched disk does not run either.
     base = [r for r in RESULTS if r["id"] == "B0"]
@@ -5907,4 +8101,4 @@ def main():
 
 
 if __name__ == "__main__":
-    main()
+    enabled_here() if sys.argv[1:] == ["enabled"] else main()

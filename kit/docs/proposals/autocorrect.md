@@ -1,5 +1,8 @@
 # Autocorrect in text fields (a proposal)
 
+**State: built** (T343; decided in D216). How it works now is in [the crate's
+README](../../crates/autocorrect/README.md).
+
 > Decided on 2026-12-21 ([D216](../../../decisions/D216-autocorrect-for-typing-slips-with-one-spelling-prop.md)): the owner took the recommendation on each of the five points of section 8, with a permissive source for the frequency data tried first.
 
 Task T314. The owner, 2026-12-21:
@@ -12,8 +15,6 @@ This note says what exists, proposes a rule for "high confidence" and measures i
 misspellings and on ordinary text, proposes how a correction is shown and taken back, the prop a
 developer writes and the user's setting, weighs Apple's engine against ours on macOS, and lists
 the data, the licenses and the stages. The choices at the end are the owner's.
-
-Status: research and proposal only. Nothing in the product changes with this note.
 
 ## Short answers
 
@@ -388,12 +389,15 @@ What each costs, as the most frequent wrong changes it adds over the shipped rul
   `voor` to `vor` and `weisse` to `weise` (the Swiss spelling of `weiße`, which the German
   dictionary rejects).
 
-The choice is the owner's, made by typing: the canvas entry "Text fields: autocorrect" switches
-the whole process between the shipped rule ("as measured"), A-1000-T2 ("common slips too") and
-A-1000 ("common typos too"), a dev setting that goes once the choice is made. The crate holds
-floors for both variants beside the default's (`tests/floors.rs`), so that these figures stay true
-while the choice is open; the default does not change until it is made. The bench program for
+**Chosen: A-1000-T2** (the owner, 2026-12-23, T343: "Correcting wifi into wife is never
+acceptable. So I wouldn't do common typos. Common slips sure."). It is the rule's one form: "Shipped"
+in the tables above is the rule as it was until then, and A-1000 is not built. The crate's floors
+hold its figures (`tests/floors.rs`), with the words the choice was made on. The bench program for
 these runs was not committed.
+
+The owner also asked for a correction that understands the sentence, not only the word ("Ideally we
+would have an AI model so that we can understand context and correct with the sentence and not at
+the word level."): that is a task of its own (T648), after this one.
 
 ## 3. The interaction
 

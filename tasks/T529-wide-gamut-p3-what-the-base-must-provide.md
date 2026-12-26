@@ -5,7 +5,7 @@ status: queued
 owner: coordinator
 area: os
 created: 2026-12-22
-updated: 2026-12-22T17:22Z
+updated: 2026-12-25T09:56Z
 ---
 
 ## Goal
@@ -45,3 +45,14 @@ It waits behind the bricks: nothing here loses data or breaks a boot.
 - 2026-12-22T16:07Z Coordinator: two facts read on the lab PC while runs waited (main's dev image): lcms2 is already in the image (liblcms2.so.2.0.19, from freedesktop-sdk), so point 2 of the desktop's list needs nothing new; and the image has edid-decode but no tool that lists a connector's DRM properties (no modetest, no drm_info), so the table needs one brought in or a few lines of our own. To know for the table: the lab PC's only screen is the KVM's capture input, so its EDID describes the KVM, not a panel: the lab can show what the driver exposes, not what a wide-gamut screen reports. Nothing else done; the task stays queued
 - 2026-12-22T16:08Z Coordinator: the tool for the table is the desktop's T537: a read-only request on the compositor's control socket that lists each connector's properties (with its CRTC's and primary plane's) and what the EDID says of gamut and bit depth. When it is on main and in a pin, I read it on the lab PC
 - 2026-12-22T17:22Z Coordinator: the desktop's tool is on main (b5a4aa8a, its T537): on the compositor's control socket, {"cmd":"display_properties"} answers for each connected output the connector's, CRTC's and primary plane's properties with values and ranges, and the screen's color data from its EDID, with nothing that names a screen. Not yet seen on a real screen by anyone. It reaches an image with the next desktop pin; the lab reading (which properties the proprietary driver exposes) is done then. To settle when the table is written: property names of a driver are public kernel interface and belong in the table; what a particular Apple panel reports is an observation of that hardware and stays with the Mac work's private notes
+- 2026-12-23T06:55Z Coordinator: from the desktop coordinator (#3957): every app may use the window blur (the owner on T609: 'Yes, every app may use it'), so no protocol of the material is kept from a sandboxed app. For the base: the graphics test sees translucent windows from the next pin on
+- 2026-12-23T06:55Z Coordinator: the entry above belongs to T611 and is written there; it does not concern colors
+- 2026-12-24T08:43Z The Apple column is read on a Mac: the driver offers a color matrix but no tone curves, and 10-bit and half-float pictures on the main plane. So converting colors is the compositor's work there. The built-in screen's own readings stay in the Mac work's private notes.
+- 2026-12-25T09:56Z The test PC's column is read, on main's image with the desktop's sixteenth build before last, through the compositor's display_properties.
+  - For the whole screen the Nvidia driver offers what a color conversion needs: a curve in (1024 steps), a 3x3 matrix and a curve out (1024 steps).
+  - The desktop's picture has the same of its own (a curve in, a matrix), and more for HDR, under names that only this driver has.
+  - The number of bits a color is a property of this driver's own (6, 8, 10, 12 or automatic). The usual 'max bpc' is not there.
+  - The usual 'Colorspace' has BT.2020 only, no P3. So a P3 screen is driven with the conversion, not by telling the screen.
+  - Nothing is missing in the image. The screen's own data there is the KVM's and says nothing about a real panel.
+  - Left for the table: a virtual machine.
+- 2026-12-25T09:56Z Correction to the entry before: the image read was the one with the desktop's fifteenth build.

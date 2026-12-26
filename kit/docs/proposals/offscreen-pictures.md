@@ -1,6 +1,9 @@
 # Off-screen pictures and the painter (T258)
 
-A proposal, not built. It follows the compositor's "Stage 2 in detail"
+**State: built** (T258). How it works now is in [pictures.md](../pictures.md) and
+[painter.md](../painter.md).
+
+Kept for its reasons. It follows the compositor's "Stage 2 in detail"
 (`desktop/compositor/docs/window-frames.md`) and its protocol, `rouge_painter_v1`
 (`desktop/compositor/protocols/rouge-painter-v1.xml`). The points marked **open** were not settled by
 reading alone; each says how it will be settled.

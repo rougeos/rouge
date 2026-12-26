@@ -11,14 +11,13 @@ Today the framework, and so every app on it, is in the TEST/dev image only (`os/
 | `apps/<name>/README.md`, "on the image" | The app's offline build command, the files it installs, what it needs at run time | The apps coordinator |
 | `os/elements/apps/<name>.bst` | The element: builds the app, installs it and its three session files | The OS coordinator |
 | `os/files/apps/system-apps.list` | The ids of our own system apps, which may run with no window and no status icon | The OS coordinator, on the owner's word |
-| `os/files/apps/at-sign-in.conf` | The drop-in for an app that the session starts at sign-in | The OS coordinator |
 | `os/elements/oci/test/stack.bst`, `os/tools/own-elements`, `os/files/product-absent` | One line each | The OS coordinator |
 
 ## The element
 
 Copy `os/elements/apps/files.bst`. What it does, in order:
 
-1. **The same commit as the framework.** Its `git_repo` source is pinned to the commit `kit/node-host.bst` is pinned to, and its first build step refuses another (the native module's `source-commit`): an app's bundle talks to the module through its protocol. So the desktop's pin is now seven elements (`kit/node-host.bst`, `launcher`, `play`, `painter`, `system`, `rouge/compositor.bst` and each app's), moved together in one commit.
+1. **The same commit as the framework.** Its `git_repo` source is pinned to the commit `kit/node-host.bst` is pinned to, and its first build step refuses another (the native module's `source-commit`): an app's bundle talks to the module through its protocol. So the desktop's pin is now eight elements (`kit/node-host.bst`, `launcher`, `play`, `painter`, `system`, `rouge/compositor.bst`, `delivery/test-app.bst` and each app's), moved together in one commit.
 2. **The workspace.** `os/files/kit-launcher/node-modules.mjs` links the workspace's own packages (the root `package.json`'s `workspaces`, `apps/*` among them) and the build tools' npm packages (`kit/tools/*.bst`). There is no network in the sandbox and nothing comes from npm at build time. Every folder under `apps/` needs a `package.json`; kit's unit job runs the same resolver on every commit (`kit/tests/ci/image-resolver.sh`), so a tree it refuses is red there first.
 3. **The declaration.** The app's `package.json` `kit` section is read and checked for what the element relies on: the id, a window, and `runsWithoutWindow` for an app that stays with no window.
 4. **The build**, as the app's README says it: `kit-react build` from the app's folder, with `ESBUILD_BINARY_PATH` pointing at `kit/tools/esbuild.bst`'s binary.
@@ -35,9 +34,10 @@ Copy `os/elements/apps/files.bst`. What it does, in order:
    | Path | From |
    | --- | --- |
    | `/usr/lib/rouge/apps/<name>/package.json`, `dist/app.mjs` | the app; the launcher takes only a folder directly under `/usr/lib/rouge/apps` |
-   | `/usr/share/applications/<id>.desktop` | the command: `DBusActivatable=true`, so a launcher that knows the interface calls the app on the bus |
+   | `/usr/lib/rouge/apps/<name>/app-id` | the declaration's id, one line, written by the element: with it the launcher gives the app [its own folders](#the-folders-of-an-app). A piece of the desktop's shell has none |
+   | `/usr/share/applications/<id>.desktop` | the command: `X-Rouge-OnBus=true`, by which our launcher calls the app on the bus. Every other launcher runs `Exec`, since one that ends at once cannot be identified by the app (T1315). An app with `kit.opensWithin` says `DBusActivatable=true` too, so that its caller hears a refusal (D504) |
    | `/usr/share/dbus-1/services/<id>.service` | the command: the bus starts the app through the user manager (`SystemdService=`), never by itself (`Exec=/bin/false`) |
-   | `/usr/lib/systemd/user/app-<id>.service` | the command: the unit, in `app.slice`, named as spec 32 names an app's unit; for an app that runs without a window, started `--windowless` and restarted after a crash |
+   | `/usr/lib/systemd/user/app-<id>.service` | the command: the unit, in `app.slice`, named as spec 32 names an app's unit; for an app that runs without a window, started `--windowless`, restarted after a crash, ordered after `graphical-session.target` and stopped with it |
 
 The bundle holds React, the reconciler, the scheduler and kit's icons; their licences are `kit/launcher.bst`'s, under `/usr/share/licenses/rouge-kit`. An app that bundles anything else installs its licence too.
 
@@ -45,12 +45,94 @@ The framework's own launcher checks, at each start, that the process holding the
 
 ## Started at sign-in
 
-An app that the owner has said starts at sign-in with no window (Files: D225, point 1) gets two more files from its element, and no change to the unit:
+An app that the owner has said starts at sign-in with no window (Files: D225, point 1) gets one more file from its element, and no change to the unit:
 
-- `/usr/lib/systemd/user/graphical-session.target.wants/app-<id>.service`, a link to `../app-<id>.service`: the session's target starts it, at each sign-in and again after the compositor restarts;
-- `/usr/lib/systemd/user/app-<id>.service.d/50-at-sign-in.conf` (`os/files/apps/at-sign-in.conf`): `After=` and `PartOf=graphical-session.target`, as spec 34 (section 3) asks of the desktop's own units. It starts once the compositor is ready, with `WAYLAND_DISPLAY` in the user manager's environment, and stops with the target: at the session's end, and while the compositor restarts.
+- `/usr/lib/systemd/user/graphical-session.target.wants/app-<id>.service`, a link to `../app-<id>.service`: the session's target starts it, at each sign-in and again after the compositor restarts.
+
+The unit itself says `After=` and `PartOf=graphical-session.target`, as spec 34 (section 3) asks of the desktop's own units: the framework's command writes both lines for an app that runs without a window (T574), and the element checks them. So the app starts once the compositor is ready, with `WAYLAND_DISPLAY` in the user manager's environment, and stops with the target: at the session's end, and while the compositor restarts. G8 kills the compositor four times and sees it (`os/tests/follows-session-guest.py`, T1032).
 
 The same unit serves a launch through the bus and a restart after a crash. Nothing is written per person.
+
+## Its temporary folder
+
+An app with an `app-id` has `~/apps/<id>/tmp` in `TMPDIR`, on disk ([The folders of an app](#the-folders-of-an-app)). What follows is for every other program that runs in an `app-*.service`, and for an app whose `tmp` could not be made.
+
+An app's element does nothing for this. The base's drop-in for every `app-*.service` of a user's manager (`os/files/presets/50-rouge-app-tmp.conf`, T657) gives it a folder of its own at each start, `$XDG_RUNTIME_DIR/app-tmp/<unit>`, mode 0700, names it in `TMPDIR` and removes it when the app stops. It is in memory: large work goes in the app's cache folder. Its path means the same to every program of the person, so an app can hand a file in it to another app.
+
+A unit does not set `PrivateTmp=`. In a user's manager that puts the app, and all it starts, in a user namespace where root's files look like nobody's. The framework takes launches there (T661), but what the app starts breaks (tried on the image, T657):
+
+- a Flatpak app started from it is granted nothing: the permission ceiling is read only from files that are root's;
+- `sudo`, `pkexec` and Podman fail.
+
+The refusal is right: the ceiling cannot tell root's files from anyone's there. So no app has it, Files included, though Files starts nothing yet: it is the app that will open files in others. It can come back once the desktop's opener starts apps through the person's service manager, outside the app's namespace.
+
+## Work that should finish before the session ends
+
+An app that copies, exports or uploads tells the login service so, for as long as the work runs (T859). Then the desktop can ask the person before a sign-out, a restart or a shutdown: finish first, or end now.
+
+- When the work begins: `Inhibit("shutdown", name, text, "block-weak")` on `org.freedesktop.login1`. The text says what is running, in the person's language: "Copying 214 photos". Any program of any account can read it, so it never holds the name of a file, a folder, a disk or a person.
+- When it ends: close the file descriptor that the call returned. If the app crashes, the line goes with it.
+- One line for all the work of an app, not one for each file. No line while nothing runs.
+
+It is a question and not a guarantee. When the person chooses to end, the app gets SIGTERM and is ended by force 5 s later (30 s at the very most, for a unit that states a longer limit of its own), and a power cut asks nobody: the work must be safe to stop at any moment. An app on our framework does this through the framework once it offers it (T858) and does not call the login service itself. The rules of the desktop's side are in [specs/34-session.md](../../specs/34-session.md), section 5.
+
+## Ending an app from outside
+
+A program of the system that ends an app (a task manager, the dialog for a full memory) stops the app's units in the person's service manager: `app-<id>….service` for an app of ours, every `app-flatpak-<id>-*.scope` for a Flatpak. An app can have more than one scope.
+
+Not `flatpak kill`: with Chromium it left a helper process and its scope behind each of the three times it was tried on the test PC on 2026-12-25 (about 25 MB, no window, and `flatpak ps` does not list it), so the app still looks as if it ran. Stopping the units left nothing.
+
+## Where its windows were
+
+Our compositor offers every app, sandboxed or not, `xdg_session_manager_v1` version 1 (`xdg-session-management`; T426, step 1). An app that names its windows through it gets each one back at the size, place and mode it had. It learns nothing of another app's. What is kept is ids, names and numbers, never a title or a path, in the compositor's own folder in the person's state folder (`~/config/xdg/state/rouge-compositor/windows.json`, part `G19`). The protocol, the limits and the file are in [the compositor's README](../../desktop/compositor/README.md). Our framework does not name its windows yet (T426, step 2).
+
+## What the compositor offers an app in a sandbox
+
+Flatpak gives each start a socket of its own through the compositor's security context (`wp_security_context_manager_v1`), so the compositor knows which app is asking and offers it only its part of what it has (the desktop's [design](../../desktop/compositor/docs/proposals/security-context.md); the table is `desktop/compositor/src/globals.rs`). The portal's sub-sandboxes get the same. A compositor without the protocol would get the ordinary socket from Flatpak, and nothing would say so.
+
+The list is [`os/tests/offered-globals`](../tests/offered-globals): each Wayland global, who is offered it (every program, every program but a sandboxed app, or the shell's own pieces), who ruled that ([D240](../../decisions/D240-what-every-app-may-do-on-the-desktop.md) for most of an app's), and the highest version looked at. Some names say "not ruled" or "open": they are offered as the table has them, and nobody has decided it.
+
+Two checks hold it:
+
+- `os/tools/offered-globals-check`, in the first minute of every run, with no image: names and who is offered each, against the table at the commit `os/elements/rouge/compositor.bst` pins. So a move of the pin that brings a new global changes the list in the same commit. It does not see versions.
+- Integrity G21 (`os/tests/offered-guest.py`), in the running image: what a program, a Flatpak app and a portal's sub-sandbox each find, by name both ways and by version, and that the compositor knows the two sandboxed ones by the app's id.
+
+A new global, or a new version of one, is not added to the list to make a check pass: a new version can bring new requests. It is looked at, and who may have it is ruled first.
+
+The socket `inherit-wayland-socket`, which hands an app a connection its starter already had, is never given: no ceiling may list it (`os/tools/flatpak-ceiling-lint`), and G21 sees that an override and `flatpak run --socket=` do not give it.
+
+## The folders of an app
+
+An app's files are in `~/apps/<id>/` (T756, [D513](../../decisions/D513-app-data-cache-and-temporary-folders.md)). For a Flatpak, `flatpak run` makes the folders (`FLATPAK_APP_DATA_DIR=~/apps/{id}` and patch `os/patches/flatpak/0005`); for an app of the image, the launcher does (`os/files/kit-launcher/kit-react`), at each start that finds one missing.
+
+| Folder | The app's variable | In history and backups | An app of the image |
+| --- | --- | --- | --- |
+| `data/` | `XDG_DATA_HOME` | yes | the same |
+| `cache/` | `XDG_CACHE_HOME` | no | the same |
+| `tmp/` | `TMPDIR`, and a Flatpak's `/var/tmp` | no | the same, but `/var/tmp` is the system's |
+| `config/` | `XDG_CONFIG_HOME` | yes | the session's settings folder |
+| `.local/state/` | `XDG_STATE_HOME` | yes | the session's state folder |
+| `sandbox/` | `FLATPAK_SANDBOX_DIR`, files shared with a sub-sandbox | yes | none |
+
+### An app of the image
+
+- **Whose they are.** The id is the image's (`app-id`, beside the bundle), whatever the environment or the arguments say. Every start goes through the launcher: the app's unit, its desktop entry, a terminal. The app has no sandbox, so the folders are a convention and not a barrier.
+- **How an app asks for them:** `appFolders()` of `@rouge-kit/system`, never the variables. It says when there is none.
+- **When one cannot be had** (no room for a subvolume, a link or a file in its place), the app starts all the same. That variable is as the session has it, `appFolders()` answers `undefined`, and the journal has a line that names the folder. No link is followed, and nothing in its place is changed. A `cache/` that history would keep is not given.
+- **The session's own values** are beside the app's, in `HOST_XDG_DATA_HOME` and `HOST_XDG_CACHE_HOME` (empty where the session sets none). The session's data folder is also first in `XDG_DATA_DIRS`, so that the handlers, fonts and icons that the person added are found.
+- **What the app starts.** A helper for its own work inherits the app's folders. Another program must not: it would keep its files in the app's folder, and Flatpak would work out an app's `xdg-data` and `xdg-cache` permissions from it. So a file is opened with the framework's opener, which starts the program with the session's own values. An app that runs a person's commands, such as a terminal, gives them the two `HOST_` values back under their plain names, and no `TMPDIR`.
+- **What a library writes** in `XDG_DATA_HOME`, such as a handler that GIO adds, lands in the app's folder, where the session does not look.
+- **What it costs:** about 1.5 ms a start with all three there, 4 to 5 ms on a busy machine (300 starts each way on the build machine, 2026-12-23).
+
+### Both
+
+- **What a Flatpak sees.** Each of the six is a mount of its own, 0700. The rest of `~/apps/<id>/` is hidden: `app.toml` (the app's record) and `.ld.so/` (Flatpak's cache of the app's library list). An app cannot replace one of the six by a link. `/tmp` is private and in memory, as before. `--persist` keeps its folders in `data/`.
+- **Out of history.** `cache/` and `tmp/` are btrfs subvolumes, which a snapshot of `apps` leaves out. The app's start makes them, as the person, if they are missing. It also repairs the empty placeholders of a restored snapshot, and replaces a plain folder by a subvolume, whose files are then lost. Off btrfs they are plain folders.
+- **When `tmp/` is emptied.** At sign-in, when the person's service manager starts and before any app does. While it runs, its daily cleaning removes files that nothing has touched for 30 days, so that a computer that only sleeps is covered. Both are lines of `os/files/presets/50-rouge-app-tmp-folders.conf`. Signing in again within seconds of signing out may find the manager still running, and then empties nothing.
+- **Moving files.** A rename between two of the folders fails ("Invalid cross-device link"): a program copies instead. Write a file's temporary copy beside its destination.
+- **`flatpak uninstall --delete-data <id>`** deletes the whole folder, the record included. Without an id it does so for every folder in `~/apps` that holds a `data/` and is not an installed Flatpak. That takes in Files and any app that waits to be installed again after a restore, so nothing of ours runs it.
+- **An app that its maker renamed.** At the first start under the new id, Flatpak moves the old folder to the new name, `app.toml` included, and leaves a link at the old one. It does so only if the new folder does not exist yet. So the store must not write `app.toml` in the new folder before that start: the app would begin with no data of its own.
+- **A test account from before this change** starts its Flatpaks afresh. Their old files stay in `~/apps/<id>/data/` under `data/`, `config/`, `cache/` and `.local/`, and may be deleted by hand. Nothing moves them. Files' database does not move.
 
 ## The list of system apps
 
@@ -63,19 +145,32 @@ What reads it: the session's background service (spec 32, section 3.1, and the c
 ## The checks
 
 - **At build time**, in the element: the commit, the declaration, the three files' names and the lines the session depends on; in `system-apps.bst`, each id against the image's apps. `os/tools/own-elements check` (in lint) fails on an element in no cache list; `os/tools/product-absent` on an app element in a product image.
-- **The desktop entries' MIME cache** (lint, both architectures, `os/tools/desktop-entries-check`; [desktop-entries.md](desktop-entries.md)): the app's entry is in it with no step of its own. An entry that declares `MimeType=` is checked to be found by GIO for each kind; Files declares `inode/directory` (apps T557), and its element checks that the generated entry says `MimeType=inode/directory;` and that its Exec ends with `--files %F`.
+- **The desktop entries' MIME cache** (lint, both architectures, `os/tools/desktop-entries-check`; [desktop-entries.md](desktop-entries.md)): the app's entry is in it with no step of its own. An entry that declares `MimeType=` is checked to be found by GIO for each kind, and refused if a kind is an executable, a shared library or a desktop entry (T576); Files declares `inode/directory` (apps T557), and its element checks that the generated entry says `MimeType=inode/directory;` and that its Exec ends with `--files %F`.
 - **In a running session**, integrity G8 (recorded by `t_play`, with G7, in the `graphics` group, x86_64), for Files:
   - before the session, as root: the image's own copy of the framework's command writes the three files byte for byte as installed; modes and owners; the link and the drop-in; the list; `desktop-file-validate` on the entry;
   - after sign-in: the unit active in `app.slice`, ordered after and part of `graphical-session.target` and wanted by it, its main process started `--windowless`, owning the app's name on the session bus, with no window;
-  - before any launch, as the user: `gio mime inode/directory` names `com.rougeos.Files.desktop` as the default and among the registered applications; `gio open /usr`, outside Files' Home (`$HOME/user`), exits 0 and opens no window for 10 s, the same process still running (Files declines it and shows nothing);
+  - before any launch, as the user: `gio mime inode/directory` names `com.rougeos.Files.desktop` as the default and among the registered applications; `gio open /usr`, outside Files' Home (`$HOME/user`), is refused: `gio` prints "this app opens only what is in Home" and exits 2 (Files declares `kit.opensWithin`, T630, T631), and no window opens for 10 s, the same process still running;
   - an `Activate` on `org.freedesktop.Application` (busctl, as the user) opens one window in that same process; a second `Activate`, and the strip's opener (a start from outside the unit), reach the same process and leave the one window;
   - the app's data folder under `~/apps/<id>/` is the person's, mode 700;
+  - every running app has its own temporary folder, named in `TMPDIR`, the person's, mode 700; one in memory is gone when the app stops;
   - after `rouge-session stop`, the app is no longer running and its unit is neither active nor failed;
   - in the next session, with Files started again with no window: `gio open` of a folder made for the check under `$HOME/user` opens one window in the same process, and Files' database (`windows.sqlite`, table `open_windows`, read-only as the user) gains one row whose path is that folder. The window's title is recorded, not judged.
+  - then the folders of an app of the image (T756), by `os/tests/app-folders-guest.py`, in two parts:
+    - the launcher alone, in a home made for the check and with a program in node's place that says what it was started with: two ids, a piece of the desktop, a second start, twenty first starts at once, a snapshot and a start in the restored one, plain folders, a start that was cut off, no subvolume to be had, links, no `~/apps`, a font the person added;
+    - the apps that run (Files, the demo, Messages as from a terminal): their variables and folders, Files' cache after it is started again, a snapshot of `~/apps`, what sign-in empties, and a folder that the framework's opener, with Files' own variables, opens in the program the person chose, which must have the session's values;
+  - at the end of that session (after G10), a cold start: with `KIT_TRACE_LAUNCH=1` set in the user's manager for that start only, Files' unit is stopped and the session's `Activate` makes the bus start it; one window opens in a new process that owns the name. G8 prints that start's two trace lines from the unit's journal, `first-commit` (the first batch with content applied to the open window) and `first-frame` (the frame that put it on screen), each with its `ms` from the launcher's start (`KIT_LAUNCHED_AT`), or "not seen" for a line that did not come within 30 s. The figures are recorded, not judged: under software rendering in a VM they say little (T633, kit T590). Reading them:
+    - only the process is cold: Files ran before in the same boot, so its files are in the page cache;
+    - `KIT_LAUNCHED_AT` is set once the launcher's JavaScript runs, so the unit's fork, the `kit-react` script and Node's own start are not in the figure;
+    - at 96c35739 one window can write each line twice, under a millisecond apart; G8 prints the first of each, and all the lines after them. The first reading was 103.2 ms and 134.7 ms (base run 51263598847, x86_64).
 
   For the next app, add its id to the same checks, or a G-numbered record of its own in the same session if it needs more.
 
-Not checked yet (app-lifetime.md, section 8, "The base system", items 3 and 4): a Flatpak app's `Activate` the same way, and a sandboxed caller refused by one of ours, on each way Flatpak starts a process. They need a Flatpak test app that is D-Bus activatable and carries `gdbus` or `busctl`, and an override that lets it see the name.
+  On aarch64 no integrity job runs in CI (no KVM on the hosted runners). G7 to G10 are run by hand on the Mac's VM (`os/tools/mac-vm test G7`, [mac-vm.md](mac-vm.md)): all four passed on 2026-12-23 with the aarch64 TEST image of main's run 51227671453 (the desktop at 0b640296).
+
+- **A sandboxed caller**, integrity G10 (task T591, kit T584; recorded by `t_play` in G8's second session): the tests' Flatpak app, given a talk to `com.rougeos.Files` for that run only (a grant file in the machine's `/var/lib/rouge/flatpak/grants/` and `flatpak run --talk-name`; the image's ceiling has no such line), calls `Activate` with `gdbus` from inside its sandbox. With Files running, the answer is the error `com.rougeos.Launch.Sandboxed`, no window opens and the process is the same. With Files stopped, the bus starts its unit for that call, the start refuses it the same way, and no window opens. The session's own `Activate` after them is taken, with one window. What the bus's start does after its refusal is recorded only.
+- **What an app of the image starts**, integrity G12 (T657; same session), from a unit with an app's name: a Flatpak app, which holds the permission it asks for; a file of the unit's `TMPDIR` handed to it; the example service's word on who calls; Podman, with the person's range of ids.
+
+Not checked yet (app-lifetime.md, section 8, "The base system", items 3 and 4): a Flatpak app's own `Activate` the same way, and a sandboxed caller on each other way Flatpak starts a process (`flatpak-spawn`, the portal's sub-sandboxes). They need a Flatpak test app that is D-Bus activatable.
 
 ## The helper for system values
 
@@ -84,6 +179,16 @@ An app that reads a system value (the battery, the sound output: `@rouge-kit/sys
 - Its crates: all of the lock's are vendored (Cargo resolves a lock for every platform, so a folder with only the compiled ones fails an offline build); the build fails if the crates compiled are not exactly the list of record in `kit/system/README.md`, which the framework's coordinator keeps with the lock. Their licence files go to `/usr/share/licenses/rouge-kit-system`.
 - Its check: integrity G9, recorded by `t_play` with G7 and G8: where it is, its mode, owner and capabilities, what it links, the two sound tools; then, as the signed-in user, `kit-system power` and `kit-system sound` each print their protocol line and a line of the exact shape within a second, and end when their input closes.
 
+## The picture of the song that plays
+
+The menu bar gets it through the same helper (`player.artwork`), which asks a second program of the framework's, `/usr/lib/rouge/kit/kit-artwork`: one run for one picture, started by a socket of the person's service manager (task T882). `kit/system.bst` builds both, from the same workspace and at the same commit. The socket, the unit, its limits and the threat list are the service `rouge-now-playing`: [os/services/now-playing/README.md](../services/now-playing/README.md). Its check is integrity G14.
+
+A sandboxed player's picture may be a file in its `/tmp`, its runtime folder, or `data`, `cache` or `tmp` (its `TMPDIR`) of `~/apps/<id>`. A player outside a sandbox, an app of ours included, sends the picture inside its message (`data:`).
+
+## Pictures and PDF pages an app does not trust
+
+An app gets the pixels of a picture, or of a page of a PDF, from the base's picture helper, `/usr/libexec/rouge/picture-helper` (task T675), through the framework's one call. It decodes in a sandbox made for that one file. [picture-helper.md](picture-helper.md) has the interface, the limits, what an app's unit must allow, and the check, integrity G11.
+
 ## Moving the pin
 
-The seven elements move together (point 1 above). `os/tools/bst source fetch kit/node-host.bst` after moving the refs prints the new digest of the native module's vendored crates if the workspace's lock changed ([cargo-source.md](cargo-source.md)). A fetch that finds the vendored crates already in the cache does not compute the digest again, so a stale one can pass: `os/tools/bst source track` of the three elements with Cargo sources (`kit/node-host.bst`, `kit/system.bst`, `rouge/compositor.bst`) vendors again and writes the digest, and moves their `git_repo` refs to the remote's head, which are then set back to the pin. A change of `kit/system/Cargo.lock` comes with a change of its README's list, which the helper's build holds it to. Then read `kit/docs/changes.md` since the old pin for what the image's tests read (app ids, window flags now in package files, colours), and the app's README for a changed build command.
+Everything built from our repository moves together: the seven elements (point 1 above), the three of `delivery/` that have the source with them, `framework.bst`, `test-app.bst` and `files-trial.bst` ([app-delivery.md](app-delivery.md)), the portal's service (`services/portal/portal.bst`, T1292) and `rouge/desktop-fonts.bst`. `os/tools/own-elements check`, which every run does, refuses two commits among them. `os/tools/bst source fetch --deps none kit/node-host.bst kit/system.bst rouge/compositor.bst services/portal/portal.bst` after moving the refs vendors each of the four elements with Cargo sources again at the new commit, and fails with the new digest where a workspace's lock changed: write that digest as the `cargo-vendor` ref and fetch once more ([cargo-source.md](cargo-source.md), "When the ref is checked"). A change of `kit/system/Cargo.lock` comes with a change of its README's list, which the helper's build holds it to. Then read `kit/docs/changes.md` since the old pin for what the image's tests read (app ids, window flags now in package files, colours), and the app's README for a changed build command.

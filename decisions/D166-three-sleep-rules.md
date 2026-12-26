@@ -1,12 +1,12 @@
 ---
 id: D166
-title: Three sleep rules from the lab desktop: a wake list, back to sleep after an idle wake, a mark before each sleep
+title: "Three sleep rules from the lab desktop: a wake list, back to sleep after an idle wake, a mark before each sleep"
 status: decided
 date: 2026-12-17
 decided_by: owner
 supersedes: []
 superseded_by: []
-refined_by: []
+refined_by: [D430]
 refines: [D119]
 specs:
   - specs/22-sleep-and-power.md

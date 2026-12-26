@@ -4,11 +4,11 @@
 // ({name, ok, detail}) and exits 1 if any failed.
 //
 //   node tests/conformance/canvas-control.mjs
-import { mkdirSync, mkdtempSync, writeFileSync, readFileSync, readdirSync, copyFileSync, rmSync, existsSync } from "node:fs";
+import { mkdirSync, mkdtempSync, writeFileSync, readFileSync, readdirSync, copyFileSync, rmSync, existsSync, statSync } from "node:fs";
 import { join, dirname } from "node:path";
 import { fileURLToPath } from "node:url";
 import { spawnSync } from "node:child_process";
-import { Canvas, canvas, startHeadless, stopHeadless, runDir } from "@rouge-kit/canvas/control";
+import { Canvas, canvas, startHeadless, stopHeadless, runDir, waits } from "@rouge-kit/canvas/control";
 import { readPng } from "@rouge-kit/inspect/png";
 import { inspectClient } from "@rouge-kit/inspect";
 
@@ -31,7 +31,13 @@ async function attempt(name, f) {
 }
 const near = (a, b, tol = 0.01) => Math.abs(a - b) <= tol;
 const pngSize = (p) => { const i = readPng(p); return [i.width, i.height]; };
-const kit = (...args) => spawnSync(process.execPath, [CLI, ...args, "--folder", join(KIT, "apps", "canvas"), "--folder", SCRATCH], { cwd: KIT, encoding: "utf8" });
+// The command line's own stderr is read by the checks; its waits that ran out are passed on.
+const kit = (...args) => {
+  const p = spawnSync(process.execPath, [CLI, ...args, "--folder", join(KIT, "apps", "canvas"), "--folder", SCRATCH], { cwd: KIT, encoding: "utf8" });
+  for (const line of (p.stderr ?? "").split("\n")) if (line.startsWith("WAIT ")) console.error(line);
+  return p;
+};
+const { atRest } = waits();
 
 rmSync(OUT, { recursive: true, force: true });
 mkdirSync(OUT, { recursive: true });
@@ -39,7 +45,10 @@ copyFileSync(join(KIT, "tests", "conformance", "fixtures", "control.canvas.txt")
 const folders = [join(KIT, "apps", "canvas"), SCRATCH];
 
 let t0 = Date.now();
+// Its window's trace is on, for the last check to say how its closing went (T712).
+process.env.KIT_TRACE_WINDOW = "1";
 const rec = await startHeadless({ folders });
+delete process.env.KIT_TRACE_WINDOW;
 const c = await canvas({ folders });
 check("start", rec && rec.mode === "agent", { ms: Date.now() - t0, name: rec?.name });
 
@@ -333,7 +342,9 @@ try {
       times.push(Date.now() - t);
       if (r.size[1] !== h) throw new Error(`after saving ${cls}, the probe is ${r.size[1]} high, not ${h}`);
     }
-    check("hot-update", true, { saveToPictureMs: times });
+    // The second save comes within 50 ms of the first's report, and the watcher drops it: told to
+    // Vite by the server, not waited for (3 s once, unseen: T419).
+    check("hot-update", times.every((t) => t < 1500), { saveToPictureMs: times });
     writeFileSync(PROBE, src.replace(/h-8 w-32/, "h-banana w-32"));
     const e = await c.shot("#probe").then(() => null, (x) => x);
     check("hot-update.class-error", e?.kind === "build" && /h-banana/.test(e.message) && /probe\.canvas\.tsx:\d+/.test(e.message), { error: e?.message?.slice(0, 160) });
@@ -497,7 +508,7 @@ try {
     const ins = inspectClient(lrec.inspect);
     try {
       await live.open("Control/Overflow");
-      await ins.call({ op: "idle", timeout: 3 }).catch(() => {});
+      await atRest("canvas-control.stage-clips-idle", ins);
       const find = (n, id) => n.id === id ? n : (n.children ?? []).reduce((f, k) => f ?? find(k, id), null);
       const tree = await ins.call({ op: "tree" });
       const stage = find(tree, "canvas-stage");
@@ -521,17 +532,52 @@ try {
     }
   });
   // Last: the canvas's window closed as a person closes it (sway's polite close). The control
-  // server's socket and session record go as the process ends (onClosing; T432), not later.
+  // server's socket and session record go as the process ends (onClosing; T432), not later. A
+  // failure says how the closing went, since the log goes with the session (T712): everything the
+  // canvas said from the close on, when each file went, what the process's threads were in once it
+  // took longer than usual (150 ms; 41 to 65 in 62 runs), and whether the machine itself stood
+  // still (this loop's longest gap, the kernel's own count of time stalled).
   await attempt("close", async () => {
     const xdg = join(rec.dir, "xdg");
     const swaysock = readdirSync(xdg).map((f) => join(xdg, f)).find((f) => /sway-ipc\..*\.sock$/.test(f));
+    const logFile = join(rec.dir, "canvas.log");
+    const record = join(runDir(), `${rec.name}.json`);
+    const logged = statSync(logFile).size;
+    const read = (f) => { try { return readFileSync(f, "utf8"); } catch { return ""; } };
+    // Microseconds in which some task waited, since the machine started: /proc/pressure, where it is.
+    const stalled = () => Object.fromEntries(["cpu", "io", "memory"].map((k) => [k, Number(/^some .*total=(\d+)/m.exec(read(`/proc/pressure/${k}`))?.[1] ?? NaN)]));
+    // Each thread that is not simply asleep, and the main one: its name, its state, what it waits in.
+    const threads = () => {
+      const task = `/proc/${rec.pid}/task`;
+      let tids = [];
+      try { tids = readdirSync(task); } catch {}
+      return tids.map((tid) => {
+        const [, name, state] = /^\d+ \((.*)\) (\S)/s.exec(read(join(task, tid, "stat"))) ?? [];
+        return state && (state !== "S" || Number(tid) === rec.pid) ? `${name} ${state} ${read(join(task, tid, "wchan")) || "?"}` : null;
+      }).filter(Boolean);
+    };
+    const before = stalled();
     const t = Date.now();
     const kill = spawnSync("swaymsg", ["kill"], { env: { ...process.env, SWAYSOCK: swaysock }, encoding: "utf8" });
     const alive = () => { try { process.kill(rec.pid, 0); return true; } catch { return false; } };
-    while (alive() && Date.now() - t < 5000) await new Promise((r) => setTimeout(r, 20));
-    const log = readFileSync(join(rec.dir, "canvas.log"), "utf8").split("\n").filter((l) => l.includes('"control-closed"'));
-    check("close.socket-gone", kill.status === 0 && !alive() && !existsSync(rec.control) && !existsSync(join(runDir(), `${rec.name}.json`)) && log.some((l) => l.includes("closing (closed)")),
-      { swaymsg: kill.status, ended: !alive(), ms: Date.now() - t, socket: existsSync(rec.control), record: existsSync(join(runDir(), `${rec.name}.json`)), log: log.slice(-1) });
+    const went = {}, waits = [];
+    let last = Date.now(), gap = 0;
+    while (alive() && Date.now() - t < 5000) {
+      const ms = Date.now() - t;
+      if (went.record === undefined && !existsSync(record)) went.record = ms;
+      if (went.socket === undefined && !existsSync(rec.control)) went.socket = ms;
+      if (ms > 150 && waits.length < 20) waits.push({ ms, threads: threads() });
+      await new Promise((r) => setTimeout(r, 20));
+      gap = Math.max(gap, Date.now() - last);
+      last = Date.now();
+    }
+    const ms = Date.now() - t;
+    const said = readFileSync(logFile).subarray(logged).toString("utf8").split("\n").filter(Boolean);
+    const log = said.filter((l) => l.includes('"control-closed"'));
+    const gone = kill.status === 0 && !alive() && !existsSync(rec.control) && !existsSync(record) && log.some((l) => l.includes("closing (closed)"));
+    const after = stalled();
+    check("close.socket-gone", gone, { swaymsg: kill.status, ended: !alive(), ms, socket: existsSync(rec.control), record: existsSync(record), log: log.slice(-1),
+      ...(gone ? {} : { closed_at: t, went, waits, longest_gap_ms: gap, stalled_us: Object.fromEntries(Object.keys(after).map((k) => [k, after[k] - before[k]])), said: said.slice(-30) }) });
   });
 } finally {
   c.close();

@@ -23,7 +23,7 @@ process.on("exit", () => rmSync(dir, { recursive: true, force: true }));
 await build({
   stdin: {
     contents: `
-      export { usePressable, PressableContext } from "./src/usePressable.ts";
+      export { usePressable, PressableContext, FocusReturnContext } from "./src/usePressable.ts";
       export { useForced, Preview } from "./src/preview.tsx";
       export { Button } from "./src/button.tsx";
       export { IconButton } from "./src/iconButton.tsx";
@@ -79,12 +79,36 @@ function render(el) {
 test("with nothing given, a control's element takes its own props only", () => {
   // As the pressable() helper that usePressable replaced made them (checked equal while both existed).
   const press = () => {};
-  const none = { "aria-pressed": undefined, "aria-expanded": undefined, "aria-haspopup": undefined, disabled: undefined, defaultAction: undefined, cancelAction: undefined, onTrack: undefined, forceState: undefined, testID: undefined };
+  const none = { "aria-pressed": undefined, "aria-expanded": undefined, "aria-haspopup": undefined, disabled: undefined, defaultAction: undefined, cancelAction: undefined, onTrack: undefined, onFocus: undefined, onBlur: undefined, forceState: undefined, testID: undefined };
   assert.deepEqual(hostOf({ label: "Save", onPress: press }, undefined), { ...none, role: "button", "aria-label": "Save", focusable: true, onPress: press });
   assert.deepEqual(hostOf({ label: "Save", isDisabled: true, onPress: press }, undefined), { ...none, role: "button", "aria-label": "Save", disabled: true, focusable: false, onPress: undefined });
   assert.deepEqual(hostOf({ label: "Save", isDisabled: false, isDefault: true, testID: "save" }, undefined), { ...none, role: "button", "aria-label": "Save", disabled: false, focusable: true, defaultAction: true, onPress: undefined, testID: "save" });
   assert.deepEqual(hostOf({ label: "More", isOpen: true, popup: "menu", isCancel: true }, undefined), { ...none, role: "button", "aria-label": "More", "aria-expanded": true, "aria-haspopup": "menu", focusable: true, cancelAction: true, onPress: undefined });
   assert.deepEqual(hostOf({ label: "Bold", isPressed: true, role: "checkbox", forceState: ["press"] }, undefined), { ...none, role: "checkbox", "aria-label": "Bold", "aria-pressed": true, focusable: true, onPress: undefined });
+});
+
+test("a control that has the focus gives it back as it goes or is disabled, and only then", () => {
+  let returned = 0;
+  const giveBack = () => { returned += 1; };
+  const page = (child) => h(m.FocusReturnContext.Provider, { value: giveBack }, child);
+  const again = (props) => h(m.Button, { testID: "again", ...props }, "Try Again");
+  const element = (r) => byTestID(r, "again")[0].props;
+  const cases = [
+    // [what happens, the focus before it, what is rendered next, times the focus is given back]
+    ["goes with the focus", ["onFocus"], undefined, 1],
+    ["is disabled with the focus", ["onFocus"], again({ isDisabled: true }), 1],
+    ["goes without it", [], undefined, 0],
+    ["goes after the focus left it", ["onFocus", "onBlur"], undefined, 0],
+    ["renders again with the focus", ["onFocus"], again({ isPressed: true, onPress: () => {} }), 0],
+  ];
+  for (const [name, events, next, want] of cases) {
+    returned = 0;
+    const r = render(page(again({})));
+    act(() => { for (const e of events) element(r)[e](); });
+    act(() => r.update(page(next)));
+    assert.equal(returned, want, name);
+    act(() => r.unmount());
+  }
 });
 
 test("the control's own press runs, then the parent's; the same for a held pointer", () => {

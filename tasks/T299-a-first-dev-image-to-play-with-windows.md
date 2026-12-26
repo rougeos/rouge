@@ -1,11 +1,11 @@
 ---
 id: T299
 title: A first dev image to play with windows: our compositor, our frames, a few of our apps
-status: queued
+status: done
 owner: coordinator
 area: kit
 created: 2026-12-21
-updated: 2026-12-22T17:46Z
+updated: 2026-12-23T19:12Z
 ---
 
 ## Goal
@@ -440,3 +440,8 @@ Then: looked at by the coordinator booted in a VM, before the owner is told; and
 - 2026-12-22T15:02Z base/kit-hold merged to main as 65d8a8a5 by the OS coordinator (the desktop at 3f53d06b), on run 51059433370 over two attempts.
 - 2026-12-22T17:46Z Pin 3f948386 ready on base/kit-menubar (477a8206, local): the menu bar (T430) and autocorrect's lists with their NOTICE (T343, D221).
   - Held before the push at the OS coordinator's request: main's x86_64 image job is rebuilding the lost cache (T538).
+- 2026-12-23T19:12Z done
+
+## Result
+
+Overtaken by what came after it: the image has the desktop and our apps, and the owner has used it on the laptop (reports/2026-12-21/kit.md). How it is put on a machine is in os/docs/dev-image.md. Read in T982.

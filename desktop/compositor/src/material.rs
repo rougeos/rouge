@@ -1,8 +1,9 @@
 //! `rouge_material_v1` (T530; docs/proposals/blur-behind.md; the protocol in
 //! protocols/rouge-material-v1.xml): a surface marks the parts of itself
 //! that are the material, and the compositor draws a blur of what is behind
-//! them (blur.rs). All of the protocol's handling is here; the scene asks
-//! through `rects_of`.
+//! them (blur.rs), and over the blur the fill the client asked for, tinted
+//! (fill.rs). All of the protocol's handling is here; the scene asks through
+//! `rects_of` and `fill_of`.
 //!
 //! - **Any surface** may have one; the scene draws a toplevel's own
 //!   surface's, a popup's and a layer surface's (render.rs), a subsurface's
@@ -15,6 +16,7 @@
 //!   at most `RADIUS_MAX` points (`bad_radius`), every coordinate brought
 //!   into ±`SANE`, rectangles with no area dropped. A second object for a
 //!   surface is `already_has`; a request after the surface is gone, `gone`.
+//!   A fill is one number, any of which is a color.
 //! - **The state event**: whether the compositor draws the blur (`drawn`),
 //!   sent at bind and at every change (`set_drawn`).
 
@@ -35,6 +37,7 @@ use smithay::{
     },
 };
 
+use crate::fill::Tone;
 use crate::state::Comp;
 
 #[allow(non_upper_case_globals, non_camel_case_types, dead_code, unused_imports, clippy::all)]
@@ -100,10 +103,12 @@ impl Part {
 }
 
 /// A surface's material, double-buffered (Smithay's cached state): the
-/// parts as set (none: no material).
+/// parts as set (none: no material), and the color the compositor fills them
+/// with (none: the client paints its own).
 #[derive(Clone, Default, Debug)]
 pub struct MaterialCached {
     pub parts: Option<Vec<Part>>,
+    pub fill: Option<Tone>,
 }
 
 impl Cacheable for MaterialCached {
@@ -126,6 +131,12 @@ pub fn rects_of(surface: &WlSurface) -> Option<Vec<Part>> {
     with_states(surface, |s| s.cached_state.get::<MaterialCached>().current().parts.clone()).filter(|p| !p.is_empty())
 }
 
+/// The color a surface asked its material to be filled with (its committed
+/// state; fill.rs), or None.
+pub fn fill_of(surface: &WlSurface) -> Option<Tone> {
+    with_states(surface, |s| s.cached_state.get::<MaterialCached>().current().fill)
+}
+
 pub struct MaterialGlobal {
     _global: GlobalId,
     /// The managers bound, by id, to tell each of a change of state: one
@@ -140,7 +151,7 @@ pub struct MaterialGlobal {
 
 impl MaterialGlobal {
     pub fn new(dh: &DisplayHandle, drawn: bool) -> MaterialGlobal {
-        MaterialGlobal { _global: dh.create_global::<Comp, RougeMaterialManagerV1, _>(1, MaterialManagerGlobal), managers: HashMap::new(), drawn, off_for_failure: false }
+        MaterialGlobal { _global: dh.create_global::<Comp, RougeMaterialManagerV1, _>(2, MaterialManagerGlobal), managers: HashMap::new(), drawn, off_for_failure: false }
     }
 
     /// The blur is drawn, or no longer: every manager is told (once a
@@ -166,10 +177,6 @@ impl GlobalDispatch2<RougeMaterialManagerV1, Comp> for MaterialManagerGlobal {
         let m = init.init(res, MaterialManagerData);
         m.state(u32::from(state.material_global.drawn));
         state.material_global.managers.insert(m.id(), m);
-    }
-
-    fn can_view(&self, _: &Client) -> bool {
-        true
     }
 }
 
@@ -250,6 +257,13 @@ impl Dispatch2<RougeMaterialV1, Comp> for MaterialObject {
                     Err((code, name, msg)) => violation(res, code, name, msg),
                 }
             }
+            // Any number is a color: nothing to refuse.
+            mat::Request::SetFill { rgba } => match surface {
+                Some(surface) => with_states(&surface, |s| {
+                    s.cached_state.get::<MaterialCached>().pending().fill = Tone::of(rgba);
+                }),
+                None => violation(res, mat::Error::Gone as u32, "gone", "the surface is gone"),
+            },
         }
     }
 
@@ -269,7 +283,7 @@ fn forget(surface: &WlSurface) {
         if let Some(has) = s.data_map.get::<HasObject>() {
             has.0.store(false, Ordering::Relaxed);
         }
-        s.cached_state.get::<MaterialCached>().pending().parts = None;
+        *s.cached_state.get::<MaterialCached>().pending() = MaterialCached::default();
     });
 }
 

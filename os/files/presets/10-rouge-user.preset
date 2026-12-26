@@ -8,33 +8,39 @@
 # Per-user temporary files.
 enable systemd-tmpfiles-setup.service
 enable systemd-tmpfiles-clean.timer
-# Sound: PipeWire, its PulseAudio server and its session manager.
-enable pipewire.service
+# Sound: PipeWire, its PulseAudio server and its session manager. The two
+# servers are not enabled here: that would start them with the person's service
+# manager, which may run before any session of theirs, and a thread that asks
+# for real-time priority then is refused and never asks again (T1570). They
+# start with graphical-session.target (rouge/presets.bst), and by their sockets
+# for whoever wants sound first; the session manager starts with PipeWire.
 enable pipewire.socket
-enable pipewire-pulse.service
 enable pipewire-pulse.socket
 enable wireplumber.service
 # Media keys from Bluetooth headsets.
 enable mpris-proxy.service
-# Unsure: Bluetooth file transfer, on demand over D-Bus.
+# Q157: Bluetooth file transfer, on demand over D-Bus.
 enable obex.service
 # Adds the image's Flatpak remotes (Flathub) to the user's installation
 # when missing (rouge/flatpak-config.bst).
 enable rouge-flatpak-remotes.service
 # Fixes Flatpak launchers when a session starts.
 enable xdg-desktop-portal-rewrite-launchers.service
-# Unsure: PipeWire's filter-chain daemon; no filter is configured.
-enable filter-chain.service
-# Unsure: rootless podman's API on demand (dev environments).
+# Rootless podman's API on demand: each person's containers (D400).
 enable podman.socket
-# Unsure: systemd's storage provider, on demand.
-enable systemd-storage-fs.socket
 
 # Turned off by this line, with the reason (spec 24 section 12.3):
 # - podman.service, podman-restart, podman-auto-update (and its timer),
 #   podman-clean-transient: the socket starts the API; nothing restarts or
 #   updates containers when a session starts.
 # - xdg-user-dirs.service: it creates Desktop, Documents and the like, against
-#   the home layout (exactly apps, config and user; D25).
+#   the home layout (exactly apps, config and user; D25). The account service
+#   makes the standard folders, and user-dirs.dirs, with the account (D407).
+#   Its /etc/xdg/autostart entry does not run either: nothing in our session
+#   starts xdg-desktop-autostart.target (spec 32).
 # - machines.target: no nspawn machines.
+# - filter-chain.service: PipeWire's filter daemon, with no filter configured;
+#   a speaker filter for a hardware model would bring its own unit (T300).
+# - systemd-storage-fs.socket: nothing asks for a storage volume; linked
+#   statically by systemd, so masked as well (rouge/presets.bst).
 disable *

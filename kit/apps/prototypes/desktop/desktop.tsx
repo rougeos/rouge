@@ -20,15 +20,19 @@
 import { createContext, useContext, useEffect, useRef, useState, type FC, type ReactNode, type RefObject } from "react";
 import type { HostNode } from "@rouge-kit/react";
 import { tiwi } from "@rouge-kit/style";
-import { batteryFull, bellOff, folder, layoutGrid, messageCircle, slidersHorizontal, volume2, wifi } from "@rouge-kit/icons";
-import { CommandMenuBar, Icon, MenuBar, Pressable, Text, type IconProps } from "@rouge-kit/components";
+import { asterisk, batteryFull, batteryLevel, bellOff, folder, layoutGrid, messageCircle, volume2, wifi } from "@rouge-kit/icons";
+import { CommandMenuBar, Icon, Pressable, Text, type IconProps } from "@rouge-kit/components";
 import { useCommandRegistry, type CommandRegistry } from "@rouge-kit/commands";
 import { FILES_KEYMAP, FILES_MENUS } from "../files/commands.ts";
 import { Files } from "../files/files.tsx";
+import { MESSAGES_KEYMAP, MESSAGES_MENUS } from "../messages/commands.ts";
 import { Messages } from "../messages/messages.tsx";
-import { MENUS, type AppId, type AppMenu } from "./menus.ts";
+import { strings as files } from "../files/strings.ts";
+import { strings as messages } from "../messages/strings.ts";
 import { strings } from "./strings.ts";
 import type { BarFrame } from "./screen-corners.ts";
+import { useCameLater } from "./useCameLater.ts";
+import { Frost } from "../frost.ts";
 
 //
 // Types.
@@ -36,19 +40,15 @@ import type { BarFrame } from "./screen-corners.ts";
 
 export type DesktopLayout = "bar-and-dock" | "taskbar";
 
+type AppId = "files" | "messages";
+
 //
 // Constants.
 //
 
 const APPS: AppId[] = ["files", "messages"];
+const NAME: Record<AppId, string> = { files: files.appName, messages: messages.appName };
 const ICON: Record<AppId, IconProps["icon"]> = { files: folder, messages: messageCircle };
-
-/** The crop's motion as proposed (T225, after the owner's "I want a softer end for the curve of
- *  the movement, and I want the control under to be revealed with a zoom + fade in"). PROVISIONAL:
- *  the curve stands until the system's standard curves are set (T291). A critically damped
- *  spring of 0.45 s: the edge leaves at once and eases into rest, its steps shrinking to nothing
- *  (95% of the way at 0.34 s, the last half point at 0.68 s); the content from 96%, 60 ms behind. */
-export const CROP_MOTION: DesktopCropMotion = { edge: [0.45, 0], zoomFrom: 0.96, revealDelay: 60 };
 
 // On the black bar, the menu titles and the status take the dark appearance's inks: primary
 // (white at 90%), the open title on fill-2 (white at 12%).
@@ -65,18 +65,15 @@ interface MenuTitleProps {
 
 interface MenuTitlesProps {
   readonly app: AppId;
-  readonly menus: AppMenu[];
-  /** The app's commands, when it declares its menus with them (Files): its menu bar is drawn
-   *  from them, as the shell will draw an app's published menus (D80). */
-  readonly commands: CommandRegistry | undefined;
+  /** The app's commands: its menu bar is drawn from them, as the shell will draw an app's
+   *  published menus (D80). */
+  readonly commands: CommandRegistry;
   readonly testID: string;
   readonly defaultOpen?: string;
-  readonly onAction: (action: string) => void;
 }
 
 interface StatusProps {
   readonly clock: DesktopClock | undefined;
-  readonly controlCenter: DesktopControlCenter | undefined;
   readonly end?: ReactNode;
   readonly testID: string;
 }
@@ -99,28 +96,13 @@ interface AppButtonProps {
 export interface DesktopClock {
   readonly isOpen: boolean;
   readonly isDoNotDisturb: boolean;
+  /** What it opens holds the Control Center too, and its name says so (the owner, 2026-12-21:
+   *  "Let's have a combined center + clock button"; 2026-12-23: "Let's try with just the time at
+   *  the top, without the control center icon."). Without it, the notifications alone. */
+  readonly hasControls?: boolean;
   /** The clock's control, for the focus to go back to when its panel closes (T225). */
   readonly focusRef?: RefObject<HostNode | null>;
   readonly onPress: () => void;
-}
-
-/** The Control Center's item in the bar (T193's option 2, the owner's choice of 2026-12-21): an
- *  icon before the clock that opens the same column as the clock, on its controls (T203). */
-export interface DesktopControlCenter {
-  readonly isOpen: boolean;
-  readonly focusRef?: RefObject<HostNode | null>;
-  readonly onPress: () => void;
-}
-
-/** How the crop moves (T225): the edge on a spring drawn by the renderer, and the panel's content
- *  revealed by a zoom and a fade, a little behind the edge, and taken back the same way. */
-export interface DesktopCropMotion {
-  /** The edge's spring, [seconds, bounce]. */
-  readonly edge: [number, number];
-  /** The content's scale when hidden (0.96: it grows to full as it fades in). */
-  readonly zoomFrom: number;
-  /** How long after the edge starts the content starts to appear, in milliseconds. */
-  readonly revealDelay: number;
 }
 
 /** With the black bar (T133): the desktop's rounded area cropped from its end to show a panel on
@@ -132,15 +114,10 @@ export interface DesktopCrop {
   /** The screen's size: the area's contents keep the full width, so that they stay in place. */
   readonly screenWidth: number;
   readonly screenHeight: number;
-  /** The radius of the cropped edge's two corners. */
-  readonly edgeRadius: number;
-  /** The edge's and the content's motion; undefined for none (everything lands at once). */
-  readonly motion: DesktopCropMotion | undefined;
-  /** The dock centers itself in what remains of the area; otherwise it stays, cropped if it reaches. */
-  readonly isDockRecentered: boolean;
-  /** Drawn on the black beside the area, under the bar: mounted while open, and while closing
-   *  until the edge has covered it. */
+  /** Drawn on the black beside the area, under the bar, while open. */
   readonly panel: ReactNode;
+  /** The panel is there: the focus may move into it. */
+  readonly onReveal?: () => void;
   /** While open, a press anywhere on the area: on the wallpaper, a window or the dock. The press
    *  goes to nothing under it (the owner, 2026-12-21: "Escape and click anywhere on desktop
    *  closes: yes (doesn't give the click to an app)"); the panel closes. */
@@ -169,10 +146,21 @@ export interface DesktopProps {
   readonly statusEnd?: ReactNode;
   /** The clock opens a panel (T203); without it, the clock is text, as before. */
   readonly clock?: DesktopClock;
-  /** An item before the clock that opens the column on its controls (T193, T203); none without it. */
-  readonly controlCenter?: DesktopControlCenter;
   /** With the black bar: the area cropped for a panel on the black (T225); without it, as before. */
   readonly crop?: DesktopCrop;
+  /** With the black bar: a wallpaper of the caller's in place of the gradient, under everything in
+   *  the area, as tall as the whole screen and held at its top (the lock screen prototype's
+   *  person's own, T310). */
+  readonly wallpaper?: ReactNode;
+  /** With the black bar: the area drawn up over the bar, to the screen's top (T310: the lock
+   *  screen is the whole screen, and at sign-in "the black bar and rounded corner come down as a
+   *  crop on the wallpaper"). A change moves the area's top edge on `barMotion`; the wallpaper stays. */
+  readonly isBarHidden?: boolean;
+  /** The windows' scale (T310: at sign-in over the person's own wallpaper the windows zoom as the
+   *  whole desktop does over the gold, while the wallpaper and the bar stay). It moves on `barMotion`. */
+  readonly windowsScale?: number;
+  /** The move of `isBarHidden` and `windowsScale`: a length in seconds and a cubic Bézier. */
+  readonly barMotion?: { readonly d: number; readonly e: readonly [number, number, number, number] };
   readonly testID?: string;
 }
 
@@ -212,6 +200,17 @@ const RoundedArea = tiwi.view`
   from-[#3d4a5c]
   via-[#5b4a6b]
   to-[#8a6a52]
+
+  ${{
+    moves: {
+      in: `
+        motion-move
+      `,
+      out: `
+        motion-move-out
+      `,
+    },
+  }}
 `;
 
 // The area's contents at the screen's full width, whatever the area's own (T225): a crop clips
@@ -225,15 +224,24 @@ const AreaContent = tiwi.view`
 `;
 
 // The panel on the black beside a cropped area (T225), behind the area.
+// It moves on the system's standard (D229, kit/docs/motion.md; the owner, 2026-12-23: "Yes, let's use
+// the standard motion."), as the edge beside it does: the edge on Move, the panel on Appear, fading
+// and growing from 96% from its top, under the bar. It starts 40 ms after the edge (the owner,
+// 2026-12-23: "Let's move the delay to 40ms."). It names no motion of its own: Appear, 0.25 s in and
+// 0.2 s out, is what an entrance and an exit play by default. It blurs as it fades (the owner,
+// 2026-12-21, T193: "let's try using a blur-fade on the content instead of just fade", and
+// 2026-12-26: "In terms of standard animation I was talking about the motion. I do want the blur.").
 const CropPanel = tiwi.view`
   absolute
-`;
+  exit-scale
+  blur-fade
 
-// What the panel shows, revealed by a zoom and a fade (the values in style, they follow the crop's
-// motion), growing from its top, under the bar.
-const CropReveal = tiwi.view`
-  w-full
-  h-full
+  ${{
+    comes: `
+      enter-scale
+      enter-delay-40
+    `,
+  }}
 `;
 
 // Over the cropped area while the panel is open: a press anywhere on the area closes the panel
@@ -241,6 +249,13 @@ const CropReveal = tiwi.view`
 const CropShield = tiwi.view`
   absolute
   inset-0
+`;
+
+// A caller's wallpaper, under everything in the area, held at the screen's top.
+const WallpaperLayer = tiwi.view`
+  absolute
+  left-0
+  right-0
 `;
 
 const Background = tiwi.view`
@@ -317,6 +332,13 @@ const MenuTitleBox = tiwi(Pressable)`
         open:bg-white/12
       `,
     },
+    // The clock on the black bar: its box reaches 8 pt before the time, into the gap after the
+    // battery, and to the status row's end, so that the time sits where the menu bar's does (T430:
+    // 12 pt after the battery, 16 pt from the screen's end, on the column's content edge), with
+    // the open highlight 8 pt around it as every menu title's.
+    flush: `
+      -ms-2
+    `,
   }}
 `;
 
@@ -367,6 +389,16 @@ const Spacer = tiwi.view`
   grow
 `;
 
+// The system menu's place at the black bar's very start, as the menu bar has it (T430): the icon
+// set's asterisk, a placeholder, in a 24 pt box with 8 pt sides.
+const SystemMark = tiwi.view`
+  flex
+  flex-row
+  items-center
+  h-6
+  px-2
+`;
+
 const StatusRow = tiwi.view`
   flex
   flex-row
@@ -379,6 +411,10 @@ const StatusRow = tiwi.view`
       plain: "text-primary",
       black: "text-white/90",
     },
+    // Ends in the clock's box, which brings its own 8 pt.
+    endsInClock: `
+      pe-0
+    `,
   }}
 `;
 
@@ -410,9 +446,12 @@ const DockBox = tiwi.view`
   rounded-[18px]
   corner-continuous
   bg-material
-  backdrop-material
   border-hairline
   border-line-1
+
+  ${{
+    frosted: "backdrop-material",
+  }}
 `;
 
 const DockItem = tiwi.view`
@@ -528,29 +567,34 @@ const MenuTitle: FC<MenuTitleProps> = props => {
 /** An app's menus as a row of titles, each opening its menu; while one is open, the pointer or
  *  Left and Right move to another (MenuBar). */
 const MenuTitles: FC<MenuTitlesProps> = props => {
-  const { app, menus, commands, testID, defaultOpen, onAction } = props;
-  if (commands) {
-    return <CommandMenuBar registry={commands} testID={`${testID}-${app}`} defaultOpen={defaultOpen} title={(m) => <MenuTitle label={String(m.title)} />} />;
-  }
-  return <MenuBar menus={menus} onAction={onAction} testID={`${testID}-${app}`} defaultOpen={defaultOpen} title={(m) => <MenuTitle label={String(m.title)} />} />;
+  const { app, commands, testID, defaultOpen } = props;
+  // A bar of the app's own: an open menu does not stay open under another app's titles.
+  return <CommandMenuBar key={app} registry={commands} testID={`${testID}-${app}`} defaultOpen={defaultOpen} title={(m) => <MenuTitle label={String(m.title)} />} />;
 };
 
 const Status: FC<StatusProps> = props => {
-  const { clock, controlCenter, end, testID } = props;
+  const { clock, end, testID } = props;
   const isBlack = useContext(OnBlack);
   return (
-    <StatusRow role="group" aria-label={strings.status} $ink={isBlack ? "black" : "plain"}>
-      <view role="image" aria-label={strings.wifi}><Icon icon={wifi} size={16} stroke={1.75} /></view>
-      <view role="image" aria-label={strings.volume}><Icon icon={volume2} size={16} stroke={1.75} /></view>
-      <view role="image" aria-label={strings.battery}><Icon icon={batteryFull} size={16} stroke={1.75} /></view>
-      {controlCenter ? (
-        <MenuTitleBox ref={controlCenter.focusRef} label={strings.quick.controlCenter} isOpen={controlCenter.isOpen} popup="dialog" testID={`${testID}-control-center`} $look={isBlack ? "black" : "plain"} onPress={controlCenter.onPress}>
-          <Icon icon={slidersHorizontal} size={16} stroke={1.75} />
-        </MenuTitleBox>
-      ) : null}
+    <StatusRow role="group" aria-label={strings.status} $ink={isBlack ? "black" : "plain"} $endsInClock={isBlack && !!clock && !end}>
+      {isBlack ? (
+        // The black bar's icons are the menu bar's (T430): Wi-Fi as its fan, sound filled, the
+        // battery drawn to its level (82%, the bar's own canvas's).
+        <>
+          <view role="image" aria-label={strings.wifi}><Icon icon={wifi} size={16} /></view>
+          <view role="image" aria-label={strings.volume}><Icon icon={volume2} isFilled size={16} /></view>
+          <view role="image" aria-label={strings.battery}><Icon icon={batteryLevel(82, false)} size={16} /></view>
+        </>
+      ) : (
+        <>
+          <view role="image" aria-label={strings.wifi}><Icon icon={wifi} size={16} /></view>
+          <view role="image" aria-label={strings.volume}><Icon icon={volume2} size={16} stroke={1.75} /></view>
+          <view role="image" aria-label={strings.battery}><Icon icon={batteryFull} size={16} stroke={1.75} /></view>
+        </>
+      )}
       {clock?.isDoNotDisturb ? <view role="image" aria-label={strings.notifications.doNotDisturbOn}><Icon icon={bellOff} size={16} stroke={1.75} /></view> : null}
       {clock ? (
-        <MenuTitleBox ref={clock.focusRef} label={strings.notifications.center} isOpen={clock.isOpen} popup="dialog" testID={`${testID}-clock`} $look={isBlack ? "black" : "plain"} onPress={clock.onPress}>
+        <MenuTitleBox ref={clock.focusRef} label={clock.hasControls ? strings.notifications.centerAndControls : strings.notifications.center} isOpen={clock.isOpen} popup="dialog" testID={`${testID}-clock`} $look={isBlack ? "black" : "plain"} $flush={isBlack} onPress={clock.onPress}>
           <Text $tone={isBlack ? "inherit" : undefined}>{strings.clockText}</Text>
         </MenuTitleBox>
       ) : (
@@ -561,52 +605,29 @@ const Status: FC<StatusProps> = props => {
   );
 };
 
-/** The panel beside the cropped area: mounted while open and until the edge has covered it after
- *  closing; its content revealed `revealDelay` after the edge starts, on the edge's spring, and
- *  hidden at once when closing, on the same spring. Without motion, everything lands at once. */
+/** The panel beside the cropped area, on the black under the bar. Open as the desktop appears, it is
+ *  there at once, as everything else is; opened later, it comes in. */
 const CropColumn: FC<CropColumnProps> = props => {
   const { crop, top, testID } = props;
-  const { width, isOpen, screenWidth, screenHeight, motion, panel } = crop;
-  const [isShown, setIsShown] = useState(isOpen);
-  const [isRevealed, setIsRevealed] = useState(isOpen);
+  const { width, isOpen, screenWidth, screenHeight, panel, onReveal } = crop;
+  const cameLater = useCameLater(isOpen ? ["panel"] : []);
   useEffect(() => {
     if (isOpen) {
-      setIsShown(true);
-      const t = setTimeout(() => setIsRevealed(true), motion ? motion.revealDelay : 0);
-      return () => clearTimeout(t);
+      onReveal?.();
     }
-    setIsRevealed(false);
-    // A critically damped spring is within half a point of 400 from rest after 1.5 times its
-    // duration.
-    const t = setTimeout(() => setIsShown(false), motion ? motion.edge[0] * 1500 : 0);
-    return () => clearTimeout(t);
   }, [isOpen]);
-  if (!isOpen && !(motion && isShown)) {
+  if (!isOpen) {
     return null;
   }
-  const isFull = motion ? isRevealed && isOpen : isOpen;
-  const zoom = motion ? motion.zoomFrom : 1;
-  // The fade starts from 1%, not from nothing: an element at no opacity cannot take the focus,
-  // and the column takes it as it opens, before the fade has begun. 1% of the column's ink on
-  // the black is under three levels of 255, not seen.
 
   return (
-    <CropPanel role="none" style={{ abs: [screenWidth - width, top], w: width, h: screenHeight - top }}>
-      <CropReveal
-        role="none"
-        spring={motion?.edge}
-        style={{ opacity: isFull ? 1 : 0.01, scale: isFull ? 1 : zoom, transformOrigin: "top" }}
-        testID={`${testID}-reveal`}
-      >
-        {panel}
-      </CropReveal>
-    </CropPanel>
+    <CropPanel role="none" testID={`${testID}-reveal`} $comes={cameLater("panel")} style={{ abs: [screenWidth - width, top], w: width, h: screenHeight - top, transformOrigin: "top" }}>{panel}</CropPanel>
   );
 };
 
 const AppButton: FC<AppButtonProps> = props => {
   const { app, kind, isFocused, onPress } = props;
-  const name = MENUS[app].name;
+  const name = NAME[app];
   if (kind === "dock") {
     return (
       <DockItem role="none">
@@ -624,19 +645,19 @@ const AppButton: FC<AppButtonProps> = props => {
 };
 
 export const Desktop: FC<DesktopProps> = props => {
-  const { layout = "bar-and-dock", initialFocus = "messages", openMenu, showsFocusedOnly, barFrame, dockStart, hasDock = true, hasWindows = true, statusEnd, clock, controlCenter, crop, testID = "desktop" } = props;
+  const { layout = "bar-and-dock", initialFocus = "messages", openMenu, showsFocusedOnly, barFrame, dockStart, hasDock = true, hasWindows = true, statusEnd, clock, crop, wallpaper, isBarHidden, barMotion, windowsScale = 1, testID = "desktop" } = props;
+  const isFrosted = useContext(Frost);
   const [focused, setFocused] = useState<AppId | null>(initialFocus);
   // Back to front.
   const [order, setOrder] = useState<AppId[]>(initialFocus === "files" ? ["messages", "files"] : ["files", "messages"]);
-  // Files' commands: its window registers their handlers, and the menu bar is drawn from them.
+  // Each app's commands: its window registers their handlers, and the menu bar is drawn from them.
   const filesCommands = useCommandRegistry(FILES_KEYMAP, FILES_MENUS);
-  const commandsOf = (app: AppId) => (app === "files" ? filesCommands : undefined);
+  const messagesCommands = useCommandRegistry(MESSAGES_KEYMAP, MESSAGES_MENUS);
+  const commandsOf: Record<AppId, CommandRegistry> = { files: filesCommands, messages: messagesCommands };
   const focus = (app: AppId | null) => {
     setFocused(app);
     if (app) setOrder((o) => [...o.filter((a) => a !== app), app]);
   };
-  // Messages' items are all disabled: nothing to run until it moves onto commands.
-  const act = (_app: AppId) => (_action: string) => {};
   const hasBar = layout === "bar-and-dock";
 
   const windowOf = (app: AppId): ReactNode => {
@@ -644,16 +665,16 @@ export const Desktop: FC<DesktopProps> = props => {
     const controls = hasBar ? "start" : "end";
     const menuBar = hasBar ? undefined : (
       <WindowMenus role="group" aria-label={strings.menuBar}>
-        <MenuTitles app={app} menus={MENUS[app].menus} commands={commandsOf(app)} onAction={act(app)} testID={`${testID}-window`} />
+        <MenuTitles app={app} commands={commandsOf[app]} testID={`${testID}-window`} />
       </WindowMenus>
     );
     const win = app === "files"
       ? <Files width={880} height={540} isActive={isActive} controls={controls} menuBar={menuBar} registry={filesCommands} testID={`${testID}-files`} />
-      : <Messages start={4} width={780} height={520} isActive={isActive} controls={controls} menuBar={menuBar} replyAfterMs={1500} testID={`${testID}-messages`} />;
+      : <Messages start={4} width={780} height={520} isActive={isActive} controls={controls} menuBar={menuBar} registry={messagesCommands} replyAfterMs={1500} testID={`${testID}-messages`} />;
     return (
       <Place key={app} $at={showsFocusedOnly && layout === "bar-and-dock" ? `${app}-alone` : `${app}-${layout}`} role="none">
         {win}
-        {isActive ? null : <Cover role="button" aria-label={strings.activate(MENUS[app].name)} focusable={false} onPress={() => focus(app)} testID={`${testID}-${app}-cover`} />}
+        {isActive ? null : <Cover role="button" aria-label={strings.activate(NAME[app])} focusable={false} onPress={() => focus(app)} testID={`${testID}-${app}-cover`} />}
       </Place>
     );
   };
@@ -664,13 +685,15 @@ export const Desktop: FC<DesktopProps> = props => {
   // and the clock sit 8 pt into their own boxes).
   const frameStyle = f ? { h: f.h, pl: f.ps - 8, pr: f.pe - 8, ...(f.look === "strip" ? { mt: f.y, ml: f.x, mr: f.x, radius: f.radius } : {}) } : undefined;
   const c = isBlack ? crop : undefined;
-  // Cropped (T225): the area's end edge moves in by the crop, its two corners at the edge's
-  // radius; its contents keep the screen's width and place.
-  const areaStyle = c
-    ? { corners: [f!.area, c.edgeRadius, c.edgeRadius, f!.area], mr: c.isOpen ? c.width : 0 }
-    : { radius: f?.area };
+  // The area's top edge over the bar (T310), the wallpaper and the windows held in place against it.
+  const barHidden = isBlack && isBarHidden ? -(f?.h ?? 0) : 0;
+  const moveStyle = barMotion ? { motion: { d: barMotion.d, e: [...barMotion.e] } } : {};
+  // Cropped (T225): the area's end edge moves in by the crop, its two corners as the others; its
+  // contents, the dock included, keep the screen's width and place.
+  const areaStyle = { radius: f?.area, mr: c ? (c.isOpen ? c.width : 0) : undefined, mt: barHidden, ...moveStyle };
   const below = (node: ReactNode) => (isBlack ? (
-    <RoundedArea role="none" testID={`${testID}-area`} spring={c?.motion?.edge} style={areaStyle}>
+    <RoundedArea role="none" testID={`${testID}-area`} style={areaStyle} $moves={c ? (c.isOpen ? "in" : "out") : undefined}>
+      {wallpaper ? <WallpaperLayer role="none" style={{ top: -(f?.h ?? 0) - barHidden, ...moveStyle }}>{wallpaper}</WallpaperLayer> : null}
       {c ? <AreaContent role="none" style={{ w: c.screenWidth }}>{node}</AreaContent> : node}
       {c?.isOpen ? (
         <CropShield role="button" aria-label={strings.notifications.closeColumn} focusable={false} testID={`${testID}-shield`} onPress={c.onDesktopPress} />
@@ -685,25 +708,26 @@ export const Desktop: FC<DesktopProps> = props => {
       {hasBar ? (
         <OnBlack.Provider value={isBlack}>
         <TopBar role="group" aria-label={strings.menuBar} testID={`${testID}-menubar`} $look={f?.look ?? "plain"} style={frameStyle}>
+          {isBlack ? <SystemMark role="image" aria-label={strings.systemMenu}><Icon icon={asterisk} size={16} stroke={1.75} /></SystemMark> : null}
           {focused ? (
             <>
-              <AppName role="none"><Text $weight="semibold" $tone={isBlack ? "inherit" : undefined} testID={`${testID}-app-name`}>{MENUS[focused].name}</Text></AppName>
-              <MenuTitles app={focused} menus={MENUS[focused].menus} commands={commandsOf(focused)} onAction={act(focused)} testID={`${testID}-bar`} defaultOpen={openMenu} />
+              <AppName role="none"><Text $weight="semibold" $tone={isBlack ? "inherit" : undefined} testID={`${testID}-app-name`}>{NAME[focused]}</Text></AppName>
+              <MenuTitles app={focused} commands={commandsOf[focused]} testID={`${testID}-bar`} defaultOpen={openMenu} />
             </>
           ) : null}
           <Spacer role="none" />
-          <Status clock={clock} controlCenter={controlCenter} end={statusEnd} testID={testID} />
+          <Status clock={clock} end={statusEnd} testID={testID} />
         </TopBar>
         </OnBlack.Provider>
       ) : null}
       {below(<>
-      <Area role="none">
+      <Area role="none" style={{ mt: -barHidden, scale: windowsScale, ...moveStyle }}>
         <Background role="none" onPress={pressBackground} testID={`${testID}-background`} />
         {hasWindows ? (showsFocusedOnly ? order.filter((app) => app === focused) : order).map(windowOf) : null}
       </Area>
       {hasBar && hasDock ? (
-        <DockRow role="none" style={c?.isDockRecentered ? { pr: c.isOpen ? c.width : 0 } : undefined}>
-          <DockBox role="toolbar" aria-label={strings.dock} testID={`${testID}-dock`}>
+        <DockRow role="none">
+          <DockBox $frosted={isFrosted} role="toolbar" aria-label={strings.dock} testID={`${testID}-dock`}>
             {dockStart}
             {APPS.map((a) => <AppButton key={a} app={a} kind="dock" isFocused={focused === a} onPress={() => focus(a)} />)}
           </DockBox>
@@ -715,7 +739,7 @@ export const Desktop: FC<DesktopProps> = props => {
           <AppsIcon role="image" aria-label={strings.apps}><Icon icon={layoutGrid} size={16} stroke={1.75} /></AppsIcon>
           {APPS.map((a) => <AppButton key={a} app={a} kind="taskbar" isFocused={focused === a} onPress={() => focus(a)} />)}
           <Spacer role="none" />
-          <Status clock={clock} controlCenter={controlCenter} testID={testID} />
+          <Status clock={clock} testID={testID} />
         </TaskBar>
       )}
     </Screen>

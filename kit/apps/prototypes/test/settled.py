@@ -21,7 +21,7 @@ sys.path.insert(0, os.path.join(KIT, "packages", "components", "test"))
 from kitapp import App, RUN  # noqa: E402
 # Input that returns as soon as it is sent, so the first sample is close to the first frame.
 from frames import Window, watch, key, typed, click, landed  # noqa: E402
-from behaviour import check, failures  # noqa: E402
+from checks import check, failures  # noqa: E402
 
 
 # Longer than the double-click interval, so that a click after it starts a new count.
@@ -51,7 +51,7 @@ def flow(win, name, act, moving=(), scrolling=False, least=0.0, known=None, thro
 
 def first_folder(a):
     """The id of the first row of the Files table that is a folder."""
-    from behaviour import node, walk
+    from reading import node, walk
     lst = node(a, "files-table-list")
     rows = [n for n in walk(lst) if n.get("role") == "row"] if lst else []
     return next((r["id"] for r in rows if "Folder" in (r.get("label") or "")), None)
@@ -78,6 +78,10 @@ def files():
         time.sleep(SETTLE_S)
         flow(win, "files.open-folder", lambda: double_click(a, folder), through=True)
         flow(win, "files.back", lambda: click(a, "files-back"), through=True)
+        # The focus on the table first: the press on a header takes it there, and the selection its color.
+        click(a, folder)
+        a.inspect.idle(5)
+        time.sleep(SETTLE_S)
         flow(win, "files.sort", lambda: click(a, "files-table-h-size"), through=True)
         click(a, "files-table-h-name")
         time.sleep(0.4)

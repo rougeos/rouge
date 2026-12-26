@@ -11,7 +11,7 @@ The rules this note works within: classic macOS behavior where a rule is needed 
 - **Six purposes**, each with a curve in and a curve out: **Appear**, **Move**, **Resize**, **State**, **Follow**, **Dismiss**. A developer names the purpose; the numbers come from the set.
 - **Three candidates:** (A) springs for everything, no bounce, as Apple's current system; (B) cubic curves on a duration scale, as Material's easing tokens and Fluent; (C) springs for what moves in space, curves for fades and colors, as Material 3's newer split.
 - **My recommendation: A**, no bounce anywhere by default, with the switch's overshoot kept as the one named exception. It is the only candidate our framework runs fully today, it never jumps when interrupted, and a spring with no bounce has the long, soft end the owner keeps asking for.
-- **Blur fade** (opacity and a blur together, the radius an eighth of the element's smaller side, 2 to 12 pt) is the fade wherever something appears, leaves or is replaced in place, in all three sets (the owner's request of 2026-12-21).
+- **Blur fade** (opacity and a blur together, the radius an eighth of the element's smaller side, 2 to 12 pt) can be the fade wherever something appears, leaves or is replaced in place, in all three sets (the owner's request of 2026-12-21).
 - **What the framework lacks** for any of them: a way to hand a gesture's speed to a spring from app code, a delay, a different curve for an element's exit than for its changes, a way for apps to know that reduced motion is on, and named purpose classes. B and C also need the core to play a cubic curve exactly on a change.
 
 ## 2. What the references publish
@@ -122,6 +122,8 @@ Durations, with Carbon's own uses: fast-01 70 ms (button, toggle), fast-02 110 m
 
 Every curve, spring and duration in the tokens, the core's defaults, the components and the prototypes, read on `main` at bd752914 and on the branches named.
 
+This is the reading of that day. Since then the core's defaults, CrossFade's box and the bar item's title have moved onto the standard set (T291, D229); what is on it is kept in [docs/motion.md](../docs/motion.md), "Appendix: where motion is today".
+
 | Where | What moves | Duration | Curve | Token or one-off | Judged by the owner |
 | --- | --- | --- | --- | --- | --- |
 | tokens.md, theme.css | dialog in | 150 ms | ease-out (0, 0, 0.2, 1), opacity and 2% scale | token (`--motion-enter`); the core's default entrance (`ENTER_CURVE`) | D62: "a little more motion" for dialogs, to be tuned |
@@ -144,7 +146,7 @@ Every curve, spring and duration in the tokens, the core's defaults, the compone
 | animated number (T283) | digits rolling, places moving | 0.35 s | spring-settle | token; a change while a place rolls waits 120 ms into that roll (one-off) | "New queuing logic is great." |
 | windows (T146) | window open / close, five kinds | 0.16 to 0.32 s open, 0.16 to 0.26 s close | springs, bounce 0 to 0.1; fades on CSS curves; reduced fade 150 ms | one-offs (six) | T146: chosen to try; T183's controls |
 | overlay pill (T226) | the pill out of the bar, and back | 0.72 s out, 0.5 s back | its own closed form, drawn by the scene; the content's fade 100 ms ease-out | one-offs (three) | "Animation needs to be faster, with less bounce, and a smooth end" |
-| notifications on black (T225, T203) | the area's edge, the column's content | 0.22 s; provisionally 0.45 s; the content 60 ms behind | spring, bounce 0 | one-offs (three) | "I want a softer end for the curve of the movement" (of the 0.22 s spring) |
+| notifications on black (T225, T203); on the set since 2026-12-26 | the area's edge, the column's content | 0.22 s; provisionally 0.45 s; the content 60 ms behind | spring, bounce 0 | one-offs (three) | "I want a softer end for the curve of the movement" (of the 0.22 s spring) |
 | lock screen (T205) | leaving on sign-in, the desktop's scale behind it | 0.7 s (0.5, 0.7 or 1 s to choose) | spring, bounce 0 | one-off | |
 | loops: spinner, shimmer, dots | | 1 s, 1.4 s, 650 ms | linear, linear, eased | tokens | not part of this set |
 
@@ -173,7 +175,7 @@ What it cannot run today, and where it would go:
 | **An accelerating curve on a change** (ease-in, Material's accelerate) is a build error | B's and C's "out" on an element that stays mounted | the same resolvers; the backend can play it (it plays ease-in on exits) |
 | **A different curve for an element's exit than for its changes** | every purpose has an in and an out; today one element has one curve for both, or the dialog defaults | `crates/core/src/motion.rs` (`plan`): an exit curve beside the change curve |
 | **Handing a gesture's speed to a spring from app code** | a notification flicked away, a panel thrown shut: Apple's reason for springs | the protocol: a starting velocity on a change in an animated batch (the renderer's springs take one) |
-| **A delay or a stagger** | the column's content "slightly behind the moving edge" (T225, today a timer in the page); list rows one after another | the protocol and the style resolvers (`delay-*` is an error today) |
+| **A delay on an exit or on a change, and a stagger** (an entrance has its delay since T744: `enter-delay-40`) | list rows leaving one after another | the protocol and the style resolvers (`delay-*` is an error) |
 | **Knowing that reduced motion is on** | an app that draws its own motion (a scene, a page that steps a value) cannot honor it; nor can a test | the core's environment, as the appearance is |
 | **Purpose classes** | so that a developer writes `motion-move`, not numbers | `packages/style/utilities.css` and both resolvers (section 6) |
 | **A fault, found by this work's check:** an `instantly` commit that changes nothing leaves the next commit instant too, so the next motion jumps | any page or app that steps a value itself (the windows page, this one) can lose its next motion | `packages/react/src/reconciler.ts`: `flush` returns before it clears `pendingAnimate` when there are no ops; clearing it there is the fix (not made here) |
@@ -282,7 +284,7 @@ const Panel = tiwi.view`
 const Popover = tiwi.view`
   motion-appear
   enter-scale
-  exit-fade
+  exit-scale
 `;
 
 const Card = tiwi.view`
@@ -295,13 +297,14 @@ The same names in Rust:
 ```rust
 tiwi! {
     Panel = view "absolute end-0 motion-move enter-slide-end exit-slide-end"
-    Popover = view "motion-appear enter-scale exit-fade"
+    Popover = view "motion-appear enter-scale exit-scale"
     Card = view "motion-resize"
 }
 ```
 
 - `motion-appear`, `motion-move`, `motion-resize`, `motion-state`, `motion-dismiss` as classes; `motion-follow` is what a `drag` returns on when it names nothing (`drag={{ axis: "x" }}`).
 - A change moves on the purpose's "in"; an exit plays its "out". A change that takes something away while it stays mounted (a panel slid shut by an offset) writes `motion-move-out`.
+- `enter-scale` and `exit-scale` are Appear's 4%: from 96% and back to it, about the element's center, or about `transformOrigin` when its `style` names one (the trigger's corner, for a popover).
 - The tokens in `theme.css`: `--motion-appear: 0.25 0.2;` and so on (duration in, duration out, with the bounce), read by both resolvers, so that the set can be changed in one place.
 - The existing `spring-*`, `duration-*` and `ease-*` classes stay for the cases the set does not cover, and a check lists every use outside the set (the fourth item of T291's "Done when").
 - `enter-slide-end` and `exit-slide-end` are named here as they would be needed; today's slides are `slide-up`, `slide-down` and `slide-left`, 16 pt.

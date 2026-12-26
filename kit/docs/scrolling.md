@@ -584,7 +584,7 @@ AppKit's numbers above:
 | Shown | on the frame that moves the list, at full strength (Linux: 35 to 47 ms after the wheel event, the first picture taken) | the same |
 | After a wheel notch | the fade starts 0.55 s after the content's last move | about 0.65 s after the event |
 | After a slow drag | the fade starts 0.55 s after the fingers lift (2.86 s into the drag against AppKit's 2.87; held through 0.4 s of resting fingers on Linux) | 0.55 s after the lift |
-| After a flick | the fade starts 0.7 s after our glide stops (0.63 to 0.66 s on Linux) | 0.70 s after the content stops; AppKit's glide stops a second sooner in this flick (1.05 s against our 2.01 s), so its bar goes sooner: the glide's length, not the bar |
+| After a flick | the fade starts 0.7 s after our glide stops (Linux: between 0.68 and 0.80 s by the closest of 15 readings); a flick that runs past an end and springs back is no glide's stop, and is held the plain 0.55 s (between 0.51 and 0.63 s) | 0.70 s after the content stops; AppKit's glide stops a second sooner in this flick (1.05 s against our 2.01 s), so its bar goes sooner: the glide's length, not the bar |
 | Pointer over the edge, hidden | nothing | nothing |
 | Pointer over the strip, shown | the knob widens to 11 points (a 0.085 s spring) over an 11 point pill track at 0.05 (0.053 measured), held while the pointer is there | the same; the track at once |
 | Pointer leaves | full for 0.8 s, then the fade: gone 0.99 s after (Linux) | full for 0.80 s, gone 1.02 s after |
@@ -634,10 +634,11 @@ otherwise the content inset; otherwise 0. An end that a frame's rounded corner c
 rounded too (a thumb cut by a frame's corner is a fault):
 that end is written where the frame is known, at the corner's clearance (below, "Corners of a
 frame"). The written insets that cleared corners not the element's own kept their places (the
-sidebar's, 4.5; the canvas stage's bottom, 10.5); the table's, under its header, is now at its
+sidebar's, 4.5, since T539 at its bottom only and outside the unified layout,
+`packages/components/src/sidebar-ends.ts`; the canvas stage's bottom, 10.5); the table's, under its header, is now at its
 bottom only; the one under a bar laid over a list now starts on the bar's edge (44). Held by
 `scroll_bar::tests` in the backend, the `scroll-bar.*` conformance checks (`scroll-bar.corner.*`
-among them) and `fade.edges.*`. One written inset is a look, not a clearance: a faded sidebar in
+among them) and `fade.edges.*`. One written inset is a look, not a clearance: a sidebar in
 the unified layout ends its bar 2 points inside the content card's top and bottom lines (T298;
 the owner chose it from pictures of the bar at both ends, since a thumb on the lines read as
 running past the card's rounded corner; design/components.md, "Scroll edge treatments").
@@ -666,9 +667,8 @@ is not aligned with the first item in the list"): the track starts at the inset,
 with the first row; the List puts its rows 3 points in from both ends (`py-[3px]` on its rows),
 so its knob is 3 points in, level with them. AppKit puts its knob 3 points beyond a content inset; we put it level
 with the content, by the owner's request. Held by `messages.thread-bar-starts-with-first-row`
-and `-ends-with-last-row` (a 44 point inset under the header, 12 at the bottom) and
-`list.bar-starts-with-first-row` and `-ends-with-last-row` (the List), in the prototypes'
-behaviour checks; the rule's arithmetic by `scroll_bar::tests` in the backend.
+and `-ends-with-last-row` (a 44 point inset under the header, 12 at the bottom), in the prototypes'
+behaviour checks, and `fade.edges.plain-list` (the List); the rule's arithmetic by `scroll_bar::tests` in the backend.
 
 **The corner's clearance.** A scrolling element whose own corners are rounded keeps its knob
 clear of them without being told, at the ends on the bar's side (top right and bottom right for
@@ -685,7 +685,7 @@ AppKit's could be measured (every window has 16), so the gap is a choice fitted 
 **Corners of a frame.** Corners drawn by a frame that clips the element are not its own, and the
 bar does not find them: set the inset for those, at the same clearance, at the ends the frame's
 corners meet (the canvas's stage sets `scroll-bar-inset-b-[10.5px]` for the window's 16 point
-corner, the sidebar `scroll-bar-inset-y-[4.5px]` for its 10 point list, the table
+corner, a sidebar 4.5 at its bottom for its 10 point list, outside the unified layout, the table
 `scroll-bar-inset-b-[4.5px]` when framed or in the window's card, the materials entry
 `scroll-bar-inset-y-[6.5px]` for its 12 point window). The backend cannot find them for itself:
 it sets the bar's track when it builds the element, before layout, and whether a clipping

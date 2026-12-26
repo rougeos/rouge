@@ -26,7 +26,8 @@ function withInlineMap(out) {
 
 /**
  * Options: css (path to the app's Tailwind entry CSS; default: Tailwind, our utilities and the
- * design tokens), strict (warnings fail the build too), verbose, include (RegExp on the module id).
+ * design tokens), strict (warnings fail the build too), verbose, include (RegExp on the module id),
+ * root (a folder: the output is then the same wherever the sources are on the machine).
  */
 export function styleCompiler(opts = {}) {
   let resolver = null; // a promise of the resolver: made once, again after a stylesheet is saved

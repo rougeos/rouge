@@ -2,10 +2,30 @@
 // ill-formed UTF-8, keeping every ordinary key identical to the filename.
 import { isUtf8 } from "node:buffer";
 
-export function nameBytes(key: string): Buffer {
+// A typed name is one literal path component. Never interpret an internal
+// byte key here, or let UTF-8 conversion replace an unmatched surrogate.
+export function isTextName(name: string): boolean {
+  return name.length > 0 && name !== "." && name !== ".."
+    && !name.includes("/") && !name.includes("\0") && !/[\ud800-\udfff]/u.test(name);
+}
+
+// A stored key may also represent an exact, non-UTF-8 Linux filename.
+export function isNameKey(value: unknown): value is string {
+  return typeof value === "string" && (value.startsWith("\0") ? decodeBytes(value) !== undefined : isTextName(value));
+}
+
+function decodeBytes(key: string): Buffer | undefined {
   const bytes = Buffer.from(key.slice(1), "hex");
   if (!key.startsWith("\0") || bytes.toString("hex") !== key.slice(1)
     || bytes.includes(0) || bytes.includes(47) || isUtf8(bytes)) {
+    return undefined;
+  }
+  return bytes;
+}
+
+export function nameBytes(key: string): Buffer {
+  const bytes = decodeBytes(key);
+  if (!bytes) {
     throw new TypeError("Invalid byte name");
   }
   return bytes;
@@ -29,10 +49,14 @@ export function byteLabel(bytes: Buffer): string {
   return text + bytes.toString("utf8", start);
 }
 
+export function nameKey(bytes: Buffer) {
+  return isUtf8(bytes) ? bytes.toString() : "\0" + bytes.toString("hex");
+}
+
 export function byteNames(items: readonly { name: Buffer }[]) {
   const counts = new Map<string, number>();
   const rows = items.map(({ name: bytes }) => {
-    const name = isUtf8(bytes) ? bytes.toString() : "\0" + bytes.toString("hex");
+    const name = nameKey(bytes);
     const label = name.startsWith("\0") ? byteLabel(bytes) : name;
     counts.set(label, (counts.get(label) ?? 0) + 1);
     return { name, label };

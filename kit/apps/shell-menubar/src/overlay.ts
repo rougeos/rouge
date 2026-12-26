@@ -1,11 +1,12 @@
 // The overlay of a system change in the middle of the bar (T555): what a change is, and the
 // overlay's values, in one place. The design is the one settled with the owner in the Desktop
 // prototype (T194; the owner, 2026-12-22: "Ok that's much better. Ship it."; its values in
-// apps/prototypes/desktop/bar-center.ts, its rules in useBarCenter.ts there). It shows two
-// changes: Caps Lock, which the compositor's feed says (shellFeed.ts), and the sound output's
-// volume and mute (step 2), from the system's values (@rouge-kit/system). The brightness, the
-// microphone and the output come later (kit/docs/proposals/bar-center-piece.md), and the
-// now-playing indicator after them.
+// apps/prototypes/desktop/bar-center.ts, its rules in useBarCenter.ts there). It shows four
+// changes: Caps Lock, which the compositor's feed says (@rouge-kit/shell-feed); the sound output's
+// volume and mute (step 2), from the system's values (@rouge-kit/system); and the brightness of the
+// display and of the keyboard's light, as the power service answers a key (T1262). The microphone
+// and the output come later (kit/docs/proposals/bar-center-piece.md), and the now-playing
+// indicator after them.
 import { BAR_HEIGHT } from "./topBar.tsx";
 
 //
@@ -13,10 +14,12 @@ import { BAR_HEIGHT } from "./topBar.tsx";
 //
 
 /** A system change the overlay shows. A volume's level is the output's as read back: 1 is full,
- *  above 1 amplified (drawn full). */
+ *  above 1 amplified (drawn full). A light's level is the service's answer, 0 to 1. */
 export type SystemChange =
   | { readonly kind: "capsLock"; readonly isOn: boolean }
-  | { readonly kind: "volume"; readonly level: number; readonly isMuted: boolean };
+  | { readonly kind: "volume"; readonly level: number; readonly isMuted: boolean }
+  | { readonly kind: "brightness"; readonly level: number }
+  | { readonly kind: "keyboard"; readonly level: number };
 
 /** How a grow or a fade runs: its time in milliseconds, and a spring's bounce. */
 export interface OverlayGrow {
@@ -59,13 +62,17 @@ export const OVERLAY_BLUR = 6;
 export const OVERLAY_STAY_WORDS_MS = 2000;
 export const OVERLAY_REST_MS = 1000;
 
-/** An overlay with a level (the volume) stays 1.5 s after the last change (the prototype's
+/** An overlay with a level (the volume, a light) stays 1.5 s after the last change (the prototype's
  *  `BAR_STAY_LEVEL_MS`, T194's). */
 export const OVERLAY_STAY_LEVEL_MS = 1500;
 
 /** The volume keys' steps between silent and full: 16, as the classic overlay's segments (the
  *  prototype's `BAR_STEPS`). */
 export const VOLUME_STEPS = 16;
+
+/** A brightness key's step: a sixteenth of the range, in the power service's hundredths of a
+ *  percent. */
+export const LIGHT_STEP_BPS = 625;
 
 //
 // Functions.
@@ -81,8 +88,8 @@ export const overlayBoxes = (width: number, barHeight: number) => {
 };
 
 /** How long a change keeps the overlay out after it: a level 1.5 s, words 2 s. */
-export const overlayStay = (change: SystemChange) => (change.kind === "volume" ? OVERLAY_STAY_LEVEL_MS : OVERLAY_STAY_WORDS_MS);
+export const overlayStay = (change: SystemChange) => (change.kind === "capsLock" ? OVERLAY_STAY_WORDS_MS : OVERLAY_STAY_LEVEL_MS);
 
 /** What says the overlay's content is another one, to cross-fade to: the kind for a level (a new
  *  level of the volume moves in place), the state for words. */
-export const overlayContentKey = (change: SystemChange) => (change.kind === "volume" ? "volume" : `caps-${change.isOn ? "on" : "off"}`);
+export const overlayContentKey = (change: SystemChange) => (change.kind === "capsLock" ? `caps-${change.isOn ? "on" : "off"}` : change.kind);

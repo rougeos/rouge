@@ -1,0 +1,44 @@
+---
+id: T1338
+title: Store — What should Update All do during an automatic update?
+status: in-progress
+owner: apps coordinator
+area: apps
+created: 2026-12-24
+updated: 2026-12-26T12:56Z
+parent: T508
+---
+
+## Goal
+
+The system can keep an automatic update in the background or, after an explicit request, treat it as the person’s job. Asking again adopts the existing work. It does not download a second copy. T1332 exercised both paths with generated replies.
+
+## Choice
+
+When apps are already updating automatically, should the Store just show progress, or offer an Update Now button?
+
+I suggest showing progress. Update Now would give the existing job priority as a manual request and let the person cancel the group. It would not start a second download.
+
+1. Show progress while the automatic update runs.
+2. Offer Update Now to take over the existing update.
+
+## Answer
+
+- 2026-12-26T11:48Z wrote: Auto updating will follow some rules to only trigger when the user is either not using the machine, or not using the apps being updated. Update now is needed to let the user update anyway, with a confirmation dialog in case some apps will need to be closed.
+
+## Done when
+
+- [ ] Record how to present a running automatic update and whether the person may explicitly take it over. Apply the answer to the Store action and the next design review.
+
+## Log
+
+- 2026-12-24T08:20Z started
+- 2026-12-24T08:20Z asked: When apps are already updating automatically, should the Store just show progress, or offer an Update Now button? I suggest showing progress. Update Now would give the existing job priority as a manual request and let the person cancel the group. It would not start a second download. (1: Show progress while the automatic update runs.; 2: Offer Update Now to take over the existing update.)
+- 2026-12-26T11:48Z answered: Auto updating will follow some rules to only trigger when the user is either not using the machine, or not using the apps being updated. Update now is needed to let the user update anyway, with a confirmation dialog in case some apps will need to be closed.
+- 2026-12-26T12:34Z D540 requires Update Now while automatic updates would wait. Identify and confirm any apps that must close. Staging a version for the next start need not interrupt anyone. Asked OS how to handle a job already running.
+- 2026-12-26T12:43Z OS confirmed a manual request retains the automatic job ID and makes it personal. The current service stages updates beside running copies. Use the restart field after staging. No closing prompt is needed for that operation. OS is taking the idle scheduling rule separately.
+- 2026-12-26T12:45Z Reviewing the existing Store action and Kit receipts for a deliberate Update Now on the displayed automatic group. I will use generated jobs only, including a replacement and a lost receipt.
+- 2026-12-26T12:47Z The public UpdateAll call takes no job ID. OS can adopt the existing group or, if it has ended or been cancelled during delivery, start or join a different one. Store can recheck the exact group at the press and compare the returned ID before offering Cancel. It cannot promise conditional delivery. Six mounted controls reproduced the missing action on e9c5898f6.
+- 2026-12-26T12:50Z Implemented the Store action on local branch kit/t1338-update-now at d2f2349e0. Update Now sends one explicit request for the group. Only the matching receipt and a current personal group permit Cancel. A lost or changed receipt grants no ownership.
+  - A delayed check could leave Update All blocked after a replacement finished. The new reading now retires that stale check. All 144 generated Store checks passed, as did strict types and controller structure. No live service or app closures. Design review remains open.
+- 2026-12-26T12:56Z Reviewed d2f2349e0. The receipt and the personal group must agree for Cancel. A different group cannot take over this action. The Store controller is in the combined trial with T1637 at 63f088773. The window and installed service remain separate checks.

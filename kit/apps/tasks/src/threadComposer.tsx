@@ -1,12 +1,15 @@
 // The owner's field in a design round's thread: a text area and Send, Command-Return sending too
-// (the text area's own key). Kept small on purpose: typing changes only this component, never the
+// (the text area's own key). Send is one command (commands.ts), handled here, so it needs a
+// CommandWindow around it. Kept small on purpose: typing changes only this component, never the
 // thread or the entry beside it. It never takes the keyboard by itself. The sending is its
 // controller's, useThreadReply (kit/docs/app-structure.md); the text is the component's.
 import { useState, type FC } from "react";
 import { tiwi } from "@rouge-kit/style";
+import { useCommand, useCommandHandler } from "@rouge-kit/commands";
 import { Button, Column, Icon, Row, TextArea } from "@rouge-kit/components";
 import { triangleExclamationPoint } from "@rouge-kit/icons";
 import { t, Tr } from "@rouge-kit/intl";
+import { SendThreadMessage } from "./commands.ts";
 import type { Replier } from "./thread.ts";
 import { useThreadReply } from "./useThreadReply.ts";
 
@@ -75,6 +78,11 @@ export const ThreadComposer: FC<ThreadComposerProps> = props => {
       }
     });
   };
+  // The button, the menu item and the field's Command-Return are possible at the same moments
+  // (useThreadReply sends nothing otherwise).
+  const isSendable = canSend && !isSending && !!text.trim();
+  useCommandHandler(SendThreadMessage, submit, { isEnabled: isSendable });
+  const message = useCommand(SendThreadMessage);
 
   return (
     <Layout role="group" aria-label={t`Message to the agent`} testID={testID}>
@@ -88,7 +96,7 @@ export const ThreadComposer: FC<ThreadComposerProps> = props => {
       ) : null}
       <Foot role="none">
         <Note><Tr>Public, like the task: nothing private here. Command-Return sends.</Tr></Note>
-        <Button variant="primary" isDisabled={!canSend || isSending || !text.trim()} testID={`${testID}-send`} onPress={submit}>
+        <Button variant="primary" isDisabled={!isSendable} testID={`${testID}-send`} onPress={() => message.invoke()}>
           <Tr>Send</Tr>
         </Button>
       </Foot>

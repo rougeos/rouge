@@ -6,15 +6,15 @@
 //! At stage 1 the compositor still takes a touchpad's events from the stock
 //! input library, so what is replayed is the trace's `lib` lines: each one
 //! becomes the control socket's test request for it (`test_scroll`,
-//! `test_motion`, `test_button`, `test_hold`), sent when its time comes on
+//! `test_motion`, `test_button`, `test_hold`, `test_pinch`), sent when its time comes on
 //! the wall clock, with its own time (`time_us`) moved to the compositor's
 //! clock by one offset (a whole number of milliseconds), so that the
 //! compositor sees the recorded speeds and gaps, and a client the same
 //! milliseconds in every replay. The test requests answer only on the headless backend started with
 //! `ROUGE_COMPOSITOR_TEST_INPUT=1`: this cannot move anything on a session
-//! in use. Pinches and swipes are counted and left out: the compositor does
-//! not take them from the library yet. The contacts themselves wait for the
-//! stage that reads them.
+//! in use. Swipes are counted and left out: the compositor does not take them
+//! from the library yet. The contacts themselves wait for the stage that
+//! reads them.
 //!
 //! The socket is `$XDG_RUNTIME_DIR/$WAYLAND_DISPLAY.control` unless given.
 //! `--dry-run` prints the requests, one a line, with their times from the
@@ -69,9 +69,11 @@ fn request(ev: &LibEvent, time_us: u64) -> Result<Value, &'static str> {
         }),
         LibEvent::HoldBegin { fingers } => json!({"cmd": "test_hold", "phase": "begin", "fingers": fingers}),
         LibEvent::HoldEnd { cancelled } => json!({"cmd": "test_hold", "phase": "end", "cancelled": cancelled}),
-        LibEvent::PinchBegin { .. } => return Err("pinch_begin"),
-        LibEvent::PinchUpdate { .. } => return Err("pinch_update"),
-        LibEvent::PinchEnd { .. } => return Err("pinch_end"),
+        LibEvent::PinchBegin { fingers } => json!({"cmd": "test_pinch", "phase": "begin", "fingers": fingers}),
+        LibEvent::PinchUpdate { dx, dy, scale, angle } => {
+            json!({"cmd": "test_pinch", "phase": "change", "scale": scale, "turn": angle, "dx": dx, "dy": dy})
+        }
+        LibEvent::PinchEnd { cancelled } => json!({"cmd": "test_pinch", "phase": "end", "cancelled": cancelled}),
         LibEvent::SwipeBegin { .. } => return Err("swipe_begin"),
         LibEvent::SwipeUpdate { .. } => return Err("swipe_update"),
         LibEvent::SwipeEnd { .. } => return Err("swipe_end"),
@@ -215,7 +217,13 @@ mod tests {
         assert_eq!(r, json!({"cmd": "test_hold", "phase": "begin", "fingers": 2, "time_us": 1}));
         let r = request(&LibEvent::HoldEnd { cancelled: true }, 1).unwrap();
         assert_eq!(r, json!({"cmd": "test_hold", "phase": "end", "cancelled": true, "time_us": 1}));
-        assert_eq!(request(&LibEvent::PinchUpdate { dx: 0.0, dy: 0.0, scale: 1.0, angle: 0.0 }, 1), Err("pinch_update"));
+        let r = request(&LibEvent::PinchBegin { fingers: 2 }, 1).unwrap();
+        assert_eq!(r, json!({"cmd": "test_pinch", "phase": "begin", "fingers": 2, "time_us": 1}));
+        let r = request(&LibEvent::PinchUpdate { dx: 0.5, dy: 0.0, scale: 1.25, angle: -3.0 }, 1).unwrap();
+        assert_eq!(r, json!({"cmd": "test_pinch", "phase": "change", "scale": 1.25, "turn": -3.0, "dx": 0.5, "dy": 0.0, "time_us": 1}));
+        let r = request(&LibEvent::PinchEnd { cancelled: false }, 1).unwrap();
+        assert_eq!(r, json!({"cmd": "test_pinch", "phase": "end", "cancelled": false, "time_us": 1}));
+        assert_eq!(request(&LibEvent::SwipeBegin { fingers: 3 }, 1), Err("swipe_begin"));
     }
 
     #[test]
@@ -227,12 +235,9 @@ mod tests {
         for (at, r) in &sent {
             assert_eq!(r["time_us"], json!(5_000_000 + at));
         }
-        // The pinch is left out, whole.
-        assert_eq!(skipped.get("pinch_begin"), Some(&1));
-        assert_eq!(skipped.get("pinch_end"), Some(&1));
-        assert!(skipped.get("pinch_update").is_some_and(|n| *n > 0));
-        // Everything else is sent: holds, scrolls with their stops, motion, buttons.
-        for cmd in ["test_hold", "test_scroll", "test_motion", "test_button"] {
+        // Everything is sent: holds, scrolls with their stops, motion, buttons, the pinch.
+        assert!(skipped.is_empty(), "{skipped:?}");
+        for cmd in ["test_hold", "test_scroll", "test_motion", "test_button", "test_pinch"] {
             assert!(sent.iter().any(|(_, r)| r["cmd"] == cmd), "{cmd}");
         }
         let stops = sent.iter().filter(|(_, r)| r["cmd"] == "test_scroll" && r["dy"] == json!(0.0)).count();

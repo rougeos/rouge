@@ -10,6 +10,17 @@
 /* The design's named springs (theme.css, --spring-*): growing, collapsing. */
 @utility spring-expand { --ui-spring: 0.35 0.25; }
 @utility spring-settle { --ui-spring: 0.35 0.15; }
+/* The standard motion (D229, docs/motion.md): a purpose's spring, no bounce, its duration the
+   token of the same name in theme.css (--motion-*); -out for the way away. */
+@utility motion-appear { --ui-spring: 0.25 0; }
+@utility motion-appear-out { --ui-spring: 0.2 0; }
+@utility motion-move { --ui-spring: 0.4 0; }
+@utility motion-move-out { --ui-spring: 0.3 0; }
+@utility motion-resize { --ui-spring: 0.3 0; }
+@utility motion-state { --ui-spring: 0.2 0; }
+@utility motion-follow { --ui-spring: 0.3 0; }
+@utility motion-dismiss { --ui-spring: 0.4 0; }
+@utility motion-dismiss-out { --ui-spring: 0.25 0; }
 
 /* Enter and exit transitions: played when the element mounts or unmounts. */
 @utility enter-fade { --ui-enter: fade; }
@@ -21,6 +32,10 @@
 @utility enter-blur { --ui-enter: blur; }
 @utility enter-roll-up { --ui-enter: roll-up; }
 @utility enter-roll-down { --ui-enter: roll-down; }
+/* How long after it mounts an element's entrance starts, on the renderer's clock: enter-delay-40
+   is 40 milliseconds, as duration-* counts them. It takes its place at once, is not seen while it
+   waits, then plays the whole entrance on its own motion. Nothing without an enter-* above. */
+@utility enter-delay-* { --ui-enter-delay: calc(--value(integer) * 1ms); --ui-enter-delay: --value([*]); }
 @utility exit-fade { --ui-exit: fade; }
 @utility exit-scale { --ui-exit: scale; }
 @utility exit-slide-up { --ui-exit: slide-up; }
@@ -29,6 +44,14 @@
 @utility exit-blur { --ui-exit: blur; }
 @utility exit-roll-up { --ui-exit: roll-up; }
 @utility exit-roll-down { --ui-exit: roll-down; }
+/* From or to a size in percent, any whole number from 50 to 110 (the renderer's range):
+   enter-scale-94 and exit-scale-106 fade as enter-scale does; enter-zoom-94 does not, for a whole
+   screen that something over it uncovers. With a blur-fade-N the element is drawn once and that
+   drawing is what moves and blurs, as long as nothing in it is frosted (backdrop-blur-*). */
+@utility enter-scale-* { --ui-enter: scale --value(integer); }
+@utility exit-scale-* { --ui-exit: scale --value(integer); }
+@utility enter-zoom-* { --ui-enter: zoom --value(integer); }
+
 /* A counter's roll (enter-roll-up: in from below by the element's own height; exit-roll-up: out
    upward by it; the leaving one fades before the entering one shows). The direction of a change
    is known only by the change that removes the old content, so the parent can say how its
@@ -152,6 +175,11 @@
 @utility truncate-fade { --ui-truncate: fade; }
 @utility truncate-fade-* { --ui-truncate: fade; --ui-truncate-fade: calc(var(--spacing) * --value(number)); --ui-truncate-fade: --value([length]); }
 
+/* A text cut to one line that keeps both its ends where it is cut, the ellipsis in its middle
+   (packages/style/README.md, "Middle truncation"): a file's name, whose end tells two revisions
+   apart. truncate, text-ellipsis or truncate-fade after it wins, text-clip turns it off. */
+@utility truncate-middle { --ui-truncate: middle; }
+
 /* A scrolling element whose content fits still stretches under a drag and springs back, as at
    the end of one that scrolls (UIKit's alwaysBounceVertical and alwaysBounceHorizontal): on
    the vertical axis, the horizontal, or both. Off by default. */
@@ -170,3 +198,7 @@
 /* The window is not the active one (or the element is inside one drawn inactive): resolved by
    the backend from the window's activation, as dark: is from the appearance. */
 @custom-variant inactive (&:where([data-inactive] *, [data-inactive]));
+/* The platform draws a blur of what is behind the window behind its material (an element marked
+   isWindowMaterial; on Linux, our compositor): resolved by the backend from the compositor's
+   answer, as inactive: is from the window's activation. */
+@custom-variant translucent (&:where([data-translucent] *, [data-translucent]));
