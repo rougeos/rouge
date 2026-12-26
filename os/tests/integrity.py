@@ -3031,8 +3031,14 @@ except (ValueError, KeyError, TypeError):
     d = overlay("G3")
     v = vm(d, "G3", extra_args=["-vga", "none", "-device", "virtio-vga,xres=1280,yres=800",
                                 "-qmp", f"unix:{qsock},server=on,wait=off"])
+    title24 = "An app gets from the sound server what it needs to play and to record"
+    crit24 = ("From inside a Flatpak app with the sound permission alone (com.rougeos.test.Sound): the server answers; "
+              "a silent stream plays; a recording from a null source that the test makes gets its bytes; there is no "
+              "/dev/snd, which the machine itself has; loading a module is refused, to the app and to a program of the "
+              "person's outside it.")
     ev, checks = [], {}
     ev5, rchecks = [], {}
+    ev24, checks24 = [], {}
     lost = False  # a fact was not read: the test ends there
     uid = mgr = U = ""
 
@@ -3249,6 +3255,35 @@ except (ValueError, KeyError, TypeError):
         ok_rt, o2 = sound_is_real_time()
         checks["a sound tool starts the stopped servers, real time again"] = rc == 0 and ok_rt
         ev.append(f"--- after a stop, by a sound tool (rc {rc})\n{o}\n{o2}")
+        # G24: what an app gets from the sound server. The device folder is made
+        # by the sequencer's module, so the machine needs no sound card.
+        rc, o = rcrun(f"{U} sh -c 'flatpak install --user -y --noninteractive rouge-test com.rougeos.test.Sound'",
+                      timeout=600, lines=3)
+        checks24["the test app installed"] = rc == 0
+        ev24.append(f"--- install (rc {rc})\n{o}")
+        _, o = v.run("modprobe snd-seq; ls /dev/snd", timeout=60)
+        checks24["the machine has a device folder"] = "seq" in o.split()
+        ev24.append(f"--- /dev/snd of the machine\n{o}")
+        rc, o = rcrun(f"{mgr} pw-cli create-node adapter '{{ factory.name=support.null-audio-sink node.name=g24-null "
+                      "media.class=Audio/Source/Virtual audio.position=[FL FR] object.linger=true }' && "
+                      f"sleep 1 && {mgr} pactl list short sources", timeout=60)
+        checks24["the null source is there"] = rc == 0 and "g24-null" in o
+        ev24.append(f"--- the sources (rc {rc})\n{o}")
+        push_file(v, os.path.join(os.path.dirname(os.path.abspath(__file__)), "sound-guest.sh"), "/run/g3/sound-guest.sh")
+        rc, o = rcrun(f"timeout 60 {U} sh -c 'flatpak run --command=bash com.rougeos.test.Sound -s "
+                      "< /run/g3/sound-guest.sh'", timeout=90, lines=12)
+        got = dict(l.split("=", 1) for l in o.splitlines() if "=" in l and not l.startswith("rc="))
+        ev24.append(f"--- inside the app (rc {rc})\n{o}")
+        checks24["the server answers the app"] = got.get("info") == "0"
+        checks24["the app plays"] = got.get("play") == "0"
+        checks24["the app records"] = got.get("recorded", "").strip() == "19200"
+        checks24["the app has no device folder"] = got.get("devices") == "no"
+        checks24["the app is refused a module"] = got.get("load", "0") != "0" and "denied" in got.get("answer", "").lower()
+        rc, o = rcrun(f"{mgr} pactl load-module module-null-sink sink_name=g24-host; echo load=$?; "
+                      f"{mgr} pactl list short sinks", timeout=60)
+        checks24["a program outside the app is refused one too"] = (
+            "load=1" in o and "denied" in o.lower() and "g24-host" not in o and "g24-asked" not in o)
+        ev24.append(f"--- outside the app\n{o}")
         # READY=1 is sent once the shell's pieces that show something are in
         # (T1505); at the bound of 2 s it is a fault.
         _, ready = v.run(f"{comp_log(uid)} --no-pager -o cat | grep -a 'session: READY=1' | cut -c1-300 | head -5",
@@ -3737,6 +3772,8 @@ except (ValueError, KeyError, TypeError):
     record("G3", title, crit, ok, f"checks: {checks}\n" + "\n".join(ev))
     ok5 = verdict(rchecks, lost and len(rchecks) < 13) if lost else all(rchecks.values()) and len(rchecks) == 13
     record("G5", title5, crit5, ok5, f"checks: {rchecks}\n" + "\n".join(ev5))
+    ok24 = verdict(checks24, lost and len(checks24) < 9) if lost else all(checks24.values()) and len(checks24) == 9
+    record("G24", title24, crit24, ok24, f"checks: {checks24}\n" + "\n".join(ev24))
 def t_session_anvil():
     """G6 (tasks T240, T301; spec 34): the TEST compositor (anvil) in a user's
     session, chosen for one session with `rouge-session start USER
