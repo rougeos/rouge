@@ -1751,7 +1751,7 @@ where
     // being resized leaves none behind. Called for: what each material's blur reads now,
     // what its wide picture was made from, and, while it is moved without a change of size,
     // a grid's step either way, since what it reads changes by that as it goes.
-    let reads: Vec<(Size<i32, Physical>, Option<Size<i32, Physical>>, bool)> = fits
+    let reads: Vec<_> = fits
         .iter()
         .map(|(key, at)| {
             let entry = cache.entries.get(key);
