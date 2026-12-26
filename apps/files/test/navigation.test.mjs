@@ -1133,6 +1133,36 @@ test("an unchanged watch refresh cannot lose the only visible range report", asy
   assert.equal(d.current.state.snapshot, shown);
 });
 
+test("a second unchanged refresh during a link check needs no second range report", async t => {
+  const { chooser, home, session } = await fixture(t);
+  await fs.symlink("Photos", join(home, "places"));
+  const lookup = t.mock.fn(async () => [folder("Photos")]);
+  const d = await chooser({ kind: "open" }, lookup);
+  const shown = d.current.state.snapshot;
+  const cache = session.cache;
+  const listing = cache.folders.get("");
+  // Keep both real reads. Start one just before the check and another
+  // after the directory stamp comes back, before the answer is used.
+  const linked = cache.linkedFolders.bind(cache);
+  const checks = t.mock.method(cache, "linkedFolders", (...args) => {
+    void cache.invalidate(listing);
+    return linked(...args);
+  });
+  const stamp = cache.currentStamp.bind(cache);
+  const late = t.mock.method(cache, "currentStamp", async (...args) => {
+    const result = await stamp(...args);
+    void cache.invalidate(listing, "places");
+    return result;
+  }, { times: 1 });
+  await act(() => d.current.links.show(["places"]));
+  assert.equal(checks.mock.callCount(), 1);
+  await act(async () => { await checks.mock.calls[0].result; });
+  assert.equal(late.mock.callCount(), 1);
+  assert.equal(lookup.mock.callCount(), 1);
+  assert.equal(d.current.state.snapshot, shown);
+  assert.equal(d.current.links.isDisabled("places"), false);
+});
+
 // Here only explicit refreshes should reach the view. A late macOS event
 // for creating Work or Notes could otherwise invalidate a current listing.
 function staticFixture(t, identify) {
