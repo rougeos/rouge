@@ -27,7 +27,7 @@ interface RfdCategorySelectProps {
 
 const Trigger = tiwi(Select.Trigger)`
   inline-flex
-  min-h-10
+  min-h-11
   w-full
   items-center
   justify-between
@@ -44,8 +44,7 @@ const Trigger = tiwi(Select.Trigger)`
   transition-colors
   hover:border-line-2
   hover:bg-fill-1
-  sm:w-auto
-  sm:min-w-52
+  min-w-0
 
   focus-visible:outline-none
   focus-visible:ring-2
@@ -75,7 +74,8 @@ const Positioner = tiwi(Select.Positioner)`
 
 const Popup = tiwi(Select.Popup)`
   min-w-56
-  max-h-80
+  max-h-[min(24rem,var(--available-height))]
+  max-w-[calc(100vw-2rem)]
   overflow-y-auto
   rounded-xl
   border
@@ -88,6 +88,7 @@ const Popup = tiwi(Select.Popup)`
 
 const Item = tiwi(Select.Item)`
   flex
+  min-h-9
   cursor-default
   items-center
   justify-between
@@ -177,7 +178,7 @@ export const RfdCategorySelect: FC<RfdCategorySelectProps> = props => {
       </Trigger>
 
       <Select.Portal>
-        <Positioner sideOffset={6} align="start">
+        <Positioner sideOffset={6} align="end" alignItemWithTrigger={false}>
           <Popup>
             <Select.List>
               <Item value={ALL_VALUE}>

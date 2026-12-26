@@ -35,6 +35,7 @@ interface RfdStatusFilterProps {
 
 const Track = tiwi(ToggleGroup)`
   inline-flex
+  min-h-11
   flex-wrap
   items-center
   gap-0.5
@@ -48,17 +49,19 @@ const Track = tiwi(ToggleGroup)`
 const Segment = tiwi(Toggle)`
   inline-flex
   min-h-9
+  grow
+  justify-center
   items-center
   gap-1.5
   rounded-md
-  px-2.5
+  px-2
+  lg:px-3
   py-1
   text-xs
   font-medium
   text-secondary
   transition-colors
   hover:text-primary
-  sm:min-h-8
 
   data-[pressed]:bg-material-segment
   data-[pressed]:text-primary

@@ -6,16 +6,37 @@ import { Eyebrow } from '../../components/eyebrow'
 import { RfdAtAGlance } from '../../components/rfdAtAGlance'
 import { RfdHeader } from '../../components/rfdHeader'
 import { RfdPagination } from '../../components/rfdPagination'
+import { RfdRail } from '../../components/rfdRail'
 import { RfdProse } from '../../components/rfdProse'
 import { SectionContainer } from '../../components/sectionContainer'
 import { useTranslations } from '../../i18n'
+
+//
+// Props.
+//
 
 //
 // Style.
 //
 
 const Article = tiwi.article`
-  space-y-8
+  rfd-journal
+`
+
+const Frame = tiwi.div`
+  rfd-frame
+  pb-16
+  lg:pb-20
+`
+
+const ReadingLayout = tiwi.div`
+  mt-12
+  grid
+  grid-cols-[minmax(0,1fr)]
+  lg:mt-16
+  lg:grid-cols-[minmax(0,1fr)_16rem]
+  lg:gap-16
+  xl:gap-24
 `
 
 const NotFoundStack = tiwi.div`
@@ -61,26 +82,20 @@ const BackLink = tiwi(Link)`
 //
 
 const RfdDetailPage: FC = () => {
-  const { rfd, html, adjacent } = Route.useLoaderData()
+  const { rfd, html, headings, adjacent } = Route.useLoaderData()
 
   return (
-    <>
-      <SectionContainer width="narrow" spacing="compact">
-        <Article>
-          <RfdHeader rfd={rfd} />
-          <RfdAtAGlance rfd={rfd} />
+    <Article>
+      <RfdHeader rfd={rfd} />
+      <Frame>
+        <RfdAtAGlance rfd={rfd} />
+        <ReadingLayout>
           <RfdProse html={html} />
-        </Article>
-      </SectionContainer>
-
-      <SectionContainer width="narrow" spacing="compact" hasTopBorder>
-        <RfdPagination
-          previous={adjacent.previous}
-          next={adjacent.next}
-          fileName={rfd.fileName}
-        />
-      </SectionContainer>
-    </>
+          <RfdRail key={rfd.id} rfd={rfd} headings={headings} />
+        </ReadingLayout>
+        <RfdPagination previous={adjacent.previous} next={adjacent.next} />
+      </Frame>
+    </Article>
   )
 }
 
@@ -106,18 +121,19 @@ const RfdNotFoundView: FC = () => {
 
 export const Route = createFileRoute('/rfds/$id')({
   loader: async ({ params }) => {
-    const { findRfdByParam, getAdjacentRfds, loadRfdBodyHtml } = await import('../../lib/rfds')
+    const { findRfdByParam, getAdjacentRfds, loadRfdBody } = await import('../../lib/rfds')
     const rfd = findRfdByParam(params.id)
     if (rfd === undefined) {
       throw notFound()
     }
-    const html = await loadRfdBodyHtml(rfd.id)
-    if (html === undefined) {
+    const body = await loadRfdBody(rfd.id)
+    if (body === undefined) {
       throw notFound()
     }
     return {
       rfd,
-      html,
+      html: body.html,
+      headings: body.headings,
       adjacent: getAdjacentRfds(rfd.id),
     }
   },

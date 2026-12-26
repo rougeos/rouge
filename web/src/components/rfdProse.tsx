@@ -16,6 +16,10 @@ interface RfdProseProps {
 
 const ProseContainer = tiwi.div`
   min-w-0
+  w-full
+  max-w-[68ch]
+  mx-auto
+  lg:mx-0
 `
 
 //

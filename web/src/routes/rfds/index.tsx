@@ -4,13 +4,12 @@ import { createFileRoute, useNavigate } from '@tanstack/react-router'
 import tiwi from 'tiwi'
 import { BRAND } from '../../brand'
 import { Button } from '../../components/button'
-import { Eyebrow } from '../../components/eyebrow'
+import { RfdMasthead } from '../../components/rfdMasthead'
 import { RfdCategorySelect } from '../../components/rfdCategorySelect'
 import { RfdFeaturedCard } from '../../components/rfdFeaturedCard'
 import { RfdRow } from '../../components/rfdRow'
 import { RfdSearchInput } from '../../components/rfdSearchInput'
 import { RfdStatusFilter } from '../../components/rfdStatusFilter'
-import { SectionContainer } from '../../components/sectionContainer'
 import { DEFAULT_LOCALE, translate, useTranslations } from '../../i18n'
 import {
   RFD_CATEGORIES,
@@ -40,264 +39,152 @@ interface RfdsSearchParams {
 const STATUS_FILTER_VALUES = new Set<string>(['decided', 'refined', 'superseded', 'reversed'])
 
 //
+// Props.
+//
+
+//
 // Style.
 //
 
-const HeroLayout = tiwi.div`
-  flex
-  flex-col
-  gap-6
-  md:flex-row
-  md:items-end
-  md:justify-between
+const Journal = tiwi.div`
+  rfd-journal
 `
 
-const HeaderStack = tiwi.div`
-  max-w-2xl
-  space-y-4
-`
-
-const PageTitle = tiwi.h1`
-  text-3xl
-  leading-tight
-  font-semibold
-  text-primary
-  sm:text-4xl
-`
-
-const PageLead = tiwi.p`
-  text-base
-  leading-relaxed
-  text-secondary
-`
-
-const StatsBar = tiwi.div`
-  flex
-  flex-wrap
-  items-center
-  gap-x-4
-  gap-y-2
-  pt-1
-`
-
-const StatItem = tiwi.span`
-  inline-flex
-  items-center
-  gap-1.5
-  font-mono
-  text-code-xs
-  tabular-nums
-  text-secondary
-`
-
-const StatDot = tiwi.span`
-  h-1.5
-  w-1.5
-  shrink-0
-  rounded-full
-
-  ${{
-    tone: {
-      accent: `
-        bg-accent
-      `,
-      positive: `
-        bg-positive
-      `,
-      warning: `
-        bg-warning
-      `,
-      muted: `
-        bg-fill-5
-      `,
-    },
-  }}
-`
-
-const RepoLink = tiwi.a`
-  inline-flex
-  min-h-11
-  shrink-0
-  items-center
-  justify-center
-  self-start
-  rounded-lg
-  border
-  border-line-1
-  bg-surface-2
-  px-4
-  py-2.5
-  text-sm
-  font-medium
-  text-primary
-  transition-colors
-  hover:bg-fill-2
-  sm:min-h-0
-  md:self-end
-
-  focus-visible:outline-none
-  focus-visible:ring-2
-  focus-visible:ring-focus-ring
-`
-
-const FeaturedStack = tiwi.div`
-  space-y-6
+const Shelf = tiwi.section`
+  rfd-frame
+  pt-10
+  sm:pt-14
 `
 
 const SectionHeader = tiwi.div`
-  max-w-2xl
-  space-y-2
+  flex
+  items-center
+  justify-between
+  gap-4
+  mb-6
 `
 
 const SectionTitle = tiwi.h2`
-  text-xl
+  text-[28px]
+  shrink-0
   font-semibold
-  text-primary
-  sm:text-2xl
+  leading-tight
+  tracking-[-0.045em]
+  sm:text-[36px]
 `
 
-const SectionLead = tiwi.p`
-  text-sm
-  leading-relaxed
-  text-secondary
-`
-
-const FeaturedGrid = tiwi.div`
-  grid
-  grid-cols-1
-  gap-4
-  md:grid-cols-2
-`
-
-const ArchiveStack = tiwi.div`
-  space-y-5
-`
-
-const ControlsCard = tiwi.div`
-  space-y-3
-  rounded-2xl
-  border
-  border-line-0
-  bg-surface-2
-  p-3.5
-  sm:p-4
-`
-
-const FilterRow = tiwi.div`
+const JumpLink = tiwi.a`
+  rfd-focus
+  rfd-action
   flex
-  flex-col
-  gap-3
-  lg:flex-row
-  lg:items-center
-  lg:justify-between
-`
-
-const ResultsBar = tiwi.div`
-  flex
-  flex-wrap
   items-center
-  justify-between
+  min-h-11
   gap-2
-  px-0.5
+  text-sm
+  font-medium
+`
+
+const Leads = tiwi.div`
+  grid
+  gap-5
+  md:grid-cols-3
+  md:gap-y-0
+`
+
+const MoreReadings = tiwi.div`
+  rfd-readings
+  mt-5
+  grid
+  sm:grid-cols-2
+  lg:grid-cols-5
+  lg:mt-9
+`
+
+const Archive = tiwi.section`
+  rfd-frame
+  scroll-mt-16
+  py-10
+  md:py-16
+`
+
+const Controls = tiwi.div`
+  grid
+  gap-3
+  mb-6
+  sm:grid-cols-2
+  sm:[&>:first-child]:col-span-2
+  lg:grid-cols-[minmax(0,1fr)_auto_15rem]
+  lg:[&>:first-child]:col-span-1
+`
+
+const ResultInfo = tiwi.div`
+  flex
+  items-center
+  flex-wrap
+  justify-end
+  gap-x-3
+  gap-y-1
+  max-sm:min-h-14
+  max-sm:flex-col
+  max-sm:items-end
+  max-sm:justify-center
 `
 
 const ResultsCount = tiwi.p`
+  rfd-muted
   font-mono
   text-code-xs
   tabular-nums
-  text-secondary-solid
 `
 
-const ListContainer = tiwi.ul`
-  overflow-hidden
-  rounded-2xl
-  border
-  border-line-0
-  bg-surface-1
+const Columns = tiwi.div`
+  rfd-columns
+  rfd-label
+  rfd-muted
+  hidden
+  py-3
+  border-t
+  border-line-1
+  md:grid
 `
 
-const EmptyCard = tiwi.div`
-  flex
-  flex-col
-  items-center
-  gap-3
-  rounded-2xl
-  border
-  border-line-0
-  bg-surface-2
-  px-6
-  py-12
+const DateLabel = tiwi.span`
+  text-end
+`
+
+const List = tiwi.ul`
+  border-y
+  border-line-2
+`
+
+const EmptyState = tiwi.div`
+  space-y-4
+  py-16
+  border-y
+  border-line-1
   text-center
 `
 
 const EmptyTitle = tiwi.h3`
-  text-base
+  text-lg
   font-semibold
-  text-primary
 `
 
 const EmptyDescription = tiwi.p`
-  max-w-md
+  rfd-muted
   text-sm
-  text-secondary
 `
 
-const RawLogNotice = tiwi.div`
-  flex
-  flex-col
-  gap-4
-  rounded-2xl
-  border
-  border-line-0
-  bg-surface-2
-  p-5
-  sm:flex-row
-  sm:items-center
-  sm:justify-between
-  sm:p-6
-`
-
-const RawLogCopy = tiwi.div`
-  max-w-xl
-  space-y-1
-`
-
-const RawLogTitle = tiwi.h2`
-  text-sm
-  font-semibold
-  text-primary
-`
-
-const RawLogDescription = tiwi.p`
-  text-sm
-  leading-relaxed
-  text-secondary
-`
-
-const RawLogLink = tiwi.a`
+const RepoLink = tiwi.a`
+  rfd-focus
+  rfd-action
   inline-flex
-  min-h-10
-  shrink-0
   items-center
-  justify-center
-  self-start
-  rounded-lg
-  border
-  border-line-1
-  bg-surface-1
-  px-3.5
-  py-2
-  text-xs
+  gap-2
+  mt-6
+  min-h-11
+  text-sm
   font-medium
-  text-primary
-  transition-colors
-  hover:bg-fill-1
-  sm:min-h-0
-  sm:self-center
-
-  focus-visible:outline-none
-  focus-visible:ring-2
-  focus-visible:ring-focus-ring
 `
 
 //
@@ -367,6 +254,7 @@ const RfdsIndexPage: FC = () => {
         category: nextCategory.length > 0 ? nextCategory : undefined,
       },
       replace: true,
+      resetScroll: false,
     })
   }
 
@@ -388,148 +276,95 @@ const RfdsIndexPage: FC = () => {
     void navigate({
       search: {},
       replace: true,
+      resetScroll: false,
     })
   }
 
-  const showFeaturedSection = !hasActiveFilters && RFD_FEATURED.length > 0
+  const shouldShowShelf = RFD_FEATURED.length > 0
 
   return (
-    <>
-      <SectionContainer spacing="hero">
-        <HeroLayout>
-          <HeaderStack>
-            <Eyebrow>{t('rfds.eyebrow')}</Eyebrow>
-            <PageTitle>{t('rfds.title')}</PageTitle>
-            <PageLead>{t('rfds.description', { brand: BRAND.name })}</PageLead>
-
-            <StatsBar>
-              <StatItem>
-                <StatDot $tone="accent" aria-hidden="true" />
-                <span>{t('rfds.stats.total', { count: RFD_COUNTS.total })}</span>
-              </StatItem>
-              {RFD_COUNTS.decided > 0 ? (
-                <StatItem>
-                  <StatDot $tone="positive" aria-hidden="true" />
-                  <span>{t('rfds.stats.decided', { count: RFD_COUNTS.decided })}</span>
-                </StatItem>
-              ) : undefined}
-              {RFD_COUNTS.refined > 0 ? (
-                <StatItem>
-                  <StatDot $tone="warning" aria-hidden="true" />
-                  <span>{t('rfds.stats.refined', { count: RFD_COUNTS.refined })}</span>
-                </StatItem>
-              ) : undefined}
-              {RFD_COUNTS.superseded > 0 ? (
-                <StatItem>
-                  <StatDot $tone="muted" aria-hidden="true" />
-                  <span>{t('rfds.stats.superseded', { count: RFD_COUNTS.superseded })}</span>
-                </StatItem>
-              ) : undefined}
-            </StatsBar>
-          </HeaderStack>
-
-          <RepoLink href={`${BRAND.repoUrl}/tree/main/decisions`} target="_blank" rel="noreferrer">
-            {t('rfds.cta.repo')}
-          </RepoLink>
-        </HeroLayout>
-      </SectionContainer>
-
-      {showFeaturedSection ? (
-        <SectionContainer spacing="compact" hasTopBorder>
-          <FeaturedStack>
-            <SectionHeader>
-              <Eyebrow>{t('rfds.featured.eyebrow')}</Eyebrow>
-              <SectionTitle>{t('rfds.featured.title')}</SectionTitle>
-              <SectionLead>{t('rfds.featured.description')}</SectionLead>
-            </SectionHeader>
-
-            <FeaturedGrid>
-              {RFD_FEATURED.map(rfd => (
-                <RfdFeaturedCard key={rfd.id} rfd={rfd} />
-              ))}
-            </FeaturedGrid>
-          </FeaturedStack>
-        </SectionContainer>
+    <Journal>
+      <RfdMasthead />
+      {shouldShowShelf ? (
+        <Shelf aria-labelledby="foundations">
+          <SectionHeader>
+            <SectionTitle id="foundations">{t('rfds.featured.title')}</SectionTitle>
+            <JumpLink href="#decisions">
+              {t('rfds.catalog.jump')}
+              <span aria-hidden="true">↓</span>
+            </JumpLink>
+          </SectionHeader>
+          <Leads>
+            {RFD_FEATURED.slice(0, 3).map(rfd => (
+              <RfdFeaturedCard key={rfd.id} rfd={rfd} isLead />
+            ))}
+          </Leads>
+          <MoreReadings>
+            {RFD_FEATURED.slice(3).map(rfd => (
+              <RfdFeaturedCard key={rfd.id} rfd={rfd} isLead={false} />
+            ))}
+          </MoreReadings>
+        </Shelf>
       ) : undefined}
 
-      <SectionContainer spacing="compact" hasTopBorder>
-        <ArchiveStack>
-          <SectionHeader>
-            <SectionTitle>{t('rfds.catalog.title')}</SectionTitle>
-          </SectionHeader>
-
-          <ControlsCard>
-            <RfdSearchInput value={query} onChange={handleQueryChange} />
-
-            <FilterRow>
-              <RfdStatusFilter
-                value={activeStatus}
-                counts={RFD_COUNTS}
-                onChange={handleStatusChange}
-              />
-
-              <RfdCategorySelect
-                value={activeCategory}
-                categories={RFD_CATEGORIES}
-                categoryCounts={categoryCounts}
-                totalCount={RFD_COUNTS.total}
-                onChange={handleCategoryChange}
-              />
-            </FilterRow>
-          </ControlsCard>
-
-          <ResultsBar>
-            <ResultsCount>
+      <Archive id="decisions" aria-labelledby="archive-heading">
+        <SectionHeader>
+          <SectionTitle id="archive-heading">{t('rfds.catalog.title')}</SectionTitle>
+          <ResultInfo>
+            <ResultsCount role="status">
               {t('rfds.filter.resultsCount', {
                 shown: filteredRfds.length,
                 total: RFD_COUNTS.total,
               })}
             </ResultsCount>
-
             {hasActiveFilters ? (
               <Button intent="ghost" size="small" onClick={handleReset}>
                 {t('rfds.filter.reset')}
               </Button>
             ) : undefined}
-          </ResultsBar>
+          </ResultInfo>
+        </SectionHeader>
 
-          {filteredRfds.length > 0 ? (
-            <ListContainer>
+        <Controls>
+          <RfdSearchInput value={query} onChange={handleQueryChange} />
+          <RfdStatusFilter value={activeStatus} counts={RFD_COUNTS} onChange={handleStatusChange} />
+          <RfdCategorySelect
+            value={activeCategory}
+            categories={RFD_CATEGORIES}
+            categoryCounts={categoryCounts}
+            totalCount={RFD_COUNTS.total}
+            onChange={handleCategoryChange}
+          />
+        </Controls>
+
+        {filteredRfds.length > 0 ? (
+          <>
+            <Columns aria-hidden="true">
+              <span>{t('rfds.catalog.id')}</span>
+              <span>{t('rfds.catalog.decision')}</span>
+              <span>{t('rfds.detail.status')}</span>
+              <span>{t('rfds.detail.category')}</span>
+              <DateLabel>{t('rfds.detail.date')}</DateLabel>
+            </Columns>
+            <List>
               {filteredRfds.map(rfd => (
                 <RfdRow key={rfd.id} rfd={rfd} />
               ))}
-            </ListContainer>
-          ) : (
-            <EmptyCard role="status">
-              <EmptyTitle>{t('rfds.empty.title')}</EmptyTitle>
-              <EmptyDescription>{t('rfds.empty.description')}</EmptyDescription>
-              <Button intent="secondary" size="small" onClick={handleReset}>
-                {t('rfds.filter.reset')}
-              </Button>
-            </EmptyCard>
-          )}
+            </List>
+          </>
+        ) : (
+          <EmptyState>
+            <EmptyTitle>{t('rfds.empty.title')}</EmptyTitle>
+            <EmptyDescription>{t('rfds.empty.description')}</EmptyDescription>
+          </EmptyState>
+        )}
 
-          <RawLogNotice>
-            <RawLogCopy>
-              <RawLogTitle>{t('rfds.rawLog.title')}</RawLogTitle>
-              <RawLogDescription>
-                {t('rfds.rawLog.note', {
-                  published: RFD_COUNTS.total,
-                  rawTotal: RFD_RAW_TOTAL,
-                })}
-              </RawLogDescription>
-            </RawLogCopy>
-            <RawLogLink
-              href={`${BRAND.repoUrl}/tree/main/decisions`}
-              target="_blank"
-              rel="noreferrer"
-            >
-              {t('rfds.rawLog.cta', { rawTotal: RFD_RAW_TOTAL })}
-            </RawLogLink>
-          </RawLogNotice>
-        </ArchiveStack>
-      </SectionContainer>
-    </>
+        <RepoLink href={`${BRAND.repoUrl}/tree/main/decisions`} target="_blank" rel="noreferrer">
+          {t('rfds.rawLog.cta', { rawTotal: RFD_RAW_TOTAL })}
+          <span aria-hidden="true">↗</span>
+        </RepoLink>
+      </Archive>
+    </Journal>
   )
 }
 

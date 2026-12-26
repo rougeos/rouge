@@ -26,6 +26,17 @@ export interface RfdAdjacent {
   readonly next: RfdMeta | undefined
 }
 
+export interface RfdHeading {
+  readonly slug: string
+  readonly title: string
+  readonly level: number
+}
+
+interface RfdBody {
+  readonly html: string
+  readonly headings: readonly RfdHeading[]
+}
+
 function resolveBrandText(text: string): string {
   return text.replaceAll(RFD_BRAND_NAME_PLACEHOLDER, BRAND.name)
 }
@@ -47,12 +58,25 @@ export const RFD_INDEX: readonly RfdMeta[] = RAW_RFD_INDEX.map(rfd => {
   }
 })
 
-export const RFD_FEATURED: readonly RfdMeta[] = RFD_INDEX.filter(rfd => rfd.isFeatured)
+// Lead with one piece each on the base, home directory and desktop.
+const leadOrder = new Map([['D18', 0], ['D25', 1], ['D63', 2]])
+export const RFD_FEATURED = RFD_INDEX.filter(rfd => rfd.isFeatured).sort(
+  (a, b) => (leadOrder.get(a.id) ?? leadOrder.size) - (leadOrder.get(b.id) ?? leadOrder.size),
+)
 
 const RFD_BY_ID = new Map<string, RfdMeta>(RFD_INDEX.map(rfd => [rfd.id, rfd]))
 const RFD_INDEX_BY_ID = new Map<string, number>(RFD_INDEX.map((rfd, index) => [rfd.id, index]))
 
-const rfdBodyModules = import.meta.glob<{ readonly html: string }>('../generated/rfds/*.ts')
+const rfdBodyModules = import.meta.glob<RfdBody>('../generated/rfds/*.ts')
+
+export function formatRfdId(id: string): string {
+  return `D${id.slice(1).padStart(3, '0')}`
+}
+
+export function getRelatedRfds(rfd: RfdMeta): readonly RfdMeta[] {
+  return RFD_INDEX.filter(other => other.id !== rfd.id &&
+    (rfd.citations.includes(other.id) || other.citations.includes(rfd.id)))
+}
 
 export function normalizeRfdId(raw: string): string | undefined {
   const trimmed = raw.trim()
@@ -153,13 +177,18 @@ export function getCategoryCounts(records: readonly RfdMeta[]): ReadonlyMap<stri
   return counts
 }
 
-export async function loadRfdBodyHtml(id: string): Promise<string | undefined> {
+export async function loadRfdBody(id: string): Promise<RfdBody | undefined> {
   const loader = rfdBodyModules[`../generated/rfds/${id}.ts`]
   if (loader === undefined) {
     return undefined
   }
   const mod = await loader()
-  return resolveBrandText(resolveRepoText(mod.html))
+  return {
+    html: resolveBrandText(resolveRepoText(mod.html)),
+    headings: mod.headings.map(({ slug, title, level }) => ({
+      slug, title: resolveBrandText(title), level,
+    })),
+  }
 }
 
 export function getRfdSourceUrl(fileName: string): string {

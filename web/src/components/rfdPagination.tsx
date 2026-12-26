@@ -1,8 +1,8 @@
 import type { FC } from 'react'
-import { Link, createLink } from '@tanstack/react-router'
+import { createLink } from '@tanstack/react-router'
 import tiwi from 'tiwi'
 import { useTranslations } from '../i18n'
-import { getRfdSourceUrl } from '../lib/rfds'
+import { formatRfdId } from '../lib/rfds'
 import type { RfdMeta } from '../lib/rfds'
 
 //
@@ -12,7 +12,6 @@ import type { RfdMeta } from '../lib/rfds'
 interface RfdPaginationProps {
   readonly previous: RfdMeta | undefined
   readonly next: RfdMeta | undefined
-  readonly fileName: string
 }
 
 //
@@ -20,130 +19,59 @@ interface RfdPaginationProps {
 //
 
 const Nav = tiwi.nav`
-  space-y-6
-`
-
-const AdjacentGrid = tiwi.div`
+  mt-14
   grid
-  grid-cols-1
-  gap-3
+  gap-5
+  border-t
+  border-line-2
+  pt-7
+  sm:mt-20
   sm:grid-cols-2
+  sm:gap-10
+  sm:pt-10
 `
 
-const CardAnchor = tiwi.a`
-  flex
+const Anchor = tiwi.a`
+  group
+  rfd-focus
+  block
   min-w-0
-  flex-col
-  gap-1
-  rounded-xl
-  border
-  border-line-0
-  bg-surface-2
-  p-4
-  transition-colors
-  hover:border-line-1
-  hover:bg-fill-1
-
-  focus-visible:outline-none
-  focus-visible:ring-2
-  focus-visible:ring-focus-ring
 
   ${{
-    align: {
-      start: `
-        items-start
-        text-start
-      `,
-      end: `
-        items-start
-        text-start
-        sm:items-end
-        sm:text-end
-      `,
-    },
+    next: `
+      text-end
+      sm:col-start-2
+    `,
   }}
 `
 
-const CardLink = createLink(CardAnchor)
+const PageLink = createLink(Anchor)
 
-const EmptySlot = tiwi.div`
-  hidden
-  sm:block
-`
-
-const DirectionLabel = tiwi.span`
-  text-xs
-  font-medium
-  text-secondary-solid
-`
-
-const TargetId = tiwi.span`
-  font-mono
-  text-code-xs
-  font-medium
-  tabular-nums
-  text-secondary
-`
-
-const TargetTitle = tiwi.span`
-  line-clamp-2
-  text-sm
-  font-medium
-  text-primary
-`
-
-const UtilityRow = tiwi.div`
-  flex
-  flex-wrap
+const Direction = tiwi.span`
+  rfd-ink
+  rfd-label
+  inline-flex
   items-center
-  justify-between
   gap-3
-  border-t
-  border-line-0
-  pt-5
 `
 
-const UtilityLink = tiwi(Link)`
-  inline-flex
-  min-h-10
-  items-center
-  gap-1.5
-  rounded-lg
-  px-2
-  py-1.5
-  -ms-2
-  text-xs
-  font-medium
-  text-secondary
-  transition-colors
-  hover:bg-fill-1
-  hover:text-primary
-  sm:min-h-0
-
-  focus-visible:outline-none
-  focus-visible:ring-2
-  focus-visible:ring-focus-ring
+const Arrow = tiwi.span`
+  text-lg
+  rtl:-scale-x-100
 `
 
-const UtilityExternalLink = tiwi.a`
-  inline-flex
-  min-h-10
-  items-center
-  rounded-lg
-  px-2
-  py-1.5
-  -me-2
-  text-xs
-  font-medium
-  text-secondary
-  transition-colors
-  hover:bg-fill-1
-  hover:text-primary
-  sm:min-h-0
-
-  focus-visible:outline-none
-  focus-visible:ring-2
-  focus-visible:ring-focus-ring
+const Title = tiwi.span`
+  block
+  mt-2
+  text-balance
+  font-semibold
+  tracking-[-0.035em]
+  text-lg
+  leading-snug
+  sm:text-2xl
+  group-hover:underline
+  decoration-accent
+  underline-offset-4
 `
 
 //
@@ -151,42 +79,31 @@ const UtilityExternalLink = tiwi.a`
 //
 
 export const RfdPagination: FC<RfdPaginationProps> = props => {
-  const { previous, next, fileName } = props
+  const { previous, next } = props
   const t = useTranslations()
 
   return (
     <Nav aria-label={t('rfds.detail.paginationNav')}>
-      <AdjacentGrid>
-        {previous !== undefined ? (
-          <CardLink to="/rfds/$id" params={{ id: previous.id }} $align="start">
-            <DirectionLabel>&larr; {t('rfds.detail.previous')}</DirectionLabel>
-            <TargetId>{previous.id}</TargetId>
-            <TargetTitle>{previous.title}</TargetTitle>
-          </CardLink>
-        ) : (
-          <EmptySlot />
-        )}
-
-        {next !== undefined ? (
-          <CardLink to="/rfds/$id" params={{ id: next.id }} $align="end">
-            <DirectionLabel>{t('rfds.detail.next')} &rarr;</DirectionLabel>
-            <TargetId>{next.id}</TargetId>
-            <TargetTitle>{next.title}</TargetTitle>
-          </CardLink>
-        ) : (
-          <EmptySlot />
-        )}
-      </AdjacentGrid>
-
-      <UtilityRow>
-        <UtilityLink to="/rfds">
-          <span aria-hidden="true">&larr;</span>
-          <span>{t('rfds.detail.back')}</span>
-        </UtilityLink>
-        <UtilityExternalLink href={getRfdSourceUrl(fileName)} target="_blank" rel="noreferrer">
-          {t('rfds.detail.source')}
-        </UtilityExternalLink>
-      </UtilityRow>
+      {previous ? (
+        <PageLink to="/rfds/$id" params={{ id: previous.id }} rel="prev">
+          <Direction>
+            <Arrow aria-hidden="true">←</Arrow>
+            {t('rfds.detail.previous')}
+            <span>{formatRfdId(previous.id)}</span>
+          </Direction>
+          <Title>{previous.title}</Title>
+        </PageLink>
+      ) : undefined}
+      {next ? (
+        <PageLink to="/rfds/$id" params={{ id: next.id }} rel="next" $next>
+          <Direction>
+            <span>{formatRfdId(next.id)}</span>
+            {t('rfds.detail.next')}
+            <Arrow aria-hidden="true">→</Arrow>
+          </Direction>
+          <Title>{next.title}</Title>
+        </PageLink>
+      ) : undefined}
     </Nav>
   )
 }

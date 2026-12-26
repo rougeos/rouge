@@ -21,6 +21,7 @@ const STATUS_LABEL_KEYS: Record<RfdStatus, MessageKey> = {
 
 interface RfdStatusBadgeProps {
   readonly status: RfdStatus
+  readonly isPill?: boolean
 }
 
 //
@@ -32,30 +33,18 @@ const Badge = tiwi.span`
   shrink-0
   items-center
   gap-1.5
-  rounded-full
-  border
-  border-line-0
-  bg-surface-2
-  px-2.5
-  py-0.5
   text-xs
   font-medium
+  whitespace-nowrap
 
   ${{
-    status: {
-      decided: `
-        text-positive
-      `,
-      refined: `
-        text-warning
-      `,
-      superseded: `
-        text-secondary
-      `,
-      reversed: `
-        text-danger
-      `,
-    },
+    pill: `
+      rounded-full
+      bg-surface-1
+      px-3
+      py-1
+      shadow-xs
+    `,
   }}
 `
 
@@ -88,11 +77,11 @@ const Dot = tiwi.span`
 //
 
 export const RfdStatusBadge: FC<RfdStatusBadgeProps> = props => {
-  const { status } = props
+  const { status, isPill } = props
   const t = useTranslations()
 
   return (
-    <Badge $status={status}>
+    <Badge $pill={isPill}>
       <Dot $status={status} aria-hidden="true" />
       <span>{t(STATUS_LABEL_KEYS[status])}</span>
     </Badge>

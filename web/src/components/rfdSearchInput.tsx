@@ -48,7 +48,7 @@ const StyledInput = tiwi(BaseInput)`
   placeholder:text-placeholder
   transition-colors
   hover:border-line-2
-  sm:min-h-10
+  [&::-webkit-search-cancel-button]:hidden
 
   focus-visible:outline-none
   focus-visible:ring-2

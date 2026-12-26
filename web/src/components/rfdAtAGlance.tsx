@@ -2,6 +2,7 @@ import type { FC } from 'react'
 import tiwi from 'tiwi'
 import { useTranslations } from '../i18n'
 import type { RfdMeta } from '../lib/rfds'
+import { RfdReferences } from './rfdReferences'
 
 //
 // Props.
@@ -16,84 +17,78 @@ interface RfdAtAGlanceProps {
 //
 
 const Card = tiwi.section`
-  overflow-hidden
-  rounded-2xl
-  border
-  border-line-0
-  bg-surface-2
+  rfd-paper
+  relative
+  -mt-14
+  px-6
+  py-6
+  sm:px-8
+  sm:py-7
+  md:-mt-16
 `
 
-const CardHeader = tiwi.div`
+const Header = tiwi.div`
   flex
   items-center
-  gap-2
-  border-b
-  border-line-0
-  bg-surface-3
-  px-4
-  py-2.5
-  sm:px-5
+  justify-between
+  gap-3
 `
 
-const AccentPip = tiwi.span`
-  h-2
-  w-2
-  shrink-0
-  rounded-full
-  bg-accent
+const Heading = tiwi.h2`
+  rfd-label
+  rfd-ink
+  flex
+  items-center
+  gap-3
+  before:bg-accent
+  before:w-7
+  before:h-0.5
 `
 
-const CardHeading = tiwi.h2`
-  text-xs
-  font-semibold
-  tracking-wide
-  uppercase
-  text-secondary-solid
+const Duration = tiwi.span`
+  rfd-muted
+  font-mono
+  text-code-xs
+  tabular-nums
 `
 
 const List = tiwi.dl`
-  divide-y
-  divide-line-0
+  grid
+  gap-5
+  my-6
+  md:grid-cols-3
+  md:gap-0
 `
 
-const Row = tiwi.div`
-  grid
-  grid-cols-1
-  gap-1.5
-  px-4
-  py-4
-  sm:grid-cols-12
-  sm:gap-4
-  sm:px-5
+const Field = tiwi.div`
+  md:border-e
+  md:border-line-1
+  md:px-6
+  md:first:ps-0
+  md:last:pe-0
+  md:last:border-e-0
+  lg:px-8
 `
 
 const Term = tiwi.dt`
-  text-xs
+  text-base
+  tracking-[-0.025em]
   font-semibold
-  text-secondary-solid
-  sm:col-span-3
-  sm:pt-0.5
 `
 
 const Value = tiwi.dd`
-  text-sm
-  leading-relaxed
-  sm:col-span-9
+  rfd-muted
+  mt-2
+  text-[15px]
+  leading-[1.6]
+  text-pretty
+  [overflow-wrap:anywhere]
+`
 
-  ${{
-    emphasis: {
-      primary: `
-        font-medium
-        text-primary
-      `,
-      standard: `
-        text-primary
-      `,
-      tradeoff: `
-        text-secondary
-      `,
-    },
-  }}
+const Sources = tiwi.div`
+  border-t
+  border-line-1
+  pt-5
 `
 
 //
@@ -105,28 +100,28 @@ export const RfdAtAGlance: FC<RfdAtAGlanceProps> = props => {
   const t = useTranslations()
 
   return (
-    <Card aria-labelledby="rfd-at-a-glance-heading">
-      <CardHeader>
-        <AccentPip aria-hidden="true" />
-        <CardHeading id="rfd-at-a-glance-heading">{t('rfds.glance.label')}</CardHeading>
-      </CardHeader>
-
+    <Card aria-labelledby="rfd-glance">
+      <Header>
+        <Heading id="rfd-glance">{t('rfds.glance.label')}</Heading>
+        <Duration>{t('rfds.readingMinutes', { minutes: rfd.readingMinutes })}</Duration>
+      </Header>
       <List>
-        <Row>
+        <Field>
           <Term>{t('rfds.glance.tldr')}</Term>
-          <Value $emphasis="primary">{rfd.tldr}</Value>
-        </Row>
-
-        <Row>
+          <Value>{rfd.tldr}</Value>
+        </Field>
+        <Field>
           <Term>{t('rfds.glance.whyItMatters')}</Term>
-          <Value $emphasis="standard">{rfd.whyItMatters}</Value>
-        </Row>
-
-        <Row>
+          <Value>{rfd.whyItMatters}</Value>
+        </Field>
+        <Field>
           <Term>{t('rfds.glance.keyTradeoff')}</Term>
-          <Value $emphasis="tradeoff">{rfd.keyTradeoff}</Value>
-        </Row>
+          <Value>{rfd.keyTradeoff}</Value>
+        </Field>
       </List>
+      <Sources>
+        <RfdReferences rfd={rfd} />
+      </Sources>
     </Card>
   )
 }

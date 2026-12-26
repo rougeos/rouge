@@ -1,9 +1,10 @@
 import type { FC } from 'react'
-import { Link, createLink } from '@tanstack/react-router'
+import { createLink, Link } from '@tanstack/react-router'
 import tiwi from 'tiwi'
 import { useTranslations } from '../i18n'
-import { findRfdById, getRepoFileUrl, getUnpublishedRfdSourceUrl } from '../lib/rfds'
+import { formatRfdId } from '../lib/rfds'
 import type { RfdMeta } from '../lib/rfds'
+import { RfdPlate } from './rfdPlate'
 import { RfdStatusBadge } from './rfdStatusBadge'
 
 //
@@ -14,432 +15,160 @@ interface RfdHeaderProps {
   readonly rfd: RfdMeta
 }
 
-interface RelationRowProps {
-  readonly label: string
-  readonly ids: readonly string[]
-}
-
 //
 // Style.
 //
 
-const Container = tiwi.header`
-  space-y-6
+const Header = tiwi.header`
+  rfd-grid
+  overflow-hidden
 `
 
-const TopNavRow = tiwi.div`
+const Inner = tiwi.div`
+  rfd-frame
+  pt-5
+  pb-24
+  sm:pt-8
+  sm:pb-28
+  lg:pb-24
+`
+
+const Links = tiwi.div`
   flex
-  flex-wrap
-  items-center
   justify-between
+  items-center
   gap-3
+  text-sm
+  font-medium
 `
 
 const BackLink = tiwi(Link)`
+  rfd-focus
+  rfd-action
   inline-flex
-  min-h-10
+  min-h-11
   items-center
-  gap-1.5
-  rounded-lg
-  px-2
-  py-1.5
-  -ms-2
-  text-xs
-  font-medium
-  text-secondary
-  transition-colors
-  hover:bg-fill-1
-  hover:text-primary
-  sm:min-h-0
-
-  focus-visible:outline-none
-  focus-visible:ring-2
-  focus-visible:ring-focus-ring
+  gap-2
+  rtl:[&>span]:-scale-x-100
 `
 
 const SourceLink = tiwi.a`
+  rfd-action
+  rfd-focus
   inline-flex
-  min-h-10
-  items-center
-  gap-1.5
-  rounded-lg
-  border
-  border-line-1
-  bg-surface-2
-  px-3
-  py-1.5
-  text-xs
-  font-medium
-  text-primary
-  transition-colors
-  hover:bg-fill-2
-  sm:min-h-0
-
-  focus-visible:outline-none
-  focus-visible:ring-2
-  focus-visible:ring-focus-ring
-`
-
-const TitleBlock = tiwi.div`
-  space-y-3
-`
-
-const IdentityRow = tiwi.div`
-  flex
-  flex-wrap
+  min-h-11
   items-center
   gap-2
 `
 
-const IdBadge = tiwi.span`
-  inline-flex
+const Layout = tiwi.div`
+  grid
+  mt-8
   items-center
-  rounded-md
-  border
-  border-line-1
-  bg-surface-2
-  px-2
-  py-0.5
+  lg:grid-cols-[minmax(0,1fr)_17rem]
+  lg:gap-14
+  lg:mt-6
+`
+
+const Meta = tiwi.div`
+  flex
+  flex-wrap
+  items-center
+  gap-x-4
+  gap-y-3
+  text-sm
+`
+
+const Identity = tiwi.div`
+  flex
+  items-center
+  gap-4
+  w-full
+  sm:w-auto
+`
+
+const Number = tiwi.span`
+  rfd-ink
   font-mono
-  text-code-sm
   font-medium
+  tracking-[-0.05em]
   tabular-nums
-  text-primary
+  text-[28px]
+  leading-none
+  sm:text-[34px]
 `
 
-const FeaturedBadge = tiwi.span`
-  inline-flex
-  items-center
-  rounded-full
-  bg-accent-tint
-  px-2.5
-  py-0.5
-  text-xs
+const AreaLink = createLink(tiwi.a`
+  rfd-focus
   font-medium
-  text-primary
-`
+  hover:underline
+  underline-offset-4
+  decoration-accent
+`)
 
-const ReadingTimeText = tiwi.span`
+const DateText = tiwi.time`
+  rfd-muted
   font-mono
   text-code-xs
   tabular-nums
-  text-secondary-solid
 `
 
 const Title = tiwi.h1`
-  text-2xl
-  leading-tight
+  mt-5
+  text-balance
   font-semibold
-  text-primary
-  sm:text-3xl
-  sm:leading-tight
+  text-[clamp(30px,4.2vw,48px)]
+  leading-[1.08]
+  tracking-[-0.05em]
 `
 
-const SupersededBanner = tiwi.div`
-  flex
-  flex-wrap
-  items-center
-  gap-2
-  rounded-xl
-  border
-  border-notice-line
-  bg-notice-fill
-  px-4
-  py-3
-  text-xs
-  text-notice-text
-`
-
-const MetaCard = tiwi.dl`
-  grid
-  grid-cols-1
-  gap-4
-  rounded-2xl
-  border
-  border-line-0
-  bg-surface-2
-  p-4
-  sm:grid-cols-2
-  sm:gap-x-6
-  sm:gap-y-4
-  sm:p-5
-`
-
-const MetaField = tiwi.div`
-  min-w-0
-  space-y-1
-
-  ${{
-    full: `
-      sm:col-span-2
-    `,
-  }}
-`
-
-const MetaLabel = tiwi.dt`
-  text-xs
+const Notice = tiwi.p`
+  mt-4
   font-medium
-  text-secondary-solid
-`
-
-const MetaValue = tiwi.dd`
   text-sm
-  text-primary
-`
-
-const MonoValue = tiwi.dd`
-  font-mono
-  text-code-sm
-  tabular-nums
-  text-primary
-`
-
-const CategoryAnchor = tiwi.a`
-  inline-flex
-  items-center
-  rounded-md
-  text-sm
-  text-primary
-  underline
-  decoration-line-2
-  underline-offset-4
-  transition-colors
-  hover:decoration-accent
-
-  focus-visible:outline-none
-  focus-visible:ring-2
-  focus-visible:ring-focus-ring
-`
-
-const CategoryLink = createLink(CategoryAnchor)
-
-const PillList = tiwi.dd`
-  flex
-  flex-wrap
-  gap-1.5
-  pt-0.5
-`
-
-const RfdPillAnchor = tiwi.a`
-  inline-flex
-  items-center
-  rounded-md
-  border
-  border-line-1
-  bg-surface-1
-  px-2
-  py-0.5
-  font-mono
-  text-code-xs
-  font-medium
-  text-primary
-  transition-colors
-  hover:border-accent
-  hover:bg-fill-1
-
-  focus-visible:outline-none
-  focus-visible:ring-2
-  focus-visible:ring-focus-ring
-`
-
-const RfdPillLink = createLink(RfdPillAnchor)
-
-const ExternalRfdPillLink = tiwi.a`
-  inline-flex
-  items-center
-  gap-1
-  rounded-md
-  border
-  border-line-0
-  bg-surface-1
-  px-2
-  py-0.5
-  font-mono
-  text-code-xs
-  text-secondary
-  transition-colors
-  hover:border-line-2
-  hover:bg-fill-1
-  hover:text-primary
-
-  focus-visible:outline-none
-  focus-visible:ring-2
-  focus-visible:ring-focus-ring
-`
-
-const MissingPill = tiwi.span`
-  inline-flex
-  items-center
-  rounded-md
-  border
-  border-line-0
-  bg-fill-1
-  px-2
-  py-0.5
-  font-mono
-  text-code-xs
-  text-secondary-solid
-`
-
-const SpecPillLink = tiwi.a`
-  inline-flex
-  max-w-full
-  items-center
-  rounded-md
-  border
-  border-line-1
-  bg-surface-1
-  px-2.5
-  py-0.5
-  font-mono
-  text-code-xs
-  text-secondary
-  transition-colors
-  hover:border-line-2
-  hover:bg-fill-1
-  hover:text-primary
-
-  focus-visible:outline-none
-  focus-visible:ring-2
-  focus-visible:ring-focus-ring
-`
-
-const SpecText = tiwi.span`
-  truncate
 `
 
 //
 // Component.
 //
 
-const RelationRow: FC<RelationRowProps> = props => {
-  const { label, ids } = props
-  if (ids.length === 0) {
-    return undefined
-  }
-
-  return (
-    <MetaField $full>
-      <MetaLabel>{label}</MetaLabel>
-      <PillList>
-        {ids.map(targetId => {
-          const target = findRfdById(targetId)
-          if (target !== undefined) {
-            return (
-              <RfdPillLink key={targetId} to="/rfds/$id" params={{ id: target.id }} title={target.title}>
-                {target.id}
-              </RfdPillLink>
-            )
-          }
-          const rawUrl = getUnpublishedRfdSourceUrl(targetId)
-          if (rawUrl !== undefined) {
-            return (
-              <ExternalRfdPillLink key={targetId} href={rawUrl} target="_blank" rel="noreferrer">
-                <span>{targetId}</span>
-                <span aria-hidden="true">&#8599;</span>
-              </ExternalRfdPillLink>
-            )
-          }
-          return <MissingPill key={targetId}>{targetId}</MissingPill>
-        })}
-      </PillList>
-    </MetaField>
-  )
-}
-
 export const RfdHeader: FC<RfdHeaderProps> = props => {
   const { rfd } = props
   const t = useTranslations()
 
   return (
-    <Container>
-      <TopNavRow>
-        <BackLink to="/rfds">
-          <span aria-hidden="true">&larr;</span>
-          <span>{t('rfds.detail.back')}</span>
-        </BackLink>
-
-        <SourceLink href={rfd.rawSourceUrl} target="_blank" rel="noreferrer">
-          {t('rfds.detail.source')}
-        </SourceLink>
-      </TopNavRow>
-
-      <TitleBlock>
-        <IdentityRow>
-          <IdBadge>{rfd.id}</IdBadge>
-          <RfdStatusBadge status={rfd.status} />
-          {rfd.isFeatured ? <FeaturedBadge>{t('rfds.featured.badge')}</FeaturedBadge> : undefined}
-          <ReadingTimeText>{t('rfds.readingMinutes', { minutes: rfd.readingMinutes })}</ReadingTimeText>
-        </IdentityRow>
-        <Title>{rfd.title}</Title>
-      </TitleBlock>
-
-      {rfd.status === 'superseded' ? (
-        <SupersededBanner role="note">
-          <span>{t('rfds.detail.supersededNotice')}</span>
-          {rfd.supersededBy.map(targetId => {
-            const target = findRfdById(targetId)
-            if (target !== undefined) {
-              return (
-                <RfdPillLink key={targetId} to="/rfds/$id" params={{ id: target.id }} title={target.title}>
-                  {target.id}
-                </RfdPillLink>
-              )
-            }
-            const rawUrl = getUnpublishedRfdSourceUrl(targetId)
-            if (rawUrl !== undefined) {
-              return (
-                <ExternalRfdPillLink key={targetId} href={rawUrl} target="_blank" rel="noreferrer">
-                  <span>{targetId}</span>
-                  <span aria-hidden="true">&#8599;</span>
-                </ExternalRfdPillLink>
-              )
-            }
-            return <MissingPill key={targetId}>{targetId}</MissingPill>
-          })}
-        </SupersededBanner>
-      ) : undefined}
-
-      <MetaCard aria-label={t('rfds.detail.metaLabel')}>
-        <MetaField>
-          <MetaLabel>{t('rfds.detail.date')}</MetaLabel>
-          <MonoValue>
-            <time dateTime={rfd.date}>{rfd.date}</time>
-          </MonoValue>
-        </MetaField>
-
-        <MetaField>
-          <MetaLabel>{t('rfds.detail.category')}</MetaLabel>
-          <MetaValue>
-            <CategoryLink to="/rfds" search={{ category: rfd.category }}>
-              {rfd.category}
-            </CategoryLink>
-          </MetaValue>
-        </MetaField>
-
-        <RelationRow label={t('rfds.detail.supersedes')} ids={rfd.supersedes} />
-        <RelationRow label={t('rfds.detail.supersededBy')} ids={rfd.supersededBy} />
-        <RelationRow label={t('rfds.detail.refines')} ids={rfd.refines} />
-        <RelationRow label={t('rfds.detail.refinedBy')} ids={rfd.refinedBy} />
-
-        {rfd.specs.length > 0 ? (
-          <MetaField $full>
-            <MetaLabel>{t('rfds.detail.specs')}</MetaLabel>
-            <PillList>
-              {rfd.specs.map(spec => (
-                <SpecPillLink
-                  key={spec}
-                  href={getRepoFileUrl(spec)}
-                  target="_blank"
-                  rel="noreferrer"
-                >
-                  <SpecText>{spec}</SpecText>
-                </SpecPillLink>
-              ))}
-            </PillList>
-          </MetaField>
-        ) : undefined}
-      </MetaCard>
-    </Container>
+    <Header>
+      <Inner>
+        <Links>
+          <BackLink to="/rfds">
+            <span aria-hidden="true">←</span>
+            {t('rfds.detail.back')}
+          </BackLink>
+          <SourceLink href={rfd.rawSourceUrl} target="_blank" rel="noreferrer">
+            {t('rfds.detail.source')}
+            <span aria-hidden="true">↗</span>
+          </SourceLink>
+        </Links>
+        <Layout>
+          <div>
+            <Meta>
+              <Identity>
+                <Number>{formatRfdId(rfd.id)}</Number>
+                <RfdStatusBadge status={rfd.status} isPill />
+              </Identity>
+              <AreaLink to="/rfds" search={{ category: rfd.category }} hash="decisions">
+                {rfd.category}
+              </AreaLink>
+              <DateText dateTime={rfd.date}>{rfd.date}</DateText>
+            </Meta>
+            <Title>{rfd.title}</Title>
+            {rfd.status === 'superseded' ? (
+              <Notice role="note">{t('rfds.detail.supersededNotice')}</Notice>
+            ) : undefined}
+          </div>
+          <RfdPlate isCompact />
+        </Layout>
+      </Inner>
+    </Header>
   )
 }
