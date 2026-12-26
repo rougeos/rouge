@@ -202,14 +202,14 @@ jobs:
       run: |
         python3 -I os/tools/service-check-test
         sudo python3 -I os/tools/service-check-test
-    # The absence list's own check (os/tools/product-absent, task T257): it
-    # must pass a clean image and fail on a listed element carried, on a
-    # failed listing and on a listed name that is not an element.
     # What the images no longer carry (T322): the check of it against
     # made-up roots, a good one and each fault.
     - &src-image-absent
       name: Self-test of os/tools/image-absent
       run: python3 -I os/tools/image-absent self-test
+    # The absence list's own check (os/tools/product-absent, task T257): it
+    # must pass a clean image and fail on a listed element carried, on a
+    # failed listing and on a listed name that is not an element.
     - &src-product-absence-check
       name: Self-test of the product absence check
       run: os/tools/product-absent self-test
