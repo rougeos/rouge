@@ -3062,7 +3062,9 @@ size.
   compared with the last one, as layer-shell overlays' already are (`PresentDamage`), and a frame
   drawn whole passes those rectangles with `VK_KHR_incremental_present`. Frames are still drawn
   whole. Anything else that decides pixels tells the whole window: effects, native surfaces, changed
-  images, content moved by the GPU, a new clear color or corner radius.
+  images, a new clear color or corner radius. Where content has spatial nodes (a scrolled list), an
+  instance's bytes do not say where it is, so the rectangles are the paint runtime's damage hints,
+  read by a redraw planner of its own (`told_nodes`).
 - **Why**: where no kept picture is used, the compositor redrew the whole window, and any blur over
   it, for a caret (`docs/proposals/app-frame-cost.md`).
 - **Upstream**: its head of 2026-12-23 still does this for overlays only.

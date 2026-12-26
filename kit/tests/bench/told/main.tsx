@@ -133,6 +133,7 @@ const Row = tiwi.view`
   h-7
   px-2
   justify-center
+  hover:bg-blue-300
 `;
 
 const Template = tiwi(TemplateList<RowData>)`

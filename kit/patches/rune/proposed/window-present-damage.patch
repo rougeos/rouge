@@ -2,29 +2,31 @@ host: a Wayland window drawn whole tells the compositor only what changed
 
 A frame with no kept picture to draw over is drawn whole and was presented
 whole, so the compositor redrew the window, and remade what it derives from it,
-for a caret or for nothing at all. Compare each presented frame with the last
-one, as layer-shell overlays already do, and pass those rectangles with
-VK_KHR_incremental_present. Frames are still drawn whole. Where something
-besides the instances decides the pixels, the whole window is told.
+for a caret or for nothing at all. Pass what changed since the last presented
+frame with VK_KHR_incremental_present: by comparing instances, as layer-shell
+overlays already do, and under spatial nodes, where a scrolled instance's
+bytes do not change, by the paint runtime's damage hints, as the redraw planner
+reads them. Frames are still drawn whole. Where something besides these decides
+the pixels, the whole window is told.
 
 diff --git a/CHANGELOG.md b/CHANGELOG.md
-index 3fda1f4f..7f2d38a1 100644
+index 3fda1f4f..e4c9bf40 100644
 --- a/CHANGELOG.md
 +++ b/CHANGELOG.md
 @@ -5,6 +5,8 @@ without a code change (goldens, layout, input), newest first, with the rev that
  
  ## dev
  
-+- **Wayland windows tell the compositor only what changed when a frame is drawn whole.** Where no kept picture is used (discrete GPUs, sizes over a policy's cap, a commit that changes nothing visible), `VK_KHR_incremental_present` now carries the rectangles that differ from the last presented frame, as layer-shell overlays already did, instead of the whole window. Frames are still drawn whole. A frame with effects, native surfaces, changed images or content moved by the GPU is still told whole.
++- **Wayland windows tell the compositor only what changed when a frame is drawn whole.** Where no kept picture is used (discrete GPUs, sizes over a policy's cap, a commit that changes nothing visible), `VK_KHR_incremental_present` now carries the rectangles that differ from the last presented frame, as layer-shell overlays already did, instead of the whole window. Frames are still drawn whole. Under spatial nodes (scrolled or moved content) the rectangles are the paint runtime's damage hints. A frame with effects, native surfaces or changed images is still told whole.
 +
  - **Web a11y: clear stale ARIA attributes on the active hidden text field and stale content/listeners/tabindex on reused mirror nodes.** `focusA11y` tracks each hidden field's active owner key (`_a11yOwnerKey`) and routes `activeText` through `syncFieldA11y` (preserving explicit `aria-label`, `aria-autocomplete`, and `data-testid` overrides without redundant DOM writes) when moving to a different field or non-editable focus-proxy control, preventing stale `aria-invalid`, `aria-required`, `aria-readonly`, `aria-disabled`, `aria-description`, `aria-roledescription`, `aria-placeholder`, `aria-current`, and `aria-multiline` attributes from leaking while preserving the current textbox's semantics when highlighting its own active descendant (clearing only `aria-keyshortcuts`). `ensureA11yNode` removes stored non-automation textbox `click`/`focus` listeners, clears `_textboxBound`, and resets `tabindex` when a reused `div` transitions away from `textbox`; `applyA11yItem` also clears stale `textContent`/`_sig` before `syncScrollContent` on transitions to `noContent` items (`image`, `progressbar`, `group`, or `scroll_x`) and removes the skip-link `tabindex="-1"` when a `div` stops having `role="main"`.
  
  - **Windows: borderless fullscreen now covers the taskbar and clears `WS_MAXIMIZE` when entered from maximized.** `WindowFlags::to_window_styles` and fullscreen flag transitions strip `WS_MAXIMIZE` alongside `WS_OVERLAPPEDWINDOW` while fullscreen (restoring `WindowFlags::MAXIMIZED` and deferring `WS_MAXIMIZE` to `SetWindowPlacement(SW_SHOWMAXIMIZED)` on exit), and `Cloak` (plus `WindowHandle::set_concealed(false)`) re-syncs `ITaskbarList2::MarkFullscreenWindow` (`FALSE` then `TRUE`, plus `SetWindowPos(HWND_TOP)` when visible, foreground, and not always-on-bottom) after `DWMWA_CLOAK` clears and DWM flushes so Explorer demotes the taskbar behind fullscreen windows. (#9648)
 diff --git a/crates/rune-host/src/window/cpu_first/frame_host/setup.rs b/crates/rune-host/src/window/cpu_first/frame_host/setup.rs
-index d70bee45..ba2ec396 100644
+index d70bee45..9653be80 100644
 --- a/crates/rune-host/src/window/cpu_first/frame_host/setup.rs
 +++ b/crates/rune-host/src/window/cpu_first/frame_host/setup.rs
-@@ -100,6 +100,10 @@ use super::*;
+@@ -100,6 +100,12 @@ use super::*;
          timer_frame: TimerFrame::default(),
          loop_frame: LoopFrame::default(),
          damage: Default::default(),
@@ -32,14 +34,16 @@ index d70bee45..ba2ec396 100644
 +        told: Default::default(),
 +        #[cfg(all(unix, not(target_vendor = "apple"), not(target_os = "android")))]
 +        told_over: [0; 5],
++        #[cfg(all(unix, not(target_vendor = "apple"), not(target_os = "android")))]
++        told_nodes: Default::default(),
          presented: None,
          #[cfg(target_os = "windows")]
          covered_draw: CoveredDraw::Current,
 diff --git a/crates/rune-host/src/window/host/create/mod.rs b/crates/rune-host/src/window/host/create/mod.rs
-index 7947b7c8..298d523e 100644
+index 7947b7c8..38717c06 100644
 --- a/crates/rune-host/src/window/host/create/mod.rs
 +++ b/crates/rune-host/src/window/host/create/mod.rs
-@@ -753,6 +753,10 @@ impl Host {
+@@ -753,6 +753,12 @@ impl Host {
              timer_frame: TimerFrame::default(),
              loop_frame: LoopFrame::default(),
              damage: Default::default(),
@@ -47,62 +51,118 @@ index 7947b7c8..298d523e 100644
 +            told: Default::default(),
 +            #[cfg(all(unix, not(target_vendor = "apple"), not(target_os = "android")))]
 +            told_over: [0; 5],
++            #[cfg(all(unix, not(target_vendor = "apple"), not(target_os = "android")))]
++            told_nodes: Default::default(),
              presented: None,
              #[cfg(target_os = "windows")]
              covered_draw: CoveredDraw::Current,
 diff --git a/crates/rune-host/src/window/host/render.rs b/crates/rune-host/src/window/host/render.rs
-index e745fd96..5e4f0c0e 100644
+index e745fd96..c967f45f 100644
 --- a/crates/rune-host/src/window/host/render.rs
 +++ b/crates/rune-host/src/window/host/render.rs
-@@ -25,6 +25,10 @@ static FIRST_ENCODED: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicB
+@@ -16,6 +16,15 @@ use crate::window::win32::handover;
+ /// First frame encoded mark (`crate::marks`).
+ static FIRST_ENCODED: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+ 
++/// How a frame's changes are known, and what it is drawn over (clear color, corner radius).
++#[cfg(all(unix, not(target_vendor = "apple"), not(target_os = "android")))]
++#[doc(hidden)] pub enum Told {
++    /// By its instances, compared as it is presented.
++    Instances(damage::PresentInput, [u32; 5]),
++    /// By the paint runtime's hints, where content has spatial nodes. No rectangles: all of it.
++    Nodes(Option<damage::RectList<[i32; 4]>>, [u32; 5]),
++}
++
+ #[doc(hidden)] pub struct PreparedWindowFrame {
+     #[doc(hidden)] pub frame: rune_gpu::SurfaceTexture,
+     #[doc(hidden)] pub view: rune_gpu::TextureView,
+@@ -25,6 +34,9 @@ static FIRST_ENCODED: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicB
      #[doc(hidden)] pub part: Option<damage::RectList<[i32; 4]>>,
      #[doc(hidden)] pub whole_why: Option<&'static str>,
      #[doc(hidden)] pub present_rect: Option<damage::RectList<[i32; 4]>>,
-+    /// This frame, for what it tells the compositor when it is drawn whole, and what it is drawn
-+    /// over. `None`: its pixels are not told by its instances.
++    /// What this frame tells the compositor when it is drawn whole. `None`: all of it.
 +    #[cfg(all(unix, not(target_vendor = "apple"), not(target_os = "android")))]
-+    #[doc(hidden)] pub told: Option<(damage::PresentInput, [u32; 5])>,
++    #[doc(hidden)] pub told: Option<Told>,
      #[doc(hidden)] pub capture: Option<crate::frame::capture::GpuCaptureBatch>,
      #[doc(hidden)] pub encoded_present_frame_id: Option<crate::present::FrameId>,
      #[doc(hidden)] pub pose_only: bool,
 diff --git a/crates/rune-host/src/window/host/render/prepare.rs b/crates/rune-host/src/window/host/render/prepare.rs
-index fce339cd..725e2d5c 100644
+index fce339cd..94e36ce2 100644
 --- a/crates/rune-host/src/window/host/render/prepare.rs
 +++ b/crates/rune-host/src/window/host/render/prepare.rs
-@@ -74,6 +74,32 @@ fn arm_window_part_damage(
+@@ -74,6 +74,71 @@ fn arm_window_part_damage(
      }
  }
  
-+/// The frame about to be drawn into `l`, as `PresentDamage` compares it, and what it is drawn
-+/// over. `None` where something besides its instances decides its pixels.
++/// How the changes of the frame about to be drawn into `l` are known. `None` where something
++/// besides its instances and spatial nodes decides its pixels.
 +#[cfg(all(unix, not(target_vendor = "apple"), not(target_os = "android")))]
 +fn told_input(
-+    l: &crate::window::surface::Win,
++    l: &mut crate::window::surface::Win,
 +    rt: &crate::runtime::RuntimeCore,
 +    size: (u32, u32),
 +    corners: f32,
++    looped: bool,
 +    instances_only: bool,
-+) -> Option<(damage::PresentInput, [u32; 5])> {
-+    // A moved spatial node places instances elsewhere than they say.
-+    let moved = rt.spatial_nodes().iter().any(|n| *n != rune_paint::SpatialNode::IDENTITY);
-+    if !instances_only || moved || l.alpha.is_some() || !rt.surfaces.is_empty() {
++) -> Option<super::Told> {
++    if !instances_only || l.alpha.is_some() || !rt.surfaces.is_empty() {
 +        return None;
 +    }
-+    let clear = rt.clear_color_for([size.0 as f32, size.1 as f32]).map(f32::to_bits);
-+    let input = damage::PresentInput {
-+        size,
-+        swap: l.swap_generation(),
-+        fade_stops: rt.fade_stops(),
-+        atlas: damage::GlyphAtlas::of(&rt.text.atlas),
-+        instances_only,
-+    };
-+    Some((input, [clear[0], clear[1], clear[2], clear[3], corners.to_bits()]))
++    let clear = rt.clear_color_for([size.0 as f32, size.1 as f32]);
++    let [r, g, b, a] = clear.map(f32::to_bits);
++    let over = [r, g, b, a, corners.to_bits()];
++    if rt.spatial_nodes().is_empty() {
++        let input = damage::PresentInput {
++            size,
++            swap: l.swap_generation(),
++            fade_stops: rt.fade_stops(),
++            atlas: damage::GlyphAtlas::of(&rt.text.atlas),
++            instances_only,
++        };
++        return Some(super::Told::Instances(input, over));
++    }
++    // Instances under a spatial node are not where they say they are, and a scroll changes none of
++    // them. The paint runtime names what changed on screen; the redraw planner judges its hints.
++    #[cfg(any(feature = "partial-damage", test, feature = "test-hooks"))]
++    {
++        let hints = rt
++            .damage_hints()
++            .filter(|_| !looped || rt.paint.spatial.is_chunks_valid_for(rt.instances_digest_key()));
++        let swap = l.swap_generation();
++        let planned = l.told_nodes.plan_with_images_surfaces_scroll_hint_most_spans_and_hints_inline(
++            None,
++            &rt.instances,
++            size,
++            clear,
++            swap,
++            damage::GlyphAtlas::of(&rt.text.atlas),
++            rt.fade_stops(),
++            true,
++            &[],
++            &[],
++            crate::render::upload::prefix::UploadCleanSpans::EMPTY,
++            false,
++            false,
++            damage::MOST_PCT,
++            hints,
++        );
++        let rects = match planned.plan {
++            damage::InlinePlan::Part { present, .. } => Some(present),
++            _ => None,
++        };
++        Some(super::Told::Nodes(rects, over))
++    }
++    #[cfg(not(any(feature = "partial-damage", test, feature = "test-hooks")))]
++    {
++        let _ = looped;
++        None
++    }
 +}
 +
  #[allow(clippy::too_many_arguments)]
  #[doc(hidden)] pub fn prepare_window_render(
      host: &mut Host,
-@@ -137,6 +163,8 @@ fn arm_window_part_damage(
+@@ -137,6 +202,8 @@ fn arm_window_part_damage(
              part: None,
              whole_why: Some("retained pose"),
              present_rect: None,
@@ -111,18 +171,18 @@ index fce339cd..725e2d5c 100644
              capture: None,
              encoded_present_frame_id,
              pose_only: true,
-@@ -151,6 +179,10 @@ fn arm_window_part_damage(
+@@ -151,6 +218,10 @@ fn arm_window_part_damage(
          l.damage.synthetic_present = true;
          profile.mark_uploaded();
          let encoder = renderer.core.track_command_encoder(create_frame_encoder(gpu));
 +        #[cfg(all(unix, not(target_vendor = "apple"), not(target_os = "android")))]
 +        let rt = host.app.rt();
 +        #[cfg(all(unix, not(target_vendor = "apple"), not(target_os = "android")))]
-+        let told = told_input(l, rt, size, corners, true);
++        let told = told_input(l, rt, size, corners, true, true);
          return RenderPrep::Ready(PreparedWindowFrame {
              frame: drawable,
              view,
-@@ -160,6 +192,8 @@ fn arm_window_part_damage(
+@@ -160,6 +231,8 @@ fn arm_window_part_damage(
              part: Some(damage::RectList::single([0, 0, 1, 1])),
              whole_why: None,
              present_rect: None,
@@ -131,20 +191,20 @@ index fce339cd..725e2d5c 100644
              capture: None,
              encoded_present_frame_id,
              pose_only: false,
-@@ -223,6 +257,12 @@ fn arm_window_part_damage(
+@@ -223,6 +296,12 @@ fn arm_window_part_damage(
          looped.is_some(),
      );
      let compositor_active = is_compositor_active(host.app.as_ref());
 +    #[cfg(all(unix, not(target_vendor = "apple"), not(target_os = "android")))]
 +    // Read before the frame's uploads, as the redraw planner below reads the glyph atlas.
-+    let told = host.win.as_ref().and_then(|l| {
++    let told = host.win.as_mut().and_then(|l| {
 +        let instances_only = dirty_images.is_none() && !compositor_active;
-+        told_input(l, host.app.rt(), size, corners, instances_only)
++        told_input(l, host.app.rt(), size, corners, looped.is_some(), instances_only)
 +    });
      #[cfg(any(feature = "partial-damage", test, feature = "test-hooks"))]
      let mut pending_spatial_arm: Option<PendingSpatialArm> = None;
      #[cfg_attr(not(any(feature = "partial-damage", test, feature = "test-hooks")), allow(unused_mut))]
-@@ -652,6 +692,8 @@ fn arm_window_part_damage(
+@@ -652,6 +731,8 @@ fn arm_window_part_damage(
          part,
          whole_why,
          present_rect: None,
@@ -154,7 +214,7 @@ index fce339cd..725e2d5c 100644
          encoded_present_frame_id,
          pose_only: false,
 diff --git a/crates/rune-host/src/window/host/render/submit.rs b/crates/rune-host/src/window/host/render/submit.rs
-index 9aab6481..ac3bb729 100644
+index 9aab6481..c2ebc929 100644
 --- a/crates/rune-host/src/window/host/render/submit.rs
 +++ b/crates/rune-host/src/window/host/render/submit.rs
 @@ -40,6 +40,8 @@ use super::*;
@@ -166,7 +226,7 @@ index 9aab6481..ac3bb729 100644
          mut capture,
          encoded_present_frame_id,
          pose_only,
-@@ -233,9 +235,29 @@ use super::*;
+@@ -233,9 +235,39 @@ use super::*;
      }
      #[cfg(all(unix, not(target_vendor = "apple"), not(target_os = "android")))]
      if host.wayland && !(cfg!(all(target_os = "linux", not(feature = "test-gpu-noop"))) && frame_submission == rune_gpu::SubmissionIndex::new(0))
@@ -177,16 +237,25 @@ index 9aab6481..ac3bb729 100644
 -        damage::vulkan_present::set_present_rects(surface, rects);
 +        // Every presented frame is recorded, also one that tells its own rectangles, so that the
 +        // next is compared with what is on screen. A frame drawn whole tells what differs.
++        let in_place = renderer.core.redraws_in_place(false).is_ok();
 +        let changed = match told {
-+            Some((input, over)) if renderer.core.redraws_in_place(false).is_ok() => {
++            Some(super::Told::Instances(input, over)) if in_place => {
++                l.told_nodes.reset();
 +                if l.told_over != over {
 +                    l.told.reset();
 +                    l.told_over = over;
 +                }
 +                l.told.plan_and_commit(&host.app.rt().instances, input)
 +            }
++            Some(super::Told::Nodes(rects, over)) if in_place => {
++                l.told.reset();
++                // Its planner has recorded it, also when what it is drawn over changed.
++                let is_same = std::mem::replace(&mut l.told_over, over) == over;
++                rects.filter(|_| is_same).map(|rects| rects.to_vec())
++            }
 +            _ => {
 +                l.told.reset();
++                l.told_nodes.reset();
 +                None
 +            }
 +        };
@@ -195,25 +264,28 @@ index 9aab6481..ac3bb729 100644
 +        }
 +    } else {
 +        l.told.reset();
++        l.told_nodes.reset();
      }
      #[cfg(all(
          unix,
-@@ -388,7 +410,9 @@ use super::*;
+@@ -388,7 +420,11 @@ use super::*;
      );
      #[cfg(not(any(target_os = "macos", target_os = "windows")))]
      gpu.queue.present(frame);
 -    if l.surface.as_ref().is_some_and(rune_gpu::Surface::take_present_uncommitted) { l.window.cancel_present_notify(); l.window.request_redraw(); renderer.core.disarm_damage(); }
 +    if l.surface.as_ref().is_some_and(rune_gpu::Surface::take_present_uncommitted) { l.window.cancel_present_notify(); l.window.request_redraw(); renderer.core.disarm_damage();
 +        #[cfg(all(unix, not(target_vendor = "apple"), not(target_os = "android")))]
-+        l.told.reset(); }
++        l.told.reset();
++        #[cfg(all(unix, not(target_vendor = "apple"), not(target_os = "android")))]
++        l.told_nodes.reset(); }
      present_stage.end(); drop(present_wd);
      // `frame` has been consumed by `queue.present`: mark released before any post-present polls.
      host.note_frame_texture_released();
 diff --git a/crates/rune-host/src/window/surface/win.rs b/crates/rune-host/src/window/surface/win.rs
-index e3630bed..b75aac9b 100644
+index e3630bed..4d06cbc1 100644
 --- a/crates/rune-host/src/window/surface/win.rs
 +++ b/crates/rune-host/src/window/surface/win.rs
-@@ -189,6 +189,13 @@ fn platform_monitor_id(_monitor: Option<&winit::monitor::MonitorHandle>) -> Opti
+@@ -189,6 +189,17 @@ fn platform_monitor_id(_monitor: Option<&winit::monitor::MonitorHandle>) -> Opti
      #[doc(hidden)] pub loop_frame: LoopFrame,
      /// What its last frames changed, so the next redraws only that (`damage`).
      #[doc(hidden)] pub damage: damage::Damage,
@@ -224,6 +296,10 @@ index e3630bed..b75aac9b 100644
 +    #[doc(hidden)] pub told: damage::PresentDamage,
 +    #[cfg(all(unix, not(target_vendor = "apple"), not(target_os = "android")))]
 +    #[doc(hidden)] pub told_over: [u32; 5],
++    /// The same where content has spatial nodes, which instances do not say: a redraw planner of
++    /// its own that reads the paint runtime's damage hints.
++    #[cfg(all(unix, not(target_vendor = "apple"), not(target_os = "android")))]
++    #[doc(hidden)] pub told_nodes: damage::Damage,
      /// The last frame presented, while the window rests.
      #[doc(hidden)] pub presented: Option<Presented>,
      /// A frame asked for while other windows covered it, still to draw (`CoveredDraw`).
