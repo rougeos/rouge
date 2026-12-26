@@ -12,18 +12,20 @@ With someone else signed in, a restart and a shutdown take an administrator ([D4
 
 ## The answers
 
-The first comes at once:
+The first comes at once, but for the case at the end of this section:
 
 | Reply | Meaning |
 | --- | --- |
-| `{"parameters":{"state":"begun"},"continues":true}` | Begun. The call stays open. |
+| `{"parameters":{"state":"begun"},"continues":true}` | Begun: the login service has taken the restart, or the service manager the sign-out. The call stays open. |
 | `com.rougeos.Leave.Held` `{lines: [{who, why}]}` | The system has to finish something first, a firmware update for example. Nothing passes it. `who` and `why` are the holder's own words, in the language it was written in. |
 | `com.rougeos.Leave.AdministratorNeeded` `{people: [name], more}` | Others are signed in: `people` are their account names, ten at most, and `more` is how many there are beside those. Nothing was begun. Say who it is; they can sign out first. |
 | `com.rougeos.Leave.NotAllowed` | The caller is not a program of the person at the screen, or is in a sandbox. |
 | `com.rougeos.Leave.BadRequest` | Not a call that can be read, one with a parameter, or one over 4096 bytes. |
-| `com.rougeos.Leave.Failed` `{reason: "unknown"}` | The login service did not say what has to be known first. Nothing was begun, and nothing was refused: offer to try again. |
-| `com.rougeos.Leave.Failed` `{reason: "refused"}` | The system refused it. Nothing was begun, and trying again will not help. |
-| `com.rougeos.Leave.Failed` `{reason: "notYet"}` | A stop is under way already, or the login service did not say whether it took this one. It may still happen. |
+| `com.rougeos.Leave.Failed` `{reason: "unknown"}` | The login service did not say what has to be known first, or the computer is about to sleep. Nothing was begun, and nothing was refused: offer to try again. |
+| `com.rougeos.Leave.Failed` `{reason: "refused"}` | The system refused it, or could not take it. Nothing was begun, and trying again will not help. |
+| `com.rougeos.Leave.Failed` `{reason: "notYet"}` | A stop is under way already, or nobody said whether this one was taken. It may still happen. |
+
+**When the account service stands still altogether,** the first reply takes long, since polkit waits for that service: `refused` after 25 s for a sign-out, `notYet` after 10 s for a restart, which does not come later either. The power button is left: it asks nobody.
 
 A connection that is closed without any reply met more calls at that moment than there are places for: try again. So a caller does not wait for "begun": the first reply can be the last. The other reasons, below, come only after "begun".
 
@@ -41,8 +43,8 @@ After "begun", when all goes well, nothing more comes: the caller ends with its 
 
 | `reason` | Meaning | When |
 | --- | --- | --- |
-| `signOutFailed` | The sign-out ended with an error, or could not be started. | At once; after 25 s if the account service stands still altogether |
-| `stillSignedIn` | It ended well, and the caller is still there. | After 1 s |
+| `signOutFailed` | The sign-out ended with an error. | Within a second of it |
+| `stillSignedIn` | It ended without an error, or never ran because the account service does not start, and the caller is still there. | After 1 s |
 | `takenBack` | The login service took the restart back. | Within a second of it, about 5 s after "begun" |
 | `notYet` | It has not happened, and still may. | After 45 s for a sign-out, 10 s for a restart |
 
@@ -52,9 +54,11 @@ After "begun", when all goes well, nothing more comes: the caller ends with its 
 
 1. The person at the screen is the one whose session is the active one on `seat0`. The caller's user ID, which the kernel gives, must be theirs: asked before anything of the call is read, and again after it. The call never names a person.
 2. A restart is held by a shutdown line of mode `block` or `block-weak` whose holder is root or a system account. The login service takes that account from the bus, not from what the line says.
-3. Everyone else who has a session, at the screen or from afar, is signed in, and it takes an administrator. Not someone whose session is ending, or of whom only programs are left.
-4. It asks the login service, past the lines of people's programs only when there are some. Of those it looks at the account and the kind, never at the texts. With no line at all the login service checks again itself.
-5. For a sign-out it starts `rouge-leave-signout@NAME.service`, a unit of the base's that runs `rouge-accounts signout NAME`.
+3. Everyone else who has a session, at the screen or from afar, is signed in, and it takes an administrator. So is everyone whose service manager runs: while a crashed desktop is started again its person has nothing else. Not someone whose sessions are all ending. Root and the accounts of services hold nobody, an administrator at work as root from afar included.
+   - A sign-out ends the service manager before it closes the folder, so nobody is named once it is done. While it runs they are: their folder is still open.
+   - A session that ended without a sign-out (one from afar, or a desktop that was not started again) leaves the manager for up to a minute. Its person is named until then.
+4. It asks the login service, past the lines of people's programs only when there are some. Of those it looks at the account and the kind, never at the texts. With no line at all the login service checks again itself, for lines of mode `block`.
+5. For a sign-out it starts `rouge-leave-signout@NAME.service`, a unit of the base's that runs `rouge-accounts signout NAME`. It has begun once the service manager has taken the job. How it ended is read from the unit. One that failed stays listed (`systemctl --failed`) until that person's next sign-out by this service.
 
 **What gives it the right** is not in this folder: a polkit rule and that unit, in `os/files/leave-rights`, installed by an element of the base. A change to the service cannot widen them.
 
@@ -66,15 +70,17 @@ After "begun", when all goes well, nothing more comes: the caller ends with its 
 - **Who gets what.** A program of the person at the screen, outside a sandbox: all three calls. Everyone else, root and system services included: `NotAllowed`. The desktop cannot be told from that person's other unsandboxed programs, and is given nothing more ([D183](../../../decisions/D183-an-apps-name-only-restricts.md)): any of them could restart the machine before, unless another person was signed in or held a line. What they gain is that another account's line does not stop them.
 - **A person signed in elsewhere** (another account behind the switch, or from afar) can sign nobody out and restart nothing. The same person, signed in both at the screen and from afar, is one person here: a call from afar passes.
 - **What it reads that others control.** From the person at the screen, one message of at most 4096 bytes within 10 s, into its type; from anyone else nothing. The texts of the system's lines and the names of accounts: cleaned of control characters and of those that turn the direction of writing, cut to 120 characters, never put into a command or the journal. The account name, from the login service: checked against the account service's rule before it goes into a unit's name.
-- **When it cannot tell.** `Failed` with `unknown`, and nothing is begun. A list in which the caller is missing is not believed. When the login service cannot give its list, the answer is `unknown`: the menu says so, and the power button is left.
+- **When it cannot tell.** `Failed` with `unknown`, and nothing is begun. A list in which the caller is missing is not believed. When the login service cannot give its list, which is so when the list is too long too, the answer is `unknown`: the menu says so, and the power button is left.
 - **How long it may take.** The questions before the order have 10 s together, the order itself 10 s.
 - **Limits.** Four calls per user ID and 16 in all, root apart: 21 threads made at the start, and one program at most for each that serves, so `TasksMax=41`; `MemoryMax=48M` (seen: 22 MB, with four calls at once over thousands of lines). Another account's call is answered before it is read, so a silent connection holds its place for that moment only. Four other accounts that keep opening them can still turn a call away; the next one gets through. A sandboxed app shares its person's four, and holds one for the moment of the check. That person's own programs can fill their four; they could end the desktop too.
 
 ## What is left open
 
-- **A gap of milliseconds.** When a person's line has to be passed, the order says "past every line". A line of the system's that starts between the look and the order does not hold then. A firmware update that begins in that moment is cut. Someone who signs in at that moment is signed out by the restart.
+- **A gap between the look and the stop.** Milliseconds as a rule, but the login service first waits for polkit, 10 s at the most, and then up to 5 s for programs that delay the stop.
+  - Someone who signs in in that time is signed out by the restart.
+  - A line of the system's that starts before the order is taken does not hold it when a person's line has to be passed, since the order then says "past every line". A weak one (`block-weak`) does not hold it in any case. A firmware update that begins in that moment is cut. Once the order is taken, the login service accepts no new line.
 - **The login service has no separate right** for a restart through kexec or for one of the programs alone: polkit gives this user those too. The code asks for neither.
-- **A folder that would not close** before a restart is reported by the account service in its log only. Nobody sees it at the next sign-in (a follow-up of T878).
+- **A folder that would not close is told to nobody,** at a sign-out as at a restart. The person's programs have ended by then, the caller among them, and the account service says it in its log only: that the folder is still open, or that the last writes may be lost. One follow-up of T878 covers both: the account service keeps the result, and the sign-in screen says it.
 
 ## Tests
 

@@ -6851,14 +6851,17 @@ def t_leave_service():
         "root": no, "service": no, "behind": no, "behind-signout": no, "sandbox": no,
         "others": others, "others-off": others, "others-past": r"[01]\.\d BadRequest {}",
         "both-stay": "ann bob open open b false", "held": r"[01]\.\d " + held, "bob-out": "0 closed",
+        "crashed": "0 1 active " + others, "bob-left": r"0 after \d{1,4} ms",
         "refused": r'[01]\.\d Failed {"reason":"refused"}',
         "taken-back": r'0\.\d begun; [456]\.\d Failed {"reason":"takenBack"}',
         "unit-by-ann": "[1-9][0-9]*", "unit-stop": "[1-9][0-9]*", "unit-other": "[1-9][0-9]*",
         "signout-fails": r'0\.\d begun; [0-4]\.\d Failed {"reason":"signOutFailed"}',
-        "silent": "4", "signout-fails-on": "6", "signout-starts": "7",
-        "signout-frozen": r'0\.\d begun; 2[56]\.\d Failed {"reason":"signOutFailed"}', "frozen-later": "open",
+        "silent": "4 open", "silent-fifth": no, "silent-ann": others, "signout-fails-on": "6",
+        "unit-made-up": r".*rouge-leave-signout@x\.service was already loaded or has a fragment file\.", "signout-starts": "7",
+        "signout-frozen": r'2[56]\.\d Failed {"reason":"refused"}', "restart-frozen": r'1[01]\.\d Failed {"reason":"notYet"}',
+        "frozen-later": "open b false",
         "signout-hangs": r'0\.\d begun; 4[56]\.\d Failed {"reason":"notYet"}',
-        "signout-later": "closed", "signin-again": "0", "signin-during": r"0 \d+ ms", "signout-finished": "2", "gone": "0", "last-word": r"rouge-leave: uid \d+: SignOut", "big": "whole",
+        "signout-later": "closed", "signin-again": "0", "signin-during": r"0 \d+ ms", "signout-finished": "2", "failed-stays": "failed", "failed-gone": "inactive", "gone": "0", "last-word": r"rouge-leave: uid \d+: SignOut", "big": "whole",
         "service-is": "active 0 .*",
     }
     wrong = [f"{k}: {c.get(k)!r}, not {w}" for k, w in want.items() if not re.fullmatch(w, c.get(k) or "")]
@@ -6873,14 +6876,16 @@ def t_leave_service():
             and '"data_may_be_lost":false' in closed and 0 < first <= 3000 and 0 < last <= 20000)
     record("LV2", "One call to sign out or restart, for the person at the screen alone, says when it did not work",
            "Ann is at the screen, Bob signed in behind her, each with a line that keeps the computer from stopping. "
-           "rouge-leave answers NotAllowed to root, a system service, Bob (four connections of his that say nothing among them) and "
-           "a sandboxed app of Ann's. To Ann it says that a restart and a shutdown take an administrator, with Bob's name and nothing "
-           "of his line; a parameter does not go past that, and 7 s later both are signed in still. It names a line of the "
+           "rouge-leave answers NotAllowed to root, a system service, Bob (and while four "
+           "connections of his that say nothing are open, to a fifth of his, and serves Ann), and to a sandboxed app of Ann's, by whichever sign. To Ann it says that a restart and a shutdown take an administrator, with Bob's name and nothing "
+           "of his line; a parameter does not go past that, and 7 s later both are signed in still. The same "
+           "once Bob's desktop has crashed and only his service manager runs; once he is signed out nothing of his counts. It names a line of the "
            "system's. Once Bob has signed out, Ann's own line holds nothing: it says at once that a masked restart is refused, within 7 s that the "
            "login service took one back, within 5 s that the sign-out's unit failed (and six times more in a row, each one really started), and after 45 s that a "
            "sign-out that takes 50 s has not happened yet (and it does). With an account service that stands still altogether it says "
-           "after 25 s that the sign-out failed, and it does not happen later either. A person may not start that unit, "
-           "nor its own user stop it or start another. A sign-out ends her session and keeps 100 MB just written, and a "
+           "after 25 s that the sign-out was refused, never that it began, and after 10 s that a restart has not happened; neither "
+           "happens later. A person may not start that unit, "
+           "nor its own user stop it, start another or make one up under its name. A sign-out ends her session and keeps 100 MB just written, and a "
            "sign-in that comes during it waits and succeeds. A restart, with nobody else signed in, goes through: it stops rouge-leave "
            "within 3 s and closes her folder within 20 s, with nothing lost", not wrong and good,
            "\n".join(["not as wanted: " + w for w in wrong] or ["every call as wanted"])

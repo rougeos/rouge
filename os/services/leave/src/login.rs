@@ -37,7 +37,9 @@ pub enum NotTaken {
     /// A line that was not there a moment ago.
     Held,
     Refused(String),
-    /// No reply, or one under way already: it may still happen.
+    /// The login service is busy with another: a stop, or a sleep.
+    UnderWay,
+    /// No reply: it may still happen.
     MayBe(String),
 }
 
@@ -179,6 +181,13 @@ impl Session {
     fn is_of_a_person(&self) -> bool {
         self.context.class.starts_with("user") && self.runtime.state != "closing"
     }
+
+    /// Does it show that its person is signed in? Their service manager's
+    /// does too: while their desktop is started again after a crash they have
+    /// no other. A sign-out ends the manager before it closes the folder.
+    fn is_of_someone_signed_in(&self) -> bool {
+        self.is_of_a_person() || self.context.class.starts_with("manager") && self.runtime.state != "closing"
+    }
 }
 
 #[derive(Deserialize)]
@@ -306,7 +315,7 @@ impl Login {
     /// order comes one question sooner after the look.
     pub fn signed_in(&self, caller: u32, end: Instant) -> Result<Vec<Someone>, Fault> {
         let sessions: Vec<Session> = self.list("io.systemd.Login.ListSessions", "{}", true, "io.systemd.Login.NoSuchSession", end)?;
-        let uids = || sessions.iter().filter(|s| s.is_of_a_person()).map(|s| s.context.uid);
+        let uids = || sessions.iter().filter(|s| s.is_of_someone_signed_in()).map(|s| s.context.uid);
         let users: Vec<User> = if uids().any(|u| u != caller && !is_system(u)) {
             self.list("io.systemd.Login.ListUsers", "{}", true, "io.systemd.Login.NoSuchUser", end)?
         } else {
@@ -365,7 +374,7 @@ impl Login {
         match self.ask(method, &format!(r#"{{"skipInhibitors":{past_lines}}}"#), false, end, |_: One<'_, Nothing, Never>| {}) {
             Ok(None) => Ok(()),
             Ok(Some(e)) if e == "io.systemd.Shutdown.BlockedByInhibitor" => Err(NotTaken::Held),
-            Ok(Some(e)) if e == "io.systemd.Shutdown.AlreadyInProgress" => Err(NotTaken::MayBe(e)),
+            Ok(Some(e)) if e == "io.systemd.Shutdown.AlreadyInProgress" => Err(NotTaken::UnderWay),
             Ok(Some(e)) => Err(NotTaken::Refused(e)),
             Err(f) if f.is_unsent => Err(NotTaken::Refused(f.why)),
             Err(f) => Err(NotTaken::MayBe(f.why)),

@@ -27,7 +27,7 @@ pub enum Decision {
     No(Answer),
     /// Ask the login service; `past_lines` when a person's line has to be
     /// passed. With no line at all it is false, and the login service then
-    /// checks again itself.
+    /// checks again itself: for a line of mode `block`, not for a weak one.
     Go { past_lines: bool },
 }
 

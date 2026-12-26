@@ -13,6 +13,8 @@ use std::sync::{Arc, Mutex};
 const PAUL: &str = r#"{"parameters":{"context":{"UID":1000,"Class":"user","Remote":false},"runtime":{"Id":"4","State":"active"}}}"#;
 const PAUL_USER: &str = r#"{"parameters":{"context":{"UID":1000,"Name":"paul"},"runtime":{}}}"#;
 
+/// What the sign-out's unit is like while its job runs.
+const UNDER_WAY: &str = "echo Job=71; echo ActiveState=activating";
 /// In place of a reply: none comes, and the connection stays open.
 const HANGS: &str = "hangs";
 /// In front of a reply: it comes after 0.7 s.
@@ -40,7 +42,7 @@ impl Fake {
             let mut open = Vec::new();
             for s in l.incoming() {
                 let mut s = s.unwrap();
-                let Ok(b) = read_message(&mut s, 4096, Duration::from_secs(5)) else { continue };
+                let Ok(b) = read_message(&mut s, 4096, Duration::from_secs(60)) else { continue };
                 let call: serde_json::Value = serde_json::from_slice(&b).unwrap();
                 asked.lock().unwrap().push(String::from_utf8(b).unwrap());
                 let mut m = replies.lock().unwrap();
@@ -56,7 +58,7 @@ impl Fake {
                         std::thread::sleep(Duration::from_millis(700));
                         r
                     });
-                    let _ = write_message(&mut s, r.as_bytes(), Duration::from_secs(5));
+                    let _ = write_message(&mut s, r.as_bytes(), Duration::from_secs(60));
                 }
             }
         });
@@ -67,7 +69,7 @@ impl Fake {
         for m in ["io.systemd.Login.ListInhibitors", "io.systemd.Shutdown.Reboot", "io.systemd.Shutdown.PowerOff"] {
             f.says(m, &[&["{}"]]);
         }
-        f.program("systemctl", "echo \"$@\" > $0.args; exec sleep 60");
+        f.signs_out("exit 0", UNDER_WAY);
         f.program("busctl", "echo b true");
         f
     }
@@ -82,6 +84,12 @@ impl Fake {
         std::fs::set_permissions(&p, std::fs::Permissions::from_mode(0o755)).unwrap();
     }
 
+    /// A `systemctl` that does `start` when it is told to start the unit, and
+    /// `show` when it is asked about it.
+    fn signs_out(&self, start: &str, show: &str) {
+        self.program("systemctl", &format!("if [ \"$1\" = show ]; then {show}; else echo \"$@\" > $0.args; {start}; fi"));
+    }
+
     /// Marie is signed in too, from afar, beside things that are nobody's.
     fn with_marie(self) -> Fake {
         self.says(
@@ -93,7 +101,7 @@ impl Fake {
                     r#"{"parameters":{"context":{"UID":1000,"Class":"user"},"runtime":{"State":"active"}},"continues":true}"#,
                     r#"{"parameters":{"context":{"UID":1001,"Class":"user"},"runtime":{"State":"online"}},"continues":true}"#,
                     r#"{"parameters":{"context":{"UID":1001,"Class":"manager"},"runtime":{"State":"active"}},"continues":true}"#,
-                    r#"{"parameters":{"context":{"UID":1002,"Class":"manager"},"runtime":{"State":"active"}},"continues":true}"#,
+                    r#"{"parameters":{"context":{"UID":1002,"Class":"manager"},"runtime":{"State":"closing"}},"continues":true}"#,
                     r#"{"parameters":{"context":{"UID":1003,"Class":"user"},"runtime":{"State":"closing"}},"continues":true}"#,
                     r#"{"parameters":{"context":{"UID":0,"Class":"user_early"},"runtime":{"State":"active"}},"continues":true}"#,
                     r#"{"parameters":{"context":{"UID":120,"Class":"greeter"},"runtime":{"State":"online"}}}"#,
@@ -104,12 +112,15 @@ impl Fake {
         self
     }
 
+    /// It gives a sign-out and a stop `seconds`. These tests run where images
+    /// are built, on machines that may stand still for seconds: so what ends
+    /// by itself gets thirty, and no limit is there but to end what hangs.
     fn service(&self, seconds: u64) -> Service {
         Service {
             login: Login { socket: self.dir.join("login") },
             systemctl: self.dir.join("systemctl"),
             busctl: self.dir.join("busctl"),
-            ask_time: ASK_TIME,
+            ask_time: Duration::from_secs(60),
             sign_out_time: Duration::from_secs(seconds),
             stop_time: Duration::from_secs(seconds),
         }
@@ -117,20 +128,12 @@ impl Fake {
 
     /// Make `call` as `uid`; what came back, and after how long the last.
     fn call(&self, uid: u32, call: Call) -> (Vec<String>, Duration) {
-        let (mut mine, mut its) = UnixStream::pair().unwrap();
-        write_message(&mut mine, &message(&call), WRITE_TIME).unwrap();
-        let t = Instant::now();
-        let a = self.service(3).serve(&mut its, uid);
-        let took = t.elapsed();
-        drop(its);
-        // Turned away before its message was read, a caller gets the answer,
-        // then a reset: what came before the error counts.
-        let mut all = Vec::new();
-        let _ = std::io::Read::read_to_end(&mut mine, &mut all);
-        let all = String::from_utf8(all).unwrap();
-        let mut out: Vec<String> = all.split_terminator('\0').map(Into::into).collect();
-        out.extend(a.map(|a| String::from_utf8(a.bytes()).unwrap()));
-        (out, took)
+        replies(&self.service(3), uid, true, sent(&message(&call)))
+    }
+
+    /// The same for Paul's call that ends by itself, long before its time.
+    fn call_that_ends(&self, call: Call) -> (Vec<String>, Duration) {
+        replies(&self.service(30), 1000, true, sent(&message(&call)))
     }
 
     fn orders(&self) -> Vec<String> {
@@ -142,6 +145,29 @@ impl Drop for Fake {
     fn drop(&mut self) {
         let _ = std::fs::remove_dir_all(&self.dir);
     }
+}
+
+/// A connection, the caller's end first, on which `message` has been sent.
+fn sent(message: &[u8]) -> (UnixStream, UnixStream) {
+    let (mut mine, its) = UnixStream::pair().unwrap();
+    write_message(&mut mine, message, WRITE_TIME).unwrap();
+    (mine, its)
+}
+
+/// What the caller reads from its end until the other is closed, reply by
+/// reply, each with its NUL there, and after how long it is closed.
+fn replies(svc: &Service, uid: u32, is_user_unsandboxed: bool, (mut mine, mut its): (UnixStream, UnixStream)) -> (Vec<String>, Duration) {
+    let t = Instant::now();
+    svc.attend(&mut its, uid, is_user_unsandboxed);
+    let took = t.elapsed();
+    drop(its);
+    // Turned away before its message was read, a caller gets the answer,
+    // then a reset: what came before the error counts.
+    let mut all = Vec::new();
+    let _ = mine.read_to_end(&mut all);
+    let all = String::from_utf8(all).unwrap();
+    assert!(all.is_empty() || all.ends_with('\0'), "a reply without its end: {all}");
+    (all.split_terminator('\0').map(Into::into).collect(), took)
 }
 
 fn message(call: &Call) -> Vec<u8> {
@@ -165,6 +191,7 @@ fn line(uid: u32, what: &str, mode: &str) -> String {
     format!(r#"{{"parameters":{{"context":{{"What":[{what}],"Who":"W","Why":"Y","Mode":"{mode}","UID":{uid}}},"runtime":{{}}}}}}"#)
 }
 const NOT_ALLOWED: &str = r#"{"error":"com.rougeos.Leave.NotAllowed","parameters":{}}"#;
+const BAD_REQUEST: &str = r#"{"error":"com.rougeos.Leave.BadRequest","parameters":{}}"#;
 const RESTART: Call = Call::Stop(How::Restart);
 const HELD: &str = r#"{"error":"com.rougeos.Leave.Held","parameters":{"lines":[{"who":"W","why":"Y"}]}}"#;
 const LINES: &str = "io.systemd.Login.ListInhibitors";
@@ -189,6 +216,10 @@ fn only_the_person_at_the_screen() {
         assert_eq!(f.call(1000, RESTART).0, [NOT_ALLOWED], "{session}");
     }
     assert!(f.orders().is_empty() && !Path::new(&f.dir.join("systemctl.args")).exists());
+    // An app of theirs in a sandbox: nothing is even asked.
+    let f = Fake::new();
+    assert_eq!(replies(&f.service(3), 1000, false, sent(&message(&RESTART))).0, [NOT_ALLOWED]);
+    assert!(f.asked.lock().unwrap().is_empty());
 }
 
 #[test]
@@ -301,15 +332,14 @@ fn thousands_of_lines_hide_none() {
     assert_eq!(f.call(1000, RESTART).0[0], begun());
 }
 
-/// Two people who are not signed in any more, one of whom only programs are
-/// left and one whose session is closing: the computer may stop, with a line
-/// of theirs or without.
+/// Two people who are signing out, one whose service manager is ending and one
+/// whose session is: the computer may stop, with a line of theirs or without.
 #[test]
 fn who_is_not_signed_in_any_more_holds_nobody() {
     let f = Fake::new();
     let sessions = [
         more(PAUL),
-        more(&PAUL.replace("1000", "1002").replace(r#""user""#, r#""manager""#)),
+        more(&PAUL.replace("1000", "1002").replace(r#""user""#, r#""manager""#).replace(r#""active""#, r#""closing""#)),
         PAUL.replace("1000", "1003").replace(r#""active""#, r#""closing""#),
     ];
     let sessions: Vec<&str> = sessions.iter().map(|s| s.as_str()).collect();
@@ -321,6 +351,25 @@ fn who_is_not_signed_in_any_more_holds_nobody() {
     }
 }
 
+/// Marie's desktop has crashed and is started again: for some seconds she has
+/// no session but her service manager's, with her programs under it.
+#[test]
+fn whose_desktop_starts_again_is_signed_in() {
+    for class in ["manager", "manager-early"] {
+        for state in ["active", "online", "opening"] {
+            let f = Fake::new().with_marie();
+            let hers = |class: &str, state: &str| PAUL.replace("1000", "1001").replace(r#""user""#, &format!("{class:?}")).replace(r#""active""#, &format!("{state:?}"));
+            f.says("io.systemd.Login.ListSessions", &[&[PAUL], &[PAUL], &[&more(PAUL), &more(&hers("user", "closing")), &hers(class, state)]]);
+            assert_eq!(f.call(1000, RESTART).0, [needed(&["marie"])], "{class} {state}");
+            assert!(f.orders().is_empty());
+        }
+    }
+    // It puts nobody at the screen.
+    let f = Fake::new();
+    f.says("io.systemd.Login.ListSessions", &[&[&PAUL.replace(r#""user""#, r#""manager""#)]]);
+    assert_eq!(f.call(1000, RESTART).0, [NOT_ALLOWED]);
+}
+
 /// Another's connection that says nothing is answered without waiting for it
 /// to speak. This shows the order of the two and no more: that its place is
 /// then free, and the person at the screen served, is seen on the image (LV2,
@@ -329,10 +378,8 @@ fn who_is_not_signed_in_any_more_holds_nobody() {
 #[test]
 fn another_is_answered_before_anything_is_read() {
     let f = Fake::new();
-    let (_silent, mut its) = UnixStream::pair().unwrap();
-    let t = Instant::now();
-    assert_eq!(f.service(3).serve(&mut its, 1001), Some(Answer::NotAllowed {}));
-    assert!(t.elapsed() < READ_TIME / 2, "{:?}", t.elapsed());
+    // Read first, it would be closed without a word.
+    assert_eq!(replies(&f.service(3), 1001, true, UnixStream::pair().unwrap()).0, [NOT_ALLOWED]);
 }
 
 /// A call over the bound is answered, whether or not it ever ends; one that
@@ -342,20 +389,18 @@ fn a_call_too_long_is_told_so() {
     let f = Fake::new();
     let long = |n: usize| [&message(&RESTART)[..], &b" ".repeat(n - message(&RESTART).len())].concat();
     for (sent, answer) in [
-        ([long(CALL_MAX + 1), vec![0]].concat(), Some(Answer::BadRequest {})),
-        (long(3 * CALL_MAX), Some(Answer::BadRequest {})),
-        (long(CALL_MAX), None),
+        ([long(CALL_MAX + 1), vec![0]].concat(), &[BAD_REQUEST][..]),
+        (long(3 * CALL_MAX), &[BAD_REQUEST]),
+        (long(CALL_MAX), &[]),
     ] {
-        let (mut mine, mut its) = UnixStream::pair().unwrap();
+        let (mut mine, its) = UnixStream::pair().unwrap();
         std::io::Write::write_all(&mut mine, &sent).unwrap();
         mine.shutdown(std::net::Shutdown::Write).unwrap();
-        assert_eq!(f.service(3).serve(&mut its, 1000), answer, "{}", sent.len());
+        assert_eq!(replies(&f.service(3), 1000, true, (mine, its)).0, answer, "{}", sent.len());
     }
     assert!(f.orders().is_empty());
     // The longest there may be is a call like any other.
-    let (mut mine, mut its) = UnixStream::pair().unwrap();
-    write_message(&mut mine, &long(CALL_MAX), WRITE_TIME).unwrap();
-    f.service(1).serve(&mut its, 1000);
+    assert_eq!(replies(&f.service(1), 1000, true, sent(&long(CALL_MAX))).0[0], begun());
     assert_eq!(f.orders().len(), 1);
 }
 
@@ -381,11 +426,9 @@ fn the_questions_have_one_end() {
         let f = if method.ends_with("ListUsers") { Fake::new().with_marie() } else { Fake::new() };
         f.says(method, &[&[HANGS]]);
         let svc = Service { ask_time: Duration::from_secs(2), ..f.service(3) };
-        let (mut mine, mut its) = UnixStream::pair().unwrap();
-        write_message(&mut mine, &message(&RESTART), WRITE_TIME).unwrap();
-        let t = Instant::now();
-        assert_eq!(svc.serve(&mut its, 1000), Some(Answer::Failed { reason: Reason::Unknown }), "{method}");
-        assert!((1900..9000).contains(&t.elapsed().as_millis()), "{method}: {:?}", t.elapsed());
+        let (r, t) = replies(&svc, 1000, true, sent(&message(&RESTART)));
+        assert_eq!(r, [failed("unknown")], "{method}");
+        assert!((1900..50_000).contains(&t.as_millis()), "{method}: {t:?}");
         assert!(f.orders().is_empty());
     }
     // Each is slow, none is too slow, and together they are.
@@ -394,9 +437,7 @@ fn the_questions_have_one_end() {
     f.says(LINES, &[&[&format!("{SLOW}{{}}")]]);
     assert_eq!(f.call(1000, RESTART).0[0], begun());
     let svc = Service { ask_time: Duration::from_secs(2), ..f.service(3) };
-    let (mut mine, mut its) = UnixStream::pair().unwrap();
-    write_message(&mut mine, &message(&RESTART), WRITE_TIME).unwrap();
-    assert_eq!(svc.serve(&mut its, 1000), Some(Answer::Failed { reason: Reason::Unknown }));
+    assert_eq!(replies(&svc, 1000, true, sent(&message(&RESTART))).0, [failed("unknown")]);
     assert_eq!(f.orders().len(), 1);
     // Its queue is full: nobody takes the connection.
     let f = Fake::new();
@@ -406,7 +447,7 @@ fn the_questions_have_one_end() {
     let _first = UnixStream::connect(f.dir.join("full")).unwrap();
     let t = Instant::now();
     let e = Login { socket: f.dir.join("full") }.at_the_screen(t + Duration::from_millis(400)).unwrap_err();
-    assert!(e.is_unsent && (350..9000).contains(&t.elapsed().as_millis()), "{e:?} {:?}", t.elapsed());
+    assert!(e.is_unsent && (350..50_000).contains(&t.elapsed().as_millis()), "{e:?} {:?}", t.elapsed());
     // An order that was never sent was not taken; one without a reply may be.
     let nobody = Login { socket: f.dir.join("nobody") };
     assert!(matches!(nobody.stop(How::Restart, false), Err(NotTaken::Refused(_))));
@@ -434,9 +475,8 @@ fn others_take_an_administrator() {
     assert_eq!(f.call(1000, RESTART).0, [needed(&["1001"])]);
     // The one that once went past the others is no call any more.
     let f = Fake::new().with_marie();
-    let (mut mine, mut its) = UnixStream::pair().unwrap();
-    write_message(&mut mine, br#"{"method":"com.rougeos.Leave.Restart","parameters":{"evenWithOthers":true},"more":true}"#, WRITE_TIME).unwrap();
-    assert_eq!(f.service(3).serve(&mut its, 1000), Some(Answer::BadRequest {}));
+    let past = sent(br#"{"method":"com.rougeos.Leave.Restart","parameters":{"evenWithOthers":true},"more":true}"#);
+    assert_eq!(replies(&f.service(3), 1000, true, past).0, [BAD_REQUEST]);
     // Alone, each is the login service's own order.
     let f = Fake::new();
     assert_eq!(f.call(1000, Call::Stop(How::ShutDown)).0[0], begun());
@@ -466,42 +506,67 @@ fn a_line_that_comes_between_is_named() {
 #[test]
 fn a_restart_that_does_not_happen_is_said() {
     let f = Fake::new();
-    // It prepares for a second, then the login service takes it back.
-    f.program("busctl", "n=$(cat $0.n 2>/dev/null || echo 0); echo $((n + 1)) > $0.n; [ $n -lt 2 ] && echo b true || echo b false");
-    let (r, t) = f.call(1000, RESTART);
-    assert_eq!(r, [begun(), failed("takenBack")]);
-    assert!(t < Duration::from_secs(9), "{t:?}");
+    // It prepares for two seconds, then the login service takes it back.
+    f.program("busctl", "n=$(cat $0.n 2>/dev/null || echo 0); echo $((n + 1)) > $0.n; [ $n -lt 4 ] && echo b true || echo b false");
+    assert_eq!(f.call_that_ends(RESTART).0, [begun(), failed("takenBack")]);
     // No word, no bus, or a login service that started again: the time.
-    for busctl in ["echo b false", "exit 1", "exec sleep 60", "echo b true"] {
+    // The right words from one that failed are none.
+    let failing = "n=$(cat $0.m 2>/dev/null || echo 0); echo $((n + 1)) > $0.m; [ $n -lt 2 ] && echo b true || { echo b false; exit 1; }";
+    for busctl in ["echo b false", "exit 1", "exec sleep 60", "echo b true", failing] {
         f.program("busctl", busctl);
         let (r, t) = f.call(1000, RESTART);
         assert_eq!(r, [begun(), failed("notYet")], "{busctl}");
-        assert!((3000..9000).contains(&t.as_millis()), "{busctl}: {t:?}");
+        assert!((3000..50_000).contains(&t.as_millis()), "{busctl}: {t:?}");
     }
     f.says("io.systemd.Shutdown.Reboot", &[&[r#"{"error":"io.systemd.System","parameters":{"errno":13}}"#]]);
     assert_eq!(f.call(1000, RESTART).0, [failed("refused")]);
-    for maybe in [&[][..], &[r#"{"error":"io.systemd.Shutdown.AlreadyInProgress","parameters":{}}"#]] {
+    let busy = r#"{"error":"io.systemd.Shutdown.AlreadyInProgress","parameters":{}}"#;
+    for maybe in [&[][..], &[busy]] {
         f.says("io.systemd.Shutdown.Reboot", &[maybe]);
         assert_eq!(f.call(1000, RESTART).0, [failed("notYet")]);
     }
+    // What it is busy with is a sleep: no restart will come of it.
+    f.program("busctl", "echo b false");
+    assert_eq!(f.call(1000, RESTART).0, [failed("unknown")]);
 }
 
 #[test]
 fn a_sign_out_that_does_not_happen_is_said() {
     let f = Fake::new();
-    f.program("systemctl", "echo \"$@\" > $0.args; exit 1");
+    // With and without the line for "no job", which systemctl may leave out.
+    for no_job in ["echo Job=0", "echo Job=", "true"] {
+        // It fails after a second: the failure before it, from an earlier
+        // sign-out, is not read as this one's.
+        f.signs_out("rm -f $0.n", &format!("if [ -e $0.n ]; then {no_job}; else echo Job=71; touch $0.n; fi; echo ActiveState=failed"));
+        let (r, t) = f.call_that_ends(Call::SignOut);
+        assert_eq!(r, [begun(), failed("signOutFailed")]);
+        assert!(t.as_millis() >= 500, "{t:?}");
+        assert_eq!(std::fs::read_to_string(f.dir.join("systemctl.args")).unwrap(), "--no-ask-password --no-block start rouge-leave-signout@paul.service\n");
+        f.signs_out("exit 0", &format!("{no_job}; echo ActiveState=inactive"));
+        let (r, t) = f.call_that_ends(Call::SignOut);
+        assert_eq!(r, [begun(), failed("stillSignedIn")]);
+        assert!(t >= LAST_MOMENT, "{t:?}");
+    }
+    // It takes long, or the service manager does not say how it is.
+    for show in [UNDER_WAY, "exit 1", "echo Job=0; echo ActiveState=failed; exit 1", "echo Job=0", "echo ActiveState=deactivating", "exec sleep 60"] {
+        f.signs_out("exit 0", show);
+        let (r, t) = f.call(1000, Call::SignOut);
+        assert_eq!(r, [begun(), failed("notYet")], "{show}");
+        assert!((3000..50_000).contains(&t.as_millis()), "{show}: {t:?}");
+    }
+}
+
+/// "Begun" waits for the service manager to take the job: a start that is
+/// refused, or never answered, was none.
+#[test]
+fn a_sign_out_that_is_not_taken_has_not_begun() {
+    let f = Fake::new();
+    f.signs_out("echo 'Failed to start rouge-leave-signout@paul.service: Access denied' >&2; exit 4", "echo ActiveState=inactive");
+    assert_eq!(f.call_that_ends(Call::SignOut).0, [failed("refused")]);
+    f.signs_out("exec sleep 60", "echo ActiveState=inactive");
     let (r, t) = f.call(1000, Call::SignOut);
-    assert_eq!(r, [begun(), failed("signOutFailed")]);
-    assert!(t < Duration::from_secs(5), "{t:?}");
-    assert_eq!(std::fs::read_to_string(f.dir.join("systemctl.args")).unwrap(), "--no-ask-password start rouge-leave-signout@paul.service\n");
-    f.program("systemctl", "exit 0");
-    let (r, t) = f.call(1000, Call::SignOut);
-    assert_eq!(r, [begun(), failed("stillSignedIn")]);
-    assert!((1000..9000).contains(&t.as_millis()), "{t:?}");
-    f.program("systemctl", "exec sleep 60");
-    let (r, t) = f.call(1000, Call::SignOut);
-    assert_eq!(r, [begun(), failed("notYet")]);
-    assert!((3000..9000).contains(&t.as_millis()), "{t:?}");
+    assert_eq!(r, [failed("notYet")]);
+    assert!((3000..50_000).contains(&t.as_millis()), "{t:?}");
     std::fs::remove_file(f.dir.join("systemctl")).unwrap();
     assert_eq!(f.call(1000, Call::SignOut).0, [failed("refused")]);
 }
@@ -521,15 +586,14 @@ fn a_name_that_is_not_an_accounts_goes_into_no_unit() {
 fn a_caller_that_is_gone_frees_its_place() {
     let f = Fake::new();
     for call in [Call::SignOut, RESTART] {
-        let (mut mine, mut its) = UnixStream::pair().unwrap();
-        write_message(&mut mine, &message(&call), WRITE_TIME).unwrap();
+        let (mine, mut its) = sent(&message(&call));
         let t = Instant::now();
         let gone = std::thread::spawn(move || {
             std::thread::sleep(Duration::from_millis(400));
             drop(mine);
         });
         assert_eq!(f.service(30).serve(&mut its, 1000), None);
-        assert!((400..9000).contains(&t.elapsed().as_millis()), "{:?}", t.elapsed());
+        assert!((400..25_000).contains(&t.elapsed().as_millis()), "{:?}", t.elapsed());
         gone.join().unwrap();
     }
 }

@@ -10,6 +10,9 @@ SocketMode=0666
 DirectoryMode=0755
 # One service for all connections; it threads them itself.
 Accept=no
+# No limit of its own on how often it starts the service: after 20 in two
+# seconds it would stay down until the next start of the machine.
+TriggerLimitIntervalSec=0
 
 [Install]
 WantedBy=sockets.target

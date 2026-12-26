@@ -30,7 +30,7 @@ except OSError as e: say(f"ended ({e.strerror})")
 print("; ".join(out))
 E2
 cat > /run/lv2-silent.py <<'E2'
-"""Four connections that send nothing: how many are answered and closed within 3 s."""
+"""Four connections that send nothing and stay open for 12 s: how many are answered within 3 s."""
 import socket, time
 c = [socket.socket(socket.AF_UNIX) for _ in range(4)]
 for s in c: s.connect("/run/rouge-leave/socket")
@@ -39,7 +39,8 @@ for s in c:
     s.settimeout(max(0.01, end - time.monotonic()))
     try: n += b"NotAllowed" in s.recv(999)
     except OSError: pass
-print(n)
+print(n, flush=True)
+time.sleep(12)
 E2
 cat > /run/lv2-loop <<'E2'
 #!/bin/bash
@@ -61,6 +62,12 @@ session() {
     for _ in $(seq 100); do systemctl -q is-active "user@$(id -u "$1").service" && break; sleep 0.2; done
     chvt "$2"; sleep 1
 }
+# listed WHO USER: until the login service has that line (systemd-inhibit takes
+# it a while after it is started)
+listed() {
+    for _ in $(seq 100); do systemd-inhibit --list --no-legend | awk -v w="$1" -v u="$2" '$1 == w && $3 == u' | grep -q . && return; sleep 0.1; done
+    echo "no-line-of $1 $2"
+}
 drop() { mkdir -p "/run/systemd/system/$1.d"; printf '[Service]\n%s\n' "$2" > "/run/systemd/system/$1.d/99-lv2.conf"; systemctl daemon-reload; }
 undrop() { rm -r "/run/systemd/system/$1.d"; systemctl daemon-reload; }
 case "$1" in
@@ -73,14 +80,21 @@ calls)
     session bob 8; session ann 9
     echo "sessions $(loginctl list-sessions --no-legend | awk '$4 == "seat0" && $3 != "root" {print $3}' | sort | tr '\n' ' ')"
     line() { as "$1" "systemd-inhibit --what=shutdown --mode=block --who=Files '--why=Copying 214 photos' sleep 9999 >/dev/null 2>&1 &"; }
-    line bob; line ann; sleep 1
+    line bob; line ann; listed Files bob; listed Files ann
     echo "root $($c Restart)"
     echo "service $(systemd-run -q --wait --pipe --uid=rouge-example $c Restart 2>&1)"
     echo "behind $(as bob "$c Restart")"
     echo "behind-signout $(as bob "$c SignOut")"
-    # Four that say nothing: answered all the same, and Ann is served after.
-    echo "silent $(as bob "python3 -I /run/lv2-silent.py")"
-    # Both signs of a Flatpak app: its scope's name, and the mount.
+    # Four of Bob's that say nothing: answered all the same. While they are
+    # still open at his end, a fifth of his is answered too (four is the most
+    # of one person's), and so is Ann.
+    install -m 666 /dev/null /run/lv2/silent-out
+    as bob "python3 -I /run/lv2-silent.py > /run/lv2/silent-out 2>&1 &" >/dev/null
+    for _ in $(seq 50); do [ -s /run/lv2/silent-out ] && break; sleep 0.1; done
+    echo "silent-fifth $(as bob "$c Restart")"; echo "silent-ann $(as ann "$c Restart")"
+    echo "silent $(cat /run/lv2/silent-out) $(pgrep -u bob -f lv2-silent.py >/dev/null && echo open || echo ended)"
+    # Both signs of a Flatpak app: its scope's name, and the mount. The answer
+    # does not say by which of the two it was refused, or whether by another.
     cat > /run/lv2-box <<'E2'
 #!/bin/bash
 printf '[Application]\nname=org.example.Fake\n' > /tmp/lv2-info
@@ -98,35 +112,55 @@ E2
     # Longer than programs may delay a restart that was taken (5 s).
     sleep 7
     echo "both-stay $(loginctl list-sessions --no-legend | awk '$4 == "seat0" && $3 != "root" {print $3}' | sort | tr '\n' ' ')$(for u in ann bob; do mountpoint -q /home/$u && echo -n 'open '; done)$(busctl get-property org.freedesktop.login1 /org/freedesktop/login1 org.freedesktop.login1.Manager PreparingForShutdown)"
-    systemd-run -q --collect --unit=lv2-line systemd-inhibit --what=shutdown --mode=block --who=firmware "--why=Being written" sleep infinity; sleep 1
+    systemd-run -q --collect --unit=lv2-line systemd-inhibit --what=shutdown --mode=block --who=firmware "--why=Being written" sleep infinity; listed firmware root
     echo "held $(as ann "$c ShutDown")"
     systemctl stop lv2-line
+    # Bob's desktop crashes: until it is started again he has no session but his
+    # service manager's. He is signed in, and it takes an administrator still.
+    # bobs 1: his service manager's sessions that are not ending; bobs 0: his others.
+    bobs() {
+        loginctl list-sessions --no-legend | awk -v m="$1" '$3 == "bob" && ($6 ~ /^manager/) == m {print $1}' |
+            while read -r s; do loginctl show-session "$s" -P State </dev/null 2>/dev/null; done | grep -vc closing
+    }
+    systemctl kill -s KILL lv2-bob; for _ in $(seq 50); do [ "$(bobs 0)" = 0 ] && break; sleep 0.1; done
+    echo "crashed $(bobs 0) $(bobs 1) $(systemctl is-active "user@$(id -u bob).service") $(as ann "$c Restart")"
     # From here on Ann is alone, with a line of her own.
     rouge-accounts signout bob >/dev/null; echo "bob-out $? $(mountpoint -q /home/bob && echo open || echo closed)"
+    # Nothing of his is left that would count him.
+    t0=$(date +%s%3N); for _ in $(seq 50); do [ "$(($(bobs 0) + $(bobs 1)))" = 0 ] && break; sleep 0.1; done
+    echo "bob-left $(($(bobs 0) + $(bobs 1))) after $(($(date +%s%3N) - t0)) ms"
     systemctl mask --runtime -q reboot.target; echo "refused $(as ann "$c Restart")"; systemctl unmask --runtime -q reboot.target
-    systemd-run -q --collect --unit=lv2-slow systemd-inhibit --what=shutdown --mode=delay --who=slow --why=slow sleep infinity; sleep 1
+    systemd-run -q --collect --unit=lv2-slow systemd-inhibit --what=shutdown --mode=delay --who=slow --why=slow sleep infinity; listed slow root
     (sleep 2; systemctl mask --runtime -q reboot.target) & echo "taken-back $(as ann "$c Restart")"; wait
     systemctl unmask --runtime -q reboot.target; systemctl stop lv2-slow
     # The base's unit, refused to a person and to the service's own user for anything but a start.
     echo "unit-by-ann $(as ann 'systemctl --no-ask-password start rouge-leave-signout@bob.service >/dev/null 2>&1; echo $?')"
     echo "unit-stop $(systemd-run -q --wait --pipe --uid=rouge-leave systemctl --no-ask-password stop rouge-leave-signout@bob.service >/dev/null 2>&1; echo $?)"
     echo "unit-other $(systemd-run -q --wait --pipe --uid=rouge-leave systemctl --no-ask-password start rouge-example.service >/dev/null 2>&1; echo $?)"
+    # The right to start that unit is one by its name, so it would cover a unit
+    # made up under it: what refuses that is that the unit is there as a file.
+    echo "unit-made-up $(systemd-run -q --wait --pipe --uid=rouge-leave systemd-run --no-ask-password --unit=rouge-leave-signout@x.service true 2>&1 | tail -1)"
     drop rouge-leave-signout@.service $'ExecStart=\nExecStart=/usr/bin/false'
     echo "signout-fails $(as ann "$c SignOut")"
     # More of them than systemd starts of one unit in ten seconds by default:
     # the next ones start all the same.
     echo "signout-fails-on $(for _ in 1 2 3 4 5 6; do as ann "$c SignOut"; done | grep -c signOutFailed)"
-    # A refused start gives the same answer: these seven really began.
+    # All seven began, the later six of them on a unit that had failed.
     starts() { journalctl -b -o cat --no-pager -u rouge-leave-signout@ann.service | grep -c '^Starting '; }
     for _ in $(seq 50); do [ "$(starts)" -ge 7 ] && break; sleep 0.1; done; echo "signout-starts $(starts)"
     undrop rouge-leave-signout@.service
     # An account service that stands still altogether: polkit asks it about
-    # groups, so the unit is not even started. Said, and it stays so.
+    # groups, so the unit is not even started. Said, and it stays so. Nor is a
+    # restart taken (its target is masked, should one be).
     systemctl kill -s STOP --kill-whom=main rouge-accounts.service
     echo "signout-frozen $(as ann "$c SignOut")"
+    systemctl mask --runtime -q reboot.target; echo "restart-frozen $(as ann "$c Restart")"
     systemctl kill -s CONT --kill-whom=main rouge-accounts.service; sleep 5
-    echo "frozen-later $(mountpoint -q /home/ann && echo open || echo closed)"
-    # A sign-out that takes long: said after 45 s, and it still happens.
+    echo "frozen-later $(mountpoint -q /home/ann && echo open || echo closed) $(busctl get-property org.freedesktop.login1 /org/freedesktop/login1 org.freedesktop.login1.Manager PreparingForShutdown)"
+    systemctl unmask --runtime -q reboot.target
+    # The failed one is still listed, and the next, which ends well, takes its
+    # place. That one takes long: said after 45 s, and it still happens.
+    echo "failed-stays $(systemctl is-failed rouge-leave-signout@ann.service)"
     drop rouge-leave-signout@.service 'ExecStartPre=/usr/bin/sleep 50'
     echo "signout-hangs $(as ann "$c SignOut")"
     for _ in $(seq 150); do mountpoint -q /home/ann || break; sleep 0.2; done
@@ -142,11 +176,12 @@ E2
     # The one that took long, in the end, and this one.
     finished() { journalctl -b -o cat --no-pager -u rouge-leave-signout@ann.service | grep -c '^Finished '; }
     for _ in $(seq 50); do [ "$(finished)" = 2 ] && break; sleep 0.1; done; echo "signout-finished $(finished)"
+    echo "failed-gone $(systemctl is-failed rouge-leave-signout@ann.service)"
     old() { loginctl list-sessions --no-legend | awk '$3 == "ann" && $4 == "seat0"' | wc -l; }
     for _ in $(seq 50); do [ "$(old)" = 0 ] && break; sleep 0.1; done; echo "gone $(old)"
     echo "last-word $(journalctl -b -o cat --no-pager -t rouge-leave | tail -1)"
     echo "big $(sha256sum -c --status /home/ann/user/big.sum 2>/dev/null && echo whole || echo NOT)"
-    session ann 9; line ann; sleep 1
+    session ann 9; line ann; listed Files ann
     echo "service-is $(systemctl show rouge-leave.service -P ActiveState -P NRestarts -P TasksCurrent -P MemoryPeak | tr '\n' ' ')"
     echo "score $(systemd-analyze security rouge-leave.service --no-pager | tail -1)"
     journalctl -b -o cat --no-pager -u rouge-leave.service -u 'rouge-leave-signout@*' | tail -60

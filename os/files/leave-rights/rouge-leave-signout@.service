@@ -12,9 +12,8 @@ After=rouge-accounts.service
 # Every try is one: by default the sixth within ten seconds would be refused
 # for the five before it.
 StartLimitIntervalSec=0
-# A failed one is not kept: its result is in the journal. (Its count of
-# starts is not kept either, so each of these two lines is enough for that.)
-CollectMode=inactive-or-failed
+# One that failed stays, until the next: rouge-leave reads from it how it
+# ended (so no CollectMode= here).
 
 [Service]
 Type=oneshot

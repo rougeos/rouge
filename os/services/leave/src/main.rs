@@ -28,9 +28,10 @@ use login::{Fault, Login, NotTaken};
 use messages::{Answer, Call, How, Reason, BEGUN, CALL_MAX};
 use rouge_peer::{read_message, write_message, Caller, ReadError, Slots};
 use rule::Decision;
+use std::io::Read;
 use std::os::fd::AsRawFd;
 use std::os::unix::net::UnixStream;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::process::{Child, Command, Stdio};
 use std::time::{Duration, Instant};
 
@@ -77,6 +78,19 @@ fn is_gone(s: &UnixStream, time: Duration) -> bool {
 fn kill(mut c: Child) {
     let _ = c.kill();
     let _ = c.wait();
+}
+
+/// What a short program says on its standard output, if it ends well and
+/// within `time`.
+fn output(program: &Path, args: &[&str], time: Duration) -> Option<String> {
+    let mut c = Command::new(program).args(args).stdin(Stdio::null()).stdout(Stdio::piped()).stderr(Stdio::null()).spawn().ok()?;
+    let last = Instant::now() + time;
+    while matches!(c.try_wait(), Ok(None)) && Instant::now() < last {
+        std::thread::sleep(Duration::from_millis(10));
+    }
+    let _ = c.kill(); // no effect on one that has ended
+    let o = c.wait_with_output().ok()?;
+    if o.status.success() { String::from_utf8(o.stdout).ok() } else { None }
 }
 
 /// The account service's rule for a name (os/accounts/src/util.rs). The name
@@ -137,14 +151,16 @@ impl Service {
             Ok(_) => return Some(unknown(Fault::new(format!("uid {uid} has a name no account has")))),
             Err(e) => return Some(unknown(e)),
         };
-        // It ends when the unit does, with the unit's result. The unit goes
+        // It ends well once the service manager has taken the job, which goes
         // on without it, and without this service.
+        let unit = format!("rouge-leave-signout@{name}.service");
         let started = Command::new(&self.systemctl)
-            .args(["--no-ask-password", "start", &format!("rouge-leave-signout@{name}.service")])
+            .args(["--no-ask-password", "--no-block", "start", &unit])
             .stdin(Stdio::null())
             .stdout(Stdio::null())
+            .stderr(Stdio::piped())
             .spawn();
-        let mut unit = match started {
+        let mut start = match started {
             Ok(c) => c,
             Err(e) => {
                 eprintln!("rouge-leave: systemctl: {e}");
@@ -152,34 +168,55 @@ impl Service {
             }
         };
         let last = Instant::now() + self.sign_out_time;
-        if write_message(s, BEGUN, WRITE_TIME).is_err() {
-            kill(unit);
-            return None;
-        }
         loop {
-            if is_gone(s, Duration::from_millis(100)) {
-                kill(unit);
+            if is_gone(s, Duration::from_millis(20)) {
+                kill(start);
                 return None;
             }
-            match unit.try_wait() {
-                Ok(Some(st)) if st.success() => {
-                    if is_gone(s, LAST_MOMENT) {
-                        return None;
-                    }
-                    return Some(Answer::Failed { reason: Reason::StillSignedIn });
+            match start.try_wait() {
+                Ok(Some(st)) if st.success() => break,
+                Ok(Some(_)) => {
+                    let mut why = String::new();
+                    let _ = start.stderr.take().map(|e| e.take(4096).read_to_string(&mut why));
+                    // Without the account's name, which is in the unit's.
+                    eprintln!("rouge-leave: uid {uid}: the sign-out is not taken: {}", rule::clean(&why.replace(&unit, "the unit")));
+                    return Some(Answer::Failed { reason: Reason::Refused });
                 }
-                Ok(Some(_)) => return Some(Answer::Failed { reason: Reason::SignOutFailed }),
-                Err(e) => {
-                    eprintln!("rouge-leave: systemctl: {e}");
-                    kill(unit);
-                    return Some(Answer::Failed { reason: Reason::SignOutFailed });
-                }
-                Ok(None) if Instant::now() >= last => {
-                    kill(unit);
+                Ok(None) if Instant::now() < last => {}
+                _ => {
+                    kill(start);
                     return Some(Answer::Failed { reason: Reason::NotYet });
                 }
-                Ok(None) => {}
             }
+        }
+        if write_message(s, BEGUN, WRITE_TIME).is_err() {
+            return None;
+        }
+        let left = |most: Duration| most.min(last.saturating_duration_since(Instant::now()));
+        while Instant::now() < last {
+            match self.has_ended_well(&unit, left(Duration::from_secs(2))) {
+                Some(true) if is_gone(s, LAST_MOMENT) => return None,
+                Some(true) => return Some(Answer::Failed { reason: Reason::StillSignedIn }),
+                Some(false) => return Some(Answer::Failed { reason: Reason::SignOutFailed }),
+                None => {}
+            }
+            if is_gone(s, left(Duration::from_millis(500))) {
+                return None;
+            }
+        }
+        Some(Answer::Failed { reason: Reason::NotYet })
+    }
+
+    /// How the sign-out's unit ended, once its job is done; None before, or
+    /// when the service manager did not say within `time`. The unit has its job
+    /// from before "taken" was said, so an earlier end is not read as this one's.
+    fn has_ended_well(&self, unit: &str, time: Duration) -> Option<bool> {
+        let shown = output(&self.systemctl, &["show", "-p", "Job", "-p", "ActiveState", unit], time)?;
+        let value = |name: &str| shown.lines().find_map(|l| l.strip_prefix(name)?.strip_prefix('='));
+        match (value("Job").unwrap_or(""), value("ActiveState")?) {
+            ("" | "0", "inactive") => Some(true),
+            ("" | "0", "failed") => Some(false),
+            _ => None,
         }
     }
 
@@ -212,6 +249,12 @@ impl Service {
                 Err(NotTaken::Refused(e)) => {
                     eprintln!("rouge-leave: {how:?}: {e}");
                     return Some(Answer::Failed { reason: Reason::Refused });
+                }
+                Err(NotTaken::UnderWay) => {
+                    eprintln!("rouge-leave: {how:?}: the login service is busy with another");
+                    // One that is a sleep will not end in what was asked for.
+                    let is_a_sleep = self.is_preparing(Duration::from_secs(2)) == Some(false);
+                    return Some(Answer::Failed { reason: if is_a_sleep { Reason::Unknown } else { Reason::NotYet } });
                 }
                 Err(NotTaken::MayBe(e)) => {
                     eprintln!("rouge-leave: {e}");
@@ -248,39 +291,34 @@ impl Service {
     /// it did not say within `time`, as when the bus has already stopped.
     /// (Its Varlink socket does not tell.)
     fn is_preparing(&self, time: Duration) -> Option<bool> {
-        let mut c = Command::new(&self.busctl)
-            .args(["--timeout=1", "get-property", "org.freedesktop.login1", "/org/freedesktop/login1", "org.freedesktop.login1.Manager", "PreparingForShutdown"])
-            .stdin(Stdio::null())
-            .stdout(Stdio::piped())
-            .stderr(Stdio::null())
-            .spawn()
-            .ok()?;
-        let last = Instant::now() + time;
-        while matches!(c.try_wait(), Ok(None)) && Instant::now() < last {
-            std::thread::sleep(Duration::from_millis(10));
-        }
-        let _ = c.kill(); // no effect on one that has ended
-        match c.wait_with_output().ok()?.stdout.as_slice() {
-            b"b true\n" => Some(true),
-            b"b false\n" => Some(false),
+        let args = ["--timeout=1", "get-property", "org.freedesktop.login1", "/org/freedesktop/login1", "org.freedesktop.login1.Manager", "PreparingForShutdown"];
+        match output(&self.busctl, &args, time)?.as_str() {
+            "b true\n" => Some(true),
+            "b false\n" => Some(false),
             _ => None,
         }
     }
 
     /// One checked caller holding a slot, on its own thread.
     fn handle(&self, mut s: UnixStream, c: &Caller) {
+        self.attend(&mut s, c.uid(), c.is_user_unsandboxed());
+    }
+
+    /// Everything a caller is told, the last reply included. The tests call
+    /// this: they cannot make a `Caller`.
+    fn attend(&self, s: &mut UnixStream, uid: u32, is_user_unsandboxed: bool) {
         // A sandboxed app shares its person's slots: it holds one for the
         // moment of the check, and nothing of it is read.
-        let answer = if c.is_user_unsandboxed() { self.serve(&mut s, c.uid()) } else { Some(Answer::NotAllowed {}) };
+        let answer = if is_user_unsandboxed { self.serve(s, uid) } else { Some(Answer::NotAllowed {}) };
         if let Some(a) = answer {
             // Not the texts of others: which answer, and the reason.
             match &a {
-                Answer::Failed { reason } => eprintln!("rouge-leave: uid {}: failed: {reason:?}", c.uid()),
-                Answer::Held { .. } => eprintln!("rouge-leave: uid {}: held by the system", c.uid()),
-                Answer::AdministratorNeeded { .. } => eprintln!("rouge-leave: uid {}: others are signed in", c.uid()),
+                Answer::Failed { reason } => eprintln!("rouge-leave: uid {uid}: failed: {reason:?}"),
+                Answer::Held { .. } => eprintln!("rouge-leave: uid {uid}: held by the system"),
+                Answer::AdministratorNeeded { .. } => eprintln!("rouge-leave: uid {uid}: others are signed in"),
                 _ => {}
             }
-            let _ = write_message(&mut s, &a.bytes(), WRITE_TIME);
+            let _ = write_message(s, &a.bytes(), WRITE_TIME);
         }
     }
 }
