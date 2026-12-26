@@ -155,6 +155,54 @@ export function notifyOnNextCommit(): Promise<{ seq: number; ms: number }> {
   });
 }
 
+/** A call of `presentedIn` that waits: for one window, once what its turn changed is committed (`sent`). */
+interface ShownAsk {
+  readonly answer: (isShown: boolean) => void;
+  sent?: { readonly claim: WindowClaim; readonly number: number };
+}
+const shownAsks = new Set<ShownAsk>();
+
+/**
+ * Whether the window with this `id` has shown what the app has made of it: the first frame of that window,
+ * and of no other, that is on the screen with it. Unlike `notifyOnNextCommit`, which any window that the
+ * commit changed may answer.
+ *
+ * Call it in the turn that makes the change, before or after it, or in an effect of what is to be seen.
+ * With nothing left to change it is answered by a frame of the window as it is.
+ *
+ * `isShown` is false when no window has that `id` once the change is made, when the window goes before it
+ * has shown it (a later one with the same `id` is another window), and once `signal` is aborted. A window
+ * that is covered or minimized shows nothing until it is seen again: give a `signal` where that may be long.
+ */
+export function presentedIn(windowId: string, { signal }: { readonly signal?: AbortSignal } = {}): Promise<{ readonly isShown: boolean }> {
+  const { mounted } = thread;
+  if (signal?.aborted || mounted?.down !== "no") return Promise.resolve({ isShown: false });
+  return new Promise((resolve) => {
+    const ask: ShownAsk = {
+      answer: (isShown) => {
+        signal?.removeEventListener("abort", giveUp);
+        shownAsks.delete(ask);
+        resolve({ isShown });
+      },
+    };
+    const giveUp = () => ask.answer(false);
+    signal?.addEventListener("abort", giveUp, { once: true });
+    shownAsks.add(ask);
+    // The same element again: nothing is drawn anew, and React commits it with what else this turn
+    // changed. So it is then known which window has the `id`, and the question goes in that batch.
+    reconciler.updateContainer(mounted.element, mounted.root, null, () => {
+      if (!shownAsks.has(ask)) return;
+      const claim = [...thread.windows].find((c) => c.isOpen && c.id === windowId);
+      const root = claim?.element.current?.id;
+      if (!claim || root === undefined) return giveUp();
+      ask.sent = { claim, number: ++lastAsk };
+      ops.push(["pi", root, lastAsk]);
+      // A commit that changes nothing sends nothing by itself.
+      scheduleFlush();
+    });
+  });
+}
+
 // ------------------------------------------------------------------ motion
 // Every commit is sent as animated (docs/protocol.md, "Motion"): what then moves is decided per
 // element by its classes (`transition`, `spring-*`, `enter-*`, `exit-*`), as CSS does. Three
@@ -272,6 +320,7 @@ function flush(force = false) {
   // The `<Window>` that is to be told of an early close was never open: it goes first (claimWindow).
   if (thread.teller && thread.closedUnclaimed) return;
   if (focusAsks.length) sendFocusAsks();
+  for (const { sent, answer } of [...shownAsks]) if (sent && (!sent.claim.isOpen || !thread.windows.has(sent.claim))) answer(false);
   syncHandles();
   syncSizes();
   if (commandsSource.size) sendCommands();
@@ -1096,6 +1145,7 @@ function handle(m: any, traced = false) {
     focusAnswers.delete(m.ask);
     return;
   }
+  if (m.t === "presentedin") return [...shownAsks].find((ask) => ask.sent?.number === m.ask)?.answer(m.shown);
   if (m.t === "focusplace") {
     focusPlaceAnswers.get(m.ask)?.(m.rect && { rect: m.rect, visible: m.visible });
     focusPlaceAnswers.delete(m.ask);
