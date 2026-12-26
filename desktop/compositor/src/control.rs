@@ -303,6 +303,8 @@ enum Request {
     TestStall { ms: u64 },
     /// A key pressed and released, or only pressed or released (`state`).
     TestKey { code: u32, state: Option<String> },
+    /// TRIAL ONLY (T1594), never landed (typed.rs).
+    TestType { text: String, keymap: String, codes: Vec<u32>, send: bool },
     /// A scroll where the pointer stands, as a device reports it
     /// (scroll.rs): `source` finger, continuous, wheel or wheel_tilt; the
     /// amount on each axis (`dx`, `dy`; a finger's 0 is its stop); a
@@ -1154,6 +1156,7 @@ fn handle_request(state: &mut Comp, req: Request) -> (Value, Option<Vec<u8>>) {
             | Request::TestFocus { .. }
             | Request::TestPing { .. }
             | Request::TestKeysHeld { .. }
+            | Request::TestType { .. }
             | Request::TestIdle
             | Request::TestPlaces
             | Request::TestUnits { .. }
@@ -1269,6 +1272,10 @@ fn handle_request(state: &mut Comp, req: Request) -> (Value, Option<Vec<u8>>) {
             };
             json!({"ok": true, "cursor": cursor, "client": client, "edges": edges})
         }
+        Request::TestType { text, keymap, codes, send } => match crate::typed::type_text(state, &text, &keymap, &codes, send) {
+            Ok(v) => v,
+            Err(e) => json!({"ok": false, "error": e}),
+        },
         Request::TestKey { code, state: which } => {
             use smithay::backend::input::{InputTime, KeyState};
             // An evdev code; XKB's are 8 more.

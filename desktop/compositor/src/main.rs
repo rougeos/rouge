@@ -62,6 +62,7 @@ mod scanout_check;
 mod shell;
 mod state;
 mod toolkit;
+mod typed;
 mod touchpad;
 mod udev;
 mod wallpaper;

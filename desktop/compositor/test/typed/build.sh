@@ -1,0 +1,30 @@
+#!/usr/bin/env bash
+# TRIAL ONLY (T1594). Builds the compositor and fetches the programs; then runs
+# the python script named, with its arguments.
+set -e
+T=$(git rev-parse --show-toplevel); D=$T/build/compositor-libs
+mkdir -p "$D/rpms" "$D/root"
+[ -n "$(ls "$D/rpms")" ] || dnf download -q --setopt=cachedir="$D/cache" --destdir "$D/rpms" \
+  libseat-devel libseat systemd-devel libinput-devel libinput mesa-libgbm-devel mesa-libgbm \
+  libdrm-devel libevdev mtdev libwacom libgudev >/dev/null
+if [ ! -e "$D/root/done" ]; then
+  cd "$D/root"
+  for r in "$D"/rpms/*.rpm; do rpm2archive - <"$r" | tar xzf -; done
+  for l in usr/lib64/*.so*; do
+    if [ -L "$l" ] && [ ! -e "$l" ]; then t=$(readlink "$l"); [ -e "/usr/lib64/$t" ] && ln -sf "/usr/lib64/$t" "$l"; fi
+  done
+  sed -i "s|^prefix=/usr|prefix=$D/root/usr|; s|^libdir=/usr/lib64|libdir=$D/root/usr/lib64|; s|^includedir=/usr/include|includedir=$D/root/usr/include|" \
+    usr/lib64/pkgconfig/*.pc usr/share/pkgconfig/*.pc 2>/dev/null || true
+  touch done; cd "$T"
+fi
+(
+  export PKG_CONFIG_PATH=$D/root/usr/lib64/pkgconfig:$D/root/usr/share/pkgconfig:/usr/lib64/pkgconfig:/usr/share/pkgconfig
+  export LIBRARY_PATH=$D/root/usr/lib64 LD_LIBRARY_PATH=$D/root/usr/lib64
+  cd "$T/desktop/compositor" && cargo build --release 2>&1 | grep -E "^(error|warning: unused)|^ *-->|Finished|could not" 
+  test -x target/release/rouge-compositor
+)
+cd "$T"
+sh desktop/compositor/test/toolkits/fetch.sh build/toolkits
+export LD_LIBRARY_PATH=$D/root/usr/lib64
+script=$1; shift
+python3 "desktop/compositor/test/typed/$script" --root build/toolkits --compositor desktop/compositor/target/release/rouge-compositor "$@"
