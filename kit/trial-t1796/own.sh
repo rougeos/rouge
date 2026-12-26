@@ -23,7 +23,7 @@ git -C "$R" apply "$PWD/patches/rune/proposed/logo-never-types.patch" "$PWD/patc
   for c in rune rune-core rune-dbus rune-edit rune-gpu rune-image rune-kit-core rune-media-av rune-media-surface \
            rune-present rune-render-core rune-render-fx rune-text rune-transfer rune-window; do
     echo "$c = { path = \"$R/crates/$c\" }"; done; } > ../build/rune-proposed.toml
-cat ../build/rune-proposed.toml >> .cargo/config.toml
+mkdir -p .cargo && cat ../build/rune-proposed.toml >> .cargo/config.toml
 CARGO_BUILD_JOBS=4 crates/node-host/build-addon.sh > ../build/rune-proposed.log 2>&1 || { grep -E "^(error|warning: unused)" -A 14 ../build/rune-proposed.log | head -120; exit 1; }
 grep -cE "^warning" ../build/rune-proposed.log
 grep -B2 -A8 -E "^warning" ../build/rune-proposed.log | head -30
@@ -40,3 +40,5 @@ section "types"
 npx tsc --noEmit -p tsconfig.json 2>&1 | head -20; echo "tsc exit ${PIPESTATUS[0]}"
 section "core"
 CARGO_BUILD_JOBS=4 cargo test --release -q -p kit-core --lib the_logo_key 2>&1 | grep -E "test result|error|panicked" | head
+section "Files (apps, T1802)"
+node --test ../apps/files/test/filesTable.test.mjs 2>&1 | grep -E "^ℹ (tests|pass|fail)|✖|Error" | head -20
