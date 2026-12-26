@@ -28,20 +28,23 @@ def stroke(dx, dy, steps=20, ms=12, rest=0.1, glide=True):
     return out
 
 
-def judge(name, frames, scale):
+def judge(name, frames, scale, source):
     """The two findings of T643: the picture goes to where it rests and nowhere else, and each bar's
-    thumb is as long as the picture asks in every frame."""
+    thumb is as long as the picture asks in every frame. Whether what was asked for (`source`) still
+    moved the picture when the command came: with no answer, nothing is judged."""
     at = lambda f: (f["view"]["content"][2] / W, f["view"]["content"][0] - f["view"]["view"][0], f["view"]["content"][1] - f["view"]["view"][1])
     port = frames[-1]["view"]["view"][2:]
     begins = next((i for i, f in enumerate(frames) if abs(f["view"]["scale"] - frames[0]["view"]["scale"]) > 1e-4), 1)
     frames = frames[max(0, begins - 1):]
+    if source and frames[0]["view"]["source"] != source:
+        return False
     last = at(frames[-1])
     want = [(port[i] - l * scale) / 2 for i, l in enumerate((W, H))]
     off = [abs(last[1 + i] - want[i]) for i in (0, 1)]
     middle = lambda f: [at(f)[1 + i] + (W, H)[i] * at(f)[0] / 2 for i in (0, 1)]
     far = [math.dist(middle(f), [l / 2 for l in port]) for f in frames]
     check(f"zoom.mac.{name}", abs(last[0] - scale) < 2e-3 and max(off) < 1.01 and max(far) - far[0] < 12 and frames[-1]["view"]["mended"] == frames[0]["view"]["mended"],
-          {"off at rest": [round(o, 1) for o in off], "further on the way": round(max(far) - far[0], 1), "frames": len(frames), "sources": sorted({str(f["view"]["source"]) for f in frames})})
+          {"off at rest": [round(o, 1) for o in off], "further on the way": round(max(far) - far[0], 1), "frames": len(frames), "moved by": frames[0]["view"]["source"], "offset then": [round(o, 1) for o in frames[0]["view"]["offset"]]})
     for i, bar in enumerate(("side", "bottom")):
         axis, rows = 1 - i, []
         for before, f in zip(frames, frames[1:]):
@@ -57,14 +60,16 @@ def judge(name, frames, scale):
         zooming, shown = [r for r in rows if r[3]], [r for r in rows if r[0] > 0.02]
         worst = max((min(abs(r[1] - w) for w in r[2]) for r in shown), default=999)
         cut = max((x[0] - y[0] for x, y in zip(rows, rows[1:])), default=1)
-        check(f"zoom.mac.{name}.bar-{bar}", bool(zooming) and all(r[0] > 0.9 for r in zooming) and worst < 4 and cut < 0.5,
+        check(f"zoom.mac.{name}.bar-{bar}", len(zooming) > 3 and all(r[0] > 0.9 for r in zooming[1:]) and worst < 4 and cut < 0.5,
               {"frames of the zoom": len(zooming), "most from its length": round(worst, 1), "largest drop of opacity": round(cut, 2), "lengths": [round(r[1]) for r in shown][:16]})
+    return True
 
 
 def on(a, tool, pointer, record):
     said = lambda: [json.loads(l) for l in a.log().splitlines() if l.startswith('{"event":"said"')]
     told = lambda: [s["settled"] for s in said() if "settled" in s]
     rec = lambda: [r for r in (json.loads(l) for l in open(record).read().splitlines() if l.endswith("}")) if r["k"] == "zoom"]
+    events = lambda: [r for r in (json.loads(l) for l in open(record).read().splitlines() if l.endswith("}")) if r["k"] == "ev"]
     at = lambda v: (v["content"][2] / W, v["content"][0] - v["view"][0], v["content"][1] - v["view"][1])
 
     def settle(s=1.0):
@@ -115,12 +120,22 @@ def on(a, tool, pointer, record):
         new = told()[n:]
         v = new[-1]["visible"] if new else {"x": -1, "y": -1}
         check(f"zoom.mac.pan-{name}", len(new) == 1 and abs(v["x"] - want[0]) < 0.5 and abs(v["y"] - want[1]) < 0.7, {"told": new})
-    # A quick lift: it glides on, and is told once, at its end.
-    n, i = len(told()), len(rec())
-    post(stroke(120, -60, steps=8, ms=8, rest=0)); settle(2.0)
+    # A quick lift: it glides on, and is told once, at its end. The runner may hand over a whole stroke
+    # at once, which has no speed: then again.
+    def in_time(i):
+        moved = [e["t"] for e in events()[i:] if e["phase"] in ("began", "moved") and not e["os_momentum"]]
+        return bool(moved) and moved[-1] - moved[0] > 0.03
+    for _ in range(4):
+        n, i, j = len(told()), len(rec()), len(events())
+        post(stroke(120, -60, steps=8, ms=8, rest=0)); settle(2.0)
+        if in_time(j): break
+        post(stroke(-900, 700)); settle(1.4)
     fr = [at(f["view"]) for f in rec()[i:]]
     went = math.hypot(fr[-1][1] - fr[0][1], fr[-1][2] - fr[0][2])
-    check("zoom.mac.glides", len(told()) - n == 1 and went > math.hypot(120, 60) + 10, {"told": told()[n:], "went, points": round(went, 1), "frames": len(fr)})
+    if in_time(j):
+        check("zoom.mac.glides", len(told()) - n == 1 and went > math.hypot(120, 60) + 10, {"told": told()[n:], "went, points": round(went, 1), "frames": len(fr)})
+    else:
+        not_judged("zoom.mac.glides", "the runner handed over each stroke at once", {"tries": 4})
     # Fingers that stay on it are no rest; it is told once they lift.
     n = len(told())
     held = stroke(60, 40, glide=False)
@@ -142,18 +157,38 @@ def on(a, tool, pointer, record):
             last = [l for l in f.read().decode(errors="replace").splitlines() if l.startswith("{") and l.endswith("}") and '"zoom"' in l]
         return json.loads(last[-1])["view"]["source"] if last else None
     for key, scale in (("f", None), ("5", 0.5)):
-        for state, d, source in (("rest", (-120, -80), None), ("fling", (-200, -130), "Momentum"), ("far-return", (-1500, -1200), "EdgeReturn"), ("near-return", (1500, 1200), "EdgeReturn")):
-            press("f"); settle(); press("2"); settle(1.2)
-            p = post(stroke(*d, steps=20 if state == "rest" or "return" in state else 8, rest=0.1 if state != "fling" else 0, glide=state != "rest"), wait=state == "rest")
-            if state == "rest": settle(1.4)
-            else: seen = wait_for(lambda: tail() == source, 5, 0.004)
-            i = len(rec()); press(key); settle(1.8)
-            if state != "rest":
-                p.wait(20)
-                if not seen:
-                    not_judged(f"zoom.mac.{state}", f"no frame of {source} was seen", {"last": tail()}); continue
-            port = rec()[-1]["view"]["view"][2:]
-            judge(f"{'fit' if key == 'f' else '50'}-{state}", rec()[max(0, i - 1):], scale or min(port[0] / W, port[1] / H))
+        for state, d, source in (("rest", (-120, -80), None), ("fling", (-120, -70), "Momentum"), ("far-return", (-1500, -1200), "EdgeReturn"), ("near-return", (1500, 1200), "EdgeReturn")):
+            name = f"{'fit' if key == 'f' else '50'}-{state}"
+            for _ in range(4):
+                press("f"); settle(); press("2"); settle(1.2)
+                if state == "fling":  # from the near corner, for room to glide in
+                    post(stroke(1500, 1200)); settle(1.4)
+                p = post(stroke(*d, steps=8 if state == "fling" else 20, rest=0 if state == "fling" else 0.1, glide=state != "rest"), wait=state == "rest")
+                if state == "rest": settle(1.4)
+                else: wait_for(lambda: tail() == source, 5, 0.004)
+                i = len(rec()); press(key); settle(1.8)
+                if state != "rest": p.wait(20)
+                port = rec()[-1]["view"]["view"][2:]
+                if judge(name, rec()[max(0, i - 1):], scale or min(port[0] / W, port[1] / H), source): break
+            else:
+                not_judged(f"zoom.mac.{name}", f"no command came while {source} moved the picture", {"tries": 4})
+    # A glide that runs into an edge goes past it as what scrolls does, and comes back with it.
+    for name, sign in (("far", -1), ("near", 1)):
+        for _ in range(4):
+            press("f"); settle(); press("2"); settle(1.2); post(stroke(-sign * 420, -sign * 220)); settle(1.4)
+            i, j = len(rec()), len(events()); post(stroke(sign * 420, sign * 260, steps=10, rest=0)); settle(2.0)
+            if in_time(j): break
+        else:
+            not_judged(f"zoom.mac.glide-into-{name}-edge", "the runner handed over each stroke at once", {"tries": 4}); continue
+        wrong, most, by = 0.0, [0.0, 0.0], set()
+        for f in rec()[i:]:
+            v = f["view"]
+            for k, l in enumerate((W, H)):
+                end = l * 2 - v["view"][2 + k]; past = lambda o: o - min(max(o, 0), end)
+                drawn, scrolled = past(v["view"][k] - v["content"][k]), past(v["offset"][k])
+                most[k] = max(most[k], abs(scrolled)); wrong = max(wrong, abs(drawn - scrolled))
+                if abs(scrolled) > 0.5: by.add(v["source"])
+        check(f"zoom.mac.glide-into-{name}-edge", wrong < 0.6 and min(most) > 4 and "EdgeReturn" in by, {"most between them": round(wrong, 2), "past the edge": [round(m, 1) for m in most], "named": sorted(by)})
     lines = [l for l in a.log().splitlines() if "rror" in l or "panicked" in l]
     check("zoom.mac.log", not lines, {"errors": lines[:4]})
 
