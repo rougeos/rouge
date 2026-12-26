@@ -428,8 +428,9 @@ def t_bundle():
              took and "nothing is deleted until" in lines(text) and "started 8," in log
              and st == ("C", {5: ("C", False)}), f"switch: {out}\nshutdown console:\n{lines(text)}\nafter the restart {st}\n{log}")
 
+        # To A: B is the version kept to go back to, which bootc refuses.
         v.run("systemctl stop rouge-esp-pieces.service", check=True)
-        took, out = switch(v, "pb")
+        took, out = switch(v, "pa")
         text, _ = restart(m, v)
         st = state(v)
         step("E11 our unit stopped by hand, then an update: bootc's last step does not run",
