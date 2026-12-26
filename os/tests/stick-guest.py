@@ -100,6 +100,21 @@ def labels(name):
     return r.stdout.split()
 
 
+def engine_mounts():
+    """The mounts of rouge-install, whatever process sees them: it makes them
+    under /run/rouge-install.XXXX, in a namespace of its own. (The units'
+    own folders, rouge-installer..., are not them.)"""
+    found = set()
+    for pid in os.listdir("/proc"):
+        if pid.isdigit():
+            try:
+                with open(f"/proc/{pid}/mountinfo") as f:
+                    found |= {l.split()[4] for l in f if "/run/rouge-install." in l.split()[4]}
+            except OSError:
+                pass
+    return sorted(found)
+
+
 def plan(disk):
     got, why = call("Plan", disk=disk)
     return got["plan"]["plan"] if got else f"none ({why})"
@@ -166,20 +181,15 @@ def main():
     s = wait(lambda s: s.get("step") == "installing" or s["state"] != "running", 600)
     say("reached the copy", s.get("step") == "installing", f"{s['state']} {s.get('step')}")
     time.sleep(5)
+    held = engine_mounts()
     sh("systemctl", "kill", "-s", "KILL", "rouge-installer.service")
     time.sleep(5)
     s = state()
     say("killed: failed", s["state"] == "failed" and not s["disk_untouched"], json.dumps([s["state"], s.get("note")]))
     left = sh("pgrep", "-a", "bootc|skopeo|unshare").stdout.strip()
-    mounts = 0
-    for pid in os.listdir("/proc"):
-        if pid.isdigit():
-            try:
-                with open(f"/proc/{pid}/mountinfo") as f:
-                    mounts += sum("rouge-install" in l for l in f)
-            except OSError:
-                pass
-    say("killed: nothing left", not left and not mounts, f"processes: {left!r}; mount lines: {mounts}")
+    mounts = engine_mounts()
+    say("killed: nothing left", held and not left and not mounts,
+        f"mounted before: {len(held)}; after, processes: {left!r}, mounts: {mounts}")
     say("killed: unfinished disk", "rouge-incomplete" in labels(target), f"partitions: {labels(target)}")
 
     _, why = start(disk)

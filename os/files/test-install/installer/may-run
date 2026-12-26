@@ -41,6 +41,7 @@ systemd-oomd.service
 systemd-oomd.socket
 # the screen's own hardware
 systemd-backlight@.service
+systemd-vconsole-setup.service
 rouge-test-gpu-driver.service
 # the message bus
 dbus.socket

@@ -2838,7 +2838,9 @@ def t_stick():
     disks = {n: os.path.join(A.work, f"is-{n}.raw") for n in ("t", "m1", "m2")}
     for n, path in disks.items():
         with open(path, "wb") as f:
-            size = 24 << 30 if n == "t" else 64 << 20
+            # The md members too are large enough to be offered: a smaller
+            # disk says "too small" and nothing of what is on it.
+            size = 24 << 30
             f.truncate(size)
             if n == "t":
                 for off in (0, size - (1 << 20)):
@@ -2866,7 +2868,7 @@ def t_stick():
             _, out = v.run("ok=1; for i in m1 m2; do d=/dev/disk/by-id/nvme-QEMU_NVMe_Ctrl_i9-$i; "
                            "printf 'label: gpt\\ntype=linux\\n' | sfdisk -q $d || ok=; udevadm settle; done; "
                            "p=$(ls /dev/disk/by-id/nvme-QEMU_NVMe_Ctrl_i9-m[12]-part1) && "
-                           "mdadm --create /dev/md9 --run -q --level=1 --raid-devices=2 $p && mdadm --stop -q /dev/md9 "
+                           "mdadm --create /dev/md9 --run -q --level=1 --assume-clean --raid-devices=2 $p && mdadm --stop -q /dev/md9 "
                            "&& [ -n \"$ok\" ] && sync && echo MA\"\"DE")
             if "MADE" not in out:
                 raise RuntimeError(f"no md set: {out[-600:]}")
