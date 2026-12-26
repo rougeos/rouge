@@ -1,11 +1,11 @@
 ---
 id: T1824
 title: Compositor: four leftovers of the keyboard's layout
-status: queued
-owner: kit-coordinator
+status: in-progress
+owner: t1774-keyboard-layout
 area: kit
 created: 2026-12-26
-updated: 2026-12-26T22:54Z
+updated: 2026-12-26T23:56Z
 parent: T1774
 ---
 
@@ -26,3 +26,9 @@ Example of the last: the storage figures are written anew while Settings shows t
 - [ ] A keymap that could not be applied is tried again at the next reading of the same choice; seen red
 - [ ] A person's keyboard is read at the start also where the folder cannot be watched
 - [ ] The watch above the person's folder ends once the folder itself is watched, so that nothing else written there wakes the desktop; counted at rest
+
+## Log
+
+- 2026-12-26T23:54Z assigned: t1774-keyboard-layout
+- 2026-12-26T23:54Z started
+- 2026-12-26T23:56Z Four repairs committed on kit/t1824-layout-rest (0e2aaed9f); hosted arm64 run gh-52028118768 with unit tests, clippy, the layout steps and one fault per new behavior.

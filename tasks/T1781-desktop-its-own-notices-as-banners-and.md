@@ -5,7 +5,7 @@ status: in-progress
 owner: t1781-own-notices
 area: kit
 created: 2026-12-26
-updated: 2026-12-26T23:28Z
+updated: 2026-12-26T23:48Z
 parent: T1599
 ---
 
@@ -55,3 +55,6 @@ An update that failed is told by nothing today, so it is not part of this.
   - The earlier 155 v 93 in 60 s: probably how many bursts (a minute's picture, one late burst after start) fell in the window; not proven.
 - 2026-12-26T23:02Z Whole runs ended: desktop 52018916004 success; kit 52018913207 failed in behaviour-6, unit and conformance (arm64), all three repaired at b994e8953; its x86_64 jobs were skipped, so not checked on x86_64. The joint tree's run is what will show it.
 - 2026-12-26T23:28Z The joint tree's whole runs (52021633394, 52021631059): all green on both processor types but one line, notices.open-again-starts-the-app, red on both. The notice goes and the app's program is not seen to start within 8 seconds. Being looked at with repeats that say what was answered.
+- 2026-12-26T23:48Z The one red line of the thirty-fourth's run (Open Again starts the app) was the check's fault.
+  - For an app that the system ships, the system's own entry always wins. The check had put its marking entry in the person's folder, so the stand-in system's empty entry was started: started, and no mark.
+  - The task's own jobs were green because their native module was built without the test hooks that the workflow has. Repaired in the thirty-fourth's tree, whole run 52027175067.

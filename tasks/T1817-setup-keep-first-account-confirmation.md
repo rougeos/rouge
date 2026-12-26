@@ -5,7 +5,7 @@ status: in-progress
 owner: t1817-first-account
 area: kit
 created: 2026-12-26
-updated: 2026-12-26T23:28Z
+updated: 2026-12-26T23:45Z
 parent: T497
 ---
 
@@ -52,3 +52,7 @@ For example, the person confirms their recovery step. If the answer arrives, the
 - 2026-12-26T23:28Z The page has one clause more, by the coordinator's word: `not-new` said to `create` does not end the setup, so `state` is asked after it (4d3eeb043). The code is unchanged since `46c51dc9e`, which both outside readers have now.
 - 2026-12-26T23:28Z The code is read by the coordinator (46c51dc9e) and is with both outside readers since 23:26Z.
 - 2026-12-26T23:28Z OS has settled when `state` is asked: at the start, and after a connection that closes once `confirm` was sent. A connection that closes during `create` or while the key is shown needs none. The code at `46c51dc9e` does that already, so nothing changes. Waiting for the outside readers' findings.
+- 2026-12-26T23:37Z Both outside readers are through, and the coordinator has judged their points: ten repairs in the operation, three in the page and its example, two in the stand-in. Started.
+- 2026-12-26T23:45Z All fifteen points are repaired, at `a776f1dbd`: 58 of 58 in Node on the Mac, types good.
+  - The new checks were run over the code as the readers had it (`46c51dc9e`) and are red there, each of them.
+  - Now each repair is taken out by itself, 38 faults with the page's nine: on the Mac, and in a hosted job on x86_64 (gh-52026895498) and on arm64 (gh-52026901593).

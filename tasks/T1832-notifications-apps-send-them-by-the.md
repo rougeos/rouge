@@ -5,7 +5,7 @@ status: in-progress
 owner: t1832-app-notices
 area: kit
 created: 2026-12-26
-updated: 2026-12-26T23:28Z
+updated: 2026-12-26T23:45Z
 parent: T1599
 ---
 
@@ -48,3 +48,8 @@ An app sends nothing before the person has said yes. The base keeps that answer 
   - The flood trial (gh-52023723781) did not reach its end in either version. What it printed before that is used on the page: with one app flooding, another caller waited 2 ms for small notices and some 95 ms for notices of 500 KB.
   - Not tried: anything on the image, rouge-answers reached from the program's unit, and the session's control group itself.
 - 2026-12-26T23:28Z The design page is read and agreed (desktop/portal/docs/notifications.md on the branch): a second program of the portal's package with a unit of its own, no helper in between, and it stays for the session. The base's coordinator agrees with its part. Code begins: the receiver first, then the desktop's side against a stand-in; both outside readers before either lands.
+- 2026-12-26T23:45Z The page is accepted by the coordinator, with its answers in it. Work goes on in the order of its section 6.
+  - Step 1 is on the branch (a2b3650d9, 5cc349ec3): how rouge-portal reads from the bus is shared with a second program, and rouge-portal has the watchdog of our other services.
+  - Checked in the hosted job gh-52025035057: check.py 93 of 93 with the real front end. dialogs.py passed 271 and awake.py 86, each with one step that did not run through in the container (no FUSE there, and it seems no sandbox).
+  - By the person's own service manager (test/unit.py): 9 of 9. A program that stands still is ended after the allowed time and started again. Without the watchdog, and without its sign of life, the checks fail.
+  - Step 2, the program itself, compiles; its unit tests and clippy pass. Its behavior checks are running.
