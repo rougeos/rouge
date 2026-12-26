@@ -81,3 +81,34 @@ test("the entries module lists every file with a lazy import, and accepts hot up
     rmSync(root, { recursive: true, force: true });
   }
 });
+
+test("a package that keeps out of the list is found only when its folder is named, or in a focused preview", () => {
+  const root = tree();
+  const mode = process.env.KIT_CANVAS_MODE;
+  delete process.env.KIT_CANVAS_MODE;
+  try {
+    const app = join(root, "app");
+    const names = (folders) => findEntryFiles(folders).map((f) => f.slice(root.length + 1));
+    const all = ["app/src/Button.canvas.tsx", "app/src/screens/Inbox.canvas.tsx", "other/Thing.canvas.tsx"];
+    writeFileSync(join(app, "package.json"), JSON.stringify({ kit: { isListedInCanvas: false } }));
+    assert.deepEqual(names([root]), ["other/Thing.canvas.tsx"], "left out of a search from above");
+    assert.doesNotMatch(entriesModule([root]), /Button/, "and of the module the canvas imports");
+    assert.deepEqual(names([app]), all.slice(0, 2), "its folder named");
+    assert.deepEqual(names([join(app, "src")]), all.slice(0, 2), "a folder inside it named");
+    assert.deepEqual(names([root, app]), all, "named beside the folder above it");
+    process.env.KIT_CANVAS_MODE = "focus";
+    assert.deepEqual(names([root]), all, "a focused preview");
+    delete process.env.KIT_CANVAS_MODE;
+    for (const text of ["{", "null", "{}", JSON.stringify({ kit: null }), JSON.stringify({ kit: { isListedInCanvas: true } })]) {
+      writeFileSync(join(app, "package.json"), text);
+      assert.deepEqual(names([root]), all, text);
+    }
+    rmSync(join(app, "package.json"));
+    mkdirSync(join(app, "package.json"));
+    assert.deepEqual(names([root]), all, "a package.json that cannot be read");
+  } finally {
+    if (mode === undefined) delete process.env.KIT_CANVAS_MODE;
+    else process.env.KIT_CANVAS_MODE = mode;
+    rmSync(root, { recursive: true, force: true });
+  }
+});
