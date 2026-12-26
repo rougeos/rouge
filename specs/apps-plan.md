@@ -70,7 +70,7 @@ The owner chose [five parallel starts](../decisions/D515-first-apps-in-parallel.
   - T1476 compares manual Retry with the T1289 final save after a second editor changes the same note.
   - T1477 checks the original text before retrying a rejected draft, even if a replacement reused its ID and revision.
 - **Cosmos (T503).** Plan a standalone browser download alongside Apple ecosystem support (D544, T1663). Review Kit’s web view proposal (T1656, T1658) against the first window. Open a page, follow a link and return using the same tab. Keep the navigation state independent of the choice between side and top tabs. Compare the two layouts with the owner and record support on Linux, macOS and Windows (D69).
-- **Onboarding (T497).** Derive progress from saved answers and explicit skips. Check a restart while an answer is being edited.
+- **Onboarding (T497).** Derive progress from saved answers and explicit skips. Use [the computer’s answers](../os/docs/computer-answers.md) for language, keyboard, time zone and name. A missing list leaves progress unknown. Check a restart while an answer is being edited.
   - T1467 kept a saved setup draft separate from newer Settings choices. Read the defaults again on return and ignore replies from an earlier visit.
 
 ## Files and Preview
@@ -102,7 +102,7 @@ The owner chose [five parallel starts](../decisions/D515-first-apps-in-parallel.
 ## Shared checks
 
 - T1426 landed fourteen Files, Store and Settings changes on the existing framework. T1373 and T1367 verified Preview’s placement request on main in 604d05e9f. A desktop restart remains separate.
-- T1408 extends the T1367 review to the other apps and their current previews. Check window placement and right-to-left names before wiring each design to live data.
+- T1408 covered 57 entries across 18 registered designs. When adopting T524, T658, T659, T771, T866, T875 or T1133, keep the current Files launcher. Their earlier launchers lack the desktop placement ID. T1363 handles single-line names in both directions.
 - T1388 verified the Settings calculation (T1384) on Kit’s published storage types (T1379). The live account report still depends on T803.
 - T1435 landed in efb00ccaa. Open refuses stale rows (T1427, T1432). Thumbnail reads check the original, saves stay bounded and switching folders releases the original (T1437, T1439, T1442). The image still needs the Open fix.
 - T1446 keeps app data on the current service. Only offer both choices when the sender supports them. T1462 and T1472 landed alongside it in 0fbfabbdb.

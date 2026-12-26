@@ -5,11 +5,11 @@ status: in-progress
 owner: Files actions agent
 area: apps
 created: 2026-12-23
-updated: 2026-12-26T13:41Z
-blocked: Waiting for the owner’s review of the title bar and picture changes in iteration 9.
+updated: 2026-12-26T13:49Z
+blocked: Waiting for review of the updated motion and title fit in iteration 10.
 waiting: the owner
 parent: T102
-preview: canvas kit/t650-window-bar: Apps/Files/Quick Look Inset; Apps/Files/Quick Look
+preview: canvas kit/t650-header-fit: Apps/Files/Quick Look Inset; Apps/Files/Quick Look
 ---
 
 ## Goal
@@ -86,6 +86,9 @@ Try Space to show and dismiss, Escape to dismiss, and arrow keys to move through
 - 2026-12-26T13:38Z agent, iteration 9: Both versions now use the standard window title bar. Switching pictures skips the resize animation. Quick Look Inset leaves a narrow border around the picture. Quick Look runs it to the edges.
   - Select High noon and press Space. Try the arrow keys through Dawn, Last light and the slow Moonrise. The title and picture should change together when the next image is ready. Which border do you prefer with the new spacing?
 - 2026-12-26T13:41Z agent, state: A correction to my motion note. I checked still images and the explicit resize settings, but the panel can also inherit motion from its parent. Kit is checking the actual frames. The title bar comparison still applies.
+- 2026-12-26T13:49Z agent, iteration 10: I was wrong about the previous version. It still resized over 17 frames. I removed the inherited animation too. Kit saw a one-frame change with these settings on the earlier title bars.
+  - The 38 pt title bar now shortens long names before they overlap the dimensions. Opening takes about 0.05 seconds longer. Closing is unchanged.
+  - Try switching between Dawn, High noon and Last light with the arrow keys. Does the switch feel immediate in both layouts?
 
 ## Done when
 
@@ -300,3 +303,12 @@ Try Space to show and dismiss, Escape to dismiss, and arrow keys to move through
 - 2026-12-26T13:38Z blocked: Waiting for the owner’s review of the title bar and picture changes in iteration 9.
 - 2026-12-26T13:41Z Kit T102 found a risk with a long name beside a four-digit picture size. I’m drawing both large and standard dimensions in a 260 pt panel. The existing design and its motion remain intact while Kit reviews the transition.
 - 2026-12-26T13:41Z Kit noticed an inherited curve in motion.rs. I confirmed that a panel without its own layout curve can take the parent’s. T102 is checking the frames in 51955748828. Also checking whether the dimensions still fit beside a long title.
+- 2026-12-26T13:46Z A 260 pt panel with a long filename could overlap the 4,032 × 3,024 label. The design now measures the localized label, reserves its full width and lets the opposite space yield before truncating the filename.
+  - Offscreen the title has 112.1 pt alongside the 86.9 pt camera size, or 134.2 pt alongside 600 × 900. Both retain the 12 pt gap.
+  - Kit traced the remaining resize to motion inherited from the two outer containers. The private sample now keeps the entrance and exit scales without those motion settings.
+- 2026-12-26T13:49Z Signed the private design follow-up 9af34c3a5 on kit/t650-header-fit. Scoped types passed. The 1× and 2× drawings show the full size and shortened name. The first 1× light camera draw caught the opening, so I redrew it at rest.
+  - Both Files layouts drew at narrow and standard widths in light and dark. T102 measured the motion separately. The design keeps the opening and closing scales with their default timing. No live interaction or change to the active preview.
+- 2026-12-26T13:49Z preview: canvas kit/t650-header-fit: Apps/Files/Quick Look Inset; Apps/Files/Quick Look
+- 2026-12-26T13:49Z Kit’s arm64 comparison 51955748828 confirmed the inherited animation. A landscape-to-portrait step in the previous motion settings took 17 frames. With both outer timing settings removed the next frame had the final size. Kit filmed that change on the older title bars.
+  - Reviewed 9af34c3a5 with the new 38 pt title bar. In the 260 pt example a long name now shortens 12 pt before the complete 4,032 × 3,024 label. The opening uses the 0.25 s default, up from 0.2 s. The combined 38 pt version still needs a live trial.
+- 2026-12-26T13:49Z blocked: Waiting for review of the updated motion and title fit in iteration 10.
