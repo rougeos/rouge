@@ -171,14 +171,22 @@ try:
     # The one the disk has is chosen again: in force is another, so it is sent.
     n = write("keyboard", PLAIN)
     sent = called()
+    # The list has the value already, from a look before this call: no proof of it.
+    early = result(n, 1.0)
     listed(keyboard=PLAIN)
-    got = result(n), sent is not None
-    report(got == ("done", True), "back-to-what-is-kept-is-sent", got)
+    got = sent is not None, early, result(n)
+    report(got == (True, None, "done"), "back-to-what-is-kept-is-sent", got)
 
     n = write("keyboard", GERMAN)
     called()
     got = result(n)
     report(got == "unknown", "no-later-look-is-unknown", got)
+    # It is in force and not on the disk: choosing it again is sent.
+    n = write("keyboard", GERMAN)
+    sent = called(2.0)
+    listed(keyboard=GERMAN)
+    got = sent is not None, result(n)
+    report(got == (True, "done"), "in-force-alone-is-not-left-out", got)
 
     n = write("language", "fr_CH.UTF-8")
     sent = called()
