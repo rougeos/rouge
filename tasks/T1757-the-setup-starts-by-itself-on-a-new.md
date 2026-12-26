@@ -5,7 +5,7 @@ status: queued
 owner: t1558-installer
 area: os
 created: 2026-12-26
-updated: 2026-12-26T22:51Z
+updated: 2026-12-26T23:09Z
 parent: T863
 ---
 
@@ -49,3 +49,4 @@ After an installation the new system has no account, and nothing opens a screen 
 - 2026-12-26T22:38Z Apps and Kit agree with the three calls: the setup signs the person in on the same connection, the stick hands its answers to the installer, and the program has one place. Their additions are with the agent; the first-account connection becomes a call of the framework (T1817).
 - 2026-12-26T22:45Z Built and pushed (base/setup-starts, two commits): the setup unit and screen rules, the account service's signin at the end, the stick's answers, a stand-in, the page os/docs/setup.md and test G26. Unit and repository checks pass here; the hosted run is under way.
 - 2026-12-26T22:51Z Added: state waits its turn, the socket's lines in os/accounts/first-account.jsonl, no core dump for the setup, more of G26. Run 52020617339 under way.
+- 2026-12-26T23:09Z Read whole by the coordinator, 5e217e1b5: no fault found. The account service's root tests are green (run 52020617242); the image's run, with the new test G26, is still building. Both outside readings are being prepared, so that they do not wait for it.

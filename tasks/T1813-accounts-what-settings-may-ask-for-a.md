@@ -5,7 +5,7 @@ status: in-progress
 owner: os-coordinator
 area: os
 created: 2026-12-26
-updated: 2026-12-26T22:59Z
+updated: 2026-12-26T23:01Z
 parent: T863
 ---
 
@@ -21,7 +21,7 @@ The switch for a person's app data (D534, T1607) goes its own way: an administra
 
 ## Done when
 
-- [ ] The calls are written down and agreed with Kit and Apps before they are built
+- [x] The calls are written down and agreed with Kit and Apps before they are built
 - [ ] A person changes their password, name, language and keyboard, and nobody else's
 - [ ] An administrator adds and removes an account with their own password in the same request
 - [ ] An app in a sandbox is refused, and a program in a container finds no way to the service, shown by a test for each
@@ -56,3 +56,8 @@ The switch for a person's app data (D534, T1607) goes its own way: an administra
   - New for stage 1: a change of rights replaces the file of every reader it touches, also when a row's own revision stays as it is. That is one of its tests.
   - Seven other places in the spec said otherwise or were out of date (sections 6.1, 6.3, 9, 11, 15, 18 and 19). Each has its new words beside it.
   - Checked: every piece fits the spec on main and on the two branches that wait.
+- 2026-12-26T23:01Z Settled with Apps and Kit for stage 1, each to be a test:
+  - The old file goes when the reader's own rights cannot be read or the new file cannot be written.
+  - A file has exactly one row that is one's own.
+  - The revision is a whole number up to 2^53 - 1, exact in every reader; a greater one counts as a record that cannot be read.
+- 2026-12-26T23:01Z checked: The calls are written down and agreed with Kit and Apps before they are built

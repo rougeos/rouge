@@ -5,7 +5,7 @@ status: in-progress
 owner: os-coordinator
 area: os
 created: 2026-12-26
-updated: 2026-12-26T22:57Z
+updated: 2026-12-26T23:08Z
 parent: T1717
 ---
 
@@ -34,3 +34,9 @@ That thread carries the sound of Bluetooth devices. Our own image test asks for 
 - 2026-12-26T22:57Z build/t1810/turns.sh is ready for the test PC: four variants by turns, one with the portal off for WirePlumber.
   - Tried end to end in a throwaway container: 240 rounds, the portal setting took effect in both of WirePlumber's modules, everything put back.
   - No loss seen there.
+- 2026-12-26T23:03Z The cause is found, in 240 restarts on the test PC of which one went wrong, with both sides recorded. The priority service never got the request: WirePlumber sends it through another program in between, and there it was lost. The sound server itself has that way switched off already; WirePlumber gets the same setting, and a check in the image test.
+- 2026-12-26T23:05Z WirePlumber asks the priority service itself, as the sound server does: commit 101bc11bb on base/sound-priority, not pushed.
+  - G3 reads in WirePlumber's log that both its modules do.
+  - The sign-in screen's user starts no sound, so needs nothing.
+  - Checked in a container; not in an image.
+- 2026-12-26T23:08Z The repair is read: WirePlumber gets the setting that the sound server has, and the image test reads in WirePlumber's own log that both of its parts have it. It goes in with the next joint branch, then 60 restarts on the test PC.

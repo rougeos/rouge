@@ -5,7 +5,7 @@ status: in-progress
 owner: t054-fallback
 area: os
 created: 2026-12-25
-updated: 2026-12-26T15:48Z
+updated: 2026-12-26T23:11Z
 blocked: waiting for the owner's answer
 waiting: the owner
 parent: T054
@@ -88,3 +88,6 @@ Lean: 1
 - 2026-12-26T15:48Z The help page is on the site (T1712, 4702f45ec), read against the screen by the OS coordinator.
   - Right for a computer that cannot start. Two sentences on an unfinished installation are being corrected: the installer begins again and does not continue.
   - For part 2: after Restart with the stick in, many computers start from their own disk first and would show this screen again. Look whether the screen's Restart can start the stick itself.
+- 2026-12-26T23:09Z For the second part, from the reading of T1757: a new computer whose setup ends again and again falls back to the text login, where nobody has an account. That is the same case as a computer that is neither new nor has an account: this screen takes over both.
+- 2026-12-26T23:11Z The second half begins: a failed start counts itself and tries again, the screen's program reaches the disk, and the installer uses it. It rests on the setup branch (T1757), since both change what decides the first screen. The owner's word on the picture and the address is not needed for it.
+- 2026-12-26T23:11Z part 2 started: base/setup-starts merged into base/cannot-start; the count and restart first

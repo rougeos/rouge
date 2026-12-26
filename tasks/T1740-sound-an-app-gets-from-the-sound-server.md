@@ -1,11 +1,11 @@
 ---
 id: T1740
 title: Sound: an app gets from the sound server what it needs to play and record
-status: in-progress
+status: done
 owner: t1717-sound
 area: os
 created: 2026-12-26
-updated: 2026-12-26T22:58Z
+updated: 2026-12-26T23:01Z
 parent: T277
 ---
 
@@ -40,3 +40,8 @@ A small piece, before the microphone's own switch (T1733).
 - 2026-12-26T22:58Z Three apps from Flathub tried on the test PC, each playing into a silent output and recording a tone: a browser (Chromium), a recorder (Tenacity) and a voice chat (Mumble). All three play and record.
   - Mumble needs one choice first. It speaks to the sound server directly where it can, and that way is refused for now (spec 03, section on what an app reaches). It still takes it as its first choice, and is silent until the person picks the usual one in its sound setup.
   - 191 of Flathub's 4,224 apps ask for the direct way, 26 of them for nothing else. That is a piece of its own.
+- 2026-12-26T23:01Z done
+
+## Result
+
+An app gets from the sound server what it needs to play and to record. On main, held by test G24, and tried with three apps from Flathub on the test PC.
