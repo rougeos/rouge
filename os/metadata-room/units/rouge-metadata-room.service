@@ -28,6 +28,8 @@ CapabilityBoundingSet=CAP_SYS_ADMIN
 AmbientCapabilities=
 NoNewPrivileges=yes
 ProtectSystem=strict
+# The run folder is read-only but for what the unit names.
+ReadOnlyPaths=/run
 ProtectHome=yes
 PrivateTmp=yes
 # Not PrivateDevices=: mounting names the partition's device node, and the

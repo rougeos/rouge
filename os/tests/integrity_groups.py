@@ -157,7 +157,7 @@ GROUPS = {
         # (G14, T882), the power modes (G15, T899), rouge-power (G17, T601), a
         # sandboxed app that keeps the screen on (G18, T1119), and what our
         # compositor offers and keeps there (G19, T426), and what it offers against the list in the
-        # repository (G21, T611).
+        # repository (G21, T611), and our services' locks against their unit files (G22, T1692).
         "G7",
         # The sign-in screen and its helper (T1306): two boots.
         "G20",

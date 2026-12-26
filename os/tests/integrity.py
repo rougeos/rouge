@@ -4895,6 +4895,13 @@ def t_play():
               "inherit-wayland-socket give the app neither WAYLAND_SOCKET nor the descriptor it names, while another "
               "descriptor left open for the start is seen inside")
     checks21, ev21 = {}, []
+    # G22 (T1692): os/tests/unit-locks-guest.py holds the check.
+    title22 = "Our services run with the locks that their unit files ask for"
+    crit22 = ("os/tests/unit-locks-guest.py, as root in the signed-in user's second session, over our running services "
+              "(rouge-*), the system's and the person's: what `systemctl show` says the unit asks for (mounts, namespaces, "
+              "no-new-privileges, capabilities, that there is a system call filter) is what the main process has. A "
+              "difference fails, and so does a look at fewer than nine in ten of those that have a process")
+    checks22, ev22 = {}, []
     files_unit = "app-com.rougeos.Files.service"
     # Every process running Files, the start a launcher makes included
     # (rouge-dev-app's ends with the folder): pgrep's extended pattern.
@@ -5031,6 +5038,7 @@ def t_play():
             record("G18", title18, crit18, False, f"the TEST image lacks the play set or the painter:\n{out}")
             record("G19", title19, crit19, False, f"the TEST image lacks the play set or the painter:\n{out}")
             record("G21", title21, crit21, False, f"the TEST image lacks the play set or the painter:\n{out}")
+            record("G22", title22, crit22, False, f"the TEST image lacks the play set or the painter:\n{out}")
             return
         v.run("mkdir -p /run/g7 && chmod 755 /run/g7", check=True)
 
@@ -6519,6 +6527,20 @@ def t_play():
         except (ValueError, IndexError, KeyError, TypeError, AttributeError):
             ev15.append(f"no result from the guest:\n{o[-3000:]}")
         ev15.append(f"--- G15 took {round(time.time() - t15)} s")
+        # G22: the locks of our services that run by now, the session's included.
+        t22 = time.time()
+        here = os.path.dirname(os.path.abspath(__file__))
+        push_file(v, os.path.join(here, "unit-locks-guest.py"), "/run/g7/unit-locks-guest.py")
+        _, o = v.run(f"python3 -I /run/g7/unit-locks-guest.py --user {u} "
+                     "> /run/g7/locks 2>&1; tail -1 /run/g7/locks", timeout=120)
+        try:
+            r = json.loads(o.strip().splitlines()[-1])
+            checks22 = {str(k): x is True for k, x in r["checks"].items()}
+            ev22.append(json.dumps(r["seen"], indent=1)[:20000])
+        except (ValueError, IndexError, KeyError, TypeError, AttributeError):
+            _, o = v.run("tail -c 3000 /run/g7/locks")
+            ev22.append(f"no result from the guest:\n{o}")
+        ev22.append(f"--- G22 took {round(time.time() - t22)} s")
         # The sign-out with the session running, as a person does it (T1136).
         rc2 = person_times.until_screen_changes(v, qsock, f"rouge-accounts signout {u} > /run/g7/so 2>&1",
                                                 person_times.SIGNOUT)
@@ -6553,6 +6575,8 @@ def t_play():
         ev19.append("--- the harness failed: the traceback is in G7's evidence")
         checks21["harness"] = False
         ev21.append("--- the harness failed: the traceback is in G7's evidence")
+        checks22["harness"] = False
+        ev22.append("--- the harness failed: the traceback is in G7's evidence")
     ok = all(checks.values()) and bool(checks)
     record("G7", title, crit, ok, f"checks: {checks}\n" + "\n".join(ev))
     record("G8", title8, crit8, all(checks8.values()) and bool(checks8), f"checks: {checks8}\n" + "\n".join(ev8))
@@ -6567,6 +6591,7 @@ def t_play():
     record("G18", title18, crit18, all(checks18.values()) and bool(checks18), f"checks: {checks18}\n" + "\n".join(ev18))
     record("G19", title19, crit19, all(checks19.values()) and bool(checks19), f"checks: {checks19}\n" + "\n".join(ev19))
     record("G21", title21, crit21, all(checks21.values()) and bool(checks21), f"checks: {checks21}\n" + "\n".join(ev21))
+    record("G22", title22, crit22, all(checks22.values()) and bool(checks22), f"checks: {checks22}\n" + "\n".join(ev22))
 
 
 # --- the development door (task T216, os/docs/dev-image.md) --------------------
@@ -8302,7 +8327,7 @@ TESTS["G1"] = t_graphics  # graphics in the TEST image (task T069); records G1 a
 TESTS["G3"] = t_session  # a signed-in user's graphical session (task T208, spec 34); records G3, G4 and G5
 TESTS["G6"] = t_session_anvil  # the TEST compositor in a user's session, by option (tasks T240, T301; spec 34)
 TESTS["G20"] = t_greeter  # the sign-in screen (task T1306)
-TESTS["G7"] = t_play  # the play set and the painter in a session with ours (task T299); records G7, G8 (Files, T519), G9 (kit-system, T571) G10 (a sandboxed caller, T591), G11 (the picture helper, T675), G12 (what an app of the image starts, T657), G14 (the picture of the song that plays, T882) and G21 (what the compositor offers, T611)
+TESTS["G7"] = t_play  # the play set and the painter in a session with ours (task T299); records G7, G8 (Files, T519), G9 (kit-system, T571) G10 (a sandboxed caller, T591), G11 (the picture helper, T675), G12 (what an app of the image starts, T657), G14 (the picture of the song that plays, T882) G21 (what the compositor offers, T611) and G22 (our services' locks, T1692)
 TESTS["D1"] = t_dev  # the development door (task T216); records D1 and D2
 TESTS["D3"] = t_no_tpm  # the dev image with no TPM: the machine ID and the waits (task T260)
 TESTS["CK1"] = t_clock_stop  # the clock service does not hold a shutdown (task T1193)

@@ -16,6 +16,8 @@ UMask=0077
 NoNewPrivileges=yes
 # The user manager runs these in a user namespace of their own.
 ProtectSystem=strict
+# The run folder is read-only but for what the unit names.
+ReadOnlyPaths=/run
 # Of the person's: the socket of the session's bus. And the folder of the
 # portals' permissions, to read: `flatpak permission-reset` takes the names of
 # their tables from there, and has the portals' own service change them.
