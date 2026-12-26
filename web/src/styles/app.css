@@ -1,54 +1,194 @@
 @import "tailwindcss";
+@import "@fontsource-variable/inter";
+@import "@fontsource-variable/inter/wght-italic.css";
+@import "@fontsource-variable/fira-code";
 
-/* Base web tokens derived from kit/design/tokens.md and kit/design/theme.css.
-   Light and dark values switch via CSS light-dark() with color-scheme: light dark. */
+/* Web design tokens sourced from kit/design/theme.css and kit/design/tokens.md.
+   `kit/design/theme.css` is the source of truth; `npm run check:tokens` verifies
+   that every shared token below matches it exactly. */
 @theme {
-  /* Surfaces */
+  /* ------------------------------------------------------------------ surfaces */
   --color-surface-1: light-dark(#ffffff, #121212);
   --color-surface-2: light-dark(#fafafa, #262626);
   --color-surface-3: light-dark(#f5f5f5, #2b2b2b);
   --color-chrome: light-dark(#e5e5e5, #181818);
   --color-window-content: light-dark(#ffffff, #040404);
+  --color-material: light-dark(rgb(255 255 255 / 0.8), rgb(30 30 30 / 0.76));
 
-  /* Translucent interaction fills */
+  /* ------------------------------------------------------------------ fills */
   --color-fill-1: light-dark(rgb(0 0 0 / 0.03), rgb(255 255 255 / 0.05));
   --color-fill-2: light-dark(rgb(0 0 0 / 0.06), rgb(255 255 255 / 0.12));
   --color-fill-3: light-dark(rgb(0 0 0 / 0.1), rgb(255 255 255 / 0.17));
+  --color-fill-4: light-dark(rgb(0 0 0 / 0.15), rgb(255 255 255 / 0.22));
+  --color-fill-5: light-dark(rgb(0 0 0 / 0.22), rgb(255 255 255 / 0.3));
 
-  /* Hairlines and borders */
+  /* ------------------------------------------------------------------ material controls */
+  --color-material-control: light-dark(#ffffff, rgb(255 255 255 / 0.25));
+  --color-material-control-pressed: light-dark(#e6e6e6, rgb(255 255 255 / 0.35));
+  --color-material-control-on-pressed: light-dark(#d9d9d9, rgb(255 255 255 / 0.45));
+  --color-material-segment: light-dark(#ffffff, rgb(255 255 255 / 0.2));
+
+  /* ------------------------------------------------------------------ lines */
   --color-line-0: light-dark(rgb(0 0 0 / 0.07), rgb(255 255 255 / 0.1));
   --color-line-1: light-dark(rgb(0 0 0 / 0.1), rgb(255 255 255 / 0.1));
   --color-line-2: light-dark(rgb(0 0 0 / 0.2), rgb(255 255 255 / 0.2));
+  --color-line-3: light-dark(rgb(0 0 0 / 0.4), rgb(255 255 255 / 0.4));
+  --color-window-rim: light-dark(#ffffffe6, #ffffff33);
 
-  /* Ink */
+  /* ------------------------------------------------------------------ text */
   --text-color-primary: light-dark(rgb(0 0 0 / 0.9), rgb(255 255 255 / 0.9));
   --text-color-secondary: light-dark(rgb(0 0 0 / 0.58), rgb(255 255 255 / 0.58));
-  --text-color-tertiary: light-dark(rgb(0 0 0 / 0.35), rgb(255 255 255 / 0.35));
+  --text-color-tertiary: light-dark(rgb(0 0 0 / 0.3), rgb(255 255 255 / 0.3));
   --text-color-primary-solid: light-dark(#1a1a1a, #e7e7e7);
   --text-color-secondary-solid: light-dark(#6b6b6b, #9b9b9b);
   --text-color-tertiary-solid: light-dark(#b3b3b3, #595959);
+  --text-color-placeholder: light-dark(#767676, #8c8c8c);
 
-  /* Accent and monochrome inverse */
+  /* ------------------------------------------------------------------ accent */
   --color-accent: light-dark(#f0b100, #d08700);
   --color-accent-hover: light-dark(#c18e00, #a86c00);
   --color-accent-active: light-dark(#956c00, #805100);
-  --color-accent-ink: #1a1a1a;
-  --color-accent-tint: light-dark(rgb(240 177 0 / 0.16), rgb(208 135 0 / 0.22));
+  --color-on-accent: #ffffff;
+  --color-accent-ink: light-dark(#1a1a1a, #1a1a1a);
+  --color-accent-tint: light-dark(rgb(240 177 0 / 0.25), rgb(208 135 0 / 0.3));
+  --color-knob: #ffffff;
+  --color-knob-pressed: light-dark(#e6e6e6, #d1d1d1);
   --color-focus-ring: light-dark(rgb(240 177 0 / 0.5), rgb(208 135 0 / 0.5));
   --color-selection: light-dark(rgb(240 177 0 / 0.35), rgb(208 135 0 / 0.35));
 
+  /* ------------------------------------------------------------------ inverse */
   --color-inverse: light-dark(#1a1a1a, #f0f0f0);
   --color-on-inverse: light-dark(#ffffff, #1a1a1a);
-  --color-positive: light-dark(#18864b, #3fb950);
 
-  /* Typography */
-  --font-sans: "Inter", ui-sans-serif, system-ui, -apple-system, sans-serif;
-  --font-mono: "Fira Code", ui-monospace, SFMono-Regular, Menlo, monospace;
+  /* ------------------------------------------------------------------ status */
+  --color-positive: light-dark(#18864b, #3fb950);
+  --color-danger: light-dark(#c53a3a, #f85149);
+  --color-warning: light-dark(#9a6700, #d29922);
+  --color-status-violet: light-dark(#8250df, #a371f7);
+
+  --color-notice-fill: light-dark(rgb(255 251 235 / 0.8), rgb(70 25 1 / 0.6));
+  --color-notice-line: light-dark(rgb(254 154 0 / 0.2), rgb(254 154 0 / 0.2));
+  --color-notice-text: light-dark(#e17100, #ffd230);
+
+  /* ------------------------------------------------------------------ syntax */
+  --color-syntax-plain: light-dark(#1a1a1a, #e7e7e7);
+  --color-syntax-keyword: light-dark(#a8216f, #f28cc4);
+  --color-syntax-string: light-dark(#1f7034, #8fd19e);
+  --color-syntax-number: light-dark(#9c4a00, #f2ad6b);
+  --color-syntax-comment: light-dark(#6b6b6b, #9b9b9b);
+  --color-syntax-type: light-dark(#0b6878, #6fcfdb);
+  --color-syntax-function: light-dark(#2952b3, #93b6ff);
+  --color-syntax-tag: light-dark(#b02a1f, #ff9187);
+  --color-syntax-attribute: light-dark(#7442b8, #c9a8ff);
+  --color-syntax-punctuation: light-dark(#5e5e5e, #b3b3b3);
+
+  /* ------------------------------------------------------------------ scrim */
+  --color-scrim: light-dark(rgb(0 0 0 / 0.25), rgb(18 18 18 / 0.6));
+
+  /* ------------------------------------------------------------------ type */
+  --font-sans: "Inter Variable", "Inter", ui-sans-serif, system-ui, sans-serif;
+  --font-mono: "Fira Code Variable", "Fira Code", ui-monospace, monospace;
+  --font-mono--font-feature-settings: "liga" 0, "calt" 0;
+
+  --text-xs: 13px;
+  --text-xs--line-height: 16px;
+  --text-sm: 14px;
+  --text-sm--line-height: 17px;
+  --text-base: 16px;
+  --text-base--line-height: 20px;
+  --text-lg: 18px;
+  --text-lg--line-height: 21px;
+  --text-xl: 20px;
+  --text-xl--line-height: 24px;
+
+  --text-code-xs: 12px;
+  --text-code-xs--line-height: 15px;
+  --text-code-sm: 13px;
+  --text-code-sm--line-height: 16px;
+
+  --font-weight-normal: 400;
+  --font-weight-medium: 500;
+  --font-weight-semibold: 600;
+
+  /* ------------------------------------------------------------------ radii */
+  --radius: 6px;
+  --radius-box: 4px;
+  --radius-md: 8px;
+  --radius-lg: 10px;
+  --radius-xl: 12px;
+  --radius-2xl: 14px;
+  --radius-3xl: 16px;
+  --radius-4xl: 20px;
+  --radius-window: 18px;
+  --radius-window-card: 10px;
+
+  /* ------------------------------------------------------------------ borders */
+  --border-width-hairline: 0.5px;
+
+  /* ------------------------------------------------------------------ shadows */
+  --shadow-2xs: 0 1px light-dark(rgb(0 0 0 / 0.05), transparent), 0 0 0 0.5px light-dark(transparent, rgb(0 0 0 / 0.6)), 0 1px light-dark(transparent, rgb(0 0 0 / 0.25));
+  --shadow-xs: 0 1px 2px 0 light-dark(rgb(0 0 0 / 0.05), rgb(0 0 0 / 0.3)), 0 0 0 0.5px light-dark(transparent, rgb(0 0 0 / 0.6));
+  --shadow-sm: 0 1px 3px 0 light-dark(rgb(0 0 0 / 0.1), rgb(0 0 0 / 0.4)), 0 1px 2px -1px light-dark(rgb(0 0 0 / 0.1), transparent), 0 0 0 0.5px light-dark(transparent, rgb(0 0 0 / 0.6));
+  --shadow-md: 0 4px 6px -1px light-dark(rgb(0 0 0 / 0.1), transparent), 0 2px 4px -2px light-dark(rgb(0 0 0 / 0.1), transparent), 0 0 0 1px light-dark(transparent, rgb(0 0 0 / 0.6)), 0 3px 6px -1px light-dark(transparent, rgb(0 0 0 / 0.4)), 0 1px 3px -1px light-dark(transparent, rgb(0 0 0 / 0.3));
+  --shadow-lg: 0 10px 15px -3px light-dark(rgb(0 0 0 / 0.1), transparent), 0 4px 6px -4px light-dark(rgb(0 0 0 / 0.1), transparent), 0 0 0 1px light-dark(transparent, rgb(0 0 0 / 0.7)), 0 6px 12px -2px light-dark(transparent, rgb(0 0 0 / 0.45)), 0 2px 4px -1px light-dark(transparent, rgb(0 0 0 / 0.35));
+  --shadow-xl: 0 20px 25px -5px light-dark(rgb(0 0 0 / 0.1), transparent), 0 8px 10px -6px light-dark(rgb(0 0 0 / 0.1), transparent), 0 0 0 1px light-dark(transparent, rgb(0 0 0 / 0.7)), 0 12px 20px -4px light-dark(transparent, rgb(0 0 0 / 0.5)), 0 4px 8px -3px light-dark(transparent, rgb(0 0 0 / 0.35));
+  --shadow-material-control: inset 0 0.5px 0 light-dark(transparent, rgb(255 255 255 / 0.15)), 0 0.5px 1px light-dark(rgb(0 0 0 / 0.25), rgb(0 0 0 / 0.25));
+  --shadow-menu: 0 4px 12px light-dark(rgb(0 0 0 / 0.12), transparent), 0 1px 3px light-dark(rgb(0 0 0 / 0.08), rgb(0 0 0 / 0.3)), 0 0 0 1px light-dark(transparent, rgb(0 0 0 / 0.85)), 0 3px 10px light-dark(transparent, rgb(0 0 0 / 0.4));
+  --shadow-floating: inset 0 0 0 0.5px light-dark(rgb(0 0 0 / 0.2), rgb(255 255 255 / 0.2)), 0 24px 72px light-dark(rgb(0 0 0 / 0.28), transparent), 0 8px 24px light-dark(rgb(0 0 0 / 0.16), transparent), 0 0 0 1px light-dark(transparent, rgb(0 0 0 / 0.85)), 0 16px 48px light-dark(transparent, rgb(0 0 0 / 0.5)), 0 4px 12px light-dark(transparent, rgb(0 0 0 / 0.35));
+  --shadow-dialog: 0 24px 80px light-dark(rgb(0 0 0 / 0.32), transparent), 0 8px 24px light-dark(rgb(0 0 0 / 0.18), transparent), 0 0 0 1px light-dark(transparent, rgb(0 0 0 / 0.9)), 0 16px 56px light-dark(transparent, rgb(0 0 0 / 0.55)), 0 4px 14px light-dark(transparent, rgb(0 0 0 / 0.4));
+  --window-outline: rgb(0 0 0 / 0.22);
+  --shadow-window: 0 0 0 1px light-dark(var(--window-outline), rgb(0 0 0 / 0.9)), 0 18px 41px light-dark(rgb(0 0 0 / 0.42), rgb(0 0 0 / 0.73));
+  --shadow-window-inactive: 0 0 0 1px light-dark(var(--window-outline), rgb(0 0 0 / 0.85)), 0 7px 17px light-dark(rgb(0 0 0 / 0.24), rgb(0 0 0 / 0.49));
+
+  /* ------------------------------------------------------------------ blur and opacity */
+  --blur-md: 12px;
+  --opacity-disabled: 40%;
+
+  /* ------------------------------------------------------------------ layers */
+  --z-index-raised: 10;
+  --z-index-chrome: 30;
+  --z-index-overlay: 50;
+
+  /* ------------------------------------------------------------------ motion */
+  --motion-appear: 250ms;
+  --motion-appear-out: 200ms;
+  --motion-move: 400ms;
+  --motion-move-out: 300ms;
+  --motion-resize: 300ms;
+  --motion-state: 200ms;
+  --motion-follow: 300ms;
+  --motion-dismiss: 400ms;
+  --motion-dismiss-out: 250ms;
+
+  --ease-out: cubic-bezier(0, 0, 0.2, 1);
+  --ease-in: cubic-bezier(0.4, 0, 1, 1);
+  --ease-overshoot: cubic-bezier(0.34, 1.4, 0.64, 1);
+  --ease-morph: cubic-bezier(0.22, 0.61, 0.36, 1);
+}
+
+@utility backdrop-material {
+  backdrop-filter: blur(30px) saturate(2.4);
 }
 
 @layer base {
   :root {
     color-scheme: light dark;
+  }
+
+  :root[data-appearance="light"] {
+    color-scheme: light;
+    --opacity-disabled: 40%;
+  }
+
+  :root[data-appearance="dark"] {
+    color-scheme: dark;
+    --opacity-disabled: 65%;
+  }
+
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-appearance="light"]) {
+      --opacity-disabled: 65%;
+    }
   }
 
   html,
