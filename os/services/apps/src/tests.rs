@@ -1363,6 +1363,8 @@ struct Played {
     /// the computer.
     in_use: Arc<Mutex<Or<BTreeSet<String>>>>,
     is_idle: Arc<AtomicBool>,
+    /// A line for each question about the app that is refused.
+    refused: PathBuf,
 }
 
 fn played(state: PathBuf) -> Played {
@@ -1380,7 +1382,9 @@ fn played_sharing(state: PathBuf, newer: &[&str], shared: &[&str], kept: Duratio
     let shared = json!(shared);
     let newer = Value::from_iter(newer.iter().map(|id| json!([format!("org.example.{id}"), SOURCE])));
     let program = fresh("worker").join("worker");
-    self::program(&program, &format!(r#"if grep -q Newer; then sleep 1; echo '{{"Newer":{{"apps":{newer},"shared":{shared}}}}}'; else echo '{{"May":"shop"}}'; fi"#));
+    // One app is refused whatever is asked of it, and each time is noted.
+    let refused = program.with_file_name("refused");
+    self::program(&program, &format!(r#"call=$(cat); case "$call" in *Newer*) sleep 1; echo '{{"Newer":{{"apps":{newer},"shared":{shared}}}}}';; *org.example.Gone*) echo asked >> {}; echo '{{"Failed":"NotInstalled"}}';; *) echo '{{"May":"shop"}}';; esac"#, refused.display()));
     let (say, words) = mpsc::channel::<Word>();
     let (words, tasks) = (Arc::new(Mutex::new(words)), Arc::new(Mutex::new(Vec::new())));
     let noted = tasks.clone();
@@ -1442,7 +1446,7 @@ fn played_sharing(state: PathBuf, newer: &[&str], shared: &[&str], kept: Duratio
     let in_use: Arc<Mutex<Or<BTreeSet<String>>>> = Arc::new(Mutex::new(Ok(BTreeSet::new())));
     let found = in_use.clone();
     jobs.in_use = Box::new(move || found.lock().unwrap().clone());
-    Played { jobs: Arc::new(jobs), say, tasks, errands, in_use, is_idle }
+    Played { jobs: Arc::new(jobs), say, tasks, errands, in_use, is_idle, refused }
 }
 
 /// Waits until the halves were asked for these, and nothing else. A job
@@ -2410,7 +2414,17 @@ fn round_of(p: &Played, now: u64, pulls: usize) {
     for _ in 0..pulls {
         p.say.send(Word::Pulled(vec![])).unwrap();
     }
-    assert!(p.jobs.make_round(now));
+    let ended = begin_round(p, now).recv_timeout(Duration::from_secs(10));
+    assert_eq!(ended, Ok(true), "the round ends");
+}
+
+/// A round that goes on beside the test: a test that fails does not wait for
+/// it.
+fn begin_round(p: &Played, now: u64) -> mpsc::Receiver<bool> {
+    let (say, said) = mpsc::channel();
+    let jobs = p.jobs.clone();
+    std::thread::spawn(move || say.send(jobs.make_round(now)));
+    said
 }
 
 /// The apps of the pulls that the halves were asked for.
@@ -2506,14 +2520,31 @@ fn what_the_person_asks_for_does_not_wait() {
     let p = played_with(fresh("state"), &["A", "B"], crate::jobs::KEPT);
     p.jobs.begin().unwrap();
     *p.in_use.lock().unwrap() = in_use(&["A"]);
-    std::thread::scope(|s| {
-        s.spawn(|| p.jobs.make_round(10 * DAY_S));
-        pulls_are(&p, &["B"]);
-        let all = p.jobs.ask(Ask::All, By::Person).unwrap();
-        p.say.send(Word::Pulled(vec![])).unwrap();
-        p.say.send(Word::Pulled(vec![])).unwrap();
-        until(&p.jobs, &all, is_end);
-        pulls_are(&p, &["B", "A"]);
-    });
+    let round = begin_round(&p, 10 * DAY_S);
+    pulls_are(&p, &["B"]);
+    let all = p.jobs.ask(Ask::All, By::Person).unwrap();
+    p.say.send(Word::Pulled(vec![])).unwrap();
+    p.say.send(Word::Pulled(vec![])).unwrap();
+    until(&p.jobs, &all, is_end);
+    pulls_are(&p, &["B", "A"]);
+    assert_eq!(round.recv_timeout(Duration::from_secs(10)), Ok(true));
+}
+
+// An app that was removed while its update waited, or that has nothing newer
+// any more: it is asked once, and not again at every look.
+#[test]
+fn a_waiting_update_that_is_refused_is_asked_once() {
+    let p = played_with(fresh("state"), &["Gone"], crate::jobs::KEPT);
+    p.jobs.begin().unwrap();
+    *p.in_use.lock().unwrap() = in_use(&["Gone"]);
+    round_of(&p, 10 * DAY_S, 0);
+    let asked = || std::fs::read_to_string(&p.refused).unwrap_or_default().lines().count();
+    assert!(p.jobs.release());
+    assert_eq!(asked(), 0);
+    *p.in_use.lock().unwrap() = in_use(&[]);
+    for _ in 0..3 {
+        assert!(!p.jobs.release());
+    }
+    assert_eq!(asked(), 1);
 }
 

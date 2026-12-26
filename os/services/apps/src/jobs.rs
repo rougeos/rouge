@@ -747,22 +747,20 @@ impl Jobs {
             return true;
         }
         for key in held.keys().filter(|key| !busy.contains(*key)) {
-            let is_made = if key == SHARED {
+            if key == SHARED {
                 let mut board = self.lock();
-                let is_on = board.updates == Ok(Updates::On);
-                if is_on && !board.entries.iter().any(|e| e.is_active() && e.ask == Ask::Shared) {
+                if board.updates == Ok(Updates::On) && !board.entries.iter().any(|e| e.is_active() && e.ask == Ask::Shared) {
                     self.add(&mut board, Ask::Shared, None, By::Itself, None);
                     self.save(&board);
                 }
                 self.tell(board);
-                is_on
-            } else {
-                // Refused: the person's own job is at it, or there is nothing
-                // to do; the next round says which.
-                self.ask(Ask::Update { id: key.clone(), installations: None }, By::Itself).is_ok()
-            };
-            if is_made {
-                let mut board = self.lock();
+            } else if let Err(why) = self.ask(Ask::Update { id: key.clone(), installations: None }, By::Itself) {
+                eprintln!("rouge-apps: the update of {key} that waited is not made: {why:?}");
+            }
+            // Asked once, whatever came of it: the next round says what still
+            // has something newer. Unless updates were just turned off.
+            let mut board = self.lock();
+            if board.updates == Ok(Updates::On) {
                 board.held.remove(key);
                 self.save_held(&board);
             }
