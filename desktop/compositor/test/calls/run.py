@@ -15,9 +15,9 @@ import importlib.util
 import os
 import shutil
 import statistics
-import subprocess
 import sys
 import tempfile
+import threading
 import time
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -73,25 +73,28 @@ def by_name(words):
     return out
 
 
-def open_kept(t):
-    """The translucent window, then a small animated one above it: a small change a frame, with
-    nothing changed behind the blur."""
+def open_kept(t, seconds):
+    """The translucent window, then a small one above it that draws at every frame callback for
+    `seconds`: a small change a frame, with nothing changed behind the blur. What it started,
+    the small one's two halves first."""
     out = t.ask(cmd="info")["output"]
     w, h = (round(v / out["scale"]) for v in out["size"])
-    before = set(t.windows())
-    probe = hc.Probe(t.target, t.env)
-    for line in (f"toplevel {w - 40} {h - 80} ccffffff", f"material win rects 0 0 {w - 40} {h - 80} 0", "material win commit"):
-        said = probe(line)
-        if said.startswith("(") or said.startswith("dead"):
-            sys.exit(f"the translucent window: {said}")
-    large = t.opened(before)
-    before = set(t.windows())
-    front = subprocess.Popen([os.path.join(t.target, "examples", "test-client"), "96", "96", "d04020", "calls trial", "animate"],
-                             env=t.env, stdout=subprocess.DEVNULL)
-    if not large or not t.opened(before):
-        t.close(front, probe)
-        sys.exit("a window of the kept scene did not open")
-    return front, probe
+    started = []
+    for lines in ((f"toplevel {w - 40} {h - 80} ccffffff", f"material win rects 0 0 {w - 40} {h - 80} 0", "material win commit"),
+                  ("toplevel 96 96 ffd04020",)):
+        before = set(t.windows())
+        probe = hc.Probe(t.target, t.env)
+        for line in lines:
+            said = probe(line)
+            if said.startswith("(") or said.startswith("dead"):
+                sys.exit(f"a window of the kept scene: {said}")
+        if not t.opened(before):
+            sys.exit("a window of the kept scene did not open")
+        started.append(probe)
+    large, front = started
+    pace = threading.Thread(target=front, args=(f"pace {int(seconds * 1000)} 0", seconds + 10), daemon=True)
+    pace.start()
+    return large, front, pace
 
 
 def measure(a, tag, size, switches, drawn=True, calls=False, kept=False, mode="off"):
@@ -107,7 +110,10 @@ def measure(a, tag, size, switches, drawn=True, calls=False, kept=False, mode="o
         comp, ctl, cenv, log = hc.start("gles", a.target, rt, "calls", env, ("--no-shell-folders", "--scale", "2"))
         try:
             t = trial.Trial(ctl, cenv, a.target, True)
-            behind, probe = open_kept(t) if kept else t.open_windows()
+            if kept:
+                large, front, pace = open_kept(t, a.seconds + 2.0)
+            else:
+                behind, probe = t.open_windows()
             try:
                 t.ask(cmd="set_material", on=drawn, reblur=drawn and not kept)
                 time.sleep(1.0)
@@ -118,7 +124,12 @@ def measure(a, tag, size, switches, drawn=True, calls=False, kept=False, mode="o
                 blurs = t.counts()[1] - blurs
                 t.ask(cmd="card_times", mode="off", slow=False, calls=False)
             finally:
-                t.close(behind, probe)
+                if kept:
+                    pace.join()
+                    front.close()
+                    large.close()
+                else:
+                    t.close(behind, probe)
         finally:
             hc.stop(comp, log)
             shutil.copy(os.path.join(rt, "calls.log"), os.path.join(OUT, tag + ".log"))
