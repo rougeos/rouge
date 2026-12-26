@@ -10,6 +10,9 @@ DefaultDependencies=no
 Conflicts=shutdown.target
 Before=shutdown.target
 After=rouge-machine-area.service
+# It watches a folder of the area: it ends before the area is closed, and
+# starts again (WantedBy= below) when the area is opened again.
+PartOf=rouge-machine-area.service
 ConditionPathIsMountPoint=/var/lib/rouge/area
 
 [Path]
@@ -17,4 +20,4 @@ PathChanged=/var/lib/rouge/area/shared/computer
 Unit=rouge-computer.service
 
 [Install]
-WantedBy=multi-user.target
+WantedBy=multi-user.target rouge-machine-area.service

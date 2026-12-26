@@ -3,8 +3,11 @@
 # open, and again when the folder changes (rouge-computer.path).
 [Unit]
 Description=The computer's language, keyboard, time zone and name
-Wants=rouge-machine-area.service
+# Not Wants=: closing the area takes the watched folder away, which starts
+# this, and asking for the area then cancelled its closing and opened it again.
 After=rouge-machine-area.service
+# Stopped before the area is closed: it would hold it open.
+PartOf=rouge-machine-area.service
 # With no area there is nothing to read, and nothing is said: the list of
 # answers is not there, which means "not known".
 ConditionPathIsMountPoint=/var/lib/rouge/area
@@ -54,4 +57,5 @@ MemorySwapMax=0
 TasksMax=4
 
 [Install]
-WantedBy=multi-user.target
+# Also each time the area is opened again.
+WantedBy=multi-user.target rouge-machine-area.service
