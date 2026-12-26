@@ -29,8 +29,9 @@
 // dialog that scrolls, and to none behind it.
 import { native, notifyOnNextCommit, type HostNode, type KeyDownEvent } from "@rouge-kit/react";
 import { tiwi } from "@rouge-kit/style";
-import { useLayoutEffect, useRef, useState, type FC, type ReactNode } from "react";
+import { useContext, useLayoutEffect, useRef, useState, type FC, type ReactNode } from "react";
 import { Button } from "./button.tsx";
+import { DialogTrialContext } from "./dialog-trial.ts";
 import { OnMaterial } from "./material-context.ts";
 import { useInPreview } from "./preview.tsx";
 import { ControlSizeContext, DIALOG_SIZE } from "./scale.ts";
@@ -153,6 +154,14 @@ const Description = tiwi.text`
   text-sm
   text-secondary
   whitespace-normal
+
+  ${{
+    trial: {
+      line19: "leading-[19px]",
+      line20: "leading-[20px]",
+      line21: "leading-[21px]",
+    },
+  }}
 `;
 
 const Body = tiwi.view`
@@ -190,6 +199,8 @@ export const Dialog: FC<DialogProps> = props => {
     title, description, confirmLabel = t`OK`, cancelLabel = t`Cancel`, isConfirmDisabled, isDestructive, isWide, testID,
     children, onConfirm, onCancel,
   } = props;
+  // T1612's compare only.
+  const trial = useContext(DialogTrialContext);
   const isPreview = useInPreview();
   const hasMiddle = !!description || !!children;
   const middle = useRef<HostNode>(null);
@@ -223,8 +234,9 @@ export const Dialog: FC<DialogProps> = props => {
                 focusable={isReading}
                 onScroll={() => {}}
                 testID={testID && `${testID}-middle`}
+                style={trial && { pt: description ? trial.above : 12, pb: trial.below, gap: trial.between }}
               >
-                {description ? <Description>{description}</Description> : undefined}
+                {description ? <Description $trial={trial && trial.line !== 17 ? `line${trial.line}` : undefined}>{description}</Description> : undefined}
                 {children ? <Body>{children}</Body> : undefined}
               </Middle>
             ) : undefined}
