@@ -230,10 +230,13 @@ pub fn request(json: String) -> Result<String> {
 /// drawing thread is: on macOS at the interactive quality of service, ahead of background work
 /// (a worker thread starts at the default class, which shares the cores with every build and
 /// indexer on the machine; the drawing thread is raised by the backend). On Linux it asks for short
-/// turns, as the drawing thread does (kit_core::turns).
+/// turns, as the drawing thread does, and is given a fast core while the app is in front
+/// (kit_core::turns).
 fn interactive_thread() {
     #[cfg(target_os = "linux")]
     kit_core::turns::ask_for_short_turns();
+    #[cfg(target_os = "linux")]
+    kit_core::turns::javascript_runs_here();
     #[cfg(target_os = "macos")]
     {
         unsafe extern "C" {

@@ -5,10 +5,11 @@ status: in-progress
 owner: Files actions agent
 area: apps
 created: 2026-12-23
-updated: 2026-12-24T00:41Z
+updated: 2026-12-26T13:29Z
+blocked: Waiting for the owner’s comparison of the two editors and the explicit extension buttons in iteration 8.
 waiting: the owner
 parent: T117
-preview: canvas kit/t634-files-cell: New folder and rename
+preview: canvas kit/t634-rename-choice: Apps/Files/New folder and rename; Apps/Files/Rename with hidden extensions
 ---
 
 ## Goal
@@ -58,6 +59,13 @@ The design preview must work with sample items only. The actual operations are a
 - 2026-12-24T00:41Z agent, iteration 7: Select Lake at dusk, press Return and type Lake at dusk.png over the highlighted part. The list hid .jpg, so Files asks before changing it to .png. Use “.png” keeps just that extension. Keep both extensions keeps .png.jpg.
   - For a visible extension, change Map.pdf to Map.png. Cancel returns to the draft. To try a conflict, type Map.pdf over the highlighted part of Lake at dusk.
   - These are sample files. Does the choice between changing and keeping both extensions feel clear?
+- 2026-12-26T11:00Z owner: Let's see an option with two buttons instead of a checkbox.
+  - Also, does macOS show the extension on rename when it's hidden in base view?
+- 2026-12-26T12:02Z agent, state: I’ll compare two actions for the extension change and check what Finder does when an extension is hidden.
+- 2026-12-26T13:17Z agent: Finder normally keeps a hidden extension hidden during inline rename. Renaming Lake to Shore leaves .jpg intact. Get Info shows the full name. I checked the published guidance and haven’t verified this in a live Finder window.
+  - I’ll try that behavior in Files and show the complete names when a typed suffix could change the file type.
+- 2026-12-26T13:29Z agent, iteration 8: Select Lake at dusk, press Return, type Lake.png over the selection and press Return again. You can choose Use “.png”, Keep “.png.jpg” or Cancel. Try Map.pdf and Trail.png to see how a name conflict affects each button.
+  - New folder and rename shows the full name when you edit. Rename with hidden extensions keeps .jpg hidden during an ordinary rename. Which editor feels better? These are sample files.
 
 ## Done when
 
@@ -146,3 +154,13 @@ The design preview must work with sample items only. The actual operations are a
   - Both choices use the whole folder for conflict feedback. An unavailable single name disables that confirmation. An unavailable double name disables the checkbox. If both are occupied, the warning stays in the field.
   - Drew both choices and each conflict separately in light and dark at 1× and 2×. Only the offscreen presets supply those starting states. Live interaction is still unverified.
 - 2026-12-24T00:41Z Reviewed the change, removal, hidden suffix and conflict drawings. Signed the sample on kit/t634-files-cell in c68be5cce. Both local Table selection changes stay as before. The sample recognizes a small set of familiar endings when interpreting an extra suffix. Layout at extreme filename lengths, real keyboard and pointer behavior and writes remain unverified.
+- 2026-12-26T13:15Z Resuming the extension dialog on current main. Comparing two explicit actions and Cancel in a separate copy of the previous sample. The registered preview stays unchanged.
+- 2026-12-26T13:17Z Apple’s Mac User Guide describes visibility and Get Info. NameQuick’s Finder guide describes a rename with a hidden extension preserving that extension. That is evidence for the comparison, without a live Finder check.
+- 2026-12-26T13:19Z The new branch draws the interactive sample on current main using the existing stamped module. Keeping the full editor lets a person change an arbitrary suffix or remove it. A hidden suffix stays outside the initial selection.
+  - Trying both choices with ordinary Kit buttons while waiting for T1664 to place the second one beside Cancel in the fixed footer.
+- 2026-12-26T13:22Z The first offscreen draft shows separate actions for changing and retaining both suffixes. Each name can conflict independently. I’m adding a second example with a hidden extension in the editor and keeping the full-name editor available for deliberate removal or an arbitrary change. Kit T1664 will pin both choices and Cancel in the footer.
+- 2026-12-26T13:28Z Signed local design a70a5f6a6 with the T1664 pinned footer. “New folder and rename” keeps the complete name. “Rename with hidden extensions” keeps the hidden suffix on an ordinary edit. Typing Lake at dusk.png offers Lake at dusk.png and Lake at dusk.png.jpg in both examples. Cancel returns to the draft.
+  - Focused types passed. I reviewed light and dark offscreen drawings at 1× and 2×, including conflicts on each name. The interactive preview is unchanged pending review. No live input or filesystem writes.
+- 2026-12-26T13:29Z preview: canvas kit/t634-rename-choice: Apps/Files/New folder and rename; Apps/Files/Rename with hidden extensions
+- 2026-12-26T13:29Z Reviewed a70a5f6a6 with Kit Dialog e67b08bc6. Both editors show full candidate names in the warning. The Map.pdf and Trail.png samples disable opposite actions when a name is taken. The removal warning keeps a separate Cancel. Drawings cover both appearances. Live Return, Escape and focus remain unverified.
+- 2026-12-26T13:29Z blocked: Waiting for the owner’s comparison of the two editors and the explicit extension buttons in iteration 8.

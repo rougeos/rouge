@@ -49,7 +49,8 @@ export interface TextInputProps {
   readonly initialSelection?: { readonly start: number; readonly end: number };
   /** The field takes the keyboard focus as it appears: in the window's first frame, or mounted
    *  later (once its data has loaded). Only the first field in tree order that asks takes it,
-   *  and only when nothing in the window has the focus and the same change moves none. A field
+   *  and only when nothing in the window has the focus (what the same change removes does not
+   *  count) and the change moves none. A field
    *  inside an `ignoresAutoFocus` container never takes it this way (the canvas's stage: an
    *  entry is a preview). In a dialog, it is the field the dialog focuses as it opens. */
   readonly shouldAutoFocus?: boolean;

@@ -11,6 +11,7 @@ import { Files } from "./files.tsx";
 import { FolderCache } from "./folderCache.ts";
 import { FolderCacheContext } from "./useFolder.ts";
 import { FilesWindowContext } from "./useWindowState.ts";
+import { TransferRequests } from "./transferRequests.ts";
 import { FilesWindows } from "./windowState.ts";
 
 // The cache and database belong to the process. Only an explicit close of a
@@ -21,7 +22,8 @@ export async function startFiles(
 ) {
   // Only the session queue owns Kit's work summary. Transfer commands need
   // a presenter for that queue's Quit question even after the last browser closes.
-  const cache = new FolderCache(home, undefined, undefined, undefined, { setUnfinishedWork, quit });
+  const cache = new FolderCache(home, undefined, undefined, undefined, { setUnfinishedWork, quit },
+    new TransferRequests(db));
   let active: ReturnType<FilesWindows["open"]> | undefined;
   type Answer = (window: string | false) => void;
   // A verified request holds its listing until the screen subscribes.

@@ -115,6 +115,14 @@ const PanelContent = tiwi.view`
 - In a check, wait the delay out before `idle`: `idle` answers while an element waits, as nothing
   is drawn anew until its time comes.
 
+A blur may go with the standard's fade: `blur-fade` beside `enter-scale exit-scale` blurs the element
+as it fades, by an eighth of its smaller side, from 2 to 12 pt. It is a choice for each design and
+not part of the motion. The notification column, its notices and the banners have it (the owner,
+2026-12-26: "In terms of standard animation I was talking about the motion. I do want the blur.").
+
+A box on `motion-resize` that is sized by its content and holds nothing has no size, so its first
+child comes in with the box growing from zero, from the side. Give such a box its own width or height.
+
 ## What the framework cannot do yet
 
 These limit how fully a purpose can be written today; none changes the values.
@@ -206,9 +214,10 @@ the default of a knob of three (0.5, 0.7, 1 s); the window page's values are its
 
 | Place | Where | Today | Would take |
 | --- | --- | --- | --- |
-| The notification column's edge | `apps/prototypes/desktop/desktop.tsx` (`CROP_MOTION`) | spring 0.45 s, no bounce, both ways; provisional "until the system's standard curves are set (T291)" | Move: 0.4 s in, 0.3 s back |
-| The notification column's content | the same | zoom from 96% and fade, 60 ms behind the edge, on the edge's spring | Appear: 0.25 s in, 0.2 s out |
-| Banners, the side panel's center, quick tiles | `notificationCenter.tsx`, `quickTile.tsx` | no motion | Appear, Dismiss, State |
+| The notification column's edge | `apps/prototypes/desktop/desktop.tsx` | 0.4 s in, 0.3 s back (was a spring of 0.45 s both ways) | on the set: Move |
+| The notification column's content | the same | 0.25 s in, 40 ms behind the edge, 0.2 s out, with a blur (was on the edge's spring, 60 ms behind) | on the set: Appear; the delay and the blur the owner's (T203) |
+| Banners, and the notices of the column on black | `notificationBanners.tsx`, `notificationCard.tsx`, `notificationCenter.tsx` | 0.25 s in, 0.2 s out, with a blur; what they push 0.3 s (was no motion) | on the set: Appear, Resize |
+| The side panel's center (a candidate not taken), quick tiles | `notificationCenter.tsx`, `quickTile.tsx` | no motion | Appear, Dismiss, State |
 | The overlay pill in the shell's bar; its content | `apps/shell-menubar` (`overlay.ts`, `barCenter.tsx`) | spring 0.3 s / 0.15 both ways; content 0.2 s with blur, 50% overlap | settled: left |
 | The now-playing panel ("Current") | `apps/prototypes/desktop/nowPlaying.ts` | spring 0.3 s / 0.15; fades 200 ms | settled: left |
 | Now playing in the notch | `nowPlaying.ts`, `nowPlayingMover.tsx` | 0.3 s ease-in-out (0.8, −0.001, 0.2, 1), played exactly | Move (the owner: "pretty good for now") |

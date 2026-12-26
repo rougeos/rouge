@@ -1,7 +1,9 @@
 // One Files queue for all views of the same operations (T814).
+import { randomUUID } from "node:crypto";
 import { plural, t } from "@rouge-kit/intl";
 import type { UnfinishedWork } from "@rouge-kit/react";
 import { byteNames, isNameKey, nameBytes } from "./byteNames.ts";
+import type { TransferRequests } from "./transferRequests.ts";
 import { combinedRate, TransferMeter, type TransferProgress, type TransferSnapshot } from "./transferProgress.ts";
 
 export interface TransferRequest {
@@ -29,7 +31,7 @@ function copyBinding(binding: TransferBinding): TransferBinding {
   };
 }
 
-interface TransferAttempt extends TransferRequest {
+export interface TransferAttempt extends TransferRequest {
   readonly id: string;
   readonly attempt: number;
   readonly targetName: string;
@@ -117,6 +119,7 @@ export type TransferWindowReason = "work" | "result" | undefined;
 interface Job {
   readonly request: TransferAttempt;
   readonly binding: TransferBinding | undefined;
+  saved?: "pending" | "claimed" | "answered";
   committedBytes?: number;
   controller?: AbortController;
   result?: TransferResult;
@@ -141,6 +144,7 @@ function resultPhase(result: TransferResult) {
 const MAX_RUNNING = 2;
 
 export class TransferQueue {
+  readonly requests: TransferRequests | undefined;
   private readonly produce: TransferProducer;
   private readonly now: () => number;
   private readonly meter = new TransferMeter();
@@ -154,9 +158,11 @@ export class TransferQueue {
   private readonly host: TransferHost | undefined;
   private needsClear = false;
   private summary: string | undefined;
+  private isEnded = false;
   private quit: Quit | undefined;
 
-  constructor(produce: TransferProducer, now = () => performance.now(), host?: TransferHost) {
+  constructor(produce: TransferProducer, now = () => performance.now(), host?: TransferHost, requests?: TransferRequests) {
+    this.requests = requests;
     this.host = host;
     this.produce = produce;
     this.now = now;
@@ -249,6 +255,7 @@ export class TransferQueue {
     if (this.quit?.phase === "ended") return;
     this.quit = { phase: "ended" };
     this.stopAll();
+    this.isEnded = true;
     this.notify();
   }
 
@@ -350,26 +357,36 @@ export class TransferQueue {
     return {
       add: (request: TransferRequest, binding: TransferBinding | undefined) => {
         if (submitted) return;
-        const id = String(this.nextId++);
+        const id = this.requests ? randomUUID() : String(this.nextId++);
         const { operation, source, destination, name } = request;
         const proof = binding?.sourceParent?.byteLength && binding.item?.byteLength && binding.destinationParent?.byteLength
           ? copyBinding(binding) : undefined;
-        this.stage({ operation, source, destination, name, id, attempt: 1, targetName: name }, proof, jobs, waiting);
+        const job = this.stage({ operation, source, destination, name, id, attempt: 1, targetName: name }, proof);
+        jobs.set(id, job);
+        if (!job.result) waiting.add(job);
         ids.push(id);
       },
       admit: (): readonly string[] | undefined => {
         if (submitted) return undefined;
         submitted = true;
         if (!this.canEnqueue) return undefined;
-        // Other groups may have arrived while this one was preparing.
-        if (this.jobs.size) {
-          for (const [id, job] of jobs) this.jobs.set(id, job);
-          for (const job of waiting) this.waiting.add(job);
-        } else {
-          this.jobs = jobs;
-          this.waiting = waiting;
-        }
-        this.schedule();
+        const accept = () => {
+          if (!this.canEnqueue) return;
+          if (this.requests) {
+            for (const job of jobs.values()) job.saved = job.result ? "answered" : "pending";
+          }
+          // Other groups may have arrived while this one was preparing.
+          if (this.jobs.size) {
+            for (const [id, job] of jobs) this.jobs.set(id, job);
+            for (const job of waiting) this.waiting.add(job);
+          } else {
+            this.jobs = jobs;
+            this.waiting = waiting;
+          }
+          this.schedule();
+        };
+        if (this.requests) this.requests.submit([...jobs.values()], accept);
+        else accept();
         // A later refusal cannot erase the ids of jobs that already started.
         if (this.isStopping && ids.every(id => this.jobs.get(id)?.result?.kind === "canceled")) return undefined;
         return ids;
@@ -415,22 +432,44 @@ export class TransferQueue {
   keepBoth(shown: TransferConflict) {
     const job = this.jobs.get(shown.id);
     if (this.isStopping || !job || job.conflict !== shown || !shown.proposal) return;
-    this.stage({ ...job.request, attempt: job.request.attempt + 1, targetName: shown.proposal.key }, job.binding);
-    this.schedule();
+    this.restart(job, shown.proposal.key);
   }
 
   retry(shown: QueuedTransfer) {
     if (!this.canEnqueue) return;
     const job = this.current(shown);
     if (job?.result && resultPhase(job.result) === "failed") {
-      this.stage({ ...job.request, attempt: shown.attempt + 1 }, job.binding);
+      this.restart(job, job.request.targetName);
+    }
+  }
+
+  private restart(previous: Job, targetName: string) {
+    const request = { ...previous.request, attempt: previous.request.attempt + 1, targetName };
+    const next = this.stage(request, previous.binding);
+    next.committedBytes = previous.committedBytes;
+    const accept = () => {
+      if (this.isStopping || this.jobs.get(request.id) !== previous) return;
+      if (this.requests) next.saved = next.result ? "answered" : "pending";
+      this.jobs.set(request.id, next);
+      if (!next.result) this.waiting.add(next);
       this.schedule();
+    };
+    if (!this.requests) return accept();
+    try {
+      this.requests.submit([next], accept, previous);
+    } catch {
+      // A failed change of name or retry leaves the original result visible.
     }
   }
 
   dismiss(shown: QueuedTransfer) {
     const job = this.current(shown);
     if (job && !isUnfinished(job)) {
+      try {
+        if (this.requests && !this.requests.dismiss(job)) return;
+      } catch {
+        return;
+      }
       this.jobs.delete(shown.id);
       this.meter.remove(shown.id);
       this.notify();
@@ -441,29 +480,17 @@ export class TransferQueue {
     this.listeners.forEach(listener => listener());
   }
 
-  private stage(
-    request: TransferAttempt, binding: TransferBinding | undefined, jobs = this.jobs, waiting = this.waiting,
-  ) {
+  private stage(request: TransferAttempt, binding: TransferBinding | undefined) {
     const job: Job = { request, binding };
-    if (request.attempt > 1) {
-      job.committedBytes = jobs.get(request.id)?.committedBytes;
-    }
-    jobs.set(request.id, job);
     const { source, destination, name, targetName } = request;
     if (!isNameKey(name) || (source !== "" && !source.split("/").every(isNameKey))) {
       this.record(job, { kind: "invalidName", name: "from" });
-      return;
-    }
-    if (!isNameKey(targetName) || (destination !== "" && !destination.split("/").every(isNameKey))) {
+    } else if (!isNameKey(targetName) || (destination !== "" && !destination.split("/").every(isNameKey))) {
       this.record(job, { kind: "invalidName", name: "to" });
-      return;
-    }
-    if (!binding) {
+    } else if (!binding) {
       this.record(job, { kind: "unsupported" });
-      return;
     }
-    // A waiting job has no samples. Allocate a meter only on progress.
-    waiting.add(job);
+    return job;
   }
 
   private schedule() {
@@ -496,6 +523,27 @@ export class TransferQueue {
     const controller = new AbortController();
     job.row = undefined;
     job.controller = controller;
+    if (this.requests) {
+      let claimed = false;
+      try {
+        claimed = this.requests.claim(job.request);
+      } catch {
+        // An uncertain commit does not authorize a start either.
+      }
+      if (!claimed) {
+        this.running--;
+        this.jobs.delete(id);
+        this.schedule();
+        return;
+      }
+      job.saved = "claimed";
+      if (controller.signal.aborted) {
+        job.controller = undefined;
+        this.running--;
+        this.finish(job, { kind: "canceled" });
+        return;
+      }
+    }
     if (operation === "move") {
       this.meter.observe({ id, phase: "renaming", completedBytes: 0 }, this.now());
     }
@@ -511,6 +559,11 @@ export class TransferQueue {
           }
           if (completedBytes < (job.committedBytes ?? 0)) {
             return;
+          }
+          try {
+            this.requests?.progress(job.request, { phase, completedBytes, totalBytes });
+          } catch {
+            // A missed sample must not interrupt a write already in progress.
           }
           this.meter.observe({ id, phase, completedBytes, totalBytes }, this.now());
           this.notify();
@@ -552,6 +605,16 @@ export class TransferQueue {
     this.meter.remove(id);
     if (written !== undefined) {
       this.meter.observe({ id, phase: "completed", completedBytes: written, totalBytes: written }, this.now());
+    }
+    if (job.saved && this.requests && !this.isEnded) {
+      const previous = job.saved;
+      job.saved = "answered";
+      try {
+        this.requests.answer(job.request, job.result, previous);
+      } catch {
+        // Keep the observed result. The durable claim still names both
+        // locations if the app ends before it can record the outcome.
+      }
     }
   }
 }

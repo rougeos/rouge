@@ -22,8 +22,9 @@
 // Before the folder is handed over, `checkPackage` reads it back from the disk and compares it
 // with the declaration; a folder that fails is removed.
 import { chmodSync, existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
-import { basename, dirname, join, resolve, sep } from "node:path";
+import { basename, dirname, join, resolve } from "node:path";
 import { APP_ID_NAMESPACE, appIdProblem, readDeclaration, refuseUnknownFields } from "./declaration.mjs";
+import { iconPath, readIcon } from "./icon.mjs";
 import { firstLine, needed } from "./interface-line.mjs";
 import { mimeTypes, oneLine, opensReadOnly } from "./service-files.mjs";
 
@@ -103,31 +104,6 @@ function readApp(dir, trialId) {
   const name = `${app.name} (Trial)`;
   Object.assign(pkg.kit, { id: trialId, name });
   return { ...app, id: trialId, name, packageJson: Buffer.from(`${JSON.stringify(pkg, null, 2)}\n`) };
-}
-
-/** The icon's drawing: an SVG inside the app's folder. */
-function readIcon(dir, icon) {
-  const file = resolve(dir, icon);
-  if (!existsSync(file)) throw new Error(`kit.icon: ${icon} is not there`);
-  if (!realpathSync(file).startsWith(realpathSync(dir) + sep)) throw new Error(`kit.icon: ${icon} is outside the app's folder`);
-  const drawing = readFileSync(file);
-  if (!isSvg(drawing)) throw new Error(`kit.icon: ${icon} is not an SVG drawing`);
-  // Flatpak's export refuses an icon that is not square (seen, 1.18.6).
-  if (!isSquare(drawing)) throw new Error(`kit.icon: ${icon} is not square: its <svg> gives a width and a height that are equal, or a viewBox whose sides are`);
-  return drawing;
-}
-
-const isSvg = (bytes) => /^\uFEFF?\s*(<\?xml[^>]*\?>\s*)?(<!--[\s\S]*?-->\s*)*<svg[\s>]/.test(bytes.toString("utf8"));
-
-/** Whether a drawing's own `<svg>` says it is square: by its width and height when it has both,
- *  and by its viewBox when it has one. */
-function isSquare(bytes) {
-  const tag = /<svg[\s>][^>]*/.exec(bytes.toString("utf8"))[0];
-  const of = (name) => new RegExp(`\\s${name}\\s*=\\s*["']([^"']*)["']`).exec(tag)?.[1].trim();
-  const [width, height] = [of("width"), of("height")];
-  const box = of("viewBox")?.split(/[\s,]+/).map(Number);
-  if (width !== height || (width === undefined && !box)) return false;
-  return !box || (box.length === 4 && box[2] > 0 && box[2] === box[3]);
 }
 
 /** Why a file of the app's locales/ cannot be packaged, or undefined. Its messages are not
@@ -254,7 +230,6 @@ function writtenFiles(app, framework, arch, needs) {
   };
 }
 
-const iconPath = (app) => `export/share/icons/hicolor/scalable/apps/${app.id}.svg`;
 const licensesPath = (app) => `files/share/licenses/${app.id}/`;
 const localesPath = `files/${APP_DIR}/locales/`;
 
@@ -290,7 +265,7 @@ export function checkPackage({ dir, out, framework, arch, id: trialId }) {
   const written = writtenFiles(app, framework, arch, said);
   const copied = {
     [`files/${APP_DIR}/package.json`]: app.packageJson,
-    [iconPath(app)]: readIcon(dir, app.icon),
+    [`export/share/${iconPath(app.id)}`]: readIcon(dir, app.icon),
     ...Object.fromEntries(Object.entries(readLocales(dir)).map(([name, bytes]) => [localesPath + name, bytes])),
   };
   const bundle = `files/${APP_DIR}/dist/app.mjs`;
@@ -370,7 +345,7 @@ export async function packageApp({ dir, out, framework: frameworkFile, arch, id 
     ...writtenFiles(app, framework, arch, needed(code.text.split("\n", 1)[0])),
     [`files/${APP_DIR}/package.json`]: app.packageJson,
     [`files/${APP_DIR}/dist/app.mjs`]: code.contents,
-    [iconPath(app)]: icon,
+    [`export/share/${iconPath(app.id)}`]: icon,
     ...Object.fromEntries(Object.entries(locales).map(([name, bytes]) => [localesPath + name, bytes])),
     ...Object.fromEntries(Object.entries(licensesOf(inputs)).map(([name, bytes]) => [licensesPath(app) + name, bytes])),
   };

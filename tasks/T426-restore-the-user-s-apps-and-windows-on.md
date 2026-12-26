@@ -5,7 +5,7 @@ status: in-progress
 owner: kit-coordinator
 area: kit
 created: 2026-12-22
-updated: 2026-12-26T06:22Z
+updated: 2026-12-26T14:19Z
 blocked: Step 3 is built and accepted; it lands after the second outside reading, which waits for T1487 (or 26 December). Steps 4 and 5 follow it. The pictures (step 6) wait for the answer on T1139.
 ---
 
@@ -266,3 +266,23 @@ Lean: 1
   - Next: the second outside reading, on this head.
 - 2026-12-26T06:22Z The whole desktop check on step 3 and step 4 together, on today's main (7051073c9, arm64, run 51906734279), read by the coordinator: 7,000 checks, 0 red, 0 not judged. All of main's 210 steps are there; what is more is the new step `windows_come_back` on both painters, 80 checks.
   - One older line reads otherwise on purpose: beside the kept record there is now the guard's file. The framework's run on the same tree is still going.
+- 2026-12-26T12:31Z Step 3 has come back from the second readings. Before any repair, one page goes to the coordinator: for each point whether it holds in the source, and whether one function for what the disk is to say removes them by cause instead of one by one.
+- 2026-12-26T12:36Z The points of a second outside reading are taken. Several have one cause: what is to be on the disk is worked out in many places. Before a third round of repairs the author says whether one function can replace them.
+- 2026-12-26T12:38Z Step 3, points of an outside reading, taken: each was looked up in the source, by reading only. The analysis is with the coordinator, by message.
+  - One function that says what the disk should hold now replaces the places that decide it today; the rest are small repairs.
+  - Waiting for the coordinator's answer to five questions, among them two changes of a rule on the page. No code is changed before that.
+- 2026-12-26T12:42Z The author's answer is agreed: one function says what the disk should hold and what to write next, with a table of states and a walk over sequences of events as its unit test. It replaces about 260 lines spread over three files. The smaller points follow on top of it.
+- 2026-12-26T12:43Z Step 3: the coordinator agrees to the one function and to the five answers. Work starts on kit/t426-disk, from the accepted head with today's main merged first. The function with its table comes first, by itself, and is read before the rest.
+- 2026-12-26T13:31Z Step 3: the one function is on kit/t426-disk at 51d38240d, with main merged: disk.rs, a table of 35 states, and a walk over every sequence of up to nine events (127,160 states, 5.6 s).
+  - Its unit tests pass and clippy is clean on hosted arm64. Nothing asks the function yet.
+  - It is with the coordinator to read. The faults put into it run on the build machine.
+- 2026-12-26T13:32Z Step 3: the function that decides what is written for a restart (51d38240d) is read by the coordinator and accepted, with four small points for the next commit. That commit puts the ends and the thread on top of it; then a second reading from outside.
+- 2026-12-26T14:06Z Step 3: the function of the disk is accepted (51d38240d), and the wiring is on it (3ddeecddf, pushed).
+  - Faults of the function put in one at a time on the build machine: the six that no test saw are answered.
+  - Four are gone with the code that they were in: a mark was written before a due record, and nothing needed that. The other two have a case of their own now.
+  - Found on the way, by a case of the check: what the desktop's program is told could wait for the next event of the loop. It is sent at once now.
+  - The small repairs are two commits, compiled and being checked.
+- 2026-12-26T14:19Z Step 3: the small repairs are pushed, the head is de94dcd3d on kit/t426-disk, four commits.
+  - Hosted arm64 (a trial): 407 unit tests, windows_come_back 98, windows_return 79, sandboxed 40, clippy clean.
+  - All 58 faults of the rules are caught, one at a time. Those of the wiring (38) are running.
+  - Next: the coordinator reads, then the second outside reading.

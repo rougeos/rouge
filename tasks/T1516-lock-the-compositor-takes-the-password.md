@@ -5,7 +5,7 @@ status: in-progress
 owner: kit-coordinator
 area: kit
 created: 2026-12-24
-updated: 2026-12-26T05:57Z
+updated: 2026-12-26T12:54Z
 parent: T1276
 ---
 
@@ -90,3 +90,14 @@ The lock screen's approved look comes later, with a program of its own (step 5).
 - 2026-12-26T05:57Z The merged branch compiles, and the lock's steps pass on both painters (733 checks, gh-51904438257).
   - A new check sees the field on two screens at two scales, each in its own size (43719b33e). A planted fault turns its four lines red (gh-51905438725).
   - Next: the second outside reading, on this head.
+- 2026-12-26T12:35Z The points of the second outside reading are being taken, on 43719b33e. First the checks, seen red on the source as it is; then one small diff to the coordinator before it is run.
+- 2026-12-26T12:36Z The points of a second outside reading are taken, few and small. The waits after wrong passwords follow the owner's answer on T1276.
+- 2026-12-26T12:38Z The points of the outside reading are written as one diff, with their checks, and are with the coordinator. Nothing of it is compiled or run yet.
+  - The build machine takes no job now: 14 GB free, and a run needs 15.
+  - The page has the owner's answers of 2026-12-26 (T1276).
+- 2026-12-26T12:38Z blocked: Waits for kit-coordinator: the word on the diff, and where its checks may run, as the build machine is short of disk.
+- 2026-12-26T12:41Z unblocked
+- 2026-12-26T12:53Z The points of the outside reading are taken: 89ee95990 on kit/lock-password.
+  - Each new check was red on the source before it. The repaired tree is green on the build machine (arm64): clippy, 385 unit tests, 372 checks with pixman and 41 with gles, 0 failed, 0 unjudged. Three faults put back were caught.
+  - The whole run comes with the joint tree (T426, T1041).
+- 2026-12-26T12:54Z The page's section 6 has the base's two answers: one count of wrong passwords for an account at both screens, and the recovery key is checked at any time. ed9cdca57, the page alone.

@@ -16,6 +16,7 @@ import { entryBytes, originalPath, readTrashItem, type HomeTrash, type TrashItem
 import type { WindowState } from "./windowState.ts";
 
 import { movedItem, sourceMoves, transferProducer } from "./transferProducer.ts";
+import type { TransferRequests } from "./transferRequests.ts";
 import { TransferQueue, type TransferHost, type TransferProducer, type TransferRequest } from "./transferQueue.ts";
 
 export interface FolderEntry {
@@ -105,6 +106,7 @@ class Folder {
   readonly listeners = new Set<() => void>();
   snapshot?: FolderSnapshot;
   watcher?: FSWatcher;
+  watchStamp?: string;
   retry?: NodeJS.Timeout;
   identity?: string;
   stamp?: string;
@@ -138,6 +140,7 @@ export class FolderCache {
     moveEntry: typeof moveWithoutReplacing = process.platform === "linux"
       ? moveWithoutReplacing : async () => ({ kind: "unsupported" }),
     transferHost?: TransferHost,
+    requests?: TransferRequests,
   ) {
     if (!isAbsolute(home)) {
       throw new TypeError("Expected an absolute Home path");
@@ -154,7 +157,7 @@ export class FolderCache {
         return this.openDirectory(path);
       }, this.refreshEdit.bind(this), this.moveSource, this.currentStamp.bind(this))
       : async () => ({ kind: "unsupported" });
-    this.transfers = new TransferQueue(produce, undefined, transferHost);
+    this.transfers = new TransferQueue(produce, undefined, transferHost, requests);
   }
 
   // A reader already displaying this folder may keep the last complete listing
@@ -1289,6 +1292,7 @@ export class FolderCache {
       // Keep changes through superseded reads. If the watch can't identify a
       // file or a burst outgrows the cache budget, reconsider every preview instead.
       if (self) {
+        folder.watchStamp = undefined;
         folder.changedPreviews = "all";
       } else if (isPreviewName(name) && folder.changedPreviews !== "all" && folder.snapshot) {
         folder.changedPreviews ??= new Set();
@@ -1303,6 +1307,7 @@ export class FolderCache {
         this.folders.forEach((item, key) => {
           const affected = self ? key.startsWith(prefix) : key === child || key.startsWith(child + "/");
           if (key !== path && affected) {
+            item.watchStamp = undefined;
             item.changedPreviews = "all";
             void this.invalidate(item);
           }
@@ -1334,7 +1339,7 @@ export class FolderCache {
       }
       identity = `${dev}:${ino}`;
       stamp = `${identity}:${mtimeNs}:${ctimeNs}`;
-      if (checkStamp && !folder.isStale && stamp === folder.stamp) {
+      if (checkStamp && !folder.isStale && stamp === folder.stamp && stamp === folder.watchStamp) {
         folder.pending?.resolve();
         folder.pending = undefined;
         if (verifyPath) {
@@ -1348,17 +1353,21 @@ export class FolderCache {
         folder.details?.invalidate();
       }
       folder.isStale = true;
-      // Reattach by path after a rename. Watch before enumerating so a change
-      // during the read forces another pass before listeners see the result.
-      folder.watcher?.close();
-      folder.watcher = undefined;
+      // Closing a watch can discard queued edits to siblings. Keep it across
+      // reads of the same directory, but reattach before enumerating after
+      // a possible move. A superseded read may already have changed the watch.
+      if (folder.watchStamp !== stamp) {
+        folder.watcher?.close();
+        folder.watcher = undefined;
+      }
       try {
-        if ([...this.folders.values()].filter(item => item.watcher).length < MAX_FOLDERS) {
+        if (!folder.watcher && [...this.folders.values()].filter(item => item.watcher).length < MAX_FOLDERS) {
           const watchedName = basename(directory.name);
           const watcher = watch(directory.name, { persistent: false }, (event, name) => {
             changed(event, name, watchedName);
           });
           folder.watcher = watcher;
+          folder.watchStamp = ino ? stamp : undefined;
           watcher.on("error", () => {
             if (folder.watcher === watcher && present()) {
               watcher.close();

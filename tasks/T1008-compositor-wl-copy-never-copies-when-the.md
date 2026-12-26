@@ -1,13 +1,11 @@
 ---
 id: T1008
 title: Compositor: wl-copy never copies when the person has typed on
-status: in-progress
+status: done
 owner: t448-resize-corners
 area: kit
 created: 2026-12-23
-updated: 2026-12-23T21:21Z
-blocked: waiting for the owner's answer
-waiting: the owner
+updated: 2026-12-26T10:49Z
 ---
 
 ## Goal
@@ -33,6 +31,10 @@ One limit: in the finished system Terminal opens into a dev environment, which w
 3. No: only the app whose window has the keyboard
 
 Lean: 1
+
+## Answer
+
+- 2026-12-26T10:07Z wrote: We WILL NOT allow programs outside of a sandbox. Not sure where that idea comes from all of a sudden. We will allow terminals to run command line tools in dev environments. Think about how these dev environments, and the programs within them, should get clipboard access.
 
 ## Done when
 
@@ -65,3 +67,19 @@ Lean: 1
   - Hosted job gh-51438397511 (arm64): eight steps on both renderers, 0 failed; 280 unit tests; clippy clean. The whole check and x86_64 have not run.
   - The step copy_tools now says what each program was told, by name and in order, and how a copy ends. With the library broken in eight ways (gh-51436250881) every one was noticed.
   - The real tools were tried again by hand with this build: nothing changed.
+- 2026-12-26T10:07Z answered: We WILL NOT allow programs outside of a sandbox. Not sure where that idea comes from all of a sudden. We will allow terminals to run command line tools in dev environments. Think about how these dev environments, and the programs within them, should get clipboard access.
+- 2026-12-26T10:08Z The owner's answer (2026-12-26) is no to all three choices as I put them: no program runs outside a sandbox, so a way for such programs is not wanted.
+  - What I built for them on `kit/t1008-copy-tools` does not land.
+  - Next, as the owner asks: a page on how a dev environment, and the programs in it, get at the clipboard. Nothing is built before they have chosen.
+- 2026-12-26T10:20Z The question is closed with the owner's words of 2026-12-26: "We WILL NOT allow programs outside of a sandbox. […] We will allow terminals to run command line tools in dev environments. Think about how these dev environments, and the programs within them, should get clipboard access."
+  - What became of each part: the way for programs in no sandbox does not land, and its branch stays unmerged; the bound on a copy's list of types is on main already, the same code (75131a325); the first size sent at once (T1007) waits for the page on dev environments; that page is T1031.
+- 2026-12-26T10:49Z done
+
+## Result
+
+Closed by the owner's answer of 2026-12-26: "We WILL NOT allow programs outside of a sandbox. […] We will allow terminals to run command line tools in dev environments. Think about how these dev environments, and the programs within them, should get clipboard access."
+
+- The way built for programs in no sandbox does not land.
+- The bound on how many types a copy may name is on main (75131a325).
+- How a dev environment copies and pastes is T1031: the page is written and read by both coordinators.
+- The first size sent at once (T1007) waits for that page's answer.

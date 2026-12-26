@@ -2,14 +2,12 @@
 id: T658
 title: Files — Follow the account’s standard folders and translate their labels
 status: in-progress
-owner: Preview window agent
+owner: apps-coordinator
 area: apps
 created: 2026-12-23
-updated: 2026-12-23T14:58Z
-blocked: Waiting for owner feedback on the earlier and new Downloads locations.
-waiting: the owner
+updated: 2026-12-26T14:20Z
 parent: T493
-preview: canvas kit/t658-files-folders: Browse Home; After changing the Downloads folder
+preview: canvas kit/t658-files-folders: Browse Home
 ---
 
 ## Goal
@@ -34,6 +32,8 @@ Start with the path and display model. Keep the active Quick Look and Files acti
 - 2026-12-23T14:56Z agent, iteration 2: Browse Home shows an ordinary Downloads folder. The second example shows what happens after you choose Work/Incoming for new downloads.
   - Click Work/Incoming to find Trail map.pdf. Click Downloads under Earlier downloads to see City guide.pdf where you left it. Both locations use sample files.
   - Does having both destinations in the sidebar make it clear where to look?
+- 2026-12-26T08:32Z owner: The problem is that picking a "Downloads" folder is a per app setting. So I wouldn't bother with any of that for now. Let's keep the "Downloads" favorite as just a standard pointer to the actual Downloads folder. Users can remove that favorite and add another to a different folder if they like.
+- 2026-12-26T12:02Z agent, state: Downloads stays a removable favorite pointing to the actual Downloads folder. Each app chooses its own download location.
 
 ## Done when
 
@@ -107,3 +107,9 @@ Start with the path and display model. Keep the active Quick Look and Files acti
   - Signed original Files design 193f9fa32 and follow-up b33471051 locally on kit/t658-files-folders. Both themes match the staged drawings. Files TypeScript and whitespace checks passed. The previous Kit overlays and lockfile change remain separate. No account access, push or workflow.
 - 2026-12-23T14:58Z Reviewed the two rendered paths and posted iteration 2 under the clearer title. The old and new locations are known only for this sample. The ordinary first example is unchanged.
 - 2026-12-23T14:58Z blocked: Waiting for owner feedback on the earlier and new Downloads locations.
+- 2026-12-26T14:19Z started: The owner settled the Downloads question. Use the standard folder and keep favorites editable.
+- 2026-12-26T14:19Z Owner, 26 December 2026
+  - “The problem is that picking a "Downloads" folder is a per app setting. So I wouldn't bother with any of that for now. Let's keep the "Downloads" favorite as just a standard pointer to the actual Downloads folder. Users can remove that favorite and add another to a different folder if they like.”
+  - The Browse Home example already points to Downloads. Retired the comparison with two destinations. Removing and replacing favorites still need implementation.
+- 2026-12-26T14:19Z preview: canvas kit/t658-files-folders: Browse Home
+- 2026-12-26T14:20Z unblocked: The focused preview now shows Browse Home alone. Use Kit T660 and T689 to check configured locations in an existing account.

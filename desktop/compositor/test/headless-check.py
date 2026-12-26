@@ -26,6 +26,7 @@ Exits 0 when every step passes; prints PASS or FAIL lines as it goes.
 import argparse
 import contextlib
 import ctypes
+import errno
 import gc
 import glob
 import io
@@ -12225,10 +12226,17 @@ def speed(renderer, target, work):
     rt = os.path.join(work, renderer + "-speed")
     os.mkdir(rt, 0o700)
     name = renderer
-    comp, ctl, _, log = start(renderer, target, rt, name, None, ("--shell", "sleep 60"))
+    comp, ctl, cenv, log = start(renderer, target, rt, name, {"ROUGE_COMPOSITOR_TEST_INPUT": "1"}, ("--shell", "sleep 60"))
     try:
         if not wait_for(lambda: os.path.exists(ctl) and ask(ctl, {"cmd": "info"}).get("ok"), 15):
             raise RuntimeError("speed: the compositor did not start")
+
+        def speed_now():
+            return ask(ctl, {"cmd": "info"})["speed"]
+
+        # The start's own pictures may still hold the whole speed.
+        if not wait_for(lambda: not speed_now()["full"], 5):
+            raise RuntimeError(f"speed: the compositor did not come to rest: {speed_now()}")
 
         def children():
             with open(f"/proc/{comp.pid}/task/{comp.pid}/children") as f:
@@ -12245,6 +12253,10 @@ def speed(renderer, target, work):
               f"{name}: the thread that draws asks for half the fastest core's speed where the kernel takes it ({takes}): {main}, nice {nice}, said {said} (T1513)")
         check((others or renderer == "pixman") and started and not any(others.values()) and not any(started.values()),
               f"{name}: none of its {len(others)} other threads and none of the {len(started)} programs it started has the request: {others} {started} (T1513)")
+        if takes:
+            speed_moves(name, target, ctl, cenv, lambda: asked(comp.pid), turn if has_turns else None)
+        else:
+            print(f"UNJUDGED {name}: the whole speed while pictures follow each other: this kernel has no least speed to set (T1591)", flush=True)
         if not has_turns:
             print(f"UNJUDGED {name}: the thread that draws asks for short turns: this kernel has none to set (T1577)", flush=True)
             return
@@ -12254,6 +12266,152 @@ def speed(renderer, target, work):
         started = {p: asked(p).runtime for p in started}
         check((others or renderer == "pixman") and started and turn not in others.values() and turn not in started.values(),
               f"{name}: no other thread and no program it started has such turns: {others} {started} (T1577)")
+    finally:
+        stop(comp, log)
+    if takes:
+        speed_refused(renderer, target, work, asked, set_nr)
+
+
+def speed_moves(name, target, ctl, cenv, asked, turn):
+    """T1591: the whole speed while pictures follow each other, half at rest.
+    `asked`: what the kernel says is asked for the thread that draws. The
+    pictures are made by the pointer and by a window dragged."""
+    def now():
+        return ask(ctl, {"cmd": "info"})["speed"]
+
+    def rest():
+        return bool(wait_for(lambda: not now()["full"], 3))
+
+    def move(n):
+        ask(ctl, {"cmd": "test_motion", "x": 300 + n % 40 * 4, "y": 300})
+
+    def steady(seconds, every, during=None):
+        """Motions `every` seconds apart. The longest time between two, and
+        what was asked halfway."""
+        start_at = last = time.monotonic()
+        longest, half, n = 0.0, None, 0
+        while time.monotonic() - start_at < seconds:
+            (during or move)(n)
+            at = time.monotonic()
+            longest, last, n = max(longest, at - last), at, n + 1
+            if half is None and at - start_at > seconds / 2:
+                half = (asked(), now())
+            time.sleep(every)
+        return longest, half, n
+
+    def one_movement(what, seconds, every, during=None, begin=None):
+        """`begin`: what starts the movement, done after the calls are first
+        read: its own pictures may be the ones that ask."""
+        before, drawn = now(), frames(ctl)
+        if begin:
+            begin()
+        longest, (kernel, mid), n = steady(seconds, every, during)
+        drawn = frames(ctl) - drawn
+        calls = mid["calls"] - before["calls"]
+        if longest > 0.2:
+            print(f"UNJUDGED {name}: {what}: {longest * 1000:.0f} ms passed between two of its pictures (T1591)", flush=True)
+        else:
+            check(drawn >= n // 2 and mid["full"] and kernel.util_min == 1024 and calls == 1 and mid["wakes"] - before["wakes"] <= seconds / 0.3,
+                  f"{name}: {what} asks for the whole speed, once: {kernel.util_min} halfway, {calls} call(s), {mid['wakes'] - before['wakes']} wake(s), "
+                  f"{drawn} frames for {n} motions (T1591)")
+        given = rest()
+        after, kernel = now(), asked()
+        if longest <= 0.2:
+            check(given and kernel.util_min == 512 and after["calls"] - before["calls"] == 2,
+                  f"{name}: after {what}, half again, by one call: {kernel.util_min}, {after['calls'] - before['calls']} calls in all (T1591)")
+        if turn:
+            check(kernel.runtime == turn, f"{name}: after {what}, the turns are as short as before: {kernel.runtime} ns (T1591, T1577)")
+
+    # Pictures alone, further apart than what holds the speed: nothing is asked.
+    move(0)
+    time.sleep(0.6)
+    before, drawn = now(), frames(ctl)
+    seen = []
+    for n in range(1, 6):
+        move(n)
+        time.sleep(0.6)
+        seen.append(asked().util_min)
+    drawn = frames(ctl) - drawn
+    after = now()
+    check(drawn >= 5 and after["calls"] == before["calls"] and set(seen) == {512},
+          f"{name}: pictures 0.6 s apart ask for nothing: {drawn} frames, {after['calls'] - before['calls']} call(s), {seen} (T1591)")
+
+    a = Probe(target, cenv)
+    try:
+        a("toplevel 200 150 3355aa server")
+
+        def window():
+            return next(w for w in ask(ctl, {"cmd": "windows"})["windows"] if w["mapped"])
+
+        wait_for(lambda: any(w["mapped"] for w in ask(ctl, {"cmd": "windows"})["windows"]))
+        rest()
+        wait_for(lambda: window()["decorated"])
+        w = window()
+        bar = (w["x"] + 100, w["y"] - 14)
+
+        def button(at, state):
+            r = ask(ctl, {"cmd": "test_button", "x": at[0], "y": at[1], "state": state})
+            if not r.get("ok"):
+                raise RuntimeError(f"speed: test_button {state}: {r}")
+
+        def drag(n):
+            ask(ctl, {"cmd": "test_motion", "x": bar[0] + 2 + n % 60, "y": bar[1] + n % 30})
+
+        one_movement("a window dragged", 1.5, 0.02, drag, lambda: button(bar, "press"))
+        button((bar[0] + 40, bar[1] + 10), "release")
+        moved = window()
+        check((moved["x"], moved["y"]) != (w["x"], w["y"]), f"{name}: the window was dragged: {(w['x'], w['y'])} to {(moved['x'], moved['y'])} (T1591)")
+    finally:
+        a.close()
+    rest()
+    time.sleep(0.6)
+    one_movement("24 pictures a second", 2.0, 1 / 24)
+
+    # At rest the timer is gone: it does not wake the loop.
+    rest()
+    wakes = now()["wakes"]
+    time.sleep(1.5)
+    after = now()
+    check(after["wakes"] == wakes and not after["full"],
+          f"{name}: at rest the timer that gives the speed back is gone: {after['wakes'] - wakes} wake(s) in 1.5 s (T1591)")
+
+
+def speed_refused(renderer, target, work, asked, set_nr):
+    """T1591: a kernel that refuses the request is asked once, at the start:
+    the compositor is started with a filter that answers `sched_setattr` with
+    EPERM."""
+    class Filter(ctypes.Structure):
+        _fields_ = [("code", ctypes.c_uint16), ("jt", ctypes.c_uint8), ("jf", ctypes.c_uint8), ("k", ctypes.c_uint32)]
+
+    class Program(ctypes.Structure):
+        _fields_ = [("len", ctypes.c_uint16), ("filter", ctypes.POINTER(Filter))]
+
+    libc = ctypes.CDLL(None, use_errno=True)
+
+    def refuse():
+        # Classic BPF: load the call's number; if it is sched_setattr's, answer EPERM, else allow.
+        filters = (Filter * 4)((0x20, 0, 0, 0), (0x15, 0, 1, set_nr), (0x06, 0, 0, 0x00050000 | errno.EPERM), (0x06, 0, 0, 0x7FFF0000))
+        # no_new_privs first, without which only root may set a filter.
+        if libc.prctl(38, 1, 0, 0, 0) != 0 or libc.prctl(22, 2, ctypes.byref(Program(4, filters)), 0, 0) != 0:
+            raise OSError(ctypes.get_errno(), "the filter was not set")
+
+    rt = os.path.join(work, renderer + "-speed-refused")
+    os.mkdir(rt, 0o700)
+    name = renderer
+    comp, ctl, _, log = start(renderer, target, rt, name, {"ROUGE_COMPOSITOR_TEST_INPUT": "1"}, preexec_fn=refuse)
+    try:
+        if not wait_for(lambda: os.path.exists(ctl) and ask(ctl, {"cmd": "info"}).get("ok"), 15):
+            raise RuntimeError("speed: the compositor did not start where the request is refused")
+        drawn = frames(ctl)
+        for n in range(20):
+            ask(ctl, {"cmd": "test_motion", "x": 300 + n * 4, "y": 300})
+            time.sleep(0.03)
+        drawn = frames(ctl) - drawn
+        now = ask(ctl, {"cmd": "info"})["speed"]
+        said = [line for line in open(log.name) if "core's speed" in line or "fast core" in line]
+        check(drawn >= 10 and now == {"full": False, "calls": 0, "wakes": 0} and asked(comp.pid).util_min == 0
+              and len(said) == 1 and "no request" in said[0] and comp.poll() is None,
+              f"{name}: a refused request is made once, at the start, and nothing follows: {drawn} frames, {now}, said {said} (T1591)")
     finally:
         stop(comp, log)
 
@@ -13085,8 +13243,10 @@ def shadow_reach(renderer, target, work):
             time.sleep(0.2)
             rows = pic()
             light = lambda x, y: (px(wide["x"]) < x < min(SIZE[0], px(wide["x"] + 620)) - 1 and px(wide["y"]) < y < min(SIZE[1], px(wide["y"] + 400)) - 1)
-            # The picture's corners run 24 points along a side (`corner_run`, and half its middle).
-            past, run = round(10 * scale), px(24) + 1
+            # The active window's picture runs 68 points along a side from each corner, all of them
+            # its corner's (`SHADOW_INSIDE` and `SHADOW_FADE`: the test painter reaches no further
+            # than the design); the pixel between them is what is stretched.
+            past, run = round(10 * scale), px(68) + 1
             worst, uneven, read = (0, None), (0, None), 0
             for side, cross, (a, b) in (("left", x0 - 4, (y0, y1)), ("right", x1 + 3, (y0, y1)), ("top", y0 - 4, (x0, x1)), ("bottom", y1 + 3, (x0, x1))):
                 line = [(k, (cross, k) if side in ("left", "right") else (k, cross)) for k in range(a - past, b + past)]
@@ -22568,6 +22728,108 @@ def materials(renderer, target, work):
             SIZE = size0
         return rt, listener, comp, ctl, cenv, log
 
+    def working_pictures(name, new, stats, ctl):
+        """T1587: materials of different sizes, each blurred in every frame. The pictures the
+        blurs work in are made once, held while their size is called for, all but one given
+        back at rest, and what is seen does not change. At scale 1."""
+        halvings = 5
+
+        def set_bytes(region):
+            w, h = region
+            if renderer == "pixman":
+                return w * h * 4
+            return sum(-(-w // (1 << k)) * -(-h // (1 << k)) * 4 for k in range(halvings + 1))
+
+        def held(boxes, st):
+            """What is held: each material's picture and the sets of the sizes read."""
+            return sum(w * h * 4 for w, h in boxes) + sum(set_bytes(r) for r in {tuple(r) for r in st["regions"]})
+
+        def bench(n):
+            ask(ctl, {"cmd": "bench", "frames": n, "reblur": True}, timeout=120)
+            return stats()
+
+        def picture():
+            return ask(ctl, {"cmd": "picture"}, timeout=30)["png"]
+
+        boxes, windows = [], []
+        for box in ((240, 160), (400, 220), (150, 300)):
+            pr, wid = new(f"toplevel {box[0]} {box[1]} {LIGHT}")
+            pr(f"material win rects 0 0 {box[0]} {box[1]} 0")
+            pr("material win commit")
+            boxes.append(box)
+            windows.append((pr, wid))
+            k = len(boxes)
+            if k == 1:
+                continue
+            assert wait_for(lambda: stats()["materials"] == k and stats()["kept"] == k, 5), stats()
+            s0, first = bench(3), picture()
+            s1 = bench(6)
+            made = {c: s1[c] - s0[c] for c in ("blurs", "working_made", "out_made")}
+            # pixman hands the card a new picture for each blur.
+            want_out = made["blurs"] if renderer == "pixman" else 0
+            check(len({tuple(r) for r in s1["regions"]}) == k and made["blurs"] >= 6 * k and made["working_made"] == 0 and made["out_made"] == want_out,
+                  f"{name}: {k} materials of different sizes {s1['regions']}, blurred in 6 frames: {made}, want no working picture "
+                  f"and {want_out} of the others made anew (sizes)")
+            check(picture() == first, f"{name}: {k} sizes: the same picture to the byte after those frames (sizes)")
+            check(s1["bytes"] == held(boxes, s1), f"{name}: {k} sizes: {s1['bytes']} bytes held, the pictures and a set a size are {held(boxes, s1)} (sizes held)")
+
+        # At rest, all sets but one.
+        s0 = stats()
+        pictures = held(boxes, {"regions": []})
+        one = [pictures + set_bytes(r) for r in s0["regions"]]
+        rested = wait_for(lambda: stats()["bytes"] in one, 4)
+        check(bool(rested), f"{name}: at rest {stats()['bytes']} bytes held, the pictures and one set are {one} (sizes rest)")
+        f0 = frames(ctl)
+        time.sleep(1.0)
+        check(frames(ctl) == f0, f"{name}: and then a second with no frame: {frames(ctl) - f0} (sizes rest)")
+        check(picture() == first, f"{name}: given back and made again, the same picture to the byte (sizes)")
+        # A window's material changing its size again and again leaves no set behind.
+        pr, _ = windows[1]
+        most = []
+        for step in range(1, 9):
+            boxes[1] = (400 - 34 * step, 220 - 18 * step)
+            pr(f"material win rects 0 0 {boxes[1][0]} {boxes[1][1]} 0")
+            pr("material win commit")
+            time.sleep(0.1)
+            s1 = bench(2)
+            most.append(s1["bytes"] - held(boxes, s1))
+        check(most == [0] * 8, f"{name}: a material resized 8 times: bytes held past the pictures and a set a size, each time: {most} (sizes held)")
+        # Moved a little at a time, what it reads goes up and down by a step of the grid: no set
+        # is made again for a size it had a moment ago. A small one alone, so that the sizes it
+        # goes through are all under the limit.
+        for pr, _ in windows:
+            pr.close()
+        assert wait_for(lambda: stats()["materials"] == 0, 3), stats()
+        pr, wid = new(f"toplevel 100 100 {LIGHT}")
+        pr("material win rects 0 0 100 100 0")
+        pr("material win commit")
+        assert wait_for(lambda: stats()["kept"] == 1, 5), stats()
+        w = next(w for w in ask(ctl, {"cmd": "windows"})["windows"] if w["id"] == wid)
+        ask(ctl, {"cmd": "set_alignment", "hold": 0})
+        ask(ctl, {"cmd": "set_material", "on": True, "reblur": True})
+        time.sleep(0.2)
+        s0, seen = stats(), set()
+        x, y = w["x"] + 20, w["y"] + 20
+        for code in (125, 29):
+            ask(ctl, {"cmd": "test_key", "code": code, "state": "press"})
+        for _ in range(24):
+            ask(ctl, {"cmd": "test_drag", "x": x, "y": y, "to_x": x - 7, "to_y": y - 3})
+            x, y = x - 7, y - 3
+            time.sleep(0.05)
+            seen |= {tuple(r) for r in stats()["regions"]}
+        for code in (29, 125):
+            ask(ctl, {"cmd": "test_key", "code": code, "state": "release"})
+        s1 = stats()
+        ask(ctl, {"cmd": "set_material", "on": True, "reblur": False})
+        now = next(n for n in ask(ctl, {"cmd": "windows"})["windows"] if n["id"] == wid)
+        each = 1 if renderer == "pixman" else halvings + 1
+        check((w["x"] - now["x"], w["y"] - now["y"]) == (168, 72) and len(seen) > 1 and s1["working_made"] - s0["working_made"] <= (len(seen) - 1) * each,
+              f"{name}: a material dragged in 24 steps (moved by {w['x'] - now['x']}, {w['y'] - now['y']}), {len(seen)} sizes read in all: "
+              f"{s1['working_made'] - s0['working_made']} working pictures made, at most one set for each new size (sizes moved)")
+        pr.close()
+        wait_for(lambda: stats()["materials"] == 0, 3)
+        check(stats()["bytes"] == 0, f"{name}: the windows gone: {stats()['bytes']} bytes held (sizes held)")
+
     def run_at(scale):
         name = f"{renderer} s{scale}"
         rt, listener, comp, ctl, cenv, log = at_scale(scale)
@@ -23234,6 +23496,8 @@ def materials(renderer, target, work):
             check(a == ["ok"] * 4, f"{name}: destroyed, then a new object for the same surface: {a} (bounds)")
             for pr in probes:
                 pr.close()
+            probes.clear()
+            working_pictures(name, new, stats, ctl)
             probes.clear()
             # Many materials, each about the output's size: admitted while
             # their pictures hold at most PICTURES_OUTPUTS (2) outputs' worth,
@@ -25282,7 +25546,7 @@ STEP_SECONDS = {
     "shell": (11, 11), "lesser": (11, 11), "run": (8, 9), "stage1": (10, 10), "shapes": (12, 13), "scales": (7, 7),
     "first_place": (5, 5), "layer_first": (2, 2), "first_click": (4, 4), "pieces": (4, 4),
     "shadow_reach": (8, 9), "protocol": (2, 3), "cascade": (1, 1), "bad_options": (2, 2), "frame_rule": (0, 0), "window_frames": (2, 3),
-    "held_menu": (9, 9), "menu_drag": (10, 10), "popup_grabs": (2, 2), "key_release": (7, 0), "popup_parents": (1, 1), "control_file": (1, 2), "speed": (1, 1), "display_props": (1, 1), "faults": (1, 1), "scale_after": (15, 15), "frame_cost": (2, 2), "screens": (8, 8), "screens_own": (8, 8),
+    "held_menu": (9, 9), "menu_drag": (10, 10), "popup_grabs": (2, 2), "key_release": (7, 0), "popup_parents": (1, 1), "control_file": (1, 2), "speed": (11, 11), "display_props": (1, 1), "faults": (1, 1), "scale_after": (15, 15), "frame_cost": (2, 2), "screens": (8, 8), "screens_own": (8, 8),
     "held_pictures": (10, 10), "screens_go": (27, 27), "screens_pace": (15, 15),
     # T1360: on a hosted arm64 runner (gh-51562051273, gh-51564951745).
     "lock_table": (14, 0), "lock_input": (25, 0), "lock_cover": (13, 13), "lock_starts": (5, 0),
@@ -25428,7 +25692,10 @@ def warm_up(renderer, target, work):
     comp, ctl, cenv, log = start(renderer, target, rt, "wayland-warm", None, ("--shell", f"{probe} --connect {sock}"))
     client, sh = None, None
     try:
-        sh = ShellProbe(listener)
+        # It once took llvmpipe over a minute (a median is 4 s). Given up on
+        # after 20, it left that wait to the first step, whose checks failed.
+        wait_for(lambda: os.path.exists(ctl), 90)
+        sh = ShellProbe(listener, 90)
         client = subprocess.Popen(
             [os.path.join(target, "examples", "test-client"), "64", "64", "336699", "warm-up"],
             env=cenv, stdout=subprocess.DEVNULL)

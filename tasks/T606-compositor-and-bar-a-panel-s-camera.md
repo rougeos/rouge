@@ -5,10 +5,10 @@ status: in-progress
 owner: t656-app-package
 area: kit
 created: 2026-12-23
-updated: 2026-12-24T05:22Z
+updated: 2026-12-26T11:47Z
 blocked: T1068 is on main. Steps 1 and 2 follow step 1 of T985 (each fact kept with its screen), which touches the same files; the coordinator gives the word after the next batch. How the bar sits with a housing waits for the owner's answer.
 waiting: the owner
-preview: canvas kit/t606-bar: Menu bar: with a camera housing (try)
+preview: canvas kit/t606-bar-height: Menu bar: with a camera housing (try)
 ---
 
 ## Goal
@@ -33,6 +33,10 @@ Not started: placed after the menu bar's first version on the laptop. How the ba
   - With many menus, those that do not fit go on after the housing. If they need more room, Wi-Fi goes first, then sound, then the battery; the clock stays. You may want another order.
   - Not drawn: if the menus are still too many after that, one last menu holds the rest.
   - Your turn: beside or below, and anything to change.
+- 2026-12-26T11:22Z agent, iteration 2: Beside the housing, the bar is now exactly as tall as the housing, with no pixel under it. That is what you asked for in the now playing round.
+  - Before, the bar was 2 points taller than the housing. The menus, the text's size and everything else are as they were.
+  - To look at: the lower edge of the bar at the housing, with Housing on Outlined, on the dark and the light wallpaper.
+  - Your turn: does the menu bar sit beside the housing (my pick) or below it, and is there anything to change?
 
 ## Done when
 
@@ -75,3 +79,11 @@ Not started: placed after the menu bar's first version on the laptop. How the ba
   - For a device made by software it names the real devices that the media service's graph shows at that moment. Where a program breaks that chain the answer is 'not known', and then ours is drawn, as the page has it.
 - 2026-12-24T02:26Z The page is on main in afaaf9582.
 - 2026-12-24T05:22Z blocked: T1068 is on main. Steps 1 and 2 follow step 1 of T985 (each fact kept with its screen), which touches the same files; the coordinator gives the word after the next batch. How the bar sits with a housing waits for the owner's answer.
+- 2026-12-26T11:16Z The owner, in T555's thread, 2026-12-26T11:06Z: "Let's align the height of the menu bar exactly to the notch height. Not sure we need to waste extra pixels under it."
+  - So the bar is exactly as tall as the housing wherever a screen has one, on the real desktop too.
+- 2026-12-26T11:18Z The entry's bar beside the housing is now exactly as tall as the housing: 34 pt, where it was 36 with 2 under the housing. On kit/t606-bar-height, on top of kit/t606-bar.
+  - Nothing else in the entry changed. Its pictures are being made; then it is posted in the thread and the preview opens this branch.
+- 2026-12-26T11:22Z preview: canvas kit/t606-bar-height: Menu bar: with a camera housing (try)
+- 2026-12-26T11:22Z Posted to the owner as iteration 2: beside the housing, the bar is exactly as tall as the housing (kit/t606-bar-height, 56c5f64c8). The preview opens this branch.
+  - Pictures looked at: beside it on the dark wallpaper, beside it with many menus on the light one, and below it. Types pass (gh-51940104007, arm64). Nothing was pressed, and the preview's window was not opened.
+- 2026-12-26T11:47Z The design page says it too: the bar is exactly as tall as the housing, and 28 points where a housing is shorter. 92297e8d8 on kit/t606-housing-height, Markdown only, for the coordinator to take.

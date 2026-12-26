@@ -5,9 +5,9 @@ status: in-progress
 owner: settings design agent
 area: kit
 created: 2026-12-22
-updated: 2026-12-25T22:53Z
+updated: 2026-12-26T14:24Z
 waiting: the owner
-preview: canvas kit/t372-settings-design: Settings: one subject an area; Settings: the sidebar's second line (compare); Settings: home first; Settings: by what you want to do; Settings: as macOS does it (reference); Settings: search; Settings: pane layout (compare); Settings: area icons (compare); Settings: Wi-Fi & Network; Settings: Bluetooth & Printers; Settings: Screen; Settings: Desktop & Appearance; Settings: Sound & Notifications; Settings: Keyboard & Mouse; Settings: Apps & Agents; Settings: an app's page; Settings: Privacy & Security; Settings: You & Accounts; Settings: Battery & Power; Settings: Storage & Backup; Settings: Updates & About; Settings: updating apps automatically; Settings: Language & Time; Settings: battery in each organization; Settings: battery: an afternoon, ten days, a desktop
+preview: canvas kit/t372-settings-design: Settings: one subject an area; Settings: Your Account; Settings: Accounts; Settings: Network; Settings: Devices; Settings: Screen; Settings: Appearance; Settings: Sound; Settings: Notifications; Settings: Keyboard & Mouse; Settings: Apps; Settings: an app's page; Settings: updating apps automatically; Settings: Agents; Settings: Privacy; Settings: Battery; Settings: battery: an afternoon, ten days, a desktop; Settings: Storage; Settings: System & Updates; Settings: Language & Time; Settings: Accessibility; Settings: search; Settings: home first; Settings: by what you want to do; Settings: as macOS does it (reference); Settings: area icons (compare)
 ---
 
 ## Goal
@@ -73,6 +73,23 @@ The app itself, when it is built, is the apps coordinator's; this task is the de
   - Smaller changes: Storage says '212 GB available to you' and its bar is your account's own; Battery & Power has a row for what the last sleep used; each Wi-Fi network shows its strength; 'Settings: updating apps automatically' is new.
   - The window's grays changed too. That is the desktop's current look, not a choice of this round.
   - Your turn: do these fourteen areas make sense to you? And names only, or the second line back?
+- 2026-12-26T10:57Z owner: 1. I'm not sure we should use the small control size in settings.
+  - 2. We should standardize that setting title + rows + extra text control.
+  - 3. I think the titles might need to be left aligned with the text in the rows. Looks a bit busy right now.
+  - 4. Hierarchy: accounts might need to be first, with maybe your own account info being very first like on mac.
+  - 5. Grouping updates and about can make sense, but I might call it "System & Updates" instead. Also, too many items have "X & Y", let's see if we can find title that encompass both for more clarity.
+- 2026-12-26T10:57Z agent, state: working on all five: regular-size controls, the library's own section control, titles in line with the rows' text, your account first, and shorter area names; about 30 minutes
+- 2026-12-26T11:08Z agent, iteration 7: All five points are in. Open 'Settings: one subject an area'.
+  - 1. Controls: every switch, menu, slider and button is the regular size now.
+  - 2. One control: every group is the library's new section (title, rows, note under it), the same one Storage uses. The battery, the backup, the update and your account are rows of it too.
+  - 3. Alignment: section titles and notes start where the rows' text starts. I also removed headings that only repeated the page's name or the row under them.
+  - 4. Order: your own account is first, with your picture and name, then Accounts (online accounts, other people), then the rest.
+  - 5. Names: System & Updates, as you said, now with About This Computer on the page. Twelve names had an '&' and three do: System & Updates, Keyboard & Mouse, Language & Time.
+  - One word covers both for Network, Devices, Appearance, Privacy, Battery and Storage. Sound and Notifications are two rows, and so are Apps and Agents.
+  - I tried single words for the other two as well, 'Input' and 'Region': three reviewers (agents, not people) were less sure what was in them.
+  - Updating apps moved to Apps: with the new names, all three reviewers looked for it there.
+  - New since last time: on Screen, one switch lets the screen and the keyboard light follow the light in the room.
+  - Your turn: do the order and the names work for you, and is it calm enough now?
 
 ## Done when
 
@@ -220,3 +237,30 @@ The app itself, when it is built, is the apps coordinator's; this task is the de
   - Each sleep is one line in /run/rouge/sleep/history, the newest 100, readable by every program: from, to, how it ended, the battery before and after, and what woke the computer (T090; specs/22-sleep-and-power.md, 12.6).
   - So the page can show use over time with the sleeps in it, and answer why the computer woke. Nothing of it is in the design yet.
 - 2026-12-25T22:53Z For the About page: the system's version comes from the updater (`rouge-update status`, or its service once the Settings interface has it), in the form 1.<date>.<N>. The image's release file names no version any more (T568, OS, on main in 5501e726b).
+- 2026-12-26T09:36Z The group of rows of the settings screens is now a part of the library (T1589: Section, SectionRow, SectionRows), in the next build. What this design takes over then, on its own branch:
+  - ItemRows and the battery's health return SectionRows; FormRow's isFirst goes, a control that carries the row's name says isLabelOfControl
+  - a part that is no row insets itself, since the panel has no padding any more; the form look without a panel keeps its own code
+  - in a trial 58 of 64 pictures changed, by row heights: rows with a second line are 5 to 6 points shorter, a row under a line is 1 point taller; long names wrap where they were cut
+  - the pictures are looked at anew before the owner sees them.
+- 2026-12-26T10:57Z The owner answered iteration 6 in the thread, 2026-12-26T10:57Z:
+  - "1. I'm not sure we should use the small control size in settings."
+  - "2. We should standardize that setting title + rows + extra text control."
+  - "3. I think the titles might need to be left aligned with the text in the rows. Looks a bit busy right now."
+  - "4. Hierarchy: accounts might need to be first, with maybe your own account info being very first like on mac."
+  - "5. Grouping updates and about can make sense, but I might call it "System & Updates" instead. Also, too many items have "X & Y", let's see if we can find title that encompass both for more clarity."
+  - Iteration 7 answers all five. Point 2 is the library's Section (T1589).
+- 2026-12-26T11:06Z Iteration 7: shorter names tried on three reviewers (agents), from the sidebar's names alone, 66 things to find.
+  - One word wherever it says it all: first look right for 62 of 66 with each reviewer, and all 66 by the second look.
+  - Broader words (Input, Region, Desktop, Power, Security, System): 61, 62 and 60, and less often sure.
+  - Two misses are fixed: updating apps moves to Apps, where all three looked, and Appearance leads to the text's size.
+  - Counted again with those two, and not asked again: 63, 64 and 64. The long names had 64, 64 and 65.
+- 2026-12-26T11:08Z preview: canvas kit/t372-settings-design: Settings: one subject an area; Settings: Your Account; Settings: Accounts; Settings: Network; Settings: Devices; Settings: Screen; Settings: Appearance; Settings: Sound; Settings: Notifications; Settings: Keyboard & Mouse; Settings: Apps; Settings: an app's page; Settings: updating apps automatically; Settings: Agents; Settings: Privacy; Settings: Battery; Settings: battery: an afternoon, ten days, a desktop; Settings: Storage; Settings: System & Updates; Settings: Language & Time; Settings: Accessibility; Settings: search; Settings: home first; Settings: by what you want to do; Settings: as macOS does it (reference); Settings: area icons (compare)
+- 2026-12-26T11:08Z Iteration 7 posted (710527d38): the owner's five points of 2026-12-26.
+  - Checked: 35 entries drawn off screen in light and dark, none failed; the preview's pictures are the same as the ones looked at; types clean.
+  - Not checked: a live window, and people instead of agents.
+  - The library's section (T1589) has its title and note moved 8 points in, to the rows' text: 325d07fd2, a commit of its own on this branch.
+- 2026-12-26T14:08Z For the Settings areas Language, Keyboard, Date and Time and About: since 2026-12-26 the computer keeps its language, its keyboard layout, its time zone and its name for good, through the usual system services (localed, timedated, hostnamed). What is kept and how it is asked for is in os/docs/computer-answers.md (T863, D421).
+  - Read and set them there; Settings writes no file of its own for them.
+  - Two answers of the first start are the computer's and not one person's: the page says which.
+- 2026-12-26T14:14Z On main in 49a01ff0a: a section's title and its note start in line with the rows' text, the owner's remark.
+- 2026-12-26T14:24Z For Storage: the disk's figures are in /run/rouge/space/<uid>.json (spec 26). From the base system's next landing (T803), shared can be missing for some seconds with shared_missing busy, as system already can. Show the last figure or Calculating, never 0.

@@ -1,7 +1,7 @@
-import { useLayoutEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { controller } from "@rouge-kit/react";
 import type { AppSource } from "@rouge-kit/system";
-import { catalogSearch, prepareListings, type CatalogEntry, type prepareSearch } from "./listings.ts";
+import { catalogSearch, prepareListings, type CatalogEntry, type Listing, type prepareSearch } from "./listings.ts";
 import type { StoreInventoryController } from "./useStoreInventory.ts";
 
 type Catalog = ReturnType<typeof prepareListings>;
@@ -21,12 +21,15 @@ export interface StoreCatalogsController {
   /** Enabled sources in inventory order, including ones without local data. */
   readonly sources: readonly Source[];
   readonly search: Search | undefined;
+  readonly matches: readonly Listing[];
   /** Pass to useStoreIcons. The service's offer determines the exact branch. */
   readonly pageCatalog: Catalog | undefined;
+  /** Pass the pressed listing itself. Look supplies the branch and commit. */
+  readonly selectionFor: (row: Listing) => NonNullable<StoreInventoryController["page"]>["selection"] | undefined;
 }
 
 export const useStoreCatalogs = controller(function useStoreCatalogs(
-  store: StoreInventoryController, architecture: string, read: ReadCatalog, locale?: string,
+  store: StoreInventoryController, architecture: string, read: ReadCatalog, locale?: string, query = "",
 ): StoreCatalogsController {
   const inventory = store.isStale ? undefined : store.inventory;
   // This array identifies a single read even on the first render after
@@ -89,5 +92,25 @@ export const useStoreCatalogs = controller(function useStoreCatalogs(
   const current = last?.initial === initial ? last : undefined;
   const sources = current?.sources ?? initial;
   const selected = sources.find(item => item.source === store.page?.source);
-  return { sources, search: current?.search, pageCatalog: selected?.kind === "ready" ? selected.catalog : undefined };
+  const search = current?.search;
+  // A search belongs to one fresh inventory. Page and offer updates can reuse its matches.
+  const matches = useMemo(() => search?.matchesFor(store, query) ?? [], [search, query]);
+
+  // A late source may move a listing without replacing it. Retire a press
+  // when the query or read changes, even if the person later types the same text.
+  const visit = useMemo(() => ({ initial, query }), [initial, query]);
+  const shown = useRef<{ visit: typeof visit; matches: readonly Listing[] } | undefined>(undefined);
+  useLayoutEffect(() => {
+    shown.current = { visit, matches };
+    return () => { shown.current = undefined; };
+  }, [visit, matches]);
+
+  const { isCurrent } = store;
+  const selectionFor = useCallback((row: Listing) => {
+    const latest = shown.current;
+    if (latest?.visit !== visit || !isCurrent() || !latest.matches.includes(row)) return undefined;
+    return { id: row.id, offer: { source: row.source } };
+  }, [visit, isCurrent]);
+
+  return { sources, search, matches, pageCatalog: selected?.kind === "ready" ? selected.catalog : undefined, selectionFor };
 });

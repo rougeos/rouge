@@ -5,10 +5,11 @@ status: in-progress
 owner: apps-t508
 area: apps
 created: 2026-12-22
-updated: 2026-12-24T13:26Z
+updated: 2026-12-26T13:36Z
+blocked: Waiting for the owner’s review of the Store layout, browsing and confirmations in iteration 3.
 waiting: the owner
 parent: T118
-preview: canvas kit/t508-app: App catalog
+preview: canvas kit/t508-flow: Apps/Store/App catalog; Apps/Store/Narrow app catalog; Apps/Store/Large app catalog; Apps/Store/Featured app; Apps/Store/Library; Apps/Store/Updates
 ---
 
 ## Goal
@@ -29,6 +30,18 @@ Start with a real catalog entry and its permissions. Work with OS on installatio
   - Try searching for audio, opening a result and going Back. Star Atlas shows the app page, screenshots, publisher, size and permission requests.
   - Library and Updates show installed and staged versions. Install and Remove only change this sample. Some generated listings share artwork.
   - A second reviewer checked the layout at both widths. Does this feel like a store you could browse, and where does it still fall short?
+- 2026-12-26T08:12Z owner: That's much better as a starting point.
+  - A few things:
+  - The app "cards" when appearing in lists have bad padding/margin whitespace management. We need to do better.
+  - (Which makes me think: new task for the kit coordinator: let's do a test of clickable controls where the pressed state is always shown for at least X ms on a click. Right now on short clicked, we never see it. Also, it's let's explore that in dropdowns/menus, like macOS does, with a flash of the selected item before closing the menu).
+  - Updates will be managed through OR through the settings. Let's do both for now. We'll see if the store part becomes redundant.
+  - Let's not call this App Store. Let's do an inventory of names used on different systems so that I can pick.
+  - We will want to have featured apps, currated apps, leaderboards and such to help with discover. So we're going in the right direction there. Also a way to see all apps from a given publisher. Also ways to open screenshots bigger.
+  - For "remove" the "your data stays on this device" isn't needed at that stage. A dialog will ask every time.
+- 2026-12-26T12:02Z agent, state: I’ll revisit spacing, publisher browsing and larger screenshots. Updates belong here and in Settings. The removal choice moves into the confirmation dialog. I’ll collect naming options. Kit has the short-click and menu feedback in T1592.
+- 2026-12-26T13:36Z agent, iteration 3: Try Star Atlas on Discover. Open a screenshot, flip to the eclipse, then choose Done and select Northlight to see the publisher’s other app. This Week’s Picks and Top Apps each have a full list.
+  - Try the new card spacing in Large app catalog and Narrow app catalog. Updates shows Waveform ready for next launch and a sample where Update Now asks to close Paperplane. Removing Tally asks first and keeps its data. All actions are simulated.
+  - How does the card spacing feel in search results and on Discover? The name choices are in T1667.
 
 ## Done when
 
@@ -193,3 +206,17 @@ Start with a real catalog entry and its permissions. Work with OS on installatio
 - 2026-12-24T10:17Z T1382 found a fresh offer may report no matching listing even when an older local catalog has one. In the live page, give current offer fields precedence and withhold conflicting detail and artwork. A missing name alone does not establish a mismatch.
 - 2026-12-24T10:27Z T1387 suppresses prior detail and the large picture for both missing catalog reasons without removing a search result or claiming an uninstall. A different localized title alone cannot identify a changed catalog.
 - 2026-12-24T13:26Z T1470 verified that the same ID can belong to a different source after Back. Keep the query and find the exact bundle and source in current matches. T1472 covers validating an action while catalogs change.
+- 2026-12-26T13:23Z started: Prepare the naming inventory first, then revise the Store sample for the owner’s Dec 26 feedback. The registered preview and live controllers stay intact.
+- 2026-12-26T13:23Z The current official names include Software on GNOME, Discover on KDE Plasma, App Center on Ubuntu, AppCenter on elementary OS, COSMIC Store on Pop!_OS, Microsoft Store on Windows, Google Play Store on supported Android devices and App Store on Apple devices. Sent the sources for review. Store remains a working name.
+- 2026-12-26T13:26Z The owner’s naming comparison and choice are in T1667. Store remains a working title. Keep Discover, updates and browsing independent of this choice.
+- 2026-12-26T13:27Z On b0ca50cfe I redrew the prior design off screen. Its list cards start icons flush at the press boundary and leave the far chevron just beside the next item.
+  - The draft uses inset spacing on each side and Kit fills for rest and press. Discover now puts the weekly picks beside a separate numbered chart. T1592 still owns short-click timing.
+- 2026-12-26T13:30Z The Store sample follows a publisher from an app page and opens either screenshot in the full window. A separate staged version waits until next launch. The Update Now example identifies Paperplane before it closes.
+  - D410 and spec 17 preserve data on Store removal. The draft asks every time and places that information only inside the confirmation. No install, update or removal service is connected. The scoped types passed.
+- 2026-12-26T13:33Z Signed the local design at 184a544ec on kit/t508-flow. App catalog and Narrow app catalog are in Apps/Store. The registered branch remains unchanged.
+  - After adjusting the opening page, all three collection captions fit at 1024 × 724 and the larger screenshot control leaves the compass clear at 640 × 360. Scoped types passed. At both 1× and 2×, 14 entries and 18 private examples rendered in light and dark.
+  - The downloads, rankings and launch states are generated. No live actions, input or verification suite ran. T1592 covers short clicks. T1667 covers the final name.
+- 2026-12-26T13:36Z preview: canvas kit/t508-flow: Apps/Store/App catalog; Apps/Store/Narrow app catalog; Apps/Store/Large app catalog; Apps/Store/Featured app; Apps/Store/Library; Apps/Store/Updates
+- 2026-12-26T13:36Z Reviewed the signed local design 184a544ec at both window sizes. Cards now have 12 pt of inner space. The 1024 × 724 opening view fits all three collection captions. At 640 × 360 the eclipse view uses 520 × 306. Both confirmations fit and default to Cancel.
+  - In the sample only Paperplane needs to close. Current OS updates stage alongside open apps. Real publisher identities, charts, multi-app confirmation and service integration are separate. Kit T1592 covers short clicks and menu feedback. T1667 has the naming comparison.
+- 2026-12-26T13:36Z blocked: Waiting for the owner’s review of the Store layout, browsing and confirmations in iteration 3.

@@ -5,7 +5,7 @@ status: in-progress
 owner: t246-signers
 area: os
 created: 2026-12-19
-updated: 2026-12-25T10:47Z
+updated: 2026-12-26T12:25Z
 blocked: waiting for the owner's answer
 waiting: the owner
 ---
@@ -24,13 +24,22 @@ Only TEST keys exist today, so nothing signed with a real key is affected yet: t
 
 May the release key in GitHub be one that your offline key vouches for, and can withdraw?
 
-You decided that computers trust two keys: the one in GitHub that signs releases, and a second one you keep offline. The change: computers trust only offline keys of yours (two of them), and the key in GitHub works because your offline key has signed it.
+You asked two things.
 
-What it gives: if the GitHub key leaks, or old releases turn out to have a serious hole, one small signed notice from you makes every updated computer refuse everything that key signed. The list of trusted keys on people's computers never has to be changed.
+**Is the GitHub key much more likely to leak than the offline one?** Yes, I think so.
+- The GitHub key is used at every release, on a machine that is not ours and that runs other people's code while it builds. Whoever can change our build, takes over an account of ours or breaks into GitHub could copy it, and we might not notice.
+- The offline key is used perhaps once a year, for a minute, on a computer of yours. To leak, the stick itself must be stolen, together with its passphrase.
 
-What it costs you: plugging in your offline key each time we replace the release key. That is rare, once for each serious hole or leak, not once for each release.
+**How is the GitHub key withdrawn, if not by a new release?** It is by a release: you are right that nothing reaches people's computers in another way.
+- You make a new release key and sign it with your offline key. You also sign a short notice, "refuse the old key".
+- We publish an update signed with the new key, with the notice inside. Every computer accepts it at once, since your offline key vouches for the new one.
+- When the computer has run the new version well, and the older version it keeps is a new one too, it hands the notice to its firmware. From then on the firmware refuses everything the old key ever signed, before any of our code runs. The thief cannot undo that, because only your offline key can.
 
-It works in virtual machines. It is still to be tried on a real computer's firmware. It has to be settled before the first real key is made, because it cannot be changed cheaply afterwards. Everything else waits on nothing here.
+**So what differs from what you decided before?** Both ways end in an update. With computers trusting the GitHub key directly, that update has to change the list of trusted keys in every computer's firmware: add the new key, then remove the old one. If this goes wrong, the computer does not start. With the offline key above it, that list never changes; there is only one more line in the list of refused keys, which firmware makers and Microsoft already use in this way.
+
+**What neither way does:** a computer that gets no updates keeps trusting the stolen key.
+
+What it costs you: your offline key is needed each time we replace the release key. That is once for each leak or serious hole, not once for each release. It works in virtual machines; a real computer's firmware is still to be tried. It must be settled before the first real key is made.
 
 1. Yes: computers trust only my offline keys, and the GitHub key is issued by them (Recommended)
 2. No: computers trust the GitHub key directly, as decided; replacing it means changing the trusted keys on every computer
@@ -66,3 +75,5 @@ Lean: 1
   - Left before the first real key: the generation certificates, the updater's half (it withdraws an old generation only when nothing the computer needs is that old), the check of an update's signature (T1546), and a try on a real computer's firmware with a person beside it.
   - The one question for the owner now is the shape of the keys. Which other signers a computer keeps is asked when the installer is designed.
 - 2026-12-25T10:47Z asked: May the release key in GitHub be one that your offline key vouches for, and can withdraw? You decided that computers trust two keys: the one in GitHub that signs releases, and a second one you keep offline. The change: computers trust only offline keys of yours (two of them), and the key in GitHub works because your offline key has signed it. What it gives: if the GitHub key leaks, or old releases turn out to have a serious hole, one small signed notice from you makes every updated computer refuse everything that key signed. The list of trusted keys on people's computers never has to be changed. What it costs you: plugging in your offline key each time we replace the release key. That is rare, once for each serious hole or leak, not once for each release. It works in virtual machines. It is still to be tried on a real computer's firmware. It has to be settled before the first real key is made, because it cannot be changed cheaply afterwards. Everything else waits on nothing here. (1: Yes: computers trust only my offline keys, and the GitHub key is issued by them (Recommended); 2: No: computers trust the GitHub key directly, as decided; replacing it means changing the trusted keys on every computer)
+- 2026-12-26T12:24Z answered: You think it's much more likely that the Github key leaks vs. the offline key? What would be the mechanism to invalidate the Github key if it's not a new OS release?
+- 2026-12-26T12:25Z asked: May the release key in GitHub be one that your offline key vouches for, and can withdraw? You asked two things. **Is the GitHub key much more likely to leak than the offline one?** Yes, I think so. - The GitHub key is used at every release, on a machine that is not ours and that runs other people's code while it builds. Whoever can change our build, takes over an account of ours or breaks into GitHub could copy it, and we might not notice. - The offline key is used perhaps once a year, for a minute, on a computer of yours. To leak, the stick itself must be stolen, together with its passphrase. **How is the GitHub key withdrawn, if not by a new release?** It is by a release: you are right that nothing reaches people's computers in another way. - You make a new release key and sign it with your offline key. You also sign a short notice, "refuse the old key". - We publish an update signed with the new key, with the notice inside. Every computer accepts it at once, since your offline key vouches for the new one. - When the computer has run the new version well, and the older version it keeps is a new one too, it hands the notice to its firmware. From then on the firmware refuses everything the old key ever signed, before any of our code runs. The thief cannot undo that, because only your offline key can. **So what differs from what you decided before?** Both ways end in an update. With computers trusting the GitHub key directly, that update has to change the list of trusted keys in every computer's firmware: add the new key, then remove the old one. If this goes wrong, the computer does not start. With the offline key above it, that list never changes; there is only one more line in the list of refused keys, which firmware makers and Microsoft already use in this way. **What neither way does:** a computer that gets no updates keeps trusting the stolen key. What it costs you: your offline key is needed each time we replace the release key. That is once for each leak or serious hole, not once for each release. It works in virtual machines; a real computer's firmware is still to be tried. It must be settled before the first real key is made. (1: Yes: computers trust only my offline keys, and the GitHub key is issued by them (Recommended); 2: No: computers trust the GitHub key directly, as decided; replacing it means changing the trusted keys on every computer)

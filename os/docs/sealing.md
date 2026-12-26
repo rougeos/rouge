@@ -33,7 +33,7 @@ The machine area is a 128 MiB LUKS2 image with btrfs inside, `/var/lib/rouge/mac
 
 What it holds (read in our tree):
 
-- `shared/`: shared config. `shared/bluetooth/`: the paired Bluetooth devices and their keys, BlueZ's own files.
+- `shared/`: shared config. `shared/computer/`: the computer's language, keyboard, time zone and name ([computer-answers.md](computer-answers.md)). `shared/bluetooth/`: the paired Bluetooth devices and their keys, BlueZ's own files.
 - `accounts/`: the account service's durable files (section 2.2).
 - `crash/`: kernel crash records copied from pstore at boot (`os/files/crash-logs/rouge-crash-logs`).
 - `dev/ssh_host_ed25519_key`: on the TEST/dev image only, and only on a machine given a developer key (`os/files/test-dev/rouge-dev`, `host-key`).
@@ -149,13 +149,14 @@ Checked: the lint job reads that every image holds the picture, that the product
 | Depends | How | Without the area |
 | --- | --- | --- |
 | `rouge-accounts.service` | `Requires=`, `After=` | Does not start. No user is known to the system (it is also the userdb source), nobody can sign in, no account can be made |
+| `rouge-computer.service` and its path unit | `Wants=`, `After=`, a condition on the mount | Not run: the list of answered questions is not there. localed, timedated and hostnamed answer as the image does, and refuse a change (a new keyboard holds for that start only) |
 | `rouge-crash-logs.service` | `Wants=`, `After=` | Copies nothing; the records stay in pstore for a later boot |
 | `bluetooth.service` | `Wants=`, `After=` (`os/files/bluetooth/50-rouge-bluetooth.conf`) | Starts, with its folder in memory: what is paired then is forgotten at the next start |
 | `sshd` on the TEST/dev image | `Wants=` (`os/files/test-dev/sshd-rouge-dev.conf`) | Starts with a host key for this start only |
 | `rouge-dev-user.service` (dev image) | waits for the account service | Fails: no test account |
 | `systemd-homed` (homed variant only) | `Requires=` (`os/accounts/homed/50-rouge-machine-area.conf`) | Does not start |
 
-Not dependent on it: the boot itself, the OS's integrity (Secure Boot and composefs), the network, SSH by key on the dev image. Of shared config, the network and the hostname are not stored in the area yet, so they are not lost either; they are not kept at all (`/etc` and `/var` are in memory).
+Not dependent on it: the boot itself, the OS's integrity (Secure Boot and composefs), the network, SSH by key on the dev image. Of shared config, the network is not stored in the area yet, so it is not lost either; it is not kept at all (`/etc` and `/var` are in memory).
 
 A machine without any backend therefore starts and runs, but has no accounts, no lasting crash records and a new machine ID at every boot.
 

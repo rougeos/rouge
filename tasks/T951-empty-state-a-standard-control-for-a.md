@@ -5,9 +5,9 @@ status: in-progress
 owner: t298-bar-pictures
 area: kit
 created: 2026-12-23
-updated: 2026-12-23T18:10Z
+updated: 2026-12-26T12:02Z
 waiting: the owner
-preview: canvas kit/t951-empty-state: Empty state (compare); Empty state: narrow, long words (compare); Empty state: while loading
+preview: canvas kit/t951-empty-state: Empty state: in Files (compare); Empty state (compare); Empty state: narrow, long words (compare); Empty state: while loading
 ---
 
 ## Goal
@@ -25,6 +25,21 @@ A design round comes first.
   - my pick is Quiet: it says enough, and it still has room around it in a narrow pane, where Titled fills the pane
   - three entries: wide panes, narrow ones with long German words, and a pane while it loads
   - your turn: Quiet or Titled, and what to change in it
+- 2026-12-26T09:57Z owner: I prefer the quiet look. Let's just maybe review the spacing a little (a little more room to breathe), and also when breaking long lines, can we trying breaking them roughly in the middle? Does the toolkit support different line break modes for prettier paragraphs? If not, we might need it.
+- 2026-12-26T09:57Z agent, state: seen
+- 2026-12-26T09:57Z agent, state: Reading your answer: Quiet it is. Looking at the spacing, and at what the toolkit can do about line breaks.
+- 2026-12-26T10:06Z agent, iteration 2: Quiet only, with more room and lines broken near the middle. The first round's Quiet stands beside it
+  - more room: 12 between icon and title (was 8), 6 between title and sentence (was 4), 20 above the button (was 12). The sides stay at 20, because more there costs a narrow pane another line
+  - line breaks: "Choose a conversation from / the list, or start a new one." It keeps the same number of lines and makes them about equally long. Messages in the wide panes shows it best
+  - does the toolkit support this? Not yet. The renderer underneath has one related mode, which only keeps a paragraph from ending in a single short word, and we don't offer it. In this prototype I set the line widths by hand
+  - we do need it, for dialogs and tooltips too. I have proposed it to the kit coordinator as a task of its own
+  - your turn: is the spacing right, and is the loading entry right too (nothing for 0.3 s, then a small busy sign)?
+- 2026-12-26T11:06Z agent, iteration 3: added since iteration 2: the cases of Files, each under the table's headings: a folder that could not be opened, an empty folder, a search with no matches
+  - three looks: 1. Quiet, as in the other apps; 2. what Files has now, larger and darker; 3. Quiet's sizes, with a darker title and icon because something failed
+  - my pick is one component for all apps: Quiet where there is simply nothing, and 3 where something failed. In 1 the dark Retry button is stronger than the title that explains it
+  - Files also needs two things the first cases did not: a title without a sentence, and two buttons side by side
+  - the entry is "Empty state: in Files (compare)"; the entries of iteration 2 are as they were, and its two questions still stand: the spacing, and what a pane shows while it loads
+  - your turn: does Quiet work for the empty folder and the search, and which look for the folder that failed? Titles are written both ways here, "No Notes Yet" and "This folder is empty": which one for all apps?
 
 ## Done when
 
@@ -50,3 +65,29 @@ A design round comes first.
 - 2026-12-23T18:10Z Iteration 1 is in the owner's inbox: a80ee4b16 on kit/t951-empty-state, with main merged in. The coordinator saw the pictures first and sent both looks on as they are.
   - The Mac module that main's workflow keeps fits this branch, so opening the preview should need no build. The window itself has not been opened on a Mac: the pictures were drawn on Linux.
   - A word longer than its line, cut with no hyphen, is a task of its own now (T958).
+- 2026-12-26T09:57Z The owner answered iteration 1, in the thread, on 2026-12-26:
+  - "I prefer the quiet look. Let's just maybe review the spacing a little (a little more room to breathe), and also when breaking long lines, can we trying breaking them roughly in the middle? Does the toolkit support different line break modes for prettier paragraphs? If not, we might need it."
+  - Quiet is chosen. Next: more room, balanced lines, and an answer on line break modes from the renderer's and the toolkit's sources.
+- 2026-12-26T10:00Z Iteration 2 is being drawn on a hosted runner, from the pushed branch (current main merged in).
+  - Quiet only. Icon to title 12 (was 8), title to sentence 6 (was 4), sentence to button 20 (was 12), sides 24 (was 20). The first round's spacing stands beside it.
+  - The toolkit has no mode for balanced lines (`text-balance` is a listed gap). The renderer has only an app-wide switch that keeps a last line from being one short word. The prototype's balanced widths are worked out from the font's letter widths: "Choose a conversation from / the list, or start a new one."
+  - The coordinator is asked whether the mode becomes a task of its own.
+- 2026-12-26T10:06Z Iteration 2 is posted, from 33c8b3d18 on `kit/t951-empty-state`. Drawn on Linux in light and dark, types checked (hosted gh-51932043883); not opened on a Mac.
+  - The first pictures showed two faults, repaired before posting: with 24 at the sides two German sentences ran over the margin of a narrow pane, so the sides stay at 20; and the loading entry's sentence was not balanced.
+  - Waiting for the owner's answer in the thread, and for the coordinator's on a task for line break modes in the toolkit.
+- 2026-12-26T10:20Z The owner, on 2026-12-26 at 10:05Z, in the thread of T866 (Files):
+  - "Yes that's all good. But let's standardize these empty screen placeholders. Another task has been tracking this. And to be clear: the "quiet" look that I liked for the others, might not work as well here, so let's make sure to update the other task with some of these examples. We can then make this a standard component that all apps can use."
+  - So the next iteration also shows the cases of Files, each under the headings Name and Kind: a folder that could not be read (Retry, Go Up), an empty folder, a search with no matches. Quiet stands beside the look T866 has now, to see whether one component carries both.
+  - It is posted once the owner has answered iteration 2, or an hour after that one if they are quiet (the coordinator).
+- 2026-12-26T10:22Z T1602 is the task for line break modes in the toolkit (queued, not started).
+  - The cases of Files are being drawn on a side branch, kit/t951-files-cases, so that the owner's preview of iteration 2 stays as it was posted.
+- 2026-12-26T10:23Z The cases of Files are drawn and looked at, light and dark: 77f226a36 on kit/t951-files-cases, hosted gh-51934029558, types checked. Quiet, what Files has now, and for the failed folder a third: Quiet's sizes with a darker title and icon.
+  - Seen: in Quiet the dark Retry button is stronger than the grey title that explains it; the third look repairs that. The empty folder and the search read well in Quiet.
+  - The control needs an optional sentence and room for two buttons, where this task's goal says one sentence and at most one action.
+  - Waiting: posted as iteration 3 after the owner's answer to iteration 2, or from 11:06Z.
+- 2026-12-26T11:06Z preview: canvas kit/t951-empty-state: Empty state: in Files (compare); Empty state (compare); Empty state: narrow, long words (compare); Empty state: while loading
+- 2026-12-26T11:06Z Iteration 3 is posted, from 77f226a36 on kit/t951-empty-state: the cases of Files beside iteration 2's entries, whose two questions still stand. The owner had not answered in an hour.
+  - Not opened on a Mac: the pictures were drawn on Linux.
+  - Waiting for the owner's answer in the thread.
+- 2026-12-26T12:02Z The owner on 26 December in T866, “the "quiet" look that I liked for the others, might not work as well here”.
+  - Include the approved Files empty folder and failed folder with Retry from T866. The same control should handle a friendly absence and an error with a way forward.
