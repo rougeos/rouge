@@ -5,8 +5,9 @@ Description=Lean to speed in the balanced mode on mains
 # Nothing runs where there is no preference to write: aarch64 computers, a
 # virtual machine, intel_pstate or amd_pstate in passive mode.
 ConditionPathExistsGlob=/sys/devices/system/cpu/cpufreq/policy*/energy_performance_preference
-# Stopped before the bus, so that its last question is answered.
-After=dbus.service
+# After the daemon, which sets the governor under which the kernel takes a
+# number. Stopped before the bus, so that the last question is answered.
+After=dbus.service power-profiles-daemon.service
 
 [Service]
 ExecStart=/usr/libexec/rouge/lean

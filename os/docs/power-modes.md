@@ -47,15 +47,23 @@ It writes the energy preference of every processor, and the platform profile whe
 
 ### Balanced on mains
 
-**Proposed (T1575).** In `balanced`, on mains, the processor's preference is `performance` in place of the daemon's `balance_performance`. The mode's name stays `balanced`, and nothing changes for who reads or sets it. `power-saver`, `performance` and `balanced` on battery are the daemon's alone.
+**Proposed (T1575).** In `balanced`, on mains, the processor's preference is half the number that the daemon's `balance_performance` stands for on that processor. The mode's name stays `balanced`, and nothing changes for who reads or sets it. `power-saver`, `performance` and `balanced` on battery are the daemon's alone.
+
+Why half: measured on one Intel processor, the whole gain in an app's frames is there at half, and at rest it costs nothing. Nearer to `performance` the frames gain nothing more and the rest costs power.
 
 A program of ours does it, `rouge-lean` (`os/files/power-modes/rouge-lean.c`). The daemon has no setting for the values it writes and no hook, and we carry no patch to it. It writes when it starts, when the mode changes, when the computer goes to battery or back, and after a sleep; it never reads the preference back, so a value of ours does not disturb it, and its next write replaces it.
 
-- It writes `performance` where it reads `balance_performance` while the mode is `balanced` and UPower says the computer is not on battery. Otherwise it writes nothing, but to undo a write of its own that a change of mode or power overtook.
+**The number is asked of the kernel, once at each start.** The number behind `balance_performance` differs between processors, and firmware can set its own. So the program gives one policy the numbers from 1 upwards until it reads back `balance_performance`, then leaves that policy with what the daemon writes at that moment. `intel_pstate` reads back a name for such a number. It says the two numbers in one line in the journal.
+
+**AMD waits.** `amd_pstate` reads a number back as a number, so it does not say which one `balance_performance` is. There the program writes the policy back as it was and ends, and nothing is changed until we have measured such a processor. The same where half the number is one that reads back as a name.
+
+- It writes its number where it reads `balance_performance` while the mode is `balanced` and UPower says the computer is not on battery.
+- No mode writes a number, so what holds its number is its own: in any other state, and when it is stopped, that gets the value the daemon writes there.
 - It looks a moment after each write to the preference by any program (a file watch), each signal of the daemon and of UPower, a wake from sleep, and a processor taken offline or brought back.
-- Stopped, it puts `balance_performance` back where the mode is `balanced` and its own value is in place.
 - It has no name on the bus and no socket, and keeps nothing.
 - It runs only where a processor has `energy_performance_preference`: not on aarch64, in a virtual machine, or with `intel_pstate` or `amd_pstate` in passive mode.
+
+**A program killed in the middle.** It is started again. A policy that holds its number is its own as before, and the daemon's next write replaces it in any case. One killed while asking for the number can leave the policy it asked on at any number: the next start writes what the daemon writes, and so does the daemon at its next write. If the daemon does not run at that start, the value stays until it does.
 
 It runs as root with no capability, in a unit closed as the daemon's is, and can write only the `cpufreq` folder of `/sys`. `systemd-analyze security` gives it 0.5.
 
