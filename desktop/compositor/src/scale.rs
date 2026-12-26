@@ -565,7 +565,7 @@ impl Comp {
     /// What the clients were told of a change is sent before the first
     /// picture of it is drawn. Else it goes at the end of the loop's turn,
     /// after that picture, and each client starts its own that much later.
-    fn send_now(&mut self) {
+    pub(crate) fn send_now(&mut self) {
         let _ = self.dh.flush_clients();
     }
 
