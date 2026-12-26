@@ -5,6 +5,16 @@ changed, is made (the renderer's pin q). The others are proposals. The measuring
 the framework but the `KIT_TRACE` recording, which is off unless asked for: its `trace-batch` line now
 also carries `at`, `encodeMs`, `applyMs` and `bytes`.
 
+Task T1581 then measured our own part of cut 4 and cut what a React list's scroll asked for again,
+and corrected cut 5.
+
+**A sum on this page was wrong** (found by T1586). The "slowest hundredth" figures, the sum of a
+frame's steps, added a commit's own parts (view, layout, text, apply) to the commit that holds them.
+They count that time twice and are **too high**; the run's frame logs are not kept, so they are not
+corrected here, only marked. The sum is now commit, paint, upload, record and submit. It can be more
+than a frame's `frame` time, which starts at the draw and so leaves out a commit that ran before it, as
+the batch arrived. T1581's table below is the drawing thread's processor time, not this sum.
+
 The budget it is read against: at 120 frames a second there are 8.3 ms, the desktop keeps 4.2 of
 them, so an app has about 4 ms, processor and card together, in 99 frames of 100.
 
@@ -27,7 +37,10 @@ tar -xf app-frame.tar && ./app-frame/run.sh --input    # also resize and a React
 
 All input is the headless compositor's test input, so none reaches the session beside it. The table
 is also written to `app-frame/out/app-frame.txt`, and ends with `PASS` or `FAIL`. Its header says
-what drew, and each case says why frames were drawn whole.
+what drew, and each case says why frames were drawn whole. Since T1581 the table leaves out each
+round's first 4 frames, which get a line of their own, counts the frames over 2 and 4 ms, and reads
+a resized window's size for each frame. The figures under "What to cut" are from before that unless
+they say T1581.
 
 **The figures below are a hosted runner's, and it has no card.** It draws in software, so its card
 times and its waits for a buffer say nothing about a real machine. Counts and the processor's steps
@@ -56,7 +69,8 @@ Counted before the first cut was made: what the desktop was told then is in the 
   larger window (110, 206, 317 nodes).
 - **A frame's own processor time is 0.2 to 1.4 ms in the middle** in every case. The tail is where
   the budget is lost (see 4 to 6).
-  The slowest hundredth below is the sum of a frame's steps without its waits for a buffer.
+  The slowest hundredth below is the sum of a frame's steps without its waits for a buffer, which
+  counted a commit's parts twice.
 - **A small change from React is cheap**: about 0.5 ms in React, 0.05 ms to apply, 0.6 ms in the
   renderer, in the middle. About 129 bytes, 3 operations, 2 views run, 2 elements built by the view.
 - **Done again although unchanged**: every frame's list holds every shape of the window (380 to
@@ -122,56 +136,95 @@ Counted before the first cut was made: what the desktop was told then is in the 
 
 ### 4. New rows in a flicked list
 
-- **Counted.** The slowest hundredth of frames takes 6 to 10 ms of processor time with the
-  renderer's own list, against 1.1 ms on average; at 1200x800 nearly all of it is commit, layout and
+- **Counted, too high** (the wrong sum, above). The slowest hundredth of frames takes 6 to 10 ms of
+  processor time with the renderer's own list, against 1.1 ms on average; at 1200x800 nearly all of it is commit, layout and
   text. With `VirtualList` it is 10 ms at 1200x800, 15 at 2560x1600, and 34 in the one slowest frame
   at 5120x2880, mostly commit and view. That is up to 8 times the budget.
 - With `VirtualList`, the way from the list's report to React's batch also takes 6.5 to 9 ms in the
   middle, waits included. React already renders ahead of what is shown: 2.5 viewports behind, 3
   ahead, and what 250 ms of travel adds, at most 200 rows.
-- **Our part.** React's rows, applying their batch (0.2 to 0.4 ms each in this run), and building a
-  row's elements when the renderer asks for it, during the frame's layout. Our view function itself
-  took 0.13 ms a run, so it is not what the slow view steps are made of. The frame log does not say
-  which step the row building falls in, and no count of rows built is kept: **our share of the slow
-  frames is not measured.**
+- **Our part, the renderer's own list (T1581).** Building its rows' elements is 0.14 ms of the 4.1 ms
+  of a frame over 4 ms (3 %), and it asks for no key in a scroll. Under a tenth: **nothing cut**.
+- **Our part, `VirtualList` (T1581): cut.** Every frame that followed a React commit asked for the key
+  of every row in the list, 10,002 of them in a list of 10,000, to mount 7 new rows. All 58 such
+  frames of the first count were over 4 ms; no other frame was over 2.73 ms. The list told the
+  renderer that keys had changed at any change below it, and a row's key differed mounted and not.
+  Now a row has one key either way, and the renderer is told only when a key does change
+  (`../lists.md`). Put in, taken away or moved rows still make it ask for all of them.
+- **What it saves.** 10 rounds of old and new by turns on one hosted runner, the same finger events,
+  a 5120x2880 window, 10,000 rows, the drawing thread's processor time, each round's first 4 frames
+  left out:
+
+  | | Frames | Over 4 ms | Over 2 ms | Mean | 99th | Largest |
+  | --- | --- | --- | --- | --- | --- | --- |
+  | `VirtualList`, before | 1830 | 259 | 468 | 1.50 ms | 5.18 ms | 5.91 ms |
+  | `VirtualList`, after | 1811 | 8 | 466 | 1.28 ms | 3.69 ms | 4.64 ms |
+  | renderer's list, before | 1707 | 0 | 441 | 1.22 ms | 3.42 ms | 3.93 ms |
+  | renderer's list, after | 1434 | 1 | 369 | 1.22 ms | 3.45 ms | 4.06 ms |
+
+  At 1,000 rows (an earlier form of the cut, 3 rounds) 6 of 403 frames were over 4 ms before and 3
+  of 540 after. At 100 rows none was, before or after. At 2560x1600 and 10,000 rows, 24 of 328
+  before and none of 261 after.
+- **Looks the same, but for one step.** A list was changed 24 ways and its picture compared to the
+  byte: 23 the same, and a planted wrong letter seen. The other is a far scroll after `rowHeight`
+  changed and changed back. In both builds some rows outside the view still have the old height when
+  it lands, and lose it one batch later. Before, the rows on screen then moved by 60 px. Now they
+  stay, and the offset changes instead.
+- **Where the repair does not reach.** A list in a further window, a shell surface or a popup has its
+  focus and selection where the app's own state cannot see them, so each row that goes from it gives
+  its key up, and the renderer asks for every key again, as before. So does a row that goes with the
+  focus, or while any text is selected.
+- **Heights after rows move.** A place keeps the height last measured there. A `VirtualList`'s rows
+  are all `rowHeight` tall, so the scroll bar shows nothing of it.
+- **What is left of ours in a slow frame.** A commit still has all the mounted rows built again, about
+  100. In the 17 frames over 4 ms of the run that timed the parts, building them was 0.45 of 4.3 ms
+  (10 %), our view function and scroll report 4 %, and applying the batch, outside the frame, took
+  0.34 ms. The last was made cheaper afterwards and not timed again. The timers were not kept; they
+  added 3 to 5 % to a React list's frames.
 - **Made ahead or spread, without the move.** Read: the renderer already mounts rows ahead of the
   view (0.75 viewports either side, 1 ahead in a fast scroll) and spreads them over frames, 1 or 2 a
   frame when nothing is missing, more on a jump. It decides which rows are built; we could widen
   that for our lists (`virtual_overscan`, which we do not set), which makes rows earlier and keeps
   more of them, and does not make one row cheaper. A guess: it would not move the tail much.
 - Where: commit, layout and text are the renderer's. January: upstream's new tree goes at exactly
-  the commit's cost. **Do not build before the move**; measure again after it.
+  the commit's cost. **Do not build the rest before the move**; measure again after it, the rows
+  built again at each commit too. The `tall-list` check holds that a scroll asks for no keys.
 
-### 5. A picture that changes every frame is copied
+### 5. A new picture's first frames are dear, a changing one is not
 
-- **Counted.** `video`: the upload step takes 0.8 ms in the middle and 2.2 to 3.5 ms in the slowest
-  frame in 100, of 4 ms, for a 1280x720 picture. It grows with the picture, not the window.
-- Saves: about 2 to 3 ms in the tail (a guess).
-- Where: ours and the renderer's: a way to hand over a picture that the card can read where it is.
-  January: not looked at.
+- **Counted again (T1581).** `video`: after each round's first 4 frames the upload step of a
+  1280x720 picture takes 1.0 ms in the middle and at most 1.03 ms, and no frame is over 2 ms of
+  processor time (12 frames, on a hosted runner). In the first 4 it takes up to 3.3 ms. The 2.2 to
+  3.5 ms this page gave for the slowest frame in 100 were those.
+- Saves: nothing for a picture that keeps playing. Not worth building for this.
+- The upload is a copy and grows with the picture, not the window. What a real card takes for it is
+  not measured.
 
 ### 6. The tail of a sliding sidebar
 
-- **Counted.** The slowest hundredth of frames takes 7 to 10 ms at 1200x800 and 2560x1600, in upload,
-  commit and submit. In software, submit holds some of the drawing itself, so this needs a real
+- **Counted, too high** (the wrong sum, above). The slowest hundredth of frames takes 7 to 10 ms at
+  1200x800 and 2560x1600, in upload, commit and submit. In software, submit holds some of the drawing itself, so this needs a real
   card before anything is built.
 - The slide is drawn whole at 1200x800 and 2560x1600 (`most of it changed`, `many changed`: over the
   policy's share of the window, or over 1,024 shapes), and partial at 5120x2880 (57 % in the middle),
   where the same 200 points are a smaller share. A large window does not make this worse.
 - Saves: unknown (a guess: most of it on the card, if the sliding part were moved and not redrawn).
 
-### 7. The app's drawing thread may run on a slow core
+### 7. Done: the app's threads run on a fast core while it is in front (T1586)
 
-- **A guess.** The compositor asks for a fast core while it draws (T1513); an app does not ask. On a
-  machine with two kinds of core, an app could ask the same, only while it draws a scroll or an
-  animation. The table says on which kind of core frames ran, where the machine tells it.
+- An app whose window is in front asks for a fast core for its drawing and JavaScript threads
+  (`../threads.md`, "A fast core"). Measured on real machines with two kinds of core before it was
+  built; those figures are not on this page.
 
 ## Not worth cutting
 
 - React, the protocol and apply for a small change: about 0.5 ms together in the middle.
 - An animation the renderer runs itself (`mover`): 0.2 ms of processor time, 1 % of the window.
-- Typing: 0.6 ms of processor time, up to 6 % of the window.
-- Resize: every frame is whole, as a new size has to be. About 1 ms of processor time.
+- Typing: 0.6 ms of processor time, up to 6 % of the window. A key is one frame or two (two when the
+  input's frame is drawn before React's batch arrives), so a figure per frame mixes both kinds; the
+  bench now also gives the work by the key.
+- Resize: every frame is whole, as a new size has to be. About 1.3 ms of processor time. The desktop
+  is told of 75 % of the window a frame (T1581; the table had divided by the first size).
 
 ## Not measured
 

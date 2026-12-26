@@ -64,7 +64,8 @@
 //   the line under its name in a store (`kit-react package`, T656).
 // - `description`: a few sentences, in English, on one line: the text of its page in a store.
 // - `icon`: the app's icon, one SVG drawing, its path from the app's folder ("icon.svg"). A
-//   package needs `summary`, `description` and `icon`; nothing else reads them yet.
+//   package needs `summary`, `description` and `icon`. An app's files in the image have its icon too
+//   (service-files.mjs, T869); nothing else reads them yet.
 import { readFileSync, existsSync } from "node:fs";
 import { join, resolve } from "node:path";
 

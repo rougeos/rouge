@@ -2,10 +2,10 @@
 id: T332
 title: Compositor: input methods reach apps through the text-input protocol (no IBus portal)
 status: queued
-owner: unassigned
+owner: kit-coordinator
 area: kit
 created: 2026-12-21
-updated: 2026-12-23T16:34Z
+updated: 2026-12-26T10:49Z
 blocked: waiting for the owner's answer
 waiting: the owner
 ---
@@ -22,25 +22,30 @@ Not a first brick: nothing is blocked on it until a language that needs it is su
 
 ## Choice
 
-May the emoji picker put its emoji straight into other makers' apps?
+You asked why we couldn't put the emoji into the field ourselves. We can, and it needs no copy and paste.
 
-This question replaces an earlier one, because we have now tried it with real apps.
+The desktop types it, as if it came from the keyboard. In the trial it arrived in GNOME's apps old and new, KDE's apps, Firefox, LibreOffice, our own apps and the terminals, and typing accents stayed as it was.
 
-It works in GTK 3, Qt, Firefox and Chromium. The desktop speaks to an app's text field only while the picker is open, so ordinary typing in these apps did not change.
+One family does not take it: Chromium, and apps built with Electron, which is how VS Code, Slack and Discord are made. They cut such a key short, so a wrong character or nothing arrives. That is in their code, and we cannot change it from outside.
 
-It does not work well in GTK 4 apps, which GNOME's newer apps are. As soon as the desktop offers it to them, typing an accent gives the bare letter. So they would not be offered it. There the picker copies the emoji, and you paste it.
+For them there is a second way: the desktop hands over the finished text, as it does for Japanese or Chinese typing. In the trial both took every emoji that way, and their accents still worked.
 
-An app gets the one emoji you chose, nothing else. It can tell that the picker was opened over it, but not what you searched for. Password fields never receive anything.
+What needs your word is offering that second way to apps that are not ours. The app gets the emoji you chose and nothing else. It can tell the desktop where its text cursor is, which helps us place the picker.
 
-Typing in Japanese or Chinese needs more than this. It stays a question for later.
+GNOME's older apps (GTK 3) look the same to the desktop as Electron does, so they would be offered it too. They worked as before in the trial. GNOME's newer apps would not be: they are the ones it broke accents in, and typing works there.
 
-I recommend yes. With no, the picker inserts only in our own apps and copies everywhere else.
+Two small limits stay either way. An accent you began and did not finish is lost if you pick an emoji in between. And a password field takes an emoji if you choose one there.
 
-1. Yes: straight into every app that can take it, and a copy in GTK 4 apps
-2. Only into our own apps, and a copy in all others
-3. Not yet: I will say more in the thread
+May the desktop hand the emoji to Chromium and Electron apps this way?
+
+1. Yes: typed into every app, handed over as text in Chromium and Electron apps
+2. No: typed everywhere else, and no emoji from the picker in Chromium and Electron apps
 
 Lean: 1
+
+## Thread
+
+- 2026-12-26T08:59Z agent: You are right, and here is the plain version. GTK 4 is the toolkit GNOME's newer apps are built with. If the desktop merely offers to put finished text into an app's field, GTK 4 stops making accents itself: the accent key and then e gives a plain e, in the whole app, all the time. That is why I had left those apps out, and you said no to that. The way around it is what you suggested yourself: send the emoji as if it were a key on the keyboard. Nothing is offered to the app, so its accents stay as they are. This is being tried with real apps now (T1594). If it works in all of them, the picker writes straight into every app and nobody has to paste.
 
 ## Done when
 
@@ -61,3 +66,10 @@ Lean: 1
   - GTK 4 loses dead keys and Compose as soon as text input is offered. It leaves them to the desktop, so an input method for GTK 4 apps has to do them.
 - 2026-12-23T16:34Z reworded: May the emoji picker put its emoji straight into other makers' apps? This question replaces an earlier one, because we have now tried it with real apps. It works in GTK 3, Qt, Firefox and Chromium. The desktop speaks to an app's text field only while the picker is open, so ordinary typing in these apps did not change. It does not work well in GTK 4 apps, which GNOME's newer apps are. As soon as the desktop offers it to them, typing an accent gives the bare letter. So they would not be offered it. There the picker copies the emoji, and you paste it. An app gets the one emoji you chose, nothing else. It can tell that the picker was opened over it, but not what you searched for. Password fields never receive anything. Typing in Japanese or Chinese needs more than this. It stays a question for later. I recommend yes. With no, the picker inserts only in our own apps and copies everywhere else. (1: Yes: straight into every app that can take it, and a copy in GTK 4 apps; 2: Only into our own apps, and a copy in all others; 3: Not yet: I will say more in the thread)
 - 2026-12-23T16:34Z The question was reworded after T876's trials with real apps: used only while the picker is open, and not offered to GTK 4 apps, whose accents it breaks.
+- 2026-12-26T08:50Z answered: No. This is not an acceptable compromise. I understand 0% of what you wrote about GTK4, explain better. But I don't see why we couldn't manage to insert text in an input field.
+- 2026-12-26T08:59Z The owner said no to the copy in GTK 4 apps (2026-12-26, 08:50Z): "This is not an acceptable compromise. I understand 0% of what you wrote about GTK4, explain better. But I don't see why we couldn't manage to insert text in an input field."
+  - What GTK 4 does, in plain words: GTK 4 is the toolkit that GNOME's newer apps are built with. As soon as a desktop offers to put finished text into fields, GTK 4 stops making accents itself and leaves them to the desktop. So the dead key and then e gives a plain e in the whole app, whether the emoji picker is ever opened or not.
+  - The way out is the owner's own idea on T876: send the emoji as if it were a key of the keyboard. Nothing new is offered to an app, so its accents stay as they are. T1594 tries it with real apps now.
+  - If it works in all of them, it becomes the one way for every app, and no app gets a copy. This task is then again only about typing in Japanese, Chinese and other languages that need a composing step.
+- 2026-12-26T10:49Z asked: You asked why we couldn't put the emoji into the field ourselves. We can, and it needs no copy and paste. The desktop types it, as if it came from the keyboard. In the trial it arrived in GNOME's apps old and new, KDE's apps, Firefox, LibreOffice, our own apps and the terminals, and typing accents stayed as it was. One family does not take it: Chromium, and apps built with Electron, which is how VS Code, Slack and Discord are made. They cut such a key short, so a wrong character or nothing arrives. That is in their code, and we cannot change it from outside. For them there is a second way: the desktop hands over the finished text, as it does for Japanese or Chinese typing. In the trial both took every emoji that way, and their accents still worked. What needs your word is offering that second way to apps that are not ours. The app gets the emoji you chose and nothing else. It can tell the desktop where its text cursor is, which helps us place the picker. GNOME's older apps (GTK 3) look the same to the desktop as Electron does, so they would be offered it too. They worked as before in the trial. GNOME's newer apps would not be: they are the ones it broke accents in, and typing works there. Two small limits stay either way. An accent you began and did not finish is lost if you pick an emoji in between. And a password field takes an emoji if you choose one there. May the desktop hand the emoji to Chromium and Electron apps this way? (1: Yes: typed into every app, handed over as text in Chromium and Electron apps; 2: No: typed everywhere else, and no emoji from the picker in Chromium and Electron apps)
+- 2026-12-26T10:49Z assigned: kit-coordinator

@@ -5,8 +5,7 @@ status: in-progress
 owner: apps-t508
 area: apps
 created: 2026-12-22
-updated: 2026-12-24T13:26Z
-waiting: the owner
+updated: 2026-12-26T12:02Z
 parent: T118
 preview: canvas kit/t508-app: App catalog
 ---
@@ -29,6 +28,15 @@ Start with a real catalog entry and its permissions. Work with OS on installatio
   - Try searching for audio, opening a result and going Back. Star Atlas shows the app page, screenshots, publisher, size and permission requests.
   - Library and Updates show installed and staged versions. Install and Remove only change this sample. Some generated listings share artwork.
   - A second reviewer checked the layout at both widths. Does this feel like a store you could browse, and where does it still fall short?
+- 2026-12-26T08:12Z owner: That's much better as a starting point.
+  - A few things:
+  - The app "cards" when appearing in lists have bad padding/margin whitespace management. We need to do better.
+  - (Which makes me think: new task for the kit coordinator: let's do a test of clickable controls where the pressed state is always shown for at least X ms on a click. Right now on short clicked, we never see it. Also, it's let's explore that in dropdowns/menus, like macOS does, with a flash of the selected item before closing the menu).
+  - Updates will be managed through OR through the settings. Let's do both for now. We'll see if the store part becomes redundant.
+  - Let's not call this App Store. Let's do an inventory of names used on different systems so that I can pick.
+  - We will want to have featured apps, currated apps, leaderboards and such to help with discover. So we're going in the right direction there. Also a way to see all apps from a given publisher. Also ways to open screenshots bigger.
+  - For "remove" the "your data stays on this device" isn't needed at that stage. A dialog will ask every time.
+- 2026-12-26T12:02Z agent, state: I’ll revisit spacing, publisher browsing and larger screenshots. Updates belong here and in Settings. The removal choice moves into the confirmation dialog. I’ll collect naming options. Kit has the short-click and menu feedback in T1592.
 
 ## Done when
 

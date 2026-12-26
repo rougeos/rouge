@@ -42,19 +42,20 @@ Theme Specification):
 - The declaration has the drawing: `kit.icon`, one square SVG **(R)** (`making-an-app.md`).
 - `kit-react package` puts it in a Flatpak at
   `export/share/icons/hicolor/scalable/apps/<id>.svg`, with `Icon=` in the entry **(R)**.
-- **On the image it goes nowhere.** `kit-react service-files` writes Files' entry with no `Icon=`, and
-  the element installs no drawing **(R)** (`service-files.mjs`, `os/elements/apps/files.bst`).
+- **On the image it went nowhere** when this was written: `kit-react service-files` wrote Files' entry with
+  no `Icon=`, and the element installed no drawing **(R)** (`service-files.mjs`,
+  `os/elements/apps/files.bst`). The command's part was built on 2026-12-26.
 
-So `service-files` is to write `Icon=<id>` and the drawing at
-`icons/hicolor/scalable/apps/<id>.svg`, the same place as in a Flatpak. The app's element then installs
-one more file, which is the OS coordinator's to take. This waits for the owner's yes on the icon set
-(T224). The reader needs no case of its own for our apps.
+So `service-files` writes `Icon=<id>` and the drawing at `icons/hicolor/scalable/apps/<id>.svg`, the same
+place as in a Flatpak, for an app with `kit.icon`; for one with none, neither. A drawing that is not
+there, or no square SVG, is refused with its name. The app's element installs one more file, which is the
+OS coordinator's to take. The reader needs no case of its own for our apps.
 
 An app that has a declaration on the image and no entry (Tasks and the demos **(R)**) has no icon until
 it has an entry.
 
-Files' drawing today is the template's placeholder **(R)**. The icons themselves are design work, with
-the owner.
+Files' drawing is the set's ([../../design/app-icons.md](../../design/app-icons.md)), which the owner took
+as a starting point on 2026-12-26 (T224).
 
 ## 4. Which file
 
@@ -171,8 +172,8 @@ desktop are to be one program (D236, not built yet), so with one store of decode
 
 ## 8. The steps
 
-1. `service-files` writes our apps' icon and its line; the element installs it (with the OS coordinator,
-   once T224 is answered). Step 2 does not wait for it.
+1. `service-files` writes our apps' icon and its line (built, 2026-12-26); the element installs it (the OS
+   coordinator's, with the move of the pin that brings the command). Step 2 does not wait for it.
 2. The reader: `icons` in the value, with its checks and its numbers. T613's checks are extended: who
    gives an id's icon, a name and a path, the size chosen, an icon that comes late or changes, one that
    is a pipe, a device or a link to nowhere, the bound, the time.

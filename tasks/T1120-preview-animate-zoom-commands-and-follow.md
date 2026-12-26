@@ -5,8 +5,8 @@ status: in-progress
 owner: Preview interaction agent
 area: apps
 created: 2026-12-23
-updated: 2026-12-24T03:22Z
-blocked: Awaiting motion feedback in T643 before checking the full reader on both Linux targets.
+updated: 2026-12-26T12:05Z
+blocked: Waiting for the shared ZoomView centering and scrollbar follow-up in Kit and coordinator review of the View menu plan before changing the motion sample.
 parent: T643
 ---
 
@@ -72,3 +72,11 @@ Keep this design round on T643. The first window and launch checks can continue 
 - 2026-12-24T01:10Z blocked: Awaiting motion feedback in T643 before checking the full reader on both Linux targets.
 - 2026-12-24T03:22Z Kit T1146 reproduced the missing first picture separately. Its hosted macOS comparison saw three blank first shots in 150 without the change and none in 150 with it. The comparison used Kit’s image examples.
   - The T643 preview still points to d796f537a. A physical pinch and end-to-end drawing with the repaired module remain open.
+- 2026-12-26T11:57Z unblocked
+- 2026-12-26T11:57Z Reopened for the December 26 feedback in T643. I am comparing the registered motion sample with current Kit and tracing first-party menu and shortcut wiring. No interactive verification before approval.
+- 2026-12-26T12:00Z The registered motion example uses Kit d434b46a3. The local T1118 branch matches it and main does not yet contain ZoomView.
+  - ZoomView changes the scroll extent at the start of a command or the end of a pinch. Only the picture animates. Preview already has four localized zoom commands and shortcuts but supplies no View menu.
+- 2026-12-26T12:05Z Existing 1× and 2× drawings put the small picture and Fit in the right place at rest. Three saved Kit transitions reset the offset while the picture was still 1287 points wide in a 648 point viewport. All three ended correctly.
+  - A forced return tagged as a pan can move an already fitted axis. For Headland, an offset of 960 returning to zero can shift the 904 point picture fully to the right. The exact input sequence still needs Kit’s trace.
+  - Reuse the four existing commands in one localized View menu. A visible Kit menu is needed because the desktop bar currently shows only the app name. Sent the coordinator the source references and smallest example. No new input or design verification.
+- 2026-12-26T12:05Z blocked: Waiting for the shared ZoomView centering and scrollbar follow-up in Kit and coordinator review of the View menu plan before changing the motion sample.

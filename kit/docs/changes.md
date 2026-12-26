@@ -27,6 +27,43 @@ Each entry says what changed, and one of:
 - **New**: something an app can start using.
 - **Note**: nothing to change; worth knowing.
 
+## 2026-12-26
+
+- **Note. An app of the image has its icon there** (T869). `kit-react service-files` writes `Icon=<id>` in the
+  app's desktop entry and the drawing that `kit.icon` names at `icons/hicolor/scalable/apps/<id>.svg`, as
+  `kit-react package` does for a Flatpak: a fourth file, which the app's element installs. A `kit.icon` that
+  is not there, or no square SVG, is now refused there too, with the file's name. An app with no `kit.icon`
+  gets three files, as before.
+  - **For one of our own apps** the drawing is a copy of `kit/design/app-icons/<id>.svg`, where it is changed; a
+    test fails while the two differ. Files has its own now, in place of the template's placeholder.
+- **Note.** On Linux, an app whose window is in front now asks for a fast core for its drawing and
+  JavaScript threads, and gives it back when it is not ([threads.md](threads.md), "A fast core";
+  T1586). Nothing to change in an app.
+- **New: `Section` and `SectionRow`**, the titled group of rows that Settings' Storage page draws
+  (T1589). Use them for settings and forms in place of a group of your own:
+
+  ```tsx
+  <Section title={t`Network`} note={t`Known networks are joined by themselves.`}>
+    <SectionRow label={t`Wi-Fi`} isLabelOfControl>
+      <Switch label={t`Wi-Fi`} isChecked={isOn} onChange={setIsOn} size="small" />
+    </SectionRow>
+    <SectionRow label={t`Address`} value={address} />
+    <SectionRow label={t`Show All`} spokenLabel={t`Show All Networks`} onPress={showAll} />
+  </Section>
+  ```
+
+  `isLabelOfControl` says that the control has the row's label as its name, so that it is read once.
+  A component of yours that returns several rows returns them in `<SectionRows>`, or they have no
+  lines between them. Leave an absent row out where the section is written, not inside a component.
+  `Pressable` also has a `description` and, for previews, `forceState`.
+- **Note. A `List` and a `Table` draw their selection in the accent while they have the keyboard focus**
+  (T642), and in gray without it: `look="accent"` is now their default, where it was `"fill"`. The accent
+  says where the keyboard is, as the focus ring does on other controls, so a selected row draws no ring of
+  its own. A `look` an app names stays as it is, and a `Sidebar` keeps its gray. An app that named
+  `"accent"` may drop it.
+- **Note. A picture in a table's row has a small corner and a thin line at its own shape** (T642). The
+  column's `pictureLook`, which was there only to compare, is gone.
+
 ## 2026-12-25
 
 - **Note. A `<VirtualList>` row renders again only when its item, its place or `renderRow` changes**

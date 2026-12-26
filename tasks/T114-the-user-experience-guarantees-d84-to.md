@@ -5,7 +5,7 @@ status: in-progress
 owner: os coordinator
 area: os
 created: 2026-12-18
-updated: 2026-12-23T23:31Z
+updated: 2026-12-26T12:10Z
 ---
 
 ## Goal
@@ -155,3 +155,4 @@ Lean: 1
   - for each capture, what the device's own capture_privacy_indicator says: kernel, none, no such file or not read, and again when it changes
   - for a device made by software, the real devices upstream of it in PipeWire's graph; a program that hands out a new stream of its own breaks the chain, and the answer is then "not known"
   - the memory guard tells the compositor before it pauses apps, or paused apps would look hung (T662)
+- 2026-12-26T12:10Z From the desktop (T1614): the music visualizer listens to what the computer plays, never to the microphone. The sign for listening has to judge by what a recording stream is linked to, or it would show while music plays.

@@ -5,10 +5,10 @@ status: in-progress
 owner: t642-table-pictures
 area: kit
 created: 2026-12-23
-updated: 2026-12-23T16:54Z
-blocked: waits behind T642, whose look is with the owner; the candidate is drawn, and Apps has it on main's state (985fe5e3f)
+updated: 2026-12-26T12:14Z
+blocked: the owner sees the grid in Files' round (T775); Apps has the new state (2566d3e36)
 parent: T775
-preview: canvas kit/t777-grid: Icon grid; Icon grid: a selected item (compare); Icon grid: sizes (compare); Icon grid: widths and long names
+preview: canvas kit/t777-grid-main: Icon grid; Icon grid: a selected item (compare); Icon grid: sizes (compare); Icon grid: widths and long names
 ---
 
 ## Goal
@@ -50,3 +50,18 @@ Use stable keys and the existing selection and activation conventions. Coordinat
   - Types clean; 127 plain tests of the components pass, three of them the grid's keys.
   - Not checked: it is not drawn since the merge, and keys, pointer, Space and a change of width have not been tried in a live window. Those checks come after the owner's word on the look.
 - 2026-12-23T16:54Z blocked: waits behind T642, whose look is with the owner; the candidate is drawn, and Apps has it on main's state (985fe5e3f)
+- 2026-12-26T10:02Z Reviewed the dock's folder grid (T780) for its author, which borrows this tile.
+  - To take over here from it: a name cut in the middle of its two lines, and the pictures' corner and thin line the owner settled for rows in T642.
+- 2026-12-26T10:04Z From the dock's folder grid (T780): its tiles are now 112 wide with 8 at the sides at a 48 pt icon, so 96 for a name and at least 16 between two names. Of its twelve invented names, four were cut inside a word at 96 wide, two at 112.
+  - Mine is 96 wide at that size. To try at 112 before the owner sees this grid, so that the two agree.
+- 2026-12-26T10:20Z From the dock's round (T780), agreed with the coordinator: after the owner has answered both, the tile is stated once in the library, for this grid and the folder in the dock.
+  - Iteration 2 of the dock differs from this tile in one thing: 112 wide with 8 at the sides for a 48 pt icon, where this has 96 and 4. Two names are then never closer than 16.
+- 2026-12-26T12:11Z T642 has landed, so this goes on: the grid is brought to today's main for its round with the owner. It takes from main the real cut in a name's middle (T861), and the pictures' corner and line the owner settled for rows.
+- 2026-12-26T12:14Z preview: canvas kit/t777-grid-main: Icon grid; Icon grid: a selected item (compare); Icon grid: sizes (compare); Icon grid: widths and long names
+- 2026-12-26T12:14Z The grid is on today's main at 2566d3e36, kit/t777-grid-main, with what the owner asked for in T775's thread this morning: "The icon view needs a border/rounded corner on images like a different agent has been building for images at small size."
+  - Pictures have a 4 pt corner and the rows' thin line, at each picture's own shape.
+  - A long name is cut in its middle, over two lines, and shown whole in a tooltip.
+  - Tiles are 112, 128 and 144 pt wide at icons of 48, 64 and 96; the first is the dock folder's.
+  - Checked: types, 193 plain tests, four entries drawn in light and dark, five of the eight pictures looked at. Not tried in a live window: keys, pointer, Space, a change of width.
+  - Open for the owner, in T775's round: one shape behind a selected item, on which a folder of one ink turns black, or one behind the icon and one behind the name, where the folder keeps its color.
+- 2026-12-26T12:14Z blocked: the owner sees the grid in Files' round (T775); Apps has the new state (2566d3e36)

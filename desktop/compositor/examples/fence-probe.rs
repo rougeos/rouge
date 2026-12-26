@@ -12,6 +12,12 @@
 //!   popup RRGGBB                    a popup of 200x120 at (20, 20) whose first picture is held
 //!   again N                         the last held picture attached and committed N times more
 //!   loose W H RRGGBB                a held picture on a surface with no role
+//!   pointer W H RRGGBB DX DY [held] the pointer's surface and its next picture, moved by (DX, DY)
+//!                                   (wl_surface.offset); the first one sets it, with its hot spot
+//!                                   at (4, 4). The pointer must be on our window.
+//!   drag W H RRGGBB DX DY [held]    a drag from the window with a new picture as its icon, on the
+//!                                   last press heard
+//!   icon W H RRGGBB DX DY [held]    that picture's next one
 //!   finish                          every held picture is filled and its fence signaled
 //!   keep                            a process of 5 seconds is left holding the node, so that the
 //!                                   fences stay unsignaled when this client is killed
@@ -29,7 +35,9 @@ use wayland_client::{
     Connection, Dispatch, EventQueue, QueueHandle, delegate_noop,
     globals::{GlobalListContents, registry_queue_init},
     protocol::{
-        wl_buffer::WlBuffer, wl_callback::{self, WlCallback}, wl_compositor::WlCompositor, wl_registry::WlRegistry,
+        wl_buffer::WlBuffer, wl_callback::{self, WlCallback}, wl_compositor::WlCompositor,
+        wl_data_device::WlDataDevice, wl_data_device_manager::WlDataDeviceManager, wl_pointer::{self, WlPointer},
+        wl_registry::WlRegistry, wl_seat::WlSeat,
         wl_subcompositor::WlSubcompositor, wl_subsurface::WlSubsurface, wl_surface::WlSurface,
     },
 };
@@ -56,6 +64,9 @@ struct State {
     size: (i32, i32),
     configures: u32,
     frames: u32,
+    /// The serials of the last time the pointer came over us, and of the last press.
+    entered: u32,
+    pressed: u32,
     acks_off: bool,
     unacked: Option<(XdgSurface, u32)>,
 }
@@ -139,6 +150,10 @@ fn main() {
     let sub: WlSubcompositor = globals.bind(&qh, 1..=1, ()).expect("wl_subcompositor");
     let wm: XdgWmBase = globals.bind(&qh, 1..=6, ()).expect("xdg_wm_base");
     let dmabuf: ZwpLinuxDmabufV1 = globals.bind(&qh, 3..=4, ()).expect("zwp_linux_dmabuf_v1 (not offered)");
+    let seat: WlSeat = globals.bind(&qh, 5..=7, ()).expect("wl_seat");
+    let devices: WlDataDeviceManager = globals.bind(&qh, 3..=3, ()).expect("wl_data_device_manager");
+    let device = devices.get_data_device(&seat, &qh, ());
+    let hand = seat.get_pointer(&qh, ());
     let mut c = Client { conn: conn.clone(), card, dmabuf, qh: qh.clone(), held: Vec::new(), last_held: None };
     let mut state = State::default();
     let surface = compositor.create_surface(&qh, ());
@@ -146,6 +161,8 @@ fn main() {
     let mut top: Option<XdgToplevel> = None;
     let mut child: Option<(WlSurface, WlSubsurface)> = None;
     let mut popup: Option<(WlSurface, XdgSurface, XdgPopup)> = None;
+    let mut pointer: Option<WlSurface> = None;
+    let mut icon: Option<WlSurface> = None;
     for line in std::io::stdin().lock().lines() {
         let line = line.expect("stdin");
         let words: Vec<&str> = line.split_whitespace().collect();
@@ -197,6 +214,23 @@ fn main() {
                 roundtrip(&mut queue, &mut state).expect("the popup's configure");
                 c.commit(&s, 200, 120, color(1), true);
                 popup = Some((s, role, p));
+            }
+            "pointer" | "drag" | "icon" => {
+                let target = match words[0] {
+                    "pointer" => pointer.get_or_insert_with(|| {
+                        let s = compositor.create_surface(&qh, ());
+                        hand.set_cursor(state.entered, Some(&s), 4, 4);
+                        s
+                    }),
+                    "drag" => {
+                        let s = compositor.create_surface(&qh, ());
+                        device.start_drag(None, &surface, Some(&s), state.pressed);
+                        icon.insert(s)
+                    }
+                    _ => icon.as_mut().expect("a drag"),
+                };
+                target.offset(number(4), number(5));
+                c.commit(target, number(1), number(2), color(3), words.get(6) == Some(&"held"));
             }
             "again" => {
                 let (s, buffer) = c.last_held.clone().expect("a held picture");
@@ -269,6 +303,15 @@ impl Dispatch<XdgWmBase, ()> for State {
         }
     }
 }
+impl Dispatch<WlPointer, ()> for State {
+    fn event(s: &mut Self, _: &WlPointer, e: wl_pointer::Event, _: &(), _: &Connection, _: &QueueHandle<Self>) {
+        match e {
+            wl_pointer::Event::Enter { serial, .. } => s.entered = serial,
+            wl_pointer::Event::Button { serial, state: wayland_client::WEnum::Value(wl_pointer::ButtonState::Pressed), .. } => s.pressed = serial,
+            _ => {}
+        }
+    }
+}
 impl Dispatch<WlCallback, ()> for State {
     fn event(s: &mut Self, _: &WlCallback, e: wl_callback::Event, _: &(), _: &Connection, _: &QueueHandle<Self>) {
         if let wl_callback::Event::Done { .. } = e {
@@ -280,6 +323,9 @@ impl Dispatch<WlRegistry, GlobalListContents> for State {
     fn event(_: &mut Self, _: &WlRegistry, _: <WlRegistry as wayland_client::Proxy>::Event, _: &GlobalListContents, _: &Connection, _: &QueueHandle<Self>) {}
 }
 delegate_noop!(State: ignore WlCompositor);
+delegate_noop!(State: ignore WlSeat);
+delegate_noop!(State: ignore WlDataDeviceManager);
+delegate_noop!(State: ignore WlDataDevice);
 delegate_noop!(State: ignore ZxdgDecorationManagerV1);
 delegate_noop!(State: ignore ZxdgToplevelDecorationV1);
 delegate_noop!(State: ignore WlSubcompositor);

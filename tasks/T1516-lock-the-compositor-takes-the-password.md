@@ -5,7 +5,8 @@ status: in-progress
 owner: kit-coordinator
 area: kit
 created: 2026-12-24
-updated: 2026-12-25T08:47Z
+updated: 2026-12-26T12:38Z
+blocked: Waits for kit-coordinator: the word on the diff, and where its checks may run, as the build machine is short of disk.
 parent: T1276
 ---
 
@@ -84,3 +85,15 @@ The lock screen's approved look comes later, with a program of its own (step 5).
   - An earlier job (gh-51753232211) ended green and had measured main alone: the branch's build had failed in it. It counts for nothing.
   - The framework run on the merged branch (51750801193) is green on arm64, x86_64 and both macOS versions, 0 FAIL. One check was not judged, the canvas's switch on a slow x86_64 runner; arm64 judged it.
   - The desktop run is not repeated now. The tree that lands gets both whole runs again, after the second outside reading, and lands only on green ones.
+- 2026-12-26T05:44Z Merged with main after the twenty-third build (e7e263ddd on kit/lock-password).
+  - The password's field is kept for each screen's scale now, as the padlock is.
+  - It is being compiled, with the lock's steps, before the second outside reading.
+- 2026-12-26T05:57Z The merged branch compiles, and the lock's steps pass on both painters (733 checks, gh-51904438257).
+  - A new check sees the field on two screens at two scales, each in its own size (43719b33e). A planted fault turns its four lines red (gh-51905438725).
+  - Next: the second outside reading, on this head.
+- 2026-12-26T12:35Z The points of the second outside reading are being taken, on 43719b33e. First the checks, seen red on the source as it is; then one small diff to the coordinator before it is run.
+- 2026-12-26T12:36Z The points of a second outside reading are taken, few and small. The waits after wrong passwords follow the owner's answer on T1276.
+- 2026-12-26T12:38Z The points of the outside reading are written as one diff, with their checks, and are with the coordinator. Nothing of it is compiled or run yet.
+  - The build machine takes no job now: 14 GB free, and a run needs 15.
+  - The page has the owner's answers of 2026-12-26 (T1276).
+- 2026-12-26T12:38Z blocked: Waits for kit-coordinator: the word on the diff, and where its checks may run, as the build machine is short of disk.

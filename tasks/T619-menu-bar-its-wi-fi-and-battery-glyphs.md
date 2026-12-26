@@ -5,8 +5,7 @@ status: in-progress
 owner: t656-app-package
 area: kit
 created: 2026-12-23
-updated: 2026-12-24T05:05Z
-waiting: the owner
+updated: 2026-12-26T11:07Z
 preview: canvas kit/t619-sound-twins: Menu bar: the speakers, today and proposed
 ---
 
@@ -22,6 +21,8 @@ Also: the bar's clock is plain text. Once the notification column opens from it 
   - Why: the speaker with two waves already has that weight, so today the body grows a little when the volume passes from one wave to two.
   - To look at: today on the left, proposed on the right, at the overlay's size and eight times larger. At the overlay's size they are hard to tell apart.
   - I recommend the proposed ones. Is that a yes?
+- 2026-12-26T11:03Z owner: Yes, ship it.
+- 2026-12-26T11:03Z agent, state: seen
 
 ## Done when
 
@@ -51,3 +52,14 @@ Also: the bar's clock is plain text. Once the notification column opens from it 
 - 2026-12-24T00:44Z Posted to the owner as iteration 1: the speakers, today and proposed, with the recommendation to take the proposed ones.
   - The first part and skip-back's repair go into the coordinator's next tree; the speakers only after the owner's word.
 - 2026-12-24T05:05Z The battery glyph and the clock as a control are on main in 2351a60d4. The speakers wait for the owner's look.
+- 2026-12-26T11:03Z The owner, in the thread (2026-12-26T11:03Z): "Yes, ship it." The proposed speakers are taken.
+  - Next: main merged into the branch, the comparison entry removed, the checks run, then the head goes to the coordinator.
+- 2026-12-26T11:04Z Main (6beff9b31) is merged into kit/t619-sound-twins and the comparison entry is gone: 87e48df28.
+  - Main's brightness and keyboard light in the overlay stay as they are; only the speaker changes.
+  - The icon package's 11 tests pass on the Mac.
+  - Two hosted jobs run: the pictures against main and the types (gh-51938579767), the menu bar's behavior part and the plain tests (gh-51938585146).
+- 2026-12-26T11:07Z The speakers are ready to land: kit/t619-sound-twins 87e48df28, main (6beff9b31) merged in.
+  - Pictures against main, arm64: only the speaker's pixels change, as many as in the version the owner saw. The other pictures are the same byte for byte, brightness and keyboard light included (gh-51938579767).
+  - Types pass, and the generated icon files are the ones committed.
+  - Menu bar behavior part: 27 pass, 0 fail, one known (T577). Plain tests of icons, components, style and intl pass (gh-51938585146).
+  - Not run: x86_64, macOS and the other behavior parts; they come with the coordinator's run.

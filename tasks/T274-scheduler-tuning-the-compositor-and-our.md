@@ -5,7 +5,8 @@ status: in-progress
 owner: t274-smooth
 area: os
 created: 2026-12-21
-updated: 2026-12-26T04:27Z
+updated: 2026-12-26T10:17Z
+blocked: The laptop is read again with an image from main (run 51930303631, being built). The clock on PCs waits for the owner's answer to T1186.
 ---
 
 ## Goal
@@ -20,8 +21,8 @@ Today the image only weights the session's own services ten to one over apps for
 
 ## Done when
 
-- [ ] Measured on the lab desktop, under a processor-bound load, memory pressure and heavy disk writes: the compositor's missed frames, the delay from input to picture, and the time for the launcher to open
-- [ ] A proposal from those measurements: which levers (weights, a low-latency or real-time class for the compositor's frame thread, the kernel scheduler's settings or a loadable policy, I/O and memory protection) and what each costs
+- [x] Measured on the lab desktop, under a processor-bound load, memory pressure and heavy disk writes: the compositor's missed frames, the delay from input to picture, and the time for the launcher to open
+- [x] A proposal from those measurements: which levers (weights, a low-latency or real-time class for the compositor's frame thread, the kernel scheduler's settings or a loadable policy, I/O and memory protection) and what each costs
 - [ ] What a game mode is, with the desktop's coordinator (Q212), put to the owner
 
 ## Log
@@ -77,3 +78,25 @@ Today the image only weights the session's own services ten to one over apps for
 - 2026-12-26T03:00Z In base/next-1226's full run (51883545018, green on every job: 261 checks pass, 6 only record, none fails). It lands on main now.
 - 2026-12-26T04:27Z The kernel's half is on the test PC since 1.20261226.5413 (`preempt=full`). The desktop's half is in its twenty-second build, in its full run (T1579).
   - Cleaning up, the coordinator deleted the raw files of three late readings (full preemption alone, with a lower priority for the load, with two loads) without keeping a copy. Their outcome is in D419. The same readings are taken again with the built image, so nothing is lost for good.
+- 2026-12-26T06:07Z The readings before the desktop's half are taken, on the test PC with the kernel's half alone (1.20261226.5413): at rest, with every processor busy, with many short programs, and with large writes beside them. No frame was missed in any; the drawing thread's wait is within the target at rest and over it under each load.
+  - The desktop's half is on main (T1579). The same readings are taken again once its image is on the test PC.
+- 2026-12-26T06:07Z blocked: Waits for main's next image on the test PC, which has both halves; the coordinator takes the readings. No agent is on it.
+- 2026-12-26T07:16Z unblocked
+- 2026-12-26T07:16Z checked: Measured on the lab desktop, under a processor-bound load, memory pressure and heavy disk writes: the compositor's missed frames, the delay from input to picture, and the time for the launcher to open
+- 2026-12-26T07:16Z checked: A proposal from those measurements: which levers (weights, a low-latency or real-time class for the compositor's frame thread, the kernel scheduler's settings or a loadable policy, I/O and memory protection) and what each costs
+- 2026-12-26T07:16Z Read on the test PC with main's own image, which has both halves (1.20261226.5429), with the same command as before it.
+  - With every processor busy, with many short programs, and with large writes beside them, the drawing thread now runs within half a millisecond of its wake in 99 of 100 frames. Each of the three missed that before.
+  - No frame was missed, and at rest nothing changed.
+  - The desktop's drawing thread has the short turn, and in each of our apps the two threads that draw and compute; no other thread has it.
+  - The first two items are done: the measurements, and the proposal, which is D419.
+  - Left: aarch64 after the laptop's reading, the clock (T1575, waits for T1186), and what a game mode is (Q212).
+- 2026-12-26T07:16Z blocked: Waits for the Mac area's reading on the laptop (aarch64), and for what a game mode is (Q212), which comes to the owner later. No agent is on it.
+- 2026-12-26T07:35Z The laptop's first reading is in, from the Mac area.
+  - `preempt=full` helps there too and costs nothing at rest. With the short turn beside it, one load of three meets the target.
+  - The likely cause of the rest: on arm64 this kernel ends a thread's turn only at its tick, and that tick is four times as long as on our PCs. On x86_64 the turn ends exactly when it is over.
+  - The kernel has a switch for it, so it is tried on the laptop with no build. How it would ship is chosen after that, on the power it takes.
+  - `preempt=full` for aarch64 lands after that reading.
+- 2026-12-26T07:35Z blocked: Waits for the Mac area's second reading on the laptop (a thread's turn that ends on time, on arm64). What a game mode is (Q212) comes to the owner later.
+- 2026-12-26T08:13Z blocked: T1588's landing (the same behaviour on ARM; its builds run now), then the laptop read again with an image from main. The clock on PCs waits for the owner's answer in T1186. What a game mode is (Q212) comes later.
+- 2026-12-26T10:17Z unblocked
+- 2026-12-26T10:17Z blocked: The laptop is read again with an image from main (run 51930303631, being built). The clock on PCs waits for the owner's answer to T1186.

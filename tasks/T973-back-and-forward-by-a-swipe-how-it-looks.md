@@ -5,7 +5,7 @@ status: in-progress
 owner: t369-scroll
 area: kit
 created: 2026-12-23
-updated: 2026-12-23T22:17Z
+updated: 2026-12-26T10:29Z
 waiting: the owner
 preview: canvas kit/t973-back-swipe: Back by a swipe: to try; Back by a swipe: the looks, held
 ---
@@ -27,6 +27,21 @@ Three looks to compare, on a page that really goes back and forward: an arrow th
   - Does the distance feel right? The sliders change it.
   - On from the start? (my pick: yes)
 - 2026-12-23T22:17Z agent: The first opening does not build for three and a half minutes any more: that build is made, and the preview opens in seconds.
+- 2026-12-26T10:10Z owner: First option is pretty good, but I think we might want the arrow the remain the same color (in dark mode, it goes from white to black).
+  - I like the "page follows" design, but I don't think it works on larger screens, or for single page apps (browser mode).
+  - I think we could offer both A and B to apps, depending on the situation.
+  - For B, I think the page on top shouldn't change opacity, only the page behind should darken as the animation progresses.
+- 2026-12-26T10:10Z agent, state: seen
+- 2026-12-26T10:11Z agent, state: working on it: the arrow keeps one color, and in B only the page behind darkens
+- 2026-12-26T10:13Z agent, iteration 2: The arrow in A keeps its color, and in B only the page behind darkens.
+  - A: when lifting counts, only the button turns gold. The arrow on it stays white in dark, and dark in light.
+  - B: the page on top never changes. The page behind is darkest while it is covered, so it darkens as you go forward and clears as you go back.
+  - B: a swipe that does not count now slides both pages back. Before, the other page vanished at once. B no longer shows when lifting counts.
+  - C is gone. The second entry shows A and B held still, B in both directions.
+  - I checked these in pictures. A script is trying the movement now, so tell me if anything jumps.
+  - your turn: Do A and B look right now?
+  - Does the distance feel right? The sliders change it.
+  - An app gets A unless it asks for B, and the swipe is on from the start: is that right? (my pick: yes)
 
 ## Done when
 
@@ -76,3 +91,33 @@ Three looks to compare, on a page that really goes back and forward: an arrow th
   - I looked at the picture of a stroke held on macOS: look A's arrow is at the edge as on Linux. Looks B and C were not tried there.
   - The first iteration is posted with the three questions. The next step is the owner's.
 - 2026-12-23T22:17Z The native build that the preview needs is made, on the branch of T629, whose Rust is the same. The preview's own estimate is 5 seconds now, and the thread says so. It was not opened.
+- 2026-12-26T10:10Z The owner looked at the prototype and wrote in the thread, 2026-12-26T10:10Z:
+  - "First option is pretty good, but I think we might want the arrow the remain the same color (in dark mode, it goes from white to black)."
+  - "I like the 'page follows' design, but I don't think it works on larger screens, or for single page apps (browser mode)."
+  - "I think we could offer both A and B to apps, depending on the situation."
+  - "For B, I think the page on top shouldn't change opacity, only the page behind should darken as the animation progresses."
+  - What it asks of the prototype:
+  - A: the arrow keeps one color through the whole swipe, in dark too.
+  - B: the page on top stays as it is; only the page behind darkens.
+  - C was not taken up.
+- 2026-12-26T10:13Z Iteration 2 is posted (1a672da09), on the owner's remarks of today.
+  - A: the arrow keeps the text's color in both appearances. Only the button turns to the accent when lifting counts.
+  - B: the page on top is never shaded. The page behind has a black shade as strong as it is covered: up to 20 percent in light, 60 percent in dark. It moves with the pages after the lift.
+  - B: after a swipe that does not count, or Escape, the other page stays until both are back in place. Before, it vanished at once.
+  - C is taken out of the prototype, as the owner named A and B.
+  - Looked at in off-screen pictures, light and dark; the types are clean. The strokes run on hosted Linux with a script.
+  - For the design, from the owner's words: an app is offered both looks. Asked in the thread: A unless the app asks for B, the distance, and on from the start.
+- 2026-12-26T10:21Z The strokes of iteration 2 on hosted Linux (gh-51933156131), by a script through our compositor. All 13 do what they should:
+  - In both looks a far swipe goes back or forward, and a short slow one does nothing.
+  - In A, also: a quick short one counts, moving back before the lift or Escape takes it back.
+  - Over the row of cards the stroke scrolls the row, and goes back or forward only when the row is at its end.
+  - Not measured yet: how the pages of B move after the lift. The script stopted there on its own mistake, before the focused canvas too. It runs again (gh-51934018110).
+- 2026-12-26T10:29Z The corrected trial of iteration 2 on hosted Linux ran to its end (gh-51934018110): the swipe alone, then the same in the focused canvas.
+  - All 24 strokes do what they should: 15 on the window alone and 9 in the canvas. The entry of 10:21Z said 13 for the first trial; the right count was 15.
+  - How the pages of B move after the lift was read in five more strokes: back and forward, counting and not, and Escape. No page jumps back or past its place.
+  - Both pages are at rest about 0.6 s after the lift.
+  - A swipe that does not count slides both pages back, and the other page goes away only when both are at rest.
+  - The shade on the page behind clears as it is uncovered and darkens as it is covered. The page on top has none at any moment.
+  - The largest step between two readings was 88 pt, about twice the ones beside it. A late frame or a reading that skipped one would both look like that; the trial cannot tell them apart.
+  - One line in the focused canvas's log is not explained: an excerpt of the canvas's own sidebar code (`canvasSidebar.tsx`, line 142). The trial kept only that line, so what it warned of is not known. The strokes in the canvas all worked.
+  - Not tried: real fingers on iteration 2, and macOS.

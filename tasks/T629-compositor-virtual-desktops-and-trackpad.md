@@ -5,7 +5,7 @@ status: in-progress
 owner: t369-scroll
 area: kit
 created: 2026-12-23
-updated: 2026-12-23T22:44Z
+updated: 2026-12-26T10:28Z
 waiting: the owner
 preview: canvas kit/t629-desktops: Several desktops: to try; Several desktops: held between two
 ---
@@ -33,6 +33,21 @@ What is the owner's to say when it starts: how the desktops are laid out and sho
   - How wide is the gap between two desktops? (my pick: 24 points, as it opens)
   - Small dots in the bar for the desktops? (my pick: yes, only when there is more than one)
   - How far do the fingers go for one desktop? (my pick: 400 points, as it opens)
+- 2026-12-26T10:24Z owner: Since we're doing rounded corners UNDER the menu bar, it should be the whole desktop "card" that moves.
+  - I like the dot indicators in the menu bar.
+  - The swiping is very sensitive here. I often swipe right away to the 3rd. Two questions: 1. Is paginated scrolling a standard property of the core scrollview that we offer? If not, it should. 2. Is it properly tuned? It looks too sensitive here.
+- 2026-12-26T10:24Z agent, state: seen
+- 2026-12-26T10:24Z agent, state: working on it: the whole card moves, and one swipe goes one desktop at most
+- 2026-12-26T10:28Z agent, iteration 2: The whole desktop now moves as one card, round corners included, and one swipe goes one desktop at most.
+  - The bar stays black and still over the cards, with the dots in it. The wallpaper goes with its card, so the switch for it is gone.
+  - Is paging a property of our scroll view? No, not today. The renderer under it can already stop on pages, so it has to be offered, tuned and checked. I am asking the Kit coordinator for that task.
+  - Was it tuned? No. A fast swipe could count for two desktops, and 200 points were enough for one.
+  - Now a swipe stops at the next desktop, however hard it is. The card moves about as far as your fingers scroll, where it went more than twice as far before. A weak flick no longer counts.
+  - Two quick swipes still go two desktops along.
+  - I tried the rule with made-up strokes only, not with fingers.
+  - your turn: Does the swipe feel right now? If not, move "One desktop takes" and "A flick's speed counts for" until it does, and tell me the two numbers.
+  - Does the dock stay (A), or go with the card (B)? The second entry shows both. (my pick: A, as it is the same dock on every desktop)
+  - Is a gap of 24 points between two cards right? (my pick: yes)
 
 ## Done when
 
@@ -121,3 +136,14 @@ What is the owner's to say when it starts: how the desktops are laid out and sho
   - The thread says that two fingers stand in for three here, and that the first swipe after opening may catch once.
   - No real fingers have tried it yet. The five questions of the design stay held.
 - 2026-12-23T22:44Z The page is on main in 87a9dcfa8.
+- 2026-12-26T10:28Z The owner answered iteration 1 in the thread, 2026-12-26T10:24Z, in their words:
+  - "Since we're doing rounded corners UNDER the menu bar, it should be the whole desktop "card" that moves."
+  - "I like the dot indicators in the menu bar."
+  - "The swiping is very sensitive here. I often swipe right away to the 3rd. Two questions: 1. Is paginated scrolling a standard property of the core scrollview that we offer? If not, it should. 2. Is it properly tuned? It looks too sensitive here."
+  - Settled by it: each desktop moves with its wallpaper and its round corners, and the bar shows the dots.
+- 2026-12-26T10:28Z Iteration 2 is on `kit/t629-desktops`, aef9231b9.
+  - The look: a black bar that stays, and under it a row of cards with corners of 16 pt. A switch tries the dock both ways: over the cards, or moving with them.
+  - Why it went to the third: the lift was limited to one desktop past the nearest, not past the one where the stroke began. 400 pt was one desktop, so a stroke of 700 pt could go two or three along.
+  - Now a stroke reaches the desktop next to the one it began at, and resists past it. One desktop takes 900 pt, about the screen's width, so the card moves as far as the fingers scroll. The speed at the lift counts for 0.25 s (0.15 before). A second quick stroke counts from where the first was going.
+  - Tried with 12 made-up strokes on the hook alone, all as wanted: slow, flicks, hard flicks up to 1,500 pt, two and three quick ones, there and back. Types are clean and both entries draw in light and dark. Not tried: real fingers, and strokes through a compositor.
+  - The scroll view offers no paging today. The renderer has snap points that its touchpad path settles on, so it is a property to offer. Told to the coordinator as a task to make.

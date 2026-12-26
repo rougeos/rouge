@@ -111,15 +111,16 @@ each write transaction.
 
 ## Session activation
 
-From the prepared `apps/files` directory, generate the three files for
-T519 with `OUT` set to an empty staging directory.
+From the prepared `apps/files` directory, generate the session files
+and the icon for T519 with `OUT` set to an empty staging directory.
 
 ```sh
 node ../../kit/packages/cli/node/cli.mjs service-files --installed /usr/lib/rouge/apps/files --out "$OUT"
 ```
 
-Install `applications/com.rougeos.Files.desktop` and
-`dbus-1/services/com.rougeos.Files.service` under `/usr/share`, and
+Install `applications/com.rougeos.Files.desktop`,
+`dbus-1/services/com.rougeos.Files.service` and
+`icons/hicolor/scalable/apps/com.rougeos.Files.svg` under `/usr/share`, and
 `systemd/user/app-com.rougeos.Files.service` under `/usr/lib`. The
 desktop entry passes paths with `--files %F`. Keep the generated fields
 unchanged. Files accepts folders in Home, so the entry keeps

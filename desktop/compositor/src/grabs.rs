@@ -214,10 +214,12 @@ impl PointerGrab<Comp> for MoveGrab {
         };
         let loc = data.mode_reach(&self.window, loc);
         let was = data.space.element_location(&self.window).unwrap_or(loc);
+        // The screens it leaves and those it comes to, with its dialogs.
+        let left = data.screens_of_group(&self.window);
         data.space.relocate_element(&self.window, loc);
         crate::state::touch(&self.window);
         data.dialogs_along(&self.window, Point::from((loc.x.saturating_sub(was.x), loc.y.saturating_sub(was.y))));
-        data.schedule_redraw();
+        data.schedule_redraw_on(left | data.screens_of_group(&self.window));
     }
 
     fn button(&mut self, data: &mut Comp, handle: &mut PointerInnerHandle<'_, Comp>, event: &ButtonEvent) {

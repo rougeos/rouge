@@ -2,11 +2,10 @@
 id: T217
 title: A full-resolution picture of ours early in start-up, kept until the desktop draws
 status: in-progress
-owner: coordinator
+owner: t217-early-picture
 area: os
 created: 2026-12-18
-updated: 2026-12-22T00:51Z
-blocked: No agent is on it. The owner's answer stands (run the experiment on the lab desktop, then show the pictures); it is not a brick, so it waits for a free slot after the delivery and container work (specs/os-plan.md, later work)
+updated: 2026-12-26T12:00Z
 ---
 
 ## Goal
@@ -32,35 +31,31 @@ An investigation first:
 
 ## Choice
 
-The study of an early full-resolution picture is done (specs/35-early-picture.md).
+The early picture works on the test PC. Shall we build it?
 
-In short:
+Not urgent. The pictures of both starts are in build/t217/start-today-and-with-picture.png: today's start above, the start with a picture below. The white star is only a placeholder.
 
-the lab desktop's firmware already hands over 2560x1440;
+What you would see: the maker's logo, then our picture before the kernel starts, at the screen's full resolution, until the desktop appears. There is no text, unless something goes wrong.
 
-a picture of ours inside the signed kernel image can be on screen before the kernel starts, at no cost in time;
+It went better than the study said: the Nvidia driver leaves the picture alone. What remains is a short black moment as the desktop takes the screen. Kit can close it, by making the desktop's first frame the same picture.
 
-our own text console erases it at 0.75 s (one kernel option fixes that);
+Our part is small: one picture in the signed start file, one kernel option and three start options. It adds no start-up time and under 1 MB.
 
-and Nvidia's driver blanks the screen when it loads at about 4 s, which no option avoids, so with Nvidia we get our picture, a short black gap, then the desktop.
-
-The first experiment is one image build on a branch and a few minutes on the lab desktop, to see all of this on the real screen. What should happen next?
-
-1. Run the experiment after the session brick has had the lab desktop, then show me the pictures
-2. Run the experiment now
-3. Stop here for now: fold it into later work
+1. Yes, build it now with a plain placeholder; I give the picture when I have one
+2. Yes, but only once there is a picture
+3. Not now
 
 Lean: 1
 
 ## Answer
 
-- 2026-12-21T02:34Z option 1: Run the experiment after the session brick has had the lab desktop, then show me the pictures
+- 2026-12-26T11:17Z option 1: Yes, build it now with a plain placeholder; I give the picture when I have one
 
 ## Done when
 
 - [x] A report in specs: what decides early resolution, measured on the lab desktop and in a VM; the options ranked with what each costs; what cannot be had on a PC and why
-- [ ] The first experiment named and, if small, done: our own picture at the screen's resolution within the first second on the lab desktop
-- [ ] The owner has seen the report and said what to build
+- [x] The first experiment named and, if small, done: our own picture at the screen's resolution within the first second on the lab desktop
+- [x] The owner has seen the report and said what to build
 
 ## Log
 
@@ -98,3 +93,29 @@ Lean: 1
   - it is placed after the updater's power-cut fault (T270) and the merges in flight, and it is not on the critical path (the owner's words when asking for it)
 - 2026-12-22T00:51Z assigned: coordinator
 - 2026-12-22T00:51Z blocked: No agent is on it. The owner's answer stands (run the experiment on the lab desktop, then show the pictures); it is not a brick, so it waits for a free slot after the delivery and container work (specs/os-plan.md, later work)
+- 2026-12-26T06:17Z unblocked
+- 2026-12-26T06:17Z The experiment is done, on the test PC, in two starts photographed several times a second: one with a placeholder picture of ours in the start file and no text console on the screen, and the usual one after it.
+  - It needed no image build: the test image's own kernel and start-up files, packed again with the picture, started once and removed. The PC is back on its usual start, with nothing left of the trial.
+  - Our picture is there before the kernel starts, at the screen's own 2560x1440, and stays until the desktop takes the screen.
+  - The Nvidia driver does not blank it. The study had concluded from the driver's source that it would; that part of specs/35-early-picture.md is corrected.
+  - What is left is one short black moment as the desktop sets its mode. It is there today as well.
+  - The pictures: build/t217/start-today-and-with-picture.png (local, not in the repository).
+- 2026-12-26T06:17Z checked: The first experiment named and, if small, done: our own picture at the screen's resolution within the first second on the lab desktop
+- 2026-12-26T06:17Z asked: The early picture works on the test PC. Shall we build it? Not urgent. The pictures of both starts are in build/t217/start-today-and-with-picture.png: today's start above, the start with a picture below. The white star is only a placeholder. What you would see: the maker's logo, then our picture before the kernel starts, at the screen's full resolution, until the desktop appears. There is no text, unless something goes wrong. It went better than the study said: the Nvidia driver leaves the picture alone. What remains is a short black moment as the desktop takes the screen. Kit can close it, by making the desktop's first frame the same picture. Our part is small: one picture in the signed start file, one kernel option and three start options. It adds no start-up time and under 1 MB. (1: Yes, build it now with a plain placeholder; I give the picture when I have one; 2: Yes, but only once there is a picture; 3: Not now)
+- 2026-12-26T11:17Z answered: option 1 (Yes, build it now with a plain placeholder; I give the picture when I have one)
+- 2026-12-26T11:19Z checked: The owner has seen the report and said what to build
+- 2026-12-26T11:19Z assigned: t217-early-picture
+- 2026-12-26T11:19Z The owner said yes: build it now with a plain placeholder. It is built in two steps by one agent.
+  - First the kernel's option, alone, as every change of the kernel lands.
+  - Then the picture in the signed start file, and the three start options in the product images.
+  - The short black moment when the desktop takes the screen is the desktop's part.
+- 2026-12-26T11:21Z Started: branch base/early-kernel (kernel option) and base/early-picture (picture and product options).
+- 2026-12-26T11:23Z The kernel's own logo is turned off in the same change, for every kernel we build. The Mac's coordinator looks at the hand-over to the desktop on the laptop once an image has the change.
+- 2026-12-26T11:27Z base/early-kernel is ready (deferred takeover and no kernel logo, both kernels); it is pushed when main's run has finished its image jobs.
+  - base/early-picture is pushed with no run: placeholder picture in the signed start file, quiet product images, checks, and a VM screen test (P3).
+  - Found: the product image's serial tests read kernel lines, which quiet hides, so those starts take a signed add-on with loglevel=7. On the product image the picture lasts until the login prompt on the first console.
+- 2026-12-26T11:28Z Both changes are written and read by the coordinator.
+  - The kernel's part is accepted. It is pushed when main's own image with the new ARM kernel is saved.
+  - The picture's part: a placeholder, a white disc on black. Its check moves to a step of its own, since one step of the workflow would have become too long for GitHub.
+  - On a product image of today the picture stays until the text login prompt, since there is no sign-in screen in it yet.
+- 2026-12-26T12:00Z Pushed base/early-kernel (dcdf139a7). No push run started (its commits were already on the remote through base/early-picture), so the full run was started by hand on the same commit; the Mac variant alone is run 51943796104.

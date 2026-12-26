@@ -5,7 +5,7 @@ status: in-progress
 owner: t803-space
 area: os
 created: 2026-12-23
-updated: 2026-12-25T02:50Z
+updated: 2026-12-26T12:06Z
 blocked: Finished, its full run is green. It lands after the second outside reading, which waits for the owner's answer in T1487.
 parent: T498
 ---
@@ -106,3 +106,4 @@ Start with what the current platform can measure. Never expose another accountâ€
 - 2026-12-25T00:10Z main merged once (T1317, T1491; no conflict, nothing of this part had to follow), the space checks' IDs in the wanted lists, pushed 792fb9020. Unit 195 passed, host tests pass. Runs: base 51691657564, accounts-root 51691657463.
 - 2026-12-25T01:10Z Full run on 792fb9020 green: base 51691657564 (every job), accounts-root 51691657463. Accounts: 152 pass, 2 recorded, nothing else; SPC2 to SPC9 (no SPC1 row: unit tests), SPC7 and SPC7c among them; 10 stress parts pass. The merge waits only for the second outside reading (T1487).
 - 2026-12-25T02:50Z blocked: Finished, its full run is green. It lands after the second outside reading, which waits for the owner's answer in T1487.
+- 2026-12-26T12:06Z Second reading's two points being repaired on base/j1-numbers: a removed folder counts as a change; a request no longer commits. Unit 220 passed; planted faults and the hand run under way.

@@ -147,6 +147,8 @@ pub type OutElem<R> = OutElems<R>;
 /// backend that holds the renderer).
 pub struct SceneInput<'a> {
     pub space: &'a crate::placed::PlacedWindows,
+    /// Whose pass's windows are meant; none with one screen (screens.rs, `windows_shown`).
+    pub of_screen: Option<ScreenId>,
     pub output: &'a Output,
     /// The scale the scene is composed at (`Comp::draw_scale`): the
     /// output's, or in the shrink way its next whole number.
@@ -207,6 +209,13 @@ where
     }
 }
 
+impl SceneInput<'_> {
+    /// The windows of the pass, back to front.
+    fn windows(&self) -> impl DoubleEndedIterator<Item = &Window> {
+        self.space.elements().filter(|w| self.of_screen.is_none_or(|s| crate::screens::in_pass(w, s)))
+    }
+}
+
 /// A `SceneInput` from `Comp`'s fields, so that its backend (which holds
 /// the renderer) can be borrowed mutably beside it.
 #[macro_export]
@@ -218,6 +227,7 @@ macro_rules! scene_input {
         $c.lock.prepare($c.screens[screen].output.current_scale().fractional_scale());
         $crate::render::SceneInput {
             space: &$c.space,
+            of_screen: $c.pass_of(screen),
             output: &$c.screens[screen].output,
             scale: $c.draw_scale(screen),
             max_side: $c.max_texture.min($crate::scale::SHRINK_MAX_SIDE as i32),
@@ -484,7 +494,7 @@ fn whole_enlargements(s: &SceneInput<'_>, scale: f64, cursor: bool, one_filter: 
             whole = false;
         }
     };
-    for w in s.space.elements() {
+    for w in s.windows() {
         w.with_surfaces(&mut look);
     }
     for l in layer_map_for_output(s.output).layers() {
@@ -1952,7 +1962,7 @@ where
             layer(r, &mut out, l);
         }
     }
-    for w in s.space.elements().rev() {
+    for w in s.windows().rev() {
         // Its grips' tint over it, when shown: placed from the output's
         // origin in the pass's pixels (grips_show.rs).
         let before = out.len();
@@ -1973,6 +1983,9 @@ where
         let frame = s.frames.get(&crate::state::win_id(w));
         let origin = loc - geo.loc + frame.map(|f| f.offset).unwrap_or_default();
         let bbox = Rectangle::new(origin + wbox.loc, wbox.size);
+        // (A popup may reach a screen that nothing else of its window does.)
+        let popups = crate::app_scale::rect_holding(crate::shape::sane_rect(w.bbox_with_popups()), crate::shape::sane_rect(w.geometry()).loc, crate::app_scale::of_window(w));
+        let bbox = bbox.merge(Rectangle::new(origin + popups.loc, popups.size));
         let reach = frame
             .map(|f| f.bar.iter().fold(f.shadow.as_ref().map_or(bbox, |s| bbox.merge(s.bounds(scale))), |b, (_, _, at)| b.merge(*at)))
             .map(|b| frame.and_then(|f| f.backdrop.as_ref()).map_or(b, |(r, _)| b.merge(*r)))
@@ -2411,6 +2424,8 @@ pub struct FrameLog {
     /// Wake-ups for covered surfaces' overdue frame callbacks
     /// (`arm_overdue`).
     pub overdue_wakes: u64,
+    /// The windows that the last pass went through (screens.rs, `windows_shown`).
+    pub windows: usize,
     /// The enlarging filter of the last frame drawn, sharp (true) or
     /// smoothed: the output's pass's, and the shrink way's picture's
     /// (null when not drawn or not known). For the checks (T352).
@@ -2497,16 +2512,52 @@ impl Comp {
             return false;
         }
         self.screens[screen].render_queued = true;
-        self.handle.insert_idle(move |state| {
-            if !state.screens.has(screen) {
-                return;
-            }
-            state.screens[screen].render_queued = false;
-            if state.screens[screen].dirty {
-                state.render(screen);
-            }
-        });
+        self.queue_due(screen);
         true
+    }
+
+    /// `screen`'s pass is drawn once the loop has heard of everything else that is due.
+    fn queue_due(&mut self, screen: ScreenId) {
+        self.screens[screen].is_due = true;
+        if !std::mem::replace(&mut self.due_queued, true) {
+            self.handle.insert_idle(|state| state.draw_due());
+        }
+    }
+
+    /// A screen's time to draw has come. With one screen it draws at once. With more, all that
+    /// came due together are drawn one after another by `draw_due`: one thread draws for all.
+    pub fn pass_due(&mut self, screen: ScreenId) {
+        if self.screens.is_one() {
+            self.render(screen);
+        } else {
+            self.queue_due(screen);
+        }
+    }
+
+    /// The passes that are due, the one whose refresh is nearest first
+    /// (docs/proposals/several-screens.md, section 5).
+    fn draw_due(&mut self) {
+        self.due_queued = false;
+        let now = Instant::now();
+        let mut due = Vec::new();
+        for screen in self.screens.ids() {
+            if std::mem::take(&mut self.screens[screen].is_due) {
+                let frame = self.frame_duration(screen);
+                // A screen with no clock of its own shows a pass a frame after it may begin.
+                let next = self.screens[screen].pace.next(now, frame).unwrap_or_else(|| self.backend.may_begin(screen).map_or(now, |at| at.max(now)) + frame);
+                due.push((next, screen));
+            }
+        }
+        due.sort_by_key(|(next, _)| *next);
+        for (_, screen) in due {
+            if !self.screens.has(screen) {
+                continue;
+            }
+            self.screens[screen].render_queued = false;
+            if self.screens[screen].dirty {
+                self.render(screen);
+            }
+        }
     }
 
     /// Render again after `delay` (if still wanted). False if the timer
@@ -2524,7 +2575,7 @@ impl Comp {
                 }
                 state.screens[screen].render_queued = false;
                 if state.screens[screen].dirty {
-                    state.render(screen);
+                    state.pass_due(screen);
                 }
                 TimeoutAction::Drop
             })
@@ -2548,7 +2599,9 @@ impl Comp {
             return;
         }
         self.take_finished_for_pass();
-        self.backend.set_material_held(self.grab_window.is_some());
+        // A move or a resize holds the materials of the screens its window is on.
+        let is_grab_here = self.grab_window.as_ref().is_some_and(|w| self.screens.is_one() || self.window_screens(w) & screen.bit() != 0);
+        self.backend.set_material_held(is_grab_here);
         match &self.backend {
             crate::backend::Backend::Headless(_) => self.render_headless(screen),
             crate::backend::Backend::Udev(_) => self.render_udev(screen),
@@ -2644,7 +2697,7 @@ impl Comp {
                 smithay::backend::renderer::element::default_primary_scanout_output_compare,
             );
         };
-        for w in self.space.elements() {
+        for w in self.windows_shown(screen) {
             w.with_surfaces(update);
         }
         for l in layer_map_for_output(&output).layers() {
@@ -2667,6 +2720,8 @@ impl Comp {
         self.screens[screen].dirty = false;
         let frame = self.frame_duration(screen);
         let turn = self.screens[screen].pace.turn(Instant::now(), frame);
+        // (Found once a pass: the callbacks of a pass that draws now find them for its frames.)
+        self.screens[screen].is_marked = turn.wait_until.is_none() && (turn.tell || turn.answer);
         if turn.tell {
             self.before_frame(screen);
         } else if turn.answer {
@@ -2684,7 +2739,7 @@ impl Comp {
                     state.screens[screen].pace_timer = false;
                     state.screens[screen].frames.pace_wakes += 1;
                     if state.screens[screen].dirty {
-                        state.render(screen);
+                        state.pass_due(screen);
                     }
                     TimeoutAction::Drop
                 })
@@ -2793,7 +2848,7 @@ impl Comp {
             self.before_frame(screen);
         }
         if self.screens[screen].dirty {
-            self.render(screen);
+            self.pass_due(screen);
         }
     }
 
@@ -2805,7 +2860,7 @@ impl Comp {
     pub fn before_frame(&mut self, screen: ScreenId) {
         self.screens[screen].pass_began = self.clock.now();
         // (Its step before the callbacks: the app draws it in that frame.)
-        self.glide_frame();
+        self.glide_frame(screen);
         self.send_frame_callbacks(screen);
     }
 
@@ -2822,10 +2877,13 @@ impl Comp {
         // A popup that leaves (leaving.rs), the cover that comes or goes
         // (lock.rs): the next frame, at the next refresh (on the screen, once
         // this one's page flip is done).
-        if self.leaving.runs() || self.lock.moves() {
+        if self.lock.moves() {
             self.schedule_redraw();
+        } else if self.leaving.runs() && self.windows_shown(screen).any(|w| w.toplevel().is_some_and(|t| self.leaving.places(t.wl_surface()).next().is_some())) {
+            self.schedule_redraw_on(screen.bit());
         }
         self.after_pass(screen, drawn);
+        self.windows_passed(screen);
     }
 
     /// A surface that this pass uncovered was not among those shown when the
@@ -2839,7 +2897,7 @@ impl Comp {
             owed |= frame_output(surface, states, screen, &output).is_some_and(|o| o == output)
                 && !states.cached_state.get::<SurfaceAttributes>().current().frame_callbacks.is_empty();
         };
-        for w in self.space.elements() {
+        for w in self.windows_shown(screen) {
             w.with_surfaces(&mut look);
         }
         for l in layer_map_for_output(&output).layers() {
@@ -2864,10 +2922,11 @@ impl Comp {
     /// client waiting on one would otherwise wait for ever on an idle screen.
     /// The wake-up is at the earliest such deadline.
     pub fn send_frame_callbacks(&mut self, screen: ScreenId) {
+        self.mark_windows(screen);
         let time = self.start.elapsed();
         let output = self.screens[screen].output.clone();
         let told = |surface: &WlSurface, states: &SurfaceData| frame_output(surface, states, screen, &output);
-        for w in self.space.elements() {
+        for w in self.windows_shown(screen) {
             w.send_frame(&output, time, None, told);
         }
         for l in layer_map_for_output(&output).layers() {
@@ -2916,7 +2975,7 @@ impl Comp {
                 next = Some(next.map_or(due, |n| n.min(due)));
             }
         };
-        for w in self.space.elements() {
+        for w in self.windows_shown(screen) {
             w.with_surfaces(&mut covered);
         }
         for l in layer_map_for_output(&output).layers() {
@@ -2965,7 +3024,7 @@ impl Comp {
         // came over its window.
         let flags = |surface: &_, _: &_| surface_presentation_feedback_flags_from_states(surface, None, states) - wp_presentation_feedback::Kind::ZeroCopy;
         let told = |surface: &WlSurface, states: &SurfaceData| frame_output(surface, states, screen, &self.screens[screen].output);
-        for w in self.space.elements() {
+        for w in self.windows_shown(screen) {
             w.take_presentation_feedback(&mut fb, told, flags);
         }
         for l in layer_map_for_output(&self.screens[screen].output).layers() {

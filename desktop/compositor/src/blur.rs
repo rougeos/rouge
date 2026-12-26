@@ -1032,6 +1032,8 @@ struct Entry<T> {
     /// Its box in the last frame, if that had a picture, and when it last became another.
     last: Option<Rect>,
     moved_at: Option<Instant>,
+    /// When its box last changed size.
+    resized_at: Option<Instant>,
     tex: Option<T>,
     bytes: usize,
     bag: DamageBag<i32, Physical>,
@@ -1053,6 +1055,7 @@ impl<T> Entry<T> {
             stirred: Stirred::default(),
             last: None,
             moved_at: None,
+            resized_at: None,
             tex: None,
             bytes: 0,
             bag: DamageBag::default(),
@@ -1070,20 +1073,80 @@ impl<T> Entry<T> {
     }
 }
 
-/// The passes' pictures, kept for the next blur of the same size (OpenGL ES:
-/// a chain of halvings; pixman: the backdrop's picture), and freed when no
-/// material is admitted.
+/// The passes' working pictures (OpenGL ES: a chain of halvings; pixman: the backdrop's
+/// picture): a set for each size a blur reads, kept for the next blur of that size. A set
+/// that no material's size calls for goes before the pass's blurs (`prepass`); all but the
+/// last used go once no blur was made for `REST`; all go when no material is admitted.
 #[derive(Default)]
 pub struct Scratch {
-    gles_chain: Option<(Size<i32, Physical>, Vec<GlesTexture>)>,
-    pixman: Option<(Size<i32, Physical>, smithay::reexports::pixman::Image<'static, 'static>)>,
+    gles_chain: Sets<Vec<GlesTexture>>,
+    pixman: Sets<smithay::reexports::pixman::Image<'static, 'static>>,
 }
 
 impl Scratch {
     fn bytes(&self) -> usize {
-        let chain = self.gles_chain.as_ref().map_or(0, |(s, v)| chain_bytes(*s, v.len()));
-        let pixman = self.pixman.as_ref().map_or(0, |(s, _)| picture_bytes(Rectangle::from_size(*s)));
-        chain.saturating_add(pixman)
+        self.gles_chain.bytes().saturating_add(self.pixman.bytes())
+    }
+}
+
+/// What a set was made for: the size read, and the halvings (which follow the scale).
+type SetKey = (Size<i32, Physical>, u32);
+
+/// Sets of working pictures, the last used last.
+pub struct Sets<P> {
+    list: Vec<(SetKey, usize, P)>,
+    /// The most bytes they may hold together. One set is held whatever it takes.
+    limit: usize,
+    used: Option<Instant>,
+}
+
+impl<P> Default for Sets<P> {
+    fn default() -> Self {
+        Sets { list: Vec::new(), limit: 0, used: None }
+    }
+}
+
+impl<P> Sets<P> {
+    /// The set for `key`, and whether it was made now. Before one is made, those used longest
+    /// ago go until it fits under the limit with the rest.
+    fn of(&mut self, key: SetKey, bytes: usize, make: impl FnOnce() -> Result<P, String>) -> Result<(&mut P, bool), String> {
+        self.used = Some(Instant::now());
+        let found = self.list.iter().position(|(k, ..)| *k == key);
+        match found {
+            Some(i) => self.list[i..].rotate_left(1),
+            None => {
+                while !self.list.is_empty() && self.bytes().saturating_add(bytes) > self.limit {
+                    self.list.remove(0);
+                }
+                self.list.push((key, bytes, make()?));
+            }
+        }
+        let (.., set) = self.list.last_mut().ok_or("no set")?;
+        Ok((set, found.is_none()))
+    }
+
+    fn drop_of(&mut self, key: SetKey) {
+        self.list.retain(|(k, ..)| *k != key);
+    }
+
+    fn retain(&mut self, keep: impl Fn(Size<i32, Physical>) -> bool) {
+        self.list.retain(|((size, _), ..)| keep(*size));
+    }
+
+    /// With no blur for `REST`, only the last used is held.
+    fn rest(&mut self, now: Instant) {
+        if self.rest_in(now) == Some(Duration::ZERO) {
+            self.list.drain(..self.list.len() - 1);
+        }
+    }
+
+    /// How long until `rest` gives something back.
+    fn rest_in(&self, now: Instant) -> Option<Duration> {
+        self.used.filter(|_| self.list.len() > 1).map(|t| REST.saturating_sub(now.saturating_duration_since(t)))
+    }
+
+    fn bytes(&self) -> usize {
+        self.list.iter().fold(0, |sum, (_, bytes, _)| sum.saturating_add(*bytes))
     }
 }
 
@@ -1159,6 +1222,12 @@ pub struct Stats {
     /// How many pieces the blurs handed to the graphics card since start: frames of the
     /// library's, each ended by a fence and a flush. pixman hands over none.
     pub pieces: u64,
+    /// Pictures made anew since start: those the passes work in, and those a blur's result is
+    /// written into (pixman imports a new one with every blur).
+    pub working_made: u64,
+    pub out_made: u64,
+    /// The size, in pixels, of what each admitted material's blur reads in the last prepass.
+    pub regions: Vec<(i32, i32)>,
     /// The last blur's time, in ms, and the last prepass's (all of its blurs); the least blur
     /// since the check last set it to 0 (its bench).
     pub last_blur_ms: f64,
@@ -1238,7 +1307,8 @@ impl<T> Cache<T> {
     /// or a wide picture let go. The caller draws one then.
     pub fn wakes_in(&self, now: Instant) -> Option<Duration> {
         let rested = self.entries.values().filter_map(|e| e.wide_for(now)).map(|t| REST.saturating_sub(t));
-        self.health.retry_in(now).into_iter().chain(rested).min()
+        let sets = self.scratch.gles_chain.rest_in(now).into_iter().chain(self.scratch.pixman.rest_in(now));
+        self.health.retry_in(now).into_iter().chain(rested).chain(sets).min()
     }
 
     /// The clients are to be told the blur is not drawn: its programs could not be made, or it
@@ -1286,6 +1356,8 @@ impl<T> Cache<T> {
             self.refresh |= (failed && !self.health.off()) || (!was_off && self.health.off());
         }
         self.again = false;
+        self.scratch.gles_chain.rest(t0);
+        self.scratch.pixman.rest(t0);
         self.stats.kept = self.entries.values().filter(|e| e.tex.is_some()).count();
         self.stats.wide = self.entries.values().filter(|e| e.wide_for(t0).is_some()).count();
         self.stats.bytes = self.entries.values().fold(self.scratch.bytes(), |s, e| s.saturating_add(e.bytes));
@@ -1581,7 +1653,7 @@ pub fn prepass_gles(r: &mut GlesRenderer, elems: &mut [OutElem<GlesRenderer>], s
     // First: a blur reads the fills of the windows behind it.
     share(elems, scale);
     crate::fill::prepass_gles(r, elems, scale, out, &mut cache.fills, made);
-    prepass(r, elems, scale, out, cache, false, |r, scratch, old, pieces, behind, job| blur_gles(r, behind, job, &mut scratch.gles_chain, old, pieces));
+    prepass(r, elems, scale, out, cache, false, |r, scratch, old, stats, behind, job| blur_gles(r, behind, job, &mut scratch.gles_chain, old, stats));
     share(elems, scale);
 }
 
@@ -1589,7 +1661,7 @@ pub fn prepass_gles(r: &mut GlesRenderer, elems: &mut [OutElem<GlesRenderer>], s
 pub fn prepass_pixman(r: &mut PixmanRenderer, elems: &mut [OutElem<PixmanRenderer>], scale: f64, out: Size<i32, Physical>, cache: &mut Cache<PixmanTexture>) {
     share(elems, scale);
     crate::fill::prepass_pixman(r, elems, scale, out, &mut cache.fills);
-    prepass(r, elems, scale, out, cache, true, |r, scratch, _, _, behind, job| blur_pixman(r, behind, job, &mut scratch.pixman));
+    prepass(r, elems, scale, out, cache, true, |r, scratch, _, stats, behind, job| blur_pixman(r, behind, job, &mut scratch.pixman, stats));
     share(elems, scale);
 }
 
@@ -1612,9 +1684,9 @@ fn prepass<R, F>(r: &mut R, elems: &mut [OutElem<R>], scale: f64, out: Size<i32,
 where
     R: Renderer + smithay::backend::renderer::ImportAll + ImportMem + crate::render::RoundDraw + MaterialDraw,
     R::TextureId: Clone + Texture + Send + 'static,
-    // Given the picture kept before (to be written again) and the count of pieces handed over.
+    // Given the picture kept before (to be written again) and the counts to add to.
     // Gives the texture and the pass's pixels it covers.
-    F: FnMut(&mut R, &mut Scratch, Option<R::TextureId>, &mut u64, &[OutElem<R>], &Job<'_>) -> Result<(R::TextureId, Rect), String>,
+    F: FnMut(&mut R, &mut Scratch, Option<R::TextureId>, &mut Stats, &[OutElem<R>], &Job<'_>) -> Result<(R::TextureId, Rect), String>,
 {
     let t0 = Instant::now();
     cache.again |= cache.reblur;
@@ -1633,7 +1705,7 @@ where
             let (seen, inside) = ([at], [at]);
             let job = Job { region: region_of(at, out_rect, scale), at, seen: &seen, parts: &parts, outline: None, inside: Some(&inside), scale, fail: cache.fail, is_last_drawn: cache.is_last_drawn, stops_at_two: cache.stops_at_two };
             // Counted with neither the blurs nor their pieces.
-            let res = blur(r, &mut cache.scratch, None, &mut 0, &[], &job).map(|_| ());
+            let res = blur(r, &mut cache.scratch, None, &mut Stats::default(), &[], &job).map(|_| ());
             cache.tried_again(now, res);
         }
         for &i in &idx {
@@ -1645,6 +1717,7 @@ where
         cache.scratch = Scratch::default();
         cache.stats.materials = idx.len();
         cache.stats.admitted = 0;
+        cache.stats.regions.clear();
         cache.finish(t0, None);
         return;
     }
@@ -1677,9 +1750,35 @@ where
     // What admission left under the cap is for the wide pictures, those there are first.
     let spare = fits.iter().fold(kept_max, |left, (_, at)| left.saturating_sub(charged(*at)));
     let mut spare = drop_unfit(&mut cache.entries, &fits, scale, spare);
+    // The working pictures of sizes no longer called for go before any are made: a window
+    // being resized leaves none behind. Called for: what each material's blur reads now,
+    // what its wide picture was made from, and, while it is moved and not resized, a grid's
+    // step either way, since what it reads changes by that as it goes.
+    let reads: Vec<_> = fits
+        .iter()
+        .map(|(key, at)| {
+            let entry = cache.entries.get(key);
+            let made = entry.filter(|e| e.tex.is_some()).map(|e| e.made.region.size);
+            let is_recent = |when: Option<Instant>| when.is_some_and(|t| t0.saturating_duration_since(t) < REST);
+            let is_moved = entry.is_some_and(|e| {
+                let is_moving = e.last.is_some_and(|last| last.size == at.size && (last != *at || is_recent(e.moved_at)));
+                is_moving && !is_recent(e.resized_at)
+            });
+            (region_of(*at, out_rect, scale).size, made, is_moved)
+        })
+        .collect();
+    let step = grid(scale);
+    let is_called_for = |size: Size<i32, Physical>| {
+        reads.iter().any(|&(now, made, is_moved)| size == now || Some(size) == made || (is_moved && (size.w - now.w).abs() <= step && (size.h - now.h).abs() <= step))
+    };
+    cache.scratch.gles_chain.retain(is_called_for);
+    cache.scratch.pixman.retain(is_called_for);
+    let limit = PICTURES_OUTPUTS.saturating_mul(picture_bytes(out_rect));
+    (cache.scratch.gles_chain.limit, cache.scratch.pixman.limit) = (limit, limit);
     let st = &mut cache.stats;
     st.materials = idx.len();
     st.admitted = keys.len();
+    st.regions.clear();
     let over = (0..idx.len()).filter(|&k| wanted[k] && !admitted[k]).count();
     st.without = st.without.saturating_add(over as u64);
     if over > 0 && !st.told_over {
@@ -1706,6 +1805,7 @@ where
         };
         let entry = cache.entries.entry(o.key.clone()).or_insert_with(Entry::new);
         let region = region_of(at, out_rect, scale);
+        cache.stats.regions.push((region.size.w, region.size.h));
         let made = Made { scale, at, region, mask: masked.then(|| Mask::of(at, &o.parts, o.outline.as_ref(), &seen)) };
         // What changed behind since the last frame, where the picture was made from: remembered,
         // and of account where this frame's box reads.
@@ -1720,6 +1820,9 @@ where
         let moves = entry.last.is_some_and(|last| last != at);
         if moves {
             entry.moved_at = Some(t0);
+        }
+        if entry.last.is_some_and(|last| last.size != at.size) {
+            entry.resized_at = Some(t0);
         }
         let reusable = entry.tex.is_some() && entry.made.drawn_at(&made).is_some();
         let moved = entry.made.at.loc != at.loc;
@@ -1751,7 +1854,7 @@ where
             let ins = inside(&o.parts, o.outline.as_ref());
             let job = Job { region: made.region, at: made.at, seen: &seen, parts: &o.parts, outline: o.outline.as_ref(), inside: ins.as_deref(), scale, fail: cache.fail, is_last_drawn: cache.is_last_drawn, stops_at_two: cache.stops_at_two };
             let tm = Instant::now();
-            let res = blur(r, &mut cache.scratch, old, &mut cache.stats.pieces, &elems[start(elems, i)..], &job);
+            let res = blur(r, &mut cache.scratch, old, &mut cache.stats, &elems[start(elems, i)..], &job);
             let st = &mut cache.stats;
             match res {
                 Ok((tex, covers)) => {
@@ -1879,12 +1982,10 @@ struct Programs {
     last: Step,
     cut: GlesTexProgram,
     sat: GlesTexProgram,
-    /// What the filter asks the driver for once and keeps: the framebuffer it draws through,
-    /// the quad's corners, and whether there is a word for old pixels that do not matter
-    /// (OpenGL ES 3). They go with the context.
+    /// What the filter asks the driver for once and keeps: the framebuffer it draws through
+    /// and the quad's corners. They go with the context.
     fbo: ffi::types::GLuint,
     quad: ffi::types::GLuint,
-    discards: bool,
 }
 
 /// A program of the filter's, drawn by `filter`, with where its inputs are. Ours, not one of the
@@ -2143,7 +2244,7 @@ pub(crate) fn programs(r: &mut GlesRenderer) -> bool {
             )
             .map_err(|e| e.to_string())?;
         let sat = r.compile_custom_texture_shader(shader(SAT), &[UniformName::new("sat", UniformType::_1f)]).map_err(|e| e.to_string())?;
-        let (fbo, quad, discards) = r
+        let (fbo, quad) = r
             .with_context(|gl| {
                 let (mut fbo, mut quad) = (0, 0);
                 // SAFETY: the context is current; `QUAD` is static, and copied by the call.
@@ -2153,11 +2254,11 @@ pub(crate) fn programs(r: &mut GlesRenderer) -> bool {
                     gl.BindBuffer(ffi::ARRAY_BUFFER, quad);
                     gl.BufferData(ffi::ARRAY_BUFFER, std::mem::size_of_val(&QUAD) as isize, QUAD.as_ptr().cast(), ffi::STATIC_DRAW);
                     gl.BindBuffer(ffi::ARRAY_BUFFER, 0);
-                    (fbo, quad, discards(gl))
+                    (fbo, quad)
                 }
             })
             .map_err(|e| e.to_string())?;
-        Ok(Programs { down, up, last, cut, sat, fbo, quad, discards })
+        Ok(Programs { down, up, last, cut, sat, fbo, quad })
     })();
     match made {
         Ok(p) => {
@@ -2241,11 +2342,10 @@ fn filter(r: &mut GlesRenderer, p: &Programs, draws: &[Draw<'_>], fail: bool) ->
                     res = Err("a picture of the filter cannot be drawn into".to_string());
                     break;
                 }
-                // A card that draws in tiles loads a target's old pixels, unless it is told
-                // that they do not matter. The quad writes every one.
-                if p.discards {
-                    gl.InvalidateFramebuffer(ffi::FRAMEBUFFER, 1, &ffi::COLOR_ATTACHMENT0);
-                }
+                // A clear, and not an invalidate: both spare a tiled card the old pixels, and an
+                // invalidate is handed to the card as work of its own each time. The whole
+                // target, the scissor test being off; the quad then writes every pixel.
+                gl.Clear(ffi::COLOR_BUFFER_BIT);
                 if let Some(t) = &times {
                     t.begin(gl, d.times_as);
                 }
@@ -2286,18 +2386,6 @@ fn filter(r: &mut GlesRenderer, p: &Programs, draws: &[Draw<'_>], fail: bool) ->
         }
     })
     .map_err(|e| format!("{e:?}"))?
-}
-
-/// Whether the context has OpenGL ES 3's word for "what is in there does not matter".
-///
-/// # Safety
-/// The context is current.
-unsafe fn discards(gl: &ffi::Gles2) -> bool {
-    // SAFETY: the caller's; the string is the driver's, read at once.
-    unsafe {
-        let version = gl.GetString(ffi::VERSION);
-        !version.is_null() && !std::ffi::CStr::from_ptr(version.cast()).to_bytes().starts_with(b"OpenGL ES 2")
-    }
 }
 
 /// How the bound texture is sampled by the filter: smoothly, and past its edge it has the
@@ -2383,9 +2471,9 @@ fn blur_gles(
     r: &mut GlesRenderer,
     behind: &[OutElem<GlesRenderer>],
     job: &Job<'_>,
-    chain: &mut Option<(Size<i32, Physical>, Vec<GlesTexture>)>,
+    chain: &mut Sets<Vec<GlesTexture>>,
     old: Option<GlesTexture>,
-    pieces: &mut u64,
+    stats: &mut Stats,
 ) -> Result<(GlesTexture, Rect), String> {
     let (region, at, scale) = (job.region, job.at, job.scale);
     let p = r.egl_context().user_data().get::<Programs>().cloned().ok_or("no programs")?;
@@ -2399,9 +2487,8 @@ fn blur_gles(
     let (n, o) = levels(sigma_px(scale));
     let size = region.size;
     let buffer = |s: Size<i32, Physical>| -> Size<i32, BufferCoords> { (s.w, s.h).into() };
-    let is_chain_new = chain.as_ref().is_none_or(|(s, v)| *s != size || v.len() != n as usize + 1);
-    if is_chain_new {
-        *chain = None;
+    let key = (size, n);
+    let (levels, is_chain_new) = chain.of(key, chain_bytes(size, n as usize + 1), || {
         let mut v = Vec::with_capacity(n as usize + 1);
         for k in 0..=n {
             v.push(Offscreen::<GlesTexture>::create_buffer(r, Fourcc::Abgr8888, buffer(halved(size, k))).map_err(|e| format!("{e:?}"))?);
@@ -2409,6 +2496,7 @@ fn blur_gles(
         if let Some(t) = &times {
             t.textures(v.len());
         }
+        stats.working_made += v.len() as u64;
         // How they are sampled is theirs for as long as they are kept.
         r.with_context(|gl| {
             for t in &v {
@@ -2422,10 +2510,9 @@ fn blur_gles(
             unsafe { gl.BindTexture(ffi::TEXTURE_2D, 0) };
         })
         .map_err(|e| format!("{e:?}"))?;
-        *chain = Some((size, v));
-    }
+        Ok(v)
+    })?;
     mark(Part::Pictures);
-    let levels = &mut chain.as_mut().ok_or("no chain")?.1;
     // The picture: of the box, drawn by a last step, or its level's texels under it.
     let level = picture_level(n as usize, job.is_last_drawn, job.stops_at_two);
     let under = level_of(region, at, level);
@@ -2449,7 +2536,7 @@ fn blur_gles(
     drawn?;
     mark(Part::Behind);
     // One frame of the library's.
-    *pieces += 1;
+    stats.pieces += 1;
     let kept = old.and_then(|mut t| (t.size() == buffer(picture) && t.is_unique_reference()).then_some(t));
     let is_out_new = kept.is_none();
     let out = match kept {
@@ -2458,6 +2545,7 @@ fn blur_gles(
             if let Some(t) = &times {
                 t.textures(1);
             }
+            stats.out_made += 1;
             let made = Offscreen::<GlesTexture>::create_buffer(r, Fourcc::Abgr8888, buffer(picture)).map_err(|e| format!("{e:?}"))?;
             // The material's own draw enlarges it, and reads half a texel past its edge: the
             // edge's own pixels are there, not (as a texture is made) those of the other side.
@@ -2512,7 +2600,7 @@ fn blur_gles(
     mark(Part::Filter);
     // Pictures of a chain that failed may not all have been looked at: made again.
     if filtered.is_err() {
-        *chain = None;
+        chain.drop_of(key);
     }
     filtered?;
     Ok((out, covers))
@@ -2529,7 +2617,7 @@ pub(crate) fn calls_only(r: &mut GlesRenderer, scale: f64, load: &mut card_times
     let parts = [PxPart::new(at, [0.0; 4])];
     let (seen, inside) = ([at], [at]);
     let job = Job { region: at, at, seen: &seen, parts: &parts, outline: None, inside: Some(&inside), scale, fail: false, is_last_drawn: false, stops_at_two: true };
-    let (picture, _) = blur_gles(r, &[], &job, &mut load.chain, load.picture.take(), &mut 0)?;
+    let (picture, _) = blur_gles(r, &[], &job, &mut load.chain, load.picture.take(), &mut Stats::default())?;
     load.picture = Some(picture);
     Ok(())
 }
@@ -2540,20 +2628,20 @@ fn blur_pixman(
     r: &mut PixmanRenderer,
     behind: &[OutElem<PixmanRenderer>],
     job: &Job<'_>,
-    scratch: &mut Option<(Size<i32, Physical>, smithay::reexports::pixman::Image<'static, 'static>)>,
+    scratch: &mut Sets<smithay::reexports::pixman::Image<'static, 'static>>,
+    stats: &mut Stats,
 ) -> Result<(PixmanTexture, Rect), String> {
     if job.fail {
         return Err("made to fail by the check".into());
     }
     let (region, at) = (job.region, job.at);
     let size = region.size;
-    if scratch.as_ref().is_none_or(|(s, _)| *s != size) {
-        *scratch = None;
+    let (img, _) = scratch.of((size, 0), picture_bytes(Rectangle::from_size(size)), || {
         let img = Offscreen::<smithay::reexports::pixman::Image<'static, 'static>>::create_buffer(r, Fourcc::Abgr8888, (size.w, size.h).into())
             .map_err(|e| format!("{e:?}"))?;
-        *scratch = Some((size, img));
-    }
-    let img = &mut scratch.as_mut().ok_or("no scratch")?.1;
+        stats.working_made += 1;
+        Ok(img)
+    })?;
     let px = {
         let mut target = r.bind(img).map_err(|e| format!("{e:?}"))?;
         draw_behind::<PixmanRenderer>(r, &mut target, behind, region, job.scale)?;
@@ -2567,6 +2655,7 @@ fn blur_pixman(
     let cover = cpu::Cover { parts: &parts, outline: outline.as_ref(), inside: inside.as_deref() };
     let pic = cpu::blur(&px, size.w as usize, size.h as usize, sigma_px(job.scale), SATURATION, shift(at, back), &rel(job.seen), &cover)?;
     let tex = r.import_memory(&pic, Fourcc::Abgr8888, (at.size.w, at.size.h).into(), false).map_err(|e| format!("{e:?}"))?;
+    stats.out_made += 1;
     Ok((tex, at))
 }
 
@@ -3300,6 +3389,26 @@ mod tests {
         assert!(entries[&0].tex.is_none() && entries[&0].bytes == 0);
     }
 
+    /// The sets of working pictures: one a size; the longest unused goes for room; all but the
+    /// last used once none was asked for in `REST`.
+    #[test]
+    fn working_pictures_are_kept_by_size() {
+        let key = |w: i32| (Size::from((w, 64)), 6);
+        let mut sets = Sets::<i32> { limit: 100, ..Sets::default() };
+        let ask = |sets: &mut Sets<i32>, w: i32| sets.of(key(w), 40, || Ok(w)).map(|(set, is_new)| (*set, is_new)).unwrap();
+        assert_eq!([ask(&mut sets, 1), ask(&mut sets, 2), ask(&mut sets, 1)], [(1, true), (2, true), (1, false)]);
+        assert_eq!(sets.bytes(), 80);
+        // No room for a third: the second goes, used longer ago than the first.
+        assert_eq!([ask(&mut sets, 3), ask(&mut sets, 1), ask(&mut sets, 2)], [(3, true), (1, false), (2, true)]);
+        assert_eq!(sets.bytes(), 80);
+        let used = sets.used.unwrap();
+        sets.rest(used);
+        assert_eq!((sets.bytes(), sets.rest_in(used)), (80, Some(REST)));
+        sets.rest(used + REST);
+        assert_eq!((sets.bytes(), sets.rest_in(used + REST)), (40, None));
+        assert!(!ask(&mut sets, 2).1, "the one held is the one used last");
+    }
+
     /// A wide picture asks for the frame that lets it go, `REST` after its box last moved; one of
     /// its box alone, and a frozen one, for none.
     #[test]
@@ -3470,6 +3579,17 @@ mod tests {
         // The guard keeps both: a part far past it is brought to it, one within it is as it was.
         let (parts, _, _) = cut_to(&[seen], None, Rect::new((-500, -500).into(), (2000, 2000).into()));
         assert_eq!(parts, vec![seen]);
+    }
+
+    /// The filter's calls cannot be seen from here, so its source is read: a step makes no
+    /// invalidate, which the card is handed as work of its own, and clears instead.
+    #[test]
+    fn a_filter_step_clears_and_does_not_invalidate() {
+        let source = include_str!("blur.rs");
+        let from = source.find("\nfn filter(").expect("the filter");
+        let filter = &source[from..from + source[from..].find("\n}\n").expect("its end")];
+        assert!(!filter.contains("InvalidateFramebuffer("), "the filter invalidates");
+        assert!(filter.contains("gl.Clear(ffi::COLOR_BUFFER_BIT);"), "the filter does not clear");
     }
 
     /// Many rectangles that do not meet stay as they are; two that do become their union.

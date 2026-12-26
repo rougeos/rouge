@@ -1,11 +1,11 @@
 ---
 id: T1573
 title: Compositor: an app's picture is taken into a frame once it is finished
-status: in-progress
+status: done
 owner: kit-coordinator
 area: kit
 created: 2026-12-26
-updated: 2026-12-26T04:39Z
+updated: 2026-12-26T07:13Z
 parent: T1566
 ---
 
@@ -70,3 +70,11 @@ It comes before an app's own picture is shown directly by default (T1567).
   - Clean four times on both painters, 173 checks each (gh-51895823450, gh-51896867087); five faults red on the lines named for them.
   - The code was right: nothing in it changed. The check goes into the build after the twenty-third.
 - 2026-12-26T04:39Z assigned: kit-coordinator
+- 2026-12-26T07:13Z done
+
+## Result
+
+On main since the twenty-second build (9b60180aa), and its last check in eeeb41b7b: an app's picture is taken into a frame once it is finished, and until then its last one stays; kit run 51909631493 and desktop run 51909634369, read job by job.
+- Before, a frame could end only after the slowest app's work. Now a slow app is late alone: the pointer, the other apps and the desktop keep their pace.
+- The last check holds an app's own pointer and the picture of a drag to the same rule. It found no fault.
+- What it does in a session on a real machine is read with T1566.
