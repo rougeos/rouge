@@ -2,10 +2,10 @@
 id: T1563
 title: Blur: every frame at 120 a second with something moving behind, without a kept picture
 status: in-progress
-owner: t1563-live-blur
+owner: kit-coordinator
 area: kit
 created: 2026-12-25
-updated: 2026-12-26T03:19Z
+updated: 2026-12-26T04:14Z
 parent: T530
 ---
 
@@ -100,3 +100,16 @@ Beside it: T608 has the worst case and the scratch picture's size; T1123 keeps t
   - The check has materials at all four edges now, at scales 1, 1.5 and 2. With the repair no color is more than 3 of 255 from the approved blur. Without it all 27 lines are red, at 78 to 84.
   - Desktop run 51887318798 on both types: green but for the check's first form. That one also held the inside of a small strip against the blur of the whole screen, where the approved blur differs as well. The line was taken out, and the check run again on both types (gh-51888404449, gh-51888409598).
   - Next: fewer calls to the driver for each blur, on top of it.
+- 2026-12-26T03:20Z Cut 6 on the landed edge repair: kit/t1563-calls-2 5131fa6d3, checks green, same pixels, calls 243 to 165. Sent to the coordinator. Cut 2 next.
+- 2026-12-26T03:46Z Cut 2 on cut 6: kit/t1563-two-3 60e887577, checks green on arm64 (739 of 739), faults red. Pixels read for 2560x1600: 17.7 to 9.5 million. Sent to the coordinator.
+- 2026-12-26T03:56Z The third cut is accepted at 60e887577 (kit/t1563-two-3): the blur stops one step earlier on the way up. It goes into the build after the twenty-second.
+  - A material over a 2560x1600 screen reads 9.5 million pixels for a blur, where the second cut reads 17.7 and the approved way 50.5 (by count).
+  - Every look holds on both types (gh-51889740628, gh-51892527599): under a window's tint no color is more than 2 of 255 from the approved blur, in small surfaces and at all four screen edges too. Bare, over the finest stripes, 5.
+  - The coordinator looked at the pictures this time where they matter: a strip, a box, two corners, the top and bottom edges, noise and text under both tints. Old and new cannot be told apart; the differences show only when they are made 40 times larger.
+  - Three planted faults are red.
+  - Next: the check takes three minutes and is to be shortened.
+- 2026-12-26T04:07Z The blur's check takes 54 s on arm64, from 212: kit/t1563-check-time-2 79ef9fcb5, same lines, faults red. Sent to the coordinator. The blur now waits for readings from real machines.
+- 2026-12-26T04:08Z assigned: kit-coordinator
+- 2026-12-26T04:08Z The comparison of the new blur with the old takes 54 seconds instead of 212 (79ef9fcb5, gh-51893541684): it waits for the blur that each change makes, and reads only the part of the picture it compares. The same 126 lines, and the three planted faults are as red as before. It goes with the third cut. What is left here is the readings of the real machines.
+- 2026-12-26T04:14Z The second cut is on main in e5daecf6f: each blur makes 165 calls to the driver where it made 243, and draws the very same pixels; kit run 51890867453 and desktop run 51890870472, read job by job.
+  - The third cut, one step fewer on the way up, is accepted and in the next build's tree.

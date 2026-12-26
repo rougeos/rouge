@@ -2,10 +2,10 @@
 id: T1576
 title: Lists: a React list in a tall window keeps rows ready where it scrolls to
 status: in-progress
-owner: t1576-list-band
+owner: kit-coordinator
 area: kit
 created: 2026-12-26
-updated: 2026-12-26T03:10Z
+updated: 2026-12-26T04:14Z
 parent: T1566
 ---
 
@@ -36,12 +36,25 @@ The apps we ship use the template list, which does not have this: the core build
 
 ## Done when
 
-- [ ] In a window with 60, 80 and 100 rows in view, a flick up and a flick down through a `VirtualList` waits for no row on a hosted runner, and a check counts the waits (red with today's code)
-- [ ] The rows in view are always inside the band, at any height and in both directions, with a unit test over heights and speeds
-- [ ] Memory and frame work at 800x600 and in a tall window, before and after, are in `kit/docs/lists.md`
+- [x] In a window with 60, 80 and 100 rows in view, a flick up and a flick down through a `VirtualList` waits for no row on a hosted runner, and a check counts the waits (red with today's code)
+- [x] The rows in view are always inside the band, at any height and in both directions, with a unit test over heights and speeds
+- [x] Memory and frame work at 800x600 and in a tall window, before and after, are in `kit/docs/lists.md`
 
 ## Log
 
 - 2026-12-26T03:02Z assigned: t1576-list-band
 - 2026-12-26T03:02Z started
 - 2026-12-26T03:10Z Counted today's waits on a hosted runner: red at 60 and 80 rows in view (100 not reached, the app never went idle). A mounted row is about 8 KB, not 0.25 MB. The renderer mounts 0.75 viewport either side. Plan sent to kit-coordinator.
+- 2026-12-26T03:20Z Cause of the list that never rests, shown on today's code (gh-51888787596, 80 rows in view, at rest after a scroll): the frame asks rows 2320..2481 for row 2440, then 2480..2641 for row 2520, again and again, with no range event at all. The renderer needs more than the 200 rows kept, and each answer of onRows trims the rows the other needs.
+- 2026-12-26T03:53Z Built on kit/t1576-list-band (head 3c98fc6ad). No waits at 60, 80 and 100 rows in view, flicks down and up at two speeds; unit tests 188 of 188; parts tall-list, lists and range green (gh-51891886696). Eight faults put back and each seen red. Bench and memory in lists.md (gh-51889781557). Whole kit run not started.
+- 2026-12-26T03:54Z checked: In a window with 60, 80 and 100 rows in view, a flick up and a flick down through a `VirtualList` waits for no row on a hosted runner, and a check counts the waits (red with today's code)
+- 2026-12-26T03:54Z checked: The rows in view are always inside the band, at any height and in both directions, with a unit test over heights and speeds
+- 2026-12-26T03:54Z checked: Memory and frame work at 800x600 and in a tall window, before and after, are in `kit/docs/lists.md`
+- 2026-12-26T03:54Z Read whole by the coordinator and accepted at 3c98fc6ad (kit/t1576-list-band). It goes into the build after the twenty-second.
+  - Job gh-51891886696: with 60, 80 and 100 rows in view, twelve flicks down and up, gentle and hard: no wait, no empty frame, and the list comes to rest.
+  - A list renders only the rows that come in: 453 for a hard flick at 100 rows in view, against 17,150 when each kept row is rendered again.
+  - Seven planted faults are red, five of them in the unit tests alone or there first.
+  - What an app's author must know is in changes.md: an item changed in place no longer shows. None of the apps we ship uses this list.
+  - The whole kit run is the joint tree's.
+- 2026-12-26T03:54Z assigned: kit-coordinator
+- 2026-12-26T04:14Z On the planted faults, counted again in the last job (gh-51891886696): seven, and each is red in the unit tests. Two of them are red in the running list as well: rows rendered again without need, and the cap of 200 rows.

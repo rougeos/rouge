@@ -1,11 +1,11 @@
 ---
 id: T1577
 title: Compositor: the thread that draws runs at once when it wakes
-status: in-progress
+status: done
 owner: kit-coordinator
 area: kit
 created: 2026-12-26
-updated: 2026-12-26T02:31Z
+updated: 2026-12-26T04:14Z
 parent: T1566
 ---
 
@@ -23,7 +23,7 @@ A slice is not a larger share: the thread gets as much of the processor as befor
 
 - [x] At its start the thread that draws asks for a time slice of 0.3 ms, in a request of its own, so that a kernel which refuses the request for a fast core still takes this one
 - [x] Its nice value stays as it was, and no other thread and no program started from the compositor has the slice: checked on a kernel that takes it, red with each fault
-- [ ] It is on main, and the OS coordinator has the commit
+- [x] It is on main, and the OS coordinator has the commit
 
 ## Log
 
@@ -34,3 +34,11 @@ A slice is not a larger share: the thread gets as much of the processor as befor
   - It waits for the next build. What it brings is measured with an image whose kernel runs a woken thread at once, which is the OS coordinator's part.
 - 2026-12-26T02:31Z checked: At its start the thread that draws asks for a time slice of 0.3 ms, in a request of its own, so that a kernel which refuses the request for a fast core still takes this one
 - 2026-12-26T02:31Z checked: Its nice value stays as it was, and no other thread and no program started from the compositor has the slice: checked on a kernel that takes it, red with each fault
+- 2026-12-26T04:14Z checked: It is on main, and the OS coordinator has the commit
+- 2026-12-26T04:14Z done
+
+## Result
+
+On main in 1cfbd8b2f: the thread that draws asks the kernel for turns of 0.3 ms, so that it runs at once when it wakes on a busy computer; kit run 51890867453 and desktop run 51890870472, read job by job.
+- The gain needs a kernel that runs a woken thread at once, which the image has on x86_64 (T274).
+- No other thread, and nothing the compositor starts, has the short turns.

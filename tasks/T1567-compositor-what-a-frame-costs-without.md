@@ -2,10 +2,10 @@
 id: T1567
 title: Compositor: what a frame costs without any blur, and what of it need not be drawn
 status: in-progress
-owner: t1567-base-frame
+owner: kit-coordinator
 area: kit
 created: 2026-12-25
-updated: 2026-12-26T02:18Z
+updated: 2026-12-26T03:58Z
 parent: T1566
 ---
 
@@ -82,3 +82,9 @@ First the reading and the list, no change to what is drawn.
 - 2026-12-26T01:32Z 51875964419 on e7cc70ea1: compositor parts 6620 PASS, 0 FAIL, scanout 40/0; portal(arm64) red on two file-dialog checks in code this branch does not touch (not rerun, cause not proven). Coordinator told. Branch accepted at e7cc70ea1; nothing more from me.
 - 2026-12-26T02:18Z On main in 8a510373f, switched off: an app over the whole screen shown from its own picture, with its own job in the desktop's run on a virtual card; kit run 51878237684 and desktop run 51878240395, read job by job.
   - It is switched on only after T1573, the second outside reading and a try on a real card.
+- 2026-12-26T03:58Z t1567-base-frame's part has ended: step 2's cut 1 was accepted at e7cc70ea1 and, by kit-coordinator, is on main with the joint tree (446f31226). The quiet is that, not a stall. The task's next step is the coordinator's.
+- 2026-12-26T03:58Z assigned: kit-coordinator
+- 2026-12-26T03:58Z The agent's part is done, and the task is with the coordinator. It stays switched off until three things are true:
+  - an app's picture is shown only once it is finished (T1573), which is in the next build;
+  - the second outside reading is done, which can start on the 26th;
+  - it has run on a real card.

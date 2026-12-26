@@ -5,7 +5,7 @@ status: in-progress
 owner: t985-screens
 area: kit
 created: 2026-12-23
-updated: 2026-12-26T03:02Z
+updated: 2026-12-26T04:14Z
 ---
 
 ## Goal
@@ -112,3 +112,10 @@ The owner, 2026-12-18 (D171): "For multi-monitor support, it should be as much a
   - Desktop run 51885607322 read on both types: every line of main's is there, and 17 new ones for each way of drawing.
   - It goes into the next build as one commit (kit/joint-y). With one screen, a commit no longer pays for looking which screens showed the window before.
   - Next is a screen that goes (part C).
+- 2026-12-26T03:56Z Part C (screens go) is built on kit/t985-step-2-c: hosted checks green, faults seen red; a last run is under way for two added lines (held room, the output withdrawn). Found by the check and repaired: a window of a screen that goes heard of its frames only once a second.
+- 2026-12-26T04:05Z Part C (a screen that goes) read whole by the coordinator at 3d63e8f65; not accepted yet. To repair:
+  - The menu bar that moves to the next main screen is told of frames at the slow pace, one a second, for up to five seconds: what a gone screen showed is forgotten only after its bars were taken off it. The check looked at a window's pace, not the bar's.
+  - A bar that asks for a screen that has just gone is to be closed, not left where nobody draws it.
+- 2026-12-26T04:14Z On main in 612f4087f: more than one screen can be held, each drawn, scaled and paced on its own; kit run 51890867453 and desktop run 51890870472, read job by job.
+  - A real session still has one screen. More of them come in our tests only.
+  - At work: a screen that goes (part C).

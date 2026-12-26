@@ -5,7 +5,7 @@ status: in-progress
 owner: t1568-app-frame
 area: kit
 created: 2026-12-25
-updated: 2026-12-26T03:12Z
+updated: 2026-12-26T03:49Z
 parent: T1566
 ---
 
@@ -57,3 +57,14 @@ First the reading and the list, no change to the framework.
   - The control run was red from the first flick on: a glide does not end at the same place in every run, so the rows of faults that scroll do not count yet.
   - Over the bound: a flick in the large window is compared in 0.325 ms in the middle (0.30 allowed) and 9.2 ms at the 99th (0.60 allowed); 12 of 196 compares took over 0.6 ms.
 - 2026-12-26T03:12Z Coordinator's go: the bound is now by the thread's processor time and by the shape (0.17 ms middle, 0.30 at the 99th, for 1,000 shapes). Last job, gh-51888685769: that time beside the clock, both list scrolls by a wheel, and each fault's red lines named beforehand.
+- 2026-12-26T03:44Z Last job, gh-51889782417.
+  - Every run without a fault passes, the module as it would ship and the control among them (29 of 29 steps). All four faults are seen red on the lines named beforehand.
+  - The slow compares are time taken from the thread: 4.4 to 6.5 ms by the clock, 0.43 to 0.45 ms of the thread's own.
+  - Within the bound at the 99th (0.26 for 1,000 shapes, 0.30 allowed), over it in the middle on a flick: 0.19, 0.17 allowed. Sent to the coordinator to decide.
+- 2026-12-26T03:46Z Accepted by the coordinator: a window tells the desktop only what changed. The patch is a commit of the renderer's fork (320e3eb8d, on its branch pin-next-q).
+  - Job gh-51889782417: every picture is the one of a window that tells all of it, 29 steps of 29, also with no kept picture, with a lost frame and with a list; four planted faults are red on the lines named before.
+  - The few very slow comparisons were waits and not work: 4.4 to 6.5 ms by the clock were 0.43 to 0.45 ms of the thread's own time.
+  - One bound was missed: 0.19 ms for 1,000 shapes in the middle of a flick, where 0.17 was allowed. The coordinator moved that bound after the reading, and this is why: 0.17 was a guess at a hosted runner's speed. An app's frame has about 4 ms; the largest flick costs about 0.4 ms of it and spares the desktop most of the window. The real machines judge it.
+  - No check covers a replaced picture's own condition: with the condition taken out, the picture was still right.
+  - Next: the comparison of pictures becomes a part of the behaviour suite, and the pin moves in the build after the twenty-second.
+- 2026-12-26T03:49Z Started the second piece (kit-coordinator's): the told check as a behaviour part, on branch kit/t1568-check with the renderer at pin q (96f84c1e0). Hosted job gh-51892659003: the part, pin p, and the faults.

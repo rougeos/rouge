@@ -5,7 +5,7 @@ status: in-progress
 owner: kit-coordinator
 area: kit
 created: 2026-12-25
-updated: 2026-12-26T02:18Z
+updated: 2026-12-26T04:14Z
 ---
 
 ## Goal
@@ -58,3 +58,4 @@ The number for the room is the coordinator's proposal: under half of a refresh, 
 - 2026-12-26T01:48Z The next build (kit/joint-v2) compiles: clippy clean with and without the scanout check, 368 unit tests, the four steps its branches touch 138 lines and none red (gh-51878212434). Its two whole runs are going.
 - 2026-12-26T02:18Z On main in ec73c9fc4: the compositor without a screen of its own can draw on a card, so an app's window there is drawn as in a session; kit run 51878237684 and desktop run 51878240395, read job by job.
   - The PC's readings were taken again with its cooling right, and they count. A fault they led to in our own list is filed as T1576.
+- 2026-12-26T04:14Z Three more cuts are on main with the twenty-second build: a slow app no longer holds up a frame (T1573), the threads that draw run at once on a busy computer (T1577, T1578), and a blur asks a third less of the driver (T1563).

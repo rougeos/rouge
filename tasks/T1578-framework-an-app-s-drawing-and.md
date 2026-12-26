@@ -1,11 +1,11 @@
 ---
 id: T1578
 title: Framework: an app's drawing and JavaScript threads run at once when they wake
-status: queued
+status: in-progress
 owner: kit-coordinator
 area: kit
 created: 2026-12-26
-updated: 2026-12-26T02:48Z
+updated: 2026-12-26T04:14Z
 parent: T1566
 ---
 
@@ -26,7 +26,7 @@ Not in this task: the request for a fast core, which the desktop makes as well. 
 - [x] On Linux an app's drawing thread and its JavaScript thread each ask once, at their start, for a time slice of 0.5 ms, through one function in `kit-core`; an app written in Rust gets it for its drawing thread too
 - [x] A check reads the slices of a running app from the kernel: the two threads have it, no other thread of the app and no program it starts does, and the nice value is as it was; red with each fault
 - [ ] A kernel that refuses the call, or has no slice to set, changes nothing for the app: no line on its output and no error
-- [ ] It is on main, and the OS coordinator has the commit
+- [x] It is on main, and the OS coordinator has the commit
 
 ## Log
 
@@ -42,3 +42,8 @@ Not in this task: the request for a fast core, which the desktop makes as well. 
 - 2026-12-26T02:48Z checked: A check reads the slices of a running app from the kernel: the two threads have it, no other thread of the app and no program it starts does, and the nice value is as it was; red with each fault
 - 2026-12-26T02:48Z Accepted by the coordinator at d91291448, with hosted job gh-51884897656: clean run 11 PASS, five faults each red on its own lines. It goes into the next joint tree, whose kit run judges it. The worktree stays until it is on main.
 - 2026-12-26T02:48Z assigned: kit-coordinator
+- 2026-12-26T03:20Z started
+- 2026-12-26T04:14Z On main in bb4b64acf: an app's drawing thread and its JavaScript thread each ask for turns of 0.5 ms; kit run 51890867453 and desktop run 51890870472, read job by job.
+  - Read on both types: the two threads have it, and the app's other threads and a program it starts do not.
+  - A kernel that refuses the call is known from the code alone: its answer is not used and nothing is written. No check shows it yet.
+- 2026-12-26T04:14Z checked: It is on main, and the OS coordinator has the commit

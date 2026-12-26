@@ -5,7 +5,7 @@ status: in-progress
 owner: kit-coordinator
 area: kit
 created: 2026-12-26
-updated: 2026-12-26T02:55Z
+updated: 2026-12-26T04:14Z
 parent: T1566
 ---
 
@@ -25,7 +25,7 @@ It comes before an app's own picture is shown directly by default (T1567).
 - [x] A window's new picture is taken into a frame only once it is finished; until then its last one stays, and nothing else on the screen is late
 - [ ] What belongs together stays together: a window and its synchronized parts, a size given and the picture that answers it, a popup, a drag's picture, the pointer's
 - [x] A picture that is finished when it comes costs no frame more than today, read by turns over ten rounds
-- [ ] Checks, each seen red with its fault, and the whole desktop run green
+- [x] Checks, each seen red with its fault, and the whole desktop run green
 
 ## Log
 
@@ -53,3 +53,7 @@ It comes before an app's own picture is shown directly by default (T1567).
 - 2026-12-26T02:55Z checked: A window's new picture is taken into a frame only once it is finished; until then its last one stays, and nothing else on the screen is late
 - 2026-12-26T02:55Z checked: A picture that is finished when it comes costs no frame more than today, read by turns over ten rounds
 - 2026-12-26T02:55Z assigned: kit-coordinator
+- 2026-12-26T04:14Z checked: Checks, each seen red with its fault, and the whole desktop run green
+- 2026-12-26T04:14Z On main in 9b60180aa: an app's picture is taken into a frame once it is finished; kit run 51890867453 and desktop run 51890870472, read job by job.
+  - The workflow's step that opens the kernel's test fences lost a race in its first real run: udev set the device's own rights after ours. The step waits for udev now, and fails by itself when the device is not open to the check.
+  - Left: the pictures of a drag and of the pointer are held the same way and have no check of their own (item 3).
