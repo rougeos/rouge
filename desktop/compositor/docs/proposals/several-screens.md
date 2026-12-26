@@ -225,7 +225,8 @@ do badly with no screen at all (K). The compositor keeps its place and size, dra
 them to the next screen that comes.
 
 **The lid.** With a monitor connected, a closed lid takes the laptop's panel away like any screen,
-and the monitor becomes the main one. Whether the machine then stays awake is question 3.
+and the monitor becomes the main one. The machine then stays awake while the charger is connected
+too, as on a Mac (D427).
 
 The owner's D172 asks for the principles of window placement to be agreed before they are built. So
 the return in this section waits for question 2 (section 11). The first half does not: without it a
@@ -447,9 +448,8 @@ the wait of section 5 on HDMI (E).
 
 ## 11. Questions for the owner
 
-**All three are held** (the coordinator, 2026-12-23). Questions 1 and 2 are asked when step 2 works and
-there is something to see. Question 3 is about sleep, which is the base system's: its coordinator is
-asked first. None of them blocks steps 1 to 4.
+**Questions 1 and 2 are held** (the coordinator, 2026-12-23): they are asked when there is something to
+see. Neither blocks steps 1 to 4. Question 3 is answered.
 
 1. **Is the menu bar on every screen, or only on the main one?** My pick: on every screen, in step 6.
    On macOS it is, unless changed (K). Until then only on the main one. The dock stays on one screen.
@@ -459,9 +459,8 @@ asked first. None of them blocks steps 1 to 4.
 2. **When a monitor is unplugged, its windows move to the screen that is left. When it is back, do
    they return by themselves?** My pick: yes, each to its old place, but not one that you have moved
    meanwhile. This is a first principle of D172.
-3. **A laptop with a monitor connected: does closing the lid put it to sleep?** You said "Always
-   sleep" (D135), and the case of a monitor was not named. My pick: it goes on, on the monitor, and
-   sleeps when the monitor is unplugged. macOS goes on too (K).
+3. **A laptop with a monitor connected: does closing the lid put it to sleep?** Answered on 2026-12-26
+   (D427): "As on a Mac: it stays on while both the monitor and the charger are connected."
 
 Left to later tasks: several desktops, and whether each screen has its own (T629); the same picture on
 two screens; a variable refresh rate; color for each screen.
