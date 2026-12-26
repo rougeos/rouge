@@ -2599,8 +2599,8 @@ function catalogSession(t) {
     });
     return promise.finally(() => { active--; });
   }
-  function Probe({ store, architecture, reader, locale }) {
-    views.push(useStoreCatalogs(store, architecture, reader, locale));
+  function Probe({ store, architecture, reader, locale, query }) {
+    views.push(useStoreCatalogs(store, architecture, reader, locale, query));
     return null;
   }
   let root;
@@ -2612,9 +2612,9 @@ function catalogSession(t) {
   return {
     calls,
     get current() { return views.at(-1); },
-    async show(store, architecture = "x86_64", reader = read, locale = "fr") {
+    async show(store, architecture = "x86_64", reader = read, locale = "fr", query = "") {
       const before = views.length;
-      const tree = createElement(StrictMode, {}, createElement(Probe, { store, architecture, reader, locale }));
+      const tree = createElement(StrictMode, {}, createElement(Probe, { store, architecture, reader, locale, query }));
       await act(() => { if (root) root.update(tree); else root = create(tree); });
       return views[before];
     },
@@ -2701,6 +2701,96 @@ test("a new language prepares all search keys again without changing an earlier 
   assert.deepEqual(matches(partial, "isparta"), ["second"]);
   assert.deepEqual(matches(first, "ısparta"), []);
 });
+
+test("a held search result follows the exact listing across a same-ID reorder and leaves the build to Look", async t => {
+  const s = await session(t, useStoreInventory);
+  const c = catalogSession(t);
+  await s.calls[0].answer(available);
+  const show = () => c.show(s.current, "x86_64", undefined, "en", "paint");
+  await show();
+  await c.calls[1].answer([entry("stable", "paint"), entry("beta", "preview")]);
+  const { matches, selectionFor } = c.current;
+  const [row] = matches;
+  assert.equal(selectionFor({ ...row }), undefined);
+  await c.calls[0].answer([entry("stable", "paint")]);
+  assert.deepEqual(c.current.matches.map(item => item.source), ["store", "second"]);
+  assert.deepEqual(matches, [row]);
+  assert.equal(c.current.matches[1], row);
+  const selected = selectionFor(row);
+  assert.deepEqual(selected, { id, offer: { source: "second" } });
+  const published = c.current.matches;
+  await s.select(selected);
+  assert.deepEqual(s.calls[1].parameters, { id, source: "second" });
+  await s.calls[1].answer({ ...listing, source: "second" });
+  await show();
+  assert.equal(c.current.matches, published);
+  assert.equal(c.current.pageCatalog.offeredFor(s.current).description, "preview");
+  assert.equal(selectionFor(row), undefined);
+});
+
+test("a search action expires across query, language and reader changes, and on close", async t => {
+  const s = await session(t, useStoreInventory);
+  const c = catalogSession(t);
+  await s.calls[0].answer({ apps: [], sources: [source] });
+  const show = (query, locale = "en", reader) => c.show(s.current, "x86_64", reader, locale, query);
+  const entries = [entry("stable", "paint")];
+  await show("paint");
+  await c.calls[0].answer(entries);
+  const { matches: [row], selectionFor } = c.current;
+  const choice = { id, offer: { source: "store" } };
+  assert.deepEqual(selectionFor(row), choice);
+  await show("audio");
+  assert.deepEqual(c.current.matches, []);
+  assert.equal(selectionFor(row), undefined);
+  assert.equal(c.current.selectionFor(row), undefined);
+  await show("");
+  const cleared = c.current.selectionFor;
+  assert.deepEqual(cleared(row), choice);
+  await show("paint");
+  assert.equal(selectionFor(row), undefined);
+  assert.equal(cleared(row), undefined);
+  const restored = c.current.selectionFor;
+  assert.deepEqual(restored(row), choice);
+  assert.equal(c.calls.length, 1);
+  await show("paint", "fr");
+  assert.equal(restored(row), undefined);
+  await c.calls[1].answer(entries);
+  const translated = c.current;
+  assert.equal(translated.selectionFor(row), undefined);
+  assert.deepEqual(translated.selectionFor(translated.matches[0]), choice);
+  await show("paint", "fr", async () => entries);
+  assert.equal(translated.selectionFor(translated.matches[0]), undefined);
+  assert.equal(c.current.selectionFor(translated.matches[0]), undefined);
+  const latest = c.current;
+  assert.deepEqual(latest.selectionFor(latest.matches[0]), choice);
+  await c.close();
+  assert.equal(latest.selectionFor(latest.matches[0]), undefined);
+});
+
+for (const action of ["reload", "refresh"]) {
+  test(`a ${action} retires a search press before rendering the stale inventory`, async t => {
+    const s = await session(t, useStoreInventory);
+    const c = catalogSession(t);
+    await s.calls[0].answer({ apps: [], sources: [source] });
+    await c.show(s.current);
+    await c.calls[0].answer([entry("stable", "paint")]);
+    const { matches: [row], selectionFor } = c.current;
+    assert.deepEqual(selectionFor(row), { id, offer: { source: "store" } });
+    await act(() => {
+      if (action === "refresh") s.current.refresh("store");
+      else s.current.reload();
+      assert.equal(selectionFor(row), undefined);
+    });
+    await c.show(s.current);
+    assert.deepEqual(c.current.matches, []);
+    if (action === "refresh") await s.calls[1].answer({ step: "done", changed: true });
+    await s.calls.at(-1).answer({ apps: [], sources: [{ ...source, state: "off" }] });
+    await c.show(s.current);
+    assert.equal(selectionFor(row), undefined);
+    assert.equal(c.current.selectionFor(row), undefined);
+    assert.deepEqual(c.current.matches, []);
+  });
+}
 
 test("page and icon use the offered branch while query and selection changes reuse the catalogs", async t => {
   const s = await session(t, useStoreInventory);

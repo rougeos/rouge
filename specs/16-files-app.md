@@ -130,7 +130,7 @@ The owner approved **Browse Home**, iteration 4 of T484, for the first version o
 - The 980 × 600 pt window opens with a 200 pt sidebar. The first sample showed Home, Desktop, Documents and Downloads in Favorites. T658 updates the sample for D407. The contents of Home still include every entry, including Pictures and Music when present.
 - Back, Forward and search accompany the folder name and item count. The table shows Name and Kind. Sorting by Name keeps folders before files in both directions.
 - Both columns use the primary text color. Folders use filled accent icons and files use neutral icons. Sidebar icons keep their outlines.
-- Files uses 26 pt rows. The table has 8 pt of padding above and below the rows inside the scrolling area. In Files, even a short list bounces at the edges.
+- Files uses the standard 24 pt table rows approved in T642. The table has 8 pt of padding above and below the rows inside the scrolling area. In Files, even a short list bounces at the edges.
 
 ## Copy and move progress
 

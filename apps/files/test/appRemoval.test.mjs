@@ -19,9 +19,9 @@ const reinstalled = listed({ installation: "second" });
 const updated = listed({ installed: record.installed - 1, commit: "b" });
 const target = { id: app.id, source: app.source, place: app.place, installations: ["first"] };
 
-function trial(selected, receive = async () => "completed") {
+function trial(selected, receive = async () => "completed", choices = "keepOrDelete") {
   const calls = [];
-  const removal = appRemoval((target, choice) => {
+  const removal = appRemoval(choices, (target, choice) => {
     calls.push({ target, choice });
     return receive(target, choice);
   });
@@ -52,6 +52,18 @@ test("known empty only permits keeping data", async () => {
   assert.deepEqual(calls, []);
   assert.equal(await question.confirm("keep"), "completed");
   assert.deepEqual(calls, [{ target, choice: "keep" }]);
+});
+
+test("a keep-only sender never offers deletion, even with known data", async () => {
+  for (const size of [10, 0, undefined]) {
+    const { question, calls } = trial({ ...app, size }, undefined, "keepOnly");
+    assert.equal(question.defaultChoice, "keep");
+    assert.equal(question.canDeleteData, false);
+    assert.equal(await question.confirm(), "choose");
+    assert.equal(await question.confirm("delete"), "refused");
+    assert.equal(await question.confirm("keep"), "closed");
+    assert.deepEqual(calls, []);
+  }
 });
 
 test("Cancel changes nothing and cancelled callbacks cannot act on a fresh question", async () => {
