@@ -129,13 +129,6 @@ Which list to use, and why, is in the next section.
    applied to the real tree before the next frame, as always, and the small tree is dropped.
    A row built this way has the same key as it will have in the real tree, so it is not built
    again.
-
-The renderer knows a `VirtualList`'s rows by keys (`crates/core/src/row_keys.rs`). A row has the same
-key mounted or not, so a scroll changes none and the renderer asks for none again; it keeps a row's
-measured height, focus and selection by that key. A new `rowHeight` renames the rows not mounted.
-Where a row with the focus, or any row while text is selected, is taken away, its place gets a new
-key. So does every row taken from a list drawn in a further window, a shell surface or a popup, whose
-focus and selection the app's own state cannot see.
 4. **A watchdog.** If no answer comes within `KIT_ROWS_WAIT_MS` (1000 ms by default), the list
    stops waiting and the window is drawn busy (dimmed, a loader, no input) until the app's next
    batch (docs/threads.md, "Busy state"). Without it a script stuck in a loop would freeze the
@@ -144,6 +137,13 @@ focus and selection the app's own state cannot see.
    steps 2 and 3 are the same code, but there is nothing to wait for: `rows` is emitted as a
    direct call into the app, which answers before the call returns. The cost of rows is then the
    app's render time, inside the frame.
+
+The renderer knows a `VirtualList`'s rows by keys (`crates/core/src/row_keys.rs`). A row has the same
+key mounted or not, so a scroll changes none and the renderer asks for none again; it keeps a row's
+measured height, focus and selection by that key. A new `rowHeight` renames the rows not mounted.
+Where a row with the focus, or any row while text is selected, is taken away, its place gets a new
+key. So does every row taken from a list drawn in a further window, a shell surface or a popup, whose
+focus and selection the app's own state cannot see.
 
 Files: `crates/backend-rune/src/rows.rs` (the wait and the small tree), the `vlist` arm of
 `crates/backend-rune/src/view.rs`, `packages/react/src/virtualList.tsx`, and the `rows` case in
