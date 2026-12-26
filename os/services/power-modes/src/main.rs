@@ -16,6 +16,7 @@ use std::sync::{Arc, Mutex, MutexGuard};
 use std::time::Duration;
 
 use tokio::signal::unix::{SignalKind, signal};
+use tokio::sync::Semaphore;
 use zbus::message::Header;
 use zbus::object_server::SignalEmitter;
 use zbus::zvariant::Value;
@@ -29,6 +30,10 @@ const PATH: &str = "/org/freedesktop/UPower/PowerProfiles";
 const ACTION: &str = "org.freedesktop.UPower.PowerProfiles.switch-profile";
 /// The level of the interface that programs may compare, not our version.
 const VERSION: &str = "0.30";
+/// Questions to polkit that may be waiting at once. A call that wants no
+/// reply is not counted by the bus, and each one waiting takes memory.
+const AT_ONCE: usize = 8;
+static QUESTIONS: Semaphore = Semaphore::const_new(AT_ONCE);
 
 struct State {
     machine: Machine,
@@ -105,6 +110,14 @@ impl PowerProfiles {
     }
 }
 
+/// The answer to `question`, or no, unasked, when all the slots are taken.
+async fn bounded(slots: &Semaphore, question: impl Future<Output = bool>) -> bool {
+    let Ok(_slot) = slots.try_acquire() else {
+        return false;
+    };
+    question.await
+}
+
 /// Asks polkit about the sender of a call. Cannot tell means no.
 async fn may_switch(connection: &Connection, header: Option<Header<'_>>) -> bool {
     let Some(sender) = header.as_ref().and_then(|h| h.sender()) else {
@@ -146,7 +159,7 @@ impl PowerProfiles {
         #[zbus(header)] header: Option<Header<'_>>,
         #[zbus(connection)] connection: &Connection,
     ) -> fdo::Result<()> {
-        if !may_switch(connection, header).await {
+        if !bounded(&QUESTIONS, may_switch(connection, header)).await {
             return Err(fdo::Error::AccessDenied("Not Authorized".into()));
         }
         let mut state = self.state();

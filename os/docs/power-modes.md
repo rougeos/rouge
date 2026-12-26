@@ -90,7 +90,7 @@ Of `/sys` it can write the platform profile's one file and `/sys/devices/system/
 
 On a computer without ACPI the platform profile is a file under its own device in `/sys/devices`, which this unit does not open: the hardware variant names it in a drop-in. A profile the unit does not open to the service is not offered. **The Apple variant's drop-in is not written yet**, so those laptops have no modes until it is.
 
-It is ordered before `systemd-user-sessions.service`, which lets people sign in. A service that hangs, or a polkit that does not start, holds that up once, for 5 to 6 seconds. It is then tried again about every 6 seconds, 20 times in all.
+It is ordered before `systemd-user-sessions.service`, which lets people sign in. A service that hangs at its start holds that up once, for 5 to 6 seconds, and is then tried again about every 6 seconds, 20 times in all. polkit is not asked at the start, only when somebody changes the mode: one that does not answer then refuses the change after 20 seconds. At most eight such questions wait at once; a further one is refused at once.
 
 The times and the memory measured for power-profiles-daemon (2026-12-23) are not measured again for this service.
 

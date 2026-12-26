@@ -83,6 +83,19 @@ fn both(epp: &str, governor: &str, bias: &str) -> Vec<String> {
 
 const ALL: [Mode; 3] = [Mode::PowerSaver, Mode::Balanced, Mode::Performance];
 
+#[tokio::test]
+async fn a_ninth_question_is_refused_unasked() {
+    let slots = tokio::sync::Semaphore::new(crate::AT_ONCE);
+    let held = slots.acquire_many(crate::AT_ONCE as u32 - 1).await.unwrap();
+    // The eighth is asked, and while it waits the ninth is not.
+    let eighth = crate::bounded(&slots, async {
+        !crate::bounded(&slots, async { panic!("asked") }).await
+    });
+    assert!(eighth.await);
+    drop(held);
+    assert!(crate::bounded(&slots, async { true }).await);
+}
+
 #[test]
 fn each_mode_on_intel() {
     let t = Tree::new("intel");
