@@ -5,7 +5,7 @@ status: in-progress
 owner: apps-coordinator
 area: apps
 created: 2026-12-24
-updated: 2026-12-26T15:09Z
+updated: 2026-12-26T15:15Z
 parent: T423
 ---
 
@@ -64,3 +64,4 @@ Waits for the owner's answer on T423, question 1. The framework needs no change:
 - 2026-12-26T15:03Z Run 51960731048 started its x86_64 build at 14:45 UTC after the arm64 jobs. The x86_64 tests started at 14:51. The installed restore check still depends on T1509.
 - 2026-12-26T15:04Z The x86_64 unit job in 51960731048 passed all 13 placement checks, with 681 Files passes and one helper skip. I also reapplied the tested Files tree to 833f63443 and checked strict types and seven local suites. 228 passed and 22 skipped. Still waiting for x86_64 window checks.
 - 2026-12-26T15:09Z Landed in 022b60835. Joint run 51960731048 passed in about 45 minutes. Both architectures passed all 65 window checks with the same case names and all three first frames showed 22 correct rows. Each had 912 app passes with two helper skips. The T1684 restore change is with Kit. Check actual placement and size in the installed desktop.
+- 2026-12-26T15:15Z Checked the next Files changes on Kit’s proposed single-process database, f5f574499. Types and 409 local tests passed, with 90 skips. The OS team is updating two installed readers in T1704. The Files guide still describes schema version 4. Correct the migration and placement notes for version 6.

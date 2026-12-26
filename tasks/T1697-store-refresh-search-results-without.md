@@ -1,11 +1,11 @@
 ---
 id: T1697
 title: Store — Refresh search results without replacing a good catalog on failure
-status: in-progress
+status: done
 owner: Store index agent
 area: apps
 created: 2026-12-26
-updated: 2026-12-26T15:11Z
+updated: 2026-12-26T15:16Z
 parent: T508
 ---
 
@@ -18,7 +18,7 @@ Reuse the Store’s selection of exact builds. Only a current enabled source can
 ## Done when
 
 - [x] Compare full source and branch matches with the existing Store reader. On reopening, show the last complete listings before another import. A failed refresh and a successful empty catalog must have different effects.
-- [ ] Keep a second reader live during replacement. Cancel midstream, switch source revisions, disable and remove a source, and verify that no late reply or half-written catalog appears. Keep other sources intact.
+- [x] Keep a second reader live during replacement. Cancel midstream, switch source revisions, disable and remove a source, and verify that no late reply or half-written catalog appears. Keep other sources intact.
 - [x] Measure memory, publication time and search availability with generated listings. Report what remains for Kit, actual source access and both installed targets.
 
 ## Log
@@ -45,3 +45,16 @@ Reuse the Store’s selection of exact builds. Only a current enabled source can
 - 2026-12-26T15:07Z checked: Measure memory, publication time and search availability with generated listings. Report what remains for Kit, actual source access and both installed targets.
 - 2026-12-26T15:09Z The independent prototype and replay are ready for review. Run build/t1697/replay to produce fresh evidence under latest. The comparison leaves provider and schema choices open. Kit T1699 and coordination of service changes with the final commit still need review.
 - 2026-12-26T15:11Z Replayed the batch trial including competing imports and the change after the last cancel point. The 24 matcher, 17 lifecycle, three contention and two duplicate cases passed. No sampled search saw a partial listing. The overlap with an unrelated local write reproduced T1699 again. Kit has accepted that work.
+- 2026-12-26T15:11Z Comparing one source controller with the unguarded writer. It will track when a change is pending, rejected or accepted. On acceptance the affected source must disappear from both subscribers before the local transaction is available. Checking a fresh connection in that interval and after re-enable.
+- 2026-12-26T15:14Z The comparison tags each database reading with the source revision at dispatch. It checks counts and pages independently for two subscribers before merging sources. A hidden source can otherwise consume all 24 slots and hide the unaffected source too.
+  - Testing fresh connections against an independent generated service answer while the local database is locked and again after reconciliation.
+- 2026-12-26T15:14Z With one simulated source authority, both subscribers hid a source as soon as a disable, removal or replacement was accepted. Pending or rejected changes kept the last complete result. All six cases passed, covering both sides of the worker’s final commit decision. Across 80 callbacks, 148 explicit reads and 30 connection reopens no obsolete or partial page appeared.
+  - After that decision, unguarded SQL could still show 3,428 obsolete rows and hide the other source from the first page. Re-enabling could bring them back. Checking the accepted identity revision before merging pages kept the other source available until a matching reading arrived.
+  - The trial needs a durable service revision, initial snapshot and ordered changes. Without a trusted answer it withheld results. It does not fix Kit T1699. Replay and limits are under build/t1697/guard.
+- 2026-12-26T15:14Z checked: Keep a second reader live during replacement. Cancel midstream, switch source revisions, disable and remove a source, and verify that no late reply or half-written catalog appears. Keep other sources intact.
+- 2026-12-26T15:15Z I ran the worker and guarded source changes with Kit f5f574499 in an isolated copy. All six cases passed, including 30 reopens. The earlier stale listing in T1699 published immediately. No stale or partial page appeared with the simulated authority. A real source revision and ordered service updates remain to be proven.
+- 2026-12-26T15:16Z done
+
+## Result
+
+The generated import kept complete search results available. The source-change trial hid superseded results across two subscribers and 30 reopens using a simulated source service. The real service and both installed targets remain to check.
