@@ -184,6 +184,9 @@ pub struct ShellProc {
     /// holds a non-zero exclusive zone in the layout, not for its first
     /// commit, which carries no zone yet (T351).
     pub reserves: bool,
+    /// It makes a surface, so READY=1 waits for it (all but a piece whose
+    /// file says `shows = no`; T1505).
+    pub shows: bool,
     /// The namespace of the layer surface of its that is the launcher's
     /// (`launcher` in its piece file, which needs `feed = yes`; a `--shell`
     /// command never has one): launcher.rs, T972.
@@ -201,7 +204,7 @@ impl ShellProc {
 
     /// A piece from a folder: a program and its arguments, run with no shell.
     pub fn piece(name: String, d: crate::pieces::Decl) -> Self {
-        Self { launcher: d.launcher, apps: d.apps, ..Self::with(name, Launch::Argv(d.argv), d.reserves, d.feed, d.keys, d.awake) }
+        Self { launcher: d.launcher, apps: d.apps, shows: d.shows, ..Self::with(name, Launch::Argv(d.argv), d.reserves, d.feed, d.keys, d.awake) }
     }
 
     /// Its process runs now (not between two starts, not stopped).
@@ -219,6 +222,7 @@ impl ShellProc {
             name,
             launch,
             reserves,
+            shows: true,
             feed,
             keys,
             awake,
@@ -354,7 +358,8 @@ fn try_spawn(state: &mut Comp, i: usize) -> std::io::Result<()> {
             return Err(std::io::Error::other(format!("could not watch the process ({e}): killed")));
         }
     };
-    if let Err(e) = state.dh.insert_client(ours, Arc::new(ClientState { shell: Some(i), shell_run: generation, ..ClientState::default() })) {
+    let socket = Some(std::os::fd::AsRawFd::as_raw_fd(&ours));
+    if let Err(e) = state.dh.insert_client(ours, Arc::new(ClientState { socket, shell: Some(i), shell_run: generation, ..ClientState::default() })) {
         state.handle.remove(watch);
         abandon(child);
         return Err(std::io::Error::other(format!("could not make its connection ({e}): killed")));
@@ -624,14 +629,15 @@ pub struct ReadyWait {
     timer: Option<RegistrationToken>,
 }
 
-/// Under systemd: send READY=1 once every shell process is in (its first
+/// Under systemd: send READY=1 once every shell process that shows something is in (its first
 /// layer surface's first state committed, or the painter's global bound),
 /// or is left stopped, or at `READY_BOUND` from `start`, whichever comes
 /// first. Called before the shell's processes are started.
 pub fn wait_ready(state: &mut Comp, notify: String, status: String, start: Instant) {
-    let waiting = vec![true; state.shell.len()];
+    let waiting: Vec<bool> = state.shell.iter().map(|p| p.shows).collect();
+    let none = !waiting.contains(&true);
     state.ready_wait = Some(ReadyWait { notify, status, waiting, timer: None });
-    if state.shell.is_empty() {
+    if none {
         return send_ready(state, "no shell process to wait for");
     }
     let timer = state.handle.insert_source(Timer::from_deadline(start + READY_BOUND), |_, _, state| {
@@ -678,7 +684,7 @@ pub fn layer_committed(state: &mut Comp, i: usize, first: bool, buffer: bool, zo
     if state.ready_wait.is_none() {
         return;
     }
-    let u = state.usable_rect();
+    let u = state.usable_rect(state.main_screen());
     tracing::info!(
         "session: shell process `{}`: a layer surface committed (first {first}, buffer {buffer}, exclusive zone {zone:?}); usable area {},{} {}x{}",
         state.shell[i].name,
@@ -729,7 +735,7 @@ fn send_ready(state: &mut Comp, why: &str) {
     }
     match crate::session::notify(&w.notify, &format!("READY=1\nSTATUS={}", w.status)) {
         Ok(()) => {
-            let u = state.usable_rect();
+            let u = state.usable_rect(state.main_screen());
             tracing::info!(
                 "session: READY=1 sent {:.0} ms after start ({why}); usable area {},{} {}x{}",
                 state.ms_since_start(),

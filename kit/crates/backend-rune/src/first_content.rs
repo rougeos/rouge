@@ -132,6 +132,7 @@ pub(crate) fn set_holds(holds: bool) {
 
 /// A window is made held, at the app's start or later.
 pub(crate) fn window_made(slot: Slot) {
+    crate::first_rows::opened(slot);
     if !HOLDS.load(Ordering::Relaxed) {
         #[cfg(target_os = "linux")]
         crate::ping::window_shown();

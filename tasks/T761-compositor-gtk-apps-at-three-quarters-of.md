@@ -1,12 +1,11 @@
 ---
 id: T761
 title: Compositor: GTK apps at three quarters of their size, a first trial
-status: in-progress
+status: done
 owner: t378-toolkit-look
 area: kit
 created: 2026-12-23
-updated: 2026-12-24T18:41Z
-blocked: The look at an image that has T1188 and this part. The base needs install lines for rouge-gtk-style and its unit, and the portal's pin moved: both are with the base system's coordinator (T1296's thread of messages). Nothing is being built here meanwhile.
+updated: 2026-12-25T07:12Z
 preview: page GTK apps at our size
 ---
 
@@ -216,3 +215,12 @@ Lean: 1
   - Turned on, for the twelfth build. Not run again: the unit is what the OS side tried, and the check of it is started by hand.
   - Two small things seen: the panel with the keys ends one pixel short of the window's right edge, and the desktop refused the menu's hold on the keyboard and pointer twice in its log (the menu worked). Both are looked at next.
 - 2026-12-24T18:41Z On, on main in b44df5649; kit run 51640389189 on arm64 and macOS, desktop run 51640394019 on both processor types, and desktop run 51643588724 on the tree that landed, read job by job (the kit run's x86_64 jobs were still running then). It is in the image with the OS side's pin of this build.
+- 2026-12-25T07:12Z done
+
+## Result
+
+GTK apps are drawn at three quarters of their size with their font raised, and the switch is on in the image.
+
+- On main in b44df5649. Seen on a real machine by the OS side with the eighth build: Calculator from Flathub is three quarters of its size, its text is as large as our own apps', a click, typing and the menu work; Firefox keeps its size.
+- The two small things seen there were followed in T1484, which is done.
+- For later, each with its own task: a GTK app on the owner's laptop and one store app (T755).

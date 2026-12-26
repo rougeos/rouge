@@ -516,8 +516,8 @@ impl Comp {
     /// last asked to have, which its content may not have yet.
     fn frame_meant(&self, w: &Window) -> Rectangle<i32, Logical> {
         match mode_of(w) {
-            Mode::Fullscreen { .. } => self.output_rect(),
-            Mode::Maximized => self.usable_rect(),
+            Mode::Fullscreen { .. } => self.output_rect(self.window_screen(w)),
+            Mode::Maximized => self.usable_rect(self.window_screen(w)),
             Mode::Normal => {
                 let mut frame = self.whole_of(w);
                 if let Some(asked) = data(w).and_then(|d| d.borrow().asked()) {
@@ -535,7 +535,7 @@ impl Comp {
     /// hidden. None: it has no parent.
     pub fn place_over(&self, dialog: &Window, size: Size<i32, Logical>) -> Option<Point<i32, Logical>> {
         let parent = parent_of(dialog)?;
-        let (over, bar, area) = (self.frame_meant(&parent), Self::bar_of(dialog), self.place_area());
+        let (over, bar, area) = (self.frame_meant(&parent), Self::bar_of(dialog), self.place_area(self.window_screen(&parent)));
         let frame = Size::from((size.w, size.h.saturating_add(bar)));
         let beside = |d: &&Window| *d != dialog && parent_of(d).as_ref() == Some(&parent);
         let others: Vec<_> = self.space.elements().rev().filter(beside).take(STEPS).map(|d| self.whole_of(d)).collect();
@@ -572,7 +572,7 @@ impl Comp {
     /// little as needed.
     fn put_inside(&mut self, w: &Window) {
         let Some(at) = self.space.element_location(w).filter(|_| mode_of(w) == Mode::Normal) else { return };
-        let (f, area) = (self.whole_of(w), self.place_area());
+        let (f, area) = (self.whole_of(w), self.place_area(self.window_screen(w)));
         let x = clamp(f.loc.x as i64, area.loc.x, area.size.w, f.size.w);
         let y = clamp(f.loc.y as i64, area.loc.y, area.size.h, f.size.h);
         if (x, y) != (f.loc.x, f.loc.y) {

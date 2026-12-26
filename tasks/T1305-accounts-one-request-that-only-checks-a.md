@@ -1,11 +1,11 @@
 ---
 id: T1305
 title: Accounts: one request that only checks a password, for the lock screen
-status: in-progress
+status: done
 owner: t1305-check
 area: os
 created: 2026-12-24
-updated: 2026-12-24T18:44Z
+updated: 2026-12-25T05:28Z
 parent: T1276
 ---
 
@@ -25,12 +25,12 @@ Design: desktop/compositor/docs/proposals/lock-and-sign-in.md, sections 5 and 6.
 
 ## Done when
 
-- [ ] Right, wrong and busy are answered; nothing is opened, mounted or repaired by it
-- [ ] A sandboxed app cannot reach the socket; nobody can ask about another account
-- [ ] One check for an account at a time, a time limit for a connection that says nothing, and a limit of connections for each account
-- [ ] A password typed with a composed or a separate accent opens the same account, after creation, a change and a repair
-- [ ] With less than a check's memory free, the answer says so and no program is ended
-- [ ] Spec 26 section 18.4 says what is built; both outside harnesses have read it
+- [x] Right, wrong and busy are answered; nothing is opened, mounted or repaired by it
+- [x] A sandboxed app cannot reach the socket; nobody can ask about another account
+- [x] One check for an account at a time, a time limit for a connection that says nothing, and a limit of connections for each account
+- [x] A password typed with a composed or a separate accent opens the same account, after creation, a change and a repair
+- [x] With less than a check's memory free, the answer says so and no program is ended
+- [x] Spec 26 section 18.4 says what is built; both outside harnesses have read it
 
 ## Log
 
@@ -63,3 +63,28 @@ Design: desktop/compositor/docs/proposals/lock-and-sign-in.md, sections 5 and 6.
 - 2026-12-24T18:44Z Pushed base/password-check (f6c426217).
   - Full base run 51646315908 and accounts-root run 51646315903 are under way.
   - Planted faults all caught.
+- 2026-12-24T19:57Z For the next build of the account service (T803's): the room for a password check counts free compressed swap that nothing could fill, on a computer whose memory is mostly held by devices. It takes the same bound as the memory guard: no more than the memory that can be moved there (found in the reading of T1308). It holds up nothing here.
+- 2026-12-24T20:29Z accounts-root run green.
+  - base run still under way: it builds the kernel from source (65 min on aarch64).
+  - x86_64 image still in its build step at 20:30Z; coordinator told, waiting.
+- 2026-12-24T21:30Z Both runs green on f6c426217: base 51646315908 and accounts-root 51646315903.
+  - LK1 to LK6 pass in the VM. A check: 1.42 s middle, 2.42 s slowest of 38; two accounts at once 2.85 s.
+  - Ready for the coordinator's review and landing.
+- 2026-12-24T21:32Z checked: Right, wrong and busy are answered; nothing is opened, mounted or repaired by it
+- 2026-12-24T21:32Z checked: A sandboxed app cannot reach the socket; nobody can ask about another account
+- 2026-12-24T21:32Z checked: One check for an account at a time, a time limit for a connection that says nothing, and a limit of connections for each account
+- 2026-12-24T21:32Z checked: A password typed with a composed or a separate accent opens the same account, after creation, a change and a repair
+- 2026-12-24T21:32Z checked: With less than a check's memory free, the answer says so and no program is ended
+- 2026-12-24T21:32Z checked: Spec 26 section 18.4 says what is built; both outside harnesses have read it
+- 2026-12-24T21:32Z done
+- 2026-12-25T05:28Z Added for the desktop: an admitted connection is told {"answer":"ready"} (check and sign-in screen), committed on base/joint-1, not pushed.
+
+## Result
+
+On main. The lock screen can ask whether a password is right, and nothing is opened, mounted or repaired by it.
+
+- Only the program that leads the person's own session is answered, about that person alone. A sandboxed app, a second connection and root are closed without an answer.
+- In the image's test a check takes 1.4 s in the middle, 2.4 s at the slowest of 38, and 2.8 s with two people's checks at once.
+- With too little memory the answer says so, no program is ended, and the recovery key still works.
+- The full run: 245 tests pass, 6 recorded, none failed. Both outside harnesses read it before.
+- Not tried on a real computer yet: the case where compressed memory has to make the room. The waits after wrong passwords are T1307.

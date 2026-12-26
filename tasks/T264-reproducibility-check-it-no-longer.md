@@ -1,11 +1,11 @@
 ---
 id: T264
 title: Reproducibility check: it no longer finishes within a job's time limit
-status: in-progress
-owner: t264-repro
+status: done
+owner: os-coordinator
 area: os
 created: 2026-12-21
-updated: 2026-12-24T10:08Z
+updated: 2026-12-25T00:39Z
 ---
 
 ## Goal
@@ -23,7 +23,7 @@ AGENTS.md: bit-for-bit identical images are a goal, measured on every build.
 ## Done when
 
 - [x] Where the 312 minutes go is measured per element (kernel, Node, the module, the rest), and why two builds of the same thing differ by two hours
-- [ ] The check is split so that no job is near the limit (for instance one pair of jobs per heavy element, compared separately), or made lighter in a way that still proves what it claims;
+- [x] The check is split so that no job is near the limit (for instance one pair of jobs per heavy element, compared separately), or made lighter in a way that still proves what it claims;
   - a run on main is green with Node and the module in it
 - [x] os/docs/ci.md says how long it takes and when it runs
 
@@ -105,3 +105,27 @@ AGENTS.md: bit-for-bit identical images are a goal, measured on every build.
   - A saved entry with a missing piece is mended when the element is built again; before, the old one was kept.
   - Until then the daily check names one element as not compared.
 - 2026-12-24T10:08Z On main's full run 51550102608 the change of the cache tool behaves: every image job green. Left: one daily check on main that is green with Node and the module in it.
+- 2026-12-24T20:25Z The daily run has not started by its clock: the first turn was 18:17Z today, and at 20:25Z GitHub had started none (it has never started any run of this repository by a clock). GitHub reports no trouble.
+  - Today's check is started by hand as soon as main's run 51640776557 has ended, on what main then ships.
+  - If tomorrow's turn passes as well, the cause is looked for, or main's own run starts the check once a day.
+- 2026-12-24T21:16Z Today's identical-build check is started by hand on main, after main's green run. Tomorrow after 18:17Z: whether GitHub starts it by its clock.
+- 2026-12-24T22:56Z assigned: os-coordinator
+- 2026-12-24T22:56Z Today's check (51668423135): image, Rust, Node and kernel are green, each built twice and identical. The part for freedesktop-sdk's own elements is still building (1 h 40 min so far). The coordinator reads it when it ends.
+- 2026-12-24T23:14Z GitHub's clock did start today's check, 4 h 47 min late: due at 18:17Z, started at 23:04Z (51683179520, on 909d540dd). It waits until the one started by hand has ended.
+  - So nothing is moved into main's own run. A daily check that has not come by the evening is late, not missing.
+- 2026-12-24T23:53Z Today's check (51668423135) has ended: 183 of 185 parts that we build of freedesktop-sdk are identical, none differs, and image, Rust, kernel and Node are green. It is red for two parts that were not compared.
+  - cryptsetup: main has freedesktop-sdk's own copy, which its cache serves. Nothing of ours was built, so there is nothing to compare.
+  - cryptsetup-lvm2-stage1: main's saved copy lacks a part since 23 December. BuildStream takes it as absent, so main would build it when it next needs it.
+  - The check now settles both: the first is named as not ours, the second is built two times and compared. One of our own parts that is missing stays red.
+  - It is run once more by hand on main with that.
+- 2026-12-24T23:54Z Built twice on their own (51688883235): cryptsetup-lvm2-stage1 is identical. cryptsetup came from freedesktop-sdk's own cache both times, as thought.
+  - The full check with the repaired tool is queued on main: 51689640057.
+- 2026-12-25T00:39Z checked: The check is split so that no job is near the limit (for instance one pair of jobs per heavy element, compared separately), or made lighter in a way that still proves what it claims;
+- 2026-12-25T00:39Z done
+
+## Result
+
+The check ends, and is green on main with Node and the framework's module in it (run 51689640057).
+- Of 258 parts, 257 come out the same, byte for byte, when built again. The last one is freedesktop-sdk's own copy, served by its cache, and not ours to compare.
+- A planted difference still turns it red.
+- It runs once a day; a part is built again only when its key is new, so a day with few changes takes minutes.

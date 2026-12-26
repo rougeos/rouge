@@ -1875,9 +1875,11 @@ enum Unreached {
 
 /// The app `id`, started if it does not run: by its unit when it is the image's, else by the bus.
 /// The person's press is taken only once there is a bus and, for the image's, a unit: a request
-/// that ends before that keeps it. `send` is given the process that then holds the name, checked as [`forward`] checks it, whether it
-/// was asked to start, what is left of `times.all`, and the platform data with that press; it says None when the call is known not to
-/// have reached the app, which was ending.
+/// that ends before that keeps it.
+///
+/// `send` is given the process that then holds the name, checked as [`forward`] checks it, whether
+/// it was asked to start, what is left of `times.all`, and the platform data with that press. It
+/// says None when the call is known not to have reached the app, which was ending.
 fn reach_owner<T>(id: &str, is_image: bool, handing: &Handing, times: Times, mut send: impl FnMut(&Connection, &str, bool, Duration, &VarDict) -> Option<T>) -> Result<T, Unreached> {
     use Unreached::{Failed, GivenUp, Unseen};
     let conn = match BusAt::for_request(handing).connect(SETUP_WITHIN) {

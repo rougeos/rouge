@@ -15,16 +15,21 @@ killed four times, Files stops and comes back each time by the session's
 target and not as after a crash, and a launch then opens its window. Then one
 kill with a copy of the unit that lacks its two lines, After= and PartOf= the
 session's target, which must not read the same: so the step can see a fault.
+That last kill is made with a window open: the app, which nothing then stops,
+ends by itself, and the caller reads how in the journal (T1522).
 From kit's trial of the unit (T574).
 """
 import json
 import os
+import pwd
 import signal
 import subprocess
 import sys
 import time
 
-APP, COMP, TARGET = "app-com.rougeos.Files.service", "rouge-compositor.service", "graphical-session.target"
+APP, TARGET = "app-com.rougeos.Files.service", "graphical-session.target"
+# The system unit that runs the compositor of the person this runs as.
+COMP = f"rouge-session@{pwd.getpwuid(os.getuid()).pw_name}.service"
 LINES = (f"After={TARGET}", f"PartOf={TARGET}")
 COPY = f"{os.environ['XDG_RUNTIME_DIR']}/systemd/user/{APP}"
 
@@ -42,6 +47,9 @@ def show(unit, *names):
 def pid(unit):
     """The unit's main process while it is active, else 0."""
     s = show(unit, "ActiveState", "MainPID")
+    if unit == COMP:
+        out = run("systemctl", "show", "-pActiveState", "-pMainPID", unit)[1]
+        s = dict(line.split("=", 1) for line in out.splitlines() if "=" in line)
     return int(s.get("MainPID") or 0) if s.get("ActiveState") == "active" else 0
 
 
@@ -111,6 +119,10 @@ def main(reader):
         run("systemctl", "--user", "daemon-reload")
         run("systemctl", "--user", "restart", APP)
         res["copy in use"] = show(APP, "FragmentPath").get("FragmentPath") == COPY and bool(wait(lambda: pid(APP), 15))
+        run("busctl", "--user", "--timeout=25", "call", "com.rougeos.Files", "/com/rougeos/Files",
+            "org.freedesktop.Application", "Activate", "a{sv}", "0")
+        res["ending"] = {"window": bool(wait(lambda: windows(reader), 30, 0.5)), "pid": pid(APP),
+                         "invocation": show(APP, "InvocationID").get("InvocationID", "")}
         res["without"] = kill()
     except Exception as e:  # noqa: BLE001
         res["failed"] = f"{type(e).__name__}: {e}"

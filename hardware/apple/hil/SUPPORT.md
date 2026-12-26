@@ -7,7 +7,7 @@ Do not edit manually.
 
 | Board | SoC | Target Pin | Support Progress | Pass / Applicable | Partial | Fail | Untested |
 | --- | --- | --- | --- | ---: | ---: | ---: | ---: |
-| `j313` — MacBook Air 13" (M1) | M1 | `7.4.0-rouge-apple` (`1291708fd`) | `[##############------]` 69.0% | 40 / 58 | 9 | 3 | 6 |
+| `j313` — MacBook Air 13" (M1) | M1 | `7.4.0-rouge-apple` (`9ce7eb480`) | `[##############------]` 69.0% | 40 / 58 | 9 | 3 | 6 |
 | `j813` — MacBook Air 13" (M5) | M5 | _unpinned_ | `[--------------------]` 0.0% | 0 / 69 | 0 | 0 | 69 |
 
 ## Category Breakdown

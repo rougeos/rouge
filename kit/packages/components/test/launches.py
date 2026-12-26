@@ -208,7 +208,7 @@ class Started:
     def events(self, kind=None):
         try:
             evs = [json.loads(l) for l in open(self.out) if l.strip()]
-        except OSError:
+        except (OSError, ValueError):  # not written yet, or half a line
             return []
         return [e for e in evs if kind is None or e.get("event") == kind]
 
@@ -1404,7 +1404,7 @@ def from_bus(work):
         def events(self):
             try:
                 return [json.loads(l) for l in open(self.out) if l.strip()]
-            except OSError:
+            except (OSError, ValueError):  # not written yet, or half a line
                 return []
 
         def launches(self):
@@ -1419,7 +1419,7 @@ def from_bus(work):
         def first_calls(self):
             try:
                 return [json.loads(l) for l in open(self.err, errors="replace") if '"first-call"' in l]
-            except OSError:
+            except (OSError, ValueError):  # not written yet, or half a line
                 return []
 
         def stop(self):
@@ -3620,14 +3620,37 @@ def loading(work):
                 second.kill()
 
 
+# Run by `say_if_stuck`: after argv[1] seconds, on standard error, each pipe its parent holds with
+# every process that holds an end of it (pid:descriptor, r or w), then the list of processes.
+SAY_WHERE = """
+import os, sys, time
+time.sleep(float(sys.argv[1]))
+os.dup2(2, 1)
+ends = {}
+for pid in filter(str.isdigit, os.listdir("/proc")):
+    try:
+        for fd in os.listdir(f"/proc/{pid}/fd"):
+            to = os.readlink(f"/proc/{pid}/fd/{fd}")
+            if to.startswith("pipe:"):
+                flags = open(f"/proc/{pid}/fdinfo/{fd}").read().split("flags:")[1].split()[0]
+                ends.setdefault(to, []).append((int(pid), f"{pid}:{fd}{'w' if int(flags, 8) & 1 else 'r'}"))
+    except OSError:  # it ended meanwhile, or is another user's
+        pass
+for to, held in ends.items():
+    if any(pid == os.getppid() for pid, _ in held):
+        print(to, *(end for _, end in held), flush=True)
+os.execvp("ps", ["ps", "-eo", "pid,ppid,stat,etimes,wchan:24,args"])
+"""
+
+
 def say_if_stuck():
     """Shortly before this script is stopped (240 s, parts/*-launches.sh), the log gets where each of its
-    threads is and what every process waits for: it was once stopped after 137 s of silence, in a step
-    whose waits all have an end (T661). Neither needs this script to run on: the first is written by a
-    thread of the interpreter's own, the second by a process of its own, returned to be ended."""
+    threads is, who holds the other ends of its pipes and what every process waits for. It was twice
+    stopped after two minutes of silence, the second time in the start of a program, which waits until
+    nobody holds the writing end of a pipe (T661). None needs this script to run on: the first is
+    written by a thread of the interpreter's own, the rest by a process of its own, returned to be ended."""
     faulthandler.dump_traceback_later(STUCK_AFTER_S)
-    return subprocess.Popen([sys.executable, "-c", f"import os, time; time.sleep({STUCK_AFTER_S}); os.dup2(2, 1); "
-                             "os.execvp('ps', ['ps', '-eo', 'pid,ppid,stat,etimes,wchan:24,args'])"])
+    return subprocess.Popen([sys.executable, "-c", SAY_WHERE, str(STUCK_AFTER_S)])
 
 
 def main():

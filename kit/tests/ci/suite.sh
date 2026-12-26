@@ -136,7 +136,12 @@ debug-check)
   # with its reason. Here because the dependencies have just been checked with the same profile.
   # Not the web engine's two crates (a prototype): they download the engine and compile a TLS
   # library, 330 s and not 22. It sees the Linux code: the macOS code is read by no job.
-  stage clippy "rustup component add clippy && cargo clippy --locked --workspace --exclude kit-web-cef --exclude web-probe --all-targets --keep-going -- -D warnings" || failed=1
+  # A finding has a line that begins FAIL, which is what `tests/tools/ci status` and the summary show.
+  stage clippy "rustup component add clippy && cargo clippy --locked --workspace --exclude kit-web-cef --exclude web-probe --all-targets --keep-going -- -D warnings 2>&1 \
+    | awk '/^error/ { e = \$0 } e && /^ *--> / { print \"FAIL clippy kit/\" \$2 \": \" e; e = \"\" } { print }'" || failed=1
+  # The same for the system helper's workspace (T1374), whose crates nothing else here has fetched.
+  stage clippy-system "cd system && cargo clippy --locked --workspace --all-targets --keep-going --message-format=short -- -D warnings 2>&1 \
+    | sed -E 's#^([^ ]+: error.*)#FAIL clippy kit/system/\1#' || { echo 'FAIL clippy kit/system'; exit 1; }" || failed=1
   ;;
 conformance)
   setup

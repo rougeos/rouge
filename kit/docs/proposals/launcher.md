@@ -35,45 +35,46 @@ round (M):
 | Two letters typed at once, 24 times | lost each time | kept each time |
 | The shell is busy for 1.5 s | 1,463 ms | 17 ms |
 
-The real panel, built (M, gh-51432755619: a hosted arm64 runner, no graphics card, the bar and the
-launcher in one program):
+The real panel, built (M, gh-51730903785: a hosted arm64 runner, no graphics card, the bar and the
+launcher in one program, with icons that a stand-in helper takes 10 ms each to read; two turns, the
+middle of the two medians and the worse of the two worsts):
 
 | | 40 apps | 500 apps |
 | --- | --- | --- |
 | From the key to the refresh that shows it: the median, and the worst of 30 | 17 ms, 18 ms | 17 ms, 18 ms |
-| From the first letter to its results: the median, and the worst of 8 | 44 ms, 50 ms | 52 ms, 57 ms |
-| From a later letter to its results: the median, and the worst of 26 | 18 ms, 45 ms | 18 ms, 51 ms |
-| Ready, after the compositor's start | 2,601 ms | 2,566 ms |
-| The program's memory at rest | 329 MB | 341 MB |
+| From the first letter to its results: the median, and the worst of 8 | 48 ms, 64 ms | 51 ms, 63 ms |
+| From a later letter to its results: the median, and the worst of 26 | 26 ms, 49 ms | 26 ms, 70 ms |
+| Ready, after the compositor's start | 2,467 ms | 2,506 ms |
+| The program's memory at rest | 324 MB | 347 MB |
+
+Before T1506 the same job read, for the first letter, 67 to 68 ms at the median with 40 apps and 72 with
+500, and for a later letter 65 to 69 ms at the 95th percentile, where it now reads 47 to 51.
 
 A key that comes in the very frame of the closing waits for the next one: 33 ms.
 
-On two machines with a graphics card and a screen of 60 Hz, one frame 16.7 ms (M, 2026-12-24, with
+On a laptop with a screen of 60 Hz, one frame 16.7 ms (M, 2026-12-24, with
 `kit/tests/bench/launcher_lab.py`, before the icons were read ahead, "Kept warm"). The median, the 95th
 percentile and the most, in ms:
 
 | | 40 apps | 500 apps |
 | --- | --- | --- |
-| A laptop: from the key to the refresh that shows it, 30 times | 26, 32, 32 | 25, 33, 35 |
+| From the key to the refresh that shows it, 30 times | 26, 32, 32 | 25, 33, 35 |
 | From the first letter to its last change, 16 times | 73, 154, 154 | 139, 157, 157 |
 | From a later letter to its last change, 53 times | 33, 67, 132 | 32, 149, 149 |
 | The program's memory at rest | 124 MB | 134 MB |
-| A desktop machine: from the key to the driver's answer, 30 times | 2.6, 2.9, 5.5 | 1.8, 2.1, 4.4 |
-| From the first letter to its last change, 16 times | 42, 106, 106 | 101, 115, 115 |
-| From a later letter to its last change, 53 times | 4, 65, 98 | 3, 99, 112 |
-| The program's memory at rest | 138 MB | 159 MB |
 
 - **The last change after a letter is an icon,** not a result. On a hosted runner the names came once, at 37 to
-  47 ms, and the icons one by one until 155 to 203 (gh-51530335653). Both machines' times fit that.
-- **The second machine's driver answers the first change after a pause at once,** and only the next one at
-  the refresh. The refresh that shows the panel comes 1 to 16 ms after that answer, 8 at the median. So it is
-  on the screen in about 10 ms, 22 at the most: worked out from the two, not measured.
-
+  47 ms, and the icons one by one until 155 to 203 (gh-51530335653). The laptop's times fit that.
 - **A single late time here can be the bar's clock,** which changes at each minute's start: a letter typed 50 ms
   before that has its last change after 104 to 108 ms instead of 57 (M, gh-51538178710: hosted). The script took
   that frame for the letter's. It now types none so near to a minute's start.
 
-Not measured yet: the same with the icons read ahead.
+- **A letter is two frames, the field's and then the list's** (T1506: hosted runners, painted by the
+  processor and by the graphics code without a card). There was a third, with the same pixels: each
+  row's icon asked to be told its box, and the renderer draws a frame to deliver that. An icon given as
+  pixels and fitted into its box no longer asks.
+
+Not measured yet on the laptop: the same with the icons read ahead, and with two frames a letter.
 
 So it is C. The owner asked for "speed speed speed" (D174), and A cannot give one frame: the key goes
 to the shell, which draws, and the picture comes back. C also needs no queue for the first letters.
@@ -220,8 +221,11 @@ The program is never ended then either.
 - **With 40 and 500 apps.** Without a graphics card on a hosted runner. With one on the test PC, by the
   base system's coordinator, with one command: `kit/tests/bench/launcher_lab.py`.
 - **Targets,** from the design: one frame at the median, two at the 95th percentile, for both. The key meets
-  them. A letter does not yet, without a graphics card: the first one takes three frames, and a later one
-  one at the median and three at the 95th percentile.
+  them. A letter does not yet, without a graphics card: the first one's results are there at the third
+  refresh, a later one's at the second at the median and the third at the 95th percentile.
+- **The letter and its list could be one frame,** and are not (ruled, T1506). The renderer would have to
+  hold the frame after a key until the app has answered, a few ms at the most, as a patch of ours; the
+  letter would then come with the list, later than it does now.
 
 ## The order
 

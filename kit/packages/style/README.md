@@ -224,6 +224,42 @@ Among the cases:
 - `@rouge-kit/style/theme.css` is the design's tokens (`kit/design/theme.css`), the one theme
   both resolvers read.
 
+### Pointer shapes
+
+`cursor-*` names the pointer's shape over an element and while a press on it is held, by CSS's
+names: `default`, `none`, `context-menu`, `help`, `pointer`, `progress`, `wait`, `cell`,
+`crosshair`, `text`, `vertical-text`, `alias`, `copy`, `move`, `not-allowed`, `grab`, `grabbing`,
+`col-resize`, `row-resize`, `ew-resize`, `ns-resize`, `nesw-resize`, `nwse-resize`, `zoom-in`,
+`zoom-out`. Any other name is an error that lists these. Inline, it is `style={{ cursor: "grab" }}`.
+The design keeps the arrow on controls (no hand on buttons): this is for text, resizing, dragging
+and the like, not for hover feedback.
+
+It takes the conditions a class takes (`disabled:`, `checked:`, `dark:`, `md:` ...) and a change
+shows at once under a resting pointer. `hover:`, `active:` and `focus:` do not take it, as they take
+only what is painted without a rebuild.
+
+An element that names none has the shape of the nearest one above it that names one. Three keep
+their own unless they name another themselves: a text field and selectable text the I-beam, a link
+in text the hand (in CSS the last two would take the ancestor's). A run inside a text takes none.
+While the button is held on an element that takes the press, its shape stays wherever the pointer
+goes.
+
+What a system does not have:
+
+| Kind | macOS | Rouge's desktop |
+| --- | --- | --- |
+| `context-menu` | its own | its own |
+| `vertical-text` | its own | the arrow (not in our set) |
+| `help`, `progress`, `wait` | the arrow (macOS offers them only privately, and we use no private interface) | its own |
+| `move` | the open hand | the arrow (not in our set) |
+| `cell` | the crosshair | the arrow (not in our set) |
+| `nesw-resize`, `nwse-resize` | its own from macOS 15, the crosshair before | its own |
+| `zoom-in`, `zoom-out` | their own from macOS 15, the arrow before | the arrow (not in our set) |
+| `col-resize`, `row-resize` | their own | the arrows of `ew-resize` and `ns-resize` |
+
+Another Wayland compositor shows its own theme's picture for each shape the app asks for. The
+canvas entry "Foundations/Layout/Pointer shapes" has them all.
+
 ## Building
 
 - Vite: `styleCompiler({ css })` from `@rouge-kit/style/plugins`, with hot updates (an edit to a

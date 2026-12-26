@@ -8,6 +8,9 @@ is its own check's (desktop/compositor/test/headless-check.py, `launcher`); here
   first picture and with the material as it stays, and the letters typed right after are in its field;
 - Escape takes the text, then the panel, and the window that had the keyboard has it again; the next
   opening starts afresh; nothing is drawn while it is away and nothing changes;
+- a press with the pointer starts that app, of the results and of a second page, and the field keeps
+  the letters typed after it; letters typed as the panel closes are gone at the next opening, and those
+  typed right after an opening are all there;
 - the arrows and Return start the app that was selected, also when one that was installed meanwhile
   comes before it, and the app gets a token that brings its window in front; an app installed or
   removed while the panel is away is right at the next opening;
@@ -17,7 +20,8 @@ is its own check's (desktop/compositor/test/headless-check.py, `launcher`); here
 - at another scale, where the screen is lower than it, the panel is right in its first picture;
 - with 60 apps, their icons are read before anyone looks: once each, the shown page's first, the others
   only while the panel is away; then nothing more runs. So the first picture of a letter's results has
-  every icon, also of apps that no page has shown. The base's picture helper cannot run in a container,
+  every icon, also of apps that no page has shown. A first letter and a Backspace then cost two frames on
+  the screen: the field's and the list's (T1506). The base's picture helper cannot run in a container,
   so a program that takes 100 ms for a picture is in its place in the bundle (tests/bench/launcher_lab.py measures with the real one);
 - with a launcher that throws each time (test/app/faults.tsx of apps/shell), the key has it tried
   again; the program is ended once for it, not again, and the menu bar stays.
@@ -63,7 +67,7 @@ HELPERS = [h for h in (os.environ.get("KIT_SYSTEM_HELPER"), os.path.join(KIT, "t
                        os.path.join(KIT, "system", "target", "release", "kit-system")) if h]
 HELPER = next((h for h in HELPERS if os.access(h, os.X_OK)), None)
 SCREEN, PLATE = (1200, 800), (560, 488)
-LOGO, SPACE, ESC, ENTER, DOWN, BACKSPACE = 125, 57, 1, 28, 108, 14
+LOGO, SPACE, ESC, ENTER, DOWN, BACKSPACE, PAGE_DOWN = 125, 57, 1, 28, 108, 14, 109
 CODES = dict(zip("qwertyuiop", range(16, 26))) | dict(zip("asdfghjkl", range(30, 39))) | dict(zip("zxcvbnm", range(44, 51)))
 # The menu bar's black, between its mark and its middle.
 BAR = (200, 14)
@@ -219,6 +223,11 @@ class Desktop:
         shutil.rmtree(self.work, ignore_errors=True)
 
 
+def ask_ok(ctl, request):
+    answer = ask(ctl, request)
+    assert answer["ok"], (request, answer)
+
+
 def plate_edges(rows, scale=1.0):
     """The plate's middle color, and whether it reaches the plate's edges and no further (its corners
     and its hairline aside), in the middle of the screen at `scale`."""
@@ -322,8 +331,12 @@ def as_it_ships():
         d.type("zz")
         nothing = wait_for(lambda: d.node("launcher-none"), 3, 0.02)
         d.chord()
-        afresh = d.is_closed() and d.is_ready() and d.shows(image) and d.field() == ""
-        check("launcher.starts-afresh", bool(nothing and afresh), {"no_results": bool(nothing), "field": d.field(), "listed": d.listed()})
+        listed_afresh = d.is_closed() and d.is_ready() and d.shows(image)
+        # The field may be a moment behind the list, which is fine; text that stays is not.
+        first = d.field()
+        emptied = wait_for(lambda: d.field() == "", 3, 0.02)
+        check("launcher.starts-afresh", bool(nothing and listed_afresh and emptied),
+              {"no_results": bool(nothing), "field_with_the_list": first, "field_stays": None if emptied else d.field(), "listed": d.listed()})
 
         # Away and at rest. The bar draws once as each minute begins, for its clock (minute.ts): then, and
         # only then, one frame of the program's and the screen's frame that shows it are allowed.
@@ -445,6 +458,128 @@ def as_it_ships():
         d.stop("ships")
 
 
+def pointer_and_closing():
+    """The pointer in the panel, and letters typed as it closes (T1504). Two pages of apps, the last two
+    of which say that they were started."""
+    told = {}
+
+    def prepare(d):
+        for i in range(20):
+            d.install(f"org.example.App{i}", f"App {i:02}")
+        for id, name in (("org.example.ZuluOne", "Zulu One"), ("org.example.ZuluTwo", "Zulu Two")):
+            command, told[id] = d.marks(id)
+            d.install(id, name, command)
+
+    d = Desktop(BUNDLE, prepare=prepare)
+
+    def point(x, y, *states):
+        ask_ok(d.ctl, {"cmd": "test_motion", "x": x, "y": y})
+        for state in states:
+            ask_ok(d.ctl, {"cmd": "test_button", "x": x, "y": y, "state": state})
+            time.sleep(0.2)  # held, so that what the press down does is done before the release
+
+    def press_on(id):
+        """A press in the middle of the node, which is asserted to lie in the panel."""
+        # Bounds are of the surface, which is in the middle of the screen.
+        node = wait_for(lambda: d.node(id), 3, 0.02)
+        if not node:  # the check that follows says what did not come of it
+            return
+        surface, (x, y, w, h) = d.node("launcher")["bounds"], node["bounds"]
+        px, py = (SCREEN[0] - surface[2]) / 2 + x + w / 2, (SCREEN[1] - surface[3]) / 2 + y + h / 2
+        assert w > 0 and h > 0 and abs(px - SCREEN[0] / 2) < PLATE[0] / 2 and abs(py - SCREEN[1] / 2) < PLATE[1] / 2, (id, node["bounds"], surface, px, py)
+        point(px, py, "press", "release")
+
+    def started():
+        wait_for(lambda: any(os.path.exists(f) for f in told.values()), 5, 0.02)
+        time.sleep(0.3)
+        ran = sorted(id for id, f in told.items() if os.path.exists(f))
+        for id in ran:
+            os.remove(told[id])
+        return ran
+
+    def opened():
+        d.is_closed()
+        d.is_ready()
+        d.chord()
+
+    def closed():
+        if d.now()["open"]:
+            d.chord()
+        d.is_closed()
+        d.is_ready()
+
+    try:
+        ready = wait_for(lambda: d.now()["ready"], 40, 0.01) and wait_for(lambda: len(d.listed()[0]) == 20, 8, 0.02)
+        check("launcher.pointer.ready", bool(ready), {"listed": d.listed()[0]})
+        if not ready:
+            return
+
+        # Closed as the letters are typed, by the key and by a press beside the panel in turn: nothing of
+        # them at the next opening, and every letter typed right after it.
+        stayed, lost = [], []
+        for i in range(16):
+            gap, word = 0.004 * (i // 2 % 6), "as" if i % 2 else "df"
+            opened()
+            d.type(word)
+            time.sleep(gap)
+            if i % 2:
+                point(60, 400, "press", "release")
+            else:
+                d.chord()
+            assert d.is_closed(), d.now()
+            d.is_ready()
+            if not wait_for(lambda: d.field() == "", 1.5, 0.02):
+                stayed.append({"round": i, "field": d.field()})
+            d.chord()
+            d.type("gh")
+            typed = wait_for(lambda: d.field() == "gh", 3, 0.02)
+            time.sleep(0.3)  # what the panel's going had still to say has been heard
+            if not typed or d.field() != "gh":
+                lost.append({"round": i, "field": d.field()})
+            d.key(ESC)
+            wait_for(lambda: d.field() == "", 3, 0.02)
+            closed()
+        check("launcher.letters-as-it-closes-are-gone", not stayed, {"rounds": 16, "stayed": stayed})
+        check("launcher.letters-after-an-opening-are-all-there", not lost, {"rounds": 16, "lost": lost})
+
+        # By the keys to the second page, so that the field has not been pressed away from before the tile is (first,
+        # while it still hears the key).
+        opened()
+        d.key(PAGE_DOWN)
+        second = wait_for(lambda: "org.example.ZuluTwo" in d.listed()[0], 3, 0.02)
+        if second:
+            press_on("launcher-org.example.ZuluTwo")
+        ran = started()
+        check("launcher.pointer.a-tile-of-a-page-reached-by-key-starts", bool(second) and ran == ["org.example.ZuluTwo"] and d.is_closed(), {"second_page": bool(second), "started": ran, "open": d.now()["open"]})
+        closed()
+
+        opened()
+        d.type("zu")
+        found = d.shows(["org.example.ZuluOne", "org.example.ZuluTwo"])
+        press_on("launcher-org.example.ZuluTwo")
+        ran = started()
+        check("launcher.pointer.a-result-starts", found and ran == ["org.example.ZuluTwo"] and d.is_closed(), {"found": found, "started": ran, "open": d.now()["open"]})
+        closed()
+
+        opened()
+        press_on("launcher-page-2")
+        second = wait_for(lambda: "org.example.ZuluOne" in d.listed()[0], 3, 0.02)
+        if second:
+            press_on("launcher-org.example.ZuluOne")
+        ran = started()
+        check("launcher.pointer.a-tile-of-the-second-page-starts", bool(second) and ran == ["org.example.ZuluOne"] and d.is_closed(), {"second_page": bool(second), "started": ran, "open": d.now()["open"]})
+        closed()
+
+        opened()
+        press_on("launcher-page-2")
+        d.type("z")
+        typed = wait_for(lambda: d.field() == "z", 3, 0.02)
+        check("launcher.pointer.letters-after-a-dot", bool(typed) and d.now()["open"], {"field": d.field(), "open": d.now()["open"]})
+        closed()
+    finally:
+        d.stop("pointer")
+
+
 def icons_are_there():
     """With every app's icon read while the panel is away."""
     work = tempfile.mkdtemp(prefix="kit-launcher-icons-", dir="/tmp")
@@ -469,8 +604,9 @@ def icons_are_there():
         d.install(id, f"{word} {kind}", icon=icon)
 
     def reads(side=48):
-        """Those that ended at that side."""
-        return [n for n in map(json.loads, open(noted) if os.path.exists(noted) else []) if n[1] == side]
+        """Those that ended at that side. A line that crosses a page of the file can be seen half written."""
+        lines = open(noted).read().split("\n")[:-1] if os.path.exists(noted) else []
+        return [n for n in map(json.loads, lines) if n[1] == side]
 
     d = Desktop(bundle, prepare=lambda d: [add(d, i) for i in range(60)])
     try:
@@ -513,6 +649,30 @@ def icons_are_there():
             d.is_closed()
         time.sleep(0.5)
         check("launcher.icons.in-the-first-picture-of-the-results", all(s["never_shown_before"] == s["found"] == s["with_its_icon"] > 2 for s in saw.values()) and reads() == done, {**saw, "read_meanwhile": len(reads()) - len(done)})
+
+        # What a letter and Backspace cost, with rows that have icons: a frame for the field and one for the
+        # list, or one for both. The bar's clock may add one, as a minute begins.
+        drawn = lambda: ask(d.ctl, {"cmd": "frames"})["frames"]["drawn"]
+
+        def cost(code):
+            from_, before = time.time(), drawn()
+            d.key(code)
+            time.sleep(0.3)  # under the caret's next blink
+            return {"frames": drawn() - before, "minutes_begun": int(time.time() // 60) - int(from_ // 60), "rows": len(d.listed()[0])}
+
+        costs = {}
+        for first, second in ("mu", "ph", "cl"):
+            d.is_ready()
+            d.chord()
+            time.sleep(0.6)
+            costs[first] = cost(CODES[first])
+            d.key(CODES[second])
+            time.sleep(0.3)
+            fewer = len(d.listed()[0])
+            costs[first + second + " back"] = {**cost(BACKSPACE), "rows_before": fewer}
+            d.chord()
+            d.is_closed()
+        check("launcher.icons.two-frames-a-letter", all(1 <= c["frames"] <= 2 + c["minutes_begun"] and c["rows"] > c.get("rows_before", 0) for c in costs.values()), costs)
 
         add(d, 60)
         one_more = wait_for(lambda: len(reads()) > 60, 10)
@@ -597,6 +757,7 @@ def main():
         check("launcher.system-helper", False, "no system helper, so there are no apps to list: none at " + ", ".join(HELPERS))
         return len(failures)
     as_it_ships()
+    pointer_and_closing()
     icons_are_there()
     broken_for_good()
     print(f"{len(failures)} failures", flush=True)

@@ -1010,14 +1010,14 @@ BUS_SERVICE = "[D-BUS Service]\nName=NAME\nExec=/usr/bin/true\n"
 SESSION_PLACES = {
     "user": ("HOME/user", "", "NAME\n"),
     "unit": ("RUN/systemd/user", ".service", UNIT),
-    "dropin": ("RUN/systemd/user/rouge-compositor.service.d", ".conf", DROPIN),
+    "dropin": ("RUN/systemd/user/pipewire.service.d", ".conf", DROPIN),
     "autostart": ("HOME/config/xdg/config/autostart", ".desktop",
                   "[Desktop Entry]\nType=Application\nName=NAME\nExec=/usr/bin/true\n"),
     "bus": ("HOME/config/xdg/data/dbus-1/services", ".service", BUS_SERVICE),
     "bus_exports": ("HOME/config/flatpak/exports/share/dbus-1/services", ".service", BUS_SERVICE),
     "pipewire": ("HOME/config/xdg/config/pipewire/pipewire.conf.d", ".conf", "# NAME\n"),
     "config_unit": ("HOME/config/xdg/config/systemd/user", ".service", UNIT),
-    "config_dropin": ("HOME/config/xdg/config/systemd/user/rouge-compositor.service.d", ".conf", DROPIN),
+    "config_dropin": ("HOME/config/xdg/config/systemd/user/pipewire.service.d", ".conf", DROPIN),
     "config_environment": ("HOME/config/xdg/config/environment.d", ".conf", "FG_SESSION=NAME\n"),
 }
 SESSION_WRITE = """w() { if printf '%b' "$3" > "$2"; then echo "wrote=$1"; else echo "refused=$1"; fi; }\n"""
@@ -1067,7 +1067,7 @@ def session_places(user):
     units = " ".join([mine["unit"][0] + ".service", mine["config_unit"][0] + ".service",
                       f"app-{mine['autostart'][0]}@autostart.service"])
     res["seen"] = as_user(user, f"{again}; for u in {units}; do systemctl --user show -P FragmentPath -P SourcePath $u; done; "
-                                "systemctl --user show -P DropInPaths rouge-compositor.service; "
+                                "systemctl --user show -P DropInPaths pipewire.service; "
                                 f"systemctl --user show-environment | grep FG_SESSION; {bus} ListActivatableNames")[1]
     res["read"] = sorted(p for p, (name, _, _) in mine.items() if name in res["seen"])
     clean("person")
@@ -1225,10 +1225,10 @@ def portal(user):
     """The settings portal as a sandboxed app sees it, under the TEST image's
     own ceiling, with the person's file changed and damaged, and the service
     stopped, killed, frozen and masked. There is no compositor here. What a
-    session gives that this needs is set by hand: the desktop's name, as the
-    leader sets it, and graphical-session.target: the compositor's unit runs a
-    sleep, and the apps that start with a session, which need a compositor,
-    are held back. G3 asks in a real session."""
+    session gives that this needs is set by hand: the desktop's name, and
+    graphical-session.target, through the marker a ready compositor starts
+    (rouge-graphical.target); the apps that start with a session, which need
+    a compositor, are held back. G3 asks in a real session."""
     home = f"/home/{user}"
     folder, unit, front = f"{home}/config/desktop", "rouge-portal.service", "xdg-desktop-portal.service"
     script = f"{WORK}/portal.sh"
@@ -1275,11 +1275,6 @@ def portal(user):
                 lst.append(f"{iface} {f[3]}")
         return {"pid": ctl(f"show -P MainPID {front}")[1].strip(), "offers": sorted(lst),
                 "target": ctl("is-active graphical-session.target")[1].strip()}
-    stand_in = "/run/systemd/user/rouge-compositor.service.d"
-    os.makedirs(stand_in, exist_ok=True)
-    with open(f"{stand_in}/90-fg.conf", "w") as f:
-        f.write("[Service]\nType=simple\nExecStart=\nExecStart=/bin/sleep infinity\nExecStopPost=\n"
-                "ExecStopPost=-/usr/bin/systemctl --user stop graphical-session.target\n")
     held_back = [w for w in os.listdir("/usr/lib/systemd/user/graphical-session.target.wants") if w != unit]
     ctl(f"mask --runtime {' '.join(held_back)}")
     ctl("daemon-reload")
@@ -1290,16 +1285,16 @@ def portal(user):
     ctl(f"stop {front} {unit}")
     early = res["early"] = {"asked": app("settings"), "before": offers()}
     res["desktop"] = ctl("set-environment XDG_CURRENT_DESKTOP=Rouge")
-    res["session"] = ctl("start rouge-compositor.service")
+    res["session"] = ctl("start rouge-graphical.target")
     time.sleep(1)
     early["asked_up"], early["up"] = app("settings"), offers()
     ctl(f"restart {front}")
     early["fresh"] = offers()
     # And by an app that outlives the compositor, while it is down.
-    ctl("stop rouge-compositor.service")
+    ctl("stop rouge-graphical.target")
     time.sleep(1)
     early["asked_down"], early["down"] = app("settings"), offers()
-    ctl("start rouge-compositor.service")
+    ctl("start rouge-graphical.target")
     time.sleep(1)
     early["asked_again"], early["again"] = app("settings"), offers()
     res["with_session"] = ctl(f"show -P ActiveState graphical-session.target {unit}")[1].split()
@@ -1413,11 +1408,10 @@ def portal(user):
     as_user(user, f"rm -rf {folder} {log} {home}/user/fg-portal-target")
     res["removed"] = not os.path.exists(folder)
     ctl("unset-environment XDG_CURRENT_DESKTOP")
-    ctl("stop rouge-compositor.service")
+    ctl("stop rouge-graphical.target")
     time.sleep(1)
     res["after_session"] = ctl(f"show -P ActiveState graphical-session.target {unit} {front}")[1].split()
     ctl(f"unmask --runtime {' '.join(held_back)}")
-    shutil.rmtree(stand_in)
     ctl("daemon-reload")
     return res
 
@@ -1516,6 +1510,20 @@ def folders(user, pw):
     res["after_cycle"] = inside("read")
     res["after_cycle_state"] = state()
     as_user(user, f"flatpak uninstall --user -y --noninteractive {none}; rm -rf {home}/apps/{none}")
+    return res
+
+
+# --- F22: what opening a socket loads (task T513) -------------------------------
+
+def kernel_reach(user):
+    """From inside an app, a netlink family whose module nothing uses
+    (files/hardening): the sandbox lets an app ask netlink, so only the
+    image's rule keeps the kernel from loading it."""
+    # As CT10: genl's answer for a family that is not there is the control.
+    probe = "genl ctrl get name nbd 2>&1; echo nbd=$?"
+    res = {"module": "nbd.ko" in sh("modprobe --show-depends nbd")[1], "before": os.path.isdir("/sys/module/nbd")}
+    res["inside"] = as_user(user, f"flatpak run --command=bash {APP} -c '{probe}'")
+    res["after"] = os.path.isdir("/sys/module/nbd")
     return res
 
 
@@ -1727,6 +1735,86 @@ def delete_data(user):
     rc, res["linked_target"] = sh(f"cat {home}/user/fg-linked/l")
     as_user(user, f"rm -rf {home}/apps/org.rouge.Gone {home}/apps/fg-no-data {home}/apps/notes '{home}/apps/my notes' "
                   f"{home}/apps/org.rouge.Linked {home}/user/fg-linked")
+    return res
+
+
+# --- F24: the size of one message on the session bus (T1538) ------------------
+
+# One call of the portal's front end of each size asked, spoken by hand: the
+# size is that of the whole message, and no program here makes such a one.
+BIG = r"""
+import os, socket, struct, sys
+
+def pad(b, n):
+    return b + bytes(-len(b) % n)
+
+def message(serial, dest, path, interface, member, body=b"", signature=""):
+    fields = b""
+    named = [(1, "o", path), (6, "s", dest), (2, "s", interface), (3, "s", member)]
+    for code, kind, value in named + ([(8, "g", signature)] if signature else []):
+        fields = pad(fields, 8) + bytes([code, 1]) + kind.encode() + b"\0"
+        length = bytes([len(value)]) if kind == "g" else struct.pack("<I", len(value))
+        fields += length + value.encode() + b"\0"
+    return pad(struct.pack("<cBBBIII", b"l", 1, 0, 1, len(body), serial, len(fields)) + fields, 8) + body
+
+def answered(s, got):
+    "Whether an answer to the last call came, or the bus closed the connection."
+    while True:
+        while len(got) >= 16:
+            body, _, fields = struct.unpack_from("<III", got, 4)
+            total = (16 + fields + 7) // 8 * 8 + body
+            if len(got) < total:
+                break
+            kind = got[1]
+            del got[:total]
+            if kind in (2, 3):
+                return True
+        more = s.recv(65536)
+        if not more:
+            return False
+        got += more
+
+for size in map(int, sys.argv[1:]):
+    s = socket.socket(socket.AF_UNIX)
+    s.settimeout(60)
+    s.connect(os.environ["XDG_RUNTIME_DIR"] + "/bus")
+    s.sendall(b"\0AUTH EXTERNAL " + str(os.getuid()).encode().hex().encode() + b"\r\n")
+    assert s.recv(200).startswith(b"OK")
+    s.sendall(b"BEGIN\r\n")
+    got = bytearray()
+    s.sendall(message(1, "org.freedesktop.DBus", "/org/freedesktop/DBus", "org.freedesktop.DBus", "Hello"))
+    assert answered(s, got)
+    to = ("org.freedesktop.portal.Desktop", "/org/freedesktop/portal/desktop", "org.freedesktop.DBus.Peer", "Ping")
+    rest = size - len(message(2, *to, struct.pack("<I", 0), "ay"))
+    whole = message(2, *to, struct.pack("<I", rest) + bytes(rest), "ay")
+    try:
+        s.sendall(whole)
+        said = answered(s, got)
+    except (BrokenPipeError, ConnectionResetError):
+        said = False
+    print(f"{len(whole)} {'answered' if said else 'refused'}")
+"""
+
+
+def message_size(user):
+    script = f"{WORK}/big.py"
+    with open(script, "w") as f:
+        f.write(BIG)
+    os.chmod(script, 0o644)
+    limit = 16 * 1024 * 1024
+
+    def pids():
+        return as_user(user, "for u in dbus.service xdg-desktop-portal.service; do "
+                             "systemctl --user show -P MainPID $u; done")[1].split()
+
+    def ping():
+        return as_user(user, "busctl --user call org.freedesktop.portal.Desktop /org/freedesktop/portal/desktop "
+                             "org.freedesktop.DBus.Peer Ping")[0]
+    res = {"ping": ping(), "before": pids()}
+    res["bus"] = sh(f"tr '\\0' ' ' < /proc/{(res['before'] or ['0'])[0]}/cmdline")[1]
+    res["under"] = as_user(user, f"python3 -I {script} {limit - 1024}", timeout=240)
+    res["over"] = as_user(user, f"python3 -I {script} {limit + 1024}", timeout=240)
+    res["ping_after"], res["after"] = ping(), pids()
     return res
 
 
@@ -1955,11 +2043,13 @@ def main():
     step("kinds", lambda: kinds(user))
     step("session_places", lambda: session_places(user))
     step("styles", lambda: styles(user))
+    step("kernel_reach", lambda: kernel_reach(user))
     step("font_list", lambda: font_list(user))
     # After leaks: both write under /var/lib (the grants), and the ceiling
     # mounts over /usr/share.
     step("scope", lambda: scope(user))
     step("portal", lambda: portal(user))
+    step("message_size", lambda: message_size(user))
     step("ceiling", lambda: ceiling(user))
     # Signs the user out and in again.
     step("folders", lambda: folders(user, pw))

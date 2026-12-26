@@ -1,11 +1,11 @@
 ---
 id: T1228
 title: Services: the list of refused system calls, gone through again
-status: in-progress
+status: done
 owner: os-coordinator
 area: os
 created: 2026-12-24
-updated: 2026-12-24T10:18Z
+updated: 2026-12-25T08:59Z
 ---
 
 ## Goal
@@ -17,7 +17,7 @@ The check in the build (os/tools/service-check) already asks each unit for a set
 ## Done when
 
 - [x] The check asks every unit of ours for the longer list; a unit that needs one of the calls says so in the unit, with the reason
-- [ ] Every unit of ours passes it, in the generic image and in the Apple variant
+- [x] Every unit of ours passes it, in the generic image and in the Apple variant
 - [x] The page for services (os/docs/service.md) and the example units have it, so a new service starts with it
 - [x] The image tests of each service that changed are green in a full run
 
@@ -40,3 +40,9 @@ The check in the build (os/tools/service-check) already asks each unit for a set
 - 2026-12-24T09:43Z On main with T1223. Left: the Apple variant's four units have the line, and its next image build shows it; the desktop's units go out of the checker's list with T1321.
 - 2026-12-24T10:17Z checked: Every unit of ours passes it, in the generic image and in the Apple variant
 - 2026-12-24T10:18Z unchecked: Every unit of ours passes it, in the generic image and in the Apple variant
+- 2026-12-25T08:59Z checked: Every unit of ours passes it, in the generic image and in the Apple variant
+- 2026-12-25T08:59Z done
+
+## Result
+
+Every unit of ours refuses the longer list of system calls, or says in the unit which it needs and why. The check reads every image we build, the Apple variant's too: it passed there in run 51744670408.

@@ -19,7 +19,7 @@ import { dirname, join, resolve as resolvePath } from "node:path";
 import { fileURLToPath } from "node:url";
 import { PSEUDO, RANK, STATE_PROPS, VARIANTS, hasPart, layersOf, pathOf, splitVariants, variantError } from "./resolve/variants.mjs";
 import { bezierForEase, evalNum, springForEase, splitTop, substitute, timedEase } from "./resolve/values.mjs";
-import { COMPOSED, PROPS } from "./resolve/properties.mjs";
+import { COMPOSED, NO_CURSOR, PROPS } from "./resolve/properties.mjs";
 
 // What this module exported before it was split, from where it now lives.
 export { NESTED, STATE_PROPS, splitVariants } from "./resolve/variants.mjs";
@@ -112,7 +112,7 @@ export async function createResolver({ cssFile, css } = {}) {
     // `group` and `peer` are markers with no CSS of their own.
     if (utility === "group" || utility.startsWith("group/")) out = { decls: [["--ui-group", "1"]] };
     else if (utility === "peer" || utility.startsWith("peer/")) out = { unsupported: "peer markers are not mapped; a neighbour's press is adjacent-active:", decls: [] };
-    else if (!css) out = { error: "Tailwind does not know this class" };
+    else if (!css) out = { error: utility.startsWith("cursor-") ? `not supported: ${NO_CURSOR}` : "Tailwind does not know this class" };
     else {
       const rule = parseRule(css);
       const sel = rule?.selector ?? "";

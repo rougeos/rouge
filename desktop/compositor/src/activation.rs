@@ -732,6 +732,12 @@ impl Comp {
     /// or is no longer shown. Every refusal ends here, and it is one only when
     /// nothing is left that could still say that the person did ask.
     pub(crate) fn ask_attention(&mut self, w: &Window, why: Refusal) {
+        // Before the person's first press or key there is nothing they are
+        // busy with: what a session's start brings back by itself asks for
+        // nothing (T1523).
+        if why == Refusal::NoToken && self.activation.presses.number() == 0 {
+            return;
+        }
         if w.toplevel().is_some_and(|t| self.activation.is_open(t.wl_surface())) {
             return;
         }

@@ -298,7 +298,10 @@ jobs:
           esac
           return 1
         }
-        debug() { native "$1"; }
+        debug() { # and the system helper's workspace, which this job's clippy reads (T1374)
+          case "$1" in kit/system/*.rs|kit/system/*Cargo.toml|kit/system/Cargo.lock|kit/system/rust-toolchain.toml) return 0 ;; esac
+          native "$1"
+        }
         decide() { # decide KIND ASKED: KIND is also the name of its file matcher above
           local why= f
           # Nothing of kit's runs: neither do these (a list may hold a file the paths leave out).
@@ -431,8 +434,9 @@ jobs:
   # The native module checked without the release profile (T480): the renderer's verify code is
   # compiled only with debug assertions, which every other job builds without, and a move of the
   # renderer that broke it went unseen. A `cargo check` of kit-node-host, beside the build (it
-  # needs no other job and no job needs it). On main always; on a branch when the plan says so
-  # (what the macOS job is compiled from changed, or [debug] in the head commit).
+  # needs no other job and no job needs it). Clippy runs after it, over kit's workspace and the system
+  # helper's (tests/ci/suite.sh). On main always; on a branch when the plan says so (what the macOS job
+  # is compiled from, or the system helper, changed; or [debug] in the head commit).
   debug-arm64:
     name: debug check (arm64)
     needs: plan

@@ -2,7 +2,7 @@
 
 Rouge's Wayland compositor, on [Smithay](https://github.com/Smithay/smithay). This is its first
 stage (task T236): one output and the windows of our own apps, run as the session's one
-compositor unit, `rouge-compositor.service` ([spec 34](../../specs/34-session.md) section 3).
+compositor, by `rouge-session@USER.service` ([spec 34](../../specs/34-session.md) sections 2 and 3).
 The plan it follows is section 4 of [kit/docs/on-our-image.md](../../kit/docs/on-our-image.md);
 the earlier proof it reuses is spec 02 section 10.1 (branches `spike/compositor` and
 `spike/compositor-gpu`).
@@ -18,6 +18,11 @@ shares no build with the renderer.
     by the session's `XDG_SESSION_ID`, and opens no device itself.
   - It drives the first card with a connected connector, and the first connected connector on
     that card at its preferred mode.
+  - When that card is taken away (the firmware's framebuffer, when the real driver arrives late), it
+    ends with an error that names the card, exit 1, and its unit starts it again on the card there
+    is then. It does not go over to another card while it runs. A start that finds no card at all
+    waits 10 s at most for one (T1511; the trial: `test/handover/handover-trial.py --gone`, on a
+    virtual card).
   - Frames are driven by page flips. A frame is drawn only when something changed (a commit, the
     pointer, a window moved), so an idle desktop draws nothing and does not wake.
   - Input comes from libinput: keyboard, pointer and scroll. Key repeat is the client's job; the
@@ -187,7 +192,8 @@ shares no build with the renderer.
   OpenGL ES draws into GBM buffers and pixman into dumb buffers (linear by definition: a plane
   that names no modifiers, as virtio-gpu's, makes GBM allocate with an implicit one, which pixman
   cannot map). linux-dmabuf (version 4, with default feedback naming the render node) is offered
-  only on a GPU with a render node; on software paths clients get shared memory only, because the
+  only on a GPU with a render node, headless too (without it a client's window is drawn in software
+  on a machine that has a card); on software paths clients get shared memory only, because the
   proof found Mesa crashing when dmabuf is offered on llvmpipe.
 - **Display scale** (T292; [the proposal](docs/proposals/display-scale.md), D205, D208; in
   `src/scale.rs`). The output has a scale: device pixels a point.
@@ -523,7 +529,7 @@ shares no build with the renderer.
     stays. A file of comments only is bad ("no `command`"): it does not remove.
   - The format: one `key = value` a line; blank lines and lines starting with `#` are ignored;
     UTF-8, at most 4 KiB. Blanks are spaces and tabs only, in splitting and trimming (no other
-    Unicode space). Three keys:
+    Unicode space). The keys:
 
     ```
     # /usr/share/rouge/shell.d/panel.shell
@@ -545,6 +551,10 @@ shares no build with the renderer.
       exclusive zone: a menu bar, a dock, the development strip). The session's start waits for
       that space to count (below, "The session's side"). kit writes it with `kit-react
       shell-piece --reserves`; `--shell-reserving CMD` is the same for a command line.
+    - `shows` (optional, `yes` or `no`, default `yes`): `no` says the piece makes no surface (a
+      service that only listens), so the session's start does not wait for it; it is started and
+      started again as any other. Not with `reserves = yes` or a `launcher`, which are surfaces
+      (T1505). A piece that says `no` and shows a surface all the same is served as any other.
     - `feed` (optional, `yes` or `no`, default `no`): the piece is handed the focused window's
       feed (below, "Security notes"). Only a piece that shows the app in front asks (the menu
       bar); kit writes it from the app's declaration (`readsShellFeed`). A `--shell` command never
@@ -646,7 +656,12 @@ shares no build with the renderer.
   or a move holds the input), and is raised and focused on click: a press on an inactive window's
   own surface is sent to its app first, while the window is still inactive, and the window comes
   forward at that button's release; at once if the app answers the press with a popup grab, a move
-  or a resize, and never if it starts a drag with it (the first click, D213, T275's C1). Our bar,
+  or a resize, and never if it starts a drag with it (the first click, D213, T275's C1). A popup the
+  pressed window asks for while the button is down is an answer too once it is shown, with no grab:
+  a browser's page menu takes none (T1555). One asked for before the press, another window's and
+  one first shown after the release are not. What cannot be told from a menu: a slider's value
+  bubble, or a tooltip the app first asks for after the press. The window then comes forward with
+  the button still down, not at the release, and stays in front if the person goes on to drag. Our bar,
   the app's drag region and the Control-Command chord raise at the press. A press on the desktop,
   where no window, frame or shell piece is, or on the background piece, takes the keyboard from
   the windows and shows them inactive, raising nothing, as a click on the desktop does on the Mac
@@ -830,10 +845,22 @@ shares no build with the renderer.
     one behind is blurred whole, a cost bounded like any other.
   - The decision is a pure function of the frame's scene (`src/schedule.rs`): which materials are
     admitted (`admit`), and whether each keeps its picture or is blurred (`decide`). Across
-    frames only each admitted material's picture, with what it was made from, and the blur's
-    health are kept. Nothing is put off to a later frame.
+    frames only each admitted material's picture, with what it was made from, where and when what
+    is behind it changed and when it last moved, and the blur's health are kept. Nothing is put
+    off to a later frame.
+  - What a place looks like behind a material does not depend on where the material is: the
+    region a blur reads lies on a grid of the output's, a texel of the filter's deepest step (32
+    pixels at scale 1 and 1.5, 64 at 2), on both painters (T1512).
   - OpenGL ES: a dual filter (down then up by halves, as many levels as the deviation needs),
-    then the saturation, drawn live, also while a window moves.
+    then the saturation, drawn live, also while a window moves. While only a material's place or
+    size changes, over things at rest, one wider picture is made and each frame draws its part of
+    it, so that a drag makes one or two blurs and not one a frame (T1512). It is the box grown on
+    every side for as long as its blur costs at most two of the box's, up to the whole output.
+    What changes behind is blurred in the frame that shows it, the box alone; the next wide one
+    comes once nothing has changed for 100 ms. Half a second after the last move the box is
+    blurred alone again, and the wide picture goes. One blur is one piece of work for
+    the graphics card (the material's stats, `pieces`): what is behind is drawn as a frame of the
+    library's, and the filter's steps are GL calls of our own that go with the next one (T1507).
   - pixman: the same blur on the CPU. While the compositor's grab moves a window whose picture
     only moved (same size and mask) and whose last blurs took more than a quarter of a frame
     (`FREEZE_OVER_MS`, 4 ms, their median), the picture is kept frozen, moved with the window;
@@ -849,6 +876,14 @@ shares no build with the renderer.
     is tried again after 10 s, the wait doubling at each failure up to 5 minutes (schedule.rs,
     `Health`). The check's `set_material` `fail` makes every blur fail, and its `retry_ms`
     shortens the first wait; its `steps` draws every fill (below) with its corners in steps.
+  - **What a blur costs** (T1563) is measured, off until asked. `card_times` on the control socket
+    reads the card's time for each step (`src/card_times.rs`, timer queries, never waited for),
+    the drawing thread's CPU and the start of a pass to the card's fence; `set_material`'s
+    `reblur` turns the kept picture off, so that every frame drawn blurs. `test/blur-trial.py`
+    runs both with something moving behind a large window, against a running session or a
+    headless compositor of its own, and prints one table. On a card that draws in tiles a query
+    round one step may mislead: the table holds the steps' sum against one query round the whole
+    pass. A software painter's times say nothing about a card.
 - **The material's fill** (task T816; `set_fill`, version 2 of the same protocol; `src/fill.rs`).
   A client may leave the color over its material to the compositor: it tells the color and its
   opacity, and paints nothing there. The compositor draws it over the blur and under the surface,
@@ -1025,12 +1060,16 @@ shares no build with the renderer.
   they are compiled, but no check draws them until a real screen runs it. The frame log counts
   these frames (`spared`), and the log says so at first and then at each power of two. A frame with nothing to draw is paced at the output's
   rate, so a client that commits without damage cannot make the compositor spin. A surface shown
-  nowhere (covered) gets its frame callbacks once a second, also on an idle screen. A surface's
+  nowhere (covered) gets its frame callbacks once a second, also on an idle screen. One that only
+  a material's blur shows is not covered: it is told of each frame, and its feedback is
+  `presented`, like one on the screen (T1514; `render.rs`, `seen_through`: what the blur of each
+  material the pass shows draws of what is behind it, so nothing hidden there by an opaque window
+  or out of its reach). It does not keep the screen on by that. A surface's
   presentation feedback is `presented` in the frame that first shows its commit, `discarded` when a
   later commit replaces it first or a flip is lost; a commit without damage, or one under other
   windows, draws nothing, so its feedback waits for the next frame drawn or the next commit.
 - **When a client may draw again** (T609). Frame callbacks go out when a frame's pass begins, before
-  anything of it is composed, so a client draws its next frame while the compositor draws this one,
+  anything of it is composed (where the pass waits, below, at the refresh), so a client draws its next frame while the compositor draws this one,
   and its callback does not tell how long that takes (a blur behind another's window). A surface that
   a frame uncovers gets its callback one refresh after that frame's pass began. The presentation time
   is the hardware's; where there is none (a virtual screen, the headless one) it is when the pass
@@ -1055,6 +1094,60 @@ shares no build with the renderer.
   that much earlier; one that needs more than what is left of the refresh misses far fewer. Only a
   window that is drawing all the time waits for callbacks: one at rest draws at once on a press,
   before and after alike.
+- **The thread that draws asks for a fast core** (T1513, `src/session.rs`, `ask_for_speed`). It rests until
+  something moves and then has to be quick at once; by its past the kernel would take it for a thread with
+  little to do, and a processor with slow and fast cores would run it on a slow one. So at its start it asks
+  for at least half the fastest core's speed, once, for itself alone: other threads and the programs it
+  starts do not inherit it. It counts only while the thread runs, so nothing is spent at rest. It needs no
+  privilege, only a kernel built with `CONFIG_UCLAMP_TASK`; any other refuses, which the log says once.
+- **The thread that draws asks for short turns** (T1577, `src/session.rs`, `ask_for_short_turns`). With every
+  processor busy, a thread that wakes waits for the kernel's next tick. The kernel lets it cut in on a running
+  thread whose time slice is longer than its own, so it asks for a slice of 0.3 ms. That alone does little: the
+  kernel also has to run a woken thread at once (`preempt=full` on its command line), which the image sets.
+  - The slice is no larger share of the processor, only the same one in shorter turns. It needs no privilege,
+    and other threads and the programs it starts do not inherit it.
+  - It is a request of its own: the one for a fast core is refused whole by a kernel without that option.
+  - `chrt -p` with the thread's id shows it. A kernel before 6.12 has no slice to set.
+- **A pass draws as late as its own work allows** (T1390, `src/pace.rs`). A pass that drew at the
+  refresh had nothing of what a client draws in answer to it, and that came to the screen a whole
+  refresh later than it could. So the refresh and the pass come apart. At the refresh the clients are
+  told that they may draw. The pass draws later: before the next refresh by what a pass may take,
+  with 2 ms to spare, in eighths of a refresh.
+  - What a pass may take is the longest of the last 120 that drew, the card's work included, but for
+    the single longest: a window that opens costs one long pass, and counted it would take the wait
+    away for two seconds.
+  - At once, as before: at rest, with no time of the screen's own, before 8 passes are measured, and
+    where passes are so long that nothing could be left to wait for. What is asked for after the
+    planned instant is drawn at once too.
+  - A picture that came a refresh late for having waited makes every pass draw at once for 1 s. Where
+    that happens again soon after, for twice as long each time, up to 60 s, with 1 ms more to spare.
+  - What the wait tells a client (the point of T609): by trying when a commit still makes a refresh
+    it can find the instant, and so what a pass may take, to within an eighth of a refresh (2.1 ms at
+    60 Hz). Without the rounding it could find it as finely as it can time its own commits. It is the
+    longest pass but one, of others' windows too.
+  - The control socket's frame log says `waited`, `late`, `pace_wakes`, `worst_us`, `wait_us` and
+    `whole` (the last passes' time, the card's work included).
+  - Measured on the headless screen with refreshes of its own (`ROUGE_COMPOSITOR_TEST_FLIPS`, the
+    check `late_pass`), pixman on a hosted arm64 runner, 60 Hz, 10 s a row, one run, one window that
+    changes at each refresh, `ROUGE_COMPOSITOR_TEST_DRAW_MS`; press to screen is 100 presses at
+    times of no rule (a fixed interval falls into step with the passes and measures that):
+
+  | The compositor draws for | The client draws for | Refreshes missed of 600, before / with | Press to screen, mean ms, before / with |
+  | --- | --- | --- | --- |
+  | nothing | 4 ms | none / none | 42 / 25 |
+  | nothing | 10 ms | none / none | 42 / 25 |
+  | nothing | 14 ms | none / 1 | 41 / 26 |
+  | 3 ms | 4 ms | none / 1 | 42 / 28 |
+  | 3 ms | 10 ms | none / 3 | 42 / 24 |
+  | 3 ms | 14 ms | none / none | 42 / 41 |
+  | 8 ms | 4 ms | none / none | 43 / 25 |
+  | 8 ms | 10 ms | none / none | 42 / 41 |
+  | 8 ms | 14 ms | none / none | 41 / 41 |
+  | 14 ms | any | none / none | 40 to 42 / 41 |
+
+    A client that needs more than what is left after the wait is told late in some refreshes and not
+    in others, and can lose a few. The real machines have not been measured, and the 2 ms are a guess
+    until they have.
 - **The pointer.** Our vector set when there is a painter (above, and
   [docs/cursors.md](docs/cursors.md)); without one, a plain built-in arrow (`src/cursor.rs`) for
   every shape a client names. A client's own cursor surface is drawn instead when it sets one, if
@@ -1072,13 +1165,29 @@ shares no build with the renderer.
   it is there only while the button is held. An app that destroys its data source has cancelled the
   drag (what a toolkit does at Escape), and the pointer's grab is ended; the screen's lock ends it
   too. Checked by `drag_picture`.
+- **A drag from inside an open menu** (T1551; `drag_asked` in `src/state.rs`). The library starts a
+  drag only for the serial of the pointer's current grab, and an open menu's grab has an earlier
+  press's. So a later press, still down, on the surface the drag names, is given a grab of its own
+  before the library sees the request. The menu keeps the keyboard and is not closed by us; when the
+  drag is over, one still open takes the pointer again, so that a press outside closes it. The same
+  holds for a drag begun with the press that opened the menu. A request that no press or touch
+  answers, or one that names a press sent to another app, is told so: its source is cancelled. Checked by `menu_drag` (a finger's grab is not: the
+  check has no touch).
+- **Escape ends a drag of data** (T1523), whichever app began it and whichever has the keyboard: it
+  is cancelled, so the source is told so and the window under the pointer has its leave and no drop.
+  The key is the compositor's: no app is sent its press or its release, so it closes no menu or
+  panel. With Command, Control or Option held it is not this key. The button still down starts
+  nothing, no other drag either, and its release goes to nobody. A move or a resize of a window is
+  no drag of data: Escape goes to the app with the keyboard, and the window goes on moving.
+  Checked by `drag_picture`.
 - **The session's side.**
   - When `NOTIFY_SOCKET` is set (a `Type=notify` unit) to an absolute path or an abstract name,
     the compositor first listens on its socket. Then it runs `systemctl --user set-environment
     WAYLAND_DISPLAY=wayland-N`, which has 5 s to answer, and starts the shell's processes (the
     pieces from folders and `--shell`). On a screen `XDG_SESSION_ID` goes with it: the person's
     manager outlives a session, and the next one has another id (T1324).
-  - It sends `READY=1` once every shell process is in, or 2 s after its start (`READY_BOUND` in
+  - It sends `READY=1` once every shell process it waits for (all but a piece with `shows = no`)
+    is in, or 2 s after its start (`READY_BOUND` in
     `src/shell.rs`), whichever comes first (task T351). Why: `READY=1` is what lets
     `graphical-session.target` start, and with it the units that open the session's first
     windows. A window is placed against the layer surfaces' exclusive zones as they are when it
@@ -1103,9 +1212,9 @@ shares no build with the renderer.
     keeps ending is waited for up to the bound. There, a warning names each process still waited
     for, and why (no layer
     surface or painter's global yet; or it reserves space and has no zone yet). So a piece that
-    declares `reserves = yes` and never sets a zone holds every start to the bound. A future
-    piece that makes neither a layer surface nor binds the painter's global would too; it would
-    need a key in its piece file that says not to wait for it (there is none yet).
+    declares `reserves = yes` and never sets a zone holds every start to the bound. So does a
+    piece that makes neither a layer surface nor binds the painter's global, unless its file
+    says `shows = no`: that one is not waited for, and named in no such warning.
   - A piece that reserves space without saying so is in at its first commit, before its zone:
     windows opened at `READY=1` may be placed against the whole screen, and stay where they are
     when its zone comes (a window is not moved when a zone appears later).
@@ -1114,7 +1223,7 @@ shares no build with the renderer.
     first windows were placed before a zone counted. While `READY=1` waits, each commit of a
     shell process's layer surface is logged with its buffer, its zone and the usable area after
     it.
-  - With no shell process, `READY=1` is sent at once. Nothing changes for a window opened later,
+  - With no shell process to wait for, `READY=1` is sent at once. Nothing changes for a window opened later,
     and no window is held back: an app that connects before `READY=1` is served as usual.
   - On SIGTERM (or SIGINT) it leaves its loop and exits 0, so `rouge-session stop` leaves the unit
     inactive, not failed; a crash or a kill still shows as a failure. Clients are disconnected,
@@ -1242,7 +1351,15 @@ shares no build with the renderer.
   `set_desktop_corners` (the desktop's rounded corners, the same). Any process of the user can so make
   the compositor lay out and draw everything again as often as it asks: that is accepted, as it
   is the same user, the socket is mode 0600, and the product session never passes `--control`
-  (the test image's session does). The check's `test_click`, `test_key`, `test_motion`,
+  (the test image's session does). `frame_cost` says what a frame is made of (T1567; off unless
+  asked, and it changes nothing drawn): `{"cmd":"frame_cost","mode":"pixels"}` counts the pixels
+  of each element from then on, `"times"` our own time in each step of a pass, `"off"` ends
+  either, and without `mode` it answers what was counted, with the layouts the screen's buffers
+  may have. `test/frame-cost.py` reads it over eight scenes, headless or with `--read SECONDS`
+  against a running session ([docs/proposals/frame-cost.md](docs/proposals/frame-cost.md)). With
+  `ROUGE_COMPOSITOR_SCANOUT` set (off without it), an app over the whole screen is shown from its
+  own picture (the same page); `test/scanout-check.py` checks it on a virtual card, with a build of
+  the feature `scanout-check`. The check's `test_click`, `test_key`, `test_motion`,
   `test_scroll`, `test_axis` (one axis frame sent as given, past the feel: the toolkit check's,
   `test/toolkits/`, docs/toolkits.md), `test_hold`, `test_pinch`, `test_focus` (the keyboard on a window by its id, mapped or not) and
   `test_idle` (how often the timer for an unused machine woke, how many requests there are) and
@@ -1592,7 +1709,10 @@ What a client can and cannot do today:
      there. A dialog of another app's window gets it by none of 3, 4 and 5.
 
   Any other opens directly under the window that has the keyboard, or a dialog directly over its
-  parent, and is marked as asking for attention. A window is not focused when it maps while a menu
+  parent, and is marked as asking for attention. **Not before the person's first press or key** in the
+  compositor's session (T1523): what a session's start brings back by itself, behind another window,
+  is not marked, though a client that asks outright with a token that opens nothing is. The pointer's
+  movement is no press. A window is not focused when it maps while a menu
   or a move holds the input, and a maximize does not raise or activate a window in the background.
   - What stays open: when nothing has the keyboard (after a press on the desktop, or once the last
     window is closed), any client's new window takes it.
@@ -1666,6 +1786,10 @@ What a client can and cannot do today:
   so `popup_gone` (state.rs) moves them at the popup's destruction (T583; `popup_keyboard`). A
   submenu keeps the keyboard's grab whatever serial it grabs with, and the window is told no
   leave or enter as it opens (the order of the grabs in the `grab` handler; docs/upstream.md).
+  A button that was down as the grab began is followed as before it until it is let go, or its
+  press is ended for the client (a dialog that holds the window, a drag, a move or resize, the
+  take-out, the lock), however the menu ends: while nothing of the client is under the pointer, the events go to the surface it
+  was pressed on, the release with them, so that a menu pressed open and dragged away hears it let go (`held_menu`).
   A press outside a menu chain, on another app's window, on a shell piece (the bar) or on
   nothing, dismisses the whole chain and is consumed, as in the classic interface (D63): no client
   gets it or its release, nothing is activated or raised, and the keyboard is on the menus' own
@@ -1707,9 +1831,26 @@ What a client can and cannot do today:
   hot spots is no one's. `ROUGE_CURSOR_RECOGNITION=off` turns it off. The cursor debug mark
   (`ROUGE_CURSOR_DEBUG=on`, or the control socket's `cursor_debug`) is our own drawing, never a
   client's.
-- Floods. A client that does not read its socket is disconnected: wayland-backend (0.3.17)
-  queues at most 4 KiB of events for a client beyond what the kernel's socket buffer holds, and
-  drops the client when a message does not fit. Commits to surfaces that are not shown draw
+- A client that stops reading for a while (`src/behind.rs`, T1486; step `behind`): an app busy
+  with a large file, under a moving pointer. The kernel's socket buffer takes about 280 sends,
+  and wayland-backend (0.3.17) ends a client whose own store is full.
+  - Its store is 32 KiB once it has had the pointer or the keyboard (4 KiB until then). Once its
+    socket is full, movements take half of it and it is sent no more (pointer motion,
+    scrolling, gesture updates, a drag's motion): about 580 motions or 300 scrolls, divided by
+    the wl_pointer objects on its connection, each of which gets them all. So a short stall
+    loses nothing, such as a drawing app's stroke. A client that reads gets every movement.
+  - The other half is for what the person does meanwhile, some 600 presses and releases.
+    Buttons, keys, drops, a scroll's stop, enters and leaves are never held. The place it has not
+    been told goes first, as a press or a drop carries none. A window the pointer has left is owed
+    nothing.
+  - While its socket is full it is watched for room, once at a time, so that what was done
+    reaches it, with the present place, as soon as it reads again. Nothing wakes the loop
+    meanwhile.
+  - What it asked for and has not read that is a descriptor of ours (a keymap, a format table)
+    counts with what its process or app holds (`src/clients.rs`, `relieve`).
+- Floods. A client that never reads is disconnected when its store is full. What is kept for it:
+  the store, 32 KiB at most, and the kernel's buffer (about 210 KiB as the kernel counts it); for
+  an app's 512 connections, 16 MiB of store. Commits to surfaces that are not shown draw
   nothing, and a frame with nothing to draw is paced at the output's rate. What is not bounded:
   the number of objects a client creates (surfaces, subsurfaces, buffers, popups) and the memory
   they hold; per-client quotas are a later stage. A window's subsurfaces cost linear work a frame
@@ -1835,6 +1976,19 @@ What a client can and cannot do today:
       no material is admitted.
   - A picture is kept with the place where it was made; moved (a frozen picture), it is drawn
     where the material is now, and is made again when it is no longer frozen.
+  - A wide picture (OpenGL ES, T1512) takes only what admission left under the two outputs' worth
+    of pictures, and is dropped first, so the peak above holds with it. With no room for it each
+    frame of a drag blurs the box, as before: a large window over another large translucent one
+    has room for one; with a third in the scene there may be none.
+  - A wide picture's blur costs at most two of its box's, in the one frame that makes it. Whatever
+    changes behind a material that goes on moving, and whenever, it adds at most a quarter to a
+    blur of the box in each frame (a unit case, over every pattern of twelve frames). A client that
+    moves its own material each time to where the last wide picture does not reach can have it
+    made again in each frame, so twice the cost of its boxes, within the caps.
+  - Under the lock's whole cover no material is drawn, so a wide picture that is there as it closes
+    stays, within the same caps, until the desktop is drawn again.
+  - A large window dragged under a large translucent one stays slow: what is behind the one in
+    front changes in each frame, and is blurred again in each.
   - A material's place is its parts within its outline, cut to the output; nothing in front is
     taken away, on either painter. So moving anything over a material blurs nothing again, short
     of covering it whole: a material wholly covered takes no part and its picture is dropped,
@@ -1857,7 +2011,7 @@ What a client can and cannot do today:
     is tried again after 10 s. A try that fails doubles the wait, up to 5 minutes. One that is
     drawn turns the blur on, and the clients are told only by a later prepass that drew its
     materials with none failing, never by the try's own. Nothing is placed or admitted while
-    the blur is off.
+    the blur is off. The screen is drawn as usual meanwhile: the wait has a timer of its own.
   - The programs that could not be made (OpenGL ES) are not made again: the blur stays off for
     the renderer's life, and the clients are told. The wait goes back to 10 s only once the
     blur has stayed on for as long as the wait it served; off again before that, it doubles. So
@@ -1998,15 +2152,13 @@ On the dev image, until the element exists (as root; `dev` is signed in):
 
 ```sh
 # copy the stripped binary to /home/dev/user/rouge-compositor, then:
-mkdir -p /run/systemd/user/rouge-compositor.service.d
-cat > /run/systemd/user/rouge-compositor.service.d/50-ours.conf <<'EOF'
+mkdir -p /run/systemd/system/rouge-session@dev.service.d
+cat > /run/systemd/system/rouge-session@dev.service.d/60-mine.conf <<'EOF'
 [Service]
-NotifyAccess=main
-EnvironmentFile=
 ExecStart=
 ExecStart=/home/dev/user/rouge-compositor --control --start open
 EOF
-systemctl -M dev@ --user daemon-reload
+systemctl daemon-reload
 rouge-session start dev
 ```
 
@@ -2156,7 +2308,10 @@ the check's and `systemctl` a stand-in on `PATH` that writes down what it is ask
 that gives its bottom zone at 0.4 s holds `READY=1` until then, and a tall window opened at
 `READY=1` lies above the zone; one that never makes a surface holds it to the bound (2 s), not
 less and not much more, with a warning naming it; with no shell process, with only a painter, and
-with one left stopped (it exits 69), `READY=1` comes at once. And a strip whose zone comes after
+with one left stopped (it exits 69), `READY=1` comes at once. A piece from a folder with
+`shows = no` beside one that shows something does not hold it: `READY=1` waits for the other,
+comes with it and not at the bound, and at the bound only the other is named; alone, `READY=1`
+comes at once. And a strip whose zone comes after
 `READY=1` was sent at the bound (T361, case h): of four windows opened at `READY=1`, the one too tall
 for the room left is fitted with one configure, the one that only overhangs the zone is moved in at
 its size with none, the one the person moved over the zone's place stays, and the one inside gets
@@ -2291,12 +2446,26 @@ then freezing, is frozen from its first frame; and a frozen drag held still draw
 buffer made unreadable under a material leaves the compositor alive and the blur drawn. pixman's
 one blur at scale 2 is printed, not judged. On both painters, a window dragged across a
 material's edge and inside it for a hundred frames blurs nothing again; a material wholly
-covered takes no part and is not counted as turned away; geometry at i32's ends (an opaque
+covered takes no part and is not counted as turned away; while the blur is off, a minute before it
+is tried again, each change on the screen is drawn at once; geometry at i32's ends (an opaque
 region, a part, a window geometry) is drawn under the checked profile; and the pixels read by 32
 thin full-width materials blurred every frame are printed (reads). Admission, the decision and
 the blur's health are unit cases (`cargo test`, `schedule.rs`), with the rectangle helpers at
 i32's ends, the try's prepass, the unfit pictures dropped first and a picture of another region
 stale (`blur.rs`).
+
+Then a material that moves (task T1512, `material_move`), on three compositors (scale 1, 1.5 and
+2): a nearly clear window is dragged over another as large as the screen with a material and a
+shadow of its own, over colors as far apart as colors are, so that a shift of one pixel shows. On
+both painters: a place of the screen looks the same blurred for a window here and for one 7 by 5
+points on, and three places reached by a drag look as with a window put there, each within 3
+levels of 255; by each side of the output the blur has that side's own color; half a second after the drag the whole output is the same to the byte as with no
+drag, with the same memory held and no frame more; a window behind that changes in mid-drag is
+seen blurred in the one frame that shows it. On OpenGL ES: a drag of over 40 frames makes one or
+two blurs; a small window's wide picture is made again as the drag nears its end; a window behind
+that changes at every step of a drag never costs a wide picture; what changes past the reach of the
+window's blur costs nothing until the window comes near; and under a lock that is there at once,
+before the wide picture goes, nothing asks for a frame.
 
 Then the material's fill (task T816, `fills`), on three compositors (scale 1, 2 and 1.5), over the
 same kind of background. The client paints nothing and tells a color; light and dark, with no tint
@@ -2658,8 +2827,11 @@ clients; a window back from fullscreen keeps its bar on the output; a fullscreen
 frame; a covered window's callback asks no further wake-up; the pointer's focus after a popup under
 it goes and at the end of a move; a client's move on a maximized window takes it out; and the
 control socket's file taken over when stale, removed at a clean stop and at a death by SIGSEGV,
-SIGABRT and SIGBUS. In `stuck`, a translucent rounded window's corners and a rounded window smaller
-than the spinner.
+SIGABRT and SIGBUS, and a connection to it let go of as soon as it has ended. In `speed` (T1513) the
+thread that draws has its request for a fast core where the kernel takes one, and no other thread of the
+compositor and no program it starts has it; a kernel that refuses is named once in the log. The same for
+its short turns (T1577), on a kernel that has them. In `stuck`, a
+translucent rounded window's corners and a rounded window smaller than the spinner.
 
 Then the first click (T275's C1, D213, `first_click`): a press on an inactive window reaches its
 app before the window's keyboard enter and activation, and nothing is raised while it is held; at

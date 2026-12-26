@@ -9,6 +9,9 @@ Prints one PASS or FAIL line a case, and exits non-zero on any FAIL.
 """
 import json, os, select, subprocess, sys, tempfile, time
 
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "tests", "lib"))
+from threads import switches  # noqa: E402
+
 target = sys.argv[1]
 HELPER = os.path.join(target, "kit-system-fake-helper")
 failed = 0
@@ -117,20 +120,12 @@ def silent(name, what, seconds=1.0):
     report(line is None, name, json.dumps(line))
 
 
-def switches(pid):
-    total = 0
-    for tid in os.listdir(f"/proc/{pid}/task"):
-        with open(f"/proc/{pid}/task/{tid}/status") as f:
-            total += sum(int(line.split(":")[1]) for line in f if "ctxt_switches" in line)
-    return total
-
-
 def at_rest(name, pid):
     """No thread of the helper wakes in 3 s: nothing polls."""
     time.sleep(0.5)
-    before = switches(pid)
+    before = sum(switches(pid).values())
     time.sleep(3)
-    woke = switches(pid) - before
+    woke = sum(switches(pid).values()) - before
     report(woke == 0, name, f"{woke} wakeups")
 
 

@@ -20,7 +20,8 @@
 //!   sandboxes it starts; one more is closed at once.
 //! - **What clients leave with us.** Each pool of shared memory and each
 //!   plane of a buffer from the graphics card is a descriptor of ours for as
-//!   long as the client keeps it, or a surface shows it. No number of them
+//!   long as the client keeps it, or a surface shows it; and so is one it has
+//!   asked for and not read yet. No number of them
 //!   is refused in ordinary use. Only when the reserve is reached, the
 //!   process or the app that holds the most is disconnected (`relieve`), if
 //!   that is a lot (`A_LOT`).
@@ -53,9 +54,11 @@ use smithay::reexports::{
         generic::Generic,
         timer::{TimeoutAction, Timer},
     },
+    wayland_protocols::wp::linux_dmabuf::zv1::server::zwp_linux_dmabuf_v1,
     wayland_server::{
         Client, ListeningSocket, Resource,
-        backend::ObjectId, protocol::wl_buffer::WlBuffer,
+        backend::ObjectId,
+        protocol::{wl_buffer::WlBuffer, wl_seat},
     },
 };
 use smithay::wayland::{dmabuf::get_dmabuf, shm::with_buffer_contents};
@@ -435,7 +438,8 @@ fn take<S: Listening>(socket: &S, app: Option<&Arc<App>>, state: &mut Comp) -> i
         let process = pid.map(Process::connected_now);
         let asked = process.and_then(|p| state.started_for(p));
         let raised = crate::app_scale::Raised::read(state.scale_switch.as_deref());
-        let data = Arc::new(ClientState { peer: Some(peer), came: crate::apps::now(), app: app.cloned(), app_by_unit, process, asked, raised, ..ClientState::default() });
+        let socket = Some(stream.as_raw_fd());
+        let data = Arc::new(ClientState { socket, peer: Some(peer), came: crate::apps::now(), app: app.cloned(), app_by_unit, process, asked, raised, ..ClientState::default() });
         match state.dh.insert_client(stream, data.clone()) {
             Ok(_) => state.app_came(&data),
             Err(e) => tracing::warn!("client: {e}"),
@@ -447,6 +451,8 @@ fn take<S: Listening>(socket: &S, app: Option<&Arc<App>>, state: &mut Comp) -> i
 impl Comp {
     /// Whether programs went: looked at after each turn of theirs.
     pub fn clients_left(&mut self) {
+        // What one of them was holding goes with it, though nothing is drawn (ready.rs).
+        self.let_go_of_the_gone();
         if self.peers.left.swap(false, Ordering::Relaxed) {
             self.awake_left();
             self.apps_left();
@@ -496,7 +502,7 @@ impl Held {
 /// descriptors, if they hold a lot, and says whether it did. The shell's
 /// pieces are ours and are not counted.
 fn relieve(state: &mut Comp) -> bool {
-    let handle = state.dh.backend_handle();
+    let mut handle = state.dh.backend_handle();
     let mut ids = Vec::new();
     handle.with_all_clients(|id| ids.push(id));
     let mut held: HashMap<Key, Held> = HashMap::new();
@@ -511,6 +517,11 @@ fn relieve(state: &mut Comp) -> bool {
             kept.buffers.iter().for_each(|(_, holds)| held.add(*holds));
             held
         });
+        // What it was answered with and has not read.
+        let unread = client.unread.load(Ordering::Relaxed);
+        if unread > 0 && handle.flush(Some(id.clone())).is_err() {
+            of.others += unread as usize;
+        }
         let mut buffers = Vec::new();
         let _ = handle.with_all_objects_for(id, |o| match o.interface().name {
             "wl_display" => of.displays.push(o),
@@ -530,12 +541,34 @@ fn relieve(state: &mut Comp) -> bool {
     if n < A_LOT.max(state.peers.ceiling as usize / 16) {
         return false;
     }
-    tracing::warn!("{key}: its buffers hold up to {n} descriptors, with {} in use in all: disconnected", state.peers.ceiling);
-    let why = CString::new(format!("its buffers hold up to {n} descriptors")).unwrap_or_default();
+    tracing::warn!("{key}: it holds up to {n} descriptors, with {} in use in all: disconnected", state.peers.ceiling);
+    let why = CString::new(format!("it holds up to {n} descriptors")).unwrap_or_default();
     for display in displays {
         handle.post_error(display, NO_MEMORY, why.clone());
     }
     true
+}
+
+/// Whether a request is answered with a descriptor, which is ours until the
+/// client has read it.
+pub fn is_answered_with_a_descriptor(request: &dyn Any) -> bool {
+    matches!(request.downcast_ref(), Some(wl_seat::Request::GetKeyboard { .. }))
+        || matches!(
+            request.downcast_ref(),
+            Some(zwp_linux_dmabuf_v1::Request::GetDefaultFeedback { .. } | zwp_linux_dmabuf_v1::Request::GetSurfaceFeedback { .. })
+        )
+}
+
+/// After such a request: with the client's socket full the descriptor stays
+/// ours, and is counted with what its process or app holds (`relieve`).
+pub fn after_answer(state: &mut Comp, client: &Client) {
+    let Some(data) = client.get_data::<ClientState>() else { return };
+    if state.dh.backend_handle().flush(Some(client.id())).is_ok() {
+        data.unread.store(0, Ordering::Relaxed);
+        return;
+    }
+    data.unread.fetch_add(1, Ordering::Relaxed);
+    after_request(state);
 }
 
 /// The library clears a disconnected client away, with what it held, when

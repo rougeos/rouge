@@ -5,7 +5,7 @@ status: queued
 owner: os-coordinator
 area: os
 created: 2026-12-24
-updated: 2026-12-24T18:32Z
+updated: 2026-12-25T17:33Z
 blocked: waiting for the owner's answer
 waiting: the owner
 ---
@@ -38,3 +38,11 @@ Lean: 1
 ## Log
 
 - 2026-12-24T18:32Z asked: Codex is out of usage until 26 December, 14:24. What should happen to work that needs its reading before it merges? Waiting for it now: the tool that updates a Mac's boot pieces (T261). Soon: the memory guard (T1308) and a change to how a person's folder is written (T1482). The Apps coordinator runs on Codex as well and stands still since 10:03, as far as I can see. Only more usage helps there. (1: Gemini and a fresh Claude reader now, Codex reads it afterwards; 2: Wait for Codex; other work goes on; 3: I buy more Codex usage)
+- 2026-12-24T20:25Z What waits for this answer, as of 20:26Z on 24 December. Each has Gemini's reading, or gets it now:
+  - T261: the tool that updates a Mac's boot pieces. Its last full run is going.
+  - T1308: the memory guard. Gemini's findings are repaired.
+  - T1482: a person's folder is written straight to the disk. Built next.
+  - T1041 (Kit): an app outside a sandbox asks Files to show an item. Its last run is going.
+  - T426 (Kit): apps and windows that come back after a restart. Repairs are being made.
+- 2026-12-25T07:51Z Two more pieces wait for this answer since the question was asked: the lock screen's password check (T1516, Kit) and updates over a version in between (T1489). The App Store's notice of a restarted app (T1448) will be the next.
+- 2026-12-25T17:33Z The reading material for the second reader is ready for all nine parts, made by one script from any commit of the joint branch. The readings can start as soon as there is an answer, or when Codex is back.

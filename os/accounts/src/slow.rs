@@ -31,6 +31,7 @@ const LIMITS: &[(&str, u64)] = &[
     ("space", 2),
     ("ping", 2),
     ("reconcile", 2),
+    ("check", 5),
 ];
 
 /// The same for a sign-out that moves what its folder holds, for whoever wants

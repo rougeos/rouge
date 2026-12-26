@@ -12,6 +12,7 @@ The worked example is `rouge-example`, the skeleton: a system service and a per-
 | `os/files/services/<name>/allowed-paths` | Where your elements may install files, one pattern a line | You |
 | `os/files/services/users` | One line for your system user, with its number | The OS coordinator, at your request |
 | `os/elements/oci/test/stack.bst`, later `oci/stack.bst` | One line that takes your element into the TEST/dev image, later into the product | The OS coordinator |
+| `os/tools/own-elements`, `os/files/product-absent` | One line each: the list of our own elements, which the run's first minute checks, and, while the service is TEST only, the list that keeps it out of the product | The OS coordinator |
 | Your repository | Your source, tests of your own, your README with its threat list | You |
 
 Your source stays in your repository. Your element fetches it at a pinned commit and vendors its crates with our `cargo-vendor` source ([cargo-source.md](cargo-source.md)), as `rouge/compositor.bst` does:
@@ -98,7 +99,7 @@ Start from `os/services/example/units/rouge-example-user.service`. It is a user 
 
 An app asks the portal (light or dark, the accent, the font, that the screen stays on, later the file dialogs) at `org.freedesktop.portal.Desktop`. Upstream's front end, `xdg-desktop-portal.service`, answers there and passes the question to a backend of the desktop's, today `rouge-portal.service` (T341). What to know before you build on either:
 
-- **The front end does not require the session's target.** Upstream's unit says `Requisite=graphical-session.target`; `rouge/xdg-desktop-portal.bst` takes that one line out and fails if it is not there exactly once. With it, a question asked while the target was down failed the unit's job, the bus did not hear of it, and it held the name for 120 s, with every app that asked in that time, also when the session was up again (measured). `PartOf=` and `After=` stay. Only `rouge-compositor.service` and the target's own drop-in still have a `Requisite=`. Do not put one in a unit that the bus starts.
+- **The front end does not require the session's target.** Upstream's unit says `Requisite=graphical-session.target`; `rouge/xdg-desktop-portal.bst` takes that one line out and fails if it is not there exactly once. With it, a question asked while the target was down failed the unit's job, the bus did not hear of it, and it held the name for 120 s, with every app that asked in that time, also when the session was up again (measured). `PartOf=` and `After=` stay. Only the target's own drop-in still has a `Requisite=`. Do not put one in a unit that the bus starts.
 - **It picks its backends once, at its start, by `XDG_CURRENT_DESKTOP`.** Started before the session has told the manager that name, it would offer no `Settings` for as long as it lives, so the name stands in its own unit too (`50-rouge-portal-front.conf`). The tests compare the two (`G3`) and the portals that an early front end offers with those of one started in the session (`F15`).
 - **A backend started early lives on into the session** with the environment from before it: no `WAYLAND_DISPLAY`. Whoever starts a dialog takes the display from the session (the person's service manager), not from the backend's own environment.
 - **A front end started while `rouge-portal` is masked has no `Settings`** until it is started again. An app that asks is told so at once.
@@ -203,7 +204,7 @@ Never write: anything under `/usr`; `/etc`; `/var` outside the machine area; the
 
 ## The test you bring
 
-A part of the accounts workflow's O job (`os/tests/accounts.py`, as part `SV` runs `os/tests/service-guest.py`), with two people signed in. Each result passes only when every one of its checks ran and held (a check not reached, a command that failed, or an exception fails it), and a result whose control failed fails too; the host takes exactly the results it expects, each a boolean. At least:
+A part of the accounts test (`os/tests/accounts.py`, as part `SV` runs `os/tests/service-guest.py`), with two people signed in. After a build `SV` runs in the job `short-3` of `accounts.yml`, and in a full run by hand in the job `O`; how to register a part is in [os/README.md](../README.md), "Where a new thing goes". Each result passes only when every one of its checks ran and held (a check not reached, a command that failed, or an exception fails it), and a result whose control failed fails too; the host takes exactly the results it expects, each a boolean. At least:
 
 1. It starts hardened: its user and number, no capability, `NoNewPrivs`, a syscall filter, `systemd-analyze security` at most 1.0 (above that, a reason in your README).
 2. It answers the callers it should, each reply whole and exact, and

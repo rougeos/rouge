@@ -27,6 +27,28 @@ Each entry says what changed, and one of:
 - **New**: something an app can start using.
 - **Note**: nothing to change; worth knowing.
 
+## 2026-12-25
+
+- **Note. A `<VirtualList>` row renders again only when its item, its place or `renderRow` changes**
+  (T1576). Scrolling renders only the rows that come in, and a tall window no longer waits for rows or
+  asks without end. An app that changes what a row shows without a new item or a new `renderRow`
+  (an item changed in place, a value read from outside React) now sees the old row: give a new item,
+  or make `renderRow` with what it reads (`useCallback` with those values). Keep `renderRow` the same
+  function otherwise, so that a render of the list's parent does not render every row
+  ([lists.md](lists.md)).
+- **Note. A test can read which presented frame first showed which rows** (T1441). `KIT_FIRST_ROWS=FILE`
+  writes a window's first frames with the rows each drew and when it reached the screen, for a check that times
+  a start and has to know that the listing was right. For generated folders only. How to read it:
+  [backend.md](backend.md), "Which frame first showed the rows".
+- **New**: `cursor-*` classes name the pointer's shape over any element (`cursor-grab`,
+  `cursor-col-resize`, `cursor-crosshair` ...), by CSS's names, under `disabled:`, `dark:` and the
+  other conditions; an element inside takes it unless it names its own. What each system lacks:
+  `packages/style/README.md`, "Pointer shapes". Controls keep the arrow (T100).
+- **Act**: the `cursor` prop and the `Cursor` type of `@rouge-kit/react` are gone. Write the class
+  (`cursor="col-resize"` is `cursor-col-resize`).
+- **Note**: `cursor-default` used to do nothing and now gives the arrow, also over what inherits
+  another shape; on a text field it takes the I-beam away.
+
 ## 2026-12-24
 
 - **New. Show in Files** (T1041; [@rouge-kit/apps](../packages/apps/README.md#show-in-files)):
@@ -34,6 +56,19 @@ Each entry says what changed, and one of:
   with `turn.comeForward(id?)`.
   - **For Files:** the visit, as the README has it. Until then an asker hears `noAnswer`.
   - **For Settings:** take both identities before and after the size, and offer the button only with both.
+
+- **Note. Escape while something is dragged is the desktop's** (T1523). A drag of files, text or a picture
+  from one window to another ends with it, and nothing is dropped. The app that began the drag hears that it was
+  canceled, as before, and no app gets the key. A `Draggable` inside a window is not such a drag: nothing changes
+  there.
+
+- **Note. A picture of ready pixels costs one frame less** (T1506). An `Image` with `{ pixels }` (every
+  `AppIcon`) that is fitted to its box no longer makes the window draw a second time when it comes or moves.
+  And one sized by its insets (`absolute inset-0`) is no longer said to have no size of its own.
+
+- **New. A shell surface tells when it gets the keyboard and loses it** (T1504): `addWindowSignalListener`
+  with the surface (`SurfaceContext`) hears `focus` and `blur`, as for a window. The word comes the same way as
+  typed letters, so after them; the compositor's feed does not.
 
 - **New. An install says which other source it waits for** (T1309). In `appsService.watch`, a job that is
   `preparing` has `waitsFor`: the name of the source that is asked for the framework the app needs, as the

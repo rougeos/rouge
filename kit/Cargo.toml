@@ -35,7 +35,7 @@ serde_json = "1"
 # (crates/rune/Cargo.toml). Its entries of the form `rune-core/default` or `rune-edit?/default`
 # cannot be written in a dependency's features: they are the crates below the `rune` line, each
 # taken with its own defaults.
-rune = { git = "https://github.com/rougeos/rune", rev = "378b346ebbb582922e808599568cbebd10a20f25", default-features = false, features = [
+rune = { git = "https://github.com/rougeos/rune", rev = "320e3eb8da37e289892d8b409eca3c78263f39eb", default-features = false, features = [
     "tooling",
     "a11y-tree",
     "aat",
@@ -86,25 +86,25 @@ rune = { git = "https://github.com/rougeos/rune", rev = "378b346ebbb582922e80859
     "windows-media",
     "x11",
 ] }
-rune-core = { git = "https://github.com/rougeos/rune", rev = "378b346ebbb582922e808599568cbebd10a20f25" }
+rune-core = { git = "https://github.com/rougeos/rune", rev = "320e3eb8da37e289892d8b409eca3c78263f39eb" }
 # The session bus, for an app's name and the launches that reach it (crates/backend-rune/src/bus.rs,
 # Linux; T486): the renderer's own client, already in the lock through its `dbus` feature.
-rune-dbus = { git = "https://github.com/rougeos/rune", rev = "378b346ebbb582922e808599568cbebd10a20f25" }
-rune-edit = { git = "https://github.com/rougeos/rune", rev = "378b346ebbb582922e808599568cbebd10a20f25" }
-rune-gpu = { git = "https://github.com/rougeos/rune", rev = "378b346ebbb582922e808599568cbebd10a20f25" }
-rune-image = { git = "https://github.com/rougeos/rune", rev = "378b346ebbb582922e808599568cbebd10a20f25" }
-rune-media-av = { git = "https://github.com/rougeos/rune", rev = "378b346ebbb582922e808599568cbebd10a20f25" }
-rune-media-surface = { git = "https://github.com/rougeos/rune", rev = "378b346ebbb582922e808599568cbebd10a20f25" }
-rune-present = { git = "https://github.com/rougeos/rune", rev = "378b346ebbb582922e808599568cbebd10a20f25" }
-rune-render-core = { git = "https://github.com/rougeos/rune", rev = "378b346ebbb582922e808599568cbebd10a20f25" }
-rune-render-fx = { git = "https://github.com/rougeos/rune", rev = "378b346ebbb582922e808599568cbebd10a20f25" }
-rune-text = { git = "https://github.com/rougeos/rune", rev = "378b346ebbb582922e808599568cbebd10a20f25" }
-rune-transfer = { git = "https://github.com/rougeos/rune", rev = "378b346ebbb582922e808599568cbebd10a20f25" }
+rune-dbus = { git = "https://github.com/rougeos/rune", rev = "320e3eb8da37e289892d8b409eca3c78263f39eb" }
+rune-edit = { git = "https://github.com/rougeos/rune", rev = "320e3eb8da37e289892d8b409eca3c78263f39eb" }
+rune-gpu = { git = "https://github.com/rougeos/rune", rev = "320e3eb8da37e289892d8b409eca3c78263f39eb" }
+rune-image = { git = "https://github.com/rougeos/rune", rev = "320e3eb8da37e289892d8b409eca3c78263f39eb" }
+rune-media-av = { git = "https://github.com/rougeos/rune", rev = "320e3eb8da37e289892d8b409eca3c78263f39eb" }
+rune-media-surface = { git = "https://github.com/rougeos/rune", rev = "320e3eb8da37e289892d8b409eca3c78263f39eb" }
+rune-present = { git = "https://github.com/rougeos/rune", rev = "320e3eb8da37e289892d8b409eca3c78263f39eb" }
+rune-render-core = { git = "https://github.com/rougeos/rune", rev = "320e3eb8da37e289892d8b409eca3c78263f39eb" }
+rune-render-fx = { git = "https://github.com/rougeos/rune", rev = "320e3eb8da37e289892d8b409eca3c78263f39eb" }
+rune-text = { git = "https://github.com/rougeos/rune", rev = "320e3eb8da37e289892d8b409eca3c78263f39eb" }
+rune-transfer = { git = "https://github.com/rougeos/rune", rev = "320e3eb8da37e289892d8b409eca3c78263f39eb" }
 # The display server's own objects of a window, which our compositor is told its shape and material by
 # (crates/backend-rune/src/windows.rs, Linux).
-rune-window = { git = "https://github.com/rougeos/rune", rev = "378b346ebbb582922e808599568cbebd10a20f25" }
+rune-window = { git = "https://github.com/rougeos/rune", rev = "320e3eb8da37e289892d8b409eca3c78263f39eb" }
 # Its scroll bar component (the overlay scroll bar, set to our theme's tokens); none of the rest.
-rune-kit-core = { git = "https://github.com/rougeos/rune", rev = "378b346ebbb582922e808599568cbebd10a20f25", default-features = false }
+rune-kit-core = { git = "https://github.com/rougeos/rune", rev = "320e3eb8da37e289892d8b409eca3c78263f39eb", default-features = false }
 
 # The renderer's own release profile, as the proofs used, so sizes and speed compare.
 [profile.release]
