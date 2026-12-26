@@ -866,6 +866,10 @@ impl Comp {
     /// The fullscreen window that is in front, or under the dialog in front.
     pub fn front_fullscreen(&self, screen: ScreenId) -> Option<Window> {
         let is_full = |w: &Window| matches!(mode_of(w), Mode::Fullscreen { .. });
+        // (Asked at every pass: without one full screen there is no window to place.)
+        if !self.windows().any(is_full) {
+            return None;
+        }
         // Of every window: asked outside a pass too.
         let front = self.windows().rev().find(|w| self.window_screen(w) == screen)?;
         if is_full(front) {

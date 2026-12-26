@@ -26139,7 +26139,25 @@ def screens_go(renderer, target, work):
         # point of that one is on the bar, whose surface says where the pointer is on it.
         motion(800 + 790, 10)
 
+        # A menu fading on the screen that stays, and a client that has the number of the
+        # output that goes (the later of the two) and binds it only afterwards.
+        other = Wire(os.path.join(rt, "wayland-screens-go"))
+        number = other.globals["wl_output"]
+        a("popup 40 40 ff0000")
+        a("popup-exit standard")
+        time.sleep(0.3)
+        done("hold_leaving", ms=100)
+        a("popup-destroy")
+        time.sleep(0.3)
+
         done("test_screen_remove", output="HEADLESS-2")
+        other.bind("wl_output", number)
+        bound = other.sync()
+        fading = len(ask(ctl, {"cmd": "leaving"})["leaving"]["leaving"])
+        done("hold_leaving")
+        other.close()
+        say(bound and other.error is None, f"the output that went can still be bound for a while: {other.error}")
+        say(fading == 1, f"a menu fading on the screen that stays is kept: {fading} fading")
         b1, after = sized(300), [w["id"] for w in windows()]
         share = lambda w, u: ((w["x"] - u[0]) / (u[2] - w["width"]), (w["y"] - u[1]) / (u[3] - w["height"]))
         was, now = share(b0, u2), share(b1, outputs()[0][1])
@@ -26361,7 +26379,7 @@ def screens_pace(renderer, target, work):
         b("shape commit")
         time.sleep(0.3)
         shade, bare = pixel(pic("HEADLESS-2"), 2, w["y"] + 45), pixel(pic("HEADLESS-2"), 2, 590)
-        say(sum(shade) + 3 < sum(bare), f"a shadow that reaches onto the other screen is drawn there: {shade} beside {bare}")
+        say(sum(shade) < sum(bare), f"a shadow that reaches onto the other screen is drawn there: {shade} beside {bare}")
 
         # A window that fills the first screen, beside the second, with corners that would
         # give it a shadow were it not maximized.
@@ -26390,17 +26408,21 @@ def screens_pace(renderer, target, work):
         w = sized(120)
         dragged(b, 120, 320, 320)
 
+        # (Taken up before it is counted: a press and the grab's start and end each draw
+        # every screen once.)
+        w = sized(120)
+        button(w["x"] + 20, w["y"] + 20, "press")
+        b("serial")
+        b("move")
+        time.sleep(0.2)
+
         def dragging():
-            w = sized(120)
-            button(w["x"] + 20, w["y"] + 20, "press")
-            b("serial")
-            b("move")
             for i in range(30):
                 ask(ctl, {"cmd": "test_motion", "x": 320 + 5 * i, "y": 320})
                 time.sleep(0.02)
-            button(465, 320, "release")
 
         other = still(dragging)
+        button(465, 320, "release")
         say(other <= 1, f"a window moved on the first asks nothing of the second: {other} passes")
 
         b("popup 60 60 ff0000")

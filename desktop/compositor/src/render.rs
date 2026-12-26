@@ -1983,6 +1983,9 @@ where
         let frame = s.frames.get(&crate::state::win_id(w));
         let origin = loc - geo.loc + frame.map(|f| f.offset).unwrap_or_default();
         let bbox = Rectangle::new(origin + wbox.loc, wbox.size);
+        // (A popup may reach a screen that nothing else of its window does.)
+        let popups = crate::app_scale::rect_holding(crate::shape::sane_rect(w.bbox_with_popups()), crate::shape::sane_rect(w.geometry()).loc, crate::app_scale::of_window(w));
+        let bbox = bbox.merge(Rectangle::new(origin + popups.loc, popups.size));
         let reach = frame
             .map(|f| f.bar.iter().fold(f.shadow.as_ref().map_or(bbox, |s| bbox.merge(s.bounds(scale))), |b, (_, _, at)| b.merge(*at)))
             .map(|b| frame.and_then(|f| f.backdrop.as_ref()).map_or(b, |(r, _)| b.merge(*r)))
