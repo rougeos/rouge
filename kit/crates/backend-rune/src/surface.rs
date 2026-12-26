@@ -99,6 +99,15 @@ pub fn get(name: &str) -> Arc<RuneSurface> {
             // A browser engine's output, like any compositor's, is premultiplied.
             s.main.set_premultiplied(true);
             s.popup.set_premultiplied(true);
+            // The renderer paints a surface again for a new frame only when the surface wakes it:
+            // without this a frame stayed unseen until something else drew the window.
+            for surface in [&s.main, &s.popup] {
+                surface.set_waker(Arc::new(|| {
+                    if let Some(h) = HANDLE.get() {
+                        h.app.wake()
+                    }
+                }));
+            }
             let s = Arc::new(s);
             let weak = Arc::downgrade(&s);
             s.main.set_observer(Arc::new(move |t: rune::native_surface::FrameTiming| {
