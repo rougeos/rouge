@@ -20,6 +20,9 @@
 //!                       test input only)
 //!   {"cmd":"picture"}   the output as PNG: a header line
 //!                       {"ok":true,"width":W,"height":H,"bytes":N}, then N bytes
+//!   {"cmd":"frame_cost","mode":"pixels"}  what a frame is made of (cost.rs):
+//!                       "times" or "pixels" from now on, "off"; without
+//!                       `mode`, what was counted, and the screen's formats
 //!   {"cmd":"frames"}    the frame log: frames drawn since start, first-frame
 //!                       times, the last frames, the last frame's filters
 //!   {"cmd":"display_properties"}  each connector of the screen's device:
@@ -40,6 +43,12 @@
 //!   {"cmd":"set_tint","color":"#ba6047"}  what the materials' fills are
 //!                       tinted by (fill.rs) in place of the wallpaper's
 //!                       color; null for none. Only with test input on
+//!   {"cmd":"set_material","on":true,"reblur":true}  every material blurred
+//!                       again in each frame drawn: the kept picture off, to
+//!                       measure a blur; no picture changes
+//!   {"cmd":"card_times","mode":"steps"}  what frames cost the card, step by
+//!                       step (card_times.rs); "one": one query round the whole
+//!                       pass; "off" as at the start; no mode: the readings
 //!   {"cmd":"leaving"}   the popups that have gone and are still seen
 //!                       (leaving.rs), and what their pictures cost
 //!   {"cmd":"hold_leaving","ms":53}  each of them held as it is that long
@@ -159,6 +168,8 @@ enum Request {
     /// The materials' blurs (blur.rs): whether drawn, and their work.
     Material,
     /// Materials drawn or not; clients are told (material.rs).
+    /// `reblur`: every material blurred again in each frame that is drawn, the kept picture
+    /// off, until told otherwise or the compositor ends; no picture changes (blur.rs).
     /// `freeze`: pixman's materials while they move, "auto" (the rule),
     /// "on" or "off" (blur.rs, `Cache::freeze`).
     /// `fail` (the check's): every blur fails, to show what a failing blur costs.
@@ -166,7 +177,7 @@ enum Request {
     /// again (schedule.rs, `Health`; 10 s otherwise). Both only with test input on (a headless
     /// compositor started for the check); like every request here, on the control socket
     /// (mode 0600, off unless asked), never on the Wayland socket: no client reaches them.
-    SetMaterial { on: bool, freeze: Option<String>, fail: Option<bool>, retry_ms: Option<u64>, steps: Option<bool> },
+    SetMaterial { on: bool, freeze: Option<String>, fail: Option<bool>, retry_ms: Option<u64>, steps: Option<bool>, reblur: Option<bool> },
     /// The color the materials' fills are tinted by (fill.rs), in place of the wallpaper's own:
     /// "#rrggbb", or null for none. The check's alone.
     SetTint { color: Option<String> },
@@ -179,6 +190,9 @@ enum Request {
     /// of it, cut to the output (a check sampling frames quickly).
     Picture { rect: Option<[i32; 4]> },
     Frames,
+    /// What a frame is made of (cost.rs): `mode` "off", "times" or "pixels" switches the
+    /// looking; without it, what was counted. Nothing drawn changes.
+    FrameCost { mode: Option<String>, age: Option<usize> },
     /// Each output's scale, its default and why.
     Scale,
     /// The screen's connectors, their CRTC and primary plane: their
@@ -367,6 +381,11 @@ enum Request {
     /// A window's shadow piece as the frame asks it (frames.rs,
     /// `shadow_key`), shown at a place: whether it is painted yet.
     TestShadow { radius: u32, active: bool, dark: Option<bool>, x: i32, y: i32 },
+    /// What frames cost the card, step by step (card_times.rs). `mode`, when
+    /// said, "off" (the start), "steps" or "one" (one query round the whole
+    /// pass), forgets every reading; the answer's `times` are those read so
+    /// far, in ms, or `why` there are none.
+    CardTimes { mode: Option<crate::card_times::Mode> },
 }
 
 struct Conn {
@@ -822,7 +841,7 @@ fn handle_request(state: &mut Comp, req: Request) -> (Value, Option<Vec<u8>>) {
             let way = way.as_deref().and_then(crate::scale::Way::parse);
             let want = match &scale {
                 // The way alone: the scale as it is.
-                None if way.is_some() => Some(state.scale()),
+                None if way.is_some() => Some(state.scale(state.main_screen())),
                 Some(Value::String(s)) if s == "default" => state.output.user_data().get::<crate::scale::Defaults>().map(|d| d.default),
                 Some(v) => v.as_f64(),
                 None => None,
@@ -834,7 +853,7 @@ fn handle_request(state: &mut Comp, req: Request) -> (Value, Option<Vec<u8>>) {
                 (true, Some(px)) => Ok(crate::scale::nudge(s, px)),
                 (true, None) => Err("the output has no size to nudge for".to_string()),
             });
-            let set = want.and_then(|s| state.set_scale(s, way));
+            let set = want.and_then(|s| state.set_scale(state.main_screen(), s, way));
             if let Some(ms) = slow_frame_ms {
                 std::thread::sleep(std::time::Duration::from_millis(ms.min(5000)));
             }
@@ -1010,7 +1029,7 @@ fn handle_request(state: &mut Comp, req: Request) -> (Value, Option<Vec<u8>>) {
             state.hold_leaving(ms.map(std::time::Duration::from_millis));
             json!({"ok": true})
         }
-        Request::SetMaterial { on, freeze, fail, retry_ms, steps } => {
+        Request::SetMaterial { on, freeze, fail, retry_ms, steps, reblur } => {
             let freeze = match freeze.as_deref() {
                 None => Ok(None),
                 Some("auto") => Ok(Some(None)),
@@ -1043,9 +1062,10 @@ fn handle_request(state: &mut Comp, req: Request) -> (Value, Option<Vec<u8>>) {
                     if let Some(ms) = retry_ms {
                         state.backend.set_material_retry(std::time::Duration::from_millis(ms.clamp(1, 600_000)));
                     }
+                    let reblur = state.backend.material_reblur(reblur);
                     state.backend.redraw_all();
                     state.schedule_redraw();
-                    json!({"ok": true, "drawn": on})
+                    json!({"ok": true, "drawn": on, "reblur": reblur})
                 }
             }
         }
@@ -1080,6 +1100,7 @@ fn handle_request(state: &mut Comp, req: Request) -> (Value, Option<Vec<u8>>) {
             }
         }
         Request::Frames => json!({"ok": true, "frames": state.screens[ScreenId::ONLY].frames, "uptime_ms": state.ms_since_start()}),
+        Request::FrameCost { mode, age } => state.frame_cost(mode.as_deref(), age),
         Request::TestClick { .. } | Request::TestButton { .. } | Request::TestDrag { .. } | Request::TestMotion { .. } | Request::TestKey { .. } | Request::Close { .. } | Request::TestPiece { .. }
             | Request::TestScroll { .. }
             | Request::TestAxis { .. }
@@ -1110,7 +1131,7 @@ fn handle_request(state: &mut Comp, req: Request) -> (Value, Option<Vec<u8>>) {
         Request::TestClick { x, y, slow_frame_ms } => {
             use smithay::backend::input::{ButtonState, InputTime};
             const BTN_LEFT: u32 = 0x110;
-            let out = state.output_rect();
+            let out = state.output_rect(state.main_screen());
             let pos = (x.clamp(0.0, out.size.w as f64 - 1.0), y.clamp(0.0, out.size.h as f64 - 1.0)).into();
             state.pointer_to(pos, InputTime::now());
             state.button_input(BTN_LEFT, ButtonState::Pressed, InputTime::now());
@@ -1128,7 +1149,7 @@ fn handle_request(state: &mut Comp, req: Request) -> (Value, Option<Vec<u8>>) {
             use smithay::backend::input::{ButtonState, InputTime};
             const BTN_LEFT: u32 = 0x110;
             let time = time_us.map_or_else(InputTime::now, InputTime::from_micros);
-            let out = state.output_rect();
+            let out = state.output_rect(state.main_screen());
             let pos = (x.clamp(0.0, out.size.w as f64 - 1.0), y.clamp(0.0, out.size.h as f64 - 1.0)).into();
             let states: &[ButtonState] = match which.as_str() {
                 "press" => &[ButtonState::Pressed],
@@ -1183,7 +1204,7 @@ fn handle_request(state: &mut Comp, req: Request) -> (Value, Option<Vec<u8>>) {
         Request::TestDrag { x, y, to_x, to_y } => {
             use smithay::backend::input::{ButtonState, InputTime};
             const BTN_LEFT: u32 = 0x110;
-            let out = state.output_rect();
+            let out = state.output_rect(state.main_screen());
             let clamp = |x: f64, y: f64| -> smithay::utils::Point<f64, smithay::utils::Logical> {
                 (x.clamp(0.0, out.size.w as f64 - 1.0), y.clamp(0.0, out.size.h as f64 - 1.0)).into()
             };
@@ -1194,7 +1215,7 @@ fn handle_request(state: &mut Comp, req: Request) -> (Value, Option<Vec<u8>>) {
             json!({"ok": true})
         }
         Request::TestMotion { x, y, dx, dy, time_us } => {
-            let out = state.output_rect();
+            let out = state.output_rect(state.main_screen());
             // To a place, or by an amount from where the pointer stands, as
             // the seat moves it for a touchpad's motion (udev.rs).
             let (x, y) = match (x, y, dx, dy) {
@@ -1321,7 +1342,7 @@ fn handle_request(state: &mut Comp, req: Request) -> (Value, Option<Vec<u8>>) {
             json!({"ok": true})
         }
         Request::TestPiece { kind, state: st, width, height, text, x, y, dark } => {
-            let scale = state.draw_scale();
+            let scale = state.draw_scale(state.main_screen());
             let px = |v: u32| (v as f64 * scale).round() as u32;
             let s120 = (scale * 120.0).round() as u32;
             let key = crate::painter::Key::new(kind, st, px(width), px(height), s120, if dark == Some(true) { crate::painter::Appearance::Dark } else { crate::painter::Appearance::Light }, text.as_deref().unwrap_or(""));
@@ -1346,7 +1367,7 @@ fn handle_request(state: &mut Comp, req: Request) -> (Value, Option<Vec<u8>>) {
         Request::TestShadow { radius, active, dark, x, y } => {
             // At the scale the frame asks it at: the output's, or in the
             // shrink way the whole number composed at (T292).
-            let scale = state.draw_scale();
+            let scale = state.draw_scale(state.main_screen());
             let appearance = if dark == Some(true) { crate::painter::Appearance::Dark } else { crate::painter::Appearance::Light };
             match crate::frames::shadow_key(radius, active, scale, appearance) {
                 Some(key) => {
@@ -1365,6 +1386,7 @@ fn handle_request(state: &mut Comp, req: Request) -> (Value, Option<Vec<u8>>) {
             state.schedule_redraw();
             json!({"ok": true})
         }
+        Request::CardTimes { mode } => json!({"ok": true, "times": state.backend.card_times(mode)}),
         Request::Bench { frames, reblur, watched } => match state.bench_frames(frames.min(500), reblur.unwrap_or(false), watched.unwrap_or(false)) {
             Ok(ms) => json!({"ok": true, "ms": ms}),
             Err(e) => json!({"ok": false, "error": e}),
@@ -1512,19 +1534,19 @@ fn scrolling_report(state: &Comp) -> Value {
 }
 
 fn scale_report(state: &Comp) -> Value {
-    let scale = state.scale();
+    let scale = state.scale(state.main_screen());
     let mode = state.output.current_mode();
-    let logical = state.output_rect().size;
-    let usable = state.usable_rect();
+    let logical = state.output_rect(state.main_screen()).size;
+    let usable = state.usable_rect(state.main_screen());
     let d = state.output.user_data().get::<crate::scale::Defaults>();
     json!({
         "name": state.output.name(),
         "scale": scale,
         "scale_120": (scale * 120.0).round() as u32,
-        "whole": crate::scale::whole(state.draw_scale()),
-        "way": state.scale_way().name(),
-        "way_note": state.scale_way_note(),
-        "drawn_at": state.draw_scale(),
+        "whole": crate::scale::whole(state.draw_scale(state.main_screen())),
+        "way": state.scale_way(state.main_screen()).name(),
+        "way_note": state.scale_way_note(state.main_screen()),
+        "drawn_at": state.draw_scale(state.main_screen()),
         "pointer": state.seat.get_pointer().map(|p| { let at = p.current_location(); [at.x, at.y] }),
         "steps": mode.map(|m| crate::scale::steps((m.size.w, m.size.h))).unwrap_or_default(),
         "size": mode.map(|m| [m.size.w, m.size.h]),

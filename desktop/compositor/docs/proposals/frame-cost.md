@@ -1,0 +1,144 @@
+# What a frame costs without blur
+
+T1567, step 1: read, count, rank. Nothing that is drawn changes.
+
+**The counts are of test windows, and they say nothing of a card's time.** The times that a runner
+with no graphics card takes to draw are not to be quoted as anything.
+
+**In short.** For opaque windows the compositor already draws little more than what changed: between
+1.00 and 1.15 times as many pixels in every scene counted. A window with our material costs up to 1.5
+times, while it moves. What is left to save is composing that
+could be skipped altogether: a video, or an app over the whole screen, shown by the card from the
+app's own picture. Neither happens today, for reasons that are ours to remove.
+
+## How it is counted
+
+`{"cmd":"frame_cost","mode":"pixels"}` on the control socket counts each pass from its list of
+elements, so it needs no card. `"mode":"times"` times our own steps on the processor instead. The two
+are never on together, so the counting is in none of the times. `"off"` (the start) costs nothing.
+
+    python3 -I test/frame-cost.py                  # headless, every scene, two sizes
+    python3 -I test/frame-cost.py --read SECONDS   # in the running session
+
+It says how much is drawn and where our processor time goes. Frames, late frames and the longest gap
+on a real machine are the OS's script: `lab/smooth.sh -n NAME --levers none --loads none`.
+
+The counts are of the screen's pixels. They do not count what an app's picture costs to copy to the
+card when the app draws into ordinary memory. The times of the card's work are T1563's.
+
+## The scenes
+
+The windows are a test program's, with our rounded corners, over the wallpaper, with a bar and a
+dock. Millions of pixels a frame: **changed** is the screen area that differs, **written** what is
+drawn (a pixel drawn twice counts twice). The buffers are two frames old.
+
+| Scene | 2560x1600 at 2: changed, written | 5120x2880 at 2: changed, written |
+| --- | --- | --- |
+| At rest, something small moving in a window | 0.001, 0.001 | 0.001, 0.001 |
+| A window dragged over two others | 1.448, 1.668 | 4.378, 4.702 |
+| A list scrolled in a large window | 2.304, 2.368 | 8.294, 8.312 |
+| A video in a window, a window over part of it | 1.819, 1.924 | 2.074, 2.240 |
+| Over the whole screen, something small moving | 0.001, 0.001 | 0.001, 0.001 |
+| A video over the whole screen | 4.096, 4.097 | 14.746, 14.747 |
+| Our material round an opaque middle: the content changed | 1.604, 1.620 | 6.941, 6.944 |
+| Our material round an opaque middle: the window dragged | 1.189, 1.797 | 3.995, 5.157 |
+
+## The material: whose pixels are whose
+
+The last two scenes have a window of the test program's with our material all round an opaque
+middle, over another window. The blur is on, and its picture is kept from frame to frame, as in a
+session.
+
+- **The blur's** (T1563 reads these): making its picture, which happens off screen and is not in
+  these counts, and drawing that picture, counted as `material`: 0.449 million pixels a frame in the
+  drag at 2560x1600, 0.884 at 5120x2880, and none when only the content changes.
+- **The base frame's**: everything else.
+- What lies under the material is not drawn into the screen: the kept picture is opaque. It is drawn
+  off screen when the picture is made.
+- Dragged, the material's ring is written twice, the blur's picture and then the window's own
+  translucent pixels: with the shadow, 0.609 million pixels a frame at 2560x1600 and 1.163 at 5K.
+- When the content changes, the ring is not drawn again, and no blur was made while counted.
+
+At 5120x2880 and 1.5, with the list scrolled:
+
+| Way | Passes | Written a frame |
+| --- | --- | --- |
+| exact (the default) | one | 8.303 |
+| shrink | a picture at 2, then the screen | 14.757 + 8.305 = 23.06 |
+
+## What is already right
+
+- Nothing under an opaque window is drawn. In the scrolled scene at 5K the wallpaper has 8.286
+  million pixels left out, and 0.008 drawn (at the window's corners and under its shadow).
+- A small change stays small: 16 by 16 pixels changed are drawn as that.
+- Rounded corners cost 0.02 million pixels a frame at most.
+- What is drawn twice is what has to be blended: the shadow over what is behind it, a translucent
+  bar. It is 0.22 and 0.32 million in the drag, under 0.11 and 0.17 in the other scenes.
+- The shadow is already a picture made once, placed as eight slices (where the painter gives one).
+
+## Why the card does none of it for us
+
+Read from the code and from the display library at the version we build with. Not tried on a card:
+no check has a screen with planes.
+
+**A window over the whole screen** can be shown straight from the app's picture only if all of
+these hold. Today the first two do not.
+
+1. The app is told which formats and layouts the screen itself takes, so that it can make such a
+   picture. We send no such advice for a surface.
+2. Nothing else has to be drawn into the screen's picture. The pointer is, on a card with no plane
+   for it, or whose pointer plane refuses it.
+3. The app's picture is in the card's memory, not ordinary memory.
+4. Its format is the one the screen's picture has.
+
+Rounded corners and the windows' own decorations are not in the way: a full-screen window has none.
+
+**A video in a window** is never put on a plane of its own: we mark no surface as a candidate, and
+the library tries a spare plane only for those marked. With the mark it would still need a picture
+in the card's memory, a layout the plane takes, and nothing drawn over it that the plane would hide.
+A window with rounded corners is drawn by us to cut them, so a video that fills such a window to
+its edges cannot go to a plane as it is.
+
+**A card with two planes, one below the other, and no pointer plane** is a case to plan for. There
+each movement of the pointer makes a frame of ours, and the pointer is drawn into the screen's
+picture. The upper plane could go to one of two things at a time:
+
+- The pointer. The library takes our pointer, which is ordinary memory, for a pointer plane only. So
+  this needs a change in the library, or a pointer of ours kept in the card's memory. Then a full
+  screen app's picture could be on the lower plane while the pointer moves.
+- A video with nothing over it, when the pointer is hidden or elsewhere. This needs the mark above.
+
+**The layout of our own pictures.** The library chooses it from what both the renderer and the
+screen take. A compressed one is used only if both name it. `frame_cost` says under `screen` what
+was shared, what only one side has and how many planes there are, and names the layout drawn into.
+The log now warns once, at screen set-up, when only the plain layout is shared. No check reaches
+either: they need a real screen.
+
+## What is done again each frame though nothing changed
+
+From reading the code. The whole list of what to draw is built again: every window's surfaces
+walked, the frames' and corners' elements made, the blur's preparation called. After the frame,
+every surface is walked again (which screen it is on, its timing answer). On a runner that draws in
+software, building the list, the damage search and what follows the frame each take tens of
+microseconds with three windows.
+
+## What to cut, in the order of what it saves
+
+| | Cut | Saves | Risk | How it would be checked |
+| --- | --- | --- | --- | --- |
+| 1 | An app over the whole screen shown from its own picture | counted: all composing of that frame, 14.7 million pixels written and as many read at 5K, 4.1 at 2560x1600 | a picture the screen refuses, found only at the commit; tearing or a stall when changing between the two ways (a guess) | on each card: `frame_cost` says where the element went; late frames by `lab/smooth.sh` |
+| 2 | With 1, where there is no pointer plane: the upper plane for the pointer | without it, 1 does not happen while the pointer shows | a change in the library we would carry | the same; the pointer's picture against a composed one |
+| 3 | A compressed layout for our pictures, where only the plain one is shared | guess: memory traffic of every frame, none of the pixel counts | a layout the screen shows wrong | the log's warning, then the card's timer before and after |
+| 4 | Keep the exact way where the shrink way is not clearly better to look at | counted: 14.8 million pixels a whole-screen change at 5K and 1.5; computed from its size: a 105 MB picture | the look between whole scales | the two ways side by side on a real panel |
+| 5 | A video in a window on a plane of its own | counted: the video's area, 2.1 million at 5K (1.8 at 2560x1600) | what lies over it vanishes under a wrong order; a change of way each time a menu crosses it | as 1, with a menu moved over the video |
+| 6 | The material's ring drawn once, the blur's picture and the window's pixels together | at most the material's own pixels: 0.9 million at 5K in a drag, none when content changes (counted); what it saves of the time is a guess | a drawing program of our own for windows over a material | the counts of the two material scenes, and pictures compared |
+| 7 | The list of what to draw kept while nothing changed | guess: under 0.1 ms of processor time a frame | a change missed is a stale screen | the processor steps of `frame_cost`, and the whole desktop check |
+
+Nothing in the drawing of the scene itself comes near the first four.
+
+Not worth cutting: the shadow while dragging (0.29 million pixels at 5K, 6% of what is written,
+and the look would change) and the rounded corners.
+
+A video in a window can only go to a plane, and an app's picture to the screen, if the app draws
+into the card's memory. Apps that draw into ordinary memory are copied to the card each time, which
+none of the cuts above removes.

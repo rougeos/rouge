@@ -609,6 +609,7 @@ impl Comp {
     /// area with its bar reachable, and the point pressed on it. It flags
     /// nothing (`take_out` does). Returns where the window is.
     pub fn mode_take_out(&mut self, w: &Window, pointer_at: Point<f64, Logical>) -> Point<i32, Logical> {
+        let screen = self.window_screen(w);
         let Some(loc) = self.space.element_location(w) else { return Default::default() };
         let Some(tl) = w.toplevel().cloned() else { return loc };
         let cur = mode_of(w);
@@ -617,14 +618,14 @@ impl Comp {
         }
         let shown = match cur {
             Mode::Maximized => self.zoomed_rect(&tl),
-            _ => self.output_rect(),
+            _ => self.output_rect(screen),
         };
         let size = self.mode_restore(w).unwrap_or_else(|| crate::shape::geometry(w).size);
         with(w, |m| m.mode = Mode::Normal);
         let frac = |p: f64, at: i32, len: i32| if len > 0 { ((p - at as f64) / len as f64).clamp(0.0, 1.0) } else { 0.5 };
         let x = pointer_at.x - frac(pointer_at.x, shown.loc.x, shown.size.w) * size.w as f64;
         let y = pointer_at.y - frac(pointer_at.y, shown.loc.y, shown.size.h) * size.h as f64;
-        let u = self.usable_rect();
+        let u = self.usable_rect(screen);
         let bar = if crate::decorations::decorated(&tl) { crate::decorations::BAR as i64 } else { 0 };
         let (ux, uy, uw, uh) = (u.loc.x as i64, u.loc.y as i64, u.size.w as i64, u.size.h as i64);
         let at: Point<i32, Logical> = Point::from((
@@ -779,10 +780,11 @@ impl Comp {
     /// output; nothing otherwise. Every place that draws or hits a window's
     /// surfaces adds it.
     pub fn mode_offset(&self, w: &Window) -> Point<i32, Logical> {
+        let screen = self.window_screen(w);
         if !matches!(mode_of(w), Mode::Fullscreen { .. }) {
             return Point::default();
         }
-        let out = self.output_rect().size;
+        let out = self.output_rect(screen).size;
         let g = crate::shape::own(w).size;
         Point::from((((out.w as i64 - g.w as i64) / 2).max(0) as i32, ((out.h as i64 - g.h as i64) / 2).max(0) as i32))
     }
@@ -793,10 +795,11 @@ impl Comp {
     /// surfaces' real bounding box, not their declared geometry. None: not
     /// cut.
     pub fn mode_clip(&self, w: &Window) -> Option<Rectangle<i32, Logical>> {
+        let screen = self.window_screen(w);
         let loc = self.space.element_location(w)?;
         let (mode, crop) = (mode_of(w), crop_of(w));
         let to = match mode {
-            Mode::Fullscreen { .. } => self.output_rect(),
+            Mode::Fullscreen { .. } => self.output_rect(screen),
             Mode::Maximized => self.zoomed_rect(w.toplevel()?),
             Mode::Normal => Rectangle::new(loc, crop?),
         };
@@ -813,7 +816,8 @@ impl Comp {
     /// A fullscreen window's black backdrop (global): the output, the
     /// window's own (a press there reaches no client).
     pub fn mode_backdrop(&self, w: &Window) -> Option<Rectangle<i32, Logical>> {
-        (matches!(mode_of(w), Mode::Fullscreen { .. }) && self.space.element_location(w).is_some()).then(|| self.output_rect())
+        let screen = self.window_screen(w);
+        (matches!(mode_of(w), Mode::Fullscreen { .. }) && self.space.element_location(w).is_some()).then(|| self.output_rect(screen))
     }
 
     /// The backdrop's rectangle and buffer, for drawing.
@@ -846,22 +850,24 @@ impl Comp {
     /// The place the mode gives a window (None: the person's or the
     /// cascade's): the output's origin, or the usable area's.
     fn mode_place(&self, w: &Window) -> Option<Point<i32, Logical>> {
+        let screen = self.window_screen(w);
         match mode_of(w) {
             Mode::Normal => None,
             // Placed by the frame it has committed, which is what is drawn
             // and hit (Astra 11); its size is configured from the frame it
             // asked for (`zoomed_rect`).
             Mode::Maximized => {
-                let u = self.usable_rect();
+                let u = self.usable_rect(screen);
                 let bar = if crate::decorations::decorated(w.toplevel()?) { crate::decorations::BAR } else { 0 };
                 Some(Point::from((u.loc.x, u.loc.y.saturating_add(bar))))
             }
-            Mode::Fullscreen { .. } => Some(self.output_rect().loc),
+            Mode::Fullscreen { .. } => Some(self.output_rect(screen).loc),
         }
     }
 
     /// Saved: the window's effective rectangle now, on leaving `Normal`.
     fn mode_save(&self, w: &Window) {
+        let screen = self.window_screen(w);
         let Some(loc) = self.space.element_location(w) else {
             with(w, |m| m.saved = None);
             return;
@@ -869,13 +875,14 @@ impl Comp {
         let size = crate::shape::geometry(w).size;
         crate::scale::home_left(w, size);
         let r = self.on_usable(w, Rectangle::new(loc, size));
-        with(w, |m| m.saved = Some((r, self.usable_rect())));
+        with(w, |m| m.saved = Some((r, self.usable_rect(screen))));
     }
 
     /// Back to `Normal`: to the saved place (consumed, brought onto the
     /// usable area as it is now), cropped to the saved size until the
     /// client follows. Returns the size to configure.
     fn mode_restore(&mut self, w: &Window) -> Option<Size<i32, Logical>> {
+        let screen = self.window_screen(w);
         let saved = with(w, |m| m.saved.take());
         // A change of scale while it was in the mode kept the saved place
         // as its home (T361): fitted to the area as it is now.
@@ -887,7 +894,7 @@ impl Comp {
             // fullscreen): two thirds of the usable area, or its client's
             // smallest size, centered.
             (None, None) => {
-                let u = self.usable_rect();
+                let u = self.usable_rect(screen);
                 let (uw, uh) = (u.size.w as i64, u.size.h as i64);
                 let min = Comp::smallest_of(w);
                 let s = Size::from(((uw * 2 / 3).max(min.w as i64).max(1) as i32, (uh * 2 / 3).max(min.h as i64).max(1) as i32));
@@ -916,8 +923,9 @@ impl Comp {
     /// `mode_reach` for the window at `size` (the one it is being asked to
     /// take).
     pub fn mode_reach_sized(&self, w: &Window, at: Point<i32, Logical>, size: Size<i32, Logical>) -> Point<i32, Logical> {
-        let out = self.output_rect();
-        let u = self.usable_rect();
+        let screen = self.window_screen(w);
+        let out = self.output_rect(screen);
+        let u = self.usable_rect(screen);
         let bar = if w.toplevel().is_some_and(crate::decorations::decorated) { crate::decorations::BAR as i64 } else { 0 };
         let (ox, ow, oy, oh) = (out.loc.x as i64, out.size.w as i64, out.loc.y as i64, out.size.h as i64);
         Point::from((
@@ -933,7 +941,8 @@ impl Comp {
     /// area's start on a side too long for it. An empty area gives its
     /// corner.
     fn on_usable(&self, window: &Window, r: Rectangle<i32, Logical>) -> Rectangle<i32, Logical> {
-        let u = self.usable_rect();
+        let screen = self.window_screen(window);
+        let u = self.usable_rect(screen);
         let min = Comp::smallest_of(window);
         let bar = bar_of(window).clamp(0, (u.size.h - 1).max(0)) as i64;
         let (ux, uy, uw, uh) = (u.loc.x as i64, u.loc.y as i64 + bar, u.size.w.max(1) as i64, (u.size.h as i64 - bar).max(1));
@@ -957,11 +966,12 @@ impl Comp {
     /// The states and size the mode gives, as the pending state (`size`
     /// for `Normal`).
     fn mode_set_pending(&self, w: &Window, tl: &ToplevelSurface, size: Option<Size<i32, Logical>>) {
+        let screen = self.window_screen(w);
         let mode = mode_of(w);
         let size = match mode {
             Mode::Normal => size.map(|s| crate::app_scale::ask(tl, s)),
             Mode::Maximized => Some(crate::app_scale::ask_filling(tl, self.zoomed_rect(tl).size)),
-            Mode::Fullscreen { .. } => Some(crate::app_scale::ask_filling(tl, self.output_rect().size)),
+            Mode::Fullscreen { .. } => Some(crate::app_scale::ask_filling(tl, self.output_rect(screen).size)),
         };
         tl.with_pending_state(|s| {
             s.size = size;

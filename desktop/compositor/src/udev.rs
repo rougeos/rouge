@@ -78,6 +78,7 @@ use smithay::{
 
 use crate::{
     backend::{Backend, RendererChoice},
+    card_times,
     render::{BG, OutElem, ShrinkCache, compose_gles, compose_pixman},
     scene_input,
     screens::ScreenId,
@@ -243,6 +244,43 @@ pub struct Udev {
 }
 
 impl Udev {
+    /// The layouts the screen's buffers may have, for the format they are made in: taken by the
+    /// renderer and the primary plane both, or by one of the two alone; and the planes there
+    /// are (cost.rs).
+    pub fn formats(&self) -> serde_json::Value {
+        let ScreenRenderer::Gles(r) = &self.renderer else { return serde_json::Value::Null };
+        let renderer = r.egl_context().dmabuf_render_formats();
+        on_output!(&self.screen, |o| o.with_compositor(|c| {
+            let code = c.format();
+            let of = |set: &FormatSet| set.iter().filter(|f| f.code == code).map(|f| format!("{:#x}", u64::from(f.modifier))).collect::<std::collections::BTreeSet<_>>();
+            let (ours, plane) = (of(renderer), of(&c.surface().plane_info().formats));
+            let planes = c.surface().planes();
+            let both: Vec<_> = ours.intersection(&plane).collect();
+            // 0 is the plain (linear) layout; the other says none was named.
+            let plain = both.iter().all(|m| *m == "0x0" || *m == "0xffffffffffffff");
+            serde_json::json!({
+                "format": format!("{code:?}"),
+                "plain_only": plain,
+                "both": both,
+                "renderer_only": ours.difference(&plane).collect::<Vec<_>>(),
+                "plane_only": plane.difference(&ours).collect::<Vec<_>>(),
+                "offered": c.modifiers().iter().map(|m| format!("{:#x}", u64::from(*m))).collect::<Vec<_>>(),
+                "overlay_planes": planes.overlay.len(),
+                "cursor_planes": planes.cursor.len(),
+            })
+        }))
+        .unwrap_or_default()
+    }
+
+    /// Said once the screen is set up, when its buffers can only be in the plain layout: every
+    /// pixel then costs the memory the most it can, and nothing else shows it.
+    fn say_plain_layout(&self) {
+        let v = self.formats();
+        if self.render_node.is_some() && v["plain_only"] == true {
+            tracing::warn!("the screen's buffers are in the plain layout: the renderer and the screen share no other ({v})");
+        }
+    }
+
     /// Every connector's display properties, with the CRTC and plane we
     /// drive named (display_props.rs). Queries only.
     /// What an app's picture may be to be shown on the screen's own plane and still be
@@ -792,7 +830,7 @@ impl UdevOpen {
             .map_err(|e| format!("udev events: {e}"))?;
 
         let mode_size = Size::from((found.mode.size().0 as i32, found.mode.size().1 as i32));
-        Ok(Udev {
+        let udev = Udev {
             session,
             screen,
             renderer,
@@ -813,7 +851,11 @@ impl UdevOpen {
             // the session's activation draws the first frame.
             active,
             shrink: ShrinkCache::default(),
-        })
+        };
+        if active {
+            udev.say_plain_layout();
+        }
+        Ok(udev)
     }
 }
 
@@ -838,24 +880,35 @@ impl Comp {
             arm_flip_watchdog(u, &self.handle);
             return;
         }
+        let t = Instant::now();
         if !self.pass_draws() {
             return;
         }
+        self.cost_step("before (callbacks)", t);
         let t = Instant::now();
         let pointer = self.scene_pointer();
         let flags = self.scanout.refusal.flags(self.scanout.is_on);
         let input = scene_input!(self, pointer);
+        crate::cost::step(input.cost, "scene input", t);
         let Backend::Udev(u) = &mut self.backend else { return };
         let (mut failed, mut spared, mut fence) = (None, None, None);
+        let mut layout = None;
         // Whether an app's own picture is the screen's: then we drew nothing into it.
         let mut direct = false;
         let result = match (&mut u.renderer, &mut u.screen) {
             (ScreenRenderer::Gles(r), Screen::Gbm { output: Some(output), .. }) => {
+                let times = card_times::frame_begin(r);
+                let from = Instant::now();
                 let mut c = compose_gles(r, &input, &mut u.shrink, true);
+                crate::cost::step(input.cost, "compose", from);
+                let from = Instant::now();
                 failed = c.failed.take();
                 let inner = c.inner.take();
                 if c.whole {
                     output.reset_buffers();
+                }
+                if let Some(t) = &times {
+                    t.begin_on(r, card_times::Step::Frame);
                 }
                 let res;
                 (res, spared) = crate::render::draw_sparing(&mut c.elems, |elems| {
@@ -874,12 +927,24 @@ impl Comp {
                             // When the card is done with it (pace.rs).
                             if let PrimaryPlaneElement::Swapchain(e) = &f.primary_element {
                                 fence = e.sync.export();
+                                use smithay::backend::allocator::Buffer;
+                                let made = e.buffer().format();
+                                layout = Some((made.code, made.modifier));
                             }
                             (!f.is_empty, f.states)
                         })
                         .map_err(|e| format!("{e:?}"))
                 });
-                res.map(|(d, st)| (d, crate::render::merged(st, inner, &c.elems, &input, &mut u.shrink)))
+                crate::cost::step(input.cost, "render (damage and drawing)", from);
+                if let Some(t) = &times {
+                    card_times::frame_end(r, t, matches!(res, Ok((true, _))));
+                }
+                res.map(|(d, st)| {
+                    let st = crate::render::merged(st, inner, &c.elems, &input, &mut u.shrink);
+                    let (size, scale) = (u.mode_size, input.output.current_scale().fractional_scale());
+                    crate::cost::pass(input.cost, r, "output", &c.elems, (size.w, size.h).into(), scale, &st);
+                    (d, st)
+                })
             }
             (ScreenRenderer::Pixman(r), Screen::Dumb { output: Some(output), .. }) => {
                 // SAFETY: `c` lives only in this arm: its elements go to this
@@ -887,7 +952,10 @@ impl Comp {
                 // (the picture's element has no storage to scan out; the
                 // damage tracker keeps ids and commits), and it is dropped
                 // before `u.shrink` is used again.
+                let from = Instant::now();
                 let mut c = unsafe { compose_pixman(r, &input, &mut u.shrink, true) };
+                crate::cost::step(input.cost, "compose", from);
+                let from = Instant::now();
                 failed = c.failed.take();
                 let inner = c.inner.take();
                 if c.whole {
@@ -897,16 +965,25 @@ impl Comp {
                 (res, spared) = crate::render::draw_sparing(&mut c.elems, |elems| {
                     output.render_frame(r, elems, BG, FrameFlags::DEFAULT).map(|f| (!f.is_empty, f.states)).map_err(|e| format!("{e:?}"))
                 });
-                res.map(|(d, st)| (d, crate::render::merged(st, inner, &c.elems, &input, &mut u.shrink)))
+                crate::cost::step(input.cost, "render (damage and drawing)", from);
+                res.map(|(d, st)| {
+                    let st = crate::render::merged(st, inner, &c.elems, &input, &mut u.shrink);
+                    let (size, scale) = (u.mode_size, input.output.current_scale().fractional_scale());
+                    crate::cost::pass(input.cost, r, "output", &c.elems, (size.w, size.h).into(), scale, &st);
+                    (d, st)
+                })
             }
             _ => Err("no output, or renderer and screen do not match".to_string()),
         };
         self.screens[ScreenId::ONLY].frames.sharp = u.shrink.sharp_seen();
+        if let (Some(cost), Some((code, modifier))) = (&self.cost, layout) {
+            cost.borrow_mut().buffer = Some(format!("{code:?} {:#x}", u64::from(modifier)));
+        }
         if let Some(why) = spared {
             self.frame_spared(&why);
         }
         if let Some(why) = failed {
-            self.shrink_failed(why);
+            self.shrink_failed(ScreenId::ONLY, why);
             // The next frame, at the exact scale; a failed frame's own retry
             // keeps its backoff (frame_failed).
             if result.is_ok() {
@@ -920,11 +997,16 @@ impl Comp {
                 return;
             }
         };
+        let after = Instant::now();
         self.update_primary_outputs(&states);
         if drawn {
             let feedback = self.take_feedback(&states);
+            self.cost_step("feedback", after);
+            let from = Instant::now();
             let Backend::Udev(u) = &mut self.backend else { return };
             let queued = on_output!(&u.screen, |o| o.with_compositor(|c| c.queue_frame(Some(feedback))).map_err(|e| format!("{e:?}")));
+            self.cost_step("hand-over (queue_frame)", from);
+            let Backend::Udev(u) = &mut self.backend else { return };
             match queued.unwrap_or_else(|| Err("no output".into())) {
                 Ok(()) => {
                     u.flip.queued(Instant::now());
@@ -969,11 +1051,13 @@ impl Comp {
                 tracing::info!("{line}");
             }
         }
+        let from = Instant::now();
         self.after_frame(drawn);
+        self.cost_step("after (callbacks)", from);
     }
 
     fn on_vblank(&mut self, meta: &mut Option<DrmEventMetadata>) {
-        let frame = self.frame_duration();
+        let frame = self.frame_duration(ScreenId::ONLY);
         // With no time from the hardware, when the frame's pass began: not
         // now, which some virtual screens make the moment its drawing ended.
         let began = self.screens[ScreenId::ONLY].pass_began;
@@ -1261,6 +1345,7 @@ impl Comp {
         u.screen.set_up(&mut u.renderer, &found, input.output, scene)?;
         u.found = found;
         u.active = true;
+        u.say_plain_layout();
         u.flip.set_up(Instant::now());
         if is_scene {
             self.lock.queued();
@@ -1298,7 +1383,7 @@ impl Comp {
                 }
             }
             InputEvent::PointerMotion { event } => {
-                let out = self.output_rect();
+                let out = self.output_rect(ScreenId::ONLY);
                 let pointer = self.seat.get_pointer().unwrap();
                 let mut pos = pointer.current_location() + event.delta();
                 pos.x = pos.x.clamp(0.0, (out.size.w - 1).max(0) as f64);
@@ -1306,7 +1391,7 @@ impl Comp {
                 self.pointer_to(pos, event.time());
             }
             InputEvent::PointerMotionAbsolute { event } => {
-                let out = self.output_rect();
+                let out = self.output_rect(ScreenId::ONLY);
                 let pos = event.position_transformed(out.size) + out.loc.to_f64();
                 self.pointer_to(pos, event.time());
             }

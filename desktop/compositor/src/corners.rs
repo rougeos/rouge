@@ -105,8 +105,8 @@ impl DesktopCorners {
 impl crate::state::Comp {
     /// The points reserved at the output's top edge: where the corners'
     /// area starts (0 with nothing reserved there: the whole output).
-    pub fn corners_top(&self) -> i32 {
-        (self.usable_rect().loc.y - self.output_rect().loc.y).max(0)
+    pub fn corners_top(&self, screen: ScreenId) -> i32 {
+        (self.usable_rect(screen).loc.y - self.output_rect(screen).loc.y).max(0)
     }
 
     /// What the control socket's `desktop_corners` answers: the setting,
@@ -114,10 +114,11 @@ impl crate::state::Comp {
     /// full-screen window), and each square's side in the output's pixels
     /// at its scale (so that a picture of exactly them can be cropped).
     pub fn corners_report(&self) -> serde_json::Value {
-        let d = &self.screens[ScreenId::ONLY].desktop_corners;
-        let out = self.output_rect();
-        let a = area(out, self.corners_top());
-        let scale = self.output.current_scale().fractional_scale();
+        let screen = self.main_screen();
+        let d = &self.screens[screen].desktop_corners;
+        let out = self.output_rect(screen);
+        let a = area(out, self.corners_top(screen));
+        let scale = self.screens[screen].output.current_scale().fractional_scale();
         let r = d.radius as f64 * scale;
         let (w, h) = ((a.size.w as f64 * scale).round(), (a.size.h as f64 * scale).round());
         let m = w.min(h) / 2.0;

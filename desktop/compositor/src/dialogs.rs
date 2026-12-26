@@ -516,8 +516,8 @@ impl Comp {
     /// last asked to have, which its content may not have yet.
     fn frame_meant(&self, w: &Window) -> Rectangle<i32, Logical> {
         match mode_of(w) {
-            Mode::Fullscreen { .. } => self.output_rect(),
-            Mode::Maximized => self.usable_rect(),
+            Mode::Fullscreen { .. } => self.output_rect(self.window_screen(w)),
+            Mode::Maximized => self.usable_rect(self.window_screen(w)),
             Mode::Normal => {
                 let mut frame = self.whole_of(w);
                 if let Some(asked) = data(w).and_then(|d| d.borrow().asked()) {
