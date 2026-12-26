@@ -319,8 +319,7 @@ impl Card {
                 let fd = manager.device().device_fd();
                 // (The kernel gives it zeroed.)
                 let buffer = DumbAllocator::new(fd.clone()).create_buffer(w, h, format, &modifiers).map_err(|e| failed(e.to_string()))?;
-                let fb = fd
-                    .add_framebuffer(fd, ExportBuffer::Allocator(&buffer), true)
+                let fb = ExportFramebuffer::add_framebuffer(fd, fd, ExportBuffer::Allocator(&buffer), true)
                     .map_err(|e| failed(e.to_string()))?
                     .ok_or_else(|| failed("no framebuffer".into()))?;
                 (*fb.as_ref(), Box::new((fb, buffer)))
@@ -1392,8 +1391,17 @@ impl Comp {
         // What the thread set is what the card is at now.
         on_output!(&screen, |o| o.reread());
         // Our first frame must be a page flip: a mode set is waited for, and never here.
-        if on_output!(&screen, |o| o.with_compositor(|c| c.surface().commit_pending())) != Some(false) {
-            tracing::warn!("the screen on {} stays dark: it was not lit as it is set up", monitor.connector_name);
+        let state = on_output!(&screen, |o| o.with_compositor(|c| {
+            let s = c.surface();
+            (s.commit_pending(), s.current_mode(), s.pending_mode())
+        }));
+        if let Some((true, lit, ours)) = state {
+            tracing::warn!(
+                "the screen on {} stays dark: lit in mode {}, set up in {}",
+                monitor.connector_name,
+                mode_name(&lit),
+                mode_name(&ours)
+            );
             u.dark.push(monitor.found.connector);
             return;
         }
@@ -2278,9 +2286,6 @@ mod tests {
         assert!(f.line().is_none(), "once");
     }
 
-    /// The output set up in the return: its first commit is the first frame
-    /// (T1324). The line waits for the input devices, which come after it,
-    /// and says so when they cannot be opened.
     #[test]
     fn a_screen_lit_while_the_session_went_behind_is_neither_taken_up_nor_left_dark() {
         use super::{Lit, verdict};
@@ -2299,6 +2304,9 @@ mod tests {
         assert!(!super::follows_screens(false, true, false), "the manager's one screen");
     }
 
+    /// The output set up in the return: its first commit is the first frame
+    /// (T1324). The line waits for the input devices, which come after it,
+    /// and says so when they cannot be opened.
     #[test]
     fn the_first_setup_is_the_first_frame() {
         let t = Instant::now();
