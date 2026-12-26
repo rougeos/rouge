@@ -90,9 +90,12 @@ for name in (A.only or "vim,tree,list,page-firefox,page-chromium,dosbox,scummvm"
                 app.stop()
             else:
                 p, out = spawn(comp, name, PICTURES[name])
+                if name == "scummvm":  # its search field
+                    comp.ask(cmd="test_click", x=487, y=222); time.sleep(0.5)
                 comp.key(K["a"]); time.sleep(1.0); one = picture(comp, f"{name}-{kind}-before")
                 send(comp, kind, False); same = picture(comp, f"{name}-{kind}-control")
                 send(comp, kind, True); two = picture(comp, f"{name}-{kind}-after")
+                comp.key(K["b"]); time.sleep(1.0); picture(comp, f"{name}-{kind}-then-b")
                 report(app=name, keymap=kind, changed_without=toolkits.differ(one, same), changed_with=toolkits.differ(one, two), alive=p.poll() is None)
             checked += 1
         except Exception as e:

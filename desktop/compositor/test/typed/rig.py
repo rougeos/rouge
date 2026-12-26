@@ -1,5 +1,5 @@
 """TRIAL ONLY (T1594): a compositor, the programs typed into, and how each is read back."""
-import argparse, html, json, os, re, signal, subprocess, sys, tempfile, threading, time
+import argparse, html, json, os, re, shutil, signal, subprocess, sys, tempfile, threading, time
 HERE = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "toolkits"); sys.path.insert(0, HERE)
 import toolkits  # noqa: E402
 
@@ -168,7 +168,13 @@ class App:
                 argv = [os.path.abspath(A.electron), "--ozone-platform=wayland", "--no-sandbox", "--password-store=basic", d]
         else:
             raise ValueError(name)
-        self.p = subprocess.Popen(argv, env=env, cwd=cwd, stdout=subprocess.PIPE if pipe else err, stderr=err, start_new_session=True)
+        if name == "libreoffice":
+            argv = ["sh", "-c", '"$@" || "$@"', "sh"] + argv
+        elif name == "ptyxis" and shutil.which("dbus-run-session"):
+            argv = ["dbus-run-session", "--"] + argv
+        self.said = []
+        self.p = subprocess.Popen(argv, env=env, cwd=cwd, stdout=subprocess.PIPE if pipe else err,
+                                  stderr=subprocess.STDOUT if name == "kit" else err, start_new_session=True)
         if pipe:
             threading.Thread(target=self.read, daemon=True).start()
         end = time.monotonic() + 60
@@ -184,6 +190,7 @@ class App:
 
     def read(self):
         for raw in self.p.stdout:
+            if self.name == "kit": self.said.append(raw.decode(errors="replace").rstrip()[:200])
             word, _, rest = raw.decode(errors="replace").strip().partition(" ")
             if word == "key":
                 self.keys.append(rest.split())

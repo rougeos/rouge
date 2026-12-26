@@ -61,6 +61,8 @@ def cases(comp, app, emoji):
 
 
 def judge(case, control, got, emoji):
+    if case == "shortcut":
+        return got == control  # selected and typed over, the emoji with the rest
     if case == "held":
         # How often a held key repeats differs from run to run.
         squeeze = lambda t: __import__("re").sub("a+", "a", t)
@@ -100,11 +102,14 @@ for name in apps:
                 else:
                     ok = judge(case, control, got, emoji); checked += 1; wrong += not ok
                     row[kind] = "ok" if ok else {"got": show(got)}
+                    if case == "held":  # how often the key repeated before the emoji and after it
+                        row[kind + " held"] = [part.count("a") for part in got.partition(emoji)[::2]]
                     row.setdefault("remembered", 0); row["remembered"] += told.get("remembered", 0)
                     if told.get("reads_as") != emoji: row[kind + " reads_as"] = show(told.get("reads_as", ""))
                 time.sleep(0.2)
             report(app=name, case=case, **row)
             if case == "one" and not control:
+                print("SAID", "\n".join(app.said[-30:]) or open(app.log, errors="replace").read()[-1500:], flush=True)
                 raise RuntimeError("input does not arrive: nothing counted")
         # The evdev code: one unused, one named, the highest.
         for code in () if A.cases else (84, 240, 247):
