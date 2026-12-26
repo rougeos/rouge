@@ -20,14 +20,14 @@
 //! Each folder has a thread of its own that reads and watches it (folders.rs). This one puts what
 //! they hold together and writes the line, at most ten a second.
 use std::collections::{BTreeMap, HashSet};
-use std::ffi::{OsStr, OsString};
+use std::ffi::OsString;
 use std::io::Write;
-use std::os::unix::ffi::OsStrExt;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 use serde_json::{Value as Json, json};
 
+use crate::app_folders::{AppFolders, app_folders};
 use crate::entry::{Entry, Languages, MAX_NAME, Said, is_id};
 use crate::folders::{AGAIN, Folders, Found, GAP, MAX_FILE, Place, Share, names_in, read_file};
 use crate::icons::{Icon, Sources};
@@ -107,48 +107,26 @@ struct Places {
 
 impl Places {
     fn of_the_session() -> Places {
-        Places::of(|name| std::env::var_os(name).filter(|v| !v.is_empty()))
+        Places::of(|name| std::env::var_os(name))
     }
 
-    /// By the XDG Base Directory Specification, whose paths are absolute or passed over, and then
-    /// Flatpak's own folders. The session puts those in `XDG_DATA_DIRS`, but a piece of the
-    /// shell is started without that variable (desktop/compositor/README.md), and the menu bar
-    /// is one. `KIT_SYSTEM_IMAGE` stands for `/usr`, for the checks.
+    /// The image's, and the folders that an app is started from too (app_folders.rs). They are kept where
+    /// they are not there: one may come while the helper runs. `KIT_SYSTEM_IMAGE` stands for `/usr`, for
+    /// the checks.
     fn of(variable: impl Fn(&str) -> Option<OsString>) -> Places {
-        let path = |name: &str| variable(name).map(PathBuf::from).filter(|p| p.is_absolute());
-        let usr = path("KIT_SYSTEM_IMAGE").unwrap_or_else(|| "/usr".into());
-        let home = path("HOME");
-        let mut data: Vec<PathBuf> = Vec::new();
-        let own = path("XDG_DATA_HOME").or_else(|| Some(home.as_ref()?.join(".local/share")));
-        data.extend(own.clone());
-        let dirs = variable("XDG_DATA_DIRS").unwrap_or_else(|| "/usr/local/share:/usr/share".into());
-        data.extend(dirs.as_bytes().split(|b| *b == b':').map(|p| PathBuf::from(OsStr::from_bytes(p))).filter(|p| p.is_absolute()));
-        // The person's installation: where the session says; else both where our sessions put it
-        // and Flatpak's own place, as either may come while the helper runs.
-        let mut flatpaks = vec![];
-        match (path("FLATPAK_USER_DIR"), &home) {
-            (Some(persons), _) => flatpaks.push(persons.join("exports/share")),
-            (None, Some(home)) => flatpaks.extend([home.join("config"), data[0].clone()].map(|p| p.join("flatpak/exports/share"))),
-            (None, None) => {}
-        }
-        flatpaks.push(path("FLATPAK_SYSTEM_DIR").unwrap_or_else(|| "/var/lib/flatpak".into()).join("exports/share"));
-        data.extend(flatpaks.iter().cloned());
+        let usr = variable("KIT_SYSTEM_IMAGE").map(PathBuf::from).filter(|p| p.is_absolute()).unwrap_or_else(|| "/usr".into());
+        let AppFolders { own, all, flatpaks } = app_folders(variable);
 
         // An installed app gives its icon by name, from what is installed with it. What the person
         // made may use the image's icons, and an icon of theirs anywhere.
         let theme = |data: &Path| data.join("icons/hicolor");
         let images = usr.join("share");
-        let mut others: Vec<Place> = Vec::new();
-        for folder in data.into_iter().filter(|d| *d != images) {
+        let others = all.into_iter().filter(|d| *d != images).take(MAX_FOLDERS).map(|folder| {
             let is_own = own.as_ref() == Some(&folder);
             let themes = [&folder].into_iter().chain(is_own.then_some(&images)).map(|d| theme(d)).collect();
             let are_by_id = folder.ends_with("flatpak/exports/share") || flatpaks.contains(&folder);
-            let place = Place { entries: folder.join("applications"), icons: Sources { themes, takes_a_path: is_own, are_by_id } };
-            if !others.iter().any(|o| o.entries == place.entries) {
-                others.push(place);
-            }
-        }
-        others.truncate(MAX_FOLDERS);
+            Place { entries: folder.join("applications"), icons: Sources { themes, takes_a_path: is_own, are_by_id } }
+        }).collect();
         let image = Place { entries: images.join("applications"), icons: Sources { themes: vec![theme(&images)], takes_a_path: true, are_by_id: false } };
         Places { declarations: usr.join("lib/rouge/apps"), image, others }
     }
@@ -333,6 +311,9 @@ mod tests {
         );
         assert_eq!(others(&[]), ["/usr/local/share", "/var/lib/flatpak/exports/share"]);
         assert_eq!(others(&[("FLATPAK_SYSTEM_DIR", "/srv/flatpak")]), ["/usr/local/share", "/srv/flatpak/exports/share"]);
+        // An app with base folders of its own: the session's count, and none said is the usual one.
+        let own = |host: &str| others(&[("HOME", "/home/u"), ("XDG_DATA_HOME", "/ours"), ("HOST_XDG_DATA_HOME", host)])[0].clone();
+        assert_eq!([own("/persons"), own("")], ["/persons", "/home/u/.local/share"]);
         // A path that is not absolute is passed over.
         assert_eq!(others(&[("XDG_DATA_HOME", "x"), ("XDG_DATA_DIRS", "a::/b")]), ["/b", "/var/lib/flatpak/exports/share"]);
         let p = places(&[("KIT_SYSTEM_IMAGE", "/tmp/i")]);

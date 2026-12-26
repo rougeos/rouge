@@ -1,11 +1,11 @@
 ---
 id: T1034
 title: macOS checks on macOS 27 beside 15
-status: in-progress
+status: done
 owner: ci-hosted-jobs
 area: kit
 created: 2026-12-23
-updated: 2026-12-23T23:28Z
+updated: 2026-12-24T20:08Z
 ---
 
 ## Goal
@@ -27,9 +27,9 @@ After that, the script of T653 (a font's memory) can become a check there.
 ## Done when
 
 - [x] A trial on the image with macOS 27 says, for each check of the macOS job, whether it works there: passes, fails or is unjudged, with the reason
-- [ ] A second macOS job runs the checks on macOS 27 with the module the macOS 15 job built, on main and with `ci macos`, not on every branch run; it decides no run at first
+- [x] A second macOS job runs the checks on macOS 27 with the module the macOS 15 job built, on main and with `ci macos`, not on every branch run; it decides no run at first
 - [x] Its log says which system it ran on, and a red line of it is seen in what `ci status` prints
-- [ ] Its time and its share of the five macOS places are measured and written in kit/docs/ci.md
+- [x] Its time and its share of the five macOS places are measured and written in kit/docs/ci.md
 
 ## Log
 
@@ -51,3 +51,20 @@ After that, the script of T653 (a font's memory) can become a check there.
 - 2026-12-23T21:49Z checked: Its log says which system it ran on, and a red line of it is seen in what `ci status` prints
 - 2026-12-23T22:21Z One reading for the OS coordinator, with T1080: kit.yml of kit/t1080-font-memory, 4c739d58a. Both land together after the fifth tree. The request is one message now, #7483 and #7921 with it.
 - 2026-12-23T23:28Z The OS coordinator has read the workflow files and said yes. Joined on today's main as kit/ci-three, e7891e37b, for the kit coordinator to land.
+- 2026-12-24T01:08Z Waits for the sixth tree (kit/ci-three, e7891e37b, is in it): its first run on `main` is read for this task then. Not on `main` at 01:08Z.
+- 2026-12-24T02:10Z Still waits for the sixth tree. Its third run, 51486420154, began at 01:53Z on the head that is to land.
+- 2026-12-24T02:26Z The macOS 27 job is on main in 262c41f82. Its time and its share of the places are read from main's first runs.
+- 2026-12-24T02:55Z Main's first run with the macOS 27 job (51491335384): 8m24s, begun 4 s after the module was handed over, on macOS 27.0.1. 125 passed, none red, two not judged (one display, at scale 1), one known (T621).
+  - Its share of the five places: 4% of a day at most, by the runs of main on the last three days. The macOS job itself took 34% on 12-23.
+  - Both figures are in kit/docs/ci.md on kit/t1127-shards.
+- 2026-12-24T02:55Z checked: A second macOS job runs the checks on macOS 27 with the module the macOS 15 job built, on main and with `ci macos`, not on every branch run; it decides no run at first
+- 2026-12-24T02:55Z checked: Its time and its share of the five macOS places are measured and written in kit/docs/ci.md
+- 2026-12-24T03:29Z done
+- 2026-12-24T20:08Z Kit coordinator: a check that fails now and then on macOS 27 only: edit-menu.mac.no-field, in runs 51525934625 and 51654897992, out of about twenty.
+  - It is the first check after the window opens. The Edit menu is opened with nothing focused and closed with Escape; what opened it should then have the focus, and nothing has. Every later check of the same run passes, and macOS's other job never failed it.
+  - Not known yet: whether the window was not the active one at that moment (the test's start), or whether the focus is lost (a fault). To tell them apart, the check has to print whether the window was active.
+  - It decides no run, as nothing on that macOS does. It is to be looked at before that job does decide one.
+
+## Result
+
+The Mac's checks run once more on macOS 27, with the module the macOS 15 job built, on main and with ci macos. The job decides no run. On main's run 51491335384 it was green.

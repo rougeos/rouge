@@ -4,13 +4,13 @@ import type { PictureRequest, readPicture } from "@rouge-kit/pictures";
 import { controller, type DecodedImage } from "@rouge-kit/react";
 import type { FolderCache, FolderEntry, FolderSnapshot } from "./folderCache.ts";
 import { quickLookSource } from "./quickLookSource.ts";
-import { visiblePictures } from "./visiblePictures.ts";
+import { visiblePictures, type ThumbnailStore } from "./visiblePictures.ts";
 import type { WindowState } from "./windowState.ts";
 
 interface Thumbnails {
   readonly snapshot: FolderSnapshot | undefined;
   readonly size: PictureRequest["size"];
-  readonly read?: typeof readPicture;
+  readonly read?: typeof readPicture | ThumbnailStore;
 }
 
 export interface QuickLookItemController {

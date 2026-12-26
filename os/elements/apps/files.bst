@@ -5,16 +5,17 @@
 # as the framework it runs on: os/files/product-absent names this element.
 # How an app of ours gets into the image, for the next one: os/docs/apps.md.
 #
-#   /usr/lib/rouge/apps/files/             package.json (its declaration) and dist/app.mjs
+#   /usr/lib/rouge/apps/files/             package.json (its declaration), dist/app.mjs and app-id,
+#                                          by which the launcher gives it its own folders (T756)
 #   /usr/share/applications/com.rougeos.Files.desktop
-#                                          its desktop entry, DBusActivatable=true, MimeType=inode/directory;
+#                                          its desktop entry, DBusActivatable=true, X-Rouge-OnBus=true,
+#                                          MimeType=inode/directory. Files alone of ours says the first, as
+#                                          it says kit.opensWithin (T1315)
 #   /usr/share/dbus-1/services/com.rougeos.Files.service
 #                                          the session bus starts it through the user manager
 #   /usr/lib/systemd/user/app-com.rougeos.Files.service
-#                                          its unit, in app.slice, started with --windowless
-#   /usr/lib/systemd/user/app-com.rougeos.Files.service.d/50-at-sign-in.conf
-#                                          ordered after graphical-session.target, stopped with it
-#                                          (os/files/apps/at-sign-in.conf)
+#                                          its unit, in app.slice, started with --windowless, ordered
+#                                          after graphical-session.target and stopped with it
 #   /usr/lib/systemd/user/graphical-session.target.wants/app-com.rougeos.Files.service
 #                                          started by the session's target, with no window
 #
@@ -34,13 +35,10 @@ sources:
 - kind: git_repo
   url: github:rougeos/rouge.git
   track: main
-  ref: 829a6291cf6df1b547cb9c9f98ebeb938e86a4fc
+  ref: 013dce3f2bf62142ca5662c84077fad779c739a7
 - kind: local
   path: files/kit-launcher
   directory: os-launcher
-- kind: local
-  path: files/apps/at-sign-in.conf
-  directory: os-apps
 
 build-depends:
 - freedesktop-sdk.bst:public-stacks/buildsystem-make.bst
@@ -89,6 +87,7 @@ config:
       const d = JSON.parse(require("fs").readFileSync("apps/files/package.json", "utf8")).kit || {};
       if (d.id !== "%{appid}" || d.hasWindow !== true || d.runsWithoutWindow !== true) {
         console.error("apps/files declares", d); process.exit(1); }
+      require("fs").writeFileSync("app-id", d.id + "\n");
       console.log("apps/files declares", JSON.stringify(d));'
   # The build, as the README says it.
   - |
@@ -114,7 +113,10 @@ config:
       echo "--- $f"; cat "$f"
     done
     has() { while IFS= read -r line; do [ "$line" = "$2" ] && return 0; done < "$1"; echo "$1: no line '$2'"; exit 1; }
+    # For its kit.opensWithin: a caller that waits hears a refused folder
+    # (D504). Our own launcher calls the bus by the second line.
     has applications/%{appid}.desktop "DBusActivatable=true"
+    has applications/%{appid}.desktop "X-Rouge-OnBus=true"
     has dbus-1/services/%{appid}.service "Name=%{appid}"
     has dbus-1/services/%{appid}.service "SystemdService=%{unit}"
     has systemd/user/%{unit} "Slice=app.slice"
@@ -175,18 +177,26 @@ config:
       esac
     done < systemd/user/%{unit}
     [ "$n" -le 1 ] || { echo "systemd/user/%{unit}: $n BusName lines, at most 1 expected"; exit 1; }
+    # The unit follows the session by its own lines (kit T574): the link
+    # below has the session's target start it, and nothing else of ours
+    # orders it after the target or stops it with it.
+    for want in After PartOf; do
+      found=no
+      while IFS= read -r l; do [ "$l" = "$want=graphical-session.target" ] && found=yes; done < systemd/user/%{unit}
+      [ "$found" = yes ] || { echo "systemd/user/%{unit}: no line $want=graphical-session.target"; exit 1; }
+    done
 
   install-commands:
   - install -Dm644 apps/files/package.json "%{install-root}%{appsdir}/files/package.json"
   - install -Dm644 apps/files/dist/app.mjs "%{install-root}%{appsdir}/files/dist/app.mjs"
+  - install -Dm644 app-id "%{install-root}%{appsdir}/files/app-id"
   # Root's and 0644, unchanged from what the command wrote.
   - install -Dm644 session-files/applications/%{appid}.desktop "%{install-root}%{datadir}/applications/%{appid}.desktop"
   - install -Dm644 session-files/dbus-1/services/%{appid}.service "%{install-root}%{datadir}/dbus-1/services/%{appid}.service"
   - install -Dm644 session-files/systemd/user/%{unit} "%{install-root}%{userunits}/%{unit}"
   # At sign-in, with no window (D225, point 1): the session's target wants
-  # the unit, and the drop-in orders it after the target and stops it with
-  # the target, as the desktop's own units are (spec 34, section 3).
-  - install -Dm644 os-apps/at-sign-in.conf "%{install-root}%{userunits}/%{unit}.d/50-at-sign-in.conf"
+  # the unit, which itself says that it comes after the target and stops
+  # with it, as the desktop's own units do (spec 34, section 3).
   - |
     set -eu
     install -d "%{install-root}%{userunits}/graphical-session.target.wants"

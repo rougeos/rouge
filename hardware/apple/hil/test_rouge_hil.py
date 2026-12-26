@@ -720,6 +720,13 @@ class TestMatrixProbes(unittest.TestCase):
                 '{"tuning":{"biquad":[{"f0":120}]}}\n',
             )
             self.assertEqual(rouge_hil.MATRIX_PROBES["speaker_dsp_tuning"](active_env).state, "pass")
+            # Phase 2 rouge-audio-dsp JSON profile with dsp block -> pass
+            _write_file(
+                root,
+                "/usr/share/rouge/variants/apple/audio-dsp/j313.json",
+                '{"dsp":{"excursion_hp_hz":140,"eq":[{"kind":"peaking","freq_hz":250,"q":1.2,"gain_db":-2.0}]}}\n',
+            )
+            self.assertEqual(rouge_hil.MATRIX_PROBES["speaker_dsp_tuning"](active_env).state, "pass")
 
         # 6) webcam_pipeline
         with tempfile.TemporaryDirectory() as tmpdir:

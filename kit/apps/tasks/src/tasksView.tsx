@@ -16,7 +16,7 @@
 import type { FC } from "react";
 import { CommandWindow, useCommandRegistry } from "@rouge-kit/commands";
 import { WindowContent, WindowFrame } from "@rouge-kit/components";
-import { TASKS_KEYMAP } from "./commands.ts";
+import { TASKS_KEYMAP, TASKS_MENUS } from "./commands.ts";
 import { t } from "@rouge-kit/intl";
 import { TasksBody } from "./tasksBody.tsx";
 import { TasksToolbar } from "./tasksToolbar.tsx";
@@ -72,7 +72,7 @@ export interface TasksProps {
 export const TasksView: FC<TasksProps> = props => {
   const { folder, now, offset = 0, panels = "two", testID = "tasks", onAnswer, onCreate, onReply, onPreview } = props;
   const s = useTasks(props);
-  const registry = useCommandRegistry(TASKS_KEYMAP);
+  const registry = useCommandRegistry(TASKS_KEYMAP, TASKS_MENUS);
   return (
     <CommandWindow registry={registry}>
       <WindowFrame title={t`Tasks`} isAppWindow testID={testID} layout="unified" toolbar={<TasksToolbar state={s} testID={testID} />}>

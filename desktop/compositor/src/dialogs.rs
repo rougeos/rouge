@@ -12,9 +12,12 @@
 //!
 //! 1. **The keyboard** (activation.rs, `opens_in_front`). A new window takes it
 //!    from a window that it is a dialog of, never from one that only has the
-//!    same parent; and once another app's dialog has it, no press of before asks
-//!    for a window (`focus_window`). So an app's own window never takes it by
-//!    itself from another app's dialog.
+//!    same parent; and once another app's dialog has taken it, no earlier press
+//!    asks for a window (`takes_keyboard`). So an app's own window never takes it
+//!    by itself from another app's dialog. A dialog that is given it back, after a
+//!    menu or the launcher, does not take it: that ends no press. Nor does one
+//!    that takes it while an app opens, as nobody had it (opening.rs): the last
+//!    press is the shell's then, for that app's window, which still comes.
 //! 2. **The order** (`Order`). A window's dialogs are above it, and one that
 //!    comes forward brings the whole group. Of the dialogs of one window, those
 //!    that a handle put there are above those of the app itself.
@@ -27,7 +30,8 @@
 //! 4. **The beginning of a hold** (`hold_begins`), whatever began it: the
 //!    dialog's app is asked whether it is there, the dialog is put whole on the
 //!    screen, the window's popups close, and the dialog gets the keyboard if the
-//!    window has it, unless the person types there.
+//!    window has it, unless the person types there. While an app opens, nobody
+//!    gets it: the dialog does once it is given back to its window (opening.rs).
 //! 5. **The size to go by** (`frame_meant`): a dialog is placed over the frame
 //!    that its window was last asked to have.
 //! 6. **A group is what stands together.** Where a window of another group is
@@ -447,7 +451,8 @@ impl Comp {
     /// **The one place where a hold begins** (rule 4), if this dialog, on the
     /// screen, holds its window. `takes`: it gets the keyboard, right after this
     /// (`takes_keyboard`); so a menu of the window gives it to the dialog, and
-    /// else to its window, where the person types.
+    /// else to its window, where the person types, or to nobody while an app
+    /// opens.
     ///
     /// The window's popups close, with the grab of a menu. Everything else the
     /// person began there ends as it began: a button's grab by its release,
@@ -459,7 +464,18 @@ impl Comp {
         self.put_inside(dialog);
         let menu = self.client_grab.as_ref().filter(|g| g.popup_root.as_ref() == Some(&root)).and_then(|g| Some((g.serial, g.popup.clone()?)));
         if let Some((serial, grab)) = menu {
-            self.end_menus_to(serial, grab, if takes { surface_of(dialog) } else { Some(&root) });
+            let to = if takes {
+                surface_of(dialog)
+            } else if self.is_opening() {
+                // (No check reaches this: the press or the key that starts an app
+                // closes the menu of a window, and one that a window asks for
+                // while an app opens is refused its grab, as its serials went with
+                // the keyboard.)
+                None
+            } else {
+                Some(&root)
+            };
+            self.end_menus_to(serial, grab, to);
             self.menu_presses_end(&held);
         }
         let popups: Vec<_> = PopupManager::popups_for_surface(&root).map(|(p, _)| p).collect();
@@ -477,6 +493,16 @@ impl Comp {
         if how == InFront::Follows {
             self.activation.presses.followed_by_one();
         }
+        // Here and not in `focus_window`: that one gives the keyboard back too,
+        // after a menu or the launcher, and what the person pressed there counts.
+        // Nor while an app opens: the last press is the one that started it.
+        let front = self.front_of(w);
+        if !self.is_opening()
+            && self.is_of_another_app(&front)
+            && let Some(client) = client_id(&front)
+        {
+            self.activation.presses.led_to(&client);
+        }
         self.focus_window(w);
     }
 
@@ -490,8 +516,8 @@ impl Comp {
     /// last asked to have, which its content may not have yet.
     fn frame_meant(&self, w: &Window) -> Rectangle<i32, Logical> {
         match mode_of(w) {
-            Mode::Fullscreen { .. } => self.output_rect(),
-            Mode::Maximized => self.usable_rect(),
+            Mode::Fullscreen { .. } => self.output_rect(self.window_screen(w)),
+            Mode::Maximized => self.usable_rect(self.window_screen(w)),
             Mode::Normal => {
                 let mut frame = self.whole_of(w);
                 if let Some(asked) = data(w).and_then(|d| d.borrow().asked()) {
@@ -509,7 +535,7 @@ impl Comp {
     /// hidden. None: it has no parent.
     pub fn place_over(&self, dialog: &Window, size: Size<i32, Logical>) -> Option<Point<i32, Logical>> {
         let parent = parent_of(dialog)?;
-        let (over, bar, area) = (self.frame_meant(&parent), Self::bar_of(dialog), self.place_area());
+        let (over, bar, area) = (self.frame_meant(&parent), Self::bar_of(dialog), self.place_area(self.window_screen(&parent)));
         let frame = Size::from((size.w, size.h.saturating_add(bar)));
         let beside = |d: &&Window| *d != dialog && parent_of(d).as_ref() == Some(&parent);
         let others: Vec<_> = self.space.elements().rev().filter(beside).take(STEPS).map(|d| self.whole_of(d)).collect();
@@ -530,6 +556,11 @@ impl Comp {
         }
     }
 
+    /// The screens that a window and the dialogs that go along with it reach, a bit each.
+    pub fn screens_of_group(&self, w: &Window) -> u8 {
+        along(w).iter().fold(self.window_screens(w), |on, d| on | self.window_screens(d))
+    }
+
     /// A window was moved by the person, by `by`: its modal dialogs go along.
     pub fn dialogs_along(&mut self, w: &Window, by: Point<i32, Logical>) {
         if by == Point::default() {
@@ -546,7 +577,7 @@ impl Comp {
     /// little as needed.
     fn put_inside(&mut self, w: &Window) {
         let Some(at) = self.space.element_location(w).filter(|_| mode_of(w) == Mode::Normal) else { return };
-        let (f, area) = (self.whole_of(w), self.place_area());
+        let (f, area) = (self.whole_of(w), self.place_area(self.window_screen(w)));
         let x = clamp(f.loc.x as i64, area.loc.x, area.size.w, f.size.w);
         let y = clamp(f.loc.y as i64, area.loc.y, area.size.h, f.size.h);
         if (x, y) != (f.loc.x, f.loc.y) {

@@ -1,3 +1,18 @@
+---
+id: D520
+title: Ask what to keep when an app goes to Trash
+status: decided
+date: 2026-12-23
+decided_by: owner
+supersedes: []
+superseded_by: []
+refined_by: []
+refines: []
+specs:
+  - specs/16-files-app.md
+  - specs/03-app-model.md
+---
+
 # D520 — Ask what to keep when an app goes to Trash
 
 When someone moves a removable app to Trash in Files, ask whether to remove just the app or the app and its saved data.

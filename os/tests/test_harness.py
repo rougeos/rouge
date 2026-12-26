@@ -7,14 +7,19 @@ here starts a machine.
 Written after the second crash-consistency review (finding 9), which
 reproduced each case below against the harness by mocking the client."""
 
+import contextlib
 import importlib.machinery
 import importlib.util
 import json
 import os
+import pty
+import pwd
 import re
+import signal
 import subprocess
 import sys
 import tempfile
+import threading
 import time
 import unittest
 import unittest.mock
@@ -36,6 +41,7 @@ host = load("accounts_host", "accounts.py")
 sys.path.insert(0, HERE)  # integrity.py imports integrity_groups from its own folder
 integ = load("integrity_host", "integrity.py")
 vmtest = load("vmtest_host", "../tools/vmtest.py")
+upd = load("updates_host", "updates.py")
 
 
 class Replies(unittest.TestCase):
@@ -71,24 +77,117 @@ class Replies(unittest.TestCase):
         self.assertFalse(guest.wrong_password(r))
 
 
+class ShellVM(vmtest.VM):
+    """vmtest.VM's console, with an interactive bash on a terminal here in
+    place of a machine's."""
+
+    def __init__(self):
+        super().__init__(None, None, vars_file=None, code=None)
+        env = {"PATH": os.environ["PATH"], "TERM": "dumb", "PS1": "$ ", "LC_ALL": "C"}
+        pid, self.fd = pty.fork()
+        if pid == 0:
+            os.execvpe("bash", ["bash", "--norc", "--noprofile", "--noediting", "-i"], env)
+        self.pid = pid
+        threading.Thread(target=self.reader, daemon=True).start()
+        self.send("stty -echo; echo READY$((40+2))\n")
+        self.wait("READY42", 20)
+
+    def reader(self):
+        with contextlib.suppress(OSError):
+            while data := os.read(self.fd, 4096):
+                with self.lock:
+                    self.buf += data
+
+    def send(self, s):
+        os.write(self.fd, s.encode())
+
+    def alive(self):
+        return True
+
+    def stop(self):
+        with contextlib.suppress(OSError):
+            os.kill(self.pid, signal.SIGKILL)
+        os.waitpid(self.pid, 0)
+        os.close(self.fd)
+
+
 class Answers(unittest.TestCase):
-    """How a command's answer is cut out of the console (vmtest.answer)."""
+    """How a command's answer is cut out of the console (VM.run, answer)."""
 
-    def test_the_prompt_before_the_end_marker(self):
-        self.assertEqual(vmtest.answer("sid=c3\r\nName=s1\r\n$ \r\n__END20__ 0\r\n", "__END20__"), "sid=c3\nName=s1")
-
-    def test_a_late_prompt_of_the_command_before(self):
-        # Base run 51338353759: G3 read "$ sid=c3" and had no session.
-        for late in ("$ ", "\r\n$ "):
-            text = late + "sid=c3\r\nName=s1\r\n$ \r\n__END20__ 0\r\n"
+    def test_a_prompt_before_the_first_line(self):
+        # Base runs 51338353759 and 51381488367: the prompt of the command
+        # before came late, G3 read "$ sid=c3" and "$ program=...", and said
+        # that the session and the program were wrong.
+        for late in ("$ ", "\r\n$ ", "$ > > "):
+            text = late + "\r\n__END20__BEGIN\r\nsid=c3\r\nName=s1\r\n\r\n__END20__ 0\r\n$ "
             self.assertEqual(vmtest.answer(text, "__END20__"), "sid=c3\nName=s1")
 
+    def test_an_answer_with_no_newline_at_its_end(self):
+        # Base run 51379116087: G3 read "active running $".
+        self.assertEqual(vmtest.answer("__END2__BEGIN\r\nactive running \r\n__END2__ 0\r\n$ ", "__END2__"), "active running ")
+
     def test_no_output(self):
-        for text in ("$ \r\n__END20__ 0", "$ $ \r\n__END20__ 0"):
-            self.assertEqual(vmtest.answer(text, "__END20__"), "")
+        self.assertEqual(vmtest.answer("$ \r\n__END20__BEGIN\r\n\r\n__END20__ 0\r\n", "__END20__"), "")
 
     def test_a_dollar_inside_the_output_stays(self):
-        self.assertEqual(vmtest.answer("a\r\n$ b\r\n$ \r\n__END20__ 0", "__END20__"), "a\n$ b")
+        self.assertEqual(vmtest.answer("$ __END20__BEGIN\r\n$ a\r\n$ \r\n\r\n__END20__ 0\r\n", "__END20__"), "$ a\n$ ")
+
+    def test_no_marks_is_not_read(self):
+        with self.assertRaises(vmtest.NotRead):
+            vmtest.answer("sid=c3\r\n__END20__ 0\r\n", "__END20__")
+
+    def test_a_shell_on_a_terminal(self):
+        v = ShellVM()
+        self.addCleanup(v.stop)
+        self.assertEqual(v.run("echo a=1; echo b=2", 20), (0, "a=1\nb=2"))
+        self.assertEqual(v.run("printf 'active running '", 20), (0, "active running "))
+        self.assertEqual(v.run("X=5; false", 20), (1, ""))
+        self.assertEqual(v.run("echo $X\ncat <<'EOF'\n$ x\nEOF\n(exit 127)", 20), (127, "5\n$ x"))
+        # Without job control: macOS's own bash 3.2 at times prints "child
+        # setpgid: Operation not permitted" when it starts such a program.
+        self.assertEqual(v.run("set +m; ( sleep 0.1 & )", 20), (0, ""))
+        with self.assertRaises(vmtest.Timeout):
+            v.run("sleep 2", 0.3)
+
+
+class FactsRead(unittest.TestCase):
+    """A fact that is not in the answer is not read, never wrong."""
+
+    def test_a_missing_fact(self):
+        f = vmtest.Facts("notify=main\npid=\n", maybe=("Active",))
+        self.assertEqual((f.get("notify"), f.get("pid"), f.get("Active")), ("main", "", None))
+        for ask in (lambda: f.get("program"), lambda: f.get("program", ""), lambda: f["program"]):
+            with self.assertRaisesRegex(vmtest.NotRead, "(?s)program.*notify=main"):
+                ask()
+
+    def test_a_test_is_inconclusive_unless_a_check_failed(self):
+        self.assertEqual(integ.verdict({"a": True}, True), "inconclusive")
+        self.assertEqual(integ.verdict({}, True), "inconclusive")
+        self.assertIs(integ.verdict({"a": True, "b": False}, True), False)
+        self.assertIs(integ.verdict({"a": True}, False), True)
+        self.assertIs(integ.verdict({}, False), False)
+
+
+class SongsNumber(unittest.TestCase):
+    """now-playing-guest.py's copy of what a request for a picture says (T882), against the two
+    examples given with the program's own (kit/system/artwork/src/song.rs, T677)."""
+
+    def setUp(self):
+        # It reads its user and app from its arguments.
+        with unittest.mock.patch.object(sys, "argv", ["", pwd.getpwuid(os.getuid()).pw_name, "org.example.App"]):
+            self.guest = load("now_playing_guest", "now-playing-guest.py")
+
+    def test_a_request(self):
+        self.assertEqual(self.guest.wanted(("/org/mpris/MediaPlayer2/Track/1", "A", None, None, None), "file:///tmp/a.png"),
+                         "0ec33d40d4eef432c64a052cbc2dae622577894a221b29880fb4cd5df7f1f800")
+
+    def test_a_song_with_all_five(self):
+        self.assertEqual(self.guest.digest("/a/1", "A", ["B"], "C", "file:///m/1.flac"), "6cff92428e74dfc12d8a98c90b03eeed")
+
+    def test_a_long_text_by_its_length_and_its_start(self):
+        song = lambda title: self.guest.digest("/a/1", title, None, None, None)
+        self.assertEqual(song("x" * 4096 + "1"), song("x" * 4096 + "2"))
+        self.assertNotEqual(song("x" * 4096 + "1"), song("x" * 4096 + "22"))
 
 
 class FirstFrameLines(unittest.TestCase):
@@ -424,6 +523,58 @@ class InFlight(unittest.TestCase):
     def test_a_torn_last_line_is_ignored(self):
         text = self.log({"t": "150", "event": "start", "op": "passwd", "user": "u1"}) + '{"t": "190", "started": "15'
         self.assertTrue(guest.inflight(text, "passwd", "u1", 100))
+
+
+class Scrub(unittest.TestCase):
+    """R3's reading of a scrub (task T1199)."""
+    GOOD = "Error summary:    no errors found"
+    TOLD = "Error summary:    super=2\n  Corrected:      0\n  Uncorrectable:  0\n  Unverified:     0\n"
+    LINE = ("[   41.2] BTRFS error (device dm-1): scrub: super block at physical {} devid 1 has bad generation {} "
+            "expect {}\n")
+
+    def ahead(self):
+        return self.TOLD + self.LINE.format(65536, 121, 120) + self.LINE.format(67108864, 121, 120)
+
+    def test_clean(self):
+        self.assertTrue(upd.scrubbed([self.GOOD])[0])
+
+    def test_one_commit_away_then_clean(self):
+        behind = self.TOLD.replace("super=2", "super=1") + self.LINE.format(67108864, 119, 120)
+        for first in (self.ahead(), behind):
+            clean, why = upd.scrubbed([first])
+            self.assertFalse(clean)
+            self.assertTrue(why.endswith("scrub again"))
+            self.assertTrue(upd.scrubbed([first, self.GOOD])[0])
+
+    def test_twice_is_not_clean(self):
+        self.assertFalse(upd.scrubbed([self.ahead(), self.ahead()])[0])
+
+    def test_real_faults(self):
+        for said in (self.TOLD,  # no line of the kernel's to say which
+                     self.TOLD + self.LINE.format(67108864, 118, 120),  # an old copy
+                     self.TOLD + self.LINE.format(65536, 121, 120) + "scrub: super block at physical 67108864 devid 1 has bad csum",
+                     self.ahead().replace("super=2", "super=2 csum=1"),
+                     self.TOLD.replace("super=2", "csum=3").replace("Corrected:      0", "Corrected:      3"),
+                     "ERROR: scrubbing /home/dev/user failed", ""):
+            clean, why = upd.scrubbed([said, self.GOOD])
+            self.assertFalse(clean, said)
+            self.assertFalse(why.endswith("scrub again"), said)
+
+    def test_it_scrubs_again_once_and_keeps_both(self):
+        class V:
+            def __init__(self, answers):
+                self.answers = list(answers)
+
+            def run(self, cmd, timeout):
+                return 0, self.answers.pop(0)
+        v = V([self.ahead(), self.GOOD, "not asked for"])
+        clean, _, said = upd.scrub(v, "/x")
+        self.assertTrue(clean)
+        self.assertIn("super=2", said)
+        self.assertEqual(v.answers, ["not asked for"])
+        v = V([self.TOLD, "not asked for"])
+        self.assertFalse(upd.scrub(v, "/x")[0])
+        self.assertEqual(v.answers, ["not asked for"])
 
 
 if __name__ == "__main__":

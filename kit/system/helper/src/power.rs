@@ -146,11 +146,12 @@ async fn reading(conn: &Connection) -> zbus::Result<Reading> {
         .deserialize()?;
     let mut battery = None;
     for path in devices {
-        if let Ok(p) = properties(conn, path.as_str()).await {
-            if number(&p, "Type") == Some(TYPE_BATTERY as f64) && boolean(&p, "PowerSupply") == Some(true) {
-                battery = Some(p);
-                break;
-            }
+        if let Ok(p) = properties(conn, path.as_str()).await
+            && number(&p, "Type") == Some(TYPE_BATTERY as f64)
+            && boolean(&p, "PowerSupply") == Some(true)
+        {
+            battery = Some(p);
+            break;
         }
     }
     Ok(Reading {

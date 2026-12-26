@@ -1,3 +1,17 @@
+---
+id: D517
+title: Restore a selection only for the same item at the same location
+status: decided
+date: 2026-12-23
+decided_by: owner
+supersedes: []
+superseded_by: []
+refined_by: []
+refines: []
+specs:
+  - specs/16-files-app.md
+---
+
 # D517 — Restore a selection only for the same item at the same location
 
 When Files reopens a window, highlight a saved item only if Files can recognize it at its saved location. Clear the highlight when uncertain.

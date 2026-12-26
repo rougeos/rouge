@@ -18,7 +18,10 @@ The checks:
   `.picture`: a picture taken mid-roll has no ink above or below it.
 - `animated-number.exit-window`, `.enter-window`: the leaving digit fades from the start of its
   way and is gone (opacity 0.02 or less) once it has travelled three quarters of a line; the
-  entering one shows nothing until it is less than 70% of a line from its place.
+  entering one shows nothing until it is less than 70% of a line from its place. The leaving one is
+  also seen with half its ink or more after a fifth of its way, which takes it about 35 ms: when no
+  frame was drawn then and the two around it are over 30 ms apart (a loaded machine), it prints
+  UNJUDGED.
 - `animated-number.settled`: after a change has settled, the number's picture is byte for byte the
   picture of the same value drawn from nothing (9 to 10, 10 to 9, a jump of 1000, after the
   streams).
@@ -45,12 +48,11 @@ The checks:
   2026-12-22, T433: the queue's 120 ms were counted from the commit, and a machine slow to bring
   a commit to the screen drew a place's rolls about 100 ms apart, the incoming digit replaced at
   a fifth of its ink, and a place under 0.2 ink for three frames; under a full load, at no ink for
-  up to 12. The wait is now counted from when the roll before is on screen, T349.) Each stream
-  is played three times. A repetition where the screen stood still over 100 ms inside the stream
-  is told apart: a blank there is the motion clock across a stalled frame, T442, and prints
-  KNOWN with the stall and the elements at the blank; a blank in any other repetition is a FAIL;
-  with fewer than half the repetitions free of a stall it prints UNJUDGED. The pace, how far
-  apart a place's rolls were drawn and the longest stall are printed.
+  up to 12. The wait is now counted from when the roll before is on screen, T349. Then T442: where
+  the screen stood still for over about 100 ms, a digit was let go before it was ever drawn with
+  ink; unseen_exit.py makes that stall on purpose.) Each stream is played three times, and each
+  repetition is judged, however long the screen stood still in it. The pace, how far apart a
+  place's rolls were drawn and the longest stall are printed.
   Printed: the frames where a place has under 0.3 ink, and the longest run under 0.2. `.resumes`: a change half a second after the stream rolls again. Also printed: the
   least ink a place had, and the largest step a digit takes between two frames.
 - `animated-number.reduced-motion`: with reduced motion asked for (the inspect request
@@ -227,13 +229,8 @@ LEAVE_INK = 0.05
 LEAVE_SHARE = 0.45
 LEAVE_FRAME = 0.1
 
-# The stream checks (animated-number.burst, .every-frame): how many times each stream is played,
-# and the longest the screen may stand still inside a stream for never-blank to be judged on it.
-# Measured on the remote machine, 2026-12-22 (T433): a repetition that passed with a place's ink
-# whole had the screen still at most 95 ms; the blanks the queue does not explain came after
-# stalls of 105, 112 and 170 ms. Above this the motion clock does not follow the wall clock (T442).
+# The stream checks (animated-number.burst, .every-frame): how many times each stream is played.
 STREAM_REPEATS = 3
-STALL_MS = 100
 
 
 def leaving_seen(timed, row, old, new, name):
@@ -294,6 +291,10 @@ TRAIL = 3
 # this from its place.
 EXIT_GONE = 0.75
 ENTER_HIDDEN = 0.7
+# From where the leaving digit is looked for with half its ink (it has that until 0.37 of the line),
+# and how far apart two frames may be and still be sure to show it there.
+EXIT_SEEN = 0.2
+EXIT_FRAME_MS = 30
 
 
 def blur_fades(timed, row, old, new):
@@ -325,7 +326,8 @@ def blur_fades(timed, row, old, new):
 def windows(timed, row, old, new):
     """The roll's fades against its travel (a share of the digit's own height)."""
     late, early, shown = [], [], 0.0
-    for _, f in timed:
+    before = skipped_ms = None
+    for at, f in timed:
         r = f.get(row, {}).get("rect")
         o, n = f.get(old), f.get(new)
         if not r:
@@ -334,13 +336,21 @@ def windows(timed, row, old, new):
             t = abs(o["rect"][1] - r[1]) / max(o["rect"][3], 1)
             if t >= EXIT_GONE + 0.02 and o["opacity"] > 0.02:
                 late.append([round(t, 2), round(o["opacity"], 3)])
-            if t >= 0.2 and o["opacity"] >= 0.5:
+            if t >= EXIT_SEEN and o["opacity"] >= LEAVE_FLOOR:
                 shown = max(shown, t)
+            if t < EXIT_SEEN:
+                before = at
+        # The first frame past that point, with the digit or already without it.
+        if before is not None and at > before and skipped_ms is None:
+            skipped_ms = at - before
         if n and not n.get("exiting"):
             t = abs(n["rect"][1] - r[1]) / max(n["rect"][3], 1)
             if t >= ENTER_HIDDEN + 0.02 and n["opacity"] > 0.02:
                 early.append([round(t, 2), round(n["opacity"], 3)])
-    check("animated-number.exit-window", shown > 0 and not late, {"travelled at half ink or more": round(shown, 2), "ink after three quarters": late[:6]})
+    if not shown and not late and skipped_ms is not None and skipped_ms > EXIT_FRAME_MS:
+        unjudged("animated-number.exit-window", f"no frame showed the leaving digit between {EXIT_SEEN} of the line and half its ink: the two around it are {round(skipped_ms, 1)} ms apart (a loaded machine)")
+    else:
+        check("animated-number.exit-window", shown > 0 and not late, {"travelled at half ink or more": round(shown, 2), "ink after three quarters": late[:6]})
     check("animated-number.enter-window", not early, {"ink farther than 70%": early[:6]})
 
 
@@ -631,11 +641,9 @@ def main():
         print("MEASURE animated-number.pace: two presses apart by each gap, each leaving digit's most travel (share of the line) and its opacity then: " + json.dumps(pace), flush=True)
 
         # Streams: every change shown rolls, the latest value wins, nothing is left behind. Each is
-        # played STREAM_REPEATS times; never-blank is judged on the repetitions without a stalled
-        # frame (STALL_MS), and a blank in a stalled one is the renderer's motion clock across the
-        # stall, T442 (KNOWN, never a pass).
+        # played STREAM_REPEATS times.
         for name, button in (("burst", "b-burst"), ("every-frame", "b-frames")):
-            ends, rolled_in, judged, stalled = [], [], [], []
+            ends, rolled_in, judged = [], [], []
             for rep in range(STREAM_REPEATS):
                 set_to(a, "b-thousand")
                 before = record(a, lambda: None, 0.1)
@@ -694,22 +702,14 @@ def main():
                 print(f"MEASURE animated-number.{name}.pace: repetition {rep + 1}, the stream drawn every {pace} ms (median); a place's rolls drawn {closest} ms apart at the closest; the screen stood still {round(stall, 1)} ms at the longest", flush=True)
                 seen = {"repetition": rep + 1, "least ink": round(least, 3), "frames in a row under 0.2": longest, "most glyphs": most, "drawn every ms": pace, "rolls apart ms": closest, "longest stall ms": round(stall, 1)}
                 blank = not rows or least < 0.2 or most > 3
-                if stall > STALL_MS:
+                if blank:
                     # The first frame with a place under 0.2 ink, and its elements there.
-                    first_blank = next(([at, ms, {p: els for p, els in places.items() if sum(x[1] for x in els) < 0.2}] for at, ms, places in dips if any(sum(x[1] for x in els) < 0.2 for els in places.values())), None)
-                    stalled.append((blank, {**seen, "stall at ms": stall_at, "first blank frame [frame, ms, {place: [[element, opacity, leaving, offset from the row]]}]": first_blank}))
-                else:
-                    judged.append((blank, seen))
+                    seen["stall at ms"] = stall_at
+                    seen["first blank frame [frame, ms, {place: [[element, opacity, leaving, offset from the row]]}]"] = next(([at, ms, {p: els for p, els in places.items() if sum(x[1] for x in els) < 0.2}] for at, ms, places in dips if any(sum(x[1] for x in els) < 0.2 for els in places.values())), None)
+                judged.append((blank, seen))
             check(f"animated-number.{name}", all(e["label"] == "1,234" and e["after"] == e["before"] and not e["leaving"] for e in ends), ends)
             check(f"animated-number.{name}.rolls", all(n and not sw for sw, n in rolled_in), [{"came in at rest": sw[:6], "came in": n} for sw, n in rolled_in])
-            if any(b for b, _ in judged):
-                check(f"animated-number.{name}.never-blank", False, [x for b, x in judged if b])
-            elif len(judged) * 2 < STREAM_REPEATS:
-                unjudged(f"animated-number.{name}.never-blank", f"{len(stalled)} of {STREAM_REPEATS} repetitions had the screen stand still over {STALL_MS} ms (a loaded machine): {json.dumps([x for _, x in stalled])[:1500]}")
-            elif not any(b for b, _ in stalled):
-                check(f"animated-number.{name}.never-blank", True, None)
-            else:
-                print(f"KNOWN animated-number.{name}.never-blank: T442, a place blank in a repetition where the screen stood still over {STALL_MS} ms (the motion clock across a stalled frame); the others passed: {json.dumps([x for b, x in stalled if b])[:1500]}", flush=True)
+            check(f"animated-number.{name}.never-blank", not any(b for b, _ in judged), [x for b, x in judged if b])
             settled_equals_fresh(a, name)
             # Rolling resumes once changes slow down.
             time.sleep(0.5)

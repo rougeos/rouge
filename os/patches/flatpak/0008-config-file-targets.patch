@@ -1,0 +1,184 @@
+Subject: Give a single file of the config directory, and make its folder
+
+An entry such as xdg-config/gtk-4.0/gtk.css:ro is mounted at its place
+under the person's home and, with an app's data directory, also in the
+app's own config directory, where its XDG_CONFIG_HOME points. That second
+mount is only added when the folder around the target exists
+(flatpak_bwrap_add_bind_arg), and nothing says so when it does not: a new
+app never sees the file. And a link that the app put in the folder's place
+is followed.
+
+So, for a file of the config directory that is given read-only and sits
+one folder down (xdg-config/FOLDER/FILE:ro), before the mount is worked
+out:
+
+- FOLDER is made in the app's config directory if it is not there, with
+  mkdirat from that directory held open;
+- if anything but a folder stands there, or anything but a file in FILE's
+  place, no link followed, the mount into the app's config directory is
+  left out and a warning says so;
+- with no file to give, nothing is made.
+
+For every read-only entry of the config directory that sits one folder
+down, in both places, the person's own path and the app's own directory:
+a link is not followed: the entry gives this file and no other. If FOLDER
+or FILE is a link, the entry is left out whole and one line says so.
+
+Other entries are unchanged: whole folders, files further down, entries
+with write access, xdg-data and xdg-cache. The check is made when the app
+starts; it is no guard against a copy of the same app that changes the
+folder during the start.
+
+Against Flatpak 1.18.6, after 0006, and after 0007 where that one is.
+
+diff --git a/common/flatpak-context.c b/common/flatpak-context.c
+index da86767..3335a3f 100644
+--- a/common/flatpak-context.c
++++ b/common/flatpak-context.c
+@@ -3865,6 +3865,48 @@ expose_data_dir (FlatpakExports *exports,
+     }
+ }
+ 
++/* A read-only entry for a file one folder down in the person's config
++ * directory gives that file and no other: a link is not followed, neither the
++ * folder nor the file in it. If both are real they stand in a folder no app can
++ * write, so there is no race to guard against. TRUE if either is a link.
++ * Whatever is neither a link nor there is left to the code around this. */
++static gboolean
++config_entry_is_link (const char            *filesystem,
++                      FlatpakFilesystemMode  mode)
++{
++  const char *rest, *slash;
++  g_autofree char *folder = NULL;
++  glnx_autofd int config_fd = -1;
++  glnx_autofd int folder_fd = -1;
++  struct stat stbuf;
++
++  if (mode != FLATPAK_FILESYSTEM_MODE_READ_ONLY ||
++      !g_str_has_prefix (filesystem, "xdg-config/"))
++    return FALSE;
++
++  rest = strchr (filesystem, '/') + 1;
++  slash = strchr (rest, '/');
++  if (slash == NULL || slash[1] == 0 || strchr (slash + 1, '/') != NULL)
++    return FALSE;
++
++  folder = g_strndup (rest, slash - rest);
++
++  config_fd = TEMP_FAILURE_RETRY (openat (AT_FDCWD, g_get_user_config_dir (),
++                                          O_PATH | O_DIRECTORY | O_CLOEXEC));
++  if (config_fd < 0)
++    return FALSE;
++
++  folder_fd = TEMP_FAILURE_RETRY (openat (config_fd, folder, O_PATH | O_NOFOLLOW | O_CLOEXEC));
++  if (folder_fd < 0 || fstat (folder_fd, &stbuf) != 0)
++    return FALSE;
++
++  if (S_ISLNK (stbuf.st_mode))
++    return TRUE;
++
++  return fstatat (folder_fd, slash + 1, &stbuf, AT_SYMLINK_NOFOLLOW) == 0 &&
++         S_ISLNK (stbuf.st_mode);
++}
++
+ static void
+ flatpak_context_export (FlatpakContext *context,
+                         FlatpakExports *exports,
+@@ -3994,6 +4036,13 @@ flatpak_context_export (FlatpakContext *context,
+           if (path == NULL)
+             continue; /* Unconfigured, ignore */
+ 
++          if (config_entry_is_link (filesystem, mode))
++            {
++              g_warning ("Not sharing \"%s\" with sandbox: a link is not followed",
++                         filesystem);
++              continue;
++            }
++
+           canonical_path = flatpak_canonicalize_filename (path);
+           canonical_home = flatpak_canonicalize_filename (g_get_home_dir ());
+ 
+@@ -4449,6 +4498,56 @@ mkdir_p_open_nofollow_at (int          base_fd,
+   return TRUE;
+ }
+ 
++/* A file that is given out of the person's config directory is mounted into
++ * the app's own config directory too. flatpak_bwrap_add_bind_arg leaves that
++ * mount out without a word when the folder around the target does not exist,
++ * as for a new app, and follows a link in the folder's place, which the app
++ * can put there. For a file one folder down, make that folder. FALSE, and
++ * the mount is to be left out, if anything but a folder stands there, or
++ * anything but a file in the file's place. */
++static gboolean
++ensure_config_file_target (GFile      *app_config_dir,
++                           const char *rest,
++                           GError    **error)
++{
++  const char *slash = strchr (rest, '/');
++  g_autofree char *folder = NULL;
++  glnx_autofd int config_fd = -1;
++  glnx_autofd int folder_fd = -1;
++  struct stat stbuf;
++
++  /* One level only */
++  if (slash == NULL || strchr (slash + 1, '/') != NULL)
++    return TRUE;
++
++  folder = g_strndup (rest, slash - rest);
++
++  config_fd = TEMP_FAILURE_RETRY (openat (AT_FDCWD, flatpak_file_get_path_cached (app_config_dir),
++                                          O_PATH | O_DIRECTORY | O_NOFOLLOW | O_CLOEXEC));
++  if (config_fd < 0)
++    return glnx_throw_errno_prefix (error, "Unable to open the app's config folder");
++
++  if (TEMP_FAILURE_RETRY (mkdirat (config_fd, folder, 0700)) != 0 && errno != EEXIST)
++    return glnx_throw_errno_prefix (error, "Unable to create %s", folder);
++
++  folder_fd = TEMP_FAILURE_RETRY (openat (config_fd, folder,
++                                          O_PATH | O_DIRECTORY | O_NOFOLLOW | O_CLOEXEC));
++  if (folder_fd < 0)
++    return glnx_throw_errno_prefix (error, "%s is not a folder", folder);
++
++  if (fstatat (folder_fd, slash + 1, &stbuf, AT_SYMLINK_NOFOLLOW) != 0)
++    {
++      if (errno != ENOENT)
++        return glnx_throw_errno_prefix (error, "Unable to look at %s", rest);
++    }
++  else if (!S_ISREG (stbuf.st_mode))
++    {
++      return glnx_throw (error, "%s is not a file", rest);
++    }
++
++  return TRUE;
++}
++
+ void
+ flatpak_context_append_bwrap_filesystem (FlatpakContext  *context,
+                                          FlatpakBwrap    *bwrap,
+@@ -4551,10 +4650,26 @@ flatpak_context_append_bwrap_filesystem (FlatpakContext  *context,
+               g_autoptr(GFile) app_version = g_file_get_child (app_id_dir, where);
+               g_autoptr(GFile) app_version_subdir = g_file_resolve_relative_path (app_version, rest);
+ 
++              /* flatpak_context_export has said so */
++              if (config_entry_is_link (filesystem, mode))
++                continue;
++
+               if (g_file_test (xdg_path, G_FILE_TEST_IS_DIR) ||
+                   g_file_test (xdg_path, G_FILE_TEST_IS_REGULAR))
+                 {
+                   g_autofree char *xdg_path_in_app = g_file_get_path (app_version_subdir);
++                  g_autoptr(GError) local_error = NULL;
++
++                  if (strcmp (where, "config") == 0 &&
++                      mode == FLATPAK_FILESYSTEM_MODE_READ_ONLY &&
++                      g_file_test (xdg_path, G_FILE_TEST_IS_REGULAR) &&
++                      !ensure_config_file_target (app_version, rest, &local_error))
++                    {
++                      g_warning ("%s is not in %s's own config folder: %s",
++                                 filesystem, app_id, local_error->message);
++                      continue;
++                    }
++
+                   flatpak_bwrap_add_bind_arg (bwrap,
+                                               mode == FLATPAK_FILESYSTEM_MODE_READ_ONLY ? "--ro-bind" : "--bind",
+                                               xdg_path, xdg_path_in_app);

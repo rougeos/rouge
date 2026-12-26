@@ -5,7 +5,7 @@ status: in-progress
 owner: os coordinator
 area: os
 created: 2026-12-18
-updated: 2026-12-23T15:46Z
+updated: 2026-12-26T09:08Z
 blocked: waiting for the owner's answer
 waiting: the owner
 ---
@@ -22,18 +22,26 @@ It lists what each panel would need from the base system, with four findings rea
 
 ## Choice
 
-Which network software do we ship?
+Which network software do we ship? Asked again, with your question answered.
 
-Today nobody can join a Wi-Fi network on our image: only an administrator may, and there is nothing to ask them with. A cable works. The network menu, Settings and the first run all wait for this.
+Do we get a lot from NetworkManager? Less than I told you. VPNs were my main reason, and yours will be sandboxed apps that use an interface of ours.
 
-NetworkManager is what most Linux desktops use. VPNs that belong to one person, work and school networks, and the sign-in pages of hotels come with it. It adds about 10 MB. One thing has to be ours: a small service that saves networks, because NetworkManager would otherwise show a saved Wi-Fi password to anyone who may add a network.
+Network software has three parts:
 
-iwd is a smaller Wi-Fi service, about 2 MB, beside what we already have. It never shows a password. Home networks would work, but we would write VPNs, work networks and sign-in pages ourselves.
+- Joining a Wi-Fi network. A standard program does this, and it is already in our image. I would not write that again: Chrome OS uses the same one.
+- Getting an address. Also in the image already.
+- Managing: which network to join, saved networks, work and school networks, a phone's hotspot, noticing a hotel's sign-in page. This is NetworkManager, or our own. Google wrote its own for Chrome OS.
 
-I recommend NetworkManager, since you asked for sign-in pages like on macOS. Until you answer I prepare it on a branch and land nothing.
+So "our own" means the third part, and it is realistic. We need a small service for the passwords anyway, and it would grow. Home networks are the easy half. The hard half is the odd networks that we cannot test here, and NetworkManager has years of experience with those.
 
-1. NetworkManager, with a small service of ours for the passwords (Recommended)
-2. iwd beside what we have: smaller, and VPNs, work networks and sign-in pages come much later
+NetworkManager costs about 4 MB of download and 1 MB of memory. It works in our tests, on a branch.
+
+I recommend NetworkManager now, hidden behind our own service. The desktop, Settings and the first setup talk only to ours. If we later want to do the managing ourselves, we take NetworkManager out and nothing above it changes.
+
+1. NetworkManager now, hidden behind our own service, so that we can replace it later (Recommended)
+2. Write our own now: the network menu comes later, and work networks later still
+
+Lean: 1
 
 ## Done when
 
@@ -71,3 +79,14 @@ I recommend NetworkManager, since you asked for sign-in pages like on macOS. Unt
 - 2026-12-23T15:44Z Sizes: NetworkManager with its two libraries adds 10 MB (freedesktop-sdk's own build), iwd 2 MB, a power-mode service 0.2 MB, geoclue 0.5 MB without its modem parts and 16 MB with them (the last three from Fedora's packages).
 - 2026-12-23T15:44Z The design page is written and ready for the coordinator's review: one line per item, the network stacks compared, the order of work with a test for each step, four questions for the owner.
 - 2026-12-23T15:46Z asked: Which network software do we ship? Today nobody can join a Wi-Fi network on our image: only an administrator may, and there is nothing to ask them with. A cable works. The network menu, Settings and the first run all wait for this. NetworkManager is what most Linux desktops use. VPNs that belong to one person, work and school networks, and the sign-in pages of hotels come with it. It adds about 10 MB. One thing has to be ours: a small service that saves networks, because NetworkManager would otherwise show a saved Wi-Fi password to anyone who may add a network. iwd is a smaller Wi-Fi service, about 2 MB, beside what we already have. It never shows a password. Home networks would work, but we would write VPNs, work networks and sign-in pages ourselves. I recommend NetworkManager, since you asked for sign-in pages like on macOS. Until you answer I prepare it on a branch and land nothing. (1: NetworkManager, with a small service of ours for the passwords (Recommended); 2: iwd beside what we have: smaller, and VPNs, work networks and sign-in pages come much later)
+- 2026-12-24T02:15Z Figures for the question on the network software, from run 51482816710 (x86_64), today's image against the one with NetworkManager.
+  - Memory of the programs at rest: 40.0 MB against 41.0. An ordinary start: 3.71 s against 3.73. The image: about 4 MB more to download.
+  - The first start of a new disk: 5.0 s against 5.6, one reading each.
+- 2026-12-26T09:06Z answered: Do we really get a lot from Network Manager or should we write our own? To be clear, we won't support root/system VPNs anyway, since they'll have to be shipped as a flatpak and work through flatpak-compatible APIs.
+- 2026-12-26T09:08Z The owner asks whether NetworkManager gives us much, or whether we should write our own, and says that no VPN will be the system's own: each is a sandboxed app (D412). So the choice is weighed again without VPNs.
+  - Left of what spoke for NetworkManager: work and school networks, a phone's hotspot, fixed addresses, noticing a sign-in page, sharing the computer's connection. The build we would take has no part for mobile broadband (its options in freedesktop-sdk).
+  - Whichever is chosen, a program that exists joins the Wi-Fi network (wpa_supplicant or iwd), and an address is had by one that is in the image today (systemd-networkd). What we could write is the part that manages.
+  - Chrome OS has a manager of its own on top of wpa_supplicant (its Shill page).
+  - iwd is less of a choice than it was: SteamOS had it by default and moved new installs to wpa_supplicant in October, for "compatibility with various networks" as Valve writes. Both use NetworkManager above it.
+  - A service of ours for the passwords is needed with NetworkManager too.
+- 2026-12-26T09:08Z asked: Which network software do we ship? Asked again, with your question answered. Do we get a lot from NetworkManager? Less than I told you. VPNs were my main reason, and yours will be sandboxed apps that use an interface of ours. Network software has three parts: - Joining a Wi-Fi network. A standard program does this, and it is already in our image. I would not write that again: Chrome OS uses the same one. - Getting an address. Also in the image already. - Managing: which network to join, saved networks, work and school networks, a phone's hotspot, noticing a hotel's sign-in page. This is NetworkManager, or our own. Google wrote its own for Chrome OS. So "our own" means the third part, and it is realistic. We need a small service for the passwords anyway, and it would grow. Home networks are the easy half. The hard half is the odd networks that we cannot test here, and NetworkManager has years of experience with those. NetworkManager costs about 4 MB of download and 1 MB of memory. It works in our tests, on a branch. I recommend NetworkManager now, hidden behind our own service. The desktop, Settings and the first setup talk only to ours. If we later want to do the managing ourselves, we take NetworkManager out and nothing above it changes. (1: NetworkManager now, hidden behind our own service, so that we can replace it later (Recommended); 2: Write our own now: the network menu comes later, and work networks later still)

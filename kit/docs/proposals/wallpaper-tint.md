@@ -1,8 +1,11 @@
 # Windows tinted by the wallpaper (T612)
 
-An exploration for a design round with the owner. What the round settled is built and on `main` since
+**State: built** (T612, T816, D238). How it works now is in [protocol.md](../protocol.md), "The
+window's material".
+
+An exploration for a design round with the owner. What the round settled is on `main` since
 2026-12-23: the tint (T816, T815, D238) and the window's double line (T622). This note is the round's
-record; how the tint works is in `kit/docs/protocol.md`, "The window's material".
+record.
 
 **What was settled.** The owner, 2026-12-23, in the round: "Ok for: Whole picture. Strong. Chrome.
 Material."

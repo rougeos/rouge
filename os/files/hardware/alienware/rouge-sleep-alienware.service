@@ -1,0 +1,57 @@
+# Alienware computers whose fans stop for good after a sleep in which the
+# firmware was told of it (task T1574; spec 22 section 12.7). On the models
+# listed here the kernel is told not to use the firmware's sleep calls
+# (acpi_x86.sleep_no_lps0). The processor sleeps as deeply; the computer takes
+# about 5 W more asleep.
+[Unit]
+Description=Sleep without the firmware's calls, so that the fans run after it
+DefaultDependencies=no
+# The models, one line each.
+ConditionFirmware=|smbios-field(product_name = "Alienware Aurora ACT1250")
+ConditionFirmware=smbios-field(sys_vendor = "Alienware")
+ConditionPathExists=/sys/module/acpi_x86/parameters/sleep_no_lps0
+# Before anything can ask for a sleep.
+Before=sysinit.target sleep.target
+Conflicts=shutdown.target
+Before=shutdown.target
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/usr/bin/sh -c 'echo Y >/sys/module/acpi_x86/parameters/sleep_no_lps0'
+TimeoutStartSec=5
+# Root, to write that one switch: no capability, no device, no network
+# (os/docs/service.md). ProtectSystem=strict leaves /sys writable;
+# ProtectKernelTunables would not, so it is left out.
+CapabilityBoundingSet=
+AmbientCapabilities=
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+DevicePolicy=closed
+PrivateNetwork=yes
+IPAddressDeny=any
+RestrictAddressFamilies=AF_UNIX
+PrivateIPC=yes
+RemoveIPC=yes
+KeyringMode=private
+ProtectKernelModules=yes
+ProtectKernelLogs=yes
+ProtectControlGroups=yes
+ProtectClock=yes
+ProtectHostname=yes
+RestrictNamespaces=yes
+RestrictRealtime=yes
+RestrictSUIDSGID=yes
+LockPersonality=yes
+MemoryDenyWriteExecute=yes
+SystemCallArchitectures=native
+SystemCallFilter=@system-service
+SystemCallFilter=~@privileged @resources @aio
+SystemCallErrorNumber=EPERM
+LimitCORE=0
+MemoryMax=32M
+MemorySwapMax=0
+TasksMax=16

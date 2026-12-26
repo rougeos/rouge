@@ -7,15 +7,19 @@
 //
 // Writes three files under DIR, at the paths they have under /usr/share and /usr/lib:
 //
-// - applications/<id>.desktop: the app's desktop entry, `DBusActivatable=true`: a launcher that
-//   knows the interface calls the app on the session bus; one that does not runs its Exec. The
-//   kinds it opens (`kit.opens`, T558) are its `MimeType=`, which every standard caller reads
-//   before it asks an app to open a file, and its Exec ends with `--files %F`, the paths a
-//   launcher that runs it opens; an app that opens nothing has neither. An app that only shows files
-//   (`kit.opensReadOnly`, D239) says so in a line of ours, `X-Rouge-OpensReadOnly=true`. The schemes
-//   of the links it takes (`kit.links`, T646) are in the same line as its kinds, as
-//   `x-scheme-handler/SCHEME`; a link comes by the bus alone, so one that runs the Exec starts the
-//   app without it.
+// - applications/<id>.desktop: the app's desktop entry. Its Exec is our own start, which stays
+//   until the running app has answered. Not `DBusActivatable` (T1315): a launcher that reads that
+//   calls the bus itself, and one that ends at once (`gio launch`) is gone before the app can ask
+//   who called, so it is refused: the rule that a caller is identified stays strict
+//   (kit_core::launch, rule 1). Our own launcher calls the bus, by the line `X-Rouge-OnBus=true`.
+//   An app with `kit.opensWithin` (Files) says `DBusActivatable=true` all the same: its caller is to
+//   hear that a folder was not opened (D504), which `Exec` cannot tell GIO's callers.
+//   The kinds the app opens (`kit.opens`, T558) are its `MimeType=`, which every standard caller
+//   reads before it asks an app to open a file, and its Exec ends with `--files %F`, the paths a
+//   launcher that runs it opens; an app that opens nothing has neither. The schemes of the links it
+//   takes (`kit.links`, T646) are in the same line, as `x-scheme-handler/SCHEME`, and such an app's
+//   Exec ends with `--uris %U` instead: `%F` drops a link. An app that only shows files
+//   (`kit.opensReadOnly`, D239) says so in a line of ours, `X-Rouge-OpensReadOnly=true`.
 // - dbus-1/services/<id>.service: the bus starts the app through the user manager
 //   (`SystemdService=`), never by itself (`Exec=/bin/false`).
 // - systemd/user/app-<id>.service: the unit, named as spec 32 names an app's unit (the id escaped
@@ -24,8 +28,7 @@
 //   through the unit hands over, is the app's first launch, checked before any of the app's code
 //   runs; with none (the unit started by hand, at sign-in, after a crash) it goes on as a start
 //   with none. An app that runs without a window (`kit.runsWithoutWindow`) starts with none
-//   (`--windowless`) and the allocator's two pools (MALLOC_ARENA_MAX=2, which saves the
-//   launcher's new start), and is started again after a crash, more and more slowly when it
+//   (`--windowless`), and is started again after a crash, more and more slowly when it
 //   crashes again, and it follows the graphical session (T574): ordered after its target, stopped
 //   with it; an app without the field starts with its window and ends with it, and is not
 //   restarted. No unit has a start limit (T693). A start that ends before it owns its name has the
@@ -84,12 +87,15 @@ export function serviceFiles(decl, { installed, bundle = "dist/app.mjs", launche
       "[Desktop Entry]",
       "Type=Application",
       `Name=${name}`,
-      // A launcher that does not call the bus runs this, with the paths it opens for %F (none
-      // for a plain start), so that an open reaches the app as one: never a plain start.
-      `Exec=${start}${decl.opens?.length ? " --files %F" : ""}`,
+      // Every standard launcher runs this, with what it opens for %F or %U (nothing for a plain
+      // start), so that an open reaches the app as one: never a plain start.
+      `Exec=${start}${decl.links?.length ? " --uris %U" : decl.opens?.length ? " --files %F" : ""}`,
       ...mimeTypes(decl),
       ...opensReadOnly(decl),
-      "DBusActivatable=true",
+      ...(decl.opensWithin ? ["DBusActivatable=true"] : []),
+      // Read by our launcher alone (kit_core::entries), which stays for its answer. The base
+      // system's check of the image's entries knows the key (os/tools/desktop-entries-check).
+      "X-Rouge-OnBus=true",
       "",
     ].join("\n"),
     [`dbus-1/services/${decl.id}.service`]: [
@@ -140,7 +146,7 @@ export function serviceFiles(decl, { installed, bundle = "dist/app.mjs", launche
       // After a crash: started again 1 s later, then after longer and longer, up to 30 s, in five
       // steps. A call does not wait for that: it has the unit started at once (measured by the base
       // system on the lab machine, 2026-12-23: 32 to 36 ms after each of six crashes).
-      ...(kept ? ["Environment=MALLOC_ARENA_MAX=2", "Restart=on-failure", "RestartSec=1", "RestartSteps=5", "RestartMaxDelaySec=30s"] : []),
+      ...(kept ? ["Restart=on-failure", "RestartSec=1", "RestartSteps=5", "RestartMaxDelaySec=30s"] : []),
       "TimeoutStopSec=5",
       "",
     ].join("\n"),

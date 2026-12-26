@@ -8,6 +8,9 @@
 //   own flags: every argument after it is a path, none at all included. It is what a desktop
 //   entry's `%F` is written after (service-files.mjs), which a launcher replaces with as many
 //   paths as it opens, none for a plain start; so no backend flags follow it.
+// - `--uris` is the same for `%U`, the entry of an app that takes links: what reads as an address
+//   (a scheme and a colon: a link, a `file:` URI) is passed on as written, anything else is a path.
+//   The native module tells which an address is.
 // - An absolute path is taken as written, a slash at its end kept.
 // - A relative one is the folder the start was made in, a `/`, and the path as written.
 // - The argument after an option that takes a value (VALUE_OPTIONS) is its value, never read as
@@ -34,7 +37,7 @@ const REPLACEMENT = "\uFFFD";
 /** The options of kit-react's commands that take a value. The argument after one is its value,
  *  whatever it looks like, never an option of its own (`--bundle --new-instance` names a bundle,
  *  and starts no instance of its own). Every reader of a command line goes through this table
- *  (readArgs): the split at `--files` and `--`, the paths, the start again's rewrite, and
+ *  (readArgs): the split at `--files` and `--`, the paths, the app's folder, and
  *  cli.mjs's `opt` and `flag`. */
 export const VALUE_OPTIONS = new Set(["--app", "--bundle", "--size", "--title-bar", "--open", "--entry", "--css", "--out", "--id", "--name", "--installed", "--launcher", "--order", "--framework", "--arch"]);
 
@@ -47,7 +50,7 @@ export function readArgs(argv) {
   const items = [];
   for (let i = 0; i < argv.length; i++) {
     const a = argv[i];
-    if (a === "--files") return { items, end: i, files: argv.slice(i + 1), backendArgs: [] };
+    if (a === "--files" || a === "--uris") return { items, end: i, files: argv.slice(i + 1), areUris: a === "--uris", backendArgs: [] };
     if (a === "--") return { items, end: i, files: [], backendArgs: argv.slice(i + 1) };
     if (VALUE_OPTIONS.has(a)) {
       items.push({ name: a, value: argv[i + 1], at: i });
@@ -68,28 +71,11 @@ export function splitStart(argv) {
 /** A path made absolute against `cwd` as an open passes it on: nothing folded. */
 const absolute = (p, cwd) => (p.startsWith("/") ? p : `${cwd.endsWith("/") ? cwd : `${cwd}/`}${p}`);
 
-/** A start's arguments with what names a place made absolute against `cwd`, the folder the
- *  person started from, nothing folded (a `..` after a link is the system's to follow, as the
- *  first process's change of folder follows it): each `--open` path, each after `--files`, and
- *  `--app`'s folder. The start changes folder to `--app`'s, and an app that runs
- *  without a window starts itself again (launch.mjs, keptArenas): that second process is handed
- *  these, so that it opens what the first was asked to. A path that is not UTF-8 is mangled here, and
- *  handed to it beside them (KIT_KEPT_OPEN). Call it after openPaths has checked them. */
-export function absoluteStart(argv, cwd) {
-  const { items, end, files } = readArgs(argv);
-  const out = [...argv];
-  for (const { name, value, at } of items) {
-    if ((name !== "--open" && name !== "--app") || value === undefined) continue;
-    if (name === "--app") appFolder(value, cwd);
-    out[at + 1] = absolute(value, cwd);
-  }
-  files.forEach((p, i) => (out[end + 1 + i] = absolute(p, cwd)));
-  return out;
-}
-
-/** `--app`'s folder, refused by the rule a path is (openPaths): one that holds U+FFFD may be
- *  another folder than the one meant, and so may a relative one from a folder whose name does. */
-function appFolder(v, cwd) {
+/** Refuses `--app`'s folder by the rule a path is refused by (openPaths): one that holds U+FFFD may
+ *  be another folder than the one meant, and so may a relative one from a folder whose name does. */
+export function checkAppFolder(own, cwd) {
+  const v = readArgs(own).items.find(({ name }) => name === "--app")?.value;
+  if (v === undefined) return;
   if (v.includes(REPLACEMENT)) {
     throw new Error(`--app: the folder's name holds U+FFFD, which stands for bytes of the command line that are not UTF-8, so it may be another folder than the one meant: give the app's folder by a name that is text`);
   }
@@ -115,23 +101,28 @@ export function startBytes(argv) {
 }
 
 /** The paths the `--open` flags of `own` (the start's own flags) and then `files` (after
- *  `--files`) name, made absolute against `cwd`: each a string, or a Buffer when it is not UTF-8.
+ *  `--files`, or with `areUris` after `--uris`, where an address stays as written) name, made
+ *  absolute against `cwd`: each a string, or a Buffer when it is not UTF-8.
  *  `bytes`: the start's (startBytes), asked for only when a name may not be text. Throws, naming the
  *  flag, on one that names no path. */
-export function openPaths(own, cwd, files = [], bytes = () => undefined) {
+export function openPaths(own, cwd, files = [], bytes = () => undefined, areUris = false) {
   const named = [];
   for (const { name, value, at } of readArgs(own).items) {
     if (name !== "--open") continue;
     if (value === undefined) throw new Error("--open needs a path after it");
     named.push(["--open", value, at + 1]);
   }
-  files.forEach((p, i) => named.push(["--files", p, own.length + 1 + i]));
+  files.forEach((p, i) => named.push([areUris ? "--uris" : "--files", p, own.length + 1 + i]));
   let read;
   return named.map(([flag, p, at]) => {
     if (p === "") throw new Error(`${flag} "": an empty path names nothing`);
     // After --open, a path that begins with -- is more likely a flag; after --files every
     // argument is a path, by its contract.
     if (flag === "--open" && p.startsWith("--")) throw new Error(`${flag} ${p}: a flag, not a path; for a name that begins with --, write ./${p}`);
+    if (flag === "--uris" && /^[a-z][a-z0-9+.-]*:/i.test(p)) {
+      if (p.includes(REPLACEMENT)) throw new Error(`${flag}: the address holds bytes that are not UTF-8, or U+FFFD: write them as %XX`);
+      return p;
+    }
     // An absolute path is not read against the current folder, whatever that one's name.
     const full = absolute(p, cwd);
     if (!full.includes(REPLACEMENT)) return full;

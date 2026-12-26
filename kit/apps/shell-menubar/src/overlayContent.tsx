@@ -1,7 +1,7 @@
 // What a system change says in the overlay's pill (T555), white on its black: the Desktop
-// prototype's OverlayContent (T194) for what the bar shows, Caps Lock and the volume. The icon
-// first, always in the same place, then in the place of a level either the level (the volume) or a
-// few words (Caps Lock). The volume's icon follows the level (the speaker's waves); muted, the
+// prototype's OverlayContent (T194) for what the bar shows, Caps Lock, the volume, the display's
+// brightness and the keyboard's light. The icon first, always in the same place, then in the place
+// of a level either the level (the volume, a light) or a few words (Caps Lock). The volume's icon follows the level (the speaker's waves); muted, the
 // level is kept, faint, so the step it returns to shows; above full (amplified elsewhere), it is
 // drawn full. Words too long for their place (a long translation) fade out at their end. It is a
 // status, named with the whole change ("Volume, 56%"), its parts hidden from assistive
@@ -9,14 +9,15 @@
 //
 // The icons are filled (the owner, 2026-12-22: "Let's try using filled icons for the
 // speaker/brightness/keyboard/mic/screen."): the icon set's filled twin where it has one (the
-// speaker, by its level); for Caps Lock, until the set has their twins, a stand-in in two
+// speaker, by its level, and the sun); for the others, until the set has their twins, a stand-in in
 // layers, the inside under the set's outline, so that the outline's edge is the filled shape's
-// (kit/design/icons/lucide-filled). Caps Lock on is the arrow with its dash, filled; off is the
+// (kit/design/icons/lucide-filled), with the details inside a shape cut out of it in the pill's
+// black. Caps Lock on is the arrow with its dash, filled; off is the
 // outlined arrow, so that the two read apart.
 import type { FC } from "react";
 import { tiwi } from "@rouge-kit/style";
 import { t, Tr, type Text } from "@rouge-kit/intl";
-import { arrowBigUp, arrowBigUpDash, volumeLevel, type FilledIcon, type Icon as IconData } from "@rouge-kit/icons";
+import { arrowBigUp, arrowBigUpDash, keyboard, sun, volumeLevel, type FilledIcon, type Icon as IconData } from "@rouge-kit/icons";
 import { Icon, Row } from "@rouge-kit/components";
 import type { SystemChange } from "./overlay.ts";
 
@@ -25,11 +26,13 @@ import type { SystemChange } from "./overlay.ts";
 //
 
 /** A filled icon: the set's twin, or a stand-in in layers, the inside of the shape (`fill`, on
- *  the icon set's 24 unit grid, from its outline's geometry) under the outline. */
+ *  the icon set's 24 unit grid, from its outline's geometry) under the outline, and the details
+ *  cut out of it (`cuts`). */
 interface Glyph {
   readonly twin?: FilledIcon;
   readonly fill?: string;
   readonly outline?: IconData;
+  readonly cuts?: string;
 }
 
 //
@@ -37,6 +40,12 @@ interface Glyph {
 //
 
 const GLYPHS = {
+  sun: { twin: sun },
+  keyboard: {
+    fill: "M4 4h16a2 2 0 0 1 2 2v12a2 2 0 0 1 -2 2h-16a2 2 0 0 1 -2 -2v-12a2 2 0 0 1 2 -2Z",
+    outline: keyboard,
+    cuts: "M10 8h0.01 M12 12h0.01 M14 8h0.01 M16 12h0.01 M18 8h0.01 M6 8h0.01 M7 16h10 M8 12h0.01",
+  },
   capsOn: {
     fill: "M14 16a1 1 0 0 0 1 -1v-2a1 1 0 0 1 1 -1h3.293a0.707 0.707 0 0 0 0.5 -1.207l-6.939 -6.939a1.207 1.207 0 0 0 -1.708 0l-6.94 6.94a0.707 0.707 0 0 0 0.5 1.206H8a1 1 0 0 1 1 1v2a1 1 0 0 0 1 1z",
     outline: arrowBigUpDash,
@@ -48,6 +57,9 @@ const GLYPHS = {
  *  icon, 18 of it, 12 between and 18 at the end (T344's: a level of 170 in the pill's 232). */
 const ICON = 18;
 const AROUND = 14 + 18 + 12 + 18;
+
+/** A cut's width, on the 24 unit grid (the twins' gap). */
+const CUT = 2;
 
 //
 // Props.
@@ -86,6 +98,11 @@ const GlyphLayer = tiwi.view`
   absolute
   top-0
   start-0
+`;
+
+// A detail cut out of a filled shape: drawn in the black of the pill under it.
+const Cut = tiwi(Icon)`
+  text-black
 `;
 
 const Track = tiwi.view`
@@ -131,13 +148,19 @@ export const OverlayContent: FC<OverlayContentProps> = props => {
   const { change, width, height, testID } = props;
   const place = width - AROUND;
   // Drawn from silent to full; amplified above full is drawn full.
-  const level = change.kind === "volume" ? Math.min(1, Math.max(0, change.level)) : 0;
+  const level = change.kind === "capsLock" ? 0 : Math.min(1, Math.max(0, change.level));
+  const percent = Math.round(level * 100);
   let glyph: Glyph;
   let label: Text;
   if (change.kind === "volume") {
-    const percent = Math.round(level * 100);
     glyph = { twin: volumeLevel(level, change.isMuted) };
     label = change.isMuted ? t`Volume, muted` : t`Volume, ${percent}%`;
+  } else if (change.kind === "brightness") {
+    glyph = GLYPHS.sun;
+    label = t`Brightness, ${percent}%`;
+  } else if (change.kind === "keyboard") {
+    glyph = GLYPHS.keyboard;
+    label = t`Keyboard light, ${percent}%`;
   } else {
     glyph = change.isOn ? GLYPHS.capsOn : GLYPHS.capsOff;
     label = change.isOn ? t`Caps Lock on` : t`Caps Lock off`;
@@ -149,10 +172,11 @@ export const OverlayContent: FC<OverlayContentProps> = props => {
         {glyph.twin ? <GlyphLayer role="none"><Icon icon={glyph.twin} isFilled size={ICON} /></GlyphLayer> : null}
         {glyph.fill ? <GlyphLayer role="none"><Icon icon={{ name: "fill", o: "", f: glyph.fill }} isFilled size={ICON} /></GlyphLayer> : null}
         {glyph.outline ? <GlyphLayer role="none"><Icon icon={glyph.outline} size={ICON} stroke={1.75} /></GlyphLayer> : null}
+        {glyph.cuts ? <GlyphLayer role="none"><Cut icon={{ name: "cuts", o: glyph.cuts }} size={ICON} stroke={CUT} /></GlyphLayer> : null}
       </GlyphBox>
-      {change.kind === "volume" ? (
+      {change.kind !== "capsLock" ? (
         <Track role="none" style={{ w: place }}>
-          <Fill role="none" $look={change.isMuted ? "muted" : "on"} style={{ w: level * place }} />
+          <Fill role="none" $look={change.kind === "volume" && change.isMuted ? "muted" : "on"} style={{ w: level * place }} />
         </Track>
       ) : (
         <Fade horizontal role="none" style={{ max_w: place }}>
