@@ -165,7 +165,7 @@ const BarWindow: FC<BarWindowProps> = props => {
         <IconButton icon={share} label="Share" />
       </Toolbar>
     )}>
-      <WindowContent />
+      <WindowContent isAlone />
     </WindowFrame>
   );
 };
@@ -210,7 +210,7 @@ const PreviewWindow: FC = () => (
       <IconButton icon={maximize} label="Zoom to Fit" />
     </Toolbar>
   )}>
-    <WindowContent />
+    <WindowContent isAlone />
   </WindowFrame>
 );
 
@@ -245,7 +245,7 @@ const Compare: FC = () => {
             <Labeled key={v} label={`Only a title (38 pt bar), ${v}`}>
               <TitleTrialContext.Provider value={{ size: v, gap, subtitle }}>
                 <WindowFrame title="Documents" layout="unified" width={300} height={76} testID={`bare-${v}`}>
-                  <WindowContent />
+                  <WindowContent isAlone />
                 </WindowFrame>
               </TitleTrialContext.Provider>
             </Labeled>
