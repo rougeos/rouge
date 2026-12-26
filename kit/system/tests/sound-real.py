@@ -202,6 +202,9 @@ try:
     report(line is not None and recorder() == record, "levels-follow-the-default", json.dumps(line))
     wpctl("set-default", node_id("null-speakers"))
     player.kill(); player.wait()
+    # The session manager saves the default a little after it is set; restarted sooner, it comes
+    # back with the spare output, and the checks of the output below look for the speakers.
+    time.sleep(3.0)
 
     wireplumber.terminate(); wireplumber.wait(5)
     wireplumber = start(["wireplumber"]); time.sleep(3)
