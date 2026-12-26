@@ -85,7 +85,7 @@ const SPACE_BACK = 1.1;
 
 /** The notices as the column lists them: by the app where there is one, else each kind alone, the
  *  newest first in a group, and the group with the newest first. */
-export function groupsOf<R extends NoticeRow>(rows: readonly R[]): R[][] {
+export function groupsOf<R extends Pick<NoticeRow, "id" | "kind" | "app" | "posted">>(rows: readonly R[]): R[][] {
   const groups = new Map<string, R[]>();
   for (const row of [...rows].sort((a, b) => b.posted - a.posted || b.id - a.id)) {
     const key = row.app || `${row.kind}`;
@@ -108,8 +108,6 @@ export function dataOf(row: NoticeRow): NoticeData {
 
 export function createNotices(store: Store, now: () => number): Notices {
   const listeners = new Set<() => void>();
-  // The starts whose end was told: an end stays in the list until the app's next start.
-  const ended = new Set<string>();
   let banners: readonly number[] = [];
   let isLocked = false;
   let isColumnOpen = false;
@@ -201,8 +199,11 @@ export function createNotices(store: Store, now: () => number): Notices {
         return;
       }
       for (const end of ends) {
-        if (end.how === "fault" && !ended.has(end.start) && isInstalled(end.id)) {
-          ended.add(end.start);
+        // An end stays in the list until the app's next start, and a program that starts again
+        // reads it anew: each app's last told start is kept.
+        const key = `quit ${end.id}`;
+        if (end.how === "fault" && store.get("told", key)?.value !== end.start && isInstalled(end.id)) {
+          store.put("told", { id: key, value: end.start });
           post("appQuit", end.id, {});
         }
       }

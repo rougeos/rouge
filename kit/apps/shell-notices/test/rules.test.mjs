@@ -68,6 +68,17 @@ test("an app that fails again and again has one notice, and a new banner only af
   assert.equal(rows()[0].isSeen, 0);
 });
 
+test("a program that starts again does not tell an app's end again", async () => {
+  const { notices, store, rows, clock } = await make();
+  notices.runs([fault("a", "1")], anyApp);
+  notices.setColumnOpen(true);
+  notices.setColumnOpen(false);
+  const again = createNotices(store, () => clock.now);
+  again.runs([fault("a", "1")], anyApp);
+  assert.deepEqual(again.banners(), []);
+  assert.equal(rows()[0].isSeen, 1);
+});
+
 test("little space, almost none, and free again", async () => {
   const { notices, rows, kinds, banners } = await make();
   notices.storage(disk(11 * GIB));

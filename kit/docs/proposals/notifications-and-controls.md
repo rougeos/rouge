@@ -1,7 +1,8 @@
 # Notifications and the Control Center on the real desktop
 
-**State: accepted, not built** (T1599, 2026-12-26), but for the owner's question in section 10. Nothing here is
-tried yet. The look is settled and is not discussed here: [notifications.md](../../design/notifications.md), section 15.
+**State: accepted** (T1599, 2026-12-26), but for the owner's question in section 10. Step 1 is built, and of
+step 2 the desktop's own notices (T1781, `apps/shell-notices`): their table, banners, the column's list, Do Not
+Disturb and the lock. Steps 3 to 5 are not. The look is settled and is not discussed here: [notifications.md](../../design/notifications.md), section 15.
 
 ## In short
 
@@ -210,13 +211,15 @@ that came from the receiver always carries an app's id, so no app can make one o
 | Notice | Comes from | Critical |
 | --- | --- | --- |
 | An app quit unexpectedly, with "Open Again" (the owner, T662) | `apps.runs`, an end by a fault (R) | no |
-| Changes before a power cut may be missing (T1702) | `/run/rouge/notices/<uid>.json`, not on `main` yet (T1621: base); a small reader in `kit-system` | yes, since it stays until closed: the design's list has three, and this is the fourth |
+| Changes before a power cut may be missing (T1702) | `/run/rouge/notices/<uid>.json` (T1621: base), `notices.session` of `kit-system` | yes, since it stays until closed: the design's list has three, and this is the fourth |
 | Little space left; almost none | `storage.report` (R), at spec 31's proposed 10 GB; 2 GB and 512 MB | no; yes |
 | The battery is about to run out | `power.battery` (R) | yes |
 | An update failed | nothing tells the desktop today: base | yes |
 
 **Critical** means that it stays until answered and shows through Do Not Disturb. It is a list in the code, by the
 kind of notice: no row, message or app can set it. There is one notice of a kind at a time, and for faults one an app.
+Banners show above a full-screen window; none show over the first-start setup or the sign-in screen, where the
+desktop's program does not run.
 
 ## 9. The steps
 

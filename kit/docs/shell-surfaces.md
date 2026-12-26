@@ -122,6 +122,9 @@ with the same fields.
   - One update that changes two surfaces may reach the screen a frame apart. Two things that must
     move together belong in one surface.
   - They are all drawn on one thread: one that takes long to draw holds up the others.
+- **The desktop's banners** are a surface of their own (`banners`, `apps/shell-notices`, T1781): `aboveAll`,
+  so above a full-screen window, never the keyboard, `pointer="regions"`, and there is none while there is no
+  banner.
 - **The desktop's parts share one program** (D236, T809;
   [proposals/desktop-program.md](proposals/desktop-program.md)): `apps/shell`, whose `src/main.tsx`
   has one line a part, the menu bar first. A part is a component of a package of its own that

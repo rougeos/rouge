@@ -35,6 +35,9 @@ function follow<T>(source: Source<T>, use: (value: T) => void): () => void {
 
 async function start(): Promise<Notices> {
   const shown = new LiveDb(openSqliteSync(":memory:"));
+  // Before the first wait: a part that asks for the notices may query them in the same render. The
+  // store makes its tables before it waits, too.
+  setDb(shown);
   const path = join(process.env.HOME ?? "/nonexistent", "config/cache/desktop/notices.db");
   try {
     mkdirSync(dirname(path), { recursive: true, mode: 0o700 });
@@ -55,7 +58,6 @@ async function start(): Promise<Notices> {
     },
     log,
   });
-  setDb(shown);
   const notices = createNotices(store, Date.now);
 
   // The lock first: until the compositor has said, nothing is shown or counted as seen.
