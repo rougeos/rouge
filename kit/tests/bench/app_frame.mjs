@@ -8,7 +8,11 @@
 // the frames are half as many as at 120.
 //
 //   node app_frame.mjs OUT [--sizes 1200x800,2560x1600,5120x2880] [--scenes mover,...] [--rounds 3]
-//                          [--ms 3000] [--input]
+//                          [--ms 3000] [--input] [--hz 60] [--fast-core]
+//
+//   --hz                the headless screen's rate
+//   --fast-core         FOR T1586 ONLY: each case with KIT_FAST_CORE off, drawing and both, by turns and then
+//                       backwards, and one table of the three at the end
 //
 //   --input             the flick, the typing and the resize are driven by input to our own compositor
 //                       (test_input); without it the app makes the changes itself, and there is no resize
@@ -17,7 +21,8 @@
 //   RUNE_CPU_FIRST=off  on a machine with no card: the app draws with the software GPU, which has a frame log
 //
 // Each step is read over all the frames of all the rounds: the middle, the 95th and 99th of a hundred and
-// the largest, in ms.
+// the largest, in ms, and how many took over 2 and over 4 ms. A run's first frames are told apart: they
+// make what later ones use again, so the table leaves them out and a line of its own gives their largest.
 //   react       from the change (or the list's word that other rows are in view) to the batch being written
 //   encode      the batch written as text; apply: handed to the native module and decoded there
 //   tree ...    the renderer's own steps of a frame, from its log: view, commit, layout, text, paint, apply
@@ -40,9 +45,15 @@ const ROUNDS = Number(option("rounds", "3"));
 const MEASURE_MS = Number(option("ms", "3000"));
 const ALL = ["mover", "sidebar", "patch-10", "patch-30", "patch-50", "patch-70", "unseen", "flick", "typing", "video", ...(IS_INPUT ? ["flick-react", "resize"] : [])];
 const SCENES = option("scenes", ALL.join(",")).split(",");
+const HZ = Number(option("hz", "60"));
+const MODES = args.includes("--fast-core") ? ["off", "drawing", "both"] : [""];
+/** A slowest hundredth of fewer frames than this is one or two of them. */
+const ENOUGH = 300;
 const COMPOSITOR = process.env.KIT_COMPOSITOR || "rouge-compositor";
 const SCALE = 2;
 const TOO_LONG_MS = 60_000;
+/** How many of a run's first frames are told apart. */
+const FIRST = 4;
 
 const pause = ms => new Promise(done => setTimeout(done, ms));
 const now = () => Number(process.hrtime.bigint()) / 1e6;
@@ -82,7 +93,7 @@ async function until(what, ms, condition) {
 
 async function desktop(size) {
   const name = "app-frame", log = openSync(join(OUT, `compositor-${size}.log`), "w");
-  const env = { ...process.env, XDG_RUNTIME_DIR: runtime, ...(IS_INPUT && { ROUGE_COMPOSITOR_TEST_INPUT: "1" }) };
+  const env = { ...process.env, XDG_RUNTIME_DIR: runtime, ROUGE_COMPOSITOR_TEST_REFRESH: String(HZ), ...(IS_INPUT && { ROUGE_COMPOSITOR_TEST_INPUT: "1" }) };
   delete env.WAYLAND_DISPLAY;
   delete env.NOTIFY_SOCKET;
   const child = spawn(COMPOSITOR, ["--headless", "--size", size, "--scale", String(SCALE), "--socket", name, "--control", "--no-shell-folders", "--wallpaper", "none"],
@@ -120,15 +131,19 @@ function cardNs(pid) {
   return clients.size ? [...clients.values()].reduce((a, b) => a + b, 0) : undefined;
 }
 
-/** The capacity of the processor the app's drawing thread (its first) is on; undefined where not told. */
-function coreOf(pid) {
+/** The kind of processor a thread of the app was last on: its capacity, else its highest speed; undefined where
+ * neither is told. */
+function coreOf(pid, tid = pid) {
   try {
-    const stat = readFileSync(`/proc/${pid}/task/${pid}/stat`, "utf8");
-    const cpu = stat.slice(stat.lastIndexOf(")") + 2).split(" ")[36];
-    return Number(readFileSync(`/sys/devices/system/cpu/cpu${cpu}/cpu_capacity`, "utf8"));
+    const stat = readFileSync(`/proc/${pid}/task/${tid}/stat`, "utf8");
+    const cpu = `/sys/devices/system/cpu/cpu${stat.slice(stat.lastIndexOf(")") + 2).split(" ")[36]}`;
+    for (const [file, unit] of [["cpu_capacity", ""], ["cpufreq/cpuinfo_max_freq", " kHz"]]) {
+      if (existsSync(`${cpu}/${file}`)) return `${Number(readFileSync(`${cpu}/${file}`, "utf8"))}${unit}`;
+    }
   } catch {
     return undefined;
   }
+  return undefined;
 }
 
 // ------------------------------------------------------------------ the input
@@ -141,8 +156,11 @@ async function windowOf(d) {
   return w;
 }
 
-/** Input for as long as the app measures. Throws at anything the compositor refuses. */
-async function drive(d, scene, stop) {
+/**
+ * Input for as long as the app measures. Throws at anything the compositor refuses. A resize notes in
+ * `sizes` what the window measures, and from when.
+ */
+async function drive(d, scene, stop, sizes) {
   const w = await windowOf(d);
   if (scene === "typing") {
     while (!stop.now) {
@@ -175,7 +193,9 @@ async function drive(d, scene, stop) {
     for (let i = 0; !stop.now; i++) {
       const out = 1 - Math.abs((i % 120) - 60) / 60;
       await d.ask({ cmd: "test_motion", x: x + Math.round(w.width * 0.3 * out), y: y + Math.round(w.height * 0.3 * out) });
-      if (i % 10 === 0) widest = Math.max(widest, (await windowOf(d)).width);
+      const { width, height } = await windowOf(d);
+      sizes.push({ ns: Number(process.hrtime.bigint()), width, height });
+      widest = Math.max(widest, width);
       await pause(16);
     }
     await d.ask({ cmd: "test_button", x, y, state: "release" });
@@ -185,32 +205,36 @@ async function drive(d, scene, stop) {
 
 // ------------------------------------------------------------------ one run
 
-async function run(d, size, scene, round) {
+async function run(d, size, scene, round, mode) {
   const [width, height] = size.split("x").map(v => Number(v) / SCALE);
   const [kind, patch] = scene.startsWith("patch") ? scene.split("-") : [scene];
   // A resize starts smaller than the screen, so that there is room to grow.
   const part = kind === "resize" ? 0.75 : 1;
-  const base = join(OUT, `${size}-${scene}-${round}`);
+  const base = join(OUT, `${size}-${scene}-${round}${mode && `-${mode}`}`);
   const fd = openSync(`${base}.trace`, "w");
   const child = spawn(process.execPath, [join(HERE, "kit-react.mjs"), "start", "--bundle", "app.mjs"], {
     cwd: HERE, stdio: ["ignore", fd, fd],
     env: {
       ...process.env, XDG_RUNTIME_DIR: runtime, WAYLAND_DISPLAY: d.name, KIT_NEW_INSTANCE: "1", KIT_TRACE: "1", RUNE_FRAME_LOG: `${base}.frames`,
-      SCENE: kind, PATCH: patch ?? "", W: String(Math.round(width * part)), H: String(Math.round(height * part)), INPUT: IS_INPUT ? "1" : "", MEASURE_MS: String(MEASURE_MS),
+      SCENE: kind, PATCH: patch ?? "", ...(mode && { KIT_FAST_CORE: mode }), W: String(Math.round(width * part)), H: String(Math.round(height * part)), INPUT: IS_INPUT ? "1" : "", MEASURE_MS: String(MEASURE_MS),
     },
   });
   const ended = new Promise(done => child.on("exit", (code, signal) => done(code ?? signal)));
   const timer = setTimeout(() => child.kill("SIGKILL"), TOO_LONG_MS);
   const said = what => readFileSync(`${base}.trace`, "utf8").includes(`APPFRAME {"what":"${what}"`);
   const sample = async () => ({ card: cardNs(child.pid), desktop: (await d.ask({ cmd: "frames" })).frames });
-  const stop = { now: false }, cores = [];
+  const stop = { now: false }, cores = [], jsCores = [], sizes = [];
   let before, after, window, driving;
   try {
     await until("the app to begin", 30_000, () => said("begins") || child.exitCode !== null);
     window = await windowOf(d);
     before = await sample();
-    const watch = setInterval(() => cores.push(coreOf(child.pid)), 100);
-    driving = IS_INPUT ? drive(d, kind, stop) : Promise.resolve();
+    const js = /kit fast core: javascript (\d+)/.exec(readFileSync(`${base}.trace`, "utf8"))?.[1];
+    const watch = setInterval(() => {
+      cores.push(coreOf(child.pid));
+      if (js) jsCores.push(coreOf(child.pid, js));
+    }, 100);
+    driving = IS_INPUT ? drive(d, kind, stop, sizes) : Promise.resolve();
     driving.catch(() => {}); // Thrown again below, once the app has ended.
     await until("the app to end", MEASURE_MS + 20_000, () => said("ends") || child.exitCode !== null);
     clearInterval(watch);
@@ -224,7 +248,12 @@ async function run(d, size, scene, round) {
     closeSync(fd);
     if (code !== 0) console.log(`${size} ${scene}: the app ended with ${code}: ${readFileSync(`${base}.trace`, "utf8").trim().split("\n").slice(-5).join(" | ").slice(0, 600)}`);
   }
-  const result = read(base, { before, after, window, cores });
+  const result = read(base, { before, after, window, cores, sizes });
+  if (result && mode) {
+    const said = [...readFileSync(`${base}.trace`, "utf8").matchAll(/^kit fast core: (\w+) \d+ (holds .*)$/gm)].map(m => `${m[1]} ${m[2]}`);
+    if (said.length !== 2) throw new Error(`the module did not say what each thread holds: ${said.join("; ")}`);
+    Object.assign(result, { said, jsCores: jsCores.filter(c => c !== undefined) });
+  }
   // A scene that nothing moved measures nothing.
   // Where every frame is drawn whole (a card with its own memory) the renderer compares no frame with the
   // last, so it names no change.
@@ -235,7 +264,7 @@ async function run(d, size, scene, round) {
 }
 
 /** What one run's files say: the time of each step of each frame, and the counts. */
-function read(base, { before, after, window, cores }) {
+function read(base, { before, after, window, cores, sizes }) {
   const lines = readFileSync(`${base}.trace`, "utf8").split("\n");
   const marks = {}, batches = [], asked = [];
   for (const line of lines) {
@@ -277,27 +306,37 @@ function read(base, { before, after, window, cores }) {
       return []; // The last one, cut.
     }
   });
-  const pixels = window.width * window.height * SCALE * SCALE;
-  const damaged = f => (f.whole || !f.damage ? 100 : Math.min(100, (100 * f.damage.reduce((sum, [x0, y0, x1, y1]) => sum + (x1 - x0) * (y1 - y0), 0)) / pixels));
-  const ms = key => frames.map(f => (f[key] ?? 0) / 1e6);
+  // Each frame's own window: a resize changes it.
+  const pixels = f => {
+    const { width, height } = sizes.findLast(size => size.ns <= f.t) ?? window;
+    return width * height * SCALE * SCALE;
+  };
+  const damaged = f => (f.whole || !f.damage ? 100 : Math.min(100, (100 * f.damage.reduce((sum, [x0, y0, x1, y1]) => sum + (x1 - x0) * (y1 - y0), 0)) / pixels(f)));
+  const later = frames.slice(FIRST);
+  const ms = (key, of = later) => of.map(f => (f[key] ?? 0) / 1e6);
+  const steps = of => ({
+    "tree view": ms("view", of), "tree commit": ms("commit", of), "tree layout": ms("layout", of), "tree text": ms("text", of), "tree paint": ms("paint", of), "tree apply": ms("apply", of),
+    upload: ms("upload", of), record: ms("encode", of), submit: ms("submit", of), present: ms("present", of), acquire: ms("acquire", of), frame: ms("total", of), "frame cpu": ms("cpu", of),
+  });
   const times = {
     react, encode: inside.map(b => b.encodeMs), apply: inside.map(b => b.applyMs),
-    "tree view": ms("view"), "tree commit": ms("commit"), "tree layout": ms("layout"), "tree text": ms("text"), "tree paint": ms("paint"), "tree apply": ms("apply"),
-    upload: ms("upload"), record: ms("encode"), submit: ms("submit"), present: ms("present"), acquire: ms("acquire"), frame: ms("total"), "frame cpu": ms("cpu"),
+    ...steps(later),
   };
   const drawn = after.desktop.drawn - before.desktop.drawn;
   const js = key => ends.counted.js[key] - begins.counted.js[key], native = key => ends.counted.native[key] - begins.counted.native[key];
   const card = before.card === undefined || after.card === undefined || !frames.length ? undefined : (after.card - before.card) / 1e6 / frames.length;
   return {
     // Each frame's own work of the processor by step: the two waits for the card are left out.
-    work: frames.map(f => ({ view: f.view, commit: f.commit, layout: f.layout, text: f.text, paint: f.paint, apply: f.apply, upload: f.upload, record: f.encode, submit: f.submit })),
+    first: steps(frames.slice(0, FIRST)),
+    work: later.map(f => ({ view: f.view, commit: f.commit, layout: f.layout, text: f.text, paint: f.paint, apply: f.apply, upload: f.upload, record: f.encode, submit: f.submit })),
     changed: frames.filter(f => f.change).length, isAllWhole: frames.length > 0 && frames.every(f => f.whole), asked: asked.filter(at => at >= begins.at && at <= ends.at).length, times, window: `${window.width}x${window.height}`, report: ends.report,
     frames: frames.length, seconds: (ends.ns - begins.ns) / 1e9,
     batches: js("commits"), ops: js("ops"), bytes: js("bytes"), views: native("views"), built: native("built"),
     nodes: frames.map(f => f.nodes), shaped: frames.map(f => f.shaped), instances: frames.map(f => f.instances),
     damage: frames.map(damaged), whole: frames.filter(f => f.whole || !f.damage).length, why: frames.map(f => f.whole).filter(Boolean),
-    desktopPx: drawn ? (after.desktop.damaged_px - before.desktop.damaged_px) / drawn / pixels * 100 : undefined,
+    desktopPx: drawn && frames.length ? (after.desktop.damaged_px - before.desktop.damaged_px) / drawn / (sum(frames.map(pixels)) / frames.length) * 100 : undefined,
     card, cores: cores.filter(c => c !== undefined),
+    hz: (frames.length - 1) / ((frames.at(-1)?.t - frames[0]?.t) / 1e9),
     drawnOn: /the window is drawn on: (?!pending)(.*)/.exec(lines.join("\n"))?.[1],
   };
 }
@@ -318,12 +357,15 @@ function commonest(list) {
 /** The rounds of one case, as lines. */
 function table(size, scene, runs) {
   const lines = [`== ${size} ${scene}: window ${runs[0].window} points, ${sum(runs.map(r => r.frames))} frames in ${round1(sum(runs.map(r => r.seconds)), 1)} s, ${runs.length} rounds`];
-  lines.push("   step             middle     95th     99th  largest      n");
+  lines.push("   step             middle     95th     99th  largest      n   over 2   over 4");
   for (const step of Object.keys(runs[0].times)) {
     const all = runs.flatMap(r => r.times[step]);
     const cell = v => (all.length ? v.toFixed(2) : "-").padStart(8);
-    lines.push(`   ${step.padEnd(14)}${cell(at(all, 0.5))} ${cell(at(all, 0.95))} ${cell(at(all, 0.99))} ${cell(at(all, 1))} ${String(all.length).padStart(6)}`);
+    const over = ms => String(all.filter(v => v > ms).length).padStart(8);
+    lines.push(`   ${step.padEnd(14)}${cell(at(all, 0.5))} ${cell(at(all, 0.95))} ${cell(at(all, 0.99))} ${cell(at(all, 1))} ${String(all.length).padStart(6)} ${over(2)} ${over(4)}`);
   }
+  const first = ["frame", "frame cpu", "tree layout", "tree text", "upload"].map(step => [step, runs.flatMap(r => r.first[step])]);
+  lines.push(`   left out above, the first ${FIRST} frames of each round, their largest: ${first.map(([step, all]) => `${step} ${round1(at(all, 1))}`).join(", ")}`);
   const each = key => (sum(runs.map(r => r[key])) / Math.max(1, sum(runs.map(r => r.frames)))).toFixed(1);
   const middle = key => at(runs.flatMap(r => r[key]), 0.5);
   const cards = runs.map(r => r.card).filter(v => v !== undefined), desktop = runs.map(r => r.desktopPx).filter(v => v !== undefined);
@@ -345,6 +387,27 @@ function table(size, scene, runs) {
   return lines;
 }
 
+/** The three side by side: a line a mode, with what each figure stands on. */
+function threeTable(cases) {
+  const lines = ["", `== the fast core, by turns, screen at ${HZ} Hz; ms; a 99th of under ${ENOUGH} is not given`];
+  lines.push("   react: change to batch (JavaScript thread). work: a frame's processor steps, the card's waits left out. frame: all of it.");
+  const cell = (list, q, min) => (list.length >= min && list.length ? at(list, q).toFixed(2) : "-").padStart(7);
+  const figures = list => `${String(list.length).padStart(5)}${cell(list, 0.5, 1)}${cell(list, 0.99, ENOUGH)}`;
+  lines.push(`   ${"case".padEnd(24)}${"mode".padEnd(9)}${"react: n middle 99th".padEnd(21)}${"work: n middle 99th".padEnd(21)}frame: n middle 99th`);
+  for (const [key, runs] of cases) {
+    const work = runs.flatMap(r => r.work).map(f => sum(Object.values(f)) / 1e6);
+    const [name, mode] = key.split("/");
+    lines.push(`   ${name.padEnd(24)}${mode.padEnd(9)}${figures(runs.flatMap(r => r.times.react)).padEnd(21)}${figures(work).padEnd(21)}${figures(runs.flatMap(r => r.times.frame))}`);
+  }
+  lines.push("", "== the kind of core (capacity or highest speed) each thread was last on, looked at every 100 ms, and what the kernel held");
+  for (const [key, runs] of cases) {
+    const cores = list => (list.length ? commonest(list) : "not told");
+    lines.push(`   ${key.padEnd(33)} drawing: ${cores(runs.flatMap(r => r.cores))}; javascript: ${cores(runs.flatMap(r => r.jsCores))}`);
+    lines.push(`   ${"".padEnd(33)} ${commonest(runs.flatMap(r => r.said))}; frames a second in the runs: ${runs.map(r => r.hz.toFixed(0)).join(" ")}`);
+  }
+  return lines;
+}
+
 const cases = new Map(), text = [];
 const say = lines => (text.push(...lines), console.log(lines.join("\n")));
 let failed = 0;
@@ -354,14 +417,21 @@ for (let round = 1; round <= ROUNDS; round++) {
     const d = await desktop(size);
     if (round === 1) say([`${size}: the compositor: ${d.info.backend}`]);
     for (const scene of SCENES) {
-      const result = await run(d, size, scene, round).catch(error => void console.log(`${size} ${scene}: ${error.message}`));
-      if (result && result.frames) (cases.get(`${size} ${scene}`) ?? cases.set(`${size} ${scene}`, []).get(`${size} ${scene}`)).push(result);
-      else failed++;
+      // The second of two rounds goes backwards, so that a machine that warms up favors none.
+      for (const mode of round % 2 ? MODES : [...MODES].reverse()) {
+        const result = await run(d, size, scene, round, mode).catch(error => void console.log(`${size} ${scene} ${mode}: ${error.message}`));
+        const key = `${size} ${scene}${mode && `/${mode}`}`;
+        if (result && result.frames) (cases.get(key) ?? cases.set(key, []).get(key)).push(result);
+        else failed++;
+      }
     }
     await d.stop();
   }
 }
-for (const [key, runs] of cases) say(table(...key.split(" "), runs));
+// Kept in the order of the first round, mode by mode.
+const ordered = new Map([...cases].sort(([a], [b]) => a.split("/")[0].localeCompare(b.split("/")[0]) || MODES.indexOf(a.split("/")[1]) - MODES.indexOf(b.split("/")[1])));
+if (MODES.length > 1) say(threeTable(ordered));
+else for (const [key, runs] of cases) say(table(...key.split(" "), runs));
 say([failed ? `FAIL: ${failed} runs gave nothing` : `PASS: 0 runs failed, ${cases.size} cases`]);
 writeFileSync(join(OUT, "app-frame.txt"), `${text.join("\n")}\n`);
 process.exitCode = failed ? 1 : 0;

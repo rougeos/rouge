@@ -234,6 +234,8 @@ pub fn request(json: String) -> Result<String> {
 fn interactive_thread() {
     #[cfg(target_os = "linux")]
     kit_core::turns::ask_for_short_turns();
+    #[cfg(target_os = "linux")]
+    kit_core::turns::measure_fast_core("javascript");
     #[cfg(target_os = "macos")]
     {
         unsafe extern "C" {

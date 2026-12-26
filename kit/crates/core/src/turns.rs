@@ -15,6 +15,32 @@ struct SchedAttr {
     util_max: u32,
 }
 
+/// FOR THE MEASUREMENT ONLY (T1586), gone before anything lands: with `KIT_FAST_CORE` naming this
+/// thread ("drawing": the drawing thread; "both": it and the JavaScript one), asks for the fast core
+/// for the whole of the thread's life. Says what the kernel then holds, whatever was asked.
+pub fn measure_fast_core(thread: &str) {
+    let Ok(mode) = std::env::var("KIT_FAST_CORE") else { return };
+    let size = std::mem::size_of::<SchedAttr>() as u32;
+    // SAFETY: numbers only, and zero is a value of each.
+    let mut attr: SchedAttr = unsafe { std::mem::zeroed() };
+    // SAFETY: the kernel writes `size` bytes of `attr` at most, about the calling thread (0).
+    let read = |attr: &mut SchedAttr| unsafe { libc::syscall(libc::SYS_sched_getattr, 0, attr, size, 0) } == 0;
+    let mut said = String::new();
+    if (mode == "both" || (mode == "drawing" && thread == "drawing")) && read(&mut attr) {
+        attr.base.size = size;
+        attr.base.sched_flags = (libc::SCHED_FLAG_RESET_ON_FORK | libc::SCHED_FLAG_KEEP_PARAMS | libc::SCHED_FLAG_UTIL_CLAMP_MIN) as u64;
+        attr.util_min = 1024;
+        // SAFETY: the kernel reads `size` bytes of `attr`, for the calling thread (0).
+        if unsafe { libc::syscall(libc::SYS_sched_setattr, 0, &attr, 0) } != 0 {
+            said = format!(" refused ({})", std::io::Error::last_os_error());
+        }
+    }
+    // SAFETY: no arguments.
+    let tid = unsafe { libc::gettid() };
+    let held = if read(&mut attr) { attr.util_min.to_string() } else { "unread".to_string() };
+    eprintln!("kit fast core: {thread} {tid} holds {held}{said}");
+}
+
 /// Asks the kernel for a short time slice for the calling thread. With every processor busy a thread
 /// that wakes waits for the kernel's next tick, unless its slice is shorter than that of the one that
 /// runs and the kernel lets it cut in at once. Its share of the processor stays what it was, in
