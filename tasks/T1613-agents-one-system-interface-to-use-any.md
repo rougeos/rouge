@@ -1,0 +1,35 @@
+---
+id: T1613
+title: Agents: one system interface to use any app, and one standard way for an app to say what it can do
+status: in-progress
+owner: os-coordinator
+area: os
+created: 2026-12-26
+updated: 2026-12-26T11:13Z
+---
+
+## Goal
+
+An agent can use any app through one system interface, and an app of ours says what it can do in one standard way, as it does for its menus. No app has to build a server of its own for agents.
+
+The owner, 2026-12-26: "Also: let's start now about generic ways that we'll let agents pilot other apps, so that it's baked in from the start. This way each app doesn't need to build a full MCP. For our apps, like [the reference app], they could declare a standard interface, in the same way that we do for menus, just for agents that get exposed through the OS MCP that we'll give them. That + some ways to have access to accessibility tree, click on things, take screenshots, and so on."
+
+What exists already:
+
+- D4: agents use the desktop's interface far more easily than elsewhere. Spec 02 section 4.2 proposes how: one tree of what is on the screen, stable names for controls, commands that apps declare, screenshots and clicks for the rest. It is from 2026-12-10 and nothing of it is built for agents.
+- The framework's commands (D220, `kit/docs/commands.md`), which menus and shortcuts use, and the way the launcher asks an app for them (`kit/docs/proposals/app-commands-on-the-desktop.md`).
+- D5 and D23: an agent has a desktop of its own that nobody sees, and does not reach the person's settings and apps without a permission.
+- T747: the system's own actions, such as a setting, through the same interface.
+
+What comes first is the part an app's author writes, because every app written before it exists would have to be changed later.
+
+## Done when
+
+- [ ] One page: what an app declares, how it reaches the agent, what works for apps that declare nothing, and what each part costs; read by the desktop's and the apps' coordinators
+- [ ] The rules for permission are the owner's: which agent may use which app, what is asked first, what the person sees while it happens, and what an agent never gets
+- [ ] Tried end to end with a stand-in: an app of ours declares two actions and one thing to read, and an agent uses them through the system's interface with no code for agents in the app beyond the declaration
+- [ ] The declaration is in the framework and in the guide for writing apps, and the work that follows has its tasks in each area
+
+## Log
+
+- 2026-12-26T11:13Z started
