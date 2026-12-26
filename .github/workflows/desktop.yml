@@ -200,6 +200,19 @@ jobs:
         tail -1 ../../build/scanout-check.log >> "$GITHUB_STEP_SUMMARY"
         if grep -q '^UNJUDGED' ../../build/scanout-check.log; then echo "::warning::scanout: UNJUDGED"; fi
         exit "$rc"
+    # The lights of Caps Lock and Num Lock (T1795): keyboards made in software, on the same card.
+    # The console's keyboard is switched off, or the kernel would light them itself.
+    - name: The keyboards' lights
+      if: ${{ !cancelled() }}
+      run: |
+        sudo modprobe uinput && sudo chmod a+rw /dev/uinput || echo "::warning::no uinput: the lights are UNJUDGED"
+        sudo python3 -I -c 'import fcntl, os; fcntl.ioctl(os.open("/dev/tty0", os.O_WRONLY), 0x4B45, 4)' || true
+        mkdir -p ../../build
+        python3 -I test/lights-check.py --target target/checked 2>&1 | tee ../../build/lights-check.log
+        rc=${PIPESTATUS[0]}
+        tail -1 ../../build/lights-check.log >> "$GITHUB_STEP_SUMMARY"
+        if grep -q '^UNJUDGED' ../../build/lights-check.log; then echo "::warning::lights: UNJUDGED"; fi
+        exit "$rc"
     # Several screens (T985), on virtual cards of its own with two and three connectors, made by
     # configfs beside the module's one. Where none can be made it says UNJUDGED, not PASS.
     - name: Several screens on virtual cards
