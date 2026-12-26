@@ -5,9 +5,7 @@ status: in-progress
 owner: t054-fallback
 area: os
 created: 2026-12-25
-updated: 2026-12-25T09:48Z
-blocked: waiting for the owner's answer
-waiting: the owner
+updated: 2026-12-26T11:30Z
 parent: T054
 ---
 
@@ -54,11 +52,15 @@ I recommend the first. The code at the bottom is what a person can read to someo
 
 Lean: 1
 
+## Answer
+
+- 2026-12-26T11:29Z option 1: Yes, this screen with these words (Recommended); Let's also provide some pointers to get help from us.
+
 ## Done when
 
 - [ ] A design with the words on each screen, short enough for the owner to judge in a minute
 - [ ] For each moment: what draws the screen, what it depends on, and how it is reached on purpose in a test
-- [ ] The owner's answer on the words and the choices is recorded
+- [x] The owner's answer on the words and the choices is recorded
 
 ## Log
 
@@ -73,3 +75,13 @@ Lean: 1
   - Not covered: a version that was good and now stops at every start before anything of ours runs. It goes on restarting until a person holds the power button.
   - To measure before building: how long a first start with the Nvidia driver needs until the sign-in screen is there.
   - Building waits for the owner's answer.
+- 2026-12-26T05:00Z One more case for these screens, found while testing the installer (T1561): an installation cut just before its very end.
+  - The computer starts our kernel, finds no system, restarts after 90 seconds, and does that again and again without a word.
+  - It should say that the installation did not finish, and that the USB stick starts it again. Nothing is lost: the stick takes such a disk as it is.
+- 2026-12-26T11:29Z answered: option 1 (Yes, this screen with these words (Recommended)); Let's also provide some pointers to get help from us.
+- 2026-12-26T11:30Z part 1 started: branch base/cannot-start, the screen program by itself
+- 2026-12-26T11:30Z checked: The owner's answer on the words and the choices is recorded
+- 2026-12-26T11:30Z The owner's answer is D425: this screen with these words, and pointers to get help from us.
+  - The first part is started: the small signed program that draws the screen, with a code for the phone to scan and an address.
+  - The address is not known yet. It is asked of the owner; nothing is held up by it.
+  - The second part, counting the failed starts, waits for T054's first stage on main.

@@ -12,6 +12,7 @@ mod clients;
 mod control;
 mod copied;
 mod corners;
+mod cost;
 mod cursor;
 mod damage;
 mod decorations;
@@ -35,6 +36,7 @@ mod opening;
 mod pieces;
 mod placed;
 mod places;
+mod ready;
 mod recognize;
 mod record;
 mod render;
@@ -42,16 +44,21 @@ mod sandbox;
 mod scale;
 mod pace;
 mod schedule;
+mod screens;
 mod scroll;
 mod session;
 mod sessions;
 mod blur;
+mod card_times;
 mod fill;
 mod leaving;
 mod lock;
 mod align;
 mod material;
 mod shape;
+mod scanout;
+#[cfg(feature = "scanout-check")]
+mod scanout_check;
 mod shell;
 mod state;
 mod toolkit;
@@ -274,7 +281,12 @@ fn run(args: Args, start: Instant, notify: Option<String>, credentials: Option<P
     {
         control::inside_runtime(path, &runtime).map_err(|e| format!("control socket {}: {e}", path.display()))?;
     }
-    // Before the first thread, so that every other one starts without it.
+    // Both before the first thread, so that every other one starts without them; and each by itself,
+    // since a kernel that refuses the one may take the other.
+    match session::ask_for_short_turns() {
+        Ok(()) => tracing::info!("the thread that draws asks for short turns"),
+        Err(e) => tracing::info!("the kernel takes no request for a thread's turns: {e}"),
+    }
     match session::ask_for_speed() {
         Ok(()) => tracing::info!("the thread that draws asks for a fast core while it runs"),
         Err(e) => tracing::info!("the kernel takes no request for a core's speed: {e}"),
@@ -298,7 +310,9 @@ fn run(args: Args, start: Instant, notify: Option<String>, credentials: Option<P
 
     // The screen first (its mode is the output's), or a headless output.
     let (backend_open, mode, name, panel, screen, session) = if args.headless {
-        let mode = Mode { size: args.size.into(), refresh: 60_000 };
+        // ROUGE_COMPOSITOR_TEST_REFRESH=HZ: a headless screen of another rate (the blur's trial).
+        let hz: i32 = std::env::var("ROUGE_COMPOSITOR_TEST_REFRESH").ok().and_then(|v| v.parse().ok()).filter(|r| (1..=1000).contains(r)).unwrap_or(60);
+        let mode = Mode { size: args.size.into(), refresh: hz * 1000 };
         let panel = scale::Panel { px: args.size, mm: args.physical, internal: args.internal };
         (None, mode, "HEADLESS-1".to_string(), panel, Default::default(), None)
     } else {
@@ -418,11 +432,11 @@ fn run(args: Args, start: Instant, notify: Option<String>, credentials: Option<P
     state.wallpaper = wallpaper::Wallpaper::new(args.wallpaper);
     // The materials' fills follow it (fill.rs).
     state.set_tint(state.wallpaper.color);
-    if let Some(why) = state.logical_refusal(state.scale()) {
+    if let Some(why) = state.logical_refusal(state.main_screen(), state.scale(state.main_screen())) {
         tracing::warn!("{why}: 1 instead");
-        let _ = state.set_scale(1.0, None);
+        let _ = state.set_scale(state.main_screen(), 1.0, None);
     }
-    state.start_way(args.way);
+    state.start_way(state.main_screen(), args.way);
     // Where each window was: in the folder that whoever starts us names, or, in a
     // session, in our own (record.rs).
     match record::folder(|name| std::env::var_os(name), notify.is_some()) {
@@ -440,6 +454,7 @@ fn run(args: Args, start: Instant, notify: Option<String>, credentials: Option<P
     state.test_input = args.headless && std::env::var("ROUGE_COMPOSITOR_TEST_INPUT").as_deref() == Ok("1");
     if state.test_input {
         state.test_fault = std::env::var("ROUGE_COMPOSITOR_TEST_FAULT").ok();
+        state.held.no_wake = std::env::var("ROUGE_COMPOSITOR_TEST_HELD_NO_WAKE").as_deref() == Ok("1");
         if let Some(ms) = std::env::var("ROUGE_COMPOSITOR_TEST_PING_MS").ok().and_then(|v| v.parse().ok()) {
             state.ping_delay = std::time::Duration::from_millis(ms);
         }
@@ -497,7 +512,7 @@ fn run(args: Args, start: Instant, notify: Option<String>, credentials: Option<P
     if state.is_in_front() {
         state.lock_on(lock::Event::Front, "the session is in front");
     }
-    let center = state.output_rect().size.to_f64().downscale(2.0).to_point();
+    let center = state.output_rect(state.main_screen()).size.to_f64().downscale(2.0).to_point();
     let pointer = state.seat.get_pointer().unwrap();
     // The check may start the pointer off the output, where nothing of it
     // is drawn or asked (the painter's checks count the pieces shown).
@@ -511,7 +526,8 @@ fn run(args: Args, start: Instant, notify: Option<String>, credentials: Option<P
         session::export_environment(&socket_name, session.as_deref())?;
         shell::wait_ready(&mut state, ns, format!("listening on {socket_name}"), start);
     }
-    state.frames.ready_ms = Some(state.ms_since_start());
+    let screen = state.main_screen();
+    state.screens[screen].frames.ready_ms = Some(state.ms_since_start());
     println!(
         "rouge-compositor: ready on {socket_name} (control {}; {}; {}x{} at scale {}) in {:.0} ms",
         control_path.as_ref().map_or("off".to_string(), |p| p.display().to_string()),

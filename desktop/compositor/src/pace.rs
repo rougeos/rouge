@@ -114,6 +114,11 @@ impl Pace {
         Some((last + frame * gone, last + frame * (gone + 1)))
     }
 
+    /// The next refresh. None at rest, or with no clock of the screen's.
+    pub fn next(&self, now: Instant, frame: Duration) -> Option<Instant> {
+        self.around(now, frame).map(|(_, next)| next)
+    }
+
     /// How long after a refresh a pass draws. None: passes draw at once.
     fn wait(&self, now: Instant, frame: Duration) -> Option<Duration> {
         if self.passes.len() < MEASURED_FIRST || self.early_until.is_some_and(|t| now < t) {

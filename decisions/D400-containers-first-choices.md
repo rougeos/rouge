@@ -6,7 +6,7 @@ date: 2026-12-22
 decided_by: owner
 supersedes: []
 superseded_by: []
-refined_by: [D409]
+refined_by: [D409, D420]
 refines: []
 specs:
   - specs/37-containers.md

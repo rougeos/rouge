@@ -5,7 +5,8 @@
 //   kit-react service-files --installed /usr/lib/rouge/apps/files [--bundle dist/app.mjs]
 //                           [--launcher /usr/bin/kit-react] --out DIR
 //
-// Writes three files under DIR, at the paths they have under /usr/share and /usr/lib:
+// Writes three files under DIR, and the app's icon when it has one, at the paths they have under
+// /usr/share and /usr/lib:
 //
 // - applications/<id>.desktop: the app's desktop entry. Its Exec is our own start, which stays
 //   until the running app has answered. Not `DBusActivatable` (T1315): a launcher that reads that
@@ -20,6 +21,9 @@
 //   takes (`kit.links`, T646) are in the same line, as `x-scheme-handler/SCHEME`, and such an app's
 //   Exec ends with `--uris %U` instead: `%F` drops a link. An app that only shows files
 //   (`kit.opensReadOnly`, D239) says so in a line of ours, `X-Rouge-OpensReadOnly=true`.
+//   An app with an icon (`kit.icon`, T869) is named in it as its icon: `Icon=<id>`.
+// - icons/hicolor/scalable/apps/<id>.svg: that icon, the drawing in the app's folder as it is, at the
+//   place it has in a Flatpak too (icon.mjs). One that is not there, or no square SVG, is refused.
 // - dbus-1/services/<id>.service: the bus starts the app through the user manager
 //   (`SystemdService=`), never by itself (`Exec=/bin/false`).
 // - systemd/user/app-<id>.service: the unit, named as spec 32 names an app's unit (the id escaped
@@ -37,6 +41,7 @@
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { readDeclaration, refuseUnknownFields, unitName, unitNameProblem } from "./declaration.mjs";
+import { iconPath, readIcon } from "./icon.mjs";
 
 export { systemdEscape, unitName } from "./declaration.mjs";
 import { DEFAULT_LAUNCHER, pathProblem } from "./piece.mjs";
@@ -61,7 +66,7 @@ export function mimeTypes(decl) {
 export const opensReadOnly = (decl) => (decl.opensReadOnly ? ["X-Rouge-OpensReadOnly=true"] : []);
 
 /**
- * The three files for the app whose declaration is `decl` (readDeclaration), as
+ * The three files of text for the app whose declaration is `decl` (readDeclaration), as
  * `{ path: text }`, paths relative to the output folder. Throws, with the reason, on an app with
  * no id or no window, or a path that is not absolute or holds a blank.
  */
@@ -87,6 +92,7 @@ export function serviceFiles(decl, { installed, bundle = "dist/app.mjs", launche
       "[Desktop Entry]",
       "Type=Application",
       `Name=${name}`,
+      ...(decl.icon ? [`Icon=${decl.id}`] : []),
       // Every standard launcher runs this, with what it opens for %F or %U (nothing for a plain
       // start), so that an open reaches the app as one: never a plain start.
       `Exec=${start}${decl.links?.length ? " --uris %U" : decl.opens?.length ? " --files %F" : ""}`,
@@ -153,16 +159,19 @@ export function serviceFiles(decl, { installed, bundle = "dist/app.mjs", launche
   };
 }
 
-/** `kit-react service-files`: the app in `dir`, its files written under `out`; their paths. Refuses a
- *  field that is none of the declaration's, as a package does, and then writes nothing. */
+/** `kit-react service-files`: the app in `dir`, its files and its icon written under `out`; their paths.
+ *  Refuses a field that is none of the declaration's, and an icon that is not there or no square SVG,
+ *  as a package does, and then writes nothing. */
 export function writeServiceFiles(dir, out, opts) {
-  if (!out) throw new Error("--out DIR is missing: the folder the three files are written under");
-  const files = serviceFiles(readDeclaration(dir), opts);
+  if (!out) throw new Error("--out DIR is missing: the folder the files are written under");
+  const decl = readDeclaration(dir);
+  const files = serviceFiles(decl, opts);
   const file = join(dir, "package.json");
   refuseUnknownFields(file, JSON.parse(readFileSync(file, "utf8")).kit);
-  for (const [path, text] of Object.entries(files)) {
+  if (decl.icon) files[iconPath(decl.id)] = readIcon(dir, decl.icon);
+  for (const [path, content] of Object.entries(files)) {
     mkdirSync(dirname(join(out, path)), { recursive: true });
-    writeFileSync(join(out, path), text);
+    writeFileSync(join(out, path), content);
   }
   return Object.keys(files);
 }

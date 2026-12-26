@@ -3,7 +3,8 @@
 # to where it is served from, in the order clients need
 # (os/docs/app-delivery.md; task T245, decisions D402 and D406).
 #
-#   app-publish sign BUILT STATE --key FPR --key FPR [--homedir DIR] [--new]
+#   app-publish sign BUILT STATE --key FPR --key FPR [--release ID=VERSION]...
+#                    [--homedir DIR] [--new]
 #   app-publish upload STATE SERVED
 #   app-publish clean STATE SERVED
 #
@@ -13,10 +14,15 @@
 #          its list of contents replaces the one before. --new starts one
 # SERVED   the folder that is served. Only a local folder is written today:
 #          there is no address yet, and nothing here reaches a network
+# --release an app's version, which its entry in the source's catalogue says
+#          (os/tools/app-catalogue, beside this script). Needed for an app STATE
+#          does not have; otherwise the version published last stands
 # --key    the fingerprint of a signing key, in the GnuPG home DIR (or the
 #          default one). Two, so that one can be withdrawn; --one-key allows one
 #
-# sign: every ref BUILT holds is committed again on top of what STATE has of
+# sign: each app gets its catalogue entry, with the release's version and date
+# (the day of the publication that first said that version), and a plain
+# refusal if it cannot have one. Then every ref BUILT holds is committed again on top of what STATE has of
 # it, with the time of now (Flatpak refuses an update older than what is
 # installed, and what is built carries a fixed time); a ref whose files did
 # not change stays. Then the newest commit of EVERY ref in STATE gets the
@@ -35,14 +41,17 @@
 set -euo pipefail
 export LC_ALL=C
 die() { echo "app-publish: $*" >&2; exit 1; }
-usage() { sed -n '5,7s/^# *//p' "$0" >&2; exit 2; }
+usage() { sed -n '5,8s/^# *//p' "$0" >&2; exit 2; }
 
 cmd=${1:-}; [ $# -ge 3 ] || usage
 from=$2; to=$3; shift 3
+declare -A releases=()
 keys=(); homedir=${GNUPGHOME:-$HOME/.gnupg}; new=0; one=0
 while [ $# -gt 0 ]; do
   case "$1" in
     --key) keys+=("${2:?--key FPR}"); shift 2 ;;
+    --release) r=${2:?--release ID=VERSION}; [[ $r == ?*=?* ]] || die "--release $r is not ID=VERSION"
+      releases[${r%%=*}]=${r#*=}; shift 2 ;;
     --homedir) homedir=${2:?--homedir DIR}; shift 2 ;;
     --new) new=1; shift ;;
     --one-key) one=1; shift ;;
@@ -101,6 +110,40 @@ read_as() {
   done
 }
 
+# describe REF: REF of BUILT in the repository $tmp/described, with its
+# catalogue entry added. The icons are the build's; a commit's other files and
+# metadata stay.
+describe() {
+  local r=$1 id version date published=() f a=$tmp/app over=$tmp/over entry size metadata
+  id=${r#app/}; id=${id%%/*}
+  rm -rf "$a" "$over"; mkdir -p "$over/files/share/app-info/xmls"
+  for f in "export/share/metainfo/$id.metainfo.xml" "export/share/icons/hicolor/scalable/apps/$id.svg" \
+    "files/share/app-info/icons/flatpak/"{64x64,128x128}"/$id.png"; do
+    mkdir -p "$a/${f%/*}"
+    ostree --repo="$from" cat "$r" "/$f" > "$a/$f" 2>/dev/null || rm "$a/$f"
+  done
+  if [ "$new" = 0 ] && ostree --repo="$state" cat "$r" "/files/share/app-info/xmls/$id.xml.gz" > "$a/published" 2>/dev/null; then
+    read -ra published <<< "$(python3 -I "$catalogue" released "$a/published")"
+  fi
+  version=${releases[$id]:-${published[0]:-}}
+  [ -n "$version" ] || die "$id is new here: give --release $id=VERSION"
+  date=$(date -u +%Y-%m-%d)
+  [ "$version" != "${published[0]:-}" ] || date=${published[1]}
+  entry=$over/files/share/app-info/xmls/$id.xml.gz
+  python3 -I "$catalogue" entry "$a" "$id" "$version" "$date" "$entry" || die "$id is not published"
+  metadata=$(ostree --repo="$from" show --print-metadata-key=xa.metadata "$r")
+  # The size Flatpak says an app takes, with the entry's blocks of 512 bytes.
+  # ostree shows the number as it reads, and stores what it is given: it is
+  # given with its bytes reversed, as Flatpak keeps it.
+  size=$(ostree --repo="$from" show --print-metadata-key=xa.installed-size "$r")
+  size=$(python3 -I -c 'import sys; n = int(sys.argv[1]) + (int(sys.argv[2]) + 511) // 512 * 512; print(int.from_bytes(n.to_bytes(8, "little"), "big"))' \
+    "${size##* }" "$(stat -c %s "$entry")")
+  ostree --repo="$tmp/described" pull-local "$from" "$r" >/dev/null
+  ostree --repo="$tmp/described" commit --branch="$r" --tree=ref="$(ostree --repo="$from" rev-parse "$r")" --tree=dir="$over" \
+    --owner-uid=0 --owner-gid=0 --canonical-permissions --no-xattrs --timestamp=2011-11-11T11:11:11Z \
+    --add-metadata="xa.metadata=$metadata" --add-metadata="xa.installed-size=uint64 $size" >/dev/null
+}
+
 case "$cmd" in
 sign)
   [ "${#keys[@]}" -ge 2 ] || { [ "${#keys[@]}" = 1 ] && [ "$one" = 1 ]; } || die "two different --key are needed (or one and --one-key)"
@@ -111,10 +154,12 @@ sign)
   done
   built=$(refs "$from" '^(app|runtime)/'); [ -n "$built" ] || die "$from holds no app and no extension"
   sign=("--gpg-homedir=$homedir"); for k in "${keys[@]}"; do sign+=("--gpg-sign=$k"); done
+  for id in "${!releases[@]}"; do
+    grep -q "^app/$id/" <<< "$built" || die "--release names $id, which $from does not hold"
+  done
 
   if [ "$new" = 1 ]; then
     [ ! -e "$state/config" ] || die "$state exists already: --new is for the first publication only"
-    ostree --repo="$state" init --mode=archive
   elif plain && [ -e "$state/summary" ]; then
     # Nothing is built on a state that is damaged, or that we did not sign.
     ostree --repo="$state" fsck --quiet >/dev/null || die "$state is damaged"
@@ -122,10 +167,18 @@ sign)
     read_as "$tmp/known.gpg" || die "$state is not as a publication of ours left it"
   fi
 
+  # Every app is described before anything is added: one refusal leaves STATE
+  # as it was.
+  catalogue=$(dirname "$(realpath "$0")")/app-catalogue
+  ostree --repo="$tmp/described" init --mode=archive
+  for r in $built; do case "$r" in app/*) describe "$r" ;; esac; done
+  [ "$new" = 0 ] || ostree --repo="$state" init --mode=archive
+
   now=$(date -u +%Y-%m-%dT%H:%M:%SZ)
   for r in $built; do
+    case "$r" in app/*) src=$tmp/described ;; *) src=$from ;; esac
     flatpak build-commit-from --no-update-summary --timestamp="$now" --subject="published $now" \
-      "${sign[@]}" --src-repo="$from" --src-ref="$r" "$state" "$r"
+      "${sign[@]}" --src-repo="$src" --src-ref="$r" "$state" "$r"
   done
   flatpak build-update-repo --no-update-summary --generate-static-deltas "${sign[@]}" "$state"
   for r in $(refs "$state" '^(app|runtime|appstream2?)/'); do

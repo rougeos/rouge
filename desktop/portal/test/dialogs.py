@@ -39,6 +39,8 @@ class Dialog:
     def __init__(self, files, arguments, invocation):
         self.id, self.kind, self.details = arguments.unpack()
         self.files, self.invocation, self.at, self.is_open = files, invocation, PERSON if files.shows else PREPARING, True
+        # Whether an answer has named it. Before one does, the program cannot know where it is.
+        self.is_named = False
 
     def end(self, outcome, answer=None, folders=()):
         """The answer; `folders` are paths, opened as Files does, or open already."""
@@ -110,6 +112,8 @@ class Files:
             if self.held is not None:
                 return self.held.append((invocation, listed))
             invocation.return_value(GLib.Variant("(a(su))", (listed,)))
+            for dialog in self.dialogs:
+                dialog.is_named = dialog.is_named or (dialog.id, dialog.at) in listed
         elif method == "Close":
             closed, = arguments.unpack()
             if self.misses_close:
@@ -598,6 +602,7 @@ def goes(desk):
     desk.files.dialogs[-1].choose(desk.folder, "one.txt")
     check("and serves it", desk.ended(asked) == DONE)
     asked, dialog = desk.show()
+    desk.until(lambda: dialog.is_named)
     dialog.fail("Ending")
     check("it quits with the dialog before the person: an error, and no other Files", desk.ended(asked) == ENDED and desk.files.heard.count("Choose") == 5, asked.result)
 
@@ -656,7 +661,7 @@ def goes(desk):
     # What it has is its own, whatever the next one says.
     first = desk.files = Files(desk)
     asked, dialog = desk.show()
-    desk.wait(0.3)
+    desk.until(lambda: dialog.is_named)
     first.give_up_name()
     second = desk.files = Files(desk)
     second.dialogs.append(claimed := Dialog(second, GLib.Variant("(ssa{sv})", (dialog.id, "open", {})), None))
@@ -670,7 +675,7 @@ def goes(desk):
     desk.wait(0.1)
     first = desk.files = Files(desk)
     asked, dialog = desk.show()
-    desk.wait(0.3)
+    desk.until(lambda: dialog.is_named)
     first.give_up_name()
     desk.wait(0.2)
     dialog.fail("Ending")
@@ -825,7 +830,13 @@ def stalls(desk):
     os.kill(daemon, signal.SIGSTOP)
     os.kill(pid, signal.SIGCONT)
     start = time.monotonic()
-    runs = lambda: Path(f"/proc/{pid}/stat").exists() and Path(f"/proc/{pid}/stat").read_text().rsplit(")", 1)[1].split()[0] != "Z"
+
+    def runs():
+        try:
+            return Path(f"/proc/{pid}/stat").read_text().rsplit(")", 1)[1].split()[0] != "Z"
+        except (FileNotFoundError, ProcessLookupError):  # gone, be it while it is looked at
+            return False
+
     try:
         desk.until(lambda: not runs(), 20)
         seconds = time.monotonic() - start

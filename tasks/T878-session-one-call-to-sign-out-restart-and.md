@@ -5,9 +5,7 @@ status: in-progress
 owner: coordinator
 area: os
 created: 2026-12-23
-updated: 2026-12-24T07:11Z
-blocked: waiting for the owner's answer
-waiting: the owner
+updated: 2026-12-26T10:47Z
 ---
 
 ## Goal
@@ -43,10 +41,14 @@ A firmware update being written always holds a restart, whatever you choose here
 2. Ask for an administrator's password
 3. Refuse until they sign out
 
+## Answer
+
+- 2026-12-26T08:47Z option 2: Ask for an administrator's password; (Or biometric auth). Also, we can just say "Marie is signed in", no need to describe what they're doing.
+
 ## Done when
 
 - [x] One page of design: where it lives, who may call, the answers, what happens with a second person signed in; read by Kit before any code
-- [ ] The owner has said what a restart does while another person is signed in
+- [x] The owner has said what a restart does while another person is signed in
 - [ ] Built, read by both outside harnesses, and tested on the image: each of the three, with a line of the person's, a line of another account's and one of the system's
 
 ## Log
@@ -159,3 +161,36 @@ A firmware update being written always holds a restart, whatever you choose here
 - 2026-12-24T07:11Z main's run 51519454364 was red on LV1 alone, by the test's own mistake; nothing was lost.
   - The program's 182 lines were all there and in order. One had no time beside its number: the order to end goes to every process of the unit, and it ended the `date` that was writing it.
   - Tried apart, 40 programs told to end 30 times each: 35 lines of 2,864 without a time, none missing. With bash's own clock none of 3,719. The script uses that now.
+- 2026-12-26T08:47Z answered: option 2 (Ask for an administrator's password); (Or biometric auth). Also, we can just say "Marie is signed in", no need to describe what they're doing.
+- 2026-12-26T08:49Z checked: The owner has said what a restart does while another person is signed in
+- 2026-12-26T08:49Z The owner's answer is D422: with someone else signed in, a restart or a shutdown asks for an administrator's password, or a fingerprint where the computer can check one.
+  - The question says "Marie is signed in" and nothing of what they are doing. So the service no longer sends another person's lines, only the names.
+  - What changes in the service: one step that checks an administrator. How the password reaches the check is designed first, on the page.
+- 2026-12-26T09:04Z The page has the owner's answer (D422) in its section 6, for the coordinator to read. No code yet.
+  - Proposed: polkit asks, the desktop's compositor takes the password, and the account service checks it as it does for the lock screen. The service that restarts the computer never has the password; it only hears yes or no.
+  - Any administrator's password will do, signed in or not. The question names who is signed in, and nothing of what they do.
+  - Tried with the image's own polkit in a container: only an administrator counts, the yes is good once, and the question goes away with whoever asked. The sign-in screen can ask in the same way.
+  - It has to wait for the sign-in screen's branch, and for the waits after wrong passwords (T1307).
+- 2026-12-26T09:06Z The page's section 6 (an administrator's password with someone else signed in, D422) is accepted, and the desktop's coordinator has read it and takes it.
+  - polkit asks, the account service checks the password, and the service that restarts the computer hears only yes or no.
+  - First stage, being built now: sign out, restart and shut down with nobody else signed in. With someone else signed in, the answer names them and says that an administrator is needed; nothing happens.
+  - Second stage: the password step. It needs base/joint-1, T1307 and T1516 first.
+- 2026-12-26T09:16Z Stage 1 is written on base/leave (7725d3009), on today's main. Not pushed: it waits for another run to end.
+  - With someone else signed in, a restart and a shutdown say that an administrator is needed, with the names, and do nothing. No parameter goes past that.
+  - What the others are doing is not read any more, and is in no answer.
+  - Alone, the person signs out, restarts and shuts down as before.
+  - 21 unit tests pass, and the image test's script passes in a container with stand-ins: 33 of 33 lines.
+  - The rule that gives the service its rights stays as it is: the login service takes the person's own session for someone else's, so it would refuse every restart without it (tried).
+  - The interface is in the desktop's task, T933.
+- 2026-12-26T09:17Z The first stage is written and read by the coordinator, on base/leave (7725d3009). Its full run comes after T863's.
+  - With someone else signed in, a restart and a shutdown answer with the names and do nothing. No parameter of a call goes past that.
+  - What other people's programs are doing is no longer looked at, and is in no answer.
+  - Both outside harnesses read this form before it lands: the first reading has begun, the second waits for its harness (T1487).
+- 2026-12-26T09:47Z Review points repaired (af50aef0c), pushed; the full run is 51930269749.
+  - 23 unit tests pass, and the image test's script gives all 34 lines as wanted in a container.
+  - That test now counts the real starts of the sign-out's unit: with systemd's limit back in place it fails, as it should.
+  - Nothing of stage 1 has run on an image before this run.
+- 2026-12-26T10:47Z The full run 51930269749 of stage 1 is read: every job green but one test, G8, which is not of this change.
+  - LV2 passes on the image, every line as wanted. The restart stopped the service after 0.4 s and closed the person's folder after 0.7 s, with nothing lost. LV1 and every time limit pass.
+  - G8 found a core dump of Files, in the step that takes the desktop away under it: the crash T1583 describes, whose repair is in the twenty-fifth desktop. This branch had the twenty-third.
+  - main is merged into the branch, with that desktop. It is pushed once main's own images are built.

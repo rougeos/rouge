@@ -82,6 +82,30 @@ variables:
       kernel_arch: arm64
 
 config:
+  # On aarch64 a thread's turn ends when it is over, and not at the next tick,
+  # up to 4 ms later (T1588, D419; spec 34 section 9). Linux does this on
+  # x86_64 by itself and leaves it off on aarch64; there is no option for it
+  # and no word on the command line, so its default is changed here. The
+  # x86_64 kernel is not touched. A Linux that switches it on by itself stops
+  # the build here: drop both steps then.
+  (?):
+  - arch == "aarch64":
+      install-commands:
+        (<):
+        - |
+          set -e
+          f=kernel/sched/features.h
+          [ "$(grep -cx 'SCHED_FEAT(HRTICK, false)' "${f}")" = 1 ] || { echo "${f}: HRTICK's default is not where it was: look at this step again (T1588)" >&2; exit 1; }
+          sed -i 's/^SCHED_FEAT(HRTICK, false)$/SCHED_FEAT(HRTICK, true)/' "${f}"
+          grep -n 'SCHED_FEAT(HRTICK' "${f}"
+        (>):
+        - |
+          set -e
+          cfg=$(ls %{install-root}%{indep-libdir}/modules/*/config)
+          grep -qx 'CONFIG_SCHED_HRTICK=y' "${cfg}"
+          if grep -qx 'CONFIG_HRTIMER_REARM_DEFERRED=y' "${cfg}"; then
+            echo "this Linux ends a turn on time on aarch64 by itself: drop the two steps (T1588)" >&2; exit 1
+          fi
   install-commands:
   - |
     set -e
@@ -125,6 +149,14 @@ config:
     # Only a parent may attach to a running program (the sysctl is set by
     # files/hardening); CONFIG_LSM names yama already.
     enable SECURITY_YAMA
+    # A thread may ask to be run fast, or on a fast core, however little
+    # processor time it has used (sched_setattr's util_min; T1519). The
+    # compositor asks for its drawing thread. It is the scheduler that hears
+    # it: it places the thread, and the clock follows where the frequency
+    # driver takes the scheduler's word (schedutil: aarch64 as it is; not
+    # intel_pstate or amd-pstate in their active mode). Not per control group.
+    # "has ||": a variant that sets it itself (variants/apple).
+    has UCLAMP_TASK || enable UCLAMP_TASK
     # Fast USB storage (UAS), built in as usb-storage is: with it as a module,
     # usb-storage leaves such drives to it, so an initramfs without it would
     # not find a root on one. "has ||" here and below keeps a variant that
@@ -183,7 +215,7 @@ config:
       fi
     done
     [ "${missing_configs}" = 0 ]
-    grep -E '^CONFIG_(MODULE_SIG|MODULE_SIG_FORCE|MODULE_SIG_ALL|MODULE_SIG_KEY|MODULE_SIG_SHA512|MODULE_SIG_HASH|SECURITY_LOCKDOWN_LSM|SECURITY_LOCKDOWN_LSM_EARLY|SYSTEM_TRUSTED_KEYS|SYSTEM_EXTRA_CERTIFICATE|SYSTEM_EXTRA_CERTIFICATE_SIZE|LOG_BUF_SHIFT|SECURITY_YAMA|LSM|USB_STORAGE|USB_UAS|TIGON3|AQTION|EXPERT|DPM_WATCHDOG[A-Z_]*|PANIC_TIMEOUT|KERNEL_[A-Z0-9]+|EFI_ZBOOT|MODULE_COMPRESS_[A-Z]+)=' .config
+    grep -E '^CONFIG_(MODULE_SIG|MODULE_SIG_FORCE|MODULE_SIG_ALL|MODULE_SIG_KEY|MODULE_SIG_SHA512|MODULE_SIG_HASH|SECURITY_LOCKDOWN_LSM|SECURITY_LOCKDOWN_LSM_EARLY|SYSTEM_TRUSTED_KEYS|SYSTEM_EXTRA_CERTIFICATE|SYSTEM_EXTRA_CERTIFICATE_SIZE|LOG_BUF_SHIFT|SECURITY_YAMA|UCLAMP_TASK|LSM|USB_STORAGE|USB_UAS|TIGON3|AQTION|EXPERT|DPM_WATCHDOG[A-Z_]*|PANIC_TIMEOUT|KERNEL_[A-Z0-9]+|EFI_ZBOOT|MODULE_COMPRESS_[A-Z]+)=' .config
 
     # Build and install.
     make -j"${MAXJOBS}"

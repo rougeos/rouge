@@ -61,6 +61,7 @@ use smithay::{
     wayland::{Dispatch2, GlobalDispatch2, compositor::with_states, shell::xdg::PopupSurface},
 };
 
+use crate::screens::ScreenId;
 use crate::blur::{Cache, MaterialDraw, MaterialElement, PxPart, draw_onto, merge, parts_px};
 use crate::damage::{App, Counted, share};
 use crate::fill::{FillElement, Tint, Tone};
@@ -173,6 +174,8 @@ pub struct Last<'a> {
 
 /// A popup that has gone and is still seen.
 pub struct Gone {
+    /// The screen that last showed it: its picture is of that one's pixels.
+    screen: ScreenId,
     /// Its window's surface, and the surface it opened from (the window's or another popup's).
     pub root: WlSurface,
     parent: WlSurface,
@@ -218,8 +221,10 @@ fn placed(at: Rect, middle: (f64, f64), size: f64, by: f64, o: Point<i32, Physic
 }
 
 /// A popup the last frame showed, and where: its window's surface, the surface it opened from, its
-/// surface's place from its window's (points), and in that frame's pixels, at its scale.
+/// surface's place from its window's (points), and in that frame's pixels, at its scale, on the
+/// screen the frame was for.
 struct Shown {
+    screen: ScreenId,
     popup: PopupSurface,
     root: WlSurface,
     parent: WlSurface,
@@ -297,6 +302,16 @@ impl Leaving {
         !self.gone.is_empty() && self.held.is_none()
     }
 
+    /// Where the pictures of the popups of `root`'s window that are leaving lie, in points from
+    /// its surfaces' origin.
+    pub fn places<'a>(&'a self, root: &'a WlSurface) -> impl Iterator<Item = Rectangle<i32, Logical>> + 'a {
+        self.gone.iter().filter(move |g| g.root == *root).map(|g| {
+            let points = |v: i32| (f64::from(v) / g.scale).floor() as i32;
+            let span = |v: i32| (f64::from(v) / g.scale).ceil() as i32 + 1;
+            Rectangle::new((g.from.x + points(g.at.loc.x), g.from.y + points(g.at.loc.y)).into(), (span(g.at.size.w), span(g.at.size.h)).into())
+        })
+    }
+
     /// The screen is locked (lock.rs): none is seen any more, now or after it.
     pub fn forget(&mut self) {
         self.gone.clear();
@@ -325,18 +340,27 @@ impl Leaving {
     }
 }
 
+impl Leaving {
+    /// What the screen that goes showed can leave no picture behind.
+    pub fn screen_goes(&mut self, screen: ScreenId) {
+        self.shown.retain(|s| s.screen != screen);
+        self.gone.retain(|g| g.screen != screen);
+    }
+}
+
 impl Comp {
     /// After each frame: the popups it showed, and where. Only these can leave.
-    pub fn popups_shown(&mut self) {
-        let (screen, scale) = (self.output_rect(), self.draw_scale());
-        self.leaving.shown.clear();
-        for w in self.space.elements() {
+    pub fn popups_shown(&mut self, screen: ScreenId) {
+        let scale = self.draw_scale(screen);
+        let area = self.space.output_geometry(&self.screens[screen].output).unwrap_or_default();
+        let mut shown = Vec::new();
+        for w in self.windows_shown(screen) {
             let Some(root) = w.toplevel().map(|t| t.wl_surface()) else { continue };
             let popups: Vec<_> = PopupManager::popups_for_surface(root).collect();
             let Some(loc) = self.space.element_location(w).filter(|_| !popups.is_empty()) else { continue };
             // Its window's surface in the scene (render.rs, `content` and `window_framed`).
             let offset = self.frame_draws.get(&win_id(w)).map(|f| f.offset).unwrap_or_default();
-            let base: Point<i32, Physical> = (loc - crate::shape::geometry(w).loc + offset - screen.loc).to_physical_precise_round(scale);
+            let base: Point<i32, Physical> = (loc - crate::shape::geometry(w).loc + offset - area.loc).to_physical_precise_round(scale);
             for (kind, offset) in popups {
                 let from = popup_from(w, &kind, offset);
                 let PopupKind::Xdg(popup) = kind else { continue };
@@ -347,10 +371,12 @@ impl Comp {
                     // been taken since the frame's elements were made (render.rs, `window_framed`).
                     let at = popup_px(base, from, scale);
                     let (parts, fill) = if asked(surface).is_some() { (parts_px(surface, at, scale), fill_of(surface)) } else { Default::default() };
-                    self.leaving.shown.push(Shown { popup, root: root.clone(), parent, from, at, scale, parts, fill });
+                    shown.push(Shown { screen, popup, root: root.clone(), parent, from, at, scale, parts, fill });
                 }
             }
         }
+        self.leaving.shown.retain(|s| s.screen != screen);
+        self.leaving.shown.append(&mut shown);
     }
 
     /// A popup is being destroyed. If the last frame showed it, it leaves.
@@ -418,15 +444,18 @@ impl Comp {
     }
 
     fn keep(&mut self, s: Shown, exit: Exit) -> Result<Gone, String> {
-        let Shown { popup, root, parent, from, at, scale, parts, fill } = s;
+        let Shown { screen, popup, root, parent, from, at, scale, parts, fill } = s;
         let surface = popup.wl_surface();
         if !surface.alive() || !root.alive() {
             return Err("its surface or its window's is gone".into());
         }
-        if !self.backend.is_active() || scale != self.draw_scale() {
+        if !self.backend.is_active() || scale != self.draw_scale(screen) {
             return Err("the screen is not as it was".into());
         }
-        let out: Size<i32, Physical> = self.output_rect().size.to_physical_precise_round(scale);
+        let Some(area) = self.space.output_geometry(&self.screens[screen].output) else {
+            return Err("its screen is gone".into());
+        };
+        let out: Size<i32, Physical> = area.size.to_physical_precise_round(scale);
         let now = Instant::now();
         let Some(room) = self.leaving.spent.room(now, pixels(Rectangle::from_size(out))) else {
             return Err(format!("{PICTURES_MAX} were made just now"));
@@ -441,7 +470,7 @@ impl Comp {
         }
         let material = self.material_global.drawn || self.material_global.off_for_failure;
         let last = Last { surface, at, scale, out, tint: self.tint, parts, fill, material, room, max_side: self.max_texture };
-        let (picture, place) = self.backend.keep_popup(&last)?;
+        let (picture, place) = self.backend.keep_popup(screen, &last)?;
         if let Some(s) = self.leaving.spent.0.last_mut() {
             s.1 = pixels(place);
         }
@@ -455,7 +484,7 @@ impl Comp {
         };
         let middle = (mid(geo.loc.x, geo.size.w, place.loc.x, place.size.w), mid(geo.loc.y, geo.size.h, place.loc.y, place.size.h));
         let look = exit.look(Duration::ZERO);
-        Ok(Gone { root, parent, from, scale, at: place, middle, picture, exit, since: now, look, id: Id::new(), commit: CommitCounter::default() })
+        Ok(Gone { screen, root, parent, from, scale, at: place, middle, picture, exit, since: now, look, id: Id::new(), commit: CommitCounter::default() })
     }
 
     /// Before each frame: the popups dismissed since the last leave, and each leaving is as it is

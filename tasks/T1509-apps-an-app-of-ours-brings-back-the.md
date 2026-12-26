@@ -5,7 +5,7 @@ status: in-progress
 owner: kit-coordinator
 area: kit
 created: 2026-12-24
-updated: 2026-12-25T06:50Z
+updated: 2026-12-26T06:25Z
 blocked: Built and checked; waiting for kit-coordinator to accept (report: agentcom 10138) and for step 3 to land first. No agent work is running.
 parent: T426
 ---
@@ -52,3 +52,6 @@ The design is in `kit/docs/proposals/restoring-apps.md`, "What an app of ours wr
 - 2026-12-25T06:50Z Two races to look at when this lands, from T1522's agent (read in the code, not run):
   - The compositor goes away during the one question of the thread `kit-restore`, while the renderer closes its own display.
   - The same for the thread `kit-material`, left open since T623.
+- 2026-12-26T06:04Z Merged with today's main and with step 3's new head (7051073c9). One conflict, in the list of changes. Plain tests pass.
+  - Both whole checks run on this tree, on arm64: the framework's and the desktop's.
+- 2026-12-26T06:25Z The framework's whole check on the merged tree (7051073c9, arm64, run 51906731747), read by the coordinator: every job green, 0 red. Every name main has on arm64 and macOS 15 is there, and 16 new ones of this task (`restore.*`, `files-restore.*`). x86_64 and macOS 27 run at the landing. It waits with step 3 for the second outside reading.

@@ -199,6 +199,8 @@ Each image is sealed on its own: its own composefs digest, its own signed UKI, i
 
 ### 8.4 Choosing the image at install
 
+**Decided (D428, 2026-12-26): one USB stick holds both images**, and the installer picks. Measured on `main` that day (run 51928339406): 84 of `rouge-nvidia`'s 94 layers are the base image's; the other ten are 400 MB, about 165 MB compressed, beside the base image's 1.1 GB.
+
 The installer reads the PCI bus. A display controller from vendor `10de` that the open driver supports means `rouge-nvidia`; anything else means `rouge`. The list of supported device IDs ships with the driver, machine-readable (`supported-gpus/supported-gpus.json` in Nvidia's package), and as the modules' own PCI aliases. Both images keep `nouveau`, so a machine on the wrong image still shows a picture.
 
 ### 8.5 When the GPU changes
