@@ -43,10 +43,10 @@ export type NotificationCardPlace = "banner" | "center" | "column";
  *  or laid over as under the pointer, for a still picture (`shown`). */
 export type NotificationCardControls = "always" | "hover" | "shown";
 
-/** How a notice comes and goes: at once; leaving on the standard's exit only (it was there with its
- *  list, which comes in as a whole); or on the standard both ways. It blurs as
- *  it fades (the owner, 2026-12-26: "let's add the blur to the notices and banners too"). */
-export type NotificationCardMotion = "none" | "leaves" | "both";
+/** How a notice comes and goes, on the standard's Appear (kit/docs/motion.md): leaving only (it was
+ *  there with its list, which comes in as a whole), or both ways. It blurs as it fades (the owner,
+ *  2026-12-26: "let's add the blur to the notices and banners too"). */
+export type NotificationCardMotion = "leaves" | "both";
 
 //
 // Constants.
@@ -61,7 +61,7 @@ const PICTURE = 48;
  *  last two lines of 17 pt and the 2 pt between the title and the body). The header's, under the
  *  close control, is in its style: 48 pt long, clear for the last 24 pt (the control's 20 and a
  *  4 pt gap). */
-export const NOTIFICATION_FADE = 72;
+const FADE = 72;
 const LAST_LINES = 36;
 
 /** The actions' width before they are measured: about 7 pt a letter and a button's padding. */
@@ -75,13 +75,8 @@ interface NotificationCardProps {
   readonly notice: Notice;
   readonly place: NotificationCardPlace;
   readonly controls: NotificationCardControls;
-  /** How long the text's fade is beside the actions laid over it, in points. Default: 72. */
-  readonly fade?: number;
   /** Default: at once. */
   readonly motion?: NotificationCardMotion;
-  /** The column's notices under their app's name (T225): no tile and no app name of their own,
-   *  the time beside the title. */
-  readonly isSourceHidden?: boolean;
   /** A banner announces itself: a status, or an alert when critical. A center row does not: it
    *  is an item of the center's list. */
   readonly isAnnounced: boolean;
@@ -243,15 +238,7 @@ const Time = tiwi.text`
   }}
 `;
 
-const TitleLine = tiwi(Row)`
-  items-center
-  gap-1.5
-`;
-
 const Title = tiwi.text`
-  grow
-  shrink
-  min-w-0
   text-[13px]
   leading-[17px]
   font-semibold
@@ -323,29 +310,17 @@ const CloseSpot = tiwi.view`
   }}
 `;
 
-// The actions, under the text and aligned with it (with no tile, with the card's start).
+// The actions, under the text and aligned with it.
 const Actions = tiwi(Row)`
   flex-wrap
   gap-1.5
   ps-[42px]
-
-  ${{
-    flush: `
-      ps-0
-    `,
-  }}
 `;
 
 const Reply = tiwi(Row)`
   items-center
   gap-1.5
   ps-[42px]
-
-  ${{
-    flush: `
-      ps-0
-    `,
-  }}
 `;
 
 const ReplyField = tiwi.view`
@@ -385,7 +360,7 @@ const Bare = tiwi(Row)`
 //
 
 export const NotificationCard: FC<NotificationCardProps> = props => {
-  const { notice, place, controls, fade = NOTIFICATION_FADE, motion = "none", isSourceHidden, isAnnounced, focusRef, testID, onOpen, onClose, onAction, onPointerOver } = props;
+  const { notice, place, controls, motion, isAnnounced, focusRef, testID, onOpen, onClose, onAction, onPointerOver } = props;
   const [isOver, setIsOver] = useState(false);
   // The focus anywhere in the card: its body, an action, the close control.
   const [hasKeyboard, setHasKeyboard] = useState(false);
@@ -406,7 +381,7 @@ export const NotificationCard: FC<NotificationCardProps> = props => {
     if (r && Math.abs(r[2] - actionsWidth) > 0.5) setActionsWidth(r[2]);
   }, [hasActions]);
   const bodyFade = hasActions
-    ? { edge_fade: true, edge_fade_e: fade, edge_fade_inset_e: actionsWidth + 4, edge_fade_band_e: LAST_LINES, edge_fade_band_from_e: "b" }
+    ? { edge_fade: true, edge_fade_e: FADE, edge_fade_inset_e: actionsWidth + 4, edge_fade_band_e: LAST_LINES, edge_fade_band_from_e: "b" }
     : undefined;
   const act = (id: string) => (id === "reply" && notice.replyTo !== undefined ? setIsReplying(true) : onAction(id, undefined));
   const send = (text: string) => { if (text.trim()) onAction("reply", text.trim()); };
@@ -425,7 +400,7 @@ export const NotificationCard: FC<NotificationCardProps> = props => {
       style={place === "banner" ? { transformOrigin: "top right" } : undefined}
       $place={place}
       $critical={!!notice.isCritical}
-      $motion={motion === "none" ? undefined : motion}
+      $motion={motion}
     >
       <Main
         ref={focusRef}
@@ -436,24 +411,17 @@ export const NotificationCard: FC<NotificationCardProps> = props => {
         onKeyDown={onMainKey}
         $reserved={!isOverlaid}
       >
-        {isSourceHidden ? null : (
-          <Tile role="none" $source={notice.isCritical ? "critical" : notice.source}>
-            <Icon icon={notice.isCritical ? CRITICAL_ICON : source.icon} size={18} stroke={1.75} />
-          </Tile>
-        )}
+        <Tile role="none" $source={notice.isCritical ? "critical" : notice.source}>
+          <Icon icon={notice.isCritical ? CRITICAL_ICON : source.icon} size={18} stroke={1.75} />
+        </Tile>
         <Texts role="none">
-          {isSourceHidden ? null : (
-            <Header role="none" $faded={isCovered}>
-              <AppName>{source.name}</AppName>
-              {place === "column" && notice.isUnread ? <Unread role="none" testID={`${testID}-unread`} $covered={isCovered} /> : null}
-              <Time $covered={isCovered}>{notice.time}</Time>
-            </Header>
-          )}
+          <Header role="none" $faded={isCovered}>
+            <AppName>{source.name}</AppName>
+            {place === "column" && notice.isUnread ? <Unread role="none" testID={`${testID}-unread`} $covered={isCovered} /> : null}
+            <Time $covered={isCovered}>{notice.time}</Time>
+          </Header>
           <Lines role="none" style={bodyFade}>
-            <TitleLine role="none">
-              <Title $critical={!!notice.isCritical}>{notice.title}</Title>
-              {isSourceHidden ? <Time $covered={isCovered}>{notice.time}</Time> : null}
-            </TitleLine>
+            <Title $critical={!!notice.isCritical}>{notice.title}</Title>
             <Body $place={place}>{notice.body}</Body>
           </Lines>
         </Texts>
@@ -464,14 +432,14 @@ export const NotificationCard: FC<NotificationCardProps> = props => {
         )}
       </Main>
       {isReplying ? (
-        <Reply role="none" $flush={isSourceHidden}>
+        <Reply role="none">
           <ReplyField role="none">
             <TextInput label={S.replyTo(notice.replyTo ?? notice.title)} value={reply} size="small" shouldAutoFocus testID={`${testID}-reply-field`} onChange={setReply} onSubmit={send} onCancel={() => setIsReplying(false)} />
           </ReplyField>
           <Button size="small" variant="primary" isDisabled={!reply.trim()} testID={`${testID}-send`} onPress={() => send(reply)}>{S.send}</Button>
         </Reply>
       ) : notice.actions.length === 0 || !isShown || isOverlaid ? null : (
-        <Actions role="none" $flush={isSourceHidden} testID={`${testID}-actions`}>
+        <Actions role="none" testID={`${testID}-actions`}>
           {notice.actions.map(a => (
             <Button key={a.id} size="small" testID={`${testID}-action-${a.id}`} onPress={() => act(a.id)}>{a.label}</Button>
           ))}

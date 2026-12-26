@@ -1,24 +1,22 @@
-// Notifications and controls on black (T225), the direction the owner chose on 2026-12-21 (T203:
-// banners at the top end under the status items; the clock opens this column): on the desktop
-// with the black menu bar and the rounded area under it (T133), the controls and the
-// notifications sit straight on the black at the screen's end, shown by cropping the rounded area
-// from its end edge. The wallpaper, the windows and the dock do not move: the area's edge moves
-// in and clips them. The first entry is live, with a switch for each choice still the owner's;
-// the others hold the cases. The research and the reasons: kit/design/notifications.md,
-// sections 11 and 13. Every notice is made up.
+// Notifications and controls on black (T203 and T225), as the owner approved them on 2026-12-26
+// (D207, D210): on the desktop with the black menu bar and the rounded area under it (T133), the
+// controls and the notifications sit straight on the black at the screen's end, shown by cropping
+// the rounded area from its end edge; banners at the top end, under the status items. The
+// wallpaper, the windows and the dock do not move: the area's edge moves in and clips them. The
+// first entry is live; the others hold the cases. The research and the reasons:
+// kit/design/notifications.md, sections 11, 13, 14 and 15. Every notice is made up.
 import { useEffect, useRef, useState, type FC, type ReactNode, type RefObject } from "react";
 import { entry } from "@rouge-kit/canvas";
 import { tiwi } from "@rouge-kit/style";
 import { native, type HostNode } from "@rouge-kit/react";
-import { Button, Column, Row, SegmentedControl } from "@rouge-kit/components";
+import { Button, Column, Row } from "@rouge-kit/components";
 import { Desktop } from "./desktop.tsx";
 import { NotificationBanner } from "./notificationBanner.tsx";
-import type { LevelBarLook } from "./levelBar.tsx";
-import { NOTIFICATION_FADE, type NotificationCardControls } from "./notificationCard.tsx";
-import { NotificationCenter, type NotificationNoticeLook } from "./notificationCenter.tsx";
-import { QuickControls, type QuickControlsLayout } from "./quickControls.tsx";
+import type { NotificationCardControls } from "./notificationCard.tsx";
+import { NotificationCenter } from "./notificationCenter.tsx";
+import { QuickControls } from "./quickControls.tsx";
 import { IN_CENTER, MANY, NOTICES, SOURCES, type Notice, type NoticeKind, type NoticeSource } from "./notifications.ts";
-import { barFrame, cornerRadius, type BarMetrics, type CornerChoice } from "./screen-corners.ts";
+import { barFrame, type BarMetrics, type CornerChoice } from "./screen-corners.ts";
 import { ScreenMask } from "./screenMask.tsx";
 import { strings } from "./strings.ts";
 import { FIXTURE as FILES, NOW } from "../files/fixture.ts";
@@ -27,10 +25,6 @@ import { FIXTURE as MESSAGES } from "../messages/fixture.ts";
 //
 // Types.
 //
-
-type Motion = "none" | "standard";
-type Edge = "same" | "larger" | "square";
-type BannerPlace = "area" | "bay";
 
 interface Banner {
   readonly key: string;
@@ -44,70 +38,15 @@ interface Banner {
 const GROUP = "Prototypes/Desktop";
 const FIXTURE = `${FILES}\n${MESSAGES}`;
 
-/** The screen's corners in every entry of this candidate: T133's 16 pt. */
+/** The screen's corners in every entry: T133's 16 pt. */
 const CORNER: CornerChoice = "r16";
 
 /** The bar's metrics, as the desktop entries measure them (desktop.canvas.tsx). */
 const bar = (w: number): BarMetrics => ({ w, h: 28, pad: 16, firstH: 18, lastH: 18 });
 
-
 /** The column's width, fixed: a 360 pt notice, as wide as a banner, and 16 pt each side (the
  *  owner, 2026-12-21: "we won't allow resizing this panel"). */
 const WIDTH = 392;
-
-const EDGES: { value: Edge; label: string }[] = [
-  { value: "same", label: "As the other corners" },
-  { value: "larger", label: "Larger" },
-  { value: "square", label: "Square" },
-];
-
-const MOTIONS: { value: Motion; label: string }[] = [
-  { value: "none", label: "None" },
-  { value: "standard", label: "The standard motion (chosen)" },
-];
-
-const QUICK: { value: QuickControlsLayout; label: string }[] = [
-  { value: "pairs", label: "A. Wide tiles (proposed)" },
-  { value: "round", label: "B. Round toggles" },
-  { value: "sizes", label: "C. Two sizes" },
-];
-
-/** The length of the text's fade beside a notice's actions, in points. */
-const FADES: { value: string; label: string }[] = [
-  { value: String(NOTIFICATION_FADE), label: "72 pt (proposed)" },
-  { value: "120", label: "120 pt" },
-  { value: "24", label: "24 pt (before)" },
-];
-
-const SLIDERS: { value: LevelBarLook; label: string }[] = [
-  { value: "overlay", label: "Inverted overlay (proposed)" },
-  { value: "bar", label: "Filled bar" },
-];
-
-const CLOCKS: { value: string; label: string }[] = [
-  { value: "time", label: "Time only (proposed)" },
-  { value: "icon", label: "With the Control Center's icon" },
-];
-
-const ORDERS: { value: string; label: string }[] = [
-  { value: "controls", label: "Controls first (proposed)" },
-  { value: "notices", label: "Notifications first" },
-];
-
-const DOCKS: { value: string; label: string }[] = [
-  { value: "stays", label: "Stays" },
-  { value: "centers", label: "Centers in what remains" },
-];
-
-const BANNERS: { value: BannerPlace; label: string }[] = [
-  { value: "area", label: "A, in the area" },
-  { value: "bay", label: "On black, a bay from the bar" },
-];
-
-const CORNERS: { value: string; label: string }[] = [
-  { value: "on", label: "Rounded" },
-  { value: "off", label: "Square" },
-];
 
 const POSTS: { kind: NoticeKind | "burst"; label: string }[] = [
   { kind: "message", label: "Message" },
@@ -120,15 +59,15 @@ const MAX_BANNERS = 3;
 const BANNER_TIME = 6000;
 
 const NOTES = [
-  "Decided by the owner (2026-12-21, T203 and T225): banners at the top end, under the status items; the clock opens this column on the black (the owner, 2026-12-23: \"Let's try with just the time at the top, without the control center icon.\"; the Clock switch shows the icon again). Opening it crops the rounded area from its end edge: the edge, with its two corners, moves in by the column's width; the wallpaper, the windows and the dock stay exactly where they are and are clipped. That button opens and closes it, and so does Super+N (the button stands in for the key). Escape, or a press anywhere on the desktop (the wallpaper, a window, the dock), closes it, and that press goes to nothing under it: the owner's \"Escape and click anywhere on desktop closes: yes (doesn't give the click to an app)\".",
+  "Decided by the owner (2026-12-21, T203 and T225; the whole design on 2026-12-26: \"Rest of design is good. Let's ship that for not. We'll iterate for details later.\"): banners at the top end, under the status items; the clock opens this column on the black (the owner, 2026-12-23: \"Let's try with just the time at the top, without the control center icon.\"). Opening it crops the rounded area from its end edge: the edge, with its two corners, moves in by the column's width; the wallpaper, the windows and the dock stay exactly where they are and are clipped. That button opens and closes it, and so does Super+N (the button stands in for the key). Escape, or a press anywhere on the desktop (the wallpaper, a window, the dock), closes it, and that press goes to nothing under it: the owner's \"Escape and click anywhere on desktop closes: yes (doesn't give the click to an app)\".",
   "The column (the owner, 2026-12-21, round three): the bar's own black in both appearances, always in the dark treatment; the sections straight on it with no box (the Control Center, the Notifications heading), each notice in a box of its own (\"The notifications themselves should have their background and box around\"). Each notice with its app's tile, laid out exactly as a banner, 360 pt wide, only the material differing (\"The goal is that the notification layout is 100% the same in notification center and when showed standalone. Which is why we won't allow resizing this panel.\"): so the column is fixed at 392 pt, 16 pt each side. A notice not yet seen has an accent dot before its time. The whole column is one scroll, its height, the controls with the notices, its ends fading and bouncing even when everything fits (\"The scroll area is going to be the full height of the black side panel\").",
-  "Controls under the pointer (the owner: \"The controls on hover shouldn't change the layout. Let's have them be on the right, and have them fade the last line of text to their left.\", then \"the overlay buttons alignments/margins are bad\"): a notice's close control and its actions show only while the pointer is over it or the keyboard is in it, and nothing moves. Then (2026-12-22): \"The button placement doesn't work. Maybe fade two lines like macOS does?\", and (2026-12-23): \"Buttons on hover should be placed relative to the notifications border. Right now they float randomly.\" So they sit in the box's corners, 10 pt from its border on both sides whatever the text: the close control in the top end corner, where the time and the unread dot give way to it whole; the actions in the bottom end corner, over the text's last lines, which fade out to their left over 72 pt; it was 24 (\"Can we have a softer blur for the notification hover state.\"), and the Fade switch compares lengths. Buttons, never a menu: one press does the action. Up to three; at this width three short labels fit, and past that they cover more of the lines.",
-  "The notice's text (2026-12-22: \"The various texts need more space in between them. Is it just one font size?\"): three steps, proposed: the app's name and the time 11 pt over 14 (the name medium), 4 pt, the title 13 pt semibold, 2 pt, the body 13 pt, lines of 17; 12 pt between the app's tile and the text. The Notification Settings button is a regular button (\"The notification settings button should be a regular size button.\").",
+  "Controls under the pointer (the owner: \"The controls on hover shouldn't change the layout. Let's have them be on the right, and have them fade the last line of text to their left.\", then \"the overlay buttons alignments/margins are bad\"): a notice's close control and its actions show only while the pointer is over it or the keyboard is in it, and nothing moves. Then (2026-12-22): \"The button placement doesn't work. Maybe fade two lines like macOS does?\", and (2026-12-23): \"Buttons on hover should be placed relative to the notifications border. Right now they float randomly.\" So they sit in the box's corners, 10 pt from its border on both sides whatever the text: the close control in the top end corner, where the time and the unread dot give way to it whole; the actions in the bottom end corner, over the text's last lines, which fade out to their left over 72 pt; it was 24 (\"Can we have a softer blur for the notification hover state.\"). Buttons, never a menu: one press does the action. Up to three; at this width three short labels fit, and past that they cover more of the lines.",
+  "The notice's text (2026-12-22: \"The various texts need more space in between them. Is it just one font size?\"): three steps: the app's name and the time 11 pt over 14 (the name medium), 4 pt, the title 13 pt semibold, 2 pt, the body 13 pt, lines of 17; 12 pt between the app's tile and the text. The Notification Settings button is a regular button (\"The notification settings button should be a regular size button.\").",
   "Groups (the owner, 2026-12-23: \"I don't understand the categories headers for notifications. One says \"Notifications\", the other \"messages\"?\"): the column has one heading, Notifications, with Clear All. An app's notices have no header of their own, since each one names its app: a group shows its newest notice, 6 pt from the others in it against 12 pt between groups, and under it a button, \"2 more from Messages\", that shows the rest (Show Less folds them again). Clearing a group is clearing its notices one by one, or Clear All.",
   "The motion is the system's standard (D229; the owner, 2026-12-23: \"Yes, let's use the standard motion.\"). The edge is on Move, 0.4 s in and 0.3 s back. The column's content is on Appear, a fade and a growth from 96%, 0.25 s in and 0.2 s out, 40 ms behind the edge (\"Let's move the delay to 40ms.\"). It blurs as it fades, which the ninth iteration had taken out (2026-12-26: \"In terms of standard animation I was talking about the motion. I do want the blur.\").",
-  "Notices move the same way, in the column and on the desktop (\"The notifcation entrance on desktop is not the standard entrance/exit animation.\"); until now they came and went at once. One that comes, is cleared or is folded away fades and grows or shrinks by 4% where it is, on Appear; what it pushes follows on the standard's Resize, 0.3 s. A banner grows from its top end corner, under the status items. They blur as they fade, as the column's content does (2026-12-26: \"let's add the blur to the notices and banners too\"). The controls under the pointer still show at once. None makes everything land at once.",
-  "Still the owner's: controls or notifications first, the cropped edge's corners, the dock (stays and is clipped, or centers in what remains), banners inside the area at its top end (proposed, the decided place) or in a black bay from the bar, and the screen's corners.",
-  "The Control Center (T203; T193's option 2, layout A chosen there): tiles that toggle in one press, after Android's quick settings. A tile's chevron, and the round button beside the volume, open the setting's menu under it, the same menu as its item in the bar (the owner: \"For the Wifi/Bluetooth/etc menus, we'll just use the same dropdowns/popovers that we'll use for the status icons. This way we don't introduce different UI.\"). One way in (\"Let's have a combined center + clock button\"): the clock is that button, and the column takes the focus at its top, the first tile; with notifications first, on the notifications. The brightness and volume bars are the system overlay turned over (\"The inverted overlays work.\"); the Sliders switch keeps the filled bar for comparison. The tiles alone and their menus: \"Desktop: Control Center (compare)\" and the two entries after it.",
+  "Notices move the same way, in the column and on the desktop (\"The notifcation entrance on desktop is not the standard entrance/exit animation.\"); until now they came and went at once. One that comes, is cleared or is folded away fades and grows or shrinks by 4% where it is, on Appear; what it pushes follows on the standard's Resize, 0.3 s. A banner grows from its top end corner, under the status items. They blur as they fade, as the column's content does (2026-12-26: \"let's add the blur to the notices and banners too\"). The controls under the pointer still show at once.",
+  "The rest as it opens: the controls first, then the notifications; the cropped edge's corners as the area's others; the dock stays and is clipped; banners inside the area at its top end. Reduced motion is the renderer's own: the movement and the blur land at once, a short fade stays.",
+  "The Control Center (T203; T193's option 2, layout A chosen there): tiles that toggle in one press, after Android's quick settings. A tile's chevron, and the round button beside the volume, open the setting's menu under it, the same menu as its item in the bar (the owner: \"For the Wifi/Bluetooth/etc menus, we'll just use the same dropdowns/popovers that we'll use for the status icons. This way we don't introduce different UI.\"). One way in (\"Let's have a combined center + clock button\"): the clock is that button, and the column takes the focus at its top, the first tile. The brightness and volume bars are the system overlay turned over (\"The inverted overlays work.\"). The tiles alone and their menus: \"Desktop: Control Center\" and the two entries after it.",
 ];
 
 //
@@ -138,23 +77,10 @@ const NOTES = [
 interface SceneProps {
   readonly screenW: number;
   readonly screenH: number;
-  readonly hasCorners: boolean;
-  readonly width: number;
   readonly isOpen: boolean;
   /** Files alone (a narrow screen, where Messages would reach past the screen's edge). */
   readonly isFilesAlone: boolean;
-  readonly edge: Edge;
-  readonly isAnimated: boolean;
-  readonly isDockRecentered: boolean;
-  readonly isControlsFirst: boolean;
-  readonly bannerPlace: BannerPlace;
-  readonly noticeLook: NotificationNoticeLook;
   readonly controls: NotificationCardControls;
-  readonly fade: number;
-  /** The Control Center's icon before the time on the clock's button. */
-  readonly hasClockIcon: boolean;
-  readonly quickLayout: QuickControlsLayout;
-  readonly sliderLook: LevelBarLook;
   readonly banners: ReactNode;
   readonly notices: readonly Notice[];
   readonly openSources: readonly NoticeSource[];
@@ -180,17 +106,9 @@ interface CaseProps {
   readonly caption: string;
   readonly screenW?: number;
   readonly screenH?: number;
-  readonly hasCorners?: boolean;
-  readonly width?: number;
   readonly isOpen: boolean;
-  readonly isControlsFirst?: boolean;
-  readonly bannerPlace?: BannerPlace;
-  readonly noticeLook?: NotificationNoticeLook;
   /** "shown": the controls drawn as under the pointer, for a still picture. */
   readonly controls?: NotificationCardControls;
-  readonly fade?: number;
-  readonly quickLayout?: QuickControlsLayout;
-  readonly sliderLook?: LevelBarLook;
   readonly banners?: readonly Notice[];
   readonly notices?: readonly Notice[];
   readonly openSources?: readonly NoticeSource[];
@@ -248,7 +166,7 @@ const ScreenContent = tiwi.view`
   relative
 `;
 
-// A banner in the area, at its top end (T203's A).
+// The banners, in the area at its top end.
 // They come and go on the standard's Appear (the cards), and what one pushes follows on its Resize
 // (the owner, 2026-12-23: "The notifcation entrance on desktop is not the standard entrance/exit
 // animation."). As wide as a banner even when it holds none: a width that grew from nothing would
@@ -259,35 +177,7 @@ const AreaBanners = tiwi(Column)`
   end-2
   gap-2
   w-[360px]
-
-  ${{
-    moves: `
-      motion-resize
-    `,
-  }}
-`;
-
-// The bay: a black notch that grows down from the bar at its end and holds the banners on black.
-const Bay = tiwi(Column)`
-  absolute
-  top-[28px]
-  end-0
-  gap-2
-  ps-3
-  pe-2
-  pt-2
-  pb-3
-  bg-black
-  rounded-bl-[16px]
-  corner-continuous
-
-  ${{
-    moves: `
-      enter-scale
-      exit-scale
-      blur-fade
-    `,
-  }}
+  motion-resize
 `;
 
 const CaseBox = tiwi(Column)`
@@ -306,29 +196,22 @@ const Caption = tiwi.text`
 /** The screen: the desktop cropped (or not) with the column on its black, and the banners. */
 const Scene: FC<SceneProps> = props => {
   const {
-    screenW, screenH, hasCorners, width, isOpen, isFilesAlone, edge, isAnimated, isDockRecentered, isControlsFirst, bannerPlace, noticeLook, controls, fade, hasClockIcon, quickLayout, sliderLook, banners,
+    screenW, screenH, isOpen, isFilesAlone, controls, banners,
     notices, openSources, isDoNotDisturb, clockRef, panelRef, tilesRef, testID,
     onToggle, onClose, onReveal, onOpenNotice, onClear, onClearGroup, onClearAll, onToggleGroup, onDoNotDisturb, onAction,
   } = props;
   // The bar's first and last ink 16 pt from the screen's ends, as the menu bar settled it (T430),
   // not moved in to clear the screen's corner as the black bar of T133 does.
   const frame = { ...barFrame(CORNER, "black", bar(screenW))!, ps: 16, pe: 16 };
-  const r = cornerRadius(CORNER);
   const hasBanners = !isOpen && !!banners;
-  const isInArea = hasBanners && bannerPlace === "area";
-  const edgeRadius = edge === "same" ? r : edge === "larger" ? 2 * r : 0;
   const panel = (
     <NotificationCenter
       design="column"
-      isControlsFirst={isControlsFirst}
       notices={notices}
       openSources={openSources}
       isDoNotDisturb={isDoNotDisturb}
       noticeControls={controls}
-      noticeFade={fade}
-      isAnimated={isAnimated}
-      noticeLook={noticeLook}
-      quickControls={<QuickControls layout={quickLayout} sliderLook={sliderLook} isDoNotDisturb={isDoNotDisturb} tilesRef={tilesRef} testID={`${testID}-cc`} onDoNotDisturb={onDoNotDisturb} />}
+      quickControls={<QuickControls isDoNotDisturb={isDoNotDisturb} tilesRef={tilesRef} testID={`${testID}-cc`} onDoNotDisturb={onDoNotDisturb} />}
       height={screenH - frame.h}
       testID={`${testID}-panel`}
       focusRef={panelRef}
@@ -349,15 +232,12 @@ const Scene: FC<SceneProps> = props => {
         initialFocus={isFilesAlone ? "files" : "messages"}
         showsFocusedOnly={isFilesAlone}
         barFrame={frame}
-        clock={{ isOpen, isDoNotDisturb, hasControls: true, hasControlsIcon: hasClockIcon, focusRef: clockRef, onPress: onToggle }}
+        clock={{ isOpen, isDoNotDisturb, hasControls: true, focusRef: clockRef, onPress: onToggle }}
         crop={{
-          width,
+          width: WIDTH,
           isOpen,
           screenWidth: screenW,
           screenHeight: screenH,
-          edgeRadius,
-          isAnimated,
-          isDockRecentered,
           panel,
           onReveal,
           onDesktopPress: onClose,
@@ -365,32 +245,19 @@ const Scene: FC<SceneProps> = props => {
         testID={testID}
       />
       {/* Always there, so that the last banner has something to leave from. */}
-      <AreaBanners role={isInArea ? "group" : "none"} aria-label={isInArea ? strings.notifications.banners : undefined} $moves={isAnimated}>{isInArea ? banners : null}</AreaBanners>
-      {hasBanners && bannerPlace === "bay" ? (
-        <Bay role="group" aria-label={strings.notifications.banners} style={{ transformOrigin: "top right" }} $moves={isAnimated}>{banners}</Bay>
-      ) : null}
+      <AreaBanners role={hasBanners ? "group" : "none"} aria-label={hasBanners ? strings.notifications.banners : undefined}>{hasBanners ? banners : null}</AreaBanners>
     </ScreenContent>
   );
 
   return (
     <ScreenBox role="none" style={{ w: screenW, h: screenH }}>
-      <ScreenMask corner={hasCorners ? CORNER : "square"} w={screenW} h={screenH}>{desktop}</ScreenMask>
+      <ScreenMask corner={CORNER} w={screenW} h={screenH}>{desktop}</ScreenMask>
     </ScreenBox>
   );
 };
 
-const Compare: FC = () => {
+const Live: FC = () => {
   const [isOpen, setIsOpen] = useState(true);
-  const [motion, setMotion] = useState<Motion>("standard");
-  const [fade, setFade] = useState(String(NOTIFICATION_FADE));
-  const [clockLook, setClockLook] = useState("time");
-  const [edge, setEdge] = useState<Edge>("same");
-  const [order, setOrder] = useState("controls");
-  const [quickLayout, setQuickLayout] = useState<QuickControlsLayout>("pairs");
-  const [sliderLook, setSliderLook] = useState<LevelBarLook>("overlay");
-  const [dock, setDock] = useState("stays");
-  const [bannerPlace, setBannerPlace] = useState<BannerPlace>("area");
-  const [corners, setCorners] = useState("on");
   const [notices, setNotices] = useState<Notice[]>(() => [...IN_CENTER]);
   const [openSources, setOpenSources] = useState<NoticeSource[]>([]);
   const [isDoNotDisturb, setIsDoNotDisturb] = useState(false);
@@ -409,13 +276,11 @@ const Compare: FC = () => {
     return ref;
   };
 
-  // The column takes the focus when it opens, at its top: the first tile when the controls come
-  // first, the column itself (its notices) when they come first. It goes back to the combined
-  // clock button when it closes from inside. The content is there once it has come in.
+  // The column takes the focus when it opens, at its top, the first tile; it goes back to the
+  // clock when the column closes from inside. The content is there once it has come in.
   useEffect(() => {
-    const target = order === "controls" ? tilesRef.current : panelRef.current;
-    if (isOpen && shouldFocusPanel && target) { native.focus(target); setShouldFocusPanel(false); }
-  }, [isOpen, shouldFocusPanel, order, revealed]);
+    if (isOpen && shouldFocusPanel && tilesRef.current) { native.focus(tilesRef.current); setShouldFocusPanel(false); }
+  }, [isOpen, shouldFocusPanel, revealed]);
   const open = () => { setIsOpen(true); setBanners([]); setShouldFocusPanel(true); };
   const close = (shouldRestore: boolean) => {
     setIsOpen(false);
@@ -452,32 +317,6 @@ const Compare: FC = () => {
     <Layout>
       <Main>
         <Control>
-          <ControlLabel>Motion</ControlLabel>
-          <SegmentedControl label="Motion" options={MOTIONS} value={motion} size="small" testID="nb-motion" onChange={setMotion} />
-          <ControlLabel>Edge</ControlLabel>
-          <SegmentedControl label="Cropped edge's corners" options={EDGES} value={edge} size="small" testID="nb-edge" onChange={setEdge} />
-        </Control>
-        <Control>
-          <ControlLabel>Controls</ControlLabel>
-          <SegmentedControl label="Control Center layout" options={QUICK} value={quickLayout} size="small" testID="nb-quick" onChange={setQuickLayout} />
-          <ControlLabel>Sliders</ControlLabel>
-          <SegmentedControl label="Sliders" options={SLIDERS} value={sliderLook} size="small" testID="nb-sliders" onChange={setSliderLook} />
-          <ControlLabel>Fade</ControlLabel>
-          <SegmentedControl label="Text under the controls" options={FADES} value={fade} size="small" testID="nb-fade" onChange={setFade} />
-        </Control>
-        <Control>
-          <ControlLabel>Clock</ControlLabel>
-          <SegmentedControl label="Clock" options={CLOCKS} value={clockLook} size="small" testID="nb-clock" onChange={setClockLook} />
-          <ControlLabel>Order</ControlLabel>
-          <SegmentedControl label="Order" options={ORDERS} value={order} size="small" testID="nb-order" onChange={setOrder} />
-          <ControlLabel>Dock</ControlLabel>
-          <SegmentedControl label="Dock" options={DOCKS} value={dock} size="small" testID="nb-dock" onChange={setDock} />
-          <ControlLabel>Corners</ControlLabel>
-          <SegmentedControl label="Screen corners" options={CORNERS} value={corners} size="small" testID="nb-corners" onChange={setCorners} />
-        </Control>
-        <Control>
-          <ControlLabel>Banners</ControlLabel>
-          <SegmentedControl label="Banners" options={BANNERS} value={bannerPlace} size="small" testID="nb-banners" onChange={setBannerPlace} />
           <ControlLabel>Post</ControlLabel>
           {POSTS.map(p => <Button key={p.kind} size="small" testID={`nb-post-${p.kind}`} onPress={() => post(p.kind)}>{p.label}</Button>)}
           <Button size="small" variant="light" testID="nb-key" onPress={desktopKey}>Super+N</Button>
@@ -486,29 +325,16 @@ const Compare: FC = () => {
         <Scene
           screenW={1440}
           screenH={900}
-          hasCorners={corners === "on"}
-          width={WIDTH}
           isOpen={isOpen}
           isFilesAlone={false}
-          edge={edge}
-          isAnimated={motion !== "none"}
-          isDockRecentered={dock === "centers"}
-          isControlsFirst={order === "controls"}
-          bannerPlace={bannerPlace}
-          noticeLook="tiles"
           controls="hover"
-          fade={Number(fade)}
-          hasClockIcon={clockLook === "icon"}
-          quickLayout={quickLayout}
-          sliderLook={sliderLook}
           banners={banners.length ? banners.map(b => (
             <NotificationBanner
               key={b.key}
               bannerKey={b.key}
               notice={b.notice}
               controls="hover"
-              fade={Number(fade)}
-              motion={motion === "none" ? "none" : bannerPlace === "area" ? "both" : "leaves"}
+              motion="both"
               time={BANNER_TIME}
               focusRef={refFor(b.key)}
               onExpire={() => setBanners(bs => bs.filter(x => x.key !== b.key))}
@@ -548,8 +374,7 @@ const noop = () => undefined;
 /** One case, still: the scene with fixed state. */
 const Case: FC<CaseProps> = props => {
   const {
-    caption, screenW = 1440, screenH = 900, hasCorners = true, width = WIDTH, isOpen, isControlsFirst = true, bannerPlace = "area",
-    noticeLook = "tiles", controls = "hover", fade = NOTIFICATION_FADE, quickLayout = "pairs", sliderLook = "overlay", banners = [], notices = IN_CENTER, openSources = [], isDoNotDisturb = false,
+    caption, screenW = 1440, screenH = 900, isOpen, controls = "hover", banners = [], notices = IN_CENTER, openSources = [], isDoNotDisturb = false,
   } = props;
   return (
     <CaseBox>
@@ -557,23 +382,11 @@ const Case: FC<CaseProps> = props => {
       <Scene
         screenW={screenW}
         screenH={screenH}
-        hasCorners={hasCorners}
-        width={width}
         isOpen={isOpen}
         isFilesAlone={screenW < 1440}
-        edge="same"
-        isAnimated={false}
-        isDockRecentered={false}
-        isControlsFirst={isControlsFirst}
-        bannerPlace={bannerPlace}
-        noticeLook={noticeLook}
         controls={controls}
-        fade={fade}
-        hasClockIcon={false}
-        quickLayout={quickLayout}
-        sliderLook={sliderLook}
         banners={banners.length ? banners.map(n => (
-          <NotificationBanner key={n.id} bannerKey={`case-${n.id}`} notice={n} controls={controls} fade={fade} time={600000} focusRef={{ current: null }} onExpire={noop} onOpen={noop} onClose={noop} onAction={noop} />
+          <NotificationBanner key={n.id} bannerKey={`case-${n.id}`} notice={n} controls={controls} time={600000} focusRef={{ current: null }} onExpire={noop} onOpen={noop} onClose={noop} onAction={noop} />
         )) : undefined}
         notices={notices}
         openSources={openSources}
@@ -595,41 +408,33 @@ const Case: FC<CaseProps> = props => {
 
 const OPTIONS = { group: GROUP, size: [1488, 980] as [number, number], padding: 24, background: "sunken" as const, db: FIXTURE, now: NOW };
 
-export const OnBlackCompare = entry("Desktop: notifications and controls on black (compare)", () => <Compare />,
+export const OnBlackLive = entry("Desktop: notifications and controls on black", () => <Live />,
   { ...OPTIONS, size: [1904, 1120] });
 
-export const OnBlackClosed = entry("Desktop: notifications and controls on black, closed, a banner in the area (compare)", () => (
-  <Case caption="Closed: the full rounded area, one banner at its top end (A)." isOpen={false} banners={[NOTICES.message]} />
+export const OnBlackClosed = entry("Desktop: notifications and controls on black, closed, a banner", () => (
+  <Case caption="Closed: the full rounded area, one banner at its top end." isOpen={false} banners={[NOTICES.message]} />
 ), OPTIONS);
 
-export const OnBlackFew = entry("Desktop: notifications and controls on black, open with a few (compare)", () => (
-  <Case caption="Open, controls first, straight on the black: the area cropped from its end; Messages, partly under the crop, is clipped where it was. The Control Center's wide tiles (A) on top; an app's newest notice, and a button under it for the rest; a dot for the two not yet seen." isOpen />
+export const OnBlackFew = entry("Desktop: notifications and controls on black, open with a few", () => (
+  <Case caption="Open, controls first, straight on the black: the area cropped from its end; Messages, partly under the crop, is clipped where it was. The Control Center's tiles on top; an app's newest notice, and a button under it for the rest; a dot for the two not yet seen." isOpen />
 ), OPTIONS);
 
-export const OnBlackControlsShown = entry("Desktop: notifications and controls on black, controls shown (compare)", () => (
+export const OnBlackControlsShown = entry("Desktop: notifications and controls on black, controls shown", () => (
   <Case caption="The controls as the pointer or the keyboard shows them, on every notice at once for this picture: the close control and the actions as buttons, one press each; and on a banner in the area." isOpen={false} controls="shown" banners={[NOTICES.message]} />
 ), OPTIONS);
 
-export const OnBlackControlsShownOpen = entry("Desktop: notifications and controls on black, open, controls shown (compare)", () => (
+export const OnBlackControlsShownOpen = entry("Desktop: notifications and controls on black, open, controls shown", () => (
   <Case caption="Open, the controls of every notice shown as under the pointer, for this picture." isOpen controls="shown" />
 ), OPTIONS);
 
-export const OnBlackMany = entry("Desktop: notifications and controls on black, open with many (compare)", () => (
+export const OnBlackMany = entry("Desktop: notifications and controls on black, open with many", () => (
   <Case caption="Many notices: the column scrolls as one, the controls with the notices, its ends fading." isOpen notices={MANY} openSources={["messages", "calendar", "files"]} />
 ), OPTIONS);
 
-export const OnBlackQuiet = entry("Desktop: notifications and controls on black, notifications first, Do Not Disturb (compare)", () => (
-  <Case caption="Notifications first, Do Not Disturb on: the notices on top, the controls under them." isOpen isControlsFirst={false} isDoNotDisturb />
+export const OnBlackQuiet = entry("Desktop: notifications and controls on black, Do Not Disturb", () => (
+  <Case caption="Do Not Disturb on: its tile, its mark before the clock, and the line at the column's end." isOpen isDoNotDisturb />
 ), OPTIONS);
 
-export const OnBlackNarrow = entry("Desktop: notifications and controls on black, a 1280 by 800 screen (compare)", () => (
+export const OnBlackNarrow = entry("Desktop: notifications and controls on black, a 1280 by 800 screen", () => (
   <Case caption="A 1280 by 800 screen: the 392 pt column, nearly a third of the width, leaves the area 888 pt; Files alone, its end under the crop." screenW={1280} screenH={800} isOpen />
 ), { ...OPTIONS, size: [1328, 880] });
-
-export const OnBlackSquare = entry("Desktop: notifications and controls on black, square screen corners (compare)", () => (
-  <Case caption="Square screen corners: the black bar and the rounded area as before, the screen itself not rounded." hasCorners={false} isOpen />
-), OPTIONS);
-
-export const OnBlackBay = entry("Desktop: notifications and controls on black, banners in a bay (compare)", () => (
-  <Case caption="Banners on black: a bay that grows down from the bar at its end and holds them, the area's top end giving way to it." isOpen={false} bannerPlace="bay" banners={[NOTICES.message, NOTICES.event]} />
-), OPTIONS);

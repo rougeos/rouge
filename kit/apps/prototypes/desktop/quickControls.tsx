@@ -13,18 +13,14 @@
 // menus, we'll just use the same dropdowns/popovers that we'll use for the status icons. This way
 // we don't introduce different UI."): the setting turned on or off, the list to choose from with
 // a check on what is chosen, and the page in Settings (kit/design/status-items.md has each menu).
-// Three layouts were put to the owner; A, `pairs`, is chosen (T193):
-//
-// - `pairs` (proposed): two columns of wide tiles, each with its name and its state line.
-// - `round`: Wi-Fi and Bluetooth as wide tiles over two rows of round toggles with their names.
-// - `sizes`: tiles of two sizes on a grid of four: wide ones for what has a state line or a
-//   detail, squares with the icon alone for the rest.
+// The tiles are wide, in two columns, each with its name and its state line: layout A of the three
+// put to the owner (T193).
 //
 // The keyboard: the tiles are one stop of Tab and the arrows move among them (a focus group);
 // Space toggles a tile, and its chevron, the next stop of the arrows, opens its menu, which works
-// as every menu does (the arrows, Return, Escape back to the chevron). The bars are sliders: the arrows move them by 5%. Turning Wi-Fi or Bluetooth
-// on passes through a busy state ("Turning On…") for a moment, as the real thing will. Every value
-// is made up; nothing reaches the system.
+// as every menu does (the arrows, Return, Escape back to the chevron). The bars are sliders: the
+// arrows move them by 5%. Turning Wi-Fi or Bluetooth on passes through a busy state ("Turning On…")
+// for a moment, as the real thing will. Every value is made up; nothing reaches the system.
 import { useEffect, useMemo, useRef, useState, type FC, type RefObject } from "react";
 import { tiwi } from "@rouge-kit/style";
 import type { HostNode } from "@rouge-kit/react";
@@ -34,8 +30,8 @@ import {
   headphones, keyboard, leaf, monitor, moon, mouse, plane, speaker, sunDim, sunset, volume2, wifi as wifiIcon, wifiHigh, wifiLow,
 } from "@rouge-kit/icons";
 import { Column, Icon, Menu, Pressable, Row, type MenuEntry } from "@rouge-kit/components";
-import { LevelBar, type LevelBarLook } from "./levelBar.tsx";
-import { QuickTile, type QuickTileShape, type QuickTileState } from "./quickTile.tsx";
+import { LevelBar } from "./levelBar.tsx";
+import { QuickTile, type QuickTileState } from "./quickTile.tsx";
 import { strings } from "./strings.ts";
 import { batteryGlyph } from "./batteryGlyph.ts";
 
@@ -43,12 +39,10 @@ import { batteryGlyph } from "./batteryGlyph.ts";
 // Types.
 //
 
-export type QuickControlsLayout = "pairs" | "round" | "sizes";
-
 /** A setting's menu, opened by a tile's chevron or the output button. */
 export type QuickDetailKind = "wifi" | "bluetooth" | "accessibility" | "battery" | "output";
 
-export type QuickTileId = "wifi" | "bluetooth" | "focus" | "night" | "accessibility" | "dark" | "airplane" | "recording" | "awake" | "battery";
+type QuickTileId = "wifi" | "bluetooth" | "focus" | "night" | "accessibility" | "dark" | "airplane" | "recording" | "awake" | "battery";
 
 interface Tile {
   readonly label: string;
@@ -89,6 +83,15 @@ const S = strings.quick;
 /** How long turning a radio on stays busy in this prototype (ms). */
 const BUSY = 1200;
 
+/** The tiles, a row at a time. */
+const TILES: readonly (readonly QuickTileId[])[] = [
+  ["wifi", "bluetooth"],
+  ["focus", "night"],
+  ["accessibility", "battery"],
+  ["dark", "airplane"],
+  ["recording", "awake"],
+];
+
 const NETWORKS: readonly Choice[] = [
   { id: "Home", label: "Home", note: "", icon: wifiHigh, isLocked: true },
   { id: "Studio 5G", label: "Studio 5G", note: "", icon: wifiHigh, isLocked: true },
@@ -125,16 +128,10 @@ const OUTPUTS: readonly Choice[] = [
 //
 
 interface QuickControlsProps {
-  readonly layout: QuickControlsLayout;
-  /** How the brightness and volume bars look (levelBar.tsx). */
-  readonly sliderLook: LevelBarLook;
   readonly isDoNotDisturb: boolean;
   /** Still pictures: a menu open from the start. */
   readonly initialMenu?: QuickDetailKind;
-  /** Still pictures: tiles drawn in a given state (unavailable, busy) whatever their setting. */
-  readonly forcedStates?: Partial<Record<QuickTileId, QuickTileState>>;
-  /** The first tile, where the focus goes when the column opens on its controls (the Control
-   *  Center's item). */
+  /** The first tile, where the focus goes when the column opens. */
   readonly tilesRef?: RefObject<HostNode | null>;
   readonly testID: string;
   readonly onDoNotDisturb: (isOn: boolean) => void;
@@ -154,28 +151,6 @@ const Tiles = tiwi(Column)`
 
 const TileRow = tiwi(Row)`
   gap-2
-
-  ${{
-    spread: `
-      justify-between
-      gap-0
-      pt-1
-    `,
-  }}
-`;
-
-// A wide tile on the grid of four (`sizes`): two slots and the gap between them (the gap as its
-// own width, the slots' share as twice a slot's, so it lines up with two squares below it).
-const Span = tiwi(Row)`
-  w-2
-  grow-2
-  min-w-0
-`;
-
-// An empty slot of the grid of four: no width of its own, a slot's share of the row.
-const Slot = tiwi.view`
-  w-0
-  grow
 `;
 
 const Bars = tiwi(Column)`
@@ -232,7 +207,7 @@ const pick = (d: Detail) => (value: string) => {
 };
 
 export const QuickControls: FC<QuickControlsProps> = props => {
-  const { layout, sliderLook, isDoNotDisturb, initialMenu, forcedStates, tilesRef, testID, onDoNotDisturb } = props;
+  const { isDoNotDisturb, initialMenu, tilesRef, testID, onDoNotDisturb } = props;
   const [wifi, setWifi] = useState<"on" | "off" | "busy">("on");
   const [network, setNetwork] = useState("Home");
   const [bluetooth, setBluetooth] = useState<"on" | "off" | "busy">("on");
@@ -323,7 +298,7 @@ export const QuickControls: FC<QuickControlsProps> = props => {
       onToggle: () => setPower(power === "low" ? "automatic" : "low"),
     },
   };
-  const tile = (id: QuickTileId, shape: QuickTileShape) => {
+  const tile = (id: QuickTileId) => {
     const t = tiles[id];
     return (
       <QuickTile
@@ -332,8 +307,7 @@ export const QuickControls: FC<QuickControlsProps> = props => {
         status={t.status}
         icon={t.icon}
         filledIcon={t.filledIcon}
-        shape={shape}
-        state={forcedStates?.[id] ?? t.state}
+        state={t.state}
         toggleRef={id === "wifi" ? tilesRef : undefined}
         menuLabel={t.detail ? S.optionsOf(t.label) : undefined}
         menu={t.detail ? menus[t.detail] : undefined}
@@ -344,58 +318,18 @@ export const QuickControls: FC<QuickControlsProps> = props => {
       />
     );
   };
-  const wide = (ids: QuickTileId[]) => <TileRow key={ids.join("-")} role="none">{ids.map(id => tile(id, "wide"))}</TileRow>;
-  const round = (ids: QuickTileId[]) => <TileRow key={ids.join("-")} role="none" $spread>{ids.map(id => tile(id, "round"))}</TileRow>;
-
-  const grid = layout === "pairs" ? (
-    <>
-      {wide(["wifi", "bluetooth"])}
-      {wide(["focus", "night"])}
-      {wide(["accessibility", "battery"])}
-      {wide(["dark", "airplane"])}
-      {wide(["recording", "awake"])}
-    </>
-  ) : layout === "round" ? (
-    <>
-      {wide(["wifi", "bluetooth"])}
-      {wide(["battery", "accessibility"])}
-      {round(["focus", "night", "dark"])}
-      {round(["airplane", "recording", "awake"])}
-    </>
-  ) : (
-    <>
-      {wide(["wifi", "bluetooth"])}
-      <TileRow role="none">
-        <Span role="none">{tile("battery", "wide")}</Span>
-        {tile("focus", "square")}
-        {tile("night", "square")}
-      </TileRow>
-      <TileRow role="none">
-        <Span role="none">{tile("accessibility", "wide")}</Span>
-        {tile("dark", "square")}
-        {tile("airplane", "square")}
-      </TileRow>
-      <TileRow role="none">
-        {tile("recording", "square")}
-        {tile("awake", "square")}
-        <Slot role="none" />
-        <Slot role="none" />
-      </TileRow>
-    </>
-  );
-
   const out = OUTPUTS.find(o => o.id === output)!;
 
   return (
     <Layout role="group" aria-label={S.controlCenter} testID={testID}>
       <Tiles role="group" aria-label={S.tiles} focusGroup testID={`${testID}-tiles`}>
-        {grid}
+        {TILES.map(row => <TileRow key={row.join("-")} role="none">{row.map(tile)}</TileRow>)}
       </Tiles>
       <Bars role="none">
-        <LevelBar label={S.brightness} icon={sunDim} value={brightness} look={sliderLook} testID={`${testID}-brightness`} onChange={setBrightness} />
+        <LevelBar label={S.brightness} icon={sunDim} value={brightness} testID={`${testID}-brightness`} onChange={setBrightness} />
         <SoundRow role="none">
           <VolumeBox role="none">
-            <LevelBar label={S.volume} icon={volume2} value={volume} look={sliderLook} testID={`${testID}-volume`} onChange={setVolume} />
+            <LevelBar label={S.volume} icon={volume2} value={volume} testID={`${testID}-volume`} onChange={setVolume} />
           </VolumeBox>
           <Menu
             label={S.output}
