@@ -43,6 +43,11 @@ Each entry says what changed, and one of:
 - **Note. A link that wraps has one focus ring** (T284). The keyboard focus, hover and press rings of a
   `Link` over several lines are one outline around the lines, with round corners, instead of a ring a line.
   Where two lines do not overlap sideways, each keeps its own. Nothing to change in an app.
+- **New. A package can keep its canvas entries out of the canvas's own list** (T1654): `"isListedInCanvas": false`
+  in its package.json's `kit` block, for entries that are not there to be browsed (screenshots for the
+  website). Naming the package's folder to `kit-canvas`, `snapshot` or `list` shows them, and a task's focused
+  preview finds them by title.
+
 - **Note. An app of the image has its icon there** (T869). `kit-react service-files` writes `Icon=<id>` in the
   app's desktop entry and the drawing that `kit.icon` names at `icons/hicolor/scalable/apps/<id>.svg`, as
   `kit-react package` does for a Flatpak: a fourth file, which the app's element installs. A `kit.icon` that
