@@ -5,7 +5,8 @@ status: in-progress
 owner: Store integration agent
 area: apps
 created: 2026-12-26
-updated: 2026-12-26T18:30Z
+updated: 2026-12-26T18:43Z
+blocked: Waiting for a sealed arm64 TEST image with OS T1448. All three local image records still predate open_mark. The installed notification, latency, app exit and guest shutdown remain unverified.
 parent: T1652
 ---
 
@@ -34,3 +35,10 @@ Use only a disposable TEST account and generated local material. Prepare the che
 - 2026-12-26T18:28Z The observer records one shared Watch, local List and Access for each reader and each changed committed answer. Mark and job values are compared by equality, with no paths, account details or raw readings in the trace.
   - The comparison will keep fixture observations separate, including each change’s time interval and the moment both Store readers agree.
 - 2026-12-26T18:30Z T1652 is on main as 4995895dc. The controller in the offline fixture is the same one that landed. The installed observer still needs the first compatible image.
+- 2026-12-26T18:31Z All four generated socket cases reproduced the earlier answers and cumulative counts byte for byte. The normal case used one Watch, six List and six Access per reader across five points, and no remote calls or writes.
+  - Both pages withheld a decision on the missing mark and older-service controls. Seven deliberately wrong evidence cases were rejected, including stale advice, late timing and generated evidence passed as if captured separately.
+- 2026-12-26T18:33Z The final comparison passed twice. The generated deadline control also disconnected both outstanding List calls and the shared Watch when the socket stayed silent.
+  - Run bash build/t1745-observer/replay. The notes and frozen traces include time bounds and checks against future independent fixture observations. No live service or account was touched.
+- 2026-12-26T18:33Z blocked: Waiting for a sealed arm64 TEST image with OS T1448. All three local image records still predate open_mark. The installed notification, latency, app exit and guest shutdown remain unverified.
+- 2026-12-26T18:43Z Coordinator replay matched all four generated controls on 4995895dc. With the old app still open both readers advised restart. After exit neither did. The shared observer used one Watch and six each of List and Access per reader across five points.
+  - Seven negative checks passed. A silent generated service released all three pending calls at deadline. The three local sealed arm64 disks still lack the service mark.

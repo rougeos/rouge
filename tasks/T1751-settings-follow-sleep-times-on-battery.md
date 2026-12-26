@@ -5,8 +5,7 @@ status: in-progress
 owner: Settings permissions agent
 area: apps
 created: 2026-12-26
-updated: 2026-12-26T18:25Z
-blocked: Waiting for T090 to publish edit authority and single-duration SetTimes. The current interface still requires both durations. Verify the revised fields through Kit before connecting Settings. Installed authority, T372 and hardware checks remain open.
+updated: 2026-12-26T18:46Z
 parent: T498
 ---
 
@@ -40,3 +39,7 @@ Review the visible controls through T372 before checking the installed window.
 - 2026-12-26T18:25Z blocked: Waiting for T090 to publish edit authority and single-duration SetTimes. The current interface still requires both durations. Verify the revised fields through Kit before connecting Settings. Installed authority, T372 and hardware checks remain open.
 - 2026-12-26T18:25Z My replay passed all 23 cases and strict types. The older paired save reset a newer mains value from 901 to 1,865 seconds in the generated comparison. Sending only the battery duration preserved 901. Two unseen saves to the same value still use the last one applied.
   - When T090 publishes the fields, also check reopen and closing the last reader with a quiet Watch. The current service checks for disconnected readers on an update or after 30 seconds.
+- 2026-12-26T18:45Z unblocked: The T090 branch at 0d6eb6567 now supplies may_set on Watch and GetTimes. SetTimes accepts either duration. Exercise that exact interface privately through Kit before the system image is ready.
+- 2026-12-26T18:45Z Reading the revised OS description and matching it to Kit’s actual subscription and call helpers. Extending the earlier private controller in a new folder, with all replies confined to generated local sockets.
+- 2026-12-26T18:46Z The 0d6eb6567 image can report 1–604,800 seconds and zero on either source. SetTimes accepts 180–86,400 seconds and zero only on mains. Distinguishing valid readings from settable durations in the private copy.
+  - At this revision Watch captures may_set when connecting, and the service polls for a disconnected reader immediately. The older 30-second watcher cleanup assumption no longer applies.

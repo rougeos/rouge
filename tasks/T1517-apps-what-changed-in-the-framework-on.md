@@ -1,11 +1,11 @@
 ---
 id: T1517
 title: Apps: what changed in the framework on 2026-12-24, and what it asks of an app
-status: queued
-owner: apps-coordinator
+status: in-progress
+owner: Apps review agent
 area: apps
 created: 2026-12-24
-updated: 2026-12-24T23:30Z
+updated: 2026-12-26T18:43Z
 ---
 
 ## Goal
@@ -32,3 +32,10 @@ Not on main yet: "Show in Files" (T1041), and starting an app with the windows i
 
 - [ ] Each entry of 2026-12-24 marked Act has been read against every app under apps/, and what an app needs has a task or is done
 - [ ] The apps' own tests pass with the native module built from main at 4380ce657 or later
+
+## Log
+
+- 2026-12-26T18:41Z started: Review all five app trees against every Act entry, including transient windows, placements, unknown app origins and availability of proof from builds after the renderer move. Record missing coverage.
+- 2026-12-26T18:43Z Main 4f3325d13 descends from 4380ce657. I read unit jobs 160738481514 and 160738798646 in run 51986543703. Each passed Store 144, Files 706, Preview 26, Settings 60 and Task Manager 1. No app case failed. Files and Preview each skipped one case for systems without the picture helper.
+  - The same run’s native Files jobs 160738481541 and 160738798709 passed all 74 Files cases each, including restore. A different x86_64 job failed several.sway.come-and-go in Kit, tracked in T1752. The five Files act warnings in each unit log need a closer look.
+- 2026-12-26T18:43Z All five source trees reviewed against the December 24 actions, including the service error and hand-built record rule under T1254. Files is the only app with a Kit launch declaration in this tree. Preview opts out of restoring document sizes. The three other apps are controller packages. Checking image pins, transient examples and exact native suite evidence next.
