@@ -29,6 +29,9 @@ Each entry says what changed, and one of:
 
 ## 2026-12-26
 
+- **New. `ProgressBar`** (T804): `<ProgressBar label={t`Copying 3 items`} value={share} />`, with `share` from 0 to
+  1, or `undefined` while the total is not known. The fill moves evenly from each share to the next by itself, so
+  give it the measured share each time you have one, once a second is enough; do not animate or smooth it in the app.
 - **Note. An app of the image has its icon there** (T869). `kit-react service-files` writes `Icon=<id>` in the
   app's desktop entry and the drawing that `kit.icon` names at `icons/hicolor/scalable/apps/<id>.svg`, as
   `kit-react package` does for a Flatpak: a fourth file, which the app's element installs. A `kit.icon` that
