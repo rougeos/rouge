@@ -636,7 +636,6 @@ pub const READY_BOUND: Duration = Duration::from_secs(2);
 /// session's first windows) are placed with the shell's exclusive zones
 /// already counted.
 pub struct ReadyWait {
-    notify: String,
     status: String,
     /// By shell process: still waited for.
     waiting: Vec<bool>,
@@ -647,10 +646,10 @@ pub struct ReadyWait {
 /// layer surface's first state committed, or the painter's global bound),
 /// or is left stopped, or at `READY_BOUND` from `start`, whichever comes
 /// first. Called before the shell's processes are started.
-pub fn wait_ready(state: &mut Comp, notify: String, status: String, start: Instant) {
+pub fn wait_ready(state: &mut Comp, status: String, start: Instant) {
     let waiting: Vec<bool> = state.shell.iter().map(|p| p.shows).collect();
     let none = !waiting.contains(&true);
-    state.ready_wait = Some(ReadyWait { notify, status, waiting, timer: None });
+    state.ready_wait = Some(ReadyWait { status, waiting, timer: None });
     if none {
         return send_ready(state, "no shell process to wait for");
     }
@@ -747,22 +746,17 @@ fn send_ready(state: &mut Comp, why: &str) {
     if let Some(t) = w.timer {
         state.handle.remove(t);
     }
-    match crate::session::notify(&w.notify, &format!("READY=1\nSTATUS={}", w.status)) {
-        Ok(()) => {
-            let u = state.usable_rect(state.main_screen());
-            tracing::info!(
-                "session: READY=1 sent {:.0} ms after start ({why}); usable area {},{} {}x{}",
-                state.ms_since_start(),
-                u.loc.x,
-                u.loc.y,
-                u.size.w,
-                u.size.h
-            );
-        }
-        Err(e) => {
-            state.failure = Some(format!("sd_notify: {e}"));
-            state.loop_signal.stop();
-        }
+    // (Not taken yet, it is told again; one that cannot be told at all ends us: session.rs.)
+    if state.unit_says(&[("READY", "1"), ("STATUS", &w.status)]) {
+        let u = state.usable_rect(state.main_screen());
+        tracing::info!(
+            "session: READY=1 sent {:.0} ms after start ({why}); usable area {},{} {}x{}",
+            state.ms_since_start(),
+            u.loc.x,
+            u.loc.y,
+            u.size.w,
+            u.size.h
+        );
     }
 }
 

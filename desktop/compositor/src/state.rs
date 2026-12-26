@@ -224,6 +224,8 @@ pub struct Comp {
     /// Who is told that nobody is using the machine (idle.rs).
     pub idle: crate::idle::Idle,
     pub away: crate::away::Away,
+    /// Who started us, as a unit (session.rs).
+    pub manager: crate::session::Manager,
     /// What keeps the screen on, and which apps the person stopped (awake.rs).
     pub awake: crate::awake::Awake,
     /// How each app is, for the shell's piece that shows it (apps.rs).
@@ -549,6 +551,7 @@ impl Comp {
             contexts,
             idle,
             away: crate::away::Away::new(),
+            manager: Default::default(),
             awake,
             apps: Default::default(),
             space,
