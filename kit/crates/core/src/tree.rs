@@ -760,7 +760,7 @@ impl Tree {
         let mut all = self.row_keys.borrow_mut();
         let (ver, keys) = all.entry(list).or_insert_with(|| (u64::MAX, RowKeys::default()));
         if *ver != n.ver {
-            keys.set(&self.placed(&n.children), |_| true);
+            keys.set(&self.placed(&n.children), n.props.estimate, |_| true);
             *ver = n.ver;
         }
         Some(read(keys))
@@ -791,7 +791,7 @@ impl Tree {
         for (list, (ver, keys)) in self.row_keys.borrow_mut().iter_mut() {
             let Some(n) = self.nodes.get(list) else { continue };
             if *ver != n.ver {
-                keys.set(&self.placed(&n.children), |child| is_held(*list, child));
+                keys.set(&self.placed(&n.children), n.props.estimate, |child| is_held(*list, child));
                 *ver = n.ver;
             }
         }

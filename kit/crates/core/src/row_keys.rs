@@ -4,6 +4,9 @@
 //!
 //! A row not mounted has its place's plain key. A row that is mounted takes the key its place had
 //! and keeps it, wherever it goes. No two places have one key at any time.
+//!
+//! The renderer keeps each row's measured height by its key. When the list's row height changes,
+//! every row not mounted takes a new key, so that no height measured before is used for it.
 
 use std::collections::{HashMap, HashSet};
 
@@ -21,6 +24,10 @@ pub struct RowKeys {
     at: HashMap<usize, NodeId>,
     /// The places whose plain key is used up, and the number of the one they have instead.
     places: HashMap<usize, u64>,
+    /// The number of every other place: 0 until the row height first changes.
+    plain: u64,
+    /// The row height the app gave, as last seen.
+    height: Option<Option<u32>>,
     /// The last number given out. One for the whole list, so that none comes twice.
     last: u64,
     version: u64,
@@ -43,7 +50,7 @@ impl RowKeys {
     }
 
     fn vacant(&self, i: usize) -> RowKey {
-        (i, self.places.get(&i).copied().unwrap_or(0))
+        (i, self.places.get(&i).copied().unwrap_or(self.plain))
     }
 
     fn use_up(&mut self, place: usize) {
@@ -54,12 +61,19 @@ impl RowKeys {
     /// The list's mounted rows are now `now`, as (place, child). `is_held` says of a child that
     /// has gone whether something is kept by its key that must not pass to what comes to its place
     /// later: its key is then given up with it.
-    pub fn set(&mut self, now: &[(usize, NodeId)], is_held: impl Fn(NodeId) -> bool) {
+    pub fn set(&mut self, now: &[(usize, NodeId)], height: Option<f32>, is_held: impl Fn(NodeId) -> bool) {
         let now: HashMap<usize, NodeId> = now.iter().copied().collect();
         let stay: HashSet<NodeId> = now.values().copied().collect();
         // Every place whose key can differ afterwards, with its key as it is.
         let places: HashSet<usize> = self.at.keys().chain(now.keys()).copied().chain(self.rows.values().map(|(_, key)| key.0)).collect();
         let before: Vec<(usize, RowKey)> = places.into_iter().map(|i| (i, self.key(i))).collect();
+        let height = height.map(f32::to_bits);
+        let is_new_height = self.height.replace(height).is_some_and(|was| was != height);
+        if is_new_height {
+            self.last += 1;
+            self.plain = self.last;
+            self.places.clear();
+        }
 
         let gone: Vec<NodeId> = self.rows.keys().filter(|c| !stay.contains(c)).copied().collect();
         let mut replaced = HashSet::new();
@@ -92,7 +106,8 @@ impl RowKeys {
             self.rows.insert(*child, (i, self.vacant(i)));
         }
         self.at = now;
-        if before.into_iter().any(|(i, key)| self.key(i) != key) {
+        // A new row height changes keys at places that no row has been at, too.
+        if is_new_height || before.into_iter().any(|(i, key)| self.key(i) != key) {
             self.version += 1;
         }
     }
@@ -108,6 +123,7 @@ mod tests {
         count: usize,
         rows: HashMap<usize, NodeId>,
         next: NodeId,
+        height: u8,
     }
 
     impl List {
@@ -129,7 +145,7 @@ mod tests {
 
         fn step(&mut self, roll: &mut impl FnMut(usize) -> usize) {
             let at = roll(self.count.max(1));
-            match roll(9) {
+            match roll(10) {
                 0 if self.count < 60 => {
                     let by = 1 + roll(5);
                     self.shift(at.min(self.count), by as isize);
@@ -168,6 +184,7 @@ mod tests {
                     self.rows.clear();
                     self.count = if roll(2) == 0 { 0 } else { roll(61) };
                 }
+                9 if roll(8) == 0 => self.height ^= 1,
                 _ => {}
             }
         }
@@ -189,18 +206,24 @@ mod tests {
         let (mut list, mut keys) = (List { count: 30, ..Default::default() }, RowKeys::default());
         for step in 0..5000 {
             let before: Vec<RowKey> = (0..list.count).map(|i| keys.key(i)).collect();
-            let (count, version) = (list.count, keys.version());
+            let (count, version, height_was) = (list.count, keys.version(), list.height);
             let was: HashSet<NodeId> = list.rows.values().copied().collect();
             list.step(&mut roll);
             let now: Vec<(usize, NodeId)> = list.rows.iter().map(|(&i, &c)| (i, c)).collect();
             let kept: Vec<(NodeId, RowKey)> = now.iter().filter(|(_, c)| was.contains(c)).map(|&(_, c)| (c, key_of(&keys, c))).collect();
             // Some rows that go hold something.
             let held = roll(3);
-            keys.set(&now, |c| c % 3 == held as NodeId);
+            let height = list.height;
+            keys.set(&now, Some(f32::from(height)), |c| c % 3 == held as NodeId);
             let after: Vec<RowKey> = (0..list.count).map(|i| keys.key(i)).collect();
             assert_eq!(after.iter().collect::<HashSet<_>>().len(), after.len(), "two places with one key at step {step}");
             for (child, key) in kept {
                 assert_eq!(key_of(&keys, child), key, "a row that stayed has another key at step {step}");
+            }
+            if list.height != height_was && step > 0 {
+                for (i, key) in after.iter().enumerate() {
+                    assert!(list.rows.contains_key(&i) || !before.contains(key), "place {i} keeps a key of the old height, step {step}");
+                }
             }
             if keys.version() == version {
                 for i in 0..count.min(list.count) {
@@ -213,10 +236,10 @@ mod tests {
     #[test]
     fn mounting_and_taking_away_change_no_key() {
         let mut keys = RowKeys::default();
-        keys.set(&[(0, 1), (1, 2)], |_| false);
-        keys.set(&[(1, 2), (2, 3)], |_| false);
-        keys.set(&[(40, 4)], |_| false);
-        keys.set(&[], |_| false);
+        keys.set(&[(0, 1), (1, 2)], None, |_| false);
+        keys.set(&[(1, 2), (2, 3)], None, |_| false);
+        keys.set(&[(40, 4)], None, |_| false);
+        keys.set(&[], None, |_| false);
         assert_eq!(keys.version(), 0);
         assert_eq!(keys.key(2), (2, 0));
     }
@@ -224,18 +247,27 @@ mod tests {
     #[test]
     fn a_held_row_takes_its_key_with_it() {
         let mut keys = RowKeys::default();
-        keys.set(&[(5, 1)], |_| false);
-        keys.set(&[], |c| c == 1);
+        keys.set(&[(5, 1)], None, |_| false);
+        keys.set(&[], None, |c| c == 1);
         assert_ne!(keys.key(5), (5, 0));
         assert_eq!(keys.version(), 1);
     }
 
     #[test]
+    fn a_new_height_renames_the_rows_not_mounted() {
+        let mut keys = RowKeys::default();
+        keys.set(&[(5, 1)], Some(24.0), |_| false);
+        keys.set(&[(5, 1)], Some(36.0), |_| false);
+        assert_eq!((keys.key(5), keys.version()), ((5, 0), 1));
+        assert_ne!(keys.key(6), (6, 0));
+    }
+
+    #[test]
     fn two_rows_put_above_twice() {
         let mut keys = RowKeys::default();
-        keys.set(&[(50, 1)], |_| false);
-        keys.set(&[(51, 2), (52, 1)], |_| false);
-        keys.set(&[(50, 3), (52, 2), (54, 1)], |_| false);
+        keys.set(&[(50, 1)], None, |_| false);
+        keys.set(&[(51, 2), (52, 1)], None, |_| false);
+        keys.set(&[(50, 3), (52, 2), (54, 1)], None, |_| false);
         let all: HashSet<RowKey> = (48..58).map(|i| keys.key(i)).collect();
         assert_eq!(all.len(), 10);
     }
