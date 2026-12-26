@@ -1813,21 +1813,11 @@ jobs:
           sudo podman rm -f "$cid" >/dev/null
           j=$(sudo python3 -I os/tools/kargs.py image "$r" --arch ${{ matrix.arch }})
           sudo rm -rf "$r"
-          quiet=$(echo "$j" | python3 -I -c 'import json,sys; print(json.dumps(json.load(sys.stdin)["quiet_start"]))')
           got=$(echo "$j" | python3 -I -c 'import json,sys; j=json.load(sys.stdin); print(j["import"], json.dumps(j["switch"]), "install:", json.dumps(j["install_switch"]))')
           want='off ["systemd.import_credentials=no"] install: {}'
           [ "$v" = rouge-test ] && want='on ["systemd.import_credentials=no", "systemd.import_credentials=yes"] install: {}'
           echo "import_credentials_$v=$got" | tee -a out/image-${{ matrix.arch }}.txt
           [ "$got" = "$want" ] || { echo "$v: credential switch is [$got], not [$want]" >&2; exit 1; }
-          # The picture of start-up (T217, D424): every image holds it, and
-          # the product images alone start quietly, so that it stays on screen.
-          # The signed start file is checked at sealing and in integrity.yml.
-          want='["quiet", "loglevel=3", "vt.global_cursor_default=0"]'
-          [ "$v" = rouge-test ] && want='[]'
-          echo "quiet_start_$v=$quiet" | tee -a out/image-${{ matrix.arch }}.txt
-          [ "$quiet" = "$want" ] || { echo "$v: quiet start words are $quiet, not $want" >&2; exit 1; }
-          sudo podman run --rm localhost/$v:${{ matrix.arch }} test -s /usr/share/rouge/splash.bmp \
-            || { echo "$v: no picture of start-up (/usr/share/rouge/splash.bmp)" >&2; exit 1; }
         done
         # System and configuration extensions (task T218, spec 21 section
         # 2.7), in every image: every unit whose name holds sysext or confext
@@ -2011,6 +2001,28 @@ jobs:
             localhost/$v:${{ matrix.arch }} /usr/bin/python3 -I /tmp/image-absent check 2>&1 \
             | sed "s/^/$v: /" | tee -a out/image-${{ matrix.arch }}.txt
           [ "${PIPESTATUS[0]}" = 0 ] || { echo "$v: a removed file is back, or a needed one is gone (os/tools/image-absent)" >&2; exit 1; }
+        done
+    # The picture of start-up (T217, D424): every image holds it, and the
+    # product images alone start quietly, so that it stays on screen. The
+    # signed start file is checked at sealing and in integrity.yml. A step of
+    # its own: "Lint and measure" is at GitHub's limit for one run block.
+    - name: Quiet start and its picture, in each image
+      run: |
+        for v in $PRODUCTS rouge-test; do
+          r=$(mktemp -d)
+          mkdir -p "$r/usr/lib"
+          cid=$(sudo podman create localhost/$v:${{ matrix.arch }} true)
+          sudo podman cp "$cid:/usr/lib/bootc" "$r/usr/lib/"
+          sudo podman rm -f "$cid" >/dev/null
+          quiet=$(sudo python3 -I os/tools/kargs.py image "$r" --arch ${{ matrix.arch }} \
+            | python3 -I -c 'import json,sys; print(json.dumps(json.load(sys.stdin)["quiet_start"]))')
+          sudo rm -rf "$r"
+          want='["quiet", "loglevel=3", "vt.global_cursor_default=0"]'
+          [ "$v" = rouge-test ] && want='[]'
+          echo "quiet_start_$v=$quiet" | tee -a out/image-${{ matrix.arch }}.txt
+          [ "$quiet" = "$want" ] || { echo "$v: quiet start words are $quiet, not $want" >&2; exit 1; }
+          sudo podman run --rm --network none localhost/$v:${{ matrix.arch }} test -s /usr/share/rouge/splash.bmp \
+            || { echo "$v: no picture of start-up (/usr/share/rouge/splash.bmp)" >&2; exit 1; }
         done
     # The font preferences (task T373, os/docs/fonts.md) in every image: the
     # file under /usr, linked from /etc/fonts/conf.d and read by fontconfig

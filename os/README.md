@@ -84,6 +84,7 @@ The specs that matter most here: [07](../specs/07-from-source-base.md) (why a fr
 | `dev-publish` | Publishes the TEST/dev image `ghcr.io/rougeos/rouge-dev` and its installer disks (`push`, `pull`, `index`, `release`, `prune`, `check-size`, `self-test`; D189, task T214). It writes to ghcr.io and the Release only from a run of `main`. |
 | `disk-sampler` | Records peak disk use, and the least memory available, while a job runs (`start`, `stop`). |
 | `export-image` | Checks an image element out of BuildStream as an OCI archive (`TARGET` chooses the image; default `oci/image.bst`). |
+| `workflow-step-length` | The longest step script of each workflow, failing above GitHub's 21,000 characters; run before a push that changes one (`self-test`). |
 | `flatpak-ceiling-lint` | The lint of an image's Flatpak ceiling, for a TEST or a product image, with a `self-test` ([docs/flatpak-ceiling.md](docs/flatpak-ceiling.md), task T277). |
 | `app-publish` | Signs built apps into the published repository and copies it to a folder in the order clients need ([docs/app-delivery.md](docs/app-delivery.md), task T245). |
 | `gh-cache` | Housekeeping of GitHub's Actions cache: `usage`; `check` that a save was not refused; `prune` the older entries of a family; `sweep` the entries of merged and deleted branches (task T084). |
