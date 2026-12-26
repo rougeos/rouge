@@ -48,7 +48,7 @@ python3 -I - <<'PY'
 path = "src/udev.rs"
 text = open(path).read()
 for old, new in (('std::thread::Builder::new().name("screens".into()).spawn(move || {', 'Ok::<(), std::io::Error>((move || {'),
-                 ('            let _ = done.send(work(card));\n        });', '            let _ = done.send(work(card));\n        })());')):
+                 ('            let _ = done.send(result);\n        });', '            let _ = done.send(result);\n        })());')):
     assert text.count(old) == 1, (old, text.count(old))
     text = text.replace(old, new)
 open(path, "w").write(text)
