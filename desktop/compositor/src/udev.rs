@@ -1090,7 +1090,7 @@ pub fn open(choice: RendererChoice, device: Option<&Path>) -> Result<Option<Udev
     };
     let gles = |(display, device, software): (EGLDisplay, EGLDevice, bool)| -> Result<(GlesRenderer, Option<DrmNode>, String), String> {
         let context = EGLContext::new(&display).map_err(|e| format!("EGL context: {e}"))?;
-        let mut renderer = unsafe { GlesRenderer::new(context) }.map_err(|e| format!("GLES renderer: {e}"))?;
+        let mut renderer = crate::backend::gles_renderer(context).map_err(|e| format!("GLES renderer: {e}"))?;
         let name = gl_name(&mut renderer);
         // A software EGL device (llvmpipe) is allowed on purpose: a VM has
         // no other. It has no render node, so dmabuf is not offered.
