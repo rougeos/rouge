@@ -17,6 +17,13 @@ How claims are marked: **[src]** read in the public page that is linked. **[code
 9. **Ordinary apps** use the same engine as the browser. A second one doubles the holes to close and saves nothing on the disk.
 10. **First:** the sandbox trial, then the engine moved out of the app's process, both with prebuilt binaries. A build machine is rented only after those two.
 
+**What I am least sure of,** worst first:
+
+1. **The sandbox.** Nobody has run Chromium in Flatpak on our image. That its pages' processes accept the stricter way is my inference.
+2. **The work.** "Tens of patches, not hundreds" is a guess, and so is what an upgrade costs us, until step 6 of the first month.
+3. **Memory for each app.** 220 to 310 MB is a sum from the desk study, not a measurement of this design.
+4. **Licenses and terms.** The codec fees come from a search result, and I have not read Google's terms for the extension store and the list of dangerous sites.
+
 ## 1. Which layer
 
 | | On `chrome/` (recommended) | On `content/` with the extension layer | The ready-made framework (CEF), patched |
@@ -95,12 +102,14 @@ No team size that I found is published beside these. Vivaldi's figures are from 
 | Our JavaScript and the engine's loop | Share one main thread. The proof already froze once on this **[ours]** | Apart | Apart |
 | Cookies and passwords | In the app's process, beside its code and packages | In the engine's process, in the app's own folder | One process holds those of all apps |
 | A new engine without the app | Must match how the app was compiled | Only the messages must match | The same |
-| Permissions | The app's | The app's | Needs a program outside every app's sandbox, against D413 |
+| Permissions | The app's | The app's | No longer the app's own: one program serves apps that may do different things |
 | Memory: a browser and five apps, one small page each | About the same as the next | About 1.1 to 1.6 GB for the five **[inf]** | About 0.3 to 0.4 GB for the five **[inf]** |
 
 The memory line is a sum from the desk study's figures: an engine with no page is 193 to 286 MB, a small page 24 to 28 MB. It was measured in a Linux virtual machine with no graphics card, not on our image.
 
-**Recommended: a program of its own for each app.** Microsoft's web view does the same: a browser process apart from the app, one for each data folder, a `ProcessFailed` event, and updates without the app **[src]** ([process model](https://learn.microsoft.com/en-us/microsoft-edge/webview2/concepts/process-model)).
+**Recommended: a program of its own for each app.** One engine for the whole account would save about 1 GB with five such apps open. But one process would then hold every app's cookies and sign-ins, one crash would stop them all, and what it may do would no longer be what the person allowed that app.
+
+Microsoft's web view does the same: a browser process apart from the app, one for each data folder, a `ProcessFailed` event, and updates without the app **[src]** ([process model](https://learn.microsoft.com/en-us/microsoft-edge/webview2/concepts/process-model)).
 
 To hold the memory down **[inf]**: the program starts with the first page and ends some time after the last one closes. A sign-in page then costs its 250 MB for a minute and not all day.
 
@@ -244,8 +253,17 @@ These differ in how far they optimize, so they compare only roughly. **After a s
 | GitHub's larger runners, a paid plan needed | Linux 64: $0.162; arm 64: $0.098; Mac 12: $0.077 a minute | The same place as our other builds; 6 hours a job |
 | Amazon, by the hour | 64 processors and 128 GB: $3.45; arm: $2.55 | A machine of ours while it runs; the disk is extra |
 | Hetzner AX162, by the month | €614, and €304 once | 48 cores, always there: about €7,700 the first year |
+| A machine of our own, bought ([System76 Thelio Major](https://system76.com/desktops/thelio-major)) | From $7,999 with 24 cores. With 64 cores about $11,500 **[inf]**, before more memory | Always there, for releases and patch work. macOS needs a Mac beside it, from $2,499 ([Mac Studio](https://www.apple.com/shop/buy-mac/mac-studio)) |
 
 I take the Linux runner those builds name to be the 64-processor one in the price list. At 68 releases a year that is about **$1,200 for Linux and $3,600 for four targets** by the minute, each built once. Failed and trial builds come on top; I would plan for double.
+
+The shop does not show its price for 64 cores. I added the difference between the two processors' launch prices, $4,999 and $1,499 **[src]** ([Tom's Hardware](https://www.tomshardware.com/pc-components/cpus/threadripper-9000-cpus-will-revive-the-hedt-market-on-july-31-starting-at-usd1-499-for-24-cores-the-flagship-64-core-chip-will-set-you-back-usd4-999)).
+
+**What a machine of our own does to a release:**
+
+- **Time.** That 64-core processor built Chromium in 48 minutes in a test on Windows **[src]** ([Gamers Nexus](https://gamersnexus.net/cpus/amd-threadripper-9980x-64-core-cpu-review-benchmarks), August 2025; not a release build). One machine builds the targets one after another: about an hour and a half for both Linux ones, where two rented machines take under an hour **[inf]**. Both fit the two days.
+- **Money.** For releases alone it takes about nine years to pay for itself with Linux only, and about four with a Mac and all targets; half that if we build everything twice **[inf]**. It pays sooner if someone works on patches every day.
+- **Risk.** When it is off or broken, no repair goes out. So renting has to stay ready as the second way.
 
 **Caches.** Chromium's build tool can keep each compiled piece in a shared store **[src]** (the Linux page above). It helps patch work and little at a new version. Only our own machines may write to it: whoever writes there writes our engine.
 
@@ -349,13 +367,27 @@ What this plan asks the image and the delivery to carry or offer. A list, not a 
 
 ## For the owner
 
+By when an answer holds up work. Step 1, the sandbox trial, needs none.
+
+### Before step 2, the engine in a program of its own
+
 | # | Question | I recommend | What it costs |
 | --- | --- | --- | --- |
-| 1 | Where is the engine built? | Rented by the minute for releases, by the hour for patch work. Buy or rent by the month only after step 6 | About $1,200 a year for Linux and $3,600 for four targets, twice that with trials. An account with a provider |
-| 2 | Do we follow the fast channel or the slow one? | The fast one | About 68 releases a year, 26 of them new versions at today's rhythm. The slow one has 6 or 7 new versions a year, but Chromium itself advises against it where security comes first |
-| 3 | May a repair go out when all checks pass, with nobody's word? | Yes for repairs, no for new versions | A bad one can reach people before anyone looked. With a person in between, a weekend can cost the two days |
-| 4 | An open browser goes on with the old engine. How hard does it ask to be restarted? | A quiet mark; a clear message when the hole is already in use; never by itself | Some people stay on an old engine for days |
-| 5 | Is 220 to 310 MB for each app with an open page acceptable? | Yes, with the engine ended soon after its last page closes | About 1 GB more than one shared engine with five such apps open. The shared one would hold every app's sign-ins and run outside their sandboxes |
+| 1 | Is 220 to 310 MB for each app with an open page acceptable? | Yes, with the engine ended soon after its last page closes | About 1 GB more than one shared engine, with five such apps open. The shared one would hold every app's sign-ins in one process, stop all of them in one crash, and have permissions that are no longer each app's own |
+
+### Before step 4, when something is rented
+
+| # | Question | I recommend | What it costs |
+| --- | --- | --- | --- |
+| 2 | Where is the engine built: rented by the minute or hour, rented by the month, or on a machine we buy? | By the minute for releases, by the hour for patch work. Decide on a machine by the month or a bought one after step 6, when the work is known | By the minute: about $1,200 a year for Linux, $3,600 for four targets, twice that with trials, and an account with a provider. By the month: about €7,700 the first year. Bought: about $11,500, and a Mac from $2,499 |
+| 3 | Do we follow the fast channel or the slow one? | The fast one | About 68 releases a year, 26 of them new versions at today's rhythm. The slow one has 6 or 7 new versions a year, but Chromium itself advises against it where security comes first |
+
+### Before anything is public
+
+| # | Question | I recommend | What it costs |
+| --- | --- | --- | --- |
+| 4 | May a repair go out when all checks pass, with nobody's word? | Yes for repairs, no for new versions | A bad one can reach people before anyone looked. With a person in between, a weekend can cost the two days |
+| 5 | An open browser goes on with the old engine. How hard does it ask to be restarted? | A quiet mark; a clear message when the hole is already in use; never by itself | Some people stay on an old engine for days |
 | 6 | H.264 and AAC: in the engine, in a package beside it, or not at all? | A package beside it, and a lawyer's reading before the first public release | The reading, and perhaps fees later. Without them many videos do not play |
 | 7 | The extension store, the list of dangerous sites and some updates are Google's services, and some need keys from Google. Do we use them? | Yes for the store and the list, after their terms are read. I have not read them | Addresses and requests go to Google, which people should be told. Without the store, extensions are installed from files |
 
