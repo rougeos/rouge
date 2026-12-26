@@ -10,7 +10,8 @@ mkdir -p "$D/rpms" "$D/root"
 D=$(cd "$D" && pwd)
 start=$(date +%s)
 if [ ! -e "$D/root/done" ]; then
-  dnf download -q --resolve --setopt=cachedir="$D/cache" --destdir "$D/rpms" \
+  # (Without the 32-bit packages, which x86_64 offers too and which do not resolve.)
+  dnf download -q --resolve --exclude='*.i686' --setopt=cachedir="$D/cache" --destdir "$D/rpms" \
     gtk4 gtk3 python3-gobject gobject-introspection \
     python3-pyqt6 python3-pyqt6-base qt6-qtdeclarative qt6-qtwayland \
     firefox chromium ${TOOLKITS_EXTRA:-} >/dev/null

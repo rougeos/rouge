@@ -271,7 +271,7 @@ const Bay = tiwi(Column)`
   pt-2
   pb-3
   bg-black
-  rounded-bl-[16px]
+  rounded-es-[16px]
   corner-continuous
 `;
 

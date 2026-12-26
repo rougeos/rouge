@@ -23,6 +23,9 @@ export type ServiceSocket =
 export interface ServiceAddress {
   /** The interface's name, which its methods and its errors start with. */
   readonly interface: string;
+  /** The name it had before, while a service may still know only that one. It is asked by this name
+   *  when it does not know the other, and has done nothing. */
+  readonly formerInterface?: string;
   readonly socket: ServiceSocket;
 }
 
@@ -36,6 +39,9 @@ export interface ServiceMethod<P extends object, R> {
   readonly read: (parameters: unknown) => R;
   /** The longest wait: for the answer (10 s), or, when followed, for each next one (30 s). */
   readonly timeoutMs?: number;
+  /** It answers each time something changes, which may be never: followed, only its first answer is
+   *  waited for. A source reads it (serviceSource.ts). */
+  readonly isSubscription?: boolean;
   /** The longest answer taken: 1 MiB. */
   readonly maxBytes?: number;
 }
@@ -78,13 +84,13 @@ const FULL_PAUSE_MS = 50;
 
 /** Asks once and waits for the one answer. It rejects never. */
 export function callService<P extends object, R>(method: ServiceMethod<P, R>, parameters: P, options: CallOptions = {}): Promise<ServiceResult<R>> {
-  return exchange(method, parameters, options.signal, undefined);
+  return ask(method, parameters, options.signal, undefined);
 }
 
 /** Asks once, and gives each answer before the last to `onProgress`. It rejects only with what
  *  `onProgress` throws. */
 export function followService<P extends object, R>(method: ServiceMethod<P, R>, parameters: P, options: FollowOptions<R>): Promise<ServiceResult<R>> {
-  return exchange(method, parameters, options.signal, options.onProgress);
+  return ask(method, parameters, options.signal, options.onProgress);
 }
 
 function socketPath(socket: ServiceSocket): string | undefined {
@@ -104,6 +110,18 @@ function notSentReason(code: string | undefined): NotSentReason {
 
 function isRecord(v: unknown): v is Record<string, unknown> {
   return typeof v === "object" && v !== null && !Array.isArray(v);
+}
+
+/** What a service answers to a name it does not know. Ours say `MethodNotFound` for both. */
+const NOT_KNOWN_THERE: readonly string[] = ["org.varlink.service.InterfaceNotFound", "org.varlink.service.MethodNotFound"];
+
+async function ask<P extends object, R>(
+  method: ServiceMethod<P, R>, parameters: P, signal: AbortSignal | undefined, onProgress: ((value: R) => void) | undefined,
+): Promise<ServiceResult<R>> {
+  const result = await exchange(method, parameters, signal, onProgress);
+  const { formerInterface, ...service } = method.service;
+  if (!formerInterface || result.kind !== "failed" || !NOT_KNOWN_THERE.includes(result.error)) return result;
+  return exchange({ ...method, service: { ...service, interface: formerInterface } }, parameters, signal, onProgress);
 }
 
 function exchange<P extends object, R>(
@@ -157,7 +175,8 @@ function exchange<P extends object, R>(
         return lose("unreadable");
       }
       if (isLast) return finish({ kind: "done", value });
-      wait.refresh();
+      if (method.isSubscription) clearTimeout(wait);
+      else wait.refresh();
       try {
         onProgress?.(value);
       } catch (error) {

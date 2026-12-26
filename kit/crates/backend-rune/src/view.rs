@@ -5,7 +5,7 @@ use std::time::Instant;
 
 use kit_core::NodeId;
 use kit_core::props::{Axis, BindTarget};
-use kit_core::protocol::{Event, Kind, listen};
+use kit_core::protocol::{Event, Kind, PressMods, listen};
 use kit_core::role::Role;
 use kit_core::style::{Direction, Env, Inherited, Length, Style, single_line_input_padding};
 use kit_core::theme;
@@ -53,6 +53,35 @@ fn own_curve(n: &kit_core::tree::Node) -> Option<Curve> {
     kit_core::motion::own_curve(p, &st)
 }
 
+/// What is told of a press beside its element: the keys held with it, its place in a run of quick presses
+/// (`presses`, 0 for a key and for assistive technology), and whether it came too early (signals.rs).
+pub(crate) fn press_mods(h: &Host, tx: &Tx, presses: u32) -> PressMods {
+    let m = tx.mods();
+    PressMods { shift: m.shift, cmd: m.cmd, alt: m.alt, count: presses, early: crate::signals::early(h, tx, presses) }
+}
+
+/// The environment a node resolves in and the curve its size and place follow, as `build` works
+/// them out on its way down to it.
+pub(crate) fn way_down(h: &Host, id: NodeId, mut env: Env) -> (Env, Option<Curve>) {
+    let tree = h.tree();
+    let follow = |plan: &kit_core::motion::Plan, children: &[NodeId]| kit_core::motion::flow(plan, children.iter().map(|c| tree.nodes.get(c).and_then(|n| own_curve(n))));
+    let (mut above, mut at) = (Vec::new(), id);
+    while let Some(n) = tree.nodes.get(&at) {
+        above.push((at, n));
+        at = n.parent;
+    }
+    let top: Vec<NodeId> = tree.drawn_in(h.root).collect();
+    let mut flow = follow(&Default::default(), &top);
+    while let Some((at, n)) = above.pop() {
+        env = env.within(&n.props);
+        if at != id {
+            let (st, _) = h.overrides().effective_style(&tree, at, &env);
+            flow = follow(&kit_core::motion::plan(&n.props, &st, flow), &n.children);
+        }
+    }
+    (env, flow)
+}
+
 /// Whether a node is marked `group`, from its style before resolution (enough for its
 /// neighbours' `adjacent-active:`; a group is not made one by a variant).
 fn is_group(n: &kit_core::tree::Node) -> bool {
@@ -65,11 +94,25 @@ fn follows_neighbours(n: &kit_core::tree::Node) -> bool {
     [&n.props.tw, &n.props.style].into_iter().flatten().any(|s| s.adjacent_press.is_some() || s.dark.as_ref().is_some_and(|d| d.adjacent_press.is_some()))
 }
 
+/// The key of the member of focus group `group` that is chosen: a selected node, or a checked
+/// radio (another checked node, such as a switch among a group's tiles, is on, not chosen).
+/// The members of a focus group inside it are that group's.
+fn chosen_member(tree: &kit_core::tree::Tree, group: NodeId) -> Option<String> {
+    tree.nodes.get(&group)?.children.iter().find_map(|id| {
+        let n = tree.nodes.get(id)?;
+        if n.props.selected || (n.props.role == Some(Role::Radio) && n.props.checked == Some(true)) {
+            return Some(n.key.clone());
+        }
+        if n.props.focus_group { None } else { chosen_member(tree, *id) }
+    })
+}
+
 /// `flow`: the curve this node's size and place follow when it has none of its own.
 pub(crate) fn build(h: &Host, id: NodeId, inh: &Inherited, env: Env, flow: Option<Curve>) -> El {
     // Taken first, so a cached subtree cannot leave it set for the next element.
     let row_root = crate::rows::take_row_root();
-    let Some(n) = h.tree.nodes.get(&id) else { return el() };
+    let tree = h.tree();
+    let Some(n) = tree.nodes.get(&id) else { return el() };
     // A subtree with no text input and no virtual list is reused while its version, the
     // breakpoint, the appearance, what it inherits and the curve it follows are unchanged. (An
     // input's editor lives outside the tree's versions, so subtrees with inputs are rebuilt.)
@@ -83,19 +126,24 @@ pub(crate) fn build(h: &Host, id: NodeId, inh: &Inherited, env: Env, flow: Optio
         // A picture settled or was asked for again (image.rs).
         ver = mix(ver, crate::image::revision());
         ver = mix(ver, row_root as u64);
+        // What a menu in a popup paints (popups.rs, `blur_behind`).
+        #[cfg(feature = "overlay-surfaces")]
+        {
+            ver = mix(ver, crate::popups::is_blurred() as u64);
+        }
         // An element beside groups starts as their forced press says (a preview's pressed
         // neighbour), which its own version does not see.
         if follows_neighbours(n)
-            && let Some(parent) = h.tree.nodes.get(&n.parent)
+            && let Some(parent) = tree.nodes.get(&n.parent)
         {
-            for s in crate::group_press::neighbours(&parent.children, id, |s| h.tree.nodes.get(&s).is_some_and(is_group)) {
-                ver = mix(ver, h.tree.nodes[&s].props.forced().press as u64 + 1);
+            for s in crate::group_press::neighbours(&parent.children, id, |s| tree.nodes.get(&s).is_some_and(|n| is_group(n))) {
+                ver = mix(ver, tree.nodes[&s].props.forced().press as u64 + 1);
             }
         }
         // What the window's own controls take, for the element that holds them (window.rs).
-        ver = mix(ver, crate::window::version());
+        ver = mix(ver, crate::window::version(h.slot));
         // Window-relative lengths depend on the exact size, not only on the breakpoint.
-        if h.tree.window_relative {
+        if tree.window_relative {
             ver = mix(ver, (env.width.to_bits() as u64) << 32 | env.height.to_bits() as u64);
         }
         // The memo's id becomes the element's key, so it is the node's own key; for a scroll area
@@ -111,16 +159,19 @@ pub(crate) fn build(h: &Host, id: NodeId, inh: &Inherited, env: Env, flow: Optio
 /// `row_root`: the element is the root of a list's row (rows::row_root).
 fn build_inner(h: &Host, id: NodeId, inh: &Inherited, env: Env, flow: Option<Curve>, row_root: bool) -> El {
     h.built.set(h.built.get() + 1);
-    let n = &h.tree.nodes[&id];
+    let tree = h.tree();
+    let n = &tree.nodes[&id];
     let p = &n.props;
     // An element marked inactive draws itself and its subtree as in an inactive window, and one
     // that names an appearance in it (overlays opened from inside included: they are built here).
     let env = env.within(p);
     // tw, then style, resolved for the environment and states, with the forced interaction
     // states (the `force` prop and review requests, joined in the core) painted in.
-    let (mut st, forced_ring) = h.overrides.effective_style(&h.tree, id, &env);
+    let (mut st, forced_ring) = h.overrides().effective_style(&tree, id, &env);
     let inh2 = inh.with(&st);
     let ts = inh2.text_style();
+    // A box that clips its children and casts a shadow holds them in a box of their own (clip_box.rs).
+    let held = (n.kind == Kind::View).then(|| crate::clip_box::split(&mut st)).flatten();
     if n.kind == Kind::Input
         && !p.multiline
         && let Some(pad) = single_line_input_padding(&st, &ts)
@@ -133,6 +184,11 @@ fn build_inner(h: &Host, id: NodeId, inh: &Inherited, env: Env, flow: Option<Cur
         Kind::View => {
             if st.dir == Some(Direction::Row) { row() } else { col() }
         }
+        // A window's content fills it.
+        Kind::Window => {
+            let e = if st.dir == Some(Direction::Row) { row() } else { col() };
+            e.w_full().h_full().min_h(0.0)
+        }
         Kind::ShellSurface => crate::shell::element(id, p.shell.as_ref(), st.dir == Some(Direction::Row)),
         Kind::Image => crate::image::element(id, &n.key, p.image.as_ref(), p.ev, st.dir == Some(Direction::Row), st.radius.unwrap_or(0.0)),
         Kind::Scroll => {
@@ -143,25 +199,7 @@ fn build_inner(h: &Host, id: NodeId, inh: &Inherited, env: Env, flow: Option<Cur
                 (true, false) => row().scroll_x(),
                 _ => col().scroll(ScrollSpec::default()),
             };
-            let mut s = s.min_h(0.0);
-            if p.scroll_value.is_some() || p.listens(listen::SCROLL) {
-                let name = p.scroll_value.clone();
-                let report = p.listens(listen::SCROLL);
-                // Answers the `scroll` request with the top before the first scroll.
-                shared().scrolls.entry(id).or_insert([0.0, 0.0]);
-                s = s.on_scroll_offset(move |pos| {
-                    let mut sh = shared();
-                    sh.scrolls.insert(id, pos.offset);
-                    if let Some(name) = &name {
-                        sh.set_value(name, pos.offset[1], true)
-                    }
-                    drop(sh);
-                    if report {
-                        emit(Event::Scroll { id, x: pos.offset[0], y: pos.offset[1] })
-                    }
-                });
-            }
-            s
+            reports_scroll(s.min_h(0.0), id, p)
         }
         Kind::VList => {
             let count = p.count.unwrap_or(0);
@@ -178,16 +216,20 @@ fn build_inner(h: &Host, id: NodeId, inh: &Inherited, env: Env, flow: Option<Cur
                     est,
                     move |h: &Host, i| -> Cow<'_, str> { Cow::Owned(crate::rows::key(h, id, i)) },
                     // A row the core lacks is waited for, not drawn empty (D70; rows.rs).
-                    move |h: &Host, i| match h.tree.row(id, i) {
-                        Some(c) => {
-                            crate::rows::built(id, i, false);
-                            crate::rows::row_root();
-                            build(h, c, &inh3, env, None)
+                    move |h: &Host, i| {
+                        let row = h.tree().row(id, i);
+                        match row {
+                            Some(c) => {
+                                crate::rows::built(id, i, false);
+                                crate::rows::row_root();
+                                build(h, c, &inh3, env, None)
+                            }
+                            None => crate::rows::missing(h, id, i, count, est, &inh3, env),
                         }
-                        None => crate::rows::missing(h, id, i, count, est, &inh3, env),
                     },
                 )
-                .virtual_rows_version(n.ver);
+                // The list's own id too: a list made anew at the same element has other keys.
+                .virtual_rows_version((id, tree.row_keys_version(id)));
             let list = crate::rows::anchoring(list, id);
             let list_key = n.key.clone();
             shared().scrolls.entry(id).or_insert([0.0, 0.0]);
@@ -206,12 +248,13 @@ fn build_inner(h: &Host, id: NodeId, inh: &Inherited, env: Env, flow: Option<Cur
         Kind::TList => crate::template::list(h, id, n.ver, &n.key, &inh2, env),
         // A text with runs inside: one paragraph (paragraph.rs). Its runs are drawn by it and
         // never built on their own.
-        Kind::Text if kit_core::paragraph::Paragraph::is_paragraph(&h.tree, id) => {
+        Kind::Text if kit_core::paragraph::Paragraph::is_paragraph(&tree, id) => {
             let e = crate::paragraph::element(h, id, &inh2, &ts, env);
             paint::apply_text(e, &st, &inh2, dark)
         }
         Kind::Text | Kind::Raw => {
             let t = p.text.clone().unwrap_or_default();
+            crate::script_fonts::prepare(&t);
             let mut e = text(t.clone()).font(paint::text_style(&ts));
             // An underlined text: the underline in its own colour, under all of it.
             if inh2.ul == Some(true) && !t.is_empty() {
@@ -229,7 +272,9 @@ fn build_inner(h: &Host, id: NodeId, inh: &Inherited, env: Env, flow: Option<Cur
             let c = inh2.color.as_ref().map(|c| c.resolve(dark)).unwrap_or(theme::text(dark));
             match &p.glyph {
                 Some(g) => rune::icon(icons::drawing(g, p.stroke.unwrap_or(2.0), p.filled), size).color(color(c)),
-                None => el().size(size, size),
+                // No glyph: its room alone. A reader is told nothing of it: VoiceOver reads a row by the
+                // first thing in it, and said nothing for a sidebar's row without an icon.
+                None => el().size(size, size).role(role(Role::None)),
             }
         }
         Kind::Input => {
@@ -241,9 +286,15 @@ fn build_inner(h: &Host, id: NodeId, inh: &Inherited, env: Env, flow: Option<Cur
                     &fallback
                 }
             };
+            crate::script_fonts::prepare(&edit.text);
+            // What an input method is composing is drawn before it is part of the text.
+            if let Some((composed, _)) = edit.preedit() {
+                crate::script_fonts::prepare(composed);
+            }
             let mut e = text_input(edit, paint::text_style(&ts));
             e = paint::apply_text(e, &st, &inh2, dark);
             if let Some(ph) = &p.placeholder {
+                crate::script_fonts::prepare(ph);
                 let c = match &st.ph {
                     Some(c) => color(c.resolve(dark)),
                     None => color(inh2.color.as_ref().map(|c| c.resolve(dark)).unwrap_or(theme::placeholder_base(dark))).alpha(theme::PLACEHOLDER_ALPHA),
@@ -281,16 +332,12 @@ fn build_inner(h: &Host, id: NodeId, inh: &Inherited, env: Env, flow: Option<Cur
                 // A multi-line field: Return starts a new line; Command (Ctrl) + Return submits.
                 e = e.return_inserts_newline(true)
             }
-            e = e.on_edit_opt(rune::edit_access_opt(move |h: &mut Host| h.editors.get_mut(&id))).on_input_change(move |h: &mut Host, _tx: &mut Tx| {
-                let Some(v) = h.editors.get(&id).map(|e| e.text.clone()) else { return };
-                if let Some(seq) = h.tree.input_edited(id, &v) {
-                    emit(Event::Input { id, v, seq })
-                }
-            });
+            e = e.on_edit_opt(rune::edit_access_opt(move |h: &mut Host| h.editors.get_mut(&id))).on_input_change(move |h: &mut Host, _tx: &mut Tx| h.tell_text(id));
             if p.listens(listen::SUBMIT) {
                 e = e.on_submit(move |h: &mut Host, tx: &mut Tx| {
-                    if let (Some(ed), Some(i)) = (h.editors.get(&id), h.tree.inputs.get(&id)) {
-                        emit(Event::Submit { id, v: ed.text.clone(), seq: i.seq })
+                    let seq = h.tree().inputs.get(&id).map(|i| i.seq);
+                    if let (Some(ed), Some(seq)) = (h.editors.get(&id), seq) {
+                        emit(Event::Submit { id, v: ed.text.clone(), seq, early: crate::signals::early(h, tx, 0) })
                     }
                     tx.live_only();
                 });
@@ -312,6 +359,14 @@ fn build_inner(h: &Host, id: NodeId, inh: &Inherited, env: Env, flow: Option<Cur
     // A multi-line field is drawn as a box that scrolls its text inside (multiline_box): the box
     // takes the element's frame, paint and ring, the field inside it the padding and the text.
     let boxed = (n.kind == Kind::Input && p.multiline).then(|| multiline_split(&st));
+    // The window's material where our compositor paints its background (material.rs): its shadow is
+    // kept out from under it, as its own background would.
+    if p.is_window_material && env.material_filled {
+        st.fill = None;
+        if st.shadow.is_some() {
+            e = e.shadow_outside();
+        }
+    }
     match &boxed {
         Some((_, inner)) => e = paint::apply(e, inner, dark).w_full().no_focus_ring(),
         None if n.kind == Kind::Image => e = crate::image::paint(e, &st, dark),
@@ -336,13 +391,13 @@ fn build_inner(h: &Host, id: NodeId, inh: &Inherited, env: Env, flow: Option<Cur
         e = e.hit().focusable(false).preserve_focus_on_press(true).on_press(|_h: &mut Host, tx: &mut Tx| tx.live_only())
     }
     if let Some(c) = p.window_controls {
-        e = crate::window::holder(e, id, c.start)
+        e = crate::window::holder(e, h.slot, id, c.start)
     }
     // Its part in the window's shape on our compositor (shape.rs): what moves the window, what
     // keeps its presses there, where the controls go.
     e = crate::shape::element(e, h, n, id);
     // The window's content, whose size the window may first be shown at (content_size.rs).
-    e = crate::content_size::element(e, n, id);
+    e = crate::content_size::element(e, n, id, h.slot);
     if let Some(r) = forced_ring.as_ref().filter(|_| boxed.is_none()) {
         // A preview of keyboard focus: the ring drawn as the focus ring is, but always.
         e = e.outline(r.0, r.1, paint::cv(&r.2, dark))
@@ -363,8 +418,8 @@ fn build_inner(h: &Host, id: NodeId, inh: &Inherited, env: Env, flow: Option<Cur
     if let Some(m) = &p.matched {
         e = e.matched(m.clone())
     }
-    // Its part in the window's material on our compositor (material.rs).
-    e = crate::material::element(e, n, id, plan.layout.is_none() && p.matched.is_none());
+    // Its part in the material of its window or shell surface on our compositor (material.rs).
+    e = crate::material::element(e, h.slot, n, id, plan.layout.is_none() && p.matched.is_none());
     // UI-thread bindings
     if let Some(binds) = &p.bind {
         let mut sh = shared();
@@ -445,25 +500,38 @@ fn build_inner(h: &Host, id: NodeId, inh: &Inherited, env: Env, flow: Option<Cur
     // (draggable.rs); it, its parent and its handle publish their drawn rectangles, read at a
     // press.
     if p.draggable.is_some()
-        && let Some(offset) = crate::draggable::built(id, n.parent)
+        && let Some(offset) = crate::draggable::built(h.slot, id, n.parent)
     {
         e = e.live_offset(&offset);
     }
-    let is_parent_of_dragged = n.children.iter().any(|c| h.tree.nodes.get(c).is_some_and(|c| c.props.draggable.is_some()));
+    let is_parent_of_dragged = n.children.iter().any(|c| tree.nodes.get(c).is_some_and(|c| c.props.draggable.is_some()));
     if p.listens(listen::MEASURE) || p.measure || p.draggable.is_some() || is_parent_of_dragged || p.handle_of.is_some() {
         let live = shared().rects.entry(id).or_insert_with(|| Live::new([0.0; 4])).clone();
         e = e.drawn_rect_into(&live);
     }
+    if p.follows_size {
+        e = crate::view_size::followed(e, n, id, h.slot);
+    }
     // Semantics and events
-    if let Some(r) = p.role {
+    // On macOS a select's list is told as a menu, its chosen option as the item with the check, and
+    // any other list as an outline, whose rows say their label alone.
+    let told = if cfg!(target_os = "macos") { tree.mac_role(id) } else { p.role };
+    let is_menu_choice = told == Some(Role::MenuItem) && p.role == Some(Role::Option);
+    if let Some(r) = told {
         e = e.role(role(r))
+    }
+    if cfg!(target_os = "macos") && tree.is_in_mac_row(id) {
+        e = e.a11y_hidden()
     }
     if let Some(l) = &p.label {
         e = e.label(l.clone())
     }
+    if let Some(d) = &p.description {
+        e = e.description(d.clone())
+    }
     if p.mixed {
         e = e.checked_mixed()
-    } else if let Some(c) = p.checked {
+    } else if let Some(c) = p.checked.or(is_menu_choice.then_some(p.selected)) {
         e = e.checked(c)
     }
     if p.disabled {
@@ -478,10 +546,18 @@ fn build_inner(h: &Host, id: NodeId, inh: &Inherited, env: Env, flow: Option<Cur
                 "grid" => rune::HasPopup::Grid,
                 _ => rune::HasPopup::Menu,
             })
+            // A menu is about what has the focus: a press on what opens it leaves the focus there.
+            .preserve_focus_on_press(kind == "menu")
             .expanded(p.expanded == Some(true))
     } else if let Some(x) = p.expanded {
         // Collapsed is reported as such; an element that does not expand reports neither.
         e = e.expanded(x)
+    }
+    if let Some(key) = &p.active_descendant {
+        e = e.active_descendant(key.as_str())
+    }
+    if p.reader_focus {
+        e = e.a11y_focused()
     }
     if p.invalid {
         e = e.invalid(true)
@@ -494,21 +570,40 @@ fn build_inner(h: &Host, id: NodeId, inh: &Inherited, env: Env, flow: Option<Cur
     }
     // A list box's chosen option, a selected tab or toolbar button (the selectable roles).
     // An option reports selected or not (Rune otherwise reads an option it cannot focus as a group).
-    if p.selected || p.role == Some(kit_core::role::Role::Option) {
+    // So does what a press only selects, a table's row.
+    if !is_menu_choice && (p.selected || p.press_selects || p.role == Some(Role::Option)) {
         e = e.a11y_selected(p.selected)
+    }
+    // The renderer turns a client's request to take an element out of the selection into a press,
+    // which here would select it alone. With no press offered the request is refused. The pointer's
+    // press stays, and so do the named actions.
+    if p.press_selects && p.selected {
+        e = e.a11y_actions(&[])
+    }
+    for (n, name) in p.actions.iter().enumerate().filter_map(|(n, name)| Some((n, name.as_ref()?))) {
+        e = e.a11y_action(n.to_string(), name.clone(), move |h: &mut Host, tx: &mut Tx| {
+            emit(Event::Action { id, n, early: crate::signals::early(h, tx, 0) });
+            tx.live_only();
+        });
     }
     if p.default_action {
         e = e.default_button()
     }
     // Escape presses the cancel button, unless an open popup or a field uses Escape first.
     if p.cancel_action && p.listens(listen::PRESS) && !p.disabled {
-        e = e.on_escape(move |_h: &mut Host, tx: &mut Tx| {
-            emit(Event::Press { id, mods: Default::default() });
+        e = e.on_escape(move |h: &mut Host, tx: &mut Tx| {
+            emit(Event::Press { id, mods: PressMods { early: crate::signals::early(h, tx, 0), ..Default::default() } });
             tx.live_only();
         });
     }
     if p.focus_group {
         e = e.focus_group();
+        // Where Tab enters. Not `focus_selected` on the chosen member: in a group whose choice
+        // follows the focus, the renderer moves the focus back to the member so marked, and an
+        // arrow key pressed before the app has answered the one before it would be lost (T915).
+        if let Some(key) = chosen_member(&h.tree(), id) {
+            e = e.focus_group_active(key)
+        }
         if p.focus_follows {
             e = e.focus_follows()
         } else {
@@ -519,7 +614,7 @@ fn build_inner(h: &Host, id: NodeId, inh: &Inherited, env: Env, flow: Option<Cur
         && p.listens(listen::KEY)
     {
         // A text field handles keys such as Escape itself; its own `keys` come first.
-        let handler = move |_h: &mut Host, k: &rune::KeyEvent, tx: &mut Tx| {
+        let handler = move |h: &mut Host, k: &rune::KeyEvent, tx: &mut Tx| {
             let Some(key) = key_name(&k.key) else { return false };
             // `*` stands for any character typed (type-to-select in a menu or a list).
             let typed = matches!(&k.key, rune::Key::Text(t) if !t.trim().is_empty()) && !k.mods.cmd && !k.mods.ctrl;
@@ -527,7 +622,8 @@ fn build_inner(h: &Host, id: NodeId, inh: &Inherited, env: Env, flow: Option<Cur
             if !kit_core::props::claims_key(&keys, &key, k.mods.cmd, k.mods.ctrl, typed) {
                 return false;
             }
-            emit(Event::KeyDown { id, key, shift: k.mods.shift, cmd: k.mods.cmd, alt: k.mods.alt, ctrl: k.mods.ctrl, repeat: tx.key_repeat() });
+            let early = crate::signals::early(h, tx, 0);
+            emit(Event::KeyDown { id, key, shift: k.mods.shift, cmd: k.mods.cmd, alt: k.mods.alt, ctrl: k.mods.ctrl, repeat: tx.key_repeat(), early });
             tx.live_only();
             true
         };
@@ -539,8 +635,9 @@ fn build_inner(h: &Host, id: NodeId, inh: &Inherited, env: Env, flow: Option<Cur
         e = e.focusable(f)
     }
     // The pointer's shape over the element and while a press on it is held (the renderer keeps
-    // the pressed element's shape for the whole drag): the platform's own on macOS.
-    if let Some(c) = p.cursor {
+    // the pressed element's shape for the whole drag): the platform's own on macOS. An element
+    // that names none has the nearest ancestor's, by the renderer's own rule.
+    if let Some(c) = st.cursor {
         e = e.cursor(crate::surface::cursor(c))
     }
     if p.listens(listen::PRESS) {
@@ -550,15 +647,23 @@ fn build_inner(h: &Host, id: NodeId, inh: &Inherited, env: Env, flow: Option<Cur
         if matches!(p.role, Some(Role::Link | Role::MenuItem | Role::Option)) {
             e = e.press_on_return()
         }
-        e = e.on_press(move |_h: &mut Host, tx: &mut Tx| {
-            let m = tx.mods();
-            emit(Event::Press { id, mods: kit_core::protocol::PressMods { shift: m.shift, cmd: m.cmd, alt: m.alt, count: tx.press_clicks() } });
+        e = e.on_press(move |h: &mut Host, tx: &mut Tx| {
+            emit(Event::Press { id, mods: press_mods(h, tx, tx.press_clicks()) });
             tx.live_only();
         });
     }
     if p.listens(listen::DOUBLE_PRESS) {
-        e = e.on_double_press(move |_h: &mut Host, tx: &mut Tx| {
-            emit(Event::DoublePress { id });
+        e = e.on_double_press(move |h: &mut Host, tx: &mut Tx| {
+            emit(Event::DoublePress { id, early: crate::signals::early(h, tx, 2) });
+            tx.live_only();
+        });
+    }
+    // A press held still for half a second, the renderer's own time, with at most 4 pt of movement
+    // from a mouse. The press ends there, so nothing else follows when it lifts, and a scroll under
+    // it ends both.
+    if p.listens(listen::LONG_PRESS) {
+        e = e.on_long_press(move |h: &mut Host, _at, tx: &mut Tx| {
+            emit(Event::LongPress { id, mods: press_mods(h, tx, 1) });
             tx.live_only();
         });
     }
@@ -567,8 +672,9 @@ fn build_inner(h: &Host, id: NodeId, inh: &Inherited, env: Env, flow: Option<Cur
     let listens_focus = p.listens(listen::FOCUS);
     // An input's initial selection is spent at its first focus, however it comes (host.rs, T639).
     let selects_initially = n.kind == Kind::Input && p.initial_selection.is_some();
-    if listens_focus || is_correcting || selects_initially {
-        e = e.on_focus_change(move |h: &mut Host, on: bool, _tx: &mut Tx| {
+    if listens_focus || n.kind == Kind::Input {
+        e = e.on_focus_change(move |h: &mut Host, on: bool, tx: &mut Tx| {
+            h.focus_moved(tx);
             if on && selects_initially {
                 h.initial_selections.remove(&id);
             }
@@ -580,8 +686,31 @@ fn build_inner(h: &Host, id: NodeId, inh: &Inherited, env: Env, flow: Option<Cur
             }
         });
     }
-    if p.listens(listen::FOCUS_WITHIN) {
-        e = e.on_focus_within_change(move |_h: &mut Host, on: bool, _tx: &mut Tx| emit(Event::FocusWithin { id, on }));
+    // A field that asks for the focus may be out of sight in a dialog that scrolls: the renderer
+    // brings what Tab reaches into view, but not what a modal opens on (T860).
+    let is_dialog = p.overlay.as_ref().is_some_and(|o| o.modal && o.anchor.is_none() && o.at.is_none());
+    let listens_within = p.listens(listen::FOCUS_WITHIN);
+    let is_menu = crate::field_edits::takes_focus(p);
+    if is_menu {
+        // The first menu has the focus for its submenus, which take none: a press in one leaves it there.
+        e = e.preserve_focus_on_press(true);
+    }
+    if listens_within || is_dialog || is_menu {
+        e = e.on_focus_within_change(move |h: &mut Host, on: bool, tx: &mut Tx| {
+            if is_menu {
+                h.focus_moved(tx);
+            }
+            if on
+                && is_dialog
+                && let Some(key) = tx.focused().map(str::to_string)
+                && h.tree().find_key_in(h.root, &key).is_some_and(|id| h.tree().nodes[&id].props.autofocus)
+            {
+                tx.scroll_into_view(key);
+            }
+            if listens_within {
+                emit(Event::FocusWithin { id, on })
+            }
+        });
     }
     if p.listens(listen::HOVER) {
         e = e.on_hover_change(move |_h: &mut Host, on: bool, tx: &mut Tx| {
@@ -631,11 +760,11 @@ fn build_inner(h: &Host, id: NodeId, inh: &Inherited, env: Env, flow: Option<Cur
         let fill = pair(st.fill.as_ref(), a.fill.as_ref());
         let border = pair(st.bc.as_ref(), a.bc.as_ref());
         if (fill.is_some() || border.is_some())
-            && let Some(parent) = h.tree.nodes.get(&n.parent)
+            && let Some(parent) = tree.nodes.get(&n.parent)
         {
-            let groups: Vec<_> = crate::group_press::neighbours(&parent.children, id, |s| h.tree.nodes.get(&s).is_some_and(is_group))
+            let groups: Vec<_> = crate::group_press::neighbours(&parent.children, id, |s| tree.nodes.get(&s).is_some_and(|n| is_group(n)))
                 .into_iter()
-                .map(|s| (s, h.tree.nodes[&s].props.forced().press))
+                .map(|s| (s, tree.nodes[&s].props.forced().press))
                 .collect();
             e = crate::group_press::adjacent(e, id, &groups, fill, border, p.forced().press);
         }
@@ -653,14 +782,23 @@ fn build_inner(h: &Host, id: NodeId, inh: &Inherited, env: Env, flow: Option<Cur
     if group {
         e = crate::group_press::group(e, id);
     }
-    if matches!(n.kind, Kind::View | Kind::Scroll | Kind::ShellSurface | Kind::Image) {
-        let flow = kit_core::motion::flow(&plan, n.children.iter().map(|c| h.tree.nodes.get(c).and_then(own_curve)));
+    if matches!(n.kind, Kind::View | Kind::Scroll | Kind::ShellSurface | Kind::Window | Kind::Image) {
+        let flow = kit_core::motion::flow(&plan, n.children.iter().map(|c| tree.nodes.get(c).and_then(|n| own_curve(n))));
         if group {
             crate::group_press::enter(id, p.forced().press);
             crate::group_focus::enter(&n.key, p.forced().focus, p.focusable == Some(true), p.selected);
         }
+        let mut holder = held.map(|st| crate::clip_box::holder(&n.key, &st, flow, dark));
         for &c in &n.children {
-            e = child(h, e, c, &inh2, env, flow)
+            // What opens over the window is placed against the element, not against its holder.
+            let is_overlay = tree.nodes.get(&c).is_some_and(|n| n.props.overlay.is_some());
+            match holder.take_if(|_| !is_overlay) {
+                Some(inside) => holder = Some(child(h, inside, c, &inh2, env, flow)),
+                None => e = child(h, e, c, &inh2, env, flow),
+            }
+        }
+        if let Some(holder) = holder {
+            e = e.child(holder)
         }
         if group {
             crate::group_press::leave();
@@ -696,46 +834,98 @@ fn build_inner(h: &Host, id: NodeId, inh: &Inherited, env: Env, flow: Option<Cur
         e = motion::presence_timing(e, &plan)
     }
     if let Some((outer, _)) = boxed {
-        e = multiline_box(e, &n.key, &outer, forced_ring, &plan, p.matched.is_some(), dark)
+        e = reports_scroll(multiline_box(e, &n.key, &outer, forced_ring, &plan, p.matched.is_some(), dark), id, p)
     }
     e
 }
 
 
+/// A scrolling element whose offset the app follows: told as it scrolls (`onScroll`), published as
+/// a shared value (`scroll_value`), and kept for the `scroll` request.
+fn reports_scroll(e: El, id: NodeId, p: &kit_core::props::Props) -> El {
+    let report = p.listens(listen::SCROLL);
+    if p.scroll_value.is_none() && !report {
+        return e;
+    }
+    let name = p.scroll_value.clone();
+    // Answers the `scroll` request with the top before the first scroll.
+    shared().scrolls.entry(id).or_insert([0.0, 0.0]);
+    e.on_scroll_offset(move |pos| {
+        let mut sh = shared();
+        sh.scrolls.insert(id, pos.offset);
+        if let Some(name) = &name {
+            sh.set_value(name, pos.offset[1], true)
+        }
+        drop(sh);
+        if report {
+            emit(Event::Scroll { id, x: pos.offset[0], y: pos.offset[1] })
+        }
+    })
+}
+
 /// Adds node `c` to `parent`: in place, or as an overlay in the window's overlay layer.
 fn child(h: &Host, parent: El, c: NodeId, inh: &Inherited, env: Env, flow: Option<Curve>) -> El {
-    let overlay = h.tree.nodes.get(&c).and_then(|n| n.props.overlay.as_ref());
+    let tree = h.tree();
+    let node = tree.nodes.get(&c);
+    let overlay = node.and_then(|n| n.props.overlay.as_ref());
     // The overlays inside this one (a submenu in its menu) know what they are inside.
     #[cfg(feature = "overlay-surfaces")]
-    crate::popups::enter(c, overlay);
+    crate::popups::enter(h, c, overlay, &env);
     let built = build(h, c, inh, env, flow);
     #[cfg(feature = "overlay-surfaces")]
     crate::popups::leave(overlay);
     match overlay {
-        Some(o) => overlay::attach(parent, built, o, c),
+        Some(o) => {
+            let place = h.program.overlays.borrow().place(c);
+            overlay::attach(parent, built, o, c, h.field_under(c), place, node.is_some_and(|n| n.props.listens(listen::DISMISS)))
+        }
         None => parent.child(built),
     }
 }
 
+/// Adds to `parent` what the root this state draws holds (`Tree::drawn_in`).
+fn content(h: &Host, mut parent: El, env: Env) -> El {
+    let tree = h.tree();
+    let inh = Inherited::default();
+    let flow = kit_core::motion::flow(&Default::default(), tree.drawn_in(h.root).map(|c| tree.nodes.get(&c).and_then(|n| own_curve(n))));
+    for c in tree.drawn_in(h.root) {
+        parent = child(h, parent, c, &inh, env, flow)
+    }
+    parent
+}
+
 pub fn view(h: &Host, cx: &mut Cx<Host>) -> El {
     // Before the time of the view is counted: the app may answer here (docs/threads.md).
-    crate::display_scale::seen(cx.env().scale);
+    crate::display_scale::seen(h, cx.env().scale);
     let t0 = Instant::now();
     h.built.set(0);
     let (width, height) = cx.window_size();
-    let env = Env { dark: h.dark_override.unwrap_or_else(|| cx.system_dark()), inactive: h.window_inactive, translucent: crate::material::is_translucent(h), width, height };
+    if !crate::shell::active() {
+        crate::resized::seen(h.slot, cx, (width, height));
+    }
+    let mut env = Env {
+        dark: h.program.dark_override.get().unwrap_or_else(|| cx.system_dark()),
+        inactive: h.window_inactive,
+        translucent: false,
+        material_filled: false,
+        width,
+        height,
+    };
+    // What our compositor draws of its material, and where the window's own background goes.
+    let ground = crate::material::before_build(h, cx, &mut env);
     // A test's stand-in for the system's reduced-motion setting (inspect `reduced_motion`): the
     // renderer then drops travel and keeps a short fade, as it does for the real setting.
-    if let Some(on) = h.reduced_motion_override {
+    if let Some(on) = h.program.reduced_motion_override.get() {
         cx.reduced_motion(on);
     }
     // Read here, so the view runs again when it changes (rare: a client connects or leaves).
     crate::ASSISTIVE.store(cx.a11y_active(), std::sync::atomic::Ordering::Relaxed);
     h.env.set(Some(env));
-    crate::window::before_build(cx);
+    h.program.last_env.set(Some(env));
+    crate::window::before_build(h.slot, cx);
+    crate::window::read_parent(h);
     #[cfg(feature = "overlay-surfaces")]
-    crate::popups::before_build();
-    let inh = Inherited::default();
+    crate::popups::before_build(h);
     // The window's background lands at once when the appearance changes (motion.rs).
     let mut root = if crate::shell::active() {
         // A shell surface: transparent, and as large as the surface's element on the axes the
@@ -744,7 +934,7 @@ pub fn view(h: &Host, cx: &mut Cx<Host>) -> El {
     } else {
         let root = col().key("kit-root").w_full().h_full().min_h(0.0);
         let background = color(theme::window_background(env.dark));
-        match crate::material::ground(h, cx, &env) {
+        match ground {
             Ground::Whole => root.fill(background),
             // Beside the window's material, which lies over the compositor's blur (material.rs).
             Ground::Beside(rects) => rects.into_iter().enumerate().fold(root, |root, (i, [x, y, w, h])| {
@@ -757,18 +947,17 @@ pub fn view(h: &Host, cx: &mut Cx<Host>) -> El {
         // The window's activation: `inactive:` styles follow it, with no JavaScript render; and
         // leaving the window closes what a press outside would close (activation.rs, T560).
         .on_window_focus(crate::activation::keyboard);
-    let flow = kit_core::motion::flow(&Default::default(), h.tree.root.iter().map(|c| h.tree.nodes.get(c).and_then(own_curve)));
-    for &c in &h.tree.root {
-        root = child(h, root, c, &inh, env, flow)
-    }
+    root = crate::signals::notes_pointer(crate::signals::notes_presses(crate::pointer::back_and_forward(root), true));
+    root = content(h, root, env);
     // The window's edge, over the content and under what opens over it (shape.rs).
-    crate::shape::drawn_in(env.dark);
-    if let Some(rim) = crate::shape::rim(cx, env.dark) {
+    let is_busy = crate::busy::shown();
+    crate::shape::drawn_in(h.slot, env.dark, is_busy);
+    if let Some(rim) = crate::shape::rim(h.slot, cx, env.dark) {
         root = root.child(rim)
     }
     // The overlay layer, above the content (overlay.rs); the busy layer above both.
-    root = root.child(overlay::layer());
-    if crate::busy::shown() {
+    root = root.child(overlay::window_layer(h));
+    if is_busy {
         root = root.child(crate::busy::layer(env.dark));
     }
     crate::window::after_build(h, cx);
@@ -777,6 +966,8 @@ pub fn view(h: &Host, cx: &mut Cx<Host>) -> El {
         root = crate::popups::after_build(h, cx, root);
     }
     crate::image::prune(h);
+    crate::caret::tell(h);
+    crate::field_edits::tell(h);
     let us = t0.elapsed().as_secs_f64() * 1e6;
     let mut s = STATS.lock().unwrap();
     s.views += 1;
@@ -784,6 +975,8 @@ pub fn view(h: &Host, cx: &mut Cx<Host>) -> El {
     s.built += h.built.get();
     s.last_view_us = us;
     s.last_built = h.built.get();
+    drop(s);
+    crate::rows::note_view(h.slot, us, h.built.get());
     root
 }
 
@@ -793,14 +986,8 @@ pub fn view(h: &Host, cx: &mut Cx<Host>) -> El {
 /// no window hooks, no pruning of the window's pictures, no stats).
 pub(crate) fn picture_view(h: &Host, cx: &mut Cx<Host>) -> El {
     let (width, height) = cx.window_size();
-    let env = Env { dark: h.dark_override.unwrap_or(false), inactive: h.window_inactive, translucent: false, width, height };
-    let inh = Inherited::default();
-    let mut root = col().key("kit-picture").w_full().h_full().min_h(0.0).motion(Spring::NONE);
-    let flow = kit_core::motion::flow(&Default::default(), h.tree.root.iter().map(|c| h.tree.nodes.get(c).and_then(own_curve)));
-    for &c in &h.tree.root {
-        root = child(h, root, c, &inh, env, flow)
-    }
-    root
+    let env = Env { dark: h.program.dark_override.get().unwrap_or(false), inactive: h.window_inactive, translucent: false, material_filled: false, width, height };
+    content(h, col().key("kit-picture").w_full().h_full().min_h(0.0).motion(Spring::NONE), env)
 }
 
 pub fn poll(_h: &mut Host, _now: f64, _tx: &mut Tx) -> bool {

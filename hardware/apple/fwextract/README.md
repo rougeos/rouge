@@ -42,8 +42,9 @@ choosing under an allowed name; the hashes catch accidents, not an attacker.
    `os/files/services/users`) with zero Linux capabilities,
    `RestrictAddressFamilies=none`, `DevicePolicy=closed`,
    `DeviceAllow=block-blkext r`, `InaccessiblePaths=-/dev/shm -/dev/mqueue`,
-   `Wants=systemd-udev-settle.service`,
-   `After=local-fs.target systemd-udev-settle.service`, and
+   `After=local-fs.target systemd-udevd.service` (waiting boundedly only for
+   internal `nvme-apple` partition udev database entries rather than pulling in
+   `systemd-udev-settle.service`), and
    `RuntimeDirectory=rouge-apple-firmware`
    (`ReadWritePaths=/run/rouge-apple-firmware`). Udev rules in
    `70-rouge-apple.rules` assign `GROUP:="rouge-apple-fwextract"` and

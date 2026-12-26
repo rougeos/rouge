@@ -33,7 +33,7 @@ The machine area is a 128 MiB LUKS2 image with btrfs inside, `/var/lib/rouge/mac
 
 What it holds (read in our tree):
 
-- `shared/`: shared config. `shared/computer/`: the computer's language, keyboard, time zone and name ([computer-answers.md](computer-answers.md)).
+- `shared/`: shared config. `shared/computer/`: the computer's language, keyboard, time zone and name ([computer-answers.md](computer-answers.md)). `shared/bluetooth/`: the paired Bluetooth devices and their keys, BlueZ's own files.
 - `accounts/`: the account service's durable files (section 2.2).
 - `crash/`: kernel crash records copied from pstore at boot (`os/files/crash-logs/rouge-crash-logs`).
 - `dev/ssh_host_ed25519_key`: on the TEST/dev image only, and only on a machine given a developer key (`os/files/test-dev/rouge-dev`, `host-key`).
@@ -47,7 +47,7 @@ When it cannot be opened (read in the script and the units; the no-TPM case also
 | TPM present, image missing (first boot) | The area is made | — |
 | TPM refuses the key | The unit fails (`set -eu`). Nothing is recreated | Next boot, if the refusal was passing |
 | PCR change (update, firmware change, Secure Boot switched off) | No effect: nothing is bound to PCRs. The area opens | — |
-| TPM cleared (including systemd's factory-reset path, which our preset enables: `systemd-tpm2-clear.service`), TPM or main board replaced, disk moved to another machine | The seed changed, so the key changed. `cryptsetup open` fails and the unit fails. The existing image is never replaced (spec 23 section 2.1, test O8) | Not by the system. The area's contents are lost. Users' folders are intact and still open with their password or recovery key, but the account service does not start without the area, and taking a folder back into a new area is not built: its header copy is signed by the old area's key (spec 26 sections 7 and 11). Someone must delete `machine.area` by hand for a new, empty one to be made |
+| TPM cleared (including systemd's factory-reset path, `systemd-tpm2-clear.service`, off in our preset), TPM or main board replaced, disk moved to another machine | The seed changed, so the key changed. `cryptsetup open` fails and the unit fails. The existing image is never replaced (spec 23 section 2.1, test O8) | Not by the system. The area's contents are lost. Users' folders are intact and still open with their password or recovery key, but the account service does not start without the area, and taking a folder back into a new area is not built: its header copy is signed by the old area's key (spec 26 sections 7 and 11). Someone must delete `machine.area` by hand for a new, empty one to be made |
 | Another OS booted on the same machine | It computes the same key and opens the area, reads and rewrites it | That is the open gap of Q138, not a failure case |
 
 The per-user key slots of spec 04 section 3.6.2 (a spare key in each user's folder, to open the area when the TPM refuses) are not built. So a TPM that refuses leaves the area closed, with no way in at sign-in.
@@ -87,18 +87,21 @@ Nothing of ours extends a PCR or reads one. What extends them is the firmware an
 | 11 | Every section of the UKI, the `.cmdline` with the composefs digest included, then the boot phases | systemd-stub; systemd-pcrphase for the phases | systemd's documentation (TPM2 PCR measurements page), as summarized in spec 21 section 3.1. Whether the pcrphase units run on our image was not checked here; nothing of ours disables them |
 | 12 | Command line, add-ons and credentials the stub accepted, the ESP's `loader/credentials/*.cred` included | systemd-stub | Same; and task T216's reading of systemd 261.5's source |
 | 15 | Machine ID and similar | systemd | Same; not checked on our image |
-| NvPCRs | systemd's NV-based registers | `systemd-tpm2-setup-early.service` in the initramfs creates them; `os/files/bootc/dracut/90rouge-tpm2-hwdb/` gives it the hardware database entry that marks TPMs where they break | `os/files/presets/50-rouge-no-tpm2-setup.conf` and the hwdb module, which read systemd 261.5's `src/tpm2-setup/tpm2-setup.c` |
+| NvPCRs | systemd's NV-based registers | Nobody: off (below) | `os/files/presets/50-rouge-no-nvpcr.conf`; integrity test TT1 |
 
 Turned off by us:
 
 - `systemd-tpm2-setup.service` (the main system's half): kept from running by a condition never met (`os/files/presets/50-rouge-no-tpm2-setup.conf`). The initramfs half still runs and creates systemd's storage root key (SRK) if missing. Nothing of ours uses the SRK.
+- NvPCRs (task T1548): their four definitions are masked in the system and in the initramfs, and `systemd-pcrproduct.service` and `systemd-pcrlogin@.service`, which would write one, do not run. With them a power cut counts as a failed try on the TPM, and it no longer should. A TPM that already has the indices keeps them, unwritten and unused, and an `nvpcr-anchor.*.cred` file that an earlier image left on the ESP stays and is read by nothing. An encrypted partition must not be set to measure into an NvPCR (`tpm2-measure-keyslot-nvpcr=`, which systemd's partition discovery sets for an encrypted root): it would fail. Ours are not opened that way.
 - The seven `systemd-pcrlock-*` services: off by our preset (`os/files/presets/10-rouge.preset`). With `/var` in memory they made a new NV index at every boot (Q131).
 
-Left on: `systemd-pcrextend.socket` (measurements on request; nothing of ours asks) and `systemd-tpm2-clear.service` with `systemd-factory-reset.socket` (clear the TPM on a factory reset request), both marked "unsure" in the preset.
+Left on: `systemd-pcrextend.socket` (measurements on request, for root; nothing of ours asks). `systemd-tpm2-clear.service` and `systemd-factory-reset.socket` are off until our reset is designed (D110).
 
 ### 2.5 Signing, and what does not touch the TPM
 
 `os/tools/seal-image` signs systemd-boot and the UKI for Secure Boot (`systemd-sbsign`, `db.key`), signs kernel modules (`sign-file`, `module.key`), and puts the composefs digest on the UKI's command line. It calls `bootc container ukify` with Secure Boot keys only and no PCR key, so the UKI has no `.pcrsig` or `.pcrpkey` section: there is no PCR policy signed by our key (read in `seal-image`; that `ukify` adds those sections only when given a PCR key is from systemd's documentation). Keys are TEST keys today (D133); no release key exists (spec 21 section 6).
+
+Sealing needs the relink kit of the image's kernel in its tools (the module certificate goes into the kernel with it). It stops, naming the kernel's release and the kits the tools hold, when the kernel has an empty certificate slot (ours and a hardware variant's) or no configuration to read, and the tools hold no kit for that release. It seals a kernel as it is, without the module steps, only for a kernel with no slot (freedesktop-sdk's, signed by its own build) and when told the kernel is not ours (`SEAL_KERNEL_NOT_OURS=1`, which `os/tools/swap-kernel` sets without `--kit`). Self-test: `os/tools/seal-image-test`.
 
 The update path (bootc) does not touch the TPM: since nothing is bound to PCRs, an update needs no re-enrollment and changes nothing for the area.
 
@@ -134,11 +137,12 @@ The dev image's own credential, `rouge.dev.authorized_keys`, is plain text on pu
 | `rouge-accounts.service` | `Requires=`, `After=` | Does not start. No user is known to the system (it is also the userdb source), nobody can sign in, no account can be made |
 | `rouge-computer.service` and its path unit | `Wants=`, `After=`, a condition on the mount | Not run: the list of answered questions is not there. localed, timedated and hostnamed answer as the image does, and refuse a change (a new keyboard holds for that start only) |
 | `rouge-crash-logs.service` | `Wants=`, `After=` | Copies nothing; the records stay in pstore for a later boot |
+| `bluetooth.service` | `Wants=`, `After=` (`os/files/bluetooth/50-rouge-bluetooth.conf`) | Starts, with its folder in memory: what is paired then is forgotten at the next start |
 | `sshd` on the TEST/dev image | `Wants=` (`os/files/test-dev/sshd-rouge-dev.conf`) | Starts with a host key for this start only |
 | `rouge-dev-user.service` (dev image) | waits for the account service | Fails: no test account |
 | `systemd-homed` (homed variant only) | `Requires=` (`os/accounts/homed/50-rouge-machine-area.conf`) | Does not start |
 
-Not dependent on it: the boot itself, the OS's integrity (Secure Boot and composefs), the network, SSH by key on the dev image. Of shared config, the network and Bluetooth are not stored in the area yet, so it is not lost either; it is not kept at all (`/etc` and `/var` are in memory).
+Not dependent on it: the boot itself, the OS's integrity (Secure Boot and composefs), the network, SSH by key on the dev image. Of shared config, the network is not stored in the area yet, so it is not lost either; it is not kept at all (`/etc` and `/var` are in memory).
 
 A machine without any backend therefore starts and runs, but has no accounts, no lasting crash records and a new machine ID at every boot.
 
@@ -150,9 +154,9 @@ A machine without any backend therefore starts and runs, but has no accounts, no
 | `machine-secret`'s `tpm2` backend (`/usr/libexec/rouge/machine-secret.d/tpm2`), for `rouge-machine-area` | `tpm2_createprimary`, `tpm2_hmac`, `tpm2_flushcontext` | Ours |
 | `os/accounts` | Nothing | Ours |
 | systemd-stub, systemd-pcrphase, PID 1 | PCR 11, 12, 15 measurements | systemd |
-| `systemd-tpm2-setup-early` (initramfs) | SRK, NvPCRs | systemd |
+| `systemd-tpm2-setup-early` (initramfs) | SRK | systemd |
 | PID 1, `systemd-creds` | Decrypt ESP credentials (section 2.6) | systemd |
-| `systemd-tpm2-clear` | Clears the TPM on a factory reset request | systemd |
+| `systemd-tpm2-clear` | Clears the TPM on a factory reset request (off in our preset) | systemd |
 | `systemd-cryptenroll`, `systemd-cryptsetup`, pcrlock | Not used | — |
 
 So a second backend is one more executable beside `tpm2` (section 5), and nothing in the machine area's script changes. The machine ID does not use the seam: on a machine without a TPM it is kept on `@machine` (section 2.3). systemd's own TPM users simply find no TPM on such a machine; that is systemd's behaviour without a TPM, not ours to change, except the factory reset (section 5.3).
@@ -182,7 +186,7 @@ One program, say `/usr/libexec/rouge/machine-secret`, present in the initramfs a
 | `probe` | Exit 0 and print the backend's name if a backend is usable on this machine, within a bounded wait (today 5 s in the initramfs, 10 s after). Exit non-zero otherwise |
 | `derive LABEL` | Write 32 bytes to stdout, the same for the same machine, label and policy at every boot; different for every label; impossible to compute off this device; changed by a factory reset. Fails, never returns something else, when the device refuses |
 | `describe` | Print what the binding means on this machine, as fixed fields: `machine-bound` (yes/no), `boot-state` (`none`, `pcr`, `signed-policy`, or the backend's own word), `survives-os-update` (yes/no), `cleared-by` (what resets it), `bus-protected` (yes/no). Settings and the "reduced protection" label of spec 21 section 7.3 read it |
-| `clear` | Make every derived value change (factory reset). Today `systemd-tpm2-clear` does this for the TPM |
+| `clear` | Make every derived value change (factory reset). For the TPM it is the firmware's clear; `systemd-tpm2-clear`, which asks for one, is off |
 
 Labels in use today: `rouge machine-id v1` (in the initramfs) and `rouge machine-area v1`. Today's two scripts would call `derive` instead of `tpm2_*`, and keep their own formatting (hex key file, UUID).
 
@@ -235,7 +239,7 @@ Integrity test MS3 (`os/tests/keeper-dump-guest.sh`) proves it on the TEST image
 
 ## 6. Not determined from the repository
 
-- Whether systemd-pcrphase and the PCR 15 measurement units actually run on our image, and which NvPCRs systemd 261.5 extends on it. Only PCR 7, 11 and 12 values are recorded by our tests.
+- Whether systemd-pcrphase and the PCR 15 measurement units actually run on our image. Only PCR 7, 11 and 12 values are recorded by our tests.
 - Whether `bootc container ukify` adds any PCR-related section by itself. Read: `seal-image` passes no PCR key. The UKI's section list (`uki-inspect.txt`, written by sealing) was not read for this page.
 - What a TPM clear followed by a boot does in practice on our image (the area stays closed is read in the script; not run for this page), and how `systemd-tpm2-clear` and our missing factory-reset unit for `@machine` would combine.
 - Whether anything outside this repository (the desktop, a future sign-in screen) will read the machine ID as stable.

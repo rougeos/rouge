@@ -5,7 +5,7 @@ status: queued
 owner: coordinator
 area: os
 created: 2026-12-23
-updated: 2026-12-23T16:12Z
+updated: 2026-12-23T16:34Z
 parent: T675
 ---
 
@@ -26,3 +26,9 @@ To find out first: libjpeg-turbo smooths a picture whose finer passes are missin
 - [ ] At an eighth of each side, a progressive photo of 24 megapixels takes less than 100 ms on the lab PC
 - [ ] The picture differs from today's by no more than a person can see: the largest difference is measured and written down
 - [ ] Files cut short and files with thousands of passes end as they do today
+
+## Log
+
+- 2026-12-23T16:34Z OS coordinator: measured on the lab PC for Quick Look's size (1040 by 650, scale 2), middle of 12:
+  - A progressive photo of 12 megapixels takes 100 ms where the same photo stored the ordinary way takes 41; one of 48 megapixels takes 325 where the ordinary one takes 100.
+  - The size alone is known after 4 to 8 ms, also when asked beside the picture, which it slows by 1 to 3 ms. So Preview asks for both at once (T912), and the helper needs no new option.

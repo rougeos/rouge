@@ -283,7 +283,7 @@ pub fn named(name: &str) -> Option<Vec<Step>> {
     let mid = (50.0, 30.0);
     Some(match name {
         // The replay's check (T478): a little of everything the compositor
-        // takes from a touchpad today, and a pinch, which it does not take yet.
+        // takes from a touchpad today.
         "replay-check" => vec![
             Step::Rest { fingers: 2, at: mid, ms: 200 },
             Step::Wait { ms: 200 },

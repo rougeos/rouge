@@ -2,7 +2,7 @@
 
 The computer keeps four answers of its own: its language, its keyboard, its time zone and its name. The setup screen asks for them before anybody has an account; Settings changes them later; the sign-in screen needs the first two before any account is open. Task T863, stage 1.
 
-A person's own language and keyboard are on their account, not here (D111).
+A person's own language and keyboard are on their account, not here (D111), and win once that person is chosen on the sign-in screen. There is one time zone, the computer's: a person has none of their own ([D421](../../decisions/D421-the-computer-keeps-its-language-keyboard-and-time-zone.md)).
 
 ## Where they are kept
 

@@ -1,11 +1,11 @@
 ---
 id: T698
 title: Checks: the scroll bar's time after a glide reads short on a slow machine
-status: in-progress
+status: done
 owner: t298-bar-pictures
 area: kit
 created: 2026-12-23
-updated: 2026-12-23T15:07Z
+updated: 2026-12-23T16:32Z
 ---
 
 ## Goal
@@ -75,7 +75,10 @@ By reading: the check asks for a strip of the window and for the offset in turn.
   - holds-after-glide gave its verdict on the first try on both. x86_64: PASS, held 0.670 to 0.758 s. arm64: PASS, 0.679 to 0.763 s. Wanted: 0.7 s.
   - That x86_64 runner was a slow one, 1.58 times slower than its reference by the run's own measure. The readings lay 0.09 s apart there, against 0.24 to 0.29 s in the runs that gave no verdict.
   - Not covered by the run's pictures: the Scroll bar entry, which has a new element around the long list's rows. It is compared with and without it in T860's next batch.
+- 2026-12-23T16:32Z done
 
 ## Result
 
 On main as de75906e. The check now judges the scroll bar's time from both ends of what its readings can say. It passed on arm64; on the slower x86_64 runner of that run its readings lay too far apart, and it said so instead of guessing.
+
+The scroll bar's time after a glide is read right on a slow machine. On main.

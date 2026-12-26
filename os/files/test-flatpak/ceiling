@@ -32,6 +32,11 @@ portal org.freedesktop.portal.NetworkMonitor
 # Given (D408): a media player is seen under the names its package declares.
 own org.mpris.MediaPlayer2.*
 
+# Given (T761, T1188): the account's two GTK style files, to read, so that
+# GTK apps draw at the system's text size. The files, never their folders.
+filesystem xdg-config/gtk-4.0/gtk.css:ro
+filesystem xdg-config/gtk-3.0/gtk.css:ro
+
 #yes
 filesystem ~/user
 portal org.freedesktop.portal.Notification

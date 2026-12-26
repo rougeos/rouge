@@ -45,7 +45,7 @@ use smithay::{
 };
 
 use crate::blur::{MaterialDraw, PIECES_MAX, PxPart, clip, covered, cpu, cut_to, guard_of, once, pieces, rects, rows, usual};
-use crate::damage::App;
+use crate::damage::{App, Claims};
 use crate::render::{OutElem, OutElems, RoundDraw};
 use crate::state::Comp;
 
@@ -176,9 +176,9 @@ impl Look {
 /// A surface's fill in the scene, drawn once its prepass has given it its pieces.
 pub struct FillElement<T> {
     key: ObjectId,
-    /// Whom it is counted with, and whether what is opaque of it is looked at (damage.rs).
+    /// Whom it is counted with, and what is looked at of where it is opaque (damage.rs).
     pub app: App,
-    pub claims: bool,
+    pub claims: Claims,
     fill: Tone,
     tint: Tint,
     parts: Vec<PxPart>,
@@ -196,13 +196,14 @@ pub struct FillElement<T> {
 
 impl<T> FillElement<T> {
     /// A surface's fill over its material's `parts`, cut by its window's outline when it has
-    /// one; None when it has none.
-    pub fn new(surface: &WlSurface, parts: Vec<PxPart>, outline: Option<PxPart>, tint: Tint) -> Option<FillElement<T>> {
-        let fill = crate::material::fill_of(surface)?;
+    /// one; None when it has none. `fill`: the tone asked for (material.rs, `fill_of`), or a
+    /// frame's.
+    pub fn new(surface: &WlSurface, fill: Option<Tone>, parts: Vec<PxPart>, outline: Option<PxPart>, tint: Tint) -> Option<FillElement<T>> {
+        let fill = fill?;
         (!parts.is_empty()).then(|| FillElement {
             key: surface.id(),
             app: App::of(surface),
-            claims: true,
+            claims: Claims::default(),
             fill,
             tint,
             parts,
@@ -270,7 +271,7 @@ impl<T: Texture> Element for FillElement<T> {
     }
 
     fn opaque_regions(&self, _scale: Scale<f64>) -> OpaqueRegions<i32, Physical> {
-        if self.claims { OpaqueRegions::from_slice(self.claimed()) } else { OpaqueRegions::default() }
+        self.claims.of(self.claimed())
     }
 
     fn kind(&self) -> Kind {

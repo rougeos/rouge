@@ -9,9 +9,10 @@
 //!
 //! ```json
 //! {"kind": "view", "props": {"tw": {...}, "role": "listitem"},
-//!  "bind": {"id": E, "label": E, "text": E, "checked": E, "selected": E, "expanded": E, "shown": E, "glyph": E, "filled": E, "pixels": E},
+//!  "bind": {"id": E, "label": E, "text": E, "checked": E, "selected": E, "expanded": E, "shown": E, "glyph": E, "filled": E, "pixels": E, "disabled": E,
+//!           "actionsDisabled": [E, null]},
 //!  "styles": [{"by": E, "cases": {"true": {...}, "false": {...}}}],
-//!  "on": {"press": 3},
+//!  "on": {"press": 3, "longPress": 4, "actions": [5]},
 //!  "children": [ ... ]}
 //! ```
 //!
@@ -20,6 +21,9 @@
 //! `{"plural": E, "one": "# file", "other": "# files"}`, `{"not": E}`,
 //! `{"eq": [E, E]}`, `{"case": E, "cases": {"value": E}, "else": E}`. A string is text as is.
 //!
+//! `actionsDisabled` holds one entry for each of the node's named actions, in their order: true for a
+//! record that does not have the action, `null` for an action that every record has.
+//!
 //! A template node is a `view`, a `text`, an `icon` or an `image`. An icon's glyph (`{"v", "o", "f"}`, as the
 //! element's prop) may be bound, to a field that holds one or names it by number
 //! ([`crate::styles::Drawing`]), or to a `case` choosing one glyph per value of a field;
@@ -27,6 +31,7 @@
 //! (`pixels`); fitted whole (`contain`) in a box of both sides in points, it takes the picture's
 //! own shape inside that box.
 
+use std::borrow::Cow;
 use std::collections::HashMap;
 use std::sync::Arc;
 
@@ -36,13 +41,15 @@ use serde_json::{Map, Value};
 use crate::image::{Fit, Named, Pixels, Source, fields_named};
 use crate::props::Props;
 use crate::protocol::Kind;
+use crate::record::Record;
 use crate::style::{Length, Style};
 use crate::styles::{Drawing, drawing_named};
+use crate::unread::{Unread, without_unread};
 
 /// A value computed from a record.
 #[derive(Clone, Debug, PartialEq)]
 pub enum Expr {
-    Lit(Value),
+    Lit(Record),
     Field(Vec<String>),
     Cat(Vec<Expr>),
     Fmt(Format, Box<Expr>),
@@ -75,7 +82,7 @@ impl Expr {
                 if let Some(f) = m.get("f").and_then(Value::as_str) {
                     Expr::Field(f.split('.').map(str::to_string).collect())
                 } else if let Some(l) = m.get("lit") {
-                    Expr::Lit(l.clone())
+                    Expr::Lit(l.clone().into())
                 } else if let Some(Value::Array(a)) = m.get("cat") {
                     Expr::Cat(a.iter().map(Expr::decode).collect::<Result<_, _>>()?)
                 } else if let Some(f) = m.get("fmt").and_then(Value::as_str) {
@@ -109,73 +116,71 @@ impl Expr {
                     return Err(format!("not an expression: {v}"));
                 }
             }
-            v => Expr::Lit(v.clone()),
+            v => Expr::Lit(v.clone().into()),
         })
     }
 
-    pub fn eval(&self, rec: &Value, now_ms: f64) -> Value {
+    /// Its value for a record: the record's own field or the template's own value where it is one, so
+    /// that a row copies nothing it only looks at.
+    pub fn eval<'a>(&'a self, rec: &'a Record, now_ms: f64) -> Cow<'a, Record> {
+        let text = |s: String| Cow::Owned(s.into());
         match self {
-            Expr::Lit(v) => v.clone(),
+            Expr::Lit(v) => Cow::Borrowed(v),
             Expr::Field(path) => {
-                let mut v = rec;
-                for p in path {
-                    v = match v.get(p.as_str()) {
-                        Some(x) => x,
-                        None => return Value::Null,
-                    };
-                }
-                v.clone()
+                let field = path.iter().try_fold(rec, |v, name| v.get(name));
+                field.map_or(Cow::Owned(Record::Null), Cow::Borrowed)
             }
-            Expr::Cat(parts) => Value::String(parts.iter().map(|p| text_of(&p.eval(rec, now_ms))).collect()),
-            Expr::Fmt(f, of) => Value::String(format(*f, &of.eval(rec, now_ms), now_ms)),
+            Expr::Cat(parts) => {
+                let mut out = String::new();
+                parts.iter().for_each(|p| out.push_str(&text_of(&p.eval(rec, now_ms))));
+                text(out)
+            }
+            Expr::Fmt(f, of) => text(format(*f, &of.eval(rec, now_ms), now_ms)),
             Expr::Plural { n, one, other } => {
                 let n = n.eval(rec, now_ms).as_f64().unwrap_or(0.0);
                 let form = if n == 1.0 { one } else { other };
-                Value::String(form.replace('#', &format(Format::Number, &Value::from(n), now_ms)))
+                text(form.replace('#', &format_number(Format::Number, n, now_ms)))
             }
-            Expr::Not(e) => Value::Bool(!truthy(&e.eval(rec, now_ms))),
-            Expr::Eq(a, b) => Value::Bool(a.eval(rec, now_ms) == b.eval(rec, now_ms)),
-            Expr::Case { of, cases, other } => {
-                let k = text_of(&of.eval(rec, now_ms));
-                match cases.get(&k) {
-                    Some(e) => e.eval(rec, now_ms),
-                    None => other.as_ref().map(|e| e.eval(rec, now_ms)).unwrap_or(Value::Null),
-                }
-            }
+            Expr::Not(e) => Cow::Owned(Record::Bool(!truthy(&e.eval(rec, now_ms)))),
+            Expr::Eq(a, b) => Cow::Owned(Record::Bool(a.eval(rec, now_ms) == b.eval(rec, now_ms))),
+            Expr::Case { of, cases, other } => match cases.get(&*text_of(&of.eval(rec, now_ms))).or(other.as_deref()) {
+                Some(e) => e.eval(rec, now_ms),
+                None => Cow::Owned(Record::Null),
+            },
         }
     }
 }
 
 /// JavaScript's truthiness, which is what a developer writing `{r.unread && …}` means.
-pub fn truthy(v: &Value) -> bool {
+pub fn truthy(v: &Record) -> bool {
     match v {
-        Value::Null => false,
-        Value::Bool(b) => *b,
-        Value::Number(n) => n.as_f64().is_some_and(|f| f != 0.0 && !f.is_nan()),
-        Value::String(s) => !s.is_empty(),
+        Record::Null => false,
+        Record::Bool(b) => *b,
+        Record::Number(n) => n.as_f64().is_some_and(|f| f != 0.0 && !f.is_nan()),
+        Record::Text(s) => !s.is_empty(),
         _ => true,
     }
 }
 
 /// A value as text: strings as they are, whole numbers without a decimal point, null as nothing.
-pub fn text_of(v: &Value) -> String {
-    match v {
-        Value::Null => String::new(),
-        Value::String(s) => s.clone(),
-        Value::Bool(b) => b.to_string(),
-        Value::Number(n) => match n.as_f64() {
-            Some(f) if f.fract() == 0.0 && f.abs() < 1e15 => format!("{}", f as i64),
+pub fn text_of(v: &Record) -> Cow<'_, str> {
+    Cow::Owned(match v {
+        Record::Null => return Cow::Borrowed(""),
+        Record::Text(s) => return Cow::Borrowed(s),
+        Record::Bool(b) => return Cow::Borrowed(if *b { "true" } else { "false" }),
+        Record::Number(n) => match n.as_f64() {
+            Some(f) if f.fract() == 0.0 && f.abs() < 1e15 => (f as i64).to_string(),
             _ => n.to_string(),
         },
-        o => o.to_string(),
-    }
+        o => o.to_value().to_string(),
+    })
 }
 
 fn group(n: i64) -> String {
     let s = n.unsigned_abs().to_string();
     let mut out = String::new();
     for (i, c) in s.chars().enumerate() {
-        if i > 0 && (s.len() - i) % 3 == 0 {
+        if i > 0 && (s.len() - i).is_multiple_of(3) {
             out.push(',');
         }
         out.push(c);
@@ -196,8 +201,14 @@ fn civil(days: i64) -> (i64, u32, u32) {
     (yoe + era * 400 + (m <= 2) as i64, m, d)
 }
 
-pub fn format(f: Format, v: &Value, now_ms: f64) -> String {
-    let Some(x) = v.as_f64() else { return text_of(v) };
+pub fn format(f: Format, v: &Record, now_ms: f64) -> String {
+    match v.as_f64() {
+        Some(x) => format_number(f, x, now_ms),
+        None => text_of(v).into_owned(),
+    }
+}
+
+fn format_number(f: Format, x: f64, now_ms: f64) -> String {
     let date = |ms: f64| {
         let (y, m, d) = civil((ms / 86_400_000.0).floor() as i64);
         format!("{y:04}-{m:02}-{d:02}")
@@ -274,9 +285,18 @@ pub struct TNode {
     pub bind_filled: Option<Expr>,
     /// An image's decoded pixels: a field that names them, `{"pixels": N}`; null for none.
     pub bind_pixels: Option<Expr>,
+    /// Whether the node is disabled: it takes no press, and assistive technology hears so.
+    pub bind_disabled: Option<Expr>,
+    /// Whether a record is without each of the named actions, in the order of `props.actions`.
+    pub bind_actions_disabled: Vec<Option<Expr>>,
     pub styles: Vec<StyleCase>,
     /// Action number to report when the node is pressed.
     pub on_press: Option<u32>,
+    /// Action number to report when a press is held still on the node.
+    pub on_long_press: Option<u32>,
+    /// Action numbers to report for the node's named actions, in the order of their names in
+    /// `props.actions`.
+    pub on_actions: Vec<u32>,
     pub children: Vec<TNode>,
 }
 
@@ -310,43 +330,99 @@ struct WireCase {
 }
 
 impl TNode {
+    /// Decodes a template, all of it or nothing.
     pub fn decode(v: &Value) -> Result<TNode, String> {
-        let w: Wire = serde_json::from_value(v.clone()).map_err(|e| format!("bad template node: {e}"))?;
+        let mut unread = Vec::new();
+        let node = TNode::read(v, &mut unread)?;
+        match unread.first() {
+            Some(u) => Err(format!("{}: {}", u.at, u.why)),
+            None => Ok(node),
+        }
+    }
+
+    /// Decodes a template without the props, bindings and style cases that cannot be read, which go
+    /// to `unread`. A part whose `shown` cannot be read is not shown: drawn in every row, it would
+    /// say of each what is true of a few.
+    pub fn read(v: &Value, unread: &mut Vec<Unread>) -> Result<TNode, String> {
+        let mut w: Wire = serde_json::from_value(v.clone()).map_err(|e| format!("bad template node: {e}"))?;
         let kind = match Kind::parse(&w.kind) {
             Some(k @ (Kind::View | Kind::Text | Kind::Icon | Kind::Image)) => k,
             _ => return Err(format!("a template row may hold views, texts, icons and images, not {:?}", w.kind)),
         };
-        let props = Props::decode(&w.props)?;
+        let within = |mut u: Unread, part: &str| {
+            u.at = format!("template.{}.{part}{}", kind.name(), u.at);
+            u
+        };
+        let props = Props::decode(&w.props).unwrap_or_else(|_| {
+            let (props, left) = without_unread(&mut w.props);
+            unread.extend(left.into_iter().map(|u| within(u, "")));
+            props
+        });
         // A file or bytes would be read and decoded after the row is drawn: a row is whole in its
         // first frame.
         if props.image.as_ref().is_some_and(|i| !matches!(i.source, Source::Pixels(_))) {
             return Err("an image in a template row draws decoded pixels, not a file or bytes".into());
         }
-        let b = |k: &str| w.bind.get(k).map(Expr::decode).transpose();
+        let mut b = |k: &str| {
+            w.bind.get(k).and_then(|v| {
+                Expr::decode(v).map_err(|why| unread.push(within(Unread { at: k.into(), why }, "bind."))).ok()
+            })
+        };
+        let (bind_id, bind_label, bind_text) = (b("id"), b("label"), b("text"));
+        let (bind_checked, bind_selected, bind_expanded) = (b("checked"), b("selected"), b("expanded"));
+        let (bind_glyph, bind_filled, bind_pixels) = (b("glyph"), b("filled"), b("pixels"));
+        let bind_disabled = b("disabled");
+        let bind_shown = b("shown").or_else(|| w.bind.contains_key("shown").then_some(Expr::Lit(Record::Bool(false))));
+        let bind_actions_disabled = w.bind.get("actionsDisabled").and_then(Value::as_array).into_iter().flatten().enumerate()
+            .map(|(i, e)| {
+                if e.is_null() { return None; }
+                Expr::decode(e).map_err(|why| unread.push(within(Unread { at: format!("actionsDisabled.{i}"), why }, "bind."))).ok()
+            })
+            .collect();
         let mut styles = Vec::new();
-        for c in &w.styles {
+        for c in w.styles {
+            let by = match Expr::decode(&c.by) {
+                Ok(by) => by,
+                Err(why) => {
+                    unread.push(within(Unread { at: "by".into(), why }, "styles."));
+                    continue;
+                }
+            };
             let mut cases = HashMap::new();
-            for (k, s) in &c.cases {
-                cases.insert(k.clone(), serde_json::from_value::<Style>(s.clone()).map_err(|e| format!("bad style case {k}: {e}"))?);
+            for (k, s) in c.cases {
+                let style = serde_json::from_value::<Style>(s.clone()).unwrap_or_else(|e| {
+                    let (style, left) = match s {
+                        Value::Object(mut s) => without_unread(&mut s),
+                        _ => (Style::default(), vec![Unread { at: "case".into(), why: e.to_string() }]),
+                    };
+                    unread.extend(left.into_iter().map(|u| within(u, "styles.")));
+                    style
+                });
+                cases.insert(k, style);
             }
-            styles.push(StyleCase { by: Expr::decode(&c.by)?, cases });
+            styles.push(StyleCase { by, cases });
         }
+        let action = |name: &str| w.on.get(name).and_then(Value::as_u64).map(|n| n as u32);
         Ok(TNode {
             kind,
             props,
-            bind_id: b("id")?,
-            bind_label: b("label")?,
-            bind_text: b("text")?,
-            bind_checked: b("checked")?,
-            bind_selected: b("selected")?,
-            bind_expanded: b("expanded")?,
-            bind_shown: b("shown")?,
-            bind_glyph: b("glyph")?,
-            bind_filled: b("filled")?,
-            bind_pixels: b("pixels")?,
+            bind_id,
+            bind_label,
+            bind_text,
+            bind_checked,
+            bind_selected,
+            bind_expanded,
+            bind_shown,
+            bind_glyph,
+            bind_filled,
+            bind_pixels,
+            bind_disabled,
+            bind_actions_disabled,
             styles,
-            on_press: w.on.get("press").and_then(Value::as_u64).map(|n| n as u32),
-            children: w.children.iter().map(TNode::decode).collect::<Result<_, _>>()?,
+            on_press: action("press"),
+            on_long_press: action("longPress"),
+            on_actions: w.on.get("actions").and_then(Value::as_array).into_iter().flatten().filter_map(Value::as_u64).map(|n| n as u32).collect(),
+            children: w.children.iter().map(|c| TNode::read(c, unread)).collect::<Result<_, _>>()?,
         })
     }
 
@@ -357,7 +433,7 @@ impl TNode {
 
     /// The props of this node for a record: the static ones with the bound ones set. `None`
     /// when the node is not shown for this record.
-    pub fn props_for(&self, rec: &Value, now_ms: f64) -> Option<Props> {
+    pub fn props_for(&self, rec: &Record, now_ms: f64) -> Option<Props> {
         if let Some(e) = &self.bind_shown
             && !truthy(&e.eval(rec, now_ms))
         {
@@ -365,13 +441,13 @@ impl TNode {
         }
         let mut p = self.props.clone();
         if let Some(e) = &self.bind_id {
-            p.id = Some(text_of(&e.eval(rec, now_ms)));
+            p.id = Some(text_of(&e.eval(rec, now_ms)).into_owned());
         }
         if let Some(e) = &self.bind_label {
-            p.label = Some(text_of(&e.eval(rec, now_ms)));
+            p.label = Some(text_of(&e.eval(rec, now_ms)).into_owned());
         }
         if let Some(e) = &self.bind_text {
-            p.text = Some(text_of(&e.eval(rec, now_ms)));
+            p.text = Some(text_of(&e.eval(rec, now_ms)).into_owned());
         }
         if let Some(e) = &self.bind_checked {
             p.checked = Some(truthy(&e.eval(rec, now_ms)));
@@ -379,39 +455,55 @@ impl TNode {
         if let Some(e) = &self.bind_selected {
             p.selected = truthy(&e.eval(rec, now_ms));
         }
+        if let Some(e) = &self.bind_disabled {
+            p.disabled = truthy(&e.eval(rec, now_ms));
+        }
+        for (n, e) in self.bind_actions_disabled.iter().enumerate().take(p.actions.len()) {
+            if e.as_ref().is_some_and(|e| truthy(&e.eval(rec, now_ms))) {
+                p.rare_mut().actions[n] = None;
+            }
+        }
         if let Some(e) = &self.bind_expanded {
             // A field that is null or missing: the row does not expand (a leaf).
             let v = e.eval(rec, now_ms);
-            p.expanded = if v.is_null() { None } else { Some(truthy(&v)) };
+            p.expanded = if matches!(*v, Record::Null) { None } else { Some(truthy(&v)) };
         }
         if let Some(e) = &self.bind_glyph {
-            p.glyph = serde_json::from_value(e.eval(rec, now_ms)).ok();
+            let v = e.eval(rec, now_ms);
+            // A drawing the record names is the list's to give ([`ListData::props_for`]).
+            p.glyph = if drawing_named(&v).is_some() { None } else { serde_json::from_value(v.to_value()).ok() };
         }
         if let Some(e) = &self.bind_filled {
             p.filled = truthy(&e.eval(rec, now_ms));
         }
         for c in &self.styles {
-            if let Some(s) = c.cases.get(&text_of(&c.by.eval(rec, now_ms))) {
-                let mut base = p.tw.take().unwrap_or_default();
-                base.merge(s);
-                p.tw = Some(base);
+            if let Some(s) = c.cases.get(&*text_of(&c.by.eval(rec, now_ms))) {
+                Arc::make_mut(p.tw.get_or_insert_default()).merge(s);
             }
         }
         if let Some(e) = &self.bind_pixels {
-            match (crate::image::named_by(&e.eval(rec, now_ms)), &mut p.image) {
+            let named = e.eval(rec, now_ms).number_named("pixels");
+            let fitted = match (named, &mut p.rare_mut().image) {
                 (Some(id), Some(i)) => {
                     // Held by the list, whose record names them: a row built once and kept for
                     // later would hold a picture the record has since replaced.
                     i.source = Source::Pixels(Named { id, pixels: None });
-                    if i.fit == Fit::Contain {
-                        fit_box(&mut p.tw, id);
-                    }
+                    (i.fit == Fit::Contain).then_some(id)
                 }
-                _ => p.image = None,
+                (_, image) => {
+                    *image = None;
+                    None
+                }
+            };
+            if let Some(id) = fitted {
+                fit_box(&mut p.tw, id);
             }
         }
         if self.on_press.is_some() {
             p.ev |= crate::protocol::listen::PRESS;
+        }
+        if self.on_long_press.is_some() {
+            p.ev |= crate::protocol::listen::LONG_PRESS;
         }
         Some(p)
     }
@@ -421,12 +513,13 @@ impl TNode {
 /// corners and a border are the picture's own. A row's style is one for every record, so its box
 /// cannot be written to each picture's shape; decoded pixels' size is known before the row is laid
 /// out, so nothing moves.
-fn fit_box(style: &mut Option<Style>, id: u64) {
+fn fit_box(style: &mut Option<Arc<Style>>, id: u64) {
     if let Some(s) = style
         && let (Some(Length::Points(w)), Some(Length::Points(h))) = (s.w, s.h)
         && let Some(pixels) = crate::image::pixels(id)
     {
         let [w, h] = crate::image::fitted(pixels.size, [w, h]);
+        let s = Arc::make_mut(s);
         s.w = Some(Length::Points(w));
         s.h = Some(Length::Points(h));
     }
@@ -439,7 +532,10 @@ pub struct ListData {
     /// The record field that identifies a record (its key), for events and for keeping a row's
     /// identity while records move.
     pub key_field: Option<String>,
-    pub records: Vec<Value>,
+    /// The record field that says whether a row is one of those a reader counts. Without it, every
+    /// row is.
+    pub counted_field: Option<String>,
+    pub records: Vec<Record>,
     /// Moves on every change to the records or the template.
     pub version: u64,
     /// Per record, the version at which it last changed (for reusing what was built).
@@ -473,22 +569,30 @@ fn let_go<T>(held: &mut Held<T>, number: u64) {
 }
 
 /// The numbers of the drawings that a record names in its fields.
-fn drawings_named(record: &Value) -> impl Iterator<Item = u64> + '_ {
-    record.as_object().into_iter().flat_map(|r| r.values().filter_map(drawing_named))
+fn drawings_named(record: &Record) -> impl Iterator<Item = u64> + '_ {
+    record.values().iter().filter_map(drawing_named)
 }
 
 impl ListData {
     /// The key of record `i`, as text: its key field, or its index.
     pub fn key(&self, i: usize) -> String {
         match (&self.key_field, self.records.get(i)) {
-            (Some(k), Some(r)) => text_of(r.get(k.as_str()).unwrap_or(&Value::Null)),
+            (Some(k), Some(r)) => r.get(k).map(|v| text_of(v).into_owned()).unwrap_or_default(),
             _ => i.to_string(),
         }
     }
 
+    /// The rows that a reader does not count (a sidebar's headings), in order. `None` for a list
+    /// that counts them all.
+    pub fn uncounted(&self) -> Option<Vec<usize>> {
+        let field = self.counted_field.as_deref()?;
+        let is_counted = |r: &Record| matches!(r.get(field), Some(Record::Bool(true)));
+        Some(self.records.iter().enumerate().filter(|(_, r)| !is_counted(r)).map(|(i, _)| i).collect())
+    }
+
     /// The props of the template's node `t` for a record of this list ([`TNode::props_for`]), an
     /// icon with the drawing its record names.
-    pub fn props_for(&self, t: &TNode, rec: &Value, now_ms: f64) -> Option<Props> {
+    pub fn props_for(&self, t: &TNode, rec: &Record, now_ms: f64) -> Option<Props> {
         let mut p = t.props_for(rec, now_ms)?;
         let named = t.bind_glyph.as_ref().and_then(|e| drawing_named(&e.eval(rec, now_ms)));
         if let Some((d, _)) = named.and_then(|n| self.drawings.get(&n)) {
@@ -499,7 +603,7 @@ impl ListData {
 
     /// Replaces `delete` records from `start` with `insert` (a splice), whose icons are among
     /// `drawings`.
-    pub fn splice(&mut self, start: usize, delete: usize, insert: Vec<Value>, drawings: &[Arc<Drawing>]) {
+    pub fn splice(&mut self, start: usize, delete: usize, insert: Vec<Record>, drawings: &[Arc<Drawing>]) {
         self.version += 1;
         let start = start.min(self.records.len());
         let end = (start + delete).min(self.records.len());

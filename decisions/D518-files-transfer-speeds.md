@@ -1,3 +1,17 @@
+---
+id: D518
+title: Show transfer speeds in Files
+status: decided
+date: 2026-12-23
+decided_by: owner
+supersedes: []
+superseded_by: []
+refined_by: []
+refines: []
+specs:
+  - specs/16-files-app.md
+---
+
 # D518 — Show transfer speeds in Files
 
 Show how fast data is moving in the progress dialogs for copying and moving files.

@@ -1,11 +1,11 @@
 ---
 id: T473
 title: Optimize APFS inner-node binary search and bound peak RSS in rouge-apple-fwextract (N2, N6)
-status: in-progress
+status: done
 owner: mac-coordinator
 area: mac
 created: 2026-12-22
-updated: 2026-12-23T16:24Z
+updated: 2026-12-23T16:27Z
 ---
 
 ## Goal
@@ -14,8 +14,8 @@ Follow up on two non-blocking DoS worst-case items accepted during T462 outside 
 
 ## Done when
 
-- [ ] Use binary search over B-tree TOC entries in apfs.py without linearly unpacking every inner-node key
-- [ ] Bound peak RSS comfortably below 128M across adversarial compressed/cached APFS images and add regression tests
+- [x] Use binary search over B-tree TOC entries in apfs.py without linearly unpacking every inner-node key
+- [x] Bound peak RSS comfortably below 128M across adversarial compressed/cached APFS images and add regression tests
 
 ## Log
 
@@ -43,3 +43,10 @@ Follow up on two non-blocking DoS worst-case items accepted during T462 outside 
   - service-check users: pass; kernel-check: 0 missing; bootc container lint: pass
   - Seal with throwaway TEST keys: 3,077 signed modules + initramfs-check PASS (860 modules, 11/11 required)
   - Handed to os-coordinator for merge onto main.
+- 2026-12-23T16:27Z checked: Use binary search over B-tree TOC entries in apfs.py without linearly unpacking every inner-node key
+- 2026-12-23T16:27Z checked: Bound peak RSS comfortably below 128M across adversarial compressed/cached APFS images and add regression tests
+- 2026-12-23T16:27Z done
+
+## Result
+
+Merged on main at 44c96245e (warm variant=apple CI run 51376326551 GREEN in 21m 16s, 75/75 tests PASS, live M1 peak RSS 33.8 MiB core / 38.1 MiB ISP under MemoryMax=128M, MemorySwapMax=0).

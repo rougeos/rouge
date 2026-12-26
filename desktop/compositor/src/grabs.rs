@@ -7,9 +7,11 @@
 use std::cell::RefCell;
 
 use smithay::{
+    backend::input::{InputTime, KeyState, Keycode},
     desktop::Window,
     input::{
         Seat,
+        keyboard::{self, KeyboardGrab, KeyboardInnerHandle, ModifiersState},
         pointer::{
             AxisFrame, ButtonEvent, GestureHoldBeginEvent, GestureHoldEndEvent, GesturePinchBeginEvent,
             GesturePinchEndEvent, GesturePinchUpdateEvent, GestureSwipeBeginEvent, GestureSwipeEndEvent,
@@ -50,7 +52,7 @@ macro_rules! pass_through {
             &mut self,
             data: &mut Comp,
             handle: &mut PointerInnerHandle<'_, Comp>,
-            focus: Option<(WlSurface, Point<f64, Logical>)>,
+            focus: Option<(crate::app_scale::Under, Point<f64, Logical>)>,
             event: &RelativeMotionEvent,
         ) {
             handle.relative_motion(data, focus, event);
@@ -119,19 +121,18 @@ impl MoveGrab {
 impl Comp {
     /// What a dragged window lines up with (align.rs): every other mapped
     /// window's frame, bottom to top (a maximized or fullscreen one only
-    /// covers), and the output with its usable area.
+    /// covers), and the output with its usable area. Not the dialogs that move
+    /// along with it.
     fn align_scene(&self, except: &Window) -> crate::align::Scene {
+        let along = crate::dialogs::along(except);
         let others = self
             .space
             .elements()
-            .filter(|w| *w != except)
-            .filter_map(|w| {
-                let loc = self.space.element_location(w)?;
-                let rect = self.frame_rect(w).unwrap_or_else(|| Rectangle::new(loc, crate::shape::geometry(w).size));
-                Some((rect, crate::mode::mode_of(w) == crate::mode::Mode::Normal))
-            })
+            .filter(|w| *w != except && !along.contains(w))
+            .map(|w| (self.whole_of(w), crate::mode::mode_of(w) == crate::mode::Mode::Normal))
             .collect();
-        crate::align::Scene { others, outputs: vec![(self.output_rect(), self.usable_rect())] }
+        let outputs = self.screens.ids().map(|s| (self.output_rect(s), self.usable_rect(s))).collect();
+        crate::align::Scene { others, outputs }
     }
 
     /// Whether the key in Option's place (Alt) is held: a drag then lines up
@@ -144,7 +145,7 @@ impl Comp {
     /// a window that draws its own), and its content's place less the
     /// frame's.
     fn align_frame(&self, w: &Window, loc: Point<i32, Logical>) -> (Rectangle<i32, Logical>, Point<i32, Logical>) {
-        let frame = self.frame_rect(w).unwrap_or_else(|| Rectangle::new(loc, crate::shape::geometry(w).size));
+        let frame = self.whole_of(w);
         (frame, loc - frame.loc)
     }
 }
@@ -154,7 +155,7 @@ impl PointerGrab<Comp> for MoveGrab {
         &mut self,
         data: &mut Comp,
         handle: &mut PointerInnerHandle<'_, Comp>,
-        _focus: Option<(WlSurface, Point<f64, Logical>)>,
+        _focus: Option<(crate::app_scale::Under, Point<f64, Logical>)>,
         event: &MotionEvent,
     ) {
         handle.motion(data, None, event);
@@ -167,7 +168,7 @@ impl PointerGrab<Comp> for MoveGrab {
         }
         let delta = event.location - self.start_data.location;
         if self.before_first {
-            if delta.x.abs() + delta.y.abs() < 4.0 {
+            if delta.x.abs() + delta.y.abs() < crate::decorations::DOUBLE_PRESS_MOVE {
                 return;
             }
             self.before_first = false;
@@ -212,9 +213,13 @@ impl PointerGrab<Comp> for MoveGrab {
             None => want.to_i32_round(),
         };
         let loc = data.mode_reach(&self.window, loc);
+        let was = data.space.element_location(&self.window).unwrap_or(loc);
+        // The screens it leaves and those it comes to, with its dialogs.
+        let left = data.screens_of_group(&self.window);
         data.space.relocate_element(&self.window, loc);
         crate::state::touch(&self.window);
-        data.schedule_redraw();
+        data.dialogs_along(&self.window, Point::from((loc.x.saturating_sub(was.x), loc.y.saturating_sub(was.y))));
+        data.schedule_redraw_on(left | data.screens_of_group(&self.window));
     }
 
     fn button(&mut self, data: &mut Comp, handle: &mut PointerInnerHandle<'_, Comp>, event: &ButtonEvent) {
@@ -236,9 +241,48 @@ impl PointerGrab<Comp> for MoveGrab {
             data.grab_window = None;
         }
         data.grab_cursor = None;
+        data.dialogs_inside(&self.window);
         // A material frozen during the move is made again in the next frame
         // (blur.rs).
         data.schedule_redraw();
+    }
+}
+
+/// What is left of a drag of data that Escape ended with its button still
+/// down (drag.rs): no surface is told of the pointer until the last button
+/// is up, so that the button starts nothing and its release goes to nobody,
+/// as in the drag itself. The library still counts the button, so the grab
+/// takes its release.
+pub struct SpentGrab(pub GrabStartData<Comp>);
+
+impl PointerGrab<Comp> for SpentGrab {
+    fn motion(
+        &mut self,
+        data: &mut Comp,
+        handle: &mut PointerInnerHandle<'_, Comp>,
+        _focus: Option<(crate::app_scale::Under, Point<f64, Logical>)>,
+        event: &MotionEvent,
+    ) {
+        handle.motion(data, None, event);
+        // Not what the drag's app set for it.
+        data.grab_cursor = Some("default");
+    }
+
+    fn button(&mut self, data: &mut Comp, handle: &mut PointerInnerHandle<'_, Comp>, event: &ButtonEvent) {
+        handle.button(data, event);
+        if handle.current_pressed().is_empty() {
+            handle.unset_grab(self, data, event.serial, event.time, true);
+        }
+    }
+
+    pass_through!();
+
+    fn start_data(&self) -> &GrabStartData<Comp> {
+        &self.0
+    }
+
+    fn unset(&mut self, data: &mut Comp) {
+        data.grab_cursor = None;
     }
 }
 
@@ -309,7 +353,7 @@ impl PointerGrab<Comp> for ResizeGrab {
         &mut self,
         data: &mut Comp,
         handle: &mut PointerInnerHandle<'_, Comp>,
-        _focus: Option<(WlSurface, Point<f64, Logical>)>,
+        _focus: Option<(crate::app_scale::Under, Point<f64, Logical>)>,
         event: &MotionEvent,
     ) {
         handle.motion(data, None, event);
@@ -384,11 +428,13 @@ impl PointerGrab<Comp> for ResizeGrab {
             let c = guard.current();
             (c.min_size, c.max_size)
         });
+        let (min, max) = crate::app_scale::limits(min, max, crate::app_scale::of(tl.wl_surface()));
         let clamp = |v: i32, lo: i32, hi: i32| v.max(lo.max(1)).min(if hi == 0 { i32::MAX } else { hi });
         self.last_size = (clamp(w, min.w, max.w), clamp(h, min.h, max.h)).into();
+        let own = crate::app_scale::ask_resized(&self.window, tl, self.last_size);
         tl.with_pending_state(|s| {
             s.states.set(xdg_toplevel::State::Resizing);
-            s.size = Some(self.last_size);
+            s.size = Some(own);
         });
         crate::mode::configure(tl, true);
     }
@@ -425,9 +471,10 @@ impl PointerGrab<Comp> for ResizeGrab {
             with_resize_state(tl.wl_surface(), |s| *s = ResizeState::Idle);
             return;
         }
+        let own = crate::app_scale::ask_resized(&self.window, tl, self.last_size);
         tl.with_pending_state(|s| {
             s.states.unset(xdg_toplevel::State::Resizing);
-            s.size = Some(self.last_size);
+            s.size = Some(own);
         });
         let until = crate::mode::Awaited::from_sent(tl, crate::mode::configure(tl, true));
         let (edges, initial) = (self.edges, self.initial);
@@ -473,4 +520,33 @@ pub fn resize_commit(state: &mut Comp, surface: &WlSurface) {
     if moved {
         state.space.relocate_element(&window, loc);
     }
+}
+
+/// Test only (`test_keys_held`): a hold of the keyboard that is no menu's. The
+/// keys and the focus stay with the client that has them.
+pub struct HeldKeys(pub keyboard::GrabStartData<Comp>);
+
+impl KeyboardGrab<Comp> for HeldKeys {
+    fn input(
+        &mut self,
+        data: &mut Comp,
+        handle: &mut KeyboardInnerHandle<'_, Comp>,
+        keycode: Keycode,
+        state: KeyState,
+        modifiers: Option<ModifiersState>,
+        serial: Serial,
+        time: InputTime,
+    ) {
+        handle.input(data, keycode, state, modifiers, serial, time);
+    }
+    fn input_repeat(&mut self, data: &mut Comp, handle: &mut KeyboardInnerHandle<'_, Comp>, keycode: Keycode, serial: Serial, time: InputTime) {
+        handle.input_repeat(data, keycode, serial, time);
+    }
+    fn set_focus(&mut self, data: &mut Comp, handle: &mut KeyboardInnerHandle<'_, Comp>, focus: Option<WlSurface>, serial: Serial) {
+        handle.set_focus(data, focus, serial);
+    }
+    fn start_data(&self) -> &keyboard::GrabStartData<Comp> {
+        &self.0
+    }
+    fn unset(&mut self, _data: &mut Comp) {}
 }

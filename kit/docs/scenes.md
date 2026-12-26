@@ -58,7 +58,9 @@ dust's tone curve, dither and half-float target are kept.
   answer, so a shaft is a straight tube in space, and the tubes, parallel in the scene, open out on
   the screen from the light's point above the top edge as sunlight does in perspective. The
   shafts in the air are that pattern integrated along each view ray at a quarter of the size (36
-  steps even in the logarithm of the depth, jittered and then blurred), weighted by forward
+  steps even in the logarithm of the depth, jittered and then blurred; the pattern of the shafts
+  and of the beam is the same all along a ray, so it is read once a ray and only the distance is
+  summed, while the leaves' is read at each step), weighted by forward
   scattering (Henyey-Greenstein, g = 0.6, so the air is brightest looking toward the light), a
   little denser mist near the floor, and a fade with distance.
 - **The flakes.** A flake's light is the occluder's answer at its own place: lit in a shaft, dim
@@ -89,6 +91,19 @@ It takes the dust's numbers (`red`, `green`, `blue` default 0.86, 0.67, 0.38; `d
 | `enterLength` | 0.7 | The move's length in seconds. |
 | `travel` | 1 | How far the camera moves forward; 0 not at all. |
 | `enterAt` | absent | The move held at this point of it, 0 to 1 (previews, the canvas's "hold at"). |
+| `enterReverse` | 0 | 1: the move runs backward, from the end to the camera at rest (locking, T310). |
+| `enterX1`, `enterY1`, `enterX2`, `enterY2` | absent | The move's curve, a CSS `cubic-bezier`, so that the flight follows the interface's own move exactly (T310); all four or none. Without them, a smoothstep. |
+| `lensFade` | 0 | Over how deep a band in front of the lens, in scene units, a flake fades as the camera reaches it or leaves it, instead of going or coming back at once; full again by its own depth at rest, so the end of the move changes nothing. The lock screen gives 1.2 when locking, where the camera goes back and the flakes it had passed come back near the lens at the end (T310). |
+| `streak` | 1 | How much a near flake streaks outward as the camera passes it: 1 as first designed, 0 none (the flake keeps its shape and only grows), 2 at most. |
+| `timeBlur` | 0 | How much the shape blurs at the end of the move, in points, so that it blurs with the interface around it (the interface's own blur does not reach the scene's drawing of it). |
+| `cornerRadius` | 0 | The screen's corner radius in points: the scene rounds its own corners (the renderer clips a scene to its element's rectangle only, so a rounded screen around it would show it in the corners). |
+| `veil` | 0 | Black over the picture, clear in the middle and this dark (0 to 1) at the top and the bottom, for text over it. Give it here and not as an interface gradient over the scene: a gradient of three stops over a whole screen costs more GPU time than the scene itself. |
+| `colorLength` | 0.6 | How long a change of the color takes, in seconds: the palette eases from the color shown to the new one (a change of person); 0 at once. |
+| `timeTint` | 0.28 | The shape's face, from the light's color (0) toward the metal's (1). |
+| `timeShade` | 0.3 | The shape's light where no shaft reaches it. |
+| `timeLight` | 0.95 | What a shaft adds to the shape's light. |
+| `timeGlow` | 0.6 | How much of the flakes' glow the shape takes. |
+| `timeContrast` | 4.5 | The least contrast the shape is held at against what is behind it, as a ratio (1 to 7). |
 
 ### A scene around text: `shape`
 
@@ -111,6 +126,10 @@ the clock differ only inside the clock's box).
 - Legibility is held per pixel: the surface is brightened where needed to keep 4.5:1 against what
   is behind it, counted as the ground, the shafts, and the flakes lit in them as half as much light
   again (the front layer cannot see the back layer's flakes).
+- The mask is the named element's box: what its text draws outside the box is not in it. A text
+  that moves beyond its line (the animated number's roll) needs a box that reaches as far, with no
+  room taken in the layout (the lock screen's time: padding of a line above and below, taken back
+  by negative margins). The digits' own blur is not in the mask.
 - For that frame only, the interface's own glyphs of the named element are left out of the frame
   (the backend hands the renderer a copy of the frame's instances with that element's fill and
   border cleared). The element stays laid out by the interface and in the accessibility tree with
@@ -131,8 +150,12 @@ front layer, lit as at that moment.
 
 `enter` starts a move of the camera forward through the flakes, in closed form of the time since
 its first frame (the interface sends one commit, no frame-by-frame work): eased in and out over
-`enterLength`, `travel` scene units at 1, the near flakes growing, blurring and streaking outward
-as they pass, those reached gone. The fade of the screen that holds the scene is the renderer's
+`enterLength` (or on the curve `enterX1` to `enterY2` give), `travel` scene units at 1, the near
+flakes growing, blurring and streaking outward as they pass (as much as `streak` says), those
+reached gone. With `enterReverse` it runs backward. The lock screen (T310) gives the interface's
+own curve, 0.5, 0, 0.1, 1 over 1 s, a travel of 1.6 and no streak. When the screen locks again it
+runs the move backward on a curve of its own with a longer landing, 0.2, 0, 0, 1: the interface is
+in place after 1.2 s, and the flakes glide on for 3 s in all. The fade of the screen that holds the scene is the renderer's
 own (an opacity on a spring); the scene honors a fading ancestor's opacity. Reduced motion: no
 `enter`, the fade alone. Without a GPU: the plain form and the fade.
 
@@ -207,6 +230,14 @@ ancestor apply as to any element.
   not slow it, and any moment can be drawn on its own (the `time` number). Time is counted from
   when the first moving scene appeared, so that it stays small enough for exact arithmetic in the
   shaders; after about a day of uninterrupted motion its finest steps would begin to coarsen.
+- **Measuring.** With `KIT_SCENE_TIMES=1` in the environment, the backend prints when each pass of
+  the scenes starts and ends on the GPU, on standard error: medians of 60 frames, in milliseconds
+  from the first pass's start (`crates/backend-rune/src/scene/times.rs`). The GPU runs passes side
+  by side, so one pass's length is not its cost: compare the ends. The last, `ui`, ends when the
+  interface and the scenes' composes are drawn. The GPU also slows its clock when it has time to
+  spare, so two small numbers compare less well than two large ones. `KIT_SCENE_TIMES=each` prints
+  every frame instead, for a move whose frames differ from each other. Without the variable nothing
+  is recorded.
 - **Stopping.** A scene that is not drawn costs nothing: an element removed, a window hidden or
   asleep. Reduced motion and running on battery are the app's to apply (the `time` number gives the
   still); the lock screen's rules are in `design/lock-screen.md`.

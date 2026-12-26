@@ -110,6 +110,10 @@ cmd_user() {
     if ! rouge-accounts status "$user" >/dev/null 2>&1; then
         NEWPASSWORD=$password rouge-accounts create "$user" --real-name "Developer (TEST/dev image)" --admin >/dev/null
         log "test account $user made"
+        # And on the console, for the tests: this start did work that others
+        # do not (os/tests/person_times.py). By the kernel's log, which never
+        # waits for the console (T1495).
+        echo "<6>rouge-dev: test account $user made" > /dev/kmsg || true
     fi
     if ! mountpoint -q "/home/$user"; then
         PASSWORD=$password rouge-accounts signin "$user" >/dev/null

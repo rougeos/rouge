@@ -1,11 +1,11 @@
 ---
 id: T886
 title: CI: an agent's own short job runs on a hosted runner, as on the build machine
-status: in-progress
+status: done
 owner: ci-hosted-jobs
 area: kit
 created: 2026-12-23
-updated: 2026-12-23T15:31Z
+updated: 2026-12-23T16:32Z
 ---
 
 ## Goal
@@ -18,11 +18,11 @@ What stays on the build machine: measurements on pinned processors that must be 
 
 ## Done when
 
-- [ ] Measured first: how long a job waits and runs on the build machine, by kind, from its own records of the last two days; and what share could run on a hosted runner
-- [ ] A workflow started by hand runs a branch's command in the same container as the kit runs, with the native modules of that commit's build where one exists, and gives back its output, its exit code and the files it names
-- [ ] One tool for both places: the same words start, list, read and stop a job on either, and it says which place it chose and why
-- [ ] A job on a hosted runner that needs no native build answers within 5 minutes of its start, shown on three real jobs
-- [ ] The rules for agents are written in agents/ci.md and kit/docs/remote.md: what goes where, and what may never be in a job's text, since it is public
+- [x] Measured first: how long a job waits and runs on the build machine, by kind, from its own records of the last two days; and what share could run on a hosted runner
+- [x] A workflow started by hand runs a branch's command in the same container as the kit runs, with the native modules of that commit's build where one exists, and gives back its output, its exit code and the files it names
+- [x] One tool for both places: the same words start, list, read and stop a job on either, and it says which place it chose and why
+- [x] A job on a hosted runner that needs no native build answers within 5 minutes of its start, shown on three real jobs
+- [x] The rules for agents are written in agents/ci.md and kit/docs/remote.md: what goes where, and what may never be in a job's text, since it is public
 
 ## Log
 
@@ -43,3 +43,29 @@ What stays on the build machine: measurements on pinned processors that must be 
   - It runs on the branch it tries and never on main, uses no cache, and keeps one artifact.
   - Its step that finds the modules a kit run built from the same sources was tried in a scratch clone, 3 s: it finds them after a change in TypeScript and refuses them after a change in Rust.
   - Next: the tool.
+- 2026-12-23T15:37Z Proved with three hosted jobs started together (runs 51370442715, 51370442742, 51370442503): answers in hand 2 min 7 s after the command was typed.
+  - Repeats of the style package's tests, five times: exit 0, 10 s of command, one file handed back.
+  - A fault put into plural.ts: the test caught it, exit 1, the run is red on the branch.
+  - The system helper compiled from nothing: exit 0, 32 s of command.
+  - Preparation took 34 to 37 s in each.
+  - The workflow is on main (5812a10af). The tool and a wider search for built modules are on the branch, f5e976bb1: with the search as landed 17 of the 60 newest branches find modules built from their sources, with the wider one 40.
+- 2026-12-23T15:45Z checked: Measured first: how long a job waits and runs on the build machine, by kind, from its own records of the last two days; and what share could run on a hosted runner
+- 2026-12-23T15:45Z checked: A workflow started by hand runs a branch's command in the same container as the kit runs, with the native modules of that commit's build where one exists, and gives back its output, its exit code and the files it names
+- 2026-12-23T15:45Z checked: One tool for both places: the same words start, list, read and stop a job on either, and it says which place it chose and why
+- 2026-12-23T15:45Z checked: A job on a hosted runner that needs no native build answers within 5 minutes of its start, shown on three real jobs
+- 2026-12-23T15:45Z checked: The rules for agents are written in agents/ci.md and kit/docs/remote.md: what goes where, and what may never be in a job's text, since it is public
+- 2026-12-23T15:45Z All five items hold; the tool, the wider search and the rules are on main (f5a462550). One commit of figures for kit/docs/remote.md is left on the branch.
+  - Jobs of this task on hosted runners, preparation 31 to 41 s in each: a behaviour part under a session with built modules 40 s, exit 0; x86_64 exit 0; the native module compiled again after a change in Rust 183 s, 3 and a half minutes in all; one stopped by hand, its output so far kept.
+  - The tool has a test of its hosted side (6 checks in the unit job); eight faults put into the tool were each caught, on a hosted runner.
+  - In use: ten jobs of other agents within a minute of the message, nine running at once, each started within about 8 s.
+  - Not verified: the new line in the unit job has run in hosted trials only, not yet in a kit run; no base system container exists yet, only its input.
+- 2026-12-23T15:46Z Correction: seven different faults were put into the tool, not eight; one was put in twice, since its first form failed by a wrong name of mine.
+- 2026-12-23T15:53Z The coordinator landed the workflow, the tool, its test and the rules (f5a462550). Ten jobs of other agents started within a minute of the message. A last commit follows: a command given as several words keeps its quotes, on both places.
+- 2026-12-23T15:53Z A fault found in use by another agent: a command given as several words lost its quotes, on both places, so `bash -c SCRIPT` ran only the script's first word. In one hosted run a lone `set` printed the container's variables: its settings only, no token and nothing private, checked by the agent, the coordinator and here.
+  - Now several words are refused with a line that says to give one quoted string. The case in the test fails on the tool as main had it and passes now (hosted run 51374120419).
+  - Head 1b94e40592 of kit/t886-hosted-jobs sent for landing.
+- 2026-12-23T16:32Z done
+
+## Result
+
+An agent's short job runs on a hosted runner, about two minutes from the typed command to its first line. On main, with the rules in kit/docs/remote.md.

@@ -1,11 +1,11 @@
 ---
 id: T753
 title: Rows name their icon by number: a long folder opens sooner, with less memory
-status: in-progress
+status: done
 owner: t389-perf
 area: kit
 created: 2026-12-23
-updated: 2026-12-23T15:05Z
+updated: 2026-12-23T16:32Z
 ---
 
 ## Goal
@@ -22,7 +22,7 @@ It serves the owner's rule that the Files app opens instantly (D91).
 
 - [x] The change of the protocol is written in a few lines and agreed with the coordinator before the code: how a record names an icon, when a drawing may be forgotten, and what an unknown number does
 - [x] Built for tables, lists and sidebars, with checks: the drawing is sent once however many rows use it, and the pictures of every entry are the same as before
-- [ ] Measured again on Files' cold start: the first frame and the memory held, beside today's figures
+- [x] Measured again on Files' cold start: the first frame and the memory held, beside today's figures
 
 ## Log
 
@@ -45,3 +45,15 @@ It serves the owner's rule that the Files app opens instantly (D91).
 - 2026-12-23T14:59Z assigned: t389-perf
 - 2026-12-23T14:59Z On main as 2e8fedd4b (run 51347768497, both architectures and macOS, read by the coordinator). Left: Files' cold start measured again on the build machine, beside the figures of before; t389-perf takes it with its next job.
 - 2026-12-23T15:05Z Files' cold start is measured again in the same job as T857, the way T734 measured it: 12,000 files, from the start to the first presented frame with the rows, memory held 1.2 s later, 12 starts each, before and after in turn. It waits for the build machine.
+- 2026-12-23T15:47Z Files' cold start with 12,000 files, measured the way T734 did, on the Linux build machine, 12 starts each in turn, load about 3.
+  - From the start to the first presented frame with the rows: 177 ms before (153 to 191), 135 ms with this change (125 to 148).
+  - Memory the app holds of its own, 1.2 s later: 231 MB before, 110 MB with this change.
+  - Processor time up to then: 200 ms before, 160 ms after.
+  - Beside T734's figures, taken on another machine under a load of 18 to 47: 218 ms with the icons and 178 with none, and 75 MB less memory with none. Only the differences compare, not the times themselves.
+  - Not read: the size of the message to the framework's core. My probe for it printed nothing.
+- 2026-12-23T15:48Z checked: Measured again on Files' cold start: the first frame and the memory held, beside today's figures
+- 2026-12-23T16:32Z done
+
+## Result
+
+Rows name their icon by number. Files' first frame with 12,000 files: 177 to 135 ms; memory 231 to 110 MB. On main.

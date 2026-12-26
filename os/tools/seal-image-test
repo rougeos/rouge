@@ -1,0 +1,48 @@
+#!/bin/bash
+# The self-test of seal-image's first decision (task T397): an image whose
+# kernel needs a relink kit the tools lack is refused. A stand-in podman
+# hands seal-image a made-up root and stops it at its first command in the
+# tools, so nothing is signed and no root or image is needed. Linux only.
+#
+#   os/tools/seal-image-test
+set -euo pipefail
+here="$(dirname "$(realpath "$0")")"
+t=$(mktemp -d); trap 'rm -rf "$t"' EXIT
+kver=9.9.9-test
+mkdir -p "$t/bin" "$t/keys" "$t/tools/usr/src/rouge-kernel-relink/1.0.0-other" \
+  "$t/root/usr/lib/systemd/boot/efi" "$t/root/usr/lib/modules/${kver}"
+touch "$t/root/usr/lib/os-release"
+cat > "$t/bin/podman" <<STUB
+#!/bin/sh
+case "\$1" in
+  create) echo ctr ;;
+  mount) echo "$t/root" ;;
+  run) echo "stand-in: sealing went on" >&2; exit 1 ;;
+esac
+STUB
+chmod +x "$t/bin/podman"
+config="$t/root/usr/lib/modules/${kver}/config"
+failed=0
+# expect refused|goes-on WHAT [VAR=VALUE]: seal the made-up image as it is.
+expect() {
+  local out
+  out=$(env ${3:+"$3"} PATH="$t/bin:${PATH}" "${here}/seal-image" "$t/tools" image sealed "$t/keys" 2>&1) || true
+  case "$1" in
+    refused) grep -qF "${kver}" <<<"${out}" && grep -qF '1.0.0-other' <<<"${out}" \
+      && ! grep -q 'sealing went on' <<<"${out}" && return 0 ;;
+    goes-on) grep -q 'sealing went on' <<<"${out}" && return 0 ;;
+  esac
+  echo "BAD $2: expected $1, got:"; echo "${out}"; failed=$((failed + 1))
+}
+printf 'CONFIG_SYSTEM_EXTRA_CERTIFICATE=y\n' > "${config}"
+expect refused "our kernel, no kit for its version"
+expect goes-on "our kernel, said to be another's" SEAL_KERNEL_NOT_OURS=1
+mkdir "$t/tools/usr/src/rouge-kernel-relink/${kver}"
+expect goes-on "our kernel with its kit"
+rmdir "$t/tools/usr/src/rouge-kernel-relink/${kver}"
+printf '# CONFIG_SYSTEM_EXTRA_CERTIFICATE is not set\n' > "${config}"
+expect goes-on "a kernel with no certificate slot"
+rm "${config}"
+expect refused "a kernel with no configuration to read"
+[ "${failed}" = 0 ] || { echo "seal-image self-test: ${failed} case(s) wrong"; exit 1; }
+echo "seal-image self-test: pass"

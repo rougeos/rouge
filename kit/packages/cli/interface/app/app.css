@@ -1,0 +1,5 @@
+/* The app's Tailwind entry: the design tokens, as the framework's apps use them. */
+@import "tailwindcss/theme" theme(inline);
+@import "tailwindcss/utilities";
+@import "@rouge-kit/style/utilities.css";
+@import "../../../../design/theme.css" theme(inline);
