@@ -5,7 +5,7 @@ status: in-progress
 owner: t1660-web-frames
 area: kit
 created: 2026-12-26
-updated: 2026-12-26T14:36Z
+updated: 2026-12-26T14:54Z
 parent: T1656
 ---
 
@@ -44,3 +44,5 @@ This task gets the first proof to run on Linux with prebuilt binaries, and finds
 - 2026-12-26T14:36Z The reading pack ran on one of the two real machines.
   - Pages arrive as buffers of the graphics card, without a copy, at the pace that was asked for.
   - The engine still paints one pixel a point there where the screen has two. That is the next thing to repair, and the reading is repeated after it.
+- 2026-12-26T14:54Z The reading pack ran on the second real machine too. Pages arrive as the graphics card's buffers there as well, without a copy.
+  - At 60 pictures a second our window draws each one. At 120 it does not draw every one, whatever the size. That is to be found and repaired before a page is said to run at 120; first look at who waits for whom between the engine's picture and our next frame.
