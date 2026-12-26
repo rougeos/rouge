@@ -174,12 +174,16 @@ jobs:
         RUN: ${{ steps.built.outputs.run }}
       run: os/tools/ci-get-artifact kit-compositor-${{ runner.arch }} kit/target/compositor --run "$RUN"
 
-    # A trial of T1573, on this branch only: which fences the runner's kernel offers.
-    - name: What fences there are
+    # A trial of T1573, on this branch only: vgem, whose fences a program can hold.
+    - name: A fence of our own
       run: |
+        sudo modprobe vgem; sleep 1
         mkdir -p build/job-files
-        sudo python3 -I desktop/compositor/test/fence-look.py > build/job-files/fences.txt 2>&1 || echo "exit $?" >> build/job-files/fences.txt
-        cat build/job-files/fences.txt
+        for c in /sys/class/drm/card*; do
+          case "$(readlink -f "$c")" in *vgem*) echo "/dev/dri/${c##*/}" > build/job-files/vgem ;; esac
+        done
+        sudo chmod a+rw /dev/dri/*
+        ls -l /dev/dri; cat build/job-files/vgem
 
     - name: Start the container
       timeout-minutes: 25

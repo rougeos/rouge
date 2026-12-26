@@ -57,6 +57,12 @@ pub enum Backend {
 impl Backend {
     /// linux-dmabuf is offered only with a hardware render node.
     pub fn dmabuf_offer(&self) -> Option<(DrmNode, FormatSet)> {
+        // A trial of T1573, not for landing: offer vgem's memory on a headless screen.
+        if let Some(path) = std::env::var_os("ROUGE_TRIAL_DMABUF") {
+            use smithay::backend::allocator::{Format, Fourcc, Modifier};
+            let formats = [Fourcc::Xrgb8888, Fourcc::Argb8888].map(|code| Format { code, modifier: Modifier::Linear });
+            return Some((DrmNode::from_path(path).ok()?, formats.into_iter().collect()));
+        }
         match self {
             Backend::Headless(h) => {
                 let HeadlessGfx::Gles { renderer, node, .. } = &h.gfx else { return None };
