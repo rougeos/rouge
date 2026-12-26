@@ -14,7 +14,7 @@ interface SidebarCompareProps {
   /** The sidebars' width: Messages' 280, or a narrow one. */
   readonly width: number;
   readonly defaultRow?: "today" | "standard";
-  readonly defaultLines?: "1" | "2";
+  readonly defaultLines?: "pick" | "1" | "2";
   readonly defaultFocus?: "focused" | "unfocused";
 }
 
@@ -45,26 +45,28 @@ const Panes = tiwi.view`
 //
 
 export const SidebarCompare: FC<SidebarCompareProps> = props => {
-  const { width, defaultRow = "standard", defaultLines = "1", defaultFocus = "focused" } = props;
+  const { width, defaultRow = "standard", defaultLines = "pick", defaultFocus = "focused" } = props;
   const [row, setRow] = useState(defaultRow);
   const [lines, setLines] = useState(defaultLines);
   const [focus, setFocus] = useState(defaultFocus);
   const isToday = row === "today";
   const isFocused = focus === "focused";
+  // The pick: one line under the title, and in Mail the body's first words under the subject.
   const subtitleLines = lines === "2" ? 2 : 1;
+  const mailLines = lines === "1" ? 1 : 2;
 
   return (
     <Page role="none">
       <Switches role="none">
         <SegmentedControl label="Rows" options={[{ value: "today", label: "Today" }, { value: "standard", label: "Standard" }]} value={row} onChange={setRow} testID="side-row" />
-        <SegmentedControl label="Preview lines" options={[{ value: "1", label: "1 Line" }, { value: "2", label: "2 Lines" }]} value={lines} isDisabled={isToday} onChange={setLines} testID="side-lines" />
+        <SegmentedControl label="Preview lines" options={[{ value: "pick", label: "Pick" }, { value: "1", label: "1 Line" }, { value: "2", label: "2 Lines" }]} value={lines} isDisabled={isToday} onChange={setLines} testID="side-lines" />
         <SegmentedControl label="Selection" options={[{ value: "focused", label: "Focused" }, { value: "unfocused", label: "Not Focused" }]} value={focus} onChange={setFocus} testID="side-focus" />
       </Switches>
       <SelectionLookContext.Provider value={{ focus: isFocused }}>
         <Panes role="none">
           <SidebarPane name="Messages" items={CONVERSATIONS} selected="theo" width={width} isToday={isToday} subtitleLines={subtitleLines} isTodayOnTitle testID="side-messages" />
           <SidebarPane name="Notes" items={isToday ? NOTES.map(({ accessory, ...note }) => note) : NOTES} selected="kitchen" width={width} isToday={isToday} subtitleLines={subtitleLines} todayRowHeight={46} isTodayInset testID="side-notes" />
-          <SidebarPane name="Mail" items={MAIL} selected="ada" width={width} isToday={isToday} subtitleLines={subtitleLines} testID="side-mail" />
+          <SidebarPane name="Mail" items={MAIL} selected="ada" width={width} isToday={isToday} subtitleLines={mailLines} testID="side-mail" />
         </Panes>
       </SelectionLookContext.Provider>
     </Page>
