@@ -5,7 +5,7 @@ status: in-progress
 owner: Files launch agent
 area: apps
 created: 2026-12-26
-updated: 2026-12-26T23:29Z
+updated: 2026-12-26T23:33Z
 blocked: Waiting for the joint Kit run on arm64 and x86_64 and the comparison on main. Track the separate Mac navigation timeout independently.
 parent: T1709
 ---
@@ -35,3 +35,5 @@ Keep at most one matching offer while the explicit Open is unresolved. The reque
 - 2026-12-26T23:28Z checked: Compare the change with the private replay, including Close during the fallback read. Make a signed work branch with just the launch handler and regression tests. Repeat the affected checks from that commit.
 - 2026-12-26T23:29Z I verified the signature and compared both files on 5e39f6fec with the private draft. Kit has the commit for a combined run. The installed cases include already running Files, Shift, a folder lookup overtaken by a restore offer, manual Open and Close without a later activation.
 - 2026-12-26T23:29Z blocked: Waiting for the joint Kit run on arm64 and x86_64 and the comparison on main. Track the separate Mac navigation timeout independently.
+- 2026-12-26T23:30Z I repeated all checks from the signed archive. Six new cases, 17 launch orders, strict types and 159 related cases passed. The Mac skipped 21 platform cases. The navigation case that timed out once took 26 ms in this repeat. T1842 investigates that timeout separately.
+- 2026-12-26T23:33Z I checked Kit’s T1839 draft against 5e39f6fec. Kit clarified that a restore can come later if the desktop does not know the windows yet, that all queued Opens must have failed, and that closing a temporary window keeps the saved visit. Closing a restored browser still retires its row.

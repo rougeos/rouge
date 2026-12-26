@@ -5,7 +5,7 @@ status: in-progress
 owner: apps-t497
 area: apps
 created: 2026-12-22
-updated: 2026-12-26T23:29Z
+updated: 2026-12-26T23:33Z
 blocked: Waiting for the owner to review the fixed Onboarding panel and sign-in handoff in iteration 3.
 waiting: the owner
 parent: T118
@@ -156,3 +156,4 @@ Follow D501 and T461. Coordinate with OS and Kit on which answers can be collect
   - After a lost confirmation Kit checks account state. Never infer a signed-in session from the end of computer setup. The trial used generated choices and the in-memory operation on separate Kit revisions. It did not touch the preview or the service.
 - 2026-12-26T23:29Z OS clarified T1757. The program is /usr/libexec/rouge-setup/program. Treat absent suggestions as version 1 with no choices. Keep every confirmed answer, including an explicit false.
   - At startup and after a dropped connection once confirmation was sent, Kit checks the current state. Before confirmation, losing the connection returns to editing. A new attempt can report busy while the previous one is undone. Kit 46c51dc9e owns the check. Apps opens no second connection.
+- 2026-12-26T23:33Z T1843 covered a missing suggestions file and a dropped connection before or after confirmation. A deliberate new attempt can meet a busy service. Keep that reason distinct from a missing answer. I checked 14 in-memory programs with the Kit operation. They issued no computer preference writes.
