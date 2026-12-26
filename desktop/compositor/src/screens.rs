@@ -34,10 +34,17 @@ pub struct ScreenId(u8);
 impl ScreenId {
     /// The screen the compositor starts with.
     pub const FIRST: ScreenId = ScreenId(0);
+    #[cfg(test)]
+    pub const SECOND: ScreenId = ScreenId(1);
 
     /// The number a headless screen is named by (HEADLESS-1 is the first).
     pub fn number(self) -> u8 {
         self.0 + 1
+    }
+
+    /// Its bit, in a set of screens kept as one number (`SCREENS_MAX` fit).
+    pub fn bit(self) -> u8 {
+        1 << self.0
     }
 }
 
