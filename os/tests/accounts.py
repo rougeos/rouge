@@ -1459,9 +1459,6 @@ def part_hc():
     """HC1 to HC7: what a person waits for, at the moments when it is most
     likely to be slow, each made on purpose and shown to have been."""
     b = Box("HC")
-    # 20 GiB, as part GB's: eight accounts are made side by side, and a
-    # creation leaves half the reserve free (T1557).
-    sh("qemu-img", "resize", "-q", b.disk, GB_DISK)
     b.boot()
     b.push(HC, "/run/ag/hc.py")
     for tid, (cond, how) in HC_CONDITIONS.items():

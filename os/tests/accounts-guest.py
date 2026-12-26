@@ -2453,21 +2453,34 @@ def _words_of_signout(user):
 
 
 def fill_to(d, free_mib):
-    """One preallocated file in `d`, so that its file system keeps `free_mib`
-    free: `fill` with a level goes on past it."""
+    """One file in `d`, preallocated in pieces until its file system has
+    `free_mib` free: `fill` with a level goes on past it. Begun once the free
+    space has stood still for longer than a tick (the passes that follow a
+    request move more than is filled), and read again before each piece."""
     os.makedirs(d, exist_ok=True)
 
     def free():
         st = os.statvfs(d)
         return st.f_bavail * st.f_frsize
 
-    res = {"free_before": free()}
-    if res["free_before"] > free_mib << 20:
-        with open(f"{d}/f", "wb") as f:
-            os.posix_fallocate(f.fileno(), 0, res["free_before"] - (free_mib << 20))
+    end = time.time() + 60
+    before, last = free(), None
+    while last is None or abs(before - last) >= 16 << 20 and time.time() < end:
+        time.sleep(6)
+        before, last = free(), before
+    size, level = 0, free_mib << 20
+    with open(f"{d}/f", "wb") as f:
+        while free() > level + (16 << 20) and time.time() < end:
+            piece = min(free() - level, 256 << 20)
+            try:
+                os.posix_fallocate(f.fileno(), size, piece)
+                size += piece
+            except OSError as e:  # the service has just taken room
+                if e.errno != errno.ENOSPC:
+                    raise
+                time.sleep(1)
     os.sync()
-    res["free_after"] = free()
-    return res
+    return {"free_before": before, "preallocated": size, "free_after": free()}
 
 
 def cmd_gb_waits(user, other, third):

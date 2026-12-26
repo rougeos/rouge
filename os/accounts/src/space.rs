@@ -63,9 +63,8 @@ pub const PIECE: u64 = 1 << 20;
 /// punched at the exact end, nothing punched at the next multiple). 1 MiB
 /// pieces cost one call per MiB: 11 s for 944 GiB on the lab machine (E7).
 pub const STEP: u64 = 64 << 20;
-/// The inner file system made at creation, at most.
-pub const INITIAL_FS: u64 = 1 << 30;
-/// The smallest inner file system the service makes or shrinks to (btrfs
+/// The smallest inner file system the service makes (a new folder's) or
+/// shrinks to (btrfs
 /// with DUP metadata needs a few hundred MiB to be useful).
 pub const MIN_FS: u64 = 256 << 20;
 
@@ -4582,8 +4581,8 @@ mod root {
         let k0 = kernel_errors();
         let va = create("ta", 4 << 30);
         sign_in("ta", &va).unwrap();
-        // Made while the first folder holds the free space: its 1 GiB comes
-        // from the reserve, which the loop then takes back.
+        // Made while the first folder holds the free space: the smallest
+        // folder comes from the reserve, which the loop then takes back.
         let vb = create("tb", 4 << 30);
         rebalance();
         let a0 = dev_info(&opened("ta").dir).unwrap().0;
@@ -4968,7 +4967,8 @@ mod root {
                 f.write_all(&chunks[i % 64]).unwrap();
             }
         }
-        folder::set_flush_ceiling(Duration::from_millis(500));
+        // Well under what flushing 3 GiB takes here (0.3 s at the least seen).
+        folder::set_flush_ceiling(Duration::from_millis(100));
         let t0 = Instant::now();
         let (v, c) = super::sign_out("wa", Duration::from_secs(10), || Ok(()));
         eprintln!("signed out after {:.1} s: {v}; {c:?}", t0.elapsed().as_secs_f64());
@@ -5059,7 +5059,8 @@ mod root {
             std::thread::sleep(Duration::from_millis(20));
         }
         std::thread::sleep(Duration::from_millis(200));
-        folder::set_flush_ceiling(Duration::from_millis(500));
+        // Well under what flushing 3 GiB takes here (0.3 s at the least seen).
+        folder::set_flush_ceiling(Duration::from_millis(100));
         let t0 = Instant::now();
         let ((v, c), waits) = waits_of(|| super::sign_out("na", Duration::from_secs(10), || Ok(())));
         let all = t0.elapsed().as_secs_f64();
