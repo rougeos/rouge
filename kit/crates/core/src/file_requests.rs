@@ -202,7 +202,7 @@ fn hint(path: Vec<u8>) -> Option<Vec<u8>> {
 }
 
 /// Whether it can be one name in a folder.
-fn is_name(name: &[u8]) -> bool {
+pub(crate) fn is_name(name: &[u8]) -> bool {
     !matches!(name, b"" | b"." | b"..") && name.len() <= MAX_NAME && !name.contains(&b'/') && !name.contains(&0)
 }
 

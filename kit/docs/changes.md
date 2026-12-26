@@ -117,6 +117,12 @@ Each entry says what changed, and one of:
 
 ## 2026-12-24
 
+- **New. Show in Files** (T1041; [@rouge-kit/apps](../packages/apps/README.md#show-in-files)):
+  `showInFiles` asks Files to show one measured item and says whether it did; `serveShowRequests` is Files' side,
+  with `turn.comeForward(id?)`, which returns `false` once nobody waits for the answer.
+  - **For Files:** the visit, as the README has it. Until then an asker hears `noAnswer`.
+  - **For Settings:** take both identities before and after the size, and offer the button only with both.
+
 - **Note. Escape while something is dragged is the desktop's** (T1523). A drag of files, text or a picture
   from one window to another ends with it, and nothing is dropped. The app that began the drag hears that it was
   canceled, as before, and no app gets the key. A `Draggable` inside a window is not such a drag: nothing changes
