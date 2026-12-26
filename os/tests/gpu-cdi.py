@@ -149,6 +149,10 @@ def amd():
     check("AMD: /dev/kfd goes with any of them", s.get("amd.com/gpu", {}).get("nodes") == ["/dev/kfd"], s)
     check("system/gpu has both and kfd, under `all` only",
           s.get("system/gpu", {}).get("devices") == {"all": [r(129), r(128), "/dev/kfd"]}, t.names())
+    os.unlink(t.path("/dev/dri/renderD128"))
+    os.unlink(t.path("/dev/dri/renderD129"))
+    t.run()
+    check("AMD: no name is left for /dev/kfd alone, which outlasts the last card", not t.names(), t.names())
     t.close()
 
 

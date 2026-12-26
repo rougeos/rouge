@@ -107,7 +107,7 @@ renders=$(for n in "$dev"/dri/renderD*; do
     vendor=
     { read -r vendor < "$d/vendor"; } 2>/dev/null
     case $vendor in 0x[0-9a-f][0-9a-f][0-9a-f][0-9a-f]) ;; *) vendor=none ;; esac
-    echo "$bus $r $vendor"
+    printf '%s %s %s\n' "$bus" "$r" "$vendor"
   done | sort)
 
 all= amd= amd_all= amd_i=0 intel= intel_all= intel_i=0
@@ -123,8 +123,9 @@ done <<LIST
 $renders
 LIST
 
+# /dev/kfd is the driver's, and outlasts its last card.
 amd_edits=
-if is_node "$dev/kfd"; then
+if [ -n "$amd" ] && is_node "$dev/kfd"; then
   all=$(add "$all" "$(node /dev/kfd)")
   amd_edits="\"deviceNodes\":[$(node /dev/kfd)]"
 fi
