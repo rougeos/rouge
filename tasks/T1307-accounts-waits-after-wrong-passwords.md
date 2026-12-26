@@ -5,7 +5,7 @@ status: queued
 owner: os-coordinator
 area: os
 created: 2026-12-24
-updated: 2026-12-26T12:46Z
+updated: 2026-12-26T15:27Z
 parent: T1276
 ---
 
@@ -39,3 +39,4 @@ The recovery key is looked at while a wait runs, too: whoever holds it does not 
 - 2026-12-26T12:46Z checked: The owner has chosen the numbers
 - 2026-12-26T12:46Z One count instead of two, on the desktop's proposal: the owner was told "Restarting gives no new tries", and with two counts a restart would give three.
   - The recovery key is tried also during a wait, on its proposal. Both outside readers look at that part.
+- 2026-12-26T15:27Z OS coordinator: one measurement more for this piece: how long the lock screen waits for its connection while another program connects to the same socket again and again.

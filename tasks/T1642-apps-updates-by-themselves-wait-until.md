@@ -2,10 +2,10 @@
 id: T1642
 title: Apps: updates by themselves wait until the app or the computer is not in use
 status: queued
-owner: os-coordinator
+owner: t1448-open-builds
 area: os
 created: 2026-12-26
-updated: 2026-12-26T12:37Z
+updated: 2026-12-26T15:27Z
 parent: T516
 ---
 
@@ -23,3 +23,7 @@ Today the service updates once a day, whatever is open. An app that is open goes
 - [ ] What apps share (a runtime) follows the same rule
 - [ ] Update and UpdateAll of the person's are made at once, as today
 - [ ] Apps know the commit, and os/docs/apps-service.md says it
+
+## Log
+
+- 2026-12-26T15:27Z assigned: t1448-open-builds

@@ -2,10 +2,10 @@
 id: T863
 title: First run before any account: the base's half
 status: in-progress
-owner: first-run agent
+owner: t863-first-account
 area: os
 created: 2026-12-23
-updated: 2026-12-26T13:38Z
+updated: 2026-12-26T15:22Z
 ---
 
 ## Goal
@@ -155,3 +155,8 @@ The building starts the same way for both answers.
 - 2026-12-26T13:37Z The first stage is landing on main: its full run is green (51943733127, 264 tests pass, none fail), and both outside readings were done on 2026-12-23.
   - Next: the page with the steps, agreed with the apps and the desktop, and the one narrow way in which the setup creates the first account.
 - 2026-12-26T13:38Z checked: Where the answers from before the account are kept: each one in the place it belongs to, so that a restart in the middle asks only what is missing
+- 2026-12-26T15:19Z OS coordinator: stages 3 and 4 begin, on the account service as it stands in the joint branch: the setup's own way to make the first account, with the recovery key shown before the account exists.
+  - The page with the steps comes after it, with the apps and the desktop.
+- 2026-12-26T15:22Z assigned: t863-first-account
+- 2026-12-26T15:22Z started
+- 2026-12-26T15:22Z Begun: the first account (stages 3 and 4), on base/first-account from base/joint-1. The design and the code of today are read.

@@ -2,10 +2,11 @@
 id: T1536
 title: Apps: a sandboxed app gets a secret of its own
 status: in-progress
-owner: t402-secrets
+owner: os-coordinator
 area: os
 created: 2026-12-25
-updated: 2026-12-26T13:38Z
+updated: 2026-12-26T15:18Z
+blocked: What is left is one hand trial with a real app on the test PC, once main's image of c92d67f16 or later is on it
 parent: T402
 ---
 
@@ -66,3 +67,5 @@ Only the TEST and development images carry it at first, as the other portal serv
 - 2026-12-26T13:38Z checked: Another app, and the same app of another person, get other bytes; no sandboxed app can read the file or call the service itself
 - 2026-12-26T13:38Z checked: Deleting an app with its data deletes the secret; restoring its folder brings it back
 - 2026-12-26T13:38Z checked: Both outside readings, and the decision record
+- 2026-12-26T15:18Z assigned: os-coordinator
+- 2026-12-26T15:18Z blocked: What is left is one hand trial with a real app on the test PC, once main's image of c92d67f16 or later is on it

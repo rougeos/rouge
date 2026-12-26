@@ -1,11 +1,11 @@
 ---
 id: T1707
 title: Store — Distinguish a replacement source from a catalog update offline
-status: queued
-owner: os-coordinator
+status: in-progress
+owner: t1448-open-builds
 area: os
 created: 2026-12-26
-updated: 2026-12-26T15:23Z
+updated: 2026-12-26T15:27Z
 parent: T1705
 ---
 
@@ -19,3 +19,8 @@ The Store needs to know whether a source is still enabled and is the same one th
 
 - [ ] Identify or provide the smallest supported offline check on launch and on a change. Cover disable, removal and replacement under the same name, and a catalog refresh without a source change. Report when continuity cannot be established.
 - [ ] Exercise two sources, equal names and timestamps across replacement, and a change during the initial read or a reconnect. Keep unchanged sources usable. Give Kit and Apps the consumer example and the cost of watching.
+
+## Log
+
+- 2026-12-26T15:27Z started
+- 2026-12-26T15:27Z assigned: t1448-open-builds

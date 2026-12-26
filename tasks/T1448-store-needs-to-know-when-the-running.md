@@ -5,7 +5,7 @@ status: queued
 owner: t1448-open-builds
 area: os
 created: 2026-12-24
-updated: 2026-12-26T15:01Z
+updated: 2026-12-26T15:28Z
 blocked: Finished and tested on the shared branch. It lands after the second outside reading, which waits for the owner's answer in T1487.
 parent: T1445
 ---
@@ -46,3 +46,4 @@ In T1443 an installed update left version one open on version two. After normal 
 - 2026-12-26T12:58Z The repairs after both readings are read and accepted, and merged into base/joint-1 (local). The service reads Flatpak's notes of each start itself, with limits, and what it cannot tell it says as not known. Kit has the changed words.
   - What is left: the full run of base/joint-1, and the landing.
 - 2026-12-26T15:01Z The joint branch is in its last full run before the merge (51965011710), with every repair of the readings in it.
+- 2026-12-26T15:28Z OS coordinator: the joint branch's images did not build. One check in the start-up pieces' element used a program that the build's sandbox does not have, and two tests of the apps service needed a session folder there. Both are repaired and pushed (c83cb85af); the full run has started again.
