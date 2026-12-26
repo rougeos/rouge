@@ -1,13 +1,13 @@
 // Back and forward by a sideways swipe: how it looks (T973, a design round; the design is
-// docs/proposals/back-swipe.md). The first entry is to try with two fingers on a touchpad: the three
-// looks behind a switch, and the distances on sliders. The second is the looks side by side, held
-// still halfway and where lifting counts.
+// docs/proposals/back-swipe.md). The first entry is to try with two fingers on a touchpad: the two
+// looks behind a switch, and the distances on sliders. The second is the looks held still, twice each
+// on the way.
 import { useState, type FC } from "react";
 import { entry, knob, setKnobs, useKnobs } from "@rouge-kit/canvas";
 import { Column, Row, SegmentedControl, Slider } from "@rouge-kit/components";
 import { tiwi } from "@rouge-kit/style";
 import { BackSwipeWindow, type SwipeLook } from "./backSwipeWindow.tsx";
-import type { SwipeResult, SwipeValues } from "./useSwipe.ts";
+import type { Swipe, SwipeResult, SwipeValues } from "./useSwipe.ts";
 
 //
 // Constants.
@@ -18,10 +18,15 @@ const GROUP = "Prototypes/Back and forward";
 const LOOKS: { value: SwipeLook; label: string }[] = [
   { value: "arrow", label: "A: an arrow at the edge" },
   { value: "follow", label: "B: the page follows" },
-  { value: "give", label: "C: the page gives a little" },
 ];
 
 const VALUES: SwipeValues = { distance: 120, quickDistance: 40, quickSpeed: 600 };
+
+const HELD: { look: SwipeLook; label: string; swipes: Swipe[] }[] = [
+  { look: "arrow", label: "A: an arrow at the edge, halfway, then where lifting goes back", swipes: [{ way: -1, travel: 60, isArmed: false }, { way: -1, travel: 150, isArmed: true }] },
+  { look: "follow", label: "B: the page follows, going back: a quarter of the way, then three quarters", swipes: [{ way: -1, travel: 126, isArmed: true }, { way: -1, travel: 378, isArmed: true }] },
+  { look: "follow", label: "B: going forward: a quarter of the way, then three quarters", swipes: [{ way: 1, travel: 126, isArmed: true }, { way: 1, travel: 378, isArmed: true }] },
+];
 
 const HOW = "Swipe with two fingers sideways over the window: right goes back, left goes forward, and it counts when you lift. Move back before you lift, or press Escape, to take it back. Over the row of cards the same stroke scrolls the row, unless the row is already at its end.";
 
@@ -44,6 +49,7 @@ interface ValueProps {
 interface HeldProps {
   readonly look: SwipeLook;
   readonly label: string;
+  readonly swipes: readonly Swipe[];
 }
 
 //
@@ -124,13 +130,14 @@ const Try: FC = () => {
 };
 
 const Held: FC<HeldProps> = props => {
-  const { look, label } = props;
+  const { look, label, swipes } = props;
   return (
     <Column className="gap-2">
-      <FieldText>{`${label}: halfway, then where lifting goes back`}</FieldText>
+      <FieldText>{label}</FieldText>
       <Pair>
-        <BackSwipeWindow look={look} values={VALUES} width={520} height={320} held={{ way: -1, travel: 60, isArmed: false }} testID={`${look}-half`} />
-        <BackSwipeWindow look={look} values={VALUES} width={520} height={320} held={{ way: -1, travel: 150, isArmed: true }} testID={`${look}-armed`} />
+        {swipes.map(s => (
+          <BackSwipeWindow key={s.travel} look={look} values={VALUES} width={520} height={320} held={s} testID={`${look}-${s.way < 0 ? "back" : "forward"}-${s.travel}`} />
+        ))}
       </Pair>
     </Column>
   );
@@ -140,6 +147,6 @@ export const BackSwipe = entry("Back by a swipe: to try", () => <Try />, { group
 
 export const BackSwipeHeld = entry("Back by a swipe: the looks, held", () => (
   <Layout>
-    {LOOKS.map(l => <Held key={l.value} look={l.value} label={l.label} />)}
+    {HELD.map(h => <Held key={h.label} look={h.look} label={h.label} swipes={h.swipes} />)}
   </Layout>
 ), { group: GROUP, size: [1114, 1160], padding: 24, keywords: ["swipe", "gesture", "touchpad"] });

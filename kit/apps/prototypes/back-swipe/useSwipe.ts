@@ -58,8 +58,9 @@ const NONE = { way: -1 as SwipeWay, travel: 0 };
 // Hook.
 //
 
-/** Follows the strokes of an element's `onSwipe`, and calls `onGo` for one that counts. */
-export function useSwipe(values: SwipeValues, onGo: (way: SwipeWay) => void): SwipeController {
+/** Follows the strokes of an element's `onSwipe`, and tells how each one ended: `onEnd` comes in the
+    same change that takes `travel` back to 0. */
+export function useSwipe(values: SwipeValues, onEnd: (way: SwipeWay, hasCounted: boolean) => void): SwipeController {
   const [moved, setMoved] = useState(NONE);
   const [isArmed, setIsArmed] = useState(false);
   const [result, setResult] = useState<SwipeResult>();
@@ -67,15 +68,24 @@ export function useSwipe(values: SwipeValues, onGo: (way: SwipeWay) => void): Sw
   // whether lifting would count.
   const stroke = useRef<{ way?: SwipeWay; isFar: boolean; isArmed: boolean } | undefined>(undefined);
 
-  const drop = () => {
+  const ended = useRef(onEnd);
+  useEffect(() => {
+    ended.current = onEnd;
+  });
+
+  const drop = (hasCounted: boolean) => {
+    const way = stroke.current?.way;
     stroke.current = undefined;
     setMoved(m => ({ ...m, travel: 0 }));
     setIsArmed(false);
+    if (way) {
+      ended.current(way, hasCounted);
+    }
   };
 
   useEffect(() => addKeyListener(k => {
     if (k.key === "Escape" && stroke.current) {
-      drop();
+      drop(false);
     }
   }), []);
 
@@ -103,16 +113,14 @@ export function useSwipe(values: SwipeValues, onGo: (way: SwipeWay) => void): Sw
       }
       return;
     }
-    drop();
     if (e.phase === "cancel") {
+      drop(false);
       return;
     }
     const speed = Math.max(0, -way * e.speed);
     const hasCounted = isSideways && (s.isFar || (travel >= values.quickDistance && speed >= values.quickSpeed));
+    drop(hasCounted);
     setResult({ way, travel, speed, hasCounted });
-    if (hasCounted) {
-      onGo(way);
-    }
   };
 
   return { swipe: { ...moved, isArmed }, result, onSwipe };

@@ -1,9 +1,8 @@
-// A window that goes back and forward by a sideways swipe, in the three looks of the design
+// A window that goes back and forward by a sideways swipe, in the two looks an app can have
 // (docs/proposals/back-swipe.md, "What it looks like"; T973):
 // - `arrow` (A): an arrow comes in at the edge, the page stays still and changes at the lift;
-// - `follow` (B): the page follows the fingers, the page before it underneath; the bright one of the
-//   two is the one that lifting would show;
-// - `give` (C): the page moves a little, the arrow in the gap.
+// - `follow` (B): the page follows the fingers over the page behind it, which is darker the more of
+//   it is covered. The page on top stays as it is.
 import { useEffect, useState, type FC } from "react";
 import { instantly } from "@rouge-kit/react";
 import { t } from "@rouge-kit/intl";
@@ -19,7 +18,7 @@ import { useSwipe, type Swipe, type SwipeResult, type SwipeValues, type SwipeWay
 // Types.
 //
 
-export type SwipeLook = "arrow" | "follow" | "give";
+export type SwipeLook = "arrow" | "follow";
 
 /** The places gone through, as indexes in PLACES, and which one is shown. */
 interface History {
@@ -34,16 +33,11 @@ interface History {
 /** The window's card: the window's width less the frame's 8 at each side. */
 const EDGE = 8;
 
-/** Look B: how far the page underneath is from its place, as a part of the width. */
+/** Look B: how far the page behind is from its place when it is covered, as a part of the width. */
 const UNDER = 0.3;
 
 /** Look B: how long the pages take to rest (motion-move, at rest at 1.5 times its 0.4 s). */
 const RESTS_MS = 650;
-
-/** Look C: how far the page gives. */
-const GIVES = 40;
-/** The same past the line, ever slower. */
-const GIVES_ON = 10;
 
 //
 // Props.
@@ -85,24 +79,18 @@ const Layer = tiwi.view`
         ring-[0.5px]
         ring-line-1
       `,
-      give: "motion-follow",
     },
   }}
 `;
 
-// Look B: over the page that lifting would not show. A little gray in light; in dark, where gray over
-// black would light it up, the page's own black over its content, at half strength.
-const Veil = tiwi.view`
+// Look B: the shade over the page behind, at its strongest when that page is all covered. Black in both
+// appearances, so that it only ever darkens; more of it in dark, where the page itself is black already.
+const Shade = tiwi.view`
   absolute
   inset-0
-  bg-fill-2
-  dark:bg-window-content/50
-  opacity-0
-  motion-follow
-
-  ${{
-    shown: "opacity-100",
-  }}
+  bg-black/20
+  dark:bg-black/60
+  motion-move
 `;
 
 //
@@ -113,15 +101,17 @@ export const BackSwipeWindow: FC<BackSwipeWindowProps> = props => {
   const { look, values, width, height, held, testID, onResult } = props;
   // Opened in the middle of the places, so that both ways have somewhere to go.
   const [history, setHistory] = useState<History>({ stack: PLACES.map((_, i) => i), at: 2 });
-  // Look B: the page that a swipe just left, drawn until it has gone.
-  const [left, setLeft] = useState<number>();
+  // Look B: the other page of the swipe that just ended, drawn until both are at rest.
+  const [other, setOther] = useState<{ readonly at: number }>();
   const { stack, at } = history;
 
-  const go = (way: SwipeWay) => {
-    setLeft(at);
-    setHistory({ stack, at: at + way });
+  const end = (way: SwipeWay, hasCounted: boolean) => {
+    setOther({ at: hasCounted ? at : at + way });
+    if (hasCounted) {
+      setHistory({ stack, at: at + way });
+    }
   };
-  const { swipe: followed, result, onSwipe } = useSwipe(values, go);
+  const { swipe: followed, result, onSwipe } = useSwipe(values, end);
   const swipe = held ?? followed;
 
   useEffect(() => {
@@ -131,38 +121,32 @@ export const BackSwipeWindow: FC<BackSwipeWindowProps> = props => {
   }, [result, onResult]);
 
   useEffect(() => {
-    if (left === undefined) {
+    if (!other) {
       return undefined;
     }
-    const timer = setTimeout(() => instantly(() => setLeft(undefined)), RESTS_MS);
+    const timer = setTimeout(() => instantly(() => setOther(undefined)), RESTS_MS);
     return () => clearTimeout(timer);
-  }, [left]);
+  }, [other]);
 
   const step = (way: SwipeWay) => {
-    setLeft(undefined);
+    setOther(undefined);
     setHistory({ stack, at: at + way });
   };
   const open = () => {
-    setLeft(undefined);
+    setOther(undefined);
     setHistory({ stack: [...stack.slice(0, at + 1), (stack[at]! + 1) % PLACES.length], at: at + 1 });
   };
 
   const canGoBack = at > 0;
   const canGoForward = at < stack.length - 1;
   const inner = width - 2 * EDGE;
-  const share = Math.min(1, swipe.travel / values.distance);
-  const give = GIVES * share + GIVES_ON * (1 - Math.exp(-Math.max(0, swipe.travel - values.distance) / 80));
 
   // Look B: the place in the history the pages are drawn at, between two while the fingers move.
   const drawnAt = at + swipe.way * Math.min(1, swipe.travel / inner);
-  const landsOn = swipe.isArmed ? at + swipe.way : at;
-  const isShown = (i: number) => i === at || (look === "follow" && (i === left || (swipe.travel > 0 && i === at + swipe.way)));
-  const offsetOf = (i: number) => {
-    if (look === "follow") {
-      return i > drawnAt ? (i - drawnAt) * inner : (i - drawnAt) * inner * UNDER;
-    }
-    return look === "give" && swipe.travel > 0 ? -swipe.way * give : 0;
-  };
+  const isShown = (i: number) => i === at || (look === "follow" && (i === other?.at || (swipe.travel > 0 && i === at + swipe.way)));
+  const offsetOf = (i: number) => (look === "follow" ? (i - drawnAt) * inner * (i > drawnAt ? 1 : UNDER) : 0);
+  // How much of a page is covered by the one over it: 0 for the page on top.
+  const coveredOf = (i: number) => Math.min(1, Math.max(0, drawnAt - i));
 
   return (
     <WindowFrame
@@ -189,17 +173,14 @@ export const BackSwipeWindow: FC<BackSwipeWindowProps> = props => {
           onSwipe={held ? undefined : onSwipe}
           testID={`${testID}-area`}
         >
-          {look === "give" ? [-1 as const, 1 as const].map(way => (
-            <SwipeArrow key={way} way={way} kind="bare" swipe={swipe} distance={values.distance} gap={swipe.travel > 0 && swipe.way === way ? give : GIVES} />
-          )) : undefined}
           {stack.map((place, i) => (isShown(i) ? (
             <Layer key={`${i}-${place}`} role="none" $look={look} style={{ off: [offsetOf(i), 0] }}>
               <SwipePage place={PLACES[place]!} testID={`${testID}-page-${i}`} onOpen={open} />
-              {look === "follow" ? <Veil role="none" $shown={i !== landsOn} /> : undefined}
+              {look === "follow" ? <Shade role="none" style={{ opacity: coveredOf(i) }} testID={`${testID}-shade-${i}`} /> : undefined}
             </Layer>
           ) : undefined))}
           {look === "arrow" ? [-1 as const, 1 as const].map(way => (
-            <SwipeArrow key={way} way={way} kind="disc" swipe={swipe} distance={values.distance} gap={0} />
+            <SwipeArrow key={way} way={way} swipe={swipe} distance={values.distance} />
           )) : undefined}
         </Area>
       </WindowContent>

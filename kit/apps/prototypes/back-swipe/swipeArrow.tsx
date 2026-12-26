@@ -1,6 +1,6 @@
-// The arrow of looks A and C (backSwipeWindow.tsx). `disc`: a round button in the look of a button on
-// our material, that comes in from the window's edge and fills when lifting would count. `bare`: the
-// arrow alone, in the gap the page leaves.
+// The arrow of look A (backSwipeWindow.tsx): a round button in the look of a button on our material,
+// that comes in from the window's edge. It turns to the accent when lifting would count; the arrow
+// itself keeps its color.
 import type { FC } from "react";
 import { chevronLeft, chevronRight } from "@rouge-kit/icons";
 import { Icon } from "@rouge-kit/components";
@@ -23,12 +23,9 @@ const FARTHER = 12;
 
 interface SwipeArrowProps {
   readonly way: SwipeWay;
-  readonly kind: "disc" | "bare";
   readonly swipe: Swipe;
   /** The travel at which lifting counts. */
   readonly distance: number;
-  /** How wide the gap is that a bare arrow is in the middle of. */
-  readonly gap: number;
 }
 
 //
@@ -53,21 +50,13 @@ const Side = tiwi.view`
 
 // What moves. The disc is over the content and not on the material, so it has an opaque base: the
 // color of a button on the material lets what is under it through in dark.
-const Shape = tiwi.view`
+const Disc = tiwi.view`
+  w-10
   h-10
+  rounded-full
+  bg-surface-3
+  shadow-menu
   motion-follow
-
-  ${{
-    kind: {
-      disc: `
-        w-10
-        rounded-full
-        bg-surface-3
-        shadow-menu
-      `,
-      bare: "",
-    },
-  }}
 `;
 
 const Face = tiwi.view`
@@ -77,23 +66,12 @@ const Face = tiwi.view`
   w-full
   h-full
   rounded-full
+  bg-material-control
+  text-primary
   motion-follow
 
   ${{
-    kind: {
-      disc: `
-        bg-material-control
-        text-primary
-      `,
-      bare: "text-tertiary",
-    },
-    armed: {
-      disc: `
-        bg-accent
-        text-accent-ink
-      `,
-      bare: "text-primary",
-    },
+    armed: "bg-accent",
   }}
 `;
 
@@ -102,22 +80,21 @@ const Face = tiwi.view`
 //
 
 export const SwipeArrow: FC<SwipeArrowProps> = props => {
-  const { way, kind, swipe, distance, gap } = props;
+  const { way, swipe, distance } = props;
   const travel = swipe.way === way ? swipe.travel : 0;
   const isArmed = swipe.way === way && swipe.isArmed;
   const past = Math.max(0, travel - distance);
   const inside = (DISC + INSET) * Math.min(1, travel / distance) + FARTHER * (1 - Math.exp(-past / 80));
-  // From its own edge: the disc starts just outside it, the bare arrow's box is the gap itself.
-  const off = kind === "disc" ? -way * (inside - DISC) : 0;
-  const style = kind === "disc" ? { off: [travel === 0 ? way * (DISC + INSET) : off, 0] } : { w: gap };
+  // From its own edge: at rest it is just outside it.
+  const off = travel === 0 ? way * (DISC + INSET) : -way * (inside - DISC);
 
   return (
     <Side role="none" $way={way < 0 ? "back" : "forward"}>
-      <Shape role="none" $kind={kind} style={style}>
-        <Face role="none" $kind={kind} $armed={isArmed ? kind : undefined}>
-          <Icon icon={way < 0 ? chevronLeft : chevronRight} size={kind === "disc" ? 20 : 22} />
+      <Disc role="none" style={{ off: [off, 0] }}>
+        <Face role="none" $armed={isArmed}>
+          <Icon icon={way < 0 ? chevronLeft : chevronRight} size={20} />
         </Face>
-      </Shape>
+      </Disc>
     </Side>
   );
 };
