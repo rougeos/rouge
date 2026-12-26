@@ -56,6 +56,13 @@ Each entry says what changed, and one of:
   A component of yours that returns several rows returns them in `<SectionRows>`, or they have no
   lines between them. Leave an absent row out where the section is written, not inside a component.
   `Pressable` also has a `description` and, for previews, `forceState`.
+- **Note. A `List` and a `Table` draw their selection in the accent while they have the keyboard focus**
+  (T642), and in gray without it: `look="accent"` is now their default, where it was `"fill"`. The accent
+  says where the keyboard is, as the focus ring does on other controls, so a selected row draws no ring of
+  its own. A `look` an app names stays as it is, and a `Sidebar` keeps its gray. An app that named
+  `"accent"` may drop it.
+- **Note. A picture in a table's row has a small corner and a thin line at its own shape** (T642). The
+  column's `pictureLook`, which was there only to compare, is gone.
 
 ## 2026-12-25
 
