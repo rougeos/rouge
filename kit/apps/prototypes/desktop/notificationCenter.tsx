@@ -290,11 +290,17 @@ const Empty = tiwi(Column)`
   py-10
 
   ${{
-    comes: `
-      enter-scale
-      exit-scale
-      blur-fade
-    `,
+    motion: {
+      leaves: `
+        exit-scale
+        blur-fade
+      `,
+      both: `
+        enter-scale
+        exit-scale
+        blur-fade
+      `,
+    },
   }}
 `;
 
@@ -585,7 +591,7 @@ export const NotificationCenter: FC<NotificationCenterProps> = props => {
         {notices.length ? <Button size="small" variant="light" testID={`${testID}-clear-all`} onPress={onClearAll}>{S.clearAll}</Button> : null}
       </Heading>
       {notices.length === 0 ? (
-        <Empty role="none" testID={`${testID}-empty`} $comes={isBlack && cameLater("empty")}>
+        <Empty role="none" testID={`${testID}-empty`} $motion={isBlack ? (cameLater("empty") ? "both" : "leaves") : undefined}>
           <EmptyText>{S.empty}</EmptyText>
         </Empty>
       ) : (

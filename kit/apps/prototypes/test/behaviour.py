@@ -2608,6 +2608,18 @@ def on_black_checks(a):
     pointer("click")
     closed = wait_for(lambda: not node(a, "ob-panel"), tries=20)
     check("onblack.background-closes", bool(closed), None)
+    # Opened empty, and a notice arrives: "No Notifications" leaves as anything does.
+    time.sleep(0.5)
+    click(a, "ob-clock")
+    wait_for(lambda: node(a, "ob-panel-empty"))
+    time.sleep(0.8)
+    empty = node(a, "ob-panel-empty").get("bounds") or [0, 0, 0, 0]
+    arriving = record(lambda: a.inspect.act("ob-post", "press"))
+    judge("onblack.empty-goes-with-its-blur", *fade_verdict(fades(arriving, "ob-panel-empty"), 0, standard("motion-appear-out"), max(2, min(12, min(empty[2:]) / 8))))
+    a.inspect.act("banner-ob-open", "press")
+    key("Escape")
+    wait_for(lambda: not node(a, "ob-panel"), tries=20)
+    time.sleep(0.5)
     control_center_checks(a)
 
 
@@ -2680,7 +2692,7 @@ def control_center_checks(a):
 
 def on_black():
     a = App(bundle=os.path.join(HERE, "app", "dist", "notificationsOnBlack.mjs"), size="1440x900",
-            env={"KIT_WATCH_DRAWN": "ob-area,ob-reveal,ob-panel-event,ob-panel-c-b2,banner-ob"})
+            env={"KIT_WATCH_DRAWN": "ob-area,ob-reveal,ob-panel-event,ob-panel-c-b2,ob-panel-empty,banner-ob"})
     try:
         a.wait_first_frame()
         a.wait_sockets()
