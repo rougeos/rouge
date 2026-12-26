@@ -4,8 +4,10 @@
 //!
 //! A call here is no launch: it opens no window, and a start by the bus that gets one goes on without any.
 
+use std::collections::HashSet;
+
 use kit_core::apps::{self, Disks, FILES, Places};
-use kit_core::file_requests::{Answer, Choice, Field, Listed, MAX_BODY_BYTES, NotTaken, read, requests};
+use kit_core::file_requests::{Access, Answer, Choice, Field, Listed, MAX_BODY_BYTES, NotTaken, read, requests};
 
 use super::*;
 
@@ -14,6 +16,8 @@ const SERVICE: &str = "org.freedesktop.impl.portal.desktop.rouge";
 const INTERFACE: &str = "com.rougeos.FileDialogs1";
 /// For the name of the app that asks. Past it, the dialog names none.
 const NAME_WITHIN: Duration = Duration::from_secs(2);
+/// Of unknown keys, each with its line in the log.
+const MAX_TOLD: usize = 32;
 
 /// Who has the service's name, followed on the app's own connection.
 pub(super) struct Service {
@@ -67,11 +71,13 @@ pub(super) struct Dialogs {
     /// Read as the app claims its name, before its code can change this process's variables.
     places: Arc<Places>,
     disks: Arc<Disks>,
+    /// The keys of requests that were passed over: each is told once.
+    passed_over: Mutex<HashSet<String>>,
 }
 
 impl Dialogs {
     pub(super) fn new(service: Arc<Service>, callers: Arc<Callers>, shared: Arc<Shared>) -> Dialogs {
-        Dialogs { service, callers, shared, places: Arc::new(Places::from_env()), disks: Arc::default() }
+        Dialogs { service, callers, shared, places: Arc::new(Places::from_env()), disks: Arc::default(), passed_over: Mutex::default() }
     }
 
     fn choose(&self, ctx: &CallContext<'_>, args: &mut Decoder<'_>) -> Result<EncodedBody, MethodError> {
@@ -87,6 +93,7 @@ impl Dialogs {
                 refusal("Failed", rule)
             }
         })?;
+        self.tell(&request.passed_over);
         let app = request.app_id.clone();
         let Some(reply) = ctx.defer() else { return Err(MethodError::failed("the call's reply was taken already")) };
         let shared = Arc::clone(&self.shared);
@@ -106,6 +113,19 @@ impl Dialogs {
         }
         // Not sent: the call is deferred.
         Ok(EncodedBody::empty())
+    }
+}
+
+impl Dialogs {
+    /// The keys are the service's own words, never the asking app's.
+    fn tell(&self, passed_over: &[String]) {
+        let mut told = held(&self.passed_over);
+        for key in passed_over.iter().map(|key| launch::printable(key)) {
+            if told.len() < MAX_TOLD && !told.contains(&key) {
+                eprintln!("kit: a request for a file dialog has the key {key}, which is not known here: it is passed over");
+                told.insert(key);
+            }
+        }
     }
 }
 
@@ -162,7 +182,7 @@ fn listed(list: Result<Listed, Answer>) -> Result<EncodedBody, MethodError> {
 
 fn answered(answer: Answer) -> Result<EncodedBody, MethodError> {
     match answer {
-        Answer::Chosen(choice, filter) => Ok(EncodedBody::encode(&("chosen", chosen(choice, filter)))?),
+        Answer::Chosen(choice, filter, access) => Ok(EncodedBody::encode(&("chosen", chosen(choice, filter, access)))?),
         Answer::Canceled => Ok(EncodedBody::encode(&("canceled", VarDict::new()))?),
         refused => Err(error(&refused)),
     }
@@ -180,7 +200,7 @@ fn refusal(name: &str, message: &str) -> MethodError {
     MethodError::custom(format!("{INTERFACE}.Error.{name}"), message)
 }
 
-fn chosen(choice: Choice, filter: Option<u32>) -> VarDict {
+fn chosen(choice: Choice, filter: Option<u32>, access: Option<Access>) -> VarDict {
     let items = choice.items.into_iter().map(|item| {
         // One folder for all of them: the first.
         Value::Struct(vec![Value::U32(0), Value::Bytes(item.name), Value::U32(item.there as u32), Value::U64(item.device), Value::U64(item.inode)])
@@ -191,6 +211,9 @@ fn chosen(choice: Choice, filter: Option<u32>) -> VarDict {
     ]);
     if let Some(filter) = filter {
         answer.insert("filter".into(), Value::U32(filter));
+    }
+    if let Some(access) = access {
+        answer.insert("access".into(), Value::Str(access.word().into()));
     }
     answer
 }

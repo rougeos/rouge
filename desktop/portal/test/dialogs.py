@@ -1345,7 +1345,7 @@ def framework(desk):
     """The real half of Files, in the framework, with no display and with the person's part said in
     each request's title (kit/packages/apps/test/files.mjs)."""
     folder = {"current_folder": GLib.Variant("ay", os.fsencode(desk.folder) + b"\0")}
-    asks = lambda title, method="OpenFile", **options: Asked(desk, method, {**folder, **options}, title=title)
+    asks = lambda title, method="OpenFile", app=None, **options: Asked(desk, method, {**folder, **options}, app, title=title)
     names = lambda *names: json.dumps(names)
 
     def lines():
@@ -1387,8 +1387,30 @@ def framework(desk):
     dialog = shown(asked)
     asked.close()
     check("closed: the code that has the dialog is told", desk.until(lambda: ends(dialog) == ["by the desktop"]) and desk.ended(asked) == ENDED, ends(dialog))
-    asked = Asked(desk, options={"directory": GLib.Variant("b", True)}, title="wait")
-    check("a folder asked for: an error, and it hears nothing", desk.ended(asked) == ENDED and len([line for line in lines() if "request" in line]) == len(seen), asked.result)
+    home = desk.work / "home/user"
+    for name in ("Photos", "Music", ".hidden"):
+        (home / name).mkdir(parents=True)
+    in_home = {"current_folder": GLib.Variant("ay", os.fsencode(home) + b"\0"), "directory": GLib.Variant("b", True)}
+    asked = asks(names("Photos"), **in_home)
+    check("a folder", desk.ended(asked) == DONE and asked.result[1] == {"uris": desk.uri("Photos", folder=home), "writable": True}, asked.result)
+    shown(asked)
+    asked = asks(names("Photos", "Music"), **in_home, multiple=GLib.Variant("b", True))
+    check("two folders, in the order chosen", desk.ended(asked) == DONE and asked.result[1]["uris"] == desk.uri("Photos", "Music", folder=home), asked.result)
+    shown(asked)
+    for what, name in (("Home as a whole", ""), ("a hidden folder in Home", ".hidden")):
+        asked = asks(names(name), **in_home)
+        dialog = shown(asked)
+        check(f"{what}: said to the dialog, and not first by this program", desk.ended(asked) == CANCELED and [line["pin"] for line in lines() if line.get("id") == dialog and "pin" in line] == ["notAllowed"], asked.result)
+
+    sandboxed(desk)
+    for what, options in (("a file", {}), ("a folder", in_home)):
+        name = "Photos" if options else "one.txt"
+        for access in ("save", "read"):
+            asked = asks(json.dumps({"names": [name], "access": access}), app=next(EDITORS), **options)
+            check(f"{what}, and the person leaves the choice at {access!r}", desk.ended(asked) == DONE and asked.result[1]["writable"] is (access == "save"), asked.result)
+            dialog = shown(asked)
+            given = [line["request"].get("access") for line in lines() if line.get("request", {}).get("id") == dialog]
+            check("the choice began with saving", given == ["save"], given)
 
     # The file is replaced once Files has compared it, and before this program looks.
     waiting = asks("wait")
@@ -1436,13 +1458,38 @@ def framework(desk):
     check("and the next one starts it again", desk.ended(asked, 20) == DONE and desk.bus.pid(FILES) != files, asked.result)
 
 
-STEPS = [framework, gives, rights, asks_flatpak, folders, tells, refuses, closes, looks, disks, goes, hands_on, hangs, stalls, loses, starts_slowly, answers_late, shows_nothing, lasts, flooded, through]
+EDITORS = (f"org.example.Editor{number}" for number in itertools.count(1))
+
+
+def sandboxed(desk):
+    """Apps in a sandbox that do not reach the person's Home by themselves: they have the choice."""
+    apps = [f"org.example.Editor{number}" for number in range(1, 9)]
+    for app in apps:
+        desk.entry(app, f"X-Flatpak={app}")
+    desk.flatpak({app: "hidden" for app in apps})
+
+
+def framework_before(desk):
+    """The same with an app that knows neither folders nor the choice between reading only and saving."""
+    folder = {"current_folder": GLib.Variant("ay", os.fsencode(desk.folder) + b"\0")}
+    lines = lambda: [json.loads(line)["request"] for line in desk.log().splitlines() if line.startswith('{"request"')]
+    sandboxed(desk)
+    asked = Asked(desk, options=folder, app=next(EDITORS), title='["one.txt"]')
+    check("an app in a sandbox opens a file: it may save, as the choice begins", desk.ended(asked, 20) == DONE and asked.result[1] == {"uris": desk.uri("one.txt"), "writable": True}, asked.result)
+    check("the app that shows the dialog is not told of a choice", desk.until(lambda: len(lines()) == 1) and "access" not in lines()[0], lines())
+    asked = Asked(desk, options={**folder, "directory": GLib.Variant("b", True)}, app=next(EDITORS), title='["one.txt"]')
+    check("a folder: an error, and that app hears nothing", desk.ended(asked) == ENDED and len(lines()) == 1, asked.result)
+    check("no key was passed over", "passed over" not in desk.log(), desk.log()[-600:])
+
+
+STEPS = [framework, framework_before, gives, rights, asks_flatpak, folders, tells, refuses, closes, looks, disks, goes, hands_on, hangs, stalls, loses, starts_slowly, answers_late, shows_nothing, lasts, flooded, through]
 
 
 def run(step, program, front_end, files):
     """One step in this process."""
     with tempfile.TemporaryDirectory(prefix="rouge-portal-check-") as work:
-        desk = Desk(Path(work).resolve(), program, front_end if step is through else None, files if step is framework else None)
+        with_files = {framework: files, framework_before: f"{files} before"}.get(step)
+        desk = Desk(Path(work).resolve(), program, front_end if step is through else None, with_files)
         try:
             step(desk)
             # Nothing of any request is left: no descriptor, no thread, no dialog.
@@ -1466,13 +1513,13 @@ def main():
     parser.add_argument("--program", required=True, type=Path)
     parser.add_argument("--only", action="append", choices=[step.__name__ for step in STEPS])
     parser.add_argument("--no-front-end", action="store_true")
-    parser.add_argument("--files", help="the command that starts the framework's half without a display: for the step `framework`")
+    parser.add_argument("--files", help="the command that starts the framework's half without a display: for the steps `framework` and `framework_before`")
     parser.add_argument("--here", action="store_true", help=argparse.SUPPRESS)
     options = parser.parse_args()
     front_end = None if options.no_front_end else next((path for path in FRONT_ENDS if os.access(path, os.X_OK)), None)
     if not front_end and not options.no_front_end:
         sys.exit("no xdg-desktop-portal here (--no-front-end if that is known)")
-    steps = [step for step in STEPS if (not options.only or step.__name__ in options.only) and (front_end or step is not through) and (options.files or step is not framework)]
+    steps = [step for step in STEPS if (not options.only or step.__name__ in options.only) and (front_end or step is not through) and (options.files or step not in (framework, framework_before))]
     if options.here:
         run(steps[0], options.program.resolve(), front_end, options.files)
         sys.exit(bool(failures))

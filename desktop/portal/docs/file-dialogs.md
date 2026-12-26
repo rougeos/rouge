@@ -109,7 +109,7 @@ Alive  () -> (a(su) requests)
 - **One name** is not empty, not `.` or `..`, and holds no slash and no zero byte.
 - **Texts are cleaned** before they are sent: no line breaks, no control characters, nothing that turns the direction of writing around. They are shown as the app's words.
 - **What is only a hint is left out** when it is wrong. What the request cannot do without (`filters`, `names`) ends the request when it is past its limit.
-- **What Files cannot show is refused, never made simpler.** Files says once, as it registers, what it serves: open files, open folders, save, save several, and filters as a word of their own. The framework's half answers `NotSupported` to anything else, a kind or a key it does not know included, before Files' code sees the request. A request for a folder, or to save several names, must not come back as one plain file (found by Apps, T936). `several` is no such case: it allows more than one item, and an answer with one is right. So where Files cannot show several, of files or of folders, it gets the request without that word. Files and the service can also be of different versions.
+- **What Files cannot show is refused, never made simpler.** Files says once, as it registers, what it serves: open files, open folders, save, save several, and filters as a word of their own. The framework's half answers `NotSupported` to anything else, a kind it does not know included, before Files' code sees the request. A key it does not know is passed over (section 13). A request for a folder, or to save several names, must not come back as one plain file (found by Apps, T936). `several` is no such case: it allows more than one item, and an answer with one is right. So where Files cannot show several, of files or of folders, it gets the request without that word. Files and the service can also be of different versions.
 - **Filters have to be in the first version.** Most apps send them, so until Files can show them, most requests are refused. An empty list is no filter. They help the person to choose and forbid nothing: by the interface's own text, a file that fits no filter may still be picked. Matching a pattern takes at most its length times the name's (T940, T942): no pattern can hold Files up.
 - **Which filter comes first:** the one in `filter`. Left out: the first of the list. An app may name one filter and send an empty list, to apply that one always: it then goes to Files as a list of one, with `filter` 0. One that is not in the app's own list is left out (the front end refuses such an app already; read).
 - **A name that is not text** can come in `file` and in `names`, which are bytes. In a Save dialog whose field holds text only, such a file leaves the field empty, in the right folder: the person types a name, and nothing is saved under a changed name unseen. `saveSeveral` has to carry the bytes.
@@ -370,9 +370,9 @@ The service keeps one record for each request, in one place, changed by one task
 - The settings portal answers as fast as before during all of it. No descriptor, no open call and no thread is left at the end, but for a look at a disk that is still dead.
 - Each check is seen to fail with its cause put in.
 
-**Both halves together, with no display** (`test/dialogs.py --files`, the step `framework`): one file and several, a save under a new name and over a file, a folder whose name is no text, a filter, a cancel and a `Close`. A folder asked for, which Files does not serve. A file replaced after `pinChoice` has compared it and before the look. The service ends with two dialogs open and is started again. Files stands still and goes on, and Files is killed.
+**Both halves together, with no display** (`test/dialogs.py --files`, the step `framework`): one file and several, a save under a new name and over a file, a folder whose name is no text, a filter, a cancel and a `Close`. A folder asked for, which Files does not serve. A file replaced after `pinChoice` has compared it and before the look. The service ends with two dialogs open and is started again. Files stands still and goes on, and Files is killed. Folders, one and two; Home and a hidden folder, which are refused while the dialog is open; and an app in a sandbox, with the choice left at saving and at reading only. A second step, `framework_before`, has a Files that knows neither folders nor the choice.
 
-**Not covered yet:** folders and the choice of rights with the framework's half, which does not know them; a disk in `/run/media` (its rule has a unit test); several names, which are not served; a second choice in one dialog and a changed item, which are `pinChoice`'s; FAT itself (the stand-in's disk has no lasting numbers either). By hand and not in the check: a file the person may use only through a group, and the flood within the unit's limits.
+**Not covered yet:** a disk in `/run/media` (its rule has a unit test); several names, which are not served; a second choice in one dialog and a changed item, which are `pinChoice`'s; FAT itself (the stand-in's disk has no lasting numbers either). By hand and not in the check: a file the person may use only through a group, and the flood within the unit's limits.
 
 **With the front end in between, in a Linux machine** (tried by hand, 2026-12-23, with xdg-desktop-portal 1.22.1, the image's version, and 1.22.2). The two files of `units/` with `FileChooser` named in both, the real document portal, both halves, and the stand-alone Files of the step `framework`:
 
@@ -428,7 +428,7 @@ Not covered by this trial: the image, whose Flatpak has patches of ours and a pe
 | --- | --- |
 | This service's half: the interface, the records, the look | T935 |
 | The framework's half in Files: the three messages, the signal for each request, `pinChoice` | T625's agent, once this page is accepted |
-| Section 13: folders and `access` in the framework's half | the kit coordinator to place. **Before an image offers the dialogs:** that half refuses a word it does not know (section 4), so every Open of a sandboxed app would fail |
+| Section 13: folders and `access` in the framework's half | T1718. **Before an image offers the dialogs:** the half before it refuses a word it does not know, so every Open of a sandboxed app would fail |
 | The dialog, the shared folder list, the first 500 ms, the whole place of a save, filters, the limit of 1,000, `saveSeveral` | Apps (T659, T936) |
 | The asking window: parent, hold, focus | T664. Two dialogs of one window's handle: the compositor's library lets go of the last one only (read), a repair of its own |
 | `FileChooser` in `rouge.portal`, with the Files that serves it (section 10), the unit, the checks on the image, the front end's last step | the base system (T341) |
@@ -439,7 +439,7 @@ Not covered by this trial: the image, whose Flatpak has patches of ours and a pe
 
 So a picked folder may be read and saved into, but never Home as a whole. In an Open, for files and for folders, the person may choose reading only. This refines D239.
 
-**What is there:** this service's half of folders and of the choice, checked with a stand-in for Files. Not built: the framework's half, what Files draws, and the notice on the screen.
+**What is there:** this service's half of folders and of the choice, and the framework's (T1718). Not built: what Files draws, and the notice on the screen.
 
 ### What an app can ask for
 
@@ -502,7 +502,7 @@ What is marked as tried here was seen on 2026-12-26 in a Linux machine: the real
 
 ### What Files' code is given, and what it answers
 
-**Agreed by the kit coordinator** (T1718), and still to be agreed by Apps. Not built. It is the same request with more in it: no new method on the bus, no new caller, no new call in `@rouge-kit/apps`.
+Agreed by the kit and the apps coordinator (T1718). It is the same request with more in it: no new method on the bus, no new caller, no new call in `@rouge-kit/apps`.
 
 ```ts
 type FileAccess = "save" | "read";   // reading and saving, or reading only
@@ -522,14 +522,14 @@ interface OpenRequest {
 
 - **Whether it may be changed has no word of its own:** where the request has `access`, it may. A choice that is fixed is not sent.
 - **Where the request has no `access`, Files shows nothing about reading only,** not even as a fixed sentence (decided, the kit coordinator). That a viewer can only read is not the person's concern.
-- **An item that the person cannot write** is Files' to find out, as the item is selected, for what the dialog shows. The service looks again and takes the right away in any case.
+- **An item that the person cannot write** is Files' to find out, as the item is selected, for what the dialog shows (decided, the apps coordinator). If one of several cannot be written, the whole selection shows reading only. The service looks again and takes the right away in any case.
 - **Folders are in the interface already:** `picks: "folders"`, and `openFolders` and `openSeveralFolders` in `serves`. The folder that is shown is the item with the empty name.
 - **New for folders:** `pinChoice` goes by the list in section 5 and answers `notAllowed` for a folder that no app is given, Home as a whole among them. The dialog is still open then, and Files needs no list of its own.
 
 | The app's code | A request with `access` | A request for folders |
 | --- | --- | --- |
 | has the word in `serves` | is given it. Its answer goes to the service as it is. If the answer lacks it, or has another word: reading only, and a line in the log | is given it |
-| does not, as Files today | is not told of it. The framework's half answers with the request's own word | is refused (`NotSupported`), as today. One for several folders asks for one, where only `openFolders` is there |
+| does not, as Files before T659 | is not told of it. The framework's half answers with the request's own word | is refused (`NotSupported`), as today. One for several folders asks for one, where only `openFolders` is there |
 
 An answer with `access` to a request that had none loses it, with a line in the log.
 
@@ -538,7 +538,7 @@ An answer with `access` to a request that had none loses it, with a line in the 
 - A new key is one that a right answer can lack.
 - What cannot be left out is a new `kind` or a new value of `picks`.
 
-**Words that the framework's half does not know.** Today each one is refused, so one new word would fail every Open. With that rule:
+**Words that the framework's half does not know.** Until T1718 each one was refused, so one new word would have failed every Open. With that rule:
 
 | Not known | What happens | Why |
 | --- | --- | --- |

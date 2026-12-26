@@ -174,7 +174,9 @@ export interface NativeHost {
   /** Answers the event `alive`. Without the lists: the app's code could not say. */
   listFileRequests?(number: number, question: number, ids?: readonly string[], areWaiting?: readonly boolean[]): void;
   /** A text says what was wrong with the answer. */
-  settleFileRequest?(id: string, outcome: "chosen" | "canceled" | "failed", attempt?: number, filter?: number): string | null;
+  settleFileRequest?(
+    id: string, outcome: "chosen" | "canceled" | "failed", attempt?: number, filter?: number, access?: string,
+  ): string | null;
   releaseChoice?(id: string): void;
   /** "Show in Files" (`@rouge-kit/apps`; absent from older modules): asking Files, with its answer in
    *  the package's words. The folder is from Home; the request is made for one. */

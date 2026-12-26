@@ -391,7 +391,7 @@ pub fn kind_at(path: &Path) -> std::io::Result<PathKind> {
 }
 
 /// The folder of the account that holds the person's own files, which they see as Home.
-const HOME_FOLDER: &str = "user";
+pub(crate) const HOME_FOLDER: &str = "user";
 
 /// The one place an app opens files and folders in (`kit.opensWithin`), as the environment names
 /// it: absolute, its links not followed.

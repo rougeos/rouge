@@ -29,6 +29,12 @@ Each entry says what changed, and one of:
 
 ## 2026-12-26
 
+- **New. In another app's Open dialog the person can choose whether that app may save or only read** (T1718). A request
+  has `access` where there is a choice, and an answer says what the person left it at. Name `access` in `serves` once your
+  dialog draws it; until then nothing changes. For Files alone ([packages/apps/README.md](../packages/apps/README.md),
+  "Dialogs for other apps").
+- **New. `pinChoice` answers `notAllowed` for a folder that no app is given** (T1718): Home as a whole, a hidden folder
+  in it, and what is neither in Home nor on a disk that was put in. Say so in the dialog, which is still open.
 - **Note. In a table, a row's icon stands under the start of its column's heading** (T1671). It was 3 pt
   further in, and the names now start 2 pt earlier, 42 pt from the table's edge instead of 44. Nothing to
   change in an app, unless it places something of its own over the first column by numbers.
