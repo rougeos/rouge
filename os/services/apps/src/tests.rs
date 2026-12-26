@@ -2238,9 +2238,17 @@ fn a_source_and_its_catalogue_have_marks_of_their_own() {
     }
     set_source(&apps, SOURCE, "url", &format!("{server}/ok"));
 
-    // Unchecked, or checked by another key, it is not the same.
-    set_source(&apps, SOURCE, "gpg-verify", "false");
-    assert_ne!(source_marks(&apps).0[1].0, *shop);
+    // Of another collection, unchecked or checked by other keys, it is not
+    // the same: each setting by itself.
+    for (key, value, was) in [("collection-id", "org.example.Other", None), ("gpg-verify", "false", Some("true")), ("gpg-verify-summary", "false", Some("true")), ("gpgkeypath", "/nowhere/key.gpg", None)] {
+        set_source(&apps, SOURCE, key, value);
+        assert_ne!(source_marks(&apps).0[1].0, *shop, "{key}");
+        match was {
+            Some(was) => set_source(&apps, SOURCE, key, was),
+            None => sh(&apps.account, &format!("ostree --repo=repo config unset --group='remote \"{SOURCE}\"' {key}")),
+        }
+        assert_eq!(source_marks(&apps).0[1].0, *shop, "{key} as before");
+    }
     let again = |key: &str| {
         sh(&apps.account, &format!("ostree --repo=repo remote delete {SOURCE}; ostree --repo=repo remote add --set=gpg-verify=true --set=gpg-verify-summary=true --gpg-import={} {SOURCE} {server}/ok", base().join(key).display()));
         source_marks(&apps).0[1].0.clone()
