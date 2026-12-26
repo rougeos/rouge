@@ -48,6 +48,9 @@ const GERMAN: readonly Example[] = [
   { id: "messages", app: "Nachrichten", icon: messagesSquare, title: "Keine Unterhaltung ausgewählt", description: "Wählen Sie eine Unterhaltung aus der Liste aus, oder beginnen Sie eine neue mit jemandem aus Ihren Kontakten.", balancedWidth: 164, action: "Neue Unterhaltung" },
 ];
 
+// The loading entry's pane is narrower than the wide ones, so its sentence takes two lines there.
+const NOTES_LINE = 145;
+
 const WIDE = { w: 440, h: 300 };
 const NARROW = { w: 220, h: 340 };
 
@@ -165,7 +168,7 @@ const Answer: FC<AnswerProps> = props => {
   }, [after]);
   const notes = ENGLISH[1]!;
   return (
-    <EmptyState spacing="roomier" title={notes.title} description={notes.description} balancedWidth={notes.balancedWidth} icon={notes.icon} isLoading={isLoading} testID="esl-live">
+    <EmptyState spacing="roomier" title={notes.title} description={notes.description} balancedWidth={NOTES_LINE} icon={notes.icon} isLoading={isLoading} testID="esl-live">
       <Button onPress={() => {}}>{notes.action}</Button>
     </EmptyState>
   );

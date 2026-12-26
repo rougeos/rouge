@@ -50,17 +50,12 @@ const Layout = tiwi(Column)`
   justify-center
   w-full
   h-full
+  px-5
 
   ${{
     spacing: {
-      first: `
-        px-5
-        py-6
-      `,
-      roomier: `
-        px-6
-        py-8
-      `,
+      first: `py-6`,
+      roomier: `py-8`,
     },
   }}
 `;
