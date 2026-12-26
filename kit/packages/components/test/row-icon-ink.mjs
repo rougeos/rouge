@@ -142,11 +142,11 @@ for (const mode of apps ? ["light", "dark"] : []) {
     check(`${name}.rest.icon.${mode}`, dist(absent.icon, absent.text) <= SAME, `the icon ${rgb(absent.icon)}, the row's text ${rgb(absent.text)}: wanted the text's ink`);
   }
   for (const look of ["focused", "unfocused"]) {
-    const [other, one] = ["notes", "radio"].map((id) => read(`tab-${look}-${id}`));
+    const [other, one] = ["mail", "radio"].map((id) => read(`tab-${look}-${id}`));
     if (other && one) check(`${name}.${look}.${mode}`, dist(one.fill, other.fill) <= 2 && dist(one.text, other.text) <= SAME && dist(one.icon, one.text) <= SAME,
       `selected, text ${rgb(one.text)} and icon ${rgb(one.icon)} over ${rgb(one.fill)}; another's text ${rgb(other.text)} over ${rgb(other.fill)}: wanted the same`);
   }
-  // A point of the picture's flat part, 5 pt above its middle and clear of its disc, against the same
+  // A point of the picture's flat part, 5 pt above its middle and clear of its symbol, against the same
   // point of it whole. The picture is 16 pt in a place of 22, 8 pt inside the row.
   const point = (id, dx = 0, dy = -5) => {
     const row = apps.byId.get(id);
@@ -154,19 +154,19 @@ for (const mode of apps ? ["light", "dark"] : []) {
     const [x, y, , h] = apps.local(row.bounds);
     return at(pic, Math.floor((x + 19 + dx) * scale), Math.floor((y + h / 2 + dy) * scale));
   };
-  const [whole, faded, plain] = ["tab-unfocused-music", "tab-rest-music", "tab-focused-music"].map((id) => point(id));
-  const [calendar, camera] = ["tab-rest-calendar", "tab-rest-camera"].map((id) => point(id));
+  const [whole, faded, plain] = ["tab-unfocused-browser", "tab-rest-browser", "tab-focused-browser"].map((id) => point(id));
+  const videos = point("tab-rest-videos");
   if (whole && faded && plain && absent) {
     const half = whole.slice(0, 3).map((v, i) => Math.round((v + absent.fill[i]) / 2));
     check(`${name}.picture.${mode}`, dist(faded, half) <= 6 && dist(whole, plain) <= 2, `at rest ${rgb(faded)}, selected ${rgb(whole)} and ${rgb(plain)}: wanted ${rgb(half)} at rest`);
   }
-  for (const id of ["tab-rest-calendar", "tab-focused-notes"]) {
+  for (const id of ["tab-rest-mail", "tab-focused-mail"]) {
     const row = read(id);
     const edges = [[-7.9, 0], [7.9, 0], [0, -7.9], [0, 7.9]].map(([dx, dy]) => point(id, dx, dy));
     if (row && edges.every(Boolean)) check(`${name}.no-line.${id}.${mode}`, edges.every((c) => dist(c, row.fill) <= 2), `at the edges of the icon's place ${edges.map(rgb).join(" ")}: wanted the row's ground ${rgb(row.fill)}`);
   }
-  // The camera's own colors are known (Table.canvas.tsx): blue leads red by 24 to 30, and by half of it faded.
-  if (calendar && camera) check(`${name}.disabled-picture.${mode}`, camera[2] - camera[0] >= 8 && camera[2] - camera[0] <= 18, `the disabled row's picture ${rgb(camera)}: wanted at half strength`);
+  // The icon's own violet there is known: blue leads red by 66, and by half of it faded.
+  if (videos) check(`${name}.disabled-picture.${mode}`, Math.abs(videos[2] - videos[0] - 33) <= 6, `the disabled row's picture ${rgb(videos)}: wanted at half strength`);
 }
 // Not process.exit() (toolbar-size.mjs says why).
 process.exitCode = failed;
