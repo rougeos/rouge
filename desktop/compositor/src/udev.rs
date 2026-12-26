@@ -529,8 +529,8 @@ struct Lighting {
 struct Going {
     connector: connector::Handle,
     crtc: crtc::Handle,
-    screen: Screen,
-    black: Option<Box<dyn std::any::Any>>,
+    _screen: Screen,
+    _black: Option<Box<dyn std::any::Any>>,
 }
 
 /// What becomes of a screen the thread was to light.
@@ -1487,7 +1487,7 @@ impl Comp {
                 // The thread may have lit it: the thread switches it off.
                 Lit::Drop => {
                     let found = lit.monitor.found;
-                    u.going.push(Going { connector: found.connector, crtc: found.crtc, screen: lit.screen, black: Some(lit.black) });
+                    u.going.push(Going { connector: found.connector, crtc: found.crtc, _screen: lit.screen, _black: Some(lit.black) });
                 }
                 Lit::StaysDark(e) => self.refused(&lit.monitor, e),
             },
@@ -1687,7 +1687,7 @@ impl Comp {
         let from = Instant::now();
         let screen = std::mem::replace(&mut head.screen, u.card.no_screen());
         if u.own && u.active && screen.is_set_up() {
-            u.going.push(Going { connector: head.found.connector, crtc, screen, black: head.black.take() });
+            u.going.push(Going { connector: head.found.connector, crtc, _screen: screen, _black: head.black.take() });
         } else {
             drop(screen);
         }
