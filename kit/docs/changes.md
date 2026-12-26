@@ -29,6 +29,9 @@ Each entry says what changed, and one of:
 
 ## 2026-12-26
 
+- **New. The clock opens the Control Center** (T1732), where the compositor can make room for it:
+  volume, brightness, the battery, Dark Mode and Accessibility. No app has anything to change.
+  `@rouge-kit/system` gains `brightness.display`, the built-in screen's light (`{ level }`, 0 to 1).
 - **New. Dark Mode, contrast, motion and the accent can be read and changed** (T1732): `appearance.settings`
   of `@rouge-kit/system`, with `useSystemValue` and `useSystemWrite`, one key a write
   (`{ colorScheme: "dark" }`; `undefined` is the default again). An app follows a change as before, by
