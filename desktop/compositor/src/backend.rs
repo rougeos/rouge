@@ -676,6 +676,9 @@ impl Comp {
         }
         let now = smithay::backend::input::InputTime::now();
         self.end_under_way(screen, "the screen is gone", now);
+        if screen == self.main_screen() {
+            self.edge_back(crate::edge::Why::Screen);
+        }
         self.leaving.screen_goes(screen);
         if self.screens.is_one() {
             self.darken_screen(screen);
