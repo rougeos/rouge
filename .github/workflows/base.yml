@@ -205,6 +205,11 @@ jobs:
     # The absence list's own check (os/tools/product-absent, task T257): it
     # must pass a clean image and fail on a listed element carried, on a
     # failed listing and on a listed name that is not an element.
+    # What the images no longer carry (T322): the check of it against
+    # made-up roots, a good one and each fault.
+    - &src-image-absent
+      name: Self-test of os/tools/image-absent
+      run: python3 -I os/tools/image-absent self-test
     - &src-product-absence-check
       name: Self-test of the product absence check
       run: os/tools/product-absent self-test
@@ -1638,6 +1643,7 @@ jobs:
     # What needs no image: the same steps as in "lint (sources)", which says
     # a fault in the run's first minute.
     - *src-services-checker
+    - *src-image-absent
     - *src-product-absence-check
     - *src-keepers-check
     - *src-key-days
@@ -1982,6 +1988,17 @@ jobs:
           sudo podman run --rm --network none -v "$PWD/os/tools/key-days:/tmp/key-days:ro" localhost/$v:${{ matrix.arch }} \
             /usr/bin/python3 -I /tmp/key-days check /usr/share/rouge/flatpak/remotes 2>&1 | sed "s/^/$v: /" | tee -a out/image-${{ matrix.arch }}.txt
           [ "${PIPESTATUS[0]}" = 0 ] || { echo "$v: a signing key it carries ends soon, or it carries none" >&2; exit 1; }
+        done
+    # What was removed stays removed, and what must be beside it is there
+    # (task T322, os/tools/image-absent). A step of its own: "Lint and
+    # measure" is at GitHub's limit for one run block.
+    - name: Removed files stay removed, in each image
+      run: |
+        for v in $PRODUCTS rouge-test; do
+          sudo podman run --rm --network none -v "$PWD/os/tools/image-absent:/tmp/image-absent:ro" \
+            localhost/$v:${{ matrix.arch }} /usr/bin/python3 -I /tmp/image-absent check 2>&1 \
+            | sed "s/^/$v: /" | tee -a out/image-${{ matrix.arch }}.txt
+          [ "${PIPESTATUS[0]}" = 0 ] || { echo "$v: a removed file is back, or a needed one is gone (os/tools/image-absent)" >&2; exit 1; }
         done
     # The font preferences (task T373, os/docs/fonts.md) in every image: the
     # file under /usr, linked from /etc/fonts/conf.d and read by fontconfig
