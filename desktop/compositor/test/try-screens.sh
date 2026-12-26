@@ -37,18 +37,16 @@ assert text.count(old) == 1, (old, text.count(old))
 open(path, "w").write(text.replace(old, new))
 PY
   build
-  timeout 600 python3 -I test/screens-check.py --target target/checked 2>&1 | grep -E '^(FAIL|UNJUDGED|PASS screens)' | head -14 || true
+  timeout 600 python3 -I test/screens-check.py --target target/checked 2>&1 | grep -E '^(FAIL|UNJUDGED|PASS screens)' | head -30 || true
   git checkout -q -- "$2"
 }
-fault "the others are never set up" src/udev.rs '            self.light_waiting();' ''
-fault "every event is the main screen's" src/udev.rs 'heads => heads.iter().find(|h| h.found.crtc == crtc).map(|h| h.id),' 'heads => Some(heads[0].id),'
-fault "the switch is not read" src/udev.rs 'let own = std::env::var(SCREENS).is_ok_and(|v| v == "all");' 'let own = false;'
-fault "the switch is always on" src/udev.rs 'let own = std::env::var(SCREENS).is_ok_and(|v| v == "all");' 'let own = true;'
-fault "each screen at the same place" src/backend.rs '.map(|r| r.loc.x + r.size.w).max().unwrap_or(0);
-        output.change_current_state' '.map(|r| r.loc.x).max().unwrap_or(0);
-        output.change_current_state'
-echo "=== fault: apps are told no maker (the unit test)"
-sed -i 's/make: said(&screen.maker),/make: said(""),/' src/backend.rs
-cargo test --locked --profile checked --features scanout-check --bins monitors_maker 2>&1 | grep -E 'test result|panicked|left|right' | head -8 || true
-git checkout -q -- src/backend.rs
+fault "no notice is read" src/udev.rs '                    state.sync_screens(true);' ''
+fault "a screen that goes keeps its head" src/backend.rs 'Backend::Udev(_) => self.let_go_head(screen, false),' 'Backend::Udev(_) => {}'
+fault "the last screen is not let go" src/backend.rs '        self.let_go_head(screen, true);
+' ''
+fault "a monitor that comes to none is not lit" src/udev.rs '                if let Err(e) = self.relight(d, self.scale(d), mode) {
+                    tracing::warn!("{e}");
+                }' '                let _ = d;'
+fault "with one screen left every event is its own" src/udev.rs 'true => u.heads.iter().find(|h| h.found.crtc == crtc && h.screen.is_set_up()).map(|h| h.id),' 'true => match u.heads.as_slice() { [one] => Some(one.id), many => many.iter().find(|h| h.found.crtc == crtc).map(|h| h.id) },'
+fault "the control socket removes a card screen" src/control.rs 'crate::backend::Backend::Headless(_) => state.remove_screen(screen),' 'crate::backend::Backend::Headless(_) | crate::backend::Backend::Udev(_) => state.remove_screen(screen),'
 echo "=== end"
