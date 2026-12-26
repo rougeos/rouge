@@ -5,7 +5,7 @@ status: in-progress
 owner: apps-coordinator
 area: apps
 created: 2026-12-26
-updated: 2026-12-26T15:47Z
+updated: 2026-12-26T16:06Z
 parent: T881
 ---
 
@@ -49,3 +49,4 @@ D529 keeps the source and destination for a transfer whose outcome needs checkin
 - 2026-12-26T15:38Z The arm64 unit job of 51967195718 passed at d80d6c263. Read all 24 new and previous placement, selection, transfer and thumbnail cases. The five apps had 923 passes including 692 for Files. Two absent-helper cases skipped because the decoder is present. Window checks and x86_64 are still running or waiting.
 - 2026-12-26T15:47Z At d80d6c263 run 51967195718 passed all 65 Files window checks and answering.two on arm64. All three racing opens showed the correct 22 rows. A Kit menu case missed the second click of five after Enter. It stopped the x86_64 app jobs before they started.
   - Reported the separate menu failure to Kit and restarted failed jobs at 15:44 UTC. Check the arm64 result by 16:07 UTC and both architectures by 16:39 UTC.
+- 2026-12-26T16:06Z The failed menu check passed on the retry of 51967195718. All arm64 parts passed. The x86_64 build has started.

@@ -1,11 +1,11 @@
 ---
 id: T1338
 title: Store — What should Update All do during an automatic update?
-status: in-progress
+status: done
 owner: apps coordinator
 area: apps
 created: 2026-12-24
-updated: 2026-12-26T15:57Z
+updated: 2026-12-26T16:05Z
 parent: T508
 ---
 
@@ -28,7 +28,7 @@ I suggest showing progress. Update Now would give the existing job priority as a
 
 ## Done when
 
-- [ ] Record how to present a running automatic update and whether the person may explicitly take it over. Apply the answer to the Store action and the next design review.
+- [x] Record how to present a running automatic update and whether the person may explicitly take it over. Apply the answer to the Store action and the next design review.
 
 ## Log
 
@@ -54,3 +54,11 @@ I suggest showing progress. Update Now would give the existing job priority as a
 - 2026-12-26T15:54Z Extending the T508 design with a separate example of an automatic group in progress. The existing closure and staged examples remain. Show Update Now taking over the group with the same progress and withhold Cancel until the change is confirmed.
 - 2026-12-26T15:57Z Prepared Apps/Store/Automatic update on the private kit/t1338-group-preview worktree. Tally starts at 42% downloaded. Update Now leaves the same download running. The group offers Cancel only after a simulated matching receipt and a personal update. Its app page has no second Cancel.
   - Waveform is already staged. The sample gives Tally a restart indication after installation to illustrate the next-launch state. The real T1708 test app needed no restart. The previous Updates entry keeps its separate Paperplane confirmation. No live service, build, launch or visual verification.
+- 2026-12-26T16:05Z T508 iteration 4 adds the Automatic update example. Tally is already downloading when Update Now is pressed. The same progress continues and Cancel appears after the handover. The separate Updates example asks before closing Paperplane.
+  - I checked the simulated handover at regular and narrow widths. The Store design still awaits review.
+- 2026-12-26T16:05Z checked: Record how to present a running automatic update and whether the person may explicitly take it over. Apply the answer to the Store action and the next design review.
+- 2026-12-26T16:05Z done
+
+## Result
+
+Update Now landed in c2ec25a2f under D540. The arm64 service trial in T1708 took over the existing update. T508 iteration 4 shows the action and keeps the separate example for apps that may need to close. The Store design remains in review.

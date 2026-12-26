@@ -5,7 +5,7 @@ status: in-progress
 owner: apps-coordinator
 area: apps
 created: 2026-12-26
-updated: 2026-12-26T15:56Z
+updated: 2026-12-26T16:06Z
 parent: T802
 ---
 
@@ -38,3 +38,10 @@ The request identifies the folder and item that Settings measured. Never rebuild
 - 2026-12-26T15:56Z Independently merged the candidate with the pending Files changes, T1684, Kit’s launch and presentation interfaces and the single-process SQLite change. Kept the restored browser in the recording test and supplied the identity and service fixtures.
   - Strict types passed. The full Files suite on the Mac passed 604 cases and skipped 96. This tried the existing batch notification, with T1713 available but unused. Preparing the shipped bundle check in a headless Linux session.
 - 2026-12-26T15:56Z Preparing a separate Linux check with the shipped Files bundle, the Kit request fixture and a generated Home. The check will inspect visible selection without reading live SQLite. Linux execution remains with the coordinator.
+- 2026-12-26T15:59Z Both patches apply cleanly on 38a9714b8. The files-home check already builds the shipped bundle and runs in a private sway and session bus.
+  - Reusing T1041’s generated account, identity reader and requester. The existing reopen check reads live SQLite. This check uses the selected accessible row and its position in the table.
+- 2026-12-26T16:02Z Prepared six files-show cases in apps/files/test/check.py for the existing Linux files-home part. They use a single shipped process, a missing item before its first window, a same-size replacement while filtered, and the exact byte and literal rows below the viewport. Back must recover the filtered selection.
+  - The Python source compiled and the Kit fixture imported. A generated offline tree accepted the expected sequence and caught seven faults, including a wrong lookalike and an offscreen selection. The coordinator has the isolated patch.
+  - The native Linux checks on both architectures, installed launcher and foreground selection remain unverified.
+- 2026-12-26T16:05Z Joining the reviewed single-window change to Kit 70991828d in a separate worktree. The next check must tie the reveal to the correct browser and release the pending Kit waiter on cancellation.
+- 2026-12-26T16:06Z Kit has supplied the proposed presentedIn call on 70991828d. Switching the Files trial to ask for the selected browser’s own frame, with cancellation when the request ends. The Linux checks use the real Files bundle with Kit’s existing requester.
