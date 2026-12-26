@@ -228,6 +228,7 @@ Run `python3 tools/decisions` before you commit a record. It names each record w
 | [D424](D424-a-picture-of-ours-from-before-the-kernel.md) | A picture of ours is on the screen from before the kernel starts until the desktop draws | decided | 2026-12-26 |
 | [D425](D425-one-screen-when-a-computer-cannot-start.md) | A computer that cannot start says so on one screen, in plain words, with a way to get help | decided | 2026-12-26 |
 | [D426](D426-room-for-swap-is-set-aside-at-installation.md) | Room for swap is set aside when Rouge is installed, as large as the computer's memory | decided | 2026-12-26 |
+| [D427](D427-a-closed-lid-with-a-monitor-and-the-charger.md) | A laptop stays on with its lid closed while a monitor and the charger are both connected | decided | 2026-12-26 |
 
 ### App state and integrations
 

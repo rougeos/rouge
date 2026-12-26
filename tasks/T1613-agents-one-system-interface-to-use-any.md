@@ -5,7 +5,7 @@ status: in-progress
 owner: os-coordinator
 area: os
 created: 2026-12-26
-updated: 2026-12-26T11:28Z
+updated: 2026-12-26T11:34Z
 ---
 
 ## Goal
@@ -47,3 +47,7 @@ What comes first is the part an app's author writes, because every app written b
   - Setting a text by name works in GTK, Qt, Firefox and ours; Chromium and Electron have no such call, but focusing the field by name and sending keys works.
   - Chromium, Electron and Firefox give no tree by themselves in our sandbox: they ask a bus name that our rules for sandboxed apps close. A setting in their environment opens it.
   - Next: the trial of the declaration and the way through.
+- 2026-12-26T11:34Z The trial works from end to end, 24 checks right: an app of three actions and one thing to read, declared once; a stand-in service; and an agent's place, a container with no network and one socket, calling with a real client of the protocol, both the new kind and the older one.
+  - The same service also used four apps that declare nothing (GNOME's text editor, KWrite, Firefox, Chromium) by the names of their controls: 16 checks right.
+  - Measured: an app with 40 commands is 3,770 tokens as 40 tools; the system's seven tools are 657, and one answer to a search about 700.
+  - The virtual machine is stopped and removed. Next: the last reading, then the page.
