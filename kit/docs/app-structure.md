@@ -922,6 +922,22 @@ const showFolder = (path: string) => {
 Call it for what the person just did. While they are in your app it works whether they pressed something or
 not. While they are in another app it takes nothing from it: the window asks for attention. Which window comes forward for a launch is what `onLaunch` answers ("Launches", below).
 
+**Knowing that one has shown a change.** `presentedIn(id)` tells whether the person can see it (T1713):
+
+```ts
+setFolder(id, path);
+const { isShown } = await presentedIn(id, { signal: AbortSignal.timeout(3000) });
+```
+
+- Only a frame of that window answers it, once the change is on the screen. `notifyOnNextCommit` is answered by
+  whichever of the changed windows draws first, so in an app of several it says nothing about any one of them.
+- Call it in the turn that makes the change, before or after it. What reaches the window later, by a live query
+  or in a transition, is not in that turn: call it in an effect of the component that shows it.
+- `isShown` is false when no window has the `id` once the change is made, when the window closes first, and once
+  the signal is aborted. Another window that opens with the `id` later is another window, and answers nothing.
+- A window that another covers whole, or that is minimized, shows nothing until it is seen again, and the wait
+  goes on until then. Give a signal wherever somebody waits for the answer.
+
 The check is `several-windows` in the behaviour suite (`packages/components/test/several_windows.py`).
 
 ## Launches
@@ -1009,6 +1025,10 @@ type Launch =
   - An app with one window has nothing to answer: it comes forward as the handler returns.
   - An app of several returns the `id`. Without it, a window that opens meanwhile for something else may
     be taken for the answer; one with a `parent` never is.
+  - The `id` means the window that has it as the handler answers. If the person closes that one in the same
+    moment, none comes forward, also when another window has its `id` by then. A handler that has waited for
+    something, and whose window has gone meanwhile, returns `false` and not the old `id`: Kit cannot know that
+    the `id` now stands for something else (T1715).
   - After half a second without an answer the window used last comes forward, so that a launch into a busy
     app never looks lost. A window that the app opens after that still opens in front.
 - **The launches before the first handler** (the start's own, a call the bus held while the app
