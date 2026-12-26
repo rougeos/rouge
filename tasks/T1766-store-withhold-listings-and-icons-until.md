@@ -5,7 +5,8 @@ status: in-progress
 owner: Store integration agent
 area: apps
 created: 2026-12-26
-updated: 2026-12-26T19:45Z
+updated: 2026-12-26T19:55Z
+blocked: Ready for integration once OS T1765 and the T1760 Store changes land. Check the version on main and both Linux architectures before landing. Verify the installed service separately.
 parent: T1727
 ---
 
@@ -17,8 +18,8 @@ Use that answer before reading a folder or publishing a saved result. Preserve a
 
 ## Done when
 
-- [ ] Reproduce a fresh import with a new source mark and the prior catalog before the first refresh. Cover missing and mismatched origin, a failed refresh and a successful refresh with identical catalog bytes. Keep lookups, text, icons and saved selections tied to the right source.
-- [ ] Check reconnection, another window and a delayed prior read. Count local and network calls. Make the private patch and replay available for review, distinguishing the proposed Kit answer from its eventual implementation.
+- [x] Reproduce a fresh import with a new source mark and the prior catalog before the first refresh. Cover missing and mismatched origin, a failed refresh and a successful refresh with identical catalog bytes. Keep lookups, text, icons and saved selections tied to the right source.
+- [x] Check reconnection, another window and a delayed prior read. Count local and network calls. Make the private patch and replay available for review, distinguishing the proposed Kit answer from its eventual implementation.
 
 ## Log
 
@@ -30,3 +31,12 @@ Use that answer before reading a folder or publishing a saved result. Preserve a
   - OS clarified that the daily update check does not fetch a catalog. T1767 covers a single shared attempt to recover an unverified catalog.
 - 2026-12-26T19:45Z Replayed with the actual Kit decoder at ea024debf. The prior code failed all nine probes, including the installed trial’s reconnect order. The proposed change passed those nine, 164 Store tests, 22 Kit tests, strict types and eight controller checks. Each of seven unverified catalog cases yielded zero listings and no import key.
   - An older service can still supply an unverified title in the raw offer. Neither reader used it. Keep direct display of that field out of the Store page until its source is verified. This was a local controller check with generated answers.
+- 2026-12-26T19:45Z OS T1765 at ea024debf supplied the actual Kit reader during the trial. It passed 22 reader checks. The Store passed 164, strict types and eight controller checks. Both readers rejected the retained press during Watch delivery. A fresh import opened just the independent source. Reopening did not expose the saved key until List confirmed the source again.
+- 2026-12-26T19:45Z checked: Reproduce a fresh import with a new source mark and the prior catalog before the first refresh. Cover missing and mismatched origin, a failed refresh and a successful refresh with identical catalog bytes. Keep lookups, text, icons and saved selections tied to the right source.
+- 2026-12-26T19:45Z All nine generated controls failed before the change and passed with both the proposed field and T1765 reader. The two windows shared one Watch and opened a second only after disconnect. Late folder, List, Look, publication and icon replies did not bring back the retired entry. Calls to Look and Refresh required explicit actions.
+  - An older service can still put an unverified title in a raw Look answer. The catalog readers withheld its row and icons. A future page must avoid trusting that raw label. Patches, call counts and offline replay are under build/t1766. No installed service was exercised.
+- 2026-12-26T19:45Z checked: Check reconnection, another window and a delayed prior read. Count local and network calls. Make the private patch and replay available for review, distinguishing the proposed Kit answer from its eventual implementation.
+- 2026-12-26T19:46Z Final check with the new cold import case and the additional reconnect case. All ten reproduced a failure without the patch and passed with it. Both readers withheld a folder whose supplier changed before publication. The 164 Store and 22 Kit tests passed again.
+- 2026-12-26T19:46Z blocked: Ready for integration once OS T1765 and the T1760 Store changes land. Check the version on main and both Linux architectures before landing. Verify the installed service separately.
+- 2026-12-26T19:55Z Include the T1767 shared refresh when integrating both readers. Check a failed refresh, a change of address and a fresh login with an older catalog on the installed service. Its daily update check does not fetch a catalog.
+  - In the separate T1767 experiment, a verified source stayed visible during a local confirmation only when an unchanged refresh of a hidden source and matching Watch and List marks allowed it.
