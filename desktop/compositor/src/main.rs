@@ -46,6 +46,7 @@ mod render;
 mod sandbox;
 mod scale;
 mod pace;
+mod pasted;
 mod schedule;
 mod speed;
 mod screens;
@@ -536,6 +537,10 @@ fn run(args: Args, start: Instant, notify: Option<String>, credentials: Option<P
         // How long an answer of the password's check is waited for (check.rs, LIMIT), shorter for the check.
         if let Some(ms) = std::env::var("ROUGE_COMPOSITOR_TEST_CHECK_MS").ok().and_then(|v| v.parse().ok()) {
             state.check.limit = std::time::Duration::from_millis(ms);
+        }
+        // How long after a press what is copied is given (pasted.rs, PASTE_LIFE), shorter for the check.
+        if let Some(ms) = std::env::var("ROUGE_COMPOSITOR_TEST_PASTE_MS").ok().and_then(|v| v.parse().ok()) {
+            state.clipboard.life = std::time::Duration::from_millis(ms);
         }
     }
     // Locked from here on, or open: before any client is let in, and before the
