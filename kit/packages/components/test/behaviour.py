@@ -1108,12 +1108,13 @@ def trigger_keys_checks(a):
     key("Escape")
     check("menu.escape-closes-the-menu-alone", opened and not is_open() and bool(find(a.tree(), "ask-dlg")) and on_trigger(),
           {"opened": opened, "menu": is_open(), "dialog": bool(find(a.tree(), "ask-dlg")), "focused": focused(a)})
-    # By a press, after one by Space: no item is chosen, so Return chooses none.
+    # By a press, after one by Space: no item is chosen, so Down goes to the first and not past it.
     click(a, "asked")
     opened = is_open()
-    before = out(a, "asked")
+    key("Down")
     key("Return")
-    check("menu.a-press-chooses-none", opened and is_open(), {"opened": opened, "still": is_open(), "before": before, "after": out(a, "asked")})
+    check("menu.a-press-chooses-none", opened and not is_open() and out(a, "asked") == "first",
+          {"opened": opened, "menu": is_open(), "chosen": out(a, "asked")})
     if is_open():
         key("Escape")
     was = on_trigger()

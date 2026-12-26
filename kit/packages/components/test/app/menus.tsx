@@ -220,7 +220,6 @@ const App: FC = () => {
           <Out id="out-top" v={top} />
           <Out id="out-bottom" v={bottom} />
           <Out id="out-tri" v={tri} />
-          <Out id="out-asked" v={asked} />
           <Out id="out-answer" v={answer} />
         </Readouts>
         <Spacer />
@@ -229,6 +228,8 @@ const App: FC = () => {
       {isAsking ? (
         <Dialog title="Options" testID="ask-dlg" onConfirm={() => answered("confirm")} onCancel={() => answered("cancel")}>
           <Menu testID="asked" label="More" entries={ASKED} onAction={setAsked} trigger={<Button>More</Button>} />
+          {/* In the dialog: what is outside a modal is not read. */}
+          <Out id="out-asked" v={asked} />
         </Dialog>
       ) : undefined}
     </Page>
