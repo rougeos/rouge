@@ -5,7 +5,8 @@ status: in-progress
 owner: t378-toolkit-look
 area: kit
 created: 2026-12-23
-updated: 2026-12-26T15:05Z
+updated: 2026-12-26T16:56Z
+blocked: waiting for the coordinator to take the service's half (48cd1d550) into the joint tree; the last item then waits for the framework's half of folders and rights, the notice on the screen (T1599) and the dialog in Files (T659)
 ---
 
 ## Goal
@@ -271,3 +272,19 @@ Lean: 1
   - Flatpak's answer counts only when it ends well, and a hanging one is ended after the five seconds, so the next app has its turn
   - a save asks whether the person can read the folder; an empty HOME counts as none
   - the page has three sentences more: errors behind Ending, the person's own entries, why the choice of rights holds in every folder
+- 2026-12-26T15:31Z The repairs are whole at d334f0ff3; the full desktop run is started
+  - 75 unit tests, all 19 steps of the dialogs' check and clippy green on a hosted runner (gh-51967562004), the step with dead disks green in a Linux machine
+  - each repair has a case that fails without it: the program from before fails the new steps, and 24 deliberate faults are seen
+  - one more order is covered: a Files that loses its name before it says that it quits no longer ends a request whose app's entry is still being read
+  - not seen: anything on the image
+- 2026-12-26T15:31Z A number corrected: the deliberate faults of this round are 22, not 24, each seen
+- 2026-12-26T15:33Z The repairs after the outside readings are read by me in the source and accepted (kit/t935-access d334f0ff3); the hosted job 51967562004 is green, the full desktop run on that head is under way.
+  - Next: main is merged in, then it goes into the twenty-ninth build.
+- 2026-12-26T15:49Z The full desktop run is green on d334f0ff3 (51968523037, arm64): portal 485 checks, 306 of them the file dialogs'; no failure in any job
+  - main is merged, head 48cd1d550; no file was changed by both
+  - on the image one line now offers the dialogs, FileChooser in rouge.portal: the base system's rouge-portals.conf takes each portal from the first service that lists it. Page and README say so
+  - running on the merged head: the portal's check, and the step with both halves
+- 2026-12-26T15:55Z The merged head 48cd1d550 is read and taken into the twenty-ninth build. Its own changes are two sentences and the line on which file offers the dialogs.
+- 2026-12-26T15:57Z The merged head 48cd1d550 is green (hosted job gh-51970649026, arm64): the portal's whole check, and both halves together with main's framework; it is with the coordinator for the joint tree
+- 2026-12-26T15:57Z blocked: waiting for the coordinator to take the service's half (48cd1d550) into the joint tree; the last item then waits for the framework's half of folders and rights, the notice on the screen (T1599) and the dialog in Files (T659)
+- 2026-12-26T16:56Z The service's half is on main in a577f74ed: what the person chose, for reading alone or for saving, reaches the app and nothing more does. Whole runs: desktop 51973559755, the portal's part 485 checks, no failure. The dialogs are still offered to nobody: that waits for the other half (T1718), for T1701, and for Files' own work.

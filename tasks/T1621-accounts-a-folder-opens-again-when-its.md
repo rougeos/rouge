@@ -5,7 +5,7 @@ status: in-progress
 owner: t1482-agent
 area: os
 created: 2026-12-26
-updated: 2026-12-26T15:24Z
+updated: 2026-12-26T16:06Z
 parent: T1482
 ---
 
@@ -43,3 +43,4 @@ The way: when a folder does not open for this reason and for no other, the recor
   - The log is set aside only when the kernel itself names it as what cannot be read.
   - The session's file is written at every sign-in and says yes or no.
   - More tests: an undamaged log is played back as ever, and a disk with read errors is left alone.
+- 2026-12-26T16:06Z Waiting for the build machine's shared heavy lock (held by other work) to finish the root tests of the review's repairs.

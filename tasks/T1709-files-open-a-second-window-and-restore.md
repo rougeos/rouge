@@ -5,9 +5,10 @@ status: in-progress
 owner: Files session agent
 area: apps
 created: 2026-12-26
-updated: 2026-12-26T15:54Z
-blocked: Resume the launcher work on the combined T1509 and T1710 code. Kit T1713 and T1715 cover presentation and the lifetime of the Open target. Review New Window before verification.
+updated: 2026-12-26T16:37Z
+waiting: the owner
 parent: T1490
+preview: canvas kit/t1709-new-window: Apps/Files/New Window
 ---
 
 ## Goal
@@ -15,6 +16,12 @@ parent: T1490
 T1706 found that the running Files launcher can show one browser. The window database can already give two browsers independent rows. Kit T820 provides multiple windows in one process. Connect them to an explicit New Window command.
 
 Keep ordinary activation and folder Open distinct from New Window. T1684 covers the first known window in the desktop’s restore offer. Extend that path after Kit’s T1509 integration. Keep the one folder cache, transfer queue and database alive until the session ends.
+
+## Thread
+
+- 2026-12-26T16:37Z agent, iteration 1: Start in Downloads with City guide.pdf selected. Choose File → New Window beside Search to try a fresh Home. File → Close Window returns to Downloads with the selection intact.
+  - The preview shows one window at a time. It models two visits, so you can only open a second window and close that one.
+  - Does starting in Home feel right, or would you prefer the new window to start in the current folder?
 
 ## Done when
 
@@ -42,3 +49,16 @@ Keep ordinary activation and folder Open distinct from New Window. T1684 covers 
   - Still needed are command design, integration after T1509 and T1710, the Kit reply review and installed two-window checks. All three completion items remain open.
 - 2026-12-26T15:48Z blocked: Resume the launcher work on the combined T1509 and T1710 code. Kit T1713 and T1715 cover presentation and the lifetime of the Open target. Review New Window before verification.
 - 2026-12-26T15:54Z Kit accepted T1715. Files must keep the private browser it chose at Open and answer false if that browser is gone. Kit binds the ID when the handler answers. Losing that window later must not raise a replacement. A cold request for a window yet to mount can still name it.
+- 2026-12-26T16:08Z The T1715 replay now refuses both late answers on 70991828d. T1720 can prepare the per-window view and sidebar width while the launcher waits for the combined Files changes.
+- 2026-12-26T16:24Z unblocked: Resuming the independent design round only. The launcher, external Open and restore checks remain separate.
+- 2026-12-26T16:24Z started: Checking whether the focused canvas can show File > New Window with real sibling windows and separate command targets before building the sample.
+- 2026-12-26T16:25Z Kit’s focused canvas mounts the selected entry below its stage and frame. A real Window under another element is refused, so an entry cannot display two native sibling windows. Reported this to the coordinator before any preview work. Checking the supported command and sample controls.
+- 2026-12-26T16:30Z Preparing one canvas surface with the existing Files frame, commands and generated folders. File > New Window or Mod+N proposes a fresh Home. Closing that example returns to the previous browser.
+  - The first visit stays mounted with its commands suspended. Native focus, restore and the actual session remain for the later integration.
+- 2026-12-26T16:33Z The Files types pass on 51b1cafe4. The first drawings put File by itself under the title and its menu covers Home in the sidebar. Moving the same menu beside Search in the existing toolbar for comparison.
+  - No available Mac module matches 51b1cafe4. These drawings use matching Kit 99c7bd49e and the preceding Files navigation hook in private copies. That Kit predates presentedIn.
+- 2026-12-26T16:34Z The one-browser-at-a-time New Window sample is ready for coordinator review on kit/t1709-new-window. File sits beside Search. The opening Downloads browser has City guide.pdf selected. The proposed second browser starts in Home. Its Close Window command and close light only return to the previous visit.
+  - Scoped Files types passed. Inspected light and dark offscreen compositions at 1× and 2× using the older matching module. The separate drawings do not check transitions, focus or native delivery. No registration, launcher change, commit, checks or workflow.
+- 2026-12-26T16:37Z preview: canvas kit/t1709-new-window: Apps/Files/New Window
+- 2026-12-26T16:37Z Reviewed the local design in d4bba787f with its File menu beside Search. Files types pass. Checked both menu states, Downloads and Home in offscreen drawings on the previous available Kit and navigation hook. The current native module, keyboard delivery and transition have not been checked.
+  - The canvas can show only one browser at once. It keeps the first visit mounted and hides it while the Home example is open. This limits the example to two visits.

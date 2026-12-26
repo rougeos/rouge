@@ -5,11 +5,11 @@ status: in-progress
 owner: apps-t508
 area: apps
 created: 2026-12-22
-updated: 2026-12-26T13:36Z
-blocked: Waiting for the owner’s review of the Store layout, browsing and confirmations in iteration 3.
+updated: 2026-12-26T16:05Z
+blocked: Waiting for the owner’s review of the Store layout, browsing, confirmations and the running automatic update in iteration 4.
 waiting: the owner
 parent: T118
-preview: canvas kit/t508-flow: Apps/Store/App catalog; Apps/Store/Narrow app catalog; Apps/Store/Large app catalog; Apps/Store/Featured app; Apps/Store/Library; Apps/Store/Updates
+preview: canvas kit/t1338-group-preview: Apps/Store/App catalog; Apps/Store/Narrow app catalog; Apps/Store/Large app catalog; Apps/Store/Featured app; Apps/Store/Library; Apps/Store/Updates; Apps/Store/Automatic update
 ---
 
 ## Goal
@@ -42,6 +42,9 @@ Start with a real catalog entry and its permissions. Work with OS on installatio
 - 2026-12-26T13:36Z agent, iteration 3: Try Star Atlas on Discover. Open a screenshot, flip to the eclipse, then choose Done and select Northlight to see the publisher’s other app. This Week’s Picks and Top Apps each have a full list.
   - Try the new card spacing in Large app catalog and Narrow app catalog. Updates shows Waveform ready for next launch and a sample where Update Now asks to close Paperplane. Removing Tally asks first and keeps its data. All actions are simulated.
   - How does the card spacing feel in search results and on Discover? The name choices are in T1667.
+- 2026-12-26T16:01Z agent, iteration 4: Open Automatic update while Tally is downloading. Choose Update Now and watch the percentage continue. Cancel appears once the Store gives you control of that update. Waveform is ready for its next launch throughout.
+  - The separate Updates example still asks before closing Paperplane. Both examples are simulated.
+  - Is it clear what Update Now does when a download is already running?
 
 ## Done when
 
@@ -220,3 +223,7 @@ Start with a real catalog entry and its permissions. Work with OS on installatio
 - 2026-12-26T13:36Z Reviewed the signed local design 184a544ec at both window sizes. Cards now have 12 pt of inner space. The 1024 × 724 opening view fits all three collection captions. At 640 × 360 the eclipse view uses 520 × 306. Both confirmations fit and default to Cancel.
   - In the sample only Paperplane needs to close. Current OS updates stage alongside open apps. Real publisher identities, charts, multi-app confirmation and service integration are separate. Kit T1592 covers short clicks and menu feedback. T1667 has the naming comparison.
 - 2026-12-26T13:36Z blocked: Waiting for the owner’s review of the Store layout, browsing and confirmations in iteration 3.
+- 2026-12-26T16:01Z preview: canvas kit/t1338-group-preview: Apps/Store/App catalog; Apps/Store/Narrow app catalog; Apps/Store/Large app catalog; Apps/Store/Featured app; Apps/Store/Library; Apps/Store/Updates; Apps/Store/Automatic update
+- 2026-12-26T16:01Z Reviewed the additional Automatic update entry at 8588939c5. Strict types passed. Drew light and dark at both scales, including the 640 × 360 draft before, during and after the handoff.
+  - Tally was 42% downloaded in all three controlled views. Waveform was already staged. Only the personal update showed Cancel. These are simulated states. No live actions or input.
+- 2026-12-26T16:05Z blocked: Waiting for the owner’s review of the Store layout, browsing, confirmations and the running automatic update in iteration 4.

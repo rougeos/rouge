@@ -5,7 +5,8 @@ status: in-progress
 owner: t090-sleep
 area: os
 created: 2026-12-17
-updated: 2026-12-26T14:26Z
+updated: 2026-12-26T16:06Z
+blocked: Rules 1 and 3 are on main. Rule 2 (sleep after a time without input, D430) is decided and its file is agreed with Kit; Kit builds its half in T1552, and ours follows when that is near. Open with the owner: whether "never" may also be chosen on battery.
 ---
 
 ## Goal
@@ -120,3 +121,4 @@ Lean: 1
 - 2026-12-26T14:26Z The laptop's image from main (ac609ba48) was read by the Mac's coordinator: the list of what may wake it is complete and nothing else holds the right.
   - Rule 1 is thereby read on both machines. What is left of it is the remote keyboard that woke the test PC, on an image with the newest rule.
   - Rule 2: the form of the file between the desktop and the base is settled with the desktop's coordinator. The desktop builds its half first (T1552).
+- 2026-12-26T16:06Z blocked: Rules 1 and 3 are on main. Rule 2 (sleep after a time without input, D430) is decided and its file is agreed with Kit; Kit builds its half in T1552, and ours follows when that is near. Open with the owner: whether "never" may also be chosen on battery.

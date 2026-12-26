@@ -1,0 +1,34 @@
+---
+id: T1717
+title: Sound: priority is refused when several apps start at once
+status: in-progress
+owner: t274-smooth
+area: os
+created: 2026-12-26
+updated: 2026-12-26T15:53Z
+parent: T1570
+---
+
+## Goal
+
+The service that gives sound its real-time priority (rtkit) answers a person at most 25 times in 20 seconds. One start of the sound services takes 8 of these, and each app that plays sound takes some more.
+
+So when several apps open together, as after a sign-in that brings back a person's apps, the last ones are refused. They never ask again, and their sound can stutter on a busy computer until they are started anew.
+
+Found on 2026-12-26: a check in the image tests was red once, and the same restart repeated quickly on the test PC was refused in 14 of 25 rounds, each time with this limit in the log.
+
+The limits are set to what a full desktop needs, and stay limits.
+
+## Done when
+
+- [ ] The number of requests is measured: a sign-in, a restart of the sound services, one app of ours and one from Flathub that play sound
+- [ ] The limits (requests in a burst, threads and processes of a person) are set from that, with room for the apps that come back at a sign-in, and the reason is written down
+- [ ] G3 restarts the sound services several times in a row and every data thread is real time each time; seen red without the change
+- [ ] Seen on the test PC: 25 quick restarts, none refused
+
+## Log
+
+- 2026-12-26T15:52Z started
+- 2026-12-26T15:53Z Read rtkit 0.14's source: the burst is a fixed 20 s window per person, and only requests that pass polkit and reach the change count; refused ones do not add to it.
+  - Threads and processes are counted only while still raised; the entries of others are dropped at the next call.
+  - Next: the requests measured in a VM.

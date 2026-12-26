@@ -33,4 +33,5 @@ variables:
   # linux-firmware's nvidia/ is nouveau's, which this image never loads
   # (oci/nvidia/filesystem.bst leaves it out, T1508).
   firmware-check-options: --absent nvidia/
-  console-kargs: '"console=%{serial-console},115200n8", "console=tty0"'
+  # quiet and the rest: as in oci/image.bst (T217, D424).
+  console-kargs: '"console=%{serial-console},115200n8", "console=tty0", "quiet", "loglevel=3", "vt.global_cursor_default=0"'
