@@ -286,7 +286,8 @@ impl View {
     /// The person scrolled by `went`, to `past` an end of what scrolls (points past the far end, or,
     /// negative, before the near one). Returns how much of it moves the content: nothing along a
     /// side where all of it is in view, and no further past an edge of its own than `past`. The way
-    /// back from an end (`is_return`) only brings back what is past an edge.
+    /// back from an end (`is_return`) only brings back what is past an edge; it begins with the way
+    /// out, which a glide that runs into the end still makes.
     pub fn scrolled(&mut self, went: [f32; 2], past: [f32; 2], is_return: bool) -> [f32; 2] {
         let slack = self.pinch.map_or([0.0; 2], |p| p.slack);
         let moved = [0, 1].map(|axis| {
@@ -295,7 +296,8 @@ impl View {
             }
             let far = self.port[axis] - self.is.inset - self.is.size[axis] * self.scale + slack[axis].min(0.0);
             let (near, at) = (self.is.inset + slack[axis].max(0.0), self.at[axis]);
-            let to = if !is_return {
+            let goes_out = went[axis] * past[axis] > 0.0;
+            let to = if !is_return || goes_out {
                 (at - went[axis]).clamp(far - past[axis].max(0.0), near - past[axis].min(0.0))
             } else if at > near {
                 (at - went[axis]).clamp(near, at)
@@ -726,6 +728,24 @@ mod tests {
         for offset in [1090.0, 1000.0, 864.0] {
             s.told([offset, 300.0], [864.0, 495.0], By::Return, &mut v);
             near(&v.at(), &at);
+        }
+    }
+
+    #[test]
+    fn a_glide_that_runs_into_an_edge_stretches_past_it_as_far_as_what_scrolls() {
+        // The renderer names the way out past the edge and the way back alike.
+        let (mut v, mut s) = scrolled_to([1000.0, 40.0]);
+        for (offset, by) in [
+            ([1060.0, 5.0], By::Glide),
+            ([1086.0, -8.0], By::Glide),
+            ([1105.0, -20.0], By::Return),
+            ([1125.0, -26.0], By::Return),
+            ([1110.0, -27.0], By::Return),
+            ([1090.0, -9.0], By::Return),
+            ([1080.0, 0.0], By::Return),
+        ] {
+            assert_eq!(s.told(offset, [1080.0, 630.0], by, &mut v), [0.0; 2], "{offset:?}");
+            near(&v.at(), &[-offset[0], -offset[1]]);
         }
     }
 
