@@ -25240,7 +25240,7 @@ STEP_SECONDS = {
     "shell": (11, 11), "lesser": (11, 11), "run": (8, 9), "stage1": (10, 10), "shapes": (12, 13), "scales": (7, 7),
     "first_place": (5, 5), "layer_first": (2, 2), "first_click": (4, 4), "pieces": (4, 4),
     "shadow_reach": (8, 9), "protocol": (2, 3), "cascade": (1, 1), "bad_options": (2, 2), "frame_rule": (0, 0), "window_frames": (2, 3),
-    "held_menu": (9, 9), "menu_drag": (10, 10), "popup_grabs": (2, 2), "key_release": (7, 0), "popup_parents": (1, 1), "control_file": (1, 2), "speed": (1, 1), "display_props": (1, 1), "faults": (1, 1), "scale_after": (15, 15), "frame_cost": (2, 2),
+    "held_menu": (9, 9), "menu_drag": (10, 10), "popup_grabs": (2, 2), "key_release": (7, 0), "popup_parents": (1, 1), "control_file": (1, 2), "speed": (1, 1), "display_props": (1, 1), "faults": (1, 1), "scale_after": (15, 15), "frame_cost": (2, 2), "screens": (8, 8), "screens_own": (8, 8),
     # T1360: on a hosted arm64 runner (gh-51562051273, gh-51564951745).
     "lock_table": (14, 0), "lock_input": (25, 0), "lock_cover": (13, 13), "lock_starts": (5, 0),
     # T1505: with its three cases of a piece that shows nothing (gh-51667812416).
@@ -25479,6 +25479,265 @@ def frame_cost(renderer, target, work):
         stop(comp, log)
 
 
+def screens(renderer, target, work):
+    """Several headless screens (T985, step 2): one that comes does not disturb the first, and a
+    layer surface on each has its own room."""
+    rt = os.path.join(work, renderer + "-screens")
+    os.mkdir(rt, 0o700)
+    probe_bin = os.path.join(target, "examples", "probe-client")
+    sock = os.path.join(rt, "shell.sock")
+    listener = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+    listener.bind(sock)
+    listener.listen(4)
+    comp, ctl, cenv, log = start(renderer, target, rt, "wayland-screens", {"ROUGE_COMPOSITOR_TEST_INPUT": "1"},
+                                 ("--no-shell-folders", "--shell", f"{probe_bin} --connect {sock}"))
+    probe = Probe(target, cenv)
+    shell = None
+    try:
+        shell = ShellProbe(listener)
+        probe("toplevel 400 300 3355aa")
+        first = window(ctl)
+        pic = lambda output=None: png_rgba(ask(ctl, {"cmd": "picture", **({"output": output} if output else {})})["png"])
+        frames = lambda: ask(ctl, {"cmd": "frames"})["frames"]
+        probe.p.stdin.write("damages 1 16 32 1000000\n")
+        probe.p.stdin.flush()
+        time.sleep(0.5)
+        before = frames()
+        added = ask(ctl, {"cmd": "test_screen_add", "width": 800, "height": 600})
+        time.sleep(0.5)
+        after = frames()
+        at = [t for t, _ in after["recent"] if t >= before["recent"][-1][0]]
+        gaps = [b - a for a, b in zip(at, at[1:])]
+        check(added.get("output") == "HEADLESS-2" and len(gaps) >= 20 and max(gaps) < 2.5 * 1000 / 60,
+              f"{renderer}: a screen that comes costs a window animating on the first at most one refresh: {added}, "
+              f"{len(gaps)} frames, the longest wait {max(gaps, default=0):.1f} ms (screens)")
+        # A commit asks for a pass of the screens that show it, and of no other.
+        def passes(output=None):
+            f = ask(ctl, {"cmd": "frames", **({"output": output} if output else {})})["frames"]
+            return f["drawn"] + f["empty"], f["drawn"]
+        other0, mine0 = passes("HEADLESS-2")[0], passes()[1]
+        time.sleep(0.5)
+        other, mine = passes("HEADLESS-2")[0] - other0, passes()[1] - mine0
+        check(mine >= 20 and other <= 1,
+              f"{renderer}: a window animating on the first asks nothing of the second: {mine} frames there, {other} passes here (screens)")
+
+        rows = pic()[2]
+        mid = (first["x"] + 50, first["y"] + 50)  # not the middle: the probe leaves that black
+        other = pic("HEADLESS-2")
+        check(close(pixel(rows, *mid), (0x33, 0x55, 0xaa)) and other[:2] == (800, 600) and close(pixel(other[2], 400, 300), (40, 46, 58)),
+              f"{renderer}: the first screen still shows its window, and the new one is bare and not black: "
+              f"{pixel(rows, *mid)}, {other[:2]}, {pixel(other[2], 400, 300)} (screens)")
+
+        shell("layer bar top 0 30 ff0000 anchor=tlr exclusive=30")
+        shell("layer other top 0 40 00ff00 anchor=tlr exclusive=40 screen=1")
+        usable = [o["usable"] for o in ask(ctl, {"cmd": "scale"})["outputs"]]
+        check(usable == [[0, 30, SIZE[0], SIZE[1] - 30], [SIZE[0], 40, 800, 560]],
+              f"{renderer}: each screen has the room its own layer surface leaves it: {usable} (screens)")
+        time.sleep(0.2)
+        one, two = pic()[2], pic("HEADLESS-2")[2]
+        got = (pixel(one, 5, 5), pixel(one, 5, 35), pixel(two, 5, 5), pixel(two, 5, 35), pixel(two, 5, 45))
+        check(all(close(c, w) for c, w in zip(got, ((255, 0, 0), (40, 46, 58), (0, 255, 0), (0, 255, 0), (40, 46, 58)))),
+              f"{renderer}: each layer surface is drawn on its own screen: {got} (screens)")
+
+        # What one screen shows through a blur the other's pass does not take back.
+        def glass(name, on=""):
+            r = shell(f"layer {name} overlay {SIZE[0]} {SIZE[1]} 80ffffff anchor=tblr {on}".strip())
+            assert r.startswith("configured "), r
+            r = shell(f"material layer:{name} rects 0 0 {SIZE[0]} {SIZE[1]} 0"), shell(f"material layer:{name} commit")
+            assert r == ("ok", "ok"), r
+
+        def gone(name):
+            r = shell(f"material layer:{name} destroy"), shell(f"layer-destroy {name}")
+            assert r == ("ok", "ok"), r
+
+        under_glass = Probe(target, cenv)
+        try:
+            under_glass("toplevel 200 150 aa3355")
+            glass("glass")
+            time.sleep(0.3)
+            # (The pointer moving on the second keeps it drawing.)
+            under_glass.p.stdin.write("pace 1000 0\n")
+            under_glass.p.stdin.flush()
+            until, at = time.monotonic() + 1.2, 0
+            while time.monotonic() < until:
+                at = (at + 1) % 200
+                ask(ctl, {"cmd": "test_motion", "x": SIZE[0] + 100 + at, "y": 300})
+                time.sleep(0.01)
+            got = json.loads(under_glass.p.stdout.readline())
+            told, shown = len(got["told"]), sum(s is not None for s in got["shown"])
+            check(told >= 8 and shown >= told - 2,
+                  f"{renderer}: a window that only a blur on the first screen shows is told of each frame while the second draws: "
+                  f"{told} callbacks in a second, {shown} presented (screens)")
+            gone("glass")
+        finally:
+            under_glass.close()
+
+        # A window over the edge between two screens is drawn again on both.
+        mover = Probe(target, cenv)
+        try:
+            mover("toplevel 200 150 33aa55")
+            w = max(ask(ctl, {"cmd": "windows"})["windows"], key=lambda w: w["id"])
+            x, y = w["x"] + 100, w["y"] + 75
+            ask(ctl, {"cmd": "test_button", "x": x, "y": y, "state": "press"})
+            mover("serial")
+            mover("move")
+            to = (x + SIZE[0] - 130 - w["x"], y)
+            ask(ctl, {"cmd": "test_motion", "x": to[0], "y": to[1]})
+            ask(ctl, {"cmd": "test_button", "x": to[0], "y": to[1], "state": "release"})
+            now = max(ask(ctl, {"cmd": "windows"})["windows"], key=lambda w: w["id"])
+            time.sleep(0.3)
+            # (Damage in the part that is over the edge.)
+            mover.p.stdin.write("damages 1 16 32 1000000 180 40\n")
+            mover.p.stdin.flush()
+            time.sleep(0.3)
+            other0 = passes("HEADLESS-2")[1]
+            time.sleep(0.5)
+            other = passes("HEADLESS-2")[1] - other0
+            check(now["x"] < SIZE[0] < now["x"] + now["width"] and other >= 20,
+                  f"{renderer}: a window over the edge, mostly on the first (x {now['x']}), is drawn again on the second too: "
+                  f"{other} frames (screens)")
+        finally:
+            mover.p.kill()
+            mover.close()
+
+        # A blur that fails on the second screen alone is told to the clients.
+        assert ask(ctl, {"cmd": "set_material", "on": True, "fail": True})["ok"]
+        glass("far", "screen=1")
+        is_told = bool(wait_for(lambda: not ask(ctl, {"cmd": "material"})["drawn"], 4))
+        check(is_told, f"{renderer}: a blur failing on the second screen alone is told: {ask(ctl, {'cmd': 'material'})['drawn']} drawn (screens)")
+        assert ask(ctl, {"cmd": "set_material", "on": True, "fail": False})["ok"]
+        gone("far")
+
+        # A screen that comes while locked has the cover, and never anything else (T985).
+        ask(ctl, {"cmd": "lock"})
+        wait_for(lambda: lock_state(ctl)["shown"], 4)
+        third = ask(ctl, {"cmd": "test_screen_add", "width": 800, "height": 600})["output"]
+        bare = beside_cover(pic(third)[2])
+        shell("layer late overlay 0 40 ff0000 anchor=tlr screen=2")
+        under = beside_cover(pic(third)[2])
+        shown = bool(wait_for(lambda: lock_state(ctl)["shown"], 2))
+        ask(ctl, {"cmd": "unlock"})
+        stage_is(ctl, "open")
+        time.sleep(0.2)
+        after = pixel(pic(third)[2], 5, 5)
+        check(bare is None and under is None and shown and close(after, (255, 0, 0)),
+              f"{renderer}: a screen that comes while locked has the cover from its first picture, and over a surface that comes after: "
+              f"{bare}, {under}, said again {shown}; opened, the surface is there {after} (screens)")
+    finally:
+        if shell:
+            shell.close()
+        listener.close()
+        probe.p.kill()
+        probe.close()
+        stop(comp, log)
+
+
+def screens_own(renderer, target, work):
+    """What a window, the pointer and a new window have of the screen they are on (T985, step 2):
+    a second screen at another scale and refresh than the first."""
+    rt = os.path.join(work, renderer + "-screens-own")
+    os.mkdir(rt, 0o700)
+    probe_bin = os.path.join(target, "examples", "probe-client")
+    sock = os.path.join(rt, "shell.sock")
+    listener = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+    listener.bind(sock)
+    listener.listen(4)
+    comp, ctl, cenv, log = start(renderer, target, rt, "wayland-screens-own", {"ROUGE_COMPOSITOR_TEST_INPUT": "1"},
+                                 ("--no-shell-folders", "--shell", f"{probe_bin} --connect {sock}"))
+    probes, shell = [], None
+    say = lambda ok, what: check(ok, f"{renderer}: {what} (screens own)")
+    try:
+        shell = ShellProbe(listener)
+        ask(ctl, {"cmd": "test_screen_add", "width": 800, "height": 600, "scale": 2, "refresh": 120})
+        sized = lambda width: next((w for w in ask(ctl, {"cmd": "windows"})["windows"] if w["width"] == width), None)
+        for size, rgb in (("200 150", "3355aa"), ("100 80", "aa3355")):
+            probes.append(Probe(target, cenv))
+            probes[-1](f"toplevel {size} {rgb} fractional")
+        a, b = probes
+        w = sized(100)
+        x, y = w["x"] + 50, w["y"] + 40
+        ask(ctl, {"cmd": "test_button", "x": x, "y": y, "state": "press"})
+        b("serial")
+        b("move")
+        ask(ctl, {"cmd": "test_motion", "x": SIZE[0] + 150, "y": 150})
+        ask(ctl, {"cmd": "test_button", "x": SIZE[0] + 150, "y": 150, "state": "release"})
+        time.sleep(0.2)
+        b("redraw")
+        time.sleep(0.2)
+        told = a("scale-told"), b("scale-told")
+        say(sized(100)["x"] >= SIZE[0] and told[0].endswith("fractional 120") and told[1].endswith("fractional 240"),
+            f"each app is told the scale of its window's screen: {told}")
+        paced = [len(json.loads(p("pace 1000 0", 30))["told"]) for p in (a, b)]
+        say(40 <= paced[0] <= 70 and paced[1] >= 90, f"and draws at its refresh: {paced[0]} callbacks in a second at 60 Hz, {paced[1]} at 120")
+
+        b("maximize")
+        m = max(ask(ctl, {"cmd": "windows"})["windows"], key=lambda w: w["x"])
+        asked = b("states")
+        say((m["x"], m["y"]) == (SIZE[0], 0) and asked == "states max 1 full 0 size 400 300", f"maximized on its own screen: at {m['x']},{m['y']}, '{asked}'")
+
+        a("extra 1 60 40 00ff00")
+        b("extra 1 62 40 00ff00")
+        time.sleep(0.2)
+        new = sized(60), sized(62)
+        say(new[0]["x"] < SIZE[0] <= new[1]["x"], f"an app's new window opens on the screen of its last: x {new[0]['x']} and {new[1]['x']}")
+
+        shell("layer far top 0 30 ff0000 anchor=tlr screen=1")
+        ask(ctl, {"cmd": "test_motion", "x": SIZE[0] + 100, "y": 10})
+        on_layer = shell("pointer")
+        m = max((w for w in ask(ctl, {"cmd": "windows"})["windows"] if w["x"] >= SIZE[0]), key=lambda w: w["width"])
+        ask(ctl, {"cmd": "test_motion", "x": m["x"] + 10, "y": m["y"] + 50})
+        on_window = b("pointer")
+        say(on_layer.endswith("at 100 10") and on_window.endswith("at 10 50"),
+            f"the pointer crosses to the second screen, and what is under it is told where: a layer surface '{on_layer}', a window '{on_window}'")
+
+        # A scale, a size and a rate changed with windows open: the screen to the right of a
+        # changed one moves with its windows, and nothing on it changes.
+        def at():
+            return sized(100)["x"], sized(62)["x"]  # (The probe draws no new size.)
+
+        def changed(command, **words):
+            r = ask(ctl, {"cmd": command, **words})
+            assert r["ok"], r
+            time.sleep(0.3)
+            return at()
+
+        was = at()
+        smaller = changed("set_scale", output="HEADLESS-1", scale=2)
+        kept = b("states")
+        back = changed("set_scale", output="HEADLESS-1", scale=1)
+        wider = changed("test_screen_set", output="HEADLESS-1", width=1000)
+        again = changed("test_screen_set", output="HEADLESS-1", width=800)
+        say(smaller == (was[0] - 400, was[1] - 400) and back == was and wider == (was[0] + 200, was[1] + 200) and again == was
+            and kept == "states max 1 full 0 size 400 300",
+            f"the second screen's windows go with it as the first changes its size: {was}, at scale 2 {smaller}, back {back}, "
+            f"wider {wider}, back {again}, '{kept}'")
+
+        changed("test_screen_set", output="HEADLESS-2", refresh=60)
+        slow = len(json.loads(b("pace 1000 0", 30))["told"])
+        changed("test_screen_set", output="HEADLESS-2", width=1200, height=900)
+        # (`states` is of the last window told: asked again, the maximized one is that.)
+        b("maximize")
+        fitted = b("states")
+        size = png_rgba(ask(ctl, {"cmd": "picture", "output": "HEADLESS-2"})["png"])[:2]
+        say(40 <= slow <= 70 and fitted == "states max 1 full 0 size 600 450" and size == (1200, 900),
+            f"its own rate and size changed: {slow} callbacks in a second at 60 Hz, '{fitted}', a picture of {size}")
+
+        timed = ask(ctl, {"cmd": "bench", "frames": 2, "output": "HEADLESS-2"}, timeout=30)
+        cost = ask(ctl, {"cmd": "frame_cost", "mode": "times", "output": "HEADLESS-2"})
+        none = ask(ctl, {"cmd": "bench", "frames": 2, "output": "HEADLESS-9"})
+        ask(ctl, {"cmd": "frame_cost", "mode": "off"})
+        say(timed["ok"] and len(timed["ms"]) == 2 and cost["ok"] and not none["ok"],
+            f"the bench and the frame's cost are asked of a screen by name: {timed['ok']}, {cost['ok']}, {none}")
+    finally:
+        for p in probes:
+            p.p.kill()
+            p.close()
+        if shell:
+            shell.close()
+        listener.close()
+        stop(comp, log)
+
+
 def shard_of(units, spec):
     """The K-th of N parts of the (renderer, step) pairs, by spec "K/N". Every
     pair is put in exactly one part: the longest first, each into the part
@@ -25519,7 +25778,7 @@ def main():
     ap.add_argument("--pictures", help="a folder to keep pictures to look at in (fill_wallpaper)")
     ap.add_argument("--touchpad-target", help="where desktop/touchpad's tools are built (touchpad_replay)")
     a = ap.parse_args()
-    steps = [run, protocol, popup_grabs, held_menu, menu_drag, key_release, popup_parents, surface_parents, shell, layer_first, callback_times, late_pass, cascade, windows_return, session_ready, stage1, painter, painter_front, window_frames, server_frames, shapes, dark_fallback, corner_grips, window_align, grip_band, shape_review, modes, stuck, first_place, own_size, first_click, lesser, control_file, speed, display_props, shadow_reach, buffer_format, corners_any, corners_review, crowds, outermost, cursors, cursor_pictures, scrolling, toolkits, glides, holds, pinches, touchpad, desktop_corners, wallpaper, focus_feed, desktop_press, activation, dialogs, pointer_lookup, system_keys, launcher, launcher_edges, opening, opening_edges, named_app, focus_after_menu, popup_keyboard, bar_menus, pieces, pieces_review, faults, scales, scale_ways, scale_review, scale_follow, scale_follow_review, scale_after, scale_cost, materials, card_times, blur_look, material_move, fills, popup_exit, lock_table, lock_input, lock_cover, lock_starts, fill_wallpaper, unreadable, connections, behind, asked_unread, buffers_held, sandboxed, copied_types, nobody_there, app_scaled, kept_awake, app_states, drag_picture, frame_cost]
+    steps = [run, protocol, popup_grabs, held_menu, menu_drag, key_release, popup_parents, surface_parents, shell, layer_first, callback_times, late_pass, cascade, windows_return, session_ready, stage1, painter, painter_front, window_frames, server_frames, shapes, dark_fallback, corner_grips, window_align, grip_band, shape_review, modes, stuck, first_place, own_size, first_click, lesser, control_file, speed, display_props, shadow_reach, buffer_format, corners_any, corners_review, crowds, outermost, cursors, cursor_pictures, scrolling, toolkits, glides, holds, pinches, touchpad, desktop_corners, wallpaper, focus_feed, desktop_press, activation, dialogs, pointer_lookup, system_keys, launcher, launcher_edges, opening, opening_edges, named_app, focus_after_menu, popup_keyboard, bar_menus, pieces, pieces_review, faults, scales, scale_ways, scale_review, scale_follow, scale_follow_review, scale_after, scale_cost, materials, card_times, blur_look, material_move, fills, popup_exit, lock_table, lock_input, lock_cover, lock_starts, fill_wallpaper, unreadable, connections, behind, asked_unread, buffers_held, sandboxed, copied_types, nobody_there, app_scaled, kept_awake, app_states, drag_picture, frame_cost, screens, screens_own]
     if a.touchpad_target:
         TOUCHPAD_TARGET[0] = a.touchpad_target
     if a.pictures:

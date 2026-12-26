@@ -108,7 +108,7 @@ use std::cell::{Cell, RefCell};
 use smithay::{
     desktop::{PopupKeyboardGrab, PopupKind, PopupManager, PopupPointerGrab, Window, layer_map_for_output},
     input::pointer::CursorImageStatus,
-    output::{Output, Scale},
+    output::{Mode, Output, Scale},
     reexports::wayland_server::protocol::wl_surface::WlSurface,
     utils::{Logical, Point, Rectangle, Size},
     wayland::{
@@ -618,6 +618,12 @@ impl Comp {
     /// order of this module's documentation. `way`: the way to draw it in
     /// (None: as now).
     pub fn set_scale(&mut self, screen: ScreenId, scale: f64, way: Option<Way>) -> Result<f64, String> {
+        self.change_screen(screen, scale, way, None)
+    }
+
+    /// `set_scale`, or with `mode` a screen of another size in pixels as well (a headless one's,
+    /// `set_headless`): either changes its size in points, and the same follows.
+    pub(crate) fn change_screen(&mut self, screen: ScreenId, scale: f64, way: Option<Way>, mode: Option<Mode>) -> Result<f64, String> {
         let s120 = to_120(scale).ok_or_else(|| format!("a scale is between {} and {}", MIN_120 as f64 / 120.0, MAX_120 as f64 / 120.0))?;
         let new = s120 as f64 / 120.0;
         let old = self.scale(screen);
@@ -627,7 +633,7 @@ impl Comp {
         if let Some(why) = self.shrink_refusal(screen, new, way).or_else(|| self.logical_refusal(screen, new)) {
             return Err(why);
         }
-        if (new - old).abs() < f64::EPSILON {
+        if (new - old).abs() < f64::EPSILON && mode.is_none() {
             // The same scale: the way changes only when one is asked (the
             // way in force and why are kept otherwise).
             if let Some(way) = asked
@@ -670,11 +676,16 @@ impl Comp {
         }
         // The pointer stays on the same device pixel.
         let at = pointer.current_location();
+        let under = self.screen_at(at);
+        let corner = self.output_rect(under).loc;
+        // Whose each window is, while every screen is where it was.
+        let windows_on: Vec<(Window, ScreenId)> = self.space.elements().map(|w| (w.clone(), self.window_screen(w))).collect();
         let before = self.usable_rect(screen);
         // Which windows nobody has moved or resized since they were placed.
         let placed: Vec<(Window, bool)> = self.space.elements().filter(|w| self.window_screen(w) == screen).map(|w| (w.clone(), crate::state::untouched(w))).collect();
 
-        self.screens[screen].output.change_current_state(None, None, Some(Scale::Fractional(new)), None);
+        self.screens[screen].output.change_current_state(mode, None, Some(Scale::Fractional(new)), None);
+        self.line_up_screens(&windows_on);
         self.screens[screen].cursor_arrow = crate::cursor::arrow(whole(new));
         tracing::info!("the output's scale: {old} to {new}");
         // Every surface told its scale before any configure.
@@ -730,9 +741,12 @@ impl Comp {
         // The pointer on the same device pixel, in the new points (inside
         // the output: its far edges keep their pixel); what is under it is
         // told where it is now.
-        let out = self.output_rect(screen);
+        // (One on a screen that only moved goes with it.)
+        let out = self.output_rect(under);
         let inside = |v: f64, n: i32| v.clamp(0.0, (n.max(1) as f64 - 1.0 / 1024.0).max(0.0));
-        let p: Point<f64, Logical> = (inside(at.x * old / new, out.size.w), inside(at.y * old / new, out.size.h)).into();
+        let k = if under == screen { old / new } else { 1.0 };
+        let on = at - corner.to_f64();
+        let p: Point<f64, Logical> = out.loc.to_f64() + Point::from((inside(on.x * k, out.size.w), inside(on.y * k, out.size.h)));
         self.pointer_to(p, now);
         self.send_now();
 
@@ -742,6 +756,38 @@ impl Comp {
         self.pointer_moved = true;
         self.schedule_redraw();
         Ok(new)
+    }
+
+    /// After a screen changed its size in points: those right of it move, with their windows and
+    /// the places kept for them, so that nothing changes on them.
+    fn line_up_screens(&mut self, windows: &[(Window, ScreenId)]) {
+        let mut ids: Vec<ScreenId> = self.screens.ids().collect();
+        ids.sort_by_key(|&s| self.output_rect(s).loc.x);
+        let mut right = 0;
+        for screen in ids {
+            let at = self.output_rect(screen);
+            let by = right - at.loc.x;
+            right += at.size.w;
+            if by == 0 {
+                continue;
+            }
+            let output = self.screens[screen].output.clone();
+            let to = (at.loc.x + by, at.loc.y);
+            output.change_current_state(None, None, None, Some(to.into()));
+            self.space.map_output(&output, to);
+            for (w, _) in windows.iter().filter(|(_, on)| *on == screen) {
+                if let Some(loc) = self.space.element_location(w) {
+                    self.space.relocate_element(w, (loc.x + by, loc.y));
+                }
+                crate::mode::shift_saved(w, by);
+                with_home(w, |h| {
+                    if let Some(h) = h {
+                        h.rect.loc.x += by;
+                        h.area.loc.x += by;
+                    }
+                });
+            }
+        }
     }
 
     /// The way changed, the scale not: the layout in points is the same;

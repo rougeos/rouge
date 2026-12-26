@@ -29,6 +29,7 @@ use smithay::{
 use crate::{
     blur::MaterialDraw,
     render::{OutElem, OutElems, RoundDraw},
+    screens::ScreenId,
     state::Comp,
 };
 
@@ -317,13 +318,17 @@ impl Comp {
 
     /// The control socket's `frame_cost`: `mode` switches the looking ("off", "times" or
     /// "pixels"), and starts its sums anew; without it, what was counted is answered.
-    pub fn frame_cost(&mut self, mode: Option<&str>, age: Option<usize>) -> Value {
+    /// `screen`: whose frames are measured from now on, where `mode` turns it on.
+    pub fn frame_cost(&mut self, screen_of: ScreenId, mode: Option<&str>, age: Option<usize>) -> Value {
         let screen = !matches!(self.backend, crate::backend::Backend::Headless(_));
         match mode {
             None => {}
             Some("off") => self.cost = None,
             // A screen's buffers are drawn into in turn, so two frames' changes are drawn again.
-            Some(m @ ("times" | "pixels")) => self.cost = Some(Cost::new(m == "pixels", age.unwrap_or(if screen { 2 } else { 1 }).clamp(1, 4))),
+            Some(m @ ("times" | "pixels")) => {
+                self.cost_screen = screen_of;
+                self.cost = Some(Cost::new(m == "pixels", age.unwrap_or(if screen { 2 } else { 1 }).clamp(1, 4)));
+            }
             Some(other) => return json!({"ok": false, "error": format!("mode is \"off\", \"times\" or \"pixels\", not {other:?}")}),
         }
         // Apps' pictures the card took at its test and refused at the commit, since the start.

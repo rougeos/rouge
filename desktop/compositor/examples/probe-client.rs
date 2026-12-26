@@ -172,7 +172,7 @@
 //!   configures                                   "configures N": the toplevel's configures seen in all
 //!   serial                                       "serial N": the last button or key event's serial
 //!                                                (`popup ... grab last` uses it)
-//!   layer NAME LAYER W H RRGGBB (NAME is the namespace) [anchor=tblr] [exclusive=N] [margin=N|T,R,B,L] [keyboard=none|ondemand|exclusive] [first] [zone-later=MS]
+//!   layer NAME LAYER W H RRGGBB (NAME is the namespace) [anchor=tblr] [exclusive=N] [margin=N|T,R,B,L] [keyboard=none|ondemand|exclusive] [first] [zone-later=MS] [screen=N]
 //!                                                (zone-later: the first commit without the zone, which comes MS after the configure with the buffer, as kit's does)
 //!                                                a layer surface (background, bottom, top, overlay);
 //!                                                answers "configured W H"; first: its first buffer's
@@ -3403,7 +3403,13 @@ fn main() {
                 let mut zone_later: Option<u64> = None;
                 let mut zone: Option<i32> = None;
                 // The name is the namespace, as kit's ShellSurface's is.
-                let ls = shell.get_layer_surface(&surface, None, layer, name.to_string(), &cx.qh, ());
+                // `screen=N`: the N-th output the compositor offers, else one of its choosing.
+                let output: Option<WlOutput> = opts.iter().find_map(|o| o.strip_prefix("screen=")).map(|n| {
+                    cx.roundtrip();
+                    let names: Vec<u32> = cx.globals.contents().with_list(|all| all.iter().filter(|g| g.interface == "wl_output").map(|g| g.name).collect());
+                    cx.globals.registry().bind(names[n.parse::<usize>().unwrap()], 1, &cx.qh, ())
+                });
+                let ls = shell.get_layer_surface(&surface, output.as_ref(), layer, name.to_string(), &cx.qh, ());
                 ls.set_size(w, h);
                 for o in opts {
                     match o.split_once('=') {
