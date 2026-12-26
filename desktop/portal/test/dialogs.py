@@ -858,6 +858,18 @@ def hands_on(desk):
         desk.files = None
         desk.wait(1.1)  # an app is served one a second
 
+    first = desk.files = Files(desk, shows=False)
+    asked, dialog = desk.show()
+    first.give_up_name()
+    second = desk.files = Files(desk)
+    desk.wait(0.2)
+    dialog.fail("Ending")
+    check("one quits as the next one is there already: that one gets the request at once", desk.until(lambda: second.dialogs, AT_ONCE), asked.result)
+    second.dialogs[-1].choose(desk.folder, "one.txt")
+    check("and serves it", desk.ended(asked) == DONE, asked.result)
+    for one in (first, second):
+        one.end()
+    desk.wait(0.1)
     first = desk.files = Files(desk)
     asked, dialog = desk.show()
     desk.until(lambda: dialog.is_named)
