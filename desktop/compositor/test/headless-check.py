@@ -26344,7 +26344,7 @@ def screens_pace(renderer, target, work):
 
     try:
         done("test_screen_add", width=800, height=600)
-        a, b, c = opened("200 150", "3355aa"), opened("120 90", "aa3355"), opened("100 80", "33aa55")
+        a, b, c = opened("200 150", "3355aa server"), opened("120 90", "aa3355"), opened("100 80", "33aa55")
         dragged(c, 100, SIZE[0] + 300, 100)
         c("extra 20 60 40 00ff00")
         time.sleep(0.3)
@@ -26381,10 +26381,8 @@ def screens_pace(renderer, target, work):
         shade, bare = pixel(pic("HEADLESS-2"), 2, w["y"] + 45), pixel(pic("HEADLESS-2"), 2, 590)
         say(sum(shade) < sum(bare), f"a shadow that reaches onto the other screen is drawn there: {shade} beside {bare}")
 
-        # A window that fills the first screen, beside the second, with corners that would
+        # A window that fills the first screen, beside the second, with our frame, which would
         # give it a shadow were it not maximized.
-        a("shape radius 18")
-        a("shape commit")
         a("maximize")
         time.sleep(0.3)
         a.p.stdin.write("damages 1 16 32 1000000\n")

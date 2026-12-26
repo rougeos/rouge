@@ -22,7 +22,8 @@ are never on together, so the counting is in none of the times. `"off"` (the sta
     python3 -I test/frame-cost.py --read SECONDS   # in the running session
 
 Headless, the scene `two-screens` (T985) adds a 5120x2880 screen at 2 beside one of 2560x1600 at 2,
-with a moving window on each, and reads each screen by itself. It has no figure below yet.
+with a moving window on each, and reads each screen by itself. On a hosted runner each screen's
+frames changed 0.26 million pixels and wrote 0.27: nothing of one screen is drawn on the other.
 
 It says how much is drawn and where our processor time goes. Frames, late frames and the longest gap
 on a real machine are the OS's script: `lab/smooth.sh -n NAME --levers none --loads none`.
@@ -190,6 +191,16 @@ microseconds with three windows.
 | 5 | A video in a window on a plane of its own | counted: the video's area, 2.1 million at 5K (1.8 at 2560x1600) | what lies over it vanishes under a wrong order; a change of way each time a menu crosses it | as 1, with a menu moved over the video |
 | 6 | The material's ring drawn once, the blur's picture and the window's pixels together | at most the material's own pixels: 0.9 million at 5K in a drag, none when content changes (counted); what it saves of the time is a guess | a drawing program of our own for windows over a material | the counts of the two material scenes, and pictures compared |
 | 7 | The list of what to draw kept while nothing changed | guess: under 0.1 ms of processor time a frame | a change missed is a stale screen | the processor steps of `frame_cost`, and the whole desktop check |
+| 8 | With several screens: each window's reach kept, and marked stale by what changes it, in place of being found at each pass | measured: about half of 3 us a pass for each window on another screen | a missed mark is a window that is not drawn: a commit, a move, a resize, a mode, a popup, a picture that fades and a screen's change each need one | the `screens_pace` step, and a long random run of changes |
+| 9 | With several screens: the library's `Space::refresh` only when a window or a screen changed | measured: about two fifths of the same 3 us | an app not told that its window came to a screen or left it; or a change in the library we would carry | the outputs each surface is told of, in the `screens` steps |
+
+Rows 8 and 9 are the two costs a window on another screen (T985, step 2, part D; decided not to be
+cut for now). The time of a pass with 60 such windows was 390 us on the CPU painter and 634 on the
+card's in software before part D, and is 261 and 463 us, against 89 and 256 with none (a hosted arm64
+runner; all the figures are in [several-screens.md](several-screens.md)). The shares are of each
+step's time on another such runner. A window's reach is found once a pass where the pass's callbacks
+and its frames go out together, and twice where the callbacks went at the refresh before it, since
+windows can move in between.
 
 Nothing in the drawing of the scene itself comes near the first four.
 

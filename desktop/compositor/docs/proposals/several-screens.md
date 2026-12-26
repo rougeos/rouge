@@ -350,15 +350,15 @@ our processor time for a pass of a first screen with 3 windows, with more window
 
 | Windows on the second screen | CPU painter, before | after | card's painter (in software), before | after |
 | --- | --- | --- | --- | --- |
-| no second screen | 85 us | 86 us | 204 us | 220 us |
-| 0 | 85 us | 87 us | 231 us | 208 us |
-| 5 | 107 us | 104 us | 256 us | 233 us |
-| 20 | 189 us | 152 us | 312 us | 279 us |
-| 60 | 419 us | 338 us | 627 us | 490 us |
+| no second screen | 79 us | 81 us | 245 us | 253 us |
+| 0 | 80 us | 89 us | 254 us | 256 us |
+| 5 | 105 us | 93 us | 274 us | 257 us |
+| 20 | 176 us | 135 us | 348 us | 329 us |
+| 60 | 390 us | 261 us | 634 us | 463 us |
 
-The time **still grows** with the other screen's windows, by about 4 us a window. About two thirds is
-finding which windows reach the screen, and most of the rest is the library's `Space::refresh`, which
-asks every window about every screen.
+The time **still grows** with the other screen's windows, by about 3 us a window where it grew by
+about 5. What is left, and what could be cut of it, is in [frame-cost.md](frame-cost.md), cuts 8
+and 9.
 
 **One thread for both.** A 120 Hz screen beside a busy 60 Hz one missed none of its 481 refreshes in
 4 s when the second's pass took 0, 1 or 3 ms. At 6 ms it missed none or half of them, by how the two
