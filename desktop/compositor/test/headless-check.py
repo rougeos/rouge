@@ -25397,7 +25397,17 @@ class Held(Probe):
                                   stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True, bufsize=1)
 
     def frames(self):
-        return int(self("sync").rsplit("=", 1)[1])
+        """The frame callbacks answered; -1 when the client gives no such answer."""
+        r = self("sync")
+        return int(r.rsplit("=", 1)[1]) if r.startswith("ok") else -1
+
+
+def told_size(reply):
+    """The size in a client's answer `ok size=WxH ...`; none in any other answer."""
+    if not reply.startswith("ok"):
+        return 0, 0
+    width, height = reply.split()[1].split("=")[1].split("x")
+    return int(width), int(height)
 
 
 def held_pictures(renderer, target, work):
@@ -25501,7 +25511,7 @@ def held_pictures(renderer, target, work):
         p("finish")
         is_seen(*mid, green, "finished, it is shown")
         check(wait_for(lambda: p.frames() > had) and held()["now"] == 0,
-              f"{renderer}: held: and its frame callback is answered, and nothing is left held: {held()}")
+              f"{renderer}: held: and its frame callback is answered, and nothing is left held: {held()}, {p('sync')}")
 
         # A synchronized subsurface's picture and its parent's next one go together.
         p("child 100 100 00ffff held")
@@ -25535,8 +25545,7 @@ def held_pictures(renderer, target, work):
             for request, color, name in ((ask_, "00ff00", ask_), (back, "ffff00", back)):
                 before = held_window()
                 r = p(request)
-                size = r.split()[1].split("=")[1]
-                width, height = (int(v) for v in size.split("x"))
+                width, height = told_size(r)
                 width, height = (width or old[0]), (height or old[1])
                 p(f"commit {width} {height} {color} held")
                 v = held_window()
@@ -25571,7 +25580,7 @@ def held_pictures(renderer, target, work):
         button(grab[0], "press")
         motion(grab[0] - 40)
         r = p("sync")
-        first = int(r.split()[1].split("=")[1].split("x")[0])
+        first = told_size(r)[0]
         check(first == v["width"] + 40, f"{renderer}: held: resize: the grip takes the drag: {first} wide from {v['width']}: {hover}, at {grab} of {[v[k] for k in ('x', 'y', 'width', 'height')]}")
         p("ack")
         p(f"commit {first} {height} 00ff00 held")
@@ -25603,6 +25612,8 @@ def held_pictures(renderer, target, work):
         probes.append(p)
         p("loose 64 64 00ff00")
         check(held()["now"] == 1, f"{renderer}: held: a commit of a surface shown nowhere waits: {held()}")
+        # Its picture stays unfinished after it: the work on it is another process's now.
+        p("keep")
         p.p.kill()
         p.close()
         check(wait_for(lambda: held()["now"] == 0, 3), f"{renderer}: held: its client gone with nothing drawn, nothing is held: {held()}")

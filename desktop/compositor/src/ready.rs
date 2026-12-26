@@ -170,7 +170,8 @@ impl Comp {
         }
     }
 
-    /// Looked at after each turn of the clients': what one that has gone was holding.
+    /// Looked at after each turn of the clients': what one that has gone was holding. Its
+    /// pictures may be long in being finished, by work that goes on without it.
     pub fn let_go_of_the_gone(&mut self) {
         if self.held.all.iter().any(|o| is_gone(&o.client)) {
             self.take_finished();
