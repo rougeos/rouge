@@ -5,7 +5,7 @@ status: in-progress
 owner: os-coordinator
 area: os
 created: 2026-12-26
-updated: 2026-12-26T11:18Z
+updated: 2026-12-26T11:28Z
 ---
 
 ## Goal
@@ -42,3 +42,8 @@ What comes first is the part an app's author writes, because every app written b
 - 2026-12-26T11:18Z unblocked
 - 2026-12-26T11:18Z The coordinator accepted the outline, with points to work in.
   - Next: the trial of the main path with a stand-in app, the toolkits tried in a virtual machine of our image, then the page.
+- 2026-12-26T11:28Z Tried the toolkits in our image, in a virtual machine: GTK 3, GTK 4, Qt 6, Chromium, Electron, Firefox and two apps of ours.
+  - All give a tree with names and roles, and a named button works through its own action in each.
+  - Setting a text by name works in GTK, Qt, Firefox and ours; Chromium and Electron have no such call, but focusing the field by name and sending keys works.
+  - Chromium, Electron and Firefox give no tree by themselves in our sandbox: they ask a bus name that our rules for sandboxed apps close. A setting in their environment opens it.
+  - Next: the trial of the declaration and the way through.

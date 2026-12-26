@@ -5,7 +5,7 @@ status: in-progress
 owner: t217-early-picture
 area: os
 created: 2026-12-18
-updated: 2026-12-26T11:19Z
+updated: 2026-12-26T11:28Z
 ---
 
 ## Goal
@@ -109,3 +109,12 @@ Lean: 1
   - First the kernel's option, alone, as every change of the kernel lands.
   - Then the picture in the signed start file, and the three start options in the product images.
   - The short black moment when the desktop takes the screen is the desktop's part.
+- 2026-12-26T11:21Z Started: branch base/early-kernel (kernel option) and base/early-picture (picture and product options).
+- 2026-12-26T11:23Z The kernel's own logo is turned off in the same change, for every kernel we build. The Mac's coordinator looks at the hand-over to the desktop on the laptop once an image has the change.
+- 2026-12-26T11:27Z base/early-kernel is ready (deferred takeover and no kernel logo, both kernels); it is pushed when main's run has finished its image jobs.
+  - base/early-picture is pushed with no run: placeholder picture in the signed start file, quiet product images, checks, and a VM screen test (P3).
+  - Found: the product image's serial tests read kernel lines, which quiet hides, so those starts take a signed add-on with loglevel=7. On the product image the picture lasts until the login prompt on the first console.
+- 2026-12-26T11:28Z Both changes are written and read by the coordinator.
+  - The kernel's part is accepted. It is pushed when main's own image with the new ARM kernel is saved.
+  - The picture's part: a placeholder, a white disc on black. Its check moves to a step of its own, since one step of the workflow would have become too long for GitHub.
+  - On a product image of today the picture stays until the text login prompt, since there is no sign-in screen in it yet.

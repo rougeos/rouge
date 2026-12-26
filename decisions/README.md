@@ -226,6 +226,8 @@ Run `python3 tools/decisions` before you commit a record. It names each record w
 | [D422](D422-a-restart-with-someone-else-signed-in.md) | A restart or a shutdown while someone else is signed in needs an administrator | decided | 2026-12-26 |
 | [D423](D423-patches-to-lgpl-and-mpl-projects-stay-here.md) | Our patches to projects under the LGPL or the MPL stay in this repository, each folder with a notice | decided | 2026-12-26 |
 | [D424](D424-a-picture-of-ours-from-before-the-kernel.md) | A picture of ours is on the screen from before the kernel starts until the desktop draws | decided | 2026-12-26 |
+| [D425](D425-one-screen-when-a-computer-cannot-start.md) | A computer that cannot start says so on one screen, in plain words, with a way to get help | decided | 2026-12-26 |
+| [D426](D426-room-for-swap-is-set-aside-at-installation.md) | Room for swap is set aside when Rouge is installed, as large as the computer's memory | decided | 2026-12-26 |
 
 ### App state and integrations
 
