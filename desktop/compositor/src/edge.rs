@@ -14,7 +14,8 @@
 //!   told its size, its scale and its frames also while the edge is away, and is ready at once.
 //! - **In** goes with `{"area":"in","end":392}` on the piece's feed (feed.rs), the points from the
 //!   screen's end. The surface has a buffer, asks for the keyboard exclusively and is on the top or
-//!   the overlay layer; while it is not so yet, the ask waits. An open menu closes first.
+//!   the overlay layer; while it is not so yet, the ask waits. An app's open menu
+//!   closes, as for any surface that takes the keyboard.
 //! - **Back** goes with `{"area":"back"}`, and by itself (`Why`). It never waits for the program: one
 //!   that hangs does not hold the edge.
 //! - **The movement** is the standard Move (kit/docs/motion.md): a spring with no bounce, 0.4 s in and
@@ -575,11 +576,6 @@ impl Comp {
         let end = i32::try_from(end.get()).unwrap_or(half).min(half);
         if end == self.edge.end {
             return;
-        }
-        if self.edge.end == 0
-            && let Some((serial, menu)) = self.client_grab.as_ref().and_then(|g| Some((g.serial, g.popup.clone()?)))
-        {
-            self.end_menus(serial, menu);
         }
         (self.edge.end, self.edge.why) = (end, None);
         self.edge_moves(false);

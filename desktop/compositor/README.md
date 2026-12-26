@@ -474,7 +474,7 @@ shares no build with the renderer.
     also over the desktop. Moving and scrolling over the desktop reach the windows as before.
   - **The keyboard** is the surface's while the edge is in, but for a menu of the bar's while it is open.
     Then it goes back to the window that had it, and to nobody if nobody had it. An app's open menu closes
-    as the edge goes in.
+    as the edge goes in; the program's own are the program's to close.
   - **What gives it back** besides the program and a press: a surface that takes the keyboard exclusively,
     the launcher at its key among them (`keyboard`); the lock and the main screen that goes, both at once;
     a window over the whole screen, at once; the surface, when it goes or is not ready any more, and the
@@ -3050,7 +3050,7 @@ read from the frames drawn, 20 a second so that none is missed: in each, the edg
 Move has it as that frame began, in, back and turned round on the way, and every row is the desktop up to
 there and what lies beside it from there. At 60 a second the pixels drawn again are counted: the strip once
 and the corners. Presses beside it, on the bar, a window, the desktop and the dock; who has the keyboard;
-menus of the column's, the bar's and an app's; reduced motion; a second piece that asks. Its ends
+menus of the column's, the bar's and an app's; reduced motion; a second piece that asks; other scales. Its ends
 (`edge_ends`): the launcher's key, a prompt, a window over the whole screen, the lock, the surface, a
 program that hangs, says nonsense or ends, a press on another screen and the main screen that goes, each
 with the reason the program is told; and that it can tell an ask refused from one that came and went.

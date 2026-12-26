@@ -22832,7 +22832,7 @@ class EdgeDesk:
         for d in (self.rt, folder):
             os.mkdir(d, 0o700)
         probe = os.path.abspath(os.path.join(target, "examples", "probe-client"))
-        self.listeners, self.target, self.name = {}, target, f"wayland-{step.replace('_', '-')}"
+        self.renderer, self.listeners, self.target, self.name = renderer, {}, target, f"wayland-{step.replace('_', '-')}"
         for order, k in ((10, "desk"), (20, "late")):
             path = os.path.join(self.rt, f"{k}.sock")
             self.listeners[k] = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
@@ -22851,11 +22851,14 @@ class EdgeDesk:
         self.window = Probe(self.target, self.cenv)
         self.probes.append(self.window)
         self.window("toplevel 500 300 013355aa")
+        self.window("shape radius 12")
+        self.window("shape commit")
         w = window(self.ctl)
         # What is pressed: the bare desktop, the window, and where the edge goes in over that window:
         # the black and the column.
         self.at = {"desktop": (20, 420), "window": (w["x"] + 40, w["y"] + 30), "black": (480, w["y"] + 30), "column": (600, w["y"] + 30),
-                   "bar": (300, 10), "dock": (300, SIZE[1] - 20)}
+                   "bar": (300, 10), "dock": (300, SIZE[1] - 20), "black over the dock": (480, SIZE[1] - 20)}
+        self.grip = w["x"] + w["width"] + 1, w["y"] + 100
         inside = lambda x, y: w["x"] <= x < w["x"] + w["width"] and w["y"] <= y < w["y"] + w["height"]
         assert all(inside(*self.at[k]) for k in ("window", "black", "column")) and not inside(*self.at["desktop"]) and w["y"] < self.ROW < w["y"] + 300, w
         self.point("desktop")
@@ -22870,7 +22873,7 @@ class EdgeDesk:
     def dress(self):
         """The surfaces of the desktop's program."""
         self.desk(f"layer bar top 0 {self.BAR} 222222 anchor=tlr exclusive={self.BAR} keyboard=none")
-        self.desk("layer dock top 200 40 664422 anchor=b keyboard=none")
+        self.desk("layer dock top 600 40 664422 anchor=b keyboard=none")
         self.column()
 
     def column(self):
@@ -22944,13 +22947,15 @@ class EdgeDesk:
 
     def back(self):
         self.say({"area": "back"})
-        assert self.is_at(0), (self.told(), self.edge_in(self.row()))
+        if not self.is_at(0):
+            check(False, f"{self.renderer}: asked back, the desktop is as it was before: {self.edge_in(self.row())}, {self.told()[-1]} (T1731)")
         self.rests()
 
     def into(self):
         """The edge in, whatever became of it before."""
         self.say_in()
-        assert self.is_at(self.END), (self.told(), self.edge_in(self.row()))
+        if not self.is_at(self.END):
+            check(False, f"{self.renderer}: asked in, it is as it was the first time: {self.edge_in(self.row())}, {self.told()[-1]} (T1731)")
         self.rests()
 
     def key(self, code, state=None):
@@ -23008,7 +23013,8 @@ def edge(renderer, target, work):
     - A press beside the area reaches the column or nothing; one on the desktop gives the edge back and
       does nothing else; the bar is reached as ever, and so are menus, the column's also over the
       desktop. An open menu goes first. The keyboard is the column's, then the window's again.
-    - Only the first piece that asks for the area has it."""
+    - Only the first piece that asks for the area has it.
+    - At other scales the edge is as many points in, half the screen at most."""
     say = lambda ok, what: check(ok, f"{renderer}: {what} (T1731)")
     d = EdgeDesk(renderer, target, work, "edge")
     try:
@@ -23101,9 +23107,15 @@ def edge(renderer, target, work):
         say(d.typed() == (1, 0), "with the edge away the keyboard is the window's (set-up)")
         d.into()
         say(d.typed() == (0, 1) and d.typed() == (0, 1), "with the edge in it is the column's")
-        for where, want in (("column", (0, 2)), ("black", (0, 0)), ("bar", (0, 2))):
+        for where, want in (("column", (0, 2)), ("black", (0, 0)), ("black over the dock", (0, 0)), ("bar", (0, 2))):
             got = d.pressed(where)
             say(got == want and d.told()[-1]["end"] == d.END and d.edge_in(d.row()) == d.END, f"a press on the {where}: {got} events for the window and the desktop's program (want {want}), and the edge stays in")
+        grips = lambda: d.do("test_motion", x=d.grip[0], y=d.grip[1])["edges"]
+        there = grips()
+        d.back()
+        away = grips()
+        say(away and not there, f"the edges of the window under the column are not there to be taken: {away} without it, {there} with it")
+        d.into()
         for where, want in (("window", (2, 0)), ("desktop", (0, 0)), ("dock", (0, 2))):
             backs, configures = d.told()[-1]["backs"], d.window("configures")
             got, gone = d.pressed(where), d.is_at(0)
@@ -23160,6 +23172,23 @@ def edge(renderer, target, work):
         time.sleep(0.3)
         say(refused == 1 and d.told(d.late) == [] and wrote.startswith("refused") and d.edge_in(d.row()) == 0,
             f"only the first piece that asks has the area: refused {refused} time in the log, told {d.told(d.late)}, and its feed takes no word: {wrote}")
+
+        # At other scales, both ways, where half the screen is less than what is asked.
+        d.say({"motion": "reduced"})
+        for scale, way in ((2, "exact"), (1.5, "exact"), (1.5, "shrink")):
+            d.do("set_scale", scale=scale, way=way)
+            time.sleep(0.3)
+            d.rests()
+            without = d.row()
+            d.say_in()
+            wait_for(lambda: d.told()[-1]["end"] > 0, 3)
+            d.rests()
+            row, end = d.row(), d.told()[-1]["end"]
+            x = next((x for x in range(SIZE[0]) if row[x * 4:x * 4 + 4] != without[x * 4:x * 4 + 4]), SIZE[0])
+            d.say({"area": "back"})
+            d.rests()
+            half, want = int(SIZE[0] / scale) // 2, SIZE[0] - end * scale
+            say(end == half and abs(x - want) <= 1.5 and d.row() == without, f"at {scale} ({way}) it goes in by half the screen at most, {end} points of {half}: from pixel {x} on (want {want:.0f}), and back")
     finally:
         d.close()
 
@@ -23167,7 +23196,7 @@ def edge(renderer, target, work):
 def edge_ends(renderer, target, work):
     """T1731: what gives the desktop's end edge back besides the program and a press (edge.rs), each
     told by its name: the launcher's key, a prompt, a window over the whole screen, the lock, the main
-    screen that goes, the surface, and the program's end or its last word. An ask that cannot be is over
+    screen that goes, the last one too, the surface, and the program's end or its last word. An ask that cannot be is over
     at once, and the program can tell it from one that came and went. A program that hangs does not hold
     the edge: a press on the desktop, or on another screen, brings it back."""
     say = lambda ok, what: check(ok, f"{renderer}: {what} (T1731 ends)")
@@ -23290,12 +23319,16 @@ def edge_ends(renderer, target, work):
         # (A child of its goes on with its connection, and so with the surface.)
         pid = int(d.desk("outlive").split()[1])
         is_away, on = d.is_at(0, 1.5), d.window("kfocus")
-        os.kill(pid, signal.SIGKILL)
-        pid = None
         d.desk = ShellProbe(d.listeners["desk"], 20)
         now = d.told()[-1]
         say(is_away and on == "kfocus main" and now == {"end": 0, "backs": backs + 1, "why": "surface"}, f"the end of the program gives it back: {is_away}, {on}, the next one is told {now}")
+        d.say_in()
+        time.sleep(0.2)
+        waits = d.told()[-1]["end"], d.edge_in(d.row())
+        os.kill(pid, signal.SIGKILL)
+        pid = None
         d.dress()
+        say(waits == (0, 0) and d.is_at(d.END), f"which does not have the last one's surface, whatever holds that one's connection: {waits}, and with its own {d.told()[-1]}")
 
         # Screens.
         d.do("test_screen_add", width=800, height=600)
@@ -23316,6 +23349,17 @@ def edge_ends(renderer, target, work):
         d.say_in()
         there = wait_for(lambda: d.row()[strip:] == d.inn[d.ROW][strip:], 2)
         say(there and d.told()[-1]["end"] == d.END, f"asked again, it goes in on the new main one: {d.told()[-1]}")
+        n, backs = len(d.told()), d.told()[-1]["backs"]
+        d.do("test_screen_remove", output="HEADLESS-2")
+        wait_for(lambda: len(d.told()) > n, 3)
+        d.say_in()
+        time.sleep(0.3)
+        now = d.told()[n:]
+        say(now == [{"end": 0, "backs": backs + k, "why": "screen"} for k in (1, 2)], f"so does the last one, and an ask with no screen is refused: {now}")
+        d.do("test_screen_add", width=800, height=600)
+        d.say_in()
+        there = wait_for(lambda: d.row()[strip:] == d.inn[d.ROW][strip:], 3)
+        say(there and d.told()[-1]["end"] == d.END, f"with a screen again it goes in: {d.told()[-1]}")
     finally:
         if pid:
             with contextlib.suppress(OSError):
