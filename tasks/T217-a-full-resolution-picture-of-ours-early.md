@@ -5,7 +5,7 @@ status: in-progress
 owner: t217-early-picture
 area: os
 created: 2026-12-18
-updated: 2026-12-26T13:35Z
+updated: 2026-12-26T15:03Z
 ---
 
 ## Goal
@@ -122,3 +122,4 @@ Lean: 1
 - 2026-12-26T13:34Z base/early-kernel at dcdf139a7: the full run 51944602717 and the variant run 51943796104 both passed. The built configurations show the deferred takeover on all three kernels; no logo of its own on any (the recipe fails the build otherwise).
 - 2026-12-26T13:35Z The kernel's part lands on main alone: the screen keeps what the firmware put there until text is written, and the kernel draws no logo of its own. Its full run is green (51944602717), and the Mac variant's (51943796104).
   - Next: once main has saved the new kernel, the picture itself (base/early-picture) gets its full run.
+- 2026-12-26T15:03Z Merged main into base/early-picture (d366e29a5) and pushed; full run 51965107679.

@@ -5,8 +5,7 @@ status: in-progress
 owner: t1186-power-modes
 area: os
 created: 2026-12-26
-updated: 2026-12-26T14:47Z
-blocked: Both outside readings, by the coordinator
+updated: 2026-12-26T15:04Z
 parent: T1186
 ---
 
@@ -57,3 +56,7 @@ Clean room: whoever writes it reads the kernel's public documentation, the publi
 - 2026-12-26T14:32Z The three repairs are committed, local: 21 tests, clippy and service-check sources pass. Ready for the two outside readers.
 - 2026-12-26T14:32Z blocked: Both outside readings, by the coordinator
 - 2026-12-26T14:47Z The platform profile of a computer without ACPI is opened by one line that follows the kernel's own link, so no hardware variant adds anything (dbafb7e54). Both outside readings are running.
+- 2026-12-26T14:58Z Both outside readings are done. The review points are with the author: one round of repairs, all about what happens when hardware changes.
+- 2026-12-26T14:58Z unblocked
+- 2026-12-26T14:58Z Both outside readings are in; the coordinator's list of review points to repair. Merging base/joint-1 first.
+- 2026-12-26T15:04Z Review points repaired in the service's source (processors, sleep, watching, kept mode, start); building and testing.

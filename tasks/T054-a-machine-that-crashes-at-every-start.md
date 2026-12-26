@@ -5,7 +5,7 @@ status: in-progress
 owner: t054-fallback
 area: os
 created: 2026-12-17
-updated: 2026-12-26T13:31Z
+updated: 2026-12-26T15:01Z
 blocked: Its review points are repaired and merged into base/joint-1. It lands with that branch, once the last repairs of its other parts are in and its full run is green.
 ---
 
@@ -67,3 +67,4 @@ Design the way out: the boot loader's try counter so a bad update falls back to 
 - 2026-12-26T12:11Z Review points repaired in the updater (counting an entry, staged entries that cannot be read at a start); with T1489's, not pushed.
 - 2026-12-26T12:24Z The second outside reading found that a computer could fall back to its old version without writing down why. Repaired and on the joint branch. All its points are answered.
 - 2026-12-26T13:31Z blocked: Its review points are repaired and merged into base/joint-1. It lands with that branch, once the last repairs of its other parts are in and its full run is green.
+- 2026-12-26T15:01Z The joint branch is in its last full run before the merge (51965011710), with every repair of the readings in it.

@@ -5,7 +5,7 @@ status: in-progress
 owner: os-coordinator
 area: os
 created: 2026-12-26
-updated: 2026-12-26T14:16Z
+updated: 2026-12-26T15:01Z
 parent: T1668
 ---
 
@@ -31,3 +31,4 @@ Small. It goes with the next change of the base that is built anyway.
 - 2026-12-26T14:16Z The devices' half is in the joint branch too: a word on the signed command line, and test DM1 in a virtual machine with a memory guard of its own.
   - Tried on the test PC for one start: every device is held, no complaint of the kernel, the desktop as smooth and the start as fast as without. The smallest disk reads take a little longer, large ones do not.
   - Left: the joint branch's full run, and one look at a computer with an AMD processor when there is one.
+- 2026-12-26T15:01Z The joint branch is in its last full run before the merge (51965011710), with every repair of the readings in it.

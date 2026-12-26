@@ -5,7 +5,7 @@ status: in-progress
 owner: os-coordinator
 area: os
 created: 2026-12-26
-updated: 2026-12-26T14:32Z
+updated: 2026-12-26T15:01Z
 parent: T1638
 ---
 
@@ -19,3 +19,7 @@ It brings the live picture of the sound that plays, one focus ring around a link
 
 - [ ] A full run with the pin is green
 - [ ] On main, and seen on the test PC
+
+## Log
+
+- 2026-12-26T15:01Z Pushed for its full run (51965011321), now that main has its kernel.
