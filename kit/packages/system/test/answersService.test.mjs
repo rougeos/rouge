@@ -3,15 +3,13 @@
 // stripping.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { existsSync, readFileSync } from "node:fs";
+import { readFileSync } from "node:fs";
 import { answersServiceAt } from "../src/answersService.ts";
 import { callService } from "../src/serviceCall.ts";
 import { fakeAnswers, startFakeAnswers } from "../src/testing.ts";
 import { readInterface } from "./interfaceFile.mjs";
 
-const COPY = readFileSync(new URL("com.rougeos.Answers.varlink", import.meta.url), "utf8");
-const FILE = readInterface(COPY);
-const OWN = new URL("../../../../os/services/answers/com.rougeos.Answers.varlink", import.meta.url);
+const FILE = readInterface(readFileSync(new URL("../../../../os/services/answers/com.rougeos.Answers.varlink", import.meta.url), "utf8"));
 
 const MAPS = "org.gnome.Maps";
 const ON = [{ word: "notifications", yes: true }];
@@ -43,12 +41,8 @@ function conforms(value, type, at) {
   return conforms(value, FILE.types[type.name], at);
 }
 
-test("the interface file: the copy is the service's own, once that is in the tree", () => {
-  assert.equal(FILE.name, "com.rougeos.Answers");
-  if (existsSync(OWN)) assert.equal(COPY.slice(COPY.indexOf("\n") + 1), readFileSync(OWN, "utf8"));
-});
-
 test("our calls and the stand-in's answers are what the interface file says", async (t) => {
+  assert.equal(FILE.name, "com.rougeos.Answers");
   const calls = [];
   const fake = await standIn(t, { [MAPS]: false }, (call, serve) => {
     calls.push([call.method, call.parameters]);
@@ -140,6 +134,13 @@ test("every error of the interface file, and one that is not in it", async (t) =
     assert.deepEqual(await fake.service.save(MAPS, ON, { revision: 41 }), saves[name] ?? refused("other"), name);
     assert.deepEqual(await fake.service.read(), { kind: "notRead", reason: name.slice(name.lastIndexOf(".") + 1) }, name);
   }
+});
+
+test("the stand-in: a switch in Settings without a revision is a bad request, as the file says", async (t) => {
+  const fake = await standIn(t);
+  const save = { service: { interface: FILE.name, socket: { path: fake.path } }, method: "Save", read: (answer) => answer };
+  const result = await callService(save, { app: MAPS, origin: "settings", answers: ON });
+  assert.equal(result.error, `${FILE.name}.BadRequest`);
 });
 
 test("no service at all: never a no", async (t) => {

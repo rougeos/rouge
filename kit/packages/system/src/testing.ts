@@ -215,9 +215,9 @@ export async function startFakeAnswers(
     return { id, words: [{ word: "notifications", state, may_ask: yes === undefined }] };
   };
   const serve = (call: FakeCall) => {
-    const { app, answers: given, revision: known } = call.parameters as { app?: string; answers?: { word: string; yes: boolean }[]; revision?: number };
+    const { app, origin, answers: given, revision: known } = call.parameters as { app?: string; origin?: string; answers?: { word: string; yes: boolean }[]; revision?: number };
     if (call.method === "Read") return call.answer({ apps: (app === undefined ? [...kept.keys()].sort() : [app]).map(appOf), revision });
-    if (call.method !== "Save" || app === undefined || given === undefined) return call.fail("BadRequest");
+    if (call.method !== "Save" || app === undefined || given === undefined || (origin === "settings" && known === undefined)) return call.fail("BadRequest");
     if (known !== undefined && known !== revision) return call.fail("Changed");
     if (given.some(({ word }) => word !== "notifications")) return call.fail("UnknownWord");
     for (const { yes } of given) kept.set(app, yes);
