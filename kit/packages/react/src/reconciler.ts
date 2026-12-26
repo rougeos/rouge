@@ -1253,7 +1253,7 @@ function handle(m: any, traced = false) {
         p.onDrag?.({ phase: m.phase, placed: m.placed, room: m.room, isCanceled: !!m.canceled });
         answerInput(m);
         break;
-      case "row": p.onRowAction?.(m.key, m.action, { shift: !!m.shift, cmd: !!m.cmd, alt: !!m.alt, count: m.count ?? 1 }); break;
+      case "row": p.onRowAction?.(m.key, m.action, { shift: !!m.shift, cmd: !!m.cmd, alt: !!m.alt, count: m.count ?? 1 }, m.at && { x: m.at[0], y: m.at[1] }); break;
       case "range":
         if (tracing) tracer().ranges.push([m.first, m.last, wall()]);
         instantly(() => p.onRange?.(m.first, m.last));

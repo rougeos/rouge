@@ -193,15 +193,17 @@ fn encodes_events_as_the_interface_reads_them() {
     assert_eq!(v(Event::Navigate { to: "back", root: None }), json!({"t": "navigate", "to": "back"}));
     let mods = kit_core::protocol::PressMods { shift: true, cmd: true, count: 1, ..Default::default() };
     assert_eq!(v(Event::Press { id: 4, mods }), json!({"t": "press", "id": 4, "shift": true, "cmd": true}));
-    assert_eq!(v(Event::Row { id: 2, key: "k".into(), action: 1, mods }), json!({"t": "row", "id": 2, "key": "k", "action": 1, "shift": true, "cmd": true}));
+    assert_eq!(v(Event::Row { id: 2, key: "k".into(), action: 1, mods, at: None }), json!({"t": "row", "id": 2, "key": "k", "action": 1, "shift": true, "cmd": true}));
     // The second press of a double press carries its count; a single press does not.
     let twice = kit_core::protocol::PressMods { count: 2, ..Default::default() };
     assert_eq!(v(Event::Press { id: 4, mods: twice }), json!({"t": "press", "id": 4, "count": 2}));
-    assert_eq!(v(Event::Row { id: 2, key: "k".into(), action: 0, mods: twice }), json!({"t": "row", "id": 2, "key": "k", "action": 0, "count": 2}));
+    assert_eq!(v(Event::Row { id: 2, key: "k".into(), action: 0, mods: twice, at: None }), json!({"t": "row", "id": 2, "key": "k", "action": 0, "count": 2}));
     assert_eq!(v(Event::DoublePress { id: 4, early: None }), json!({"t": "dpress", "id": 4}));
     let early = kit_core::protocol::PressMods { early: Some("focus"), ..Default::default() };
     assert_eq!(v(Event::Press { id: 4, mods: early }), json!({"t": "press", "id": 4, "early": "focus"}));
-    assert_eq!(v(Event::Row { id: 2, key: "k".into(), action: 0, mods: early }), json!({"t": "row", "id": 2, "key": "k", "action": 0, "early": "focus"}));
+    assert_eq!(v(Event::Row { id: 2, key: "k".into(), action: 0, mods: early, at: None }), json!({"t": "row", "id": 2, "key": "k", "action": 0, "early": "focus"}));
+    let pressed = Event::Row { id: 2, key: "k".into(), action: 1, mods: Default::default(), at: Some([12.5, 40.0]) };
+    assert_eq!(v(pressed), json!({"t": "row", "id": 2, "key": "k", "action": 1, "at": [12.5, 40.0]}));
     assert_eq!(v(Event::LongPress { id: 4, mods }), json!({"t": "longpress", "id": 4, "shift": true, "cmd": true}));
     assert_eq!(v(Event::Action { id: 4, n: 1, early: None }), json!({"t": "action", "id": 4, "n": 1}));
     assert_eq!(v(Event::Input { id: 2, v: "ab".into(), seq: 7 }), json!({"t": "input", "id": 2, "v": "ab", "seq": 7}));

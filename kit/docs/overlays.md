@@ -73,7 +73,9 @@ included.
   client closes the overlay by removing it.
 - `context` (bit 2048): `{"t": "context", "id", "x", "y"}` on a secondary press (right-click, or
   Control-click on a Mac) on the node; `x` and `y` are the pointer in window points. A context
-  menu opens there.
+  menu opens there. The menu key and Shift F10 send it too, for the focused element or the nearest
+  around it that listens, at that element's bottom start corner, where no `keys` claim `ContextMenu`.
+  A template row's says its record (`row`, [lists.md](lists.md), "A menu for the rows").
 
 ### `keys: ["*"]`
 
@@ -169,7 +171,8 @@ Checked by `packages/components/test/menu_exit.py`, and `os.surface.exit` for a 
   longer over the trigger, as AppKit moves a pop-up menu onto the screen (it scrolls one taller
   than the screen; ours cannot scroll yet, below). The placement below the trigger was put to the
   owner beside it and is gone (T125: "The select should be over the trigger, like on macOS").
-- Context menu: `{at: pointer, side: end, align: start, modal, restore: false}`.
+- Context menu: `{at: pointer, side: end, align: start, modal, restore: false}`; for a list's rows, asked
+  for by the keyboard: `{anchor: the row, side: bottom, align: start, gap: 2, modal, restore: false}`.
 - Popover: `{anchor, side: bottom, gap: 4, modal}`, closed by a press outside or Escape.
 - Tooltip: `{anchor, side: top, align: center, gap: 2, passive}`, opened by the component after
   700 ms of rest (at once within 400 ms of another closing). A regular control's height, corner,

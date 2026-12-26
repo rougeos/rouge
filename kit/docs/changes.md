@@ -29,6 +29,19 @@ Each entry says what changed, and one of:
 
 ## 2026-12-26
 
+- **New. A context menu can be about the rows of the table inside it** (T1670). Give `ContextMenu` a
+  function for its `entries`, or `CommandContextMenu` one for its `items`: it is called with the keys of
+  the rows the menu is about, and `onAction` gets them as its second argument.
+  - A secondary press on a row that is not selected is about that row alone and leaves the selection; on a
+    selected row, about every selected row; beside the rows, about none (`[]`). The header and a disabled
+    row open no menu. The menu key and Shift F10 are about the selection. The app writes nothing for any
+    of it.
+  - The keys are those the menu opened with, and it closes when one of its rows goes or is disabled. Look
+    the rows up again before acting on them.
+  - A plain list works as before: the menu is about the area, wherever it was pressed. How to write it:
+    [lists.md](lists.md), "A menu for the rows".
+- **New. `onContextMenu` in a template list's row** (T1670), beside `onPress` and `onLongPress`: called for
+  the record pressed, with the point in the window.
 - **Note. In a table, a row's icon stands under the start of its column's heading** (T1671). It was 3 pt
   further in, and the names now start 2 pt earlier, 42 pt from the table's edge instead of 44. Nothing to
   change in an app, unless it places something of its own over the first column by numbers.

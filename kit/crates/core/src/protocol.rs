@@ -667,7 +667,8 @@ pub enum Event {
     #[serde(rename = "rows")]
     Rows { id: NodeId, first: usize, last: usize, req: u64 },
     /// A row of a template list was acted on: `key` is its record's key, `action` the number the
-    /// template gave the handler (`docs/lists.md`).
+    /// template gave the handler (`docs/lists.md`). `at`: for a secondary press, where it was, in
+    /// window points.
     #[serde(rename = "row")]
     Row {
         id: NodeId,
@@ -675,6 +676,8 @@ pub enum Event {
         action: u32,
         #[serde(flatten)]
         mods: PressMods,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        at: Option<[f32; 2]>,
     },
     /// The answer to [`Op::FocusFirst`] `ask`: whether something in the node can take the focus,
     /// and so was given it.

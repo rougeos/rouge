@@ -144,6 +144,7 @@
     ],
     "row": [
       {"action":3,"alt":true,"cmd":true,"count":2,"early":"shown","id":7,"key":"r1","shift":true,"t":"row"},
+      {"action":3,"at":[1.5,2.5],"id":7,"key":"r1","t":"row"},
       {"action":3,"id":7,"key":"r1","t":"row"}
     ],
     "rows": [
@@ -621,7 +622,7 @@
     {"launch":"native","op":"launch"}
   ],
   "templates": [
-    {"bind":{"actionsDisabled":[{"f":"x"},null],"checked":{"f":"c"},"disabled":{"f":"d"},"expanded":{"f":"e"},"id":{"f":"id"},"label":{"f":"a.b"},"selected":{"f":"s"},"shown":{"not":{"f":"h"}}},"children":[{"bind":{"text":{"cat":[{"fmt":"bytes","of":{"f":"n"}},{"fmt":"date","of":{"f":"n"}},{"fmt":"time","of":{"f":"n"}},{"fmt":"datetime","of":{"f":"n"}},{"fmt":"number","of":{"f":"n"}},{"fmt":"relative","of":{"f":"n"}}]}},"kind":"text"},{"bind":{"text":{"one":"# file","other":"# files","plural":{"f":"n"}}},"kind":"text"},{"bind":{"filled":{"f":"s"},"glyph":{"case":{"f":"k"},"cases":{"folder":{"f":"g"}},"else":{"f":"o"}}},"kind":"icon"},{"bind":{"pixels":{"f":"p"}},"kind":"image"}],"kind":"view","on":{"actions":[5],"longPress":4,"press":3},"props":{"role":"listitem"},"styles":[{"by":{"eq":[{"f":"s"},{"lit":true}]},"cases":{"true":{"gap":8.0}}}]}
+    {"bind":{"actionsDisabled":[{"f":"x"},null],"checked":{"f":"c"},"disabled":{"f":"d"},"expanded":{"f":"e"},"id":{"f":"id"},"label":{"f":"a.b"},"selected":{"f":"s"},"shown":{"not":{"f":"h"}}},"children":[{"bind":{"text":{"cat":[{"fmt":"bytes","of":{"f":"n"}},{"fmt":"date","of":{"f":"n"}},{"fmt":"time","of":{"f":"n"}},{"fmt":"datetime","of":{"f":"n"}},{"fmt":"number","of":{"f":"n"}},{"fmt":"relative","of":{"f":"n"}}]}},"kind":"text"},{"bind":{"text":{"one":"# file","other":"# files","plural":{"f":"n"}}},"kind":"text"},{"bind":{"filled":{"f":"s"},"glyph":{"case":{"f":"k"},"cases":{"folder":{"f":"g"}},"else":{"f":"o"}}},"kind":"icon"},{"bind":{"pixels":{"f":"p"}},"kind":"image"}],"kind":"view","on":{"actions":[5],"context":6,"longPress":4,"press":3},"props":{"role":"listitem"},"styles":[{"by":{"eq":[{"f":"s"},{"lit":true}]},"cases":{"true":{"gap":8.0}}}]}
   ],
   "texts": {
     "props::Props.force": ["press","focus"],

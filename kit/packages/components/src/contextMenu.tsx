@@ -1,9 +1,10 @@
 // A menu that opens at the pointer on a secondary press (menuList.tsx has how every menu behaves).
 import { tiwi } from "@rouge-kit/style";
-import { useState, type FC, type ReactNode } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type FC, type ReactNode } from "react";
 import { MENU_SIZE, type MenuEntry } from "./menu-entry.ts";
 import { useAnchorKey } from "./menu-hold.ts";
 import { MenuList } from "./menuList.tsx";
+import { RowMenuContext, type OpenMenu } from "./row-menu.ts";
 import type { Text } from "@rouge-kit/intl";
 
 //
@@ -12,16 +13,25 @@ import type { Text } from "@rouge-kit/intl";
 
 export interface ContextMenuProps {
   readonly label: Text;
-  readonly entries: MenuEntry[];
+  /** A function makes them for the rows of a table inside, by their keys: every selected row for a
+   *  press on one of them or for the menu key, the pressed row alone for one that is not selected (the
+   *  selection stays), and `[]` for a press beside the rows. With no entries, no menu opens. Neither
+   *  does one on the table's header or on a disabled row, where it is not called. A list or a function,
+   *  for as long as the menu is there. */
+  readonly entries: MenuEntry[] | ((rows: readonly string[]) => MenuEntry[]);
   /** Previews only: open at this point in the window. */
   readonly defaultAt?: [number, number];
+  /** Previews only: with `defaultAt`, open for these rows. */
+  readonly defaultRows?: readonly string[];
   /** Previews only: with this item's submenu showing. */
   readonly defaultSubmenu?: string;
   /** The area grows to fill its column, as a list's pane does (a context menu over a table). */
   readonly shouldFill?: boolean;
   readonly testID?: string;
   readonly children: ReactNode;
-  readonly onAction: (value: string) => void;
+  /** `rows`: the ones the menu opened for, `[]` when the entries are a list. The menu closes when one of
+   *  them goes or is disabled. */
+  readonly onAction: (value: string, rows: readonly string[]) => void;
 }
 
 //
@@ -46,25 +56,52 @@ const Region = tiwi.view`
 
 /** A menu that opens at the pointer on a secondary press (right-click, Control-click) over its children. */
 export const ContextMenu: FC<ContextMenuProps> = props => {
-  const { label, entries, defaultAt, defaultSubmenu, shouldFill, testID, children, onAction } = props;
-  const [at, setAt] = useState<[number, number] | undefined>(defaultAt);
+  const { label, entries, defaultAt, defaultRows = [], defaultSubmenu, shouldFill, testID, children, onAction } = props;
+  const [asked, setAsked] = useState<OpenMenu | undefined>(defaultAt && { place: { at: defaultAt }, rows: defaultRows, list: undefined });
   const key = useAnchorKey(testID && `${testID}-menu`);
+  const isForRows = typeof entries === "function";
+  const now = useRef(entries);
+  now.current = entries;
+  const close = useCallback(() => setAsked(undefined), []);
+  const show = useCallback((menu: OpenMenu) => {
+    if (typeof now.current !== "function" || now.current(menu.rows).length > 0) {
+      setAsked(menu);
+    }
+  }, []);
+
+  const shown = typeof entries !== "function" ? entries : asked ? entries(asked.rows) : [];
+  // Nothing is left to choose: it is closed, and does not come back with the next entries.
+  const isEmpty = isForRows && shown.length === 0;
+  const open = isEmpty ? undefined : asked;
+  useEffect(() => {
+    if (asked && isEmpty) {
+      close();
+    }
+  }, [asked, isEmpty, close]);
+  const rowMenu = useMemo(() => (isForRows ? { open, show, close } : undefined), [isForRows, open, show, close]);
+
   return (
-    <Region $fill={shouldFill} onContextMenu={(p: { x: number; y: number }) => setAt([p.x, p.y])} testID={testID}>
-      {children}
-      {at ? (
+    <Region
+      $fill={shouldFill}
+      onContextMenu={(p: { x: number; y: number }) => show({ place: { at: [p.x, p.y] }, rows: [], list: undefined })}
+      testID={testID}
+    >
+      <RowMenuContext.Provider value={rowMenu}>{children}</RowMenuContext.Provider>
+      {open ? (
         <MenuList
           // A new opening is a new menu (its rows light only after the pointer moves over it).
-          key={at.join(",")}
+          key={"at" in open.place ? open.place.at.join(",") : open.place.under}
           label={label}
-          entries={entries}
+          entries={shown}
           role="menu"
-          overlay={{ at, side: "end", align: "start", gap: 0, modal: true, restore: false }}
+          overlay={"at" in open.place
+            ? { at: open.place.at, side: "end", align: "start", gap: 0, modal: true, restore: false }
+            : { anchor: open.place.under, side: "bottom", align: "start", gap: 2, modal: true, restore: false }}
           size={MENU_SIZE}
           openSubmenu={defaultSubmenu}
           testID={key}
-          onPick={(v) => { setAt(undefined); onAction(v); }}
-          onClose={() => setAt(undefined)}
+          onPick={(v) => { close(); onAction(v, open.rows); }}
+          onClose={close}
         />
       ) : undefined}
     </Region>

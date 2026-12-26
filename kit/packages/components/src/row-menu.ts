@@ -1,0 +1,125 @@
+// The menu of a list's rows (T1670): what a ContextMenu whose entries are made for the rows gives the
+// list inside it, and what that list does for it. The app writes the entries and no more: which rows a
+// menu is about, where it opens and when it goes are here, for every list the same.
+//
+// As a Mac's lists do (D63): a secondary press on a row that is not selected is about that row alone and
+// leaves the selection as it is; on a selected row, about every selected row; on the space around the
+// rows, about none. A header and a disabled row open no menu. The menu key and Shift F10 are about the
+// selection, and the menu opens under the keyboard's row.
+//
+// Rows are named by their keys throughout. The core says which record was pressed, and where, so a list
+// that scrolled or was sorted in the same frame cannot give another row.
+import { createContext, useCallback, useContext, useEffect, useId, useRef } from "react";
+
+/** Where a menu opens: at a point in the window, or under an element, by its key (`testID`). */
+export type MenuPlace = { readonly at: [number, number] } | { readonly under: string };
+
+export interface OpenMenu {
+  readonly place: MenuPlace;
+  /** The rows it is about, in the order shown; none for a press beside the rows. */
+  readonly rows: readonly string[];
+  /** The list that asked. None for a press beside the rows, and in a preview: any list inside. */
+  readonly list: string | undefined;
+}
+
+export interface RowMenu {
+  readonly open: OpenMenu | undefined;
+  readonly show: (menu: OpenMenu) => void;
+  readonly close: () => void;
+}
+
+/** Given by a ContextMenu whose entries are made for the rows; `undefined` under any other. */
+export const RowMenuContext = createContext<RowMenu | undefined>(undefined);
+
+/** The menu key and Shift F10, by the one name the core gives both. */
+export const MENU_KEY = "ContextMenu";
+
+export interface RowMenuOptions {
+  /** Every row's key in display order. */
+  readonly order: readonly string[];
+  readonly disabled: ReadonlySet<string>;
+  readonly selected: ReadonlySet<string>;
+  /** The keyboard's row. */
+  readonly cursor: string | null;
+  /** The key (`testID`) of the element that draws a row. */
+  readonly elementOf: (row: string) => string;
+  /** The list has the focus. */
+  readonly isFocused: boolean;
+  /** Gives the list the focus. */
+  readonly focus: () => void;
+  /** Brings a row into view in the commit that opens the menu. */
+  readonly keep: (row: string) => void;
+  /** Where a menu about no row opens from the keyboard. */
+  readonly blankPlace: () => [number, number] | undefined;
+}
+
+/** A list's side of the menu; `undefined` when no menu around it is made for the rows. */
+export function useRowMenu(o: RowMenuOptions) {
+  const menu = useContext(RowMenuContext);
+  const list = useId();
+  const open = menu?.open && (menu.open.list ?? list) === list ? menu.open : undefined;
+
+  // A menu is about rows that are here and can be acted on. One that goes, or is disabled, takes the
+  // menu with it.
+  const close = menu?.close;
+  useEffect(() => {
+    if (open && open.rows.length > 0) {
+      const here = new Set(o.order);
+      if (open.rows.some(row => !here.has(row) || o.disabled.has(row))) {
+        close?.();
+      }
+    }
+  }, [open, close, o.order, o.disabled]);
+
+  // While the menu is open the list keeps the look it had: the menu is the list's, whether or not it
+  // takes the focus, which the system's own does not.
+  const had = useRef(o.isFocused);
+  if (!open) {
+    had.current = o.isFocused;
+  }
+  const isFocused = open ? had.current || open.list === list : o.isFocused;
+
+  // A template row's handlers are captured once: they reach the current state through this.
+  const press = (row: string, at: { readonly x: number; readonly y: number }) => {
+    if (o.disabled.has(row)) {
+      return;
+    }
+    const isSelected = o.selected.has(row);
+    // As the other button's press does. It also leaves no other focus ring beside the outline.
+    o.focus();
+    menu?.show({
+      place: { at: [at.x, at.y] },
+      rows: isSelected ? o.order.filter(key => o.selected.has(key)) : [row],
+      list,
+    });
+  };
+  const live = useRef(press);
+  live.current = press;
+  const onPress = useCallback((row: string, at: { readonly x: number; readonly y: number }) => live.current(row, at), []);
+
+  if (!menu) {
+    return undefined;
+  }
+  const only = open?.rows.length === 1 ? open.rows[0] : undefined;
+  return {
+    isOpen: open !== undefined,
+    /** The one row it is about, when the selection does not say so: the list outlines it. */
+    outlined: only !== undefined && !o.selected.has(only) ? only : undefined,
+    isFocused,
+    onPress,
+    /** The menu key: about the selection. */
+    openForSelection: () => {
+      const rows = o.order.filter(key => o.selected.has(key));
+      const under = o.cursor !== null && o.selected.has(o.cursor) ? o.cursor : rows[0];
+      if (under !== undefined) {
+        o.keep(under);
+        menu.show({ place: { under: o.elementOf(under) }, rows, list });
+        return;
+      }
+      const at = o.blankPlace();
+      if (at) {
+        menu.show({ place: { at }, rows: [], list });
+      }
+    },
+  };
+}
