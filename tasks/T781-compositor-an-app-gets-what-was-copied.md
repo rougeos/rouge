@@ -5,9 +5,7 @@ status: in-progress
 owner: t448-resize-corners
 area: kit
 created: 2026-12-23
-updated: 2026-12-24T01:26Z
-blocked: waiting for the owner's answer
-waiting: the owner
+updated: 2026-12-26T15:26Z
 ---
 
 ## Goal
@@ -43,11 +41,16 @@ I recommend counting it like any other click. You nearly always press again in t
 
 Lean: 1
 
+## Answer
+
+- 2026-12-26T12:04Z option 1: Build it, and that click counts
+- 2026-12-26T12:05Z option 1: Build it, and that click counts; But also: let's do another round of review later on with the actual system implemented to make sure some apps don't suffer from it.
+
 ## Done when
 
 - [x] Measured with real apps (GTK, Qt, Firefox, Chromium, Electron, a terminal, an office suite, an X11 app): when each asks for the contents, and which would break
-- [ ] The owner has chosen, with those findings
-- [ ] Built and checked: a paste by keyboard, by a menu and by drag works at once; an app that asks at any other time gets nothing, or what the owner chose
+- [x] The owner has chosen, with those findings
+- [ ] Built and checked: a paste by keyboard, by a menu and by drag works at once; an app that asks at any other time gets nothing, or what the owner chose. Then tried by hand with the owner on the real system, in the eight apps of the log's entry of 2026-12-26T13:42Z (their second round)
 - [ ] Our own clipboard history (T743) and an app the person allows are provided for
 
 ## Log
@@ -98,3 +101,63 @@ Lean: 1
 - 2026-12-24T01:24Z checked: Measured with real apps (GTK, Qt, Firefox, Chromium, Electron, a terminal, an office suite, an X11 app): when each asks for the contents, and which would break
 - 2026-12-24T01:25Z More exactly, on the 17 apps run again with the first three adjustments: every paste by the keys was given in all 17, and seen in the text itself in the 11 whose text could be read back. For the terminals, the two picture editors and qBittorrent only the request and its answer were seen. The two remote desktops were run with one second, not five.
 - 2026-12-24T01:26Z asked: The measuring you asked for is done, and the rule works: an app gets what you copied only right after you press a key or click in it. One detail is left for you: does the click that brings a window to the front count? We tried 26 apps, among them Firefox, Chromium, Electron, LibreOffice, GIMP, Emacs, terminals and remote desktops. 22 of them ask only when you paste, nearly always within 50 thousandths of a second. In the 17 apps we ran again with the rule on, every paste by the keys was answered. What the rule stops: a web page or an Electron app that reads the clipboard by itself, on a timer or when it comes to the front. Today nobody is told when that happens. What changes for a few apps: the download app uGet opens its window for a copied link only once you press something in it. Remote desktops get the text at the paste, 3 to 7 thousandths of a second after the key. I told you before that the click that only brings a window to the front would not count. That turns out to cost real pastes. With LibreOffice behind another window, a click on its Paste button gives an error window. In apps made with Qt, such as KDE's, a right click shows Paste grayed out. I recommend counting it like any other click. You nearly always press again in that window within seconds, so leaving it out protects little. The price: an app that looks each time it comes to the front gets the copy when a click brought it there, but not when the keyboard or the dock did. "Right after" is five seconds, as a very busy computer can take that long to answer a real paste. Dragging is not touched by the rule. (1: Build it, and that click counts; 2: Build it, and only a right click that brings the window to the front counts; 3: Build it, and that click never counts; 4: Leave the clipboard as it is)
+- 2026-12-26T12:04Z answered: option 1 (Build it, and that click counts)
+- 2026-12-26T12:05Z checked: The owner has chosen, with those findings
+- 2026-12-26T12:05Z started
+- 2026-12-26T12:05Z The owner has chosen: build it, and the click that brings a window to the front counts (2026-12-26). Building starts from today's main.
+- 2026-12-26T12:05Z answered: option 1 (Build it, and that click counts); But also: let's do another round of review later on with the actual system implemented to make sure some apps don't suffer from it.
+- 2026-12-26T12:06Z The owner added, 2026-12-26: "But also: let's do another round of review later on with the actual system implemented to make sure some apps don't suffer from it."
+  - So the apps of the measuring are tried again once the rule is built, with the real rule and not a trial program. The trial's apps are kept for that.
+- 2026-12-26T12:06Z The owner's word on it (2026-12-26): "let's do another round of review later on with the actual system implemented to make sure some apps don't suffer from it." It is an item of its own now: once the rule is on an image, the apps of the trial and a few more are used there, and the owner sees what was found.
+- 2026-12-26T12:10Z The plan of the build is with the coordinator. In short: the compositor holds the copy itself, and gives it to an app that asks right after a press in it.
+  - An app that asks at another time gets an empty answer: no error, and it goes on.
+  - It is offered the same copy again at its next press.
+  - A headless step of its own, our own text fields on our compositor, and then the trial's apps again with the real compositor.
+- 2026-12-26T12:24Z Built, and the first run is good: the new headless step passes on both renderers (arm64), with the unit tests and clippy. Not committed yet: the plan is with the coordinator.
+  - An app gets what is copied right after a key or a click in it, while either is held, and for five seconds after.
+  - At another time it gets an empty answer, and is offered the copy again just before its next press.
+  - An app's press ends when another app gets the keyboard.
+  - The older step on apps in a sandbox pasted with no press. It presses first now, and pastes a picture too; that has not run yet.
+  - The build machine has no room for the second run (14 GB free, a run needs 15).
+- 2026-12-26T12:30Z The coordinator has approved the plan. Next: a few checks more, then commit, push and one hosted run.
+  - Each check asked for: the old copy is told once that it is replaced, a copy taken back is offered to nobody, the types keep their order, and a paste between two windows of one app.
+  - Then the 17 apps by hand, in a table that can be shown.
+- 2026-12-26T12:32Z Committed and pushed: 3ff322281b on kit/t781-paste. A hosted job (gh-51948229094) runs now.
+  - It runs the steps the change touches on both renderers, the lints and the unit tests. It repeats the new step twelve times, then breaks the rule on purpose in ten ways.
+  - New checks since the last entry: an app is told once that its copy was replaced; a copy taken back or emptied is offered to nobody; the types keep their order; copy and paste between two windows of one app.
+  - A press ends when another app gets the keyboard or the screen is locked, and not while nobody has the keyboard.
+- 2026-12-26T12:45Z The build machine had room again: its job passed on 3ff322281b, and what is to fail there fails.
+  - The new step has 22 lines and takes 7.9 s.
+  - The real apps are next. The scripts are ready; the Mac is very busy just now, so an app takes minutes to start there.
+- 2026-12-26T12:58Z The coordinator has read the code at c9035513c2 and takes it as it is. Both outside readers have it now.
+  - The whole headless check and the framework's parts on our compositor run in three hosted jobs.
+  - It lands with three other tasks that touch the same places (T1516, T426, T1041), and has its full run there.
+  - The real apps: eight first, those that most people paste into, then the other nine as the machine allows. They wait for a turn on the Mac, which is very busy.
+- 2026-12-26T13:26Z Green on c9035513c2 (arm64), in three hosted jobs.
+  - The whole headless check, both renderers: 6,919 lines pass, 0 failed. Two are not judged, as they need a device that this kind of job does not have (gh-51950136572, gh-51950144639).
+  - The framework's parts on our compositor (gh-51950153764): 498 lines pass in 14 parts, and edit-menu three times over. What is copied in one of our apps is pasted in another by the keys, from the menu bar, from a context menu and in a secure field.
+  - The two outside readings are in and I work on what the coordinator took from them. A new head follows.
+  - One click on a Paste button of a window that is behind, with something new copied just before: right in 10 of 10 with GTK 4, GTK 3, Qt 6 and Electron. The browsers and LibreOffice still run.
+- 2026-12-26T13:35Z New head e73bfc569b: what the coordinator took from the two outside readings is built, each point with its check. The new step has 28 lines now and takes 9.5 s. The steps run once more on this head.
+- 2026-12-26T13:36Z The repairs after the two outside readings (e73bfc569b) are read by the coordinator and accepted. Left: the browsers' and LibreOffice's Paste button on a quiet runner, with the rule and without it. Then the twenty-eighth build.
+- 2026-12-26T13:42Z The list for the owner's second round, with the real system, to become an item of Done when. In the order I would try them; in each: copy in another app, then paste by the keys, by the right-click menu, and with one click when its window was behind.
+  - Firefox: in the address bar and in a page; also a picture copied from a page.
+  - An Electron app, such as a code editor.
+  - The terminal: Control-Shift-V, and a long text.
+  - LibreOffice Writer: also the Paste button of its toolbar, and Paste Special.
+  - Text Editor, for GTK 4.
+  - Kate, for Qt: its right-click menu when its window was behind.
+  - GIMP, for GTK 3: a copied picture, both ways.
+  - An app for X11, such as a remote desktop viewer.
+  - What to look for: a paste that gives nothing or something older, and an app that says it has nothing to paste.
+- 2026-12-26T13:42Z The head e73bfc569b is clean on the build machine: ten steps on both renderers, 0 failed, 378 unit tests, no lint. The one-click trial for Chromium, Firefox and LibreOffice runs on a hosted runner (gh-51955980383), with the compositor from before the change beside it.
+- 2026-12-26T13:44Z reworded item 3 of 'Done when'; it was: Built and checked: a paste by keyboard, by a menu and by drag works at once; an app that asks at any other time gets nothing, or what the owner chose
+- 2026-12-26T14:11Z One click on a Paste button of a window that is behind, on a quiet hosted runner: no app differs with the rule and without it. Ten clicks each, something new copied just before.
+  - GTK 3, Chromium and Firefox: the new text 10 of 10, with and without.
+  - LibreOffice Writer: 0 of 10, with and without. It says that the format is not available, or keeps its document as it was after a copy of its own. With its window already in front, its button and Control-V are right 8 of 8 in both.
+  - So Writer's button from behind is not the new rule's doing. What to do about it is with the coordinator; nothing is built for it. In the owner's second round it is a known failure.
+  - Runs: gh-51955980383, gh-51957247420, gh-51958286526.
+  - A correction to the entry of 13:42Z: nine steps ran on the head e73bfc569b, not ten.
+- 2026-12-26T15:26Z On main in 4d1679ffb (D247): an app gets what was copied only right after a press in it; the whole runs 51964774395 (kit) and 51965202683 (desktop) read job by job.
+  - Left: the owner's second round on the real system, with the eight apps of the entry of 2026-12-26T13:42Z. LibreOffice Writer's Paste button from behind pastes nothing, before this rule and after it (T1683).
+  - Our own clipboard history (T743) and an app that the person allows come with their own tasks.

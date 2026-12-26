@@ -5,10 +5,10 @@ status: in-progress
 owner: Files actions agent
 area: apps
 created: 2026-12-23
-updated: 2026-12-24T13:02Z
-blocked: Waiting for owner feedback on iteration 5. It shows a warning before opening generated app data. T1115 covers the administrator setting separately.
+updated: 2026-12-26T13:47Z
+blocked: Waiting for feedback on the toolbar menu and removal choices in iteration 6. Row targeting needs Kit T1670.
 waiting: the owner
-preview: canvas kit/t771-files-apps: Apps
+preview: canvas kit/t771-menu: Apps/Files/Apps
 ---
 
 ## Goal
@@ -43,6 +43,14 @@ What the base brings, and points for the design (from the OS coordinator):
 - 2026-12-23T23:51Z agent, iteration 5: Select Notes and choose Show App Data. The new warning names the app, explains that the files may be private and says you can copy them elsewhere. Cancel is the default.
   - Try Music as well. Its saved data is still available after removal. Calendar has no data, so the action stays disabled.
   - These examples use generated files. The administrator setting is separate in T1115. Is the warning clear before you open the folder?
+- 2026-12-26T10:51Z owner: I wouldn't show installed vs built-in. Just say installed, but some apps will have move to trash greyed out.
+  - Also, I'm not 100% sure we need the bar at the bottom. We could just have these be context menu actions.
+- 2026-12-26T10:51Z owner: Warning is clear! Line height in dialogs is a little tight. Have another agent take a look and show me options.
+- 2026-12-26T10:52Z owner: Move to trash dialog is good. But I would say "Keep data and settings" and "Keep nothing".
+- 2026-12-26T12:02Z agent, state: I’ll use “Keep data and settings” and “Keep nothing”, put all installed apps together and disable Move to Trash where it is unavailable. I’ll compare context actions without the bottom bar. Kit is trying roomier dialog text in T1612.
+- 2026-12-26T13:47Z agent, iteration 6: The bottom bar is gone. Select Notes, open the toolbar’s ••• menu and choose Move to Trash. Compare “Keep data and settings” with “Keep nothing”. Try Files or Settings to see the disabled action, and Music to see what remains after removal.
+  - All actions use sample data. The menu names the selected app. Right-click on a row is still being worked on in T1670. T1612 has the dialog spacing comparisons.
+  - Would you keep the toolbar menu alongside the row menu?
 
 ## Done when
 
@@ -137,3 +145,20 @@ What the base brings, and points for the design (from the OS coordinator):
 - 2026-12-24T12:36Z T1444 reproduced the difference between an unknown amount of data and an unavailable deletion service. T1446 checks the capability separately. An empty installation list and a completed removal job do not establish exit or deletion.
 - 2026-12-24T12:54Z T1452 verified that one Files Start request reached the generated desktop entry once through the installed arm64 service. The app wrote the marker after Kit reported started. The App list window is still under review.
 - 2026-12-24T13:02Z T1456 verified Remove App Only while the test app was open on arm64. Its row disappeared in 126 ms and its process could still read the document. Reinstalling after a normal exit kept it. T1459 follows visibility in Task Manager. Removing data still needs OS support.
+- 2026-12-26T13:36Z unblocked: The owner's December 26 feedback is in. Preparing the context-menu comparison with the accepted warning.
+- 2026-12-26T13:36Z started: Compare all installed apps together and the row menu without the footer. The existing registered preview remains available while I draw copies.
+- 2026-12-26T13:39Z Copied the registered e6e927e4f preview and its two local Kit overlays into a separate worktree. The registered source and preview remain untouched.
+  - Table has no row key for the secondary press. A menu covering the table could act on an older selection, even over empty space. Reported this to Apps for Kit. Checking the supported alternatives.
+- 2026-12-26T13:41Z Filed Kit T1670. A menu around the entire table could apply Move to Trash to the wrong app. The next comparison offers the actions on the selected app until Kit can provide the exact row under a secondary click.
+- 2026-12-26T13:42Z T1670 covers the missing row target. The sample now uses one toolbar menu named for the selected app. Double-click and the existing Open and Move to Trash keys still go through the table. The menu offers Reset for Files or Settings and a separate choice to delete saved data for a retained row.
+  - All installed rows say Installed. The removal examples now say “Keep data and settings” and “Keep nothing”. The approved privacy warning is unchanged. Focused Files types passed. Next, drawing both menus for comparison.
+- 2026-12-26T13:44Z Signed 6848983f2 locally on kit/t771-menu for Apps review. The two uncommitted Kit overlays still match the registered sample byte for byte. No preview change on the board.
+  - Scoped Files types passed. Drew 29 examples in both themes at 1× and 2×, including 980 × 600 and 680 × 360. The latter now shows the whole Music row. The toolbar menu shows its target by name. The separate row-menu pictures are illustrations only until T1670.
+  - No live input, formal checks or service operations. T1446 continues to limit real removals to keeping data.
+- 2026-12-26T13:44Z Apps review requested the approved 24 pt Files rows in the Apps list and folder browser. I will redraw both at the two window sizes, keeping 16 pt icons.
+- 2026-12-26T13:46Z Signed b731d06e7 on kit/t771-menu. Both lists now use the Kit default of 24 pt with 16 pt icons. All eight generated apps fit at 680 × 360. Added a private drawing of the read-only Notes folder for comparison.
+  - The scoped Files types passed again. Drew 31 examples each at 1× and 2× including regular and narrow sizes in light and dark. Both signed commits verified locally. Row context actions remain a drawing only while T1670 is open.
+- 2026-12-26T13:47Z preview: canvas kit/t771-menu: Apps/Files/Apps
+- 2026-12-26T13:47Z Reviewed b731d06e7 with the same Table and canvas overrides as the previous sample. The standard 24 pt rows fit all eight examples at 680 × 360. Both lists have 16 pt icons. Files and Settings show Installed with Move to Trash disabled. The menu names the selection. Cancel is the removal default.
+  - The row context menu remains a drawing until T1670. Dialog spacing is under Kit T1612. The sample’s Keep nothing choice changes no real data. The installed removal path still keeps data.
+- 2026-12-26T13:47Z blocked: Waiting for feedback on the toolbar menu and removal choices in iteration 6. Row targeting needs Kit T1670.

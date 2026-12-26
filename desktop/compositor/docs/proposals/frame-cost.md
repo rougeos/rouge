@@ -227,3 +227,72 @@ than over a single window.
 
 The software painter pays a little for the clear, since it has to write the pixels. Only our own
 checks use it: a session with no card draws with the processor's painter, which this does not touch.
+
+## Two blurred windows of different sizes (T1587)
+
+A blur is made in steps, each into a working picture. The compositor kept one set of those, for the
+next blur that read the same size. With two blurred windows of different sizes, each blur threw the
+other's set away and made its own. It was point 3 of T608.
+
+Counted with every blur made in every frame (`test/blur-trial.py --sizes`), the working pictures made
+a frame by the card's painter, before the change:
+
+| Windows | Working pictures made a frame |
+| --- | --- |
+| Two that read the same size | 0 |
+| Two that read different sizes | 14 |
+| Three that read different sizes | 21 |
+| Two of one size, the set thrown away between them (a control) | 14 |
+
+The processor's painter made 0, 2, 3 and 2. On one of the two real machines the making was a cost
+that showed, and it was the control's too, so it was the making and nothing else about two sizes. On
+the other it did not show.
+
+Now there is one set a size in place of one for all:
+
+- A set goes, before the pass's blurs, once no material reads its size: a resized window leaves
+  none behind. While a window is moved, the sizes a grid's step away are kept too, since what its
+  blur reads changes by that as it goes.
+- The sets hold at most two screens' worth of bytes, a screen being 4 bytes a pixel: 33 MB at
+  2560x1600, 118 MB at 5120x2880. Past that, the set used longest ago goes first. One set of a blur
+  that reads the whole screen is 22 MB and 79 MB (the card's painter at 2).
+- With no blur for half a second (`REST`), all but the last used are given back. A still desktop
+  holds one set, as before.
+
+The steady counts are now 0 and 0, on both painters, and what is seen is the same to the byte. The
+check is the `materials` step's lines marked `(sizes)`.
+
+A set cut down from one larger one was not taken: the filter would read other pixels at a region's
+edge, and the pictures would differ.
+
+## Several blurred windows share their steps (T1590)
+
+A blur's time is many small steps, each with a picture of its own to write. The card changes what it
+writes to at every step of every window. Where several blurs are made in one pass, they can change it
+once a step for all of them: what each reads is drawn into its own part of one larger picture, and
+the filter's steps run over every part before the next picture is bound.
+
+The rule, on the card's painter only:
+
+- A blur waits for the others unless it reads the box of one that waits. Then those are written
+  first and it begins the next group, so a window over another still sees it blurred.
+- A group of one is drawn as a blur was before.
+- Each tap is held within its own part by the shader. The pictures are the same to the byte as with
+  each blur on its own.
+- The shared picture counts in the same limit as the sets of working pictures, two screens' worth of
+  bytes a screen: 118 MB at 5120x2880, and 33 MB beside it for a screen of 2560x1600, so 151 MB at
+  the most for the two. A group that does not fit is drawn each on its own.
+- Its sides are whole numbers of 256 pixels. It is kept while the parts fit, so a window being
+  resized makes none at each size, and is made smaller once it has had over twice the room for half a
+  second.
+- With no blur for half a second it is given back. A still desktop holds no more than it did: one set
+  of working pictures at the most.
+- If it cannot be made or drawn, each blur is drawn on its own in the same pass, the log says so
+  once, the control socket's `material` says `sharing_off`, and there is no sharing until the
+  working pictures are next freed.
+
+The other way tried, a border of what lies beyond round each part with nothing to hold a tap, was
+not taken: at the screen's edges its picture differed, and it was not the faster one.
+
+The check is the `material_shared` step. `test/blur-trial.py --sizes --alone` reads the same scenes
+with every blur on its own.

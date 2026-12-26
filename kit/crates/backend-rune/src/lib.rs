@@ -35,6 +35,7 @@ mod draggable;
 mod drawers;
 mod first_content;
 mod first_rows;
+mod front;
 mod group_focus;
 mod group_press;
 mod caret;
@@ -702,6 +703,17 @@ impl Backend for RuneBackend {
 
     fn closing_done(&self) {
         closing::done();
+    }
+
+    fn come_forward(&self, window: Option<String>, press: kit_core::show_requests::Press) {
+        let Some(h) = HANDLE.get() else { return };
+        let mut asked = Some((window, press));
+        h.app.update_if(move |_, _| {
+            if let Some((window, press)) = asked.take() {
+                launches::come_forward(window, press);
+            }
+            false
+        });
     }
 
     #[cfg(target_os = "linux")]

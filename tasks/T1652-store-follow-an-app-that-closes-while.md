@@ -1,0 +1,39 @@
+---
+id: T1652
+title: Store — Follow an app that closes while its page stays open
+status: in-progress
+owner: Store inventory agent
+area: apps
+created: 2026-12-26
+updated: 2026-12-26T13:25Z
+blocked: Waiting for OS T1448 and Kit T1527 on main before the combined Linux checks. The isolated controller replay used their proposed interface.
+parent: T851
+---
+
+## Goal
+
+T1445 showed that an open Store page could still offer to restart an app after its last old window closed. Use the service signal from OS T1448 and Kit T1527 to reread the local list. Keep the current job, selected source and page intact.
+
+## Done when
+
+- [x] Exercise a view that stays open through an exit, another launch, removal and a second update. Check a late list, a missing mark, a failed read, a reconnect and a service without the new fields.
+- [x] Compare marks by value on each Watch and List reply. No network lookups or polling for this refresh. Prevent repeat reads on a missing observation, suppress unconfirmed restart advice and keep old information labelled as stale on failure.
+- [ ] Review the controller in the shared Store session. Verify both Linux architectures with the published service reader before landing.
+
+## Log
+
+- 2026-12-26T13:00Z Reviewed the OS proposal at eab54dcc8. The mark covers all open builds in this account, including a removed app. A change should reach watchers within two seconds. A known Watch can recover a missing List mark. A repeated missing reading must not start a loop.
+  - On main the Store currently checks on return and after a job, with no notice of later exits. T1448 and T1527 are still on the integration branch.
+- 2026-12-26T13:04Z started
+- 2026-12-26T13:06Z Paired the exact Store tree of 63f088773 with Kit’s public reader at eab54dcc8 in a private branch. The existing shared Watch publishes changes to openMark even without a job change. List and Watch compare values, with no ordering between the two.
+- 2026-12-26T13:09Z Five initial mounted controls failed before the change. They cover an exit with the job unchanged, a brief launch sampled only by List, repeated missing information, recovery after failure and a second update. Checking both replies in the existing detail action owner.
+- 2026-12-26T13:10Z The first five controlled cases now pass, including a launch seen by List between identical Watch snapshots. The isolated Store overlay needed Kit’s existing Watch fixture restored from 25e89307f. Keeping that dependency separate from the controller change.
+- 2026-12-26T13:12Z An extra failure control found a duplicate initial read after a refused List. The controller now waits for a new observation. The full Store suite passed 151 checks with strict types and structure. Adding a two-window control for unconfirmed restart advice.
+- 2026-12-26T13:14Z Current restart advice needs a fresh List with an explicit answer and matching known marks. A historical completion and the last inventory keep their original values. The shared Watch serves both mounted readers. Each retained page rechecks its own local inventory.
+  - List cannot verify remote offer eligibility or permissions. Retire the offer on a local check and retain the chosen source, page selection and acknowledged job. Do not make a network Look.
+- 2026-12-26T13:14Z checked: Exercise a view that stays open through an exit, another launch, removal and a second update. Check a late list, a missing mark, a failed read, a reconnect and a service without the new fields.
+- 2026-12-26T13:14Z checked: Compare marks by value on each Watch and List reply. No network lookups or polling for this refresh. Prevent repeat reads on a missing observation, suppress unconfirmed restart advice and keep old information labelled as stale on failure.
+- 2026-12-26T13:14Z Signed local e472a4d29 for the three Store files only. All 152 mounted and controller tests passed, including eight new cases. Strict source types and controller structure passed. Both Linux architectures still need the published Kit reader and joint verification.
+- 2026-12-26T13:25Z Compared e472a4d29 with the prior Store controller and checked its signature. Independently replayed 152 Store cases with no failures or skips. Both structure checks and strict types passed. Only a current explicit reading with matching marks can give restart advice.
+  - Selection and job survive the read. A local List cannot validate the remote offer, so the offer waits for a reload or a new visit.
+- 2026-12-26T13:25Z blocked: Waiting for OS T1448 and Kit T1527 on main before the combined Linux checks. The isolated controller replay used their proposed interface.

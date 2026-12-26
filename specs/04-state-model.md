@@ -1,6 +1,6 @@
 # 04. State model: users, folders, and a machine that holds almost nothing
 
-Status: **Proposed revision, awaiting owner decision**, except where marked decided. Decided so far: D25 (exactly `apps`, `config` and `user` in each user's folder), D26 (apps get read-write access to `~/user`), D28 (verified, unencrypted OS; per-user encrypted folders; the sign-in screen is the only prompt), D30 (a small shared config store), D32 (`apps/<app>` holds the app's data), D33 (the hostname is in shared config), D34 (no shared cache: each user's apps, runtimes and container images are their own), D35 (shared config holds every Wi-Fi network and every Bluetooth device), D36 (btrfs, for the installed system's disk and inside each user's encrypted folder), D39 (history covers everything in the user's folder), D100 (off-machine backup at launch) and D101 (an EFI system partition plus one btrfs partition with subvolumes). Decided on 2026-12-11: D110 (the machine area protects shared config), D111 (account cards), D112 (administration and reset), D113 (only time sync and OS updates before sign-in), D114 (systemd-homed behind our own front end, with two stated exceptions to D25, if it passes a stress test), D119 (sleep and power are paramount), D120 (user folders bound to the TPM as well as the password) and D123 (systemd stays). This revision also relies on D18, D21, D22, D23 and D24 in [open-questions.md](open-questions.md). Still open here: Q31, Q49, Q115 (sleep and power) and the items in section 15; Q6 and Q58 are later questions. Research date: 2026-12-10. Claims about outside projects carry links. Anything not checked is marked **(unverified)**.
+Status: **Proposed revision, awaiting owner decision**, except where marked decided. Decided so far: D25 (exactly `apps`, `config` and `user` in each user's folder), D26 (apps get read-write access to `~/user`), D28 (verified, unencrypted OS; per-user encrypted folders; the sign-in screen is the only prompt), D30 (a small shared config store), D32 (`apps/<app>` holds the app's data), D33 (the hostname is in shared config), D34 (no shared cache: each user's apps, runtimes and container images are their own), D35 (shared config holds every Wi-Fi network and every Bluetooth device), D421 (and the computer's language, keyboard and time zone), D36 (btrfs, for the installed system's disk and inside each user's encrypted folder), D39 (history covers everything in the user's folder), D100 (off-machine backup at launch) and D101 (an EFI system partition plus one btrfs partition with subvolumes). Decided on 2026-12-11: D110 (the machine area protects shared config), D111 (account cards), D112 (administration and reset), D113 (only time sync and OS updates before sign-in), D114 (systemd-homed behind our own front end, with two stated exceptions to D25, if it passes a stress test), D119 (sleep and power are paramount), D120 (user folders bound to the TPM as well as the password) and D123 (systemd stays). This revision also relies on D18, D21, D22, D23 and D24 in [open-questions.md](open-questions.md). Still open here: Q31, Q49, Q115 (sleep and power) and the items in section 15; Q6 and Q58 are later questions. Research date: 2026-12-10. Claims about outside projects carry links. Anything not checked is marked **(unverified)**.
 
 **Proof results.** A first proof experiment ran in December 2026; its write-up is [proofs/file-plan.md](proofs/file-plan.md). It ran on stock Fedora 45 (systemd 262, Flatpak 1.18.6), aarch64, in QEMU on a heavily loaded host. Timings are therefore noisy, and nothing ran on our own image. Results from it are marked **(proof, step N)** and summarized in section 14. Separately, the image build's week two tested the disk layout and in-memory `/etc` and `/var` on our own image, on x86_64 ([08](08-base-build.md)); those results are in sections 1.3, 10 and 14.
 
@@ -8,7 +8,7 @@ Status: **Proposed revision, awaiting owner decision**, except where marked deci
 
 - **Each user's folder** is a separate encrypted volume, unlocked by that user's password at our own sign-in screen, the only prompt after power-on (D28). Its root is read-only and contains exactly `apps/`, `config/` and `user/` (D25). Everything a user installs is in it, apps, runtimes and container images included (D34).
 - **The OS** is verified but not encrypted.
-- **Besides the OS, the machine holds only shared config** (D30, D33, D35): the hostname, every saved Wi-Fi network and every paired Bluetooth device. Restricting some of these to one user is a later question (Q6).
+- **Besides the OS, the machine holds only shared config** (D30, D33, D35, D421): the computer's name, language, keyboard and time zone, every saved Wi-Fi network and every paired Bluetooth device. Restricting some of these to one user is a later question (Q6).
 - **One addition (decided, D111):** a cache of each user's public "account card" (name, picture, language, layout, accessibility needs), so the sign-in screen can show it.
 - **Protection (decided, D110):** these few values sit in one small encrypted area of the machine's own, opened at boot by the machine's security chip (TPM), or by any user signing in if the chip refuses. Someone who takes the disk can neither read it nor plant anything in it.
 - Everything else is derived at boot, kept in memory only, or inside some user's folder.
@@ -54,7 +54,7 @@ Status: **Proposed revision, awaiting owner decision**, except where marked deci
 | # | What | Status | Deletable without loss? | Protected offline by |
 | --- | --- | --- | --- | --- |
 | 1 | **The OS:** the ESP (bootloader, signed kernels, boot counters, systemd-boot's random seed, firmware update capsules in transit) and the bootc image store with its deployment records, which include the update channel | Part of the OS | No (it is the OS) | Secure Boot and composefs (verified, not encrypted, D28) |
-| 2 | **Shared config** (section 3): the hostname, Wi-Fi networks with their passwords, Bluetooth devices with their keys | Decided (D30, D33, D35) | No: deleting it forgets the networks, devices and name. Wiped by factory reset. | The machine area (D110) |
+| 2 | **Shared config** (section 3): the computer's name, language, keyboard and time zone, Wi-Fi networks with their passwords, Bluetooth devices with their keys | Decided (D30, D33, D35, D421) | No: deleting it forgets the networks, devices, name, language, keyboard and time zone. Wiped by factory reset. | The machine area (D110) |
 | 3 | Account cards: homed's host-side record copies and blob directories (section 4.2) | **Decided (D111)** | Mostly: the sign-in screen degrades until each user signs in again | The machine area; homed's record signatures as well |
 
 Not on the list: app code, Flatpak runtimes and container images. Each user's copies are in their own folder (D34; sharing between users is Q58, with the earlier design on record in section 4.1).
@@ -78,7 +78,7 @@ GPT disk
 - **Two partitions (decided, D101):** the EFI system partition, which the firmware requires, and one btrfs partition for everything else. The OS and the users' data are separate subvolumes of that one partition, so free space is shared and no sizes are fixed at install time. **Tested on x86_64**, in GitHub Actions, with the sealed image booted under Secure Boot with throwaway test keys ([08](08-base-build.md) sections 6.3 and 10): bootc 1.17.6 installs the OS into its own subvolume and the system boots; an update, and a fall-back to the previous version, leave a sibling subvolume and the file in it unchanged; and a factory reset done by deleting that sibling subvolume and creating it again empty leaves the OS booting. The signed kernel command line cannot name a disk, so the root is found by its partition type, and the image boots only from an OS subvolume named `@os`. **Not yet tested:** mounting the users' subvolume (below), and the same layout on aarch64. The test used the subvolume names `@os` and `@home`; the names here are the design's.
 - **Today's build** (test keys) matches the diagram's OS part: one signed UKI per version on the ESP, signed systemd-boot, and `/etc` and `/var` in memory ([08](08-base-build.md) section 7).
   - **Users' folders** are LUKS2 images on the `@homes` subvolume, mounted at `/var/lib/rouge/homes`; they are attached under `/home`, which is in memory (`os/files/bootc/rouge-data-mounts`, `os/accounts/`; [26](26-account-service.md)).
-  - **The machine area** is built: `machine.area` on the `@machine` subvolume, mounted at `/var/lib/rouge/area`. It holds the account service's records, paired Bluetooth devices, crash records and services' state (`os/files/machine-area/`). The hostname and saved networks are not kept in it yet: not built.
+  - **The machine area** is built: `machine.area` on the `@machine` subvolume, mounted at `/var/lib/rouge/area`. It holds the account service's records, paired Bluetooth devices, the computer's name, language, keyboard and time zone (T863), crash records and services' state (`os/files/machine-area/`). Saved networks are not kept in it yet: not built.
   - **The machine ID** stays the same across reboots (`os/files/bootc/dracut/90rouge-machine-id/`). Its key is bound to the TPM only; binding it to our signed boot policy is not built. Without a TPM the ID is kept on `@machine` (D180, `os/files/bootc/rouge-machine-id-keep`).
   - **Logs are lost at reboot** in the product image: the journal is volatile. This matches the proposal in section 4.3. The TEST image keeps its journal on the machine's subvolume, so that a hang on a test machine can be read afterwards ([22](22-sleep-and-power.md) section 11.5). Both images restart 10 s after a kernel panic and copy the kernel's crash records into the machine area at the next boot (D157; [22](22-sleep-and-power.md) sections 11.3 and 11.4; `os/files/crash-logs/`).
 
@@ -104,8 +104,8 @@ GPT disk
 ### 1.5 Boot to desktop
 
 1. Firmware, Secure Boot, signed kernel. The `@homes` and `@machine` subvolumes are mounted; the btrfs partition is not encrypted itself. The TPM-resident key derives into memory the machine ID, NetworkManager's address key, homed's signing key and the machine area's unlock key (section 8.4). The machine area opens with that key, with no prompt.
-2. The hostname is set from shared config. Paired Bluetooth devices and saved Wi-Fi networks are available. If a network or a cable is present, the machine goes online for time sync and OS updates only (H7, D113).
-3. Our sign-in screen appears. Its language, layout and accessibility come from the image default and the account cards (H2, H6).
+2. The computer's name, language, keyboard and time zone are set from shared config (D33, D421). Paired Bluetooth devices and saved Wi-Fi networks are available. If a network or a cable is present, the machine goes online for time sync and OS updates only (H7, D113).
+3. Our sign-in screen appears. Its language and layout are the computer's (D421) until someone is chosen, then that person's; its accessibility comes from the image default and the account cards (H2, H6).
 4. The user types their password. homed unlocks their folder. The session service checks that the user's own keyslot secret opens the machine area that is in use, and opens the area with it if the TPM did not (section 3.6). It then adds their VPN profiles, unlocks their keyring, updates their apps and starts their agents.
 
 ## 2. Decided: per-user encryption, not one volume unlocked at boot (D28)
@@ -119,11 +119,11 @@ The owner chose this over the macOS FileVault shape. In that shape, one data vol
   - Encrypted folders cannot share files, so each user stores and updates their own apps, runtimes and container images (D34).
   - homed's LUKS backend has been in systemd since v245, but few desktops ship it: GNOME OS named homed its main blocker for a stable release in February 2026 ([Vovk](https://blogs.gnome.org/adrianvovk/2026/02/18/gnome-os-hackfest-fosdem-2026/)).
 
-## 3. Shared config (D30, D33, D35)
+## 3. Shared config (D30, D33, D35, D421)
 
 ### 3.1 What it holds
 
-Decided: the hostname (D33), every Wi-Fi network any user saves and every Bluetooth device any user pairs (D35). There is no share switch: saving a network or pairing a device puts it in shared config. It is listed in Settings under "This device", visible to every user, never with its secrets shown, and wiped by a factory reset (D30).
+Decided: the hostname (D33), the computer's language, keyboard and time zone (D421), every Wi-Fi network any user saves and every Bluetooth device any user pairs (D35). There is no share switch: saving a network or pairing a device puts it in shared config. It is listed in Settings under "This device", visible to every user, never with its secrets shown, and wiped by a factory reset (D30).
 
 ### 3.2 What sharing everything costs (Q6, later)
 
@@ -138,11 +138,10 @@ What sharing removes: a Bluetooth keyboard works at the sign-in screen; a networ
 
 - **Wi-Fi.** NetworkManager keeps ordinary persistent keyfile profiles. Its keyfile directory, `/etc/NetworkManager/system-connections/`, is a bind mount of `shared/networkmanager/` in the machine area. Passwords are stored in the keyfile (system-owned secrets), so networks connect before anyone signs in. 802.1X certificate files are kept beside the profiles. Any signed-in user joins a saved network, leaves it and switches the radio through NetworkManager's own D-Bus API. **Saving, changing and forgetting a shared network go through a small service of ours** (T898), which alone holds the right for it and never returns a password. An earlier version of this section planned a polkit rule that gives that right to any signed-in user. It must not be built: NetworkManager uses one right, `settings.modify.system`, for adding a shared network and for handing out its password, so every program of every user could read every saved password (tried in a container with Fedora's NetworkManager 1.56.1, 2026-12-23, T197). Whether NetworkManager is what we ship is open: Q400. Proven (proof, step 5): a Wi-Fi profile saved with `nmcli` landed in the area with its password, and after a reboot with nobody signed in the machine joined that network.
 - **Bluetooth (built, on `main` since 2026-12-23, T896).** BlueZ keeps its files in `shared/bluetooth/`. It takes the folder from systemd (`StateDirectory=` in `50-rouge-bluetooth.conf`), so no mount is needed. One bluetoothd, loaded once at boot, with no per-user loading and no restart at sign-in. At each start the devices that a scan found nearby and nobody paired are removed: the area holds no list of other people's devices. Tested on our image with two virtual controllers: a pairing survives a restart with nobody signed in, and the two devices connect again (`BT1` to `BT3`).
-- **Hostname (stored in shared config, D33).** The name is the file `shared/hostname`. `/etc/hostname` cannot be that file: a bind mount on it fails, because `hostnamectl` replaces the file by rename ("Device or resource busy"), and a symlink into the area is replaced by a regular file, so the area is never updated (proof, step 5). Proposed instead:
-  - At boot, a small unit of ours sets the running hostname from `shared/hostname`, as early as it can: in the initrd if the area is open there, otherwise before hostnamed and NetworkManager start.
-  - Changes go through our Settings, which writes `shared/hostname` and then sets the running name. hostnamed's own file is not the store.
-  - This unit exists only because hostnamed saves the name nowhere but `/etc/hostname`, which is in memory on our image. A copy-in and copy-back pair of units also worked in the proof, but the first change after boot raced the copy-in and was lost, and PID 1 first set a stale name, so it is not proposed.
-  - First-boot setup proposes a name and the user may change it. Who may change it later: administrators only (D112).
+- **The computer's name (D33), language, keyboard and time zone (D421).** Built (T863) as in [os/docs/computer-answers.md](../os/docs/computer-answers.md): systemd's own services keep them in `shared/computer/`, which a drop-in names to each of them (`SYSTEMD_ETC_HOSTNAME` and the like). A small step of ours checks the files when the area opens and after each change, keeps the last good one of each, sets the running name and the zone, and lists which questions have been answered.
+  - This replaces the unit that was to read `shared/hostname`: since systemd takes the place of its files from its environment, hostnamed's own file can be the store.
+  - A person's own language and keyboard win once that person is chosen on the sign-in screen. There is one time zone, the computer's: a person has none of their own (D421).
+  - First-boot setup proposes a name and the user may change it. Who may change it later: administrators only (D112). Who may change the other three later is not decided (D421); today systemd's services ask for an administrator.
 - **VPNs are sandboxed apps** (D412): the system has none of its own, so nothing of a VPN is kept here or added to NetworkManager. The app keeps its settings in its own folder, and the interface through which it gets its tunnel is open (Q401).
 - **Wired 802.1X stays per user** (D35). At sign-in the session service adds it to NetworkManager in memory only (`AddConnection2` with `IN_MEMORY`; [NM Settings API](https://networkmanager.dev/docs/api/latest/gdbus-org.freedesktop.NetworkManager.Settings.html)), with `connection.permissions = user:alice` and secrets from Alice's keyring. NetworkManager disconnects such a connection when its user signs out: "the moment the user logs out, the connection becomes invisible and disconnects" (`nm-manager.c`, read 2026-12-10).
 
@@ -150,19 +149,19 @@ What sharing removes: a Bluetooth keyboard works at the sign-in screen; a networ
 
 ```
 /var/lib/rouge/shared/            the machine area's shared/ directory, root-owned, mode 0700
-├── hostname                      read at boot by our hostname unit; written by Settings (section 3.3)
+├── computer/                     locale.conf, vconsole.conf, localtime, hostname: written by localed, timedated and hostnamed (section 3.3)
 ├── networkmanager/               → /etc/NetworkManager/system-connections/ (keyfiles, mode 0600)
 └── bluetooth/                    → BlueZ's state directory
 ```
 
-- Only NetworkManager, bluetoothd and our hostname path write here, each in its own place. No user process writes the files directly. CI checks that nothing else ever appears in `shared/`. That is the "explicit, enumerated list" (D30) made testable.
+- Only NetworkManager, bluetoothd, systemd's three services and our step that checks their files write here, each in its own place. No user process writes the files directly. CI checks that nothing else ever appears in `shared/`. That is the "explicit, enumerated list" (D30) made testable.
 - **Removing a user:** the networks and devices they added stay; they belong to the machine. Their keyslot on the machine area is wiped (section 3.6.2).
 - **Resetting a user** changes nothing here.
 - **Factory reset** deletes the users' and machine's subvolumes and clears the TPM, so shared config is gone (section 10).
 
 ### 3.5 The complete list
 
-1. The hostname.
+1. The computer's name, and its language, keyboard and time zone (D421).
 2. Every saved Wi-Fi network: name, security type, password or certificates.
 3. Every paired Bluetooth device: address, name, link or long-term keys.
 
@@ -172,7 +171,7 @@ Nothing else is shared config. One further system item sits in the machine area 
 
 **Built:** a 128 MiB LUKS2 image on the machine subvolume, opened at boot with a key derived in the TPM (`os/files/machine-area/rouge-machine-area`, `machine-secret`). It holds the account service's records, paired Bluetooth devices, crash records and services' state.
 
-**Not built:** the binding of its key to our signed boot policy, the encrypted TPM session, the per-user key slots, the sharing of the hostname and saved networks through it, and the mode without a TPM, which belongs to a separate variant since D188. A machine without a TPM gets no machine area today, so no account can be made.
+**Not built:** the binding of its key to our signed boot policy, the encrypted TPM session, the per-user key slots, the sharing of saved networks through it, and the mode without a TPM, which belongs to a separate variant since D188. A machine without a TPM gets no machine area today, so no account can be made.
 
 The design below is the target. What exists, file by file: [os/docs/sealing.md](../os/docs/sealing.md).
 
@@ -289,11 +288,11 @@ Legend: **U** = in a user's folder; **S** = shared config; **C** = account cards
 | **VPN settings and credentials** | A VPN is a sandboxed app (D412) and keeps them in its own folder. **Strain:** routes and DNS are machine-wide, so one user's VPN for all traffic would carry the other signed-in user's too; how that is kept apart is open (Q401, point d). | U |
 | NetworkManager state (`secret_key`, leases, timestamps) | `secret_key` seeds stable IPv6 privacy addresses and stable MAC randomization (`nm-core-utils.c`); derived. The rest in memory. | D, M |
 | **Bluetooth pairings** | BlueZ's normal state, available to every user (D35) | S |
-| **Sign-in screen language and layout** | Image default, with on-screen switches; then the selected user's (H2) | OS, C |
+| **Sign-in screen language and layout** | The computer's, in shared config (the image's before setup; D421), with on-screen switches; then the selected user's (H2) | S, C |
 | **Sign-in screen accessibility** | Shortcuts and switches always available; the screen reader starts if any account uses it; then the selected user's settings (H6) | OS, C |
-| **Hostname** | Stored (D33); set at boot by our unit, changed through Settings (section 3.3) | S |
-| **Time zone** | Per user; system in UTC; sign-in clock uses the selected user's zone | U |
-| Locale | System `C.UTF-8`; per user otherwise | OS, U |
+| **Hostname** | Stored (D33); set when the machine area opens, changed through Settings (section 3.3) | S |
+| **Time zone** | The computer's, in shared config; there is one, and no person has their own (D421) | S |
+| Locale | The computer's, in shared config, for setup and the sign-in screen (D421); per user otherwise | S, U |
 | **Machine ID** | Derived from the TPM-resident key; without a TPM, a random ID made at the first start and kept on the machine's subvolume (D180) | D |
 | **Account list** | Discovered from `/home/*.home`; names and pictures from account cards | U, C |
 | **Credentials** | The user's own LUKS keyslots and record | U |
@@ -307,7 +306,7 @@ Legend: **U** = in a user's folder; **S** = shared config; **C** = account cards
 | **Time sync** | Servers from the image; works before sign-in (H7) | OS, M |
 | **Firmware, Secure Boot, TPM** | Firmware NVRAM and TPM | OS |
 | **OS update state and channel** | bootc deployments; channel is the deployment's image reference | OS |
-| **Swap, hibernation** | **Changed by D165 (owner, 2026-12-17): swap on disk and hibernation are both needed, in addition to zram; how and when are open (Q115, Q162, task T086).** What this row said before: zram only. **zram built (task T085, branch base/memory, 2026-12-18; not yet on main):** `/dev/zram0` as swap, the size of memory (at most 16 GiB), zstd, priority 100, zswap off while it is in use, swappiness 100, page-cluster 0, set up at start by `rouge-zram-setup.service` and `dev-zram0.swap` (element `rouge/memory.bst`), with systemd-oomd able to end one app's scope at a time and never the session, as the protection until the memory guard of D173 exists and the backstop behind it later ([32](32-guarantees-base-system.md) section 2.2); measured in a VM, not yet on hardware ([32](32-guarantees-base-system.md) section 2.2); checked in every build by integrity test M1. Before it, on 2026-12-17, the image had no swap of any kind (checked on the lab desktop). Swap on disk is not built (T086); open points Q162 (d). No hibernation in v1: the image would hold every signed-in user's decrypted memory, and kernel lockdown under Secure Boot disables hibernation **(from memory, unverified for our config)**. **To re-examine under D119 (Q115):** moving from sleep to hibernation is the usual way to stop a sleeping laptop draining. | M |
+| **Swap, hibernation** | **Changed by D165 (owner, 2026-12-17): swap on disk and hibernation are both needed, in addition to zram; how and when are open (Q115, Q162, task T086). Their room on the disk is decided (D426, 2026-12-26): a partition made at installation, last on the disk, as large as the memory, between 8 and 32 GB, none on disks under 128 GB; it stays unused for now.** What this row said before: zram only. **zram built (task T085, branch base/memory, 2026-12-18; not yet on main):** `/dev/zram0` as swap, the size of memory (at most 16 GiB), zstd, priority 100, zswap off while it is in use, swappiness 100, page-cluster 0, set up at start by `rouge-zram-setup.service` and `dev-zram0.swap` (element `rouge/memory.bst`), with systemd-oomd able to end one app's scope at a time and never the session, as the protection until the memory guard of D173 exists and the backstop behind it later ([32](32-guarantees-base-system.md) section 2.2); measured in a VM, not yet on hardware ([32](32-guarantees-base-system.md) section 2.2); checked in every build by integrity test M1. Before it, on 2026-12-17, the image had no swap of any kind (checked on the lab desktop). Swap on disk is not built (T086); open points Q162 (d). No hibernation in v1: the image would hold every signed-in user's decrypted memory, and kernel lockdown under Secure Boot disables hibernation **(from memory, unverified for our config)**. **To re-examine under D119 (Q115):** moving from sleep to hibernation is the usual way to stop a sleeping laptop draining. | M |
 | **Flatpak apps and runtimes** | The user's Flatpak installation at `~/config/flatpak/`; app records and data in `~/apps/<id>/` (D32, D34; [03](03-app-model.md) section 4) | U |
 | **Container images** (agents, dev) | Per user, in `~/apps/<agent-manager>/containers/storage` (D34) | U |
 | Container volumes, environment homes | `~/apps/<agent-manager>/envs/<env>/` | U |
@@ -348,7 +347,7 @@ Legend: **U** = in a user's folder; **S** = shared config; **C** = account cards
 
 The Bluetooth keyboard at the sign-in screen and the hostname, once hard cases, are settled by D35 and D33.
 
-**H2. Sign-in language and layout.** Recommended: the image default until a tile is chosen, then that user's language (`preferredLanguage`, [user records](https://systemd.io/USER_RECORD/)) and layout (our own record field; homed has none). With one account the tile is preselected, so the screen is in that user's language from boot. This relies on the account cards (section 4.2); without them, the image default with on-screen switches whose choice is not stored.
+**H2. Sign-in language and layout.** Recommended, with the first part decided (D421): the computer's language and layout until a tile is chosen, then that user's language (`preferredLanguage`, [user records](https://systemd.io/USER_RECORD/)) and layout (our own record field; homed has none). With one account the tile is preselected, so the screen is in that user's language from boot. This relies on the account cards (section 4.2); without them, the computer's, with on-screen switches whose choice is not stored.
 
 **H4. Account list.** Discovered from `/home/*.home`; homed rescans on `SIGUSR1` (v258) and re-registers with `adopt` (v258). Names and pictures come from the account cards. If the cards are rejected, the screen shows bare usernames.
 
@@ -519,7 +518,7 @@ If only step 2 happens, the store's reconciliation runs steps 3 to 5 ([03](03-ap
    - a unit of ours deletes the `@homes` and `@machine` subvolumes and creates them again, empty. systemd-repart's `FactoryReset=yes` erases whole partitions, so it does not fit the one-partition layout (D101); the OS subvolume and the EFI system partition are not touched;
    - `systemd-tpm2-clear` asks the firmware to clear the TPM.
 3. This removes shared config (hostname, networks, devices), the account cards and every user image, with each user's history inside it. The TPM clear destroys the TPM-resident key, so the machine ID and account-signing key change, and the old machine area can no longer be opened through the TPM. The OS, Secure Boot keys and our enrolled signing key stay. Off-machine backups (D100) are not on this disk and are not touched.
-4. First-boot setup sets the hostname and creates the first (administrator) account.
+4. First-boot setup sets the language, the keyboard, the time zone and the hostname, and creates the first (administrator) account.
 5. **Tested in part** (x86_64, GitHub Actions, test keys; [08](08-base-build.md) section 10): with the disk offline, deleting the users' subvolume and creating it again empty leaves the OS subvolume booting to a running system. Not yet tested: the `@machine` subvolume, the request through `systemd-factory-reset`, our initrd unit, and the TPM clear.
 
 ## 11. The flat variant versus the `user/` level (record; decided by D25)
@@ -606,7 +605,7 @@ Success: steps 2 to 6 work without patching homed or NetworkManager (or with sma
 
 10. The account service's wrapper around homed on our image: the stress test that D114 is conditional on. Defined in section 14.1; run on 2026-12-12, it failed ([23](23-accounts-build.md)), and D134 replaced homed with our own service ([26](26-account-service.md)).
 11. The session variables of section 9.3 on our image, and a CI drift run that catches silent failed writes to the root.
-12. The hostname: set at boot from the area before hostnamed and NetworkManager (or in the initrd), changed through Settings, kept across a reboot (section 3.3).
+12. The computer's name, language, keyboard and time zone: set from the area before hostnamed, localed and timedated answer, kept across a restart and through power cuts (section 3.3; `CA1` to `CA3`).
 13. The machine area at 128 MiB with btrfs.
 14. The sign-in path opening the area with a user's slot, with `--disable-external-tokens --key-slot N`, against a planted token.
 

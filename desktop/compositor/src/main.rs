@@ -8,6 +8,7 @@ mod apps;
 mod awake;
 mod backend;
 mod behind;
+mod check;
 mod clients;
 mod control;
 mod copied;
@@ -29,10 +30,12 @@ mod grips_show;
 mod idle;
 mod launched;
 mod launcher;
+mod light;
 mod mode;
 mod grabs;
 mod painter;
 mod opening;
+mod password;
 mod pieces;
 mod placed;
 mod places;
@@ -43,7 +46,9 @@ mod render;
 mod sandbox;
 mod scale;
 mod pace;
+mod pasted;
 mod schedule;
+mod speed;
 mod screens;
 mod scroll;
 mod session;
@@ -69,13 +74,13 @@ mod wallpaper;
 use std::{path::PathBuf, time::Instant};
 
 use smithay::{
-    output::{Mode, Output, PhysicalProperties, Scale, Subpixel},
+    output::Mode,
     reexports::{
         calloop::{EventLoop, Interest, Mode as LoopMode, PostAction, generic::Generic},
         wayland_server::{Display, ListeningSocket},
     },
-    utils::Transform,
 };
+use tracing_subscriber::{EnvFilter, filter::filter_fn, layer::SubscriberExt, util::SubscriberInitExt};
 
 use crate::{
     backend::{Backend, Headless, RendererChoice},
@@ -228,6 +233,24 @@ fn parse_args() -> Args {
     a
 }
 
+/// The libraries' modules that handle keys (`log_to`).
+const KEY_MODULES: [&str; 3] = ["smithay::input::keyboard", "smithay::wayland::seat::keyboard", "xkbcommon"];
+
+/// The log, on stderr. What is in it is what `asked` says
+/// (`ROUGE_COMPOSITOR_LOG`), or our own lines and the libraries' warnings where
+/// that is not set or cannot be read. But the modules that handle keys write
+/// nothing below a warning, whatever it says: that is a filter of its own, and a
+/// line has to pass both. As one more directive in the first it would not hold,
+/// since the narrowest directive wins there.
+fn log_to(asked: Option<&str>) -> impl tracing::Subscriber + Send + Sync + use<> {
+    let asked = asked.and_then(|a| EnvFilter::try_new(a).ok()).unwrap_or_else(|| EnvFilter::new("warn,rouge_compositor=info"));
+    let keys = filter_fn(|line| {
+        let is_in = |module: &&str| line.target().strip_prefix(*module).is_some_and(|rest| rest.is_empty() || rest.starts_with("::"));
+        *line.level() <= tracing::Level::WARN || !KEY_MODULES.iter().any(is_in)
+    });
+    tracing_subscriber::registry().with(asked).with(keys).with(tracing_subscriber::fmt::layer().with_writer(std::io::stderr).with_ansi(false))
+}
+
 fn main() {
     let start = Instant::now();
     // Before any thread exists: the notify socket is ours alone, and the
@@ -238,12 +261,26 @@ fn main() {
         // SAFETY: still single-threaded.
         unsafe { std::env::set_var("LIBSEAT_BACKEND", "logind") };
     }
-    let filter = tracing_subscriber::EnvFilter::try_from_env("ROUGE_COMPOSITOR_LOG")
-        .unwrap_or_else(|_| tracing_subscriber::EnvFilter::new("warn,rouge_compositor=info"));
-    tracing_subscriber::fmt().with_env_filter(filter).with_writer(std::io::stderr).with_ansi(false).init();
-    if let Err(Failure { code, msg }) = run(parse_args(), start, notify, credentials) {
+    log_to(std::env::var("ROUGE_COMPOSITOR_LOG").ok().as_deref()).init();
+    let args = parse_args();
+    // Headless there is no password but the check's, which reads this process
+    // under /proc: it asks for this by itself.
+    if !args.headless || std::env::var_os("ROUGE_COMPOSITOR_TEST_SHUT").is_some() {
+        shut_memory();
+    }
+    if let Err(Failure { code, msg }) = run(args, start, notify, credentials) {
         tracing::error!("{msg}");
         std::process::exit(code);
+    }
+}
+
+/// From now on no other program of the person can read this process's memory, or
+/// stop it to look (ptrace), and it leaves no core dump. A password is typed into
+/// it, and is on its way there in libraries that zero nothing (password.rs).
+fn shut_memory() {
+    // SAFETY: sets a number of this process.
+    if unsafe { libc::prctl(libc::PR_SET_DUMPABLE, 0, 0, 0, 0) } != 0 {
+        tracing::warn!("this process's memory stays open to the person's programs: {}", std::io::Error::last_os_error());
     }
 }
 
@@ -281,16 +318,25 @@ fn run(args: Args, start: Instant, notify: Option<String>, credentials: Option<P
     {
         control::inside_runtime(path, &runtime).map_err(|e| format!("control socket {}: {e}", path.display()))?;
     }
-    // Both before the first thread, so that every other one starts without them; and each by itself,
-    // since a kernel that refuses the one may take the other.
+    // Before the first thread: it changes the environment for a moment.
+    let password = password::Password::start();
+    // Both before the first thread too, so that every other one starts without them; and each by
+    // itself, since a kernel that refuses the one may take the other.
     match session::ask_for_short_turns() {
         Ok(()) => tracing::info!("the thread that draws asks for short turns"),
         Err(e) => tracing::info!("the kernel takes no request for a thread's turns: {e}"),
     }
-    match session::ask_for_speed() {
-        Ok(()) => tracing::info!("the thread that draws asks for a fast core while it runs"),
-        Err(e) => tracing::info!("the kernel takes no request for a core's speed: {e}"),
-    }
+    // The whole speed is asked for only where this is taken (speed.rs).
+    let is_speed_taken = match session::ask_for_speed(session::SPEED_MIN) {
+        Ok(()) => {
+            tracing::info!("the thread that draws asks for a fast core while it runs");
+            true
+        }
+        Err(e) => {
+            tracing::info!("the kernel takes no request for a core's speed: {e}");
+            false
+        }
+    };
     // Before anything opens a descriptor that stays.
     let descriptors = clients::raise().map_err(|e| format!("the limit on open descriptors: {e}"))?;
     let mut event_loop: EventLoop<'static, Comp> = EventLoop::try_new().map_err(|e| e.to_string())?;
@@ -330,8 +376,8 @@ fn run(args: Args, start: Instant, notify: Option<String>, credentials: Option<P
             tracing::info!("ordered to end while waiting for a graphics card: leaving");
             return Ok(());
         };
-        let (mode, name, screen) = (open.mode, open.connector_name.clone(), open.screen());
-        let mut panel = open.panel;
+        let (mode, name, screen) = (open.main.mode(), open.main.connector_name.clone(), open.main.screen.clone());
+        let mut panel = open.main.panel;
         if args.physical.is_some() {
             panel.mm = args.physical;
             panel.internal = args.internal;
@@ -353,20 +399,9 @@ fn run(args: Args, start: Instant, notify: Option<String>, credentials: Option<P
         None => "taken".into(),
     });
     let screen = places::Screen { connector: name.clone(), ..screen };
-    let output = Output::new(
-        name,
-        PhysicalProperties {
-            size: panel.mm.map_or((0, 0), |(w, h)| (w.min(i32::MAX as u32) as i32, h.min(i32::MAX as u32) as i32)).into(),
-            subpixel: Subpixel::Unknown,
-            make: "Unknown".into(),
-            model: "Unknown".into(),
-            serial_number: "Unknown".into(),
-        },
-    );
-    output.change_current_state(Some(mode), Some(Transform::Normal), Some(Scale::Fractional(start_scale)), Some((0, 0).into()));
-    output.user_data().insert_if_missing(|| scale::Defaults { panel, default, why: why.clone() });
-    output.user_data().insert_if_missing(scale::WayCell::default);
-    output.set_preferred(mode);
+    // What the monitor says of itself is told to apps with several screens (`udev::SCREENS`).
+    let named = if backend_open.as_ref().is_some_and(udev::UdevOpen::is_every_screen) { screen.clone() } else { Default::default() };
+    let output = backend::new_output(name, panel, mode, start_scale, (default, why.clone()), &named);
     let backend = match backend_open {
         Some(open) => Backend::Udev(open.start(&output, &handle)?),
         None => Backend::Headless(Headless::new(args.renderer, mode.size, &output)?),
@@ -421,6 +456,7 @@ fn run(args: Args, start: Instant, notify: Option<String>, credentials: Option<P
     };
 
     let mut state = Comp::new(dh, handle, event_loop.get_signal(), socket_name.clone(), output, backend, control_path.clone(), start)?;
+    state.speed.is_taken = is_speed_taken;
     state.peers = clients::Peers::new(descriptors);
     // The shrink way's bound: the renderer's own limit too. The way asked
     // goes through the same check as set_scale; what is kept is what is in
@@ -498,6 +534,14 @@ fn run(args: Args, start: Instant, notify: Option<String>, credentials: Option<P
         if let Some(ms) = std::env::var("ROUGE_COMPOSITOR_TEST_PRESS_MS").ok().and_then(|v| v.parse().ok()) {
             state.activation.life = std::time::Duration::from_millis(ms);
         }
+        // How long an answer of the password's check is waited for (check.rs, LIMIT), shorter for the check.
+        if let Some(ms) = std::env::var("ROUGE_COMPOSITOR_TEST_CHECK_MS").ok().and_then(|v| v.parse().ok()) {
+            state.check.limit = std::time::Duration::from_millis(ms);
+        }
+        // How long after a press what is copied is given (pasted.rs, PASTE_LIFE), shorter for the check.
+        if let Some(ms) = std::env::var("ROUGE_COMPOSITOR_TEST_PASTE_MS").ok().and_then(|v| v.parse().ok()) {
+            state.clipboard.life = std::time::Duration::from_millis(ms);
+        }
     }
     // Locked from here on, or open: before any client is let in, and before the
     // first frame. Behind another session, its turn settles it (udev.rs).
@@ -509,6 +553,22 @@ fn run(args: Args, start: Instant, notify: Option<String>, credentials: Option<P
         (lock::Start::Locked, None) => "locked",
     });
     state.lock = lock::Lock::new(start_as, permit);
+    // How long what is typed is kept (lock.rs, TYPED_LIFE), shorter for the check.
+    if state.test_input
+        && let Some(ms) = std::env::var("ROUGE_COMPOSITOR_TEST_TYPED_MS").ok().and_then(|v| v.parse().ok())
+    {
+        state.lock.typed_life = std::time::Duration::from_millis(ms);
+    }
+    state.password = password;
+    // Headless there is nobody to ask, but for the check's own stand-in.
+    let service = match args.headless {
+        false => Some(check::SOCKET.into()),
+        true => std::env::var_os("ROUGE_COMPOSITOR_TEST_CHECK").filter(|_| state.test_input).map(PathBuf::from),
+    };
+    if let Some(socket) = service {
+        state.check_start(socket);
+    }
+    state.lock_field();
     if state.is_in_front() {
         state.lock_on(lock::Event::Front, "the session is in front");
     }
@@ -571,4 +631,34 @@ fn run(args: Args, start: Instant, notify: Option<String>, credentials: Option<P
     drop(event_loop);
     ran?;
     failure.map_or(Ok(()), |f| Err(f.into()))
+}
+
+#[cfg(test)]
+mod tests {
+    use tracing::{Level, enabled, subscriber::with_default};
+
+    /// No value of the variable lets the modules that handle keys write more
+    /// than a warning, and every other module still follows it.
+    #[test]
+    fn the_modules_that_handle_keys_write_warnings_at_most() {
+        for (asked, is_loud) in [
+            (None, false),
+            (Some("trace"), true),
+            (Some("trace,smithay::input::keyboard=trace,smithay::wayland::seat::keyboard=trace,xkbcommon=trace"), true),
+            (Some("trace,smithay::input::keyboard[input]=trace,[input{keycode}]=trace"), true),
+            (Some("smithay::input::keyboard::handle=trace"), false),
+            (Some("not a filter,,=="), false),
+        ] {
+            with_default(super::log_to(asked), || {
+                assert!(!enabled!(target: "smithay::input::keyboard", Level::INFO), "{asked:?}");
+                assert!(!enabled!(target: "smithay::input::keyboard", Level::TRACE), "{asked:?}");
+                assert!(!enabled!(target: "smithay::input::keyboard::handle", Level::TRACE), "{asked:?}");
+                assert!(!enabled!(target: "smithay::wayland::seat::keyboard", Level::TRACE), "{asked:?}");
+                assert!(!enabled!(target: "xkbcommon", Level::TRACE), "{asked:?}");
+                assert_eq!(enabled!(target: "smithay::input::pointer", Level::TRACE), is_loud, "{asked:?}");
+            });
+        }
+        with_default(super::log_to(Some("trace")), || assert!(enabled!(target: "smithay::input::keyboard", Level::WARN)));
+        with_default(super::log_to(Some("off")), || assert!(!enabled!(target: "smithay::input::keyboard", Level::ERROR)));
+    }
 }

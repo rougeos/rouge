@@ -58,6 +58,7 @@ use crate::app_scale::{AppSurface, Placed};
 use crate::blur::MaterialDraw;
 use crate::damage::{App, Counted};
 use crate::screens::ScreenId;
+use crate::session;
 use crate::state::Comp;
 
 /// How often a surface shown nowhere gets its frame callbacks.
@@ -1512,8 +1513,8 @@ where
     outer
 }
 
-/// The lock's cover over a pass, front to back (lock.rs): a padlock in the
-/// middle of a plain color, in the output's own pixels.
+/// The lock's cover over a pass, front to back (lock.rs): the padlock and the
+/// password's field on a plain color, in the output's own pixels.
 fn cover<R>(r: &mut R, s: &SceneInput<'_>) -> Vec<OutElem<R>>
 where
     R: Renderer + ImportAll + ImportMem + RoundDraw + MaterialDraw,
@@ -1521,13 +1522,12 @@ where
 {
     let mut out = Vec::new();
     let (Some(c), Some(px)) = (&s.cover, pass_px(s)) else { return out };
-    if let Some(buf) = c.padlock {
-        let at = c.padlock_at(px);
+    for (buf, at) in c.pictures(px) {
         let points = at.size.to_f64().to_logical(s.output.current_scale().fractional_scale()).to_i32_ceil();
         let src = Rectangle::from_size((at.size.w as f64, at.size.h as f64).into());
         match MemoryRenderBufferRenderElement::from_buffer(r, at.loc.to_f64(), buf, Some(c.strength), Some(src), Some(points), Kind::Unspecified) {
             Ok(e) => out.push(OutElems::Snapped(Snapped { inner: e, geo: at })),
-            Err(e) => tracing::warn!("the lock's padlock: {e:?}"),
+            Err(e) => tracing::warn!("a picture on the lock's cover: {e:?}"),
         }
     }
     let color = smithay::backend::renderer::Color32F::from(crate::lock::COLOR) * c.strength;
@@ -2868,6 +2868,8 @@ impl Comp {
     pub fn after_frame(&mut self, screen: ScreenId, drawn: bool) {
         if !drawn {
             self.screens[screen].pace.drew_nothing();
+        } else {
+            self.hold_speed();
         }
         self.glide_next(screen, drawn);
         self.screens[screen].render_failures = 0;
@@ -2886,11 +2888,33 @@ impl Comp {
         self.windows_passed(screen);
     }
 
+    /// A picture was drawn: the core's whole speed while pictures follow each other (speed.rs). A call
+    /// that fails changes nothing and is not said: the start's said whether the kernel takes any.
+    fn hold_speed(&mut self) {
+        if !self.speed.drew(Instant::now()) {
+            return;
+        }
+        let _ = session::ask_for_speed(session::SPEED_FULL);
+        let back = self.handle.insert_source(Timer::from_duration(crate::speed::HOLD), |_, _, state| match state.speed.due(Instant::now()) {
+            Some(left) => TimeoutAction::ToDuration(left),
+            None => {
+                let _ = session::ask_for_speed(session::SPEED_MIN);
+                TimeoutAction::Drop
+            }
+        });
+        if let Err(e) = back {
+            // Given back at once, so that nothing is held with no timer to give it back.
+            tracing::warn!("the wake-up that gives a core's speed back could not be set ({e})");
+            let _ = session::ask_for_speed(session::SPEED_MIN);
+            self.speed.is_full = false;
+        }
+    }
+
     /// A surface that this pass uncovered was not among those shown when the
     /// pass began: its callbacks go out a refresh after that, if no other
     /// pass sends them before. (Not where the frame just queued sends them as it is shown:
     /// pace.rs.)
-    fn after_pass(&mut self, screen: ScreenId, drawn: bool) {
+    pub(crate) fn after_pass(&mut self, screen: ScreenId, drawn: bool) {
         let output = self.screens[screen].output.clone();
         let mut owed = false;
         let mut look = |surface: &WlSurface, states: &SurfaceData| {

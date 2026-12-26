@@ -1009,6 +1009,55 @@ class TaskToolTest(unittest.TestCase):
         self.assertEqual(self.read(path), before)
         self.assertFalse(os.path.exists(self.store()))
 
+    def test_preview_web(self):
+        import json
+        tid, path = self.new()
+        self.ok("preview", tid, "--page", "P", "--url", "https://example.com/p")
+        self.ok("preview", tid, "--branch", "branding/t1645-home", "--route", "/a/b_c~d.e-f")
+        self.assertIn("preview: web branding/t1645-home: /a/b_c~d.e-f\n", self.read(path))
+        with open(self.store()) as f:
+            self.assertEqual(json.load(f), {})
+        self.ok("validate")
+        r = self.ok("preview", tid, "--print")
+        self.assertEqual(json.loads(r.stdout), {"id": tid, "title": "Scroll bar insets", "kind": "web",
+                                                "branch": "branding/t1645-home", "route": "/a/b_c~d.e-f"})
+        # The canvas's rule is not asked: with a main to compare with and no such branch here, a
+        # canvas round would be refused.
+        for args in (["init", "-q", "-b", "main"], ["commit", "-q", "--allow-empty", "-m", "main"]):
+            subprocess.run(["git", "-c", "user.name=t", "-c", "user.email=t@example.com", "-c", "commit.gpgsign=false", *args],
+                           cwd=self.dir, check=True, capture_output=True)
+        self.ok("thread", "iteration", tid, "first look")
+        self.ok("preview", tid, "--clear")
+        self.assertNotIn("preview:", self.read(path).split("## Log")[0])
+
+    def test_preview_web_refusals(self):
+        tid, path = self.new()
+        before = self.read(path)
+        for route in ("", "a", "//a", "/a//b", "/../a", "/a/..", "/a b", "/a;b", "/a?q=1", "/a#f", "/a\n", "/$(x)", "/\u00e9"):
+            self.fails("preview", tid, "--branch", "kit/x", "--route", route)
+        for branch in ("kit/../x", "kit//x", "kit/x/", "kit/x.lock", "kit/x\n", "-x"):
+            self.fails("preview", tid, "--branch=" + branch, "--route", "/")
+        for args in (["--branch", "kit/x", "--route", "/", "--entry", "A"],
+                     ["--branch", "kit/x", "--route", "/", "--url", "https://a.b"],
+                     ["--page", "P", "--url", "https://a.b", "--route", "/"],
+                     ["--clear", "--route", "/"],
+                     ["--print", "--route", "/"]):
+            self.fails("preview", tid, *args)
+        self.assertEqual(self.read(path), before)
+
+    def test_validate_a_bad_web_preview(self):
+        head = "---\nid: {id}\ntitle: t\nstatus: queued\nowner: an agent\narea: kit\ncreated: 2026-12-01\n" \
+               "updated: 2026-12-01T10:00Z\npreview: {preview}\n---\n\n## Goal\n\ng\n"
+        previews = ["web kit/a: /", "web kit/a: /../x", "web kit/a: /a b", "web kit/a: /a;b", "web kit/a: a", "web kit/../a: /"]
+        os.makedirs(self.tasks)
+        for n, preview in enumerate(previews, 1):
+            with open(os.path.join(self.tasks, f"T00{n}-x.md"), "w") as f:
+                f.write(head.format(id=f"T00{n}", preview=preview))
+        out = run(self.tasks, "validate").stdout
+        self.assertNotIn("T001", out)
+        for n in range(2, len(previews) + 1):
+            self.assertIn(f"T00{n}-x.md: preview", out)
+
     def test_validate_a_bad_preview_and_thread(self):
         head = "---\nid: {id}\ntitle: t\nstatus: in-progress\nowner: an agent\narea: kit\ncreated: 2026-12-01\n" \
                "updated: 2026-12-01T10:00Z\n{extra}---\n\n## Goal\n\ng\n"

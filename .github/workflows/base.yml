@@ -1777,6 +1777,8 @@ jobs:
         # machine-secret (T260): its HKDF and its refusals; it runs on Python,
         # which every image must then carry.
         python3 -I os/tests/test_machine_secret.py
+        # What the computer itself remembers (T863): which files are refused.
+        python3 -I os/tests/test_computer.py
         # Where a variant's keeper may be (os/tools/variant-check, rule 4).
         python3 -I os/tests/test_variant_check.py
         # What the list of wake devices takes and does not (D166).
@@ -1872,7 +1874,7 @@ jobs:
             sudo podman run --rm --cap-add=MKNOD -v "$PWD/os/tests:/t:ro" localhost/$v:${{ matrix.arch }} sh /t/nvidia-device-nodes.sh /usr/libexec/rouge/nvidia-device-nodes | tee -a out/image-${{ matrix.arch }}.txt
           done
         fi
-        if sudo podman run --rm localhost/rouge:${{ matrix.arch }} sh -c 'ls -d /usr/lib/modules/*/extra/nvidia*.ko /usr/lib/firmware/nvidia/[0-9]* /usr/bin/nvidia-smi /usr/lib/udev/rules.d/60-rouge-nvidia.rules /usr/libexec/rouge/nvidia-device-nodes 2>/dev/null' | grep .; then
+        if sudo podman run --rm localhost/rouge:${{ matrix.arch }} sh -c 'ls -d /usr/lib/modules/*/extra/nvidia*.ko /usr/lib/firmware/nvidia/[0-9]* /usr/bin/nvidia-smi /usr/lib/udev/rules.d/60-rouge-nvidia.rules /usr/libexec/rouge/nvidia-device-nodes /usr/share/rouge/gpu/nvidia.mounts 2>/dev/null' | grep .; then
           echo "the product image carries Nvidia's files" >&2; exit 1
         fi
         # The graphics test tools (task T069): in the TEST image, never in the
@@ -1969,6 +1971,32 @@ jobs:
             1) echo "initramfs_extensions_absent_$v=yes" | tee -a out/image-$arch.txt ;;
             *) echo "$v: could not read the initramfs file list" >&2; exit 1 ;;
           esac
+        done
+    # A step of its own: the one above is at the length GitHub allows.
+    - name: The graphics card in containers
+      run: |
+        # The description of the graphics cards for containers (task T1562):
+        # in every image, the udev rule and its program, and the program's
+        # logic run in the image itself against made-up trees (no card needed).
+        for v in $PRODUCTS rouge-test; do
+          sudo podman run --rm localhost/$v:${{ matrix.arch }} udevadm verify --resolve-names=never /usr/lib/udev/rules.d/61-rouge-gpu-cdi.rules | tee -a out/image-${{ matrix.arch }}.txt
+          sudo podman run --rm --cap-add=MKNOD -v "$PWD/os/tests:/t:ro" localhost/$v:${{ matrix.arch }} python3 -I /t/gpu-cdi.py /usr/libexec/rouge/gpu-cdi | tee -a out/image-${{ matrix.arch }}.txt
+        done
+        # Every file a container that asks for Nvidia's card is given is in
+        # the image: Podman starts no container over one that is missing
+        # (nvidia/userspace.bst writes the list).
+        [ -n "${NVIDIA_IMAGE:-}" ] || exit 0
+        for v in rouge-nvidia rouge-test; do
+          sudo podman run --rm localhost/$v:${{ matrix.arch }} sh -c 'n=0; while read -r host inside; do
+              test -f "$host" || { echo "nvidia.mounts names $host, which is not in the image"; exit 1; }; n=$((n+1))
+            done < /usr/share/rouge/gpu/nvidia.mounts; test $n -gt 0 && echo "nvidia.mounts: all $n files are there"' | tee -a out/image-${{ matrix.arch }}.txt
+          # And the computing and video libraries load there.
+          sudo podman run --rm localhost/$v:${{ matrix.arch }} sh -c 'for l in libcuda.so.1 libnvidia-ptxjitcompiler.so.1 libnvidia-nvvm.so.4 \
+              libnvidia-nvvm70.so.4 libnvcuvid.so.1 libnvidia-encode.so.1 libnvidia-opticalflow.so.1; do
+              /lib64/ld-linux-x86-64.so.2 --list "$l" > /tmp/l 2>&1 || { echo "$l: cannot be loaded"; cat /tmp/l; exit 1; }
+              if grep "not found" /tmp/l; then echo "$l: a library it needs is missing"; exit 1; fi
+              echo "$l: all needed libraries found"
+            done' | tee -a out/image-${{ matrix.arch }}.txt
         done
     # The Flatpak permission ceiling (task T277, os/docs/flatpak-ceiling.md),
     # a step of its own: "Lint and measure" is near GitHub's limit of 21,000

@@ -2,13 +2,14 @@
 id: T1133
 title: Files — Find the most recent or largest item in List
 status: in-progress
-owner: Files listing agent
+owner: apps-coordinator
 area: apps
 created: 2026-12-24
-updated: 2026-12-24T10:53Z
+updated: 2026-12-26T15:28Z
+blocked: Waiting for the owner to compare the aligned Name heading and icons in iteration 2.
 waiting: the owner
 parent: T775
-preview: canvas kit/t1133-files-details: List by name; List by modified date; List by size at minimum width
+preview: canvas kit/t1133-name: List by name; List by modified date; List by size at minimum width
 ---
 
 ## Goal
@@ -20,6 +21,12 @@ Try sorting List by modification date and size alongside Name. Keep the selectio
 - 2026-12-24T00:42Z agent, iteration 1: In Downloads, try Modified to bring the newest file to the top and Size to find the largest. Press the heading again to reverse the order. Follow the selection on Coast map 11.pdf.
   - The narrow example shows a folder without a size, an empty file with 0 bytes and a file whose size is unknown. All three examples use sample data.
   - Is the balance between the filename and the details right at the narrow width?
+- 2026-12-26T11:02Z owner: Yes that's good.
+  - Just one thing, in the Name column, it doesn't really look aligned with the icons.
+- 2026-12-26T12:02Z agent, state: I’ll correct the alignment of names and icons in the approved layout and check it against the standard 24 point rows.
+- 2026-12-26T13:41Z agent, state: I found a 3 pt difference between the start of the Name heading and the icon boxes, even with the standard rows. Kit is tracking the alignment in T1671.
+- 2026-12-26T13:55Z agent, iteration 2: The icons and the Name heading now start on the same edge. The icons moved 3 pt left and filenames moved 2 pt left. The column widths are unchanged.
+  - In Open Preview, compare Field notes and City guide.pdf under Name. The Size example shows the same alignment in the narrowest window. Does that resolve the offset you saw?
 
 ## Done when
 
@@ -49,3 +56,15 @@ Try sorting List by modification date and size alongside Name. Keep the selectio
 - 2026-12-24T06:06Z T1269 checked the current source. Use border-e for the separator after each folder pane in filesColumns.tsx when adopting Kit T154. The registered compiler still rejects it. No visual change made.
   - After design approval check dividers and folder arrows in right-to-left reading order, and the spoken column count after resizing the icon grid.
 - 2026-12-24T10:53Z Two readers can share short groups of 24 requests per listing. T1403 reproduced a stale size for a row whose group had finished. Before adopting a full sort, retire a reading on a listing change, an interruption of its watch or an edit through final use. Bound retries. A write through another link can escape the watch.
+- 2026-12-26T13:38Z The owner, 26 December 2026 UTC
+  - “Yes that’s good.
+  - Just one thing, in the Name column, it doesn’t really look aligned with the icons.”
+  - I’m comparing the registered sample and current standard rows in a separate checkout. The approved column widths and ordering stay in place.
+- 2026-12-26T13:41Z Signed the standard-row sample locally at 22655755f. Focused types passed. The 26 pt and 24 pt comparisons both drew in light and dark at 1× and 2×, including the 680 pt window. The current Table uses an 18 pt inset for Name and centers the 16 pt icon 3 pt into its 22 pt slot. The offset remains with either row height. No Kit code or registered sample changed.
+- 2026-12-26T13:41Z blocked: Awaiting Kit T1671 for the first header alignment. The otherwise approved layout is preserved on the isolated 24 pt sample.
+- 2026-12-26T13:54Z started: Kit supplied T1671. I’ll compare its change in the three List examples at both scales.
+- 2026-12-26T13:55Z Applied the Table revision from Kit 4823e72d8 to the isolated sample at 3b096eba4. The folder and document boxes start directly below Name. The visible folder begins 0.5 pt left of the heading ink and the document 1 pt right.
+  - Focused types and all three examples at 1× and 2× in light and dark passed. The six 2× images match Kit’s comparisons exactly. No change to selection or the approved widths. This is a local preview.
+- 2026-12-26T13:55Z preview: canvas kit/t1133-name: List by name; List by modified date; List by size at minimum width
+- 2026-12-26T15:28Z Kit T1671 landed in 4d1679ffb. Compared Table in the current design with main. They match byte for byte, so switching to the shared Table needs no change to the sample. The owner’s alignment comparison in iteration 2 is still open.
+- 2026-12-26T15:28Z blocked: Waiting for the owner to compare the aligned Name heading and icons in iteration 2.

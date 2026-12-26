@@ -7,7 +7,7 @@ through our inspect interface (test/app/*.tsx are the apps). Uses the components
 
 Each check prints PASS or FAIL with what it saw; the exit status is the number of failures.
 """
-import json, math, os, re, sys, time
+import json, math, os, re, subprocess, sys, time
 from PIL import Image
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -19,6 +19,7 @@ sys.path.insert(0, os.path.join(KIT, "packages", "components", "test"))
 from kitapp import App, Others, bar_grab, blurred, find, centre, pointer, window_rect, send_input  # noqa: E402
 from checks import check, not_judged, failures  # noqa: E402
 from driving import key, typed, click, modclick, chord, wait_for  # noqa: E402
+from waits import ran_out, wait_until  # noqa: E402
 from reading import node, walk, focused, in_view, bounds, item_rows, MENU_ROW, out  # noqa: E402
 import rings  # noqa: E402
 
@@ -39,8 +40,59 @@ def double_click(a, id):
     time.sleep(0.4)
 
 
+class Answered:
+    """Input to the app `a`, each followed by a wait until the app has answered it and is at rest: for
+    an input whose effect the check reads next. The helpers of tests/lib/driving.py wait a fixed
+    0.25 to 0.3 s instead, and stay for an input after which something must not happen (nothing
+    opens, moves or is sent): only time can say that, and the longer wait is the stronger check.
+
+    How it knows that the input has arrived: the display system sends an app its input and the word
+    that a frame is on the screen on one connection, in order. So once a frame asked for after the
+    input is shown (`present`), the input was read before it. `idle` then waits for the app's answer
+    and for motion to end, and a second frame that holds no newer batch says that nothing followed.
+    A pointer that only moves is no input `idle` waits for: wait for what it shows (`wait_for`)."""
+
+    def __init__(self, a):
+        self.a = a
+
+    def settle(self):
+        start, last = time.monotonic(), self.a.inspect.present().get("batch")
+        while True:
+            self.a.inspect.idle(5)
+            now = self.a.inspect.present().get("batch")
+            if now == last:
+                return
+            last = now
+            if time.monotonic() - start > 10:
+                return ran_out("prototypes.answered", 10, "the app goes on committing")
+
+    def _keyboard(self, *args):
+        subprocess.run([os.path.join(KIT, "tests", "lib", "input.sh"), *args], check=True, timeout=10)
+        self.settle()
+
+    def key(self, *names):
+        self._keyboard("key", *names)
+
+    def chord(self, mod, k):
+        self.key(f"{mod}+{k}")
+
+    def typed(self, text):
+        self._keyboard("type", text)
+
+    def click(self, id, count=1):
+        x, y = centre(self.a, id)
+        pointer("move", int(x), int(y))
+        for _ in range(count):
+            pointer("click")
+        self.settle()
+
+    def double_click(self, id):
+        self.click(id, count=2)
+
+
 def files_checks(a):
     """The Files prototype (files/files.tsx)."""
+    do = Answered(a)
     states = lambda id: node(a, id).get("states") or []
 
     def record_frames(act):
@@ -98,7 +150,7 @@ def files_checks(a):
     check("files.status-bar", any(x == "28 items, 182.4 GB available" for x in status), status)
 
     # A place in the sidebar shows its folder.
-    click(a, "files-sidebar-pictures")
+    do.click("files-sidebar-pictures")
     head, sub = title()
     r = rows()
     check("files.sidebar-place", head == "Pictures" and sub == "9 items" and len(r) == 9 and r[0].startswith("Birthday.jpg"),
@@ -108,7 +160,7 @@ def files_checks(a):
 
     # A selection: the subtitle and the status bar follow it.
     ids = [n.get("id") for n in walk(node(a, "files-table-list")) if n.get("role") == "row"]
-    click(a, ids[0])
+    do.click(ids[0])
     modclick(a, ids[2], "shift")
     head, sub = title()
     status = [n.get("label") for n in walk(node(a, "files-status")) if n.get("label")]
@@ -123,20 +175,20 @@ def files_checks(a):
           and "files-table" in focused(a) and "disabled" not in states("files-back"),
           [head, sub, r[:1], focused(a), states("files-back")])
     # The shortcut modifier with Up: the enclosing folder, with the folder we came from selected.
-    chord("ctrl", "Up")
+    do.chord("ctrl", "Up")
     head, sub = title()
     check("files.cmd-up-enclosing", head == "Pictures" and sub == "1 of 9 selected" and "selected" in states("files-table-20")
           and "files-table" in focused(a), [head, sub, states("files-table-20"), focused(a)])
     # With Down: opens the selected folder.
-    chord("ctrl", "Down")
+    do.chord("ctrl", "Down")
     head, sub = title()
     check("files.cmd-down-opens", head == "Camera Roll", [head, sub])
     # Select a photo far down, then Back and Forward: each folder keeps its selection.
-    typed("img_5")
+    do.typed("img_5")
     head, sub = title()
     sel_photo = sub
     check("files.type-select-far-down", "selected" in states("files-table-105000"), states("files-table-105000"))
-    click(a, "files-back")
+    do.click("files-back")
     head, sub = title()
     check("files.back-keeps-selection", head == "Pictures" and sub == "1 of 9 selected" and "selected" in states("files-table-20")
           and "disabled" not in states("files-forward"), [head, sub, states("files-forward")])
@@ -174,21 +226,21 @@ def files_checks(a):
     a.action("files-back", "focus")
     order = [focused(a)]
     for k in ("Tab", "Tab", "shift+Tab", "shift+Tab"):
-        key(k)
+        do.key(k)
         order.append(focused(a))
     check("files.navigation-focus-order", "files-back" in order[0] and "files-forward" in order[1]
           and any((i or "").startswith("files-view") for i in order[2]) and "files-forward" in order[3] and "files-back" in order[4], order)
-    click(a, "files-table-20")
-    click(a, "files-forward")
+    do.click("files-table-20")
+    do.click("files-forward")
     head, sub = title()
     seen = in_view(a, "files-table-list", "files-table-105000")
     check("files.forward-keeps-selection-in-view", head == "Camera Roll" and sub == sel_photo == "1 of 10,000 selected"
           and "selected" in states("files-table-105000") and seen[0], [head, sub, sel_photo, seen[1]])
     # The window's shortcuts, whatever has the focus: back (the shortcut modifier with [).
-    chord("ctrl", "bracketleft")
+    do.chord("ctrl", "bracketleft")
     head, sub = title()
     check("files.cmd-bracket-back", head == "Pictures", [head, sub])
-    chord("ctrl", "bracketright")
+    do.chord("ctrl", "bracketright")
     check("files.cmd-bracket-forward", title()[0] == "Camera Roll", title())
     # Another folder from far down this one: every frame drawing it shows its top (the table is
     # not built again; its start is shown with the new rows, in the same frame).
@@ -200,49 +252,49 @@ def files_checks(a):
     stray = [o for o in offs if o not in (0, old)]
     check("files.new-folder-at-top-same-frame", title()[0] == "Documents" and old and old > 1000 and offs[-1] == 0 and not stray,
           {"title": title()[0], "offsets": sorted(set(offs))[:8], "frames": len(offs)})
-    click(a, "files-back")
-    chord("ctrl", "bracketleft")
+    do.click("files-back")
+    do.chord("ctrl", "bracketleft")
 
     # Sorting by a header: the database sorts, the header says so.
-    click(a, "files-table-h-name")
+    do.click("files-table-h-name")
     r = rows()
     check("files.sort-name-descending", r and r[0].startswith("Wallpapers") and "descending" in states("files-table-h-name"),
           [r[:2], states("files-table-h-name")])
-    click(a, "files-table-h-size")
+    do.click("files-table-h-size")
     r = rows()
     # Ascending by size: the folders (no size) first, then the smallest file.
     check("files.sort-size-ascending", r and r[0].split(" ")[0] in ("Camera", "Screenshots", "Wallpapers") and r[3].startswith("Concert.jpg")
           and "ascending" in states("files-table-h-size"), [r[:4], states("files-table-h-size")])
-    click(a, "files-table-h-name")
+    do.click("files-table-h-name")
 
     # The search field filters the folder as you type, in one pass.
-    click(a, "files-search")
-    typed("sn")
+    do.click("files-search")
+    do.typed("sn")
     head, sub = title()
     r = rows()
     check("files.search-filters", r == [x for x in r if "sn" in x.lower().split(" ")[0]] and len(r) == 1 and r[0].startswith("Snow Day.jpg")
           and sub == "1 item", [r, sub])
-    typed("x")
+    do.typed("x")
     r = rows()
     empty = node(a, "files-table-empty")
     check("files.search-no-matches", not r and empty.get("label") == "No Matches", [r, empty.get("label")])
-    key("Escape")
+    do.key("Escape")
     head, sub = title()
     # The selection hidden by the filter (Camera Roll, kept from before) shows again.
     check("files.search-cleared", sub == "1 of 9 selected" and len(rows()) == 9 and "selected" in states("files-table-20"), [sub, len(rows())])
 
     # New folder: a row inserted through the database; the table follows and selects it.
-    click(a, "files-new-folder")
+    do.click("files-new-folder")
     head, sub = title()
     r = rows()
     check("files.new-folder", "untitled folder" in [x.split(" Today")[0] for x in r] and sub == "1 of 10 selected",
           [sub, [x for x in r if x.startswith("untitled")]])
-    click(a, "files-new-folder")
+    do.click("files-new-folder")
     head, sub = title()
     check("files.new-folder-again", any(x.startswith("untitled folder 2") for x in rows()) and sub == "1 of 11 selected", [sub, len(rows())])
 
     # The path bar: a double press opens a folder on the way.
-    double_click(a, "files-path-7")
+    do.double_click("files-path-7")
     head, sub = title()
     check("files.path-bar-opens", head == "sam" and sub == "7 items", [head, sub])
     # A single press does not.
@@ -255,7 +307,7 @@ def files_checks(a):
     cmds = doc.get("commands") or []
     by_key = [c for c in cmds if "Shift+Mod+N" in (c.get("shortcuts") or [])]
     head, sub = title()
-    key("ctrl+shift+n")
+    do.key("ctrl+shift+n")
     head2, sub2 = title()
     check("files.commands-inspect-then-press", len(by_key) == 1 and by_key[0].get("id") == "file.newFolder" and by_key[0].get("isEnabled")
           and not doc.get("errors") and head2 == "sam" and sub == "7 items" and sub2 == "1 of 8 selected"
@@ -263,15 +315,15 @@ def files_checks(a):
           {"by Shift+Mod+N": by_key, "errors": doc.get("errors"), "before": sub, "after": sub2})
     # A focused list claims only the chords it names: Mod+Up with the sidebar focused reaches the
     # window's Enclosing Folder (it used to be taken by the sidebar as a plain Up).
-    click(a, "files-sidebar-pictures")
+    do.click("files-sidebar-pictures")
     in_sidebar = any((i or "").startswith("files-sidebar") for i in focused(a))
-    chord("ctrl", "Up")
+    do.chord("ctrl", "Up")
     head, sub = title()
     check("files.commands-mod-up-in-sidebar", in_sidebar and head == "sam" and any((i or "").startswith("files-sidebar") for i in focused(a)),
           {"sidebar focused first": in_sidebar, "title": [head, sub], "focused": focused(a)})
     # A field keeps its own keys and passes chords on: Mod+[ while typing in the search field goes Back.
-    click(a, "files-search")
-    chord("ctrl", "bracketleft")
+    do.click("files-search")
+    do.chord("ctrl", "bracketleft")
     check("files.commands-chord-from-field", title()[0] == "Pictures" and any((i or "").startswith("files-search") for i in focused(a)),
           {"title": title(), "focused": focused(a)})
     # The sidebar and the table are two panels, each a focus scope (D220): the table handles Select
@@ -281,7 +333,7 @@ def files_checks(a):
         d = a.inspect.call("commands") or {}
         return d.get("focus"), next((c.get("isEnabled") for c in d.get("commands") or [] if c.get("id") == "edit.selectAll"), None), d.get("errors")
     in_sidebar = select_all()
-    click(a, "files-table-20")
+    do.click("files-table-20")
     in_table = wait_for(lambda: (lambda r: r if r[0] == ["table"] else None)(select_all())) or select_all()
     check("files.commands-select-all-follows-panel", in_sidebar[:2] == (["sidebar"], False) and in_table[:2] == (["table"], True)
           and not in_sidebar[2] and not in_table[2], {"search field focused": in_sidebar, "table pressed": in_table})
@@ -289,6 +341,7 @@ def files_checks(a):
 
 def messages_checks(a):
     """The Messages prototype (messages/messages.tsx)."""
+    do = Answered(a)
     states = lambda id: node(a, id).get("states") or []
 
     def thread():
@@ -344,17 +397,19 @@ def messages_checks(a):
     check("messages.open-reads", node(a, "messages-list-2").get("label") == "Theo Lindqvist" and "selected" in states("messages-list-2"),
           node(a, "messages-list-2").get("label"))
     # Sending: the thread and the conversation list follow.
-    click(a, "messages-list-4")
-    click(a, "messages-field")
-    typed("See you at seven")
+    do.click("messages-list-4")
+    do.click("messages-field")
+    do.typed("See you at seven")
     check("messages.send-enabled", "disabled" not in states("messages-send"), states("messages-send"))
-    key("Return")
+    do.key("Return")
     rows, opts = thread(), options()
     ok, _ = in_view(a, "messages-thread", rows[-1]["id"]) if rows else (False, None)
     check("messages.send-adds-and-reorders", rows and rows[-1].get("label") == "You: See you at seven" and ok
           and opts and opts[0].get("id") == "messages-list-4" and "disabled" in states("messages-send"),
           [rows[-1].get("label") if rows else None, ok, [o.get("id") for o in opts[:3]], states("messages-send")])
-    time.sleep(2.0)
+    replied = lambda: (thread() or [{}])[-1].get("label", "").startswith("Jonah Becker: ")
+    wait_until("prototypes.reply", replied, timeout=6)
+    do.settle()
     rows = thread()
     check("messages.reply-arrives", rows and rows[-1].get("label", "").startswith("Jonah Becker: ")
           and node(a, "messages-list-4").get("label") == "Jonah Becker" and header() == "Jonah Becker",
@@ -365,9 +420,9 @@ def messages_checks(a):
         lb = bounds(a, "messages-thread")
         return sorted((r["id"], round(r["bounds"][1])) for r in thread() if r.get("bounds") and lb
                       and r["bounds"][1] >= lb[1] and r["bounds"][1] + r["bounds"][3] <= lb[1] + lb[3])
-    click(a, "messages-list-1")
-    click(a, "messages-field")
-    typed("One more thing")
+    do.click("messages-list-1")
+    do.click("messages-field")
+    do.typed("One more thing")
     key("Return")
     a.inspect.call("scroll", id="messages-thread", y=2000)
     time.sleep(0.5)
@@ -381,24 +436,24 @@ def messages_checks(a):
     key("Return")
     check("messages.empty-return-sends-nothing", "disabled" in states("messages-send") and len(options()) == before, states("messages-send"))
     # The search filters the conversations by name and by what was said.
-    click(a, "messages-search")
-    typed("lindqvist")
+    do.click("messages-search")
+    do.typed("lindqvist")
     ids = [o.get("id") for o in options()]
     check("messages.search-by-name", ids == ["messages-list-2"], ids)
-    key("Escape")
-    typed("oranges")
+    do.key("Escape")
+    do.typed("oranges")
     ids = [o.get("id") for o in options()]
     check("messages.search-by-message", 0 < len(ids) < 16 and "messages-list-1" in ids, ids)
-    key("Escape")
-    typed("zebra")
+    do.key("Escape")
+    do.typed("zebra")
     empty = node(a, "messages-list-empty")
     check("messages.search-no-matches", not options() and empty.get("label") == "No Matches", [len(options()), empty.get("label")])
-    key("Escape")
+    do.key("Escape")
     check("messages.search-cleared", len(options()) == 16, len(options()))
     # The compose field grows a line for each line of text; Shift+Return and Option+Return start a
     # line, Return sends. The thread's end stays in view in every frame as the field grows.
-    click(a, "messages-list-5")
-    click(a, "messages-field")
+    do.click("messages-list-5")
+    do.click("messages-field")
     h0 = bounds(a, "messages-field")[3]
 
     def drawn_during(act, settle=0.4):
@@ -434,7 +489,7 @@ def messages_checks(a):
 
     # At the end: the last row keeps its distance from the field in every frame, the first
     # included, as the field grows a line and shrinks back.
-    typed("Two lines")
+    do.typed("Two lines")
     g0 = gap_now()
     grow = drawn_during(lambda: key("shift+Return"))
     h1 = bounds(a, "messages-field")[3]
@@ -480,15 +535,15 @@ def messages_checks(a):
     check("messages.end-in-view-as-window-resizes", same(gaps(shorter), g1) and same(gaps(taller), g1) and len(heights(shorter)) > 0,
           {"before": g1, "shorter": gaps(shorter)[:8], "taller": gaps(taller)[:8], "frames": [len(shorter), len(taller)]})
     # The field holds "Two lines"; on to two lines of text.
-    key("ctrl+End")
-    key("shift+Return")
-    typed("in one message")
+    do.key("ctrl+End")
+    do.key("shift+Return")
+    do.typed("in one message")
     h1 = bounds(a, "messages-field")[3]
-    key("shift+Return")
-    typed("and a third")
+    do.key("shift+Return")
+    do.typed("and a third")
     h2 = bounds(a, "messages-field")[3]
     check("messages.field-grows-again", abs(h2 - h1 - FIELD_LINE) < 0.5, [h1, h2])
-    key("Return")
+    do.key("Return")
     rows = thread()
     last = rows[-1] if rows else {}
     ok, _ = in_view(a, "messages-thread", last.get("id")) if rows else (False, None)
@@ -501,10 +556,10 @@ def messages_checks(a):
     # lines tall and clips the text, and the caret's line is inside the box in every frame drawn
     # while typing, the frame of each key included (the renderer follows the caret in the frame
     # of the edit). `visible` is the part of the field its box leaves visible.
-    typed("One")
+    do.typed("One")
     for word in ["Two", "Three", "Four", "Five"]:
-        key("shift+Return")
-        typed(word)
+        do.key("shift+Return")
+        do.typed(word)
     h5 = bounds(a, "messages-field")[3]
 
     def past_end():
@@ -525,7 +580,7 @@ def messages_checks(a):
             outside.append({"caret": [round(x, 1) for x in c], "visible": [round(x, 1) for x in v], "field": [round(x, 1) for x in r]})
     check("messages.caret-in-view-past-fifth-line", abs(h5 - h0 - 4 * FIELD_LINE) < 0.5 and overflowing > 0 and past and not outside,
           {"five lines": h5, "frames": len(past), "overflowing": overflowing, "outside": outside[:4]})
-    key("Return")
+    do.key("Return")
     header_checks(a)
     compose_checks(a)
 
@@ -567,6 +622,7 @@ def compose_checks(a):
     edge at the side pane's content inset, where the search field below ends; named New Message
     (its tooltip too); in the tree after the lights and before the search field, so Tab reaches
     it there."""
+    do = Answered(a)
     cb, zb, sb_ = bounds(a, "messages-compose"), bounds(a, "messages-close"), bounds(a, "messages-search")
     n = node(a, "messages-compose")
     check("messages.compose-level-with-lights", cb is not None and zb is not None and abs((cb[1] + cb[3] / 2) - (zb[1] + zb[3] / 2)) <= 0.5,
@@ -581,10 +637,10 @@ def compose_checks(a):
     check("messages.compose-named-and-in-order", n is not None and n.get("role") == "button" and n.get("label") == "New Message"
           and order == ["messages-close", "messages-compose", "messages-search"], {"role": n and n.get("role"), "label": n and n.get("label"), "order": order})
     # From the keyboard: Shift-Tab from the search field reaches it, Tab goes back.
-    click(a, "messages-search")
-    key("shift+Tab")
+    do.click("messages-search")
+    do.key("shift+Tab")
     back = focused(a)
-    key("Tab")
+    do.key("Tab")
     fwd = focused(a)
     check("messages.compose-by-keyboard", "messages-compose" in back and "messages-compose" not in fwd
           and any((i or "").startswith("messages-search") for i in fwd), {"after shift-Tab": back, "after Tab": fwd})
@@ -633,9 +689,10 @@ def header_checks(a):
     rest is level with the first row at the top and the last at the end, in the thread (whose
     top content inset is the header's height) and in the conversation list (a List, whose rows
     start 3 pt in: the general rule, that a bar follows its list's content inset)."""
-    click(a, "messages-list-2")
+    do = Answered(a)
+    do.click("messages-list-2")
     on_two = node(a, "messages-header-title")
-    click(a, "messages-list-1")
+    do.click("messages-list-1")
     title = node(a, "messages-header-title")
     check("messages.header-names-the-conversation", on_two and on_two.get("label") == "Theo Lindqvist" and on_two.get("role") == "heading"
           and title and title.get("label") == "Maya Okafor", [on_two and on_two.get("label"), title and title.get("label")])
@@ -671,8 +728,7 @@ def header_checks(a):
     check("messages.name-button-lights-one-line", len(mids) == 3 and max(mids) - min(mids) <= 0.5, {"lights, button, name centres": mids})
     # At the top: the first message starts at the header's bottom, fully visible.
     a.inspect.call("scroll", id="messages-thread", y=0)
-    a.inspect.idle(5)
-    time.sleep(0.3)
+    do.settle()
     rows = rows_now()
     first = rows[0]["bounds"] if rows else None
     check("messages.first-message-below-header", first is not None and rows[0]["id"] == "messages-m-1" and abs(first[1] - (hb[1] + hb[3])) < 0.5,
@@ -855,8 +911,8 @@ def files():
 
 def files_ink():
     """T523: in the Files window every column's text is the primary text token, the name's ink
-    and Date Modified's, Size's and Kind's alike, in a row at rest and in a selected row, light and
-    dark (owner, 2026-12-22: "Let's have the table content text be white, not grey (change base
+    and Date Modified's, Size's and Kind's alike, in a row at rest and in a selected row without the
+    focus; and the accent's ink in all of them in a selected row with it (T642); light and dark (owner, 2026-12-22: "Let's have the table content text be white, not grey (change base
     component)."; until then, T191, the other columns were in the lighter secondary ink, which
     this check held, and which run 51096458417 saw fail on the new table: every column 214 in
     dark at rest). Read from the window's pixels: a column's ink is its strongest difference from
@@ -872,21 +928,22 @@ def files_ink():
         a.wait_sockets()
         a.inspect.idle(5)
         time.sleep(0.5)
+        do = Answered(a)
         diff = lambda c, e: max(abs(c[i] - e[i]) for i in range(3))
         heads = {c: bounds(a, f"files-table-h-{c}") for c in ("name", "modified", "size", "kind")}
 
-        def inks(row, name):
-            a.inspect.idle(5)
-            time.sleep(0.2)
+        def inks(row, name, on_accent=False):
+            do.settle()
             b = bounds(a, row)
             path = os.path.join(d, f"{name}.png")
             a.inspect.call("snapshot", path=path, rect=[int(b[0]), int(b[1]), int(b[2]), int(b[3])])
             im = Image.open(path).convert("RGB")
             sx = im.width / int(b[2])
             ground = im.getpixel((int(4 * sx), im.height // 2))
-            # The primary token over this ground: black at 90% in light, white at 90% in dark.
-            ink = 255 if dark else 0
-            out = {"token": round(max(abs(0.9 * (ink - g)) for g in ground[:3]))}
+            # The primary token over this ground: black at 90% in light, white at 90% in dark. On the
+            # accent, its own ink, #1a1a1a in both.
+            ink, cover = (0x1a, 1) if on_accent else (255 if dark else 0, 0.9)
+            out = {"token": round(max(abs(cover * (ink - g)) for g in ground[:3]))}
             for c, h in heads.items():
                 x0 = h[0] + (18 + 26 if c == "name" else 8) - int(b[0])
                 x1 = min(h[0] + h[2] - 8 - int(b[0]), int(b[2]) - 1)
@@ -901,12 +958,15 @@ def files_ink():
         for dark in (False, True):
             mode = "dark" if dark else "light"
             a.inspect.call("appearance", dark=dark)
-            time.sleep(0.3)
+            do.settle()
             rest = inks(row, f"{mode}-rest")
             check(f"files.primary-columns.{mode}.rest", primary(rest), rest)
-            click(a, row)
-            sel = inks(row, f"{mode}-selected")
+            do.click(row)
+            sel = inks(row, f"{mode}-selected", on_accent=True)
             check(f"files.primary-columns.{mode}.selected", "selected" in (node(a, row).get("states") or []) and primary(sel), sel)
+            do.click("files-search")
+            sel = inks(row, f"{mode}-selected-without-focus")
+            check(f"files.primary-columns.{mode}.selected-without-focus", "selected" in (node(a, row).get("states") or []) and primary(sel), sel)
             modclick(a, row, "ctrl")
     finally:
         a.stop()
@@ -914,32 +974,26 @@ def files_ink():
 
 def desktop_messages_commands(a):
     """Messages' menus in the global bar come from its commands (messages/commands.ts, T468)."""
+    do = Answered(a)
     bar, field = "desktop-bar-messages", "desktop-messages-field"
     disabled = lambda id: "disabled" in (node(a, id).get("states") or [])
     value = lambda: node(a, field).get("value") or ""
     said = lambda: [n.get("label") for n in walk(node(a, "desktop-messages-thread")) if n.get("role") == "listitem"]
 
-    def settle():
-        a.inspect.idle(5)
-        time.sleep(0.3)
-
     def item(menu, id):
         """Opens the menu and gives the row, and whether it can be pressed."""
-        click(a, f"{bar}-{menu}")
-        settle()
+        do.click(f"{bar}-{menu}")
         row = f"{bar}-{menu}-menu-{id}"
         return row, bool(node(a, row)) and not disabled(row)
 
     def shut():
-        key("Escape")
-        settle()
+        do.key("Escape")
 
     def pick(row, can):
         """Presses the row; one that cannot be pressed closes the menu instead, which would else stay
         open over the window and hide what the check reads next."""
         if can:
-            click(a, row)
-            settle()
+            do.click(row)
         else:
             shut()
 
@@ -952,21 +1006,18 @@ def desktop_messages_commands(a):
         shut()
         return [command, button, in_menu]
 
-    click(a, field)
-    settle()
+    do.click(field)
     empty = send_state()
-    typed("From the menu")
-    settle()
+    do.typed("From the menu")
     full = send_state()
     row, can = item("conversation", "conversation.send")
     others = [i for i in ("markAsRead", "markAsUnread", "delete") if not disabled(f"{bar}-conversation-menu-conversation.{i}")]
     pick(row, can)
     by_menu = [value(), "You: From the menu" in said()]
     # The field's Return runs the same send.
-    click(a, field)
-    typed("By Return")
-    key("Return")
-    settle()
+    do.click(field)
+    do.typed("By Return")
+    do.key("Return")
     by_key = [value(), "You: By Return" in said()]
     check("desktop.commands.send-menu-follows-command", empty == [False] * 3 and full == [True] * 3 and not others
           and by_menu == ["", True] and by_key == ["", True] and send_state() == [False] * 3,
@@ -974,29 +1025,26 @@ def desktop_messages_commands(a):
 
     # The desktop's own Select All: Mod+A and Edit > Select All select the field's text, and the item
     # can be pressed only when there is text.
-    click(a, field)
-    settle()
+    do.click(field)
     nothing = item("edit", "edit.selectAll")[1]
     shut()
-    typed("to be replaced")
-    key("ctrl+a")
-    typed("by key")
-    settle()
+    do.typed("to be replaced")
+    do.key("ctrl+a")
+    do.typed("by key")
     after_key = value()
     row, can = item("edit", "edit.selectAll")
     pick(row, can)
-    typed("by menu")
-    settle()
+    do.typed("by menu")
     after_menu = value()
     check("desktop.commands.select-all-in-field", not nothing and can and after_key == "by key" and after_menu == "by menu",
           {"empty": nothing, "with text": can, "after the key": after_key, "after the item": after_menu})
-    key("ctrl+a")
-    key("BackSpace")
-    settle()
+    do.key("ctrl+a")
+    do.key("BackSpace")
 
 
 def desktop_checks(a):
     """The desktop shell prototype (desktop/desktop.tsx), both layouts."""
+    do = Answered(a)
     exists = lambda id: bool(node(a, id))
     D = "desktop"
 
@@ -1037,31 +1085,25 @@ def desktop_checks(a):
     x, y = bounds(a, f"{D}-dock")[:2]
     pointer("move", int(x) - 200, int(y) - 40)
     pointer("click")
-    settle()
+    do.settle()
     check("desktop.bar.background-focuses-none", app_name() is None and covers() == ["files", "messages"] and not exists(f"{D}-bar-files-file"),
           [app_name(), covers()])
     # The dock focuses an app.
-    click(a, f"{D}-dock-messages")
-    settle()
+    do.click(f"{D}-dock-messages")
     check("desktop.bar.dock-focuses", app_name() == "Messages" and covers() == ["files"], [app_name(), covers()])
-    click(a, f"{D}-dock-files")
-    settle()
+    do.click(f"{D}-dock-files")
     # The global menus act on the focused app: Go > Downloads, then File > New Folder.
-    click(a, f"{D}-bar-files-go")
-    settle()
+    do.click(f"{D}-bar-files-go")
     opened = exists(f"{D}-bar-files-go-menu")
     open_states = node(a, f"{D}-bar-files-go").get("states") or []
-    click(a, f"{D}-bar-files-go-menu-go.place:downloads")
-    settle()
+    do.click(f"{D}-bar-files-go-menu-go.place:downloads")
     check("desktop.bar.menu-go", opened and "expanded" in open_states and head("files") == "Downloads" and not exists(f"{D}-bar-files-go-menu"),
           [opened, open_states, head("files")])
     before = node(a, f"{D}-files-title")
     n_before = [n.get("label") for n in walk(before) if n.get("label")]
-    click(a, f"{D}-bar-files-file")
-    settle()
+    do.click(f"{D}-bar-files-file")
     disabled = "disabled" in (node(a, f"{D}-bar-files-file-menu-file.newWindow").get("states") or [])
-    click(a, f"{D}-bar-files-file-menu-file.newFolder")
-    settle()
+    do.click(f"{D}-bar-files-file-menu-file.newFolder")
     n_after = [n.get("label") for n in walk(node(a, f"{D}-files-title")) if n.get("label")]
     check("desktop.bar.menu-new-folder", disabled and n_after != n_before and any("untitled folder" in str(n.get("label", "")).lower()
           for n in walk(node(a, f"{D}-files-table-list"))), [disabled, n_before, n_after])
@@ -1070,20 +1112,16 @@ def desktop_checks(a):
     first = next((n.get("id") for n in walk(node(a, f"{D}-files-table-list")) if n.get("role") == "row"
                   and in_view(a, f"{D}-files-table-list", n.get("id"))[0]), None)
     if first:
-        click(a, first)
-        settle()
-    click(a, f"{D}-bar-files-edit")
-    settle()
+        do.click(first)
+    do.click(f"{D}-bar-files-edit")
     item = node(a, f"{D}-bar-files-edit-menu-edit.selectAll")
     enabled = bool(item) and "disabled" not in (item.get("states") or [])
-    click(a, f"{D}-bar-files-edit-menu-edit.selectAll")
-    settle()
+    do.click(f"{D}-bar-files-edit-menu-edit.selectAll")
     rows_now = [n for n in walk(node(a, f"{D}-files-table-list")) if n.get("role") == "row"]
     check("desktop.bar.menu-select-all-in-table", enabled and rows_now and all("selected" in (n.get("states") or []) for n in rows_now),
           {"row pressed": first, "item": item and item.get("states"), "rows": len(rows_now),
            "selected": sum("selected" in (n.get("states") or []) for n in rows_now)})
-    key("Escape")
-    settle()
+    do.key("Escape")
     # The menu bar: with a menu open, the pointer on another title opens that one in its place
     # (no press), and Right moves on to the next; every row of every menu is the one menu size.
     titles = {t: centre(a, f"{D}-bar-files-{t}") for t in ("file", "edit", "view", "go", "window", "help")}
@@ -1092,22 +1130,21 @@ def desktop_checks(a):
     x, y = titles["file"]
     pointer("move", int(x), int(y))
     pointer("click")
-    settle()
+    do.settle()
     seen = [bar_open()]
     rows.update(item_rows(a))
     for t in ("edit", "view", "go"):
         x, y = titles[t]
         pointer("move", int(x), int(y))
-        settle()
+        wait_for(lambda: bar_open() == [t])
+        do.settle()
         seen.append(bar_open())
         rows.update(item_rows(a))
     pointer("move", 700, 600)
-    key("Right")
-    settle()
+    do.key("Right")
     seen.append(bar_open())
     rows.update(item_rows(a))
-    key("Escape")
-    settle()
+    do.key("Escape")
     check("desktop.bar.menus-switch", seen == [["file"], ["edit"], ["view"], ["go"], ["window"]] and not bar_open(), seen)
     off = {k: [h for _, h in v if h is None or abs(h - MENU_ROW) > 0.1] for k, v in rows.items()}
     check("desktop.bar.one-item-size", len(rows) >= 5 and not any(off.values()), {"surfaces": sorted(rows), "off": {k: v for k, v in off.items() if v}})
@@ -1136,8 +1173,7 @@ def desktop_checks(a):
 
     # Layout B: the menus in each window, the taskbar.
     a.action("test-layout")
-    settle()
-    time.sleep(0.5)
+    do.settle()
     check("desktop.task.opens", not exists(f"{D}-menubar") and exists(f"{D}-taskbar") and exists(f"{D}-window-files-go")
           and exists(f"{D}-window-messages-conversation") and covers() == ["files"]
           and "selected" in (node(a, f"{D}-taskbar-messages").get("states") or [])
@@ -1152,22 +1188,19 @@ def desktop_checks(a):
     settle()
     check("desktop.task.first-press-focuses-only", covers() == ["messages"] and not exists(f"{D}-window-files-go-menu")
           and "selected" in (node(a, f"{D}-taskbar-files").get("states") or []), [covers(), exists(f"{D}-window-files-go-menu")])
-    click(a, f"{D}-window-files-go")
-    settle()
+    do.click(f"{D}-window-files-go")
     opened = exists(f"{D}-window-files-go-menu")
-    click(a, f"{D}-window-files-go-menu-go.place:pictures")
-    settle()
+    do.click(f"{D}-window-files-go-menu-go.place:pictures")
     check("desktop.task.menu-in-window", opened and head("files") == "Pictures", [opened, head("files")])
     # Nothing changes on hover in the taskbar or the window's menu row.
     no_hover_change("desktop.task.no-hover-change", [f"{D}-taskbar-files", f"{D}-taskbar-messages", f"{D}-window-files-view", f"{D}-window-files-help"])
     # The taskbar focuses an app; the background focuses none.
-    click(a, f"{D}-taskbar-messages")
-    settle()
+    do.click(f"{D}-taskbar-messages")
     check("desktop.task.taskbar-focuses", covers() == ["files"] and "selected" in (node(a, f"{D}-taskbar-messages").get("states") or []), covers())
     x, y = bounds(a, f"{D}-taskbar")[:2]
     pointer("move", int(x) + 700, int(y) - 60)
     pointer("click")
-    settle()
+    do.settle()
     check("desktop.task.background-focuses-none", covers() == ["files", "messages"]
           and not any("selected" in (node(a, f"{D}-taskbar-{p}").get("states") or []) for p in ("files", "messages")), covers())
 
@@ -1477,13 +1510,14 @@ def materials_checks(a):
     a.action("test-loose")
     a.action("test-slow")
     settle()
-    looks_checks(a, settle, bar_point)
+    looks_checks(a, bar_point)
 
 
-def looks_checks(a, settle, bar_point):
+def looks_checks(a, bar_point):
     """T127's switches on the Materials desktop example: each starts where it was (the window
     material A, the selections Today), and each changes what is drawn when pressed, read from
     pictures of the parts it paints."""
+    do = Answered(a)
     from collections import Counter
     shots = os.path.join(KIT, "tests", "results", "looks")
     os.makedirs(shots, exist_ok=True)
@@ -1506,8 +1540,7 @@ def looks_checks(a, settle, bar_point):
         return tuple(round(sum(c[k] for c in px) / len(px)) for k in range(3))
 
     def pick(id):
-        click(a, id)
-        settle()
+        do.click(id)
 
     # The defaults: nothing already seen changes.
     check("looks.defaults", checked("mat-desk-chrome-material") and checked("mat-desk-looks-list-today") and checked("mat-desk-looks-sidebar-today"),
@@ -1527,7 +1560,7 @@ def looks_checks(a, settle, bar_point):
     x, y = bar_point("files")
     pointer("move", x, y)
     pointer("click")
-    settle()
+    do.settle()
     row = None
     for n in walk(node(a, "mat-desk-files-table")):
         if n.get("role") == "row" and str(n.get("id", "")).startswith("mat-desk-files-table-") and "header" not in str(n.get("id")):
@@ -1535,21 +1568,28 @@ def looks_checks(a, settle, bar_point):
             break
     pick(row)
     today = colour(row, "row-today")
-    # Accent: the accent (#f0b100) while the table has the focus. The switch takes the press, so
-    # the row is pressed again to give the table the focus back.
+    # Today is a table's own look, the accent (#f0b100) while it has the focus (T642). The switch takes
+    # the press, so the row is pressed again to give the table the focus back.
     pick("mat-desk-looks-list-accent")
     pick(row)
     accent = colour(row, "row-accent")
+    # Gray: the same with the focus as without it.
+    pick("mat-desk-looks-list-fill")
+    pick(row)
+    gray = colour(row, "row-gray")
     # Tint: a tint of the accent, focused or not.
     pick("mat-desk-looks-list-tint")
     tint = colour(row, "row-tint")
+    # The switch has the focus, so Today is gray, until the row is pressed.
     pick("mat-desk-looks-list-today")
+    away = colour(row, "row-today-away")
+    pick(row)
     back = colour(row, "row-today-again")
     yellow = lambda c: c[0] - c[2]
     check("looks.selection-switches",
-          yellow(today) < 12 and abs(accent[0] - 0xf0) <= 6 and abs(accent[1] - 0xb1) <= 6 and accent[2] <= 8
-          and yellow(tint) > 40 and sum(tint) > sum(accent) and back == today,
-          {"today": today, "accent": accent, "tint": tint, "today again": back})
+          abs(accent[0] - 0xf0) <= 6 and abs(accent[1] - 0xb1) <= 6 and accent[2] <= 8 and today == accent == back
+          and yellow(gray) < 12 and away == gray and yellow(tint) > 40 and sum(tint) > sum(accent),
+          {"today": today, "accent": accent, "gray": gray, "tint": tint, "today without the focus": away, "today again": back})
     # The sidebar's: Tint paints the selected place's row with the accent's tint; Today, as before.
     # (Means: the row is over the translucent chrome, whose pixels vary with what is behind.)
     place = next((n["id"] for n in walk(node(a, side)) if "selected" in (n.get("states") or []) and n.get("role") == "treeitem"), None)
@@ -1574,6 +1614,7 @@ def corners_checks(a):
     under the bar at the screen's sides are black). The curves are the renderer's continuous
     corners: a quarter superellipse of 1.25 r, exponent 2^1.5; once 1.25 r reaches half the
     shorter side, of that half side, exponent 2.1435."""
+    do = Answered(a)
     import tempfile
     from PIL import Image
     W, H, BAR_H = 1200, 760, 28
@@ -1635,7 +1676,7 @@ def corners_checks(a):
         a.action(f"corners-radius-r{radius}")
         for fit in ("clear", "centre", "float", "capsule", "black"):
             a.action(f"corners-bar-{fit}")
-            settle()
+            do.settle()
             pic = picture()
             px = corner_pixels(pic)
             first, last = ends()
@@ -1671,7 +1712,7 @@ def corners_checks(a):
             check(f"corners.r{radius}-{fit}", ok, seen)
     a.action("corners-bar-clear")
     a.action("corners-radius-square")
-    settle()
+    do.settle()
     # The other switches hold across these (T127): a window material and the selection looks,
     # chosen, stay chosen through a new corner, the two newer top bars (the black bar moves the
     # window material's control off the band) and a new case, which draw the desktop again from
@@ -1884,6 +1925,7 @@ def launcher_checks(a):
     arrows and Return act on the rows shown; Escape clears, then closes; with the files 150 ms
     late, the rows above the selection do not move and Return opens the row that was on screen;
     the roles and names say a search field, a list of results and rows named by their text."""
+    do = Answered(a)
     def options():
         r = node(a, "launcher-results")
         return [(n.get("id"), n.get("label"), "selected" in (n.get("states") or [])) for n in walk(r) if n.get("role") == "option"] if r else []
@@ -1899,7 +1941,7 @@ def launcher_checks(a):
     if "launcher-field" not in focused(a):
         a.inspect.act("launcher-field", "focus")
     check("launcher.field-role", field.get("role") == "textbox" and field.get("label") == "Search", [field.get("role"), field.get("label")])
-    typed("re")
+    do.typed("re")
     rows = wait_for(lambda: len(options()) > 4 and options())
     names = [o[1] for o in rows or []]
     lst = node(a, "launcher-results")
@@ -1907,23 +1949,23 @@ def launcher_checks(a):
     check("launcher.rows-named", names[:4] == ["Recorder", "Remote Desktop Connection Manager for Teams and Classrooms", "Spreadsheets", "Screenshot"]
           and any(str(n).endswith(".pdf") or "." in str(n) for n in names[4:]), names[:8])
     check("launcher.first-selected", selected() == "Recorder", [selected()])
-    key("Down")
-    key("Down")
+    do.key("Down")
+    do.key("Down")
     check("launcher.arrows-move", wait_for(lambda: selected() == "Spreadsheets") and "launcher-field" in focused(a), [selected(), focused(a)])
-    key("Up")
+    do.key("Up")
     check("launcher.up-moves", wait_for(lambda: selected() == "Remote Desktop Connection Manager for Teams and Classrooms"), [selected()])
-    key("Down")
-    key("Return")
+    do.key("Down")
+    do.key("Return")
     got = wait_for(lambda: opened() != "none" and opened())
     check("launcher.return-opens-shown", str(got).startswith("Spreadsheets|") and str(got).endswith("|3|open") and out(a, "open") == "no", [got, out(a, "open")])
 
     # A calculation: its row is named with the answer and the expression, and Return copies it.
     a.inspect.act("launcher-reopen")
     check("launcher.focus-on-reopen", wait_for(lambda: "launcher-field" in focused(a)), focused(a))
-    typed("2+2*3")
+    do.typed("2+2*3")
     calc = wait_for(lambda: options() and options()[0])
     check("launcher.calculation-row", calc and calc[1] == "8, 2 + 2 × 3" and calc[2], calc)
-    key("Return")
+    do.key("Return")
     got = wait_for(lambda: opened().startswith("8|") and opened())
     check("launcher.calculation-copies", str(got).endswith("|1|copy"), [opened()])
 
@@ -1931,28 +1973,28 @@ def launcher_checks(a):
     # Command-Down and Command-Up move by section, Command-Return reveals the row on screen.
     a.inspect.act("launcher-reopen")
     wait_for(lambda: "launcher-field" in focused(a))
-    typed("re")
+    do.typed("re")
     wait_for(lambda: len(options()) > 4 and options())
-    key("ctrl+Down")
+    do.key("ctrl+Down")
     to_files = wait_for(lambda: "." in str(selected() or "") and selected())
-    key("ctrl+Up")
+    do.key("ctrl+Up")
     back = wait_for(lambda: selected() == "Recorder" and selected())
     check("launcher.mod-arrows-move-by-section", bool(to_files) and back == "Recorder" and "launcher-field" in focused(a), [to_files, selected(), focused(a)])
-    key("ctrl+Down")
+    do.key("ctrl+Down")
     shown = wait_for(lambda: "." in str(selected() or "") and selected())
-    key("ctrl+Return")
+    do.key("ctrl+Return")
     got = wait_for(lambda: opened().endswith("|reveal") and opened())
     check("launcher.mod-return-reveals", bool(shown) and bool(got) and str(shown).split(",")[0] in str(got), [shown, opened()])
 
     # Escape clears the text and stays; a second Escape closes.
     a.inspect.act("launcher-reopen")
     wait_for(lambda: "launcher-field" in focused(a))
-    typed("zzqx")
+    do.typed("zzqx")
     check("launcher.no-results", wait_for(lambda: bool(node(a, "launcher-none"))), [options()])
     key("Escape")
     check("launcher.escape-clears", wait_for(lambda: node(a, "launcher-field").get("value", "") == "" and out(a, "open") == "yes")
           and not node(a, "launcher-none"), [node(a, "launcher-field").get("value"), out(a, "open")])
-    key("Escape")
+    do.key("Escape")
     check("launcher.escape-closes", wait_for(lambda: out(a, "open") == "no" and not node(a, "launcher")), [out(a, "open")])
 
     # The files late (1.5 s in the test app, so that the keys land first): the rows shown first keep their places and the selection, and
@@ -1969,7 +2011,7 @@ def launcher_checks(a):
     check("launcher.late-apps-first", early and len(early) == 6 and all("." not in o[1] for o in early), [o[1] for o in early or []])
     check("launcher.late-appends-below", early and len(late) > len(early) and [o[1] for o in late[:len(early)]] == [o[1] for o in early]
           and selected() == "Spreadsheets", [len(early or []), len(late), selected()])
-    key("Return")
+    do.key("Return")
     got = wait_for(lambda: opened().startswith("Spreadsheets|") and opened())
     check("launcher.late-opens-shown", str(got).endswith("|3|open"), [opened()])
 
@@ -1992,13 +2034,13 @@ def app_grid_checks(a):
     focused); the arrows move over rows and columns as drawn; Return opens the selected app; typing
     filters; Escape clears the text, then leaves; a group opens and Escape closes it first; the grid
     is a grid of rows of buttons named by their apps."""
+    do = Answered(a)
     states = lambda id: node(a, id).get("states") or []
     sel = lambda: [n.get("id") for n in walk(node(a, "ag-grid")) if n.get("role") == "button" and "selected" in (n.get("states") or [])]
 
     def reopen():
         a.action("test-reopen")
-        a.inspect.idle(5)
-        time.sleep(0.3)
+        do.settle()
 
     grid = node(a, "ag-grid")
     rows = [n for n in walk(grid) if n.get("role") == "row"]
@@ -2015,7 +2057,7 @@ def app_grid_checks(a):
     # under Settings, 7 a row).
     seen = []
     for k, want in (("Right", "ag-grid-settings"), ("Down", "ag-grid-videos"), ("Left", "ag-grid-notes"), ("Up", "ag-grid-files")):
-        key(k)
+        do.key(k)
         seen.append((k, sel()))
     check("app-grid.arrows", [s for _, s in seen] == [["ag-grid-settings"], ["ag-grid-videos"], ["ag-grid-notes"], ["ag-grid-files"]], seen)
     b0, b1, b2 = (node(a, i).get("bounds") or [0, 0, 0, 0] for i in ("ag-grid-settings", "ag-grid-videos", "ag-grid-notes"))
@@ -2026,38 +2068,38 @@ def app_grid_checks(a):
     check("app-grid.down-stops-at-the-last-row", sel() == ["ag-grid-solitaire"], sel())
 
     # Return opens the selected app, and the launcher goes.
-    key("Return")
+    do.key("Return")
     a.inspect.idle(5)
     check("app-grid.return-opens", out(a, "ag-opened") == "Solitaire Deluxe" and out(a, "ag-open") == "false" and not node(a, "ag"),
           [out(a, "ag-opened"), out(a, "ag-open")])
 
     # Typing filters in place, the first match selected; Return opens it.
     reopen()
-    typed("ma")
+    do.typed("ma")
     a.inspect.idle(5)
     names = [n.get("label") for n in walk(node(a, "ag-grid")) if n.get("role") == "button"]
     check("app-grid.typing-filters", names == ["Mail", "Maps"] and sel() == ["ag-grid-mail"] and node(a, "ag-search").get("value") == "ma",
           [names, sel(), node(a, "ag-search").get("value")])
-    key("Right")
-    key("Return")
+    do.key("Right")
+    do.key("Return")
     a.inspect.idle(5)
     check("app-grid.return-opens-filtered", out(a, "ag-opened") == "Maps", out(a, "ag-opened"))
 
     # Escape: the text first, then the launcher.
     reopen()
-    typed("ca")
+    do.typed("ca")
     key("Escape")
     a.inspect.idle(5)
     first = [node(a, "ag-search").get("value"), out(a, "ag-open"), sel()]
-    key("Escape")
+    do.key("Escape")
     a.inspect.idle(5)
     check("app-grid.escape-clears-then-leaves", first[0] in ("", None) and first[1] == "true" and first[2] == ["ag-grid-files"] and out(a, "ag-open") == "false",
           [first, out(a, "ag-open")])
 
     # A group: End reaches it, Return opens it with its first app selected, Escape closes it.
     reopen()
-    key("End")
-    key("Return")
+    do.key("End")
+    do.key("Return")
     a.inspect.idle(5)
     f = node(a, "ag-folder")
     inner = [n.get("label") for n in walk(node(a, "ag-folder-grid")) if n.get("role") == "button" and "selected" in (n.get("states") or [])]
@@ -2066,13 +2108,13 @@ def app_grid_checks(a):
     a.inspect.idle(5)
     check("app-grid.escape-closes-the-group-first", not node(a, "ag-folder") and out(a, "ag-open") == "true" and sel() == ["ag-grid-folder-utilities"],
           [bool(node(a, "ag-folder")), out(a, "ag-open"), sel()])
-    key("Escape")
+    do.key("Escape")
     a.inspect.idle(5)
     check("app-grid.escape-leaves", out(a, "ag-open") == "false", out(a, "ag-open"))
 
     # The pointer: a press on an app opens it; a press on the empty space around the grid leaves.
     reopen()
-    click(a, "ag-grid-maps")
+    do.click("ag-grid-maps")
     a.inspect.idle(5)
     check("app-grid.press-opens", out(a, "ag-opened") == "Maps" and out(a, "ag-open") == "false", [out(a, "ag-opened"), out(a, "ag-open")])
     reopen()
@@ -2104,6 +2146,7 @@ def notification_checks(a):
     choice of 2026-12-21: on hover, never behind a menu), and an action is done in one press; the
     center is a list that the keyboard reaches from the clock and leaves by Escape, where clearing
     one, a group and all removes what it says."""
+    do = Answered(a)
     present = lambda id: bool(node(a, id))
     away = lambda: pointer("move", *(int(v) for v in centre(a, "notify-field")))
     # The field has the focus when the banners arrive (3 s after the window opened), the pointer
@@ -2163,16 +2206,14 @@ def notification_checks(a):
     # The close control, reached under the pointer, dismisses the banner.
     pointer("move", *(int(v) for v in centre(a, "notify-banner-battery-open")))
     wait_for(lambda: present("notify-banner-battery-close"))
-    click(a, "notify-banner-battery-close")
-    time.sleep(0.3)
+    do.click("notify-banner-battery-close")
     check("notify.banner.close", not node(a, "notify-banner-battery"), None)
     away()
 
     # The clock from the keyboard: the center opens with the focus inside it, as a list.
     a.inspect.act("notify-clock", "focus")
-    time.sleep(0.2)
-    key("space")
-    time.sleep(0.4)
+    do.settle()
+    do.key("space")
     center = node(a, "notify-center")
     lst = node(a, "notify-center-list")
     items = [n for n in walk(lst) if n.get("role") == "listitem"] if lst else []
@@ -2189,26 +2230,21 @@ def notification_checks(a):
         seen.append(focused(a))
     check("notify.center.tab-inside", all(f and all(i in inside() for i in f) for f in seen) and len({tuple(f) for f in seen}) > 2, seen)
     # Escape closes it and gives the focus back to the clock.
-    key("Escape")
-    time.sleep(0.4)
+    do.key("Escape")
     check("notify.center.escape", not node(a, "notify-center") and "notify-clock" in focused(a), focused(a))
 
     # Clearing, with the center open again.
-    key("space")
-    time.sleep(0.4)
+    do.key("space")
     labels = lambda: [n.get("label") for n in walk(node(a, "notify-center-list")) if n.get("role") == "listitem"]
     before = labels()
-    click(a, "notify-center-event-close")
-    time.sleep(0.3)
+    do.click("notify-center-event-close")
     after = labels()
     check("notify.clear-one", "Calendar: Design review" in before and "Calendar: Design review" not in after and len(after) == len(before) - 1, [before, after])
     group = node(a, "notify-center-group-messages")
-    click(a, "notify-center-group-messages-clear")
-    time.sleep(0.3)
+    do.click("notify-center-group-messages-clear")
     check("notify.clear-group", bool(group) and not node(a, "notify-center-group-messages")
           and not any(str(l).startswith("Messages:") for l in labels()), labels())
-    click(a, "notify-center-clear-all")
-    time.sleep(0.3)
+    do.click("notify-center-clear-all")
     said = [n.get("label") for n in walk(node(a, "notify-center")) if n.get("label")]
     check("notify.clear-all", not node(a, "notify-center-list") and "No Notifications" in said, [labels(), said])
 
@@ -2224,8 +2260,8 @@ def notifications():
         a.stop()
 
 
-# How the edge's motion is judged (T553). The edge is on a spring with no bounce (CROP_MOTION's
-# `edge`, [seconds, bounce]): from rest at `start` to rest at `end`, its distance from `end` is
+# How a motion is judged (T553). The edge is on a spring with no bounce, the system's standard
+# (kit/docs/motion.md: `motion-move` out, `motion-move-out` back): from rest at `start` to rest at `end`, its distance from `end` is
 # (1 + ωτ)·e^(−ωτ) of the whole, τ after it starts, ω = 2π / seconds. The check judges each drawn
 # frame's position against that curve, at the frame's own time, and nothing else.
 #
@@ -2239,8 +2275,7 @@ def notifications():
 # motion did not have).
 #
 # So the verdict asks one question, in time and with no speed in it: is there a moment the design's
-# spring starts (CROP_MOTION's `edge`, read from desktop.tsx, the value the test app moves with)
-# such that every frame's position is the curve's at some moment within that frame's own window?
+# spring starts (its duration read from the standard's own class) such that every frame's position is the curve's at some moment within that frame's own window?
 # Each frame bounds the start between two values; the windows agree or they do not, and how far
 # they disagree is in milliseconds. The duration is not fitted: the renderer moves the edge with
 # ω = 2π / seconds exactly (its spring), so the design's value is the motion's, and what pacing
@@ -2254,19 +2289,22 @@ def notifications():
 # a point the renderer's own arithmetic and its settling are not the analytic curve (the proof on
 # the remote machine, 2026-12-22: in 7 of 20 pinned rounds the first frame and the frames under
 # 0.1 pt could not both be within their windows, by 2.3 to 4.3 ms; from a point up, every round
-# needs 0 ms). The end is judged apart, in points: at rest, and the step that crosses into the last
-# point under 2 pt (a spring at 0.45 s moves about 14 pt/s there: a frame would have to take 140
-# ms to step 2 pt), so a motion that does not ease, or that jumps to rest, fails there.
+# needs 0 ms). The end is judged apart: at rest, and a step of more than 2 pt that crosses into the
+# last point is one the spring itself has made by that frame's record, so a motion that does not
+# ease, or that jumps to rest, fails there. (Until 2026-12-26 any such step failed. A fade of 0.25 s
+# makes it by itself when a frame takes 60 ms: run 51934131517 on x86_64, 3.34 to 0.92 in 65 ms.)
 #
 # Not a sleep, not a retry, not a looser bound: the frames are the same, read against time.
 EDGE_SLACK = 2.0
 
 
-def crop_spring():
-    """CROP_MOTION's edge spring, [seconds, bounce], as desktop/desktop.tsx declares it."""
-    src = open(os.path.join(HERE, "..", "desktop", "desktop.tsx")).read()
-    m = re.search(r"export const CROP_MOTION\b[^=]*=\s*\{\s*edge:\s*\[\s*([0-9.]+)\s*,\s*([0-9.]+)\s*\]", src)
-    return float(m.group(1)), float(m.group(2))
+def standard(name):
+    """A standard motion's seconds, as its class declares them (packages/style/utilities.css): each
+    is a spring with no bounce (D229), which is what `edge_verdict` judges."""
+    src = open(os.path.join(KIT, "packages", "style", "utilities.css")).read()
+    seconds, bounce = re.search(r"@utility %s \{ --ui-spring: ([0-9.]+) ([0-9.]+); \}" % re.escape(name), src).groups()
+    assert float(bounce) == 0, f"{name} has a bounce of {bounce}: this verdict judges a spring with none (T553)"
+    return float(seconds)
 
 
 def edge_verdict(widths, end, seconds):
@@ -2287,8 +2325,6 @@ def edge_verdict(widths, end, seconds):
         faults.append(f"stops {round(abs(widths[-1][1] - end), 2)} pt from rest")
     into = next((i for i in range(first + 1, len(widths)) if abs(widths[i][1] - end) < 1.0), None)
     step_in = abs(widths[into][1] - widths[into - 1][1]) if into else None
-    if step_in is not None and step_in > 2.0:
-        faults.append(f"steps {round(step_in, 2)} pt into the last point from rest")
 
     def spent(r):
         # How far along the curve a distance from rest is: x = ωτ where (1 + x)·e^(−x) = r / dist.
@@ -2305,15 +2341,19 @@ def edge_verdict(widths, end, seconds):
         seen["faults"] = faults
         return False, seen
 
-    def disagree(k):
-        # With k = 1/ω (ms), frame i puts the start in [a − x·k, b − x·k]: by how much the
-        # latest lower bound passes the earliest upper one.
-        return max(a - x * k for a, b, x, _ in rows) - min(b - x * k for a, b, x, _ in rows)
+    # With k = 1/ω (ms), frame i puts the start in [a − x·k, b − x·k]: it lies between the latest
+    # lower bound and the earliest upper one, or, where the first passes the second, nowhere.
     k = seconds * 1000 / (2 * math.pi)
-    t0 = (max(a - x * k for a, b, x, _ in rows) + min(b - x * k for a, b, x, _ in rows)) / 2
-    need = max(0.0, disagree(k) / 2)
-    seen["spring"] = {"duration (s)": seconds, "starts (ms)": round(t0 - t_start, 1), "slack needed (ms)": round(need, 2),
+    earliest, latest = max(a - x * k for a, b, x, _ in rows), min(b - x * k for a, b, x, _ in rows)
+    t0 = (earliest + latest) / 2
+    need = max(0.0, (earliest - latest) / 2)
+    seen["spring"] = {"duration (s)": seconds, "starts (ms)": round(t0 - t_start, 1), "between": [round(earliest, 1), round(latest, 1)], "slack needed (ms)": round(need, 2),
                       "step into the last point (pt)": None if step_in is None else round(step_in, 2)}
+    # The soonest the spring is as near rest as that step ends (a tenth of a point is rest).
+    if step_in is not None and step_in > 2.0:
+        early = earliest + spent(max(0.1, abs(widths[into][1] - end))) * k - widths[into][0]
+        if early > EDGE_SLACK:
+            faults.append(f"steps {round(step_in, 2)} pt into the last point from rest, {round(early)} ms before the spring")
     if need > EDGE_SLACK:
         off = sorted(((max(a - (t0 + x * k), (t0 + x * k) - b), i) for a, b, x, i in rows), reverse=True)[:3]
         faults.append(f"the {seconds} s spring passes no closer than {round(need, 1)} ms to every frame's own time; furthest off: "
@@ -2327,7 +2367,9 @@ def edge_verdict_checks():
     """The judgement itself, on frames made here as the renderer makes them (each computed when it
     starts and recorded when drawn, some drawn slowly): the 0.45 s spring at uneven times passes,
     and so do the frames of run 51116698218 as far as its line gives them; a stop, a jump, a second
-    push, an end that does not ease and the same motion on a spring twice as long each fail."""
+    push, an end that does not ease and the same motion on a spring twice as long each fail. So for a
+    fade of 0.25 s at 60 ms a frame: run 51934131517's own passes, and the same one that jumps to
+    rest from its last 3 points fails."""
     start, end = 1440.0, 1080.0
     dist = start - end
 
@@ -2380,35 +2422,77 @@ def edge_verdict_checks():
         "a spring twice as long": drawn(lambda tau: spring(tau, 0.9)),
     }
     results = {name: edge_verdict(frames, end, 0.45) for name, frames in cases.items()}
+    fade = [(0.0, 100.0), (67.8, 89.57), (126.4, 34.29), (186.3, 11.41), (246.2, 3.34), (311.2, 0.92), (367.7, 0.22), (393.0, 0.06), (418.3, 0.03), (443.6, 0.02), (470.0, 0.0)]
+    results["run 51934131517"] = edge_verdict(fade, 0, 0.25)
+    results["its last 3 points in one step"] = edge_verdict(fade[:5] + [(t, 0.05 - i / 100) for i, (t, _) in enumerate(fade[5:10])] + fade[10:], 0, 0.25)
     want = {"a spring at uneven times": True, "run 51116698218": True, "held for three frames": False,
             "a 40 pt jump near the end": False, "a second push": False, "straight to rest": False,
-            "a spring twice as long": False}
+            "a spring twice as long": False, "run 51934131517": True, "its last 3 points in one step": False}
     check("onblack.edge-judgement-itself", {n: v for n, (v, _) in results.items()} == want,
           {n: [v, s.get("spring", {}).get("slack needed (ms)"), (s.get("faults") or [""])[0][:90]] for n, (v, s) in results.items()})
 
 
+def fade_verdict(frames, end, seconds, blur):
+    """Whether something drawn at each frame as (time, opacity, scale, blur) comes (`end` 1) or goes
+    (`end` 0) on the standard's Appear with a blur: its opacity on a spring of `seconds` (judged as
+    the edge is, in hundredths), its size between 96% and whole with it, and its blur, at most
+    `blur` points when it is invisible, gone when it is whole. The blur is read to three quarters of
+    a point: half a point is as near as the frames come to it on every motion measured (T203)."""
+    verdict, seen = edge_verdict([(t, 100 * op) for t, op, _, _ in frames], 100 * end, seconds)
+    if verdict is None:
+        return verdict, seen
+    scale = max(abs(sc - (0.96 + 0.04 * op)) for _, op, sc, _ in frames)
+    blurred = max(abs(b - blur * (1 - op)) for _, op, _, b in frames if op > 0)
+    seen = {"scale's largest error": round(scale, 4), "blur's largest error (pt)": round(blurred, 2), "widest blur (pt)": round(max(b for *_, b in frames), 1), **seen}
+    return verdict and scale < 0.004 and blurred < 0.75, seen
+
+
 def on_black_checks(a):
-    """Notifications and controls on black (desktop/notificationsOnBlack.canvas.tsx, T225): the
-    clock opens the column with the focus inside it and Escape gives it back to the clock; the
-    column is a dialog holding the controls and a list; clearing one and all removes what it says;
-    the rounded area is cropped, not moved, so the window partly under the crop is where it was; a
-    press anywhere on the cropped desktop, a window's visible part included, closes the column and
-    reaches nothing under it (the owner, 2026-12-21); the column is the bar's own black in light
-    and dark, its content in the dark treatment in both; and the edge eases into rest, with the
-    content revealed behind it (CROP_MOTION)."""
+    """Notifications and controls on black (desktop/notificationsOnBlack.canvas.tsx, T203 and T225;
+    D207, D210): the clock opens the column with the focus on its first tile and Escape gives it back
+    to the clock; the column is a dialog holding the controls and a list; a notice's controls show
+    under the pointer and with the keyboard only and move nothing; clearing one and all removes what
+    it says; the rounded area is cropped, not moved, so the window partly under the crop is where it
+    was; a press anywhere on the cropped desktop, a window's visible part included, closes the column
+    and reaches nothing under it (the owner, 2026-12-21); the column is the bar's own black in light
+    and dark, its content in the dark treatment in both; and everything moves on the standard (the
+    owner, 2026-12-23: "Yes, let's use the standard motion."), what comes and goes with a blur
+    (2026-12-26: "I do want the blur.")."""
+    do = Answered(a)
     edge_verdict_checks()
     inside = lambda: {n.get("id") for n in walk(node(a, "ob-panel"))}
     is_open = lambda: bool(node(a, "ob-shield"))
+
+    def record(act, wait=1.0):
+        """Each frame drawn while `act` runs and what it starts settles: (time, {id: node})."""
+        a.inspect.idle(5)
+        a.inspect.call("lists", record=True)
+        act()
+        time.sleep(wait)
+        a.inspect.idle(5)
+        return [(f.get("at"), f.get("nodes") or {}) for f in a.inspect.call("lists", record=False).get("drawn") or []]
+
+    def fades(frames, id):
+        """How `id` is drawn in each frame. One that leaves is taken away when the renderer's spring
+        has settled, under a hundredth from nothing: the first frame without it is its last."""
+        seen = [(t, n[id]["opacity"], n[id]["scale"], n[id]["blur"]) for t, n in frames if n.get(id)]
+        gone = next((t for t, n in frames if seen and t > seen[-1][0] and not n.get(id)), None)
+        return seen if gone is None or not seen else seen + [(gone, 0.0, 0.96, seen[-1][3])]
+
+    def judge(name, verdict, seen):
+        if verdict is None:
+            not_judged(name, seen["why"], seen)
+        else:
+            check(name, verdict, seen)
     cover = node(a, "ob-messages-cover")
     before = list(cover.get("bounds") or [])
     a.inspect.act("ob-clock", "focus")
-    time.sleep(0.2)
-    key("space")
+    do.settle()
+    do.key("space")
     wait_for(lambda: node(a, "ob-panel"))
-    time.sleep(0.8)
     panel = node(a, "ob-panel")
     check("onblack.opens-focused", panel.get("role") == "dialog" and panel.get("label") == "Controls and Notifications"
-          and any(i in inside() for i in focused(a)), [panel.get("role"), panel.get("label"), focused(a)])
+          and "ob-cc-wifi" in focused(a), [panel.get("role"), panel.get("label"), focused(a)])
     lst = node(a, "ob-panel-list")
     items = [n for n in walk(lst) if n.get("role") == "listitem"] if lst else []
     named = {str(n.get("label")).split(",")[0] for n in walk(panel) if n.get("role") in ("switch", "slider", "checkbox", "button")}
@@ -2417,20 +2501,45 @@ def on_black_checks(a):
           [lst.get("role"), len(items), sorted(str(n) for n in named)])
     clock = node(a, "ob-clock")
     check("onblack.clock-expanded", "expanded" in (clock.get("states") or []), clock.get("states"))
-    key("Escape")
+    do.key("Escape")
     closed = wait_for(lambda: not node(a, "ob-panel"), tries=20)
     check("onblack.escape", bool(closed) and not is_open() and "ob-clock" in focused(a), focused(a))
 
-    key("space")
+    do.key("space")
     wait_for(lambda: node(a, "ob-panel-list"))
-    time.sleep(0.8)
+    # A notice's controls: none at rest; under the pointer, and with the keyboard, its close control
+    # and its two actions, laid over it, so that no notice moves or grows.
+    o = window_rect(a.p.pid)
+    aside = lambda: pointer("move", int(o["x"] + 300), int(o["y"] + 860))
+    controls = lambda: [bool(node(a, f"ob-panel-event-{i}")) for i in ("close", "action-snooze", "action-join")]
+    places = lambda: [n.get("bounds") for n in walk(node(a, "ob-panel-list")) if n.get("role") == "listitem"]
+    aside()
+    time.sleep(0.3)
+    rest, at_rest = controls(), places()
+    pointer("move", *(int(v) for v in centre(a, "ob-panel-event-open")))
+    under = bool(wait_for(lambda: all(controls())))
+    moved = places()
+    check("onblack.notice-controls-under-the-pointer", rest == [False] * 3 and under and at_rest == moved and len(at_rest) >= 3,
+          {"at rest": rest, "under the pointer": under, "notices before": at_rest, "after": moved})
+    aside()
+    gone = wait_for(lambda: not any(controls()))
+    a.inspect.act("ob-panel-event-open", "focus")
+    held = wait_for(lambda: all(controls()))
+    check("onblack.notice-controls-with-the-keyboard", bool(gone) and bool(held) and places() == at_rest, {"gone with the pointer": bool(gone), "with the focus": bool(held)})
+
     labels = lambda: [n.get("label") for n in walk(node(a, "ob-panel-list")) if n.get("role") == "listitem"]
     was = labels()
-    click(a, "ob-panel-event-close")
-    time.sleep(0.3)
+    pointer("move", *(int(v) for v in centre(a, "ob-panel-event-open")))
+    wait_for(lambda: all(controls()))
+    size = node(a, "ob-panel-event").get("bounds") or [0, 0, 0, 0]
+    frames = record(lambda: click(a, "ob-panel-event-close"))
     now = labels()
     check("onblack.clear-one", "Calendar: Design review" in was and "Calendar: Design review" not in now
           and len(now) == len(was) - 1, [was, now])
+    # It leaves where it is, on Appear with its blur, and the next one follows on Resize.
+    judge("onblack.a-cleared-notice-fades-and-blurs", *fade_verdict(fades(frames, "ob-panel-event"), 0, standard("motion-appear-out"), max(2, min(12, min(size[2:]) / 8))))
+    tops = [(t, n["ob-panel-c-b2"]["rect"][1]) for t, n in frames if (n.get("ob-panel-c-b2") or {}).get("rect")]
+    judge("onblack.the-rest-closes-the-gap", *edge_verdict(tops, size[1], standard("motion-resize")))
 
     # Cropped, not moved: the window behind keeps its place and size.
     after = list(node(a, "ob-messages-cover").get("bounds") or [])
@@ -2454,8 +2563,7 @@ def on_black_checks(a):
     for dark in (False, True):
         mode = "dark" if dark else "light"
         a.inspect.call("appearance", dark=dark)
-        a.inspect.idle(5)
-        time.sleep(0.3)
+        do.settle()
         margin = pixels([edge, column[1] + 40, 3, column[3] - 80], f"margin-{mode}")
         bar = pixels([720, 2, 40, 22], f"bar-{mode}")
         ink = pixels(hb, f"heading-{mode}")
@@ -2467,7 +2575,6 @@ def on_black_checks(a):
     a.inspect.call("appearance", dark=False)
     a.inspect.idle(5)
 
-    o = window_rect(a.p.pid)
     y = after[1] + after[3] - 40
     # Under the black, in the column's margin: the window takes nothing, the column stays.
     pointer("move", int(o["x"] + edge + 2), int(o["y"] + y))
@@ -2485,35 +2592,62 @@ def on_black_checks(a):
           and node(a, "ob-app-name").get("label") == app_was == "Files",
           {"column gone": bool(closed), "Messages' cover": bool(node(a, "ob-messages-cover")), "app": [app_was, node(a, "ob-app-name").get("label")]})
 
-    # The motion, frame by frame: the edge leaves and eases into rest (its steps shrink, the last
-    # under a point, no stop to see), and the content fades in from 96%, behind the edge. The
-    # column has just closed: its own motion is let finish first.
+    # The motion, frame by frame, both ways: the edge travels on Move, and the content comes on
+    # Appear with its blur, 40 ms behind the edge (the owner, 2026-12-23: "Let's move the delay to
+    # 40ms."), and goes with it at once. The frames put each of the two starts between two moments,
+    # and so the delay: 40 ms is among the delays they allow, and none at all is not. Where they
+    # allow both, on slow frames, they tell nothing. The column has just closed: its own motion is let
+    # finish first.
     time.sleep(1.5)
-    a.inspect.idle(5)
-    a.inspect.call("lists", record=True)
-    click(a, "ob-clock")
-    time.sleep(1.2)
-    a.inspect.idle(5)
-    frames = [(f.get("at"), f.get("nodes") or {}) for f in a.inspect.call("lists", record=False).get("drawn") or []]
-    widths = [(t, n["ob-area"]["rect"][2]) for t, n in frames if (n.get("ob-area") or {}).get("rect")]
-    reveal = [(t, n["ob-reveal"].get("opacity"), n["ob-reveal"].get("scale")) for t, n in frames if n.get("ob-reveal")]
-    moves = [(t1, abs(w1 - w0), max(t1 - t0, 1)) for (t0, w0), (t1, w1) in zip(widths, widths[1:]) if abs(w1 - w0) > 0.01]
-    seconds, bounce = crop_spring()
-    verdict, seen = edge_verdict(widths, 1440 - 360, seconds) if bounce == 0 else (False, {"why": f"CROP_MOTION's edge has a bounce of {bounce}: this verdict judges a spring with none (T553)"})
-    if verdict is None:
-        not_judged("onblack.edge-eases-into-rest", seen["why"], seen)
+    width = lambda frames: [(t, n["ob-area"]["rect"][2]) for t, n in frames if (n.get("ob-area") or {}).get("rect")]
+    opening = record(lambda: click(a, "ob-clock"), 1.2)
+    edge_in, edge_seen = edge_verdict(width(opening), 1440 - 392, standard("motion-move"))
+    judge("onblack.edge-opens-on-the-standard", edge_in, edge_seen)
+    content_in, content_seen = fade_verdict(fades(opening, "ob-reveal"), 1, standard("motion-appear"), 12)
+    judge("onblack.content-comes-with-its-blur", content_in, content_seen)
+    # The notices come with the column, as a whole, with no entrance of their own inside its own: one
+    # that has none is recorded as faded and as blurred as the column that holds it.
+    pairs = [(n["ob-panel-c-b2"], n["ob-reveal"]) for _, n in opening if n.get("ob-panel-c-b2") and n.get("ob-reveal")]
+    apart = max((abs(c["opacity"] - v["opacity"]) for v, c in pairs), default=None)
+    softer = max((v["blur"] - c["blur"] for v, c in pairs), default=None)
+    fading = sum(0.02 < c["opacity"] < 0.98 for _, c in pairs)
+    seen = {"frames of the fade": fading, "most opacity apart from the column's": apart, "most blur beyond it (pt)": softer}
+    if fading < 3:
+        not_judged("onblack.notices-come-with-the-column", "under three frames of the fade were drawn", seen)
     else:
-        check("onblack.edge-eases-into-rest", verdict, seen)
-    first_move = moves[0][0] if moves else None
-    first_seen = next((t for t, op, _ in reveal if (op or 0) > 0.02), None)
-    scales = [sc for _, _, sc in reveal if sc is not None]
-    check("onblack.content-zooms-and-fades-in", bool(reveal) and first_move is not None and first_seen is not None and first_seen >= first_move + 20
-          and (reveal[-1][1] or 0) > 0.99 and scales and min(scales) < 0.975 and abs(scales[-1] - 1) < 0.002,
-          {"edge starts": first_move, "content first seen": first_seen, "opacity": [round(op or 0, 2) for _, op, _ in reveal][:12],
-           "scale": [round(sc, 3) for sc in scales][:12]})
+        check("onblack.notices-come-with-the-column", apart <= 0.01 and softer <= 0.1, seen)
+    if edge_in is None or content_in is None or not edge_seen.get("spring") or not content_seen.get("spring"):
+        not_judged("onblack.content-starts-40-ms-behind", "one of the two motions was not judged", {})
+    else:
+        (edge_from, edge_to), (content_from, content_to) = edge_seen["spring"]["between"], content_seen["spring"]["between"]
+        least, most = content_from - edge_to - EDGE_SLACK, content_to - edge_from + EDGE_SLACK
+        seen = {"the delay lies between (ms)": [round(least, 1), round(most, 1)]}
+        if least <= 0 and most >= 40:
+            not_judged("onblack.content-starts-40-ms-behind", "the frames allow a start with the edge too", seen)
+        else:
+            check("onblack.content-starts-40-ms-behind", least <= 40 <= most, seen)
+    closing = record(lambda: click(a, "ob-clock"), 1.2)
+    judge("onblack.edge-closes-on-the-standard", *edge_verdict(width(closing), 1440, standard("motion-move-out")))
+    judge("onblack.content-goes-with-its-blur", *fade_verdict(fades(closing, "ob-reveal"), 0, standard("motion-appear-out"), 12))
 
-    click(a, "ob-panel-clear-all")
-    time.sleep(0.3)
+    # A banner comes and goes in its place, on Appear with its blur: it grows from its top end
+    # corner by 4% of its 360 pt, and never travels in from the screen's edge.
+    aside()
+    coming = record(lambda: a.inspect.act("ob-post", "press"))
+    banner = node(a, "banner-ob")
+    going = record(lambda: a.inspect.act("banner-ob-open", "press"))
+    at = banner.get("bounds") or [0, 0, 0, 0]
+    blur = max(2, min(12, min(at[2:]) / 8))
+    judge("onblack.banner-comes-with-its-blur", *fade_verdict(fades(coming, "banner-ob"), 1, standard("motion-appear"), blur))
+    judge("onblack.banner-goes-with-its-blur", *fade_verdict(fades(going, "banner-ob"), 0, standard("motion-appear-out"), blur))
+    starts = [n["banner-ob"]["rect"][0] for _, n in coming + going if (n.get("banner-ob") or {}).get("rect")]
+    check("onblack.banner-stays-in-its-place", at[0] + at[2] == 1440 - 8 and len(starts) > 1 and at[0] - 0.5 <= min(starts) and max(starts) <= at[0] + 0.04 * at[2] + 0.5
+          and not node(a, "banner-ob"), {"its place": at, "its start edge": [round(min(starts), 1), round(max(starts), 1)] if starts else None})
+
+    do.click("ob-clock")
+    wait_for(lambda: node(a, "ob-panel-clear-all"))
+    do.click("ob-panel-clear-all")
+    wait_for(lambda: not node(a, "ob-panel-list"))
     said = [n.get("label") for n in walk(node(a, "ob-panel")) if n.get("label")]
     check("onblack.clear-all", not node(a, "ob-panel-list") and "No Notifications" in said, said)
     # A press on the desktop's background, clear of both windows: the column closes.
@@ -2521,16 +2655,33 @@ def on_black_checks(a):
     pointer("click")
     closed = wait_for(lambda: not node(a, "ob-panel"), tries=20)
     check("onblack.background-closes", bool(closed), None)
+    # Opened empty, and a notice arrives: "No Notifications" leaves as anything does.
+    do.settle()
+    do.click("ob-clock")
+    wait_for(lambda: node(a, "ob-panel-empty"))
+    time.sleep(0.8)
+    arriving = record(lambda: a.inspect.act("ob-post", "press"))
+    empty = next((n["ob-panel-empty"]["rect"] for _, n in arriving if n.get("ob-panel-empty")), [0, 0, 0, 0])
+    between = lambda id: sum(0.02 < n[id]["opacity"] < 0.98 for _, n in arriving if n.get(id))
+    if between("banner-ob") >= 3 and not between("ob-panel-empty"):
+        # The banner posted with it was drawn coming in, so there were frames to show it leaving.
+        check("onblack.empty-goes-with-its-blur", False, {"why": "gone at once", "frames of the banner's fade": between("banner-ob"), "its place": empty})
+    else:
+        judge("onblack.empty-goes-with-its-blur", *fade_verdict(fades(arriving, "ob-panel-empty"), 0, standard("motion-appear-out"), max(2, min(12, min(empty[2:]) / 8))))
+    a.inspect.act("banner-ob-open", "press")
+    do.key("Escape")
+    wait_for(lambda: not node(a, "ob-panel"), tries=20)
     control_center_checks(a)
 
 
 def control_center_checks(a):
-    """The Control Center (desktop/quickControls.tsx, T203 stage two) in the column: its item
-    before the clock opens the same column with the focus on the first tile, and reports itself
-    expanded (not the clock); a tile toggles in one press and says so; turning Wi-Fi on passes
-    through a busy state; a chevron opens the detail in the column, the focus on its way back,
-    and Escape returns to the tiles with the focus on that chevron, the column still open; a bar
-    moves by 5% with an arrow; Escape on the tiles closes the column, the focus back on the item."""
+    """The Control Center (desktop/quickControls.tsx, T203 stage two; D210) at the column's top: a
+    tile toggles in one press and says so; turning Wi-Fi on passes through a busy state that moves
+    nothing (the owner, 2026-12-22); a chevron opens its setting's menu, with what is chosen checked
+    and the page in Settings, Escape closes the menu alone and returns to the chevron, and a choice
+    reaches the tile; a bar moves by 5% with an arrow; Escape on the tiles closes the column, the
+    focus back on the clock."""
+    do = Answered(a)
     def states(i):
         return node(a, i).get("states") or []
 
@@ -2539,54 +2690,57 @@ def control_center_checks(a):
             return float(node(a, i).get("value"))
         except (TypeError, ValueError):
             return None
-    a.inspect.act("ob-control-center", "focus")
-    time.sleep(0.2)
-    key("space")
+    a.inspect.act("ob-clock", "focus")
+    do.settle()
+    do.key("space")
     wait_for(lambda: node(a, "ob-cc-tiles"), tries=20)
-    time.sleep(0.8)
-    on = focused(a)
-    check("cc.item-opens-on-the-controls", any(str(i) == "ob-cc-wifi" for i in on) and bool(node(a, "ob-panel")), on)
-    check("cc.item-expanded", "expanded" in states("ob-control-center") and "expanded" not in states("ob-clock"),
-          {"item": states("ob-control-center"), "clock": states("ob-clock")})
     was = states("ob-cc-focus")
     a.inspect.act("ob-cc-focus", "press")
     now = wait_for(lambda: "checked" in states("ob-cc-focus"))
     check("cc.tile-toggles-in-one-press", "checked" not in was and bool(now) and str(node(a, "ob-cc-focus").get("label")).startswith("Do Not Disturb, On"),
           [was, states("ob-cc-focus"), node(a, "ob-cc-focus").get("label")])
     a.inspect.act("ob-cc-focus", "press")
+    box = node(a, "ob-cc-wifi").get("bounds")
     a.inspect.act("ob-cc-wifi", "press")
     off = wait_for(lambda: node(a, "ob-cc-wifi").get("label") == "Wi-Fi, Off")
     a.inspect.act("ob-cc-wifi", "press")
     busy = wait_for(lambda: node(a, "ob-cc-wifi").get("label") == "Wi-Fi, Turning On…", tries=6)
+    busy_box = node(a, "ob-cc-wifi").get("bounds")
     on_again = wait_for(lambda: node(a, "ob-cc-wifi").get("label") == "Wi-Fi, Home", tries=20)
-    check("cc.radio-busy-then-on", bool(off) and bool(busy) and bool(on_again), node(a, "ob-cc-wifi").get("label"))
+    check("cc.radio-busy-then-on", bool(off) and bool(busy) and bool(on_again) and bool(box) and busy_box == box, [node(a, "ob-cc-wifi").get("label"), box, busy_box])
+    menu = lambda: next((n for n in walk(a.tree()) if n.get("role") == "menu" and n.get("label") == "Bluetooth Options"), {})
     a.inspect.act("ob-cc-bluetooth-detail", "focus")
-    time.sleep(0.2)
-    key("space")
-    opened = wait_for(lambda: node(a, "ob-cc-detail") and not node(a, "ob-cc-tiles"))
-    time.sleep(0.3)
-    check("cc.detail-in-the-column", bool(opened) and bool(node(a, "ob-panel")) and "ob-cc-detail-back" in focused(a)
-          and node(a, "ob-cc-detail").get("label") == "Bluetooth", [focused(a), node(a, "ob-cc-detail").get("label")])
+    do.settle()
+    do.key("space")
+    wait_for(menu)
+    items = {n.get("label"): n.get("states") or [] for n in walk(menu()) if str(n.get("role")).startswith("menuitem")}
+    check("cc.chevron-opens-its-menu", {"Turn Bluetooth Off", "Ana's Headphones", "Trackpad", "Bluetooth Settings…"} <= set(items)
+          and "checked" in items["Ana's Headphones"] and "checked" not in items["Trackpad"] and bool(node(a, "ob-panel")), items)
     key("Escape")
-    back = wait_for(lambda: node(a, "ob-cc-tiles") and not node(a, "ob-cc-detail"))
+    left = wait_for(lambda: not menu())
     time.sleep(0.3)
-    check("cc.detail-escape-returns", bool(back) and bool(node(a, "ob-panel")) and "ob-cc-bluetooth-detail" in focused(a), focused(a))
+    check("cc.menu-escape-returns", bool(left) and bool(node(a, "ob-panel")) and "ob-cc-bluetooth-detail" in focused(a), focused(a))
+    do.key("space")
+    wait_for(menu)
+    do.key("Home")
+    do.key("Return")
+    chosen = wait_for(lambda: node(a, "ob-cc-bluetooth").get("label") == "Bluetooth, Off")
+    check("cc.menu-choice-reaches-the-tile", bool(chosen) and not menu(), node(a, "ob-cc-bluetooth").get("label"))
     a.inspect.act("ob-cc-volume", "focus")
-    time.sleep(0.2)
+    do.settle()
     v0 = value("ob-cc-volume")
-    key("Right")
-    time.sleep(0.3)
+    do.key("Right")
     v1 = value("ob-cc-volume")
     check("cc.bar-arrow-steps", v0 is not None and v1 is not None and abs((v1 - v0) - (0.05 if v0 <= 1 else 5)) < 0.011 * (1 if v0 <= 1 else 100),
           {"before": node(a, "ob-cc-volume").get("value") if v0 is None else v0, "after": v1})
-    key("Escape")
+    do.key("Escape")
     closed = wait_for(lambda: not node(a, "ob-panel"), tries=20)
-    check("cc.escape-closes-to-the-item", bool(closed) and "ob-control-center" in focused(a), focused(a))
+    check("cc.escape-closes-to-the-clock", bool(closed) and "ob-clock" in focused(a), focused(a))
 
 
 def on_black():
     a = App(bundle=os.path.join(HERE, "app", "dist", "notificationsOnBlack.mjs"), size="1440x900",
-            env={"KIT_WATCH_DRAWN": "ob-area,ob-reveal"})
+            env={"KIT_WATCH_DRAWN": "ob-area,ob-reveal,ob-panel-event,ob-panel-c-b2,ob-panel-empty,banner-ob"})
     try:
         a.wait_first_frame()
         a.wait_sockets()
@@ -2601,6 +2755,7 @@ def appearance_checks(a):
     """A part of a window in the other appearance (the `appearance` prop, T225): a box marked
     `appearance="dark"` in a light window is drawn as the same box in a dark window, its switch and
     button included; and a select's list opened from inside it is a dark menu in a light window."""
+    do = Answered(a)
     shots = os.path.join(KIT, "tests", "results", "appearance")
     os.makedirs(shots, exist_ok=True)
 
@@ -2609,20 +2764,17 @@ def appearance_checks(a):
         a.inspect.call("snapshot", path=path, id=id)
         return list(Image.open(path).convert("RGB").getdata())
     a.inspect.call("appearance", dark=False)
-    a.inspect.idle(5)
-    time.sleep(0.3)
+    do.settle()
     island = picture("appearance-island", "island-in-light")
     a.inspect.call("appearance", dark=True)
-    a.inspect.idle(5)
-    time.sleep(0.3)
+    do.settle()
     plain = picture("appearance-plain", "plain-in-dark")
     differ = [max(abs(p[k] - q[k]) for k in range(3)) for p, q in zip(island, plain)]
     check("appearance.dark-island-is-the-dark-window", len(island) == len(plain) and len(island) > 0 and max(differ) <= 2,
           {"pixels": [len(island), len(plain)], "largest difference": max(differ) if differ else None})
     a.inspect.call("appearance", dark=False)
-    a.inspect.idle(5)
-    time.sleep(0.3)
-    click(a, "appearance-island-select")
+    do.settle()
+    do.click("appearance-island-select")
     lst = wait_for(lambda: node(a, "appearance-island-select-list"))
     px = picture("appearance-island-select-list", "island-menu-in-light") if lst else []
     mean = sum(sum(p) / 3 for p in px) / len(px) if px else None
@@ -2701,6 +2853,7 @@ def lock_checks(a):
     keyboard alone chooses a person, types, submits and goes back; the field is a secure field
     named for its person; a refusal is announced as a status; each person is a button named by
     their name; the background is not exposed and takes no press."""
+    do = Answered(a)
     def field():
         return node(a, "lock-field")
 
@@ -2743,30 +2896,29 @@ def lock_checks(a):
     check("lock.background-takes-no-press", before == after and not [i for i in focused(a) if i not in ("lock-field", None)], [before, after, focused(a)])
     # A press on the field gives it the keys (a window that has just opened may not have given its
     # first field the focus yet; printed above).
-    click(a, "lock-field")
+    do.click("lock-field")
     check("lock.field-focused", "lock-field" in focused(a), focused(a))
     # Right chooses the next person, with a fresh field focused.
-    key("Right")
+    do.key("Right")
     check("lock.arrow-chooses", wait_label("Password for Tomás Ruiz") and "lock-field" in focused(a)
           and "selected" in (node(a, "lock-user-tomas").get("states") or []), [named(), focused(a), node(a, "lock-user-tomas").get("states")])
     # Typed text goes to the field and is not exposed: a secure field.
     typed("wrong")
     v = field().get("value") or ""
     check("lock.field-secure", "wrong" not in v, v)
-    key("Return")
+    do.key("Return")
     m = message("Incorrect password. Try again.")
     check("lock.refusal-announced", m.get("role") == "status" and m.get("label") == "Incorrect password. Try again." and "live-polite" in (m.get("states") or []),
           [m.get("role"), m.get("label"), m.get("states")])
     # Escape with the field empty goes back: nobody chosen.
-    key("Escape")
-    time.sleep(0.2)
+    do.key("Escape")
     states = [node(a, f"lock-user-{id}").get("states") or [] for id in people]
     check("lock.escape-goes-back", not any("selected" in s for s in states), states)
     # Left chooses again; the made-up password is accepted.
-    key("Left")
+    do.key("Left")
     check("lock.back-and-choose", wait_label("Password for Ada Brennan"), named())
-    typed("letmein")
-    key("Return")
+    do.typed("letmein")
+    do.key("Return")
     ok = False
     for _ in range(20):
         u = node(a, "lock-unlocked")
@@ -2777,14 +2929,14 @@ def lock_checks(a):
     check("lock.accepted", ok, node(a, "lock-unlocked"))
     # A person is chosen by pressing their button too, and the field keeps the keys.
     a.inspect.act("lock-again", "press")
-    time.sleep(0.3)
-    click(a, "lock-user-mei")
+    do.settle()
+    do.click("lock-user-mei")
     check("lock.press-chooses", wait_label("Password for Mei Tanaka"), named())
     # A press outside a field takes the keys from it (the framework's rule today: printed, not
     # judged; kit/design/lock-screen.md); a press on the field gives them back.
     print("lock: focused after a press on a person:", focused(a), flush=True)
-    click(a, "lock-field")
-    typed("x")
+    do.click("lock-field")
+    do.typed("x")
     check("lock.typing-after-press", "lock-field" in focused(a) and "disabled" not in (node(a, "lock-submit").get("states") or []),
           [focused(a), node(a, "lock-submit").get("states")])
 
@@ -2922,6 +3074,7 @@ def now_playing_checks(a):
     each side) and coming to rest on its spring (0.3 s, a bounce of 0.15) with its last step under
     half a point and nothing past it by more than one. The shape itself has no role, so it is read
     in the drawn frames; the panel, which fills it at rest, is read in the tree."""
+    do = Answered(a)
     rest = [340, 36, 320, 90]
     item = node(a, "np-item")
     ib = item.get("bounds") or [0, 0, 0, 0]
@@ -2931,21 +3084,19 @@ def now_playing_checks(a):
 
     # A press (a keyboard, a touch) brings it out.
     a.inspect.act("np-item", "focus")
-    time.sleep(0.2)
-    key("space")
+    do.settle()
+    do.key("space")
     panel = wait_for(lambda: node(a, "np-expanded-panel"))
     check("np.press-opens", bool(panel) and panel.get("role") == "group" and panel.get("label") == "Now Playing",
           [panel and panel.get("role"), panel and panel.get("label")])
-    a.inspect.idle(5)
-    time.sleep(0.6)
+    do.settle()
     b = [round(v) for v in (bounds(a, "np-expanded-panel") or [0, 0, 0, 0])]
     check("np.rest-place", b == rest, b)
 
     # Next in the panel: the next track; two quick presses end on the one after, its title alone.
     texts = lambda: [n.get("label") for n in walk(node(a, "np-expanded-panel") or {}) if n.get("label")]
-    click(a, "np-expanded-panel-next")
+    do.click("np-expanded-panel-next")
     a.inspect.idle(5)
-    time.sleep(0.6)
     check("np.next", "Tidewater" in texts() and "Salt and Cedar" not in texts(), texts())
     # The pointer is still over Next.
     pointer("click")
@@ -3012,6 +3163,7 @@ def combined_checks(a):
     Right moving the caret; Return opens the row on screen; Escape clears the text, back to the
     grid, then closes; a group opens and Escape closes it first; a press outside leaves; the roles
     and names say a dialog, a search field, a grid of apps and a list of results."""
+    do = Answered(a)
     sel = lambda: [n.get("id") for n in walk(node(a, "cl-grid")) if n.get("role") == "button" and "selected" in (n.get("states") or [])] if node(a, "cl-grid") else None
     has_field = lambda: "cl-field" in focused(a)
 
@@ -3024,8 +3176,7 @@ def combined_checks(a):
 
     def reopen():
         a.action("test-reopen")
-        a.inspect.idle(5)
-        time.sleep(0.3)
+        do.settle()
 
     def settle():
         a.inspect.idle(5)
@@ -3045,15 +3196,13 @@ def combined_checks(a):
     # Down enters the grid; Right, Down, Up, Up: as drawn (Photos under Settings, 5 a row), then the field.
     seen = []
     for k in ("Down", "Right", "Down", "Up", "Up"):
-        key(k)
-        settle()
+        do.key(k)
         seen.append(sel())
     check("combined.arrows", seen == [["cl-grid-files"], ["cl-grid-settings"], ["cl-grid-photos"], ["cl-grid-settings"], []] and has_field(), [seen, focused(a)])
     b0, b1 = (node(a, i).get("bounds") or [0, 0, 0, 0] for i in ("cl-grid-settings", "cl-grid-photos"))
     check("combined.arrows-match-the-picture", abs(b0[0] - b1[0]) < 0.5 and b1[1] > b0[1] + b0[3] - 0.5, {"settings": b0, "photos": b1})
-    key("Down")
-    key("Return")
-    settle()
+    do.key("Down")
+    do.key("Return")
     check("combined.return-opens-selected", out(a, "cl-opened") == "Files|open" and out(a, "cl-open") == "false", [out(a, "cl-opened"), out(a, "cl-open")])
 
     # Typing: the results in place of the grid; one character finds apps only.
@@ -3064,7 +3213,7 @@ def combined_checks(a):
     one = options()
     check("combined.one-character-apps-only", len(one) > 0 and all(str(o[0]).startswith("cl-results-app-") for o in one) and not node(a, "cl-grid"),
           [o[0] for o in one])
-    typed("a")
+    do.typed("a")
     rows = wait_for(lambda: len(options()) > 2 and options())
     names = [o[1] for o in rows or []]
     lst = node(a, "cl-results")
@@ -3073,56 +3222,48 @@ def combined_checks(a):
     key("Left")
     settle()
     check("combined.left-is-the-carets", chosen() == "Mail" and node(a, "cl-field").get("value") == "ma" and has_field(), [chosen(), node(a, "cl-field").get("value")])
-    key("Down")
-    settle()
+    do.key("Down")
     check("combined.down-moves-in-results", chosen() == "Maps" and has_field(), [chosen(), focused(a)])
-    key("Return")
-    settle()
+    do.key("Return")
     check("combined.return-opens-shown", out(a, "cl-opened") == "Maps|open" and out(a, "cl-open") == "false", [out(a, "cl-opened"), out(a, "cl-open")])
 
     # With text the field claims the quick launcher's chords: Command-Down and Command-Up move by
     # section, Command-Return reveals (the field claims only the chords it names).
     reopen()
     wait_for(has_field)
-    typed("ma")
+    do.typed("ma")
     wait_for(lambda: len(options()) > 2 and chosen() == "Mail")
-    key("ctrl+Down")
+    do.key("ctrl+Down")
     to_files = wait_for(lambda: "." in str(chosen() or "") and chosen())
-    key("ctrl+Up")
+    do.key("ctrl+Up")
     back = wait_for(lambda: chosen() == "Mail" and chosen())
     check("combined.mod-arrows-move-by-section", bool(to_files) and back == "Mail" and has_field(), [to_files, chosen(), focused(a)])
     # An app always opens; a file is revealed.
-    key("ctrl+Down")
+    do.key("ctrl+Down")
     shown = wait_for(lambda: "." in str(chosen() or "") and chosen())
-    key("ctrl+Return")
-    settle()
+    do.key("ctrl+Return")
     got = out(a, "cl-opened")
     check("combined.mod-return-reveals", bool(shown) and got.endswith("|reveal") and str(shown).split(",")[0] in got, [shown, got])
 
     # Escape: the text first (back to the grid, nothing selected), then the launcher.
     reopen()
     wait_for(has_field)
-    typed("ca")
-    settle()
+    do.typed("ca")
     key("Escape")
     settle()
     first = [node(a, "cl-field").get("value"), out(a, "cl-open"), sel(), bool(node(a, "cl-results"))]
-    key("Escape")
-    settle()
+    do.key("Escape")
     check("combined.escape-clears-then-closes", first[0] in ("", None) and first[1] == "true" and first[2] == [] and not first[3] and out(a, "cl-open") == "false",
           [first, out(a, "cl-open")])
 
     # A group: Page Down to the second page, End to the group, Return opens it, Escape closes it first.
     reopen()
     wait_for(has_field)
-    key("Next")
-    settle()
+    do.key("Next")
     page2 = [n.get("label") for n in walk(node(a, "cl-grid")) if n.get("role") == "button"]
-    key("End")
-    settle()
+    do.key("End")
     at_end = sel()
-    key("Return")
-    settle()
+    do.key("Return")
     f = node(a, "cl-folder")
     inner = [n.get("label") for n in walk(node(a, "cl-folder-grid")) if n.get("role") == "button" and "selected" in (n.get("states") or [])]
     check("combined.page-down-turns", len(page2) == 14 and at_end == ["cl-grid-folder-utilities"], [len(page2), at_end])
@@ -3133,8 +3274,7 @@ def combined_checks(a):
 
     # The pointer: a press on an app opens it; a press outside the panel leaves.
     reopen()
-    click(a, "cl-grid-calendar")
-    settle()
+    do.click("cl-grid-calendar")
     check("combined.press-opens", out(a, "cl-opened") == "Calendar|open" and out(a, "cl-open") == "false", [out(a, "cl-opened"), out(a, "cl-open")])
     reopen()
     o = window_rect(a.p.pid)

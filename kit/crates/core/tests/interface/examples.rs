@@ -73,7 +73,7 @@ pub fn opaque() -> Vec<Opaque> {
             json!([
                 "button", "checkbox", "switch", "list", "listitem", "heading", "link", "tab", "tablist", "tabpanel", "textbox", "status", "dialog",
                 "window", "toolbar", "region", "main", "navigation", "alert", "separator", "img", "image", "radio", "option", "listbox", "radiogroup",
-                "slider", "menu", "menuitem", "tooltip", "tree", "treeitem", "grid", "table", "treegrid", "row", "columnheader", "gridcell", "cell", "none"
+                "slider", "progressbar", "menu", "menuitem", "tooltip", "tree", "treeitem", "grid", "table", "treegrid", "row", "columnheader", "gridcell", "cell", "none"
             ]),
             |v| json!({"role": v}),
             &[(ROLE, "    pub fn parse(s: &str) -> Role {")],

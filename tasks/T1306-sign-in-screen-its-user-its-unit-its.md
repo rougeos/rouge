@@ -5,8 +5,7 @@ status: in-progress
 owner: t1317-leader
 area: os
 created: 2026-12-24
-updated: 2026-12-25T08:51Z
-blocked: Its first part is finished and green. It lands after the second outside reading, which waits for the owner's answer in T1487.
+updated: 2026-12-26T15:01Z
 parent: T1276
 ---
 
@@ -122,3 +121,14 @@ Design: desktop/compositor/docs/proposals/lock-and-sign-in.md, section 3. It fol
 - 2026-12-25T08:34Z The reading's repairs made; unit tests pass, the image phases are being run in a VM.
 - 2026-12-25T08:50Z The reading's repairs are committed on the work branch, not pushed. Unit tests and the sign-in screen's image phases pass in a local VM.
 - 2026-12-25T08:51Z The repairs after the last reading are read and accepted (OS coordinator, 2026-12-25). They join the pieces' joint branch (T1521).
+- 2026-12-26T11:54Z A second reading of the sign-in screen's part is in; repairing its points on a branch of the joint branch.
+- 2026-12-26T13:31Z unblocked
+- 2026-12-26T13:31Z The second outside reading is done. Its points are being repaired by this task's agent. Then the branch base/joint-1 gets its last full run and lands.
+- 2026-12-26T13:49Z The coordinator has read the repairs of the second outside reading whole, before their commit, and accepts them. They are merged into the joint branch when the tests now queued have passed.
+- 2026-12-26T14:02Z Review points repaired in the sources; unit tests pass, the image phases are being run in a local VM on a heavily loaded machine.
+- 2026-12-26T14:31Z Review points repaired, committed on the work branch and not pushed. The unit tests touched and the sign-in screen's image phases pass in a local VM.
+- 2026-12-26T14:34Z The review's points are repaired and joined into the joint branch (04e978219).
+  - A sign-in that did not end in a shown desktop is taken back under the account's lock, and never touches a later sign-in of the same person.
+  - A sign-in screen that ends eight times in five minutes gives way to the text login instead of starting for ever.
+  - All its phases passed in a machine here. One check (the service ended between a session's start and its frame) failed once on a very busy machine and then passed: it is looked at again in the full run.
+- 2026-12-26T15:01Z The joint branch is in its last full run before the merge (51965011710), with every repair of the readings in it.

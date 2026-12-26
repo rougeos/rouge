@@ -6,7 +6,7 @@ use kit_core::style::{
 };
 use kit_core::motion::Presence;
 use kit_core::theme;
-use rune::{Anim, El, LoopSpec, Spring};
+use rune::{Anim, Easing, El, LoopSpec, Spring};
 
 pub fn color(c: kit_core::style::Color) -> rune::Color {
     rune::Color::srgba_u8(c.r, c.g, c.b, c.a)
@@ -463,7 +463,10 @@ pub fn apply_border(mut e: El, s: &Style, dark: bool, border_room: bool) -> El {
             LoopKind::Ping => LoopSpec::scale(l.period, 0.0, 1.0, 1.25),
             // Rune's slide travel is in fractions of the element's own size, as ours is.
             LoopKind::Bounce => LoopSpec::slide(l.period, [0.0, 0.0], [0.0, -0.25]),
-            LoopKind::Slide => LoopSpec::slide(l.period, [0.0, 0.0], l.to.unwrap_or([0.5, 0.0])),
+            LoopKind::Slide => {
+                let slide = LoopSpec::slide(l.period, [0.0, 0.0], l.to.unwrap_or([0.5, 0.0]));
+                if l.linear { slide.easing(Easing::LINEAR) } else { slide }
+            }
         };
         e = e.looping(spec);
     }

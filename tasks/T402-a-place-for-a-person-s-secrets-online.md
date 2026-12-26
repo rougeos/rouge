@@ -5,7 +5,8 @@ status: in-progress
 owner: coordinator
 area: os
 created: 2026-12-22
-updated: 2026-12-25T08:26Z
+updated: 2026-12-26T13:31Z
+blocked: Its answer is T1536, the store for apps' secrets, whose last run is under way. This task closes with that landing.
 ---
 
 ## Goal
@@ -44,3 +45,5 @@ Not started. It waits for T398's proposal to say what is stored and who reads it
   - An existing keyring was not taken: it brings a second password-protected store, with its own unlock question, into a folder that is encrypted already.
   - The tokens of our own online accounts do not go there. They stay with the account service that is to be designed, as a file only it reads. Whether they come back with a restored backup is asked then.
   - Chromium-based apps do not use the portal's bytes for new data yet. Their data is protected by the person's encrypted folder and by the sandbox.
+- 2026-12-26T10:17Z blocked: Its answer is built as T1536, the store for apps' secrets, on base/app-secrets with a green run. It lands after the second outside reading (T1487), and this task closes with it.
+- 2026-12-26T13:31Z blocked: Its answer is T1536, the store for apps' secrets, whose last run is under way. This task closes with that landing.

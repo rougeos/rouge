@@ -2,10 +2,10 @@
 id: T863
 title: First run before any account: the base's half
 status: in-progress
-owner: first-run agent
+owner: t863-first-account
 area: os
 created: 2026-12-23
-updated: 2026-12-26T08:53Z
+updated: 2026-12-26T15:22Z
 ---
 
 ## Goal
@@ -52,7 +52,7 @@ The building starts the same way for both answers.
 ## Done when
 
 - [ ] A page agreed with the apps and desktop coordinators: the steps, which come before the account and which after, and who draws them
-- [ ] Where the answers from before the account are kept: each one in the place it belongs to, so that a restart in the middle asks only what is missing
+- [x] Where the answers from before the account are kept: each one in the place it belongs to, so that a restart in the middle asks only what is missing
 - [ ] The one narrow way in which the setup screen creates the first account, closed for good once one exists
 - [ ] Language, keyboard and time zone that hold after a restart, for the computer and for each person
 
@@ -126,3 +126,37 @@ The building starts the same way for both answers.
   - 32 unit tests pass, and the trial with the real units in a container gives what it gave before.
   - The document says what the owner decided: one time zone, the computer's. The code never offered a person one of their own.
   - The image test says now that its three resets are power cuts, as the timing of every start asks (T1136).
+- 2026-12-26T09:47Z The full run 51924475217 is read: all green but one group, and that one is this branch's fault.
+  - MS1 and MS2 close the machine area, and it opened again: the service that reads the computer's answers asked for the area when its folder went away.
+  - Reproduced in a container (five of five), repaired, and closed and opened again with nothing holding it.
+  - Found on the way: systemd's three services held the area open when it was closed while they ran. They now end first.
+  - Pushed (a7a0e83af); the new full run is 51929058946.
+- 2026-12-26T10:13Z The full run 51929058946 is read: MS1 and MS2 pass on the image, and so do CA1 to CA3 and every restart time. One test is red, G7 in the group play.
+  - In G7 the Tasks window opened, and Tasks ended before its first picture. The test does not keep Tasks' own words, so the reason is not known.
+  - The run before passed G7 with the same desktop. Since then only the units that act when the machine area closes have changed, and G7 never closes it.
+  - The failed job runs again (second attempt of the same run).
+- 2026-12-26T10:15Z main is merged into the branch (its twenty-fifth desktop among it), and G7 now says why Tasks or the demo is missing: that app's journal, its core dumps, its service's result and exit status.
+  - The reading is the one G8 has for Files, made one function for both; tried in a container with services that end in three ways.
+  - Not pushed yet: main's own run has to finish its two images first, so that this branch does not build the same kernel and desktop again.
+  - The change to spec 04 for the landing is remade on main's text of today.
+- 2026-12-26T10:25Z The second attempt of the red job in run 51929058946 is green, G7 with it, so every job of that run has passed once.
+  - Why Tasks ended in the first attempt is still not known: seen once in three G7 runs on this branch, all with the twenty-third desktop.
+  - The run to land on is the next one, with main merged. It is pushed once main's own images are built.
+- 2026-12-26T11:53Z Pushed (b9f75a64c, with main and its twenty-fifth desktop): the full run to land on is 51943733127.
+- 2026-12-26T13:15Z Run 51943733127: every job that has ended is green, but one still runs: integrity boot.
+  - It has stood in "Seal (sign) the images" since 12:56 UTC. The eight other parts of integrity needed 1.3 to 3.1 minutes for that step, and none of its tests has started.
+  - Its limit is 90 minutes, so by itself it ends at about 14:24 UTC. Asked the coordinator whether to end it and run that job again.
+- 2026-12-26T13:22Z The coordinator ends the hanging job and runs again what did not pass. The second attempt of 51943733127 is watched, one question every four minutes, with a word at once if the same step hangs again.
+- 2026-12-26T13:35Z The landing run is green: 51943733127 on b9f75a64c, second attempt. 43 jobs passed, 6 skipped, none failed.
+  - CA1, CA2 and CA3 pass, MS1 and MS2 too, G7 and G8 with the twenty-fifth desktop.
+  - Of the 83 integrity results 79 pass; the other 4 are of the kind that only records a number.
+  - The first attempt's one open job hung before its tests, while signing the images. The second needed 3.2 minutes for that step.
+- 2026-12-26T13:37Z checked: Where the answers from before the account are kept: each one in the place it belongs to, so that a restart in the middle asks only what is missing
+- 2026-12-26T13:37Z The first stage is landing on main: its full run is green (51943733127, 264 tests pass, none fail), and both outside readings were done on 2026-12-23.
+  - Next: the page with the steps, agreed with the apps and the desktop, and the one narrow way in which the setup creates the first account.
+- 2026-12-26T13:38Z checked: Where the answers from before the account are kept: each one in the place it belongs to, so that a restart in the middle asks only what is missing
+- 2026-12-26T15:19Z OS coordinator: stages 3 and 4 begin, on the account service as it stands in the joint branch: the setup's own way to make the first account, with the recovery key shown before the account exists.
+  - The page with the steps comes after it, with the apps and the desktop.
+- 2026-12-26T15:22Z assigned: t863-first-account
+- 2026-12-26T15:22Z started
+- 2026-12-26T15:22Z Begun: the first account (stages 3 and 4), on base/first-account from base/joint-1. The design and the code of today are read.

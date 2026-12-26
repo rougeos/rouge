@@ -2,12 +2,12 @@
 id: T555
 title: Desktop: the bar's overlay and now playing as a real shell piece
 status: in-progress
-owner: overlays agent
+owner: t555-bar-housing
 area: kit
 created: 2026-12-22
-updated: 2026-12-24T00:57Z
+updated: 2026-12-26T13:06Z
 waiting: the owner
-preview: canvas kit/t555-now-playing: Menu bar: try now playing; Menu bar: the volume in the panel's place; Menu bar: now playing panel; Menu bar: now playing; Menu bar: on the laptop's screen
+preview: canvas kit/t555-now-playing: Menu bar: try now playing
 ---
 
 ## Goal
@@ -68,6 +68,13 @@ What is not known yet and comes first, as a short written design: where each val
   - what differs: the artwork is left of the housing with no title, and a new song's title drops out under it for 3 seconds (press Next song); the right side is empty until the live level comes
   - try: rest on the artwork, then Volume up or Caps Lock while the panel is out; Plain is iteration 3, unchanged
   - your turn: yes, or what to change
+- 2026-12-26T11:06Z owner: - Let's align the height of the menu bar exactly to the notch height. Not sure we need to waste extra pixels under it.
+  - Let's add a non-animated visualizer so that I can see what it will look like with it added. Also: how are we doing on the work to get the live visualizer working?
+- 2026-12-26T11:16Z agent: How the live visualizer is doing: it had not been started. The song itself, the volume, Caps Lock and the brightness came first. It has its own task now, T1614, and an agent starts on it today. The still version you asked for comes in this thread, with the menu bar exactly as tall as the camera housing.
+- 2026-12-26T13:01Z agent: The next iteration is on its way: the bar exactly as tall as the camera housing, and a still visualizer to look at in both bars. It comes later than I said: the agent that had this work had ended and I did not notice. A new one has it now.
+- 2026-12-26T13:06Z agent, iteration 5: The bar around the camera is now exactly as tall as the camera housing, with nothing under it. There is a still visualizer in both bars: the Visualizer switch shows it quiet, middle and loud, and the Bar switch goes between the two bars. When the music is paused it rests as four small dots.
+  - Close the preview and open it again if it is already open, then look at both bars.
+  - your turn: Is the height right, and do the bars belong there?
 
 ## Done when
 
@@ -333,3 +340,8 @@ What is not known yet and comes first, as a short written design: where each val
   - Not seen: the pointer's own hover, and nothing on Linux.
   - The pictures are with the coordinator; the post waits for a yes.
 - 2026-12-24T00:57Z Iteration 4 posted, on the coordinator's yes to its pictures. It waits for the owner.
+- 2026-12-26T13:01Z assigned: t555-bar-housing
+- 2026-12-26T13:01Z started
+- 2026-12-26T13:01Z Iteration 5 taken over by t555-bar-housing: bar exactly as tall as the camera housing, a still visualizer, a Visualizer switch in the try entry.
+- 2026-12-26T13:05Z Iteration 5 on kit/t555-now-playing (main merged in): the housing bar is 34 pt like the housing (was 36); still level bars (white, 4 bars) after the title or after the housing; Visualizer Off/Quiet/Middle/Loud in the try entry. Type check clean; looked at off-screen pictures. No checks or workflow run (design round).
+- 2026-12-26T13:06Z preview: canvas kit/t555-now-playing: Menu bar: try now playing

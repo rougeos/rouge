@@ -62,6 +62,8 @@ const App: FC = () => {
         <Case><List testID="fl-fill" label="Gray list" items={ITEMS} look="fill" defaultSelected={["r1"]} /></Case>
         <Case><List testID="fl-accent" label="Accent list" items={ITEMS} look="accent" defaultSelected={["r1"]} /></Case>
         <Case><List testID="fl-none" label="Accent list, nothing selected" items={ITEMS} look="accent" /></Case>
+        <Case><List testID="fl-default" label="A list's own look" items={ITEMS} defaultSelected={["r1"]} /></Case>
+        <Case><Table testID="ft-default" label="A table's own look" rows={ROWS} rowKey={(r) => r.id} columns={COLUMNS} defaultSelected={["r1"]} /></Case>
       </Cases>
       <Cases>
         <Case><Table testID="ft-fill" label="Gray table" rows={ROWS} rowKey={(r) => r.id} columns={COLUMNS} look="fill" defaultSelected={["r1"]} /></Case>

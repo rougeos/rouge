@@ -5,8 +5,8 @@ status: in-progress
 owner: t274-smooth
 area: os
 created: 2026-12-21
-updated: 2026-12-26T08:13Z
-blocked: T1588's landing (the same behaviour on ARM; its builds run now), then the laptop read again with an image from main. The clock on PCs waits for the owner's answer in T1186. What a game mode is (Q212) comes later.
+updated: 2026-12-26T10:17Z
+blocked: The laptop is read again with an image from main (run 51930303631, being built). The clock on PCs waits for the owner's answer to T1186.
 ---
 
 ## Goal
@@ -98,3 +98,5 @@ Today the image only weights the session's own services ten to one over apps for
   - `preempt=full` for aarch64 lands after that reading.
 - 2026-12-26T07:35Z blocked: Waits for the Mac area's second reading on the laptop (a thread's turn that ends on time, on arm64). What a game mode is (Q212) comes to the owner later.
 - 2026-12-26T08:13Z blocked: T1588's landing (the same behaviour on ARM; its builds run now), then the laptop read again with an image from main. The clock on PCs waits for the owner's answer in T1186. What a game mode is (Q212) comes later.
+- 2026-12-26T10:17Z unblocked
+- 2026-12-26T10:17Z blocked: The laptop is read again with an image from main (run 51930303631, being built). The clock on PCs waits for the owner's answer to T1186.

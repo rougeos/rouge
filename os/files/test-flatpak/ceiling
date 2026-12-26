@@ -37,6 +37,9 @@ own org.mpris.MediaPlayer2.*
 filesystem xdg-config/gtk-4.0/gtk.css:ro
 filesystem xdg-config/gtk-3.0/gtk.css:ro
 
+# Given (D196): a secret of the app's own, to lock what it keeps in its folder.
+portal org.freedesktop.portal.Secret
+
 #yes
 filesystem ~/user
 portal org.freedesktop.portal.Notification
@@ -47,7 +50,6 @@ talk com.canonical.AppMenu.Registrar
 talk org.kde.StatusNotifierWatcher
 talk org.freedesktop.ScreenSaver
 talk org.freedesktop.FileManager1
-portal org.freedesktop.portal.Secret
 portal org.freedesktop.portal.Settings
 portal org.freedesktop.portal.Trash
 portal org.freedesktop.portal.OpenURI

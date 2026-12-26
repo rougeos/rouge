@@ -5,11 +5,11 @@ status: in-progress
 owner: apps-t497
 area: apps
 created: 2026-12-22
-updated: 2026-12-24T05:23Z
-blocked: Waiting for owner feedback on the full setup design. T864 separately covers the first sign-in boundary.
+updated: 2026-12-26T13:46Z
+blocked: Waiting for the owner to review the fixed Onboarding panel and sign-in handoff in iteration 3.
 waiting: the owner
 parent: T118
-preview: canvas kit/t497-app: Apps/Onboarding/Welcome to Rouge; Apps/Onboarding/Personal setup
+preview: canvas kit/t497-flow: Apps/Onboarding/Welcome to Rouge; Apps/Onboarding/Personal setup
 ---
 
 ## Goal
@@ -29,6 +29,13 @@ Follow D501 and T461. Coordinate with OS and Kit on which answers can be collect
   - Personal setup shows where a later user might start. It leads through appearance, apps, accounts and backup to a simulated desktop. T864 asks where the handoff belongs.
   - This preview uses invented choices and resets when closed. It never asks for your password or changes your system. The earlier saved-answer example remains separate.
   - Does the sequence feel complete for the first time you start a new computer?
+- 2026-12-26T08:23Z owner: Have another agent review the flow, some of it makes no sense here.
+  - Also, let's use the real animated background.
+  - Also, let's try with a fixed window size (the controls and content inside can change size).
+- 2026-12-26T12:01Z agent, state: A second reviewer found that the sample creates the account before recovery is confirmed and treats skipped setup steps as finished. I’ll fix both, remove the duplicate computer summary and use the animated background with a fixed window and panel.
+- 2026-12-26T13:09Z agent, iteration 3: Try Welcome to Rouge offline. Confirm recovery, then sign in to reach one editable overview. The panel stays the same size over the lock screen’s animated gold background.
+  - Open Personal setup to try a second user online. Skipped choices stay marked Later. Both entries simulate setup and reset on reopening. Use sample details only.
+  - Does the handoff after sign-in make sense now, and how does the fixed panel feel?
 
 ## Done when
 
@@ -91,3 +98,26 @@ Follow D501 and T461. Coordinate with OS and Kit on which answers can be collect
 - 2026-12-24T05:17Z D528 settles the handoff at sign-in. The Personal setup sample offers one picture viewer or Ask each time, while Settings saves one installed app per type. T1245 is checking what can be applied and resumed safely. No preference is changed by the sample.
 - 2026-12-24T05:23Z In T1245 the current writer could change JPEG while PNG retained another default. An answer that arrived too late was indistinguishable from a failed write until the next read. On returning from Settings read the choices again. Do not replay a draft.
   - The example’s Ask each time has no equivalent today. One possible first version could offer Review in Settings or Skip. No change to the example or decision about grouping types.
+- 2026-12-26T11:57Z unblocked
+- 2026-12-26T11:57Z The owner requested a second reading of the full flow, the real animated background and a fixed window. Reviewing the two registered entries in order against the setup and sign-in decisions before a new design round.
+- 2026-12-26T11:59Z The registered preview at 9b5df95a0 follows the agreed order through recovery. Its sign-in page reviews four computer settings after the last chance to edit them. Personal setup inherits a simulated offline choice even when opened alone.
+  - Checking where the system takes over and what the personal summary can truthfully report.
+- 2026-12-26T12:01Z Independent review complete. The OS plan in T863 places account creation at recovery confirmation. Move the action there, keep sign-in for the new person and let only a successful sign-in open personal choices. Distinguish optional mail accounts from the local administrator.
+  - The personal summary should distinguish deferral from completed setup. Use current Settings choices for apps. Both stages already have fixed dimensions. Hold the panel and navigation steady, and let the existing gold background move.
+  - Sent detailed recommendations to Apps. Source and saved drawings only. No new preview or live checks.
+- 2026-12-26T12:54Z started: Prepare the third design round in a separate copy of the two full setup samples. Use the moving gold Sand scene, one fixed frame and the sign-in handoff in D528. The owner’s preview stays unchanged.
+- 2026-12-26T12:59Z Started the next sample on e007efd05. Only the full setup entry pair and their types are carried over. The registered branch and separate saved-answer example remain in place.
+  - The first administrator is a fixed example. Its creation follows confirmation, and the handoff at sign-in leads directly to one personal overview.
+- 2026-12-26T13:02Z The sample now uses the lock screen’s GoldBackground under a single fixed panel. Accessibility also offers Reduce motion.
+  - A confirmed sample key enables account creation. Sign-in hands off to a single editable overview. Later users start on that overview with a separate example account.
+  - The scoped type check passed. The first private drawing caught an unnamed translation value in the computer label. Named it and started fresh drawings.
+- 2026-12-26T13:05Z The connected example now has its own signed-in person. A personal language or keyboard override leaves the machine’s selection alone. Only a chosen app, account or backup destination replaces Later.
+  - Both entries and twelve other pages drew offscreen. Four additional drawings loaded another React instance from outside the worktree. Repeating those with the same dependencies as the sample.
+- 2026-12-26T13:06Z Signed local sample f16e75493 on kit/t497-flow is ready for Apps review. The existing preview remains registered.
+  - The Onboarding type check passed. The two opening screens drew at 1× and 2× in both appearances. Sixteen additional private drawings at 1× include Accessibility, recovery, sign-in and the personal overview.
+  - The shared Sand scene is still in snapshots. The sample desktop has a fixed Wi-Fi symbol and clock. No live interaction, setup service, password, system change, persistence, workflow or push.
+- 2026-12-26T13:09Z preview: canvas kit/t497-flow: Apps/Onboarding/Welcome to Rouge; Apps/Onboarding/Personal setup
+- 2026-12-26T13:09Z Reviewed the fixed panel in eight drawings after a second reviewer traced the flow. Recovery confirmation now precedes account creation. Sign-in leads to one editable overview. Skipped choices still read Later.
+  - The 504 × 480 panel stays in place at the larger text size. Drawings show the shared gold background. Its movement needs the live preview.
+- 2026-12-26T13:09Z blocked: Waiting for the owner to review the fixed Onboarding panel and sign-in handoff in iteration 3.
+- 2026-12-26T13:46Z OS T863 landed the computer’s language, keyboard and time zone beside its name. Use the services in os/docs/computer-answers.md for the values. The answered list identifies durable setup steps. A missing list means unknown. A successful restart of the computer settings service and the answer’s presence confirm that it persisted. Keep personal settings separate.
