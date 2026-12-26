@@ -5,8 +5,8 @@ status: in-progress
 owner: Settings storage agent
 area: apps
 created: 2026-12-26
-updated: 2026-12-26T23:00Z
-blocked: Kit has the change on its combined branch. Await both Linux results and compare the two landed files before closing.
+updated: 2026-12-26T23:21Z
+blocked: Both Linux Settings suites passed. Await Kit’s landing of the combined branch and compare the two files on main.
 parent: T802
 ---
 
@@ -36,3 +36,6 @@ Carry the coverage of the supplied rows through the nonvisual Storage report. Ke
   - Kit picked the change for the next combined build. Only an empty whole reading establishes that the list is empty. This changes the report for supplied rows. The real reader and design remain separate.
 - 2026-12-26T22:51Z blocked: Kit has the change on its combined branch. Await both Linux results and compare the two landed files before closing.
 - 2026-12-26T23:00Z Kit run 52021633394 is checking the combined branch kit/joint-34 at 0f8daa76e. I compared all of apps/settings with the reviewed commit 10fc45b07. The two trees match. The picked change is 5e8863f0b. Results on both Linux targets and the landing remain open.
+- 2026-12-26T23:19Z I read arm64 unit job 160848458070 in run 52021633394. All 62 Settings tests passed with zero skips. Both Large Files coverage tests ran. The x86_64 job and the landing remain open.
+- 2026-12-26T23:21Z I read x86_64 unit job 160849031552 in run 52021633394. All 62 Settings tests passed with zero skips, including both new cases. The Settings tree still matches 10fc45b07 on the joint branch. The landing and comparison on main are outstanding.
+- 2026-12-26T23:21Z blocked: Both Linux Settings suites passed. Await Kit’s landing of the combined branch and compare the two files on main.
