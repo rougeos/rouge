@@ -22298,6 +22298,12 @@ def lock_check(renderer, target, work):
             ok = tries(says=says if isinstance(says, bytes) else (json.dumps(says) + "\n").encode())
             say(ok and c.shows((0, sign)) and c.stage() == "locked" and wait_for(lambda: a.came == came + (not is_kept), 3), f"{says}: the sign `{sign}`, and the connection {'stays' if is_kept else 'is another'}: {c.seen()}, {c.stage()}")
             wait_for(lambda: len(a.conns) == 1, 3)
+        # The last one closed its connection, and there is another by now.
+        is_back = wait_for(c.can_lock, 5)
+        time.sleep(0.2)
+        seen = c.seen()
+        c.type("a")
+        say(is_back and seen == (0, "cannot") and c.shows((1, None)), f"a check that was lost keeps its sign when the service is back, until the next key: {seen}, {c.seen()}")
         # Two answers to one question: the second is out of turn.
         came = a.came
         ok = tries(says=b'{"answer":"wrong","seconds":0}\n{"answer":"right"}\n')
@@ -22314,13 +22320,16 @@ def lock_check(renderer, target, work):
         # The service goes while it is locked, and comes back.
         a.stop()
         say(c.shows((0, "cannot")) and not c.can_lock(), f"the service goes: the cover says that nothing can be checked, and the menu that it cannot be locked: {c.seen()}")
+        a.start()
+        say(c.shows((0, None), 10) and wait_for(c.can_lock, 2), f"it is back, and found: {c.seen()}")
+        a.stop()
         c.type(right)
         press(c.ctl, ENTER)
         say(c.shows((0, "cannot")) and c.stage() == "locked", f"a try meanwhile: {c.seen()}")
         a.start()
-        say(c.shows((0, "cannot")) and c.shows((0, None), 10) and wait_for(c.can_lock, 2), f"it is back, and found: {c.seen()}")
+        wait_for(c.can_lock, 10)
         ok = tries()
-        say(ok and stage_is(c.ctl, "open"), f"and opens it: {c.stage()}")
+        say(ok and stage_is(c.ctl, "open"), f"once it is back again it opens it: {c.stage()}")
 
         # Open, and nothing could open it again: a person's order is refused.
         a.stop()
@@ -22372,7 +22381,7 @@ def lock_check(renderer, target, work):
             is_waiting, came = waits(), a.came
             a.first = a.READY + b'{"answer":"right"}\n'
             a.ready.set()
-            say(is_waiting and wait_for(lambda: a.came > came, 5) and not a.asked and c.shows((0, None)) and c.stage() == "locked",
+            say(is_waiting and wait_for(lambda: a.came > came, 5) and not a.asked and c.shows((0, "cannot")) and c.stage() == "locked",
                 f'a "right" that comes with `ready` is no answer: nothing is sent, and the connection is another: {a.asked}, {c.stage()}')
             # The compositor stands still over the limit, as in a sleep, and finds
             # both as it goes on: `ready`, and that the limit is over.
@@ -22388,6 +22397,34 @@ def lock_check(renderer, target, work):
         finally:
             a.ready.set()
             a.stop()
+
+    # The menu's piece orders the lock and closes its feed, and a system key was
+    # pressed just before: the compositor finds the piece gone while it has that key
+    # in hand. The key is the window's again, and the lock comes after it.
+    with lock_with(renderer, target, rt, "wayland-lock-last-word", right) as c, socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as s:
+        s.settimeout(5)
+        s.connect(c.ctl)
+        answers = s.makefile()
+        asks = lambda req: s.sendall((json.dumps(req) + "\n").encode())
+        asks({"cmd": "lock_state"})
+        answers.readline()
+        wait_for(c.can_lock, 5)
+        c.click_window()
+        c.click_menu()
+        n = c.keys()
+        c.comp.send_signal(signal.SIGSTOP)
+        wait_for(lambda: open(f"/proc/{c.comp.pid}/stat").read().rsplit(") ", 1)[1][0] == "T", 2)
+        asks({"cmd": "test_key", "code": 115, "state": "press"})
+        said = c.orders(), c.menu("feed-close")
+        c.comp.send_signal(signal.SIGCONT)
+        try:
+            answer = answers.readline()
+        except TimeoutError:
+            answer = ""
+        say(said == ("wrote", "closed") and answer, f"the piece's last word is the order, with a system key in hand: the compositor goes on: {said}, {answer.strip()[:80]}")
+        if answer:
+            is_locked, sent = stage_is(c.ctl, "locked"), c.keys() - n
+            say(is_locked and sent == 1, f"it is locked, and the key was the window's before that: {c.stage()}, {sent} presses")
 
     # No memory may be locked, so there is no place for a password. (Root may.)
     if os.geteuid() != 0:
@@ -25890,7 +25927,7 @@ STEP_SECONDS = {
     # T1360: on a hosted arm64 runner (gh-51562051273, gh-51564951745).
     "lock_table": (14, 0), "lock_input": (25, 0), "lock_cover": (13, 13), "lock_starts": (5, 0),
     # T1516: on the remote build machine.
-    "typed_log": (1, 0), "lock_password": (9, 30), "lock_check": (39, 0),
+    "typed_log": (1, 0), "lock_password": (9, 30), "lock_check": (42, 0),
     # T1505: with its three cases of a piece that shows nothing (gh-51667812416).
     "session_ready": (11, 12),
     # T983: on a hosted arm64 runner (gh-51415848365).

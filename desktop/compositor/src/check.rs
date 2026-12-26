@@ -363,7 +363,7 @@ impl Comp {
         if !std::mem::replace(&mut self.check.is_lost, true) {
             tracing::warn!("the password cannot be checked now, and the screen is not locked by hand meanwhile: {why}");
         }
-        self.check_over();
+        let was_asked = self.check_over();
         let pause = self.check.pause;
         self.check.pause = (pause * 2).min(PAUSE_MAX);
         let timer = self.handle.insert_source(Timer::from_duration(pause), |_, _, state| {
@@ -380,7 +380,12 @@ impl Comp {
             }
         };
         self.feed_can_lock();
-        self.lock_field();
+        // The person sees what came of the try, also once there is another connection.
+        if was_asked {
+            self.lock_says(Sign::Cannot);
+        } else {
+            self.lock_field();
+        }
     }
 }
 

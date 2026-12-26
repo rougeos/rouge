@@ -836,8 +836,10 @@ impl Comp {
     /// for a screen reader's action, which no device made: it does not count yet.)
     fn feed_lock(&mut self, i: usize) {
         if self.shell[i].client.as_ref().is_some_and(|c| self.activation.presses.take(c)) {
-            // (Refused, it says so in the log.)
-            let _ = self.lock_order("the shell's menu");
+            // The lock takes the keyboard, and a key may be in hand here (`feed_is_open`):
+            // it goes where it was going, and the lock comes after it. The press is
+            // taken now, as that key may be the next one. (Refused, it says so in the log.)
+            self.handle.insert_idle(|state| _ = state.lock_order("the shell's menu"));
         } else {
             // (No louder, as a piece can say it as often as it likes.)
             tracing::debug!("shell process `{}` asks for the lock with no press on it", self.shell[i].name());

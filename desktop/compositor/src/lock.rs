@@ -107,7 +107,7 @@ pub enum Stage {
 pub enum Event {
     /// Somebody asks for the lock.
     Order,
-    /// The machine is about to sleep.
+    /// The machine is about to sleep. (Only the check says so yet: step 6 of the page.)
     Sleep,
     /// Another session comes to the front.
     Away,
@@ -557,7 +557,8 @@ impl Comp {
         Ok(())
     }
 
-    /// Something happens to the lock. Never from inside a grab.
+    /// Something happens to the lock. Never from inside a grab, or while a key is
+    /// looked at (state.rs, `key_input`).
     pub fn lock_on(&mut self, event: Event, by: &str) {
         // Before anything is taken: who has the keyboard now has it again after.
         let had = self.keyboard_had();

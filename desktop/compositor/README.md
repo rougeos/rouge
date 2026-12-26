@@ -487,8 +487,8 @@ shares no build with the renderer.
     room is not taken.
   - **Where it is**: in one block of memory, made at the start, which is never moved, is locked in memory, is in no
     core dump and is empty in a child process. It is sent from there, in one piece, and is zeroed at once. So it is at
-    Escape, at a sleep, with another session in front, as the lock opens, at the end, and in a panic of the thread
-    that types. It is in no log, on no feed and in no answer of the control socket, nor is its length.
+    Escape, with another session in front, as the lock opens, at the end, and in a panic of the thread that types. It
+    is in no log, on no feed and in no answer of the control socket, nor is its length.
   - **The compositor's memory is shut on a screen** (`shut_memory` in `src/main.rs`: `PR_SET_DUMPABLE` 0): no other
     process of the person may read it or attach to it, as the libraries that a key passes through zero nothing.
     **It leaves no core dump there either**, and a debugger, a profiler and a count of its memory (`smaps`) need
@@ -498,10 +498,15 @@ shares no build with the renderer.
     `{"answer":"ready"}` on it. A lost connection is opened again after 1 s, then after twice as long each time, up
     to 60 s, and at once at a Return.
   - **The signs** in the field: a clock while it is checked, and where the service asks for a later try; a cross
-    for a wrong one; an exclamation mark where it cannot be checked now. While it is checked only Escape is taken.
-  - **An answer counts for the check that runs, and for no other.** Escape, a sleep, another session in front, and
-    45 s without an answer end a check: its connection is closed and the next one is opened, so what the service
-    still says of it goes nowhere.
+    for a wrong one; an exclamation mark where it cannot be checked now, and after a check whose connection was lost,
+    until the next key. While it is checked only Escape is taken.
+  - **An answer counts for the check that runs, and for no other.** Escape, another session in front, and 45 s
+    without an answer end a check: its connection is closed and the next one is opened, so what the service still
+    says of it goes nowhere.
+  - **A sleep does not end a check yet**, nor zero what is typed, unless it pauses the session: that counts as another
+    session in front. The lock has the event for a sleep, and nothing tells the compositor of one before step 6 of the
+    page. Until then the 45 s go on in a sleep, so a "right" still opens after a short one; and what is typed and not
+    sent stays, as its 60 s stand still.
 - **The shell's processes.** The desktop's own pieces (background, menu bar, dock, overlays,
   notifications, the launcher) are separate processes drawing layer-shell surfaces, so that none
   of them can take the compositor down. The compositor starts each one itself: `--shell
@@ -2547,14 +2552,15 @@ And the lock's password (T1516), in two steps, with a stand-in for the account s
   menu is told of Caps Lock once the screen opens. Then dead keys, by the machine's own table
   (`/usr/share/X11/locale`, which it must have), beside a file and a folder of the person's that say something else,
   and in a language that has no table. A key that gives two characters at once gives both.
-- `lock_check`: a "right" that comes after a sleep, another session in front, Escape or the limit opens nothing, and
-  one that takes two thirds of the limit opens. The menu's piece orders the lock all that time and after it, which
-  does nothing without a press on it; one press gives one order, also a refused one. A "right" that comes with `ready`
-  is no answer, and what was typed is not sent past the limit. Each other answer has its sign, and so has a service
-  that closes, says something else or says nothing. With no service, one that refuses us, and one that has not said
-  `ready`, neither the key nor the menu locks. A service that goes while the screen is locked is found again. With no
-  place for a password in memory the cover says that none can be checked. With its memory shut, another process of the
-  same user is refused it, and its map.
+- `lock_check`: a "right" that comes after the event of a sleep, another session in front, Escape or the limit opens
+  nothing, and one that takes two thirds of the limit opens. The menu's piece orders the lock all that time and after
+  it, which does nothing without a press on it; one press gives one order, also a refused one. A "right" that comes
+  with `ready` is no answer, and what was typed is not sent past the limit. Each other answer has its sign, and so has
+  a service that closes, says something else or says nothing. That of a lost check stays when the service is back.
+  With no service, one that refuses us, and one that has not said `ready`, neither the key nor the menu locks. A
+  service that goes while the screen is locked is found again. A piece that orders the lock and closes its feed, with a
+  system key in the compositor's hand, locks after that key. With no place for a password in memory the cover says that
+  none can be checked. With its memory shut, another process of the same user is refused it, and its map.
 
 Not checked there: the 45 s themselves (the limit is 1.5 s), a sleep in the middle of a check (the limit counts it by
 the clock that goes on), and what the image's own file rights add.
