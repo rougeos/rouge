@@ -350,18 +350,20 @@ question 5.
   closed before.
 - **Room in memory** is what is free and what compressed memory can still take, so having none is rare.
 
-**Wrong ones are counted,** for each account, in one count for signing in and unlocking. So a restart gives no new
-tries.
+**Wrong ones are counted,** for each account, in one count, the same at the lock and at the sign-in screen. So a restart
+gives no new tries. [OS]
 
 - **The waits are a Mac's** (the owner, 2026-12-26; D,
   [Apple's table](https://support.apple.com/guide/security/passcodes-and-passwords-sec20230a10d/web)). While one runs
-  the service checks nothing. A right password sets the count to zero.
+  the service checks no password. A right one sets the count to zero.
 
   | Wrong ones in a row | 1 to 3 | 4 | 5 | 6 | 7 | 8 | 9 and more |
   | --- | --- | --- | --- | --- | --- | --- | --- |
   | The wait after it | None | 1 minute | 5 minutes | 15 minutes | 1 hour | 3 hours | 8 hours |
 
 - **It never gives up for good.** Somebody who guesses gets three tries a day in the end.
+- **The recovery key is checked at any time,** during a wait too: it is known by its form, nobody guesses it, and it is
+  what a person has left. [OS]
 - **The time to wait is said in words that fit it:** "Try again in 3 hours", "in 2 hours 40 minutes", "in 15 minutes",
   rounded up to the minute, and in seconds in the last minute. No time of day is said, as the date can be wrong. The
   cover has no text: it shows the clock, and not how long.
