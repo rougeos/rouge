@@ -29,6 +29,13 @@ Each entry says what changed, and one of:
 
 ## 2026-12-26
 
+- **New. `presentedIn(windowId, { signal })` tells whether one window has shown a change** (T1713), as
+  `{ isShown }`. Use it in place of `notifyOnNextCommit` in an app of several windows, where that one is
+  answered by whichever draws first ([app-structure.md](app-structure.md), "Several windows").
+- **Act, an app of several windows. The `id` that `onLaunch` answers with means the window that has it at that
+  moment** (T1715). If that one closes before it could come forward, none does; until now another window that
+  had taken the `id` came forward for it. A handler that waits for something and finds its window gone returns
+  `false` ([app-structure.md](app-structure.md), "Launches").
 - **Note. In a table, a row's icon stands under the start of its column's heading** (T1671). It was 3 pt
   further in, and the names now start 2 pt earlier, 42 pt from the table's edge instead of 44. Nothing to
   change in an app, unless it places something of its own over the first column by numbers.
