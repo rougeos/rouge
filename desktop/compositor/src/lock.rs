@@ -277,14 +277,18 @@ pub struct Lock {
     field: Field,
     /// The last answer's sign, until something is typed.
     said: Option<Sign>,
+    /// The session is the sign-in screen's (main.rs).
+    pub is_greeter: bool,
     /// `TYPED_LIFE`, or the check's (main.rs), and its end.
     pub typed_life: Duration,
     typed_clock: Option<RegistrationToken>,
 }
 
-/// What the password's field shows: so many characters, and the sign.
+/// What the password's field shows: so many characters, and the sign; or that
+/// there is no field.
 #[derive(Clone, Copy, PartialEq, Eq, Debug, Default)]
 struct Field {
+    is_absent: bool,
     dots: usize,
     sign: Option<Sign>,
 }
@@ -355,6 +359,7 @@ impl Lock {
             cover: Cover { id: Id::new(), commit: CommitCounter::default(), strength: 0.0, padlocks: Vec::new(), fields: Vec::new() },
             field: Field::default(),
             said: None,
+            is_greeter: false,
             typed_life: TYPED_LIFE,
             typed_clock: None,
         }
@@ -473,7 +478,7 @@ impl Lock {
             c.padlocks.push((scale, padlock(scale)));
         }
         let shows = (scale, self.field);
-        if strength > 0.0 && !c.fields.iter().any(|(of, _)| *of == shows) {
+        if strength > 0.0 && !self.field.is_absent && !c.fields.iter().any(|(of, _)| *of == shows) {
             // What it showed before goes, at every scale: also at that of a screen that has gone.
             c.fields.retain(|((_, was), _)| *was == self.field);
             if c.fields.len() >= SCREENS_MAX {
@@ -491,7 +496,7 @@ impl Lock {
             commit: c.commit,
             strength: c.strength,
             padlock: c.padlocks.iter().find(|(at, _)| *at == scale),
-            field: c.fields.iter().find(|((at, _), _)| *at == scale),
+            field: c.fields.iter().find(|((at, _), _)| *at == scale && !self.field.is_absent),
         })
     }
 
@@ -538,6 +543,13 @@ impl Comp {
     /// Whether a person could open the screen again once it is locked.
     pub fn can_lock(&self) -> bool {
         self.password.is_there() && self.check.is_ready()
+    }
+
+    /// A sign-in screen that could never take a password shows the padlock
+    /// alone: a field that nothing checks would read as a fault. Once there has
+    /// been a check, it is a lock like any other.
+    fn has_no_field(&self) -> bool {
+        self.lock.is_greeter && !self.check.was_ready()
     }
 
     /// A person's order to lock, by the key or the menu. Err: it is refused, as
@@ -597,6 +609,10 @@ impl Comp {
     /// `key_input`; `lock_typed` follows): `syms`, as a rule one. While a check
     /// runs, only Escape is taken.
     pub fn lock_key(&mut self, syms: &[Keysym], held: &ModifiersState) -> Did {
+        // With no field nothing typed is kept.
+        if self.has_no_field() {
+            return Did::Nothing;
+        }
         if self.check.runs() && syms != [Keysym::new(keysyms::KEY_Escape)] {
             return Did::Nothing;
         }
@@ -659,7 +675,7 @@ impl Comp {
         };
         // While it is checked there is nothing left to count: the dots stay.
         let dots = if self.check.runs() { self.lock.field.dots } else { self.password.dots().min(DOTS_MAX) };
-        let now = Field { dots, sign };
+        let now = Field { is_absent: self.has_no_field(), dots, sign };
         if std::mem::replace(&mut self.lock.field, now) != now && self.lock.stage != Stage::Open {
             self.schedule_redraw();
         }
@@ -1081,7 +1097,7 @@ mod tests {
 
     #[test]
     fn the_field_shows_the_dots_and_the_sign() {
-        let shows = |dots, sign| Field { dots, sign };
+        let shows = |dots, sign| Field { dots, sign, ..Field::default() };
         let is_on = |x, y, f| marks(x, y, f) < 0.0;
         // A dot for each character, and none after them.
         for i in 0..DOTS_MAX {
