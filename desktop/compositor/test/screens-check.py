@@ -357,11 +357,12 @@ def covered_on_every_screen(target, renderer):
         check(hc.wait_for(lambda: state()["shown"], 5), f"{name}: locked, and said ({state()})")
         since = len(comp.log())
 
-        def step(what, plugs, count, new):
+        def step(what, plugs, count, new, lit=None):
             mark, before = len(comp.log()), comp.names()
             for i, is_in in plugs:
                 card.plug(i, is_in)
-            came = hc.wait_for(lambda: len(comp.names()) == count and card.lit() >= bool(count), 8)
+            lit = count if lit is None else lit
+            came = hc.wait_for(lambda: len(comp.names()) == count and card.lit() == lit, 8)
             time.sleep(1.5)
             frames = seen(mark)
             worst = max((other for _, other, _ in frames), default=None)
@@ -376,7 +377,7 @@ def covered_on_every_screen(target, renderer):
         step("the main one goes", [(0, False)], 2, None)
         step("it comes back", [(0, True)], 3, None)
         # All gone: one screen stays, dark, and a monitor takes it over.
-        step("all go", [(0, False), (1, False), (2, False)], 1, [])
+        step("all go", [(0, False), (1, False), (2, False)], 1, [], lit=0)
         mark = len(comp.log())
         card.plug(1, True)
         check(hc.wait_for(lambda: card.lit() == 1, 8), f"{name}: one is plugged after all went")
