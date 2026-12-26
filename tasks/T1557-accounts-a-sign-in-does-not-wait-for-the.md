@@ -5,7 +5,7 @@ status: in-progress
 owner: t1482-agent
 area: os
 created: 2026-12-25
-updated: 2026-12-26T20:35Z
+updated: 2026-12-26T21:53Z
 parent: T1117
 ---
 
@@ -37,3 +37,7 @@ It touches files that the joint branch changes, so it starts after that has land
 - 2026-12-26T20:19Z Both outside readings are in, and it does not merge as it is: one repair round, in a simpler form.
   - A sign-in takes its first room from the reserve and hardly ever has to shrink another person's folder; the background pass fills the reserve up again seconds later.
 - 2026-12-26T20:35Z Working in the review points.
+- 2026-12-26T21:40Z Review points repaired, pushed (cd34a23be, runs 52012533097 and 52012533059).
+- 2026-12-26T21:53Z The review points are repaired, and I read the whole change (cd34a23be). Its second and last outside readings are running.
+  - A sign-in, a sign-out and a creation take back from others only what is truly missing; the sharing is the pass's. For the seconds until that pass a person who signs in beside another has the smallest free room.
+  - Accepted: a shrink that is ended loses the piece it was moving, so requests that come faster than about one a second would hold it. Only root's programs and the sign-in screen can ask.
