@@ -44,6 +44,13 @@ fn root() -> &'static Path {
         // LC_ALL, which BuildStream sets, is stronger than LANG.
         std::env::set_var("LC_ALL", "en_US.UTF-8");
         std::env::remove_var("LANGUAGE");
+        // Where Flatpak notes what is open. Without a session (BuildStream's
+        // sandbox) there is none, and what is open would not be known.
+        if std::env::var_os("XDG_RUNTIME_DIR").is_none() {
+            let session = dir.join("session");
+            std::os::unix::fs::DirBuilderExt::mode(&mut std::fs::DirBuilder::new(), 0o700).create(&session).unwrap();
+            std::env::set_var("XDG_RUNTIME_DIR", session);
+        }
         // Gone when the tests end; gpg's agent ends with its folder.
         extern "C" fn clear() {
             let _ = std::fs::remove_dir_all(root());
