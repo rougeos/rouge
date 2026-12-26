@@ -1,5 +1,7 @@
 import assert from "node:assert/strict";
-import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
+import fs from "node:fs";
+import { mkdir, mkdtemp, open, rename, rm, stat, writeFile } from "node:fs/promises";
+import { syncBuiltinESMExports } from "node:module";
 import { join } from "node:path";
 import { after, test } from "node:test";
 import { setTimeout as delay } from "node:timers/promises";
@@ -20,14 +22,17 @@ await build({
     contents: `export { FilesTable } from "./src/filesTable.tsx";
       export { Files } from "./src/files.tsx";
       export { FilesToolbar } from "./src/filesToolbar.tsx";
+      export { FolderCache } from "./src/folderCache.ts";
+      export { useVisiblePictures } from "./src/useVisiblePictures.ts";
       export { FolderCacheContext } from "./src/useFolder.ts";
       export { FilesWindowContext } from "./src/useWindowState.ts";
       export { startFiles } from "./src/startFiles.tsx";
       export { FilesWindows } from "./src/windowState.ts";
+      export { serveShowRequests } from "@rouge-kit/apps";
       export { LiveDb } from "@rouge-kit/live-query";
       export { FILES_KEYMAP, Open } from "./src/commands.ts";
       export { CommandRegistry, CommandWindow } from "@rouge-kit/commands";
-      export { native } from "@rouge-kit/react";
+      export { Fakes, fake, realOf, useDisplayScale, native } from "@rouge-kit/react";
       export { Table } from "@rouge-kit/components";`,
     resolveDir: app,
   },
@@ -43,7 +48,8 @@ await build({
 });
 const {
   Files, FilesTable, FilesToolbar, FolderCacheContext, FilesWindowContext, FILES_KEYMAP, Open,
-  CommandRegistry, CommandWindow, Table, startFiles, FilesWindows, LiveDb, native,
+  CommandRegistry, CommandWindow, Table, startFiles, FilesWindows, LiveDb, native, serveShowRequests,
+  FolderCache, Fakes, fake, realOf, useDisplayScale, useVisiblePictures,
 } = await import(pathToFileURL(bundle).href);
 
 test("Browse Home offers Open on directory rows and only for one selected folder", async t => {
@@ -103,14 +109,43 @@ test("a reopened browser answers Open, opens an unselected folder and restores s
   await mkdir(join(home, "Study"));
   await writeFile(join(home, "Readme.txt"), "");
   await writeFile(join(home, "Study/Marker.txt"), "");
+  await writeFile(join(home, "Card.png"), "");
+  if (process.platform === "linux") {
+    const raw = Buffer.concat([Buffer.from(home + "/"), Buffer.of(254)]);
+    await mkdir(raw);
+    await writeFile(Buffer.concat([raw, Buffer.of(47, 255)]), "bytes");
+    await writeFile(Buffer.concat([raw, Buffer.from("/\\xFF")]), "literal");
+  }
+  const attempt = t.mock.method(FolderCache.prototype, "readThumbnail", async () => undefined);
   // Keep the browser, Table's row template and Kit's event dispatch together.
   const ops = [];
   const replies = [];
+  const frames = [], answers = new Map(), raised = [];
+  const folderIdentity = Buffer.of(1), itemIdentity = Buffer.of(2);
+  let request, emit, allow = true, stopped = false;
   let send;
   const previous = globalThis.__kitHost;
   globalThis.__kitHost = {
     connect(listener) { send = event => listener(JSON.stringify(event)); },
-    apply(batch) { ops.push(...JSON.parse(batch).ops); },
+    apply(batch) {
+      const frame = JSON.parse(batch);
+      ops.push(...frame.ops);
+      if (frame.ops.some(op => op[0] === "pi")) frames.push(frame);
+    },
+    serveShowRequests(listener) {
+      emit = (id, event = "request") => listener(JSON.stringify({ id, event }));
+      return 5;
+    },
+    stopShowRequests() { stopped = true; },
+    takeShowRequest() { return request; },
+    comeForwardToShow(id, window) {
+      if (allow) raised.push({ id, window });
+      return allow;
+    },
+    answerShowRequest(id, kind, reason) {
+      assert.ok(!answers.has(id));
+      answers.set(id, reason || kind);
+    },
     request(json) {
       const message = JSON.parse(json);
       if (message.op === "launched") replies.push(message);
@@ -126,7 +161,12 @@ test("a reopened browser answers Open, opens an unselected folder and restores s
   const windows = new FilesWindows(db);
   const last = windows.create("Study");
   windows.retire(last);
-  const session = await startFiles(home, db);
+  let observation;
+  const identified = identity => ({ kind: "identified", identity });
+  const identify = t.mock.fn(async (parent, names) => observation ?? ({
+    directory: identified(folderIdentity), entries: names.map(() => identified(itemIdentity)),
+  }));
+  const session = await startFiles(home, db, undefined, identify, serveShowRequests);
   await session.open();
   const [key] = windows.keys();
   const row = name => ops.findLast(op => op[0] === "rd" && op[4].some(item => item.key === name));
@@ -143,6 +183,20 @@ test("a reopened browser answers Open, opens an unselected folder and restores s
   await until(() => replies.length);
   assert.deepEqual(replies, [{ op: "launched", ask: 1, root: browser[1] }]);
   const id = row("Readme.txt")[1];
+  assert.equal(attempt.mock.callCount(), 0);
+  send({ t: "range", id, first: 0, last: 3 });
+  await until(() => attempt.mock.callCount());
+  assert.equal(attempt.mock.callCount(), 1);
+  const [{ this: cache, arguments: [path, entry] }] = attempt.mock.calls;
+  assert.equal(path, "");
+  assert.equal(entry.name, "Card.png");
+  assert.ok(cache.get(path).entries.includes(entry));
+  const active = () => db.get("SELECT window_key FROM last_active_window").window_key;
+  assert.equal(active(), null);
+  send({ t: "windowfocus", root: browser[1], on: true, ms: 1 });
+  assert.equal(active(), key);
+  send({ t: "windowfocus", root: browser[1], on: false, ms: 2 });
+  assert.equal(active(), key);
   send({ t: "row", id, key: "Readme.txt", action: 0 });
   await until(() => row("Readme.txt")[4].some(item => item.key === "Readme.txt" && item.isSelected));
   // Table's named Open follows the press and selects before opening.
@@ -153,6 +207,129 @@ test("a reopened browser answers Open, opens an unselected folder and restores s
   send({ t: "press", id: back[1] });
   assert.equal(windows.get(key).path, "");
   assert.deepEqual(windows.get(key).selected, ["Study"]);
+
+  await t.test("Show waits for its own revealed row and restores the filtered visit on Back", async () => {
+    // The real Kit handler, browser and table. Only identity, transport
+    // and the compositor's acknowledgement come from this host.
+    const ask = (id, name = "Readme.txt", folder = "") => {
+      request = { folder: Buffer.from(folder), name: Buffer.from(name), folderIdentity, itemIdentity };
+      emit(id);
+    };
+    const answer = async (id, kind) => {
+      await until(() => answers.has(id));
+      assert.equal(answers.get(id), kind);
+    };
+    const frameFor = async (id, name, folder = "", key = name) => {
+      const next = frames.length;
+      ask(id, name, folder);
+      await until(() => frames[next] || answers.has(id));
+      assert.equal(answers.get(id), undefined);
+      const frame = frames[next];
+      const [, root, askId] = frame.ops.find(op => op[0] === "pi");
+      assert.equal(root, ops.findLast(op => op[0] === "c" && op[2] === "window")[1]);
+      assert.ok(frame.ops.some(op => op[0] === "sh" && op[2].row === key));
+      assert.ok(row(key)[4].some(item => item.key === key && item.isSelected));
+      return (shown = true) => send({ t: "presentedin", ask: askId, shown });
+    };
+    const latest = () => row("Study")[4];
+    await until(() => latest().some(row => row.key === "Study" && row.isSelected));
+    const header = ops.find(op => op[0] === "c" && op[3].id === "files-table-h-name");
+    send({ t: "press", id: header[1] });
+    await until(() => windows.get(key).direction === "descending");
+    const input = ops.find(op => op[0] === "c" && op[3].id?.startsWith("files-toolbar-search") && op[2] === "input");
+    send({ t: "input", id: input[1], v: "Study", seq: 1 });
+    await until(() => latest().length === 1 && latest()[0].key === "Study" && !latest()[0].isSelected);
+    send({ t: "row", id: row("Study")[1], key: "Study", action: 0 });
+    await until(() => windows.get(key).selected.length);
+    const original = windows.get(key);
+    ask(2, "Gone");
+    await answer(2, "changed");
+    observation = { directory: identified(Buffer.of(7)), entries: [identified(itemIdentity)] };
+    ask(3);
+    await answer(3, "changed");
+    observation = { directory: identified(folderIdentity), entries: [identified(Buffer.of(8))] };
+    ask(4);
+    await answer(4, "changed");
+    observation = { directory: identified(folderIdentity), entries: [{ kind: "unavailable" }] };
+    ask(5);
+    await answer(5, "noProof");
+    observation = undefined;
+    allow = false;
+    ask(6);
+    await answer(6, "noAnswer");
+    allow = true;
+    assert.deepEqual(windows.get(key), original);
+    assert.equal(latest().length, 1);
+    assert.deepEqual(raised, []);
+
+    const before = identify.mock.callCount();
+    const present = await frameFor(7, "Readme.txt");
+    assert.equal(identify.mock.callCount(), before + 1);
+    assert.deepEqual(raised, [{ id: 7, window: last }]);
+    const proof = db.get("SELECT selection_proof FROM open_windows WHERE window_key = ?", [key]);
+    assert.deepEqual(JSON.parse(proof.selection_proof).items, [itemIdentity.toString("base64")]);
+    ask(8);
+    await answer(8, "noAnswer");
+    // A frame for the batch could belong to another window.
+    send({ t: "presented", seq: frames.at(-1).seq, ms: 1 });
+    await delay(0);
+    assert.equal(answers.has(7), false);
+    present();
+    await answer(7, "shown");
+    send({ t: "press", id: back[1] });
+    await until(() => latest().length === 1 && latest()[0].key === "Study" && latest()[0].isSelected);
+    assert.deepEqual(windows.get(key), original);
+
+    (await frameFor(9, "Readme.txt"))();
+    await answer(9, "shown");
+    const again = await frameFor(10, "Readme.txt");
+    emit(10, "ended");
+    await answer(10, "noAnswer");
+    const old = await frameFor(11, "Marker.txt", "Study");
+    again();
+    await delay(0);
+    assert.equal(answers.has(11), false);
+    send({ t: "press", id: back[1] });
+    await answer(11, "noAnswer");
+    old();
+    (await frameFor(17, "Readme.txt"))(false);
+    await answer(17, "noAnswer");
+    const stale = await frameFor(15, "Readme.txt");
+    const listed = cache.get("");
+    await writeFile(join(home, "New.txt"), "");
+    await cache.prepareForOpen("");
+    await until(() => cache.get("") && cache.get("") !== listed);
+    stale();
+    await answer(15, "noAnswer");
+
+    if (process.platform === "linux") {
+      (await frameFor(16, Buffer.of(255), Buffer.of(254), "\0ff"))();
+      await answer(16, "shown");
+      assert.equal(windows.get(key).path, "\0fe");
+      assert.deepEqual(windows.get(key).selected, ["\0ff"]);
+      assert.deepEqual(identify.mock.calls.at(-1).arguments[1], [Buffer.of(255)]);
+    }
+
+    const others = windows.keys().filter(id => id !== key);
+    const late = await frameFor(12, "Readme.txt");
+    send({ t: "windowclosed", root: browser[1] });
+    await answer(12, "noAnswer");
+    assert.deepEqual(windows.keys(), others);
+    ask(13, "Gone");
+    await answer(13, "changed");
+    assert.deepEqual(windows.keys(), others);
+    const fresh = await frameFor(14, "Marker.txt", "Study");
+    assert.notEqual(frames.at(-1).ops.find(op => op[0] === "pi")[1], browser[1]);
+    late();
+    await delay(0);
+    assert.equal(answers.has(14), false);
+    fresh();
+    await answer(14, "shown");
+    assert.equal(windows.keys().length, others.length + 1);
+    assert.ok(!windows.keys().includes(key));
+    send({ t: "closing", reason: "quit" });
+    assert.ok(stopped);
+  });
 });
 
 test("Open refuses a displayed directory while its parent listing is stale or replaced", async t => {
@@ -213,4 +390,164 @@ test("Open refuses a displayed directory while its parent listing is stale or re
   await act(() => { assert.equal(registry.invoke(Open), true); });
   assert.equal(browser.get().path, "Project/Pictures");
   assert.equal(toolbar().canGoBack, true);
+  await act(() => toolbar().onStep(-1));
+  assert.deepEqual(browser.get().selected, ["Pictures"]);
+
+  // A file replacing the selected directory loses the highlight. Changing
+  // back to a directory must not enable Open without a new selection.
+  current = { entries: [{ name: "Pictures", kind: "file" }] };
+  await act(() => notify());
+  assert.deepEqual(table().selected, []);
+  current = original;
+  await act(() => notify());
+  await act(() => { assert.equal(registry.invoke(Open), false); });
+  assert.equal(browser.get().path, "Project");
+  assert.deepEqual(browser.get().selected, []);
+  await act(() => browser.update({ selected: ["Pictures"] }));
+  await act(() => { assert.equal(registry.invoke(Open), true); });
+  assert.equal(browser.get().path, "Project/Pictures");
+  assert.equal(toolbar().canGoBack, true);
+});
+
+test("the List loads only visible pictures and retires a size, replacement and visit with the same name", async t => {
+  const home = await mkdtemp(join(dir, "photos-"));
+  const name = "A.jpg";
+  const sub = join(home, "Study");
+  await mkdir(sub);
+  for (const key of [name, "B.png", "C.avif", "Note.pdf", "Web.gif"]) await writeFile(join(home, key), key);
+  await writeFile(join(sub, name), "study");
+  const study = (await stat(sub)).ino;
+
+  globalThis.IS_REACT_ACT_ENVIRONMENT = true;
+  t.mock.method(native, "publishCommands", () => {});
+  let changed;
+  t.mock.method(fs, "watch", (_, options, receive) => {
+    changed ??= receive;
+    return { close() {}, on() {} };
+  });
+  syncBuiltinESMExports();
+  const files = [];
+  const cache = new FolderCache(home, undefined, async (parent, key) => {
+    const base = (await parent.stat()).ino === study ? sub : home;
+    const file = await open(join(base, key), "r");
+    files.push(file);
+    return { kind: "opened", file, facts: await file.stat({ bigint: true }) };
+  });
+  const db = await LiveDb.open(":memory:");
+  const browser = new FilesWindows(db).open();
+  let scale = 1, tree;
+  const calls = [];
+  // Only the decoder is controlled after the source has been opened.
+  const read = request => {
+    const work = Promise.withResolvers();
+    calls.push({ ...request, finish: work.resolve });
+    return work.promise;
+  };
+  const fakes = [
+    fake(useDisplayScale, () => scale),
+    fake(useVisiblePictures, (source, options, ...rest) =>
+      realOf(useVisiblePictures)(source, { ...options, read }, ...rest)),
+  ];
+  const show = () => createElement(Fakes, { fakes },
+    createElement(FolderCacheContext.Provider, { value: cache },
+      createElement(FilesWindowContext.Provider, { value: browser }, createElement(Files, { testID: "files" }))));
+  const list = () => tree.root.find(node => node.type === "tlist" && node.props.testID === "files-table-list").props;
+  const row = key => list().items.find(item => item.key === key);
+  const until = async ready => {
+    for (let n = 0; !ready() && n < 200; n++) await act(async () => { await delay(10); });
+    assert.ok(ready());
+  };
+  t.after(async () => {
+    await act(() => tree?.unmount());
+    for (const call of calls) call.finish({ kind: "canceled" });
+    browser.finish("closed");
+    cache.close();
+    db.raw.close();
+    t.mock.restoreAll();
+    syncBuiltinESMExports();
+    delete globalThis.IS_REACT_ACT_ENVIRONMENT;
+    await until(() => files.every(file => file.fd === -1));
+  });
+  await cache.preload("");
+  await act(() => { tree = create(show()); });
+  assert.equal(list().estimate, 24);
+  const icon = row(name).g0;
+  assert.ok(icon);
+  assert.equal(row(name).p0, null);
+  assert.equal(files.length, 0);
+
+  // The directory and first image are visible. No offscreen row opens.
+  await act(() => list().onRange(0, 2));
+  await until(() => calls.length === 1);
+  assert.equal(await calls[0].file.readFile("utf8"), name);
+  assert.deepEqual(calls[0].size, { width: 16, height: 16 });
+  assert.equal(calls[0].fit, "contain");
+  assert.equal(calls[0].isBackground, true);
+  assert.equal(row(name).g0, icon);
+  assert.equal(row(name).p0, null);
+  const first = { release: t.mock.fn() };
+  calls[0].finish({ kind: "picture", image: first });
+  await until(() => row(name).p0 === first);
+  assert.equal(calls.length, 1);
+
+  await act(async () => {
+    await writeFile(join(home, "new"), "replacement");
+    await rename(join(home, "new"), join(home, name));
+    changed("rename", name);
+    await cache.preload("");
+  });
+  assert.equal(row(name).p0, null);
+  await until(() => calls.length === 2);
+  assert.equal(await calls[1].file.readFile("utf8"), "replacement");
+  await act(() => { scale = 1.51; tree.update(show()); });
+  assert.equal(calls[1].signal.aborted, true);
+  await until(() => calls.length === 3);
+  assert.deepEqual(calls[2].size, { width: 25, height: 25 });
+  await cache.preload("Study");
+  await act(() => browser.update({ path: "Study" }));
+  assert.equal(calls[2].signal.aborted, true);
+  assert.equal(row(name).p0, null);
+  // Both background slots remain occupied until their readers settle.
+  assert.equal(calls.length, 3);
+  const late = { release: t.mock.fn() };
+  calls[1].finish({ kind: "picture", image: late });
+  await until(() => calls.length === 4);
+  assert.equal(late.release.mock.callCount(), 1);
+  assert.equal(await calls[3].file.readFile("utf8"), "study");
+  const current = { release: t.mock.fn() };
+  calls[3].finish({ kind: "picture", image: current });
+  await until(() => row(name).p0 === current);
+  calls[2].finish({ kind: "damaged" });
+  await until(() => files.every(file => file.fd === -1));
+  assert.equal(row(name).p0, current);
+
+  await act(() => { scale = 2; tree.update(show()); });
+  assert.equal(row(name).p0, null);
+  await until(() => calls.length === 5);
+  assert.deepEqual(calls[4].size, { width: 32, height: 32 });
+  calls[4].finish({ kind: "damaged" });
+  await until(() => files.every(file => file.fd === -1));
+  assert.equal(row(name).p0, null);
+  assert.equal(row(name).g0, icon);
+  assert.equal(calls.length, 5);
+
+  await act(() => browser.update({ path: "" }));
+  await until(() => calls.length === 6);
+  const returned = { release: t.mock.fn() };
+  calls[5].finish({ kind: "picture", image: returned });
+  await until(() => row(name).p0 === returned);
+  // Table includes the preceding row. Neither the PDF nor GIF is decoded.
+  await act(() => list().onRange(5, 6));
+  assert.equal(row(name).p0, null);
+  assert.equal(calls.length, 6);
+  assert.equal(returned.release.mock.callCount(), 0);
+  await act(() => list().onRange(0, 2));
+  await until(() => calls.length === 7);
+  await act(() => tree.unmount());
+  tree = undefined;
+  assert.equal(calls[6].signal.aborted, true);
+  const retired = { release: t.mock.fn() };
+  calls[6].finish({ kind: "picture", image: retired });
+  await until(() => retired.release.mock.callCount() === 1);
+  assert.ok(files.every(file => file.fd === -1));
 });
