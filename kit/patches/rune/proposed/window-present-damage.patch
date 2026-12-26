@@ -158,7 +158,7 @@ index fce339cd..4d610ba6 100644
          encoded_present_frame_id,
          pose_only: false,
 diff --git a/crates/rune-host/src/window/host/render/submit.rs b/crates/rune-host/src/window/host/render/submit.rs
-index 9aab6481..0229f6dc 100644
+index 9aab6481..f4bec890 100644
 --- a/crates/rune-host/src/window/host/render/submit.rs
 +++ b/crates/rune-host/src/window/host/render/submit.rs
 @@ -2,6 +2,68 @@
@@ -239,7 +239,7 @@ index 9aab6481..0229f6dc 100644
          mut capture,
          encoded_present_frame_id,
          pose_only,
-@@ -233,9 +297,36 @@ use super::*;
+@@ -233,9 +297,39 @@ use super::*;
      }
      #[cfg(all(unix, not(target_vendor = "apple"), not(target_os = "android")))]
      if host.wayland && !(cfg!(all(target_os = "linux", not(feature = "test-gpu-noop"))) && frame_submission == rune_gpu::SubmissionIndex::new(0))
@@ -253,7 +253,8 @@ index 9aab6481..0229f6dc 100644
 +        let changed = match told {
 +            Some((input, over)) if renderer.core.redraws_in_place(false).is_ok() => {
 +                if l.told_over != over {
-+                    l.forget_told();
++                    l.told.reset();
++                    l.told_nodes.clear();
 +                    l.told_over = over;
 +                }
 +                let rt = host.app.rt();
@@ -266,7 +267,8 @@ index 9aab6481..0229f6dc 100644
 +                }
 +            }
 +            _ => {
-+                l.forget_told();
++                l.told.reset();
++                l.told_nodes.clear();
 +                None
 +            }
 +        };
@@ -274,23 +276,25 @@ index 9aab6481..0229f6dc 100644
 +            damage::vulkan_present::set_present_rects(surface, rects);
 +        }
 +    } else {
-+        l.forget_told();
++        l.told.reset();
++        l.told_nodes.clear();
      }
      #[cfg(all(
          unix,
-@@ -388,7 +479,9 @@ use super::*;
+@@ -388,7 +482,10 @@ use super::*;
      );
      #[cfg(not(any(target_os = "macos", target_os = "windows")))]
      gpu.queue.present(frame);
 -    if l.surface.as_ref().is_some_and(rune_gpu::Surface::take_present_uncommitted) { l.window.cancel_present_notify(); l.window.request_redraw(); renderer.core.disarm_damage(); }
 +    if l.surface.as_ref().is_some_and(rune_gpu::Surface::take_present_uncommitted) { l.window.cancel_present_notify(); l.window.request_redraw(); renderer.core.disarm_damage();
 +        #[cfg(all(unix, not(target_vendor = "apple"), not(target_os = "android")))]
-+        l.forget_told(); }
++        l.told.reset();
++        l.told_nodes.clear(); }
      present_stage.end(); drop(present_wd);
      // `frame` has been consumed by `queue.present`: mark released before any post-present polls.
      host.note_frame_texture_released();
 diff --git a/crates/rune-host/src/window/surface/win.rs b/crates/rune-host/src/window/surface/win.rs
-index e3630bed..527af577 100644
+index e3630bed..ee33f260 100644
 --- a/crates/rune-host/src/window/surface/win.rs
 +++ b/crates/rune-host/src/window/surface/win.rs
 @@ -189,6 +189,19 @@ fn platform_monitor_id(_monitor: Option<&winit::monitor::MonitorHandle>) -> Opti
@@ -313,17 +317,3 @@ index e3630bed..527af577 100644
      /// The last frame presented, while the window rests.
      #[doc(hidden)] pub presented: Option<Presented>,
      /// A frame asked for while other windows covered it, still to draw (`CoveredDraw`).
-@@ -271,6 +284,13 @@ impl Drop for Win {
- }
- 
- impl Win {
-+    /// The compositor may not have what was last recorded: the next frame drawn whole is told whole.
-+    #[cfg(all(unix, not(target_vendor = "apple"), not(target_os = "android")))]
-+    #[doc(hidden)] pub fn forget_told(&mut self) {
-+        self.told.reset();
-+        self.told_nodes.clear();
-+    }
-+
-     /// Whether this window currently encodes through an offscreen post-pass (`alpha` straight-alpha
-     /// conversion or active Wayland HDR10 BT.2020 PQ encoding).
-     #[inline]
