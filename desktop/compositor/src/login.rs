@@ -10,9 +10,10 @@
 //! - **It may be taken back:** the end did not happen. That is told first, and then a
 //!   new line is taken. A line that is refused is a warning in the log: the next end
 //!   is told all the same, and waits for nobody.
-//! - **Without it** (no bus, no such service, or one that went) the log says so once,
-//!   an end that it told is taken for one that did not come, and the compositor's own
-//!   order to stop is the word.
+//! - **Without it** (no bus, no such service, or one that went) the log says so once, and
+//!   the compositor's own order to stop is the word. An end that it told before stands,
+//!   since the bus may be ending with the machine: it is over by itself (restore.rs,
+//!   `STAYS`).
 
 use std::{future::poll_fn, pin::Pin, thread, time::Duration};
 
@@ -38,7 +39,8 @@ pub fn start(handle: &LoopHandle<'static, Comp>) -> Result<(), String> {
     handle
         .insert_source(told, |event, _, state| match event {
             Event::Msg(Told::Ends(line)) => state.end_told("the login service", false, HOLDS, Box::new(move || drop(line))),
-            Event::Msg(Told::TakenBack) | Event::Closed => state.end_taken_back(),
+            Event::Msg(Told::TakenBack) => state.end_taken_back(),
+            Event::Closed => {}
         })
         .map_err(|e| e.to_string())?;
     let follows = move || {

@@ -2847,6 +2847,7 @@ impl Comp {
             return false;
         }
         // First, with its home and before it leaves the list of those shown.
+        self.restore_window_goes(window);
         self.session_window_leaves(window);
         if let Some(d) = window.user_data().get::<RefCell<WinData>>() {
             // What it kept for the stuck look goes with its picture (S4);

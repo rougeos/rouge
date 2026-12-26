@@ -709,7 +709,7 @@ mod tests {
                     if matches!(event, Shows) {
                         w.shows(&app);
                     } else {
-                        w.entries.is_over(&app);
+                        w.entries.ended(&app);
                         w.is_no_offer(&app);
                     }
                 }

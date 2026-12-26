@@ -25,7 +25,8 @@
 //! - **Set aside** is what is offered to the person instead: after a restore that went
 //!   wrong (guard.rs), with Shift held, and when nobody has started the app within
 //!   `TURN`. It is offered for `OFFERED`, by the date at the start and our own time
-//!   from then on: a clock that is set right meanwhile makes nothing old. A window that
+//!   from then on (restore.rs): a clock that is set right meanwhile makes nothing old,
+//!   nor does one that was ahead keep anything for longer. A window that
 //!   shows after all is taken out of it. Once the person takes the offer its apps are
 //!   started, and it is written as set aside still, until its window is here or the
 //!   session ends on purpose: a fault on the way is then one more offer, whatever
@@ -128,8 +129,6 @@ pub struct Entries {
     turns: Vec<Turn>,
     /// Since when some wait.
     began: Duration,
-    /// The date as they were read, and when that was.
-    read: (u64, Duration),
     /// The first app is not waited for any more.
     is_first_past: bool,
 }
@@ -161,6 +160,11 @@ impl Went {
         self.0.retain(|(_, e)| !goes(e));
     }
 
+    /// A window shows: one of the same name that went before is not missed.
+    pub fn comes(&mut self, app: &str, name: Option<&Name>) {
+        self.leave(|e| e.is_same(app, name));
+    }
+
     /// Those of now, the last one first.
     pub fn at(&self, now: Duration) -> impl Iterator<Item = &Entry> {
         self.0.iter().rev().filter(move |(at, _)| now < *at + GOES).map(|(_, e)| e)
@@ -186,23 +190,39 @@ fn fitted(all: impl IntoIterator<Item = Entry>) -> Vec<Entry> {
 
 impl Entries {
     /// Those of the last session. `date` is in seconds since 1970, `now` the
-    /// compositor's own time, as everywhere here.
+    /// compositor's own time, as everywhere here. (What was set aside at a later date
+    /// than today's was by a wrong clock.)
     pub fn from_disk(all: Vec<Entry>, verdict: Verdict, date: u64, now: Duration) -> Self {
-        let mut its = Entries { coming: fitted(all), began: now, read: (date, now), ..Entries::default() };
+        let mut its = Entries { coming: fitted(all), began: now, ..Entries::default() };
+        for e in &mut its.coming {
+            e.aside = e.aside.map(|since| since.min(date));
+        }
         if verdict == Verdict::SetAside {
             its.set_aside(date);
         }
-        its.drop_the_old(now);
+        its.drop_the_old(date);
         its
     }
 
+    /// Another word comes of an end that was told already: what was open `then` stays,
+    /// whatever went since, and what opened since is added.
+    pub fn joined(then: Vec<Entry>, open: Vec<Entry>) -> Vec<Entry> {
+        let is_new = |o: &Entry| !then.iter().any(|t| t.is_same(&o.app, o.name.as_ref()));
+        let new = open.into_iter().filter(is_new).collect();
+        Entries { coming: then, ..Entries::default() }.kept(new)
+    }
+
     /// What is written: the open windows, from the front to the back, and then
-    /// those that are not here.
+    /// those that are not here. One of them has the keyboard, and an open one before
+    /// another.
     pub fn kept(&self, open: Vec<Entry>) -> Vec<Entry> {
         let is_open = |e: &Entry| open.iter().any(|o| o.is_same(&e.app, e.name.as_ref()));
         let waits = self.coming.iter().filter(|e| !is_open(e));
         let mut its = fitted(waits.chain(&open).cloned());
         its.sort_by_key(|e| !is_open(e));
+        for e in its.iter_mut().filter(|e| e.had_keyboard).skip(1) {
+            e.had_keyboard = false;
+        }
         its
     }
 
@@ -241,7 +261,7 @@ impl Entries {
 
     /// What time brings. Whether anything changed.
     pub fn follow(&mut self, now: Duration, date: u64) -> bool {
-        let mut is_changed = self.drop_the_old(now);
+        let mut is_changed = self.drop_the_old(date);
         for t in self.turns.iter_mut().filter(|t| t.is_held_for && t.started.is_some_and(|since| now >= since + HOLDS)) {
             (t.is_held_for, self.is_first_past) = (false, true);
         }
@@ -338,10 +358,17 @@ impl Entries {
         self.tidy();
     }
 
-    /// The app ended, or could not be started, or takes too long: what of its is
-    /// still to come does not. Whether there was any.
-    pub fn is_over(&mut self, app: &str) -> bool {
+    /// The app takes too long: what of its is still to come does not. Whether there was
+    /// any.
+    fn is_over(&mut self, app: &str) -> bool {
         self.drop_those(|e| !e.is_aside() && e.app == app)
+    }
+
+    /// The app ended, or could not be started: what of its was still to come, which is over.
+    pub fn ended(&mut self, app: &str) -> Vec<Entry> {
+        let its = self.coming.iter().filter(|e| !e.is_aside() && e.app == app).cloned().collect();
+        self.is_over(app);
+        its
     }
 
     /// The app has it forgotten (sessions.rs), or takes its session away
@@ -387,19 +414,20 @@ impl Entries {
         is_changed
     }
 
-    /// The person takes the offer.
+    /// The person takes the offer. Whether there was any.
     pub fn take_offer(&mut self, now: Duration) -> bool {
-        let is_changed = self.coming.iter().any(Entry::is_aside);
-        if !self.is_under_way() {
-            self.is_first_past = false;
+        // (One that runs already is started again for them, and has its time from then on;
+        // but not for what was taken before.)
+        self.turns.retain(|t| !self.coming.iter().any(|e| e.is_aside() && e.app == t.app));
+        if self.offered().is_empty() {
+            return false;
         }
+        self.is_first_past &= self.is_under_way();
         for e in &mut self.coming {
             e.is_taken = e.aside.is_some();
         }
-        // (One that runs already is started again for them, and has its time from then on.)
-        self.turns.retain(|t| !self.coming.iter().any(|e| e.is_taken && e.app == t.app));
         self.began = now;
-        is_changed
+        true
     }
 
     /// The person wants none of it.
@@ -407,8 +435,7 @@ impl Entries {
         self.drop_those(Entry::is_aside)
     }
 
-    fn drop_the_old(&mut self, now: Duration) -> bool {
-        let date = self.read.0 + now.saturating_sub(self.read.1).as_secs();
+    fn drop_the_old(&mut self, date: u64) -> bool {
         self.drop_those(|e| !e.is_taken && e.aside.is_some_and(|since| date.saturating_sub(since) >= OFFERED))
     }
 
@@ -580,12 +607,11 @@ mod tests {
         let next = |date| Entries::from_disk(e.kept(Vec::new()), Verdict::ComesBack, date, s(0));
         assert_eq!(next(DATE + OFFERED - 1).offered(), ["a"]);
         assert!(next(DATE + OFFERED).offered().is_empty());
-        // Then by our own time, whatever the clock is set to.
         let mut late = next(DATE + 1);
-        assert!(!late.follow(s(OFFERED - 2), DATE * 2) && late.follow(s(OFFERED - 1), 0) && late.offered().is_empty());
-        // (A clock that is behind makes nothing old, and the first day stays as it was.)
-        let behind = next(DATE - OFFERED * 9);
-        assert_eq!((behind.offered(), behind.kept(Vec::new())[0].aside), (vec!["a"], Some(DATE)));
+        assert!(!late.follow(s(0), DATE + OFFERED - 1) && late.follow(s(0), DATE + OFFERED) && late.offered().is_empty());
+        // By a clock that was ahead as it was set aside: it counts as of today.
+        let ahead = next(DATE - 9);
+        assert_eq!((ahead.offered(), ahead.kept(Vec::new())[0].aside), (vec!["a"], Some(DATE - 9)));
         assert!(e.take_offer(s(500)) && !e.take_offer(s(500)) && e.follow(s(500), DATE));
         assert_eq!((starts(&mut e, s(500)), e.offered().len()), (vec!["a".to_string()], 0));
         assert!(e.set_aside(DATE) && !e.set_aside(DATE) && e.dismiss_offer() && !e.dismiss_offer());
@@ -603,8 +629,9 @@ mod tests {
         let kept = e.kept(all(&["a/1"]));
         assert_eq!(kept.iter().map(|e| (e.aside, e.is_taken)).collect::<Vec<_>>(), [(None, false), (Some(DATE), true), (Some(DATE), true)]);
         // It is not old while it comes, and what nobody starts is offered again, by its first day.
-        assert!(e.follow(TURN, DATE) && e.offered() == ["b"]);
-        assert!(e.follow(TURN, DATE) && left(&e).is_empty());
+        let old = DATE + OFFERED + 60;
+        assert!(e.follow(TURN, old) && e.offered() == ["b"]);
+        assert!(e.follow(TURN, old) && left(&e).is_empty());
     }
 
     #[test]
@@ -653,6 +680,61 @@ mod tests {
     }
 
     #[test]
+    fn an_offer_that_is_taken_twice_starts_nobody_twice() {
+        let mut e = Entries::from_disk(all(&["a/1", "b/1"]), Verdict::SetAside, DATE, s(0));
+        assert!(e.take_offer(s(0)) && e.follow(s(0), DATE));
+        assert_eq!(starts(&mut e, s(0)), ["a"]);
+        assert!(!e.take_offer(s(1)) && !e.follow(s(1), DATE) && e.starts().is_empty());
+        // Nor is it for one that is offered since.
+        e.went(all(&["c/1"]), &[], DATE);
+        assert!(e.take_offer(s(2)) && !e.follow(s(2), DATE) && e.starts().is_empty());
+        assert!(e.follow(HOLDS, DATE));
+        assert_eq!(starts(&mut e, HOLDS), ["b", "c"]);
+    }
+
+    #[test]
+    fn one_app_of_an_offer_is_started_first_beside_another_on_its_way_or_alone() {
+        for others in [&["a/1"][..], &["a/1", "x/1"]] {
+            let mut e = back(others);
+            e.follow(s(0), DATE);
+            assert_eq!(starts(&mut e, s(0)), ["a"]);
+            assert!(e.is_here("a", Some(&name("1")), s(1)).is_some());
+            e.follow(s(1), DATE);
+            starts(&mut e, s(1));
+            e.went(all(&["b/1", "c/1"]), &[], DATE);
+            assert!(e.take_offer(s(2)) && e.follow(s(2), DATE));
+            assert_eq!(starts(&mut e, s(2)), ["b"], "{others:?}");
+        }
+    }
+
+    #[test]
+    fn one_window_alone_had_the_keyboard() {
+        let e = back(&["a/1*", "b/1"]);
+        let had = |open: &[&str]| e.kept(all(open)).iter().filter(|e| e.had_keyboard).map(|e| e.app.clone()).collect::<Vec<_>>();
+        assert_eq!(had(&["c/1", "d/1*"]), ["d"]);
+        assert_eq!(had(&["c/1"]), ["a"]);
+        // (Two that went one after the other each had it as they did.)
+        assert_eq!(had(&["c/1*", "d/1*"]), ["c"]);
+    }
+
+    #[test]
+    fn another_word_of_an_end_adds_what_opened_since_and_nothing_else() {
+        let then = all(&["a/1*", "b/1"]);
+        let moved = Entry { place: Place { rect: Some([9, 9, 9, 9]), ..place() }, ..entry("b/1") };
+        assert_eq!(Entries::joined(then.clone(), vec![entry("c/1*"), moved]), all(&["c/1*", "a/1", "b/1"]));
+        assert_eq!(Entries::joined(then.clone(), Vec::new()), then);
+        let many = (0..ALL).map(|n| entry(&format!("c{}/{n}", n / 9))).collect();
+        assert_eq!(Entries::joined(then.clone(), many)[ALL - 2..], then);
+    }
+
+    #[test]
+    fn what_was_to_come_of_an_app_that_ended_is_known_and_over() {
+        let mut e = Entries::from_disk(vec![entry("a/1"), Entry { aside: Some(DATE), ..entry("a/2") }, entry("b/1")], Verdict::ComesBack, DATE, s(0));
+        assert_eq!((e.ended("a"), e.ended("a")), (vec![entry("a/1")], vec![]));
+        assert_eq!(left(&e), ["a/2", "b/1"]);
+    }
+
+    #[test]
     fn what_waits_has_its_room_before_what_is_open() {
         let e = back(&["a/1", "b/1"]);
         let open = |n| (0..n).map(|n| entry(&format!("a/new{n}"))).collect::<Vec<_>>();
@@ -683,10 +765,13 @@ mod tests {
         assert_eq!((went.at(s(1) + GOES).count() < ALL, went.at(s(2) + GOES).count()), (true, 0));
         went.push(of(1, 1), s(9));
         assert_eq!(went.0.len(), 1);
-        // One that is forgotten does not count, nor one of an app that failed.
-        went.push(entry("mine/1"), s(9));
-        went.leave(|e| e.is_of("mine", "s", Some("1")));
-        assert_eq!(went.at(s(9)).collect::<Vec<_>>(), [&of(1, 1)]);
+        // One that is forgotten does not count, nor one that is shown again.
+        for goes in [|w: &mut Went| w.leave(|e| e.is_of("mine", "s", Some("1"))), |w: &mut Went| w.comes("mine", Some(&name("1")))] {
+            went.push(entry("mine/1"), s(9));
+            went.push(entry("mine/2"), s(9));
+            goes(&mut went);
+            assert_eq!(went.at(s(9)).collect::<Vec<_>>(), [&entry("mine/2"), &of(1, 1)]);
+        }
     }
 
     #[test]

@@ -534,9 +534,10 @@ fn run(args: Args, start: Instant, notify: Option<String>, credentials: Option<P
     let folder = record::folder(|name| std::env::var_os(name), notify.is_some());
     let (tells, told) = ping::make_ping().map_err(|e| format!("the record's ping: {e}"))?;
     state.handle.insert_source(told, |_, _, state| state.record_told()).map_err(|e| format!("the record's ping: {e}"))?;
-    let record = folder.and_then(|dir| record::start(dir, restore::date(), slow, move || tells.ping()));
+    let date = restore::date();
+    let record = folder.and_then(|dir| record::start(dir, date, slow, move || tells.ping()));
     state.sessions.start(screen);
-    state.restore.start(record);
+    state.restore.start(record, date);
     // Who says that the session ends. (Without them our own order to stop is the word.)
     let _ending_file = notify.is_some().then(|| {
         if let Err(e) = login::start(&state.handle) {
