@@ -59,6 +59,7 @@ fn round_trips_through_the_encoder() {
             Op::Reveal { id: 1 },
             Op::FocusFirst { id: 1, ask: 12 },
             Op::FocusPlace { id: 1, ask: 13 },
+            Op::PresentedIn { id: 1, ask: 14 },
             Op::SetValue { name: "table-1:name".into(), value: -12.5 },
             Op::Commands { root: 0, doc: json!({"commands": [{"id": "file.newFolder", "isEnabled": true}]}) },
             Op::Blur,
@@ -221,6 +222,7 @@ fn encodes_events_as_the_interface_reads_them() {
         json!({"t": "focusplace", "ask": 5, "rect": [1.0, 2.0, 3.0, 4.0], "visible": [1.0, 2.0, 3.0, 0.0]})
     );
     assert_eq!(v(Event::Presented { seq: 9, ms: 1.5 }), json!({"t": "presented", "seq": 9, "ms": 1.5}));
+    assert_eq!(v(Event::PresentedIn { ask: 6, shown: false }), json!({"t": "presentedin", "ask": 6, "shown": false}));
     assert_eq!(v(Event::Error { message: "m".into() }), json!({"t": "error", "message": "m"}));
     assert_eq!(v(Event::Ping { seq: 5 }), json!({"t": "ping", "seq": 5}));
     assert_eq!(v(Event::Closed), json!({"t": "closed"}));

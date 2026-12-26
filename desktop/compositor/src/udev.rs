@@ -41,8 +41,9 @@
 //! (T1511).
 
 use std::{
-    cell::RefCell,
+    cell::{Cell, RefCell},
     path::{Path, PathBuf},
+    rc::Rc,
     time::{Duration, Instant},
 };
 
@@ -67,7 +68,7 @@ use smithay::{
             AbsolutePositionEvent, Axis, Event, GestureBeginEvent, GestureEndEvent, GesturePinchUpdateEvent, InputEvent, KeyboardKeyEvent,
             PointerAxisEvent, PointerButtonEvent, PointerMotionEvent, SwitchToggleEvent,
         },
-        libinput::{LibinputInputBackend, LibinputSessionInterface},
+        libinput::LibinputInputBackend,
         renderer::{Bind, Color32F, Frame, ImportDma, Renderer, gles::GlesRenderer, pixman::PixmanRenderer},
         session::{Event as SessionEvent, Session, libseat::LibSeatSession},
         udev::{UdevBackend, UdevEvent, all_gpus, primary_gpu},
@@ -93,6 +94,7 @@ use smithay::{
 use crate::{
     backend::{Backend, RendererChoice},
     card_times,
+    devices::Devices,
     render::{BG, OutElem, ShrinkCache, compose_gles, compose_pixman},
     scene_input,
     screens::ScreenId,
@@ -583,6 +585,8 @@ pub struct Udev {
     own: bool,
     pub renderer: ScreenRenderer,
     pub libinput: Libinput,
+    /// Shift was held on one of the input devices as it was opened (devices.rs).
+    pub is_shift_down: Rc<Cell<bool>>,
     /// The DRM render node of a hardware GPU; none on a software path.
     pub render_node: Option<DrmNode>,
     pub renderer_desc: String,
@@ -740,6 +744,12 @@ impl Udev {
     /// Every connector's display properties, with the CRTC and plane we
     /// drive named (display_props.rs). Queries only.
     pub fn display_properties(&self) -> serde_json::Value {
+        // The kernel would have us wait for what the screens' thread is at, a
+        // monitor that is slow to answer included (and one given up stays so).
+        if self.worker.is_some() {
+            let why = "the screens are being read or set: ask again";
+            return serde_json::json!({"connectors": [], "why": why, "active": self.active});
+        }
         let ours = on_output!(&self.main_head().screen, |o| o.with_compositor(|c| (c.crtc(), c.plane())));
         let mut v = on_manager!(&self.card, |m| crate::display_props::report(m.device(), ours));
         v["active"] = serde_json::json!(self.active);
@@ -1272,7 +1282,8 @@ impl UdevOpen {
             })
             .map_err(|e| format!("DRM events: {e}"))?;
 
-        let mut libinput = Libinput::new_with_udev::<LibinputSessionInterface<LibSeatSession>>(session.clone().into());
+        let is_shift_down = Rc::new(Cell::new(false));
+        let mut libinput = Libinput::new_with_udev(Devices { session: session.clone().into(), is_shift_down: is_shift_down.clone() });
         if active {
             libinput.udev_assign_seat(&session.seat()).map_err(|_| "libinput: cannot assign the seat".to_string())?;
         }
@@ -1326,6 +1337,7 @@ impl UdevOpen {
             own,
             renderer,
             libinput,
+            is_shift_down,
             render_node,
             renderer_desc,
             device_path,
@@ -1345,6 +1357,11 @@ impl UdevOpen {
 }
 
 impl Udev {
+    /// The session is in front, and its input devices are open.
+    pub fn has_input(&self) -> bool {
+        self.active && self.input
+    }
+
     /// The next frame drawn in full (a change of scale).
     pub fn redraw_all(&mut self) {
         for head in &mut self.heads {
@@ -1806,6 +1823,12 @@ impl Comp {
                     })
                 });
                 crate::cost::step(input.cost, "render (damage and drawing)", from);
+                #[cfg(feature = "scanout-check")]
+                if crate::scanout_check::is_set("SEE") {
+                    let scale = input.output.current_scale().fractional_scale();
+                    let pixels = crate::render::snapshot::<_, smithay::backend::renderer::gles::GlesRenderbuffer>(r, head.mode_size, scale, &c.elems);
+                    crate::scanout_check::seen(&input.output.name(), self.lock.is_said(), pixels);
+                }
                 if let Some(t) = &times {
                     card_times::frame_end(r, t, matches!(res, Ok((true, _))));
                 }
@@ -1836,6 +1859,12 @@ impl Comp {
                     output.with_compositor(|c| c.render_frame(r, elems, BG, flags & FrameFlags::DEFAULT).map(|f| (!f.is_empty, f.states)).map_err(|e| format!("{e:?}")))
                 });
                 crate::cost::step(input.cost, "render (damage and drawing)", from);
+                #[cfg(feature = "scanout-check")]
+                if crate::scanout_check::is_set("SEE") {
+                    let scale = input.output.current_scale().fractional_scale();
+                    let pixels = crate::render::snapshot::<_, smithay::reexports::pixman::Image<'static, 'static>>(r, head.mode_size, scale, &c.elems);
+                    crate::scanout_check::seen(&input.output.name(), self.lock.is_said(), pixels);
+                }
                 res.map(|(d, st)| {
                     let st = crate::render::merged(st, inner, &c.elems, &input, &mut head.shrink);
                     let (size, scale) = (head.mode_size, input.output.current_scale().fractional_scale());
@@ -2080,6 +2109,7 @@ impl Comp {
                 }
                 self.key_fates.clear();
                 self.key_repeat_stop();
+                self.activation.presses.all_up(std::time::Instant::now());
                 // Caps Lock as the keyboard holds it after those releases.
                 let caps = kb.modifier_state().caps_lock;
                 self.feed_caps_lock(caps);
@@ -2169,7 +2199,7 @@ impl Comp {
         }
         if u.active && u.input {
             u.resume_tries = 0;
-            return;
+            return self.restore_in_front();
         }
         u.resume_tries = u.resume_tries.saturating_add(1);
         if let Err(e) = &screen
@@ -2427,6 +2457,7 @@ impl Comp {
                 if device.has_capability(smithay::reexports::input::DeviceCapability::Keyboard) {
                     self.key_repeat_stop();
                 }
+                self.activation.presses.all_up(std::time::Instant::now());
                 self.hold_device_removed(device.sysname());
                 self.touchpads.remove(&device);
             }

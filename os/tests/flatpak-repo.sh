@@ -33,7 +33,7 @@ gpg --batch --export "$fpr" > "$dir/key.gpg"
 
 # The runtime: bash, and gdbus, busctl and fc-match when the machine has them
 # (the apps use them to reach D-Bus; busctl for the portal's Spawn, see SPAWN
-# in flatpak-guest.py; fc-match for the fonts' names, F15; genl for F22), the libraries they load and the loader, at
+# in flatpak-guest.py; fc-match for the fonts' names, F15; genl for F22; od for the bytes of F23), the libraries they load and the loader, at
 # their own paths below /usr (a path outside /usr, such as
 # /lib64/ld-linux-x86-64.so.2, goes to the same path below /usr: Flatpak
 # links /lib64 to /usr/lib64).
@@ -42,7 +42,7 @@ mkdir -p "$rt/usr/bin"
 for loader in /lib64/ld-linux-x86-64.so.2 /lib/ld-linux-aarch64.so.1; do
   [ -e "$loader" ] && break
 done
-for bin in /usr/bin/bash /usr/bin/gdbus /usr/bin/busctl /usr/bin/fc-match /usr/bin/genl; do
+for bin in /usr/bin/bash /usr/bin/gdbus /usr/bin/busctl /usr/bin/fc-match /usr/bin/genl /usr/bin/od; do
   [ -e "$bin" ] || continue
   cp -L "$bin" "$rt$bin"
   for p in $("$loader" --list "$bin" | grep -o '/[^ ]*') "$loader"; do

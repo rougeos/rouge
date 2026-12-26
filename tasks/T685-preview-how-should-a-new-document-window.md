@@ -1,7 +1,7 @@
 ---
 id: T685
 title: Preview — How should a new document window open?
-status: in-progress
+status: done
 owner: apps coordinator
 area: apps
 created: 2026-12-23
@@ -38,8 +38,8 @@ Lean: 1
 
 ## Done when
 
-- [ ] Record the owner’s choice for high-density displays, a second document and a PDF. Distinguish a new window from restoring one.
-- [ ] Send Kit and the Preview agent the expected sizes for the 1× and 2× examples and the second-document behavior.
+- [x] Record the owner’s choice for high-density displays, a second document and a PDF. Distinguish a new window from restoring one.
+- [x] Send Kit and the Preview agent the expected sizes for the 1× and 2× examples and the second-document behavior.
 
 ## Log
 
@@ -61,3 +61,10 @@ Lean: 1
 - 2026-12-26T07:53Z answered: Open a new window: yes. For PDF documents: I think I'd like to match the Apple Preview behavior of sizing to the page (but will still need to decide what that means, since a standard letter sized page doesn't have a pixel automatic equivalent), so let's define maybe a max width/height that we're aiming for (a square), and find a size that fits the page aspect ratio inside to pick as the window sie.
 - 2026-12-26T12:34Z D542 keeps each new document separate and uses a square limit for a PDF’s first page. Pick the side length with examples. Restored windows keep their saved size when possible.
   - Sent Kit and Preview the 864 × 540 point image at both 1× and 2× with its 880 × 592 example window. Kit confirmed that each document gets its own place.
+- 2026-12-26T12:34Z checked: Record the owner’s choice for high-density displays, a second document and a PDF. Distinguish a new window from restoring one.
+- 2026-12-26T12:34Z checked: Send Kit and the Preview agent the expected sizes for the 1× and 2× examples and the second-document behavior.
+- 2026-12-26T12:34Z done
+
+## Result
+
+D542 opens a separate window and sizes a PDF to its first page. D522 keeps one point per image pixel at both scales. Kit and Preview received the examples. The square’s maximum size still needs a trial.

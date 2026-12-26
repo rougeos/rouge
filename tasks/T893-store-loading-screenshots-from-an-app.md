@@ -1,7 +1,7 @@
 ---
 id: T893
 title: Store — Loading screenshots from an app listing
-status: in-progress
+status: done
 owner: Apps coordinator
 area: apps
 created: 2026-12-23
@@ -36,7 +36,7 @@ Lean: 1
 
 ## Done when
 
-- [ ] Decide when screenshots may be requested and from whom. Record the implications for privacy, offline pages and the Store’s network access.
+- [x] Decide when screenshots may be requested and from whom. Record the implications for privacy, offline pages and the Store’s network access.
 
 ## Log
 
@@ -45,3 +45,9 @@ Lean: 1
 - 2026-12-26T08:59Z answered: option 3 (Serve screenshots from our own infrastructure.); We will expose an endpoint as part of the rouge registry. We can figure that out later. For now, load 3rd party without confirmation. Make a note of the future work needed.
 - 2026-12-26T12:34Z D539 allows direct screenshot requests on a listing until the registry serves them. A host can learn which app was viewed. Keep local text and artwork offline.
   - The Flatpak coordinator confirmed direct screenshot links in the catalog. T516 still needs the sandboxed Store to demonstrate its access. No remote loading was enabled.
+- 2026-12-26T12:34Z checked: Decide when screenshots may be requested and from whom. Record the implications for privacy, offline pages and the Store’s network access.
+- 2026-12-26T12:34Z done
+
+## Result
+
+D539 permits direct screenshot loading on a listing until the registry can serve the images. The spec records what hosts learn, offline behavior and the remaining sandbox checks.

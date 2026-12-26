@@ -146,6 +146,7 @@ Run `python3 tools/decisions` before you commit a record. It names each record w
 | [D193](D193-the-mac-work-lives-in-this-repository.md) | The Mac hardware work lives in this repository, its kernel patches in a folder under the GPL; notes on Apple's interfaces stay in a private repository | refined | 2026-12-21 |
 | [D195](D195-the-mac-kernel-lives-in-a-fork-of-our-own.md) | The Mac variant's kernel lives in a fork of our own, with our patches as commits there; this repository stays MIT only | decided | 2026-12-21 |
 | [D300](D300-power-brightness-defaults.md) | Automatic brightness and keyboard backlight defaults | decided | 2026-12-24 |
+| [D301](D301-apple-silicon-x86-containers-deferred.md) | Defer x86_64 container translation on Apple Silicon Macs | decided | 2026-12-26 |
 | [D405](D405-only-the-protection-service-unlocks-the-speakers.md) | On the Mac variant only the sound protection service may unlock the speakers, by a small check in our kernel fork | decided | 2026-12-23 |
 
 ### Users, files and state
@@ -191,6 +192,7 @@ Run `python3 tools/decisions` before you commit a record. It names each record w
 | [D541](D541-task-manager-quit-scope.md) | Quit one running copy or the whole app group | decided | 2026-12-26 |
 | [D542](D542-preview-document-windows.md) | Open another document in a new Preview window | decided | 2026-12-26 |
 | [D543](D543-notes-defer-recovery-file.md) | Defer a second recovery file for Notes | decided | 2026-12-26 |
+| [D544](D544-standalone-apps.md) | Publish Cosmos and Apple ecosystem support as standalone apps | decided | 2026-12-26 |
 
 ### Apps
 
@@ -235,6 +237,9 @@ Run `python3 tools/decisions` before you commit a record. It names each record w
 | [D412](D412-vpn-apps-in-the-sandbox.md) | VPN apps such as Tailscale run as sandboxed apps, through an interface of the system | decided | 2026-12-23 |
 | [D413](D413-nothing-runs-outside-the-sandbox-but-our-own.md) | No program runs outside the sandbox except the system's own | decided | 2026-12-23 |
 | [D415](D415-the-trash-beside-the-files.md) | The Trash stands beside a person's files, not inside them | decided | 2026-12-24 |
+| [D416](D416-a-version-that-does-not-start-is-left.md) | A new version that does not start is left by the computer itself | decided | 2026-12-26 |
+| [D417](D417-some-versions-may-not-be-skipped.md) | Some versions may not be skipped, and the update command takes them by itself | decided | 2026-12-26 |
+| [D418](D418-an-apps-own-secret.md) | A sandboxed app gets one secret of its own, kept beside its data | decided | 2026-12-26 |
 | [D419](D419-a-woken-thread-runs-at-once.md) | A thread that wakes runs at once, so the desktop needs no real-time priority | decided | 2026-12-25 |
 | [D420](D420-dev-mode-and-host-commands.md) | Dev environments appear once an administrator turns on dev mode, and a linked app's host commands run inside the environment | decided | 2026-12-26 |
 | [D421](D421-the-computer-keeps-its-language-keyboard-and-time-zone.md) | The computer remembers its own language, keyboard and time zone | decided | 2026-12-26 |
@@ -246,6 +251,7 @@ Run `python3 tools/decisions` before you commit a record. It names each record w
 | [D427](D427-a-closed-lid-with-a-monitor-and-the-charger.md) | A laptop stays on with its lid closed while a monitor and the charger are both connected | decided | 2026-12-26 |
 | [D428](D428-the-first-installer.md) | The first installer erases one whole disk, works from one USB stick for every PC, and leads a person through protection at start-up | decided | 2026-12-26 |
 | [D429](D429-the-public-test-image-is-signed.md) | The public test image is signed with a lasting test key, and the test PC follows it like any other computer | decided | 2026-12-26 |
+| [D430](D430-when-an-unused-computer-sleeps.md) | A computer that nobody uses sleeps after 10 minutes on battery and 30 plugged in | decided | 2026-12-26 |
 
 ### App state and integrations
 
@@ -418,3 +424,5 @@ Most of the desktop's and the UI framework's decisions are D40 to D99 and D200 t
 | [D243](D243-every-app-may-read-two-gtk-style-files.md) | Every sandboxed app may read the account's two GTK style files, and only read them | decided | 2026-12-24 |
 | [D244](D244-every-app-may-have-its-menus-fade.md) | Every app may have its menus fade as they close, drawn by the desktop | decided | 2026-12-26 |
 | [D245](D245-a-window-opened-again-is-where-it-was.md) | A window that is opened again is where it was, always where it can be reached | decided | 2026-12-26 |
+| [D246](D246-every-app-may-say-a-window-is-a-dialog.md) | Every app may say that a window is a dialog, and lend its window to the system's dialogs | decided | 2026-12-26 |
+| [D247](D247-an-app-gets-what-was-copied-only-after-a-press.md) | An app gets what was copied only right after a press in it | decided | 2026-12-26 |

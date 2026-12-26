@@ -58,7 +58,7 @@ The folder above it, `~/config`, has to be there: it is where the folder's comin
 - `appearance.rs`: the file's text to values, and the values to the portal's keys. No input or output.
 - `store.rs`: reads and watches the file, on a thread of its own. At rest nothing wakes.
 - `bus.rs`: the connection to the bus. It reads past what is too long before it is kept, and hands to each module what concerns it, in the bus's order.
-- `dialogs.rs`: the requests' life, in one task. `dialogs/request.rs`: what an app asks, into what Files is told. `dialogs/look.rs`: the last look at the chosen files. `dialogs/entry.rs`: whether an app only shows files. The last two run on threads of their own, for a disk may never answer.
+- `dialogs.rs`: the requests' life, in one task. `dialogs/request.rs`: what an app asks, into what Files is told. `dialogs/look.rs`: the last look at the chosen files and folders, and which folders no app is given. `dialogs/entry.rs`: what an app's installed entry says of its right to save. The last two run on threads of their own, for a disk may never answer.
 - `awake.rs`: the requests to keep the screen on, in one task. `awake/compositor.rs`: what the compositor is told of them, and the few messages of Wayland that takes.
 - `settings.rs`: the settings interface, and its signals. What readers are given is the state whose signals have begun, never a newer one of the file: so an app is told of every change to what it has read.
 
@@ -90,7 +90,7 @@ Who can reach it: every program of the person, directly; every sandboxed app, th
 
 ## In the image
 
-`units/` holds what the base system installs: the user unit, the bus's service file, and the front end's two files, `rouge.portal` (what this program implements) and `rouge-portals.conf` (which portals the desktop answers). Those two name an interface only once it is there.
+`units/` holds what the base system installs: the user unit, the bus's service file, and `rouge.portal`, what this program implements. It names an interface only once it is there: on the image that line alone offers it to apps, for the base system's `rouge-portals.conf` (`os/files/services/portal/`) takes each portal from the first service that lists it. The `rouge-portals.conf` here is for trials without the image.
 
 The unit may read the person's folder and write nowhere, and has no network and no devices. The whole of `test/check.py` passes with the program confined by these lines.
 
@@ -108,7 +108,7 @@ python3 test/toolkits.py --program target/checked/rouge-portal
 
 - `test/check.py` runs the program on a private bus, started by it as in the session, and calls it directly and through the real front end. It covers each line of the table above, wrong and very large calls, a flood of them, rest, a restart, and the end of the bus. The workflow `desktop` runs it (job `portal`). It takes about 40 s.
 - `test/dialogs.py` checks the file dialogs, with a stand-in for Files that hangs, ends and answers wrongly as it is told, and `test/disk.py`, a disk that stops answering. Its steps run side by side; two and a quarter minutes in all, for one of them leaves a dialog open that long. The same job runs it.
-  - With `--files "COMMAND"` it runs one step more, `framework`: this program with the framework's own half of the dialogs, which COMMAND starts without a display (`node ../../kit/packages/apps/test/files.mjs`, with the native module in `KIT_ADDON`). It is run by hand until that half is on `main`.
+  - With `--files "COMMAND"` it runs two steps more, `framework` and `framework_before`: this program with the framework's own half of the dialogs, which COMMAND starts without a display (`node ../../kit/packages/apps/test/files.mjs`, with the native module in `KIT_ADDON`). The second has an app that knows neither folders nor the choice between reading only and saving. It is run by hand until that half is on `main`.
 - `test/awake.py` checks the requests to keep the screen on, with a stand-in for the compositor that goes, hangs and comes late. It sits between the program and its bus and holds a message back where the order of two things matters. Its last step has the real front end, and an app in a sandbox made with bubblewrap. The same job runs it.
 - `test/unit.py` starts it from `units/` with the person's own service manager and bus, ends it twelve times in a row, and sees it come back each time. It is run by hand: the workflow's machines have no such manager.
 - `test/style.py` does the same for `rouge-gtk-style` ([docs/gtk-style.md](docs/gtk-style.md)). It is run by hand too.

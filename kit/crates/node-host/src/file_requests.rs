@@ -4,7 +4,7 @@
 use std::sync::{Arc, LazyLock};
 
 use kit_core::backend::Backend;
-use kit_core::file_requests::{Newest, Serves, Settled, requests};
+use kit_core::file_requests::{Access, Newest, Serves, Settled, requests};
 use napi::{Env, JsDeferred};
 use napi::bindgen_prelude::*;
 use napi::threadsafe_function::ThreadsafeFunctionCallMode;
@@ -41,12 +41,14 @@ pub fn list_file_requests(server: u32, question: u32, ids: Option<Vec<String>>, 
     requests().list(question, server, ids.zip(are_waiting).map(|(ids, are_waiting)| ids.into_iter().zip(are_waiting).collect()));
 }
 
-/// The app is done with a request: `outcome` is `chosen` (with the choice's `attempt` and the filter in use),
-/// `canceled` or `failed`. A text says what was wrong with the answer.
+/// The app is done with a request: `outcome` is `chosen` (with the choice's `attempt`, the filter in use, and
+/// `save` or `read` where the person had that choice), `canceled` or `failed`. A text says what was wrong with
+/// the answer.
 #[napi]
-pub fn settle_file_request(id: String, outcome: String, attempt: Option<u32>, filter: Option<u32>) -> Option<String> {
+pub fn settle_file_request(id: String, outcome: String, attempt: Option<u32>, filter: Option<u32>, access: Option<String>) -> Option<String> {
+    let access = access.as_deref().and_then(Access::from_word);
     let settled = match (outcome.as_str(), attempt) {
-        ("chosen", Some(attempt)) => Settled::Chosen { attempt, filter },
+        ("chosen", Some(attempt)) => Settled::Chosen { attempt, filter, access },
         ("canceled", _) => Settled::Canceled,
         _ => Settled::Failed,
     };
@@ -133,7 +135,7 @@ use kit_core::file_requests::choice::Picked;
 #[cfg(target_os = "linux")]
 impl From<NativePicked> for Picked {
     fn from(picked: NativePicked) -> Picked {
-        use kit_core::file_requests::choice::Shown;
+        use kit_core::file_requests::choice::{Shown, home};
         use std::os::unix::ffi::OsStringExt;
         let shown = |shown: NativeShown| match shown {
             NativeShown { identity: Some(identity), .. } => Shown::Identified(identity.to_vec()),
@@ -145,6 +147,7 @@ impl From<NativePicked> for Picked {
             folder_shown: shown(picked.folder_shown),
             items: picked.names.iter().map(|name| name.to_vec()).zip(picked.shown.into_iter().map(shown)).collect(),
             are_folders: picked.are_folders,
+            home: home(),
             may_be_new: picked.may_be_new,
         }
     }

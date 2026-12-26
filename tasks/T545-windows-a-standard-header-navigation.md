@@ -5,7 +5,7 @@ status: in-progress
 owner: header navigation agent
 area: kit
 created: 2026-12-22
-updated: 2026-12-26T07:58Z
+updated: 2026-12-26T12:32Z
 waiting: the owner
 preview: canvas kit/t545-header-navigation: Header navigation (compare); Header navigation: in the toolbar (compare)
 ---
@@ -94,6 +94,18 @@ For the developer: the fewest pieces to write (a header and a controller hook fo
   - The controls also set the title's place, search, the buttons and the bar's height one by one. Help and More in Settings are examples and do nothing, like the two in Messages.
   - Close the preview if it is open, and open it again.
   - your turn: does this layout work for both apps? If so, does search go in the toolbar or stay in the sidebar?
+- 2026-12-26T12:27Z owner: I think having some buttons aligned with the sidebar is weird. They should be left aligned to the window control buttons.
+  - Then the title can be truly centered in the window.
+- 2026-12-26T12:27Z agent, state: seen
+- 2026-12-26T12:28Z agent, state: Working on it: the buttons right after the window's lights, and the title centered on the whole window.
+- 2026-12-26T12:32Z agent, iteration 7: The buttons now come right after the window controls, and the title is centered in the window, in Settings and Messages
+  - In Settings that is the sidebar's button, then Back. In Messages it is New Message. They no longer depend on how wide the sidebar is.
+  - The title is on the window's center, and stays there when Back comes and goes. Only a very long title slides aside, and then it is cut.
+  - This also makes room for search in the toolbar. In iteration 6 the title sat right against the buttons in an 800 pt window; now there is space around it, and search keeps its full width.
+  - So I change my pick to Title Centered, With Search, which the preview opens on. Search is then in the same place as in Files, and the sidebar starts with its list in every window.
+  - Because it is centered on the window, the title is no longer centered over the panel: it sits a little to the left of the content below it.
+  - Close the preview if it is open, and open it again.
+  - your turn: is this the header? If so, does search stay in the toolbar, and is 20 pt still the right size for the title up there?
 
 ## Done when
 
@@ -204,3 +216,14 @@ For the developer: the fewest pieces to write (a header and a controller hook fo
   - Checked: tsc clean; both entries rendered light and dark and looked at, with long titles, 640 pt windows, an area page with no Back, and the three older shapes. 20 pictures of the ordinary Messages, window and toolbar entries are byte for byte those of main's own files.
   - Not checked: anything in a live window (clicks, typing in the search field, the cross-fade in motion). No test suite and no workflow was run.
   - What the owner would give up with it, said in the thread: the soft header, and Settings' full-height content (T372).
+- 2026-12-26T12:28Z The owner answered iteration 6 (2026-12-26T12:27Z), in their words:
+  - "I think having some buttons aligned with the sidebar is weird. They should be left aligned to the window control buttons."
+  - "Then the title can be truly centered in the window."
+  - So: the layout with the header in the toolbar goes on. The sidebar's button, New Message and Back come right after the lights, and the title centers on the window, not on the panel. Where search goes is not answered yet.
+- 2026-12-26T12:32Z Iteration 7 posted (commit db319aa80): the toolbar's buttons and Back right after the lights, the title centered on the window.
+  - The header is now in the window frame's own toolbar, as Files' is, and no longer drawn over the bar from the content.
+  - Measured in the rendered tree at 800 pt wide, in both apps: first button at 80 pt, the title's center at 400 (399.9 in Settings), everything in the bar on y = 22, search 180 pt wide. At 600 pt, with search in the bar, the title is still on the center and search is 135 pt.
+  - Found and fixed before posting: a very long title touched the buttons when search was in the bar; the panel in Messages started 8 pt lower than in Settings.
+  - My recommendation changed: search in the toolbar, as there is room for it now and it is where Files has it.
+  - Checked: tsc clean; both entries rendered light and dark; long titles, a 600 pt window, an area page with no Back, a 60 pt bar. 20 pictures of the ordinary Messages, window and toolbar entries are byte for byte those of main's own files.
+  - Not checked: anything in a live window. The header reaches back over the lights' room with an empty box, to center the title: whether the lights still take the pointer under it has to be checked in phase 2, before this goes in the library. No test suite and no workflow was run.

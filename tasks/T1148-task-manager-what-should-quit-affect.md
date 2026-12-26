@@ -1,11 +1,11 @@
 ---
 id: T1148
 title: Task Manager — What should Quit affect when an app runs twice?
-status: in-progress
+status: done
 owner: apps-coordinator
 area: apps
 created: 2026-12-24
-updated: 2026-12-26T12:34Z
+updated: 2026-12-26T12:35Z
 parent: T506
 ---
 
@@ -39,8 +39,8 @@ Lean: 1
 
 ## Done when
 
-- [ ] Settle the scope of Quit and Force Quit in Q503. Keep control limited to the current account and independent of display names.
-- [ ] Record the decision and agree on the desktop integration with Kit before enabling real actions.
+- [x] Settle the scope of Quit and Force Quit in Q503. Keep control limited to the current account and independent of display names.
+- [x] Record the decision and agree on the desktop integration with Kit before enabling real actions.
 
 ## Log
 
@@ -49,3 +49,10 @@ Lean: 1
 - 2026-12-26T11:54Z answered: option 1 (Allow both, with an expandable row for individual copies)
 - 2026-12-26T12:31Z T1151 already requires exact launch identifiers, a recheck on handoff and Kit’s T662 actions. Sent the owner’s choice of both group and single-copy actions to Kit. The controls remain a preview until the desktop supports them.
 - 2026-12-26T12:34Z D541 keeps both scopes in one expandable row. Kit confirmed T1151 will use the shared desktop path in T662. Keep the current account and recheck original launches before the action.
+- 2026-12-26T12:35Z checked: Settle the scope of Quit and Force Quit in Q503. Keep control limited to the current account and independent of display names.
+- 2026-12-26T12:35Z checked: Record the decision and agree on the desktop integration with Kit before enabling real actions.
+- 2026-12-26T12:35Z done
+
+## Result
+
+D541 allows Quit and Force Quit for one copy or the displayed group. Kit agreed on the launch checks in T1151. The desktop must provide them before the actions go live.

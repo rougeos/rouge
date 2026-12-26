@@ -85,6 +85,10 @@
 # And the firmware updater's look for a newer catalogue: daily and after a
 # start, not hourly (T1508).
 #
+# And the portal's front end starts with the session (T1536): it offers the
+# Secret portal only a moment after it has taken its bus name, so a call that
+# wakes it is answered "no such interface".
+#
 # And a limit on the size of one message on a person's session bus (T1538),
 # which takes settings of our own that the bus is started with.
 #
@@ -136,6 +140,8 @@ config:
   - install -Dm644 session-bus.conf "%{install-root}%{datadir}/rouge/session-bus.conf"
   - install -Dm644 50-rouge-session-bus.conf "%{install-root}%{indep-libdir}/systemd/user/dbus.service.d/50-rouge-session-bus.conf"
   - install -Dm644 50-rouge-portal-front.conf "%{install-root}%{indep-libdir}/systemd/user/xdg-desktop-portal.service.d/50-rouge-portal-front.conf"
+  - install -d "%{install-root}%{indep-libdir}/systemd/user/graphical-session.target.wants"
+  - ln -s ../xdg-desktop-portal.service "%{install-root}%{indep-libdir}/systemd/user/graphical-session.target.wants/xdg-desktop-portal.service"
   - install -Dm644 50-rouge-desktop-folder.conf "%{install-root}%{datadir}/user-tmpfiles.d/50-rouge-desktop-folder.conf"
   - install -Dm644 50-rouge-no-tpm2-setup.conf "%{install-root}%{indep-libdir}/systemd/system/systemd-tpm2-setup.service.d/50-rouge-no-tpm2-setup.conf"
   # No NvPCRs (T1548): every definition masked, and the two units that would

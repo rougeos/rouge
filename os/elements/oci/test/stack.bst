@@ -50,6 +50,9 @@ depends:
 # light or dark, the accent and the fonts. TEST/dev image only, with the
 # desktop (os/files/product-absent).
 - services/portal/portal.bst
+# An app's own secret, through the Secret portal (task T1536): TEST/dev image
+# only, where the desktop's backend is (os/files/product-absent).
+- services/secrets/secrets.bst
 # Unprivileged per-user power and brightness session service (task T601, D300):
 # TEST/dev image only for now (os/files/product-absent).
 - services/power/power.bst

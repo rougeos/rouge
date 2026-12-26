@@ -1,12 +1,11 @@
 ---
 id: T1472
 title: Store — Open only the catalog result that still matches
-status: in-progress
+status: done
 owner: Store navigation agent
 area: apps
 created: 2026-12-24
-updated: 2026-12-26T12:08Z
-blocked: T1624 checks the same Store code and the two-window case on current Kit.
+updated: 2026-12-26T13:21Z
 parent: T508
 ---
 
@@ -38,3 +37,9 @@ T1099 and T1470 found that a search can reorder an app under the pointer or keep
 - 2026-12-24T13:34Z GitHub Actions run 51595403193 began at 13:32 UTC on aa125cef1. The Store suite now includes four regressions for source, query, reload and refresh.
 - 2026-12-26T12:08Z Read both targets on 51595403193. Each passed 871 app tests with two skips, 65 Files checks and all three 20-row openings. The x86_64 behaviour job failed answering.two. Both windows did not return to the expected state. Treat the run as failed.
 - 2026-12-26T12:08Z blocked: T1624 checks the same Store code and the two-window case on current Kit.
+- 2026-12-26T13:21Z The 136 Store tests passed on each target in 51946648963, including the four held press regressions. Both two-window checks passed. The landed Apps tree matches the tested one.
+- 2026-12-26T13:21Z done
+
+## Result
+
+A held search result opens only its original listing while the query, source and reading still match. Landed in 0fbfabbdb.

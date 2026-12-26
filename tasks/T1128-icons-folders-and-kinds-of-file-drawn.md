@@ -5,9 +5,11 @@ status: in-progress
 owner: t224-icons
 area: kit
 created: 2026-12-24
-updated: 2026-12-24T01:15Z
-blocked: Waiting for the owner's word on the twelve drawings, shown in Files' own views in T775's thread. Apps is putting them there (T1126).
+updated: 2026-12-26T11:49Z
+blocked: the owner's choice among the four folders (iteration in this task's thread)
+waiting: the owner
 parent: T775
+preview: canvas kit/t1128-folders: Folder icon: four options
 ---
 
 ## Goal
@@ -22,6 +24,16 @@ One set for the whole desktop: Files, its dialogs, Quick Look and the dock's fol
 - Colors: a folder has the accent; a document has a quiet color, and the ink of its row when it is selected.
 
 Apps puts them in Files' real views and judges them there (T1126). The round with the owner stays in T775's thread.
+
+## Thread
+
+- 2026-12-26T11:49Z agent, iteration 1: Four options for the folder, beside the documents you have already seen (Open Preview).
+  - 1 Line and 2 Pale front are drawn like the documents. 3 and 4 are in color, with paper inside: one sheet, or two.
+  - look first at the small list in each option: that is the size you will see most. There, 3 and 4 are the same drawing, since paper does not fit at that size
+  - the Accent control switches between yellow and blue; the light and dark switch is worth a try too
+  - 3 and 4 need our icons to hold more than one color, which is a small addition
+  - I would take 4: it has the most detail, and it keeps its parts when selected
+  - your turn: which one, or what to change
 
 ## Done when
 
@@ -74,3 +86,29 @@ Apps puts them in Files' real views and judges them there (T1126). The round wit
   - The icons agent looked at them there: the grid in light, the list in dark, and Columns with the zip selected. They are sharp, with the right tones at rest and when selected.
   - Not seen: Linux.
   - In Columns a csv and an svg still show the plain page. Which file type gets which drawing is Apps' (T1126), and they have been told.
+- 2026-12-26T11:15Z unblocked
+- 2026-12-26T11:15Z The owner answered in T775's thread (2026-12-26T11:14Z). On these drawings, in their words:
+  - "Not fully convinced by the new folder icon. Give me options. Work with astra if needed (when Astra is available again, send it a message and it will reply when up again)."
+  - They said nothing against the kinds of file. So the folder alone is reopened, and the other drawings stay as they are.
+  - Next: several folders that differ in idea, not in detail, each at 16, 64 and 96, shown beside the kinds of file.
+  - The two other remarks of that message (padding in the columns, a border and round corners on images in the grid) are for Files' own agent.
+- 2026-12-26T11:18Z Astra answers again, and draws six folders that differ in how they are built: a line with a pale fill like the documents, a pale front on a solid back, two solids with one gap, an open folder, a folder that holds sheets, and one idea of its own. Each at 16, 64 and 96.
+  - What seems weak in the folder the owner saw: its front is one solid slab beside documents that are light outlines, its sheet reads as a second pocket, and selected it turns into a black block.
+  - The icons agent draws a seventh, in real colors: a back in the accent's deep shade, a white sheet and a front in the accent. It leaves the one-ink rule, which was ours and not the owner's. It would need an icon with more than one color in the library.
+  - All go on one sheet beside the settled documents: 96, 64 and 16, light, dark and selected. The coordinator sees it first.
+- 2026-12-26T11:32Z Options for the folder are drawn and with the coordinator: four to show, from eight tried.
+  - 1, line: one line and a pale fill, as the documents have. The closest to them, and the lightest.
+  - 2, pale front: the back and its tab are solid, the front is pale. One ink too; the tab carries the color.
+  - 3, color, one sheet: a back in the accent's deep shade, a white sheet, a front in the accent.
+  - 4, color, two sheets: the same with two sheets, one written on, at 96 and 64. A row of the list has no room for them and shows 3's drawing.
+  - 1 and 2 are Astra's drawings, unchanged. 3 and 4 are the icons agent's.
+  - Left out: two solids with one gap (a black block when selected, as today's), an open folder (says that it is open), sheets in one ink (noise at 16) and a tab on the right (reads as a case with a handle at 16).
+  - The icons agent recommends 4: it is the one that answers the wish for more detail, and it keeps its parts when selected. Its price is an icon with several colors, which the library cannot draw today, and documents that stay in one gray beside it.
+  - Seen off screen in our renderer: light, dark and selected, at scale 1 and 2. Not seen: another accent than yellow, Files' own views, Linux.
+- 2026-12-26T11:49Z preview: canvas kit/t1128-folders: Folder icon: four options
+- 2026-12-26T11:49Z The four folder options are before the owner: an entry of their own on kit/t1128-folders (381f0c484), set as this task's preview, iteration posted.
+  - each option in a list at 16, alone at 64 and in a grid at 96, at rest and selected; a control changes the accent between yellow and blue
+  - looked at off screen in light and dark, in both accents; types check. Not looked at: the preview's own window, Files' own views, Linux
+  - 3 and 4 are the same drawing at 16
+  - changed since the coordinator's look: the back of a selected 3 or 4 is a deep shade of the accent instead of the ink on the accent, which would be white on blue
+- 2026-12-26T11:49Z blocked: the owner's choice among the four folders (iteration in this task's thread)

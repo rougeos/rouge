@@ -46,6 +46,12 @@
 //!   {"cmd":"set_material","on":true,"reblur":true}  every material blurred
 //!                       again in each frame drawn: the kept picture off, to
 //!                       measure a blur; no picture changes
+//!   {"cmd":"set_material","on":true,"alone":true}  every blur made with its
+//!                       own steps, none shared, to hold the shared way against
+//!                       it. With test input, "fail_share" makes the shared steps
+//!                       fail, "fail_waiting" the blurs that waited too, and
+//!                       "scratch_limit" sets the working pictures' limit in
+//!                       bytes (0: the real one)
 //!   {"cmd":"set_material","on":true,"last_step":true}  the blur's picture made
 //!                       the old way, by one more step, to hold it against the new
 //!   {"cmd":"set_material","on":true,"stops_at_two":false}  the blur's picture
@@ -143,6 +149,7 @@ use std::{
     },
     path::{Path, PathBuf},
     rc::Rc,
+    sync::atomic::Ordering,
     time::{Duration, Instant},
 };
 
@@ -187,7 +194,7 @@ enum Request {
     /// again (schedule.rs, `Health`; 10 s otherwise). Both only with test input on (a headless
     /// compositor started for the check); like every request here, on the control socket
     /// (mode 0600, off unless asked), never on the Wayland socket: no client reaches them.
-    SetMaterial { on: bool, freeze: Option<String>, fail: Option<bool>, retry_ms: Option<u64>, steps: Option<bool>, reblur: Option<bool>, last_step: Option<bool>, stops_at_two: Option<bool> },
+    SetMaterial { on: bool, freeze: Option<String>, fail: Option<bool>, retry_ms: Option<u64>, steps: Option<bool>, reblur: Option<bool>, last_step: Option<bool>, stops_at_two: Option<bool>, alone: Option<bool>, fail_share: Option<bool>, fail_waiting: Option<bool>, scratch_limit: Option<u64> },
     /// The color the materials' fills are tinted by (fill.rs), in place of the wallpaper's own:
     /// "#rrggbb", or null for none. The check's alone.
     SetTint { color: Option<String> },
@@ -341,10 +348,16 @@ enum Request {
     /// something keeps the screen on; `keepers`, the surfaces that ask and are
     /// counted; `asks`, the objects that ask for an app through the portal;
     /// `stops`, the apps the person stopped (awake.rs).
-    TestIdle,
+    /// `slept_ms` is as if the machine had slept that much longer (away.rs).
+    TestIdle {
+        slept_ms: Option<u64>,
+    },
     /// The places kept, the sessions in use and their windows, and whether a
     /// write is due (sessions.rs).
     TestPlaces,
+    /// The session comes to the front for the first time, if it started behind
+    /// another (`ROUGE_COMPOSITOR_TEST_BEHIND`; restore.rs).
+    TestFront { shift: bool },
     /// Where apps are looked up from now on (awake.rs, `Places`), and the
     /// control group each program that connects is taken to be in.
     TestUnits { entries: std::path::PathBuf, group: Option<String> },
@@ -539,7 +552,8 @@ pub fn inside_runtime(path: &Path, runtime: &Path) -> std::io::Result<std::path:
     Ok(dir.join(path.file_name().ok_or_else(|| std::io::Error::other("no file name"))?))
 }
 
-pub fn listen(path: &Path, runtime: &Path, handle: &LoopHandle<'static, Comp>) -> std::io::Result<ControlFile> {
+/// The socket at `path`, and its file, which goes with what is returned.
+pub fn bind(path: &Path, runtime: &Path) -> std::io::Result<(UnixListener, ControlFile)> {
     let path = inside_runtime(path, runtime)?;
     // A socket left by a compositor that was killed is replaced; anything
     // else at that path is not touched.
@@ -562,8 +576,13 @@ pub fn listen(path: &Path, runtime: &Path, handle: &LoopHandle<'static, Comp>) -
     let listener = bound?;
     let m = std::fs::symlink_metadata(&path)?;
     let file = ControlFile { path, id: (m.dev(), m.ino()) };
-    remove_on_fatal(&file);
     listener.set_nonblocking(true)?;
+    Ok((listener, file))
+}
+
+pub fn listen(path: &Path, runtime: &Path, handle: &LoopHandle<'static, Comp>) -> std::io::Result<ControlFile> {
+    let (listener, file) = bind(path, runtime)?;
+    remove_on_fatal(&file);
     let token: Rc<RefCell<Option<RegistrationToken>>> = Rc::default();
     let token2 = token.clone();
     let t = handle
@@ -837,6 +856,8 @@ fn handle_request(state: &mut Comp, req: Request) -> (Value, Option<Vec<u8>>) {
                 },
                 "dmabuf": state.dmabuf_global.is_some(),
                 "uptime_ms": state.ms_since_start(),
+                // The core's speed asked for the thread that draws (speed.rs).
+                "speed": {"full": state.speed.is_full, "calls": state.speed.calls, "wakes": state.speed.wakes},
                 "grabs": {
                     "pointer": state.seat.get_pointer().is_some_and(|p| p.is_grabbed()),
                     "keyboard": state.seat.get_keyboard().is_some_and(|k| k.is_grabbed()),
@@ -1014,9 +1035,14 @@ fn handle_request(state: &mut Comp, req: Request) -> (Value, Option<Vec<u8>>) {
         }
         Request::Feed => json!({"ok": true, "feed": state.feed_report()}),
         Request::Launcher => json!({"ok": true, "launcher": state.launcher_report()}),
-        Request::Lock => {
+        // Where the tool may open it, it needs no other way to be opened.
+        Request::Lock if state.test_input || state.lock.opens_by_tool() => {
             state.lock_on(crate::lock::Event::Order, "the test tool asks for it");
             json!({"ok": true, "lock": state.lock.report()})
+        }
+        Request::Lock => match state.lock_order("the test tool asks for it") {
+            Ok(()) => json!({"ok": true, "lock": state.lock.report()}),
+            Err(why) => json!({"ok": false, "error": why}),
         }
         Request::Unlock if state.test_input || state.lock.opens_by_tool() => {
             state.lock_on(crate::lock::Event::Right, "the test tool opens it");
@@ -1051,7 +1077,7 @@ fn handle_request(state: &mut Comp, req: Request) -> (Value, Option<Vec<u8>>) {
             state.hold_leaving(ms.map(std::time::Duration::from_millis));
             json!({"ok": true})
         }
-        Request::SetMaterial { on, freeze, fail, retry_ms, steps, reblur, last_step, stops_at_two } => {
+        Request::SetMaterial { on, freeze, fail, retry_ms, steps, reblur, last_step, stops_at_two, alone, fail_share, fail_waiting, scratch_limit } => {
             let freeze = match freeze.as_deref() {
                 None => Ok(None),
                 Some("auto") => Ok(Some(None)),
@@ -1060,8 +1086,8 @@ fn handle_request(state: &mut Comp, req: Request) -> (Value, Option<Vec<u8>>) {
                 Some(_) => Err("freeze: auto, on or off"),
             };
             // Failing every blur, and every fill in steps, are the check's alone.
-            let checks = fail.is_some() || retry_ms.is_some() || steps.is_some();
-            let freeze = if checks && !state.test_input { Err("fail, retry_ms, steps: test input is off") } else { freeze };
+            let checks = fail.is_some() || retry_ms.is_some() || steps.is_some() || fail_share.is_some() || fail_waiting.is_some() || scratch_limit.is_some();
+            let freeze = if checks && !state.test_input { Err("fail, fail_share, fail_waiting, retry_ms, scratch_limit, steps: test input is off") } else { freeze };
             match freeze {
                 Err(e) => json!({"ok": false, "error": e}),
                 Ok(f) => {
@@ -1078,6 +1104,18 @@ fn handle_request(state: &mut Comp, req: Request) -> (Value, Option<Vec<u8>>) {
                     if let Some(fail) = fail {
                         state.backend.set_material_fail(fail);
                     }
+                    if let Some(fail) = fail_share {
+                        crate::blur::FAIL_SHARE.store(fail, Ordering::Relaxed);
+                    }
+                    if let Some(fail) = fail_waiting {
+                        crate::blur::FAIL_WAITING.store(fail, Ordering::Relaxed);
+                    }
+                    if let Some(bytes) = scratch_limit {
+                        crate::blur::SCRATCH_LIMIT.store(usize::try_from(bytes).unwrap_or(usize::MAX), Ordering::Relaxed);
+                    }
+                    if let Some(alone) = alone {
+                        crate::blur::ALONE.store(alone, Ordering::Relaxed);
+                    }
                     if let Some(steps) = steps {
                         state.backend.set_fills_in_steps(steps);
                     }
@@ -1089,7 +1127,7 @@ fn handle_request(state: &mut Comp, req: Request) -> (Value, Option<Vec<u8>>) {
                     let stops_at_two = state.backend.material_stops_at_two(stops_at_two);
                     state.backend.redraw_all();
                     state.schedule_redraw();
-                    json!({"ok": true, "drawn": on, "reblur": reblur, "last_step": last_step, "stops_at_two": stops_at_two})
+                    json!({"ok": true, "drawn": on, "reblur": reblur, "last_step": last_step, "stops_at_two": stops_at_two, "alone": crate::blur::ALONE.load(Ordering::Relaxed)})
                 }
             }
         }
@@ -1154,8 +1192,9 @@ fn handle_request(state: &mut Comp, req: Request) -> (Value, Option<Vec<u8>>) {
             | Request::TestFocus { .. }
             | Request::TestPing { .. }
             | Request::TestKeysHeld { .. }
-            | Request::TestIdle
+            | Request::TestIdle { .. }
             | Request::TestPlaces
+            | Request::TestFront { .. }
             | Request::TestUnits { .. }
             | Request::TestTokens
             | Request::TestHandles
@@ -1199,15 +1238,24 @@ fn handle_request(state: &mut Comp, req: Request) -> (Value, Option<Vec<u8>>) {
             }
             json!({"ok": true})
         }
-        Request::TestIdle => {
+        Request::TestIdle { slept_ms } => {
+            state.away.test_slept += Duration::from_millis(slept_ms.unwrap_or(0));
             let (wakes, asked, awake) = state.idle.report();
             let (keepers, asks, stops) = state.awake.report();
             json!({"ok": true, "wakes": wakes, "asked": asked, "awake": awake, "keepers": keepers, "asks": asks, "stops": stops})
         }
         Request::TestPlaces => {
             let mut v = state.sessions.report();
+            v["on_disk"] = json!(state.restore.is_kept());
+            v["due"] = json!(v["due"] == true || state.restore.is_busy());
+            v["restore"] = state.restore_report();
             v["ok"] = json!(true);
             v
+        }
+        Request::TestFront { shift } => {
+            state.restore.test_shift = shift;
+            state.restore_in_front();
+            json!({"ok": true})
         }
         Request::TestUnits { entries, group } => {
             state.awake.places = crate::awake::Places { entries, group };
@@ -1454,7 +1502,7 @@ fn handle_request(state: &mut Comp, req: Request) -> (Value, Option<Vec<u8>>) {
             json!({"ok": true, "given": given, "uses": uses})
         }
         Request::TestLaunchedHold { hold } => {
-            crate::launched::HOLD.store(hold, std::sync::atomic::Ordering::Relaxed);
+            crate::launched::HOLD.store(hold, Ordering::Relaxed);
             json!({"ok": true})
         }
         Request::TestFocus { id } => {

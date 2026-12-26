@@ -178,6 +178,7 @@ export const unreadableImage = {
     image_apps: "not-known",
     shared_disk: 2469606195,
     sources: [{ name: "flathub", title: "Flathub", ours: false, state: "on", branch: "stable", catalogue_missing: "never-fetched" }],
+    open_mark: "5e1f",
   },
   Look: {
     id: "org.gnome.Calculator", source: "flathub", branch: "stable", name: "Calculator", developer: "The GNOME Project", version: "49.1",

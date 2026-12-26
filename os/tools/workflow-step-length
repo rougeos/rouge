@@ -1,0 +1,87 @@
+#!/usr/bin/env python3
+"""GitHub refuses a workflow with a step script longer than 21,000 characters,
+and then starts no run at all. This finds that out before a push: the length
+is that of the text of a "run: |" block after YAML has read it (the block's
+indent and its trailing empty lines taken off).
+
+    workflow-step-length [FILE ...]   the longest step of each workflow
+                                      (default: .github/workflows/*.yml);
+                                      fails above the limit
+    workflow-step-length self-test
+"""
+import glob
+import os
+import re
+import sys
+
+LIMIT = 21000
+
+
+def steps(text):
+    """[(length, step name)] of each "run: |" block of a workflow's TEXT."""
+    lines = text.split("\n")
+    out, name, i = [], "", 0
+    while i < len(lines):
+        m = re.match(r"\s+(?:- )?name: (.*)", lines[i])
+        if m:
+            name = m[1]
+        m = re.match(r"(\s+)(?:- )?run: \|", lines[i])
+        if not m:
+            i += 1
+            continue
+        indent, body = len(m[1]), []
+        i += 1
+        while i < len(lines) and (not lines[i].strip() or len(lines[i]) - len(lines[i].lstrip()) > indent):
+            body.append(lines[i])
+            i += 1
+        cut = min((len(x) - len(x.lstrip()) for x in body if x.strip()), default=0)
+        while body and not body[-1].strip():
+            body.pop()
+        out.append((len("\n".join(x[cut:] for x in body)), name))
+    return out
+
+
+def check(files):
+    """Prints each file's longest step; the number of files over the limit."""
+    over = 0
+    for f in files:
+        with open(f, encoding="utf-8") as fh:
+            found = steps(fh.read())
+        length, name = max(found, default=(0, "no script"))
+        over += length > LIMIT
+        print(f"{length:6} {'TOO LONG ' if length > LIMIT else ''}{os.path.basename(f)}: {name}")
+    return over
+
+
+def self_test():
+    def workflow(body):
+        return ("jobs:\n  a:\n    steps:\n    - name: short\n      run: |\n        true\n\n"
+                "    - name: long\n      run: |\n" + body + "\n\n    - uses: x\n")
+
+    # Two lines at the block's indent, one deeper, an empty line inside:
+    # "ab\n  cd\n\nef" is 11 characters.
+    got = steps(workflow("        ab\n          cd\n\n        ef"))
+    assert got == [(4, "short"), (11, "long")], got
+    import contextlib
+    import io
+    import tempfile
+    for length, over in ((LIMIT, 0), (LIMIT + 1, 1)):
+        with tempfile.NamedTemporaryFile("w", suffix=".yml") as f:
+            f.write(workflow("        " + "x" * length))
+            f.flush()
+            with contextlib.redirect_stdout(io.StringIO()):
+                got = check([f.name])
+            assert got == over, (length, got)
+    print("workflow-step-length self-test: pass")
+
+
+if __name__ == "__main__":
+    args = sys.argv[1:]
+    if args == ["self-test"]:
+        self_test()
+        sys.exit(0)
+    root = os.path.join(os.path.dirname(os.path.realpath(__file__)), "..", "..")
+    files = args or sorted(glob.glob(os.path.join(root, ".github", "workflows", "*.yml")))
+    if not files:
+        sys.exit("workflow-step-length: no workflow found")
+    sys.exit(1 if check(files) else 0)
