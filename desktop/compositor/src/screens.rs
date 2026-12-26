@@ -16,7 +16,7 @@ use smithay::{
     output::Output,
     reexports::{
         calloop::RegistrationToken,
-        wayland_server::{Resource, backend::ObjectId, protocol::wl_surface::WlSurface},
+        wayland_server::{Resource, backend::{GlobalId, ObjectId}, protocol::wl_surface::WlSurface},
     },
     utils::{Logical, Monotonic, Point, Rectangle, Time},
     wayland::compositor::get_parent,
@@ -27,24 +27,28 @@ use crate::{
     state::{Comp, Zone},
 };
 
-/// Which screen is meant. A number is a screen's while it is there.
+/// Which screen is meant: its place among the `SCREENS_MAX`, which another takes once it has gone,
+/// and a count that is never given again, so that what still holds a gone screen's finds nothing.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
-pub struct ScreenId(u8);
+pub struct ScreenId {
+    slot: u8,
+    born: u32,
+}
 
 impl ScreenId {
     /// The screen the compositor starts with.
-    pub const FIRST: ScreenId = ScreenId(0);
+    pub const FIRST: ScreenId = ScreenId { slot: 0, born: 0 };
     #[cfg(test)]
-    pub const SECOND: ScreenId = ScreenId(1);
+    pub const SECOND: ScreenId = ScreenId { slot: 1, born: 1 };
 
     /// The number a headless screen is named by (HEADLESS-1 is the first).
     pub fn number(self) -> u8 {
-        self.0 + 1
+        self.slot + 1
     }
 
     /// Its bit, in a set of screens kept as one number (`SCREENS_MAX` fit).
     pub fn bit(self) -> u8 {
-        1 << self.0
+        1 << self.slot
     }
 }
 
@@ -53,6 +57,13 @@ pub const SCREENS_MAX: usize = 8;
 
 /// What is kept once for each screen.
 pub struct ScreenState {
+    /// The output as clients find it (`wl_output`).
+    pub global: Option<GlobalId>,
+    /// The last screen, gone: kept, with its place and its output, so that apps are never
+    /// without one. Nothing is drawn until the next comes and takes it over.
+    pub is_dark: bool,
+    /// Its clock while it is dark, for the frames clients ask for.
+    pub dark_timer: Option<RegistrationToken>,
     /// The library's output for it: its mode, its scale, its place among the others and its layer
     /// surfaces.
     pub output: Output,
@@ -110,6 +121,9 @@ impl ScreenState {
     pub fn new(output: Output, now: Time<Monotonic>) -> ScreenState {
         let scale = output.current_scale().fractional_scale().ceil() as i32;
         ScreenState {
+            global: None,
+            is_dark: false,
+            dark_timer: None,
             output,
             frames: FrameLog::default(),
             dirty: true,
@@ -140,11 +154,13 @@ impl ScreenState {
 pub struct Screens {
     /// The main one first.
     list: Vec<(ScreenId, ScreenState)>,
+    /// The newest one, which the next takes its place and count after.
+    last: ScreenId,
 }
 
 impl Screens {
     pub fn new(first: ScreenState) -> Screens {
-        Screens { list: vec![(ScreenId::FIRST, first)] }
+        Screens { list: vec![(ScreenId::FIRST, first)], last: ScreenId::FIRST }
     }
 
     /// Whether there is one screen alone, so that nothing need be looked for.
@@ -152,13 +168,28 @@ impl Screens {
         self.list.len() == 1
     }
 
-    /// The lowest number no screen has; none when there are `SCREENS_MAX`.
+    /// The next screen's: the first free place after the newest one's, so that a name just given
+    /// up does not come back at once. None when there are `SCREENS_MAX`.
     pub fn free_id(&self) -> Option<ScreenId> {
-        (0..SCREENS_MAX as u8).map(ScreenId).find(|id| self.list.iter().all(|(taken, _)| taken != id))
+        let max = SCREENS_MAX as u8;
+        let slot = (1..=max).map(|n| (self.last.slot + n) % max).find(|&slot| self.list.iter().all(|(taken, _)| taken.slot != slot))?;
+        Some(ScreenId { slot, born: self.last.born + 1 })
     }
 
     pub fn add(&mut self, id: ScreenId, state: ScreenState) {
+        self.last = id;
         self.list.push((id, state));
+    }
+
+    /// Never the last one (`ScreenState::is_dark`).
+    pub fn remove(&mut self, screen: ScreenId) -> Option<ScreenState> {
+        let at = self.list.iter().position(|(id, _)| *id == screen).filter(|_| self.list.len() > 1)?;
+        Some(self.list.remove(at).1)
+    }
+
+    /// Whether it is still there: asked by what was set to run later.
+    pub fn has(&self, screen: ScreenId) -> bool {
+        self.list.iter().any(|(id, _)| *id == screen)
     }
 
     /// Every screen there is, the main one first. (A copy, so that each can be written meanwhile.)

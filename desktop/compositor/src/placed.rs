@@ -49,6 +49,10 @@ impl PlacedWindows {
         self.list.map_output(output, at);
     }
 
+    pub fn unmap_output(&mut self, output: &Output) {
+        self.list.unmap_output(output);
+    }
+
     pub fn map_element(&mut self, w: Window, at: impl Into<Point<i32, Logical>>, activate: bool) {
         let at = at.into();
         keep(&w, Some(at));

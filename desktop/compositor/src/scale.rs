@@ -565,7 +565,7 @@ impl Comp {
     /// What the clients were told of a change is sent before the first
     /// picture of it is drawn. Else it goes at the end of the loop's turn,
     /// after that picture, and each client starts its own that much later.
-    fn send_now(&mut self) {
+    pub(crate) fn send_now(&mut self) {
         let _ = self.dh.flush_clients();
     }
 
@@ -644,33 +644,8 @@ impl Comp {
             return Ok(new);
         }
         let now = smithay::backend::input::InputTime::now();
-        // A move or resize held by the pointer ends before anything moves:
-        // it counts from where the pointer and the window were in points.
+        self.end_under_way(screen, "the scale changed", now);
         let pointer = self.seat.get_pointer().unwrap();
-        let keyboard = self.seat.get_keyboard().unwrap();
-        let menu = keyboard.with_grab(|_, g| g.is::<PopupKeyboardGrab<Comp>>()).unwrap_or(false);
-        let held = pointer
-            .with_grab(|_, g| g.is::<crate::grabs::MoveGrab>() || g.is::<crate::grabs::ResizeGrab>() || g.is::<PopupPointerGrab<Comp>>())
-            .unwrap_or(false);
-        if held {
-            pointer.unset_grab(self, smithay::utils::SERIAL_COUNTER.next_serial(), now);
-        }
-        // Popups are dismissed: their place was chosen at the old size. A
-        // popup grab ends here, not when the client answers popup_done
-        // (B2): the keyboard goes back to the popup's window. (The pointer
-        // grab's end may have put it on the root already, also on a bar that
-        // never takes it.)
-        self.dismiss_popups(Some(screen), "the scale changed");
-        // A menu on another screen stays, and so does its grab.
-        let is_menu_elsewhere = self.client_grab.as_ref().and_then(|g| g.popup_root.as_ref()).is_some_and(|r| self.surface_screen(r) != screen);
-        if menu && !is_menu_elsewhere {
-            keyboard.unset_grab(self);
-            let (root, had) = self.client_grab.as_ref().map_or((None, None), |g| (g.popup_root.clone(), g.had.clone()));
-            self.keyboard_after_menu(root, had);
-        }
-        if !is_menu_elsewhere && self.client_grab.as_ref().is_some_and(|g| g.popup_root.is_some()) {
-            self.client_grab = None;
-        }
         if let Some(w) = self.screens[screen].output.user_data().get::<WayCell>() {
             w.set(way, None);
         }
@@ -688,6 +663,32 @@ impl Comp {
         self.line_up_screens(&windows_on);
         self.screens[screen].cursor_arrow = crate::cursor::arrow(whole(new));
         tracing::info!("the output's scale: {old} to {new}");
+        self.lay_out_again(screen, placed, before);
+
+        // The pointer on the same device pixel, in the new points (inside
+        // the output: its far edges keep their pixel); what is under it is
+        // told where it is now.
+        // (One on a screen that only moved goes with it.)
+        let out = self.output_rect(under);
+        let inside = |v: f64, n: i32| v.clamp(0.0, (n.max(1) as f64 - 1.0 / 1024.0).max(0.0));
+        let k = if under == screen { old / new } else { 1.0 };
+        let on = at - corner.to_f64();
+        let p: Point<f64, Logical> = out.loc.to_f64() + Point::from((inside(on.x * k, out.size.w), inside(on.y * k, out.size.h)));
+        self.pointer_to(p, now);
+        self.send_now();
+
+        // Drawn again in full.
+        self.backend.redraw_all();
+        tracing::info!("drawn the {} way", way.name());
+        self.pointer_moved = true;
+        self.schedule_redraw();
+        Ok(new)
+    }
+
+    /// What follows a change of the screens, before the next frame: `screen`, which the change
+    /// is to, is laid out again, and `windows`, which were in the usable area `before`, put into
+    /// the room there is now.
+    pub(crate) fn lay_out_again(&mut self, screen: ScreenId, placed: Vec<(Window, bool)>, before: Rectangle<i32, Logical>) {
         // Every surface told its scale before any configure.
         self.refresh_factors();
         each_surface(self, |s, d, scale| self.tell_scale(s, d, scale));
@@ -704,9 +705,52 @@ impl Comp {
         }
         self.layers_changed_with(false);
 
-        // The other windows, from their homes (the module's notes); a
-        // maximized or fullscreen window's saved place is its home.
-        for (w, untouched) in placed {
+        self.refit(placed, before);
+        // The configures of what changed (bounds): sent once.
+        for w in &windows {
+            if let Some(tl) = w.toplevel()
+                && tl.is_initial_configure_sent()
+            {
+                crate::mode::configure(tl, true);
+            }
+        }
+    }
+
+    /// Before the windows of `screen` move: a move or a resize held by the pointer ends (the app
+    /// is told it resizes no more), and the menus on it close. A drag of something goes on.
+    pub(crate) fn end_under_way(&mut self, screen: ScreenId, why: &str, now: smithay::backend::input::InputTime) {
+        // A move or resize counts from where the pointer and the window were in points.
+        let pointer = self.seat.get_pointer().unwrap();
+        let keyboard = self.seat.get_keyboard().unwrap();
+        let menu = keyboard.with_grab(|_, g| g.is::<PopupKeyboardGrab<Comp>>()).unwrap_or(false);
+        let held = pointer
+            .with_grab(|_, g| g.is::<crate::grabs::MoveGrab>() || g.is::<crate::grabs::ResizeGrab>() || g.is::<PopupPointerGrab<Comp>>())
+            .unwrap_or(false);
+        if held {
+            pointer.unset_grab(self, smithay::utils::SERIAL_COUNTER.next_serial(), now);
+        }
+        // Popups are dismissed: their place was chosen at the old size. A
+        // popup grab ends here, not when the client answers popup_done
+        // (B2): the keyboard goes back to the popup's window. (The pointer
+        // grab's end may have put it on the root already, also on a bar that
+        // never takes it.)
+        self.dismiss_popups(Some(screen), why);
+        // A menu on another screen stays, and so does its grab.
+        let is_menu_elsewhere = self.client_grab.as_ref().and_then(|g| g.popup_root.as_ref()).is_some_and(|r| self.surface_screen(r) != screen);
+        if menu && !is_menu_elsewhere {
+            keyboard.unset_grab(self);
+            let (root, had) = self.client_grab.as_ref().map_or((None, None), |g| (g.popup_root.clone(), g.had.clone()));
+            self.keyboard_after_menu(root, had);
+        }
+        if !is_menu_elsewhere && self.client_grab.as_ref().is_some_and(|g| g.popup_root.is_some()) {
+            self.client_grab = None;
+        }
+    }
+
+    /// Windows of a screen whose usable area was `before`, put into the room there is now, from
+    /// their homes (the module's notes); a maximized or fullscreen window's saved place is its home.
+    pub(crate) fn refit(&mut self, windows: Vec<(Window, bool)>, before: Rectangle<i32, Logical>) {
+        for (w, untouched) in windows {
             if crate::mode::mode_of(&w) != crate::mode::Mode::Normal {
                 if let Some((r, area)) = crate::mode::saved_of(&w) {
                     with_home(&w, |h| {
@@ -729,38 +773,35 @@ impl Comp {
             with_home(&w, |h| *h = Some(Home { asked: size, was: now, ..home }));
             self.tell_room(&w, size);
         }
-        // The configures of what changed (bounds): sent once.
-        for w in &windows {
-            if let Some(tl) = w.toplevel()
-                && tl.is_initial_configure_sent()
-            {
-                crate::mode::configure(tl, true);
-            }
+    }
+
+    /// Keeps a window's place in the usable area `area` it is in, before it is moved out of it.
+    pub(crate) fn keep_home(&self, w: &Window, area: Rectangle<i32, Logical>) {
+        if crate::mode::mode_of(w) != crate::mode::Mode::Normal {
+            return; // Its saved place is its home (`refit`).
         }
+        let Some(loc) = self.space.element_location(w) else { return };
+        let home = home_of(w, Rectangle::new(loc, crate::shape::geometry(w).size), area);
+        with_home(w, |h| *h = Some(home));
+    }
 
-        // The pointer on the same device pixel, in the new points (inside
-        // the output: its far edges keep their pixel); what is under it is
-        // told where it is now.
-        // (One on a screen that only moved goes with it.)
-        let out = self.output_rect(under);
-        let inside = |v: f64, n: i32| v.clamp(0.0, (n.max(1) as f64 - 1.0 / 1024.0).max(0.0));
-        let k = if under == screen { old / new } else { 1.0 };
-        let on = at - corner.to_f64();
-        let p: Point<f64, Logical> = out.loc.to_f64() + Point::from((inside(on.x * k, out.size.w), inside(on.y * k, out.size.h)));
-        self.pointer_to(p, now);
-        self.send_now();
-
-        // Drawn again in full.
-        self.backend.redraw_all();
-        tracing::info!("drawn the {} way", way.name());
-        self.pointer_moved = true;
-        self.schedule_redraw();
-        Ok(new)
+    /// A window moved `by` points to the right, and the places kept for it with it.
+    pub(crate) fn shift_window(&mut self, w: &Window, by: i32) {
+        if let Some(loc) = self.space.element_location(w) {
+            self.space.relocate_element(w, (loc.x + by, loc.y));
+        }
+        crate::mode::shift_saved(w, by);
+        with_home(w, |h| {
+            if let Some(h) = h {
+                h.rect.loc.x += by;
+                h.area.loc.x += by;
+            }
+        });
     }
 
     /// After a screen changed its size in points: those right of it move, with their windows and
     /// the places kept for them, so that nothing changes on them.
-    fn line_up_screens(&mut self, windows: &[(Window, ScreenId)]) {
+    pub(crate) fn line_up_screens(&mut self, windows: &[(Window, ScreenId)]) {
         let mut ids: Vec<ScreenId> = self.screens.ids().collect();
         ids.sort_by_key(|&s| self.output_rect(s).loc.x);
         let mut right = 0;
@@ -776,16 +817,7 @@ impl Comp {
             output.change_current_state(None, None, None, Some(to.into()));
             self.space.map_output(&output, to);
             for (w, _) in windows.iter().filter(|(_, on)| *on == screen) {
-                if let Some(loc) = self.space.element_location(w) {
-                    self.space.relocate_element(w, (loc.x + by, loc.y));
-                }
-                crate::mode::shift_saved(w, by);
-                with_home(w, |h| {
-                    if let Some(h) = h {
-                        h.rect.loc.x += by;
-                        h.area.loc.x += by;
-                    }
-                });
+                self.shift_window(w, by);
             }
         }
     }

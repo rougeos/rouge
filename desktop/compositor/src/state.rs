@@ -97,6 +97,9 @@ pub struct WinData {
     pub waiting: Option<std::time::Duration>,
     /// Its step in the cascade from the centre, while it is shown there.
     pub step: Option<i32>,
+    /// The output it was on when that screen went, by name, and its place from that screen's
+    /// corner: what brings it back with its monitor is to find here (step 5).
+    pub was_on: Option<(String, Point<i32, Logical>)>,
     /// Its corner radius in points, as declared (for now by the check's
     /// `test_radius`; the shape protocol is stage 4): with one, it gets
     /// rounded corners and a shadow (frames.rs).
@@ -499,7 +502,7 @@ impl Comp {
         seat.add_keyboard(XkbConfig::default(), REPEAT_DELAY_MS, REPEAT_RATE).map_err(|e| format!("keyboard (XKB_DEFAULT_*): {e}"))?;
         seat.add_pointer();
 
-        let _output_global = output.create_global::<Self>(&dh);
+        let output_global = output.create_global::<Self>(&dh);
         let mut space = crate::placed::PlacedWindows::default();
         space.map_output(&output, (0, 0));
 
@@ -530,7 +533,11 @@ impl Comp {
             apps: Default::default(),
             space,
             popups: PopupManager::default(),
-            screens: Screens::new(ScreenState::new(output, pass_began)),
+            screens: Screens::new({
+                let mut first = ScreenState::new(output, pass_began);
+                first.global = Some(output_global);
+                first
+            }),
             unmapped: Vec::new(),
             compositor_state,
             xdg_shell_state,
@@ -3397,7 +3404,7 @@ impl XdgShellHandler for Comp {
         let window = Window::new_wayland_window(surface);
         let id = self.next_window_id;
         self.next_window_id += 1;
-        window.user_data().insert_if_missing(|| RefCell::new(WinData { id, mapped: false, waiting: Some(crate::apps::now()), step: None, radius: None, frame: Default::default(), fit: None, drawing: None, taken: None, placed_size: None, touched: false, home: None, attention: false, unasked: false, modal: false, over: None, dialogs: Vec::new(), belonged: None, session: Default::default() }));
+        window.user_data().insert_if_missing(|| RefCell::new(WinData { id, mapped: false, waiting: Some(crate::apps::now()), step: None, was_on: None, radius: None, frame: Default::default(), fit: None, drawing: None, taken: None, placed_size: None, touched: false, home: None, attention: false, unasked: false, modal: false, over: None, dialogs: Vec::new(), belonged: None, session: Default::default() }));
         self.unmapped.push(window);
     }
 
@@ -3646,7 +3653,19 @@ impl WlrLayerShellHandler for Comp {
         if self.launcher_made(&layer) {
             return;
         }
-        let output = wl_output.as_ref().and_then(Output::from_resource).unwrap_or_else(|| self.screens[self.main_screen()].output.clone());
+        let output = match &wl_output {
+            None => self.screens[self.main_screen()].output.clone(),
+            Some(o) => {
+                layer.user_data().insert_if_missing(|| crate::backend::NamesOutput);
+                // One that has gone is still answered to for a while, or no longer at all:
+                // nothing would be drawn there, and it asked for no other.
+                let Some(o) = Output::from_resource(o).filter(|o| self.screens.ids().any(|s| self.screens[s].output == *o)) else {
+                    layer.layer_surface().send_close();
+                    return;
+                };
+                o
+            }
+        };
         let mut map = layer_map_for_output(&output);
         if let Err(e) = map.map_layer(&layer) {
             tracing::warn!("layer surface: {e}");

@@ -19,14 +19,14 @@ use smithay::{
             pixman::PixmanRenderer,
         },
     },
-    desktop::utils::OutputPresentationFeedback,
+    desktop::{LayerSurface, Window, layer_map_for_output, utils::OutputPresentationFeedback},
     output::{Mode, Output, PhysicalProperties, Scale, Subpixel},
     reexports::{
         calloop::timer::{TimeoutAction, Timer},
         pixman,
         wayland_protocols::wp::presentation_time::server::wp_presentation_feedback,
     },
-    utils::{Monotonic, Physical, Size, Time, Transform},
+    utils::{Monotonic, Physical, Rectangle, Size, Time, Transform},
     wayland::presentation::Refresh,
 };
 
@@ -442,6 +442,12 @@ enum Buffer {
     Pixman(pixman::Image<'static, 'static>),
 }
 
+/// How long an output that has gone still answers a client that asks about it.
+const WITHDRAWN_ANSWERS: Duration = Duration::from_secs(5);
+
+/// A layer surface that asked for its output by name: it is closed when that one goes.
+pub struct NamesOutput;
+
 /// What the headless backend keeps for one screen.
 pub struct Head {
     buffer: Buffer,
@@ -569,6 +575,10 @@ impl Comp {
     /// name.
     pub fn add_screen(&mut self, width: u32, height: u32, hz: u32, scale: f64) -> Result<String, String> {
         self.headless_refusal(width, height, hz)?;
+        let main = self.main_screen();
+        if self.screens[main].is_dark {
+            return self.light_screen(main, width, height, hz, scale);
+        }
         let size: Size<i32, Physical> = (width as i32, height as i32).into();
         let s120 = crate::scale::to_120(scale).ok_or("not a scale")?;
         let scale = s120 as f64 / 120.0;
@@ -590,9 +600,10 @@ impl Comp {
         let Backend::Headless(h) = &mut self.backend else { return Err("headless only".into()) };
         let head = Head::new(&mut h.gfx, size, &output)?;
         h.heads.push((id, head));
-        let _global = output.create_global::<Comp>(&self.dh);
+        let global = output.create_global::<Comp>(&self.dh);
         self.space.map_output(&output, (right, 0));
         let mut state = ScreenState::new(output, self.clock.now());
+        state.global = Some(global);
         let corners = &self.screens[self.main_screen()].desktop_corners;
         (state.desktop_corners.radius, state.desktop_corners.top_only) = (corners.radius, corners.top_only);
         self.screens.add(id, state);
@@ -602,6 +613,153 @@ impl Comp {
         self.pointer_moved = true;
         self.schedule_redraw();
         Ok(name)
+    }
+
+    /// A screen goes: its windows, and the layer surfaces that named no output, to the main one.
+    /// The last one stays for apps to see, dark, until the next comes (`ScreenState::is_dark`).
+    pub fn remove_screen(&mut self, screen: ScreenId) -> Result<(), String> {
+        if !matches!(self.backend, Backend::Headless(_)) {
+            return Err("headless only".into());
+        }
+        if self.screens[screen].is_dark {
+            return Err("there is no screen".into());
+        }
+        let now = smithay::backend::input::InputTime::now();
+        self.end_under_way(screen, "the screen is gone", now);
+        self.leaving.screen_goes(screen);
+        if self.screens.is_one() {
+            self.darken_screen(screen);
+            return Ok(());
+        }
+        let pointer = self.seat.get_pointer().unwrap();
+        let at = pointer.current_location();
+        let under = self.screen_at(at);
+        let under_at = self.output_rect(under).loc;
+        let corner = self.output_rect(screen).loc;
+        let before = self.usable_rect(screen);
+        let was_main = screen == self.main_screen();
+        let output = self.screens[screen].output.clone();
+        let windows_on: Vec<(Window, ScreenId)> = self.space.elements().map(|w| (w.clone(), self.window_screen(w))).collect();
+        let moving: Vec<(Window, bool)> = windows_on.iter().filter(|(_, on)| *on == screen).map(|(w, _)| (w.clone(), crate::state::untouched(w))).collect();
+        // Where each was, for the day its screen comes back, and its place in the area.
+        for (w, _) in &moving {
+            if let (Some(loc), Some(d)) = (self.space.element_location(w), w.user_data().get::<std::cell::RefCell<crate::state::WinData>>()) {
+                d.borrow_mut().was_on.get_or_insert_with(|| (output.name(), loc - corner));
+            }
+            self.keep_home(w, before);
+        }
+        // (While the layer surfaces are still in its map, so that they are among those told.)
+        self.forget_shown(screen);
+        let layers: Vec<LayerSurface> = layer_map_for_output(&output).layers().cloned().collect();
+        for l in &layers {
+            layer_map_for_output(&output).unmap_layer(l);
+        }
+        let Some(mut gone) = self.screens.remove(screen) else { return Err("no such screen".into()) };
+        if let Some(token) = gone.overdue_timer.take() {
+            self.handle.remove(token.0);
+        }
+        if let Backend::Headless(h) = &mut self.backend {
+            h.heads.retain(|(id, _)| *id != screen);
+        }
+        self.space.unmap_output(&output);
+        self.lock.screen_goes(screen);
+        let to = self.main_screen();
+        if self.cost_screen == screen {
+            (self.cost, self.cost_screen) = (None, to);
+        }
+        // The layer surfaces that named no output were on the main one: with it gone they are on
+        // the next, and so is the room held for a shell process that is away. One that named this
+        // output is closed.
+        if was_main {
+            self.screens[to].held_zones.append(&mut gone.held_zones);
+        }
+        let main_output = self.screens[to].output.clone();
+        for l in layers {
+            if l.user_data().get::<NamesOutput>().is_some() {
+                l.layer_surface().send_close();
+            } else if let Err(e) = layer_map_for_output(&main_output).map_layer(&l) {
+                tracing::warn!("layer surface: {e}");
+            }
+        }
+        // Those to its right close the gap, and then its windows come to the main one.
+        let kept: Vec<(Window, ScreenId)> = windows_on.into_iter().filter(|(_, on)| *on != screen).collect();
+        self.line_up_screens(&kept);
+        let by = self.output_rect(to).loc.x - corner.x;
+        for (w, _) in &moving {
+            self.shift_window(w, by);
+        }
+        let before = Rectangle::new((before.loc.x + by, before.loc.y).into(), before.size);
+        self.lay_out_again(to, moving, before);
+        // A pointer on the screen that went is on the nearest one left; on one that moved, it
+        // goes with it.
+        let p = if under == screen { self.in_screens(at) } else { at + (self.output_rect(under).loc - under_at).to_f64() };
+        self.pointer_to(p, now);
+        self.send_now();
+        // Apps may still be asking about it: the output is withdrawn now, and answers a while.
+        if let Some(global) = gone.global {
+            self.dh.disable_global::<Comp>(global.clone());
+            let answers = Timer::from_duration(WITHDRAWN_ANSWERS);
+            if self.handle.insert_source(answers, move |_, _, state| {
+                state.dh.remove_global::<Comp>(global.clone());
+                TimeoutAction::Drop
+            })
+            .is_err()
+            {
+                tracing::warn!("an output that went stays known to apps");
+            }
+        }
+        tracing::info!("a screen is gone: {}", output.name());
+        self.backend.redraw_all();
+        self.pointer_moved = true;
+        self.schedule_redraw();
+        Ok(())
+    }
+
+    /// The last screen goes: nothing moves. Nothing is drawn, a locked screen counts as covered,
+    /// and clients still hear, at the pace of a window nobody sees, that they may draw.
+    fn darken_screen(&mut self, screen: ScreenId) {
+        let s = &mut self.screens[screen];
+        (s.is_dark, s.dirty) = (true, false);
+        if let Some(token) = s.overdue_timer.take() {
+            self.handle.remove(token.0);
+        }
+        self.lock.screen_goes(screen);
+        let tick = Timer::from_duration(crate::render::FRAME_THROTTLE);
+        self.screens[screen].dark_timer = self
+            .handle
+            .insert_source(tick, move |_, _, state| {
+                state.answer_frames(screen);
+                TimeoutAction::ToDuration(crate::render::FRAME_THROTTLE)
+            })
+            .ok();
+        tracing::info!("the last screen is gone: {}", self.screens[screen].output.name());
+    }
+
+    /// A screen comes while there is none: it takes over the dark one's place and name, with its
+    /// own size, rate and scale.
+    fn light_screen(&mut self, screen: ScreenId, width: u32, height: u32, hz: u32, scale: f64) -> Result<String, String> {
+        let mode = Mode { size: (width as i32, height as i32).into(), refresh: hz as i32 * 1000 };
+        let s120 = crate::scale::to_120(scale).ok_or("not a scale")?;
+        let scale = s120 as f64 / 120.0;
+        if let Some(why) = crate::scale::logical_refused((mode.size.w, mode.size.h), scale, self.max_texture as i64) {
+            return Err(why);
+        }
+        let output = self.screens[screen].output.clone();
+        let Backend::Headless(h) = &mut self.backend else { return Err("headless only".into()) };
+        let fresh = Head::new(&mut h.gfx, mode.size, &output)?;
+        let head = head_of(&mut h.heads, screen);
+        (head.buffer, head.size, head.damage, head.age) = (fresh.buffer, fresh.size, fresh.damage, 0);
+        if let Some(token) = self.screens[screen].dark_timer.take() {
+            self.handle.remove(token);
+        }
+        self.screens[screen].is_dark = false;
+        self.lock.screen_comes(screen);
+        output.set_preferred(mode);
+        self.change_screen(screen, scale, None, Some(mode))?;
+        tracing::info!("a screen is here again: {}, {width}x{height} at {hz} Hz, scale {scale}", output.name());
+        self.backend.redraw_all();
+        self.schedule_redraw();
+        Ok(output.name())
     }
 
     /// What a headless screen cannot be.
@@ -808,7 +966,7 @@ impl Comp {
     fn headless_queue(&mut self, screen: ScreenId, at: Instant, fb: OutputPresentationFeedback, seq: u64) {
         let mut fb = Some(fb);
         let flip = self.handle.insert_source(Timer::from_deadline(at), move |_, _, state| {
-            if let Some(fb) = fb.take() {
+            if let Some(fb) = fb.take().filter(|_| state.screens.has(screen)) {
                 state.headless_flip(screen, at, fb, seq);
             }
             TimeoutAction::Drop
