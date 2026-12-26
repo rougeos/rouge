@@ -2806,6 +2806,9 @@ ENTRIES_CMD = "ls /boot/loader/entries; echo ENTRIES-END"
 ESP_CMD = ("cd /boot && find . -type f ! -path ./loader/random-seed -exec stat -c '%n %s %y' {} + | sort && "
            "find . -type f ! -path ./loader/random-seed -exec sha256sum {} + | sort; cd /; echo ESP-END")
 GONE_BACK = "did not start; this computer runs"
+# The unit waits itself until the start is good, so it has ended when it is no
+# longer active.
+FALLBACK_ENDED = "systemctl show -P ActiveState rouge-boot-fallback.service"
 
 
 def entry_names(v, folder="/boot/loader/entries"):
@@ -2884,8 +2887,7 @@ def went_back(v, a, since, timeout):
         return False
     p, _ = v.wait([r"\(automatic login\)", r"login: root"], 60, since=since)
     v.login(60)
-    ok, _ = wait_for(v, "systemctl is-active rouge-boot-fallback.service; systemctl list-jobs | grep -c rouge-boot-fallback",
-                     r"^0$", 120)
+    ok, _ = wait_for(v, FALLBACK_ENDED, r"^inactive$", 120)
     _, result = v.run("systemctl show -P Result rouge-boot-fallback.service")
     v.run(INSECURE)
     return ok and "success" in result.split()
@@ -2992,6 +2994,72 @@ def t_trial_good():
            "of the EFI partition (but systemd's random seed)", "pass" if ok else "fail", "\n".join(ev))
 
 
+def t_trial_failed():
+    """G4: a good version that stops in emergency mode at every start (a unit
+    of this test's, on that version alone) is counted by itself and left
+    after three starts; it is set aside once the other one is good."""
+    tid = "G4"
+    ev, ok = [], True
+    m = Machine(tid, overlay(tid))
+    v = m.start()
+    try:
+        v.login(300)
+        v.run(INSECURE)
+        a = image_digest(v)
+        x = layout_blobs("two")[0]
+        ok &= follow_to(v, "two", ev) and reboot_until_login(v)[0]
+        good, names = uncounted(v)
+        _, out = v.run("tr ' ' '\\n' </proc/cmdline | grep '^composefs.digest='")
+        word = out.strip().splitlines()[-1]
+        ev.append(f"two is good: {good}, entries {names}; {word[:40]}")
+        ok &= good and image_digest(v) == x and word.startswith("composefs.digest=")
+        v.poweroff()
+        m.stop()
+
+        def credential(name, text):
+            data = base64.b64encode(text.encode()).decode()
+            return ["-smbios", f"type=11,value=io.systemd.credential.binary:{name}={data}"]
+
+        m.extra_args = (
+            credential("systemd.extra-unit.rouge-test-fail.service",
+                       f"[Unit]\nDefaultDependencies=no\nConditionKernelCommandLine={word}\n"
+                       "Before=local-fs.target\nOnFailure=emergency.target\n"
+                       "OnFailureJobMode=replace-irreversibly\n"
+                       "[Service]\nType=oneshot\nExecStart=/usr/bin/false\n")
+            + credential("systemd.unit-dropin.local-fs.target~70-rouge-test",
+                         "[Unit]\nWants=rouge-test-fail.service\n"))
+        v = m.start()
+        ok &= went_back(v, a, 0, 900)
+        starts = v.text().count("BdsDxe: starting")
+        wait_for(v, "systemctl show -P ActiveState rouge-boot-clear.service", r"^inactive$", 120)
+        noted = v.run("journalctl -b -o cat --no-pager -u rouge-boot-clear.service")[1]
+        ev.append(f"starts until A ran: {starts}; noted: {noted}")
+        ok &= starts == 4 and "RougeStartFailed = B " in noted and "rouge-test-fail.service" in noted
+        ok &= trial_end(v, a, x, ev, "after going back")
+        # A good computer's start runs nothing of this and writes nothing.
+        _, before = v.run(ESP_CMD)
+        ok2, kernels = reboot_until_login(v)
+        time.sleep(30)
+        _, after = v.run(ESP_CMD)
+        _, ran = v.run("systemctl show -P ConditionResult rouge-boot-clear.service; "
+                       "ls /sys/firmware/efi/efivars/ | grep -c '^Rouge'")
+        same = before.split("ESP-END")[0] == after.split("ESP-END")[0]
+        ev.append(f"an ordinary start: {kernels} start; the clearing unit's condition and our variables: {ran}; the "
+                  f"EFI partition's files are {'unchanged' if same else 'CHANGED:' + before + after}")
+        ok &= ok2 and same and kernels == 1 and ran.split()[-2:] == ["no", "0"]
+        v.poweroff()
+    except Exception as e:  # noqa: BLE001
+        ok = False
+        ev.append(f"harness error: {e!r}")
+    finally:
+        m.stop()
+    record(tid, "A good version that stops in emergency mode is counted and left; a good start writes nothing",
+           "Three starts of the version end in emergency mode and restart by themselves; then A runs; what failed was "
+           "written down and is noted and removed once A is good; X is set aside as not started; the next ordinary "
+           "start runs nothing of this, leaves no variable of ours and changes no file of the EFI partition",
+           "pass" if ok else "fail", "\n".join(ev))
+
+
 def t_trial_panic():
     """G2: a kernel that panics: back by itself after three starts; said why;
     not taken again; the next version is. Then the same again (--again) with
@@ -3038,7 +3106,7 @@ def t_trial_panic():
             if p is None or v is None:
                 raise RuntimeError(f"no going back to cut, or no start after the cut: {note}")
             v.run(INSECURE)
-            wait_for(v, "systemctl list-jobs | grep -c rouge-boot-fallback", r"^0$", 120)
+            wait_for(v, FALLBACK_ENDED, r"^inactive$", 120)
             _, journal = v.run("journalctl -b -o cat -u rouge-boot-fallback.service; "
                                "systemctl show -P Result rouge-boot-fallback.service")
             # Where the cut fell, as evidence: it is not the test's to choose.
@@ -3301,7 +3369,7 @@ def main():
                          "Needs the tag ours in the layout")
     ap.add_argument("--seed", type=int, default=None, help="for the cuts' moments (default: from the clock, printed)")
     ap.add_argument("--trial", default="", choices=["", "good", "panic", "never"],
-                    help="G: a version on trial (task T054). good: G1; panic: G2 (both: tags two, panic); "
+                    help="G: a version on trial (task T054). good: G1 and G4; panic: G2 (both: tags two, panic); "
                          "never: G3 (tag stall)")
     ap.add_argument("--between", default="", metavar="BETWEEN,NEWEST,LATER",
                     help="ST1 to ST3: a version that may not be skipped (task T1489), on a disk that follows the tag "
@@ -3349,6 +3417,7 @@ def main():
             t_room(*A.room.split(","))
         if A.trial == "good":
             t_trial_good()
+            t_trial_failed()
         if A.trial == "panic":
             t_trial_panic()
         if A.trial == "never":

@@ -33,6 +33,12 @@ It writes `RougeStartScreen` (same vendor): the screen, the code and what was ch
 
 The code is the letter and the version's number. `A`: nothing was written down, every version is out of tries. `E`: the installation did not finish. `B`, `C` and `D` are for part 2 (design of T1540: emergency mode or a failed unit, no sign-in screen, the initial file system).
 
+## A start that fails in the running system
+
+`emergency.service` and `rescue.service` run `/usr/libexec/rouge/boot-failed` in place of a shell, in every image. It does nothing where a person is signed in. Otherwise `rouge-update boot failed B` writes `RougeStartFailed` (`B`, the version, the first failed unit) and, for an entry without a counter, renames it to `NAME+2-1.conf`: one try of three used. An entry the loader already counts is left as it is. A start that had reached `multi-user.target` is not counted. Then the computer restarts. If no entry can be renamed, `RougeStartRetries` counts, and from the third restart the loader is asked for this screen once; if no variable can be written either, the computer turns off after 5 minutes.
+
+A later start that is good takes the counter off (the trial of [install.md](install.md)), and `rouge-boot-clear.service` notes the variables in the journal and removes them. A good computer's starts run none of this: the two shells are started by failure only, and the clearing unit has a condition on the variables.
+
 ## The words and the address
 
 `words.en` holds both screens; `address` holds where to get help, which is also in the QR code (`https://ADDRESS?code=CODE`, nothing else: no serial number, nothing that names the computer). The build writes both into the program and refuses what cannot be shown.

@@ -1,0 +1,22 @@
+#!/bin/sh
+# A start that ended in emergency or rescue mode (T1540; emergency.service and
+# rescue.service run this in place of a shell). `rouge-update boot failed`
+# writes down what failed and counts the start; this restarts, also where that
+# program is broken. It turns the computer off only where no count can be
+# kept, so that there are no restarts without end.
+# The ROUGE_TEST_ variables are for its test (rouge-update self-test).
+update=${ROUGE_TEST_UPDATE:-/usr/bin/rouge-update}
+systemctl=${ROUGE_TEST_SYSTEMCTL:-systemctl}
+wait=${ROUGE_TEST_WAIT:-300}
+
+timeout 120 "$update" boot failed B
+case $? in
+    3) exit 0 ;;
+    4)
+        echo "This computer could not start. It turns itself off in 5 minutes." 2>/dev/null >/dev/console || true
+        sleep "$wait"
+        exec "$systemctl" poweroff --force
+        ;;
+esac
+echo "This computer could not finish starting. Trying again." 2>/dev/null >/dev/console || true
+"$systemctl" reboot --force || "$systemctl" reboot --force --force

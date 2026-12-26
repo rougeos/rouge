@@ -19,7 +19,7 @@
     rouge-update status [--json]    what runs, what is staged, what is kept to
                                     go back to, what is set aside
     rouge-update self-test
-    rouge-update boot check|fallback
+    rouge-update boot check|fallback|clear|failed B
                                     for the system's own units only (see "A
                                     version on trial" below)
 
@@ -163,6 +163,10 @@ cut between --again's rollback and the counting leaves that version uncounted.
   the deadline   not of this command: /usr/libexec/rouge/boot-deadline, 5
                  minutes after the kernel started, on a counted start only,
                  restarts unless the check has passed or a person is signed in.
+  boot failed B  a start that ended in emergency or rescue mode: written down,
+                 counted, restarted (/usr/libexec/rouge/boot-failed)
+  boot clear     after such a start, once one is good: what was written down
+                 is noted in the journal and removed
   boot fallback  at every start: when the loader has given the newer version
                  up, records it as set aside (reason "did not start", only if
                  this command staged it) and makes the version that runs the
@@ -1256,6 +1260,213 @@ def boot_check(records=None, limit=float("inf"), sleep=time.sleep):
         sleep(2)
 
 
+# -- a start that fails in the running system (T1540) --------------------------
+
+SELECTED = "LoaderEntrySelected"
+FAILED = "RougeStartFailed"      # "B <version> <unit>"
+RETRIES = "RougeStartRetries"    # restarts while no entry could be counted
+SCREEN_RECORD = "RougeStartScreen"
+ROUGE_GUID = "4466e527-f888-45c4-be44-918f1fb07fb6"
+SCREEN_ENTRY = "rouge-cannot-start.conf"
+# A failed start counts itself: one try of three used.
+FAILED_COUNT = "+2-1"
+FS_IOC_GETFLAGS, FS_IOC_SETFLAGS, FS_IMMUTABLE_FL = 0x80086601, 0x40086602, 0x10
+
+
+def rouge_var(name, efivars=None):
+    """One of our variables as text, None when it is not there."""
+    try:
+        with open(os.path.join(efivars or EFIVARS, f"{name}-{ROUGE_GUID}"), "rb") as f:
+            return f.read(4096)[4:].decode("ascii", errors="replace")
+    except FileNotFoundError:
+        return None
+
+
+def make_writable(path):
+    """efivarfs makes every variable's file immutable: take that off."""
+    try:
+        fd = os.open(path, os.O_RDONLY)
+    except FileNotFoundError:
+        return
+    try:
+        flags = bytearray(4)
+        fcntl.ioctl(fd, FS_IOC_GETFLAGS, flags)
+        value = int.from_bytes(flags, sys.byteorder)
+        if value & FS_IMMUTABLE_FL:
+            fcntl.ioctl(fd, FS_IOC_SETFLAGS, (value & ~FS_IMMUTABLE_FL).to_bytes(4, sys.byteorder))
+    except OSError:
+        pass  # not efivarfs (the self-test's folder): the write says
+    finally:
+        os.close(fd)
+
+
+def set_var(name, data, guid=ROUGE_GUID, efivars=None):
+    """Write a variable (non-volatile, boot and run time), in one write."""
+    path = os.path.join(efivars or EFIVARS, f"{name}-{guid}")
+    make_writable(path)
+    fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o644)
+    try:
+        os.write(fd, (7).to_bytes(4, "little") + data)
+    finally:
+        os.close(fd)
+
+
+def remove_var(name, efivars=None):
+    path = os.path.join(efivars or EFIVARS, f"{name}-{ROUGE_GUID}")
+    make_writable(path)
+    with contextlib.suppress(FileNotFoundError):
+        os.unlink(path)
+
+
+@contextlib.contextmanager
+def esp_mounted():
+    """The entries' folder on the partition the loader started from, mounted
+    here: at a start that failed, /boot may not be there any more."""
+    uuid = efivar("LoaderDevicePartUUID")
+    if not uuid:
+        raise OSError("the loader does not say which partition it started from")
+    where = "/run/rouge-boot-failed"
+    os.makedirs(where, mode=0o700, exist_ok=True)
+    r = subprocess.run(["mount", "-t", "vfat", "-o", "nodev,nosuid,noexec",
+                        f"/dev/disk/by-partuuid/{uuid.lower()}", where], stdin=subprocess.DEVNULL, timeout=30)
+    if r.returncode:
+        raise OSError(f"the EFI partition cannot be mounted (mount: {r.returncode})")
+    try:
+        yield os.path.join(where, "loader", "entries")
+    finally:
+        subprocess.run(["umount", where], stdin=subprocess.DEVNULL, timeout=30, check=False)
+
+
+def selected_entry(folder, efivars=None):
+    """The entry of this start: as boot_entries gives it, with "version"."""
+    wanted = (efivar(SELECTED, efivars) or "").lower()
+    for e in boot_entries(folder):
+        if f"{e['base']}.conf".lower() != wanted:
+            continue
+        with open(os.path.join(folder, e["name"]), "rb") as f:
+            m = re.search(r"^version[ \t]+([A-Za-z0-9._-]{1,40})", f.read(65536).decode(errors="replace"), re.M)
+        return dict(e, version=m[1] if m else "")
+    raise OSError(f"no boot entry of this start ({wanted or 'the loader names none'})")
+
+
+def count_failed(folder, entry):
+    """Give the entry of a start that failed its counter. One the loader
+    already counts has had this start counted and is left as it is."""
+    if entry["left"] is not None:
+        return
+    fd = os.open(folder, os.O_RDONLY | os.O_DIRECTORY | os.O_CLOEXEC)
+    try:
+        os.rename(os.path.join(folder, entry["name"]), os.path.join(folder, f"{entry['base']}{FAILED_COUNT}.conf"))
+        sync_folder(fd)
+    finally:
+        os.close(fd)
+
+
+def first_failed_unit():
+    try:
+        out = subprocess.run(["systemctl", "list-units", "--state=failed", "--plain", "--no-legend"],
+                             stdin=subprocess.DEVNULL, capture_output=True, text=True, timeout=IS_ACTIVE_LIMIT).stdout
+    except (OSError, subprocess.TimeoutExpired):
+        return ""
+    words = out.split()
+    return re.sub(r"[^A-Za-z0-9@._\\-]", "", words[0])[:80] if words else ""
+
+
+def had_started():
+    """Whether multi-user.target was reached in this start: what fails after
+    that is no start that failed."""
+    try:
+        out = subprocess.run(["systemctl", "show", "-P", "ActiveEnterTimestampMonotonic", "multi-user.target"],
+                             stdin=subprocess.DEVNULL, capture_output=True, text=True, timeout=IS_ACTIVE_LIMIT).stdout
+    except (OSError, subprocess.TimeoutExpired):
+        return False
+    return out.strip() not in ("", "0")
+
+
+# What `boot failed` answers to the script that called it.
+RESTART, STAY, OFF = 0, 3, 4
+
+
+def boot_failed(where, esp=esp_mounted, efivars=None, signed=signed_in, started=had_started,
+                unit=first_failed_unit):
+    """`boot failed`: this start did not finish (emergency or rescue mode).
+    Write down what failed, count this version's try, and say what comes
+    next."""
+    try:
+        if signed():
+            say(3, "a person is signed in: this start is not counted, and there is no restart")
+            return STAY
+    except OSError:
+        pass
+    if started():
+        say(3, "this start had finished: it is not counted")
+        return RESTART
+    failed = unit()
+    say(2, f"this computer could not finish starting{f' ({failed})' if failed else ''}; trying again")
+    version = ""
+    try:
+        with esp() as folder:
+            entry = selected_entry(folder, efivars)
+            version = entry["version"]
+            try:
+                set_var(FAILED, f"{where} {version} {failed}".strip().encode(), efivars=efivars)
+            except OSError as e:
+                say(4, f"what failed cannot be written down ({str(e)[:TEXT_MAX]})")
+            count_failed(folder, entry)
+        return RESTART
+    except (OSError, subprocess.TimeoutExpired) as e:
+        say(3, f"this start cannot be counted ({str(e)[:TEXT_MAX]})")
+    # No counter could be written: a variable counts instead, so that the
+    # restarts have an end.
+    try:
+        set_var(FAILED, f"{where} {version} {failed}".strip().encode(), efivars=efivars)
+        n = int(rouge_var(RETRIES, efivars) or 0) + 1
+        set_var(RETRIES, str(n).encode(), efivars=efivars)
+        if n >= TRIES:
+            set_var("LoaderEntryOneShot", (SCREEN_ENTRY + "\0").encode("utf-16-le"), guid=LOADER_GUID,
+                    efivars=efivars)
+        return RESTART
+    except (OSError, ValueError) as e:
+        say(3, f"the restarts cannot be counted either ({str(e)[:TEXT_MAX]})")
+        return OFF
+
+
+def boot_clear(records=None, efivars=None, good=None):
+    """`boot clear`: after a start that failed, the first good one notes what
+    was written down and removes it."""
+    names = (FAILED, RETRIES, SCREEN_RECORD)
+    if all(rouge_var(n, efivars) is None for n in names):
+        return
+    if not (good or (lambda: boot_check(records, THEN_GOOD_WAIT)))():
+        return
+    for name in names:
+        text = rouge_var(name, efivars)
+        if text is None:
+            continue
+        say(5, f"noted before this start: {name} = {text[:200]}")
+        try:
+            remove_var(name, efivars)
+        except OSError as e:
+            say(4, f"{name} cannot be removed ({str(e)[:TEXT_MAX]})")
+
+
+def fallback_pending(records=None, folder=None, status=None):
+    """Whether the loader has given the version bootc keeps up and `boot
+    fallback` has yet to act on it: to set it aside in the record, or to go
+    back for good."""
+    try:
+        entries = boot_entries(folder or ENTRIES)
+    except OSError:
+        return False
+    if not any(e["left"] == 0 for e in entries):
+        return False
+    dep, queued = deployments((status or bootc_status)())
+    if not given_up(entries, (dep["running"] or {}).get("files"), (dep["kept"] or {}).get("files")):
+        return False
+    rec = (records or Records()).read()[0] or empty_record()
+    return bool(queued) or record_failed(rec, dep, now_utc()) != rec
+
+
 def boot_fallback(records=None, folder=None):
     """`boot fallback`: what follows when the loader has given the newer
     version up and started this one. Nothing when it has not."""
@@ -1355,6 +1566,12 @@ def cancels_going_back(records=None):
 def step_trial(c):
     if c.get("trial", on_trial)():
         raise Stop(*trial_message(c["form"]))
+    # A version given up and not yet set aside is not to be taken again.
+    if c.get("pending", fallback_pending)():
+        if c["form"] == "auto":
+            raise Stop(0, "rouge-update: a version that did not start is not set aside yet; nothing is staged")
+        raise Stop(1, "A version that did not start is still being set aside, so nothing was installed. "
+                      "Try again in a few minutes.")
 
 
 def step_good(c):
@@ -2808,8 +3025,10 @@ def parse_args(args):
     as JSON), ("self-test", None)."""
     if args == ["self-test"]:
         return "self-test", None
-    if len(args) == 2 and args[0] == "boot" and args[1] in ("check", "fallback"):
+    if len(args) == 2 and args[0] == "boot" and args[1] in ("check", "fallback", "clear"):
         return "boot", args[1]
+    if args == ["boot", "failed", "B"]:
+        return "boot-failed", args[2]
     if not args:
         return "update", None
     if args == ["--auto"]:
@@ -3288,9 +3507,111 @@ def self_test_trial(check, stops):
           lambda: waits(7)[0] == 7 and len(waits(7)[1]) == 1 and "waiting until it has been checked" in waits(7)[1][0])
     check("trial: by hand, for 60 s at most", lambda: waits(10 ** 6)[0] == 60)
     check("trial: the commands of the system's units",
-          lambda: parse_args(["boot", "check"]) == ("boot", "check") and parse_args(["boot", "x"]) is None)
+          lambda: parse_args(["boot", "check"]) == ("boot", "check") and parse_args(["boot", "x"]) is None
+          and parse_args(["boot", "clear"]) == ("boot", "clear")
+          and parse_args(["boot", "failed", "B"]) == ("boot-failed", "B"))
+    check("trial: nothing is installed while a version given up is not set aside",
+          lambda: stops(lambda: step_trial({"form": "hand", "trial": lambda: False, "pending": lambda: True}), 1)
+          and stops(lambda: step_trial({"form": "auto", "trial": lambda: False, "pending": lambda: True}), 0))
+    self_test_failed(check)
     self_test_signals(check)
     self_test_deadline(check)
+
+
+def self_test_failed(check):
+    """A start that fails in the running system (T1540): against entries and
+    variables in folders."""
+    import tempfile
+    new = "a" * 128
+    with tempfile.TemporaryDirectory() as d:
+        entries, vars_ = os.path.join(d, "entries"), os.path.join(d, "vars")
+        os.mkdir(entries)
+        os.mkdir(vars_)
+
+        def entry(name):
+            for n in os.listdir(entries):
+                os.unlink(os.path.join(entries, n))
+            with open(os.path.join(entries, name), "w") as f:
+                f.write(f"title x\nversion 1.20261224.2900\nsort-key bootc-x-0\n"
+                        f"uki /EFI/Linux/bootc/bootc_composefs-{new}.efi\n")
+        with open(os.path.join(vars_, f"{SELECTED}-{LOADER_GUID}"), "wb") as f:
+            f.write(b"\x07\0\0\0" + "bootc_x-1.conf\0".encode("utf-16-le"))
+
+        @contextlib.contextmanager
+        def esp():
+            yield entries
+
+        @contextlib.contextmanager
+        def no_esp():
+            raise OSError("no partition")
+            yield
+
+        def failed(mount=esp, signed=False, started=False, folder=vars_):
+            with contextlib.redirect_stdout(io.StringIO()):
+                return boot_failed("B", mount, folder, lambda: signed, lambda: started, lambda: "x.mount")
+
+        entry("bootc_x-1.conf")
+        check("failed: a person signed in: nothing is written, no restart",
+              lambda: failed(signed=True) == STAY and rouge_var(FAILED, vars_) is None
+              and os.listdir(entries) == ["bootc_x-1.conf"])
+        check("failed: a start that had finished is not counted",
+              lambda: failed(started=True) == RESTART and rouge_var(FAILED, vars_) is None
+              and os.listdir(entries) == ["bootc_x-1.conf"])
+        check("failed: a good version is counted, one try of three used, and what failed is written",
+              lambda: failed() == RESTART and os.listdir(entries) == ["bootc_x-1+2-1.conf"]
+              and rouge_var(FAILED, vars_) == "B 1.20261224.2900 x.mount")
+        entry("bootc_x-1+1-2.conf")
+        check("failed: a start the loader counted is not counted again",
+              lambda: failed() == RESTART and os.listdir(entries) == ["bootc_x-1+1-2.conf"])
+        check("failed: with no entry to count, a variable counts, and the third restart asks for the screen",
+              lambda: [failed(no_esp) for _ in range(3)] == [RESTART] * 3 and rouge_var(RETRIES, vars_) == "3"
+              and efivar("LoaderEntryOneShot", vars_) == SCREEN_ENTRY)
+        check("failed: with no variables either, off",
+              lambda: failed(no_esp, folder=os.path.join(d, "nowhere")) == OFF)
+        with contextlib.redirect_stdout(io.StringIO()):
+            boot_clear(efivars=vars_, good=lambda: False)
+        check("failed: a start that is not good clears nothing", lambda: rouge_var(FAILED, vars_) is not None)
+        with contextlib.redirect_stdout(io.StringIO()):
+            boot_clear(efivars=vars_, good=lambda: True)
+        check("failed: the next good start clears it all",
+              lambda: all(rouge_var(n, vars_) is None for n in (FAILED, RETRIES, SCREEN_RECORD)))
+
+        def nothing():
+            raise AssertionError("waited")
+        check("failed: with nothing written, nothing is waited for", lambda: boot_clear(efivars=vars_, good=nothing) is None)
+    self_test_failed_script(check)
+
+
+def self_test_failed_script(check):
+    """The shell script of emergency and rescue mode, with stand-ins."""
+    import tempfile
+    script = os.path.join(os.path.dirname(os.path.realpath(__file__)), "rouge-boot-failed")
+    if not os.path.exists(script):
+        script = "/usr/libexec/rouge/boot-failed"
+    with tempfile.TemporaryDirectory() as d:
+        log = os.path.join(d, "log")
+        update, systemctl = os.path.join(d, "update"), os.path.join(d, "systemctl")
+        with open(update, "w") as f:
+            f.write('#!/bin/sh\nexit "$FAKE_RC"\n')
+        with open(systemctl, "w") as f:
+            f.write('#!/bin/sh\necho "$*" >> "$FAKE_LOG"\n')
+        os.chmod(update, 0o755)
+        os.chmod(systemctl, 0o755)
+
+        def run(rc):
+            if os.path.exists(log):
+                os.unlink(log)
+            env = dict(os.environ, ROUGE_TEST_UPDATE=update, ROUGE_TEST_SYSTEMCTL=systemctl, ROUGE_TEST_WAIT="0",
+                       FAKE_RC=str(rc), FAKE_LOG=log)
+            subprocess.run(["/bin/sh", script], env=env, stdout=subprocess.DEVNULL, check=False)
+            if not os.path.exists(log):
+                return []
+            with open(log) as f:
+                return f.read().splitlines()
+        check("failed: the script restarts, also where the program is broken",
+              lambda: run(0) == run(1) == run(127) == ["reboot --force"])
+        check("failed: a person signed in: no restart", lambda: run(STAY) == [])
+        check("failed: nothing to count with: off", lambda: run(OFF) == ["poweroff --force"])
 
 
 def self_test_refusal(check):
@@ -5189,6 +5510,25 @@ def self_test_points(check):
         check(f"points: the fallback says why, with a rollback {'queued' if queued else 'not queued'}",
               lambda: wrote.rec["set_aside"]["digest"] == F and wrote.rec["set_aside"]["reason"] == "did not start"
               and calls == ["rollback"] * queued)
+        # Until that is done, the version given up waits to be set aside, and
+        # nothing is installed.
+        with tempfile.TemporaryDirectory() as d:
+            entry(os.path.join(d, "bootc_x-0+0-3.conf"), whole)
+            was = deployments
+            try:
+                globals().update(deployments=lambda status: (ran, queued))
+
+                class Holds:
+                    def __init__(self, rec):
+                        self.rec = rec
+
+                    def read(self):
+                        return self.rec, None
+                before, after = (fallback_pending(Holds(r), d, dict) for r in (start, record_failed(start, ran, when)))
+            finally:
+                globals().update(deployments=was)
+        check(f"points: pending until recorded, and while a rollback is queued ({queued})",
+              lambda: before and after is queued)
 
     # -- systemctl and bootctl are not waited for without an end --
     asked = []
@@ -5269,6 +5609,8 @@ def main():
         print(__doc__.split("\n\n")[1], file=sys.stderr)
         return 2
     what, arg = parsed
+    if what == "boot-failed":
+        return boot_failed(arg)
     if what == "self-test":
         return self_test()
     if os.geteuid() != 0:
@@ -5283,6 +5625,9 @@ def main():
         if what == "boot" and arg == "check":
             boot_check()
             return 0
+        if what == "boot" and arg == "clear":
+            boot_clear()
+            return 0
         if what == "then":
             return run_then()
         # Before the lock, so that nobody else is refused meanwhile.
@@ -5292,6 +5637,15 @@ def main():
         if what == "boot":
             fcntl.flock(lock, fcntl.LOCK_EX)
             drop_broken_staged()
+            # The version given up is set aside once this one is good: where
+            # the fault is the computer's, both fail and neither is set aside.
+            if fallback_pending():
+                fcntl.flock(lock, fcntl.LOCK_UN)
+                print("rouge-update: the other version is out of tries; it is set aside once this start is good",
+                      flush=True)
+                if not boot_check(limit=THEN_GOOD_WAIT):
+                    return 0
+                fcntl.flock(lock, fcntl.LOCK_EX)
             boot_fallback()
             return 0
         try:
