@@ -5,7 +5,7 @@ status: in-progress
 owner: os-coordinator
 area: os
 created: 2026-12-23
-updated: 2026-12-26T01:00Z
+updated: 2026-12-26T04:38Z
 ---
 
 ## Goal
@@ -33,3 +33,5 @@ A warm run is not affected: this is the cost of losing the cache, which happened
   - It goes to main with the next small build.
 - 2026-12-25T22:25Z Two at once is green on its own branch (run 51854250778), where little had to be compiled: the build step took 292 s. It lands with T1562's full run.
 - 2026-12-26T01:00Z Two at once is on main (full run 51866491629 green). What is left is the cold build: the kernel's own time beside another element, and the elements the public cache does not serve.
+- 2026-12-26T04:38Z The kernel's own time with two elements built at once, on a hosted runner (run 51883979690): 74 minutes on x86_64 and 77 on aarch64.
+  - With the kernel in the shared cache none of this is spent. It is paid once for each change of the kernel, on the branch, and once more on main.

@@ -5,7 +5,8 @@ status: in-progress
 owner: t274-smooth
 area: os
 created: 2026-12-26
-updated: 2026-12-26T03:00Z
+updated: 2026-12-26T03:50Z
+blocked: Waits for the owner's answer in T1186: may we keep a small fork of the program behind the power modes?
 parent: T274
 ---
 
@@ -62,3 +63,22 @@ Three ways to compare:
   - If none does it, the lean holds only while the desktop says that something moves.
 - 2026-12-26T03:00Z Values between: kernel source read, two trial scripts written in build/t1575/ and rehearsed in a VM (rest in full, frames without the app).
   - base/lean unchanged until the coordinator chooses.
+- 2026-12-26T03:28Z Chosen, after five settings were read at rest and in an app's frames, the likely one four times: halfway between today's balanced setting and none at all.
+  - An app's slowest frames gain as much there as with the strongest setting, and the computer at rest draws what it draws today. In use it takes a little more.
+  - The program finds the processor's own number by asking the kernel, and writes half of it. Only in the balanced mode and on mains.
+  - Measured on one Intel processor. AMD computers stay as they are until one is measured.
+- 2026-12-26T03:33Z base/lean changed to the value between (second local commit, not pushed); tests pass.
+  - A short script for the real program on the test PC is in build/t1575/, rehearsed in a VM with a stand-in for the kernel.
+- 2026-12-26T03:34Z base/lean pushed for a selective run (images, lint, the play group).
+- 2026-12-26T03:42Z The first outside reading changed the plan: the lean belongs inside power-profiles-daemon, not in a second program beside it.
+  - The daemon writes the processor's setting first and says the new mode afterwards. A second program can overwrite it in that moment, and no repair closes that wholly.
+  - Inside the daemon it is a few lines, with one writer and no further root program.
+  - That needs the small fork asked about in T1186. The question there now covers both changes.
+  - The second program stays on its branch, in case the answer is no. Its run was stopped, to save the build.
+- 2026-12-26T03:42Z blocked: Waits for the owner's answer in T1186: may we keep a small fork of the program behind the power modes?
+- 2026-12-26T03:50Z The lean as a change to power-profiles-daemon: one local commit in the scratch clone, with tests; the project's suite passes.
+  - A script for the test PC is in build/t1575/, rehearsed in a VM with a stand-in for the kernel. Nothing pushed.
+- 2026-12-26T03:50Z The lean is now a few lines inside power-profiles-daemon, prepared locally beside the MacBook Air's change (T1186). Read by the coordinator and accepted.
+  - On the test PC the changed daemon found the processor's number and wrote half of it on every processor. It followed each change of mode and three restarts, and everything was put back.
+  - The project's own tests pass with it, 165 of 165.
+  - Nothing is pushed. After a yes in T1186: the fork, the element's pin, the page and spec 22, one full run.

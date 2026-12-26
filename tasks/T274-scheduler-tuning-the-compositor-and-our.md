@@ -5,7 +5,7 @@ status: in-progress
 owner: t274-smooth
 area: os
 created: 2026-12-21
-updated: 2026-12-26T03:00Z
+updated: 2026-12-26T04:27Z
 ---
 
 ## Goal
@@ -75,3 +75,5 @@ Today the image only weights the session's own services ten to one over apps for
   - The kernel's half is in base/next-1226 for x86_64, with a check in P2. The slice is one value in the compositor (kit, told by message). aarch64 after a reading on the laptop (mac, asked by message).
   - An outside reading of the real-time design advised trying this first. That design stays the fallback.
 - 2026-12-26T03:00Z In base/next-1226's full run (51883545018, green on every job: 261 checks pass, 6 only record, none fails). It lands on main now.
+- 2026-12-26T04:27Z The kernel's half is on the test PC since 1.20261226.5413 (`preempt=full`). The desktop's half is in its twenty-second build, in its full run (T1579).
+  - Cleaning up, the coordinator deleted the raw files of three late readings (full preemption alone, with a lower priority for the load, with two loads) without keeping a copy. Their outcome is in D419. The same readings are taken again with the built image, so nothing is lost for good.

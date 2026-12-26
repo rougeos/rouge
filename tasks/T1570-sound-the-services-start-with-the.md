@@ -1,12 +1,11 @@
 ---
 id: T1570
 title: Sound: the services start with the session, so that they get their priority
-status: in-progress
+status: done
 owner: t274-smooth
 area: os
 created: 2026-12-26
-updated: 2026-12-26T03:00Z
-blocked: Built and merged into base/next-1226; it waits for that branch's full run (51883545018).
+updated: 2026-12-26T04:20Z
 parent: T274
 ---
 
@@ -20,7 +19,7 @@ The sound services start with the session, so that the order no longer matters.
 
 ## Done when
 
-- [ ] After a start of the computer and a sign-in, the threads that move sound are real time: PipeWire, PipeWire's PulseAudio side and WirePlumber, seen on the test PC
+- [x] After a start of the computer and a sign-in, the threads that move sound are real time: PipeWire, PipeWire's PulseAudio side and WirePlumber, seen on the test PC
 - [x] A test in the image checks it after a sign-in, and is seen to fail without the repair
 - [x] An app that plays sound still starts the services when they are not running
 
@@ -46,3 +45,10 @@ The sound services start with the session, so that the order no longer matters.
 - 2026-12-26T03:00Z checked: A test in the image checks it after a sign-in, and is seen to fail without the repair
 - 2026-12-26T03:00Z checked: An app that plays sound still starts the services when they are not running
 - 2026-12-26T03:00Z In base/next-1226's full run (51883545018, green on every job: 261 checks pass, 6 only record, none fails). It lands on main now.
+- 2026-12-26T04:20Z Seen on the test PC with main's image (1.20261226.5413): after a start and a sign-in, the threads that move sound are real time in all three services.
+- 2026-12-26T04:20Z checked: After a start of the computer and a sign-in, the threads that move sound are real time: PipeWire, PipeWire's PulseAudio side and WirePlumber, seen on the test PC
+- 2026-12-26T04:20Z done
+
+## Result
+
+On main since 2026-12-26 and seen on the test PC. The sound services start with the session, so their threads get the priority they ask for. A test reads it after every sign-in.

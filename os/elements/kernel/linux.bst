@@ -125,6 +125,14 @@ config:
     # Only a parent may attach to a running program (the sysctl is set by
     # files/hardening); CONFIG_LSM names yama already.
     enable SECURITY_YAMA
+    # A thread may ask to be run fast, or on a fast core, however little
+    # processor time it has used (sched_setattr's util_min; T1519). The
+    # compositor asks for its drawing thread. It is the scheduler that hears
+    # it: it places the thread, and the clock follows where the frequency
+    # driver takes the scheduler's word (schedutil: aarch64 as it is; not
+    # intel_pstate or amd-pstate in their active mode). Not per control group.
+    # "has ||": a variant that sets it itself (variants/apple).
+    has UCLAMP_TASK || enable UCLAMP_TASK
     # Fast USB storage (UAS), built in as usb-storage is: with it as a module,
     # usb-storage leaves such drives to it, so an initramfs without it would
     # not find a root on one. "has ||" here and below keeps a variant that
@@ -183,7 +191,7 @@ config:
       fi
     done
     [ "${missing_configs}" = 0 ]
-    grep -E '^CONFIG_(MODULE_SIG|MODULE_SIG_FORCE|MODULE_SIG_ALL|MODULE_SIG_KEY|MODULE_SIG_SHA512|MODULE_SIG_HASH|SECURITY_LOCKDOWN_LSM|SECURITY_LOCKDOWN_LSM_EARLY|SYSTEM_TRUSTED_KEYS|SYSTEM_EXTRA_CERTIFICATE|SYSTEM_EXTRA_CERTIFICATE_SIZE|LOG_BUF_SHIFT|SECURITY_YAMA|LSM|USB_STORAGE|USB_UAS|TIGON3|AQTION|EXPERT|DPM_WATCHDOG[A-Z_]*|PANIC_TIMEOUT|KERNEL_[A-Z0-9]+|EFI_ZBOOT|MODULE_COMPRESS_[A-Z]+)=' .config
+    grep -E '^CONFIG_(MODULE_SIG|MODULE_SIG_FORCE|MODULE_SIG_ALL|MODULE_SIG_KEY|MODULE_SIG_SHA512|MODULE_SIG_HASH|SECURITY_LOCKDOWN_LSM|SECURITY_LOCKDOWN_LSM_EARLY|SYSTEM_TRUSTED_KEYS|SYSTEM_EXTRA_CERTIFICATE|SYSTEM_EXTRA_CERTIFICATE_SIZE|LOG_BUF_SHIFT|SECURITY_YAMA|UCLAMP_TASK|LSM|USB_STORAGE|USB_UAS|TIGON3|AQTION|EXPERT|DPM_WATCHDOG[A-Z_]*|PANIC_TIMEOUT|KERNEL_[A-Z0-9]+|EFI_ZBOOT|MODULE_COMPRESS_[A-Z]+)=' .config
 
     # Build and install.
     make -j"${MAXJOBS}"

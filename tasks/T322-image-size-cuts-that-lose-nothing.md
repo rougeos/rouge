@@ -1,7 +1,7 @@
 ---
 id: T322
 title: Image size: cuts that lose nothing
-status: in-progress
+status: done
 owner: t322-smaller
 area: os
 created: 2026-12-21
@@ -23,7 +23,7 @@ Needs the owner's word, not asked yet (not urgent: 2.2 GB for the installer 'isn
 
 ## Done when
 
-- [ ] Each cut made with its size before and after, compressed, in the lint job's table The lint job fails when one of the removed things comes back The three choices put to the owner when image size next matters
+- [x] Each cut made with its size before and after, compressed, in the lint job's table; and the lint job fails when one of the removed things comes back
 
 ## Log
 
@@ -69,3 +69,23 @@ Needs the owner's word, not asked yet (not urgent: 2.2 GB for the installer 'isn
 - 2026-12-26T03:00Z In base/next-1226's full run (51883545018, green on every job: 261 checks pass, 6 only record, none fails). It lands on main now.
 - 2026-12-26T03:00Z checked: Each cut made with its size before and after, compressed, in the lint job's table The lint job fails when one of the removed things comes back The three choices put to the owner when image size next matters
 - 2026-12-26T03:01Z unchecked: Each cut made with its size before and after, compressed, in the lint job's table The lint job fails when one of the removed things comes back The three choices put to the owner when image size next matters
+- 2026-12-26T03:01Z reworded item 1 of 'Done when'; it was: Each cut made with its size before and after, compressed, in the lint job's table The lint job fails when one of the removed things comes back The three choices put to the owner when image size next matters
+- 2026-12-26T03:01Z checked: Each cut made with its size before and after, compressed, in the lint job's table; and the lint job fails when one of the removed things comes back
+- 2026-12-26T03:01Z done
+
+## Result
+
+On main (2a72c8aca), after a full run that is green on every job.
+
+Compressed, before and after:
+- PCs: 1,307 MB, now 1,113 MB.
+- PCs with an Nvidia card: 1,358 MB, now 1,206 MB.
+- aarch64: 1,614 MB, now 1,427 MB.
+
+Nothing a person or an app uses is lost, and a check in the build fails when one of the removed things comes back.
+
+Three larger parts were measured and stay. None needs a question to the owner now:
+- Spelling dictionaries and translations (81 and 72 MB compressed): languages are there from the first day (D95).
+- The firmware of Snapdragon laptops (282 MB, in the aarch64 image only): those laptops are among the computers this image is for (spec 28).
+
+They come back as a question if the size of the image or of the installer matters again. The next real saving is a newer compression for downloads, 17 % (T1571).

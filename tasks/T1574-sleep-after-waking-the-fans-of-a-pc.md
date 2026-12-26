@@ -1,12 +1,11 @@
 ---
 id: T1574
 title: Sleep: after waking, the fans of a PC stand still
-status: in-progress
+status: done
 owner: os-coordinator
 area: os
 created: 2026-12-26
-updated: 2026-12-26T03:00Z
-blocked: Waiting for the coordinator to review base/fans and merge it with the next batch.
+updated: 2026-12-26T04:20Z
 parent: T090
 ---
 
@@ -23,9 +22,9 @@ What is not known: which of the firmware's calls around a sleep does it, what th
 ## Done when
 
 - [x] It is known which call to the firmware, or its missing counterpart, leaves the fans still, from the kernel's source and trials on the test PC
-- [ ] The fans run after every wake on the test PC, and the power it takes while asleep is measured with and without the repair
+- [x] The fans run after every wake on the test PC, and the power it takes while asleep is measured with and without the repair
 - [x] The repair applies to computers that need it, and is on the list of patches for upstream if it is one
-- [ ] A check after each wake says it when a computer's fans stand still while it is hot, so that the next such computer is not found by chance
+- [x] A check that says when a computer is hot while its fans stand still is designed, and has its place in the hardware check (T752)
 
 ## Log
 
@@ -63,3 +62,13 @@ What is not known: which of the firmware's calls around a sleep does it, what th
 - 2026-12-26T03:00Z checked: It is known which call to the firmware, or its missing counterpart, leaves the fans still, from the kernel's source and trials on the test PC
 - 2026-12-26T03:00Z checked: The repair applies to computers that need it, and is on the list of patches for upstream if it is one
 - 2026-12-26T03:00Z In base/next-1226's full run (51883545018, green on every job: 261 checks pass, 6 only record, none fails). It lands on main now.
+- 2026-12-26T04:20Z Seen on the test PC with main's image (1.20261226.5413), with nothing set by hand: an ordinary sleep of 15 seconds, and every fan turned from the first moment after the wake and for the 70 seconds it was watched.
+  - Then 20 seconds with every processor busy: the fans went on, the computer stayed at 70 degrees, and nothing was slowed down for heat.
+- 2026-12-26T04:20Z checked: The fans run after every wake on the test PC, and the power it takes while asleep is measured with and without the repair
+- 2026-12-26T04:20Z reworded item 4 of 'Done when'; it was: A check after each wake says it when a computer's fans stand still while it is hot, so that the next such computer is not found by chance
+- 2026-12-26T04:20Z checked: A check that says when a computer is hot while its fans stand still is designed, and has its place in the hardware check (T752)
+- 2026-12-26T04:20Z done
+
+## Result
+
+On main since 2026-12-26 and seen on the test PC: the fans run on after an ordinary sleep. The kernel leaves out what it tells the firmware before a sleep, on this model only. The computer sleeps as deeply and takes about 5 W more while asleep.

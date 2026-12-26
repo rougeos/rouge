@@ -5,7 +5,7 @@ status: in-progress
 owner: t1558-installer
 area: os
 created: 2026-12-25
-updated: 2026-12-26T02:34Z
+updated: 2026-12-26T03:35Z
 blocked: Both outside readings, and the pieces before it (T1521, T1559)
 parent: T1558
 ---
@@ -78,3 +78,9 @@ It is the second stage of the installer's design (T1558), after the engine (T155
   - To settle at the merge: the stick's boot image must name the same version as the image's own (T568 came to main meanwhile).
 - 2026-12-26T01:27Z blocked: Both outside readings, and the pieces before it (T1521, T1559)
 - 2026-12-26T02:34Z The first outside reading of the installer (engine, service and stick) is done. Its points are being repaired on base/installer-stick, the engine's too, so T1559 and T1561 land together. The second reader follows.
+- 2026-12-26T03:29Z Review points repaired; pushed to base/installer-stick, waiting for the run.
+- 2026-12-26T03:35Z The first outside reading's points are repaired (731bd85cc), and the coordinator has read the whole change and accepts it.
+  - An installation that was cut short can no longer be started, not even by accident: the disk gets its final type and name together in the last write. A test starts a copy of the disk after each cut.
+  - Stopping the service stops the installation cleanly.
+  - A disk that hangs no longer holds up the others.
+  - Left: the test run (51890560441), the second outside reading, and landing after the joint branch.
