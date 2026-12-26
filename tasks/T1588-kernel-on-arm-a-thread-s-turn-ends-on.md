@@ -5,7 +5,7 @@ status: in-progress
 owner: os-coordinator
 area: os
 created: 2026-12-26
-updated: 2026-12-26T09:28Z
+updated: 2026-12-26T09:58Z
 parent: T274
 ---
 
@@ -39,3 +39,5 @@ Tried on the laptop with the kernel's own switch, off, on and off again: with it
 - 2026-12-26T09:28Z Merged into main. The full run 51918406849 is green on both architectures (261 pass, 6 recorded, none failed), and the ARM kernel's build log shows the changed default and the two checks behind it.
   - The Mac variant's own run (51918422029) is still building; it uses the same step of the recipe.
   - Left: the laptop read again with an image from main, which has the Mac's wake rules too.
+- 2026-12-26T09:58Z The Mac variant's own run 51918422029 is green too: its kernel has the changed default, and its command line has preempt=full. The branch is deleted.
+  - One run of the variant from main is going (51930303631); its image is the one to read on the laptop.

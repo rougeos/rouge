@@ -5,7 +5,7 @@ status: in-progress
 owner: first-run agent
 area: os
 created: 2026-12-23
-updated: 2026-12-26T08:53Z
+updated: 2026-12-26T10:13Z
 ---
 
 ## Goal
@@ -126,3 +126,12 @@ The building starts the same way for both answers.
   - 32 unit tests pass, and the trial with the real units in a container gives what it gave before.
   - The document says what the owner decided: one time zone, the computer's. The code never offered a person one of their own.
   - The image test says now that its three resets are power cuts, as the timing of every start asks (T1136).
+- 2026-12-26T09:47Z The full run 51924475217 is read: all green but one group, and that one is this branch's fault.
+  - MS1 and MS2 close the machine area, and it opened again: the service that reads the computer's answers asked for the area when its folder went away.
+  - Reproduced in a container (five of five), repaired, and closed and opened again with nothing holding it.
+  - Found on the way: systemd's three services held the area open when it was closed while they ran. They now end first.
+  - Pushed (a7a0e83af); the new full run is 51929058946.
+- 2026-12-26T10:13Z The full run 51929058946 is read: MS1 and MS2 pass on the image, and so do CA1 to CA3 and every restart time. One test is red, G7 in the group play.
+  - In G7 the Tasks window opened, and Tasks ended before its first picture. The test does not keep Tasks' own words, so the reason is not known.
+  - The run before passed G7 with the same desktop. Since then only the units that act when the machine area closes have changed, and G7 never closes it.
+  - The failed job runs again (second attempt of the same run).

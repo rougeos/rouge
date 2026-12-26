@@ -5,7 +5,7 @@ status: in-progress
 owner: coordinator
 area: os
 created: 2026-12-23
-updated: 2026-12-26T09:17Z
+updated: 2026-12-26T09:47Z
 ---
 
 ## Goal
@@ -186,3 +186,7 @@ A firmware update being written always holds a restart, whatever you choose here
   - With someone else signed in, a restart and a shutdown answer with the names and do nothing. No parameter of a call goes past that.
   - What other people's programs are doing is no longer looked at, and is in no answer.
   - Both outside harnesses read this form before it lands: the first reading has begun, the second waits for its harness (T1487).
+- 2026-12-26T09:47Z Review points repaired (af50aef0c), pushed; the full run is 51930269749.
+  - 23 unit tests pass, and the image test's script gives all 34 lines as wanted in a container.
+  - That test now counts the real starts of the sign-out's unit: with systemd's limit back in place it fails, as it should.
+  - Nothing of stage 1 has run on an image before this run.
