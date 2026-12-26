@@ -204,7 +204,7 @@ def slow_table(title, rows, most):
 SCENES = (("one", (20,)), ("two same", (20, 20)), ("two different", (16, 24)), ("three different", (10, 13, 17)))
 # The windows of `--share`: the unlike ones have the area of the equal ones of their count.
 SHARED_SCENES = (("one", (14,)), ("two equal", (14, 14)), ("two unlike", (10, 18)), ("three equal", (12, 12, 12)), ("three unlike", (8, 12, 16)),
-                 ("five equal", (8, 8, 8, 8, 8)), ("five unlike", (6, 7, 8, 9, 10)))
+                 ("five equal", (8, 8, 8, 8, 8)), ("five unlike", (7, 7, 8, 9, 9)))
 # A unit of height, the same in every scene.
 HEIGHT_UNITS = 14
 
