@@ -73,8 +73,9 @@ The scale does not depend on the choice: the kernel gives the matching physical 
 
 - **The screen's size** as apps are told it is the whole panel's. The strip is taken off only where windows are placed.
 - **The usable area starts below the housing,** or below the bar if that reaches farther: the larger of the two, not
-  their sum. If the strip goes on below the housing, those rows are the desktop's. The compositor holds this itself, so it stands with no bar, or while the bar starts again. Zoomed windows,
-  moves and menus follow the usable area already (R).
+  their sum. If the strip goes on below the housing, those rows are the desktop's. The compositor holds this itself, so
+  it stands with no bar, or while the bar starts again. Zoomed windows, moves and menus follow the usable area already
+  (R).
 - **Full screen is below the strip.** The window is told that size, and the strip above it is black. An app that draws
   larger than told is cut at the right and the bottom, and a smaller picture is centered (as today, R). The four places
   in `mode.rs` that use the whole screen for this (size, place, centering, cut) take it from one function.
@@ -116,8 +117,9 @@ right. It lists only the screens that have something to say:
   know (R).
 
 **The bar** is exactly as tall as the housing, with no pixel under it (the owner, 2026-12-26: "Let's align the height of
-the menu bar exactly to the notch height."). It lays its start and its end out in the two parts beside the housing. Where
-a housing is shorter than the bar's usual 28 points, the bar keeps its 28; the owner is asked only if a real panel has it. **The rounded desktop** is told nothing: it follows the reserved space.
+the menu bar exactly to the notch height."). It lays its start and its end out in the two parts beside the housing.
+Where a housing is shorter than the bar's usual 28 points, the bar keeps its 28; the owner is asked only if a real panel
+has it. **The rounded desktop** is told nothing: it follows the reserved space.
 
 ## 7. The capture indicator
 
@@ -148,8 +150,9 @@ which is how ours starts today (told by the Mac coordinator).
 
 **How does the bar sit with the housing?**
 
-1. **Beside it (my pick).** The bar is black as it is now and as tall as the housing, so the housing hardly shows. Windows get all of
-   the panel below. The owner has already tried the now playing item around a housing this way (T313).
+1. **Beside it (my pick).** The bar is black as it is now and as tall as the housing, so the housing hardly shows.
+   Windows get all of the panel below. The owner has already tried the now playing item around a housing this way
+   (T313).
 2. **Below it.** The strip stays black and the bar comes under it. Nothing has to go around anything, and windows lose
    the bar's height. This is `hidden`, and what step 1 gives.
 
