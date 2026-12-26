@@ -5,9 +5,7 @@ status: in-progress
 owner: t642-table-pictures
 area: kit
 created: 2026-12-23
-updated: 2026-12-23T15:00Z
-blocked: waiting for the owner's answer
-waiting: the owner
+updated: 2026-12-26T08:44Z
 parent: T524
 preview: canvas kit/t642-table-pictures: Table: pictures in rows; Lists: the selection follows the focus
 ---
@@ -36,6 +34,10 @@ Open Preview shows the three side by side, in light and in dark.
 
 Lean: 3
 
+## Answer
+
+- 2026-12-26T08:37Z option 3: Rounded corners and a thin line (my pick)
+
 ## Thread
 
 - 2026-12-23T12:04Z owner: Yes for accent. But only when that panel has focus (it acts like the focus ring on other controls). And yes for the outlined look for images.
@@ -61,6 +63,17 @@ Lean: 3
   - Every picture in a row now has this outline by itself.
   - To look at: "Table: pictures in rows", in three row heights; and "Lists: the selection follows the focus", where you can click in one list and then in the other, or press Tab.
   - Is the look right now, for the pictures and for the accent in every list and table that has the focus?
+- 2026-12-26T08:37Z owner: - Accent color logic is good (3rd example, where the accent color is only used where the focus actually is).
+  - Picture previews are good.
+  - Which of small/regular/large is currently used in the other files app work? Is it regular?
+- 2026-12-26T08:37Z agent, state: seen
+- 2026-12-26T08:37Z agent: Yes, regular, with one difference: Files sets its rows to 26 pt, and regular is 24.
+  - The text (13 pt) and the icons and pictures (16 pt) are the same as in the regular example.
+  - On December 17 you chose 24 pt for tables. I would bring Files to 24 as well, so that it is simply regular. Shall we, or do you prefer 26 there?
+  - The accent and the pictures stay as you see them. I am now bringing them up to date with main and running the checks.
+- 2026-12-26T08:43Z owner: Yes, let's move to the standard 24. Ship it.
+- 2026-12-26T08:43Z agent, state: seen
+- 2026-12-26T08:44Z agent: Files goes to the standard 24, and the rest ships as you saw it, once its checks are through.
 
 ## Done when
 
@@ -180,3 +193,18 @@ Lean: 3
   - The border follows the picture's shape; looked at off screen in light and dark, on gray and on the accent. Types clean, the package's plain tests pass.
   - The comparisons and their settings are removed, and the documents say again what main says.
   - Waiting for the owner's word that the look is right; then main is merged in and the checks run.
+- 2026-12-24T02:01Z The check of what small pictures leave (decoded-pixels.small.gone) was red once on the sixth tree, with nothing kept: what is in use is 0.32 to 0.44 MiB on it and on main, 80 turns.
+  - The process's own figure moves by itself since the checks start an app with two memory pools, as the image does: 0 to 5.4 MiB in 10 turns, against 0.4 to 0.7 with the usual number, in turns in one job (gh-51486422504).
+  - The check now judges what is in use, at most 1 MiB; a planted leak fails it, which the old limit of 8 would have let through.
+- 2026-12-26T08:37Z answered: option 3 (Rounded corners and a thin line (my pick))
+- 2026-12-26T08:37Z The owner declared the look right, on iteration 3 (2026-12-26T08:37Z).
+  - "Accent color logic is good (3rd example, where the accent color is only used where the focus actually is)."
+  - "Picture previews are good."
+  - On the choice of a picture's edge: option 3, rounded corners and a thin line. That is what the branch draws.
+  - They asked which size Files uses: regular, but Files sets rows of 26 pt where regular is 24. Asked back whether Files should go to 24, their choice for tables in T029.
+  - Next: main is merged into the branch, then the checks.
+- 2026-12-26T08:42Z What the rounds settled is one change on today's main: kit/t642-look, 89f553342. The branch of the preview stays as it is.
+  - Looked at off screen in light and dark: pictures in rows, the selection that follows the focus, and a name edited in its row, which was not there during the rounds and is now drawn in the accent too.
+  - Found by reading: when an edit ends, the table may draw its selected row gray for a frame before the focus is back. The gray look hid that. New checks read the row's color in every frame drawn; a hosted job now shows whether it happens.
+- 2026-12-26T08:44Z The owner, 2026-12-26T08:43Z, on the height of Files' rows: "Yes, let's move to the standard 24. Ship it."
+  - The line is in the Files app (rowHeight in filesTable.tsx), so it goes to the apps coordinator. The sample of Files' table in the canvas follows it here.

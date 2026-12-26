@@ -188,6 +188,26 @@ Build our own compositor on upstream Smithay at a pinned git revision.
   - shadows, rounded corners and animations in the GLES renderer.
 - **Accept for v1:** no HDR and no tearing control.
 
+### 2.7 The desktop's own processes (D236, 2026-12-23)
+
+The desktop is two processes and the apps:
+
+- **The compositor** also draws the wallpaper, as a plain picture (T810). It starts the shell's program and starts it again when it ends.
+- **The shell's program**, `kit/apps/shell` (`com.rougeos.Shell`), holds every part of the desktop's interface: the menu bar today; the dock, the notifications, the overlays and the launcher as they are built. A part keeps its own folder and exports one component; the program is the list of them.
+- **Files** is an app of its own. Its process also holds the file dialogs, the copy windows and Quick Look.
+- **The lock screen** is not in the shell's program. It is a piece of the session's security.
+
+One program and not five because of memory: five parts took 276 MB as one program and 826 MB as five, measured on the build machine (T808).
+
+What keeps one part from harming the others:
+
+- An error while a part draws stops at that part. It is mounted again, and left out after a few failures in a row.
+- An error in a timer or a promise is written to the log, and everything goes on.
+- When the program itself dies, all its parts go and come back together. The windows do not move meanwhile, since the space of the bar stays kept (D86).
+- No part does slow work on the thread that they share.
+
+The design is [kit/docs/proposals/desktop-program.md](../kit/docs/proposals/desktop-program.md).
+
 ## 3. UI toolkit for the shell and first-party apps
 
 ### 3.1 Why software rendering dominates the choice

@@ -32,6 +32,7 @@
     "start": "kit-react start --bundle dist/app.mjs"
   },
   "dependencies": {
+    "@rouge-kit/apps": "*",
     "@rouge-kit/canvas": "*",
     "@rouge-kit/commands": "*",
     "@rouge-kit/components": "*",

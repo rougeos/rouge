@@ -81,17 +81,25 @@ A branch made before T295 landed has no focused canvas: merge `main` into it fir
 **The canvas itself comes from `main`, before each iteration.** A preview runs the round's own branch, so
 a fix to the canvas (its zoom, its panning) does not reach the owner's window until the branch has it
 (2026-12-23: a fix had been on `main` for two hours, and all but two of the open rounds were without it;
-the owner: "It's slowing down my reviews."). Compare `kit/apps/canvas/src` with `main`'s, and take the
-commits that are missing:
+the owner: "It's slowing down my reviews."). `tools/task thread iteration` compares the branch's
+`kit/apps/canvas/src` with `main`'s, as last fetched, and posts nothing while a repair is missing: it
+names each commit and prints the command that takes it, to run in the branch's worktree (T823):
 
 ```sh
 git diff <commit>^ <commit> -- kit/apps/canvas/src | git apply --3way --index
 ```
 
-It is TypeScript only: no merge of `main`, no native build. If the window is open, search its log
-(`build/kit-mac/preview-<ID>-<worktree>.log`) for `uncaught` afterwards: a change of a component's hooks
-blanks the page, while the log's last line still looks fine. `touch kit/apps/canvas/src/focusCanvas.tsx`
-brings it back without closing the window; its entry, zoom and look start again from their defaults.
+A commit that changed the canvas together with the framework is not asked for, only told: it comes
+with a merge of `main`, and its canvas part alone may import what the branch does not have.
+
+It is TypeScript only: no merge of `main`, no native build. Look at the window again before posting. A
+round about the canvas itself, which has rewritten the same lines, posts with `--older-canvas`; the
+thread then says that its canvas is older.
+
+An error that nothing catches no longer blanks the window (T823): the canvas is mounted again, and if
+it throws again the window shows the error until the next save. The log
+(`build/kit-mac/preview-<ID>-<worktree>.log`) has it after `uncaught`. A branch from before T823 has
+neither: there, `touch kit/apps/canvas/src/focusCanvas.tsx` brings a blank page back.
 
 **Where a branch's build goes.** A worktree's native module is reused without a build when its
 Rust inputs are those of a module already built (`dev/addon-inputs` stamps each module with the
@@ -102,8 +110,9 @@ how long the last builds of the kind took and which worktrees it waits for (`dev
 (an APFS clone: about 6 s, and no disk space until a file changes); the first build there compiles
 the workspace's own crates once, about three and a half minutes. So a branch never rebuilds the main
 checkout's folder, and two branches never rebuild each other's. The folder is under the gitignored
-`build/`; when the worktree is removed, the main checkout's next `build-mac` removes its folder (or
-by hand: `rm -rf build/kit-mac/target-<worktree>` in the main checkout).
+`build/`. The next build of any worktree removes those of worktrees that are gone and those nobody built in
+for two days (or by hand: `rm -rf build/kit-mac/target-<worktree>` in the main checkout). The module stays,
+so a preview still opens at once.
 
 ## The thread, from the agent's side
 

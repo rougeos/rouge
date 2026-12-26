@@ -281,7 +281,7 @@ None of these change a decision; they refine how D115, D116 and D126 run. The nu
 - **GPU power:** the compositor must not keep a discrete GPU awake. On laptops with Nvidia, Nvidia's runtime power-off ([RTD3](https://download.nvidia.com/XFree86/Linux-x86_64/595.84/README/dynamicpowermanagement.html)) works only if nothing holds the GPU open; the compositor renders on the integrated GPU and opens the discrete one only for an output wired to it or an app that asks.
 - **Agent desktops** ([02](02-desktop-environment.md) section 5) render only while someone watches or an agent acts; they are frozen with their agents at sleep.
   - **On battery,** a software-rendered agent desktop uses the plain CPU renderer (pixman). Measured in the desktop proof at 1080p, scrolling a terminal: about 6% of a core with pixman, about 265% with llvmpipe ([02](02-desktop-environment.md) section 10). Whether an agent desktop may wake a discrete GPU at all is tied to the rule above and is open (Q64).
-- **Power profiles.** Distributions use power-profiles-daemon or tuned with a compatible interface ([Fedora change](https://fedoraproject.org/wiki/Changes/TunedAsTheDefaultPowerProfileManagementDaemon)); AMD's processor driver switches its energy preference on battery ([amd-pstate](https://docs.kernel.org/admin-guide/pm/amd-pstate.html)). Neither daemon is in freedesktop-sdk 26.08.6; upower and gamemode are (checked in the pinned source, 2026-12-12, [24](24-performance.md) section 2). One sched-ext scheduler we may try, scx_lavd, reads the power profile through that interface, so our power service would have to provide it or drive the scheduler itself. Our power service could own profiles itself.
+- **Power profiles.** Distributions use power-profiles-daemon or tuned with a compatible interface ([Fedora change](https://fedoraproject.org/wiki/Changes/TunedAsTheDefaultPowerProfileManagementDaemon)); AMD's processor driver switches its energy preference on battery ([amd-pstate](https://docs.kernel.org/admin-guide/pm/amd-pstate.html)). Neither daemon is in freedesktop-sdk 26.08.6 (since 2026-12-24 we build power-profiles-daemon ourselves, for the battery menu: T899, [os/docs/power-modes.md](../os/docs/power-modes.md)); upower and gamemode are (checked in the pinned source, 2026-12-12, [24](24-performance.md) section 2). One sched-ext scheduler we may try, scx_lavd, reads the power profile through that interface, so our power service would have to provide it or drive the scheduler itself. Our power service could own profiles itself.
 - **App frameworks** (measured in the desktop proofs, [02](02-desktop-environment.md) section 10.9): every UI framework candidate idles at 0% CPU, but the Rust candidates wake about twice a second at idle (cause not investigated), Blitz repaints the whole window for any change, and the Bun runtime wakes 100 to 150 times a second. These bear on promise P8 (idle battery life) and on the framework choice (Q4).
 - **Where the compositor proof stands against this list** (02 section 10.9): no "preparing for sleep" hook yet, so no lock before sleep; the pointer is drawn in the scene, not on a hardware cursor plane, so moving it redraws the screen; the display is never powered off; only one GPU was tested.
 
@@ -314,6 +314,8 @@ All read on 2026-12-11 in kernel sources or documentation:
 **Tools to reuse:** Intel's `sleepgraph` (in the kernel tree, `tools/power/pm-graph`) draws a timeline of every device's suspend and resume and runs multi-cycle stress tests ([pm-graph](https://github.com/intel/pm-graph)); AMD's `amd-s2idle` runs cycles and writes a report naming the cause of a failure ([amd-debug-tools](https://github.com/superm1/amd-debug-tools)); Intel's `S0ixSelftestTool` checks the S0ix path ([Intel](https://github.com/intel/S0ixSelftestTool)); ChromeOS's `suspend_stress_test` defines failure the way we want: a cycle fails if the success count did not rise, the deepest-state counter did not rise, or new errors appeared ([source](https://chromium.googlesource.com/chromiumos/platform2/+/master/power_manager/tools/suspend_stress_test)).
 
 **Built into the OS, not only the rig.** Our power service records, for every sleep, its length, hardware-sleep residency, wake reason and battery used, and keeps the last few weeks locally. The shell can then say "Last night your computer used 9% while asleep; the network card kept it awake", which is SleepStudy done well. This also gives us field data from every machine, with the user's consent (how it is sent is a later question).
+
+**Battery history (built, T1537).** The level and charging samples that UPower keeps for seven days survive a restart ([04](04-state-model.md) section 3.6). They do not say when the computer slept: what a sleep used needs a record of its own, proposed with the mark of D166 (T090).
 
 ### 6.3 Wake latency
 
@@ -443,7 +445,7 @@ Read in Linux 7.3.8 (`drivers/base/power/main.c`, `kernel/power/Kconfig`, `fs/ps
 
 **Built for both images** (TEST first; the product image since D157, branch `base/startup-2`):
 
-- **Place:** the machine area (spec 04 section 3.6, D110), directory `crash/`, at `/var/lib/rouge/area/crash/<UTC time>-<boot id>/`, one directory per boot that found records: the raw records, `log.txt` (the parts joined, oldest first) and `meta` (when, by which image and kernel, the panic or oops line, and the suspend watchdog's line, which names the device).
+- **Place:** the machine area (spec 04 section 3.6, D110), directory `crash/`, at `/var/lib/rouge/area/crash/<UTC time>-<boot id>/`, one directory per boot that found records: the raw records, `log.txt` (the parts joined, oldest first) and `meta` (when, by which image with its version and which kernel, the panic or oops line, and the suspend watchdog's line, which names the device).
 - **Why there:** it is on disk and survives restarts; it is encrypted, and kernel logs can hold network names, addresses, device serial numbers and file names; it opens at boot without anyone signing in. The users' folders are wrong for it: the machine's crash belongs to no user.
 - **Who can read it:** root only (the area is root-only; `crash/` is mode 0700). Later, the error-reporting service and an administrator's view in Settings, through our own interface; never apps or agents.
 - **Size and pruning:** each crash is about 10 to 40 KiB. Kept: the newest 20 directories and at most 4 MiB in all, pruned at each collection, oldest first. The area is 128 MiB.
@@ -575,6 +577,56 @@ All the sleeps above ran on the open-source `nouveau` driver, the main suspect f
 - The three nouveau fixes, when a stable kernel release carries them.
 - The same short tests with Nvidia's own driver, as a comparison. It has hang reports of its own on this card generation, so it is a test, not a fix.
 - Not tested at all: a laptop, a lid, a battery, a desktop session running during sleep.
+
+### 12.6 What is built
+
+**Built on 2026-12-25** (board task T090): rules 1 and 3 of 12.3, in both images: element `rouge/sleep.bst`, files in `os/files/sleep/`. Rule 2 is not built.
+
+**The record (rule 3).**
+
+- `rouge-sleep-record.service` is started by `sleep.target` and stopped when it goes. Before the sleep it writes a mark; after the wake it turns the mark into one line of the history. It is wanted and never required, and may hold a sleep back 2 s at most.
+- `rouge-sleep-lost.service`, at each start, turns the mark of an earlier boot into a line that says the sleep never came back.
+- The store is `services/sleep/` in the machine area (256 KiB, root only): when a computer was used is not written to the disk in the clear. With no area it is in memory: the history works for that start, and a lost sleep is not counted.
+- Every program of the computer may read `/run/rouge/sleep/history`, the newest 100 lines. The file is not there before the first sleep.
+
+```
+v=1 from=1798290000 to=1798293600 end=woke level=81,79 energy_uwh=40100000,39200000 mains=0,0 by=i8042
+v=1 from=1798300000 to= end=lost level=64, energy_uwh=31000000, mains=0, by=
+```
+
+`from`, `to`: seconds since 1970. `end`: `woke`, `failed` (the kernel refused the sleep) or `lost`; a battery that ran out asleep and a button held down also read as `lost`. Pairs are before,after: the level in percent and the energy of the computer's own batteries (empty where there is none, or the battery does not say), and whether it was on mains. `by`: the name of the interrupt that woke it, empty when the kernel does not know, and always on aarch64, whose kernel does not record it. A reader ignores a key it does not know.
+
+**What may wake the computer (rule 1).**
+
+- The kernel gives the right to wake to few devices by itself. `81-rouge-wake.rules` takes it from i2c touchpads and touchscreens, and decides it for each network card: a card has it when its `.link` file, or a drop-in of that file, asks with `WakeOnLan=`, and not otherwise. That is how a person, or an image, asks. The card's answer is worked out at every udev event, after systemd has set the card, because systemd leaves alone a card that is already set as asked, and some drivers start a card with the wake on.
+- The rest keeps what the kernel set: keyboards, the power button, the lid and other buttons of the computer, the clock alarm, battery and mains events, USB controllers, PCI bridges and Thunderbolt. A Bluetooth keyboard does not wake the computer.
+- `os/tools/wake-holders` prints what holds the right on a machine and what its list does not name.
+- A hardware variant or profile adds a later-numbered udev rules file, or replaces this one by its name. A person has no way to change the list yet.
+
+**A limit.** The right belongs to a whole USB device. A receiver or a remote keyboard that is a keyboard and also a mouse keeps it, so its mouse, or a stray signal of it, can still wake the computer. The lab's remote keyboard is such a device: rule 1 does not stop the wake of 12.3, and rule 2 is what covers it.
+
+**Cost,** in an aarch64 VM on an Apple Silicon Mac, 21 sleeps: before the sleep 42 ms in the middle, 65 ms at worst; after the wake 59 ms and 74 ms, which holds nothing back.
+
+**Tested** in a VM in every build (integrity test SR1). Seen on the test PC on 2026-12-25, with the card's rule as first built: `wake-holders` finds nothing that its list does not name, a network card loses the right, one that a `.link` file asks for has it, and a short sleep leaves its line. Not shown on real hardware: that a key, the lid and the button still wake and nothing else does, touchpads, docks, and whether a battery's level read just after a wake is stale.
+
+### 12.7 Fans that stop after a sleep (2026-12-26, task T1574)
+
+On the lab desktop (an Alienware Aurora ACT1250, firmware 1.12.0, our kernel 7.4.0) every fan stopped after a sleep and stayed still until a restart. The fans ran on for some seconds after the wake, more slowly, and stood at 0 within a minute, so a reading taken sooner says nothing. Setting them by hand was accepted and did nothing. The processor then reached its heat limit under load, slowed to about a tenth of its speed, and after about 45 minutes the computer switched itself off. The earlier sleeps of this section did not read the fans.
+
+**What the trials showed** (seven sleeps):
+
+- It takes both the kernel's sleep calls to the firmware and a real deep sleep: the calls with no deep sleep (`pm_test=platform`) left the fans running, and so did deep sleep with no calls (`acpi_x86.sleep_no_lps0`).
+- Once the fans have stopped, a sleep with no calls does not bring them back.
+- The processor sleeps as deeply either way (87.6 and 88.5 of about 90 s).
+- At the wall, asleep: 11.0 W with no calls, 6.0 W with them.
+
+**Cause: likely, not proven.** On Intel computers the kernel sends Microsoft's sleep notifications with revision 1, and [Microsoft's page](https://learn.microsoft.com/en-us/windows-hardware/design/device-experiences/modern-standby-firmware-notifications) gives revision 0; the same page names fans among what firmware stops at sleep entry and restores at exit. This firmware appears to tell its fan control of a sleep and of its end only for revision 0. Of the other calls, the one for deep entry lets the power supply drop its main outputs where a firmware setting allows it; that setting was not read. No change of ours was tried against the revision.
+
+**What is done.** On the models listed in `os/files/hardware/alienware/rouge-sleep-alienware.service`, a unit sets `acpi_x86.sleep_no_lps0` at every start, before anything can ask for a sleep; x86_64 images only. A second model of this maker is one line there. Every other computer is as before. Test SR1 reads the switch on an ordinary virtual machine and on one that names itself a listed model.
+
+**What it costs:** about 5 W more while asleep on this desktop, nearly twice. Whether lights stay on as when awake was not seen; a wake by a key or the power button was not tried with the switch.
+
+**Open.** Which other computers are like this is not known, and nothing a program can read before the first failure was found. A check after each wake that says when the fans stand still while the computer is hot is proposed and not built.
 
 ## Appendix A. Evidence
 

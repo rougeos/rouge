@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Threading models compared on the same scripts (docs/threads.md): the app's JavaScript on the
-interface thread (the default), in a worker, and in Node's main thread with the drawing loop on a
+interface thread, in a worker (the default), and in Node's main thread with the drawing loop on a
 thread of the backend's own (`--single`, Linux). Runs inside a headless session (tests/lib/session.sh).
 
 Scripts, on tests/bench/threads/main.tsx:

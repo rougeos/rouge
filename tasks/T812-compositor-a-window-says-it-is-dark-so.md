@@ -1,11 +1,11 @@
 ---
 id: T812
 title: Compositor: a window says it is dark, so that its shadow and outer line are dark's
-status: in-progress
+status: done
 owner: window edge agent
 area: kit
 created: 2026-12-23
-updated: 2026-12-23T15:33Z
+updated: 2026-12-23T16:32Z
 ---
 
 ## Goal
@@ -28,11 +28,11 @@ It comes after T622's first part, which puts the light line on the real windows.
 
 ## Done when
 
-- [ ] A window of ours tells the compositor whether it is drawn light or dark, with the commit that shows it, and again when it changes
-- [ ] The compositor asks for the dark shadow piece for a dark window, and its own shadow, used when no piece is ready, follows the same appearance
-- [ ] A window that says nothing is drawn as today (light)
-- [ ] Both outside reviews are read before it merges, since any client can send the request
-- [ ] Pictures of a dark window over a dark and a light one, at scale 1, 1.75 and 2, looked at
+- [x] A window of ours tells the compositor whether it is drawn light or dark, with the commit that shows it, and again when it changes
+- [x] The compositor asks for the dark shadow piece for a dark window, and its own shadow, used when no piece is ready, follows the same appearance
+- [x] A window that says nothing is drawn as today (light)
+- [x] Both outside reviews are read before it merges, since any client can send the request
+- [x] Pictures of a dark window over a dark and a light one, at scale 1, 1.75 and 2, looked at
 
 ## Log
 
@@ -79,3 +79,21 @@ It comes after T622's first part, which puts the light line on the real windows.
 - 2026-12-23T15:31Z The coordinator asked me to join the three compositor pieces, T563, T867 and this one, on the tree with the renderer's new version. Branch kit/corners-and-dark; its runs are the runs of all three.
 - 2026-12-23T15:33Z The three are joined in kit/corners-and-dark, aefb5cc30: the renderer's new version, T867 and this one, and T563. Runs on it: kit 51369987559 with both architectures and macOS, desktop 51369995958.
   - Two things met: main's new frame loop already does what T867 did on a real screen, so its order stays; and the corners are cut the same way on both renderers now, so nothing of the old path for them is left.
+- 2026-12-23T15:45Z The joint desktop run 51369995958 on aefb5cc30 is green: 3,681 checks, none failed, none unjudged, on both renderers. The kit run is still going.
+- 2026-12-23T15:51Z The proof of the order check, on the build machine, with the renderer that main still pins.
+  - With the frame hook taken out, the shape's appearance is told after the frame's own commit and the check fails; with it back, it is told before the first commit. Seen on a window the graphics processor draws, both ways round (dark, then light again).
+  - The two lines for the processor's painter failed with the hook as well, for another reason: main's renderer opens a see-through window on the graphics processor whatever is asked, so no such window was there to check. The order in them was right. The new renderer (T766) opens it on the processor's painter; the same proof is started there, on a hosted runner.
+  - The compositor's four steps for dark windows also pass on the GL renderer: 71 of 71, as on pixman.
+- 2026-12-23T15:51Z checked: The compositor asks for the dark shadow piece for a dark window, and its own shadow, used when no piece is ready, follows the same appearance
+- 2026-12-23T15:51Z checked: A window that says nothing is drawn as today (light)
+- 2026-12-23T15:51Z checked: Both outside reviews are read before it merges, since any client can send the request
+- 2026-12-23T15:51Z checked: Pictures of a dark window over a dark and a light one, at scale 1, 1.75 and 2, looked at
+- 2026-12-23T16:03Z The proof is complete, with the new renderer, on a hosted runner: with the frame hook taken out the order check fails on both painters, in both directions (4 lines); with it back all 61 lines of the part pass.
+  - So a window's appearance is told before the commit of the frame that shows it, whichever painter draws the window.
+- 2026-12-23T16:03Z checked: A window of ours tells the compositor whether it is drawn light or dark, with the commit that shows it, and again when it changes
+- 2026-12-23T16:28Z The full kit run on the joint branch is green on arm64, x86_64 and macOS (51369987559): no failing line. The checks that need our compositor are judged on arm64 only.
+- 2026-12-23T16:32Z done
+
+## Result
+
+A window says that it is dark, and gets the dark shadow and edge. On main as 8a63d4ffe.

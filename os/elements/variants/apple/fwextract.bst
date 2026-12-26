@@ -13,7 +13,7 @@ sources:
 - kind: git_repo
   url: github:rougeos/rouge.git
   track: main
-  ref: 27c81566f8a6e8081486b04010535d86fed20c4a
+  ref: 6dfea7fe5c19d60a7d1d8d94eaeee77b274c5b1e
 
 build-depends:
 - freedesktop-sdk.bst:public-stacks/runtime-gnu.bst
@@ -41,6 +41,7 @@ config:
   - install -Dm644 hardware/apple/fwextract/LICENSE "%{install-root}%{licensedir}/LICENSE"
   - install -d "%{install-root}%{unitdir}/multi-user.target.wants"
   - ln -s ../rouge-apple-fwextract.service "%{install-root}%{unitdir}/multi-user.target.wants/rouge-apple-fwextract.service"
+  - ln -s ../rouge-apple-fwextract-isp.service "%{install-root}%{unitdir}/multi-user.target.wants/rouge-apple-fwextract-isp.service"
   - ln -s ../rouge-apple-wireless-load.service "%{install-root}%{unitdir}/multi-user.target.wants/rouge-apple-wireless-load.service"
   - |
     set -eu

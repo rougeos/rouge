@@ -5,13 +5,18 @@
 # subvolume mounted for that read alone: it must not wait for the
 # subvolume's mount unit, which waits for udev (see the program). Wanted by
 # sysinit.target through a link shipped with the unit; does nothing unless
-# the choice file says nouveau or none.
+# the choice file says nouveau or none, or asks for a record of the start
+# (then it needs the kernel's tracing, which is mounted at the same moment).
 [Unit]
 Description=TEST image: the driver for an Nvidia card at this boot
 DefaultDependencies=no
+After=sys-kernel-tracing.mount
 Before=systemd-udev-trigger.service systemd-modules-load.service sysinit.target
 
 [Service]
 Type=oneshot
 RemainAfterExit=yes
 ExecStart=/usr/libexec/rouge-test/graphics/gpu-driver
+# One more group of calls is refused (os/docs/service.md, task T1228).
+SystemCallFilter=~@aio
+SystemCallErrorNumber=EPERM

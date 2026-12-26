@@ -5,9 +5,7 @@ status: in-progress
 owner: first-run agent
 area: os
 created: 2026-12-23
-updated: 2026-12-23T15:24Z
-blocked: waiting for the owner's answer
-waiting: the owner
+updated: 2026-12-26T08:53Z
 ---
 
 ## Goal
@@ -47,6 +45,10 @@ The building starts the same way for both answers.
 1. The computer remembers all three; a person's own language and keyboard win (Recommended)
 2. Only until the first account takes them
 
+## Answer
+
+- 2026-12-26T08:46Z option 1: The computer remembers all three; a person's own language and keyboard win (Recommended)
+
 ## Done when
 
 - [ ] A page agreed with the apps and desktop coordinators: the steps, which come before the account and which after, and who draws them
@@ -85,3 +87,42 @@ The building starts the same way for both answers.
 - 2026-12-23T15:24Z The container trial found two things no unit test could.
   - The watch on the folder never started: it was ordered in a loop with the step it starts. Fixed, being tried again.
   - systemd gives no error when it cannot keep a new keyboard. The document says so, and that the list of answered questions is what tells.
+- 2026-12-23T15:30Z Waiting on the shared lock for short jobs: about 10 minutes for the first trial and 6 so far for the second, with four others in the queue. The trial itself takes under 2 minutes.
+- 2026-12-23T15:40Z The second container trial passes. Four answers given in a burst are seen, listed and applied in 326 ms by one run; a single change in 332 ms.
+  - Bad files (empty, a link, 200 MB) are moved aside and named. With no area, a new language, zone or name is refused.
+  - Pushed to base/computer-answers for its first run: the TEST image and the test CA1 only.
+- 2026-12-23T15:49Z For the size review: the image carries 24 MB of languages in old character sets (174 entries that are not UTF-8), which nothing of ours uses. Left as they are.
+- 2026-12-23T16:30Z First run red (51371718409): the product, twice. CA1 (set, restart, read back) and CA3 (closed area) pass on the image.
+  - An ordering loop: the watch on the folder was placed before the start's basic part, and the machine area after it. systemd breaks such a loop by dropping a job; in one start of six it dropped the machine area itself, and nobody could have signed in. Only on this branch. Fixed; systemd's own check finds the loop before and none after.
+  - CA2: a power cut can leave the computer's name empty, because systemd's service does not write it through to the disk. Our step now keeps a good copy and puts it back.
+- 2026-12-23T16:49Z Pushed the repair, with main merged; the run names CA1 only.
+  - Tried first: 21 unit tests, 19 of 20 planted faults caught (the last one is covered by a second check), 55,000 runs against files that change meanwhile, and power cuts on a small disk: the name was lost in 2 of 40 before, in none of 40 after.
+  - GitHub's shared budget of calls is spent, so the run's state is not known for now.
+- 2026-12-23T16:49Z Looking first at the three TPM units that failed after the third power cut of the test: which error, and whether the TPM counts such cuts toward a lockout.
+- 2026-12-23T16:51Z The three TPM units that failed after the third cut: the return code is not in the logs that were kept, so lockout is not confirmed.
+  - It fits Q131 (b): systemd's own NvPCR indexes count one failure for each power cut. The test's software TPM allows 3 (spec 23, section 6.9), the lab PC's 32, and they failed after the third cut.
+  - Our own keys are not touched by it: the machine ID and the machine area came from the TPM at that same start. No run for this.
+- 2026-12-23T17:20Z CA1, CA2 and CA3 pass on the image (run 51386214536). The first power cut did empty the name, and the good copy put it back.
+  - No ordering loop at any start. The same three TPM units failed after the third cut, as before.
+  - Ready for the coordinator to read, then one full run.
+- 2026-12-23T23:38Z Both outside readings of the first stage are done and judged against the code. The one that matters: a power cut in the middle of a recovery could delete the last good copy of an answer. It is repaired before the full run, which waits for the owner's answer.
+- 2026-12-23T23:39Z The coordinator accepted stage 1 by reading. The full run waits for the owner's answer.
+  - A first outside reading is done. Six small repairs follow from it, and four limits go into the document in a line each. A second reading is still to come.
+  - The main repair: when the last good copy comes back, the file's name is never empty, so a second power cut at that moment cannot lose the copy too.
+- 2026-12-24T00:09Z The repairs from both outside readings are in one commit, 32 unit tests with them.
+  - The recovery is cut before each of its steps in turn, for three of the files and three kinds of bad file: the answer is there after every one.
+  - 29 planted faults, the old recovery among them: all caught.
+  - A new name against the recovery, 12,630 rounds: it arrived in the middle 803 times and always won.
+  - With the real units in a container: bad files replaced, a killed run leaves no list, a folder that never holds still is looked at again every 5 s.
+  - Not run on an image yet: that is the full run, after the owner's answer.
+- 2026-12-24T00:09Z The coordinator read the repairs from both outside readings (08e632e1e, on the work branch, not pushed) and accepts them: a power cut during a recovery cannot lose the last good answer, a newer answer always wins, and a fault with one answer leaves the others in use. The full run on the image waits for the owner's answer to this task's question.
+- 2026-12-24T05:03Z For the merge: its units need the line SystemCallFilter=~@aio (T1228), or the checker refuses them.
+- 2026-12-26T08:46Z answered: option 1 (The computer remembers all three; a person's own language and keyboard win (Recommended))
+- 2026-12-26T08:49Z The owner's answer is D421: the computer remembers all three, a person's own language and keyboard win, and there is one time zone, the computer's.
+  - The first stage goes to its full run now. Both outside readings of it are done since 2026-12-23.
+  - Then the first account itself (stages 3 to 5), as T864's answer has it: setup hands off at sign-in.
+- 2026-12-26T08:53Z Stage 1 is on today's main and pushed for its full run: ddff1b111.
+  - Its unit refuses the asynchronous system calls too, as every service now does (T1228). The check of the unit files passes.
+  - 32 unit tests pass, and the trial with the real units in a container gives what it gave before.
+  - The document says what the owner decided: one time zone, the computer's. The code never offered a person one of their own.
+  - The image test says now that its three resets are power cuts, as the timing of every start asks (T1136).

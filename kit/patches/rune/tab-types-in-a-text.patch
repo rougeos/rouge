@@ -1,0 +1,161 @@
+diff --git a/crates/rune-el/src/el/input.rs b/crates/rune-el/src/el/input.rs
+index 2ce3fb7..573c341 100644
+--- a/crates/rune-el/src/el/input.rs
++++ b/crates/rune-el/src/el/input.rs
+@@ -249,6 +249,19 @@ impl El {
+         /// [`TextEdit::outdent_list`], or intercept `Tab` earlier via [`El::on_key_preview`] or
+         /// [`El::on_input_key`].
+         [input(i)] indent_with_tab(on: bool) => i.indent_with_tab = on;
++        /// Whether unmodified `Tab` types a tab character in this multi-line field, plain or rich,
++        /// as a document editor's does, instead of moving focus. Off by default (`false`).
++        ///
++        /// The tab is typed as any character is: over the selection, at every caret, undone with
++        /// the typing around it. Where [`El::indent_with_tab`] gives `Tab` a meaning (a rich list
++        /// item or code block), that comes first.
++        ///
++        /// `Ctrl+Tab` and `Ctrl+Shift+Tab` then move focus as `Tab` and `Shift+Tab` do elsewhere,
++        /// so the field is no keyboard trap (WCAG 2.1.2 asks that people are told of it), and
++        /// `Shift+Tab` still moves focus backward. In a read-only or disabled field `Tab` moves
++        /// focus as usual; single-line and secure fields ignore this setting. The window's keymap
++        /// and [`El::on_key_preview`] still come before all of it.
++        [input(i)] tab_inserts(on: bool) => i.tab_inserts = on;
+         /// Scroll enclosing scroll viewports to bring this text field's caret into view when it gains
+         /// focus (via Tab, F6, [`Tx::focus`](crate::Tx::focus), `TextEdit::focused`, modal focus, a
+         /// click on a clipped line, or assistive technology), matching Chrome's focus scroll for
+diff --git a/crates/rune-el/src/el/input/clone.rs b/crates/rune-el/src/el/input/clone.rs
+index b3ceee5..1cc3910 100644
+--- a/crates/rune-el/src/el/input/clone.rs
++++ b/crates/rune-el/src/el/input/clone.rs
+@@ -97,6 +97,7 @@ impl InputSpec {
+             drag_selection,
+             accepts_text_drop,
+             indent_with_tab,
++            tab_inserts,
+             coalesce_edits,
+             multi_caret_click,
+             read_only,
+@@ -187,6 +188,7 @@ impl InputSpec {
+             drag_selection: *drag_selection,
+             accepts_text_drop: *accepts_text_drop,
+             indent_with_tab: *indent_with_tab,
++            tab_inserts: *tab_inserts,
+             coalesce_edits: *coalesce_edits,
+             multi_caret_click: *multi_caret_click,
+             read_only: *read_only,
+diff --git a/crates/rune-el/src/el/input/pool.rs b/crates/rune-el/src/el/input/pool.rs
+index 2d76871..1fa040b 100644
+--- a/crates/rune-el/src/el/input/pool.rs
++++ b/crates/rune-el/src/el/input/pool.rs
+@@ -343,6 +343,7 @@ impl InputSpec {
+         self.drag_selection = true;
+         self.accepts_text_drop = true;
+         self.indent_with_tab = true;
++        self.tab_inserts = false;
+         self.coalesce_edits = false;
+         self.multi_caret_click = MultiCaretClick::Off;
+         self.read_only = false;
+diff --git a/crates/rune-el/src/el/input/types.rs b/crates/rune-el/src/el/input/types.rs
+index 9969afd..edddff5 100644
+--- a/crates/rune-el/src/el/input/types.rs
++++ b/crates/rune-el/src/el/input/types.rs
+@@ -417,6 +417,8 @@ pub struct InputSpec {
+     #[doc(hidden)] pub accepts_text_drop: bool,
+     /// [`El::indent_with_tab`]: unmodified `Tab` / `Shift+Tab` indent or outdent rich code blocks and list items.
+     #[doc(hidden)] pub indent_with_tab: bool,
++    /// [`El::tab_inserts`]: unmodified `Tab` types a tab character and `Ctrl+Tab` moves focus.
++    #[doc(hidden)] pub tab_inserts: bool,
+     /// [`El::coalesce_edits`]: caller guarantees plain edits keep binding and edit policy stable.
+     #[doc(hidden)] pub coalesce_edits: bool,
+     /// [`El::multi_caret_click`]: modifier key mode for additive pointer multi-caret clicks/drags.
+@@ -674,6 +676,7 @@ impl InputSpec {
+             drag_selection: true,
+             accepts_text_drop: true,
+             indent_with_tab: true,
++            tab_inserts: false,
+             coalesce_edits: false,
+             multi_caret_click: MultiCaretClick::Off,
+             read_only: false,
+diff --git a/crates/rune-el/src/memo/verify/diff/handlers.rs b/crates/rune-el/src/memo/verify/diff/handlers.rs
+index d9b5060..173efd1 100644
+--- a/crates/rune-el/src/memo/verify/diff/handlers.rs
++++ b/crates/rune-el/src/memo/verify/diff/handlers.rs
+@@ -191,6 +191,7 @@ use super::{MemoDiff, diff, field_dbg, field_opt_changed, field_opt_dbg, opt_f32
+         || ia.drag_selection != ib.drag_selection
+         || ia.accepts_text_drop != ib.accepts_text_drop
+         || ia.indent_with_tab != ib.indent_with_tab
++        || ia.tab_inserts != ib.tab_inserts
+         || ia.coalesce_edits != ib.coalesce_edits
+         || ia.multi_caret_click != ib.multi_caret_click
+         || ia.read_only != ib.read_only
+diff --git a/crates/rune-runtime/src/runtime/input/keys.rs b/crates/rune-runtime/src/runtime/input/keys.rs
+index cae436d..07c0873 100644
+--- a/crates/rune-runtime/src/runtime/input/keys.rs
++++ b/crates/rune-runtime/src/runtime/input/keys.rs
+@@ -43,6 +43,14 @@ fn classify_command_dispatch(ev: &KeyEvent, commands: &crate::edit::KeyCommands)
+     }
+ }
+ 
++/// What a Tab means in a field that takes Tab as text (`El::tab_inserts`).
++enum TabInText {
++    /// The tab character, as a typed key.
++    Typed(KeyEvent),
++    /// The `Tab` or `Shift+Tab` that moves focus from here.
++    Leaves(KeyEvent),
++}
++
+ fn read_only_allows_key(ev: &KeyEvent, platform: crate::KeyPlatform) -> bool {
+     if ev.edit_command_on(platform) == Some('a') {
+         return true;
+@@ -266,8 +274,22 @@ impl RuntimeCore {
+         if !ext_mod && self.try_focused_tab_edit(app, ev, read_only, key_platform, one) {
+             return Handled;
+         }
++        // In a field that takes Tab as text (`El::tab_inserts`), Tab is typed, and Ctrl+Tab is the
++        // Tab that moves focus.
++        let tab = if ext_mod { None } else { self.tab_in_text(ev, read_only) };
++        if let Some(TabInText::Typed(typed)) = &tab
++            && one.with_physical_key(physical_key, |one| {
++                self.try_focused_key_edit(app, typed, &crate::edit::KeyCommands::default(), read_only, key_platform, ext_mod, one)
++            })
++        {
++            return Handled;
++        }
++        let focus_ev = match &tab {
++            Some(TabInText::Leaves(moves)) => moves,
++            _ => ev,
++        };
+         if !ext_mod {
+-            match self.focus_key(app, ev, shown, layer_scope, physical_key, one) {
++            match self.focus_key(app, focus_ev, shown, layer_scope, physical_key, one) {
+                 focus::FocusKeyOutcome::Local => {
+                     return if !self.commit.dirty && !one.cold().is_some_and(|c| c.non_reveal_frame_work()) {
+                         input::KeyOutcome::Local
+@@ -347,6 +369,28 @@ impl RuntimeCore {
+         if self.playground_key(app, ev, one) { Handled } else { Ignored }
+     }
+ 
++    /// What `ev` means when it is a Tab and the focused field takes Tab as text
++    /// (`El::tab_inserts`). `None` for every other key and field, and for a Tab that does there
++    /// what it does everywhere: Shift+Tab, and any Tab in a field that cannot be typed in.
++    fn tab_in_text(&self, ev: &KeyEvent, read_only: bool) -> Option<TabInText> {
++        use crate::{Key, Mods};
++        let m = ev.mods;
++        if ev.key != Key::Tab
++            || m.alt
++            || m.logo
++            || !self.focused_input().is_some_and(|i| i.tab_inserts && !i.single_line && !i.edit.is_secure())
++        {
++            return None;
++        }
++        // Off macOS `cmd` is set with Ctrl; on macOS it comes with `logo`.
++        if m.ctrl {
++            let mods = Mods { shift: m.shift, ..Mods::NONE };
++            return Some(TabInText::Leaves(KeyEvent { key: Key::Tab, mods }));
++        }
++        (!m.shift && !read_only && !self.focused_input_disabled())
++            .then(|| TabInText::Typed(KeyEvent { key: Key::Text("\t".into()), mods: Mods::NONE }))
++    }
++
+     /// Copy or cut the focused text field's selection, shared by keyboard `Cmd/Ctrl+C/X` and
+     /// the field's context menu (`field_menu_pick`).
+     ///

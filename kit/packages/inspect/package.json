@@ -9,5 +9,8 @@
     ".": "./node/client.mjs",
     "./png": "./node/png.mjs",
     "./image": "./node/image.mjs"
+  },
+  "scripts": {
+    "test": "node --test test/"
   }
 }

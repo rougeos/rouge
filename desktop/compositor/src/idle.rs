@@ -1,7 +1,7 @@
 //! Nobody is using the machine (T764; README, "When nobody is using the
 //! machine"): a program that asks is told after the time it asks for, and
-//! again at the first input (`ext_idle_notify_v1`), and a surface on the
-//! screen may keep that from coming (`zwp_idle_inhibit_manager_v1`).
+//! again at the first input (`ext_idle_notify_v1`), unless something keeps
+//! the screen on (awake.rs).
 //!
 //! - **Who**: the shell's own pieces only (globals.rs). How long a person has
 //!   been away is private (D184): it is told to nobody else, and no line of
@@ -22,11 +22,10 @@
 //! that the person is back when an app starts keeping the screen on
 //! (docs/upstream.md).
 
-use std::{collections::HashMap, time::Duration};
+use std::time::Duration;
 
 use smithay::{
     backend::input::{Switch, SwitchState},
-    desktop::{layer_map_for_output, utils::surface_primary_scanout_output},
     reexports::{
         calloop::{
             RegistrationToken,
@@ -37,16 +36,11 @@ use smithay::{
             ext_idle_notifier_v1::{self as notifier, ExtIdleNotifierV1},
         },
         wayland_server::{
-            Client, DataInit, DisplayHandle, New, Resource,
-            backend::{ClientId, GlobalId, ObjectId},
-            protocol::wl_surface::WlSurface,
+            Client, DataInit, DisplayHandle, New,
+            backend::{ClientId, GlobalId},
         },
     },
-    wayland::{
-        Dispatch2, GlobalDispatch2,
-        compositor::SurfaceData,
-        idle_inhibit::{IdleInhibitHandler, IdleInhibitManagerState},
-    },
+    wayland::{Dispatch2, GlobalDispatch2},
 };
 
 use crate::state::Comp;
@@ -144,12 +138,7 @@ impl<K: Clone + PartialEq> Rule<K> {
 
 pub struct Idle {
     _notifier: GlobalId,
-    _keep_awake: IdleInhibitManagerState,
     rule: Rule<ExtIdleNotificationV1>,
-    /// The surfaces that ask to keep the screen on, with how many times each
-    /// did. The library says when an object goes by its client's request
-    /// only: a surface that goes is forgotten by `keeper_gone`.
-    keepers: HashMap<ObjectId, u32>,
     timer: Option<(RegistrationToken, Duration)>,
     /// How often the timer woke us (the check's `test_idle`).
     wakes: u64,
@@ -159,9 +148,7 @@ impl Idle {
     pub fn new(dh: &DisplayHandle) -> Self {
         Idle {
             _notifier: dh.create_global::<Comp, ExtIdleNotifierV1, _>(2, NotifierGlobal),
-            _keep_awake: IdleInhibitManagerState::new::<Comp>(dh),
             rule: Rule::new(),
-            keepers: HashMap::new(),
             timer: None,
             wakes: 0,
         }
@@ -171,6 +158,10 @@ impl Idle {
     /// something keeps the screen on.
     pub fn report(&self) -> (u64, usize, bool) {
         (self.wakes, self.rule.asked.len(), self.rule.awake)
+    }
+
+    pub fn is_kept_on(&self) -> bool {
+        self.rule.awake
     }
 }
 
@@ -216,22 +207,6 @@ impl Dispatch2<ExtIdleNotificationV1, Comp> for NoticeData {
     }
 }
 
-impl IdleInhibitHandler for Comp {
-    fn inhibit(&mut self, surface: WlSurface) {
-        *self.idle.keepers.entry(surface.id()).or_default() += 1;
-        self.schedule_redraw();
-    }
-
-    fn uninhibit(&mut self, surface: WlSurface) {
-        // (None: the surface went first.)
-        let Some(n) = self.idle.keepers.get_mut(&surface.id()) else { return };
-        *n -= 1;
-        if *n == 0 {
-            self.keeper_gone(&surface);
-        }
-    }
-}
-
 impl Comp {
     /// The person did something with a device: who was told that nobody is
     /// there is told now that someone is.
@@ -242,46 +217,11 @@ impl Comp {
         self.idle_timer();
     }
 
-    /// A surface is destroyed, or asks no longer. (Any surface, while the
-    /// screen is kept on: the one that asks may have been under it.)
-    pub fn keeper_gone(&mut self, surface: &WlSurface) {
-        if self.idle.keepers.remove(&surface.id()).is_some() || self.idle.rule.awake {
-            self.schedule_redraw();
-        }
-    }
-
-    /// Whether something on the screen keeps it on, looked at again: right
-    /// after a frame pass, drawn or not, and when the screen is given back.
-    /// Not in between: until the next pass, a surface that was hidden and is
-    /// shown again still has its old answer. So a request, its end and a
-    /// surface that goes only ask for a pass.
-    pub fn keep_awake_look(&mut self) {
-        if self.idle.keepers.is_empty() && !self.idle.rule.awake {
-            return;
-        }
-        let on = self.backend.is_active() && self.keeper_shown();
+    /// Something on the screen keeps it on, or nothing does (awake.rs).
+    pub fn idle_kept_on(&mut self, on: bool) {
         if self.idle.rule.keep_awake(on, self.start.elapsed()) {
             self.idle_timer();
         }
-    }
-
-    /// Whether the last frame showed a surface that asks to keep the screen
-    /// on: a window's or a layer surface's, with their popups and
-    /// subsurfaces; a cursor's or a drag's picture never. (Which app it is
-    /// goes from here to the shell's feed once the owner has said which apps
-    /// may ask.)
-    fn keeper_shown(&self) -> bool {
-        let mut shown = false;
-        let mut look = |s: &WlSurface, states: &SurfaceData| {
-            shown |= self.idle.keepers.contains_key(&s.id()) && surface_primary_scanout_output(s, states).is_some_and(|o| o == self.output);
-        };
-        for w in self.space.elements() {
-            w.with_surfaces(&mut look);
-        }
-        for l in layer_map_for_output(&self.output).layers() {
-            l.with_surfaces(&mut look);
-        }
-        shown
     }
 
     /// The timer, moved to when the next one is due.

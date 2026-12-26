@@ -1,6 +1,9 @@
-import { useLayoutEffect, useMemo, useRef, useState } from "react";
+import { useContext, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { controller } from "@rouge-kit/react";
+import type { FolderSnapshot } from "./folderCache.ts";
+import { FolderCacheContext } from "./useFolder.ts";
 import type { WindowStateController } from "./useWindowState.ts";
+import type { WindowState } from "./windowState.ts";
 
 interface Visit {
   readonly path: string;
@@ -14,6 +17,8 @@ export interface NavigationController {
   readonly canGoForward: boolean;
   readonly hasParent: boolean;
   readonly go: (path: string, selected?: readonly string[]) => void;
+  readonly select: (keys: readonly string[]) => void;
+  readonly openFolder: (key: string, shown: FolderSnapshot | undefined) => void;
   readonly step: (by: -1 | 1) => void;
   readonly parent: () => void;
   readonly setSearch: (value: string) => void;
@@ -26,6 +31,7 @@ export const useNavigation = controller(function useNavigation(
 ): NavigationController {
   const { state, update } = view;
   const { path, selected } = state;
+  const cache = useContext(FolderCacheContext);
   const [search, setSearch] = useState("");
   const [back, setBack] = useState<Visit[]>([]);
   const [forward, setForward] = useState<Visit[]>([]);
@@ -41,12 +47,34 @@ export const useNavigation = controller(function useNavigation(
   // the same snapshot the dialog accepts before touching local history.
   const isCurrent = () => visible.current === visit && view.get() === state;
 
+  const enter = (target: string, selection: readonly string[], from = visit) => {
+    update({ path: target, selected: selection });
+    setSearch("");
+    setBack([...back, from]);
+    setForward([]);
+  };
   const go = (target: string, selection: readonly string[] = []) => {
-    if (isCurrent() && target !== path) {
-      update({ path: target, selected: selection });
-      setSearch("");
-      setBack([...back, visit]);
-      setForward([]);
+    if (isCurrent() && target !== path) enter(target, selection);
+  };
+
+  // Table's Open can select a row and open it before React renders again.
+  // Only this render's row handlers share the exact state that selection wrote.
+  let justSelected: WindowState | undefined;
+  const select = (keys: readonly string[]) => {
+    if (!isCurrent()) return;
+    update({ selected: keys });
+    justSelected = keys.length === 1 ? view.get() : undefined;
+  };
+  const openFolder = (key: string, shown: FolderSnapshot | undefined) => {
+    // The table can keep its last rows while the parent is being replaced.
+    if (visible.current !== visit || !shown || shown.error || (cache && cache.get(path) !== shown)) return;
+    const current = view.get();
+    const target = path ? `${path}/${key}` : key;
+    if (current === state) {
+      enter(target, []);
+    } else if (current && current === justSelected && current.path === path
+      && current.selected.length === 1 && current.selected[0] === key) {
+      enter(target, [], { ...visit, selected: current.selected });
     }
   };
 
@@ -84,6 +112,8 @@ export const useNavigation = controller(function useNavigation(
     canGoForward: forward.length > 0,
     hasParent: path !== "",
     go,
+    select,
+    openFolder,
     step,
     parent: () => {
       const split = path.lastIndexOf("/");

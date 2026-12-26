@@ -1,0 +1,16 @@
+{
+  "name": "interface-app",
+  "private": true,
+  "version": "0.0.0",
+  "type": "module",
+  "license": "MIT",
+  "description": "The app whose bundle is kept with each published number of the framework's interface (kit/docs/interface-number.md)",
+  "kit": {
+    "id": "com.rougeos.test.Interface",
+    "name": "Interface",
+    "size": [520, 480],
+    "titleBar": "hidden",
+    "runsWithoutWindow": true,
+    "actions": [{ "name": "say", "input": "text" }]
+  }
+}

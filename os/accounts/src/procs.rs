@@ -16,7 +16,9 @@ fn uids_of(pid: &str) -> Option<Vec<u32>> {
 /// A process's four user IDs; none for a zombie or a dead process (State Z
 /// or X), which holds no file and is not waited for.
 fn uids_in(root: &std::path::Path, pid: &str) -> Option<Vec<u32>> {
-    let s = std::fs::read_to_string(root.join(pid).join("status")).ok()?;
+    // As bytes: a process's name, in the same file, may be any bytes.
+    let bytes = std::fs::read(root.join(pid).join("status")).ok()?;
+    let s = String::from_utf8_lossy(&bytes);
     let state = s.lines().find_map(|l| l.strip_prefix("State:")).map(str::trim_start).unwrap_or("");
     if state.starts_with('Z') || state.starts_with('X') {
         return None;
@@ -111,7 +113,7 @@ pub fn end_programs(ids: Ids) -> Result<usize, String> {
         fn now(&self) -> Duration { self.1.elapsed() }
         fn pause(&mut self) { std::thread::sleep(Duration::from_millis(50)) }
     }
-    end_with(&mut Real(ids, Instant::now()), ids.uid)
+    crate::slow::timed("ending the programs", || end_with(&mut Real(ids, Instant::now()), ids.uid))
 }
 
 /// What the ending loop does to the system (a fake one in the tests).
@@ -198,6 +200,15 @@ mod tests {
                            format!("Name:\tx\nState:\t{state}\nUid:\t{uid}\t{uid}\t{uid}\t{uid}\n")).unwrap();
         }
         root
+    }
+
+    #[test]
+    fn a_process_is_listed_whatever_bytes_its_name_has() {
+        let root = fake_proc(&[("20", "S (sleeping)", 1000)]);
+        std::fs::write(root.join("20").join("status"),
+                       b"Name:\t\xff\xfe\nState:\tS (sleeping)\nUid:\t1000\t1000\t1000\t1000\n").unwrap();
+        assert_eq!(uids_in(&root, "20"), Some(vec![1000; 4]));
+        let _ = std::fs::remove_dir_all(&root);
     }
 
     #[test]
