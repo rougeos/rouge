@@ -42,22 +42,33 @@ assumed.
 1. **A copy is taken from the session that has the keyboard.** From any other, Terminal shows "work wants to copy 3
    lines" in that session, with a Copy button.
 2. **A program is given what was copied only after a yes, and only right after the person pressed a key in that
-   session.** This is the rule proposed for every app (T781).
-3. **What a password manager copied is never given to a program that asks.** The person can still paste it.
+   session.** Terminal is ours, so this holds there whatever is answered for other apps (T781).
+3. **What a password manager marked as a password is never given to a program that asks.** The person can still paste it.
 4. **A no is answered at once, with nothing.** When the terminal is silent, Neovim stands still for 10 seconds. With an
    empty answer it goes on at once **(M)**.
 5. **Text first.** Command-line agents read a copied picture with `wl-paste` or `xclip` **(W)**. A newer sequence of
    kitty's carries pictures too **(S)**, and Terminal and our tools can add it later.
 
+When Terminal shows environments on other computers (D420), the same rules hold. The yes is kept for each environment on
+each computer.
+
 ## The tools
 
-A read-only folder of small programs of ours, shown in every environment whatever distribution it holds, and first in
-its path. `wl-copy` and `wl-paste` were tried as stand-ins, on our image, in Ubuntu and in Debian **(M)**:
+Small programs of ours, the same in every environment whatever distribution it holds. Each is shown there read-only as a
+file of its own in `/usr/local/bin`, where shells look before the distribution's own folders.
+
+A folder of our own, put first in the path, does not hold **(M)**: Debian's login shells set the path anew, and `sudo`
+sets its own in both Ubuntu and Debian. A file in `/etc/profile.d` mends the login shells and not `sudo`.
+
+`wl-copy` and `wl-paste` were tried as stand-ins, in rootless containers on our image **(M)**. In Ubuntu 24.04, Debian
+13, Fedora 43 and Alpine 3.21, `bash`, `sh`, `zsh` and `fish` as login shells and `sudo` all found ours first, also with
+the distribution's own `wl-copy` installed.
 
 - They use the terminal they were started in. To copy, they can also use that of the program that started them, such as
   an editor.
 - Inside tmux they use tmux's own commands. The plain sequence is lost there, while the tool reports success.
-- With no terminal, or no answer, they end with a message, after 2 seconds at most. Nothing hangs.
+- With no terminal, or no answer, they end with a message, after 2 seconds at most. So does a command run by `su -`, and
+  `sudo` inside tmux, from where tmux cannot be reached. Nothing hangs.
 
 The real tools also fail at once when there is no desktop to connect to **(M)**, so a distribution's own `wl-copy` does no
 harm.
@@ -65,8 +76,8 @@ harm.
 ## A linked app
 
 An editor linked to an environment is an app like any other, and its own copy and paste stay as they are. In its terminal
-its own rules hold, not ours: VS Code lets a program copy, and read without asking; Zed lets it copy only **(S)**. The
-rule for every app (T781) is then the only limit on what VS Code can hand on.
+its own rules hold, not ours: VS Code lets a program copy, and read without asking; Zed lets it copy only **(S)**. What
+VS Code can hand on is limited only by what VS Code is given itself, and that is T781's question.
 
 ## What to know before choosing
 
@@ -85,21 +96,24 @@ rule for every app (T781) is then the only limit on what VS Code can hand on.
 
 ## For the owner
 
-May a program in a dev environment read what you last copied, when you have not pasted it yourself? This is what Neovim's
-`"+p` and `wl-paste` do.
+May a program in a dev environment read what you last copied, when you have not pasted it yourself?
 
-What others do when a program asks through the terminal: iTerm2 and Ghostty ask the person. Windows Terminal and
-Alacritty do not answer. VS Code answers without asking **(S)**. On a Mac, `pbpaste` needs no terminal and reads at any
-time **(A)**.
+Your own copy and paste in Terminal always work. As proposed, programs there may also copy without asking. This is only
+about a program that reads by itself, such as an editor with a paste key of its own, or a script.
 
-1. **Ask the first time in each environment, and keep the answer** (recommended): "Let programs in work read what you
-   copy?", with Allow and Don't Allow, and a switch on the environment's page. After one yes everything works. After a no
-   the person's own paste still does.
-2. **Never.** Nothing to explain, but `"+p` and `wl-paste` never work.
-3. **Always, without asking.** Any package in the environment can then read what is copied while the person types there.
+What you copied may be a password or a private message, from any app. A yes for your editor is also a yes for every
+package installed in that environment. Whatever you choose, it works only in the session you are typing in, right after
+you press a key, and never for what a password manager marked as a password.
+
+1. **Ask me once for each environment, and keep the answer** (recommended): "Let programs in work read what you copy?" It
+   can be changed in Settings. The cost is one question.
+2. **Never.** Nothing to answer, but such an editor's own paste key and such scripts get nothing.
+3. **Always, without asking.** Everything works at once, and any package there can read what you copied while you type.
+
+iTerm2 and Ghostty ask, Windows Terminal does not allow it, and VS Code allows it without asking **(S)**.
 
 ## The order of work
 
-1. The tools' folder, with the environments themselves (T826).
+1. The tools, with the environments themselves (T826).
 2. The rules, with Terminal. The question to the person comes with them.
 3. Pictures.
