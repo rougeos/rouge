@@ -1,4 +1,10 @@
+# The power modes (T899, T1620).
+#
 # The firmware's platform profile comes with a driver that udev loads, often
-# after the power modes' daemon has looked for it once, or was not started for
-# want of anything to drive (T899). It looks again; the chosen mode is kept.
-ACTION=="add", SUBSYSTEM=="platform-profile", RUN+="/usr/bin/systemctl --no-block restart power-profiles-daemon.service"
+# after the service has looked for it once, or was not started for want of
+# anything to drive. It is started again; the chosen mode is kept.
+ACTION=="add|remove", SUBSYSTEM=="platform-profile", RUN+="/usr/bin/systemctl --no-block restart rouge-power-modes.service"
+# The charger came or went: the balanced mode differs on battery. Nothing
+# happens where the service does not run.
+ACTION=="add|change", SUBSYSTEM=="power_supply", ATTR{type}=="Mains|USB", RUN+="/usr/bin/systemctl --no-block try-reload-or-restart rouge-power-modes.service"
+ACTION=="remove", SUBSYSTEM=="power_supply", RUN+="/usr/bin/systemctl --no-block try-reload-or-restart rouge-power-modes.service"

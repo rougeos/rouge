@@ -1,56 +1,97 @@
-# The power modes of the battery menu: power-profiles-daemon, which
-# freedesktop-sdk does not have (task T899; os/docs/power-modes.md). Its
-# program, its bus and polkit files; the unit is ours (files/power-modes).
-# Built with meson, by hand as rouge/flatpak.bst is, so that our project
-# declares no new plugin.
+# The power modes of the battery menu (tasks T899, T1620;
+# os/docs/power-modes.md): rouge-power-modes, a program of ours that runs as
+# root (os/services/power-modes), with its unit, bus rules, polkit action and
+# udev rule (files/power-modes). In rouge/ and not services/: a D-Bus policy,
+# a polkit action and a udev rule are outside what a service may install.
 kind: manual
 
 sources:
-- kind: git_repo
-  url: freedesktop:upower/power-profiles-daemon.git
-  track: '*.*'
-  ref: 0.30-0-g5b4994c8a91290481bef87a5bae95391d0ec677f
+- kind: local
+  path: services/power-modes
+  directory: services/power-modes
 - kind: local
   path: files/power-modes
-  directory: rouge
+  directory: files
+- kind: cargo-vendor
+  manifest: services/power-modes/Cargo.toml
+  ref: f3a5ce75ace8e00206e55516ba75b7d9eba31760ce369043239ef061a5d522db
 
 build-depends:
-- freedesktop-sdk.bst:public-stacks/buildsystem-meson.bst
-- freedesktop-sdk.bst:components/systemd.bst
+- freedesktop-sdk.bst:public-stacks/buildsystem-rust.bst
 
 depends:
 - freedesktop-sdk.bst:public-stacks/runtime-minimal.bst
-- freedesktop-sdk.bst:components/glib.bst
-- freedesktop-sdk.bst:components/libgudev.bst
+# Asked about every change of the mode.
 - freedesktop-sdk.bst:components/polkit.bst
-- freedesktop-sdk.bst:components/upower.bst
+
+environment:
+  CARGO_HOME: '%{build-root}/.cargo-home'
+  MAXJOBS: '%{max-jobs}'
+
+environment-nocache:
+- MAXJOBS
+
+variables:
+  # Cargo's release profile strips (Cargo.toml).
+  strip-binaries: ''
+  name: rouge-power-modes
+  unitdir: '%{indep-libdir}/systemd/system'
+  licensedir: '%{datadir}/licenses/%{name}'
 
 config:
   build-commands:
-  - |
-    meson setup _build --prefix="%{prefix}" --libexecdir="%{libexecdir}" --sysconfdir="%{sysconfdir}" \
-      --localstatedir="%{localstatedir}" --buildtype=plain -Db_pie=true --wrap-mode=nodownload \
-      -Dsystemdsystemunitdir="%{indep-libdir}/systemd/system" \
-      -Dtests=false -Dgtk_doc=false -Dpylint=disabled -Dmanpage=disabled -Dbashcomp=disabled
-  - meson compile -C _build
-
+  - cargo build --release --frozen --offline --manifest-path services/power-modes/Cargo.toml --jobs "${MAXJOBS}"
+  - cargo test --release --frozen --offline --manifest-path services/power-modes/Cargo.toml --jobs "${MAXJOBS}"
   install-commands:
-  - env DESTDIR="%{install-root}" meson install -C _build --no-rebuild
-  # The unit is ours, in place of its own.
-  - install -Dm644 -t "%{install-root}%{indep-libdir}/systemd/system" rouge/power-profiles-daemon.service
-  - install -Dm644 -t "%{install-root}%{datadir}/dbus-1/system.d" rouge/rouge-power-modes.conf
-  - install -Dm644 -t "%{install-root}%{datadir}/polkit-1/rules.d" rouge/10-rouge-power-modes.rules
-  - install -Dm644 -t "%{install-root}%{indep-libdir}/udev/rules.d" rouge/60-rouge-power-modes.rules
-  - install -d "%{install-root}%{indep-libdir}/systemd/system/multi-user.target.wants"
-  - ln -s ../power-profiles-daemon.service "%{install-root}%{indep-libdir}/systemd/system/multi-user.target.wants/power-profiles-daemon.service"
-  # The bus does not start it (the unit says why).
-  - rm -r "%{install-root}%{datadir}/dbus-1/system-services"
-  # Its command, a script on Python's GLib, which the image does not carry.
-  - rm "%{install-root}%{bindir}/powerprofilesctl"
-  # Its licence (GPL, version 3 or later), as freedesktop-sdk's elements do.
+  - install -Dm755 -t "%{install-root}%{libexecdir}/%{name}" services/power-modes/target/release/rouge-power-modes
+  - install -Dm644 -t "%{install-root}%{unitdir}" files/rouge-power-modes.service
+  - install -Dm644 -t "%{install-root}%{datadir}/dbus-1/system.d" files/rouge-power-modes.conf
+  - install -Dm644 -t "%{install-root}%{datadir}/polkit-1/actions" files/org.freedesktop.UPower.PowerProfiles.policy
+  - install -Dm644 -t "%{install-root}%{indep-libdir}/udev/rules.d" files/60-rouge-power-modes.rules
+  - install -d "%{install-root}%{unitdir}/multi-user.target.wants"
+  - ln -s ../rouge-power-modes.service "%{install-root}%{unitdir}/multi-user.target.wants/rouge-power-modes.service"
+  # The licence of every crate in Cargo.lock, as services/power/power.bst does.
+  - install -Dm644 services/power-modes/LICENSE "%{install-root}%{licensedir}/LICENSE"
   - |
-    %{install-licenses}
-
-public:
-  cpe:
-    product: power-profiles-daemon
+    set -eu
+    v=.cargo-home/vendor
+    out="%{install-root}%{licensedir}/crates"
+    want=0; name=""; ver=""
+    while IFS= read -r line; do
+      case "$line" in
+        '[[package]]') name=""; ver="" ;;
+        'name = "'*) name=${line#name = \"}; name=${name%\"} ;;
+        'version = "'*) ver=${line#version = \"}; ver=${ver%\"} ;;
+        'source = '*)
+          want=$((want + 1))
+          [ -d "$v/$name-$ver" ] || { echo "licences: $name $ver is in the lock file but not vendored"; exit 1; } ;;
+      esac
+    done < services/power-modes/Cargo.lock
+    have=$(( $(ls "$v" | wc -l) ))
+    [ "$have" -eq "$want" ] || { echo "licences: $have vendored folders, $want packages in the lock file"; exit 1; }
+    mkdir -p "$out"
+    printf 'crate\tlicence field\tfiles\n' > "$out/INDEX"
+    n=0
+    for d in "$v"/*/; do
+      d=${d%/}; c=${d##*/}
+      lic=""; lf=""; files=""
+      while IFS= read -r l; do
+        case "$l" in
+          'license = "'*) [ -n "$lic" ] || { lic=${l#license = \"}; lic=${lic%\"}; } ;;
+          'license-file = "'*) [ -n "$lf" ] || { lf=${l#license-file = \"}; lf=${lf%\"}; } ;;
+        esac
+      done < "$d/Cargo.toml"
+      for f in "$d"/*; do
+        case "${f##*/}" in
+          [Ll][Ii][Cc][Ee][Nn][CcSs][Ee]* | [Cc][Oo][Pp][Yy][Ii][Nn][Gg]* | [Nn][Oo][Tt][Ii][Cc][Ee]* | [Uu][Nn][Ll][Ii][Cc][Ee][Nn][Ss][Ee]*)
+            files="$files ${f##*/}" ;;
+        esac
+      done
+      case " $files " in *" ${lf##*/} "*) ;; *) [ -z "$lf" ] || [ ! -e "$d/$lf" ] || files="$files $lf" ;; esac
+      [ -n "$lic$files" ] || { echo "licences: $c has neither a licence file nor a licence field"; exit 1; }
+      [ -z "$files" ] || mkdir -p "$out/$c"
+      for f in $files; do cp -R "$d/$f" "$out/$c/"; done
+      printf '%s\t%s\t%s\n' "$c" "${lic:-(none)}" "${files# }" >> "$out/INDEX"
+      n=$((n + 1))
+    done
+    echo "licences: $have vendored crates, $want packages of the lock file besides ours, $n folders"

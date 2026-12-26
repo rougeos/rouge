@@ -1,0 +1,28 @@
+[package]
+name = "rouge-power-modes"
+version = "0.1.0"
+edition = "2024"
+license = "MIT"
+description = "The power modes of the battery menu, for the whole machine (os/docs/power-modes.md)"
+publish = false
+
+# A workspace and lock file of its own.
+[workspace]
+
+[[bin]]
+name = "rouge-power-modes"
+path = "src/main.rs"
+
+[dependencies]
+libc = "0.2"
+tokio = { version = "1", default-features = false, features = ["macros", "rt", "signal", "sync", "time"] }
+# Always tokio, never default async-io (avoids 2 wakeups/s timer thread).
+zbus = { version = "5", default-features = false, features = ["tokio"] }
+
+[profile.release]
+opt-level = "s"
+lto = "thin"
+codegen-units = 1
+strip = "symbols"
+debug = false
+panic = "abort"

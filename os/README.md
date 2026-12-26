@@ -56,7 +56,7 @@ The specs that matter most here: [07](../specs/07-from-source-base.md) (why a fr
 | [mac-vm.md](docs/mac-vm.md) | `os/tools/mac-vm`: the aarch64 TEST image in a VM on an Apple Silicon Mac, with a screen (T209). |
 | [node.md](docs/node.md) | Node from source: what is shared, what it costs, how to move its version. |
 | [picture-helper.md](docs/picture-helper.md) | The picture helper: how a program gets the pixels of a picture or a PDF page it does not trust. The interface, and what it costs (T675). |
-| [power-modes.md](docs/power-modes.md) | The battery menu's power modes: how a program reads and sets them, which computers have none and how that reads, and who may change them (T899). |
+| [power-modes.md](docs/power-modes.md) | The battery menu's power modes: how a program reads and sets them, which computers have none and how that reads, what each mode writes, and who may change them (T899, T1620). |
 | [sealing.md](docs/sealing.md) | What the image binds to the machine today, for whoever adds a second backend beside the TPM (T229). |
 | [service.md](docs/service.md) | Adding a service: the element, the hardened units, state, the caller check, the tests. |
 | [upstream.md](docs/upstream.md) | The running list of changes we carry that their projects should have. |

@@ -1,18 +1,18 @@
-# The power modes of the battery menu (T899): power-profiles-daemon, in a unit
-# of ours in place of its own (os/docs/power-modes.md, os/docs/service.md).
+# The power modes of the battery menu (T899, T1620): rouge-power-modes, ours
+# (os/services/power-modes; os/docs/power-modes.md).
 #
 # It runs only where the kernel offers something to drive, and the bus does not
 # start it: a program that asks on another computer is told at once that there
-# is no such name, which means no modes. Started by the bus and stopped by a
-# condition, the same question would wait 25 seconds; with no condition the
-# daemon answers "balanced" and leaves (both seen).
+# is no such name, which means no modes.
 [Unit]
 Description=Power modes
 # One of these: the processor's energy preference (AMD, Intel), its older form
-# on Intel, the firmware's platform profile.
+# on Intel, the firmware's platform profile (its one file, or on a computer
+# without ACPI a device of its own).
 ConditionPathExistsGlob=|/sys/devices/system/cpu/cpufreq/policy*/energy_performance_preference
 ConditionPathExistsGlob=|/sys/devices/system/cpu/cpu*/power/energy_perf_bias
 ConditionPathExists=|/sys/firmware/acpi/platform_profile
+ConditionPathExistsGlob=|/sys/class/platform-profile/*
 # There before anybody signs in, so that the menu's first question is answered.
 Before=systemd-user-sessions.service
 # udev starts it again for each platform profile that appears (our rule), and
@@ -30,22 +30,20 @@ BusName=org.freedesktop.UPower.PowerProfiles
 TimeoutStartSec=5
 TimeoutStartFailureMode=kill
 TimeoutStopSec=2
-# Not the placeholder, which offers two modes that do nothing. Not the
-# actions, which change more than the processor: how a device charges, and
-# the colors of the screen on AMD's laptops.
-ExecStart=/usr/libexec/power-profiles-daemon --block-driver=placeholder \
-    --block-action=trickle_charge --block-action=amdgpu_panel_power --block-action=amdgpu_dpm
+ExecStart=/usr/libexec/rouge-power-modes/rouge-power-modes
+# The charger came or went (our udev rule): the mode is written again.
+ExecReload=/usr/bin/kill -HUP $MAINPID
 # 1: nothing to drive after all.
 RestartPreventExitStatus=1
 Restart=on-failure
 RestartSec=1
-# The chosen mode, for as long as the computer runs: /var is in memory.
-StateDirectory=power-profiles-daemon
-StateDirectoryMode=0700
+# The chosen mode, for as long as the computer runs: /run is new at each start.
+RuntimeDirectory=rouge-power-modes
+RuntimeDirectoryMode=0700
+RuntimeDirectoryPreserve=yes
 UMask=0077
 # Root, because the kernel's files are root's; with no capability, because
-# being their owner is enough. (Its own unit keeps CAP_SYS_ADMIN, which
-# PrivateUsers= makes worth nothing outside.)
+# being their owner is enough.
 CapabilityBoundingSet=
 AmbientCapabilities=
 NoNewPrivileges=yes
@@ -55,18 +53,18 @@ ProtectHome=yes
 PrivateTmp=yes
 PrivateDevices=yes
 DevicePolicy=closed
+# The bus is all it speaks to. It hears of the charger from udev, through a
+# reload: the kernel's events do not reach a network of its own.
 PrivateNetwork=yes
 IPAddressDeny=any
-# The bus. It looks a device up through udev's library, which also asks for a
-# netlink socket to hear of changes, and does without: the daemon reads what
-# it wants to follow (a laptop on a lap) from files.
 RestrictAddressFamilies=AF_UNIX
 PrivateIPC=yes
 KeyringMode=private
-# Of the kernel's files it can write the platform profile and the processors'
-# folder, less four parts of it that it only reads or does not use. It writes
-# cpufreq/policy*/ and cpu*/power/energy_perf_bias there; the rest of cpu*/
-# stays open to it, as a path here cannot hold a pattern.
+# Of the kernel's files it can write the platform profile's one file and the
+# processors' folder, less four parts of it that it only reads or does not use.
+# It writes cpufreq/policy*/ and cpu*/power/energy_perf_bias there; the rest of
+# cpu*/ stays open to it, as a path here cannot hold a pattern. A variant for
+# computers without ACPI names its platform profile in a drop-in.
 ProtectKernelTunables=yes
 ReadWritePaths=/sys/devices/system/cpu -/sys/firmware/acpi/platform_profile
 ReadOnlyPaths=-/sys/devices/system/cpu/smt -/sys/devices/system/cpu/cpuidle
@@ -76,9 +74,10 @@ ProtectKernelLogs=yes
 ProtectControlGroups=yes
 ProtectClock=yes
 ProtectHostname=yes
-# It sees no other process. The rest of /proc stays: it reads cpuinfo.
+# It sees no other process.
 PrivatePIDs=yes
 ProtectProc=invisible
+ProcSubset=pid
 RestrictNamespaces=yes
 RestrictRealtime=yes
 RestrictSUIDSGID=yes
@@ -89,6 +88,6 @@ SystemCallFilter=@system-service
 SystemCallFilter=~@privileged @resources @aio
 SystemCallErrorNumber=EPERM
 LimitCORE=0
-MemoryMax=64M
+MemoryMax=32M
 MemorySwapMax=0
 TasksMax=16

@@ -4577,19 +4577,22 @@ def t_play():
               "that went well")
     checks14, ev14 = {}, []
     # G15, recorded from the same machine, at the end of G8's second session
-    # (task T899, os/docs/power-modes.md): os/tests/power-modes-guest.py holds
+    # (tasks T899, T1620, os/docs/power-modes.md): os/tests/power-modes-guest.py holds
     # the checks.
     title15 = "The person in front changes the power mode, nobody else does, and a machine with no modes says so at once"
     crit15 = ("os/tests/power-modes-guest.py, as root in the signed-in user's second session. The unit is wanted at every start and ordered "
               "before systemd-user-sessions.service. With its conditions met by nothing it does not run, and a question to "
               "org.freedesktop.UPower.PowerProfiles fails in under 2 s with ServiceUnknown. With an Intel processor's files made in memory "
-              "(UMOCKDEV_DIR, the daemon's own way for tests; a virtual machine has none), five starts are each followed by a first question that "
-              "reads power-saver, balanced and performance. A program of the user's manager sets performance and power-saver, and the "
-              "processor's file reads performance and power; another account is refused by polkit and the file stays, and root is not refused; the same "
-              "user's program is refused while their session is in the background (chvt 1), and not once it is back. In the tests' Flatpak app, "
-              "also started with --system-talk-name, the same call finds no bus to connect to and the file stays; outside it works. BatteryAware, which Rouge "
-              "does not offer, is refused by polkit to the person in front and not to root. HoldProfile, "
-              "SetActionEnabled and the daemon's old name are refused by the bus to root, and ReleaseProfile to another account. With a stand-in that never takes the name and ignores the order to end, "
+              "(the test's drop-in binds made-up folders over the processors', /sys/class and /sys/firmware; a virtual machine has none to drive), five "
+              "starts are each followed by a first question that reads power-saver, balanced and performance. A program of the user's manager sets "
+              "performance and power-saver, and the processor's file reads performance and power; another account is refused by polkit and the file "
+              "stays, and root is not refused; the same user's program is refused while their session is in the background (chvt 1), and not once it "
+              "is back. In the tests' Flatpak app, also started with --system-talk-name, the same call finds no bus to connect to and the file stays; "
+              "outside it works. BatteryAware reads true and neither the person in front nor root can set it. HoldProfile and SetActionEnabled are "
+              "refused by the bus to root, and ReleaseProfile to another account; the name from before 2024 is not there. With a battery and an "
+              "unplugged charger made up, a reload of the unit writes balance_power, and plugged in again balance_performance. A restart of the "
+              "service keeps the mode. Asked to stop, it ends at once. A platform profile with low-power and balanced alone, as a device under /sys/class, gives those two modes, "
+              "power-saver writes low-power and performance is refused. With a stand-in that never takes the name and ignores the order to end, "
               "systemd-user-sessions.service, started after it, is up in under 8 s. Recorded: the unit's state and "
               "the modes of the machine as it started")
     checks15, ev15 = {}, []
