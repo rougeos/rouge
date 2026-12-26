@@ -604,9 +604,11 @@ fn run(args: Args, start: Instant, notify: Option<String>, credentials: Option<P
     state.sessions.start(screen);
     state.restore.start(record, date);
     // Who says that the session ends. (Without them our own order to stop is the word.)
-    let _ending_file = notify.as_ref().map(|unit| {
+    let is_session = notify.is_some();
+    state.manager = session::Manager::new(notify);
+    let _ending_file = is_session.then(|| {
         match login::start(&state.handle) {
-            Ok(login) => state.away_start(login, unit.clone(), std::env::var_os("ROUGE_IDLE_AFTER_FILE")),
+            Ok(login) => state.away_start(login, std::env::var_os("ROUGE_IDLE_AFTER_FILE")),
             Err(e) => tracing::warn!("the login service is not asked when the machine stops, nor told that nobody is there: {e}"),
         }
         ending::listen(&runtime, &state.handle).map_err(|e| tracing::warn!("no socket for the session's end: {e}")).ok()
@@ -621,9 +623,9 @@ fn run(args: Args, start: Instant, notify: Option<String>, credentials: Option<P
     // The contract's order: socket listening, WAYLAND_DISPLAY in the
     // manager's environment, then READY=1. READY=1 waits for the shell's
     // processes (their exclusive zones), at most to a bound (T351).
-    if let Some(ns) = notify {
+    if is_session {
         session::export_environment(&socket_name, session.as_deref())?;
-        shell::wait_ready(&mut state, ns, format!("listening on {socket_name}"), start);
+        shell::wait_ready(&mut state, format!("listening on {socket_name}"), start);
     }
     let screen = state.main_screen();
     state.screens[screen].frames.ready_ms = Some(state.ms_since_start());
