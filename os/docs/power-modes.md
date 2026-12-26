@@ -88,7 +88,7 @@ It runs as root, because the kernel's files are root's, with no capability and i
 
 Of `/sys` it can write the platform profile's one file and `/sys/devices/system/cpu`, less `smt`, `cpuidle`, `intel_pstate` and `amd_pstate`. It needs less than that: `cpufreq/policy*/` and `cpu*/power/energy_perf_bias`. The rest of each `cpu*` folder, `online` among it, stays open to it, because systemd takes no pattern there.
 
-On a computer without ACPI the platform profile is a file under its own device in `/sys/devices`, which this unit does not open: the hardware variant names it in a drop-in. **The Apple variant's drop-in is not written yet**, so those laptops have no modes until it is.
+On a computer without ACPI the platform profile is a file under its own device in `/sys/devices`, which this unit does not open: the hardware variant names it in a drop-in. A profile the unit does not open to the service is not offered. **The Apple variant's drop-in is not written yet**, so those laptops have no modes until it is.
 
 It is ordered before `systemd-user-sessions.service`, which lets people sign in. A service that hangs, or a polkit that does not start, holds that up once, for 5 to 6 seconds. It is then tried again about every 6 seconds, 20 times in all.
 

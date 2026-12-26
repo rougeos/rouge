@@ -243,6 +243,16 @@ fn the_class_device_only_where_the_one_file_is_not() {
 }
 
 #[test]
+fn a_profile_that_cannot_be_written_is_not_offered() {
+    let t = Tree::new("closed");
+    t.firmware("low-power balanced");
+    // A folder, which nobody can open to write, root included.
+    fs::remove_file(t.0.join(PROFILE)).unwrap();
+    fs::create_dir(t.0.join(PROFILE)).unwrap();
+    assert!(Machine::find(&t.0).offered().is_empty());
+}
+
+#[test]
 fn a_change_from_outside_is_followed_and_not_written_over() {
     let t = Tree::new("outside");
     t.firmware("low-power quiet balanced performance");

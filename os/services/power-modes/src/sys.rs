@@ -82,7 +82,10 @@ fn platform_at(profile: PathBuf, choices: &Path) -> Option<Platform> {
         .split_whitespace()
         .map(String::from)
         .collect();
-    (modes::usable(&choices) && profile.exists()).then_some(Platform { profile, choices })
+    // One the unit does not open to us is not ours to offer. Opening it
+    // writes nothing.
+    let writable = fs::OpenOptions::new().write(true).open(&profile).is_ok();
+    (modes::usable(&choices) && writable).then_some(Platform { profile, choices })
 }
 
 /// The kernel's one file for all platform profiles where it is there, else
