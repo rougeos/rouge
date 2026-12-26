@@ -6,7 +6,25 @@ import { spawn } from "node:child_process";
 import { once } from "node:events";
 import { fileURLToPath } from "node:url";
 
-if (process.argv[2] === "program") {
+if (process.argv[2] === "area") {
+  globalThis.__kitShellFeed = 3;
+  const { askForDesktopEdge, sayMotion, watchDesktopArea } = await import("../src/index.ts");
+  const say = (...what) => process.stdout.write(`SAW ${JSON.stringify(what)}\n`);
+  let isAsked = false;
+  watchDesktopArea((area) => {
+    say("area", area ?? null);
+    if (area !== undefined && !isAsked) {
+      isAsked = true;
+      sayMotion(true);
+      askForDesktopEdge(392);
+      askForDesktopEdge(undefined);
+      sayMotion(false);
+    }
+  });
+  // Before any line: nothing is known of the compositor, so nothing is said to it.
+  sayMotion(true);
+  askForDesktopEdge(392);
+} else if (process.argv[2] === "program") {
   globalThis.__kitShellFeed = 3;
   const { askForLauncher, launcherOpening, watchCapsLock, watchFocus, watchLauncher, watchSystemKeys } = await import("../src/index.ts");
   const say = (...what) => process.stdout.write(`SAW ${JSON.stringify(what)}\n`);
@@ -25,8 +43,8 @@ if (process.argv[2] === "program") {
   say("at first", now ?? null);
 } else {
   /** What the program saw of `writes`, each written on its own, and what it said back. */
-  const seen = async (writes) => {
-    const child = spawn(process.execPath, [fileURLToPath(import.meta.url), "program"], { stdio: ["ignore", "pipe", "inherit", "pipe"], timeout: 20_000 });
+  const seen = async (writes, program = "program") => {
+    const child = spawn(process.execPath, [fileURLToPath(import.meta.url), program], { stdio: ["ignore", "pipe", "inherit", "pipe"], timeout: 20_000 });
     const closed = once(child, "close");
     let out = "";
     let back = "";
@@ -90,5 +108,21 @@ if (process.argv[2] === "program") {
 
   test("a feed of another version is not read", async () => {
     assert.deepEqual(await seen(['{"feed":2}\n{"launcher":"opened"}\n']), { saw: [["at first", null]], back: "" });
+  });
+
+  test("the desktop's edge is told as the compositor says it, and only a compositor that says it is told anything (T1732)", async () => {
+    const without = await seen(['{"feed":1}\n{"focus":null,"capsLock":false}\n'], "area");
+    assert.deepEqual(without, { saw: [], back: "" });
+    const lines = [
+      { feed: 1 },
+      { area: { end: 0, backs: 0 } },
+      // The same again, for something else that changed: said once.
+      { capsLock: true, area: { end: 0, backs: 0 } },
+      { area: { end: 392, backs: 0 } },
+      { area: { end: 0, backs: 1, why: "press" } },
+    ].map((l) => `${JSON.stringify(l)}\n`);
+    const { saw, back } = await seen(lines, "area");
+    assert.deepEqual(saw.map(([, area]) => area && [area.end, area.backs, area.why ?? null]), [[0, 0, null], [392, 0, null], [0, 1, "press"], null]);
+    assert.equal(back, '{"motion":"reduced"}\n{"area":"in","end":392}\n{"area":"back"}\n{"motion":"full"}\n');
   });
 }
