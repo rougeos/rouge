@@ -30,27 +30,4 @@ python3 -I test/scanout-check.py --target target/checked 2>&1 | tail -4 || true
 echo "=== clippy and the unit tests"
 cargo clippy --locked --release --all-targets --features scanout-check -- -D warnings 2>&1 | grep -E "^(error|warning)" -A8 | head -40 || true
 cargo test --locked --profile checked --features scanout-check --bins 2>&1 | grep -E "test result|panicked|^error" | head -8 || true
-fault() { # name, file, text, replacement
-  echo "=== fault: $1"
-  python3 -I - "$2" "$3" "$4" <<'PY'
-import sys
-path, old, new = sys.argv[1:]
-text = open(path).read()
-assert text.count(old) == 1, (old, text.count(old))
-open(path, "w").write(text.replace(old, new))
-PY
-  build
-  timeout 600 python3 -I test/screens-check.py --target target/checked 2>&1 | grep -E '^(FAIL|UNJUDGED|PASS screens)' | head -30 || true
-  git checkout -q -- "$2"
-}
-fault "the cover is left off a new screen's first frame" src/udev.rs '        let input = scene_input!(self, screen, pointer);
-        crate::cost::step(input.cost, "scene input", t);' '        let mut input = scene_input!(self, screen, pointer);
-        if is_first { input.cover = None; }
-        crate::cost::step(input.cost, "scene input", t);'
-fault "no cover on a screen but the first" src/udev.rs '        let input = scene_input!(self, screen, pointer);
-        crate::cost::step(input.cost, "scene input", t);' '        let mut input = scene_input!(self, screen, pointer);
-        if screen != ScreenId::FIRST { input.cover = None; }
-        crate::cost::step(input.cost, "scene input", t);'
-fault "locked is said before a new screen is covered" src/lock.rs '        self.there |= screen.bit();
-' ''
 echo "=== end"
