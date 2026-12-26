@@ -6,6 +6,7 @@ import { BRAND } from '../../brand'
 import { Button } from '../../components/button'
 import { Eyebrow } from '../../components/eyebrow'
 import { RfdCategorySelect } from '../../components/rfdCategorySelect'
+import { RfdFeaturedCard } from '../../components/rfdFeaturedCard'
 import { RfdRow } from '../../components/rfdRow'
 import { RfdSearchInput } from '../../components/rfdSearchInput'
 import { RfdStatusFilter } from '../../components/rfdStatusFilter'
@@ -14,7 +15,9 @@ import { DEFAULT_LOCALE, translate, useTranslations } from '../../i18n'
 import {
   RFD_CATEGORIES,
   RFD_COUNTS,
+  RFD_FEATURED,
   RFD_INDEX,
+  RFD_RAW_TOTAL,
   filterRfds,
   getCategoryCounts,
 } from '../../lib/rfds'
@@ -137,6 +140,35 @@ const RepoLink = tiwi.a`
   focus-visible:ring-focus-ring
 `
 
+const FeaturedStack = tiwi.div`
+  space-y-6
+`
+
+const SectionHeader = tiwi.div`
+  max-w-2xl
+  space-y-2
+`
+
+const SectionTitle = tiwi.h2`
+  text-xl
+  font-semibold
+  text-primary
+  sm:text-2xl
+`
+
+const SectionLead = tiwi.p`
+  text-sm
+  leading-relaxed
+  text-secondary
+`
+
+const FeaturedGrid = tiwi.div`
+  grid
+  grid-cols-1
+  gap-4
+  md:grid-cols-2
+`
+
 const ArchiveStack = tiwi.div`
   space-y-5
 `
@@ -198,7 +230,7 @@ const EmptyCard = tiwi.div`
   text-center
 `
 
-const EmptyTitle = tiwi.h2`
+const EmptyTitle = tiwi.h3`
   text-base
   font-semibold
   text-primary
@@ -208,6 +240,64 @@ const EmptyDescription = tiwi.p`
   max-w-md
   text-sm
   text-secondary
+`
+
+const RawLogNotice = tiwi.div`
+  flex
+  flex-col
+  gap-4
+  rounded-2xl
+  border
+  border-line-0
+  bg-surface-2
+  p-5
+  sm:flex-row
+  sm:items-center
+  sm:justify-between
+  sm:p-6
+`
+
+const RawLogCopy = tiwi.div`
+  max-w-xl
+  space-y-1
+`
+
+const RawLogTitle = tiwi.h2`
+  text-sm
+  font-semibold
+  text-primary
+`
+
+const RawLogDescription = tiwi.p`
+  text-sm
+  leading-relaxed
+  text-secondary
+`
+
+const RawLogLink = tiwi.a`
+  inline-flex
+  min-h-10
+  shrink-0
+  items-center
+  justify-center
+  self-start
+  rounded-lg
+  border
+  border-line-1
+  bg-surface-1
+  px-3.5
+  py-2
+  text-xs
+  font-medium
+  text-primary
+  transition-colors
+  hover:bg-fill-1
+  sm:min-h-0
+  sm:self-center
+
+  focus-visible:outline-none
+  focus-visible:ring-2
+  focus-visible:ring-focus-ring
 `
 
 //
@@ -301,6 +391,8 @@ const RfdsIndexPage: FC = () => {
     })
   }
 
+  const showFeaturedSection = !hasActiveFilters && RFD_FEATURED.length > 0
+
   return (
     <>
       <SectionContainer spacing="hero">
@@ -315,18 +407,24 @@ const RfdsIndexPage: FC = () => {
                 <StatDot $tone="accent" aria-hidden="true" />
                 <span>{t('rfds.stats.total', { count: RFD_COUNTS.total })}</span>
               </StatItem>
-              <StatItem>
-                <StatDot $tone="positive" aria-hidden="true" />
-                <span>{t('rfds.stats.decided', { count: RFD_COUNTS.decided })}</span>
-              </StatItem>
-              <StatItem>
-                <StatDot $tone="warning" aria-hidden="true" />
-                <span>{t('rfds.stats.refined', { count: RFD_COUNTS.refined })}</span>
-              </StatItem>
-              <StatItem>
-                <StatDot $tone="muted" aria-hidden="true" />
-                <span>{t('rfds.stats.superseded', { count: RFD_COUNTS.superseded })}</span>
-              </StatItem>
+              {RFD_COUNTS.decided > 0 ? (
+                <StatItem>
+                  <StatDot $tone="positive" aria-hidden="true" />
+                  <span>{t('rfds.stats.decided', { count: RFD_COUNTS.decided })}</span>
+                </StatItem>
+              ) : undefined}
+              {RFD_COUNTS.refined > 0 ? (
+                <StatItem>
+                  <StatDot $tone="warning" aria-hidden="true" />
+                  <span>{t('rfds.stats.refined', { count: RFD_COUNTS.refined })}</span>
+                </StatItem>
+              ) : undefined}
+              {RFD_COUNTS.superseded > 0 ? (
+                <StatItem>
+                  <StatDot $tone="muted" aria-hidden="true" />
+                  <span>{t('rfds.stats.superseded', { count: RFD_COUNTS.superseded })}</span>
+                </StatItem>
+              ) : undefined}
             </StatsBar>
           </HeaderStack>
 
@@ -336,8 +434,30 @@ const RfdsIndexPage: FC = () => {
         </HeroLayout>
       </SectionContainer>
 
+      {showFeaturedSection ? (
+        <SectionContainer spacing="compact" hasTopBorder>
+          <FeaturedStack>
+            <SectionHeader>
+              <Eyebrow>{t('rfds.featured.eyebrow')}</Eyebrow>
+              <SectionTitle>{t('rfds.featured.title')}</SectionTitle>
+              <SectionLead>{t('rfds.featured.description')}</SectionLead>
+            </SectionHeader>
+
+            <FeaturedGrid>
+              {RFD_FEATURED.map(rfd => (
+                <RfdFeaturedCard key={rfd.id} rfd={rfd} />
+              ))}
+            </FeaturedGrid>
+          </FeaturedStack>
+        </SectionContainer>
+      ) : undefined}
+
       <SectionContainer spacing="compact" hasTopBorder>
         <ArchiveStack>
+          <SectionHeader>
+            <SectionTitle>{t('rfds.catalog.title')}</SectionTitle>
+          </SectionHeader>
+
           <ControlsCard>
             <RfdSearchInput value={query} onChange={handleQueryChange} />
 
@@ -388,6 +508,25 @@ const RfdsIndexPage: FC = () => {
               </Button>
             </EmptyCard>
           )}
+
+          <RawLogNotice>
+            <RawLogCopy>
+              <RawLogTitle>{t('rfds.rawLog.title')}</RawLogTitle>
+              <RawLogDescription>
+                {t('rfds.rawLog.note', {
+                  published: RFD_COUNTS.total,
+                  rawTotal: RFD_RAW_TOTAL,
+                })}
+              </RawLogDescription>
+            </RawLogCopy>
+            <RawLogLink
+              href={`${BRAND.repoUrl}/tree/main/decisions`}
+              target="_blank"
+              rel="noreferrer"
+            >
+              {t('rfds.rawLog.cta', { rawTotal: RFD_RAW_TOTAL })}
+            </RawLogLink>
+          </RawLogNotice>
         </ArchiveStack>
       </SectionContainer>
     </>

@@ -2,7 +2,7 @@ import type { FC } from 'react'
 import { Link, createLink } from '@tanstack/react-router'
 import tiwi from 'tiwi'
 import { useTranslations } from '../i18n'
-import { findRfdById, getRepoFileUrl, getRfdSourceUrl } from '../lib/rfds'
+import { findRfdById, getRepoFileUrl, getUnpublishedRfdSourceUrl } from '../lib/rfds'
 import type { RfdMeta } from '../lib/rfds'
 import { RfdStatusBadge } from './rfdStatusBadge'
 
@@ -88,7 +88,7 @@ const IdentityRow = tiwi.div`
   flex
   flex-wrap
   items-center
-  gap-2.5
+  gap-2
 `
 
 const IdBadge = tiwi.span`
@@ -105,6 +105,25 @@ const IdBadge = tiwi.span`
   font-medium
   tabular-nums
   text-primary
+`
+
+const FeaturedBadge = tiwi.span`
+  inline-flex
+  items-center
+  rounded-full
+  bg-accent-tint
+  px-2.5
+  py-0.5
+  text-xs
+  font-medium
+  text-primary
+`
+
+const ReadingTimeText = tiwi.span`
+  font-mono
+  text-code-xs
+  tabular-nums
+  text-secondary-solid
 `
 
 const Title = tiwi.h1`
@@ -225,6 +244,29 @@ const RfdPillAnchor = tiwi.a`
 
 const RfdPillLink = createLink(RfdPillAnchor)
 
+const ExternalRfdPillLink = tiwi.a`
+  inline-flex
+  items-center
+  gap-1
+  rounded-md
+  border
+  border-line-0
+  bg-surface-1
+  px-2
+  py-0.5
+  font-mono
+  text-code-xs
+  text-secondary
+  transition-colors
+  hover:border-line-2
+  hover:bg-fill-1
+  hover:text-primary
+
+  focus-visible:outline-none
+  focus-visible:ring-2
+  focus-visible:ring-focus-ring
+`
+
 const MissingPill = tiwi.span`
   inline-flex
   items-center
@@ -282,14 +324,23 @@ const RelationRow: FC<RelationRowProps> = props => {
       <PillList>
         {ids.map(targetId => {
           const target = findRfdById(targetId)
-          if (target === undefined) {
-            return <MissingPill key={targetId}>{targetId}</MissingPill>
+          if (target !== undefined) {
+            return (
+              <RfdPillLink key={targetId} to="/rfds/$id" params={{ id: target.id }} title={target.title}>
+                {target.id}
+              </RfdPillLink>
+            )
           }
-          return (
-            <RfdPillLink key={targetId} to="/rfds/$id" params={{ id: target.id }} title={target.title}>
-              {target.id}
-            </RfdPillLink>
-          )
+          const rawUrl = getUnpublishedRfdSourceUrl(targetId)
+          if (rawUrl !== undefined) {
+            return (
+              <ExternalRfdPillLink key={targetId} href={rawUrl} target="_blank" rel="noreferrer">
+                <span>{targetId}</span>
+                <span aria-hidden="true">&#8599;</span>
+              </ExternalRfdPillLink>
+            )
+          }
+          return <MissingPill key={targetId}>{targetId}</MissingPill>
         })}
       </PillList>
     </MetaField>
@@ -300,8 +351,6 @@ export const RfdHeader: FC<RfdHeaderProps> = props => {
   const { rfd } = props
   const t = useTranslations()
 
-  const sourceUrl = getRfdSourceUrl(rfd.fileName)
-
   return (
     <Container>
       <TopNavRow>
@@ -310,7 +359,7 @@ export const RfdHeader: FC<RfdHeaderProps> = props => {
           <span>{t('rfds.detail.back')}</span>
         </BackLink>
 
-        <SourceLink href={sourceUrl} target="_blank" rel="noreferrer">
+        <SourceLink href={rfd.rawSourceUrl} target="_blank" rel="noreferrer">
           {t('rfds.detail.source')}
         </SourceLink>
       </TopNavRow>
@@ -319,6 +368,8 @@ export const RfdHeader: FC<RfdHeaderProps> = props => {
         <IdentityRow>
           <IdBadge>{rfd.id}</IdBadge>
           <RfdStatusBadge status={rfd.status} />
+          {rfd.isFeatured ? <FeaturedBadge>{t('rfds.featured.badge')}</FeaturedBadge> : undefined}
+          <ReadingTimeText>{t('rfds.readingMinutes', { minutes: rfd.readingMinutes })}</ReadingTimeText>
         </IdentityRow>
         <Title>{rfd.title}</Title>
       </TitleBlock>
@@ -328,14 +379,23 @@ export const RfdHeader: FC<RfdHeaderProps> = props => {
           <span>{t('rfds.detail.supersededNotice')}</span>
           {rfd.supersededBy.map(targetId => {
             const target = findRfdById(targetId)
-            if (target === undefined) {
-              return <MissingPill key={targetId}>{targetId}</MissingPill>
+            if (target !== undefined) {
+              return (
+                <RfdPillLink key={targetId} to="/rfds/$id" params={{ id: target.id }} title={target.title}>
+                  {target.id}
+                </RfdPillLink>
+              )
             }
-            return (
-              <RfdPillLink key={targetId} to="/rfds/$id" params={{ id: target.id }} title={target.title}>
-                {target.id}
-              </RfdPillLink>
-            )
+            const rawUrl = getUnpublishedRfdSourceUrl(targetId)
+            if (rawUrl !== undefined) {
+              return (
+                <ExternalRfdPillLink key={targetId} href={rawUrl} target="_blank" rel="noreferrer">
+                  <span>{targetId}</span>
+                  <span aria-hidden="true">&#8599;</span>
+                </ExternalRfdPillLink>
+              )
+            }
+            return <MissingPill key={targetId}>{targetId}</MissingPill>
           })}
         </SupersededBanner>
       ) : undefined}
@@ -356,13 +416,6 @@ export const RfdHeader: FC<RfdHeaderProps> = props => {
             </CategoryLink>
           </MetaValue>
         </MetaField>
-
-        {rfd.decidedBy.length > 0 ? (
-          <MetaField $full>
-            <MetaLabel>{t('rfds.detail.decidedBy')}</MetaLabel>
-            <MetaValue>{rfd.decidedBy}</MetaValue>
-          </MetaField>
-        ) : undefined}
 
         <RelationRow label={t('rfds.detail.supersedes')} ids={rfd.supersedes} />
         <RelationRow label={t('rfds.detail.supersededBy')} ids={rfd.supersededBy} />

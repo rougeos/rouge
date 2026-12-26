@@ -3,6 +3,7 @@ import { Link, createFileRoute, notFound } from '@tanstack/react-router'
 import tiwi from 'tiwi'
 import { BRAND } from '../../brand'
 import { Eyebrow } from '../../components/eyebrow'
+import { RfdAtAGlance } from '../../components/rfdAtAGlance'
 import { RfdHeader } from '../../components/rfdHeader'
 import { RfdPagination } from '../../components/rfdPagination'
 import { RfdProse } from '../../components/rfdProse'
@@ -67,6 +68,7 @@ const RfdDetailPage: FC = () => {
       <SectionContainer width="narrow" spacing="compact">
         <Article>
           <RfdHeader rfd={rfd} />
+          <RfdAtAGlance rfd={rfd} />
           <RfdProse html={html} />
         </Article>
       </SectionContainer>
@@ -127,7 +129,7 @@ export const Route = createFileRoute('/rfds/$id')({
     }
     const { rfd } = loaderData
     const title = `${rfd.id}: ${rfd.title} — ${BRAND.name}`
-    const description = rfd.summary.length > 0 ? rfd.summary : rfd.title
+    const description = rfd.tldr.length > 0 ? rfd.tldr : rfd.title
 
     return {
       meta: [
