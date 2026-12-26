@@ -45,7 +45,7 @@ await build({
   plugins: [{
     name: "files-launch",
     setup(b) {
-      b.onResolve({ filter: /^node:os$/ }, ({ importer }) =>
+      b.onResolve({ filter: /^(node:os|@rouge-kit\/apps)$/ }, ({ importer }) =>
         importer.endsWith("/main.tsx") ? { path: "host", namespace: "test" } : undefined);
       b.onResolve({ filter: /^(test-host|@rouge-kit\/react|\.\/files\.tsx)$/ }, ({ path, importer }) =>
         path === "test-host" || importer.endsWith("/startFiles.tsx") ? { path: "host", namespace: "test" } : undefined);
@@ -59,6 +59,7 @@ await build({
           export const host = { launchMain: () => import("./src/main.tsx"), setUnfinishedWork: () => true, quit: () => {} };
           export const setUnfinishedWork = work => host.setUnfinishedWork(work);
           export const quit = () => host.quit();
+          export const serveShowRequests = () => () => {};
           export const homedir = () => host.home;
           export const onLaunch = fn => { host.launch = fn; return () => {}; };
           export const onClosing = fn => { host.finish = fn; return () => {}; };
@@ -77,8 +78,8 @@ await build({
             const view = useWindowState();
             const navigation = useNavigation(view, onVisit);
             const window = useContext(FilesWindowContext);
-            useFolder(view.state.path);
-            useLayoutEffect(() => { host.onNavigation?.(navigation, onVisit); });
+            const { snapshot } = useFolder(view.state.path);
+            useLayoutEffect(() => { host.onNavigation?.(navigation, onVisit, snapshot); });
             useLayoutEffect(() => { host.onMount?.(window, navigation); }, []);
             return null;
           }
@@ -889,7 +890,7 @@ if (process.env.FILES_PROOF_TIMING === "1") {
   });
 }
 
-async function windowlessSession(t, identify) {
+async function windowlessSession(t, identify, serve) {
   // macOS can deliver fixture creation events after selection. Keep the
   // controlled identity reads independent of them. Linux keeps its watches.
   if (identify && process.platform === "darwin") {
@@ -913,7 +914,7 @@ async function windowlessSession(t, identify) {
   await act(async () => {
     renderer = create(null);
     host.render = element => renderer.update(element);
-    session = await startFiles(user, db, undefined, identify);
+    session = await startFiles(user, db, undefined, identify, serve);
   });
   t.after(async () => {
     delete host.windowless;
@@ -922,6 +923,39 @@ async function windowlessSession(t, identify) {
   });
   return { session, windows, user };
 }
+
+test("a windowless Show expires during identification without opening or retrying", { timeout: 5000 }, async t => {
+  const started = Promise.withResolvers(), held = Promise.withResolvers();
+  const identify = t.mock.fn(async () => {
+    started.resolve();
+    return held.promise;
+  });
+  let show;
+  const { session, windows } = await windowlessSession(t, identify, handler => {
+    show = handler;
+    return () => {};
+  });
+  const release = t.mock.fn();
+  const subscribe = session.cache.subscribe.bind(session.cache);
+  t.mock.method(session.cache, "subscribe", (path, listener) => {
+    const end = subscribe(path, listener);
+    return () => { end(); release(); };
+  });
+  const pin = new AbortController();
+  const comeForward = t.mock.fn(() => true);
+  const entry = { kind: "identified", identity: Buffer.of(4) };
+  const work = show({ folder: "", name: "note", was: { folder: entry, item: entry } },
+    { signal: pin.signal, comeForward });
+  await started.promise;
+  pin.abort();
+  assert.deepEqual(await work, { kind: "unconfirmed", reason: "noAnswer" });
+  assert.equal(release.mock.callCount(), 1);
+  held.resolve({ directory: entry, entries: [entry] });
+  await act(async () => { await session.cache.prepareForOpen(""); });
+  assert.deepEqual(windows.keys(), []);
+  assert.equal(identify.mock.callCount(), 1);
+  assert.equal(comeForward.mock.callCount(), 0);
+});
 
 async function listed(request) {
   const { promise, resolve } = Promise.withResolvers();
@@ -1087,16 +1121,32 @@ for (const sync of [false, true]) {
       const logs = [];
       let nav;
       let visit;
-      host.onNavigation = (current, callback) => { nav = current; visit = callback; };
+      let listing;
+      host.onNavigation = (current, callback, snapshot) => {
+        nav = current;
+        visit = callback;
+        listing = snapshot;
+      };
+      // Back restores the path immediately. The highlight can wait for a
+      // refresh of Home to reach the browser, even with synchronous rendering.
+      const waitForHome = async () => {
+        assert.equal(windows.get(key).path, "");
+        const current = () => listing && session.cache.get("") === listing;
+        for (let i = 0; i < 100 && !current(); i++) await act(() => delay(10));
+        assert.ok(current(), "Home listing did not reach the browser");
+        assert.equal(listing.error, undefined);
+      };
       host.log = message => logs.push(message);
       t.after(() => { delete host.log; delete host.onNavigation; peer.raw.close(); });
       await mkdir(join(user, "Later"));
       await show();
       await act(() => session.open(key));
       await act(() => nav.setSearch("not"));
+      await waitForHome();
       await act(() => nav.select(["note"]));
       await act(() => nav.go("Work"));
       await act(() => nav.step(-1));
+      await waitForHome();
       const before = windows.get(key);
       assert.deepEqual(before.selected, ["note"]);
       const save = session.requestDialog({ kind: "save", name: "Draft.txt" }, new AbortController().signal);
@@ -1157,6 +1207,7 @@ for (const sync of [false, true]) {
       assert.equal(reads.mock.callCount(), 2);
       assert.equal(reads.mock.calls[1].arguments[1].aborted, true);
       await act(() => nav.step(-1));
+      await waitForHome();
       assert.deepEqual(windows.get(key), before);
       assert.equal(nav.search, "not");
       await act(() => host.close());

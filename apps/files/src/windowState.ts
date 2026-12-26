@@ -6,6 +6,8 @@ import type { FolderCache, FolderSnapshot } from "./folderCache.ts";
 import { confirmedSelection, selectionProof, type ObserveSelection } from "./selectionProof.ts";
 import { writeFilesDb } from "./writeFilesDb.ts";
 
+export type FilesView = "icons" | "list" | "columns";
+
 export interface WindowState {
   readonly path: string;
   readonly selected: readonly string[];
@@ -126,7 +128,21 @@ export class FilesWindows {
           ) STRICT;
           PRAGMA user_version = 6;
         `);
-      } else if (version !== 6) {
+      }
+      if (version !== undefined && version >= 0 && version <= 6) {
+        db.raw.exec(`
+          ALTER TABLE open_windows ADD COLUMN folder_view TEXT NOT NULL DEFAULT 'list'
+            CHECK (folder_view IN ('icons', 'list', 'columns'));
+          CREATE TABLE last_active_window (
+            slot INTEGER PRIMARY KEY CHECK (slot = 1),
+            window_key TEXT,
+            folder_view TEXT NOT NULL,
+            sidebar_width INTEGER NOT NULL
+          ) STRICT;
+          INSERT INTO last_active_window VALUES (1, NULL, 'list', 200);
+          PRAGMA user_version = 7;
+        `);
+      } else if (version !== 7) {
         throw new Error("Unsupported Files database version");
       }
     });
@@ -152,10 +168,11 @@ export class FilesWindows {
     // Keep the original names on disk if the folder is offline. They
     // must never reach the view until each item has been confirmed.
     const initial = saved();
+    let maskedSelection = initial;
     // Sorting changes the snapshot, but not which names the proof covers.
-    const sameSelection = (state: WindowState) => state.path === initial.path
-      && state.selected.length === initial.selected.length
-      && state.selected.every((name, index) => initial.selected[index] === name);
+    const sameSelection = (state: WindowState) => state.path === maskedSelection.path
+      && state.selected.length === maskedSelection.selected.length
+      && state.selected.every((name, index) => maskedSelection.selected[index] === name);
     let visible: readonly string[] | undefined = initial.selected.length ? [] : undefined;
     let shown: WindowState | undefined;
     let last: WindowState | undefined;
@@ -199,6 +216,9 @@ export class FilesWindows {
     });
     const lifetime = new AbortController();
     const closed = lifetime.signal;
+    const view = this.db.entry("SELECT folder_view FROM open_windows WHERE window_key = ?", [key], TABLES);
+    const viewListeners = new Set<() => void>();
+    const stopView = this.db.subscribe(view, () => tellReaders(viewListeners));
     const sidebar = this.db.entry(READ_SIDEBAR, [key], TABLES);
     const sidebarListeners = new Set<() => void>();
     const stopSidebar = this.db.subscribe(sidebar, () => tellReaders(sidebarListeners));
@@ -235,7 +255,7 @@ export class FilesWindows {
       }
       tellReaders(listeners);
     };
-    const update = (change: Partial<WindowState>) => {
+    const update = (change: Partial<WindowState>, matched?: string) => {
       if (closed.aborted) {
         throw new Error("Files window no longer open");
       }
@@ -252,14 +272,14 @@ export class FilesWindows {
       if (next.path !== before.path && !change.selected) next.selected = [];
       // A marker cannot restore anything. Only this capture can replace
       // it, even if an old process switches A → B → A while we wait.
-      const marker = observe && next.selected.length ? randomUUID() : null;
+      const marker = !matched && observe && next.selected.length ? randomUUID() : null;
       const masked = visible;
       visible = undefined;
       const prior = pending;
       pending = new AbortController();
       const capture = pending.signal;
       try {
-        this.persist(key, next, marker);
+        this.persist(key, next, matched ?? marker);
       } catch (error) {
         visible = masked;
         pending = prior;
@@ -341,6 +361,17 @@ export class FilesWindows {
       get isOpen() { return !closed.aborted; },
       closed,
       get,
+      // A listing refresh can narrow this visit without saving a new choice.
+      // Keep the original identities, even for replacements still highlighted.
+      retainSelection(state: WindowState, names: ReadonlySet<string>) {
+        if (closed.aborted || get() !== state) return;
+        const retained = state.selected.filter(name => names.has(name));
+        if (retained.length === state.selected.length) return;
+        maskedSelection = saved();
+        visible = retained;
+        shown = undefined;
+        tellReaders(listeners);
+      },
       cancelRestore() {
         if (visible) pending.abort();
       },
@@ -348,7 +379,12 @@ export class FilesWindows {
         listeners.add(notify);
         return () => { listeners.delete(notify); };
       },
-      update,
+      update: (change: Partial<WindowState>) => update(change),
+      // Save exactly what was matched. Looking up the same name a second
+      // time could save an identity that belongs to a replacement.
+      reveal(path: string, name: string, proof: string) {
+        update({ path, selected: [name] }, proof);
+      },
       sidebar: {
         get: getSidebar,
         subscribe(notify: () => void) {
@@ -367,6 +403,31 @@ export class FilesWindows {
           const hidden = isCollapsed ? 1 : 0;
           this.write("UPDATE open_windows SET sidebar_hidden = ? WHERE window_key = ? AND sidebar_hidden <> ?",
             [hidden, key, hidden]);
+        },
+      },
+      // Only actual window focus changes the source of a new browser's layout.
+      // A restored row may be mounted and updated in the background.
+      activate: () => {
+        if (closed.aborted) return;
+        writeFilesDb(this.db, () => this.db.run(`
+          UPDATE last_active_window SET window_key = ?
+          WHERE window_key IS NOT ? AND EXISTS (SELECT 1 FROM open_windows WHERE window_key = ?)
+        `, [key, key, key], ["last_active_window"]));
+      },
+      view: {
+        get: (): FilesView => {
+          const row = this.db.current(view)[0];
+          if (!row) throw new Error("Unknown Files window");
+          return row.folder_view;
+        },
+        subscribe(notify: () => void) {
+          viewListeners.add(notify);
+          return () => { viewListeners.delete(notify); };
+        },
+        set: (next: FilesView) => {
+          if (closed.aborted) return;
+          this.write("UPDATE open_windows SET folder_view = ? WHERE window_key = ? AND folder_view <> ?",
+            [next, key, next]);
         },
       },
       beginCreateFolder: (cache: Pick<FolderCache, "prepareCreateFolder">, shown: FolderSnapshot) => {
@@ -388,6 +449,8 @@ export class FilesWindows {
         stopFollowing();
         pending.abort();
         stop();
+        stopView();
+        viewListeners.clear();
         stopSidebar();
         listeners.clear();
         sidebarListeners.clear();
@@ -442,8 +505,10 @@ export class FilesWindows {
     validate(path, [], "ascending");
     // Check again under the write lock after any asynchronous folder read.
     writeFilesDb(this.db, () => this.db.run(`
-      INSERT INTO open_windows (window_key, path, selected, direction, placement_id)
-      VALUES (?, ?, '[]', 'ascending', ?)
+      INSERT INTO open_windows (window_key, path, selected, direction, placement_id, folder_view, sidebar_width)
+      SELECT ?, ?, '[]', 'ascending', ?,
+        COALESCE(active.folder_view, last.folder_view), COALESCE(active.sidebar_width, last.sidebar_width)
+      FROM last_active_window AS last LEFT JOIN open_windows AS active USING (window_key)
     `, [key, storedPath(path), this.nextPlacement() ?? null], TABLES));
     return key;
   }
@@ -498,6 +563,15 @@ export class FilesWindows {
   retire(key: string, reason: "closed" | "failed" = "closed"): void {
     writeFilesDb(this.db, () => {
       const id = this.placement(key);
+      // While open the browser row is authoritative. Preserve just its two
+      // choices on retirement, independently of which placement closes last.
+      if (id !== undefined) {
+        this.db.run(`
+          UPDATE last_active_window SET window_key = NULL, (folder_view, sidebar_width) =
+            (SELECT folder_view, sidebar_width FROM open_windows WHERE window_key = ?)
+          WHERE window_key = ?
+        `, [key, key], ["last_active_window"]);
+      }
       const deleted = this.db.run("DELETE FROM open_windows WHERE window_key = ?", [key], TABLES);
       if (reason === "closed" && deleted.changes && id !== undefined) {
         this.db.run("INSERT OR REPLACE INTO last_closed_window (slot, placement_id) VALUES (1, ?)",
