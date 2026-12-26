@@ -5,7 +5,7 @@ status: in-progress
 owner: coordinator
 area: os
 created: 2026-12-23
-updated: 2026-12-26T14:08Z
+updated: 2026-12-26T14:45Z
 ---
 
 ## Goal
@@ -213,3 +213,13 @@ A firmware update being written always holds a restart, whatever you choose here
   - Repaired on top: the service's stop waits 0.2 s. LV2 now shows which of the two came first. Pushed with LV2 alone.
 - 2026-12-26T14:08Z Correction: LV2 judges 42 lines of the calls, not 39, and all of them were as wanted. The repair is 7cfaa9905, its run 51958828285.
 - 2026-12-26T14:08Z The coordinator accepts the repair of 7cfaa9905 (the service waits 0.2 s when it is stopped, so that an answer on its way still arrives). What it covers is small: the restart happens either way, only the word "begun" could be lost.
+- 2026-12-26T14:36Z LV2 is green on 7cfaa9905 (run 51958828285): all 42 lines of the calls, both restarts noted as taken, nothing lost.
+  - The cause is as thought: in the journal the service is told to stop first, and the line "taken" follows up to 396 ms later.
+  - So the 0.2 s of the repair are too short by themselves. It held because the whole stop took 640 ms on that machine.
+  - Proposed to the coordinator: the service itself waits, when it is told to stop, until an order under way is answered. Not written yet.
+- 2026-12-26T14:45Z Committed on base/leave, not pushed: e29512fab. The wait at a stop is in the service now, and the fixed 0.2 s are gone.
+  - Told to stop, it ends at once, or after the answer to an order under way, two seconds at the most.
+  - The service's code: 49 lines more, 4 fewer. The unit is as it was before the fixed wait.
+  - 28 unit tests pass, three of them new; each of three broken versions fails the test meant for it.
+  - LV2 has not run on it: it is judged in the full run, after base/joint-1 is on main.
+- 2026-12-26T14:45Z The wait at a stop is in the service now, and the unit's own fixed wait is gone (e29512fab, read and accepted): told to stop, it ends at once unless an order has no answer yet; then it passes the answer on first, two seconds at most. It rests until the joint branch is on main, then has its full run.
