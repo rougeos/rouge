@@ -24194,12 +24194,13 @@ def material_shared(renderer, target, work):
         same("one over one of two that wait")
         s0, f0 = stats(), frames(ctl)
         told("set_material", on=True, reblur=True, alone=False, fail_share=True, fail_waiting=True)
-        time.sleep(0.5)
+        # (Taken at once: half a second on, a working picture is let go and another frame drawn.)
+        assert wait_for(lambda: frames(ctl) > f0, 5, 0.005), "no frame drawn"
         got = told("picture")["png"]
-        st = stats()
-        say([got] == want and st["failed"] - s0["failed"] == 2 and st["sharing_off"] and frames(ctl) == f0 + 1,
+        drawn, st = frames(ctl) - f0, stats()
+        say([got] == want and st["failed"] - s0["failed"] == 2 and st["sharing_off"] and drawn == 1,
             f"the two that waited got no picture, and the one over the first reads it without: {st['failed'] - s0['failed']} lost, "
-            f"{frames(ctl) - f0} frame, the same picture {[got] == want}")
+            f"{drawn} frame, the same picture {[got] == want}")
         told("set_material", on=True, fail_share=False, fail_waiting=False)
         closed([over[0]] + [pr for pr, _ in wins])
         assert wait_for(lambda: stats()["materials"] == 0, 3), stats()
