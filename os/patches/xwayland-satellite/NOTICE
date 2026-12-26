@@ -11,6 +11,10 @@ in /usr/share/licenses/xwayland-satellite/.
   0002  tests only: the harness that 0001's test was written on. The project's own commit
         b5690b56d749526a05db9b9268d58bf8f700957f, merged there after 0.8.3; it goes away with the
         pin's next release.
+  0003  ours: the program does not go to sleep while an X event waits in its library's queue (a
+        paste from a Wayland app could wait until something else happened). Its test among the
+        project's, two of their waits made longer,
+        and two of their tests made to wait for a click before asking for a move. Not reported; the owner decides.
 
 They are applied when the image is built (os/elements/rouge/xwayland-satellite.bst), so the source
 of the program in the image is that version of xwayland-satellite with these files.
