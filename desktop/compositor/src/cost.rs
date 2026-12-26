@@ -326,7 +326,9 @@ impl Comp {
             Some(m @ ("times" | "pixels")) => self.cost = Some(Cost::new(m == "pixels", age.unwrap_or(if screen { 2 } else { 1 }).clamp(1, 4))),
             Some(other) => return json!({"ok": false, "error": format!("mode is \"off\", \"times\" or \"pixels\", not {other:?}")}),
         }
-        let mut v = json!({"ok": true, "on": self.cost.is_some(), "screen": self.backend.screen_formats()});
+        // Apps' pictures the card took at its test and refused at the commit, since the start.
+        let refused = self.scanout.refusal.count;
+        let mut v = json!({"ok": true, "on": self.cost.is_some(), "screen": self.backend.screen_formats(), "refused_pictures": refused});
         if let (None, Some(cost)) = (mode, &self.cost) {
             v["cost"] = cost.borrow().report();
         }

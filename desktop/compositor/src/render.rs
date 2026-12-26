@@ -210,13 +210,13 @@ where
 #[macro_export]
 macro_rules! scene_input {
     ($c:expr, $pointer:expr) => {{
-        $c.painter_frame();
+        $c.painter_frame($crate::screens::ScreenId::ONLY);
         $c.screens[$crate::screens::ScreenId::ONLY].redrawn.clear();
         $c.lock.prepare($c.output.current_scale().fractional_scale());
         $crate::render::SceneInput {
             space: &$c.space,
             output: &$c.output,
-            scale: $c.draw_scale(),
+            scale: $c.draw_scale($crate::screens::ScreenId::ONLY),
             max_side: $c.max_texture.min($crate::scale::SHRINK_MAX_SIDE as i32),
             pointer: $pointer,
             drag: $c.drag.as_ref().and_then(|d| Some((d.icon.as_ref()?, d.offset))),
@@ -230,7 +230,7 @@ macro_rules! scene_input {
             frames: &$c.frame_draws,
             wallpaper: &$c.wallpaper,
             corners: &$c.screens[$crate::screens::ScreenId::ONLY].desktop_corners,
-            corners_top: $c.corners_top(),
+            corners_top: $c.corners_top($crate::screens::ScreenId::ONLY),
             grip_tints: &$c.screens[$crate::screens::ScreenId::ONLY].grip_tints,
             // Off for a failure, the materials stay in the scene, drawn as nothing, so that a
             // blur can be tried again on one (schedule.rs, `Health`).
@@ -1600,17 +1600,29 @@ fn desktop_gles(r: &mut GlesRenderer, s: &SceneInput<'_>, cache: &mut ShrinkCach
         crate::blur::prepass_gles(r, &mut inner, s.scale, px, &mut cache.blur_gles);
         crate::cost::step(s.cost, "blur passes (in compose)", t);
         inner_filter(r, s, cache);
+        let times = crate::card_times::of(r);
+        if let Some(t) = &times {
+            t.begin_on(r, crate::card_times::Step::Picture);
+        }
         let (damage, states) = {
             let mut target = r.bind(&mut tex).map_err(|e| format!("{e:?}"))?;
             let tracker = cache.tracker.as_mut().ok_or("no tracker")?;
             let res = tracker.render_output(r, &mut target, cache.age, &inner, BG).map_err(|e| format!("{e:?}"))?;
             (res.damage.cloned(), res.states)
         };
+        if let Some(t) = &times {
+            let wrote = damage.iter().flatten().map(|d| d.size.w.max(0) as u64 * d.size.h.max(0) as u64).sum();
+            t.pixels(crate::card_times::Step::Picture, wrote, 0);
+        }
         cache.drawn(damage);
         cache.seen_through.extend(seen_through(&inner, &states, px, s.scale));
         crate::cost::pass(s.cost, r, "shrink picture", &inner, px, s.scale, &states);
         Ok((tex, states))
     })();
+    // Open only where the picture was being drawn, and closed whether or not that worked.
+    if let Some(t) = crate::card_times::of(r) {
+        t.end_on(r, crate::card_times::Step::Picture);
+    }
     match made {
         Ok((tex, states)) => {
             let whole = outer_filter(r, s, cache, outer, true, screen);
@@ -2431,11 +2443,11 @@ impl Comp {
             return None;
         }
         let pointer = self.seat.get_pointer().unwrap().current_location();
-        self.output_rect().to_f64().contains(pointer).then_some(pointer)
+        self.output_rect(ScreenId::ONLY).to_f64().contains(pointer).then_some(pointer)
     }
 
-    pub fn frame_duration(&self) -> Duration {
-        let mhz = self.output.current_mode().map(|m| m.refresh).filter(|r| *r > 0).unwrap_or(60_000);
+    pub fn frame_duration(&self, screen: ScreenId) -> Duration {
+        let mhz = self.screens[screen].output.current_mode().map(|m| m.refresh).filter(|r| *r > 0).unwrap_or(60_000);
         Duration::from_secs_f64(1000.0 / mhz as f64)
     }
 
@@ -2485,7 +2497,7 @@ impl Comp {
     pub fn render(&mut self) {
         // Passes that draw nothing (commits without damage) at most one a
         // refresh interval.
-        let frame = self.frame_duration();
+        let frame = self.frame_duration(ScreenId::ONLY);
         if let Some(t) = self.screens[ScreenId::ONLY].last_empty_pass
             && let Some(wait) = frame.checked_sub(t.elapsed()).filter(|w| !w.is_zero())
         {
@@ -2554,7 +2566,7 @@ impl Comp {
         }
         self.screens[ScreenId::ONLY].pace.drew_nothing();
         self.screens[ScreenId::ONLY].dirty = true;
-        let delay = (self.frame_duration() * (1u32 << self.screens[ScreenId::ONLY].render_failures.min(6))).min(Duration::from_secs(1));
+        let delay = (self.frame_duration(ScreenId::ONLY) * (1u32 << self.screens[ScreenId::ONLY].render_failures.min(6))).min(Duration::from_secs(1));
         if !self.render_after(delay) {
             tracing::error!("cannot schedule a retry: the next event draws");
         }
@@ -2597,7 +2609,7 @@ impl Comp {
         if let Some(i) = self.drag_icon() {
             with_surfaces_surface_tree(i, update);
         }
-        self.popups_shown();
+        self.popups_shown(ScreenId::ONLY);
     }
 
     /// A pass is asked for: whether it draws now. Else it is asked for again when it is to
@@ -2606,7 +2618,7 @@ impl Comp {
         // Before all else: what asks for another frame meanwhile (a glide's step, the painter's
         // new set, taken up as the pieces shown change) is not undone (T867).
         self.screens[ScreenId::ONLY].dirty = false;
-        let frame = self.frame_duration();
+        let frame = self.frame_duration(ScreenId::ONLY);
         let turn = self.screens[ScreenId::ONLY].pace.turn(Instant::now(), frame);
         if turn.tell {
             self.before_frame();
@@ -2654,6 +2666,7 @@ impl Comp {
     fn pass_done(&mut self, began: Instant) {
         let took = began.elapsed();
         self.screens[ScreenId::ONLY].pace.took(took);
+        self.backend.card_whole(took.as_secs_f64() * 1000.0);
         if self.screens[ScreenId::ONLY].frames.whole.len() == 64 {
             self.screens[ScreenId::ONLY].frames.whole.pop_front();
         }
@@ -2664,7 +2677,7 @@ impl Comp {
     /// A picture came to the screen at `at`, by the screen's own clock or not: where passes wait
     /// the clients are told that they may draw, and the next pass is asked for.
     pub fn refreshed(&mut self, at: Instant, is_by_clock: bool) {
-        let frame = self.frame_duration();
+        let frame = self.frame_duration(ScreenId::ONLY);
         if self.screens[ScreenId::ONLY].pace.shown(at, is_by_clock, frame) && self.screens[ScreenId::ONLY].pace.late.is_power_of_two() {
             tracing::info!(
                 "a picture came a refresh late for having waited for the clients: passes draw at once for a while ({} of {} since start)",
@@ -2701,10 +2714,10 @@ impl Comp {
         if !drawn {
             self.screens[ScreenId::ONLY].pace.drew_nothing();
         }
-        self.glide_next(drawn);
+        self.glide_next(ScreenId::ONLY, drawn);
         self.screens[ScreenId::ONLY].render_failures = 0;
         self.keep_awake_look();
-        self.frames_shown();
+        self.frames_shown(ScreenId::ONLY);
         self.screens[ScreenId::ONLY].last_empty_pass = (!drawn).then(Instant::now);
         // A popup that leaves (leaving.rs), the cover that comes or goes
         // (lock.rs): the next frame, at the next refresh (on the screen, once
@@ -2734,7 +2747,7 @@ impl Comp {
         }
         if owed && !(drawn && self.screens[ScreenId::ONLY].pace.flip_tells()) {
             let ago: Duration = Duration::from(self.clock.now()).saturating_sub(self.screens[ScreenId::ONLY].pass_began.into());
-            self.arm_overdue((self.start.elapsed() + self.frame_duration()).saturating_sub(ago));
+            self.arm_overdue((self.start.elapsed() + self.frame_duration(ScreenId::ONLY)).saturating_sub(ago));
         }
         self.scanout_advise();
         self.space.refresh();

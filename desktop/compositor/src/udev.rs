@@ -78,6 +78,7 @@ use smithay::{
 
 use crate::{
     backend::{Backend, RendererChoice},
+    card_times,
     render::{BG, OutElem, ShrinkCache, compose_gles, compose_pixman},
     scene_input,
     screens::ScreenId,
@@ -638,9 +639,12 @@ pub fn open(choice: RendererChoice, device: Option<&Path>) -> Result<Option<Udev
         let name = gl_name(&mut renderer);
         // A software EGL device (llvmpipe) is allowed on purpose: a VM has
         // no other. It has no render node, so dmabuf is not offered.
-        // A trial of T1567, not for landing: a software device stands for one with a render
-        // node, the card's own, so that an app's picture can be handed over and shown.
-        let node = if software && std::env::var_os("ROUGE_COMPOSITOR_TEST_SCANOUT").is_some() {
+        #[cfg(feature = "scanout-check")]
+        let stand_in = software && crate::scanout_check::is_set("CARD_NODE");
+        #[cfg(not(feature = "scanout-check"))]
+        let stand_in = false;
+        // The check's build alone: the card's own node where a software device has none.
+        let node = if stand_in {
             DrmNode::from_path(&path).ok()
         } else if software {
             None
@@ -890,11 +894,9 @@ impl Comp {
         self.cost_step("before (callbacks)", t);
         let t = Instant::now();
         let pointer = self.scene_pointer();
-        let mut flags = self.scanout.refusal.flags(self.scanout.is_on);
-        // The trial alone: what the library says without the wider flag.
-        if std::env::var_os("ROUGE_COMPOSITOR_TEST_NO_ANY").is_some() {
-            flags.remove(FrameFlags::ALLOW_PRIMARY_PLANE_SCANOUT_ANY);
-        }
+        let flags = self.scanout_flags();
+        #[cfg(feature = "scanout-check")]
+        self.scanout_check_pass();
         let input = scene_input!(self, pointer);
         crate::cost::step(input.cost, "scene input", t);
         let Backend::Udev(u) = &mut self.backend else { return };
@@ -904,6 +906,7 @@ impl Comp {
         let mut direct = false;
         let result = match (&mut u.renderer, &mut u.screen) {
             (ScreenRenderer::Gles(r), Screen::Gbm { output: Some(output), .. }) => {
+                let times = card_times::frame_begin(r);
                 let from = Instant::now();
                 let mut c = compose_gles(r, &input, &mut u.shrink, true);
                 crate::cost::step(input.cost, "compose", from);
@@ -912,6 +915,11 @@ impl Comp {
                 let inner = c.inner.take();
                 if c.whole {
                     output.reset_buffers();
+                }
+                #[cfg(feature = "scanout-check")]
+                self.scanout.check.fault(&mut c.elems);
+                if let Some(t) = &times {
+                    t.begin_on(r, card_times::Step::Frame);
                 }
                 let res;
                 (res, spared) = crate::render::draw_sparing(&mut c.elems, |elems| {
@@ -939,6 +947,9 @@ impl Comp {
                         .map_err(|e| format!("{e:?}"))
                 });
                 crate::cost::step(input.cost, "render (damage and drawing)", from);
+                if let Some(t) = &times {
+                    card_times::frame_end(r, t, matches!(res, Ok((true, _))));
+                }
                 res.map(|(d, st)| {
                     let st = crate::render::merged(st, inner, &c.elems, &input, &mut u.shrink);
                     let (size, scale) = (u.mode_size, input.output.current_scale().fractional_scale());
@@ -983,7 +994,7 @@ impl Comp {
             self.frame_spared(&why);
         }
         if let Some(why) = failed {
-            self.shrink_failed(why);
+            self.shrink_failed(ScreenId::ONLY, why);
             // The next frame, at the exact scale; a failed frame's own retry
             // keeps its backoff (frame_failed).
             if result.is_ok() {
@@ -1005,6 +1016,9 @@ impl Comp {
             let from = Instant::now();
             let Backend::Udev(u) = &mut self.backend else { return };
             let queued = on_output!(&u.screen, |o| o.with_compositor(|c| c.queue_frame(Some(feedback))).map_err(|e| format!("{e:?}")));
+            // The check's build alone: the card's "no" at the commit, on demand.
+            #[cfg(feature = "scanout-check")]
+            let queued = if self.scanout.check.queued(direct) { Some(Err("refused by the check".to_string())) } else { queued };
             self.cost_step("hand-over (queue_frame)", from);
             let Backend::Udev(u) = &mut self.backend else { return };
             match queued.unwrap_or_else(|| Err("no output".into())) {
@@ -1057,7 +1071,7 @@ impl Comp {
     }
 
     fn on_vblank(&mut self, meta: &mut Option<DrmEventMetadata>) {
-        let frame = self.frame_duration();
+        let frame = self.frame_duration(ScreenId::ONLY);
         // With no time from the hardware, when the frame's pass began: not
         // now, which some virtual screens make the moment its drawing ended.
         let began = self.screens[ScreenId::ONLY].pass_began;
@@ -1098,6 +1112,8 @@ impl Comp {
             self.handle.remove(t);
         }
         self.screens[ScreenId::ONLY].frames.flips += 1;
+        #[cfg(feature = "scanout-check")]
+        self.scanout.check.shown(time.into());
         if self.screens[ScreenId::ONLY].frames.first_flip_ms.is_none() {
             self.screens[ScreenId::ONLY].frames.first_flip_ms = Some(self.ms_since_start());
         }
@@ -1383,7 +1399,7 @@ impl Comp {
                 }
             }
             InputEvent::PointerMotion { event } => {
-                let out = self.output_rect();
+                let out = self.output_rect(ScreenId::ONLY);
                 let pointer = self.seat.get_pointer().unwrap();
                 let mut pos = pointer.current_location() + event.delta();
                 pos.x = pos.x.clamp(0.0, (out.size.w - 1).max(0) as f64);
@@ -1391,7 +1407,7 @@ impl Comp {
                 self.pointer_to(pos, event.time());
             }
             InputEvent::PointerMotionAbsolute { event } => {
-                let out = self.output_rect();
+                let out = self.output_rect(ScreenId::ONLY);
                 let pos = event.position_transformed(out.size) + out.loc.to_f64();
                 self.pointer_to(pos, event.time());
             }

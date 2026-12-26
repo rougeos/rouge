@@ -825,7 +825,13 @@ def stalls(desk):
     os.kill(daemon, signal.SIGSTOP)
     os.kill(pid, signal.SIGCONT)
     start = time.monotonic()
-    runs = lambda: Path(f"/proc/{pid}/stat").exists() and Path(f"/proc/{pid}/stat").read_text().rsplit(")", 1)[1].split()[0] != "Z"
+
+    def runs():
+        try:
+            return Path(f"/proc/{pid}/stat").read_text().rsplit(")", 1)[1].split()[0] != "Z"
+        except (FileNotFoundError, ProcessLookupError):  # gone, be it while it is looked at
+            return False
+
     try:
         desk.until(lambda: not runs(), 20)
         seconds = time.monotonic() - start

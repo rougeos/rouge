@@ -111,6 +111,7 @@ use smithay::{
     utils::{Buffer as BufferCoords, Physical, Point, Rectangle, Scale, Size, Transform},
 };
 
+use crate::card_times::{self, Step as CardStep};
 use crate::damage::{App, Claims, share};
 use crate::render::{BG, OutElem, OutElems};
 use crate::schedule::{ADMIT_MAX, Decision, Health, LOOKED_MAX, Now, REST, Stirred, Told, admit, decide, drawing};
@@ -1072,6 +1073,9 @@ pub struct Cache<T> {
     /// Every admitted material blurred again at the next prepass (the check's timing of a frame
     /// where everything behind moved).
     again: bool,
+    /// Every admitted material blurred again in every frame that is drawn, until told
+    /// otherwise: the kept picture off (`set_material` `reblur`, to measure a blur).
+    pub reblur: bool,
     /// pixman only (OpenGL ES is always live): while the compositor's grab
     /// moves a window, its picture may be kept as it was and made again once
     /// the grab ends. None: the rule, `FREEZE_OVER_MS`; Some: forced (the
@@ -1102,6 +1106,7 @@ impl<T> Default for Cache<T> {
             entries: HashMap::new(),
             scratch: Scratch::default(),
             again: false,
+            reblur: false,
             freeze: None,
             held: false,
             refresh: false,
@@ -1574,6 +1579,7 @@ where
     F: FnMut(&mut R, &mut Scratch, Option<R::TextureId>, &mut u64, &[OutElem<R>], &Job<'_>) -> Result<R::TextureId, String>,
 {
     let t0 = Instant::now();
+    cache.again |= cache.reblur;
     let out_rect = Rectangle::from_size(out);
     let idx: Vec<usize> = elems.iter().enumerate().filter_map(|(i, e)| matches!(e, OutElems::Material(_)).then_some(i)).collect();
     if cache.no_programs || cache.health.off() {
@@ -2111,6 +2117,8 @@ struct Draw<'a> {
     dst: &'a GlesTexture,
     step: Step,
     off: [f32; 2],
+    /// Which of a frame's steps it is (card_times.rs).
+    times_as: CardStep,
 }
 
 /// The filter's steps in one go: our own GL calls, with nothing handed over to the graphics
@@ -2122,6 +2130,7 @@ struct Draw<'a> {
 /// vertex array and the texture unit are left as it leaves them, unused and unbound.
 fn filter(r: &mut GlesRenderer, draws: &[Draw<'_>], fail: bool) -> Result<(), String> {
     let divisors = r.capabilities().contains(&Capability::Instancing);
+    let times = card_times::of(r);
     r.with_context(|gl| {
         // SAFETY: the context is current (`with_context`); the textures and programs live in it
         // and are held through the calls; `QUAD` is static and read only while the array is on.
@@ -2165,6 +2174,9 @@ fn filter(r: &mut GlesRenderer, draws: &[Draw<'_>], fail: bool) -> Result<(), St
                 if discards {
                     gl.InvalidateFramebuffer(ffi::FRAMEBUFFER, 1, &ffi::COLOR_ATTACHMENT0);
                 }
+                if let Some(t) = &times {
+                    t.begin(gl, d.times_as);
+                }
                 gl.Viewport(0, 0, d.dst.size().w, d.dst.size().h);
                 gl.UseProgram(d.step.program);
                 let (w, h) = (d.dst.size().w as f32, d.dst.size().h as f32);
@@ -2191,6 +2203,9 @@ fn filter(r: &mut GlesRenderer, draws: &[Draw<'_>], fail: bool) -> Result<(), St
                 gl.TexParameteri(ffi::TEXTURE_2D, ffi::TEXTURE_WRAP_S, ffi::CLAMP_TO_EDGE as i32);
                 gl.TexParameteri(ffi::TEXTURE_2D, ffi::TEXTURE_WRAP_T, ffi::CLAMP_TO_EDGE as i32);
                 gl.DrawArrays(ffi::TRIANGLE_STRIP, 0, 4);
+                if let Some(t) = &times {
+                    t.end(gl, d.times_as);
+                }
             }
             gl.BindTexture(ffi::TEXTURE_2D, 0);
             gl.DisableVertexAttribArray(0);
@@ -2204,6 +2219,38 @@ fn filter(r: &mut GlesRenderer, draws: &[Draw<'_>], fail: bool) -> Result<(), St
         }
     })
     .map_err(|e| format!("{e:?}"))?
+}
+
+/// One step of the filter: the level it reads (0: the backdrop, k: halved k times).
+#[derive(Clone, Copy, PartialEq, Debug)]
+enum Pass {
+    Halve { from: usize },
+    Double { from: usize },
+    Last { from: usize },
+}
+
+/// The filter's steps for `n` halvings, in the order they are drawn: `n` halvings, `n` - 1
+/// doublings back to the first halving, and the last into the picture.
+fn passes(n: usize) -> Vec<Pass> {
+    let down = (0..n).map(|from| Pass::Halve { from });
+    let up = (2..=n).rev().map(|from| Pass::Double { from });
+    down.chain(up).chain([Pass::Last { from: n.min(1) }]).collect()
+}
+
+/// What each step of one blur writes and reads, in pixels: the backdrop drawn (what it reads
+/// is what is behind, not known here), then the filter's steps, a pixel written by a halving
+/// reading five and by a doubling eight.
+fn cost(region: Size<i32, Physical>, at: Size<i32, Physical>, n: usize) -> Vec<(CardStep, u64, u64)> {
+    let area = |s: Size<i32, Physical>| s.w.max(0) as u64 * s.h.max(0) as u64;
+    let of = |pass: Pass| {
+        let (step, taps, dst) = match pass {
+            Pass::Halve { from } => (CardStep::Halve, 5, halved(region, from as u32 + 1)),
+            Pass::Double { from } => (CardStep::Double, 8, halved(region, from as u32 - 1)),
+            Pass::Last { .. } => (CardStep::Last, 8, at),
+        };
+        (step, area(dst), taps * area(dst))
+    };
+    [(CardStep::Behind, area(region), 0)].into_iter().chain(passes(n).into_iter().map(of)).collect()
 }
 
 /// The blur of what is behind (`behind`, front to back) within `region`,
@@ -2231,12 +2278,20 @@ fn blur_gles(
         *chain = Some((size, v));
     }
     let levels = &mut chain.as_mut().ok_or("no chain")?.1;
-    {
-        let mut target = r.bind(&mut levels[0]).map_err(|e| format!("{e:?}"))?;
-        draw_behind::<GlesRenderer>(r, &mut target, behind, region, scale)?;
-        // One frame of the library's.
-        *pieces += 1;
+    let times = card_times::of(r);
+    if let Some(t) = &times {
+        for (step, written, read) in cost(size, at.size, n as usize) {
+            t.pixels(step, written, read);
+        }
+        t.begin_on(r, CardStep::Behind);
     }
+    let drawn = r.bind(&mut levels[0]).map_err(|e| format!("{e:?}")).and_then(|mut target| draw_behind::<GlesRenderer>(r, &mut target, behind, region, scale));
+    if let Some(t) = &times {
+        t.end_on(r, CardStep::Behind);
+    }
+    drawn?;
+    // One frame of the library's.
+    *pieces += 1;
     let out = match old.and_then(|mut t| (t.size() == buffer(at.size) && t.is_unique_reference()).then_some(t)) {
         Some(t) => t,
         None => Offscreen::<GlesTexture>::create_buffer(r, Fourcc::Abgr8888, buffer(at.size)).map_err(|e| format!("{e:?}"))?,
@@ -2245,22 +2300,28 @@ fn blur_gles(
     // the texture gives its last pixel again. So the halvings lie on the grid of the region.
     let part = |dst: &GlesTexture, k: f64| Rectangle::<f64, BufferCoords>::from_size((dst.size().w as f64 * k, dst.size().h as f64 * k).into());
     let off = |t: &GlesTexture, o: f32| [o / t.size().w as f32, o / t.size().h as f32];
-    let mut draws = Vec::with_capacity(2 * n as usize);
-    for k in 1..=n as usize {
-        let src = &levels[k - 1];
-        draws.push(Draw { src, from: part(&levels[k], 2.0), dst: &levels[k], step: p.down, off: off(src, o) });
-    }
-    for k in (1..n as usize).rev() {
-        let src = &levels[k + 1];
-        draws.push(Draw { src, from: part(&levels[k], 0.5), dst: &levels[k], step: p.up, off: off(src, o / 2.0) });
-    }
-    // The last doubling, from the first halving's texels of the box, into the picture of the box.
-    let src = &levels[n.min(1) as usize];
-    let from = Rectangle::<f64, BufferCoords>::new(
-        (at.loc.x.saturating_sub(region.loc.x) as f64 / 2.0, at.loc.y.saturating_sub(region.loc.y) as f64 / 2.0).into(),
-        (at.size.w as f64 / 2.0, at.size.h as f64 / 2.0).into(),
-    );
-    draws.push(Draw { src, from, dst: &out, step: p.last, off: off(src, o / 2.0) });
+    let draws: Vec<Draw<'_>> = passes(n as usize)
+        .into_iter()
+        .map(|pass| match pass {
+            Pass::Halve { from } => {
+                let (src, dst) = (&levels[from], &levels[from + 1]);
+                Draw { src, from: part(dst, 2.0), dst, step: p.down, off: off(src, o), times_as: CardStep::Halve }
+            }
+            Pass::Double { from } => {
+                let (src, dst) = (&levels[from], &levels[from - 1]);
+                Draw { src, from: part(dst, 0.5), dst, step: p.up, off: off(src, o / 2.0), times_as: CardStep::Double }
+            }
+            // The last doubling, from the first halving's texels of the box, into the picture of the box.
+            Pass::Last { from } => {
+                let src = &levels[from];
+                let shown = Rectangle::<f64, BufferCoords>::new(
+                    (at.loc.x.saturating_sub(region.loc.x) as f64 / 2.0, at.loc.y.saturating_sub(region.loc.y) as f64 / 2.0).into(),
+                    (at.size.w as f64 / 2.0, at.size.h as f64 / 2.0).into(),
+                );
+                Draw { src, from: shown, dst: &out, step: p.last, off: off(src, o / 2.0), times_as: CardStep::Last }
+            }
+        })
+        .collect();
     filter(r, &draws, job.fail)?;
     drop(draws);
     Ok(out)
@@ -3106,6 +3167,19 @@ mod tests {
         // looks, not a hundred (one look each).
         let (few, many) = (looked_at(50), looked_at(500));
         assert_eq!((few, many), (50, 500));
+    }
+
+    /// T1563: what one blur of a window that fills a 2560x1600 output costs, at the three
+    /// scales: a number here grows only when the filter does more, which is to be meant.
+    #[test]
+    fn a_blur_costs_these_passes_and_pixels() {
+        let out = Rect::from_size((2560, 1600).into());
+        for (scale, want) in [(1.0, (11, 10916000, 50468000)), (1.5, (11, 10916000, 50468000)), (2.0, (13, 10921000, 50505000))] {
+            let region = region_of(out, out, scale);
+            let c = cost(region.size, out.size, levels(sigma_px(scale)).0 as usize);
+            let got = (c.len(), c.iter().map(|s| s.1).sum::<u64>(), c.iter().map(|s| s.2).sum::<u64>());
+            assert_eq!(got, want, "scale {scale}: passes, pixels written, pixels read");
+        }
     }
 
     #[test]
