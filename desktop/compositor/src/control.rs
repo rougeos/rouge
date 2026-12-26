@@ -348,7 +348,10 @@ enum Request {
     /// something keeps the screen on; `keepers`, the surfaces that ask and are
     /// counted; `asks`, the objects that ask for an app through the portal;
     /// `stops`, the apps the person stopped (awake.rs).
-    TestIdle,
+    /// `slept_ms` is as if the machine had slept that much longer (away.rs).
+    TestIdle {
+        slept_ms: Option<u64>,
+    },
     /// The places kept, the sessions in use and their windows, and whether a
     /// write is due (sessions.rs).
     TestPlaces,
@@ -1189,7 +1192,7 @@ fn handle_request(state: &mut Comp, req: Request) -> (Value, Option<Vec<u8>>) {
             | Request::TestFocus { .. }
             | Request::TestPing { .. }
             | Request::TestKeysHeld { .. }
-            | Request::TestIdle
+            | Request::TestIdle { .. }
             | Request::TestPlaces
             | Request::TestFront { .. }
             | Request::TestUnits { .. }
@@ -1235,7 +1238,8 @@ fn handle_request(state: &mut Comp, req: Request) -> (Value, Option<Vec<u8>>) {
             }
             json!({"ok": true})
         }
-        Request::TestIdle => {
+        Request::TestIdle { slept_ms } => {
+            state.away.test_slept += Duration::from_millis(slept_ms.unwrap_or(0));
             let (wakes, asked, awake) = state.idle.report();
             let (keepers, asks, stops) = state.awake.report();
             json!({"ok": true, "wakes": wakes, "asked": asked, "awake": awake, "keepers": keepers, "asks": asks, "stops": stops})
