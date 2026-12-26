@@ -4,6 +4,7 @@
 
 use super::*;
 use std::collections::HashMap;
+use std::os::fd::{AsFd, OwnedFd};
 use std::os::unix::fs::PermissionsExt;
 use std::os::unix::net::UnixListener;
 use std::path::Path;
@@ -592,8 +593,90 @@ fn a_caller_that_is_gone_frees_its_place() {
             std::thread::sleep(Duration::from_millis(400));
             drop(mine);
         });
-        assert_eq!(f.service(30).serve(&mut its, 1000), None);
+        assert_eq!(f.service(30).serve(&mut its, 1000, &mut None), None);
         assert!((400..25_000).contains(&t.elapsed().as_millis()), "{:?}", t.elapsed());
         gone.join().unwrap();
     }
+}
+
+/// No test by itself: the service of the next three, in a process of its own
+/// because it ends. Its one caller is on its standard input.
+#[test]
+#[ignore = "started by the tests of the stop"]
+fn a_service_that_is_told_to_stop() {
+    let dir = PathBuf::from(std::env::var_os("ROUGE_LEAVE_TEST").unwrap());
+    // Not dropped: the folder is the other process's.
+    let f = std::mem::ManuallyDrop::new(Fake { dir, replies: Arc::default(), asked: Arc::default() });
+    listen_for_the_stop();
+    let mut s = UnixStream::from(std::io::stdin().as_fd().try_clone_to_owned().unwrap());
+    f.service(30).attend(&mut s, 1000, true);
+}
+
+/// Paul's call to such a service, which is told to stop once it has asked the
+/// login service for `method`: what he hears, and how long it goes on.
+fn told_to_stop(f: &Fake, call: &[u8], method: &str) -> (Vec<String>, Duration) {
+    f.asked.lock().unwrap().clear();
+    let (mut mine, its) = UnixStream::pair().unwrap();
+    let mut service = Command::new(std::env::current_exe().unwrap())
+        .args(["--exact", "tests::a_service_that_is_told_to_stop", "--ignored"])
+        .env("ROUGE_LEAVE_TEST", &f.dir)
+        .stdin(OwnedFd::from(its))
+        .stdout(Stdio::null())
+        .stderr(Stdio::null())
+        .spawn()
+        .unwrap();
+    std::io::Write::write_all(&mut mine, call).unwrap();
+    while !f.asked.lock().unwrap().iter().any(|a| a.contains(method)) {
+        assert!(service.try_wait().unwrap().is_none(), "it ended before it asked");
+        std::thread::sleep(Duration::from_millis(5));
+    }
+    let t = Instant::now();
+    // SAFETY: a child of ours that nobody has waited for.
+    assert_eq!(unsafe { libc::kill(service.id() as libc::pid_t, libc::SIGTERM) }, 0);
+    let mut all = String::new();
+    let _ = mine.read_to_string(&mut all);
+    let took = t.elapsed();
+    assert_eq!(service.wait().unwrap().code(), Some(0), "it did not end by itself");
+    assert!(all.is_empty() || all.ends_with('\0'), "a reply without its end: {all}");
+    (all.split_terminator('\0').map(Into::into).collect(), took)
+}
+
+/// The machine may stand still for longer than the two seconds that such a
+/// service has. So one good try of five is enough; the others heard nothing.
+fn once_in_five(mut is_good: impl FnMut() -> bool) -> bool {
+    (0..5).any(|_| is_good())
+}
+
+#[test]
+fn told_to_stop_it_ends_at_once() {
+    let f = Fake::new();
+    // It waits for the call, which does not come.
+    assert!(once_in_five(|| {
+        let (r, t) = told_to_stop(&f, b"", "ListSeats");
+        assert!(r.is_empty(), "{r:?}");
+        t < Duration::from_secs(1)
+    }));
+}
+
+#[test]
+fn told_to_stop_it_still_says_what_became_of_an_order() {
+    let f = Fake::new();
+    let call = [&message(&RESTART)[..], b"\0"].concat();
+    for (reply, answer) in [("{}", begun()), (r#"{"error":"io.systemd.System","parameters":{"errno":13}}"#, failed("refused"))] {
+        f.says("io.systemd.Shutdown.Reboot", &[&[&format!("{SLOW}{reply}")]]);
+        assert!(once_in_five(|| {
+            let (r, _) = told_to_stop(&f, &call, "Shutdown.Reboot");
+            assert!(r.is_empty() || r == [answer.clone()], "{r:?}");
+            !r.is_empty()
+        }), "{answer}");
+    }
+}
+
+#[test]
+fn told_to_stop_it_waits_two_seconds_at_most() {
+    let f = Fake::new();
+    f.says("io.systemd.Shutdown.Reboot", &[&[HANGS]]);
+    let (r, t) = told_to_stop(&f, &[&message(&RESTART)[..], b"\0"].concat(), "Shutdown.Reboot");
+    assert!(r.is_empty(), "{r:?}");
+    assert!((1900..50_000).contains(&t.as_millis()), "{t:?}");
 }

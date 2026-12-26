@@ -33,6 +33,7 @@ use std::os::fd::AsRawFd;
 use std::os::unix::net::UnixStream;
 use std::path::{Path, PathBuf};
 use std::process::{Child, Command, Stdio};
+use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering::SeqCst};
 use std::time::{Duration, Instant};
 
 const READ_TIME: Duration = Duration::from_secs(10);
@@ -62,6 +63,34 @@ struct Service {
     ask_time: Duration,
     sign_out_time: Duration,
     stop_time: Duration,
+}
+
+/// At a restart that no program delays, the login service has everything
+/// stopped, this service too, before it answers that it took the order. So
+/// told to stop, this ends at once, but for orders whose callers have not
+/// been told the answer: then after those, or two seconds.
+static TOLD_TO_STOP: AtomicBool = AtomicBool::new(false);
+static UNANSWERED: AtomicUsize = AtomicUsize::new(0);
+
+extern "C" fn on_signal(signal: libc::c_int) {
+    TOLD_TO_STOP.store(true, SeqCst);
+    // SAFETY: a signal's handler may call both.
+    unsafe {
+        if signal == libc::SIGALRM || UNANSWERED.load(SeqCst) == 0 {
+            libc::_exit(0);
+        }
+        libc::alarm(2);
+    }
+}
+
+/// One that is counted in `UNANSWERED`.
+struct Order;
+impl Drop for Order {
+    fn drop(&mut self) {
+        if UNANSWERED.fetch_sub(1, SeqCst) == 1 && TOLD_TO_STOP.load(SeqCst) {
+            std::process::exit(0);
+        }
+    }
 }
 
 /// Is the other end closed? Waits for that at most `time`.
@@ -114,7 +143,7 @@ impl Service {
 
     /// The last reply to a person's program, or None when there is nobody
     /// left to tell.
-    fn serve(&self, s: &mut UnixStream, uid: u32) -> Option<Answer> {
+    fn serve(&self, s: &mut UnixStream, uid: u32, order: &mut Option<Order>) -> Option<Answer> {
         // Before anything is read: the silent connections of others would
         // otherwise hold every slot for as long as a message may take.
         let until = Instant::now() + self.ask_time;
@@ -139,9 +168,12 @@ impl Service {
         if let Err(a) = self.check(uid, until) {
             return Some(a);
         }
+        if TOLD_TO_STOP.load(SeqCst) {
+            return None;
+        }
         match call {
             Call::SignOut => self.sign_out(s, uid, until),
-            Call::Stop(how) => self.stop(s, uid, how, until),
+            Call::Stop(how) => self.stop(s, uid, how, until, order),
         }
     }
 
@@ -220,7 +252,7 @@ impl Service {
         }
     }
 
-    fn stop(&self, s: &mut UnixStream, uid: u32, how: How, until: Instant) -> Option<Answer> {
+    fn stop(&self, s: &mut UnixStream, uid: u32, how: How, until: Instant, order: &mut Option<Order>) -> Option<Answer> {
         // Twice: a line of the system's that came between the look and the
         // order is then seen, and named.
         for _ in 0..2 {
@@ -237,12 +269,15 @@ impl Service {
                 Decision::No(a) => return Some(a),
                 Decision::Go { past_lines } => past_lines,
             };
+            UNANSWERED.fetch_add(1, SeqCst);
+            *order = Some(Order);
             match self.login.stop(how, past_lines) {
                 Ok(()) => {
                     eprintln!("rouge-leave: uid {uid}: {how:?} is taken{}", if past_lines { ", past the lines of people's programs" } else { "" });
                     if write_message(s, BEGUN, WRITE_TIME).is_err() {
                         return None;
                     }
+                    *order = None;
                     return self.watch_the_stop(s);
                 }
                 Err(NotTaken::Held) => {}
@@ -309,7 +344,8 @@ impl Service {
     fn attend(&self, s: &mut UnixStream, uid: u32, is_user_unsandboxed: bool) {
         // A sandboxed app shares its person's slots: it holds one for the
         // moment of the check, and nothing of it is read.
-        let answer = if is_user_unsandboxed { self.serve(s, uid) } else { Some(Answer::NotAllowed {}) };
+        let mut order = None; // over once the last reply is written
+        let answer = if is_user_unsandboxed { self.serve(s, uid, &mut order) } else { Some(Answer::NotAllowed {}) };
         if let Some(a) = answer {
             // Not the texts of others: which answer, and the reason.
             match &a {
@@ -328,11 +364,20 @@ fn unknown(e: Fault) -> Answer {
     Answer::Failed { reason: Reason::Unknown }
 }
 
+/// A handler, and no blocked signal, which systemctl would inherit.
+fn listen_for_the_stop() {
+    for signal in [libc::SIGTERM, libc::SIGALRM] {
+        // SAFETY: the handler does only what one may.
+        unsafe { libc::signal(signal, on_signal as extern "C" fn(libc::c_int) as libc::sighandler_t) };
+    }
+}
+
 fn main() {
     let die = |what: &str, e: std::io::Error| -> ! {
         eprintln!("rouge-leave: {what}: {e}");
         std::process::exit(1)
     };
+    listen_for_the_stop();
     let l = rouge_peer::listen_activated().unwrap_or_else(|e| die("the socket", e));
     let svc = Service {
         login: Login { socket: "/run/systemd/io.systemd.Login".into() },

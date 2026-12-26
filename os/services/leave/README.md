@@ -27,7 +27,7 @@ The first comes at once, but for the case at the end of this section:
 
 **When the account service stands still altogether,** the first reply takes long, since polkit waits for that service: `refused` after 25 s for a sign-out, `notYet` after 10 s for a restart, which does not come later either. The power button is left: it asks nobody.
 
-A connection that is closed without any reply met more calls at that moment than there are places for: try again. So a caller does not wait for "begun": the first reply can be the last. The other reasons, below, come only after "begun".
+A connection that is closed without any reply met more calls at that moment than there are places for, or a service that was being stopped: try again. So a caller does not wait for "begun": the first reply can be the last. The other reasons, below, come only after "begun".
 
 At most three lines, 120 characters a text. A name without an account behind it is the account's number, and a text can be empty. **The names and texts are other people's words: show them as plain text**, never as markup or a link.
 

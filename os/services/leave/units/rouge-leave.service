@@ -13,12 +13,6 @@ StartLimitIntervalSec=0
 
 [Service]
 ExecStart=/usr/libexec/rouge-leave/rouge-leave
-# At a restart that no program delays, the service manager begins to stop
-# everything before the login service has answered that it took the order.
-# This moment lets the answer reach the caller as "begun"; without it the
-# connection could close without a word. (With every place in use there is no
-# room for the program, and the service ends at once.)
-ExecStop=/usr/bin/sleep 0.2
 # Its own system user, with a fixed number (os/files/services/users). What
 # this user may do beyond nothing is in os/files/leave-rights.
 User=rouge-leave
