@@ -29,6 +29,9 @@ Each entry says what changed, and one of:
 
 ## 2026-12-26
 
+- **Note. A window that keeps the desktop's title bar has our own windows' look** (T828): the bar is
+  their material, tinted by the wallpaper, one light line goes around the whole window, and it is dark
+  when the app is drawn dark, with its title, its buttons and its shadow. An app says nothing for it.
 - **Note. An app of the image has its icon there** (T869). `kit-react service-files` writes `Icon=<id>` in the
   app's desktop entry and the drawing that `kit.icon` names at `icons/hicolor/scalable/apps/<id>.svg`, as
   `kit-react package` does for a Flatpak: a fourth file, which the app's element installs. A `kit.icon` that

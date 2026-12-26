@@ -160,7 +160,7 @@ APP_TITLE = (6, 0, 160, 28, "Documents", 240, 20, False)
 APP_CURSOR = (7, 0, 24, 24, "default", 20, 180, False)
 # The window's light line at our frame's radius, as the compositor asks it (`rim_key`, frames.rs):
 # twice the corner's whole curve and a pixel; here a point, which gives it one or two of them.
-APP_RIM = (9, 18, 47, 47, "", 60, 200, False)
+APP_RIM = (9, 18, 47, 47, "", 40, 100, False)
 # The spinner's sheet (D202) as the compositor asks for it: 11 cells of 32 points a row, 116
 # phases; the cell's drawing is the wait cursor's 28 unit box scaled to fill it, the track's
 # radius 5.875 units. The piece's bound is 1012 pixels a side (11 cells of 92).

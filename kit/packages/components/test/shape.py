@@ -604,7 +604,7 @@ def run_framed(work):
         w = wait_for(lambda: the_window(ctl), 10)
         time.sleep(0.5)
         said = [r for r in requests(a.err_path) if "rouge_window_shape" in r]
-        check("shape.framed.light", w and w.get("decorated") is True and not w.get("shape") and not said, {"window": w, "said": said[:4]})
+        check("shape.framed.light", w and w.get("decorated") is True and not said and (w.get("shape") or {}).get("dark", False) is False, {"window": w, "said": said[:4]})
         shape = lambda: (the_window(ctl) or {}).get("shape") or {}
         for dark in (True, False):
             ok, seen = told_first(a, lambda: a.inspect.call("appearance", dark=dark), "set_appearance", int(dark))
