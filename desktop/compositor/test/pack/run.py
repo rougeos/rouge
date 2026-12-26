@@ -384,7 +384,7 @@ def main():
     say("windows draw " + ("ON THE CARD, into buffers made there (dmabuf)" if a.windows == "card"
                            else "IN SHARED MEMORY, which the compositor copies (asked for with --windows shm)"))
     if a.windows == "card":
-        say("the card's way was tried on no machine before this one: a scene not measured may be the trial's fault")
+        say("the card's way is new: a scene not measured may be the trial's own fault")
     clocks = Clocks()
     say("speeds read: " + (", ".join(f"{what} from {len(files)} file(s)" for what, files in clocks.files.items() if files) or "none"))
     clocks.thread.start()
