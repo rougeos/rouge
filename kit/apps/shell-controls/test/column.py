@@ -232,10 +232,9 @@ def with_services():
         between = [w for w in widths if SCREEN_WIDTH - WIDTH < w < SCREEN_WIDTH]
         check("column.the-edge-moves-while-motion-is-not-reduced", c.is_in() and len(between) > 2, {"widths": widths[:40]})
 
-        wait_for(c.focused_in_column, 3, 0.05)
-        c.d.key(RIGHT)  # the tile's chevron
-        time.sleep(0.2)
-        c.d.key(ENTER)
+        # By a press: no key opens a menu out of a shell surface yet (kit/docs/shell-surfaces.md).
+        time.sleep(0.3)
+        c.press("control-center-accessibility-detail")
         opened = wait_for(lambda: find_words(c.d.tree(), "Reduce Motion"), 3, 0.05)
         c.d.key(ESC)
         gone = wait_for(lambda: not find_words(c.d.tree(), "Reduce Motion"), 3, 0.05)
@@ -243,7 +242,7 @@ def with_services():
         check("column.escape-closes-the-menu-alone", bool(opened and gone) and c.is_in() and "expanded" in c.states("menu-bar-clock"),
               {"opened": bool(opened), "gone": bool(gone), "column": c.d.node("control-center") is not None, "clock": c.states("menu-bar-clock")})
 
-        c.d.key(ENTER)
+        c.press("control-center-accessibility-detail")
         wait_for(lambda: find_words(c.d.tree(), "Reduce Motion"), 3, 0.05)
         time.sleep(0.2)
         for code in (DOWN, DOWN, ENTER):
