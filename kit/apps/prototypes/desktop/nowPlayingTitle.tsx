@@ -21,10 +21,8 @@ import type { NowPlayingTrack } from "./nowPlaying.ts";
  *  or (`separate`, T194; the owner, 2026-12-22: "Could we maybe have the title and artist as two
  *  different crossblurfade so that they don't animate when one doens't change?") the title and
  *  the artist each in their own CrossFade, keyed by their own text, so that the one that stays
- *  the same does not fade, each box taking its new width on a spring. `unseen` is for the T338
- *  comparison alone (nowPlayingLeaving.canvas.tsx): the text takes its room as in `together` and is
- *  not drawn, the entry draws it. */
-export const NowPlayingTextChangeContext = createContext<"together" | "separate" | "unseen">("together");
+ *  the same does not fade, each box taking its new width on a spring. */
+export const NowPlayingTextChangeContext = createContext<"together" | "separate">("together");
 
 //
 // Constants.
@@ -211,7 +209,7 @@ export const NowPlayingTitle: FC<NowPlayingTitleProps> = props => {
   }
 
   return (
-    <Frame role="none" $resize="instant" style={{ h, opacity: textChange === "unseen" ? 0 : 1 }}>
+    <Frame role="none" $resize="instant" style={{ h }}>
       <CrossFade contentKey={track.id} duration={300} resize="instant">
         {text(track)}
       </CrossFade>
