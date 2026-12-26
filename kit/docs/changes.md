@@ -29,6 +29,12 @@ Each entry says what changed, and one of:
 
 ## 2026-12-26
 
+- **New. An app that keeps `appsService.list` hears when to read it again** (T1448, T1527). `list` and
+  `watch` both have `openMark`, a mark of the builds that are open now: when `watch` says another one than
+  your `list`'s, read `list` again. It is a `Given`: compare the values, never the objects. Compare the two at each
+  word of `watch` and when a `list` comes back, holding back only where your `list` had no mark, and never
+  let an older `list` replace a newer one. When `watch`'s is missing, keep what you have
+  ([os/docs/apps-service.md](../../os/docs/apps-service.md), "When an open app ends or starts").
 - **New. After a restart an app is told which windows to bring back** (T426, T1509; [app-structure.md](app-structure.md),
   "Launches"): a fifth kind of `Launch`, `{ kind: "restore", windows }`, the app's first one. On our desktop only.
   - **Act, in an app that keeps a row for each open window:** show for `restore` the rows that `windows` names, and

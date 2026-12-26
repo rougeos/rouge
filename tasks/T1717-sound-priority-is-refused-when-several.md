@@ -5,7 +5,7 @@ status: in-progress
 owner: t274-smooth
 area: os
 created: 2026-12-26
-updated: 2026-12-26T16:56Z
+updated: 2026-12-26T17:21Z
 parent: T1570
 ---
 
@@ -43,3 +43,11 @@ The limits are set to what a full desktop needs, and stay limits.
 - 2026-12-26T16:29Z Item 1: no app of ours plays sound, so there was none to measure.
 - 2026-12-26T16:56Z Test PC, 25 quick restarts: without the new limits 11 good, 14 bad; with them 24 good, 1 bad, with nothing refused: a second cause.
   - Found in the VM: rtkit puts its own RLIMIT_RTTIME on itself, the 200 ms add up over its life, and after some thousands of requests the kernel kills it; requests then waiting are lost and PipeWire says nothing. Checking a configuration repair.
+- 2026-12-26T17:09Z Repair committed: rtkit starts with --no-limit-resources, its other limits set by our drop-in. No patch; what it requires of clients is unchanged.
+  - VM, restarts in a row: without it 6 bad in 1740 rounds, each at a kill of rtkit; with it 0 bad in 1500, no kill. G3's lines rehearsed green.
+  - WirePlumber's second data thread does carry sound (Bluetooth devices run there), so G3 keeps judging all four.
+- 2026-12-26T17:21Z The second cause is found and repaired (a2d186c42, on the second joint branch): the helper that gives sound its priority put a time limit on itself that adds up over its life, and the kernel ended it after some thousands of requests.
+  - In the test machine: 6 bad rounds of 1,740 without the repair, none of 1,500 with it.
+  - On the test PC the helper had not been ended, so its one bad round of 150 had another cause or the same limit in another form. With the repair: 870 restarts there, none bad. A second pass runs, with the sound server's own log, so that a bad round would explain itself.
+- 2026-12-26T17:21Z Second pass on the test PC: 920 restarts, none bad. Together 1,790 with the repair, and the helper was never ended. The one bad round of before is not explained by name, and has not come back.
+  - Left: the test G3 with it in an image (the second joint branch, run 51981831567).

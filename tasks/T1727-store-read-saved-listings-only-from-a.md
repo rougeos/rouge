@@ -1,11 +1,12 @@
 ---
 id: T1727
 title: Store — Read saved listings only from a current enabled source
-status: queued
+status: in-progress
 owner: Store index agent
 area: apps
 created: 2026-12-26
-updated: 2026-12-26T17:13Z
+updated: 2026-12-26T17:27Z
+blocked: Keep the reader private until the current Watch and List work in T1728 is reviewed and the T1707 service fields are available on main. Verify the combination on Linux before landing.
 parent: T892
 ---
 
@@ -17,5 +18,19 @@ T1725 saw two subscribers retain a withdrawn page. Use the existing catalog sele
 
 ## Done when
 
-- [ ] Share a complete saved result across two subscribers and a restart. Show correct pages and counts for two sources even when a hidden source would take the whole page. Test same-name replacement, an unavailable inventory and a late commit.
-- [ ] Retire older selections and icon references without discarding an unaffected source. Use the Store matcher, current language and architecture. A saved listing cannot confirm an install offer. Measure the first page and repeated searches with published input.
+- [x] Share a complete saved result across two subscribers and a restart. Show correct pages and counts for two sources even when a hidden source would take the whole page. Test same-name replacement, an unavailable inventory and a late commit.
+- [x] Retire older selections and icon references without discarding an unaffected source. Use the Store matcher, current language and architecture. A saved listing cannot confirm an install offer. Measure the first page and repeated searches with published input.
+
+## Log
+
+- 2026-12-26T17:17Z started
+- 2026-12-26T17:20Z The T1707 AppSource decoder at 81f7efcfb matches base/joint-2. Testing it in a private archive with the Store sources at db2c5cf12. The controller will accept only the current List and match enabled source, catalog and branch before ranking and limiting pages. T1728 will coordinate Watch and List.
+- 2026-12-26T17:22Z The private controller now joins List-approved catalog keys to SQLite before counting and limiting. It shares normalization, branch selection and icon ownership with the Store matcher. Strict Store types and controller structure pass with the T1707 decoder overlaid in scratch.
+- 2026-12-26T17:24Z Mounted two readers over one live database. A hidden source that filled 24 slots no longer displaced the other source. A late commit, changed mark or branch, and unavailable List all held the old rows back. A fresh List with unchanged marks after failed Refresh reused both results. Reopen followed new List order. Current Look identified a different branch and late icon release ran once.
+- 2026-12-26T17:24Z checked: Share a complete saved result across two subscribers and a restart. Show correct pages and counts for two sources even when a hidden source would take the whole page. Test same-name replacement, an unavailable inventory and a late commit.
+- 2026-12-26T17:26Z Offline T1725 input matched the existing Store on 395 page comparisons in two languages, including every empty-query row. One query run served both readers. When integrating T1652, the newer default open mark in the upstream tests changed seven controls. The same seven failed without the index. T1728 will make the intended observations explicit in those controls.
+- 2026-12-26T17:26Z checked: Retire older selections and icon references without discarding an unaffected source. Use the Store matcher, current language and architecture. A saved listing cannot confirm an install offer. Measure the first page and repeated searches with published input.
+- 2026-12-26T17:26Z I independently replayed the two-reader index. All 395 pages agreed with the previous matcher, including counts and order for 3,429 entries in each language. On four reopens both first pages were available after 4.6 to 5.9 ms within the running test process. Changed searches took a median 6.7 ms in French and 5.5 ms in English.
+  - The 147 Store cases passed with the new reader. All 155 passed with the earlier T1652 test setup. The combination with the newer service fixtures needs the T1728 adjustment.
+- 2026-12-26T17:26Z blocked: Keep the reader private until the current Watch and List work in T1728 is reviewed and the T1707 service fields are available on main. Verify the combination on Linux before landing.
+- 2026-12-26T17:27Z Private candidate ready for review. With T1707 public reader and matching fixtures, all 147 Store tests, strict types and controller checks passed. Two readers showed the first saved page in 7–8 ms. Across 48 changed queries per language the medians were 7.0 and 6.6 ms, with no new SQL for 32 unchanged rerenders. These are mounted local readings with warmed files. No worker, parser or screen change.

@@ -1,11 +1,11 @@
 ---
 id: T1052
 title: Files — Should Back and Forward highlight a replacement?
-status: in-progress
+status: done
 owner: Files actions agent
 area: apps
 created: 2026-12-23
-updated: 2026-12-26T17:09Z
+updated: 2026-12-26T17:35Z
 parent: T117
 ---
 
@@ -86,3 +86,10 @@ Lean: 1
 - 2026-12-26T16:45Z The 71 Files window cases on arm64 passed at 51b1cafe4, including the held Back check and Show returning to its previous filtered visit. The x86_64 run remains pending.
 - 2026-12-26T17:08Z The x86_64 Files results on 51b1cafe4 match arm64. I read the 700 passing unit cases and one missing-helper skip in 160707890235 and all 71 window cases in 160707890337. Kit fixed the debug warning separately. The last two x86_64 jobs are still running.
 - 2026-12-26T17:09Z Run 51974696766 also missed a click after Return in the separate Kit menu test on x86_64. Both architectures are checking the same Files sources on the repaired Kit in 51980320205 at a3b50701b. Check by 17:44 UTC.
+- 2026-12-26T17:28Z I read both unit logs for a3b50701b in run 51980320205. Each architecture passed 700 Files cases, including all 32 targeted checks. One missing-helper case skipped on each because the helper was installed. Both picture jobs passed 1,331 checks. The window results are pending.
+- 2026-12-26T17:35Z Merged a3b50701b into main in 657851192. The Apps trees match. Run 51980320205 succeeded. The same 71 Files window cases passed on both architectures. All three racing opens on each showed the correct 22 rows. The separate Kit menu retry passed on both.
+- 2026-12-26T17:35Z done
+
+## Result
+
+On main in 657851192. Back and Forward keep a highlight for the same exact name and kind. A subsequent action rechecks the item. Reopening a window still checks the saved identity.

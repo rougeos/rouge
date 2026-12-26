@@ -5,7 +5,7 @@ status: in-progress
 owner: os-coordinator
 area: os
 created: 2026-12-26
-updated: 2026-12-26T17:07Z
+updated: 2026-12-26T17:08Z
 blocked: Waiting for the coordinator to read the third report, and for the owner's answer on telling the project.
 ---
 
@@ -41,3 +41,4 @@ The details are with the coordinators of OS and Kit.
   - The branch waits for the owner's answer on telling the project.
 - 2026-12-26T17:06Z blocked: Waiting for the coordinator to read the third report, and for the owner's answer on telling the project.
 - 2026-12-26T17:07Z Its author has finished both pieces: the addition to the second patch, and the third patch (cutting a file by its path no longer ends the document portal). The OS coordinator reads them next.
+- 2026-12-26T17:08Z c0d984fbb read and accepted: the second patch with its addition, and the third. All three wait on a local branch for the owner's answer on telling the project.

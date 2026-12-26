@@ -26,6 +26,7 @@ CapabilityBoundingSet=CAP_SYS_MODULE
 AmbientCapabilities=
 NoNewPrivileges=yes
 ProtectSystem=strict
+ReadOnlyPaths=/run
 ProtectHome=yes
 PrivateTmp=yes
 InaccessiblePaths=-/dev/shm -/dev/mqueue
