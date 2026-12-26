@@ -5,7 +5,7 @@ status: in-progress
 owner: apps-coordinator
 area: apps
 created: 2026-12-26
-updated: 2026-12-26T17:43Z
+updated: 2026-12-26T18:12Z
 blocked: Waiting for OS to check the installed Files window after T1710 on a desktop with 657851192. The fixture checks only establish expected pictures.
 parent: T524
 ---
@@ -34,3 +34,4 @@ Coordinate with the Show in Files trial on T1710 so that the same clean image an
 - 2026-12-26T17:41Z Independently matched all 138 archive entries, 136 payload checksums and the two paths after exchange. At 16 and 32 pixels the JPEG colors differed from the key by at most one channel step. The corrupt image failed decoding as intended. Sent OS the verified input and instructions.
 - 2026-12-26T17:41Z blocked: Waiting for OS to check the installed Files window after T1710 on a desktop with 657851192. The fixture checks only establish expected pictures.
 - 2026-12-26T17:43Z OS confirmed receipt. Check the new folder after both Show in Files cases, including the replacement in the original window.
+- 2026-12-26T18:12Z OS confirmed that desktop 30 uses 4f3325d13, matching the Files code for this trial. Inspect the installed List in the same session as T1710 if possible.

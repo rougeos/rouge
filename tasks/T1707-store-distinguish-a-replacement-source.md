@@ -5,7 +5,8 @@ status: in-progress
 owner: t1448-open-builds
 area: os
 created: 2026-12-26
-updated: 2026-12-26T16:48Z
+updated: 2026-12-26T18:14Z
+blocked: Finished and accepted. In the joint branch, whose full run is under way (51987783958); closes when that lands.
 parent: T1705
 ---
 
@@ -33,3 +34,4 @@ The Store needs to know whether a source is still enabled and is the same one th
 - 2026-12-26T16:23Z catalogue.path is now the catalogue's own folder, from the same reading of the link as its mark; the page's example is corrected and type-checked. Each part of the source's mark, left out by hand, turns a test red. 99 unit tests and clippy pass.
 - 2026-12-26T16:33Z 81f7efcfb read by the OS coordinator: a catalogue's path is now the folder of that one catalogue. Apps checked it against its own trial (T1719) and will use it.
 - 2026-12-26T16:48Z Joined into the second joint branch (base/joint-2) with T1642; it lands with it.
+- 2026-12-26T18:14Z blocked: Finished and accepted. In the joint branch, whose full run is under way (51987783958); closes when that lands.

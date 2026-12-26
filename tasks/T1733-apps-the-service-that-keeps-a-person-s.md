@@ -5,7 +5,7 @@ status: in-progress
 owner: os-coordinator
 area: os
 created: 2026-12-26
-updated: 2026-12-26T17:57Z
+updated: 2026-12-26T18:18Z
 blocked: waiting for the owner's answer
 waiting: the owner
 parent: T277
@@ -84,3 +84,10 @@ Lean: 1
   - Forget always raises it. The largest answer is 1 MiB, never cut.
 - 2026-12-26T17:48Z The interface of the first piece is read by Kit and Apps and is final. The service is being written; Settings' side is T1743 and T1744, the dialog T1734.
 - 2026-12-26T17:57Z For the later change notice (Watch): it also tells of a Forget, so that an open Settings window never shows an answer of an app that was removed meanwhile (asked by Apps, T1743).
+- 2026-12-26T18:03Z The service is written and committed on base/answers (not pushed): 22 unit tests pass, and the interface's file, the code and the page say the same.
+  - The image part AN1 to AN7 is written too. Next it is tried in a virtual machine of the TEST image, with the real unit, two people signed in and a power cut.
+- 2026-12-26T18:18Z Tried in a virtual machine of the TEST image, with the real unit and all its locks: AN1 to AN7 pass.
+  - The kernel's UUID of the folder can be read with /home hidden, for two people, for folders opened after the service started, and for one that was closed and opened again while a program still held the first.
+  - The access list works on the run folder: nobody else can list a person's folder, or read a file in it by its name.
+  - A cut during saves left a whole file (revision 223, the last one answered was 207), and a new account with the removed one's number had no answers.
+  - A Read takes 0.4 ms, with 1,000 apps 0.9 ms; a Save 6.5 ms.

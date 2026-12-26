@@ -5,8 +5,8 @@ status: in-progress
 owner: t1317-leader
 area: os
 created: 2026-12-24
-updated: 2026-12-26T16:45Z
-blocked: The follow-ups are committed; waiting for the OS coordinator to read them.
+updated: 2026-12-26T18:14Z
+blocked: Finished and accepted. In the joint branch, whose full run is under way (51987783958); closes when that lands.
 parent: T1276
 ---
 
@@ -56,3 +56,4 @@ The recovery key is looked at while a wait runs, too: whoever holds it does not 
   - The whole cargo test passes (root-only tests stay ignored); the lock screen's checks, WT1 to WT3 and the sign-in screen's phases pass in a local VM, one flood check only when the Mac is less loaded.
 - 2026-12-26T16:44Z blocked: The follow-ups are committed; waiting for the OS coordinator to read them.
 - 2026-12-26T16:45Z Both commits (cd349bc5d, 962cad65b) are read and accepted by the OS coordinator. Next: the third joint branch, with its checks run in an image for the first time.
+- 2026-12-26T18:14Z blocked: Finished and accepted. In the joint branch, whose full run is under way (51987783958); closes when that lands.
