@@ -5,7 +5,8 @@ status: in-progress
 owner: Settings permissions agent
 area: apps
 created: 2026-12-26
-updated: 2026-12-26T18:14Z
+updated: 2026-12-26T18:21Z
+blocked: The private Kit trial is ready for review. Installed verification still needs the T372 design review, T1733 service and T1744 integration, then a check against the desktop receiver while the app stays running.
 parent: T498
 ---
 
@@ -39,3 +40,9 @@ Start with a private controller trial against generated replies. Keep the Settin
 - 2026-12-26T18:13Z unblocked: Kit accepted answersService on 86cf7cd48. Exercise it from the private controller and Kit fakes. The visible Settings review and installed service still wait.
 - 2026-12-26T18:14Z Kit 86cf7cd48 exposes read, kept, refused and notKnown through the system package. Updating the private trial to read again after every save other than kept, including a definite refusal, and comparing independent readers with a shared pair over the Kit test socket.
 - 2026-12-26T18:14Z The private controller now type-checks against both Kit answersService and startFakeAnswers.service. All 18 generated baseline cases passed. A Full refusal keeps the switch disabled until a fresh reading and remains distinct from a saved no. Exercising the public Kit stand-in and wire reader next.
+- 2026-12-26T18:16Z Strict types and 31 private controller checks passed with Kit 86cf7cd48, including 13 using its test socket and actual reader. Two independent readers submitted 41 before either reply. One save was kept at 42, the second received Changed and read 42. A shared pair issued one save.
+  - Two Forget operations before delivery advanced 41 to 43 and prevented stale changes. A dropped reply before or after commit, Failed and Full each led to one fresh read and no repeated save.
+  - With no change signal an active page retained 41 while the stand-in reached 43. A 30-minute simulated timer advance made no calls. Activation read 43. The controller also rejected a deliberately invalid duplicate notification word that the reader passed through. Installed Settings, receiver behavior and the T372 design remain open.
+- 2026-12-26T18:16Z blocked: The private Kit trial is ready for review. Installed verification still needs the T372 design review, T1733 service and T1744 integration, then a check against the desktop receiver while the app stays running.
+- 2026-12-26T18:21Z I repeated strict types and all 31 cases at Kit 86cf7cd48, including the 13 socket cases. Two saves with the same revision produced one success and one Changed followed by a read. A lost reply never caused an extra write.
+  - Told Kit and OS that an active page without a change signal can stay stale until activation. Also reported the duplicate word fixture. T1733 requires each word once.
