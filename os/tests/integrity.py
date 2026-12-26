@@ -1008,7 +1008,8 @@ def t_esp_check():
 
 CA_FOLDER = "/var/lib/rouge/area/shared/computer"
 CA_LIST = "/run/rouge-computer/answered.json"
-CA_ALL = '{"answered": ["language", "keyboard", "timeZone", "name"]}'
+# The list's beginning once all four are answered; the values follow.
+CA_ALL = '{"answered": ["language", "keyboard", "timeZone", "name"], "kept": {'
 CA_GET = "busctl --timeout=20 get-property org.freedesktop.{0} /org/freedesktop/{0} org.freedesktop.{0} {1} 2>&1"
 CA_CALL = "busctl --timeout=20 call org.freedesktop.{0} /org/freedesktop/{0} org.freedesktop.{0} {1} 2>&1"
 # What the services answer, what is applied, and what is kept.
@@ -1045,36 +1046,60 @@ def t_computer():
     (task T863, os/docs/computer-answers.md)."""
     A1 = ("fr_FR.UTF-8", "fr", "oss", "Europe/Paris", "marie-laptop")
     B1 = ("ja_JP.UTF-8", "us", "", "Asia/Tokyo", "study")
-    wait_all = f"for i in $(seq 100); do [ \"$(cat {CA_LIST} 2>/dev/null)\" = '{CA_ALL}' ] && break; sleep 0.1; done; sleep 1; "
+
+    def wait_for(text):
+        return f"for i in $(seq 100); do grep -qF '{text}' {CA_LIST} 2>/dev/null && break; sleep 0.1; done; "
+
+    def keyboard(layout, variant):
+        """As the list has it."""
+        return json.dumps({"keyboard": {"layout": layout, "variant": variant}})[1:-1]
+
+    def has_all(f):
+        return f.get("list", "").startswith(CA_ALL)
 
     def answers(st, a):
+        """Which of the four are `a`'s, said by the services, applied, and in the list."""
         f = esp_fields(st)
-        return {"language": f.get("language") == f'as 1 "LANG={a[0]}"',
-                "keyboard": f.get("layout") == f's "{a[1]}"' and f.get("variant") == f's "{a[2]}"',
-                "zone": f.get("zone") == f's "{a[3]}"' and f.get("localtime", "").split()[:1] == [f"/usr/share/zoneinfo/{a[3]}"],
-                "name": f.get("static-name") == f's "{a[4]}"' and f.get("running-name") == a[4]}
+        try:
+            kept = json.loads(f.get("list", ""))["kept"]
+        except (ValueError, KeyError):
+            kept = {}
+        return {"language": f.get("language") == f'as 1 "LANG={a[0]}"' and kept.get("language") == a[0],
+                "keyboard": f.get("layout") == f's "{a[1]}"' and f.get("variant") == f's "{a[2]}"'
+                and kept.get("keyboard") == {"layout": a[1], "variant": a[2]},
+                "zone": f.get("zone") == f's "{a[3]}"' and f.get("localtime", "").split()[:1] == [f"/usr/share/zoneinfo/{a[3]}"]
+                and kept.get("timeZone") == a[3],
+                "name": f.get("static-name") == f's "{a[4]}"' and f.get("running-name") == a[4] and kept.get("name") == a[4]}
 
     d = overlay("CA1")
     with vm(d, "CA1") as v:
         v.login(300)
         _, new = v.run(CA_STATE)
         _, calls = v.run(ca_set(*A1), timeout=120)
-        _, then = v.run(wait_all + CA_STATE)
+        _, then = v.run(wait_for(CA_ALL) + "sleep 1; " + CA_STATE)
+        # A second answer to the same question, and the first one again.
+        layout = CA_CALL.format("locale1", "SetX11Keyboard ssssbb {} '' '{}' '' true false")
+        _, second = v.run("; ".join(f"{layout.format(*k)}; {wait_for(keyboard(*k))}echo \"list $(cat {CA_LIST})\""
+                                    for k in (("ch", ""), A1[1:3])), timeout=120)
+        follows = [keyboard(*k) in line for k, line in zip((("ch", ""), A1[1:3]), second.splitlines())]
         mark = v.mark()
         v.send("\nsystemctl reboot\n")
         up = relogin(v, mark)
         _, back = v.run(CA_STATE) if up else (None, f"no login after the restart\n{tail(v)}")
         fn, ft, fb = esp_fields(new), esp_fields(then), esp_fields(back)
-        ok = (fn.get("list") == '{"answered": []}' and fn.get("area") == "open" and fn.get("folder-mode") == "700:root"
-              and not calls.strip() and ft.get("list") == CA_ALL and ft.get("list-mode") == "644:root"
-              and all(answers(then, A1).values()) and up and fb.get("list") == CA_ALL and all(answers(back, A1).values())
+        ok = (fn.get("list", "").startswith('{"answered": [], "kept": {}, "looked": ') and fn.get("area") == "open" and fn.get("folder-mode") == "700:root"
+              and not calls.strip() and has_all(ft) and ft.get("list-mode") == "644:root"
+              and all(answers(then, A1).values()) and follows == [True, True]
+              and up and has_all(fb) and all(answers(back, A1).values())
               and fb.get("folder-mode") == "700:root" and fb.get("unit") == "success active")
         record("CA1", "The computer's language, keyboard, time zone and name are kept over a restart",
                "On a new disk the list of answered questions is empty and the folder is root's alone. The four are set "
                "through localed, timedated and hostnamed, one right after the other: each call succeeds, the list then "
-               "has all four, and the zone and the name are applied at once. After a restart the three services answer "
+               "has all four with their values, and the zone and the name are applied at once. Another keyboard with no "
+               "variant is then in the list, and the first one again after it. After a restart the three services answer "
                "the same, /etc/localtime and the running name are the kept ones, and the list has all four",
-               ok, f"new:\n{new}\ncalls: {calls or '(no error)'}\nset:\n{then}\nafter the restart:\n{back}")
+               ok, f"new:\n{new}\ncalls: {calls or '(no error)'}\nset:\n{then}\nanother keyboard and back:\n{second}\n"
+               f"after the restart:\n{back}")
         if not up:
             return
 
@@ -1096,7 +1121,7 @@ def t_computer():
                "The program that applies the answers is held at its end for 5 s, and the time zone is changed in that time: "
                "/etc/localtime follows all the same, within 15 s, and nothing has failed. The list still has all four",
                fh.get("first") == "/usr/share/zoneinfo/Asia/Tokyo" and fh.get("end") == "stop-post"
-               and fh.get("second") == "/usr/share/zoneinfo/America/New_York" and fh.get("list") == CA_ALL
+               and fh.get("second") == "/usr/share/zoneinfo/America/New_York" and has_all(fh)
                and all(answers(held, A1).values()) and fh.get("unit") == "success active" and not fh.get("failed"), held)
 
         # CA2: cut while the four are being written, over and over. This is the
@@ -1119,7 +1144,7 @@ def t_computer():
             _, st = v.run(CA_STATE)
             f, a, b = esp_fields(st), answers(st, A1), answers(st, B1)
             held = {k: ("first" if a[k] else "second" if b[k] else "NEITHER") for k in a}
-            good = good and f.get("list") == CA_ALL and "NEITHER" not in held.values() and ".#" not in f.get("files", "")
+            good = good and has_all(f) and "NEITHER" not in held.values() and ".#" not in f.get("files", "")
             ev.append(f"cut {n}, {secs} s into the writes: {held}\n{st}")
         record("CA2", "The computer's four answers hold through a power cut while they are written",
                "Three times, an immediate reset (as a power cut) while the four are written over and over with two sets "

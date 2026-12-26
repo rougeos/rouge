@@ -13,6 +13,7 @@ import os
 import shutil
 import stat
 import tempfile
+import time
 import types
 import unittest
 
@@ -125,7 +126,11 @@ class Computer(unittest.TestCase):
         with contextlib.redirect_stdout(out):
             self.m.run()
         with open(self.m.ANSWERED) as f:
-            return json.load(f)["answered"], out.getvalue()
+            said = json.load(f)
+        # One value for each word, in every case here.
+        self.assertEqual((list(said), list(said["kept"])), (["answered", "kept", "looked"], said["answered"]))
+        self.kept, self.looked = said["kept"], said["looked"]
+        return said["answered"], out.getvalue()
 
     def name(self):
         with open(self.m.HOSTNAME) as f:
@@ -150,14 +155,108 @@ class Computer(unittest.TestCase):
         self.assertEqual(self.zone(), f"{self.root}/zoneinfo/Europe/Paris")
         self.assertEqual(sorted(os.listdir(self.folder)), ["hostname", "kept", "locale.conf", "localtime", "vconsole.conf"])
 
-    def test_the_list_is_for_anyone_to_read_and_holds_no_value(self):
+    def test_the_list_is_for_anyone_to_read(self):
         self.put_all()
         self.run_it()
         self.assertEqual(stat.S_IMODE(os.stat(self.m.ANSWERED).st_mode), 0o644)
-        with open(self.m.ANSWERED) as f:
-            text = f.read()
-        for value in ("fr", "Paris", "marie"):
-            self.assertNotIn(value, text)
+
+    # --- what is kept, in the list ------------------------------------------
+
+    ALL_KEPT = {"language": "fr_FR.UTF-8", "keyboard": {"layout": "fr", "variant": "oss"}, "timeZone": "Europe/Paris", "name": "marie-laptop"}
+
+    def test_the_list_has_each_kept_value(self):
+        self.run_it()
+        self.assertEqual(self.kept, {})
+        self.put_all()
+        self.run_it()
+        self.assertEqual(self.kept, self.ALL_KEPT)
+        # LANG alone, whatever an administrator added.
+        self.put("locale.conf", "LANG=fr_FR.UTF-8\nLC_TIME=hi_IN.UTF-8\n")
+        self.run_it()
+        self.assertEqual(self.kept, self.ALL_KEPT)
+
+    def test_a_second_answer_to_each_question_is_in_the_list(self):
+        self.put_all()
+        self.run_it()
+        words = ["language", "keyboard", "timeZone", "name"]
+        for word, name, text, value in (
+                ("language", "locale.conf", "LANG=hi_IN.UTF-8\n", "hi_IN.UTF-8"),
+                # The variant is said to be none, not left out.
+                ("keyboard", "vconsole.conf", "XKBLAYOUT=fr\n", {"layout": "fr", "variant": ""}),
+                ("keyboard", "vconsole.conf", 'XKBLAYOUT=us,fr\nXKBVARIANT=",oss"\n', {"layout": "us,fr", "variant": ",oss"}),
+                ("name", "hostname", "study\n", "study")):
+            with self.subTest(value=value):
+                self.arrives(name, text)()
+                self.assertEqual(self.run_it()[0], words)
+                self.assertEqual(self.kept[word], value)
+        os.unlink(f"{self.folder}/localtime")
+        self.link("localtime", "../usr/share/zoneinfo/UTC")
+        self.assertEqual(self.run_it()[0], words)
+        self.assertEqual(self.kept["timeZone"], "UTC")
+
+    def test_a_second_answer_that_is_refused_leaves_the_first_in_the_list(self):
+        self.put_all()
+        self.run_it()
+        for name, bad in (("locale.conf", "LANG=xx_XX.UTF-8\n"), ("vconsole.conf", "XKBLAYOUT=fr\nXKBVARIANT=none-such\n"),
+                          ("hostname", b""), ("localtime", "no link")):
+            with self.subTest(name):
+                self.arrives(name, bad)()
+                answered, out = self.run_it()
+                self.assertIn(f"{name} is not used", out)
+                self.assertEqual((len(answered), self.kept), (4, self.ALL_KEPT))
+
+    @staticmethod
+    def now():
+        return time.clock_gettime_ns(time.CLOCK_MONOTONIC) // 1000
+
+    def test_the_list_says_when_it_was_last_looked(self):
+        self.put_all()
+        for _ in range(2):  # The second time nothing has changed.
+            before = self.now()
+            self.run_it()
+            self.assertIs(type(self.looked), int)
+            self.assertTrue(before <= self.looked <= self.now())
+        # Of several looks in one run the last one counts, from its beginning:
+        # what it says is older than whatever comes while it reads.
+        real, began = self.m.once, []
+
+        def once(folder):
+            began.append(self.now())
+            got = real(folder)
+            if len(began) < 3:
+                self.arrives("hostname", f"name-{len(began)}\n")()
+            return got
+        self.m.once = once
+        self.run_it()
+        self.assertEqual(len(began), 3)
+        self.assertTrue(began[1] < self.looked <= began[2])
+        self.assertEqual(self.kept["name"], "name-2")
+
+    def test_there_and_back_where_the_last_write_fails(self):
+        """From A to B and back to A, which cannot be written: B is kept."""
+        self.put_all()
+        self.run_it()
+        self.arrives("vconsole.conf", "XKBLAYOUT=us\n")()
+        self.run_it()
+        asked = self.now()
+        # What is left of a write that failed: a file that came and went.
+        self.put(".#vconsole.confAbC123", b"")
+        os.unlink(f"{self.folder}/.#vconsole.confAbC123")
+        self.run_it()
+        self.assertEqual(self.kept["keyboard"], {"layout": "us", "variant": ""})
+        self.assertGreater(self.looked, asked)
+
+    def test_what_cannot_be_read_or_was_taken_back_has_no_value(self):
+        self.put_all()
+        self.run_it()
+        without = {k: v for k, v in self.ALL_KEPT.items() if k != "keyboard"}
+        self.failing("open", errno.EIO, lambda path, flags, *a, **kw: path == "vconsole.conf")
+        self.run_it()
+        self.assertEqual(self.kept, without)
+        self.m.os = os
+        os.unlink(f"{self.folder}/vconsole.conf")
+        self.run_it()
+        self.assertEqual(self.kept, without)
 
     def test_only_what_is_missing_is_missing(self):
         for name, text in GOOD.items():
@@ -495,9 +594,17 @@ class Computer(unittest.TestCase):
         self.put_all()
         self.run_it()
         with self.subTest("nothing to put right"):
-            before = self.touched()
+            before, looked = self.touched(), self.looked
             self.run_it()
             self.assertEqual(self.touched(), before)
+            self.assertGreater(self.looked, looked)     # The list was written.
+        with self.subTest("the list is not in what is watched"):
+            m = load()
+            with open(os.path.join(os.path.dirname(SCRIPT), "rouge-computer.path"), encoding="utf-8") as f:
+                watched = [l.split("=", 1)[1].strip() for l in f if l.startswith("Path")]
+            self.assertEqual(watched, [m.FOLDER])
+            for path in (m.ANSWERED, m.STARTED):
+                self.assertFalse(path.startswith(m.FOLDER + "/"))
         for name, call, when in (("hostname", "write", lambda fd, data: data == b"marie-laptop\n"),
                                  ("localtime", "symlink", lambda a, b, **kw: b == ".new-localtime")):
             with self.subTest("a full disk", name=name):
