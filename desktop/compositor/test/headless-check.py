@@ -5231,12 +5231,18 @@ def windows_come_back(renderer, target, work):
         end()
         says(r == (None, DONE) and s == (FIVE, (False, False)) and on_disk() == FIVE, f"and one that was told is answered once it was read, and is written: {r}, {s}, {on_disk()}")
         fills()
-        begin(slow=1800)
+        begin(slow=1200)
         film = app(FILM)
-        r = film(f"s get one {ids[FILM]} 1").split()[0]
-        film("s open f1 " + OPEN + "one")
-        r = r, places()["restore"]["guard"], comes(([], [FILM, TERM, MANY])), coming(FILM)
-        says(r == ("created", None, ([], [FILM, TERM, MANY]), ["two"]), f"a window that was open before is not offered, though its app could not ask for it in its session: {r}")
+        r = film(f"s get one {ids[FILM]} 1"), film("s open f1 " + OPEN + "one"), at("f1"), comes(([TERM, MANY], [])), coming(FILM)
+        says(r == ("", KNOWN.replace("window-", "restored window-"), was["f1"], ([TERM, MANY], []), ["two"]),
+             f"an app that asked for its window before is where it was as well, and the others come back: {r}, was {was['f1']}")
+        end()
+        fills()
+        begin(slow=1800, speed=20)
+        film = app(FILM)
+        r = film(f"s get one {ids[FILM]} 1"), film("s open f1 " + OPEN + "one"), places()["restore"]["guard"], comes(([], [FILM, TERM, MANY])), coming(FILM)
+        says(r == ("", f"0x0 max=false full=false created {ids[FILM]}", None, ([], [FILM, TERM, MANY]), ["two"]),
+             f"a window that was open before is not offered, though its app was told by then that it is a new one: {r}")
         end()
         fills()
         begin(slow=2500)
@@ -6243,12 +6249,18 @@ def windows_return(renderer, target, work):
 
     def says(ok, what):
         check(ok, f"{renderer}: {what} (T423)")
+        # (What the last two of them said, where it may be why.)
+        for k in () if ok else range(max(1, n[0] - 1), n[0] + 1):
+            with open(os.path.join(rt, f"wayland-return-{k}.log")) as f:
+                print(*(f"  its log {k}: {l.strip()}" for l in f if "WARN" in l or "ERROR" in l), sep="\n")
 
-    def begin(*args, folder=kept, state=None):
+    def begin(*args, folder=kept, state=None, **slow):
         """A compositor, with what the last one left on the disk. `state`: in a
-        session, with that for the person's state folder and none named."""
+        session, with that for the person's state folder and none named. `slow`:
+        what the disk takes its time for, and how much."""
         n[0] += 1
         env = {"ROUGE_COMPOSITOR_TEST_INPUT": "1", "ROUGE_COMPOSITOR_TEST_PLACES_MS": "100"}
+        env.update({f"ROUGE_COMPOSITOR_TEST_{k}": str(v) for k, v in slow.items()})
         where = {"NOTIFY_SOCKET": note.getsockname(), "XDG_STATE_HOME": state, "PATH": tools + ":" + os.environ.get("PATH", "")} if state else {"STATE_DIRECTORY": folder}
         now["name"] = f"wayland-return-{n[0]}"
         now["comp"], now["ctl"], now["env"], now["log"] = start(renderer, target, rt, now["name"], dict(env, **where), ("--no-shell-folders", *args))
@@ -6275,6 +6287,13 @@ def windows_return(renderer, target, work):
 
     def places():
         return ask(now["ctl"], {"cmd": "test_places"})
+
+    def written(name, rect, session):
+        """The file has that place for the window of that name."""
+        def its():
+            with open(record) as f:
+                return [k["place"]["rect"] for k in json.load(f)["places"] if (k["session"], k["name"]) == (session, name)]
+        return bool(wait_for(lambda: its() == [list(rect)], 5))
 
     def settled():
         return bool(wait_for(lambda: not places()["due"], 5))
@@ -6331,24 +6350,26 @@ def windows_return(renderer, target, work):
         says(not places()["due"] and (file.st_ino, file.st_mtime_ns) == (after.st_ino, after.st_mtime_ns), "a window that draws and does not change writes nothing")
 
         # The compositor ends, by a request and by a fault, with the window open.
+        # (Opened anew: since it was hidden it has no title bar of ours to be moved by.)
+        p("s close a")
+        p("s open a " + OPEN + "doc")
         drag("a", 11, 7)
-        was = at("a")
+        before, was = was, at("a")
         end()
         begin()
         p = app()
         r = p(f"s get one {ID} 3"), p("s open a " + OPEN + "doc")
-        says(r == ("restored", "340x220 max=false full=false window-restored") and at("a") == was, f"after the compositor's end, with the last move of just before it: {r}, {at('a')}, was {was}")
+        moved = was == (before[0] + 11, before[1] + 7, 340, 220)
+        says(moved and r == ("restored", "340x220 max=false full=false window-restored") and at("a") == was, f"after the compositor's end, with the last move of just before it: {r}, {at('a')}, was {was}")
         drag("a", 20, -30)
         was = at("a")
-        time.sleep(0.05)
-        settled()
-        time.sleep(0.2)
+        r = written("doc", was, ID)
         end(kill=True)
         begin()
         p = app()
         p(f"s get one {ID} 2")
         p("s open a " + OPEN + "doc")
-        says(at("a") == was, f"after it was killed, once it had written: {at('a')}, was {was}")
+        says(r and at("a") == was, f"after it was killed, once it had written: {at('a')}, was {was}")
 
         # The disk fails for a while: the end writes what the last change could not.
         os.mkdir(record + ".new")
@@ -6367,6 +6388,56 @@ def windows_return(renderer, target, work):
         p(f"s get one {ID} 2")
         p("s open a " + OPEN + "doc")
         says(at("a") == was, f"and is there the next time: {at('a')}, was {was}")
+
+        # A disk that takes its time as the compositor starts: an app that asks before the places are read.
+        p = app(MANY)
+        OWN, NEW = p("s get one - 1").split()[-1], "y" * 32
+        p("s open x " + OPEN + "one")
+        p("s open z " + OPEN + "two")
+        drag("x", -170, 90)
+        drag("z", 60, -40)
+        its = at("x"), at("z")
+        end()
+        begin(GUARD_MS=1000)
+        p = app(MANY)
+        r = p(f"s get one {OWN} 3"), p("s open x " + OPEN + "one"), places()["restore"]["guard"], at("x")
+        says(r == ("restored", "300x200 max=false full=false window-restored", None, its[0]), f"the places are there before the guard for this start is written: {r}, was {its[0]}")
+        end()
+        begin(RECORD_MS=1000)
+        p, q, o = app(MANY), app(FILM), app(TERM)
+        r = p(f"s get one {OWN} 3"), q(f"s get one {NEW} 1"), o(f"s get one {OWN} 1").split(), o("s get two " + "y" * 4000 + " 1").split()
+        says(r[:2] == ("", "") and all(k[0] == "created" and k[1] not in (OWN, "y" * 4000) for k in r[2:]),
+             f"before they are read an app waits for its answer, but not one that names what another waits for, or no id of ours: {r[:2]}, {[k[0] for k in r[2:]]}")
+        r = q("s open w " + OPEN + "new add"), bool(at("w")), places()["restore"]["guard"]
+        says(r == (NONE, True, None), f"a window that is new waits for nothing: {r}")
+        r = p("s open x " + OPEN + "one"), at("x"), q("s told")
+        says(r == ("300x200 max=false full=false restored window-restored", its[0], "created " + NEW), f"one that is to be restored waits with its app, and an id that nobody knows stays the app's: {r}, was {its[0]}")
+        end()
+        begin(RECORD_MS=1500, RESTORE_SPEED=50)
+        p = app(MANY)
+        r = p(f"s get one {OWN} 3"), p("s open x " + OPEN + "one"), places()["restore"]["guard"]
+        wait_for(lambda: places()["restore"]["guard"], 5)
+        r2 = p("s open z " + OPEN + "two"), at("z")
+        says(r == ("", f"{NONE} created {OWN}", None) and r2 == ("300x200 max=false full=false window-restored", its[1]),
+             f"it waits for 5 s and no longer, keeps its id, and has its other places once they are read: {r}, {r2}, was {its[1]}")
+        end()
+        begin(RECORD_MS=1000)
+        p, q, told = app(MANY), app(MANY), []
+        p(f"s get one {OWN} 3")
+        first = threading.Thread(target=lambda: told.append(p("s open x " + OPEN + "one")))
+        first.start()
+        held = wait_for(lambda: places()["held"], 5)
+        r = q(f"s get one {OWN} 3")
+        first.join(5)
+        # (Were it kept until the places are read, the other would have its answer by now.)
+        r = held, r, told, q("s told"), q("s open x " + OPEN + "one")
+        says(r == (1, "", [f"{NONE} replaced"], "", "300x200 max=false full=false restored window-restored"),
+             f"taken over by another connection meanwhile, the first one's window opens as a new one at once, and the other waits: {r}")
+        end()
+        begin()
+        p = app()
+        p(f"s get one {ID} 2")
+        p("s open a " + OPEN + "doc")
 
         # Whose a session is.
         for who in (TERM, None):

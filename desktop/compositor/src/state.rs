@@ -3323,8 +3323,8 @@ pub fn ensure_initial_configure(state: &mut Comp, surface: &WlSurface) {
         let sent = with_states(surface, |states| {
             states.data_map.get::<XdgToplevelSurfaceData>().unwrap().lock().unwrap().initial_configure_sent
         });
-        // (With its client's toolkit known, toolkit.rs.)
-        if !sent && state.toolkit_first(surface) {
+        // (With its client's toolkit known, toolkit.rs, and its session's answer.)
+        if !sent && state.toolkit_first(surface) && !state.session_holds(&window) {
             state.session_returns(&window);
             let bounds = crate::app_scale::ask_within(toplevel, state.room_told(toplevel));
             toplevel.with_pending_state(|s| s.bounds = Some(bounds));
