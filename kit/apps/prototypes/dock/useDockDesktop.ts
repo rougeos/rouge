@@ -4,7 +4,6 @@
 import { useEffect, useRef, useState } from "react";
 import type { Text } from "@rouge-kit/intl";
 import { APPS, KEPT, type AppId } from "./dock-apps.ts";
-import type { DockChoices } from "./dock-choices.ts";
 import { AREA_H, SCREEN_W } from "./dock-geometry.ts";
 
 //
@@ -70,7 +69,7 @@ const FIRST: Desktop = {
 // Hook.
 //
 
-export function useDockDesktop(choices: DockChoices, start: StartingWindows = {}) {
+export function useDockDesktop(start: StartingWindows = {}) {
   const [desktop, setDesktop] = useState<Desktop>(() => withWindows(minimized(FIRST, start.minimized ?? []), w => ({ ...w, isZoomed: w.id === start.zoomed })));
   const timers = useRef<ReturnType<typeof setTimeout>[]>([]);
   const nextWindow = useRef(1);
@@ -107,7 +106,7 @@ export function useDockDesktop(choices: DockChoices, start: StartingWindows = {}
       return;
     }
     const id = `${app}-new-${nextWindow.current++}`;
-    setDesktop(d => pressRunning(d, app, choices, id));
+    setDesktop(d => pressRunning(d, app, id));
   };
 
   return {
@@ -175,9 +174,9 @@ function withWindow(d: Desktop, app: AppId, id: string): Desktop {
 }
 
 /** A press on a running app's icon: its windows come forward together; if all are minimized, the
- *  last one comes back; if it has none, it opens one. On the app in front, what the round
- *  compares: nothing, or its windows are minimized. */
-function pressRunning(d: Desktop, app: AppId, choices: DockChoices, newId: string): Desktop {
+ *  last one comes back; if it has none, it opens one. On the app in front it does nothing, as on
+ *  macOS: a second press by habit makes no window vanish. */
+function pressRunning(d: Desktop, app: AppId, newId: string): Desktop {
   const own = d.windows.filter(w => w.app === app);
   const open = own.filter(w => !w.isMinimized);
   if (own.length === 0) {
@@ -187,7 +186,7 @@ function pressRunning(d: Desktop, app: AppId, choices: DockChoices, newId: strin
     return toFront(d, [own[own.length - 1]!.id]);
   }
   if (open.some(w => w.id === d.front)) {
-    return choices.secondPress === "minimizes" ? minimized(d, open.map(w => w.id)) : d;
+    return d;
   }
   return toFront(d, open.map(w => w.id));
 }

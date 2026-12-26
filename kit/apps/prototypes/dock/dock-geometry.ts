@@ -12,10 +12,9 @@ export interface DockMetrics {
   readonly tile: number;
   /** Between two tiles, and on each side of a separator. */
   readonly gap: number;
-  /** From the dock's edge to a tile, at the sides and at the top. */
+  /** From the dock's edge to a tile, on every side. Under the tiles it holds the running mark. */
   readonly inset: number;
-  /** Under the tiles, where the running mark is. */
-  readonly foot: number;
+  /** The tile's own corner and the inset, so that the two corners share a center. */
   readonly radius: number;
   /** From the dock to the screen's bottom edge. */
   readonly edge: number;
@@ -37,8 +36,8 @@ export const SCREEN_W = 1440, SCREEN_H = 900, BAR_H = 28;
 export const AREA_H = SCREEN_H - BAR_H;
 
 export const METRICS: Record<DockSize, DockMetrics> = {
-  regular: { tile: 48, gap: 8, inset: 8, foot: 10, radius: 18, edge: 8 },
-  small: { tile: 40, gap: 6, inset: 7, foot: 9, radius: 16, edge: 8 },
+  regular: { tile: 48, gap: 12, inset: 12, radius: 23, edge: 8 },
+  small: { tile: 40, gap: 10, inset: 10, radius: 19, edge: 8 },
 };
 
 /** A separator's id starts with this; it is one point wide. */
@@ -55,12 +54,12 @@ export function layoutDock(ids: readonly string[], m: DockMetrics): DockLayout {
     starts[id] = x;
     return x + (id.startsWith(SEPARATOR) ? 1 : m.tile) + m.gap;
   }, m.inset);
-  return { width: end - m.gap + m.inset, height: m.inset + m.tile + m.foot, starts };
+  return { width: end - m.gap + m.inset, height: m.tile + 2 * m.inset, starts };
 }
 
 /** What the dock keeps of the screen's height when it is always there: a zoomed window ends above
  *  it, with the same room between them as there is under the dock. */
-export const reservedHeight = (m: DockMetrics) => m.inset + m.tile + m.foot + 2 * m.edge;
+export const reservedHeight = (m: DockMetrics) => m.tile + 2 * m.inset + 2 * m.edge;
 
 /** The dock's top start corner in the area. */
 export const dockPlace = (layout: DockLayout, m: DockMetrics): [number, number] => [(SCREEN_W - layout.width) / 2, AREA_H - m.edge - layout.height];

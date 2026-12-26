@@ -19,6 +19,7 @@ const TURNS_MS = 10_000;
 
 interface DockAppVeilProps {
   readonly tile: number;
+  readonly testID: string;
 }
 
 //
@@ -50,7 +51,7 @@ const Spinner = tiwi.view`
 //
 
 export const DockAppVeil: FC<DockAppVeilProps> = props => {
-  const { tile } = props;
+  const { tile, testID } = props;
   const [isTurning, setIsTurning] = useState(true);
   useEffect(() => {
     const timer = setTimeout(() => setIsTurning(false), TURNS_MS);
@@ -58,7 +59,7 @@ export const DockAppVeil: FC<DockAppVeilProps> = props => {
   }, []);
 
   return (
-    <Veil role="none" style={{ abs: [0, 0], w: tile, h: tile, radius: tile * 0.235 }}>
+    <Veil role="none" testID={testID} style={{ abs: [0, 0], w: tile, h: tile, radius: tile * 0.235 }}>
       <Spinner role="none" $turning={isTurning ? "yes" : "no"}><Icon icon={loaderCircle} size={Math.round(tile * 0.46)} stroke={2.25} /></Spinner>
     </Veil>
   );

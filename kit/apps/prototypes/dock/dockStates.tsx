@@ -7,11 +7,9 @@ import { Column, Row } from "@rouge-kit/components";
 import { WallpaperField } from "../materials/wallpaperField.tsx";
 import { STRENGTH, WALLPAPERS, chromeStyle, windowSample } from "../materials/wallpaper-tint.ts";
 import { APPS, type AppId } from "./dock-apps.ts";
-import type { RunningMark } from "./dock-choices.ts";
 import { METRICS } from "./dock-geometry.ts";
 import { DockAppFace, DockAppMarks, type AppBadge } from "./dockAppFace.tsx";
 import { DockFolderFace } from "./dockFolderFace.tsx";
-import { appLabel } from "./dockMenus.ts";
 import type { AppState } from "./useDockDesktop.ts";
 
 //
@@ -38,8 +36,6 @@ interface StateCellProps {
 interface AppStateCellProps {
   readonly app: AppId;
   readonly state: AppState;
-  readonly isInFront?: boolean;
-  readonly mark?: RunningMark;
   readonly badge?: AppBadge;
   readonly title: Text;
   readonly children: ReactNode;
@@ -126,7 +122,7 @@ const StateCell: FC<StateCellProps> = props => {
   const { name, title, meaning, children } = props;
   const wallpaper = WALLPAPERS.warm;
   const sample = windowSample(wallpaper, [SWATCH_W, SWATCH_H], "whole", [0, 0, SWATCH_W, SWATCH_H]);
-  const height = M.inset + M.tile + M.foot;
+  const height = PIECE;
   const top = SWATCH_H - height - 14;
 
   return (
@@ -147,11 +143,11 @@ const StateCell: FC<StateCellProps> = props => {
 };
 
 const AppStateCell: FC<AppStateCellProps> = props => {
-  const { app, state, isInFront = false, mark = "dot", badge, title, children } = props;
+  const { app, state, badge, title, children } = props;
   return (
-    <StateCell name={appLabel(APPS[app], state)} title={title} meaning={children}>
+    <StateCell name={APPS[app].name} title={title} meaning={children}>
       <DockAppFace app={APPS[app]} tile={M.tile} />
-      <DockAppMarks tile={M.tile} foot={M.foot} state={state} isInFront={isInFront} mark={mark} badge={badge} />
+      <DockAppMarks tile={M.tile} inset={M.inset} state={state} badge={badge} testID={`state-${state}`} />
     </StateCell>
   );
 };
@@ -160,11 +156,10 @@ export const DockStates: FC = () => (
   <Page style={{ w: 5 * SWATCH_W + 4 * 20 }}>
     <AppStateCell app="calendar" state="closed" title={t`Not running`}><Tr>Only the icon. A press starts the app.</Tr></AppStateCell>
     <AppStateCell app="files" state="running" title={t`Running`}><Tr>A dot under it, with windows or without.</Tr></AppStateCell>
-    <AppStateCell app="files" state="running" isInFront mark="longer" title={t`In front, the second option`}><Tr>The dot is longer for the app that has the keyboard.</Tr></AppStateCell>
-    <AppStateCell app="notes" state="starting" title={t`Starting`}><Tr>The dot is there from the press and pulses until the window opens.</Tr></AppStateCell>
-    <AppStateCell app="photos" state="late" title={t`Not open after 10 seconds`}><Tr>Dark with a spinner, which turns for 10 seconds and then stays still. Its menu has Force Quit.</Tr></AppStateCell>
+    <AppStateCell app="notes" state="starting" title={t`Starting`}><Tr>The dot is there from the press and pulses until the window opens. The name stays the name.</Tr></AppStateCell>
+    <AppStateCell app="photos" state="late" title={t`Not open after 10 seconds`}><Tr>Dark with a spinner, which turns for 10 seconds and then stays still. Its menu says why and has Force Quit.</Tr></AppStateCell>
     <AppStateCell app="terminal" state="stuck" title={t`Not answering`}><Tr>The same look after 3 seconds without an answer, and its window has it too.</Tr></AppStateCell>
-    <AppStateCell app="music" state="ended" title={t`Quit by a fault`}><Tr>Said until a press starts it again, or Dismiss in its menu.</Tr></AppStateCell>
+    <AppStateCell app="music" state="ended" title={t`Quit by a fault`}><Tr>Marked until a press starts it again, or Dismiss in its menu.</Tr></AppStateCell>
     <AppStateCell app="mail" state="running" badge={3} title={t`Things that wait`}><Tr>A count, when the app gives one.</Tr></AppStateCell>
     <AppStateCell app="agents" state="running" badge="asks" title={t`Asks for you`}><Tr>The same badge with a point: it needs an answer and has no number.</Tr></AppStateCell>
     <StateCell name={t`Downloads`} title={t`A download under way`} meaning={<Tr>On the folder it goes to, wherever Downloads is set to be.</Tr>}>

@@ -7,23 +7,17 @@ import { useEffect, useRef, useState, type FC } from "react";
 import { tiwi } from "@rouge-kit/style";
 import { t } from "@rouge-kit/intl";
 import { layoutGrid } from "@rouge-kit/icons";
-import { Icon, type MenuEntry } from "@rouge-kit/components";
+import { Icon } from "@rouge-kit/components";
 import { APPS, FOLDERS, type AppId } from "./dock-apps.ts";
-import type { DockChoices, FolderLayout } from "./dock-choices.ts";
+import type { DockChoices } from "./dock-choices.ts";
 import { layoutDock, type DockMetrics } from "./dock-geometry.ts";
 import { DockAppFace, DockAppMarks, type AppBadge } from "./dockAppFace.tsx";
 import { DockFolderFace } from "./dockFolderFace.tsx";
 import { DockFolderPanel } from "./dockFolderPanel.tsx";
 import { DockItem } from "./dockItem.tsx";
-import { appLabel, appMenu, folderMenu, windowMenu, WINDOW_VALUE } from "./dockMenus.ts";
+import { appMenu, dockMenu, folderContents, folderMenu, windowMenu, WINDOW_VALUE } from "./dockMenus.ts";
 import type { DockDesktopState, DockWindow } from "./useDockDesktop.ts";
 import { WindowMiniature } from "./windowMiniature.tsx";
-
-//
-// Constants.
-//
-
-const APPS_MENU: MenuEntry[] = [{ value: "settings", label: t`Dock Settings…` }];
 
 //
 // Props.
@@ -33,14 +27,14 @@ interface DockProps {
   readonly ids: readonly string[];
   readonly metrics: DockMetrics;
   readonly choices: DockChoices;
-  /** The bar's paint: the material, tinted or not. */
+  /** The paint of the bar and of a folder open above it: the material, tinted by the wallpaper. */
   readonly material: Record<string, unknown>;
   readonly state: DockDesktopState;
   /** Previews only: this folder open, this item's menu open, this item's name showing. */
   readonly initialFolder?: string;
   readonly initialMenu?: string;
   readonly shownName?: string;
-  readonly onFolderLayout: (layout: FolderLayout) => void;
+  readonly onChange: (change: Partial<DockChoices>) => void;
   /** A menu or a folder of the dock is open: a dock that hides stays. */
   readonly onBusy: (isBusy: boolean) => void;
 }
@@ -80,13 +74,13 @@ const Separator = tiwi.view`
 //
 
 export const Dock: FC<DockProps> = props => {
-  const { ids, metrics, choices, material, state, initialFolder, initialMenu, shownName, onFolderLayout, onBusy } = props;
+  const { ids, metrics, choices, material, state, initialFolder, initialMenu, shownName, onChange, onBusy } = props;
   const { desktop } = state;
   const [openFolder, setOpenFolder] = useState<string | undefined>(initialFolder);
   // A window's picture enters only when the window comes to a dock that is there already.
   const hasCome = useRef(false);
   useEffect(() => { hasCome.current = true; }, []);
-  const { tile, inset, foot, radius } = metrics;
+  const { tile, inset, radius } = metrics;
   const layout = layoutDock(ids, metrics);
 
   const showFolder = (id: string | undefined) => { setOpenFolder(id); onBusy(id != null); };
@@ -115,7 +109,7 @@ export const Dock: FC<DockProps> = props => {
     const isNameShown = shownName === id, isMenuInitiallyOpen = initialMenu === id;
     if (id === "apps") {
       return (
-        <DockItem key={id} start={start} inset={inset} tile={tile} isTileFilled isNameShown={isNameShown} isMenuInitiallyOpen={isMenuInitiallyOpen} testID={`dock-${id}`} onMenuOpen={onBusy} label={t`Apps`} menu={APPS_MENU} onPress={() => {}} onMenu={() => {}}>
+        <DockItem key={id} start={start} inset={inset} tile={tile} isTileFilled isNameShown={isNameShown} isMenuInitiallyOpen={isMenuInitiallyOpen} testID={`dock-${id}`} onMenuOpen={onBusy} label={t`Apps`} menu={dockMenu(choices.presence)} onPress={() => {}} onMenu={value => { if (value === "hide") { onChange({ presence: choices.presence === "hides" ? "shown" : "hides" }); } }}>
           <AppsTile role="none" style={{ w: tile, h: tile, radius: tile * 0.235 }}><Icon icon={layoutGrid} size={Math.round(tile * 0.54)} stroke={1.75} /></AppsTile>
         </DockItem>
       );
@@ -130,9 +124,11 @@ export const Dock: FC<DockProps> = props => {
           label={folder.name}
           menu={folderMenu(folder, choices.folder)}
           isOpen={isOpen}
-          around={isOpen ? <DockFolderPanel folder={folder} layout={choices.folder} anchor={`dock-${id}-anchor`} testID={`dock-panel-${folder.id}`} onClose={() => showFolder(undefined)} /> : null}
+          contents={isOpen && choices.folder === "list" ? folderContents(folder) : undefined}
+          around={isOpen && choices.folder === "grid" ? <DockFolderPanel folder={folder} anchor={`dock-${id}-anchor`} material={material} testID={`dock-panel-${folder.id}`} onClose={() => showFolder(undefined)} /> : null}
           onPress={() => showFolder(folder.id)}
-          onMenu={value => { if (value === "grid" || value === "list") { onFolderLayout(value); } }}
+          onContentsClose={() => showFolder(undefined)}
+          onMenu={value => { if (value === "grid" || value === "list") { onChange({ folder: value }); } }}
         >
           <DockFolderFace role={folder.role} share={folder.download?.share} tile={tile} />
         </DockItem>
@@ -155,9 +151,9 @@ export const Dock: FC<DockProps> = props => {
         key={id}
         start={start} inset={inset} tile={tile} isNameShown={isNameShown} isMenuInitiallyOpen={isMenuInitiallyOpen} testID={`dock-${id}`} onMenuOpen={onBusy}
         isTileFilled
-        label={appLabel(app, appState)}
+        label={app.name}
         menu={appMenu(app, appState, windows, desktop.front, desktop.kept.includes(app.id))}
-        around={<DockAppMarks tile={tile} foot={foot} state={appState} isInFront={windows.some(w => w.id === desktop.front)} mark={choices.mark} badge={badge} />}
+        around={<DockAppMarks tile={tile} inset={inset} state={appState} badge={badge} testID={`dock-${id}`} />}
         onPress={() => state.pressApp(app.id)}
         onMenu={pickApp(app.id, windows)}
       >

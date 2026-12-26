@@ -1,14 +1,16 @@
-// A pinned folder open above the dock (T774, T780): its newest items, as a grid of pictures or as a
-// list, both the same height and with the same header, so that only the way the items are shown is
-// compared. A name that does not fit is cut in its middle, so that the kind of file stays (T861), and
-// the pointer resting on it shows it whole. A download under way is first. A press on an item opens it; the folder itself opens in
-// Files from the header. It appears at once, as every popover does (D70).
+// A pinned folder open above the dock (T774, T780): its newest items as Files' large icons (T777's
+// tile: 48 pt icon, 8 pt around, the name on two lines), on the dock's own material. A download under
+// way is the first of them, with a bar under its icon. A press on an item opens it; the folder itself
+// opens in Files from the header.
+//
+// The library's popover is opaque, so the surface is here, with the popover's measures.
 import type { FC } from "react";
 import { tiwi } from "@rouge-kit/style";
-import { Tr, plural, t } from "@rouge-kit/intl";
-import { Button, Column, CutTextTooltip, Popover, Pressable, Row } from "@rouge-kit/components";
+import { Tr, plural } from "@rouge-kit/intl";
+import { Button, Column, CutTextTooltip, Pressable, Row } from "@rouge-kit/components";
+import { OnMaterial } from "../../../packages/components/src/material-context.ts";
+import { useInPreview } from "../../../packages/components/src/preview.tsx";
 import type { PinnedFolder } from "./dock-apps.ts";
-import type { FolderLayout } from "./dock-choices.ts";
 import { FileThumb } from "./fileThumb.tsx";
 
 //
@@ -16,8 +18,7 @@ import { FileThumb } from "./fileThumb.tsx";
 //
 
 const COLUMNS = 4;
-/** A row's height as a grid and as a list: twelve items are as tall in both. */
-const GRID_ROW = 104, LIST_ROW = 26;
+const ICON = 48;
 
 //
 // Props.
@@ -25,9 +26,10 @@ const GRID_ROW = 104, LIST_ROW = 26;
 
 interface DockFolderPanelProps {
   readonly folder: PinnedFolder;
-  readonly layout: FolderLayout;
   /** The key of the element it opens above. */
   readonly anchor: string;
+  /** The dock's own paint. */
+  readonly material: Record<string, unknown>;
   readonly testID: string;
   readonly onClose: () => void;
 }
@@ -36,119 +38,77 @@ interface DockFolderPanelProps {
 // Style.
 //
 
+const Surface = tiwi.view`
+  flex
+  flex-col
+  gap-2
+  p-3
+  rounded-xl
+  corner-continuous
+  text-primary
+  border-hairline
+  border-line-1
+  dark:border-line-2
+  shadow-menu
+  enter-scale
+  exit-scale
+`;
+
+// Its text starts where a tile does inside its padding.
 const Header = tiwi(Row)`
   items-center
   gap-2
-  ps-1.5
-  pb-2
+  ps-2
 `;
 
 const Name = tiwi.text`
-  text-[13px]
-  leading-[18px]
   font-semibold
-  text-primary
 `;
 
 const Count = tiwi.text`
   grow
-  text-xs
   text-secondary
 `;
 
-const Download = tiwi(Column)`
-  gap-1
-  px-2
-  py-1.5
-  mb-2
-  rounded-lg
-  corner-continuous
-  bg-fill-1
+const Lines = tiwi(Column)`
+  gap-2
 `;
 
-const DownloadLine = tiwi(Row)`
-  items-center
-  justify-between
-  gap-3
+const Line = tiwi(Row)`
+  items-start
 `;
 
-const Track = tiwi.view`
-  h-1
-  rounded-full
-  overflow-hidden
-  bg-fill-3
-`;
-
-const Done = tiwi.view`
-  h-1
-  rounded-full
-  bg-accent
-`;
-
-// The items' room, given: what shows a cut name whole fills the room it stands in and has none itself.
-const Items = tiwi(Column)`
-  w-[400px]
-`;
-
-const Grid = tiwi(Row)`
-  flex-wrap
-`;
-
-const GridItem = tiwi(Pressable)`
+const Item = tiwi(Pressable)`
   flex
   flex-col
   items-center
+  w-24
+  h-[102px]
+  px-1
+  py-2
   gap-1.5
-  w-[100px]
-  px-1.5
-  pt-2
   rounded-lg
   corner-continuous
   active:bg-fill-2
 `;
 
-const GridName = tiwi.text`
+// The same tile for a file that is not there yet: it takes no press.
+const Arriving = tiwi(Column)`
+  text-secondary
+  items-center
+  w-24
+  h-[102px]
+  px-1
+  py-2
+  gap-1.5
+`;
+
+const ItemName = tiwi.text`
   w-full
   text-center
-  text-xs
-  text-primary
+  whitespace-normal
   line-clamp-2
   truncate-middle
-`;
-
-const ListItem = tiwi(Pressable)`
-  flex
-  flex-row
-  items-center
-  gap-2
-  px-2
-  rounded-md
-  corner-continuous
-  active:bg-fill-2
-`;
-
-const ListName = tiwi.text`
-  grow
-  min-w-0
-  truncate-middle
-  text-[13px]
-  leading-[18px]
-  text-primary
-`;
-
-const Detail = tiwi.text`
-  shrink-0
-  text-xs
-  text-secondary
-  tabular-nums
-
-  ${{
-    column: {
-      when: "w-[88px]",
-      size: "w-[52px] text-end",
-      left: "",
-    },
-  }}
 `;
 
 //
@@ -156,46 +116,45 @@ const Detail = tiwi.text`
 //
 
 export const DockFolderPanel: FC<DockFolderPanelProps> = props => {
-  const { folder, layout, anchor, testID, onClose } = props;
-  const { count, download } = folder;
-  const height = layout === "grid" ? Math.ceil(folder.items.length / COLUMNS) * GRID_ROW : folder.items.length * LIST_ROW;
+  const { folder, anchor, material, testID, onClose } = props;
+  const { count, download, items } = folder;
+  const isPreview = useInPreview();
+
+  const tiles = items.map(item => (
+    <Item key={item.id} label={item.name} testID={`${testID}-${item.id}`} onPress={onClose}>
+      <FileThumb kind={item.kind} scene={item.scene} size={ICON} />
+      <ItemName>{item.name}</ItemName>
+    </Item>
+  ));
+  if (download) {
+    tiles.unshift(
+      <Arriving key="download" testID={`${testID}-download`}>
+        <FileThumb kind={download.kind} scene={undefined} size={ICON} share={download.share} />
+        <ItemName>{download.name}</ItemName>
+      </Arriving>,
+    );
+  }
+  const lines = Array.from({ length: Math.ceil(tiles.length / COLUMNS) }, (_, i) => tiles.slice(i * COLUMNS, (i + 1) * COLUMNS));
 
   return (
-    <Popover label={folder.name} anchor={anchor} side="top" align="center" testID={testID} onClose={onClose}>
-      <Header>
-        <Name>{folder.name}</Name>
-        <Count>{plural(count, { one: "# item", other: "# items" })}</Count>
-        <Button size="small" testID={`${testID}-files`} onPress={onClose}><Tr>Open in Files</Tr></Button>
-      </Header>
-      {download ? (
-        <Download>
-          <DownloadLine><ListName>{download.name}</ListName><Detail $column="left">{download.left}</Detail></DownloadLine>
-          <Track role="none"><Done role="none" style={{ w: `${download.share * 100}%` }} /></Track>
-        </Download>
-      ) : null}
-      <Items style={{ h: height }}>
+    <Surface
+      role="dialog"
+      aria-label={folder.name}
+      overlay={{ anchor, side: "top", align: "center", gap: 4, modal: !isPreview }}
+      style={material}
+      testID={testID}
+      onDismiss={isPreview ? undefined : onClose}
+    >
+      <OnMaterial.Provider value>
+        <Header>
+          <Name>{folder.name}</Name>
+          <Count>{plural(count, { one: "# item", other: "# items" })}</Count>
+          <Button testID={`${testID}-files`} onPress={onClose}><Tr>Open in Files</Tr></Button>
+        </Header>
         <CutTextTooltip isEnabled testID={`${testID}-names`}>
-          {layout === "grid" ? (
-            <Grid>
-              {folder.items.map(item => (
-                <GridItem key={item.id} style={{ h: GRID_ROW }} label={item.name} testID={`${testID}-${item.id}`} onPress={onClose}>
-                  <FileThumb item={item} size={48} />
-                  <GridName>{item.name}</GridName>
-                </GridItem>
-              ))}
-            </Grid>
-          ) : (
-            folder.items.map(item => (
-              <ListItem key={item.id} style={{ h: LIST_ROW }} label={item.name} testID={`${testID}-${item.id}`} onPress={onClose}>
-                <FileThumb item={item} size={18} />
-                <ListName>{item.name}</ListName>
-                <Detail $column="when">{item.when}</Detail>
-                <Detail $column="size">{item.size}</Detail>
-              </ListItem>
-            ))
-          )}
+          <Lines>{lines.map((line, i) => <Line key={i}>{line}</Line>)}</Lines>
         </CutTextTooltip>
-      </Items>
-    </Popover>
+      </OnMaterial.Provider>
+    </Surface>
   );
 };

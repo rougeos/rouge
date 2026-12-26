@@ -8,6 +8,7 @@ import { tiwi } from "@rouge-kit/style";
 import type { Text } from "@rouge-kit/intl";
 import { MENU_SIZE, Pressable, type MenuEntry } from "@rouge-kit/components";
 import { MenuList } from "../../../packages/components/src/menuList.tsx";
+import { useInPreview } from "../../../packages/components/src/preview.tsx";
 
 //
 // Props.
@@ -19,7 +20,10 @@ interface DockItemProps {
   readonly start: number;
   readonly inset: number;
   readonly tile: number;
+  /** On a secondary press. */
   readonly menu: MenuEntry[];
+  /** What its press has opened, as a menu: a folder shown as a list. */
+  readonly contents?: MenuEntry[];
   /** What it opens is open: its name gives way. */
   readonly isOpen?: boolean;
   /** Previews only: its name showing, or its menu. */
@@ -34,6 +38,7 @@ interface DockItemProps {
   readonly onPress: () => void;
   readonly onMenu: (value: string) => void;
   readonly onMenuOpen: (isOpen: boolean) => void;
+  readonly onContentsClose?: () => void;
 }
 
 //
@@ -87,10 +92,11 @@ const NameText = tiwi.text`
 //
 
 export const DockItem: FC<DockItemProps> = props => {
-  const { label, start, inset, tile, menu, isOpen, isNameShown, isMenuInitiallyOpen, isTileFilled, testID, around, children, onPress, onMenu, onMenuOpen } = props;
+  const { label, start, inset, tile, menu, isOpen, isNameShown, isMenuInitiallyOpen, isTileFilled, testID, contents, around, children, onPress, onMenu, onMenuOpen, onContentsClose = () => {} } = props;
   const [isPointerOver, setIsPointerOver] = useState(false);
   const [isMenuOpen, setIsMenuOpen] = useState(isMenuInitiallyOpen ?? false);
   const anchor = `${testID}-anchor`;
+  const isPreview = useInPreview();
   const openMenu = (isShown: boolean) => { setIsMenuOpen(isShown); onMenuOpen(isShown); };
 
   return (
@@ -113,6 +119,18 @@ export const DockItem: FC<DockItemProps> = props => {
           testID={`${testID}-menu`}
           onPick={(value) => { openMenu(false); onMenu(value); }}
           onClose={() => openMenu(false)}
+        />
+      ) : null}
+      {contents ? (
+        <MenuList
+          label={label}
+          entries={contents}
+          role="menu"
+          overlay={{ anchor, side: "top", align: "center", gap: 4, modal: !isPreview, restore: false }}
+          size={MENU_SIZE}
+          testID={`${testID}-contents`}
+          onPick={onContentsClose}
+          onClose={onContentsClose}
         />
       ) : null}
     </Place>

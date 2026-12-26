@@ -9,7 +9,6 @@
 import type { FC } from "react";
 import { tiwi } from "@rouge-kit/style";
 import type { DockApp } from "./dock-apps.ts";
-import type { RunningMark } from "./dock-choices.ts";
 import type { AppState } from "./useDockDesktop.ts";
 import { DockAppVeil } from "./dockAppVeil.tsx";
 import { DockPicture } from "./dockPicture.tsx";
@@ -28,12 +27,11 @@ interface DockAppFaceProps {
 
 interface DockAppMarksProps {
   readonly tile: number;
-  /** The room under the tile, where the mark is. */
-  readonly foot: number;
+  /** The room under the tile, with the mark in its middle. */
+  readonly inset: number;
   readonly state: AppState;
-  readonly isInFront: boolean;
-  readonly mark: RunningMark;
   readonly badge: AppBadge;
+  readonly testID: string;
 }
 
 //
@@ -49,16 +47,11 @@ const MarkPlace = tiwi.view`
 `;
 
 const Mark = tiwi.view`
-  h-1
+  size-1
   rounded-full
   bg-inverse
-  motion-resize
 
   ${{
-    long: {
-      no: "w-1",
-      yes: "w-3",
-    },
     pulsing: {
       no: "",
       yes: "loop-pulse",
@@ -101,17 +94,17 @@ export const DockAppFace: FC<DockAppFaceProps> = props => {
 };
 
 export const DockAppMarks: FC<DockAppMarksProps> = props => {
-  const { tile, foot, state, isInFront, mark, badge } = props;
+  const { tile, inset, state, badge, testID } = props;
   const isVeiled = state === "late" || state === "stuck";
   const isMarked = state !== "closed" && state !== "ended";
   const said = state === "ended" ? "!" : badge === "asks" ? "•" : badge;
 
   return (
     <>
-      {isVeiled ? <DockAppVeil tile={tile} /> : null}
+      {isVeiled ? <DockAppVeil tile={tile} testID={`${testID}-veil`} /> : null}
       {isMarked ? (
-        <MarkPlace role="none" style={{ abs: [0, tile], w: tile, h: foot }}>
-          <Mark role="none" $long={isInFront && mark === "longer" ? "yes" : "no"} $pulsing={state === "starting" ? "yes" : "no"} />
+        <MarkPlace role="none" style={{ abs: [0, tile], w: tile, h: inset }}>
+          <Mark role="none" $pulsing={state === "starting" ? "yes" : "no"} />
         </MarkPlace>
       ) : null}
       {said != null ? (

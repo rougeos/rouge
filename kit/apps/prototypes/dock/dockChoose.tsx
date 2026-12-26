@@ -39,12 +39,12 @@ export const DockChoose: FC<DockChooseProps> = props => {
   const { initial, minimizedAtStart, zoomedAtStart, initialFolder, initialMenu, shownName, isInitiallyCalled } = props;
   const [choices, setChoices] = useState<DockChoices>({ ...FIRST_CHOICES, ...initial });
   const change = (part: Partial<DockChoices>) => setChoices(c => ({ ...c, ...part }));
-  const state = useDockDesktop(choices, { minimized: minimizedAtStart, zoomed: zoomedAtStart });
+  const state = useDockDesktop({ minimized: minimizedAtStart, zoomed: zoomedAtStart });
 
   return (
     <Layout>
       <DockControls choices={choices} onChange={change} />
-      <DockDesktop choices={choices} state={state} initialFolder={initialFolder} initialMenu={initialMenu} shownName={shownName} isInitiallyCalled={isInitiallyCalled} onFolderLayout={folder => change({ folder })} />
+      <DockDesktop choices={choices} state={state} initialFolder={initialFolder} initialMenu={initialMenu} shownName={shownName} isInitiallyCalled={isInitiallyCalled} onChange={change} />
     </Layout>
   );
 };

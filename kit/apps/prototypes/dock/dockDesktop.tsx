@@ -1,6 +1,6 @@
 // The desktop the dock is judged on (T780): a whole screen, 1440 by 900, with the black menu bar, a
-// wallpaper of T612's, the windows tinted by it, and the dock (dock.tsx). It takes the choices
-// being compared and does them: a dock that hides goes under the screen's edge and comes back when
+// wallpaper of T612's, the windows and the dock tinted by it (dock.tsx). It takes what a person has
+// set and does it: a dock that hides goes under the screen's edge and comes back when
 // the pointer reaches the edge; a zoomed window ends above a dock that is always there and goes to
 // the screen's edge when it hides.
 import { useEffect, useRef, useState, type FC } from "react";
@@ -11,7 +11,7 @@ import { WallpaperField } from "../materials/wallpaperField.tsx";
 import { STRENGTH, WALLPAPERS, chromeStyle, windowSample } from "../materials/wallpaper-tint.ts";
 import { Dock } from "./dock.tsx";
 import { APPS, FOLDERS, type AppId } from "./dock-apps.ts";
-import type { DockChoices, FolderLayout } from "./dock-choices.ts";
+import type { DockChoices } from "./dock-choices.ts";
 import { AREA_H, BAR_H, METRICS, SCREEN_H, SCREEN_W, SEPARATOR, dockPlace, layoutDock, reservedHeight } from "./dock-geometry.ts";
 import { DockWindow } from "./dockWindow.tsx";
 import type { DockDesktopState } from "./useDockDesktop.ts";
@@ -40,7 +40,7 @@ interface DockDesktopProps {
   readonly initialMenu?: string;
   readonly shownName?: string;
   readonly isInitiallyCalled?: boolean;
-  readonly onFolderLayout: (layout: FolderLayout) => void;
+  readonly onChange: (change: Partial<DockChoices>) => void;
 }
 
 //
@@ -112,7 +112,7 @@ const HotEdge = tiwi.view`
 //
 
 export const DockDesktop: FC<DockDesktopProps> = props => {
-  const { choices, state, initialFolder, initialMenu, shownName, isInitiallyCalled, onFolderLayout } = props;
+  const { choices, state, initialFolder, initialMenu, shownName, isInitiallyCalled, onChange } = props;
   const { desktop } = state;
   const [isCalled, setIsCalled] = useState(isInitiallyCalled ?? false);
   const [isBusy, setIsBusy] = useState(initialFolder != null || initialMenu != null);
@@ -125,7 +125,7 @@ export const DockDesktop: FC<DockDesktopProps> = props => {
 
   // The dock's items, in order. An app that is not kept is there while it runs.
   const running = (Object.keys(APPS) as AppId[]).filter(a => !desktop.kept.includes(a) && state.stateOf(a) !== "closed");
-  const away = choices.minimized === "beside" ? desktop.windows.filter(w => w.isMinimized).map(w => `window-${w.id}`).sort() : [];
+  const away = desktop.windows.filter(w => w.isMinimized).map(w => `window-${w.id}`).sort();
   const ids = ["apps", `${SEPARATOR}-start`, ...desktop.kept, ...running, `${SEPARATOR}-end`, ...FOLDERS.map(f => `folder-${f.id}`), ...away];
   const layout = layoutDock(ids, m);
   const [dockX, dockY] = dockPlace(layout, m);
@@ -133,7 +133,6 @@ export const DockDesktop: FC<DockDesktopProps> = props => {
   const wallpaper = WALLPAPERS[choices.wallpaper];
   const sample = windowSample(wallpaper, [SCREEN_W, SCREEN_H], "whole", [0, 0, SCREEN_W, SCREEN_H]);
   const chrome = chromeStyle("material", sample, STRENGTH.strong);
-  const material = choices.tint === "tinted" ? chrome : chromeStyle("material", undefined, 0);
 
   const zoomed = [0, 0, SCREEN_W, AREA_H - (hides ? 0 : reservedHeight(m))] as const;
   const frontApp = desktop.windows.find(w => w.id === desktop.front)?.app ?? "files";
@@ -158,24 +157,21 @@ export const DockDesktop: FC<DockDesktopProps> = props => {
       <Area role="none" style={{ abs: [0, BAR_H], w: SCREEN_W, h: AREA_H, radius: AREA_RADIUS }}>
         <WallpaperField wallpaper={wallpaper} w={SCREEN_W} h={AREA_H} />
         <Background role="none" testID="dock-desktop-background" onPress={() => state.onFocusWindow(undefined)} />
-        {desktop.windows.map(w => {
-          const slotId = choices.minimized === "beside" ? `window-${w.id}` : w.app;
-          return (
-            <DockWindow
-              key={w.id}
-              window={w}
-              rect={w.isZoomed ? zoomed : [w.at[0], w.at[1], w.size[0], w.size[1]]}
-              slot={[dockX + (layout.starts[slotId] ?? layout.width / 2), dockY + m.inset, m.tile]}
-              chrome={chrome}
-              isActive={desktop.front === w.id}
-              onFocus={() => state.onFocusWindow(w.id)}
-              onMove={at => state.onMove(w.id, at)}
-              onMinimize={() => state.onMinimize(w.id)}
-              onZoom={() => state.onZoom(w.id)}
-              onClose={() => state.onClose(w.id)}
-            />
-          );
-        })}
+        {desktop.windows.map(w => (
+          <DockWindow
+            key={w.id}
+            window={w}
+            rect={w.isZoomed ? zoomed : [w.at[0], w.at[1], w.size[0], w.size[1]]}
+            slot={[dockX + (layout.starts[`window-${w.id}`] ?? layout.width / 2), dockY + m.inset, m.tile]}
+            chrome={chrome}
+            isActive={desktop.front === w.id}
+            onFocus={() => state.onFocusWindow(w.id)}
+            onMove={at => state.onMove(w.id, at)}
+            onMinimize={() => state.onMinimize(w.id)}
+            onZoom={() => state.onZoom(w.id)}
+            onClose={() => state.onClose(w.id)}
+          />
+        ))}
         {hides ? <HotEdge role="none" testID="dock-edge" style={{ abs: [dockX, AREA_H - EDGE], w: layout.width, h: EDGE }} onHoverChange={isOver => { if (isOver) { pointer(true); } }} /> : null}
         {/* As wide as the dock and down to the edge, so that the way from the edge to an icon is inside it. */}
         <DockLayer
@@ -184,7 +180,7 @@ export const DockDesktop: FC<DockDesktopProps> = props => {
           style={{ abs: [dockX, dockY], w: layout.width, h: layout.height + m.edge, off: [0, isDockShown ? 0 : layout.height + m.edge + 12] }}
           onHoverChange={hides ? pointer : undefined}
         >
-          <Dock ids={ids} metrics={m} choices={choices} material={material} state={state} initialFolder={initialFolder} initialMenu={initialMenu} shownName={shownName} onFolderLayout={onFolderLayout} onBusy={setIsBusy} />
+          <Dock ids={ids} metrics={m} choices={choices} material={chrome} state={state} initialFolder={initialFolder} initialMenu={initialMenu} shownName={shownName} onChange={onChange} onBusy={setIsBusy} />
         </DockLayer>
       </Area>
     </Screen>

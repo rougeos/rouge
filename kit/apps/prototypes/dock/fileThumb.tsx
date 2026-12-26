@@ -1,25 +1,32 @@
-// A file's small picture in a pinned folder's panel (T780): an image shows itself (colors stand in
-// for a photo), anything else a sheet of paper with the glyph of its kind.
+// A file in a pinned folder (T780), as Files' large icons show it (T777): its picture whole in a
+// square, or the glyph of its kind for a file that has none. One that is still arriving is a paler
+// glyph with how far it is under it, in the same square.
 import type { FC } from "react";
+import { Image } from "@rouge-kit/react";
 import { tiwi } from "@rouge-kit/style";
-import { fileArchive, fileMusic, fileSpreadsheet, fileText, type Icon as IconData } from "@rouge-kit/icons";
 import { Icon } from "@rouge-kit/components";
-import type { FileKind, FolderItem } from "./dock-apps.ts";
+import { FILE_GLYPHS } from "./file-glyphs.ts";
+import type { FolderItem } from "./dock-apps.ts";
+import { paintedPicture } from "./painted-pictures.ts";
 
 //
 // Constants.
 //
 
-const GLYPHS: Record<Exclude<FileKind, "image">, IconData> = { document: fileText, sheet: fileSpreadsheet, archive: fileArchive, audio: fileMusic };
+/** What the bar takes of the square, with its gap. */
+const BAR = 8;
 
 //
 // Props.
 //
 
 interface FileThumbProps {
-  readonly item: FolderItem;
+  readonly kind: FolderItem["kind"];
+  readonly scene: FolderItem["scene"];
   /** The square it is fitted in. */
   readonly size: number;
+  /** Of a download under way, 0 to 1. */
+  readonly share?: number;
 }
 
 //
@@ -28,26 +35,35 @@ interface FileThumbProps {
 
 const Box = tiwi.view`
   flex
+  flex-col
+  gap-1
   items-center
   justify-center
   shrink-0
-`;
-
-const Photo = tiwi.view`
-  overflow-hidden
-  border-hairline
-  border-line-2
-`;
-
-const Paper = tiwi.view`
-  flex
-  items-center
-  justify-center
-  bg-surface-1
-  dark:bg-surface-3
   text-secondary
+`;
+
+const Picture = tiwi(Image)`
+  rounded-[2px]
   border-hairline
   border-line-2
+`;
+
+const Pale = tiwi.view`
+  opacity-50
+`;
+
+const Track = tiwi.view`
+  h-1
+  rounded-full
+  overflow-hidden
+  bg-fill-3
+`;
+
+const Done = tiwi.view`
+  h-1
+  rounded-full
+  bg-accent
 `;
 
 //
@@ -55,15 +71,21 @@ const Paper = tiwi.view`
 //
 
 export const FileThumb: FC<FileThumbProps> = props => {
-  const { item, size } = props;
-  const radius = Math.max(2, size / 14);
+  const { kind, scene, size, share } = props;
+  const picture = scene && paintedPicture(scene);
+  const scale = picture ? size / Math.max(picture.width, picture.height) : 0;
 
   return (
     <Box role="none" style={{ w: size, h: size }}>
-      {item.kind === "image" ? (
-        <Photo role="none" style={{ w: size, h: size * 0.75, radius, grad: { a: 180, s: (item.colors ?? []).map((color, i) => [i / 2, color]) } }} />
+      {share !== undefined ? (
+        <>
+          <Pale role="none"><Icon icon={FILE_GLYPHS[kind]} size={size - BAR} stroke={1} /></Pale>
+          <Track role="none" style={{ w: size - BAR }}><Done role="none" style={{ w: (size - BAR) * share }} /></Track>
+        </>
+      ) : picture ? (
+        <Picture source={{ pixels: picture }} isDecorative style={{ w: picture.width * scale, h: picture.height * scale }} />
       ) : (
-        <Paper role="none" style={{ w: size * 0.76, h: size, radius }}><Icon icon={GLYPHS[item.kind]} size={Math.round(size * 0.42)} stroke={1.5} /></Paper>
+        <Icon icon={FILE_GLYPHS[kind]} size={size} stroke={1} />
       )}
     </Box>
   );

@@ -1,10 +1,12 @@
 // What a secondary press on something in the dock offers (T780). An app: its windows, what it can
-// do for the desktop, and to quit; one that does not answer can only be ended by force, and that is
-// what its menu says.
+// do for the desktop, and to quit. One that is slow to open, does not answer or quit by a fault says so
+// in its menu's first line: the name over its icon stays the app's name (the owner, 2026-12-26: "Keep
+// it as the app name."). A folder shown as a list is a menu too, of what is in it.
 import { t, type Text } from "@rouge-kit/intl";
 import type { MenuEntry } from "@rouge-kit/components";
 import type { DockApp, PinnedFolder } from "./dock-apps.ts";
-import type { FolderLayout } from "./dock-choices.ts";
+import type { DockPresence, FolderLayout } from "./dock-choices.ts";
+import { FILE_GLYPHS } from "./file-glyphs.ts";
 import type { AppState, DockWindow } from "./useDockDesktop.ts";
 
 const SEPARATOR: MenuEntry = { separator: true };
@@ -17,8 +19,11 @@ export function appMenu(app: DockApp, state: AppState, windows: readonly DockWin
     { value: "keep", label: t`Keep in Dock`, isChecked: isKept },
     { value: "show", label: t`Show in Files` },
   ];
+  const said = appStateText(app, state);
+  const first: MenuEntry[] = said ? [{ group: said }] : [];
   if (state === "closed" || state === "ended") {
     return [
+      ...first,
       { value: "open", label: t`Open` },
       // Takes the mark of the fault away, and no more.
       ...(state === "ended" ? [{ value: "dismiss", label: t`Dismiss` }] : []),
@@ -27,7 +32,7 @@ export function appMenu(app: DockApp, state: AppState, windows: readonly DockWin
     ];
   }
   if (state === "starting" || state === "late" || state === "stuck") {
-    return [{ value: "quit", label: t`Force Quit`, isDestructive: true }, SEPARATOR, ...kept];
+    return [...first, { value: "quit", label: t`Force Quit`, isDestructive: true }, SEPARATOR, ...kept];
   }
   return [
     ...windows.map((w): MenuEntry => ({ value: `${WINDOW_VALUE}${w.id}`, label: windowLabel(w), isChecked: w.id === front })),
@@ -57,15 +62,37 @@ export function windowMenu(): MenuEntry[] {
   return [{ value: "restore", label: t`Bring Back` }, SEPARATOR, { value: "close", label: t`Close` }];
 }
 
-/** An app's name with how it is doing, which is what its icon's name says. */
-export function appLabel(app: DockApp, state: AppState): Text {
+/** The dock's own, on the Apps button. */
+export function dockMenu(presence: DockPresence): MenuEntry[] {
+  return [
+    { value: "hide", label: t`Hide the Dock by Itself`, isChecked: presence === "hides" },
+    SEPARATOR,
+    { value: "settings", label: t`Dock Settings…` },
+  ];
+}
+
+/** What a folder shown as a list opens: its newest items, and the folder itself. */
+export function folderContents(folder: PinnedFolder): MenuEntry[] {
+  const { download, items } = folder;
+  const name = download?.name;
+  const percent = Math.round((download?.share ?? 0) * 100);
+  return [
+    ...(download ? [{ value: "download", label: t`${name} (${percent}%)`, icon: FILE_GLYPHS[download.kind], isDisabled: true }] : []),
+    ...items.map((item): MenuEntry => ({ value: item.id, label: item.name, icon: FILE_GLYPHS[item.kind] })),
+    SEPARATOR,
+    { value: "files", label: t`Open in Files` },
+  ];
+}
+
+/** How an app is doing, where that is worth a word. */
+export function appStateText(app: DockApp, state: AppState): string | undefined {
   const { name } = app;
   switch (state) {
-    case "starting": return t`${name} is opening`;
-    case "late": return t`${name} is taking long to open`;
-    case "stuck": return t`${name} is not answering`;
-    case "ended": return t`${name} quit unexpectedly`;
-    default: return name;
+    case "starting": return t.string`${name} is opening`;
+    case "late": return t.string`${name} is taking long to open`;
+    case "stuck": return t.string`${name} is not answering`;
+    case "ended": return t.string`${name} quit unexpectedly`;
+    default: return undefined;
   }
 }
 
