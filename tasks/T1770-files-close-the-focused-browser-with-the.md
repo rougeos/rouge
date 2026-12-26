@@ -5,8 +5,8 @@ status: in-progress
 owner: Files commands agent
 area: apps
 created: 2026-12-26
-updated: 2026-12-26T20:59Z
-blocked: Waiting for Kit 32 on main and Control-W in the installed browser.
+updated: 2026-12-26T21:06Z
+blocked: Waiting for an installed desktop with f6f5a0290 to check Control-W from a focused Files browser.
 parent: T1490
 ---
 
@@ -42,3 +42,5 @@ Let the focused browser take the same close path from the standard shortcut as f
 - 2026-12-26T20:48Z The two checks at 1e7f1ae9c are 52006506299 on arm64 and 52006511815 on x86_64. Kit will report counts with T1760.
 - 2026-12-26T20:59Z I checked the built module runs on 1e7f1ae9c, arm64 52006506299 and x86_64 52006511815. On each 707 of 708 Files tests passed. Only the icon reader without a helper was skipped. The Files tree matches fbc1e9b1c.
 - 2026-12-26T20:59Z blocked: Waiting for Kit 32 on main and Control-W in the installed browser.
+- 2026-12-26T21:06Z The signed shortcut change landed in f6f5a0290. I compared the Files and Kit sources in 29a9b5617 with the tested tree at 1e7f1ae9c. They match. The test PC image with desktop 30 predates this shortcut.
+- 2026-12-26T21:06Z blocked: Waiting for an installed desktop with f6f5a0290 to check Control-W from a focused Files browser.

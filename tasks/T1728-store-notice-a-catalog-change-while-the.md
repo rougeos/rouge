@@ -1,12 +1,11 @@
 ---
 id: T1728
 title: Store — Notice a catalog change while the search stays open
-status: in-progress
+status: done
 owner: Store inventory agent
 area: apps
 created: 2026-12-26
-updated: 2026-12-26T20:59Z
-blocked: Waiting for Kit to land build 32. New catalog imports are separate in T1765 and T1766.
+updated: 2026-12-26T21:06Z
 parent: T1727
 ---
 
@@ -43,3 +42,9 @@ Use the existing Store subscription to update local inventory even with no app s
 - 2026-12-26T20:59Z I checked both Linux summaries for 1e7f1ae9c, arm64 52006506299 and x86_64 52006511815. On each, all 164 Store and 58 live query tests passed. Of 141 system tests, 140 passed and one needed a user service manager. No failures.
   - The Store and lock file match 762f11d3a. The full tree matches the Kit 32 candidate 97a052ea8.
 - 2026-12-26T20:59Z blocked: Waiting for Kit to land build 32. New catalog imports are separate in T1765 and T1766.
+- 2026-12-26T21:06Z unblocked: Kit 32 landed on main. I verified the signatures of e3cdce65a and 29a9b5617. Apps, Kit, the compositor and both package manifests match the Linux test tree at 1e7f1ae9c.
+- 2026-12-26T21:06Z done
+
+## Result
+
+The Store retires stale selections and checks the local inventory when the source information changes or the first Watch lacks its mark. A simultaneous check of open builds can share that read. Live imports and the installed window remain separate.
