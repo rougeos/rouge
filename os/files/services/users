@@ -50,6 +50,7 @@ reserved rouge-graphical
 reserved rouge-greeter
 reserved rouge-hostname-load
 reserved rouge-hostname-save
+reserved rouge-lean
 reserved rouge-machine
 reserved rouge-marker
 reserved rouge-mtest

@@ -1,6 +1,7 @@
 # The power modes of the battery menu: power-profiles-daemon, which
 # freedesktop-sdk does not have (task T899; os/docs/power-modes.md). Its
 # program, its bus and polkit files; the unit is ours (files/power-modes).
+# Beside it rouge-lean, our own small program for "balanced" on mains.
 # Built with meson, by hand as rouge/flatpak.bst is, so that our project
 # declares no new plugin.
 kind: manual
@@ -33,6 +34,7 @@ config:
       -Dsystemdsystemunitdir="%{indep-libdir}/systemd/system" \
       -Dtests=false -Dgtk_doc=false -Dpylint=disabled -Dmanpage=disabled -Dbashcomp=disabled
   - meson compile -C _build
+  - gcc ${CPPFLAGS} ${CFLAGS} ${LDFLAGS} -Wall -Werror -o rouge-lean rouge/rouge-lean.c $(pkg-config --cflags --libs libsystemd)
 
   install-commands:
   - env DESTDIR="%{install-root}" meson install -C _build --no-rebuild
@@ -43,6 +45,9 @@ config:
   - install -Dm644 -t "%{install-root}%{indep-libdir}/udev/rules.d" rouge/60-rouge-power-modes.rules
   - install -d "%{install-root}%{indep-libdir}/systemd/system/multi-user.target.wants"
   - ln -s ../power-profiles-daemon.service "%{install-root}%{indep-libdir}/systemd/system/multi-user.target.wants/power-profiles-daemon.service"
+  - install -Dm755 rouge-lean "%{install-root}%{libexecdir}/rouge/lean"
+  - install -Dm644 -t "%{install-root}%{indep-libdir}/systemd/system" rouge/rouge-lean.service
+  - ln -s ../rouge-lean.service "%{install-root}%{indep-libdir}/systemd/system/multi-user.target.wants/rouge-lean.service"
   # The bus does not start it (the unit says why).
   - rm -r "%{install-root}%{datadir}/dbus-1/system-services"
   # Its command, a script on Python's GLib, which the image does not carry.

@@ -45,6 +45,20 @@ Left to itself the daemon offers `power-saver` and `balanced` on such a computer
 
 It writes the energy preference of every processor, and the platform profile where there is one. On Intel the preference is `power`, `balance_performance` or `performance`; on battery `balanced` writes `balance_power` instead, and the mode's name stays the same. On Intel it also sets the frequency governor to `powersave` when it starts, which is the kernel's own choice there; the preference is what the mode changes.
 
+### Balanced on mains
+
+**Proposed (T1575).** In `balanced`, on mains, the processor's preference is `performance` in place of the daemon's `balance_performance`. The mode's name stays `balanced`, and nothing changes for who reads or sets it. `power-saver`, `performance` and `balanced` on battery are the daemon's alone.
+
+A program of ours does it, `rouge-lean` (`os/files/power-modes/rouge-lean.c`). The daemon has no setting for the values it writes and no hook, and we carry no patch to it. It writes when it starts, when the mode changes, when the computer goes to battery or back, and after a sleep; it never reads the preference back, so a value of ours does not disturb it, and its next write replaces it.
+
+- It writes `performance` where it reads `balance_performance` while the mode is `balanced` and UPower says the computer is not on battery. Otherwise it writes nothing, but to undo a write of its own that a change of mode or power overtook.
+- It looks a moment after each write to the preference by any program (a file watch), each signal of the daemon and of UPower, a wake from sleep, and a processor taken offline or brought back.
+- Stopped, it puts `balance_performance` back where the mode is `balanced` and its own value is in place.
+- It has no name on the bus and no socket, and keeps nothing.
+- It runs only where a processor has `energy_performance_preference`: not on aarch64, in a virtual machine, or with `intel_pstate` or `amd_pstate` in passive mode.
+
+It runs as root with no capability, in a unit closed as the daemon's is, and can write only the `cpufreq` folder of `/sys`. `systemd-analyze security` gives it 0.5.
+
 The daemon has three actions beside the modes: how some devices charge, and two of AMD's graphics settings, of which one changes the screen's colors. Our unit leaves all three out.
 
 **The mode is forgotten at a restart.** The daemon writes it to `/var/lib/power-profiles-daemon`, which is in memory on Rouge, so each start is in `balanced`. Whether it should be remembered is not decided (T197).

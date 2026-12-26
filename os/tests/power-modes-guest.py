@@ -97,6 +97,8 @@ def as_it_is():
     CHECKS["the unit is wanted at every start, before anybody signs in"] = (
         UNIT in run(["systemctl", "show", "multi-user.target", "-P", "Wants"])[1].split()
         and UNIT in run(["systemctl", "show", "systemd-user-sessions.service", "-P", "After"])[1].split())
+    SEEN["lean"] = run(["systemctl", "show", "rouge-lean.service", "-p", "ActiveState", "-p", "ConditionResult"])[1].split()
+    CHECKS["with no preference to write, rouge-lean does not run"] = SEEN["lean"] == ["ActiveState=inactive", "ConditionResult=no"]
 
 
 def nothing_to_drive():

@@ -4568,7 +4568,7 @@ def t_play():
     # the checks.
     title15 = "The person in front changes the power mode, nobody else does, and a machine with no modes says so at once"
     crit15 = ("os/tests/power-modes-guest.py, as root in the signed-in user's second session. The unit is wanted at every start and ordered "
-              "before systemd-user-sessions.service. With its conditions met by nothing it does not run, and a question to "
+              "before systemd-user-sessions.service. rouge-lean, on a machine with no energy preference, has not run. With its conditions met by nothing it does not run, and a question to "
               "org.freedesktop.UPower.PowerProfiles fails in under 2 s with ServiceUnknown. With an Intel processor's files made in memory "
               "(UMOCKDEV_DIR, the daemon's own way for tests; a virtual machine has none), five starts are each followed by a first question that "
               "reads power-saver, balanced and performance. A program of the user's manager sets performance and power-saver, and the "

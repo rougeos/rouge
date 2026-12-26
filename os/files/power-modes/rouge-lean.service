@@ -1,0 +1,56 @@
+# In the balanced mode, on mains, the processor leans to speed
+# (os/files/power-modes/rouge-lean.c, os/docs/power-modes.md, os/docs/service.md).
+[Unit]
+Description=Lean to speed in the balanced mode on mains
+# Nothing runs where there is no preference to write: aarch64 computers, a
+# virtual machine, intel_pstate or amd_pstate in passive mode.
+ConditionPathExistsGlob=/sys/devices/system/cpu/cpufreq/policy*/energy_performance_preference
+# Stopped before the bus, so that its last question is answered.
+After=dbus.service
+
+[Service]
+ExecStart=/usr/libexec/rouge/lean
+Restart=on-failure
+RestartSec=1
+TimeoutStopSec=5
+UMask=0077
+# Root, because the kernel's files are root's; with no capability, because
+# being their owner is enough.
+CapabilityBoundingSet=
+AmbientCapabilities=
+NoNewPrivileges=yes
+PrivateUsers=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+DevicePolicy=closed
+PrivateNetwork=yes
+IPAddressDeny=any
+RestrictAddressFamilies=AF_UNIX
+PrivateIPC=yes
+KeyringMode=private
+# Of the kernel's files it can write the processors' cpufreq folder alone.
+ProtectKernelTunables=yes
+ReadWritePaths=-/sys/devices/system/cpu/cpufreq
+ProtectKernelModules=yes
+ProtectKernelLogs=yes
+ProtectControlGroups=yes
+ProtectClock=yes
+ProtectHostname=yes
+PrivatePIDs=yes
+ProtectProc=invisible
+ProcSubset=pid
+RestrictNamespaces=yes
+RestrictRealtime=yes
+RestrictSUIDSGID=yes
+LockPersonality=yes
+MemoryDenyWriteExecute=yes
+SystemCallArchitectures=native
+SystemCallFilter=@system-service
+SystemCallFilter=~@privileged @resources @aio
+SystemCallErrorNumber=EPERM
+LimitCORE=0
+MemoryMax=16M
+MemorySwapMax=0
+TasksMax=4
