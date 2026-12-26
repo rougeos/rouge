@@ -90,7 +90,17 @@ pub fn type_text(state: &mut Comp, text: &str, kind: &str, codes: &[u32], send: 
     let seat_file = keyboard.keymap_file();
     let mods = keyboard.modifier_state().serialized;
     let mut serials = Vec::new();
+    // Faults for the checks, to see each one go red.
+    let fault = std::env::var("ROUGE_TRIAL_FAULT").unwrap_or_default();
     let boards: Vec<_> = keyboard.client_keyboards(&client).collect();
+    if send && fault == "all" {
+        for other in state.space.elements().filter_map(|w| w.toplevel()?.wl_surface().client()).filter(|c| c.id() != client.id()) {
+            for board in keyboard.client_keyboards(&other) {
+                file.send(&board).map_err(|e| e.to_string())?;
+                seat_file.send(&board).map_err(|e| e.to_string())?;
+            }
+        }
+    }
     if send {
         let time = InputTime::now().millis();
         for board in &boards {
@@ -104,8 +114,13 @@ pub fn type_text(state: &mut Comp, text: &str, kind: &str, codes: &[u32], send: 
                 }
             }
             seat_file.send(board).map_err(|e| e.to_string())?;
-            board.modifiers(SERIAL_COUNTER.next_serial().into(), mods.depressed, mods.latched, mods.locked, mods.layout_effective);
+            if fault != "nomods" {
+                board.modifiers(SERIAL_COUNTER.next_serial().into(), mods.depressed, mods.latched, mods.locked, mods.layout_effective);
+            }
         }
+    }
+    if fault == "remember" {
+        state.recent_input.extend(serials.iter().map(|s| (*s, client.id())));
     }
     // How many of the typed keys' serials would open a menu or a token.
     let remembered = state.recent_input.iter().filter(|(s, _)| serials.contains(s)).count();
