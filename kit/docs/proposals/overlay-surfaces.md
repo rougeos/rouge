@@ -125,9 +125,14 @@ a shortening are read from it and sent as `placed`. Nothing else is needed from 
   Escape is turned off, so an overlay still never closes itself.
 - **A press outside.** On another app's window, the compositor ends the grab (`popup_done`); the
   backend sends `dismiss` and the press is not delivered. On our own window, the compositor
-  delivers the press to the window: the backend treats it as outside, sends `dismiss` and passes
-  nothing on, as `modal` does today. On macOS the renderer watches presses (whether it swallows
-  them is to check).
+  delivers the press to the window, where the backend's catcher over the window sends `dismiss`
+  as the button goes down and passes nothing on, as `modal` does today. The popup host's own
+  outside click is off for it (T1553): it would close the popup as the press arrives, ahead of the
+  presses held for the app's answer, and the press would then reach what was under the menu. So a
+  press is judged in its turn, as inside the window: after Escape or a chosen row it lands where it
+  would there. An app that is stuck keeps its menu until it answers, or until a press on another
+  app's window. A submenu keeps the host's outside click, and so does a popup off Wayland. On macOS
+  the renderer watches presses (whether it swallows them is to check).
 - **The grab's rule.** Our compositor gives a grab only for the client's own recent press or key.
   Every opener in our components is a press or a key (the context menu's release counts). A menu
   opened from code with no recent input gets no grab and stays in the window; a popover opened so
