@@ -200,8 +200,13 @@ class Desktop:
         """Of each window, front to back, the million pixels that the last pass did not draw
         because something in front says it is opaque there (the compositor's own count)."""
         asked(self.ctl, cmd="frame_cost", mode="pixels")
-        time.sleep(0.6)
-        passes = asked(self.ctl, cmd="frame_cost")["cost"]["passes"]
+        deadline = time.monotonic() + 5
+        while True:
+            time.sleep(0.6)
+            passes = asked(self.ctl, cmd="frame_cost")["cost"]["passes"]
+            # A slow machine may have made no pass yet.
+            if passes.get("output", {}).get("last") or time.monotonic() > deadline:
+                break
         asked(self.ctl, cmd="frame_cost", mode="off")
         got = []
         for e in passes.get("output", {}).get("last", []):
@@ -443,8 +448,10 @@ def ours(scene, kind, seconds, clocks):
         left = run["left_out"]
         say(f"  run {n}, {name}: left out as covered, million pixels a window, front to back: "
             + (" ".join(f"{v:.2f}" for v in left) or "not told"))
-        # One window has none in front of it. Else ours cover one another, or the turns say nothing.
-        if not left or (is_ours and count > 1 and not any(v > 0 for v in left)):
+        # One window has none in front of it. Else one of ours behind is mostly covered, or the
+        # turns say nothing: the dock and the glass strip cover a part by themselves.
+        half = d.window[0] * d.window[1] * 4 / 2 / 1e6
+        if not left or (is_ours and count > 1 and not any(v > half for v in left)):
             say(f"  THE WINDOWS ARE NOT AS MEANT in run {n} of {scene[0]}")
         passes = run["passes"]
         if len(passes) < 20:

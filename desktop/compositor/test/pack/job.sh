@@ -51,11 +51,15 @@ echo "== windows as ours: what is covered is left out, and it is said when it is
 (unset XDG_RUNTIME_DIR; timeout 900 /var/tmp/try/speed/run.sh --ours --windows shm --seconds 2) >"$W/ours.log" 2>&1 || true
 grep -E '^== |blurs in shared steps|left out as covered|NOT AS MEANT|NOT MEASURED|^THE END' "$W/ours.log" | cut -c1-200
 grep -q '^THE END' "$W/ours.log" && ! grep -q 'NOT AS MEANT' "$W/ours.log" &&
-  ! grep 'NOT MEASURED' "$W/ours.log" | grep -qvE 'only [0-9]+ passes: not measured' &&
-  grep -qE 'as ours: left out as covered.* [0-9]*\.?[0-9]*[1-9]' "$W/ours.log" || { tail -30 "$W/ours.log"; bad=1; }
+  ! grep 'NOT MEASURED' "$W/ours.log" | grep -qvE 'only [0-9]+ passes: not measured' || { tail -30 "$W/ours.log"; bad=1; }
+# One small scene, long enough for a runner to measure it: ours are mostly left out behind.
+one=(--ours --windows shm --seconds 6 --only ours-3w-1blur-2560)
+(unset XDG_RUNTIME_DIR; timeout 300 /var/tmp/try/speed/run.sh "${one[@]}") >"$W/one.log" 2>&1 || true
+grep -E 'left out as covered|NOT AS MEANT|NOT MEASURED' "$W/one.log" | cut -c1-200
+[ "$(grep -c 'as ours: left out as covered' "$W/one.log")" = 2 ] && ! grep -qE 'NOT AS MEANT|NOT MEASURED' "$W/one.log" || { tail -30 "$W/one.log"; bad=1; }
 # The same with nothing said to be opaque: it must say that the windows are not as meant.
 sed -i '/what is opaque/d' /var/tmp/try/speed/compositor/test/pack/run.py
-(unset XDG_RUNTIME_DIR; timeout 300 /var/tmp/try/speed/run.sh --ours --windows shm --seconds 2 --only ours-3w-1blur-2560) >"$W/open.log" 2>&1 || true
+(unset XDG_RUNTIME_DIR; timeout 300 /var/tmp/try/speed/run.sh "${one[@]}") >"$W/open.log" 2>&1 || true
 grep -E 'left out as covered|NOT AS MEANT' "$W/open.log" | cut -c1-200
 grep -q 'NOT AS MEANT' "$W/open.log" || { echo "it did not say so"; tail -20 "$W/open.log"; bad=1; }
 echo "== the card's way with no card: it must say so and fail"
