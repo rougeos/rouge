@@ -36,7 +36,7 @@ The service drives one or both of two things. The unit starts only if the kernel
 
 | What the kernel offers | Which computers | Tried |
 | --- | --- | --- |
-| The processor's energy preference: `energy_performance_preference` under `/sys/devices/system/cpu/cpufreq/` | Intel with `intel_pstate`, AMD with `amd_pstate`, laptops and desktops | on made-up files |
+| The processor's energy preference: `energy_performance_preference` under `/sys/devices/system/cpu/cpufreq/` | Intel with `intel_pstate`, AMD with `amd_pstate`, laptops and desktops | Intel on a desktop PC, 2026-12-26: three modes offered, each arrives on every processor, and a mode holds over a sleep. AMD on made-up files |
 | Its older form, `energy_perf_bias` under `/sys/devices/system/cpu/cpu*/power/` | older Intel | on made-up files |
 | The firmware's platform profile, `/sys/firmware/acpi/platform_profile` | many laptops, few desktops | on made-up files: no machine of ours has one |
 | The same, on a computer without ACPI: a device under `/sys/class/platform-profile/` | Apple's laptops | on an M1 laptop, 2026-12-26: two modes offered, each choice arrives in the file, and back |
@@ -114,7 +114,7 @@ By hand: `os/tests/power-modes-sleep.sh`, around a sleep on a real computer.
 
 What no test shows:
 
-- A real processor, and the lean on it: by hand, on the lab machine.
+- A real processor, and the lean on it: seen by hand on an Intel desktop PC on 2026-12-26.
 - AMD, and the platform profile, on real hardware.
 - A change made by the firmware, which made-up files cannot signal.
 - The udev rules.

@@ -2,6 +2,7 @@
 # tests/fixtures/cargo-source: a registry crate, a git crate, a path crate
 # outside the workspace patched in for a registry crate, and workspace
 # inheritance. Built offline in the sandbox; never part of an image.
+# License texts: none. It enters no image.
 kind: manual
 
 build-depends:

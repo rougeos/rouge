@@ -22,12 +22,15 @@ used = "everything we ship"
 keeper = "kit"
 text = [
     "LICENSE",
+    "os/accounts/LICENSE",
     "os/picture-helper/LICENSE",
     "os/memory-guard/LICENSE",
     "os/metadata-room/LICENSE",
+    "os/services/answers/LICENSE",
     "os/services/apps/LICENSE",
     "os/services/audio-dsp/LICENSE",
     "os/services/example/LICENSE",
+    "os/services/idle-guard/LICENSE",
     "os/services/leave/LICENSE",
     "os/services/power/LICENSE",
     "os/services/power-modes/LICENSE",
@@ -273,9 +276,8 @@ name = "The Linux kernel"
 license = "GPL-2.0-only"
 used = "the base"
 keeper = "os"
-elsewhere = "the kernel's sources"
+elsewhere = "/usr/share/licenses/rouge/linux on the image"
 decision = "D018"
-image = "not yet: T1730"
 
 [[notice]]
 name = "bootc, with our patches"
@@ -358,9 +360,8 @@ name = "The kernel for Apple Silicon (our fork)"
 license = "GPL-2.0-only"
 used = "the Apple variant"
 keeper = "mac"
-elsewhere = "our fork rougeos/linux-apple"
+elsewhere = "/usr/share/licenses/rouge/linux on the image; the fork is rougeos/linux-apple"
 decision = "D195"
-image = "not yet: T1730"
 
 [[notice]]
 name = "AVD video decoder firmware"
@@ -435,12 +436,22 @@ ships = true
 keeper = "os"
 
 [[packages]]
+lock = "os/services/answers/Cargo.lock"
+ships = true
+keeper = "os"
+
+[[packages]]
 lock = "os/services/apps/Cargo.lock"
 ships = true
 keeper = "os"
 
 [[packages]]
 lock = "os/services/audio-dsp/Cargo.lock"
+ships = true
+keeper = "os"
+
+[[packages]]
+lock = "os/services/idle-guard/Cargo.lock"
 ships = true
 keeper = "os"
 

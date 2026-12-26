@@ -5,7 +5,7 @@ status: in-progress
 owner: Store integration agent
 area: apps
 created: 2026-12-26
-updated: 2026-12-26T22:06Z
+updated: 2026-12-26T22:40Z
 blocked: OS will announce T1765 on main after the fifth joint run. Then integrate the catalog checks, a shared refresh, and the T1793 and T1798 corrections. Both Linux targets and a separate installed check remain.
 parent: T1727
 ---
@@ -57,3 +57,4 @@ Use that answer before reading a folder or publishing a saved result. Preserve a
 - 2026-12-26T21:39Z The private patch from T1799 (a127c31486a3) applies in one step over the ea024debf reader and 12c334088 update correction. I reran 177 Store and 22 Kit checks and verified the four failure cases.
   - Use the same refresh controller in every window. Confirm with two readers after both dependencies land. Checks of observed changes cannot rule out a replacement the service has yet to report.
 - 2026-12-26T22:06Z T1789 landed in d03b844eb and matches the correction used by T1799. The source reader in OS T1765 remains on its work branch.
+- 2026-12-26T22:40Z OS confirmed the seventh build includes T1765. On 044cf6c97 the Store matches Kit 33 and the actual source mark decoder is present. T1819 can prepare the local change now. Wait for T1765 on main before combining with Kit and checking both Linux targets.

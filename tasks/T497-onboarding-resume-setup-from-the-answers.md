@@ -5,7 +5,7 @@ status: in-progress
 owner: apps-t497
 area: apps
 created: 2026-12-22
-updated: 2026-12-26T20:44Z
+updated: 2026-12-26T22:42Z
 blocked: Waiting for the owner to review the fixed Onboarding panel and sign-in handoff in iteration 3.
 waiting: the owner
 parent: T118
@@ -141,3 +141,7 @@ Follow D501 and T461. Coordinate with OS and Kit on which answers can be collect
 - 2026-12-26T20:44Z T1782 checked an interrupted account confirmation. Read the computer state again. When setup ends, wait for actual sign-in before reading that person’s choices. Keep skips separate from choices the person has not seen. The sample currently labels both Later.
 - 2026-12-26T20:44Z OS T1775 reports no current language on a new machine until chosen. The sample’s English and UTC selections are suggestions only. Send just LANG for language and use Etc/UTC for the UTC choice.
   - A system reload can delay the saved answer by about 30 seconds. Keep an unanswered edit pending until a fresh reading resolves it. These service changes are still on the OS branch.
+- 2026-12-26T22:38Z OS T1775 landed in 10bfb5ad3. The list now includes the confirmed value and when the system began reading it. Kit T1780 is testing how each question reaches setup.
+  - Reviewed the proposed T1757 handoff with OS and Kit. Keep false distinct from unanswered, and treat imported choices as suggestions until confirmed. T1817 asks for one system operation from first-account confirmation through sign-in. A lost confirmation needs a fresh state reading. Only a signed-in session can start personal setup.
+- 2026-12-26T22:42Z In T1816 a fresh press after a refusal now sends one request in the trial. A lost answer still blocked a new choice. OS and Kit agree a fresh press is allowed immediately (T1820).
+  - Check all three saved choices again before account creation. The service can name a different keyboard from the one the window uses. Kit added that case to T1797.

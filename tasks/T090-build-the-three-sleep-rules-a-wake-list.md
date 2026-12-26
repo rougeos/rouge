@@ -5,7 +5,7 @@ status: in-progress
 owner: t090-sleep
 area: os
 created: 2026-12-17
-updated: 2026-12-26T21:26Z
+updated: 2026-12-26T22:29Z
 blocked: Rules 1 and 3 are on main. Rule 2, sleep after a time without input (D430), is built, read and accepted; it lands with the fifth joint branch.
 ---
 
@@ -147,3 +147,4 @@ Lean: 1
 - 2026-12-26T19:34Z Built in the image for the first time now, with the permission service (T1733), on base/joint-5: image, account tests, G23.
 - 2026-12-26T20:41Z blocked: Rules 1 and 3 are on main. Rule 2, sleep after a time without input (D430), is built, read and accepted; it lands with the fifth joint branch.
 - 2026-12-26T21:26Z First run on the x86_64 image: the sleep itself, the wait after a wake, the inhibitors and a killed guard all pass. The checks that ask as an administrator failed because the test asked as an account that machine does not have; the test brings its own now. The full run of the fifth joint branch judges it.
+- 2026-12-26T22:29Z Rule 2 is on main (D430): the computer goes to sleep when nobody uses it, 10 minutes on battery, 30 plugged in, 2 after a wake that nobody follows. A VM checks it in every build. Not tried yet: a real sleep by itself on a laptop, and taking the charger out and putting it back.

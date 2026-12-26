@@ -3,6 +3,7 @@
 # the machine area. Drop-ins tell each service where; a small program checks
 # the files once the area is open and applies the time zone and the name.
 # See os/docs/computer-answers.md and files/computer/rouge-computer.
+# License texts: none. Only our own files (MIT): that text is in the image with rouge/memory-guard.bst.
 kind: manual
 
 sources:
@@ -24,7 +25,7 @@ variables:
 config:
   install-commands:
   - install -Dm755 rouge-computer "%{install-root}%{libexecdir}/rouge/computer"
-  - install -Dm644 -t "%{install-root}%{unitdir}" rouge-computer.service rouge-computer.path
+  - install -Dm644 -t "%{install-root}%{unitdir}" rouge-computer.service rouge-computer.path rouge-computer-changed.service
   - |
     for s in localed timedated hostnamed; do
       install -Dm644 "50-rouge-computer-$s.conf" "%{install-root}%{unitdir}/systemd-$s.service.d/50-rouge-computer.conf"

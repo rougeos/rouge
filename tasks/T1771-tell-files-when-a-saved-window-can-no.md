@@ -1,11 +1,11 @@
 ---
 id: T1771
 title: Tell Files when a saved window can no longer be restored
-status: in-progress
+status: done
 owner: t486-app-lifetime
 area: kit
 created: 2026-12-26
-updated: 2026-12-26T21:21Z
+updated: 2026-12-26T22:12Z
 parent: T1678
 ---
 
@@ -17,8 +17,8 @@ T1678 gives an example. Accept the offer just before day seven and end the sessi
 
 ## Done when
 
-- [ ] Provide a supported way to check saved placements after T1509, or document an existing equivalent. Distinguish a known retirement from an unanswered or delayed check, including a restore set aside across sessions.
-- [ ] Show how Files should preserve placements that are still loading or held and identify a retired placement that can no longer be delivered. Give Apps an example and the limits of the guarantee.
+- [x] Provide a supported way to check saved placements after T1509, or document an existing equivalent. Distinguish a known retirement from an unanswered or delayed check, including a restore set aside across sessions.
+- [x] Show how Files should preserve placements that are still loading or held and identify a retired placement that can no longer be delivered. Give Apps an example and the limits of the guarantee.
 
 ## Log
 
@@ -59,3 +59,17 @@ T1678 gives an example. Accept the offer just before day seven and end the sessi
 - 2026-12-26T21:21Z Read whole by the coordinator (45f999dea): the protocol's second version, what the disk may still say, the framework's side and the page. Accepted; it goes into the next build once its whole runs are read.
   - Told is only what is the app's own, to the same programs as today, and nothing changes by asking. So it is read by the coordinator alone and not by the outside readers.
   - What convinced: every order of up to nine events is walked, and 20,000 longer ones, and in each it is asked whether a window can come back that was said to be forgotten.
+- 2026-12-26T22:06Z checked: Provide a supported way to check saved placements after T1509, or document an existing equivalent. Distinguish a known retirement from an unanswered or delayed check, including a restore set aside across sessions.
+- 2026-12-26T22:06Z checked: Show how Files should preserve placements that are still loading or held and identify a retired placement that can no longer be delivered. Give Apps an example and the limits of the guarantee.
+- 2026-12-26T22:06Z done
+- 2026-12-26T22:12Z Both whole runs on 45f999dea are read to the end, 0 red; the last four x86_64 parts ended after the landing.
+  - Compositor (52010252397): 7,638 checks on each processor type.
+  - Framework (52010249421): arm64 6,696 passed and 9 unjudged, x86_64 6,697 and 8, macOS 181 and 2, macOS 27 182 and 2. The four new cases of window-restore pass on both types; nothing unjudged is of this task.
+
+## Result
+
+On main since 2026-12-26 (eed399c41, the thirty-third build).
+
+An app of ours can ask which of its saved windows the desktop will never ask for again: forgottenWindows in @rouge-kit/react. Nobody knows is an answer of its own and never an empty list.
+
+The page is kit/docs/app-structure.md, Windows that are forgotten, with a function to copy that a test runs as it stands there.

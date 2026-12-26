@@ -5,7 +5,7 @@ status: in-progress
 owner: t1774-keyboard-layout
 area: kit
 created: 2026-12-26
-updated: 2026-12-26T21:36Z
+updated: 2026-12-26T22:06Z
 ---
 
 ## Goal
@@ -48,3 +48,4 @@ Found on 2026-12-26, while the base system's draft for the setup was read (T1757
   - Beside it, tasks of their own: the light of Caps Lock (T1795), Command as the key for shortcuts (T1796), more than one layout and layouts without Latin letters (T1797).
 - 2026-12-26T21:21Z Accepted by the coordinator for the thirty-third with one repair: a locale service that goes (it ends itself when idle) is no line, and an empty layout is information, not a warning.
 - 2026-12-26T21:36Z Joined to the thirty-third build by the coordinator (da0aea083, with T1795 as c356a5520).
+- 2026-12-26T22:06Z On main since 2026-12-26 with the thirty-third build (eed399c41). Left: the first and the last item, on an image with a layout other than the American one.

@@ -37,7 +37,14 @@ put "$mode"
 sleep 1
 echo "before the sleep:"
 values
-rtcwake -m mem -s "$seconds"
+# Through the login service, as every sleep of a person's is: it tells the
+# power service. `rtcwake -m mem` alone would tell nobody.
+slept=$(cat /sys/power/suspend_stats/success)
+rtcwake -m no -s "$seconds"
+systemctl suspend
+end=$(($(date +%s) + seconds + 60))
+while [ "$(cat /sys/power/suspend_stats/success)" = "$slept" ] && [ "$(date +%s)" -lt $end ]; do sleep 1; done
+[ "$(cat /sys/power/suspend_stats/success)" != "$slept" ] || echo "IT DID NOT SLEEP"
 sleep 10
 echo "after the sleep:"
 values

@@ -1,12 +1,11 @@
 ---
 id: T1775
 title: Computer: the list of answers also says what was kept
-status: in-progress
+status: done
 owner: t863-first-account
 area: os
 created: 2026-12-26
-updated: 2026-12-26T20:58Z
-blocked: Waiting on the coordinator: base/joint-5 takes 52b3c45be, then CA1 to CA4 in its full run.
+updated: 2026-12-26T22:29Z
 parent: T863
 ---
 
@@ -50,3 +49,8 @@ So the list also says what is kept: the values as they were checked and written 
   - After the merge: 39 unit tests, the harness tests and service-check sources pass.
 - 2026-12-26T20:57Z blocked: Waiting on the coordinator: base/joint-5 takes 52b3c45be, then CA1 to CA4 in its full run.
 - 2026-12-26T20:58Z Read and accepted. In the fifth joint branch, whose full run tries it on the image for the first time.
+- 2026-12-26T22:29Z done
+
+## Result
+
+The computer's list of answered questions also says what was kept, and an image test holds it.
