@@ -28,6 +28,8 @@
 // Cancel and the default together at the right. In a row too narrow for that the second choice has
 // a line of its own above them; the layout decides it in the first frame. The focus at the opening
 // stays where it is without it, so that Space does not take the second choice unasked.
+// Cancel and the default stay on one line even when too long for it: the layout gives a wrapping
+// box inside a wrapping row only about its widest child's width, so the two would not stay together.
 //
 // The buttons are outside that part, so their row passes it Up and Down. The paging keys, Home and
 // End reach it by themselves: the renderer gives one that nothing took to the first area in the
@@ -191,15 +193,20 @@ const Actions = tiwi.view`
   }}
 `;
 
+// The second choice's own box: never wider than the row, so that a longer label is cut.
+const Second = tiwi.view`
+  flex
+  flex-col
+  min-w-0
+  max-w-full
+`;
+
 // Cancel and the default, kept together and at the right.
 const Pair = tiwi.view`
   flex
   flex-row
-  flex-wrap
   justify-end
   grow
-  shrink
-  min-w-0
   gap-2
 `;
 
@@ -268,7 +275,9 @@ export const Dialog: FC<DialogProps> = props => {
             ) : undefined}
             <Actions $spaced={!hasMiddle} keys={LINE_KEYS} onKeyDown={scrollLine}>
               {alternate ? (
-                <Button isDisabled={alternate.isDisabled} onPress={alternate.onPress} testID={testID && `${testID}-alternate`}>{alternate.label}</Button>
+                <Second>
+                  <Button isDisabled={alternate.isDisabled} onPress={alternate.onPress} testID={testID && `${testID}-alternate`}>{alternate.label}</Button>
+                </Second>
               ) : undefined}
               <Pair ref={pair}>
                 <Button isCancel isDefault={isDestructive} onPress={onCancel} testID={testID && `${testID}-cancel`}>{cancelLabel}</Button>

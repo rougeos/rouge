@@ -31,7 +31,8 @@ Each entry says what changed, and one of:
 
 - **New. `Dialog` has a second choice** (T1664): `alternate={{ label, isDisabled, onPress }}`, the type
   `DialogAlternate`. It stands at the left end of the buttons, or on a line of its own above Cancel and the
-  default when the row is too narrow. Pass `undefined` where there is no such choice. For two answers to one
+  default when the row is too narrow. Keep its label short, about what fits on one line in German: a longer one
+  is cut. Pass `undefined` where there is no such choice. For two answers to one
   question ("Open Once" and "Always Open") in place of a checkbox; there is no fourth button. A dialog
   without it looks and behaves as before.
 - **Note. An app of the image has its icon there** (T869). `kit-react service-files` writes `Icon=<id>` in the

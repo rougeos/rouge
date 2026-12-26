@@ -5,8 +5,8 @@ a window of 680 by 480.
 - `.row.*`: with room, the second choice is at the left edge of the panel's content, Cancel and the
   default at its right, all on one line.
 - `.wraps.*`: with no room, the second choice is on a line of its own above, at the left, and Cancel
-  and the default under it at the right in the same order. When those two do not fit either, the
-  default is under Cancel. A label longer than the line is as wide as the line, its name whole.
+  and the default under it at the right in the same order. A second label longer than the line is
+  cut to the line's width, its accessible name the whole of it.
 - `.pseudo`: the same rules in the pseudo-language.
 - `.opens-on.KIND`: the focus at the opening is on what has it without the second choice.
 - `.tab`: Tab goes second choice, Cancel, default.
@@ -31,6 +31,7 @@ BUTTONS = ("dialog-alternate", "dialog-cancel", "dialog-confirm")
 SIDE = 17  # 16 pt of padding and the panel's edge
 GAP = 8
 NEAR = 0.6  # a place the display's pixels may round
+CUT = "Alle Textdokumente dieser Art künftig immer mit dieser Anwendung öffnen"
 BUNDLE = os.path.join(HERE, "app", "dist", "dialogChoice.mjs")
 
 
@@ -80,22 +81,21 @@ def arrangement(panel, boxes):
     if not edges(panel, *boxes):
         return "wrong"
     pair_in_line = near(cancel[1], confirm[1]) and near(cancel[0] + cancel[2] + GAP, confirm[0])
-    pair_stacked = near(cancel[1] + cancel[3] + GAP, confirm[1]) and near(cancel[0] + cancel[2], confirm[0] + confirm[2])
     if pair_in_line and near(alternate[1], cancel[1]):
         return "row"
     if near(alternate[1] + alternate[3] + GAP, cancel[1]):
-        return "wraps" if pair_in_line else "stacks" if pair_stacked else "wrong"
+        return "wraps" if pair_in_line else "wrong"
     return "wrong"
 
 
 def layout(a):
-    for kind, want in (("fits", "row"), ("choices", "row"), ("wraps", "wraps"), ("stacks", "stacks")):
+    for kind, want in (("fits", "row"), ("choices", "row"), ("wraps", "wraps")):
         panel, boxes = places(a, kind)
         got = arrangement(panel, boxes)
         check(f"dialog-choice.{'row' if want == 'row' else 'wraps'}.{kind}", got == want, {"is": got, "panel": panel, "buttons": boxes})
     panel, boxes = places(a, "cut")
     name = find(a.tree(), "dialog-alternate").get("label", "")
-    check("dialog-choice.wraps.cut", arrangement(panel, boxes) == "wraps" and near(boxes[0][2], panel[2] - 2 * SIDE) and name.endswith("Anwendung öffnen"),
+    check("dialog-choice.wraps.cut", arrangement(panel, boxes) == "wraps" and near(boxes[0][2], panel[2] - 2 * SIDE) and name == CUT,
           {"panel": panel, "buttons": boxes, "name": name})
 
 
