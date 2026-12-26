@@ -339,7 +339,7 @@ impl Dialogs {
             looks: HashMap::new(),
             entries: entry::folders(),
             entries_read: Arc::new(()),
-            home: PathBuf::from(std::env::var_os("HOME").unwrap_or_else(|| "/nowhere".into())).join("user"),
+            home: entry::account().join("user"),
             said: HashMap::new(),
         };
         for name in [FRONT_END, FILES] {
@@ -462,8 +462,9 @@ impl Dialogs {
             }
             open.about = About::BeingRead;
             let (tell, folders, home, under_way, app) = (self.tell.clone(), self.entries.clone(), self.home.clone(), self.entries_read.clone(), open.request.app.clone());
+            let until = after(open.started, UNTIL_ENTRY);
             let begun = thread("entry").spawn(move || {
-                let entry = entry::read(&app, &folders, &home);
+                let entry = entry::read(&app, &folders, &home, until);
                 drop(under_way);
                 let _ = tell.blocking_send(Event::Entry(id, entry));
             });
@@ -526,10 +527,7 @@ impl Dialogs {
             // What waits goes to the next one, and what it has gets an answer of its own.
             Err(_) if says_ending || self.files.ending.is_some() => {
                 if says_ending {
-                    self.files.ending = Some(now);
-                    for open in self.requests.values_mut().filter(|open| matches!(open.stage, Stage::Waiting)) {
-                        open.old_files.clone_from(&self.files.owner);
-                    }
+                    self.is_ending(message, now);
                 }
                 Vec::new()
             }
@@ -566,6 +564,18 @@ impl Dialogs {
         Ok(())
     }
 
+    /// Files says that it is quitting, to whatever it was asked: what waits goes to the next one.
+    fn is_ending(&mut self, message: &Message, now: Instant) {
+        // It may have lost its name by now, to the next one, which says so for itself.
+        if message.header().sender().map(|sender| sender.as_str()) != self.files.owner.as_deref() {
+            return;
+        }
+        self.files.ending = Some(now);
+        for open in self.requests.values_mut().filter(|open| matches!(open.stage, Stage::Waiting)) {
+            open.old_files.clone_from(&self.files.owner);
+        }
+    }
+
     fn chose(&mut self, id: u64, message: &Message, now: Instant) -> zbus::Result<()> {
         let Some(open) = self.requests.get_mut(&id) else { return Ok(()) };
         let Stage::Asked(asked) = &open.stage else { return Ok(()) };
@@ -576,11 +586,7 @@ impl Dialogs {
             if is_ending || (has_gone(message) && !error.ends_with(".NoReply")) {
                 open.stage = Stage::Waiting;
                 if is_ending {
-                    // It may have lost its name by now, to the next one.
-                    open.old_files = header.sender().map(|sender| sender.as_str().into());
-                    if self.files.owner == open.old_files {
-                        self.files.ending = Some(now);
-                    }
+                    self.is_ending(message, now);
                 }
                 return Ok(());
             }
@@ -652,7 +658,7 @@ impl Dialogs {
                 // It goes to the next one, but not for ever: not to one that ends at each start.
                 Stage::Waiting if open.old_files.take().as_ref() != Some(&gone) => failed.push(*id),
                 // The bus answers for it as it goes. One that only gave its name away has a moment.
-                Stage::Asked(asked) => {
+                Stage::Asked(asked) if asked.owner == gone => {
                     (asked.is_last, asked.until) = (true, after(now, LAST_QUESTION));
                     if asked.at == At::Person {
                         asked.at = At::HandingOver;
@@ -826,8 +832,15 @@ impl Dialogs {
         self.finish(id, ENDED, HashMap::new())
     }
 
+    /// Ends what waits for Files, and what this one has. An earlier one still has its moment for what
+    /// it has.
     fn end_waiting(&mut self, reason: &'static str, now: Instant) -> zbus::Result<()> {
-        let ids: Vec<u64> = self.requests.iter().filter(|(_, open)| !matches!(open.stage, Stage::Looking { .. })).map(|(id, _)| *id).collect();
+        let is_its = |open: &Open| match &open.stage {
+            Stage::Waiting => true,
+            Stage::Asked(asked) => Some(&asked.owner) == self.files.owner.as_ref(),
+            Stage::Looking { .. } => false,
+        };
+        let ids: Vec<u64> = self.requests.iter().filter(|(_, open)| is_its(open)).map(|(id, _)| *id).collect();
         ids.into_iter().try_for_each(|id| self.fail(id, reason, now))
     }
 

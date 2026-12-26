@@ -190,7 +190,7 @@ The asking app is told the same for all that end it. The log says which one it w
 
 - What Files sent open is a folder, has not been deleted, and the path leads to it.
 - The item is a plain file, or a folder where folders were asked for, with the device and inode that Files gave, if it gave any. For a new name: nothing is there.
-- The person can read it. For a save, the person can write the file that is replaced, or add a file to the folder if the name is new. This is asked through the open folder: this service's own view of the home folder is read-only. It gives the right answer there, also for a file the person may use only through a group (section 10); on the image it is **still to be seen**.
+- The person can read it. For a save, the person can read the folder, which is what the front end opens then (read), and can write the file that is replaced, or add a file to the folder if the name is new. This is asked through the open folder: this service's own view of the home folder is read-only. It gives the right answer there, also for a file the person may use only through a group (section 10); on the image it is **still to be seen**.
 - The number of items fits the request.
 
 **A folder that is moved in this moment** is still the folder the person chose, and the file belongs in it. So the app gets the place it has now, and that is no error (accepted; asked by an outside reader).
@@ -261,7 +261,9 @@ The service keeps one record for each request, in one place, changed by one task
 
 **After `Ending`,** the service notes which connection said it and waits until that one has lost the name. Only then does it have the bus start Files: earlier, the bus would find the old one still there and start nothing. The answer and the loss of the name can come in either order.
 
-**`Ending` can be said to `Alive` too,** by a Files that quits with the question open. It counts the same for what waits, and what Files has gets answers of its own. Any other error to `Alive` from a Files that has said `Ending` ends nothing.
+**`Ending` can be said to `Alive` too,** by a Files that quits with the question open. It counts the same for what waits, and what Files has gets answers of its own. Any other error to `Alive` from a Files that has said `Ending` ends nothing at once. But it lists no request, so one that this Files still has ends after 15 seconds of such errors, as in the table.
+
+**A Files that has given its name away** has 2 seconds for what it still has, whatever the next one says, and also when that one goes too.
 
 **It is not waited for without end.** One that still has its name after 5 seconds is asked again: a person can take back that they quit it.
 
@@ -353,13 +355,13 @@ The service keeps one record for each request, in one place, changed by one task
 - A dialog shown just before the 30 seconds end: it stays.
 - A Files that hangs, crashes, never starts, never shows the dialog, never ends handing over, loses one request of two, or never settles after a `Close`. One that hangs just before a `Close`: the asking window is free again. The next request works, also after a hang that ended while no request waited.
 - Below the bus library: a Files that answers twice, late, or to another call.
-- An answer that does not fit: too many items, a link to a file, a link put in the place of a chosen file, a pipe, a folder for a file, an item replaced since, a file the person cannot read, a deleted folder, a path in place of a name, an empty name where a file was asked for, a link that leads nowhere at the name of a save, a new name that is there by now.
-- A file the person cannot write, a new name in a folder they cannot write, a file they may use only through a group, and an app that only shows files.
+- An answer that does not fit: too many items, a link to a file, a link put in the place of a chosen file, a pipe, a folder for a file, an item replaced since, a file the person cannot read, a save in a folder they cannot read, a deleted folder, a path in place of a name, an empty name where a file was asked for, a link that leads nowhere at the name of a save, a new name that is there by now.
+- A file the person cannot write, a save over one they can write and not read, a new name in a folder they cannot write, a file they may use only through a group, and an app that only shows files.
 - **Folders that no app is given:** each kind of section 5, Home and the settings among them, chosen by name and as the shown folder; a good one and a refused one together. A file, a link and a missing name where a folder was asked for. A folder the person cannot write in, and one they cannot read.
-- **The person's right to choose reading only,** for files and for folders: left at saving, changed to reading, not answered, answered with another word. No choice for an app that only shows files, one outside a sandbox, one with no entry, one that has the person's folder anyway, one of which Flatpak says nothing, and one whose entry is damaged; the journal names those of which nothing is known. An app that may only read the person's folder has the choice, and may save.
+- **The person's right to choose reading only,** for files and for folders: left at saving, changed to reading, not answered, answered with another word. No choice for an app that only shows files, one outside a sandbox, one with no entry, one that has the person's folder anyway, one of which Flatpak says nothing, and one whose entry is damaged; the journal names those of which nothing is known. An app that may only read the person's folder has the choice, and may save. An answer of Flatpak's with an error behind it. A Flatpak that hangs for four apps at the same time: each has its dialog after 5 seconds, and the next app has its choice.
 - An item that has changed: no choice comes back, and the dialog stays. Two choices, one after the other, in one dialog: the first folder is closed at once, and a late result of the first is not sent.
 - A USB stick (FAT), where the numbers may change with nothing changed: open and save both work.
-- A Files that is quitting as the request comes: the next one gets it, and only that one. A Files that ends as it starts.
+- A Files that is quitting as the request comes: the next one gets it, and only that one. The same for a request beside it whose entry is still being read. A Files that ends as it starts. One that has given its name to a Files without dialogs, or to one that goes too.
 - A caller that is not the front end, for a request and for its `Close`. Every limit of section 4, one past it.
 - **Dead mounts:** one, with a good one beside it: the first look ends after 5 seconds, one that waited behind it at the same moment, a later one at once, the good one is served all along. A slow disk: the second look there waits its turn, and is given its file. Four at the same time, and a fifth, good one. One that holds the app's entry: the dialog comes after 5 seconds, without the choice, and the file is given to read only; a save beside it does not wait, Files is asked nothing over and over, and closed meanwhile the request ends at once. With four such entries, the next dialog comes after the same 5 seconds. A slow one that holds it for 0.3 seconds: the file is given to write, also for six apps at a stroke. Then they answer again, and are served.
 - 1,000 files in a folder that answers slowly: they arrive.
@@ -468,8 +470,14 @@ The request to Files has `access` where the choice can be kept, and only there (
 - **In a sandbox:** the app's installed entry has `X-Flatpak`, which Flatpak writes into each entry that it installs (read).
 - **What it reaches by itself:** the service asks Flatpak for `~/user`, with `flatpak info --file-access`, right after the entry and within the same 5 seconds. The front end asks the same of each chosen item, and gives an app that reaches it the plain path, whatever the answer said about writing (tried). So the dialog would promise what nothing keeps.
 - **An app that may only read there has the choice.** It is held to reading by its own right, and saves through what it is given (tried).
+- **The answer counts only from a Flatpak that ends well,** and only its first 64 bytes. One that still runs when the 5 seconds are over is ended, so the next app's entry has its turn. Where the kernel does not let go of it, it keeps one of the four places: accepted.
+- **An entry of the person's own counts in place of the installed one,** also when it lacks Flatpak's word. The app then counts as one outside a sandbox: no choice, and it may save.
 - **What it costs** (measured in a Linux machine with Flatpak 1.18.6, under the lines of this service's unit): 5 to 10 ms, and some 10 MB for that moment.
-- **Hardly any app has the choice today:** all installed apps are given `~/user`. It is to become the person's yes for each app (D190), and the choice then shows for those that were told no.
+- **Who has the choice today** (read): on the TEST image hardly any app, for all installed ones are given `~/user`. A product image has no list of what apps may be given yet, so there no app has a folder, and each one in a sandbox has the choice. `~/user` is to become the person's yes for each app (D190), and the choice then shows for those that were told no.
+- **Why the person's choice holds in every folder** (read, not seen on an image): an app that had one folder by itself, Downloads or a disk, would get the plain path there and could save, whatever the person chose. In our image none has:
+  - Its override for all apps drops every folder that an app's own manifest names.
+  - What a later override or the command line names is cut by the permission ceiling, which lets through `~/user` as a whole and the two style files, and nothing inside `~/user`.
+  - It is not so with a Flatpak that lacks this ceiling, nor once an app can be granted a single folder. Asking Flatpak for the chosen folder too would not help the person: by then the dialog has closed.
 
 ### Folders
 

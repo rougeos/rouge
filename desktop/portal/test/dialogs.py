@@ -240,11 +240,12 @@ class Desk:
         (entries / f"{app}.desktop").write_bytes(b"\n".join([b"[Desktop Entry]", *(line if isinstance(line, bytes) else line.encode() for line in lines), b""]))
 
     def flatpak(self, says):
-        """A stand-in for Flatpak: by app, what it says of the person's Home, or a line of its own."""
-        lines = "".join(f"{app}) {line if ' ' in line else f'echo {line}'};;\n" for app, line in says.items())
+        """A stand-in for Flatpak: by app, or by the whole end of the question, what it says of the
+        person's Home, or a line of its own."""
+        lines = "".join(f"'{app if app.startswith('--') else f'-- {app}'}') {line if ' ' in line else f'echo {line}'};;\n" for app, line in says.items())
         (self.work / "bin").mkdir(exist_ok=True)
         (program := self.work / "bin/flatpak").write_text(
-            f'#!/bin/sh\n[ "$*" = "info --file-access={self.work}/home/user -- $4" ] || exit 1\ncase $4 in\n{lines}*) exit 1;;\nesac\n')
+            f'#!/bin/sh\n[ "$1 $2" = "info --file-access={self.work}/home/user" ] || exit 1\nshift 2\ncase "$*" in\n{lines}*) exit 1;;\nesac\n')
         program.chmod(0o755)
 
     def uri(self, *names, folder=None):
@@ -365,6 +366,32 @@ def rights(desk):
     asked, dialog = desk.show("SaveFile", app="org.example.Editor")
     dialog.choose(desk.folder, "new.txt")
     check("a save has no such choice", "access" not in dialog.details and desk.ended(asked) == DONE and asked.result[1] == {"uris": desk.uri("new.txt")}, (dialog.details, asked.result))
+
+
+def asks_flatpak(desk):
+    """The one question to Flatpak: of which app, how it ends, and how long it may take."""
+    slow = [f"org.example.Slow{number}" for number in range(4)]
+    for app in ("org.example.Ill", "org.example.Next", *slow):
+        desk.entry(app, f"X-Flatpak={app}")
+    desk.entry("org.example.Beta", "X-Flatpak=org.example.Beta", "Exec=/usr/bin/flatpak run --branch=beta --arch=x86_64 --command=a --file-forwarding org.example.Beta @@u %U @@")
+    desk.flatpak({"--arch=x86_64 -- org.example.Beta beta": "hidden", "org.example.Ill": "echo read-write; exit 3", "org.example.Next": "hidden", **{app: "echo hidden; exec sleep 60" for app in slow}})
+
+    def given(app):
+        asked, dialog = desk.show(app=app)
+        dialog.choose(desk.folder, "one.txt", access="save")
+        return dialog.details.get("access"), desk.ended(asked), asked.result[1].get("writable")
+
+    check("the question names the branch and the architecture that the entry has", (seen := given("org.example.Beta")) == ("save", DONE, True), seen)
+    check("an answer with an error behind it is none: reading only", (seen := given("org.example.Ill")) == (None, DONE, False), seen)
+    before, asked = desk.count(), [Asked(desk, app=app) for app in slow]
+    start = time.monotonic()
+    desk.until(lambda: desk.count() == before + 4, 8)
+    seconds, dialogs = time.monotonic() - start, desk.files.dialogs[before:]
+    check("Flatpak hangs for four apps: each has its dialog after 5 s, without the choice", len(dialogs) == 4 and 4 < seconds < 6.5 and not any("access" in dialog.details for dialog in dialogs), (len(dialogs), f"{seconds:.1f} s"))
+    check("and the next app has the choice", (seen := given("org.example.Next")) == ("save", DONE, True), seen)
+    for dialog in dialogs:
+        dialog.end("canceled")
+    check("the four end as they are", [desk.ended(one) for one in asked] == [CANCELED] * 4)
 
 
 def folders(desk):
@@ -803,6 +830,48 @@ def goes(desk):
     desk.bus.call(BUS[0], BUS[2], "ReloadConfig", path=BUS[1])
     asked = Asked(desk)
     check("Files cannot be started: an error, at once", desk.ended(asked) == ENDED and asked.seconds < AT_ONCE, asked.result)
+
+
+def hands_on(desk):
+    """What one Files has, and what waits, while the next one comes."""
+    desk.entry("org.example.Slow", "X-Flatpak=org.example.Slow")
+    desk.flatpak({"org.example.Slow": "sleep 2; echo hidden"})
+    desk.next = lambda: Files(desk, refusal="Ending")
+    asked, beside = Asked(desk, "SaveFile"), Asked(desk, app="org.example.Slow")
+    desk.until(lambda: desk.files and desk.files.dialogs)
+    ending, desk.next = desk.files, lambda: Files(desk)
+    desk.wait(0.3)
+    ending.end()
+    desk.until(lambda: desk.files is not ending and desk.files.dialogs)
+    check("a Files that quits, as the entry of one of two requests is still read: neither ends", (asked.result, beside.result, len(ending.dialogs)) == (None, None, 1), (asked.result, beside.result))
+    desk.until(lambda: len(desk.files.dialogs) == 2)
+    for one in desk.files.dialogs:
+        one.choose(desk.folder, "one.txt")
+    check("and the next one serves both", (desk.ended(asked), desk.ended(beside)) == (DONE, DONE), (asked.result, beside.result))
+
+    first = desk.files
+    asked, dialog = desk.show()
+    desk.until(lambda: dialog.is_named)
+    first.give_up_name()
+    second = desk.files = Files(desk, error="org.freedesktop.DBus.Error.UnknownInterface")
+    beside = Asked(desk)
+    check("the next Files has no dialogs: an error for what waits, and for nothing else", desk.ended(beside) == ENDED and beside.seconds < AT_ONCE and asked.result is None, (beside.result, asked.result))
+    dialog.choose(desk.folder, "one.txt")
+    check("the one before it hands over what it has", desk.ended(asked) == DONE, asked.result)
+    for one in (first, second):
+        one.end()
+    desk.wait(0.1)
+    first = desk.files = Files(desk)
+    asked, dialog = desk.show()
+    desk.until(lambda: dialog.is_named)
+    first.give_up_name()
+    start, second = time.monotonic(), Files(desk)
+    desk.wait(1.5)
+    second.end()
+    desk.ended(asked)
+    seconds = time.monotonic() - start
+    check("two go, one after the other: what the first one had ends two seconds after it went", asked.response == ENDED and 1.6 < seconds < 3, f"{seconds:.1f} s")
+    first.end()
 
 
 def hangs(desk):
@@ -1346,7 +1415,7 @@ def framework(desk):
     check("and the next one starts it again", desk.ended(asked, 20) == DONE and desk.bus.pid(FILES) != files, asked.result)
 
 
-STEPS = [framework, gives, rights, folders, tells, refuses, closes, looks, disks, goes, hangs, stalls, loses, starts_slowly, answers_late, shows_nothing, lasts, flooded, through]
+STEPS = [framework, gives, rights, asks_flatpak, folders, tells, refuses, closes, looks, disks, goes, hands_on, hangs, stalls, loses, starts_slowly, answers_late, shows_nothing, lasts, flooded, through]
 
 
 def run(step, program, front_end, files):
