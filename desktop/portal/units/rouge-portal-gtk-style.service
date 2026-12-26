@@ -17,6 +17,9 @@ Slice=session.slice
 UMask=0077
 NoNewPrivileges=yes
 ProtectSystem=strict
+# Said outright, as every service of the system does (os/tools/service-check): of /run it writes
+# only to the session's own folder, which ReadWritePaths= names.
+ReadOnlyPaths=/run
 ProtectHome=read-only
 # The account's settings, for gtk-3.0 and gtk-4.0, and the session's runtime folder, for the switch.
 # The first is what the session gives as XDG_CONFIG_HOME. (Not %E: the service manager itself is not
