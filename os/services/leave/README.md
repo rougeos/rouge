@@ -20,6 +20,7 @@ The first comes at once:
 | `com.rougeos.Leave.Held` `{lines: [{who, why}]}` | The system has to finish something first, a firmware update for example. Nothing passes it. `who` and `why` are the holder's own words, in the language it was written in. |
 | `com.rougeos.Leave.AdministratorNeeded` `{people: [name], more}` | Others are signed in: `people` are their account names, ten at most, and `more` is how many there are beside those. Nothing was begun. Say who it is; they can sign out first. |
 | `com.rougeos.Leave.NotAllowed` | The caller is not a program of the person at the screen, or is in a sandbox. |
+| `com.rougeos.Leave.BadRequest` | Not a call that can be read, one with a parameter, or one over 4096 bytes. |
 | `com.rougeos.Leave.Failed` `{reason: "unknown"}` | The login service did not say what has to be known first. Nothing was begun, and nothing was refused: offer to try again. |
 | `com.rougeos.Leave.Failed` `{reason: "refused"}` | The system refused it. Nothing was begun, and trying again will not help. |
 | `com.rougeos.Leave.Failed` `{reason: "notYet"}` | A stop is under way already, or the login service did not say whether it took this one. It may still happen. |

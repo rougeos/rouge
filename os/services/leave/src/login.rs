@@ -301,12 +301,19 @@ impl Login {
         users.into_iter().find(|u| u.context.uid == uid).map(|u| u.context.name).ok_or_else(|| Fault::new(format!("no user {uid} is signed in")))
     }
 
-    /// Everyone who is signed in, once each.
-    pub fn signed_in(&self, end: Instant) -> Result<Vec<Someone>, Fault> {
+    /// Everyone who is signed in, once each. The names are asked for only when
+    /// one will be said, someone's who is not `caller`: with nobody else the
+    /// order comes one question sooner after the look.
+    pub fn signed_in(&self, caller: u32, end: Instant) -> Result<Vec<Someone>, Fault> {
         let sessions: Vec<Session> = self.list("io.systemd.Login.ListSessions", "{}", true, "io.systemd.Login.NoSuchSession", end)?;
-        let users: Vec<User> = self.list("io.systemd.Login.ListUsers", "{}", true, "io.systemd.Login.NoSuchUser", end)?;
+        let uids = || sessions.iter().filter(|s| s.is_of_a_person()).map(|s| s.context.uid);
+        let users: Vec<User> = if uids().any(|u| u != caller && !is_system(u)) {
+            self.list("io.systemd.Login.ListUsers", "{}", true, "io.systemd.Login.NoSuchUser", end)?
+        } else {
+            Vec::new()
+        };
         let mut all: Vec<Someone> = Vec::new();
-        for uid in sessions.iter().filter(|s| s.is_of_a_person()).map(|s| s.context.uid) {
+        for uid in uids() {
             if all.iter().all(|p| p.uid != uid) {
                 // Signed out between the two lists: known by the number.
                 let name = users.iter().find(|u| u.context.uid == uid).map_or_else(String::new, |u| clean(&u.context.name));

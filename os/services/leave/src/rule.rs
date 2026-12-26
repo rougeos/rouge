@@ -14,7 +14,8 @@ pub struct Blockers {
     pub has_a_persons: bool,
 }
 
-/// Someone who is signed in.
+/// Someone who is signed in. The name is empty when it was not asked for, or
+/// not found.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Someone {
     pub uid: u32,

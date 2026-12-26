@@ -194,8 +194,10 @@ fn only_the_person_at_the_screen() {
 #[test]
 fn what_cannot_be_read_is_never_begun() {
     for method in ["io.systemd.Login.ListSeats", "io.systemd.Login.ListSessions", "io.systemd.Login.ListUsers", LINES] {
+        // The names are asked for only with someone else there.
+        let fake = || if method.ends_with("ListUsers") { Fake::new().with_marie() } else { Fake::new() };
         for bad in [&[][..], &["nonsense"], &[r#"{"continues":true}"#, "{}"], &[r#"{"error":"org.varlink.service.PermissionDenied","parameters":{}}"#], &[r#"{"parameters":{}}"#], &[r#"{"parameters":{"context":{"UID":"0"}},"continues":true}"#]] {
-            let f = Fake::new();
+            let f = fake();
             f.says(method, &[bad]);
             assert_eq!(f.call(1000, RESTART).0, [failed("unknown")], "{method} {bad:?}");
             assert!(f.orders().is_empty());
@@ -319,22 +321,55 @@ fn who_is_not_signed_in_any_more_holds_nobody() {
     }
 }
 
-/// Connections of others that say nothing: answered at once, so they hold no
-/// slot, and the person at the screen is served after as many as there are.
+/// Another's connection that says nothing is answered without waiting for it
+/// to speak. This shows the order of the two and no more: that its place is
+/// then free, and the person at the screen served, is seen on the image (LV2,
+/// `silent`), since a place is held by a checked caller, which no test here
+/// can make.
 #[test]
-fn silent_connections_of_others_hold_nothing() {
+fn another_is_answered_before_anything_is_read() {
     let f = Fake::new();
+    let (_silent, mut its) = UnixStream::pair().unwrap();
     let t = Instant::now();
-    let silent: Vec<UnixStream> = (0..TOTAL as u32)
-        .map(|i| {
-            let (mine, mut its) = UnixStream::pair().unwrap();
-            assert_eq!(f.service(3).serve(&mut its, 1001 + i / 4), Some(Answer::NotAllowed {}));
-            mine
-        })
-        .collect();
-    assert!(t.elapsed() < Duration::from_secs(5), "{:?}", t.elapsed());
+    assert_eq!(f.service(3).serve(&mut its, 1001), Some(Answer::NotAllowed {}));
+    assert!(t.elapsed() < READ_TIME / 2, "{:?}", t.elapsed());
+}
+
+/// A call over the bound is answered, whether or not it ever ends; one that
+/// is cut short is closed without a word.
+#[test]
+fn a_call_too_long_is_told_so() {
+    let f = Fake::new();
+    let long = |n: usize| [&message(&RESTART)[..], &b" ".repeat(n - message(&RESTART).len())].concat();
+    for (sent, answer) in [
+        ([long(CALL_MAX + 1), vec![0]].concat(), Some(Answer::BadRequest {})),
+        (long(3 * CALL_MAX), Some(Answer::BadRequest {})),
+        (long(CALL_MAX), None),
+    ] {
+        let (mut mine, mut its) = UnixStream::pair().unwrap();
+        std::io::Write::write_all(&mut mine, &sent).unwrap();
+        mine.shutdown(std::net::Shutdown::Write).unwrap();
+        assert_eq!(f.service(3).serve(&mut its, 1000), answer, "{}", sent.len());
+    }
+    assert!(f.orders().is_empty());
+    // The longest there may be is a call like any other.
+    let (mut mine, mut its) = UnixStream::pair().unwrap();
+    write_message(&mut mine, &long(CALL_MAX), WRITE_TIME).unwrap();
+    f.service(1).serve(&mut its, 1000);
+    assert_eq!(f.orders().len(), 1);
+}
+
+/// With nobody else signed in, no name is asked for: nothing stands between
+/// the look at who is there and the order.
+#[test]
+fn the_order_follows_the_look_at_once() {
+    let f = Fake::new();
+    // Root and the sign-in screen are nobody to ask about.
+    f.says("io.systemd.Login.ListSessions", &[&[PAUL], &[PAUL], &[&more(PAUL), &more(&PAUL.replace("1000", "0")), &PAUL.replace("1000", "120").replace(r#""user""#, r#""greeter""#)]]);
     assert_eq!(f.call(1000, RESTART).0[0], begun());
-    drop(silent);
+    let asked = f.asked.lock().unwrap().iter().map(|a| serde_json::from_str::<serde_json::Value>(a).unwrap()["method"].as_str().unwrap().rsplit('.').next().unwrap().to_string()).collect::<Vec<_>>();
+    assert_eq!(asked[asked.len() - 3..], ["ListInhibitors", "ListSessions", "Reboot"]);
+    assert!(!asked.contains(&"ListUsers".to_string()));
 }
 
 /// A login service that does not answer: one time for all the questions, and
@@ -342,7 +377,8 @@ fn silent_connections_of_others_hold_nothing() {
 #[test]
 fn the_questions_have_one_end() {
     for method in ["io.systemd.Login.ListSeats", "io.systemd.Login.ListSessions", LINES, "io.systemd.Login.ListUsers"] {
-        let f = Fake::new();
+        // The names are asked for only with someone else there.
+        let f = if method.ends_with("ListUsers") { Fake::new().with_marie() } else { Fake::new() };
         f.says(method, &[&[HANGS]]);
         let svc = Service { ask_time: Duration::from_secs(2), ..f.service(3) };
         let (mut mine, mut its) = UnixStream::pair().unwrap();

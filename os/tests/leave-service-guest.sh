@@ -116,6 +116,9 @@ E2
     # More of them than systemd starts of one unit in ten seconds by default:
     # the next ones start all the same.
     echo "signout-fails-on $(for _ in 1 2 3 4 5 6; do as ann "$c SignOut"; done | grep -c signOutFailed)"
+    # A refused start gives the same answer: these seven really began.
+    starts() { journalctl -b -o cat --no-pager -u rouge-leave-signout@ann.service | grep -c '^Starting '; }
+    for _ in $(seq 50); do [ "$(starts)" -ge 7 ] && break; sleep 0.1; done; echo "signout-starts $(starts)"
     undrop rouge-leave-signout@.service
     # An account service that stands still altogether: polkit asks it about
     # groups, so the unit is not even started. Said, and it stays so.

@@ -26,7 +26,7 @@ mod rule;
 
 use login::{Fault, Login, NotTaken};
 use messages::{Answer, Call, How, Reason, BEGUN, CALL_MAX};
-use rouge_peer::{read_message, write_message, Caller, Slots};
+use rouge_peer::{read_message, write_message, Caller, ReadError, Slots};
 use rule::Decision;
 use std::os::fd::AsRawFd;
 use std::os::unix::net::UnixStream;
@@ -108,7 +108,12 @@ impl Service {
             return Some(a);
         }
         let reading = Instant::now();
-        let message = read_message(s, CALL_MAX, READ_TIME).ok()?;
+        let message = match read_message(s, CALL_MAX, READ_TIME) {
+            Ok(m) => m,
+            // Said: a connection closed without a word means "try again".
+            Err(ReadError::TooLong) => return Some(Answer::BadRequest {}),
+            Err(_) => return None,
+        };
         // The caller's time is not the login service's.
         let until = until + reading.elapsed();
         let call = match messages::parse(&message) {
@@ -129,7 +134,7 @@ impl Service {
     fn sign_out(&self, s: &mut UnixStream, uid: u32, until: Instant) -> Option<Answer> {
         let name = match self.login.name(uid, until) {
             Ok(n) if is_account_name(&n) => n,
-            Ok(n) => return Some(unknown(Fault::new(format!("uid {uid} has a name no account has: {n:?}")))),
+            Ok(_) => return Some(unknown(Fault::new(format!("uid {uid} has a name no account has")))),
             Err(e) => return Some(unknown(e)),
         };
         // It ends when the unit does, with the unit's result. The unit goes
@@ -182,7 +187,7 @@ impl Service {
         // Twice: a line of the system's that came between the look and the
         // order is then seen, and named.
         for _ in 0..2 {
-            let (blockers, signed_in) = match self.login.blockers(until).and_then(|b| Ok((b, self.login.signed_in(until)?))) {
+            let (blockers, signed_in) = match self.login.blockers(until).and_then(|b| Ok((b, self.login.signed_in(uid, until)?))) {
                 Ok(both) => both,
                 Err(e) => return Some(unknown(e)),
             };
