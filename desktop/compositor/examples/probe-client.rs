@@ -86,6 +86,8 @@
 //!   shape destroy-toplevel                       destroy the xdg_toplevel, keeping the surface
 //!   kde-decoration server|client                 KDE's server-decoration protocol: request_mode; answers
 //!                                                "configures N modes M"
+//!   asks xdg|kde server|client|nothing           the same by either protocol with no commit, as of a
+//!                                                hidden window; `nothing`: its object goes
 //!   popup W H RRGGBB [grab SERIAL] [fractional]  a popup at (10, 10) of the window, with a
 //!                                                grab: answers "ok done D" (D: popup_done seen);
 //!                                                fractional: with a wp_fractional_scale_v1 object
@@ -2382,6 +2384,29 @@ fn main() {
                     Ok(_) => "ok".into(),
                     Err(e) => format!("dead {e}"),
                 }
+            }
+            ["asks", "xdg", what] => {
+                let d = win.as_mut().unwrap().decoration.take().expect("a decoration");
+                match *what {
+                    "server" => d.set_mode(zxdg_toplevel_decoration_v1::Mode::ServerSide),
+                    "client" => d.set_mode(zxdg_toplevel_decoration_v1::Mode::ClientSide),
+                    _ => d.destroy(),
+                }
+                win.as_mut().unwrap().decoration = (*what != "nothing").then_some(d);
+                cx.roundtrip();
+                "ok".into()
+            }
+            ["asks", "kde", what] => {
+                use wayland_protocols_misc::server_decoration::client::org_kde_kwin_server_decoration::Mode as KdeMode;
+                let d = win.as_mut().unwrap().kde.take().expect("a decoration of KDE's");
+                match *what {
+                    "server" => d.request_mode(KdeMode::Server),
+                    "client" => d.request_mode(KdeMode::Client),
+                    _ => d.release(),
+                }
+                win.as_mut().unwrap().kde = (*what != "nothing").then_some(d);
+                cx.roundtrip();
+                "ok".into()
             }
             ["kde-decoration", mode] => {
                 use wayland_protocols_misc::server_decoration::client::{

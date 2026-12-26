@@ -1,7 +1,7 @@
 // A button that opens a menu of actions below it (menuList.tsx has how every menu behaves).
 import { tiwi } from "@rouge-kit/style";
 import { useRef, useState, type FC, type ReactNode } from "react";
-import { MENU_SIZE, type MenuEntry } from "./menu-entry.ts";
+import { isMenuItem, MENU_SIZE, type MenuEntry } from "./menu-entry.ts";
 import { useAnchorKey, useHold } from "./menu-hold.ts";
 import { MenuList } from "./menuList.tsx";
 import { PressableContext } from "./usePressable.ts";
@@ -48,13 +48,21 @@ const TriggerBox = tiwi.view`
 export const Menu: FC<MenuProps> = props => {
   const { label, entries, align = "start", isInitiallyOpen, defaultSubmenu, testID, trigger, onAction } = props;
   const [isOpen, setIsOpen] = useState(!!isInitiallyOpen || !!defaultSubmenu);
+  // The item chosen as the menu opens: the first that can be, when it was no pointer that opened it.
+  const [initial, setInitial] = useState<string>();
   const key = useAnchorKey(testID);
   const box = useRef<any>(null);
-  const hold = useHold(box, { open: () => setIsOpen(true), close: () => setIsOpen(false) });
+  const hold = useHold(box, { open: () => { setInitial(undefined); setIsOpen(true); }, close: () => setIsOpen(false) });
+  // A press that no pointer gesture owns: Space, or assistive technology.
+  const onPress = () => {
+    if (hold.isOurs()) return;
+    setInitial(entries.filter(isMenuItem).find((i) => !i.isDisabled)?.value);
+    setIsOpen(true);
+  };
   return (
     <>
       <TriggerBox ref={box} measure role="none">
-        <PressableContext.Provider value={{ isOpen, popup: "menu", testID: key, onPress: () => { if (!hold.isOurs()) setIsOpen(true); }, onTrack: hold.onTrack }}>
+        <PressableContext.Provider value={{ isOpen, popup: "menu", testID: key, onPress, onTrack: hold.onTrack }}>
           {trigger}
         </PressableContext.Provider>
       </TriggerBox>
@@ -65,6 +73,7 @@ export const Menu: FC<MenuProps> = props => {
           role="menu"
           overlay={{ anchor: key, side: "bottom", align, gap: 2, modal: !hold.isHeld, fit: true }}
           size={MENU_SIZE}
+          initial={initial}
           openSubmenu={defaultSubmenu}
           drive={hold.drive}
           testID={`${key}-menu`}
