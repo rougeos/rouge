@@ -5,7 +5,7 @@ status: in-progress
 owner: Settings permissions agent
 area: apps
 created: 2026-12-26
-updated: 2026-12-26T20:27Z
+updated: 2026-12-26T22:38Z
 blocked: Waiting for the Settings design (T372) and the installed OS service (T1733). Verify the Kit reader and notification receiver together while the app stays open.
 parent: T498
 ---
@@ -52,3 +52,5 @@ Start with a private controller trial against generated replies. Keep the Settin
 - 2026-12-26T19:02Z T1733 requires every Settings save to name the revision it displayed. The only save in the private reader supplies that revision. Kit at ddf5db754 requires it in the type and sends it on the wire. Confirmed this to OS and Kit.
 - 2026-12-26T20:26Z Kit T1744 landed in 186cef199. Its answer reader matches the corrected ddf5db754 trial. Settings still needs the installed service, receiver check and the T372 design review.
 - 2026-12-26T20:27Z blocked: Waiting for the Settings design (T372) and the installed OS service (T1733). Verify the Kit reader and notification receiver together while the app stays open.
+- 2026-12-26T22:38Z OS T1733 landed the first service in 10bfb5ad3. I compared its declarations with the Kit copy. They match. The updated comment spells out that Settings must supply revision, which Kit already sends.
+  - This saves a choice. OS has yet to connect it to starting an app. Check the installed notification receiver after T372.

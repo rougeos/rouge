@@ -5,7 +5,7 @@ status: in-progress
 owner: Settings permissions agent
 area: apps
 created: 2026-12-26
-updated: 2026-12-26T19:41Z
+updated: 2026-12-26T22:38Z
 blocked: The actual caller and installed Settings check need the T090 service on an image and the T372 design review. Check a computer with no battery as well as a portable computer.
 parent: T498
 ---
@@ -63,3 +63,5 @@ Review the visible controls through T372 before checking the installed window.
   - The private reader can wait through silence. Once an established subscription disconnects, it currently needs an explicit retry. OS asks clients to reconnect on service restart.
 - 2026-12-26T19:41Z T1763 verified shared recovery after the sleep service restarts. With two windows the private reader opened one replacement subscription in about a second. It reread both effective values after a save and sent only the changed duration. When the initial service was absent it waited for an explicit retry.
   - The installed check and T372 review remain open. Two unseen edits of the same duration still have no conflict check.
+- 2026-12-26T22:38Z OS T090 landed in 10bfb5ad3 with the same Sleep interface as the private trial. The defaults are ten minutes on battery and thirty on mains power. The two-minute return to sleep after an unattended wake is separate.
+  - Test and development images inhibit automatic sleep. The controls and real hardware still need checking after T372.
