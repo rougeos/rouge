@@ -2,7 +2,7 @@ import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useSyncExtern
 import { controller } from "@rouge-kit/react";
 import {
   appsService, appsServiceError, current, installationsOf, useSystemValue,
-  type AppJob, type callService, type OfferedApp, type ServiceResult,
+  type AppJob, type AppJobs, type callService, type OfferedApp, type ServiceResult, type SystemValue,
 } from "@rouge-kit/system";
 import type { StoreInventoryController } from "./useStoreInventory.ts";
 import type { StoreJobsSource } from "./useStoreJobs.ts";
@@ -17,6 +17,8 @@ interface Request {
 }
 
 export interface StoreActionsController {
+  /** Pass along with this inventory to useStoreIndex, even without a selected app. */
+  readonly catalogs: { readonly isStale: boolean; readonly isCurrent: () => boolean };
   /** The last request for this app, with the build shown at the press. */
   readonly request: Request | undefined;
   /** The acknowledged job. Its restart flag is historical. */
@@ -27,6 +29,16 @@ export interface StoreActionsController {
   readonly update: (() => void) | undefined;
   readonly remove: (() => void) | undefined;
   readonly cancel: (() => void) | undefined;
+}
+
+function sourcesMark(snapshot: SystemValue<AppJobs>) {
+  return snapshot.kind === "value" && snapshot.value.sourcesMark.kind === "value" ? snapshot.value.sourcesMark.value : undefined;
+}
+
+// A List can be ahead of Watch too. Check each new disagreement once.
+// A missing reading waits for another observation rather than polling.
+function disagrees(now?: string, listed?: string, previousNow?: string, previousList?: string) {
+  return now !== undefined && now !== listed && (previousNow !== now || (listed !== undefined && previousList !== listed));
 }
 
 function finished(job: AppJob): boolean {
@@ -176,25 +188,44 @@ export const useStoreActions = controller(function useStoreActions(
   const mark = snapshot.kind === "value" ? snapshot.value.openMark : undefined;
   const now = mark?.kind === "value" ? mark.value : undefined;
   const listed = inventory?.openMark.kind === "value" ? inventory.openMark.value : undefined;
-  const previous = useRef<{ now?: string; listed?: string; failed: boolean } | undefined>(undefined);
+  const watching = sourcesMark(snapshot);
+  const saved = inventory?.sourcesMark.kind === "value" ? inventory.sourcesMark.value : undefined;
+  const hadSourceMark = useRef(false);
+  const previous = useRef<{ now?: string; listed?: string; watching?: string; saved?: string; failed: boolean } | undefined>(undefined);
   useLayoutEffect(() => {
+    // Remember a known mark even during the first List. A Watch that
+    // loses it needs one fresh List for the individual sources. A dropped
+    // Watch already has a separate local check on reconnection.
+    if (snapshot.kind !== "value" || watching !== undefined) hadSourceMark.current = watching !== undefined;
     const last = previous.current;
     // Let a pending read (including a job check above) answer first.
-    if (isLoading || !selectedId) {
+    if (isLoading) {
       if (last?.failed) previous.current = undefined;
       return;
     }
-    if (!failure && !isCurrent?.()) return;
-    previous.current = { now, listed, failed: !!failure };
-    if (now === undefined) return;
-    // A failed or missing reading waits for a new Watch value. List can
-    // also be ahead of Watch. Don't spin on an identical disagreement.
-    if (failure) {
-      if (last?.failed && last.now !== now) rereadLocal();
-    } else if (now !== listed && (last?.now !== now || (listed !== undefined && last.listed !== listed))) {
+    if (!failure && !store.isCurrent()) return;
+    previous.current = { now: selectedId ? now : undefined, listed, watching, saved, failed: !!failure };
+    if (hadSourceMark.current && watching === undefined) {
+      hadSourceMark.current = false;
+      rereadLocal();
+    } else if (failure) {
+      if (last?.failed && ((watching !== undefined && last.watching !== watching) ||
+          (selectedId && now !== undefined && last.now !== now))) rereadLocal();
+    } else if (disagrees(watching, saved, last?.watching, last?.saved) ||
+        (selectedId && disagrees(now, listed, last?.now, last?.listed))) {
       rereadLocal();
     }
-  }, [selectedId, now, listed, isLoading, failure, isCurrent, rereadLocal]);
+  }, [selectedId, now, listed, watching, saved, snapshot.kind, isLoading, failure, store.isCurrent, rereadLocal]);
+
+  // No aggregate mark: List can still prove individual sources. A known
+  // mismatch retires the old page, including a press before React runs.
+  const disconnected = source.interruptions;
+  const stale = (watching !== undefined && saved !== undefined && watching !== saved) ||
+    (disconnected > 0 && snapshot.kind !== "value");
+  const catalogs = {
+    isStale: stale,
+    isCurrent: () => !stale && source.interruptions === disconnected && sourcesMark(current(source)) === watching,
+  };
 
   // A missing row is normal just after acceptance. Check again if it
   // disappears or the page, inventory or connection is renewed.
@@ -248,7 +279,7 @@ export const useStoreActions = controller(function useStoreActions(
   }
 
   const offer = page?.offered?.kind === "done" ? page.offered.value : undefined;
-  const canStart = !request?.isPending && !isBusy;
+  const canStart = !request?.isPending && !isBusy && !stale;
   const canInstall = canStart && inventory?.imageApps === "known" && page?.source?.isOn && !page.installed && offer?.can === "yes";
   const install = canInstall ? () => start(offer, { kind: "install" }) : undefined;
 
@@ -290,7 +321,7 @@ export const useStoreActions = controller(function useStoreActions(
   const restart = page?.installed?.needsRestart;
   const needsRestart = now !== undefined && now === listed && !store.isStale && restart?.kind === "value"
     ? restart.value : undefined;
-  const actions = { request, job, needsRestart, install, update, remove, cancel };
+  const actions = { catalogs, request, job, needsRestart, install, update, remove, cancel };
   useLayoutEffect(() => {
     ready.current = actions;
     return () => { ready.current = undefined; };
