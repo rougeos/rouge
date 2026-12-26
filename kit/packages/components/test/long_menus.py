@@ -335,6 +335,30 @@ def strips(r, path):
     check(f"long.{path}.held-row", got != before and got.startswith("v") and int(got[1:]) > 12, f"picked={got}")
     r.shut("long-menu")
 
+    # Held on to the row with a submenu and on into that: it opens, and the release chooses there.
+    before, node = r.picked(), "long-menu-v3-menu"
+    r.button(*at, "press")
+    wait_for(lambda: o.is_open(r.a, "long-menu"), 5, 0.05)
+    time.sleep(0.4)
+    row = (r.middle()[0], r.rect[1] + PAD + 2.5 * ROW)
+    ids = set(o.opened_ids(r.a))
+    r.move(row[0], row[1] - 2)
+    r.move(*row)
+    opened = wait_for(lambda: (set(o.opened_ids(r.a)) - ids) if r.surfaces else find(r.a.tree(), node), 3)
+    time.sleep(0.6)
+    o.settle(r.a)
+    new = [i for i in o.opened_ids(r.a) if i not in ids]
+    sub = o.rect_of(r.a, r.w, r.surfaces, new[0] if new else None, node) if opened else None
+    at_row = (sub[0] + sub[2] / 2, sub[1] + PAD + 0.5 * ROW) if sub else row
+    r.move(at_row[0], row[1])
+    r.move(*at_row)
+    time.sleep(0.3)
+    r.button(*at_row, "release")
+    time.sleep(0.4)
+    got, is_open = r.picked(), o.is_open(r.a, "long-menu")
+    r.shut("long-menu")
+    check(f"long.{path}.held-submenu", bool(sub) and got != before and got.startswith("u") and not is_open, f"opened={bool(opened)} picked={got} open={is_open}")
+
 
 def submenu(r, path):
     r.open("long", "long-menu")
