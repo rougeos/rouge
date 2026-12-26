@@ -12191,25 +12191,36 @@ class SchedAttr(ctypes.Structure):
 
 
 def speed(renderer, target, work):
-    """T1513: the compositor asks for a fast core for the thread that draws,
-    and for nothing else: none of its other threads and none of the programs
-    it starts has the request. A kernel without the option refuses it, which
-    is said once and is no fault."""
+    """T1513, T1577: the compositor asks for a fast core and for short turns
+    for the thread that draws, and for nothing else: none of its other threads
+    and none of the programs it starts has either. A kernel without the option
+    of the first refuses it, which is said once and is no fault; one before
+    6.12 has no turns to set, and the second is not judged there."""
     libc = ctypes.CDLL(None, use_errno=True)
     set_nr, get_nr = SCHED_CALLS[os.uname().machine]
     size = ctypes.sizeof(SchedAttr)
 
-    def least(tid):
-        """The least speed that a thread asks for, and its nice value."""
+    def asked(tid):
         a = SchedAttr()
         if libc.syscall(get_nr, tid, ctypes.byref(a), size, 0) != 0:
             raise OSError(ctypes.get_errno(), f"sched_getattr {tid}")
+        return a
+
+    def least(tid):
+        """The least speed that a thread asks for, and its nice value."""
+        a = asked(tid)
         return a.util_min, a.nice
 
     # What this kernel takes: asked for this thread itself, with the policy and the values it has
     # (flags: keep policy, keep params, a least speed), and none as the least.
     a = SchedAttr(size=size, flags=0x08 | 0x10 | 0x20)
     takes = libc.syscall(set_nr, 0, ctypes.byref(a), 0) == 0
+    # And whether it has turns to set: asked for this thread, read back, and given up again (0).
+    turn = 300_000
+    a = SchedAttr(size=size, nice=least(0)[1], runtime=turn)
+    has_turns = libc.syscall(set_nr, 0, ctypes.byref(a), 0) == 0 and asked(0).runtime == turn
+    a.runtime = 0
+    libc.syscall(set_nr, 0, ctypes.byref(a), 0)
     rt = os.path.join(work, renderer + "-speed")
     os.mkdir(rt, 0o700)
     name = renderer
@@ -12233,6 +12244,15 @@ def speed(renderer, target, work):
               f"{name}: the thread that draws asks for half the fastest core's speed where the kernel takes it ({takes}): {main}, nice {nice}, said {said} (T1513)")
         check((others or renderer == "pixman") and started and not any(others.values()) and not any(started.values()),
               f"{name}: none of its {len(others)} other threads and none of the {len(started)} programs it started has the request: {others} {started} (T1513)")
+        if not has_turns:
+            print(f"UNJUDGED {name}: the thread that draws asks for short turns: this kernel has none to set (T1577)", flush=True)
+            return
+        check(asked(comp.pid).runtime == turn and nice == least(0)[1],
+              f"{name}: the thread that draws asks for turns of 0.3 ms, its nice value as it was: {asked(comp.pid).runtime} ns, nice {nice} (T1577)")
+        others = {t: asked(t).runtime for t in others}
+        started = {p: asked(p).runtime for p in started}
+        check((others or renderer == "pixman") and started and turn not in others.values() and turn not in started.values(),
+              f"{name}: no other thread and no program it started has such turns: {others} {started} (T1577)")
     finally:
         stop(comp, log)
 

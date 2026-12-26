@@ -1100,6 +1100,14 @@ shares no build with the renderer.
   for at least half the fastest core's speed, once, for itself alone: other threads and the programs it
   starts do not inherit it. It counts only while the thread runs, so nothing is spent at rest. It needs no
   privilege, only a kernel built with `CONFIG_UCLAMP_TASK`; any other refuses, which the log says once.
+- **The thread that draws asks for short turns** (T1577, `src/session.rs`, `ask_for_short_turns`). With every
+  processor busy, a thread that wakes waits for the kernel's next tick. The kernel lets it cut in on a running
+  thread whose time slice is longer than its own, so it asks for a slice of 0.3 ms. That alone does little: the
+  kernel also has to run a woken thread at once (`preempt=full` on its command line), which the image sets.
+  - The slice is no larger share of the processor, only the same one in shorter turns. It needs no privilege,
+    and other threads and the programs it starts do not inherit it.
+  - It is a request of its own: the one for a fast core is refused whole by a kernel without that option.
+  - `chrt -p` with the thread's id shows it. A kernel before 6.12 has no slice to set.
 - **A pass draws as late as its own work allows** (T1390, `src/pace.rs`). A pass that drew at the
   refresh had nothing of what a client draws in answer to it, and that came to the screen a whole
   refresh later than it could. So the refresh and the pass come apart. At the refresh the clients are
@@ -2821,7 +2829,8 @@ it goes and at the end of a move; a client's move on a maximized window takes it
 control socket's file taken over when stale, removed at a clean stop and at a death by SIGSEGV,
 SIGABRT and SIGBUS, and a connection to it let go of as soon as it has ended. In `speed` (T1513) the
 thread that draws has its request for a fast core where the kernel takes one, and no other thread of the
-compositor and no program it starts has it; a kernel that refuses is named once in the log. In `stuck`, a
+compositor and no program it starts has it; a kernel that refuses is named once in the log. The same for
+its short turns (T1577), on a kernel that has them. In `stuck`, a
 translucent rounded window's corners and a rounded window smaller than the spinner.
 
 Then the first click (T275's C1, D213, `first_click`): a press on an inactive window reaches its
