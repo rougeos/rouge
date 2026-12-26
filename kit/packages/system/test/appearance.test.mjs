@@ -35,4 +35,6 @@ test("what is not set is undefined, and a write names one key, with null for the
   const written = readFileSync(process.env.FAKE_HELPER_LOG, "utf8").split("\n").filter((line) => line.startsWith("appearance write "));
   assert.deepEqual(written, ['appearance write {"isMotionReduced":true}', 'appearance write {"colorScheme":null}']);
   stop();
+  // The stand-in has ended before the folder it writes to is removed.
+  while (!readFileSync(process.env.FAKE_HELPER_LOG, "utf8").includes("appearance ended\n") && Date.now() < end) await sleep(10);
 });

@@ -158,7 +158,7 @@ helper.write({"contrast": "high"})
 helper.write({"accentColor": "#0A84ff"})
 report(helper.told({"colorScheme": "dark", "contrast": "high", "accentColor": "#0A84ff", "isMotionReduced": True}), "all-four-keys", helper.value)
 helper.write({"accentColor": None})
-report("accentColor" not in account.file() and account.file()["fromALaterImage"], "null-takes-the-key-out", account.file())
+report("accentColor" not in account.file() and account.file().get("fromALaterImage"), "null-takes-the-key-out", account.file())
 
 before = os.stat(account.path)
 answers = [helper.write({"contrast": "high"}), helper.write({"accentColor": None})]
@@ -221,6 +221,8 @@ def broken(name, make, is_it):
 
 def holds(text):
     def check(path):
+        if not os.path.exists(path):
+            return False
         with open(path, "rb") as f:
             return f.read() == text
     return check
