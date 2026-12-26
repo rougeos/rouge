@@ -406,10 +406,10 @@ export function multilineFields(tree) {
     // and x-height of a 13 pt line that starts at the box's bottom edge, inside its side padding.
     const strip = [x + 4, y + h + 2, w - 8, 14];
     // Another node drawn there (not the box's ancestors, nor the box and what it holds) would
-    // be ink too, and so would the edge of an ancestor that ends there (a window, over its
-    // shadow): the strip is then not measured.
+    // be ink too, and so would the edge of a window around it that ends there, over its shadow:
+    // the strip is then not measured.
     const blocked = all.some(({ n: o, up: ou }) => o !== box && !around.includes(o) && !ou.includes(box) && meets(o.bounds, strip))
-      || around.some(({ bounds: [, top, , height] }) => top + height < strip[1] + strip[3]);
+      || around.some(({ role, bounds: [, top, , height] }) => role === "window" && top + height < strip[1] + strip[3]);
     out.push({ box: box.bounds, field, lines: field.value.split("\n").length, strip: blocked ? null : strip });
   }
   return out;
