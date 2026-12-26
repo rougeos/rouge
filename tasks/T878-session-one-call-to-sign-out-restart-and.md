@@ -5,7 +5,7 @@ status: in-progress
 owner: coordinator
 area: os
 created: 2026-12-23
-updated: 2026-12-26T12:14Z
+updated: 2026-12-26T12:40Z
 ---
 
 ## Goal
@@ -198,3 +198,6 @@ A firmware update being written always holds a restart, whatever you choose here
   - 25 unit tests pass, and LV2's script gives all 40 lines as wanted in a container.
   - "Begun" for a sign-out now waits until the service manager has taken the job, and the end is read from the unit's state, not from systemctl's words.
   - Still running: the step with the firmware line 30 times on a busy machine (it was once asked too early, a fault of the test), and a wrong version that LV2 must catch.
+- 2026-12-26T12:40Z The last reading's two points are in the worktree: an answer counts only from a helper that ended well, and the tests read every reply from the socket, with its end.
+  - The unit tests' time limits were too tight for a machine under load (they run in the image's build): they now judge by the reply.
+  - Waiting for the shared build machine since about 04:14: load 30 to 99 on 9 processors, and the Mac's swap nearly full. Left to run: the whole suite, two broken versions, LV2's script once more. Then the commit.

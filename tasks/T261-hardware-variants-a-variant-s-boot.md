@@ -5,7 +5,7 @@ status: in-progress
 owner: coordinator
 area: os
 created: 2026-12-19
-updated: 2026-12-26T12:11Z
+updated: 2026-12-26T12:35Z
 blocked: Finished; the updates group is green. It lands after the second outside reading, which waits for the owner's answer in T1487, and one full run.
 ---
 
@@ -205,3 +205,4 @@ Lean: 1
   - Unit tests 82 OK, variant-check tests, service-check, updater self-test pass on the Mac. No image built, no VM run: part E (now with E11) has not run on this code.
   - Also found and repaired: variant-check would have refused a variant listing rouge/esp-pieces.bst.
 - 2026-12-26T12:11Z The repairs are read and accepted by the OS coordinator and are on the joint branch. An update never goes in without the start-up pieces it needs, and a computer whose pieces were given up after two failed starts tries them again with the next version. Left: the full run, with its new step E11.
+- 2026-12-26T12:35Z The start-up pieces with their repairs are read and accepted, and merged into base/joint-1. What is left is the full run, where E11 runs for the first time.
