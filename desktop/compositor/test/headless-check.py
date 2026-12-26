@@ -25594,7 +25594,7 @@ def screens_own(renderer, target, work):
         # A scale, a size and a rate changed with windows open: the screen to the right of a
         # changed one moves with its windows, and nothing on it changes.
         def at():
-            return max((w for w in ask(ctl, {"cmd": "windows"})["windows"] if w["x"] >= 400), key=lambda w: w["width"])["x"], sized(62)["x"]
+            return sized(100)["x"], sized(62)["x"]  # (The probe draws no new size.)
 
         def changed(command, **words):
             r = ask(ctl, {"cmd": command, **words})
@@ -25613,7 +25613,10 @@ def screens_own(renderer, target, work):
             f"the second screen's windows go with it as the first changes its size: {was}, at scale 2 {smaller}, back {back}, "
             f"wider {wider}, back {again}, '{kept}'")
 
-        changed("test_screen_set", output="HEADLESS-2", refresh=60)
+        # (`states` is of the last window told: the maximized one alone from here.)
+        ask(ctl, {"cmd": "test_screen_set", "output": "HEADLESS-2", "refresh": 60})
+        b("extra-gone")
+        time.sleep(0.3)
         slow = len(json.loads(b("pace 1000 0", 30))["told"])
         changed("test_screen_set", output="HEADLESS-2", width=1200, height=900)
         fitted = b("states")
