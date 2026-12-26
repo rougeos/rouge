@@ -1809,16 +1809,21 @@ What a client can and cannot do today:
     `{"restore":"setting","on":false}`, and `{"restore":"end","on":false}` for an end after which nothing is to come
     back (`src/feed.rs`).
   - **The guard** is `guard.json` beside the record, written and synced before the record is read. One mark in it
-    says that windows come back, until a minute after the last, or until the record on the disk says that they were
-    set aside; one that the compositor runs. An end on purpose takes both out, once the record is written. If it
-    cannot be written or read, nothing comes back by itself.
+    says that windows come back: from before the first app may start until a minute after the last window, and after
+    a fault until the record on the disk says that they were set aside. The other says that the compositor runs. An
+    end on purpose takes both out, once the record is written; one that nobody told in the middle of a restore only
+    the second. If it cannot be written or read, nothing comes back by itself.
+  - **What the two files should say** at any moment, and which is written next, is decided in one place
+    (`src/disk.rs`), from what is known then. What became of a write is a part of that. Its tests are a table of the
+    states and a walk over every sequence of nine events, with the power gone after each.
   - **Shift** (`src/devices.rs`): the kernel is asked which keys are down as the keyboards are opened, which is as the
     session comes to the front. It counts only where the permission of the start ("The lock", `lock::Permit`) says
     that a person has just signed in.
 - **The session's end is told to the compositor first** (`src/ending.rs`, `src/login.rs`;
   [spec 34](../../specs/34-session.md), section 5). What is open then is written, and that the end was on purpose,
-  and whoever told it is answered once both are on the disk. Nothing that goes afterwards changes it. Only the
-  person's word on it (`"end"`, above) counts before and after.
+  and whoever told it is answered once both are on the disk: the account service after 0.8 s at the most, the login
+  service after 2 s. Nothing that goes afterwards changes it. Only the person's word on it (`"end"`, above) counts
+  before and after.
   - **At a sign-out** the account service calls `com.rougeos.Session.Ending()` on
     `$XDG_RUNTIME_DIR/rouge-compositor/session` (varlink; the folder is the person's alone).
   - **At a restart or a shutdown** the login service tells whoever holds a line there ("delay"). It may take that

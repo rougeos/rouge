@@ -60,10 +60,8 @@ use crate::{
     awake,
     entries::Name,
     foreign::new_handle,
-    guard::Guard,
     mode::{Ask, Mode, mode_of},
     places::{self, Known, Owner, Place, Places, Screen},
-    record::{Kept, Opened, Record},
     state::{ClientState, Comp, WinData},
 };
 
@@ -104,10 +102,6 @@ struct Live {
 pub struct Sessions {
     live: HashMap<String, Live>,
     places: Places,
-    /// None: nothing is kept on the disk.
-    record: Option<Record>,
-    /// What it has, or is being given: nothing before it is read.
-    kept: Option<Kept>,
     screen: Screen,
     /// `EVERY`, or the check's (main.rs).
     pub every: Duration,
@@ -196,8 +190,6 @@ impl Sessions {
         Self {
             live: HashMap::new(),
             places: Places::default(),
-            record: None,
-            kept: None,
             screen: Screen::default(),
             every: EVERY,
             is_changed: false,
@@ -206,20 +198,8 @@ impl Sessions {
         }
     }
 
-    pub fn start(&mut self, screen: Screen, record: Option<Record>) {
-        (self.screen, self.record) = (screen, record);
-    }
-
-    pub fn is_kept(&self) -> bool {
-        self.record.is_some()
-    }
-
-    /// What the record had, once, if it is read by then (restore.rs).
-    pub fn opened(&mut self, within: Duration) -> Option<Opened> {
-        // (It is had once: nobody waits for it again.)
-        let opened = self.record.as_ref().filter(|_| self.kept.is_none())?.opened(within)?;
-        self.kept = Some(opened.kept.clone());
-        Some(opened)
+    pub fn start(&mut self, screen: Screen) {
+        self.screen = screen;
     }
 
     /// The places that the record had. Those of now are newer.
@@ -250,44 +230,6 @@ impl Sessions {
         self.live.values().any(|l| l.client == *client)
     }
 
-    /// Given to who writes, if it is not what is there.
-    pub fn write(&mut self, kept: Kept) {
-        if let Some(record) = &self.record
-            && (self.kept.as_ref().is_some_and(|k| *k != kept) || record.has_failed())
-        {
-            record.write(kept.clone());
-            self.kept = Some(kept);
-        }
-    }
-
-    pub fn guard_written(&self, guard: &Guard) {
-        if let Some(record) = &self.record {
-            record.write_guard(guard.clone());
-        }
-    }
-
-    /// What was given last, of the record or of the guard, is to be given again.
-    pub fn has_failed(&self) -> bool {
-        self.record.as_ref().is_some_and(|r| r.has_failed() || r.has_guard_failed())
-    }
-
-    pub fn is_guarded(&self) -> bool {
-        self.record.as_ref().is_none_or(Record::is_guarded)
-    }
-
-    /// What was given is not on the disk yet, or cannot be given before the record
-    /// is read.
-    pub fn is_writing(&self) -> bool {
-        self.record.as_ref().is_some_and(|r| self.kept.is_none() || r.is_behind())
-    }
-
-    /// All that was given is waited for.
-    pub fn end(&mut self) {
-        if let Some(record) = self.record.take() {
-            record.end();
-        }
-    }
-
     fn knows(&self, app: &Owner, session: &str) -> bool {
         self.live.get(session).is_some_and(|l| l.app == *app) || self.places.knows(app, session)
     }
@@ -303,8 +245,7 @@ impl Sessions {
             "places": self.places.all(),
             "sessions": self.live.len(),
             "windows": self.live.values().map(|l| l.windows.len()).sum::<usize>(),
-            "on_disk": self.record.is_some(),
-            "due": self.is_due || self.is_changed || self.is_writing(),
+            "due": self.is_due || self.is_changed,
         })
     }
 }
@@ -365,18 +306,12 @@ impl Comp {
         // (Both are asked, always.)
         let is_changed = self.space.take_changed() | std::mem::take(&mut self.sessions.is_changed);
         let s = &mut self.sessions;
-        if !is_changed || s.is_due || s.record.is_none() {
+        if !is_changed || s.is_due || !self.restore.is_kept() {
             return;
         }
         let timer = self.handle.insert_source(Timer::from_duration(s.every), |_, _, state| {
             state.sessions.is_due = false;
-            // (As the session ends, that is what is written: restore.rs.)
-            if !state.is_ending() {
-                state.places_noted(false);
-                let kept = state.kept_now([]);
-                state.sessions.write(kept);
-                state.guard_given_again();
-            }
+            state.restore.tries();
             TimeoutAction::Drop
         });
         match timer {

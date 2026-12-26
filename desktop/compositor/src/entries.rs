@@ -351,12 +351,14 @@ impl Entries {
     }
 
     /// Nothing comes back by itself any more but what the person asked for (disk.rs).
-    #[cfg_attr(not(test), expect(dead_code))]
-    pub fn set_aside_but_taken(&mut self, date: u64) {
+    /// Whether anything else would have.
+    pub fn set_aside_but_taken(&mut self, date: u64) -> bool {
+        let is_changed = self.coming.iter().any(|e| e.aside.is_none());
         for e in self.coming.iter_mut().filter(|e| !e.is_taken) {
             e.is_put_aside(date);
         }
         self.tidy();
+        is_changed
     }
 
     /// The person takes the offer.

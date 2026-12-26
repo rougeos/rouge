@@ -1,7 +1,7 @@
 //! The machine stops or starts anew (T426; specs/34-session.md, section 5): the
 //! login service says so to whoever asks, and waits for the lines that they hold
 //! ("delay"), 5 s at the most, before anything is stopped. The compositor holds one
-//! until what is open is on the disk (restore.rs).
+//! until what is open is on the disk (restore.rs), and no longer than `HOLDS`.
 //!
 //! - **On a thread of its own,** since the bus may take its time. It has nothing of
 //!   the compositor's but a channel to it.
@@ -24,6 +24,9 @@ use zbus::{Connection, Proxy, export::futures_core::Stream, zvariant::OwnedFd};
 
 use crate::state::Comp;
 
+/// How long the line is held at the most: the 5 s are for all lines together.
+const HOLDS: Duration = Duration::from_secs(2);
+
 enum Told {
     /// With our line, which is let go as it is dropped.
     Ends(Option<OwnedFd>),
@@ -34,7 +37,7 @@ pub fn start(handle: &LoopHandle<'static, Comp>) -> Result<(), String> {
     let (tell, told) = channel();
     handle
         .insert_source(told, |event, _, state| match event {
-            Event::Msg(Told::Ends(line)) => state.end_told("the login service", false, Box::new(move || drop(line))),
+            Event::Msg(Told::Ends(line)) => state.end_told("the login service", false, HOLDS, Box::new(move || drop(line))),
             Event::Msg(Told::TakenBack) | Event::Closed => state.end_taken_back(),
         })
         .map_err(|e| e.to_string())?;

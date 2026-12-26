@@ -13,18 +13,13 @@
 //!   says where, so that no check writes into a person's folder.
 //! - **Written by a thread of its own**, since a disk can take its time: the
 //!   whole file, aside, synced, then renamed over the old one, and the folder
-//!   synced. So the file is always a whole one. One state waits at the most, the
-//!   last given.
-//! - **The guard** (guard.rs) is written by the same thread: at the start before
-//!   the record is read, and from then on beside the record. Its mark that a restore
-//!   is under way goes before the record that it is given with, and goes out only
-//!   after that, and only if the last record given is on the disk: a mark is never
-//!   gone before the record says what was set aside. One that was not written is
-//!   given again with the next change.
+//!   synced. So the file is always a whole one. It is given one write at a time, of
+//!   the record or of the guard (guard.rs), and says what became of it. What to write,
+//!   and in which order, is disk.rs's.
 //! - **Reading** is that thread's too, so that a slow disk holds up no picture
 //!   (`Record::opened`).
-//! - **A write that fails** leaves the old file, and stays due: the next change
-//!   writes again, and so does the end. The log says it once, until one succeeds.
+//! - **A write that fails** leaves the old file. The log says it once, until one
+//!   succeeds.
 //! - **What was read and not understood** (not ours, of a newer version, too
 //!   long) is put aside under a name of its own, and the compositor starts with
 //!   none. What could not be read at all stays as it is, and nothing is written
@@ -32,7 +27,7 @@
 //! - **What is written can be read again:** `MAX` is past the longest that
 //!   places.rs and entries.rs keep.
 //! - **The version before** had the places alone, and is read.
-//! - **The end waits `LAST` for the disk**, and no longer: it is what the
+//! - **The end waits `LAST` for the disk** in all, and no longer: it is what the
 //!   session's end gives us. A disk that is slower than that loses what changed
 //!   since the last write, 2 s at the most (sessions.rs, `EVERY`).
 //! - **No folder named, no file:** what is known then goes with the compositor.
@@ -40,7 +35,7 @@
 use std::{
     ffi::OsString,
     fs::{self, DirBuilder, File, OpenOptions},
-    io::{self, Read, Write},
+    io::{self, Read, Write as _},
     os::unix::fs::{DirBuilderExt, MetadataExt, OpenOptionsExt},
     path::{Path, PathBuf},
     sync::{Arc, Condvar, Mutex, MutexGuard},
@@ -51,8 +46,9 @@ use std::{
 use serde::{Deserialize, Serialize};
 
 use crate::{
-    entries::{Entry, Verdict},
-    guard::{self, Guard},
+    disk::Write,
+    entries::Entry,
+    guard::{self, Started},
     places::{Known, Places},
 };
 
@@ -67,7 +63,7 @@ const ASIDES: usize = 8;
 const VERSION: u32 = 2;
 /// The longest file read.
 const MAX: u64 = 8 << 20;
-/// How long the compositor waits for the last write as it leaves.
+/// How long the compositor waits for the disk as it leaves.
 pub const LAST: Duration = Duration::from_secs(1);
 
 /// What is kept.
@@ -88,10 +84,9 @@ impl Default for Kept {
 
 /// What the last session left.
 pub struct Opened {
-    pub kept: Kept,
-    pub verdict: Verdict,
-    /// None: it cannot be written.
-    pub guard: Option<Guard>,
+    /// None: it is not to be written over.
+    pub kept: Option<Kept>,
+    pub start: Started,
 }
 
 #[derive(Serialize)]
@@ -129,24 +124,12 @@ struct Version {
 #[derive(Default)]
 struct Slot {
     opened: Option<Opened>,
-    /// The last state given that is not being written yet, and the guard's.
-    next: Option<Kept>,
-    guard: Option<Guard>,
-    is_writing: bool,
-    /// What is being written has the guard with it.
-    is_guarding: bool,
-    has_failed: bool,
-    has_guard_failed: bool,
-    /// The record is not to be written over; the guard is all the same.
-    is_theirs: bool,
+    /// What is to be written.
+    given: Option<Write>,
+    /// Whether the last one is.
+    is_written: Option<bool>,
     /// Nothing more will be given.
     is_over: bool,
-}
-
-impl Slot {
-    fn is_behind(&self) -> bool {
-        self.next.is_some() || self.guard.is_some() || self.is_writing
-    }
 }
 
 #[derive(Default)]
@@ -302,22 +285,22 @@ fn write_kept(dir: &Path, Kept { places, entries, is_on }: &Kept) -> Result<(), 
     write(dir, NAME, &Written { version: VERSION, is_on: *is_on, entries, places: places.all() })
 }
 
-/// What the folder has, and whether it may be written over.
-fn open(dir: &Path) -> (Kept, bool) {
+/// What the folder has; None: it is not to be written over.
+fn open(dir: &Path) -> Option<Kept> {
     match read_kept(dir) {
-        Ok(kept) => (kept.unwrap_or_default(), true),
+        Ok(kept) => Some(kept.unwrap_or_default()),
         Err(Unread::Refused(e)) => {
             tracing::warn!("windows' places: {NAME} cannot be read ({e}): it is left alone, and nothing is kept on the disk this time");
-            (Kept::default(), false)
+            None
         }
         Err(Unread::NotUnderstood(why)) => match put_aside(dir) {
             Ok(name) => {
                 tracing::warn!("windows' places: {NAME} is not understood ({why}): it is put aside as {name}");
-                (Kept::default(), true)
+                Some(Kept::default())
             }
             Err(e) => {
                 tracing::warn!("windows' places: {NAME} is not understood ({why}), and cannot be put aside ({e}): nothing is kept on the disk this time");
-                (Kept::default(), false)
+                None
             }
         },
     }
@@ -338,12 +321,9 @@ pub fn start(dir: PathBuf, date: u64, slow: Slow, tells: impl Fn() + Send + 'sta
     let its = shared.clone();
     let works = move || {
         thread::sleep(slow.read);
-        let (guard, verdict) = guard::start(&dir, date);
-        let (kept, is_ours) = open(&dir);
-        its.set(|s| {
-            s.opened = Some(Opened { kept, verdict, guard });
-            s.is_theirs = !is_ours;
-        });
+        let start = guard::start(&dir, date);
+        let kept = open(&dir);
+        its.set(|s| s.opened = Some(Opened { kept, start }));
         tells();
         writes(&dir, &its, slow, &tells);
     };
@@ -356,108 +336,48 @@ pub fn start(dir: PathBuf, date: u64, slow: Slow, tells: impl Fn() + Send + 'sta
     }
 }
 
-/// Until nothing more is given, and all that was is written.
+/// Until nothing more is given, and what was is written.
 fn writes(dir: &Path, shared: &Shared, slow: Slow, tells: &dyn Fn()) {
-    // Whether the guard on the disk may say that a restore is under way: so every
-    // start leaves it.
-    let mut is_marked = true;
+    let (mut had_failed, mut had_guard_failed) = (false, false);
     loop {
-        let waits = |s: &mut Slot| s.next.is_none() && s.guard.is_none() && !s.is_over;
-        let mut slot = shared.changed.wait_while(shared.slot(), waits).unwrap_or_else(|e| e.into_inner());
-        let (kept, guard) = (slot.next.take(), slot.guard.take());
-        if kept.is_none() && guard.is_none() {
-            return;
-        }
-        (slot.is_writing, slot.is_guarding) = (true, guard.is_some());
-        let (mut has_failed, mut has_guard_failed) = (slot.has_failed, slot.has_guard_failed);
+        let mut slot = shared.changed.wait_while(shared.slot(), |s| s.given.is_none() && !s.is_over).unwrap_or_else(|e| e.into_inner());
+        let Some(write) = slot.given.take() else { return };
         drop(slot);
-        let sets_mark = guard.as_ref().is_some_and(Guard::is_restoring);
-        if let Some(guard) = guard.as_ref().filter(|_| sets_mark) {
-            // (Once it is tried the mark may be there, whatever is said.)
-            is_marked = true;
-            has_guard_failed = !is_guard_written(dir, guard, slow, has_guard_failed);
+        thread::sleep(slow.write);
+        let (failed, had_failed, what) = match &write {
+            Write::Record(kept) => (write_kept(dir, kept).err(), &mut had_failed, "windows' places: they cannot be written"),
+            Write::Guard(guard) => (guard.write(dir).err(), &mut had_guard_failed, "the guard against a restore that fails cannot be written"),
+        };
+        // (Once, until one succeeds.)
+        if let Some(Failed(e, what_is_there)) = failed.as_ref().filter(|_| !*had_failed) {
+            tracing::warn!("{what} ({e}); {what_is_there}");
         }
-        if let Some(kept) = &kept {
-            has_failed = !is_kept_written(dir, kept, slow, has_failed);
-        }
-        if let Some(guard) = guard.as_ref().filter(|_| !sets_mark) {
-            has_guard_failed = (is_marked && has_failed) || !is_guard_written(dir, guard, slow, has_guard_failed);
-            is_marked &= has_guard_failed;
-        }
-        shared.set(|s| (s.is_writing, s.is_guarding, s.has_failed, s.has_guard_failed) = (false, false, has_failed, has_guard_failed));
+        *had_failed = failed.is_some();
+        let is_written = failed.is_none();
+        shared.set(|s| s.is_written = Some(is_written));
         tells();
     }
 }
 
-/// The log says it once that one failed (`had_failed`), until one succeeds.
-fn is_kept_written(dir: &Path, kept: &Kept, slow: Slow, had_failed: bool) -> bool {
-    thread::sleep(slow.write);
-    let failed = write_kept(dir, kept).err();
-    if let Some(Failed(e, what_is_there)) = failed.as_ref().filter(|_| !had_failed) {
-        tracing::warn!("windows' places: they cannot be written ({e}); {what_is_there}");
-    }
-    failed.is_none()
-}
-
-fn is_guard_written(dir: &Path, guard: &Guard, slow: Slow, had_failed: bool) -> bool {
-    thread::sleep(slow.write);
-    let failed = guard.write(dir).err();
-    if let Some(Failed(e, _)) = failed.as_ref().filter(|_| !had_failed) {
-        tracing::warn!("the guard against a restore that fails cannot be written ({e})");
-    }
-    failed.is_none()
-}
-
 impl Record {
+    fn had<T>(&self, within: Duration, what: impl Fn(&mut Slot) -> &mut Option<T>) -> Option<T> {
+        let waited = self.0.changed.wait_timeout_while(self.0.slot(), within, |s| what(s).is_none());
+        what(&mut waited.unwrap_or_else(|e| e.into_inner()).0).take()
+    }
+
     /// What the last session left, once: None if it is not read by then.
     pub fn opened(&self, within: Duration) -> Option<Opened> {
-        let waited = self.0.changed.wait_timeout_while(self.0.slot(), within, |s| s.opened.is_none());
-        waited.unwrap_or_else(|e| e.into_inner()).0.opened.take()
+        self.had(within, |s| &mut s.opened)
     }
 
-    /// In the place of a state given before that waits still.
-    pub fn write(&self, kept: Kept) {
-        self.0.set(|s| {
-            if !s.is_theirs {
-                s.next = Some(kept);
-            }
-        });
+    /// The next, once the last one is over.
+    pub fn write(&self, write: Write) {
+        self.0.set(|s| (s.given, s.is_written) = (Some(write), None));
     }
 
-    /// In the place of one given before that waits still.
-    pub fn write_guard(&self, guard: Guard) {
-        self.0.set(|s| s.guard = Some(guard));
-    }
-
-    /// Whether the last write failed: what was given is to be given again.
-    pub fn has_failed(&self) -> bool {
-        self.0.slot().has_failed
-    }
-
-    /// Whether the guard that was given last is not on the disk, and is to be given
-    /// again.
-    pub fn has_guard_failed(&self) -> bool {
-        self.0.slot().has_guard_failed
-    }
-
-    /// Whether the guard that was given last is written, or could not be.
-    pub fn is_guarded(&self) -> bool {
-        let slot = self.0.slot();
-        slot.guard.is_none() && !slot.is_guarding
-    }
-
-    /// Whether something given is not on the disk yet.
-    pub fn is_behind(&self) -> bool {
-        self.0.slot().is_behind()
-    }
-
-    /// Waits until all that was given is on the disk, `LAST` at most.
-    pub fn end(self) {
-        self.0.set(|s| s.is_over = true);
-        let waited = self.0.changed.wait_timeout_while(self.0.slot(), LAST, |s| s.is_behind()).unwrap_or_else(|e| e.into_inner());
-        if waited.1.timed_out() {
-            tracing::warn!("windows' places: the last ones are not on the disk after {} ms", LAST.as_millis());
-        }
+    /// Whether what was given last is on the disk, once: None if that is not known by then.
+    pub fn wrote(&self, within: Duration) -> Option<bool> {
+        self.had(within, |s| &mut s.is_written)
     }
 }
 
@@ -472,6 +392,7 @@ pub mod tests {
     use super::*;
     use crate::{
         entries::{self, Name},
+        guard::Guard,
         places::{self, Owner, Place, Screen},
     };
 
@@ -525,9 +446,14 @@ pub mod tests {
         Kept { places, entries: names.iter().map(entry).collect(), is_on: false }
     }
 
-    /// Waits until what was given is written, or could not be.
-    fn settle(r: &Record) {
-        drop(r.0.changed.wait_while(r.0.slot(), |s| s.is_behind()).unwrap());
+    /// Whether it is written, once that is known.
+    fn is_written(r: &Record, write: Write) -> bool {
+        r.write(write);
+        r.wrote(SOON).unwrap()
+    }
+
+    fn is_kept(r: &Record, names: &[&str]) -> bool {
+        is_written(r, Write::Record(kept(names)))
     }
 
     fn there(dir: &Folder) -> Option<Kept> {
@@ -544,17 +470,16 @@ pub mod tests {
         use std::os::unix::fs::PermissionsExt;
         let dir = Folder::new("again");
         let (first, record) = starts(&dir);
-        assert!(first.kept == Kept::default() && first.guard.is_some() && record.opened(SOON / 1000).is_none());
+        assert!(first.kept == Some(Kept::default()) && first.start.is_written && record.opened(SOON / 1000).is_none());
         // Left by an end in the middle of a write.
         fs::write(dir.0.join(format!("{NAME}{NEW}")), "half").unwrap();
         let names = ["one", "two \"\\ \u{1f5d4}", "three"];
         for n in 1..=3 {
-            record.write(kept(&names[..n]));
+            assert!(is_kept(&record, &names[..n]));
         }
-        record.end();
         assert_eq!(dir.names(), ["guard.json", NAME]);
         assert_eq!(fs::metadata(dir.0.join(NAME)).unwrap().permissions().mode() & 0o777, 0o600);
-        assert_eq!(starts(&dir).0.kept, kept(&names));
+        assert_eq!(starts(&dir).0.kept, Some(kept(&names)));
     }
 
     #[test]
@@ -571,8 +496,7 @@ pub mod tests {
         let dir = Folder::new("longest");
         let (_, record) = starts(&dir);
         let all = Kept { places: places::longest(), entries: entries::longest(), is_on: true };
-        record.write(all.clone());
-        settle(&record);
+        assert!(is_written(&record, Write::Record(all.clone())));
         let length = fs::metadata(dir.0.join(NAME)).unwrap().len();
         assert!(length <= MAX && length > MAX / 4, "{length}");
         let again = there(&dir).unwrap();
@@ -605,15 +529,12 @@ pub mod tests {
         let aside = |n: usize| dir.0.join(if n == 0 { ASIDE.into() } else { format!("{ASIDE}-{}", n + 1) });
         for (n, text) in texts.iter().enumerate() {
             fs::write(dir.0.join(NAME), text).unwrap();
-            let (read, is_ours) = open(&dir.0);
-            assert!(read == Kept::default() && is_ours && !dir.0.join(NAME).exists(), "{n}");
+            assert!(open(&dir.0) == Some(Kept::default()) && !dir.0.join(NAME).exists(), "{n}");
             assert!(texts[..=n].iter().enumerate().all(|(n, text)| fs::read_to_string(aside(n)).unwrap() == *text), "{n}");
         }
         // With no name left for it, it stays where it is, and nothing is written there.
         fs::write(dir.0.join(NAME), "too many").unwrap();
-        let (_, record) = starts(&dir);
-        record.write(kept(&["one"]));
-        record.end();
+        assert!(starts(&dir).0.kept.is_none());
         assert_eq!((fs::read_to_string(dir.0.join(NAME)).unwrap().as_str(), dir.names().len()), ("too many", ASIDES + 2));
     }
 
@@ -623,91 +544,46 @@ pub mod tests {
         let elsewhere = dir.0.join("elsewhere");
         fs::write(&elsewhere, "not ours").unwrap();
         std::os::unix::fs::symlink(&elsewhere, dir.0.join(NAME)).unwrap();
-        assert_eq!(open(&dir.0), (Kept::default(), false));
+        assert_eq!(open(&dir.0), None);
         assert_eq!(dir.names(), ["elsewhere", NAME]);
         fs::remove_file(dir.0.join(NAME)).unwrap();
         fs::create_dir(dir.0.join(NAME)).unwrap();
-        assert_eq!(open(&dir.0), (Kept::default(), false));
+        assert_eq!(open(&dir.0), None);
         assert_eq!(dir.names(), ["elsewhere", NAME]);
     }
 
     #[test]
-    fn a_write_that_fails_leaves_the_last_one_and_stays_due() {
+    fn a_write_that_fails_leaves_the_last_one_and_is_told() {
         let dir = Folder::new("fails");
         let (_, record) = starts(&dir);
-        record.write(kept(&["one"]));
-        settle(&record);
-        assert!(!record.has_failed());
+        assert!(is_kept(&record, &["one"]) && record.wrote(Duration::ZERO).is_none());
         // A folder where the new file goes: it can be neither removed nor made.
-        fs::create_dir(dir.0.join(format!("{NAME}{NEW}"))).unwrap();
-        record.write(kept(&["two"]));
-        settle(&record);
-        assert!(record.has_failed() && there(&dir) == Some(kept(&["one"])));
-        fs::remove_dir(dir.0.join(format!("{NAME}{NEW}"))).unwrap();
-        record.write(kept(&["three"]));
-        settle(&record);
-        assert!(!record.has_failed() && there(&dir) == Some(kept(&["three"])));
-    }
-
-    /// The guard's mark on the disk that a restore is under way, and that it runs.
-    fn marks(dir: &Folder) -> (bool, bool) {
-        let g: serde_json::Value = serde_json::from_slice(&fs::read(dir.0.join("guard.json")).unwrap()).unwrap();
-        (g["is_restoring"] == true, g["is_running"] == true)
-    }
-
-    #[test]
-    fn a_mark_is_set_before_the_record_and_goes_after_it() {
-        let dir = Folder::new("order");
-        let mut guard = guard::start(&dir.0, DATE).0.unwrap();
-        for sets_mark in [true, false] {
-            guard.restores(sets_mark);
-            // (No thread: both wait, and are written in one turn.)
-            let record = Record(Arc::new(Shared::default()));
-            record.write(kept(&["one"]));
-            record.write_guard(guard.clone());
-            record.0.set(|s| s.is_over = true);
-            writes(&dir.0, &record.0, Slow { write: Duration::from_millis(30), ..Slow::default() }, &|| ());
-            let at = |name: &str| fs::metadata(dir.0.join(name)).unwrap().modified().unwrap();
-            assert_eq!((at("guard.json") < at(NAME), marks(&dir).0), (sets_mark, sets_mark));
-        }
+        let in_the_way = |name: &str| dir.0.join(format!("{name}{NEW}"));
+        fs::create_dir(in_the_way(NAME)).unwrap();
+        assert!(!is_kept(&record, &["two"]) && there(&dir) == Some(kept(&["one"])));
+        // (The guard is another file.)
+        let guard = |is_restoring| Write::Guard(Guard::new(is_restoring, true, vec![DATE]));
+        assert!(is_written(&record, guard(true)));
+        fs::create_dir(in_the_way("guard.json")).unwrap();
+        assert!(!is_written(&record, guard(false)));
+        fs::remove_dir(in_the_way("guard.json")).unwrap();
+        // It ended with the mark there, and with a fault.
+        assert_eq!(starts(&dir).0.start.guard.faults, [DATE, DATE]);
+        fs::remove_dir(in_the_way(NAME)).unwrap();
+        assert!(is_kept(&record, &["three"]) && there(&dir) == Some(kept(&["three"])));
     }
 
     #[test]
-    fn a_mark_stays_while_the_record_cannot_say_what_was_set_aside() {
-        let dir = Folder::new("mark");
-        let (opened, record) = starts(&dir);
-        let mut guard = opened.guard.unwrap();
-        guard.restores(false);
-        let gives = |guard: &Guard| {
-            record.write(kept(&["one"]));
-            settle(&record);
-            // (Given later, it is held to the record before it all the same.)
-            record.write_guard(guard.clone());
-            settle(&record);
-            (marks(&dir), record.has_guard_failed())
-        };
-        let in_the_way = dir.0.join(format!("{NAME}{NEW}"));
-        fs::create_dir(&in_the_way).unwrap();
-        assert_eq!(gives(&guard), ((true, true), true));
-        fs::remove_dir(&in_the_way).unwrap();
-        assert_eq!(gives(&guard), ((false, true), false));
-        // With no mark there, an end is written whatever became of the record.
-        fs::create_dir(&in_the_way).unwrap();
-        assert_eq!(gives(&Guard::at_end()), ((false, false), false));
-    }
-
-    #[test]
-    fn of_what_waits_for_a_slow_disk_only_the_last_is_kept() {
+    fn a_disk_that_takes_its_time_is_not_waited_for_longer_than_asked() {
         let dir = Folder::new("slow");
         // (No thread yet: a disk that has not answered.)
         let record = Record(Arc::new(Shared::default()));
-        for name in ["one", "two", "three"] {
-            record.write(kept(&[name]));
-        }
-        assert_eq!(record.0.slot().next, Some(kept(&["three"])));
+        assert!(record.opened(Duration::ZERO).is_none());
+        record.write(Write::Record(kept(&["one"])));
+        assert!(record.wrote(Duration::from_millis(1)).is_none());
         record.0.set(|s| s.is_over = true);
         writes(&dir.0, &record.0, Slow::default(), &|| ());
-        assert_eq!(there(&dir), Some(kept(&["three"])));
+        assert!(record.wrote(Duration::ZERO) == Some(true) && there(&dir) == Some(kept(&["one"])));
     }
 
     #[test]

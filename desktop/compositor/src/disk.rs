@@ -5,13 +5,13 @@
 //!
 //! - **`wanted`:** both files as they should be: the record, with what comes back,
 //!   and the guard, with its two marks and the faults (guard.rs).
-//! - **`next`:** the one write that comes first. A mark is set before anything else is
-//!   written. The record comes then, if it is due. A mark goes last, and only once the
-//!   record on the disk brings nothing back by itself that is not to come back.
+//! - **`next`:** the one write that comes first: the record, if it is due, and then the
+//!   guard. The mark of a restore goes only once the record on the disk brings nothing
+//!   back by itself that is not to come back.
 //! - **What a write did** is an event like any other (`Disk::wrote`). While one is under
 //!   way, and after one that failed, nobody knows what its file says. One that failed is
-//!   tried again at the next `Disk::tries`, and not before: that is the timer of the
-//!   windows' places (sessions.rs), or an end.
+//!   tried again at the next `Disk::tries`, and not before: that is the timer that the
+//!   next change starts (sessions.rs), or an end.
 //! - **The record is due** as that timer says so, as the session ends, and while a mark
 //!   waits for it.
 //! - **The mark of a restore** is wanted from just before the first app may start until
@@ -28,9 +28,6 @@
 //! - **A fault** changes nothing in the guard, and its record is one like any other.
 //! - **A record that is not to be written over** says nothing that is known, so a mark
 //!   that waits for it stays.
-
-// (Until restore.rs asks it.)
-#![cfg_attr(not(test), expect(dead_code))]
 
 use std::collections::HashSet;
 
@@ -172,7 +169,8 @@ fn record(s: &State) -> Kept {
     Kept { places: places.clone(), entries, is_on: s.is_on }
 }
 
-/// Whether the one brings back nothing by itself that the other does not.
+/// Whether the one brings back nothing by itself that the other does not. (An app that
+/// names no window has one entry without a name, however many it has open: entries.rs.)
 fn brings_no_more(one: &Kept, other: &Kept) -> bool {
     fn all(k: &Kept) -> impl Iterator<Item = (&str, Option<&Name>)> {
         k.entries.iter().filter(|e| e.aside.is_none()).map(|e| (e.app.as_str(), e.name.as_ref()))
@@ -187,16 +185,7 @@ pub fn next(w: &Wanted, d: &Disk) -> Option<Write> {
     }
     let guard = w.guard.as_ref().filter(|g| d.guard.is_to_say(g));
     let record = Some(&w.record).filter(|r| w.is_due && d.access == Access::Ours && d.record.is_to_say(r));
-    // (At an end each mark is there, or is not set any more.)
-    let sets_a_mark = |g: &Guard| {
-        let is_new = |there: &Guard| !there.is_running || (g.is_restoring && !there.is_restoring);
-        g.is_running && d.guard.says.as_ref().is_none_or(is_new)
-    };
-    match (guard, record) {
-        (Some(g), None) => Some(Write::Guard(g.clone())),
-        (Some(g), Some(_)) if sets_a_mark(g) => Some(Write::Guard(g.clone())),
-        (_, record) => record.map(|r| Write::Record(r.clone())),
-    }
+    record.map(|r| Write::Record(r.clone())).or_else(|| guard.map(|g| Write::Guard(g.clone())))
 }
 
 impl Disk {
@@ -245,6 +234,15 @@ impl Disk {
 
     pub fn is_writing(&self) -> bool {
         self.writes.is_some()
+    }
+
+    pub fn is_read(&self) -> bool {
+        self.access != Access::NotRead
+    }
+
+    /// What the guard is known to say.
+    pub fn guard(&self) -> Option<&Guard> {
+        self.guard.says.as_ref()
     }
 
     /// Whether all of it is on the disk.
@@ -336,12 +334,13 @@ mod tests {
             (&no,     true,  Before,  off,   on,    GUARD,  false, false),
             (&no,     true,  Before,  on,    on,    NONE,   true,  false),
             // It cannot be set: what the person asked for starts, and nothing else is left.
+            // (`Entries::set_aside_but_taken` comes first, as the write is known to have failed.)
             (&no,     true,  Says,    None,  on,    NONE,   true,  false),
             // Long after.
             (&no,     false, Says,    off,   off,   NONE,   false, false),
             (&no,     false, Before,  off,   off,   NONE,   false, false),
             (&no,     false, Theirs,  off,   off,   NONE,   false, false),
-            // An end that was told and did not come: the marks first.
+            // An end that was told and did not come: the marks are set again.
             (&no,     false, Before,  went,  off,   GUARD,  false, false),
             (&no,     true,  Before,  went,  on,    GUARD,  false, false),
             // It is told.
@@ -600,9 +599,6 @@ mod tests {
 
         /// After each thing that happened, as after each turn of the loop.
         fn follows(&mut self) {
-            if self.disk.is_unguarded() {
-                self.entries.set_aside_but_taken(DATE);
-            }
             if self.is_in_front && self.end == End::No {
                 self.entries.follow(NOW, DATE);
                 self.is_settled &= !self.entries.is_under_way();
@@ -628,6 +624,9 @@ mod tests {
                 _ => {}
             }
             self.disk.wrote(is_said);
+            if self.disk.is_unguarded() {
+                self.entries.set_aside_but_taken(DATE);
+            }
             Some(())
         }
 
@@ -751,7 +750,10 @@ mod tests {
                 self.end = end;
             }
             self.disk.tries();
+            let mut n = 0;
             while self.gives() {
+                n += 1;
+                assert!(n < 9, "one that failed is tried again at once");
                 self.writes(is_writing, is_writing);
                 self.is_right();
             }

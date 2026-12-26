@@ -1216,6 +1216,8 @@ fn handle_request(state: &mut Comp, req: Request) -> (Value, Option<Vec<u8>>) {
         }
         Request::TestPlaces => {
             let mut v = state.sessions.report();
+            v["on_disk"] = json!(state.restore.is_kept());
+            v["due"] = json!(v["due"] == true || state.restore.is_busy());
             v["restore"] = state.restore_report();
             v["ok"] = json!(true);
             v

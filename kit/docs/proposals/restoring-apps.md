@@ -378,12 +378,14 @@ numbers are proposed.
 ## When it goes wrong
 
 **The guard** is a tiny file of its own, with two marks and a count in it. It is written and synced before the record
-is opened, a picture unpacked or an app started. If it cannot be written, nothing comes back by itself.
+is opened, and again before a picture is unpacked or an app started. If it cannot be written, nothing comes back by
+itself.
 
-- **The first mark: a restore is under way.** It goes 60 s after the last entry has settled, when none is waiting or
-  starting any more. If it is there at the next start, the restore went wrong, and everything is set aside. One crash
-  is enough. It stays until the record on the disk says what was set aside, so a second crash right after the first
-  restores nothing either.
+- **The first mark: a restore is under way.** It is set just before the first app may start, and none starts before it
+  is on the disk. It goes 60 s after the last entry has settled, when none is waiting or starting any more. If it is
+  there at the next start, the restore went wrong, and everything is set aside. One crash is enough. It stays until
+  the record on the disk says what was set aside, so a second crash right after the first restores nothing either.
+- **A start that ends before any app may start** has not set that mark. It counts as one of the three faults below.
 - **The second mark: the compositor runs.** If it is there at the next start, the last one ended by a fault, or the
   machine went down. Three of those within 10 minutes, and everything is set aside, however long after a restore they
   came.
@@ -392,6 +394,8 @@ is opened, a picture unpacked or an app started. If it cannot be written, nothin
   after signing in finds the apps back. What an earlier failure set aside stays aside, since that is in the record.
   If that end does not come, the marks are put back. An end that nobody told has 1 s for both files: a disk that
   takes longer makes a fault of it.
+- **An end that nobody told, in the middle of a restore,** takes the second mark out alone: it may have been stopped
+  for what came back. All of it is offered at the next start. A sign-out, a restart and a shutdown are always told.
 
 | What | What happens |
 | --- | --- |
@@ -405,7 +409,7 @@ is opened, a picture unpacked or an app started. If it cannot be written, nothin
 | A picture is missing or cannot be read | the frame alone |
 | The record is not understood, or is of a newer version after going back to an older system | nothing comes back. The file is put aside, and the log says so |
 | The record is read late | it is as good for 5 s, while no window is open and nothing was pressed. After that everything is set aside |
-| The record cannot be read at all | nothing comes back. It is left as it is and not written over that time: the disk may answer the next |
+| The record cannot be read at all | nothing comes back. It is left as it is and not written over that time: the disk may answer the next. While that lasts, each start is like the first of a new person: no app opens, nothing is offered, and windows are placed as new. If a restore had gone wrong before, the apps are offered, and not opened, once it can be read |
 | The disk is full | the last record that was written stays. The next change tries again |
 
 ## Other makers' apps

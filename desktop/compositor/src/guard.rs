@@ -2,17 +2,17 @@
 //! kit/docs/proposals/restoring-apps.md, "When it goes wrong"): a file of its
 //! own beside the record, with two marks and the last faults in it.
 //!
-//! - **A restore is under way** (`is_restoring`): set at every start before the
-//!   record is read. It goes once the restore has settled (restore.rs), or, where
-//!   everything was set aside, once the record on the disk says so (record.rs), and
-//!   so never before that. There at the next start, the restore went wrong, once is
-//!   enough: everything is set aside.
+//! - **A restore is under way** (`is_restoring`): set before the first app may start,
+//!   and gone once the last has settled (restore.rs). There at the next start, the
+//!   restore went wrong, once is enough: everything is set aside. That start takes the
+//!   mark over until the record on the disk says so. When it is written is disk.rs's.
 //! - **The compositor runs** (`is_running`): there at the next start, the last
 //!   one ended by a fault, or the machine went down. The `FAULTS`th of those
 //!   within `WITHIN` sets everything aside, however long after a restore it came.
 //! - **An end on purpose** takes both marks out, and the faults: it is written after
 //!   the record, as the end is told. If that end does not come, the marks are put
-//!   back. What was set aside stays so, since the record says it.
+//!   back. What was set aside stays so, since the record says it. One that nobody told,
+//!   in the middle of a restore, takes the second out alone.
 //! - **What is left:** an end that nobody told has a second for both files
 //!   (record.rs, `LAST`). On a disk that takes longer it counts as a fault.
 //! - **A guard that cannot be written** guards nothing, and one that cannot be
@@ -65,51 +65,39 @@ impl Guard {
         (Guard::new(verdict == Verdict::SetAside, true, faults), verdict)
     }
 
-    pub fn is_restoring(&self) -> bool {
-        self.is_restoring
-    }
-
-    /// Whether that is a change.
-    pub fn restores(&mut self, is_restoring: bool) -> bool {
-        std::mem::replace(&mut self.is_restoring, is_restoring) != is_restoring
-    }
-
-    /// What an end on purpose leaves.
-    pub fn at_end() -> Self {
-        Guard { version: VERSION, is_restoring: false, is_running: false, faults: Vec::new() }
-    }
-
     pub fn write(&self, dir: &Path) -> Result<(), record::Failed> {
         record::write(dir, NAME, self)
     }
 }
 
+/// What a start finds, and leaves.
+pub struct Started {
+    pub guard: Guard,
+    /// It is on the disk.
+    pub is_written: bool,
+    pub verdict: Verdict,
+}
+
 /// Before anything of the last session is read: the guard for this start is on
 /// the disk, or everything is set aside.
-pub fn start(dir: &Path, date: u64) -> (Option<Guard>, Verdict) {
+pub fn start(dir: &Path, date: u64) -> Started {
     let read = |text: Vec<u8>| match serde_json::from_slice::<Guard>(&text) {
         Ok(g) if g.version == VERSION => Ok(g),
         Ok(g) => Err(Unread::NotUnderstood(format!("it is of version {}", g.version))),
         Err(e) => Err(Unread::NotUnderstood(e.to_string())),
     };
     let last = record::read(dir, NAME, MAX).and_then(|text| text.map(read).transpose());
-    let (guard, verdict) = match last {
-        Ok(last) => {
-            let (guard, verdict) = Guard::after(last, date);
-            (Guard { is_restoring: true, ..guard }, verdict)
-        }
-        Err(Unread::Refused(why) | Unread::NotUnderstood(why)) => {
-            tracing::warn!("the guard {NAME} is not read ({why}): no app is opened by itself this time");
-            (Guard { is_restoring: true, ..Guard::after(None, date).0 }, Verdict::SetAside)
-        }
-    };
-    match guard.write(dir) {
-        Ok(()) => (Some(guard), verdict),
-        Err(record::Failed(e, _)) => {
-            tracing::warn!("the guard {NAME} cannot be written ({e}): no app is opened by itself this time");
-            (None, Verdict::SetAside)
-        }
+    let last = last.unwrap_or_else(|(Unread::Refused(why) | Unread::NotUnderstood(why))| {
+        tracing::warn!("the guard {NAME} is not read ({why}): no app is opened by itself this time");
+        // (It may have had the mark.)
+        Some(Guard::new(true, false, Vec::new()))
+    });
+    let (guard, verdict) = Guard::after(last, date);
+    let failed = guard.write(dir).err();
+    if let Some(record::Failed(e, _)) = &failed {
+        tracing::warn!("the guard {NAME} cannot be written ({e}): no app is opened by itself this time");
     }
+    Started { guard, is_written: failed.is_none(), verdict: if failed.is_some() { Verdict::SetAside } else { verdict } }
 }
 
 #[cfg(test)]
@@ -120,40 +108,40 @@ mod tests {
 
     const DATE: u64 = 1_800_000_000;
 
-    /// A start, and what it leaves if nothing more is written.
-    fn starts(dir: &Folder, date: u64) -> (Option<Guard>, Verdict) {
-        start(&dir.0, date)
+    fn starts(dir: &Folder, date: u64) -> (Guard, Verdict) {
+        let Started { guard, verdict, .. } = start(&dir.0, date);
+        (guard, verdict)
     }
 
     #[test]
     fn one_fault_during_a_restore_is_enough() {
         let dir = Folder::new("restoring");
-        assert_eq!(starts(&dir, DATE).1, Verdict::ComesBack);
-        // It ended before it had settled, however long that took.
-        assert_eq!(starts(&dir, DATE + 100_000).1, Verdict::SetAside);
-        // Nor does anything come back at the next, before the record says what was set aside.
-        let (guard, verdict) = starts(&dir, DATE + 200_000);
-        assert_eq!(verdict, Verdict::SetAside);
-        let mut guard = guard.unwrap();
-        assert!(guard.restores(false) && !guard.restores(false) && guard.write(&dir.0).is_ok());
+        let (guard, verdict) = starts(&dir, DATE);
+        assert_eq!((guard.is_restoring, guard.is_running, verdict), (false, true, Verdict::ComesBack));
+        // The first app was about to start.
+        assert!(Guard { is_restoring: true, ..guard }.write(&dir.0).is_ok());
+        // It ended before it had settled, however long that took. Nor does anything come
+        // back at the next, before the record says what was set aside.
+        for n in 1..3 {
+            let (guard, verdict) = starts(&dir, DATE + n * 100_000);
+            assert_eq!((guard.is_restoring, verdict), (true, Verdict::SetAside));
+        }
         // From then on a fault is one of the other kind.
+        assert!(Guard::new(false, true, Vec::new()).write(&dir.0).is_ok());
         assert_eq!(starts(&dir, DATE + 300_000).1, Verdict::ComesBack);
     }
 
     #[test]
-    fn three_faults_in_a_row_are_enough_long_after_a_restore() {
+    fn three_faults_in_a_row_are_enough_with_no_restore_at_all() {
         for (between, last) in [(100, Verdict::SetAside), (301, Verdict::ComesBack)] {
             let dir = Folder::new("running");
-            let verdicts: Vec<Verdict> = (0..4)
-                .map(|n| {
-                    let (guard, verdict) = starts(&dir, DATE + n * between);
-                    let mut guard = guard.unwrap();
-                    guard.restores(false);
-                    assert!(guard.write(&dir.0).is_ok());
-                    verdict
-                })
-                .collect();
-            assert_eq!(verdicts, [Verdict::ComesBack, Verdict::ComesBack, Verdict::ComesBack, last], "{between}");
+            let of = |n: u64| {
+                let (guard, verdict) = starts(&dir, DATE + n * between);
+                // (What it sets aside has the mark too, until the record says so.)
+                assert_eq!(guard.is_restoring, verdict == Verdict::SetAside);
+                verdict
+            };
+            assert_eq!([0, 1, 2, 3].map(of), [Verdict::ComesBack, Verdict::ComesBack, Verdict::ComesBack, last], "{between}");
         }
     }
 
@@ -162,14 +150,14 @@ mod tests {
         let dir = Folder::new("purpose");
         for n in 0..9 {
             let (guard, verdict) = starts(&dir, DATE + n);
-            assert_eq!(verdict, Verdict::ComesBack);
-            assert!(guard.is_some_and(|g| g.is_restoring() && g.is_running) && Guard::at_end().write(&dir.0).is_ok());
+            assert_eq!((guard, verdict), (Guard::new(false, true, Vec::new()), Verdict::ComesBack));
+            assert!(Guard::new(false, false, Vec::new()).write(&dir.0).is_ok());
         }
     }
 
     #[test]
     fn a_clock_that_was_set_back_forgets_no_fault_and_keeps_none_for_ever() {
-        let faulty = |at: u64| Guard { version: VERSION, is_restoring: false, is_running: true, faults: vec![at, at] };
+        let faulty = |at: u64| Guard::new(false, true, vec![at, at]);
         assert_eq!(Guard::after(Some(faulty(DATE + WITHIN)), DATE).1, Verdict::SetAside);
         let (guard, verdict) = Guard::after(Some(faulty(DATE + WITHIN + 1)), DATE);
         assert_eq!((verdict, guard.faults), (Verdict::ComesBack, vec![DATE]));
@@ -180,11 +168,12 @@ mod tests {
         let dir = Folder::new("unread");
         for text in ["", "{}", "[1]", r#"{"version":2,"is_restoring":false,"is_running":false,"faults":[]}"#] {
             fs::write(dir.0.join(NAME), text).unwrap();
-            let (guard, verdict) = starts(&dir, DATE);
-            assert_eq!((guard.is_some_and(|g| g.is_restoring()), verdict), (true, Verdict::SetAside), "{text}");
+            let Started { guard, is_written, verdict } = start(&dir.0, DATE);
+            assert_eq!((guard.is_restoring, is_written, verdict), (true, true, Verdict::SetAside), "{text}");
         }
         fs::remove_file(dir.0.join(NAME)).unwrap();
         fs::create_dir(dir.0.join(NAME)).unwrap();
-        assert_eq!(starts(&dir, DATE), (None, Verdict::SetAside));
+        let Started { is_written, verdict, .. } = start(&dir.0, DATE);
+        assert_eq!((is_written, verdict), (false, Verdict::SetAside));
     }
 }

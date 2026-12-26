@@ -1,8 +1,8 @@
 //! `com.rougeos.Session.Ending()` on `$XDG_RUNTIME_DIR/rouge-compositor/session`
 //! (T426; specs/34-session.md, section 5): the account service says that the
 //! session ends, before it ends the first program, and waits for the answer for a
-//! moment. It comes once what is open is on the disk (restore.rs). The word cannot
-//! be taken back.
+//! moment. It comes once what is open is on the disk, or cannot be within `ANSWERS`
+//! (restore.rs). The word cannot be taken back.
 //!
 //! - **Varlink:** one JSON object, ended by a zero byte, and one back. Of the
 //!   protocol there is what this one call needs: a connection has one call, and is
@@ -38,6 +38,8 @@ const NAME: &str = "session";
 const CALLERS: usize = 8;
 const LONGEST: usize = 4096;
 const WITHIN: Duration = Duration::from_secs(1);
+/// How long the account service waits for the answer (specs/34-session.md).
+const ANSWERS: Duration = Duration::from_millis(800);
 
 const DONE: &[u8] = b"{\"parameters\":{}}\0";
 const NO_METHOD: &[u8] = b"{\"error\":\"org.varlink.service.MethodNotFound\",\"parameters\":{}}\0";
@@ -152,7 +154,7 @@ impl Comp {
         // (An answer fits into the socket's empty buffer, or nobody is there.)
         match refused {
             Some(Some(why)) => _ = stream.write_all(why),
-            Some(None) => self.end_told("the account service", true, Box::new(move || _ = stream.write_all(DONE))),
+            Some(None) => self.end_told("the account service", true, ANSWERS, Box::new(move || _ = stream.write_all(DONE))),
             None => {}
         }
         false

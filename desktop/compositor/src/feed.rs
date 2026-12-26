@@ -894,6 +894,9 @@ impl Comp {
     pub fn feed_restore(&mut self) {
         if self.feed.conns.values().any(|c| c.restores) {
             self.feed_update();
+            // (It is said after a turn of the loop, whose idle would only come with the
+            // next event.)
+            self.loop_signal.wakeup();
         }
     }
 
