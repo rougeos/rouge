@@ -5,7 +5,7 @@ status: in-progress
 owner: Apps coordinator
 area: apps
 created: 2026-12-23
-updated: 2026-12-26T10:49Z
+updated: 2026-12-26T12:23Z
 parent: T778
 ---
 
@@ -33,8 +33,8 @@ Lean: 1
 
 ## Done when
 
-- [ ] Record the scope of the advanced option in the Files and Settings specifications. Tell OS and Kit which account and lifetime they need to check.
-- [ ] Track the implementation with the platform policy and preserve the confirmation step in both modes.
+- [x] Record the scope of the advanced option in the Files and Settings specifications. Tell OS and Kit which account and lifetime they need to check.
+- [x] Track the implementation with the platform policy and preserve the confirmation step in both modes.
 
 ## Log
 
@@ -54,3 +54,6 @@ Lean: 1
 - 2026-12-26T10:49Z The owner, 2026-12-26, to the OS coordinator, adding to the entry before: "And admins can also change it from the account page for other users, since that's where they'll also change it for themselves."
   - So the switch is on the account page in Settings. Each person sees it on their own page, and an administrator on everybody's, to switch it on or off.
   - The rest stays: someone who is not an administrator needs an administrator's password to switch it on for themselves.
+- 2026-12-26T12:23Z D534 follows the owner’s same-day clarification on this task. The setting persists for each account. Both OS and Kit were told. OS T1607 owns the system check. T771 and Settings T498 retain the warning and the account switch.
+- 2026-12-26T12:23Z checked: Record the scope of the advanced option in the Files and Settings specifications. Tell OS and Kit which account and lifetime they need to check.
+- 2026-12-26T12:23Z checked: Track the implementation with the platform policy and preserve the confirmation step in both modes.

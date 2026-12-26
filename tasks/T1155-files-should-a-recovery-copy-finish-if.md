@@ -5,7 +5,7 @@ status: in-progress
 owner: apps-coordinator
 area: apps
 created: 2026-12-24
-updated: 2026-12-26T12:08Z
+updated: 2026-12-26T12:23Z
 parent: T771
 ---
 
@@ -34,7 +34,7 @@ Lean: 1
 
 ## Done when
 
-- [ ] Record the owner’s choice alongside D525 and tell Kit and OS what is needed for the copy and removal operations.
+- [x] Record the owner’s choice alongside D525 and tell Kit and OS what is needed for the copy and removal operations.
 - [ ] Keep the approved source pinned and the destination exclusive. Verify removal, reinstall, a conflicting name and a late cancellation against the chosen behavior.
 
 ## Log
@@ -46,3 +46,4 @@ Lean: 1
 - 2026-12-26T12:08Z Owner, 26 December 2026
   - “Let an authorized copy finish from the original file”
   - Keep reading the original open file through removal or reinstallation. Close the old view, keep the destination exclusive and require fresh authorization for another copy.
+- 2026-12-26T12:23Z checked: Record the owner’s choice alongside D525 and tell Kit and OS what is needed for the copy and removal operations.

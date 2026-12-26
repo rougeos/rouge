@@ -5,7 +5,7 @@ status: in-progress
 owner: Apps coordinator
 area: apps
 created: 2026-12-23
-updated: 2026-12-26T12:09Z
+updated: 2026-12-26T12:17Z
 parent: T508
 ---
 
@@ -52,3 +52,8 @@ Lean: 1
 - 2026-12-26T12:01Z Flatpak already downloads and caches the AppStream catalog. [libflatpak](https://docs.flatpak.org/en/latest/libflatpak-api-reference.html#flatpak-remote-get-appstream-dir) exposes that local directory. Our system interface currently returns details for one app at a time. The store needs a searchable list across sources.
   - The trial reader was ours, using existing XML and compression libraries. It would ship with the store. T1000 compared two ways to ship that reader. It did not establish a benefit over reusing the system library. I will check reuse before proposing a package. T892 settles the SQLite index separately.
 - 2026-12-26T12:09Z Started a second reading of the pinned Flatpak and Store sources. I will separate downloading a source, enumerating listings and querying one app, then map the reusable parts to the SQLite decision.
+- 2026-12-26T12:12Z The pinned Flatpak 1.18.6 command uses libappstream to read the local XML for search. It can refresh stale catalogs and merge matches from different sources. The public Flatpak library gives us the directory and repository refs. The existing system helper scans the catalog for one app at a time.
+- 2026-12-26T12:15Z The pinned [AppStream file reader](https://github.com/ximion/appstream/blob/c046aa7e28e1950d44874bc5bdfc2268a338255f/src/as-metadata.c#L758-L799) holds the expanded XML before building its document. The two T989 inputs expanded to 53.94 and 49.68 MB. Either exceeds the existing names helper’s 16 MiB address limit.
+  - Flatpak also has cached JSON listing output. Its description is the summary. It omits the full description, publisher, categories and icon declarations. T989’s full listing replies were 2.54 and 2.18 MB. A system reader would need batches or another handoff, as Kit defaults to 1 MiB per reply.
+- 2026-12-26T12:17Z The reusable path is one local read per changed source into a rebuildable SQLite index. Kit can follow commits from a worker connection. Compare the two existing readers on complete listings before asking for a new package.
+  - The signed Store still needs T516 access and a way to associate each read with its matching icons across replacement. No packaging choice or installed measurement was made.

@@ -5,7 +5,7 @@ status: in-progress
 owner: apps coordinator
 area: apps
 created: 2026-12-23
-updated: 2026-12-26T11:59Z
+updated: 2026-12-26T12:23Z
 parent: T524
 ---
 
@@ -35,7 +35,7 @@ Lean: 1
 
 ## Done when
 
-- [ ] Record the owner’s choice for thumbnail retention. Preserve the location and backup rules in D507 and D513. Tell OS about any change to the app storage rules.
+- [x] Record the owner’s choice for thumbnail retention. Preserve the location and backup rules in D507 and D513. Tell OS about any change to the app storage rules.
 
 ## Log
 
@@ -51,3 +51,5 @@ Lean: 1
   - Discarding older Columns pictures first kept all 480 large icons and took 244 ms on return. An immediate revisit in Columns could only reuse 31 pictures instead of 170. This is a tradeoff within the same proposed limit. No policy change.
 - 2026-12-26T09:38Z answered: option 3 (Let the space limit evict old entries. Always recheck the original before display.); We could just have a sort of LRU logic to evict. 32MB is not enough to be worried about that. We could even make it bigger. 100MB would still not be shocking.
 - 2026-12-26T11:59Z I sent OS the owner’s retention choice and the distinction between the size examples and a final cap. Kit T642 is on main. Check that a returning viewer still revalidates the source before showing a cached image.
+- 2026-12-26T12:23Z D533 records least-recently-used eviction by space, with a fresh check of the original on every display. OS confirmed in T939 follow-up that cache files have no system age limit and stay outside snapshots and backups. There is no change to the app directory rules.
+- 2026-12-26T12:23Z checked: Record the owner’s choice for thumbnail retention. Preserve the location and backup rules in D507 and D513. Tell OS about any change to the app storage rules.

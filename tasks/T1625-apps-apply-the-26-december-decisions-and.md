@@ -5,7 +5,7 @@ status: in-progress
 owner: apps-coordinator
 area: apps
 created: 2026-12-26
-updated: 2026-12-26T11:59Z
+updated: 2026-12-26T12:23Z
 parent: T118
 ---
 
@@ -23,3 +23,4 @@ Resume from the feedback in Tasks. Record the settled decisions, distinguish pro
 - 2026-12-26T11:59Z started
 - 2026-12-26T11:59Z Resumed on 26 December after a usage limit interrupted work for about 46 hours. Checked both subscriptions, current threads and the message history. The Preview and Onboarding reviews are active again.
   - The owner’s answers cover the SQLite model, file views and transfers, removal, Settings, Notes, Task Manager, the store and first setup. I am keeping the decisions separate from choices still under discussion.
+- 2026-12-26T12:23Z D529 through D536 cover the transfer engine, window state, selections, the first document grant, thumbnail lifetime, app data access and recovery, and folder publication. T1637 takes the first real transfer through the database. The intermediate design in T797 is superseded by the owner’s request for a simpler window.

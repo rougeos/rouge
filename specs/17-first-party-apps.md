@@ -15,6 +15,9 @@ The apps we ship use the [app framework](13-app-framework.md). This list (D92) s
 | Messages | "With an adapter model so that we can have multiple backends (WhatsApp, iMessage, etc)." | One-time codes from the messaging app are offered for autofill (D148). |
 | Photos | "Support for multiple libraries. Each library can have a different adapter for sync. Non destructive edits." | |
 | Notes | "Same: ability to have multiple libraries with different adapters." | |
+| Word processor | Create and edit formatted documents. | [D537](../decisions/D537-productivity-suite.md). DOCX is a candidate (Q536). |
+| Spreadsheet editor | Create and edit workbooks. | [D537](../decisions/D537-productivity-suite.md). XLSX is a candidate (Q536). |
+| Presentation app | Create, edit and present slide decks. | [D537](../decisions/D537-productivity-suite.md). PPTX is a candidate (Q536). |
 | Video player | "Video player for local files. Inspired by INAA." | Media and DRM in the browser are a separate matter (D145). |
 | Passwords manager | "Simple passwords manager. With agent transparent access." | Our own password manager and an autofill API (D148). |
 | Task Manager (working title) | A task manager, added by the owner on 2026-12-22 (T464). | [Ship with the desktop](../decisions/D523-task-manager-delivery.md) and read CPU and memory use for this account’s running apps directly. Broader visibility and actions are open (Q503). The existing Tasks app is the project board. |
@@ -35,6 +38,14 @@ Across the apps:
 - **Our own services.** "We will offer our own services for email/calendar/files/notes sync, with a self-hosted server option" (with D149, D150).
 - **Other platforms.** "Some of these we'll release for other platforms too. Including the browser and Mail/Calendar clients."
 - **The list adds to what was said before** (owner: "in addition to others I've mentioned before, like the backup service integrated in settings"): Quick Look and Preview (D168), dictation (D146), the emoji picker (D147), screenshots and screen capture (D161), the agent manager, and the Tasks app that exists today.
+
+## Productivity suite
+
+**Decided in [D537](../decisions/D537-productivity-suite.md) (T1635).** Plan three first-party editors covering the roles of Pages, Numbers and Keynote in iWork. The names, release order and feature scope are open.
+
+**Open in [Q536](open-questions.md) (T1636).** The owner suggested DOCX for documents, XLSX for workbooks and PPTX for presentations. Compare using each format directly with importing and exporting it. A file that looks right on opening can still lose content when saved.
+
+Try a small edit, save, then reopen the result in both the new editor and the originating application. Check whether pagination and tables survive in a document, formulas across sheets still calculate, and slide layouts and speaker notes remain intact. Include an edit away from an unsupported feature to see whether it survives untouched.
 
 ## First setup
 
@@ -105,7 +116,7 @@ Settings shows the service’s automatic app updates switch. Updates are on by d
 
 **Decided in [D519](../decisions/D519-settings-storage.md) (T802).** Show where space goes by app, file and user.
 
-**Decided in [D525](../decisions/D525-show-app-data.md) (T778).** An advanced setting for administrators can allow changes in Files’ Show App Data view. The default is read-only. Files asks for confirmation in either mode. Q530 covers whose setting it is and how long it applies.
+**Decided in [D525](../decisions/D525-show-app-data.md) and [D534](../decisions/D534-app-data-account-switch.md) (T778, T1115, T1607).** Put the option to allow changes in Files’ Show App Data view on each account page. It starts off and persists for that account. An administrator can change it for any account. A non-administrator can enable it for themselves with the system’s administrator password prompt. Everyone can disable it for themselves. Files asks for confirmation before showing data in either mode.
 
 **Decided in [D526](../decisions/D526-storage-by-account.md) (T805).** Everyone sees their own breakdown. For other accounts the system supplies a single Other People total to ordinary sessions, without account names, identifiers or counts. Mark incomplete readings as partial without identifying anyone. Only administrators can see individual totals. Neither view exposes other people’s files.
 
@@ -136,6 +147,7 @@ Apple and Google each have a provider package, with multiple accounts per provid
 
 ## Open
 
+- **Q536** covers the default file formats for the [productivity suite](#productivity-suite).
 - **Q207:** music.
 - **Q208** covers which preferences belong in Settings or in the app. See the [proposal for account providers and their pages](18-settings.md).
 - **Q209:** the shared architecture for apps with libraries and adapters, and its relation to the reactive data model (`10-reactive-data.md`).

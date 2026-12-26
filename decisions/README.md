@@ -176,6 +176,15 @@ Run `python3 tools/decisions` before you commit a record. It names each record w
 | [D404](D404-a-folders-shrink-is-made-cheap-and-leaves-the-sign-out.md) | A folder's resizing is kept and made cheap, the giving back leaves the sign-out, and the limit by quota keeps being tested | decided | 2026-12-23 |
 | [D407](D407-the-standard-folders-of-a-person.md) | A new account has Documents, Downloads and Projects, with capitalized English names on disk | decided | 2026-12-23 |
 | [D528](D528-first-setup-handoff.md) | Hand off first setup at sign-in | decided | 2026-12-24 |
+| [D529](D529-files-transfer-requests.md) | Record transfer requests before copying or moving files | decided | 2026-12-26 |
+| [D530](D530-files-window-views.md) | Remember the Files view and sidebar width per window | decided | 2026-12-26 |
+| [D531](D531-files-visible-selection.md) | Keep a highlight by name and kind within an open Files window | decided | 2026-12-26 |
+| [D532](D532-open-latest-matching-document.md) | Open the latest matching document in the chosen folder | decided | 2026-12-26 |
+| [D533](D533-files-thumbnail-eviction.md) | Evict older Files thumbnails by space used | decided | 2026-12-26 |
+| [D534](D534-app-data-account-switch.md) | Allow changes to app data by account | decided | 2026-12-26 |
+| [D535](D535-authorized-recovery-copy.md) | Let a recovery copy finish from the file already opened | decided | 2026-12-26 |
+| [D536](D536-folder-copy-name.md) | Give a copied folder its requested name from the start | decided | 2026-12-26 |
+| [D537](D537-productivity-suite.md) | Add word processing, spreadsheets and presentations to the first-party apps | decided | 2026-12-26 |
 
 ### Apps
 
@@ -262,8 +271,8 @@ Run `python3 tools/decisions` before you commit a record. It names each record w
 | [D521](D521-file-dialog-portal.md) | The shared desktop portal service handles Open and Save requests | decided | 2026-12-23 |
 | [D522](D522-preview-image-scale.md) | Preview uses one screen point per image pixel at 100% | decided | 2026-12-23 |
 | [D523](D523-task-manager-delivery.md) | Ship Task Manager with the desktop | decided | 2026-12-23 |
-| [D524](D524-files-transfer-lifetime.md) | Keep unfinished transfers visible in Files | decided | 2026-12-23 |
-| [D525](D525-show-app-data.md) | Confirm before showing app data in Files | decided | 2026-12-23 |
+| [D524](D524-files-transfer-lifetime.md) | Keep unfinished transfers visible in Files | refined | 2026-12-23 |
+| [D525](D525-show-app-data.md) | Confirm before showing app data in Files | refined | 2026-12-23 |
 | [D526](D526-storage-by-account.md) | Who can see storage totals by account | decided | 2026-12-24 |
 | [D527](D527-confirm-extension-changes.md) | Confirm a filename extension change in Files | decided | 2026-12-24 |
 

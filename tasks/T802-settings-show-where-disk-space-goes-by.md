@@ -5,7 +5,9 @@ status: in-progress
 owner: Files actions agent
 area: apps
 created: 2026-12-23
-updated: 2026-12-26T12:11Z
+updated: 2026-12-26T12:19Z
+blocked: Waiting on the owner’s review of the Apps total and Files breakdown in iteration 3.
+waiting: the owner
 parent: T498
 preview: canvas kit/t802-storage-preview: Storage; Storage with account totals; Storage with missing figures
 ---
@@ -39,6 +41,9 @@ Start with a storage overview and interactive drill-downs on generated data. Dis
   - This whole "settings section" component with header, rows, subtext needs to become part of the base component library, as I'm sure apps could benefit from using it.
 - 2026-12-26T08:00Z agent, state: seen
 - 2026-12-26T12:02Z agent, state: I’ll group programs, data and shared runtimes under Apps, with details per app. I’ll keep People and replace the three-file sample with an overview that opens into the full list. Kit is working on the shared settings section in T1589.
+- 2026-12-26T12:19Z agent, iteration 3: Apps now includes programs, data and shared runtimes. Open an app to see its breakdown. Only the data counts against your account in this example.
+  - Files shows space by folder. Choose Show All to see individual files and where they live. People stays as before. The sections now use Kit’s shared components.
+  - Does the folder chart make it easier to decide where to look? The numbers are examples.
 
 ## Done when
 
@@ -131,3 +136,14 @@ Start with a storage overview and interactive drill-downs on generated data. Dis
 - 2026-12-26T12:10Z Replaced the sample’s own settings groups with Kit Section and SectionRow, including named Show All actions. The app totals now include the program and data. Shared runtimes appear once in the full list.
   - The overview shows a breakdown by Home folder. I am waiting for local memory pressure to ease before drawing it offscreen.
 - 2026-12-26T12:11Z Signed the local merge of current Kit and main at 463be09f3, keeping the design changes separate. The merge retained all nine original Storage sources.
+- 2026-12-26T12:14Z The Storage type check passed. All nine generated pages drew in light and dark. Apps shows about 86 GB, including 12 GB of shared runtimes counted once. Photo Editor opens into its 4 GB program estimate and 20 GB of data.
+  - The measured account has 234 GB used and 80 GB free. Its possible growth of up to 106 GB stays outside the account bar. The Files overview shows folder shares of 170 GB.
+- 2026-12-26T12:17Z The local design revision is 7809f4624. The narrow legend now wraps in two balanced rows and the Apps note explains which 64 GB counts toward your account. The incomplete example leaves the total unknown.
+  - A background drawing timed out under load. The final low-priority pass drew all nine light and dark examples in 3.8 seconds. Scoped strict types passed. The coordinator has the gallery for review. No interactive verification yet.
+- 2026-12-26T12:19Z Owner, 26 December 2026
+  - “I don't think we should really call out "app data", that space should be app install + app data, and just be called Apps.”
+  - “Shared runtimes can count towards the apps total.”
+  - “We need to find a better top-level visualization that can then be opened to view the details down to specific files.”
+  - “People section is good.”
+- 2026-12-26T12:19Z Reviewed the generated Storage examples on 7809f4624. The account shows 234 GB used, made up of 64 GB of app data and 170 GB of files. The Apps estimate adds 10 GB of programs and 12 GB shared once. Missing measurements remain unknown. Uses the shared Section and SectionRow.
+- 2026-12-26T12:19Z blocked: Waiting on the owner’s review of the Apps total and Files breakdown in iteration 3.

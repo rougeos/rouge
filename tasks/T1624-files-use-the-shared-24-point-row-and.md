@@ -5,7 +5,7 @@ status: in-progress
 owner: Apps delivery agent
 area: apps
 created: 2026-12-26
-updated: 2026-12-26T12:08Z
+updated: 2026-12-26T12:21Z
 parent: T118
 ---
 
@@ -30,3 +30,5 @@ The owner accepted the standard row height in T642. Bring Files onto the default
   - Apps has the candidate and replay for review. The combined Linux unit and behaviour-1 runs still need to confirm the first real frames and broader changes.
 - 2026-12-26T12:08Z Replayed the four signed changes on eb7dbe2f2. All eleven app files applied cleanly. The first check of 42072baa0 is running on arm64 in 51945491263 with the matching native modules from 51943043124.
   - Check the build, Clippy, unit tests, Files opening and the two-window case. Review by 12:25 UTC. Both architectures still need the full workflow.
+- 2026-12-26T12:21Z Hosted trial 51945491263 passed on arm64. Preparation took 49 s and the command took 476 s. Clippy, types, unit suites, answering.two and 65 Files cases passed. All three openings drew 22 correct rows, none stale or empty.
+  - The spec-only push did not trigger a build. Dispatched 51946648963 on e9c5898f6 for both architectures at 12:18 UTC. The app and framework trees match the trial. Check by 12:58 UTC.
