@@ -24,14 +24,16 @@ fi
   test -x target/release/rouge-compositor
 )
 cd "$T"
-export TOOLKITS_EXTRA="foot alacritty kitty konsole ptyxis xfce4-terminal SDL3 sdl2-compat vim-enhanced"
+export TOOLKITS_EXTRA="foot alacritty kitty konsole ptyxis xfce4-terminal SDL3 sdl2-compat vim-enhanced libreoffice-writer libreoffice-gtk3 dosbox-staging scummvm"
 sh desktop/compositor/test/toolkits/fetch.sh build/toolkits
 # Electron, the project's own release, and the framework's app with one field.
 E=build/toolkits/electron; mkdir -p "$E"
+if [ ! -x "$E/app/electron" ]; then
 U=https://github.com/electron/electron/releases/download/v45.8.2
 curl -sSfL -o "$E/electron-v45.8.2-linux-arm64.zip" "$U/electron-v45.8.2-linux-arm64.zip"
 curl -sSfL -o "$E/sums" "$U/SHASUMS256.txt"
 (cd "$E" && grep ' \*electron-v45.8.2-linux-arm64.zip$' sums | sha256sum -c - && python3 -c 'import zipfile;zipfile.ZipFile("electron-v45.8.2-linux-arm64.zip").extractall("app")' && chmod +x app/electron app/chrome_crashpad_handler)
+fi
 (cd kit/apps/template && node ../../packages/cli/node/cli.mjs build --entry src/typedTrial.tsx --out dist/typed.mjs --css src/app.css)
 export LD_LIBRARY_PATH=$D/root/usr/lib64
 script=$1; shift

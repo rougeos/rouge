@@ -69,8 +69,8 @@ def judge(case, control, got, emoji):
     return got.count(emoji) == 1 and got.replace(emoji, "", 1) == control
 
 
-apps = (A.only or "gtk4,gtk3,qt,firefox,chromium,electron,kit,foot,alacritty,kitty,konsole,ptyxis,xfce4-terminal,sdl2,sdl3").split(",")
-checked = 0
+apps = (A.only or "gtk4,gtk3,qt,firefox,chromium,electron,kit,foot,alacritty,kitty,konsole,ptyxis,xfce4-terminal,sdl2,sdl3,libreoffice").split(",")
+checked = wrong = 0
 for name in apps:
     comp = app = other = None
     try:
@@ -80,6 +80,8 @@ for name in apps:
         before = None if name == "kit" else (other.events("keymap"), app.events("keymap"))
         sent_times = 0
         for case, run in cases(comp, app, E).items():
+            if A.cases and case not in A.cases.split(","):
+                continue
             emoji = E.get(case, E["one"])
             control, row = None, {}
             for kind in (None, "own", "added"):
@@ -96,7 +98,7 @@ for name in apps:
                 if kind is None:
                     control = got; row["control"] = show(got)
                 else:
-                    ok = judge(case, control, got, emoji); checked += 1
+                    ok = judge(case, control, got, emoji); checked += 1; wrong += not ok
                     row[kind] = "ok" if ok else {"got": show(got)}
                     row.setdefault("remembered", 0); row["remembered"] += told.get("remembered", 0)
                     if told.get("reads_as") != emoji: row[kind + " reads_as"] = show(told.get("reads_as", ""))
@@ -105,11 +107,11 @@ for name in apps:
             if case == "one" and not control:
                 raise RuntimeError("input does not arrive: nothing counted")
         # The evdev code: one unused, one named, the highest.
-        for code in (84, 240, 247):
+        for code in () if A.cases else (84, 240, 247):
             app.clear(); r = comp.ask(cmd="test_type", text=E["one"], keymap="own", codes=[code], send=True)
             report(app=name, case=f"code {code}", got=show(app.settle()), keys=app.keys[-2:])
         # How long until it is there, beside a plain key.
-        for kind in ("plain", "own", "added"):
+        for kind in () if name == "libreoffice" or A.cases else ("plain", "own", "added"):
             times = []
             for _ in range(5):
                 app.clear(); time.sleep(0.1); t0 = time.monotonic()
@@ -128,5 +130,5 @@ for name in apps:
         for x in (app, other):
             if x: x.stop()
         if comp: comp.stop()
-print(f"DONE: {checked} cases", flush=True)
+print(f"DONE: {checked} cases, {wrong} not as the control", flush=True)
 raise SystemExit(0 if checked else 1)

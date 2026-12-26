@@ -1,9 +1,9 @@
 """TRIAL ONLY (T1594): a compositor, the programs typed into, and how each is read back."""
-import argparse, json, os, re, signal, subprocess, sys, tempfile, threading, time
+import argparse, html, json, os, re, signal, subprocess, sys, tempfile, threading, time
 HERE = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "toolkits"); sys.path.insert(0, HERE)
 import toolkits  # noqa: E402
 
-ap = argparse.ArgumentParser(); ap.add_argument("--root", required=True); ap.add_argument("--compositor", required=True); ap.add_argument("--only", default=""); ap.add_argument("--electron", default="")
+ap = argparse.ArgumentParser(); ap.add_argument("--root", required=True); ap.add_argument("--compositor", required=True); ap.add_argument("--only", default=""); ap.add_argument("--electron", default=""); ap.add_argument("--cases", default="")
 A = ap.parse_args(); ROOT = os.path.abspath(A.root); LIB = os.path.join(ROOT, "usr/lib64"); BIN = os.path.join(ROOT, "usr/bin")
 os.environ.update(LC_ALL="C.UTF-8", LANG="C.UTF-8")
 os.environ.setdefault("XKB_DEFAULT_LAYOUT", "us"); os.environ.setdefault("XKB_DEFAULT_VARIANT", "intl"); os.environ.setdefault("XKB_DEFAULT_OPTIONS", "compose:caps")
@@ -110,6 +110,10 @@ TERMINALS = {
 }
 ENTRIES = ("gtk4", "gtk3", "qt")
 BROWSERS = ("firefox", "chromium", "electron")
+FODT = '''<?xml version="1.0" encoding="UTF-8"?>
+<office:document xmlns:office="urn:oasis:names:tc:opendocument:xmlns:office:1.0" xmlns:text="urn:oasis:names:tc:opendocument:xmlns:text:1.0" office:version="1.3" office:mimetype="application/vnd.oasis.opendocument.text">
+<office:body><office:text><text:p/></office:text></office:body></office:document>
+'''
 
 
 def windows(comp):
@@ -136,6 +140,10 @@ class App:
             src = os.path.join(self.dir, "probe.py"); open(src, "w").write(PROBE)
             env["SDL_VIDEODRIVER"] = env["SDL_VIDEO_DRIVER"] = "wayland"
             argv = [sys.executable, src, name[-1]]
+        elif name == "libreoffice":
+            pipe, self.doc = False, os.path.join(self.dir, "a.fodt")
+            open(self.doc, "w").write(FODT)
+            argv = [os.path.join(LIB, "libreoffice/program/soffice.bin"), "--writer", "--norestore", "--nologo", f"-env:UserInstallation=file://{self.dir}/lo", self.doc]
         elif name == "kit":
             env.pop("WAYLAND_DEBUG")
             cwd = os.path.abspath("kit/apps/template")
@@ -193,6 +201,11 @@ class App:
             self.comp.chord(CTRL, K["a"]); self.comp.key(BACK); time.sleep(0.3); self.keys.clear()
 
     def text(self):
+        if self.name == "libreoffice":
+            # Read by saving: the file is the only way back.
+            self.comp.chord(CTRL, K["s"]); time.sleep(0.8)
+            body = open(self.doc, errors="replace").read().split("<office:text", 1)[-1]
+            return html.unescape("".join(re.sub("<[^>]*>", "", m) for m in re.findall(r"<text:p[^>/]*>(.*?)</text:p>", body, re.S)))
         if self.terminal:
             try: return open(self.out, "rb").read()[self.start:].decode(errors="replace")
             except OSError: return ""
