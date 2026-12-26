@@ -5,7 +5,7 @@ status: in-progress
 owner: t1774-keyboard-layout
 area: kit
 created: 2026-12-26
-updated: 2026-12-26T20:19Z
+updated: 2026-12-26T21:36Z
 ---
 
 ## Goal
@@ -23,8 +23,8 @@ Found on 2026-12-26, while the base system's draft for the setup was read (T1757
 ## Done when
 
 - [ ] The compositor types with the layout and variant that the computer is set to, at the sign-in screen, in the first-start setup and in a session, without waiting for the answer at its start
-- [ ] A change holds within a moment in every open window and in the password field, and a key that is held then is let go correctly; checks seen red
-- [ ] A layout that does not exist, or a service that does not answer or goes away, leaves the layout that was there, with one line in the log
+- [x] A change holds within a moment in every open window and in the password field, and a key that is held then is let go correctly; checks seen red
+- [x] A layout that does not exist, or a service that does not answer or goes away, leaves the layout that was there, with one line in the log
 - [ ] Seen on an image with a layout other than the American one
 
 ## Log
@@ -36,3 +36,15 @@ Found on 2026-12-26, while the base system's draft for the setup was read (T1757
   - The person's own is to come as a file of the base that the compositor watches, for the start and for a change alike. Proposed to the base today (T1776 there).
 - 2026-12-26T20:19Z Built: src/layout.rs, the probe's typed command, the keyboard_layout step (with LocaleBus), README. Commit f9f16f906 pushed; hosted job gh-52003209944 running.
 - 2026-12-26T20:19Z The base agreed to the file for a person's own layout: /run/rouge/keyboard/<uid>.json with layout and variant, replaced by a rename, removed when there is none. Their part is T1776 and comes later; until then the computer's layout holds.
+- 2026-12-26T20:43Z First commit verified on hosted arm64 (gh-52003209944: 180 PASS, 0 FAIL, unit and clippy clean). Faults put back (gh-52004393697): 8 of 9 turned their line red; the 'start waits' fault was too blunt and is run again. Second commit (the person's own file, D421) pushed.
+- 2026-12-26T21:08Z Both commits verified on arm64 (gh-52006726020: 461 unit, clippy clean, 218 PASS, 0 FAIL, 0 UNJUDGED; the 5 remaining faults each turned their line red). Merged main (thirty-second build). Final jobs on arm64 and x86_64 running.
+- 2026-12-26T21:17Z checked: A change holds within a moment in every open window and in the password field, and a key that is held then is let go correctly; checks seen red
+- 2026-12-26T21:17Z checked: A layout that does not exist, or a service that does not answer or goes away, leaves the layout that was there, with one line in the log
+- 2026-12-26T21:17Z Final jobs passed on both types at a2bebb1c1 (main of the thirty-second build merged): arm64 gh-52008861793 and x86_64 gh-52008869489, each 461 unit tests, clippy clean, 226 PASS, 0 FAIL, 0 UNJUDGED.
+  - Not done: the first 'Done when' item outside the headless check (the setup's unit is not made), and a try on an image.
+  - Ready for the coordinator's review.
+- 2026-12-26T21:20Z Read whole by the coordinator (a2bebb1c1; gh-52008861793 and gh-52008869489, 226 lines each, none red). Accepted, with one repair: the line in the log that the service has gone.
+  - The locale service ends by itself when nobody asks it for a while, so a healthy session would warn of it every time.
+  - Beside it, tasks of their own: the light of Caps Lock (T1795), Command as the key for shortcuts (T1796), more than one layout and layouts without Latin letters (T1797).
+- 2026-12-26T21:21Z Accepted by the coordinator for the thirty-third with one repair: a locale service that goes (it ends itself when idle) is no line, and an empty layout is information, not a warning.
+- 2026-12-26T21:36Z Joined to the thirty-third build by the coordinator (da0aea083, with T1795 as c356a5520).

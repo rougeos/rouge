@@ -1,11 +1,11 @@
 ---
 id: T1779
-title: Desktop: the thirty-first build in the image
-status: queued
+title: Desktop: the thirty-second build in the image
+status: in-progress
 owner: os-coordinator
 area: os
 created: 2026-12-26
-updated: 2026-12-26T20:30Z
+updated: 2026-12-26T21:09Z
 parent: T1566
 ---
 
@@ -26,3 +26,7 @@ The branch also adds Kit's check of the list of license notices to the first min
 ## Log
 
 - 2026-12-26T20:30Z assigned: os-coordinator
+- 2026-12-26T21:08Z The thirty-second build came before the branch was pushed, so the pin goes straight to it (29a9b5617). Its lock file moves the renderer alone. All checks without an image pass.
+- 2026-12-26T21:08Z reworded the title; it was: Desktop: the thirty-first build in the image
+- 2026-12-26T21:09Z started
+- 2026-12-26T21:09Z In its full run with the installer and the signature rule: 52009046582.

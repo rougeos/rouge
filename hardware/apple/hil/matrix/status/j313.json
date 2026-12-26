@@ -3,8 +3,8 @@
   "board": "j313",
   "pin": {
     "kernel_release": "7.4.0-rouge-apple",
-    "image_commit": "ac609ba48",
-    "updated_utc": "2026-12-26T14:25:00Z"
+    "image_commit": "0fac40097",
+    "updated_utc": "2026-12-26T21:55:00Z"
   },
   "features": {
     "ane": {
@@ -224,10 +224,10 @@
       "task": null
     },
     "power-profiles": {
-      "state": "partial",
-      "pin": "7.4.0-rouge-apple (9ce7eb480)",
-      "evidence": "cpufreq governors only (ondemand, userspace, performance, schedutil), no profile daemon",
-      "task": "T1186"
+      "state": "pass",
+      "pin": "7.4.0-rouge-apple (0fac40097)",
+      "evidence": "rouge-power-modes=active, platform_profile=balanced (T1620 verified power-saver->low-power and balanced->balanced)",
+      "task": null
     },
     "reboot": {
       "state": "pass",

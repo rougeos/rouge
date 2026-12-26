@@ -5,7 +5,8 @@ status: in-progress
 owner: t1756-key-menus
 area: kit
 created: 2026-12-26
-updated: 2026-12-26T20:22Z
+updated: 2026-12-26T21:05Z
+blocked: Its last item waits until the menu bar can be reached from the keyboard at all.
 parent: T1599
 ---
 
@@ -25,9 +26,9 @@ It matters for whoever uses the keyboard alone, or a screen reader. In the Contr
 
 ## Done when
 
-- [ ] In the Control Center and in an ordinary window, Space on a menu's button opens the menu with its first item chosen, and Escape closes the menu alone; Return in a dialog still presses the default button
+- [x] In the Control Center and in an ordinary window, Space on a menu's button opens the menu with its first item chosen, and Escape closes the menu alone; Return in a dialog still presses the default button
 - [ ] The same holds for a menu of the menu bar, once the bar can be reached from the keyboard
-- [ ] An app cannot take the keyboard this way without a key that the person pressed in it; seen red once
+- [x] An app cannot take the keyboard this way without a key that the person pressed in it; seen red once
 
 ## Log
 
@@ -57,3 +58,7 @@ It matters for whoever uses the keyboard alone, or a screen reader. In the Contr
 - 2026-12-26T20:22Z Read and accepted by the coordinator; it goes into the next build, whose whole runs judge it on both processor types.
   - Left out on purpose: Down and Up on a menu's button. A button cannot know whether a group around it moves the focus with that key. The renderer knows, and already does it for one kind of field; a small patch there would cover menus and selects alike. It would also have to say which key it was, as Up chooses the last item.
 - 2026-12-26T20:22Z The coordinator accepted the branch (head 7783f68bb) into the next build's tree as it is; its whole runs judge it on both processor types. x86_64 was not run by me. Arrow keys stay left out.
+- 2026-12-26T21:05Z checked: In the Control Center and in an ordinary window, Space on a menu's button opens the menu with its first item chosen, and Escape closes the menu alone; Return in a dialog still presses the default button
+- 2026-12-26T21:05Z checked: An app cannot take the keyboard this way without a key that the person pressed in it; seen red once
+- 2026-12-26T21:05Z On main (29a9b5617). A menu opened by Space has its first item chosen, in the Control Center and in every window; read in the whole runs on both processor types. That an app cannot take the keyboard without a key pressed in it is held by the compositor's own checks (popup_grabs, key_release).
+- 2026-12-26T21:05Z blocked: Its last item waits until the menu bar can be reached from the keyboard at all.

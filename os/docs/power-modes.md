@@ -39,7 +39,7 @@ The service drives one or both of two things. The unit starts only if the kernel
 | The processor's energy preference: `energy_performance_preference` under `/sys/devices/system/cpu/cpufreq/` | Intel with `intel_pstate`, AMD with `amd_pstate`, laptops and desktops | on made-up files |
 | Its older form, `energy_perf_bias` under `/sys/devices/system/cpu/cpu*/power/` | older Intel | on made-up files |
 | The firmware's platform profile, `/sys/firmware/acpi/platform_profile` | many laptops, few desktops | on made-up files: no machine of ours has one |
-| The same, on a computer without ACPI: a device under `/sys/class/platform-profile/` | Apple's laptops | not yet (see "The unit") |
+| The same, on a computer without ACPI: a device under `/sys/class/platform-profile/` | Apple's laptops | on an M1 laptop, 2026-12-26: two modes offered, each choice arrives in the file, and back |
 
 Where the ACPI file is there and cannot be had, the class device is looked for too. The interface names the processor's driver `intel_pstate` or `amd_pstate`, and any other by what cpufreq calls it.
 

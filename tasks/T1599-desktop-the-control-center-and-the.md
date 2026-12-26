@@ -5,7 +5,7 @@ status: in-progress
 owner: kit-coordinator
 area: kit
 created: 2026-12-26
-updated: 2026-12-26T17:25Z
+updated: 2026-12-26T20:41Z
 blocked: waiting for the owner's answer
 waiting: the owner
 parent: T203
@@ -70,3 +70,4 @@ Lean: 1
 - 2026-12-26T17:25Z The page is read, accepted and on main (662bdd7d6). The owner is asked how long a notification is kept; nothing in the first two steps waits for that.
   - The first step is handed out now: the column that the clock opens, with volume, brightness, the battery, Dark Mode, contrast and motion.
   - The notice after a power cut stays until it is closed: it is the fourth on the list of those that do.
+- 2026-12-26T20:41Z The second step has begun: the desktop's own notices, banners and Do Not Disturb (T1781). Until the owner has said how long a notice is kept, it is a week, one value in the code.
