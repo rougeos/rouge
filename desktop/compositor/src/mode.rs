@@ -241,6 +241,16 @@ pub fn saved_of(w: &Window) -> Option<(Rectangle<i32, Logical>, Rectangle<i32, L
     with(w, |m| m.saved)
 }
 
+/// Its screen moved `by` points to the right: the place kept for it goes with it.
+pub fn shift_saved(w: &Window, by: i32) {
+    with(w, |m| {
+        if let Some((r, area)) = &mut m.saved {
+            r.loc.x += by;
+            area.loc.x += by;
+        }
+    });
+}
+
 /// The person starts resizing the window: they have chosen a size, so a
 /// crop no longer stands.
 pub fn crop_clear(w: &Window) {

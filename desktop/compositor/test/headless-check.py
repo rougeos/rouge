@@ -25590,6 +25590,43 @@ def screens_own(renderer, target, work):
         on_window = b("pointer")
         say(on_layer.endswith("at 100 10") and on_window.endswith("at 10 50"),
             f"the pointer crosses to the second screen, and what is under it is told where: a layer surface '{on_layer}', a window '{on_window}'")
+
+        # A scale, a size and a rate changed with windows open: the screen to the right of a
+        # changed one moves with its windows, and nothing on it changes.
+        def at():
+            return max((w for w in ask(ctl, {"cmd": "windows"})["windows"] if w["x"] >= 400), key=lambda w: w["width"])["x"], sized(62)["x"]
+
+        def changed(command, **words):
+            r = ask(ctl, {"cmd": command, **words})
+            assert r["ok"], r
+            time.sleep(0.3)
+            return at()
+
+        was = at()
+        smaller = changed("set_scale", output="HEADLESS-1", scale=2)
+        kept = b("states")
+        back = changed("set_scale", output="HEADLESS-1", scale=1)
+        wider = changed("test_screen_set", output="HEADLESS-1", width=1000)
+        again = changed("test_screen_set", output="HEADLESS-1", width=800)
+        say(smaller == (was[0] - 400, was[1] - 400) and back == was and wider == (was[0] + 200, was[1] + 200) and again == was
+            and kept == "states max 1 full 0 size 400 300",
+            f"the second screen's windows go with it as the first changes its size: {was}, at scale 2 {smaller}, back {back}, "
+            f"wider {wider}, back {again}, '{kept}'")
+
+        changed("test_screen_set", output="HEADLESS-2", refresh=60)
+        slow = len(json.loads(b("pace 1000 0", 30))["told"])
+        changed("test_screen_set", output="HEADLESS-2", width=1200, height=900)
+        fitted = b("states")
+        size = png_rgba(ask(ctl, {"cmd": "picture", "output": "HEADLESS-2"})["png"])[:2]
+        say(40 <= slow <= 70 and fitted == "states max 1 full 0 size 600 450" and size == (1200, 900),
+            f"its own rate and size changed: {slow} callbacks in a second at 60 Hz, '{fitted}', a picture of {size}")
+
+        timed = ask(ctl, {"cmd": "bench", "frames": 2, "output": "HEADLESS-2"}, timeout=30)
+        cost = ask(ctl, {"cmd": "frame_cost", "mode": "times", "output": "HEADLESS-2"})
+        none = ask(ctl, {"cmd": "bench", "frames": 2, "output": "HEADLESS-9"})
+        ask(ctl, {"cmd": "frame_cost", "mode": "off"})
+        say(timed["ok"] and len(timed["ms"]) == 2 and cost["ok"] and not none["ok"],
+            f"the bench and the frame's cost are asked of a screen by name: {timed['ok']}, {cost['ok']}, {none}")
     finally:
         for p in probes:
             p.p.kill()

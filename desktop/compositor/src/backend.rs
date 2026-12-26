@@ -543,13 +543,7 @@ impl Comp {
     /// Another headless screen, to the right of the last, tops aligned (the check's words). Its
     /// name.
     pub fn add_screen(&mut self, width: u32, height: u32, hz: u32, scale: f64) -> Result<String, String> {
-        let max = self.max_texture.max(64) as u32;
-        if !(64..=max.min(16384)).contains(&width) || !(64..=max.min(16384)).contains(&height) {
-            return Err(format!("a side is between 64 and {} pixels", max.min(16384)));
-        }
-        if !(10..=480).contains(&hz) {
-            return Err("refresh is between 10 and 480 Hz".into());
-        }
+        self.headless_refusal(width, height, hz)?;
         let size: Size<i32, Physical> = (width as i32, height as i32).into();
         let s120 = crate::scale::to_120(scale).ok_or("not a scale")?;
         let scale = s120 as f64 / 120.0;
@@ -583,6 +577,46 @@ impl Comp {
         self.pointer_moved = true;
         self.schedule_redraw();
         Ok(name)
+    }
+
+    /// What a headless screen cannot be.
+    fn headless_refusal(&self, width: u32, height: u32, hz: u32) -> Result<(), String> {
+        let max = (self.max_texture.max(64) as u32).min(16384);
+        if !(64..=max).contains(&width) || !(64..=max).contains(&height) {
+            return Err(format!("a side is between 64 and {max} pixels"));
+        }
+        if !(10..=480).contains(&hz) {
+            return Err("refresh is between 10 and 480 Hz".into());
+        }
+        Ok(())
+    }
+
+    /// A headless screen's size in pixels and rate, each kept where it is not given.
+    pub fn set_headless(&mut self, screen: ScreenId, width: Option<u32>, height: Option<u32>, hz: Option<u32>) -> Result<(), String> {
+        let output = self.screens[screen].output.clone();
+        let Some(now) = output.current_mode() else { return Err("no mode".into()) };
+        let width = width.unwrap_or(now.size.w as u32);
+        let height = height.unwrap_or(now.size.h as u32);
+        let hz = hz.unwrap_or((now.refresh / 1000) as u32);
+        self.headless_refusal(width, height, hz)?;
+        let mode = Mode { size: (width as i32, height as i32).into(), refresh: hz as i32 * 1000 };
+        let scale = self.scale(screen);
+        if let Some(why) = crate::scale::logical_refused((mode.size.w, mode.size.h), scale, self.max_texture as i64) {
+            return Err(why);
+        }
+        let Backend::Headless(h) = &mut self.backend else { return Err("headless only".into()) };
+        if mode.size != now.size {
+            let fresh = Head::new(&mut h.gfx, mode.size, &output)?;
+            let head = head_of(&mut h.heads, screen);
+            (head.buffer, head.size, head.damage, head.age) = (fresh.buffer, fresh.size, fresh.damage, 0);
+            output.set_preferred(mode);
+            self.change_screen(screen, scale, None, Some(mode))?;
+        } else {
+            output.change_current_state(Some(mode), None, None, None);
+            output.set_preferred(mode);
+            self.schedule_redraw();
+        }
+        Ok(())
     }
 
     /// Whether the screen is ours now: always, with none.

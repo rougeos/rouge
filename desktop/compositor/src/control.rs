@@ -198,7 +198,7 @@ enum Request {
     Frames { output: Option<String> },
     /// What a frame is made of (cost.rs): `mode` "off", "times" or "pixels" switches the
     /// looking; without it, what was counted. Nothing drawn changes.
-    FrameCost { mode: Option<String>, age: Option<usize> },
+    FrameCost { mode: Option<String>, age: Option<usize>, output: Option<String> },
     /// Each output's scale, its default and why.
     Scale,
     /// The screen's connectors, their CRTC and primary plane: their
@@ -351,7 +351,7 @@ enum Request {
     /// frame drawn as a real frame is, through `draw_sparing` (T588: its
     /// cost on a frame with nothing wrong, against the same frames drawn
     /// without it).
-    Bench { frames: usize, reblur: Option<bool>, watched: Option<bool> },
+    Bench { frames: usize, reblur: Option<bool>, watched: Option<bool>, output: Option<String> },
     /// A window's corner radius in points, declared for it (until the shape
     /// protocol, stage 4); 0 takes it away.
     TestRadius { id: u64, radius: u32 },
@@ -387,6 +387,8 @@ enum Request {
     /// Another headless screen, right of the last (screens.rs): its size in pixels, its rate
     /// (60 Hz) and its scale (1).
     TestScreenAdd { width: u32, height: u32, refresh: Option<u32>, scale: Option<f64> },
+    /// A headless screen's size in pixels and its rate, each as it was where not given.
+    TestScreenSet { output: String, width: Option<u32>, height: Option<u32>, refresh: Option<u32> },
     /// A window's shadow piece as the frame asks it (frames.rs,
     /// `shadow_key`), shown at a place: whether it is painted yet.
     TestShadow { radius: u32, active: bool, dark: Option<bool>, x: i32, y: i32 },
@@ -1121,7 +1123,10 @@ fn handle_request(state: &mut Comp, req: Request) -> (Value, Option<Vec<u8>>) {
             Ok(screen) => json!({"ok": true, "frames": state.screens[screen].frames, "uptime_ms": state.ms_since_start()}),
             Err(e) => json!({"ok": false, "error": e}),
         },
-        Request::FrameCost { mode, age } => state.frame_cost(mode.as_deref(), age),
+        Request::FrameCost { mode, age, output } => match named_screen(state, output.as_deref()) {
+            Ok(screen) => state.frame_cost(screen, mode.as_deref(), age),
+            Err(e) => json!({"ok": false, "error": e}),
+        },
         Request::TestClick { .. } | Request::TestButton { .. } | Request::TestDrag { .. } | Request::TestMotion { .. } | Request::TestKey { .. } | Request::Close { .. } | Request::TestPiece { .. }
             | Request::TestScroll { .. }
             | Request::TestAxis { .. }
@@ -1131,6 +1136,7 @@ fn handle_request(state: &mut Comp, req: Request) -> (Value, Option<Vec<u8>>) {
             | Request::TestMaxTexture { .. }
             | Request::TestDrawTime { .. }
             | Request::TestScreenAdd { .. }
+            | Request::TestScreenSet { .. }
             | Request::TestShadow { .. }
             | Request::TestLookup { .. }
             | Request::TestQuietOver
@@ -1374,6 +1380,12 @@ fn handle_request(state: &mut Comp, req: Request) -> (Value, Option<Vec<u8>>) {
             Ok(name) => json!({"ok": true, "output": name}),
             Err(e) => json!({"ok": false, "error": e}),
         },
+        Request::TestScreenSet { output, width, height, refresh } => {
+            match named_screen(state, Some(&output)).and_then(|screen| state.set_headless(screen, width, height, refresh)) {
+                Ok(()) => json!({"ok": true}),
+                Err(e) => json!({"ok": false, "error": e}),
+            }
+        }
         Request::TestDrawTime { ms, once } => {
             state.backend.set_draw_time(ms.min(1000), once == Some(true));
             json!({"ok": true})
@@ -1411,7 +1423,9 @@ fn handle_request(state: &mut Comp, req: Request) -> (Value, Option<Vec<u8>>) {
             let set = is_set.then(|| (mode.unwrap_or_default(), slow == Some(true), (calls == Some(true)).then_some(scale)));
             json!({"ok": true, "times": state.backend.card_times(set)})
         }
-        Request::Bench { frames, reblur, watched } => match state.bench_frames(state.main_screen(), frames.min(500), reblur.unwrap_or(false), watched.unwrap_or(false)) {
+        Request::Bench { frames, reblur, watched, output } => match named_screen(state, output.as_deref())
+            .and_then(|screen| state.bench_frames(screen, frames.min(500), reblur.unwrap_or(false), watched.unwrap_or(false)))
+        {
             Ok(ms) => json!({"ok": true, "ms": ms}),
             Err(e) => json!({"ok": false, "error": e}),
         },

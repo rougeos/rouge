@@ -244,7 +244,7 @@ macro_rules! scene_input {
             gone: &$c.leaving.gone,
             front_full: $c.mode_front_fullscreen(screen),
             cover: $c.lock.cover($c.screens[screen].output.current_scale().fractional_scale()),
-            cost: $c.cost.as_ref(),
+            cost: $c.cost.as_ref().filter(|_| $c.cost_screen == screen),
         }
     }};
 }
@@ -2464,9 +2464,9 @@ impl Comp {
 
     /// Ask for a frame. Nothing is drawn until something asks.
     ///
-    /// It asks every screen for one, which with one screen is what each caller means. A caller that
-    /// knows its screen is to say so once there are more (step 2): a pass that finds nothing to draw
-    /// on one screen still takes time from the others', all of them on this thread.
+    /// It asks every screen for one: for what is not one screen's. A caller that knows the screens
+    /// says which (`schedule_redraw_on`), for a pass that finds nothing to draw on one screen still
+    /// takes time from the others', all of them on this thread.
     pub fn schedule_redraw(&mut self) {
         let mut queued = false;
         for screen in self.screens.ids() {

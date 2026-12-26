@@ -280,6 +280,8 @@ pub struct Comp {
     pub backend: Backend,
     /// Set while the control socket looks at what a frame is made of (cost.rs).
     pub cost: Option<std::cell::RefCell<crate::cost::Cost>>,
+    /// The screen whose frames `cost` is of.
+    pub cost_screen: ScreenId,
     pub control_path: Option<PathBuf>,
 
     pub next_window_id: u64,
@@ -557,6 +559,7 @@ impl Comp {
             max_texture: crate::scale::SHRINK_MAX_SIDE as i32,
             backend,
             cost: None,
+            cost_screen: ScreenId::FIRST,
             control_path,
             next_window_id: 1,
             last_take_out: None,
