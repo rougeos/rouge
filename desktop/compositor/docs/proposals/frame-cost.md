@@ -21,6 +21,9 @@ are never on together, so the counting is in none of the times. `"off"` (the sta
     python3 -I test/frame-cost.py                  # headless, every scene, two sizes
     python3 -I test/frame-cost.py --read SECONDS   # in the running session
 
+Headless, the scene `two-screens` (T985) adds a 5120x2880 screen at 2 beside one of 2560x1600 at 2,
+with a moving window on each, and reads each screen by itself. It has no figure below yet.
+
 It says how much is drawn and where our processor time goes. Frames, late frames and the longest gap
 on a real machine are the OS's script: `lab/smooth.sh -n NAME --levers none --loads none`.
 

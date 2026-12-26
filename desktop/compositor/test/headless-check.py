@@ -25281,7 +25281,7 @@ STEP_SECONDS = {
     "first_place": (5, 5), "layer_first": (2, 2), "first_click": (4, 4), "pieces": (4, 4),
     "shadow_reach": (8, 9), "protocol": (2, 3), "cascade": (1, 1), "bad_options": (2, 2), "frame_rule": (0, 0), "window_frames": (2, 3),
     "held_menu": (9, 9), "menu_drag": (10, 10), "popup_grabs": (2, 2), "key_release": (7, 0), "popup_parents": (1, 1), "control_file": (1, 2), "speed": (1, 1), "display_props": (1, 1), "faults": (1, 1), "scale_after": (15, 15), "frame_cost": (2, 2), "screens": (8, 8), "screens_own": (8, 8),
-    "held_pictures": (6, 6), "screens_go": (27, 27),
+    "held_pictures": (6, 6), "screens_go": (27, 27), "screens_pace": (15, 15),
     # T1360: on a hosted arm64 runner (gh-51562051273, gh-51564951745).
     "lock_table": (14, 0), "lock_input": (25, 0), "lock_cover": (13, 13), "lock_starts": (5, 0),
     # T1505: with its three cases of a piece that shows nothing (gh-51667812416).
@@ -26273,6 +26273,148 @@ def screens_go(renderer, target, work):
         stop(comp, log)
 
 
+def screens_pace(renderer, target, work):
+    """What a second screen costs the first (T985, step 2, part D): a pass goes through the windows
+    that reach its screen, what reaches onto the other is drawn there, nothing of one screen wakes
+    the other, and of two passes that are due the one whose refresh is nearer is drawn first."""
+    rt = os.path.join(work, renderer + "-screens-pace")
+    os.mkdir(rt, 0o700)
+    comp, ctl, cenv, log = start(renderer, target, rt, "wayland-screens-pace", {"ROUGE_COMPOSITOR_TEST_INPUT": "1"})
+    probes = []
+    say = lambda ok, what: check(ok, f"{renderer}: {what} (screens pace)")
+
+    def done(command, **words):
+        r = ask(ctl, {"cmd": command, **words}, timeout=30)
+        assert r["ok"], (command, words, r)
+        time.sleep(0.2)
+        return r
+
+    frames = lambda output: ask(ctl, {"cmd": "frames", "output": output})["frames"]
+    windows = lambda: ask(ctl, {"cmd": "windows"})["windows"]
+    sized = lambda width: next(w for w in windows() if w["width"] == width)
+    pic = lambda output: png_rgba(ask(ctl, {"cmd": "picture", "output": output})["png"])[2]
+    motion = lambda x, y: done("test_motion", x=x, y=y)
+    button = lambda x, y, state: done("test_button", x=x, y=y, state=state)
+
+    def passes(output):
+        f = frames(output)
+        return f["drawn"] + f["empty"]
+
+    def still(do):
+        """The passes of the second screen while `do` is done."""
+        before = passes("HEADLESS-2")
+        do()
+        time.sleep(0.2)
+        return passes("HEADLESS-2") - before
+
+    def opened(size, rgb):
+        probes.append(Probe(target, cenv))
+        probes[-1](f"toplevel {size} {rgb}")
+        return probes[-1]
+
+    def dragged(p, width, x, y):
+        """The window of that width taken by a point inside it and dropped with that point at (x, y)."""
+        w = sized(width)
+        button(w["x"] + 20, w["y"] + 20, "press")
+        p("serial")
+        p("move")
+        motion(x, y)
+        button(x, y, "release")
+
+    try:
+        done("test_screen_add", width=800, height=600)
+        a, b, c = opened("200 150", "3355aa"), opened("120 90", "aa3355"), opened("100 80", "33aa55")
+        dragged(c, 100, SIZE[0] + 300, 100)
+        c("extra 20 60 40 00ff00")
+        time.sleep(0.3)
+        on_second = [w for w in windows() if w["x"] >= SIZE[0] + 100]
+        walked = frames("HEADLESS-1")["windows"], frames("HEADLESS-2")["windows"]
+        say(len(on_second) == 21 and walked == (2, 21),
+            f"a pass goes through its own screen's windows alone: {walked} on the first and the second, {len(on_second)} of 23 on the second")
+        heard = len(json.loads(c("pace 500 0", 30))["told"])
+        say(heard >= 20, f"and each of them hears of its screen's frames: {heard} in half a second")
+
+        # A menu of a window with no shadow that reaches onto the other screen.
+        dragged(b, 120, SIZE[0] - 120 + 20 - 10, 320)
+        w = sized(120)
+        assert w["x"] + w["width"] == SIZE[0] - 10, w
+        b(f"popup-at {SIZE[0] + 40 - (w['x'] + 10)} 40 100 40 ff8800")
+        time.sleep(0.2)
+        menu = pixel(pic("HEADLESS-2"), 40, w["y"] + 50)
+        say(close(menu, (255, 136, 0)) and frames("HEADLESS-2")["windows"] == 22,
+            f"a menu that leaves its screen is drawn on the other: {menu}, {frames('HEADLESS-2')['windows']} windows there")
+        b("popup-destroy")
+
+        # The shadow of a window that stops short of the edge.
+        b("shape radius 18")
+        b("shape commit")
+        time.sleep(0.3)
+        shade, bare = pixel(pic("HEADLESS-2"), 2, w["y"] + 45), pixel(pic("HEADLESS-2"), 2, 590)
+        say(sum(shade) + 3 < sum(bare), f"a shadow that reaches onto the other screen is drawn there: {shade} beside {bare}")
+
+        # A window that fills the first screen, beside the second.
+        a("maximize")
+        time.sleep(0.3)
+        a.p.stdin.write("damages 1 16 32 1000000\n")
+        a.p.stdin.flush()
+        time.sleep(0.3)
+        mine = passes("HEADLESS-1")
+        other = still(lambda: time.sleep(0.5))
+        mine = passes("HEADLESS-1") - mine
+        say(mine >= 20 and other == 0, f"a window that fills the first screen and animates asks nothing of the second: {mine} passes there, {other} here")
+
+        def moving():
+            for i in range(30):
+                ask(ctl, {"cmd": "test_motion", "x": 100 + 7 * i, "y": 200})
+                time.sleep(0.02)
+
+        other = still(moving)
+        say(other <= 1, f"the pointer moving on the first asks nothing of the second: {other} passes")
+
+        a.p.kill()
+        time.sleep(0.3)
+        w = sized(120)
+        dragged(b, 120, 320, 320)
+
+        def dragging():
+            w = sized(120)
+            button(w["x"] + 20, w["y"] + 20, "press")
+            b("serial")
+            b("move")
+            for i in range(30):
+                ask(ctl, {"cmd": "test_motion", "x": 320 + 5 * i, "y": 320})
+                time.sleep(0.02)
+            button(465, 320, "release")
+
+        other = still(dragging)
+        say(other <= 1, f"a window moved on the first asks nothing of the second: {other} passes")
+
+        b("popup 60 60 ff0000")
+        b("popup-exit standard")
+        time.sleep(0.3)
+        was = ask(ctl, {"cmd": "leaving"})["leaving"]["stats"]["made"]
+        other = still(lambda: b("popup-destroy"))
+        made = ask(ctl, {"cmd": "leaving"})["leaving"]["stats"]["made"] - was
+        say(made == 1 and other <= 2, f"a menu that fades on the first asks nothing of the second but the pass at its end: {made} faded, {other} passes")
+
+        # Both due at once: the 120 Hz screen's refresh is nearer than the 30 Hz one's.
+        done("test_screen_set", output="HEADLESS-1", refresh=30)
+        done("test_screen_set", output="HEADLESS-2", refresh=120)
+        done("test_draw_time", ms=8, output="HEADLESS-1")
+        time.sleep(0.3)
+        was = frames("HEADLESS-1")["drawn"], frames("HEADLESS-2")["drawn"]
+        done("set_desktop_corners", radius=12, corners="all")
+        first, second = frames("HEADLESS-1"), frames("HEADLESS-2")
+        at = first["recent"][-1][0], second["recent"][-1][0]
+        say(first["drawn"] == was[0] + 1 and second["drawn"] == was[1] + 1 and at[1] < at[0],
+            f"of two passes that are due the nearer refresh's is drawn first: at {at[1]:.1f} ms on the second (120 Hz), {at[0]:.1f} on the first (30 Hz)")
+    finally:
+        for p in probes:
+            p.p.kill()
+            p.close()
+        stop(comp, log)
+
+
 def shard_of(units, spec):
     """The K-th of N parts of the (renderer, step) pairs, by spec "K/N". Every
     pair is put in exactly one part: the longest first, each into the part
@@ -26313,7 +26455,7 @@ def main():
     ap.add_argument("--pictures", help="a folder to keep pictures to look at in (fill_wallpaper)")
     ap.add_argument("--touchpad-target", help="where desktop/touchpad's tools are built (touchpad_replay)")
     a = ap.parse_args()
-    steps = [run, protocol, popup_grabs, held_menu, menu_drag, key_release, popup_parents, surface_parents, shell, layer_first, callback_times, late_pass, cascade, windows_return, session_ready, stage1, painter, painter_front, window_frames, server_frames, shapes, dark_fallback, corner_grips, window_align, grip_band, shape_review, modes, stuck, first_place, own_size, first_click, lesser, control_file, speed, display_props, shadow_reach, buffer_format, corners_any, corners_review, crowds, outermost, cursors, cursor_pictures, scrolling, toolkits, glides, holds, pinches, touchpad, desktop_corners, wallpaper, focus_feed, desktop_press, activation, dialogs, pointer_lookup, system_keys, launcher, launcher_edges, opening, opening_edges, named_app, focus_after_menu, popup_keyboard, bar_menus, pieces, pieces_review, faults, scales, scale_ways, scale_review, scale_follow, scale_follow_review, scale_after, scale_cost, materials, card_times, blur_look, material_move, fills, popup_exit, lock_table, lock_input, lock_cover, lock_starts, fill_wallpaper, unreadable, connections, behind, asked_unread, buffers_held, sandboxed, copied_types, nobody_there, app_scaled, kept_awake, app_states, drag_picture, frame_cost, screens, screens_own, held_pictures, screens_go]
+    steps = [run, protocol, popup_grabs, held_menu, menu_drag, key_release, popup_parents, surface_parents, shell, layer_first, callback_times, late_pass, cascade, windows_return, session_ready, stage1, painter, painter_front, window_frames, server_frames, shapes, dark_fallback, corner_grips, window_align, grip_band, shape_review, modes, stuck, first_place, own_size, first_click, lesser, control_file, speed, display_props, shadow_reach, buffer_format, corners_any, corners_review, crowds, outermost, cursors, cursor_pictures, scrolling, toolkits, glides, holds, pinches, touchpad, desktop_corners, wallpaper, focus_feed, desktop_press, activation, dialogs, pointer_lookup, system_keys, launcher, launcher_edges, opening, opening_edges, named_app, focus_after_menu, popup_keyboard, bar_menus, pieces, pieces_review, faults, scales, scale_ways, scale_review, scale_follow, scale_follow_review, scale_after, scale_cost, materials, card_times, blur_look, material_move, fills, popup_exit, lock_table, lock_input, lock_cover, lock_starts, fill_wallpaper, unreadable, connections, behind, asked_unread, buffers_held, sandboxed, copied_types, nobody_there, app_scaled, kept_awake, app_states, drag_picture, frame_cost, screens, screens_own, held_pictures, screens_go, screens_pace]
     if a.touchpad_target:
         TOUCHPAD_TARGET[0] = a.touchpad_target
     if a.pictures:
