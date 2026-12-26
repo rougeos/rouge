@@ -23,13 +23,18 @@
 //   encode      the batch written as text; apply: handed to the native module and decoded there
 //   tree ...    the renderer's own steps of a frame, from its log: view, commit, layout, text, paint, apply
 //   upload, record, submit, present, acquire   what it hands to the card, and the wait for a buffer
-//   frame       all of the drawing thread's frame
+//   frame       the drawing thread's frame, from the start of the draw to its hand-over. A commit that ran
+//               before it, as the batch arrived, is not in it, though its steps are counted to this frame.
+//   work        the processor's steps of a frame added up: commit, paint, upload, record, submit. view,
+//               layout, text and apply are parts of commit and are not added again, and the two waits for the
+//               card are left out. It can be more than `frame`, for the reason above.
 //   card        the card's time a frame, from the kernel's record of the app's use of it (an average)
 import { spawn } from "node:child_process";
 import { closeSync, existsSync, mkdirSync, mkdtempSync, openSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { connect } from "node:net";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
+import { PARTS, WHOLE, workMs } from "./app_frame_work.mjs";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const args = process.argv.slice(2);
@@ -300,6 +305,7 @@ function read(base, { before, after, window, cores, sizes }) {
   const times = {
     react, encode: inside.map(b => b.encodeMs), apply: inside.map(b => b.applyMs),
     ...steps(later),
+    work: later.map(f => workMs({ ...f, record: f.encode })),
   };
   const drawn = after.desktop.drawn - before.desktop.drawn;
   const js = key => ends.counted.js[key] - begins.counted.js[key], native = key => ends.counted.native[key] - begins.counted.native[key];
@@ -308,6 +314,8 @@ function read(base, { before, after, window, cores, sizes }) {
     // Each frame's own work of the processor by step: the two waits for the card are left out.
     first: steps(frames.slice(0, FIRST)),
     work: later.map(f => ({ view: f.view, commit: f.commit, layout: f.layout, text: f.text, paint: f.paint, apply: f.apply, upload: f.upload, record: f.encode, submit: f.submit })),
+    // All of them, the first ones too: a key typed is one frame or two, so typing is also read by the key.
+    allWork: sum(frames.map(f => workMs({ ...f, record: f.encode }))),
     changed: frames.filter(f => f.change).length, isAllWhole: frames.length > 0 && frames.every(f => f.whole), asked: asked.filter(at => at >= begins.at && at <= ends.at).length, times, window: `${window.width}x${window.height}`, report: ends.report,
     frames: frames.length, seconds: (ends.ns - begins.ns) / 1e9,
     batches: js("commits"), ops: js("ops"), bytes: js("bytes"), views: native("views"), built: native("built"),
@@ -349,11 +357,14 @@ function table(size, scene, runs) {
   const cards = runs.map(r => r.card).filter(v => v !== undefined), desktop = runs.map(r => r.desktopPx).filter(v => v !== undefined);
   const why = runs.flatMap(r => r.why), damage = runs.flatMap(r => r.damage), cores = runs.flatMap(r => r.cores);
   // Which step makes the slow tail: the hundredth of the frames with the most work of the processor's own.
-  const work = runs.flatMap(r => r.work), total = f => sum(Object.values(f)) / 1e6;
+  const work = runs.flatMap(r => r.work), total = workMs;
   const slow = [...work].sort((a, b) => total(b) - total(a)).slice(0, Math.max(1, Math.ceil(work.length / 100)));
   const mean = (list, key) => sum(list.map(f => f[key] ?? 0)) / list.length / 1e6;
-  const steps = Object.keys(work[0]).map(k => [k, mean(slow, k), mean(work, k)]).sort((a, b) => b[1] - b[2] - (a[1] - a[2])).slice(0, 3);
-  lines.push(`   the slowest hundredth (${slow.length} frames), where it is above an average frame: ${steps.map(([k, s, all]) => `${k} ${s.toFixed(2)} (${all.toFixed(2)})`).join(", ")}`);
+  const above = keys => keys.map(k => [k, mean(slow, k), mean(work, k)]).sort((a, b) => b[1] - b[2] - (a[1] - a[2]));
+  const shown = list => list.map(([k, s, all]) => `${k} ${s.toFixed(2)} (${all.toFixed(2)})`).join(", ");
+  lines.push(`   the slowest hundredth (${slow.length} frames), where it is above an average frame: ${shown(above(WHOLE).slice(0, 3))}; of its commit: ${shown(above(PARTS))}`);
+  const keys = sum(runs.map(r => r.report.typed ?? 0));
+  if (keys) lines.push(`   by the key: ${(sum(runs.map(r => r.frames)) / keys).toFixed(2)} frames and ${(sum(runs.map(r => r.allWork)) / keys).toFixed(2)} ms of work, the first frames too (a key is one frame or two, so a frame's figures mix both)`);
   lines.push(
     `   a frame: ${each("batches")} batches, ${each("ops")} ops, ${each("bytes")} bytes, ${each("views")} views run, ${each("built")} elements built`,
     `   in the window (middle): ${middle("nodes")} nodes, ${middle("shaped")} texts shaped, ${middle("instances")} shapes handed to the card; nodes laid out again: not told`,
