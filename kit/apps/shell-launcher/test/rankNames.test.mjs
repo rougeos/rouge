@@ -1,10 +1,11 @@
-// What a typed text finds in the launcher, and in which order (src/rankApps.ts).
+// What a typed text finds in the launcher, and in which order (src/rankNames.ts).
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { MOST_FOUND, foldApps, rankApps } from "../src/rankApps.ts";
+import { filterNames, foldNames, rankNames } from "../src/rankNames.ts";
 
 const APPS = ["Files", "Settings", "Task Manager", "Tasks", "Éditeur de texte", "Office Files", "Profiles", "Παιχνίδια", "日本語入力", "V8 Studio Code"];
-const find = (text, names = APPS) => rankApps(foldApps(names.map((name) => ({ id: name, name, icon: undefined }))), text).map((app) => app.name);
+const MOST = 8;
+const find = (text, names = APPS) => rankNames(foldNames(names.map((name) => ({ name }))), text, MOST).map((app) => app.name);
 
 test("the name's start, a word's start, the first letters, then anywhere", () => {
   assert.deepEqual(find("files"), ["Files", "Office Files", "Profiles"]);
@@ -29,6 +30,12 @@ test("neither case, accents nor the space around count, in any script", () => {
 
 test("of those found the same way, the list's order; and no more than a choice", () => {
   const names = Array.from({ length: 20 }, (_, i) => `App ${20 - i}`);
-  assert.deepEqual(find("app", names), names.slice(0, MOST_FOUND));
+  assert.deepEqual(find("app", names), names.slice(0, MOST));
   assert.deepEqual(find("nothing"), []);
+});
+
+test("a list that keeps its order: every one that is found, the first ones first", () => {
+  const names = foldNames(["Close Window", "New Window", "Open", "Window"].map((name) => ({ name })));
+  assert.deepEqual(filterNames(names, "win").map((c) => c.name), ["Close Window", "New Window", "Window"]);
+  assert.deepEqual(filterNames(names, "").map((c) => c.name), ["Close Window", "New Window", "Open", "Window"]);
 });

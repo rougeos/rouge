@@ -1,0 +1,96 @@
+// One command of an app. In the launcher it says whose it is and where it is in the menus, so that the
+// next time it is found there. In the list of shortcuts both are over it already.
+//
+// At its end is its shortcut, always: both places teach it. In the launcher one that is on has its
+// check before the shortcut: a menu never shows both on a row (menuList.tsx), but this row has the room.
+//
+// One that cannot run now takes the one color of what cannot be used, the first ink at 40% (T862),
+// its name and its keys alike.
+import type { FC, RefObject } from "react";
+import { AppIcon, Icon } from "@rouge-kit/components";
+import { formatShortcut } from "@rouge-kit/commands";
+import { appWindow, check } from "@rouge-kit/icons";
+import type { HostNode } from "@rouge-kit/react";
+import { tiwi } from "@rouge-kit/style";
+import { ICON_SIZE } from "./iconSize.ts";
+import { ResultRow } from "./resultRow.tsx";
+import type { AppCommand } from "./useAppCommands.ts";
+import type { LauncherApp } from "./useLauncherApps.ts";
+
+//
+// Props.
+//
+
+interface CommandRowProps {
+  readonly command: AppCommand;
+  /** In the launcher: whose it is. */
+  readonly app: LauncherApp | undefined;
+  readonly isSelected: boolean;
+  readonly rowRef?: RefObject<HostNode | null>;
+  readonly testID: string;
+  readonly onRun: (command: AppCommand) => void;
+}
+
+//
+// Style.
+//
+
+const Name = tiwi.text`
+  min-w-0
+  text-sm
+  truncate
+
+  ${{
+    disabled: "text-primary/40",
+  }}
+`;
+
+const Place = tiwi.text`
+  grow
+  w-0
+  text-sm
+  text-secondary
+  truncate
+
+  ${{
+    selected: "text-accent-ink",
+  }}
+`;
+
+const Keys = tiwi.text`
+  shrink-0
+  text-sm
+  text-secondary
+
+  ${{
+    selected: "text-accent-ink",
+    disabled: "text-primary/40",
+  }}
+`;
+
+//
+// Component.
+//
+
+export const CommandRow: FC<CommandRowProps> = props => {
+  const { command, app, isSelected, rowRef, testID, onRun } = props;
+  const { name, place, shortcut, isChecked, isDisabled } = command;
+
+  return (
+    <ResultRow
+      label={name}
+      size={app ? "regular" : "compact"}
+      isSelected={isSelected}
+      isDisabled={isDisabled}
+      rowRef={rowRef}
+      testID={`${testID}-command-${command.id}`}
+      onPress={() => onRun(command)}
+    >
+      {app ? <AppIcon icon={app.icon} size={22} decodedSize={ICON_SIZE} standIn={<Icon icon={appWindow} size={18} />} /> : null}
+      <Name role="none" $disabled={isDisabled}>{name}</Name>
+      <Place role="none" $selected={isSelected}>{app ? place.join(" › ") : ""}</Place>
+      {app && isChecked ? <Icon icon={check} size={16} /> : null}
+      {shortcut ? <Keys role="none" $selected={isSelected} $disabled={isDisabled}>{formatShortcut(shortcut)}</Keys> : null}
+    </ResultRow>
+  );
+};
