@@ -163,6 +163,8 @@ def run(work, side):
     b = None
     try:
         judge("front", settles((a, True)), seen(a))
+        # Low enough that the next one, which opens in the middle, has it whole under itself.
+        place(a, "a", 290, 220)
         token = ask(side.ctl, {"cmd": "test_token"})["token"]
         b = Several(work, side, "over", kit={**KEPT, "id": "com.rougeos.test.SeveralOver"}, ids="b", n=3, env={"XDG_ACTIVATION_TOKEN": token})
         wait_for(lambda: b.window("b"), 5, 0.02)
