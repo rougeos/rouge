@@ -17,3 +17,13 @@ StartLimitIntervalSec=0
 Type=oneshot
 # "-": the program follows whatever became of it.
 ExecStart=-/usr/bin/true
+# It needs nothing.
+CapabilityBoundingSet=
+NoNewPrivileges=yes
+ProtectSystem=strict
+ReadOnlyPaths=/run
+ProtectHome=yes
+PrivateDevices=yes
+PrivateNetwork=yes
+SystemCallFilter=~@aio
+SystemCallErrorNumber=EPERM
