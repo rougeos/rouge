@@ -23187,8 +23187,9 @@ def edge(renderer, target, work):
             x = next((x for x in range(SIZE[0]) if row[x * 4:x * 4 + 4] != without[x * 4:x * 4 + 4]), SIZE[0])
             d.say({"area": "back"})
             d.rests()
-            half, want = int(SIZE[0] / scale) // 2, SIZE[0] - end * scale
-            say(end == half and abs(x - want) <= 1.5 and d.row() == without, f"at {scale} ({way}) it goes in by half the screen at most, {end} points of {half}: from pixel {x} on (want {want:.0f}), and back")
+            half, want = d.do("scale")["outputs"][0]["usable"][2] // 2, SIZE[0] - end * scale
+            # (Two pictures may have a pixel or two alike at the edge.)
+            say(end == half and abs(x - want) <= 3 and d.row() == without, f"at {scale} ({way}) it goes in by half the screen at most, {end} points of {half}: from pixel {x} on (want {want:.0f}), and back")
     finally:
         d.close()
 
@@ -23266,6 +23267,19 @@ def edge_ends(renderer, target, work):
         now = d.told()[-1]
         say(near[0] < near[1] and now == {"end": 0, "backs": backs + 2, "why": "lock"}, f"the lock gives it back at once, and an ask meanwhile is over: {near[0]} off the desktop and {near[1]} off the column in the first frame, {now}")
         say(d.is_at(0) and d.typed() == (1, 0), "unlocked, it is still away, and the keyboard is the window's")
+        d.into()
+        d.say({"area": "back"})
+        wait_for(lambda: d.told()[-1]["end"] == 0, 3)
+        between = d.edge_in(d.row())
+        d.do("lock")
+        n = d.drawn()[0]
+        wait_for(lambda: d.drawn()[0] > n, 2, 0.005)
+        row = d.row()
+        near = far(row, d.away), far(row, d.inn)
+        stage_is(d.ctl, "locked", 5)
+        d.do("unlock")
+        stage_is(d.ctl, "open")
+        say(between and near[0] < near[1] / 4, f"nor does it go on over an edge on its way back, {between} in at that time: {near[0]} off the desktop and {near[1]} off the column")
 
         # The surface, and an ask that waits for it. (The movement is seen by now: from here on the edge is
         # where it goes at once.)
@@ -28840,8 +28854,9 @@ STEP_SECONDS = {
     "launcher": (16, 16),
     # The same: 8.9 s and 8.9 s.
     "launcher_edges": (9, 9),
-    # T1731: 28.4 s pixman, 28.2 s gles on a hosted arm64 runner; its ends without the movement of the last half.
-    "edge": (28, 28), "edge_ends": (22, 22),
+    # T1731: 33.0 s pixman, 33.1 s gles on a hosted arm64 runner (gh-51992499452); its ends 21.7 s
+    # and 21.7 s, and 2.5 s for a lock on the way back since.
+    "edge": (33, 33), "edge_ends": (24, 24),
     # T455: 19.4 s pixman, 19.5 s gles on a hosted arm64 runner; its edges 21.2 s and
     # 21.1 s on run 51463737468.
     "opening": (20, 20),

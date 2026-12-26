@@ -587,6 +587,10 @@ impl Comp {
         let e = &mut self.edge;
         let was_in = e.end > 0;
         if e.wanted.take().is_none() && !was_in {
+            // (It may be on its way back still.)
+            if why.is_at_once() {
+                self.edge_moves(true);
+            }
             return false;
         }
         (e.end, e.why) = (0, Some(why));
