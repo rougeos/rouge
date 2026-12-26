@@ -1,89 +1,42 @@
 import type { FC } from 'react'
-import { createFileRoute } from '@tanstack/react-router'
+import { Link, createFileRoute } from '@tanstack/react-router'
 import tiwi from 'tiwi'
 import { BRAND } from '../brand'
-
-//
-// Constants.
-//
-
-const PILLARS = [
-  {
-    title: 'Immutable base',
-    summary: 'Built from source with pinned inputs, verified on disk, and updated as an atomic image.',
-  },
-  {
-    title: 'Rust desktop',
-    summary: 'A Wayland desktop environment and app framework designed for responsiveness and quiet craft.',
-  },
-  {
-    title: 'Agent workspaces',
-    summary: 'Containerized development environments and isolated desktops backed by continuous snapshots.',
-  },
-] as const
+import { BentoCard } from '../components/bentoCard'
+import { BentoGrid } from '../components/bentoGrid'
+import { Eyebrow } from '../components/eyebrow'
+import { FeatureGroup, FeatureGroupItem } from '../components/featureGroup'
+import { SectionContainer } from '../components/sectionContainer'
+import { useLocale } from '../i18n'
 
 //
 // Style.
 //
 
-const Page = tiwi.main`
-  mx-auto
-  flex
-  min-h-screen
+const HeroStack = tiwi.div`
   max-w-3xl
-  flex-col
-  justify-between
-  px-6
-  py-16
+  space-y-6
 `
 
-const HeroSection = tiwi.section`
-  space-y-8
-`
-
-const StatusBadge = tiwi.div`
-  inline-flex
-  items-center
-  gap-2
-  px-3
-  py-1
-
-  rounded-full
-  border
-  border-line-1
-  bg-surface-2
-
-  text-xs
-  font-medium
-  text-secondary
-`
-
-const StatusDot = tiwi.span`
-  h-2
-  w-2
-  rounded-full
-  bg-accent
-`
-
-const Intro = tiwi.div`
-  space-y-4
-`
-
-const Heading = tiwi.h1`
-  text-4xl
+const HeroTitle = tiwi.h1`
+  text-3xl
+  leading-tight
   font-semibold
-  tracking-tight
   text-primary
+  sm:text-5xl
+  sm:leading-tight
 `
 
-const Tagline = tiwi.p`
+const HeroTagline = tiwi.p`
   max-w-2xl
-  text-lg
+  text-base
   leading-relaxed
   text-secondary
+  sm:text-xl
+  sm:leading-relaxed
 `
 
-const Description = tiwi.p`
+const HeroDescription = tiwi.p`
   max-w-2xl
   text-sm
   leading-relaxed
@@ -92,93 +45,94 @@ const Description = tiwi.p`
 
 const Actions = tiwi.div`
   flex
-  flex-wrap
-  items-center
+  flex-col
   gap-3
+  pt-1
+  sm:flex-row
+  sm:flex-wrap
+  sm:items-center
 `
 
-const ActionLink = tiwi.a`
+const PrimaryActionLink = tiwi(Link)`
   inline-flex
+  min-h-11
   items-center
-  px-4
-  py-2
+  justify-center
   rounded-lg
+  bg-inverse
+  px-4
+  py-2.5
+  text-sm
+  font-medium
+  text-on-inverse
+  transition-opacity
+  hover:opacity-85
+  sm:min-h-0
 
   focus-visible:outline-none
   focus-visible:ring-2
   focus-visible:ring-focus-ring
-
-  ${{
-    $defaultVariants: {
-      intent: 'primary',
-    },
-    intent: {
-      primary: `
-        bg-inverse
-        text-sm
-        font-medium
-        text-on-inverse
-        transition-opacity
-        hover:opacity-85
-      `,
-      secondary: `
-        border
-        border-line-1
-        bg-surface-2
-        font-mono
-        text-xs
-        text-primary
-        transition-colors
-        hover:bg-fill-2
-      `,
-    },
-  }}
 `
 
-const PillarGrid = tiwi.div`
-  grid
-  gap-4
-  pt-4
-  sm:grid-cols-3
-`
-
-const PillarCard = tiwi.article`
-  space-y-2
-  rounded-xl
+const SecondaryActionLink = tiwi(Link)`
+  inline-flex
+  min-h-11
+  items-center
+  justify-center
+  rounded-lg
   border
-  border-line-0
+  border-line-1
   bg-surface-2
-  p-4
+  px-4
+  py-2.5
+  text-sm
+  font-medium
+  text-primary
+  transition-colors
+  hover:bg-fill-2
+  sm:min-h-0
+
+  focus-visible:outline-none
+  focus-visible:ring-2
+  focus-visible:ring-focus-ring
 `
 
-const PillarTitle = tiwi.h2`
+const ExternalActionLink = tiwi.a`
+  inline-flex
+  min-h-11
+  items-center
+  justify-center
+  rounded-lg
+  px-3
+  py-2.5
   text-sm
+  font-medium
+  text-secondary
+  transition-colors
+  hover:bg-fill-1
+  hover:text-primary
+  sm:min-h-0
+
+  focus-visible:outline-none
+  focus-visible:ring-2
+  focus-visible:ring-focus-ring
+`
+
+const SectionStack = tiwi.div`
+  space-y-8
+`
+
+const SectionIntro = tiwi.div`
+  max-w-2xl
+  space-y-2
+`
+
+const SectionTitle = tiwi.h2`
+  text-2xl
+  leading-tight
   font-semibold
   text-primary
-`
-
-const PillarSummary = tiwi.p`
-  text-xs
-  leading-relaxed
-  text-secondary
-`
-
-const Footer = tiwi.footer`
-  mt-16
-  flex
-  flex-wrap
-  items-center
-  justify-between
-  gap-4
-  border-t
-  border-line-0
-  pt-6
-  text-xs
-  text-tertiary
-`
-
-const StackNote = tiwi.span`
-  font-mono
+  sm:text-3xl
 `
 
 //
@@ -186,46 +140,81 @@ const StackNote = tiwi.span`
 //
 
 const HomePage: FC = () => {
+  const { t, localize } = useLocale()
+
   return (
-    <Page>
-      <HeroSection>
-        <StatusBadge>
-          <StatusDot aria-hidden="true" />
-          <span>Early development</span>
-        </StatusBadge>
+    <>
+      <SectionContainer spacing="hero">
+        <HeroStack>
+          <Eyebrow hasAccentDot>{t('brand.statusLabel')}</Eyebrow>
+          <HeroTitle>{BRAND.name}</HeroTitle>
+          <HeroTagline>{t('brand.tagline')}</HeroTagline>
+          <HeroDescription>{t('brand.description')}</HeroDescription>
+          <Actions>
+            <PrimaryActionLink to={localize('/guide')}>{t('home.cta.guide')}</PrimaryActionLink>
+            <SecondaryActionLink to={localize('/rfds')}>{t('home.cta.rfds')}</SecondaryActionLink>
+            <ExternalActionLink href={BRAND.repoUrl} target="_blank" rel="noreferrer">
+              {t('home.cta.github')}
+            </ExternalActionLink>
+          </Actions>
+        </HeroStack>
+      </SectionContainer>
 
-        <Intro>
-          <Heading>{BRAND.name}</Heading>
-          <Tagline>{BRAND.tagline}</Tagline>
-          <Description>{BRAND.description}</Description>
-        </Intro>
+      <SectionContainer spacing="compact" hasTopBorder>
+        <SectionStack>
+          <SectionIntro>
+            <Eyebrow>{t('home.highlights.eyebrow')}</Eyebrow>
+            <SectionTitle>{t('home.highlights.title')}</SectionTitle>
+          </SectionIntro>
 
-        <Actions>
-          <ActionLink $intent="primary" href={BRAND.repoUrl} target="_blank" rel="noreferrer">
-            View source on GitHub
-          </ActionLink>
-          <ActionLink $intent="secondary" href="/api/health">
-            GET /api/health
-          </ActionLink>
-        </Actions>
+          <BentoGrid columns="3">
+            <BentoCard
+              eyebrow={t('home.highlights.card1.eyebrow')}
+              title={t('home.highlights.card1.title')}
+              description={t('home.highlights.card1.description')}
+              surface="raised"
+            />
+            <BentoCard
+              eyebrow={t('home.highlights.card2.eyebrow')}
+              title={t('home.highlights.card2.title')}
+              description={t('home.highlights.card2.description')}
+              surface="well"
+            />
+            <BentoCard
+              eyebrow={t('home.highlights.card3.eyebrow')}
+              title={t('home.highlights.card3.title')}
+              description={t('home.highlights.card3.description')}
+              surface="raised"
+            />
+          </BentoGrid>
+        </SectionStack>
+      </SectionContainer>
 
-        <PillarGrid>
-          {PILLARS.map(pillar => (
-            <PillarCard key={pillar.title}>
-              <PillarTitle>{pillar.title}</PillarTitle>
-              <PillarSummary>{pillar.summary}</PillarSummary>
-            </PillarCard>
-          ))}
-        </PillarGrid>
-      </HeroSection>
-
-      <Footer>
-        <span>
-          {BRAND.name} &middot; {BRAND.domain}
-        </span>
-        <StackNote>TanStack Start &middot; Cloudflare Workers</StackNote>
-      </Footer>
-    </Page>
+      <SectionContainer spacing="compact">
+        <FeatureGroup
+          title={t('home.principles.title')}
+          description={t('home.principles.description')}
+          columns="3"
+          hasTopBorder
+        >
+          <FeatureGroupItem
+            title={t('home.principles.item1.title')}
+            meta={t('home.principles.item1.meta')}
+            description={t('home.principles.item1.description')}
+          />
+          <FeatureGroupItem
+            title={t('home.principles.item2.title')}
+            meta={t('home.principles.item2.meta')}
+            description={t('home.principles.item2.description')}
+          />
+          <FeatureGroupItem
+            title={t('home.principles.item3.title')}
+            meta={t('home.principles.item3.meta')}
+            description={t('home.principles.item3.description')}
+          />
+        </FeatureGroup>
+      </SectionContainer>
+    </>
   )
 }
 
