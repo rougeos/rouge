@@ -139,7 +139,7 @@ pub(crate) fn rich_style(size: f32, ink: rune::Color, dark: bool) -> RichStyle {
     let mut style = RichStyle { heading_weight: Some(TITLE.1), marker: Some(ink), ..RichStyle::default() };
     style.heading_sizes[0] = TITLE.0 / size;
     let look = theme::task_box();
-    let color = |c: kit_core::style::values::ColorValue| paint::color(c.resolve(dark));
+    let color = |c| paint::cv(&c, dark);
     style.task = TaskStyle { fill: color(look.fill), edge: color(look.edge), done: color(look.done), check: color(look.check) };
     style
 }

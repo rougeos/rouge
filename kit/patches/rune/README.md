@@ -3083,6 +3083,42 @@ size.
 - **Upstream**: a candidate.
 - **In the pin** since 2026-12-24: `451f0b41` (in `451f0b41`, tag `pin-2026-12-24l`), on `32f6fcd0`.
 
+### Text: a title line, and the sizes of headings from the field (T791)
+
+- **What**: `proposed/title-line.patch`. A field's first line may be its document's title
+  (`TextEdit::set_title_line`): drawn as a heading of level 1, a paragraph in the model, never an
+  item of a list, and nothing about it to undo. `RichStyle` takes the headings' sizes, as multiples
+  of the text's, and their weight.
+
+  An empty heading above other lines is as tall as one with words. It was as tall as the text, so the
+  page moved when a title's last letter went.
+- **Defaults**: the sizes and the weight that were built in. A field without a title line changes
+  only where a heading is empty.
+- **Tests**: none in the renderer but the literal of one. In the framework: behaviour
+  `document-lists` (`an-empty-title-is-as-tall`, `not-in-the-title`).
+- **Upstream**: the headings' sizes and the empty heading, a candidate; the title line, ours.
+
+### Text: a task as a third kind of list item (T791)
+
+- **What**: `proposed/task-items.patch`. `Block::Task` beside bullets and numbers, with the same
+  nesting, Return and Backspace. Its box is drawn where a bullet is; a press on it reaches the field's
+  `on_input_press` with its line (`InputPress::task`) and leaves the caret.
+
+  Return in an empty nested item, of any kind, goes up one level. It ended the whole list.
+- **Defaults**: nothing draws a task unless the app sets one; Return in an empty nested item changes
+  for every rich field.
+- **Tests**: none in the renderer. In the framework: behaviour `document-lists`.
+- **Upstream**: a candidate.
+
+### A task in a text field is a checkbox for assistive clients (T791)
+
+- **What**: `proposed/task-items-accessible.patch`. Each task is a node round its line's text, as a
+  heading is: a checkbox with the line as its name, whose press is the press on the box.
+- **Unchanged**: bullets and numbers; a field past 64 KB, whose lines are no nodes.
+- **Tests**: none in the renderer. In the framework: behaviour `document-lists`
+  (`a-task-is-a-checkbox`, `a-reader-presses-it`), read over AT-SPI.
+- **Upstream**: a candidate, with the one before it.
+
 ## Open
 
 - A window on the CPU painter whose frame first needs the GPU (an effect slot, a shader) paints that frame once on the CPU without it, then moves to the GPU (seen in T226 on a software adapter). Our scenes avoid it by staying plain without a real GPU (docs/scenes.md, "Without a GPU"); a later use on a machine that has a GPU but opens a window on the CPU painter may meet it: the fix would keep the previous picture until the GPU draws.
