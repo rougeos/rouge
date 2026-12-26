@@ -492,7 +492,7 @@ fn signin_with(name: &str, mut pw: impl Secret, noted: bool, caller: Option<&Uni
                 note_signin(name);
             }
             let signins = svc().area.read_note(name).signin;
-            return Ok(json!({"already": true, "signins": signins, "adopted_bytes": adopted, "seconds": t0.elapsed().as_secs_f64()}));
+            return Ok(with_lost(name, json!({"already": true, "signins": signins, "adopted_bytes": adopted, "seconds": t0.elapsed().as_secs_f64()})));
         }
         let cleared = folder::clear_stale(name)?;
         // The full check before anything is opened, mounted or any user ID
@@ -525,7 +525,7 @@ fn signin_with(name: &str, mut pw: impl Secret, noted: bool, caller: Option<&Uni
                 let node = crate::dm::node(&folder::dm_name(name)?)?;
                 space::before_mount(name, dev.image(), &node).map_err(maybe_full)?
             };
-            let top = folder::mount_top(name).map_err(maybe_full)?;
+            let top = folder::mount_top_at_sign_in(name, || note_lost(name, true)).map_err(maybe_full)?;
             let sized = space::after_mount(name, &plan, dev.image(), &top.to_string_lossy());
             let note = if sized.is_ok() { folder_copy(&top, &rec) } else { None };
             // A failure goes straight to the close protocol, which unmounts
@@ -558,10 +558,10 @@ fn signin_with(name: &str, mut pw: impl Secret, noted: bool, caller: Option<&Uni
             note_signin(name);
         }
         let signins = svc().area.read_note(name).signin;
-        Ok(json!({"already": false, "signins": signins, "slot": slot, "activate_seconds": activated, "cleared": cleared,
+        Ok(with_lost(name, json!({"already": false, "signins": signins, "slot": slot, "activate_seconds": activated, "cleared": cleared,
                   "folder_copy": note, "session": session, "seconds": t0.elapsed().as_secs_f64(),
                   "fs_found": plan.found, "fs_size": size, "upgraded": plan.shrink_to.is_some(), "allocated_bytes": plan.allocated,
-                  "space_seconds": plan.seconds, "taken_back": plan.taken_back, "space": space_v}))
+                  "space_seconds": plan.seconds, "taken_back": plan.taken_back, "space": space_v})))
     })
 }
 
@@ -665,7 +665,7 @@ fn note_signin(name: &str) {
     let _l = notes_lock().lock().unwrap_or_else(|e| e.into_inner());
     let area = &svc().area;
     let last = area.record_names().unwrap_or_default().iter().filter_map(|n| area.read_note(n).signin).max();
-    let note = Note { signin: Some(last.map_or(1, |n| n.saturating_add(1))), unsaved: false };
+    let note = Note { signin: Some(last.map_or(1, |n| n.saturating_add(1))), unsaved: false, ..area.read_note(name) };
     if let Err(e) = area.write_note(name, &note) {
         eprintln!("{name}: the note of the sign-in: {e}");
     }
@@ -679,6 +679,34 @@ fn note_unsaved(name: &str) {
     let note = Note { unsaved: true, ..area.read_note(name) };
     if let Err(e) = area.write_note(name, &note) {
         eprintln!("{name}: the note of what was not saved: {e}");
+    }
+}
+
+/// Kept until an answer of a sign-in has said it: a log of this person's
+/// folder was set aside (task T1621).
+fn note_lost(name: &str, lost: bool) -> Res<()> {
+    let _l = notes_lock().lock().unwrap_or_else(|e| e.into_inner());
+    let area = &svc().area;
+    let note = area.read_note(name);
+    if note.lost == lost {
+        return Ok(());
+    }
+    area.write_note(name, &Note { lost, ..note }).map_err(|e| format!("{name}: the note of the log set aside: {e}"))
+}
+
+/// A sign-in's answer, saying what is still to be said.
+fn with_lost(name: &str, mut v: Value) -> Value {
+    if svc().area.read_note(name).lost {
+        v["last_changes_lost"] = json!(true);
+    }
+    v
+}
+
+/// An answer that said `last_changes_lost` was written. The caller holds the
+/// account's lock.
+pub(crate) fn lost_was_said(name: &str) {
+    if let Err(e) = note_lost(name, false) {
+        eprintln!("{e}");
     }
 }
 
@@ -1609,6 +1637,9 @@ fn serve_one(mut stream: UnixStream) {
         let _ = w.set_write_timeout(Some(std::time::Duration::from_secs(10)));
     }
     let wrote = w.write_all(text.as_bytes()).is_ok();
+    if wrote && resp["last_changes_lost"] == true {
+        screen_locked(&user, || lost_was_said(&user));
+    }
     util::zero(&mut text);
     util::scrub(&mut resp);
     // A floor held for an update lasts as long as the caller's connection,

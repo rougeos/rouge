@@ -278,11 +278,13 @@ impl Intent {
 
 /// What the sign-in screen shows of an account beside its record: the place
 /// of its last sign-in among all of them (greater is later; a count, since
-/// the clock can jump), and whether a sign-out since could not save all.
+/// the clock can jump), whether a sign-out since could not save all, and
+/// whether a sign-in set a log aside and no answer has said so yet (`lost`).
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Note {
     pub signin: Option<u64>,
     pub unsaved: bool,
+    pub lost: bool,
 }
 
 /// The account service's part of the machine area.
@@ -372,7 +374,7 @@ impl Area {
             None
         });
         let Some(v) = v else { return Note::default() };
-        Note { signin: v["signin"].as_u64(), unsaved: v["unsaved"] == true }
+        Note { signin: v["signin"].as_u64(), unsaved: v["unsaved"] == true, lost: v["lost"] == true }
     }
 
     pub fn write_note(&self, name: &str, note: &Note) -> Res<()> {
@@ -383,7 +385,7 @@ impl Area {
         }
         // Also for one a killed service made and did not sync.
         fsync_dir(&self.root)?;
-        let data = serde_json::to_vec(&serde_json::json!({"signin": note.signin, "unsaved": note.unsaved})).map_err(|e| e.to_string())?;
+        let data = serde_json::to_vec(&serde_json::json!({"signin": note.signin, "unsaved": note.unsaved, "lost": note.lost})).map_err(|e| e.to_string())?;
         write_atomic(&self.note_path(name), &data, 0o600)
     }
 
@@ -614,7 +616,7 @@ mod tests {
         let a = Area::open(&d).unwrap();
         assert_eq!(a.read_note("u1"), Note::default());
         assert!(!a.remove_note("u1").unwrap());
-        let note = Note { signin: Some(3), unsaved: true };
+        let note = Note { signin: Some(3), unsaved: true, lost: true };
         a.write_note("u1", &note).unwrap();
         assert_eq!(a.read_note("u1"), note);
         std::fs::write(d.join("notes/u1.json"), b"{\"signin\": ").unwrap();

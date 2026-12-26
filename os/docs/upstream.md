@@ -27,6 +27,12 @@ It lists every change the base system carries on someone else's source, and says
 
 What a report of the first row would rest on is in task T270's log: the table of cuts on both architectures (10 cuts a row, with and without the patch), the block traces that show which write is late, and the two outside readings' findings. The patch's own header says what it does not cover.
 
+## Seen, not patched
+
+| Project (version we pin) | What we saw | State |
+| --- | --- | --- |
+| Linux (7.4), btrfs | A fast fsync does not wait for a direct write still on its way (`fs/btrfs/file.c` `btrfs_sync_file`, `ordered-data.c`). Read in the source, not reproduced. | Not reported |
+
 One more finding in Flatpak waits for the owner's answer on task T277 (whether it is reported to its project first). Nothing about it is written here until then.
 
 ## Observed, no patch

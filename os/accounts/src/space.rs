@@ -3943,6 +3943,7 @@ mod tests {
 /// Run: sudo unshare -m --propagation private <test binary> --ignored space::root
 #[cfg(test)]
 mod root {
+    use std::collections::BTreeSet;
     use super::*;
     use crate::folder::{self, Disk};
     use crate::mounts;
@@ -3963,6 +3964,30 @@ mod root {
     /// Lines of the kernel log about loop devices or btrfs errors.
     fn kernel_errors() -> usize {
         out("dmesg | grep -ciE 'critical space|I/O error|BTRFS (error|critical)|forced readonly|Transaction aborted' || true").trim().parse().unwrap_or(0)
+    }
+
+    /// The names in the kernel log of the devices of `user`'s open folder and
+    /// of the images' partition: added to `to`.
+    fn devices(user: &str, to: &mut BTreeSet<String>) {
+        let node = crate::dm::node(&folder::dm_name(user).unwrap()).unwrap();
+        let dm = node.trim_start_matches("/dev/");
+        to.insert(dm.to_string());
+        to.extend(out(&format!("ls /sys/block/{dm}/slaves; findmnt -no SOURCE {} | sed 's|/dev/||'", folder::IMAGES)).split_whitespace().map(String::from));
+    }
+
+    /// The same lines as `kernel_errors` counts, of `devices` only and after
+    /// the time `since`: the log is the whole machine's.
+    fn errors_of(devices: &BTreeSet<String>, since: f64) -> Vec<String> {
+        out("dmesg | grep -iE 'critical space|I/O error|BTRFS (error|critical)|forced readonly|Transaction aborted' || true")
+            .lines()
+            .filter(|l| logged_at(l) > since && l.split(|c: char| !c.is_ascii_alphanumeric() && c != '-').any(|w| devices.contains(w)))
+            .map(String::from)
+            .collect()
+    }
+
+    /// The time of a line of dmesg.
+    fn logged_at(line: &str) -> f64 {
+        line.trim_start_matches('[').split(']').next().and_then(|t| t.trim().parse().ok()).unwrap_or(0.0)
     }
 
     /// The service's paths in this namespace, and a btrfs of `size` at the
@@ -6044,7 +6069,9 @@ mod root {
         create("other", 1 << 30);
         let vk = create("sa", 8 << 30);
         sign_in("sa", &vk).unwrap();
-        let errors = kernel_errors();
+        let since = logged_at(&out("dmesg | tail -1"));
+        let mut own = BTreeSet::new();
+        devices("sa", &mut own);
         for ms in [60_000u64, 1200, 500, 200] {
             let sums0 = fill_and_empty("sa", 60, |i| i >= 54);
             let (used, t0) = (size_of("sa") - statfs_free("sa"), Instant::now());
@@ -6065,7 +6092,8 @@ mod root {
             sign_in("sa", &vk).unwrap();
             rule_holds("sa");
             assert_eq!(sums("sa"), sums0);
-            assert_eq!(kernel_errors(), errors);
+            devices("sa", &mut own);
+            assert_eq!(errors_of(&own, since), Vec::<String>::new());
         }
         sign_out("sa");
     }

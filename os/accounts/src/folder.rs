@@ -26,7 +26,7 @@ use crate::sys::{self, Beneath};
 use crate::volume;
 use std::ffi::CString;
 use std::os::fd::{AsRawFd, FromRawFd};
-use std::os::unix::fs::{OpenOptionsExt, PermissionsExt};
+use std::os::unix::fs::{FileExt, OpenOptionsExt, PermissionsExt};
 use std::path::{Path, PathBuf};
 use std::sync::MutexGuard;
 use std::time::{Duration, Instant};
@@ -43,6 +43,8 @@ use crate::steps::NOT_AN_IMAGE;
 /// a device that supports it, so it is turned off by name. Space freed while
 /// open goes back only at a shrink (no trim: spec 26 section 10, "The cut").
 const OPTIONS: &str = "compress=zstd:1,nodiscard";
+/// Where btrfs keeps its first superblock.
+const SUPERBLOCK: u64 = 64 << 10;
 /// The LUKS2 header and key-slot area: allocated before formatting, so that
 /// header writes never need new space on the partition.
 const HEADER_BYTES: i64 = 16 << 20;
@@ -102,7 +104,13 @@ fn c(s: &str) -> Res<CString> {
 }
 
 fn mount(src: Option<&str>, target: &str, fstype: Option<&str>, flags: libc::c_ulong, data: Option<&str>) -> Res<()> {
-    let (s, t, f, d) = (src.map(c).transpose()?, c(target)?, fstype.map(c).transpose()?, data.map(c).transpose()?);
+    mount_errno(src, target, fstype, flags, data).map_err(|e| e.1)
+}
+
+/// `mount`, a refusal of mount(2) with its error number.
+fn mount_errno(src: Option<&str>, target: &str, fstype: Option<&str>, flags: libc::c_ulong, data: Option<&str>) -> Result<(), (Option<i32>, String)> {
+    let text = |s: &str| c(s).map_err(|e| (None, e));
+    let (s, t, f, d) = (src.map(text).transpose()?, text(target)?, fstype.map(text).transpose()?, data.map(text).transpose()?);
     let p = |x: &Option<CString>| x.as_ref().map(|v| v.as_ptr()).unwrap_or(std::ptr::null());
     // SAFETY: valid C strings or NULL, as mount(2) accepts.
     let r = unsafe { libc::mount(p(&s), t.as_ptr(), p(&f), flags, p(&d).cast()) };
@@ -112,12 +120,13 @@ fn mount(src: Option<&str>, target: &str, fstype: Option<&str>, flags: libc::c_u
         // refusal the kernel gives no reason for must be traceable.
         use std::os::unix::fs::MetadataExt;
         let dev = src.and_then(|s| std::fs::metadata(s).ok()).map(|m| format!(" (device {}:{})", libc::major(m.rdev()), libc::minor(m.rdev())));
-        return Err(format!(
+        let said = format!(
             "mount(2) of {} {}{} on {target}, flags {flags:#x}: {e}",
             fstype.unwrap_or("-"),
             src.unwrap_or("-"),
             dev.unwrap_or_default()
-        ));
+        );
+        return Err((e.raw_os_error(), said));
     }
     Ok(())
 }
@@ -185,23 +194,73 @@ fn io(what: &str, e: std::io::Error) -> String {
 
 /// Mount the top level of the open device at the staging path.
 pub fn mount_top(user: &str) -> Res<PathBuf> {
+    mount_top_errno(user).map_err(|e| e.1)
+}
+
+fn mount_top_errno(user: &str) -> Result<PathBuf, (Option<i32>, String)> {
+    let other = |e: String| (None, e);
     // Refused rather than mounted where it would reach every namespace made
     // as a slave of /run (review L-5).
-    private_stage().map_err(|e| format!("{user}: the stage is not private, so the folder is not opened: {e}"))?;
+    private_stage().map_err(|e| other(format!("{user}: the stage is not private, so the folder is not opened: {e}")))?;
     let st = stage_of(user);
-    std::fs::create_dir_all(&st).map_err(|e| format!("mkdir {st}: {e}"))?;
+    std::fs::create_dir_all(&st).map_err(|e| other(format!("mkdir {st}: {e}")))?;
     if !mounts::is_mounted(&st) {
         // The kernel's node for this mapping, not the udev link: a link not
         // yet moved off a retired mapping of the same name never gets
         // mounted (section 6.6).
-        let dev = crate::dm::node(&dm_name(user)?)?;
-        mount(Some(&dev), &st, Some("btrfs"), libc::MS_NODEV | libc::MS_NOSUID, Some(OPTIONS))?;
+        let dev = dm_name(user).and_then(|n| crate::dm::node(&n)).map_err(other)?;
+        mount_errno(Some(&dev), &st, Some("btrfs"), libc::MS_NODEV | libc::MS_NOSUID, Some(OPTIONS))?;
     }
     // Private: /run is a shared mount, so without this /home/<user> (bound
     // from here) would join this mount's peer group, the folders' own binds
     // would propagate back under it, and it could not be unmounted.
-    mount(None, &st, None, libc::MS_PRIVATE, None)?;
+    mount(None, &st, None, libc::MS_PRIVATE, None).map_err(other)?;
     Ok(PathBuf::from(st))
+}
+
+/// `mount_top` for a sign-in (task T1621). A folder whose log cannot be
+/// played back does not mount: the log is then set aside, once, and the
+/// folder opens as at its last commit, without what was written after it.
+/// `mark` is run before that, to keep that the person is to be told.
+pub fn mount_top_at_sign_in(user: &str, mark: impl FnOnce() -> Res<()>) -> Res<PathBuf> {
+    let failed = match mount_top_errno(user).or_else(|_| mount_top_errno(user)) {
+        Ok(top) => return Ok(top),
+        Err(e) => e,
+    };
+    // Not what a lack of room or memory, an interruption or a device in use
+    // says, and nothing that is not the kernel's answer to the mount.
+    let passing = [libc::ENOSPC, libc::ENOMEM, libc::EDQUOT, libc::EINTR, libc::EBUSY];
+    if failed.0.is_none_or(|e| passing.contains(&e)) || !set_log_aside(user, &failed.1, mark)? {
+        return Err(failed.1);
+    }
+    mount_top(user)
+}
+
+/// The log of `user`'s folder set aside, where it is what keeps the folder
+/// from mounting: the file system has one, and mounts without playing it
+/// back. False, with nothing written, otherwise.
+fn set_log_aside(user: &str, failed: &str, mark: impl FnOnce() -> Res<()>) -> Res<bool> {
+    let dev = crate::dm::node(&dm_name(user)?)?;
+    let Some((log_root, generation)) = log_of(&dev)? else { return Ok(false) };
+    let flags = libc::MS_RDONLY | libc::MS_NODEV | libc::MS_NOSUID;
+    if mount(Some(&dev), &stage_of(user), Some("btrfs"), flags, Some("rescue=nologreplay")).is_err() {
+        return Ok(false);
+    }
+    unmount_top(user)?;
+    mark()?;
+    eprintln!("{user:?}: the folder's log cannot be played back and is set aside: the last changes may be missing \
+               (log_root {log_root}, generation {generation}; {failed})");
+    crate::util::must("btrfs", &["rescue", "zero-log", &dev])?;
+    Ok(true)
+}
+
+/// Where the log of the btrfs on `dev` is and the generation of its
+/// superblock; None without a log, or where this is no btrfs.
+fn log_of(dev: &str) -> Res<Option<(u64, u64)>> {
+    let mut sb = [0u8; 104];
+    std::fs::File::open(dev).and_then(|f| f.read_exact_at(&mut sb, SUPERBLOCK)).map_err(|e| format!("{dev}: the superblock: {e}"))?;
+    let at = |i: usize| u64::from_le_bytes(std::array::from_fn(|n| sb[i + n]));
+    Ok((&sb[64..72] == b"_BHRfS_M" && at(96) != 0).then(|| (at(96), at(72))))
 }
 
 pub fn unmount_top(user: &str) -> Res<()> {
@@ -1963,6 +2022,146 @@ mod tests {
         mount_top(user).unwrap();
         attach(user, None).unwrap();
         unmount_top(user).unwrap();
+    }
+
+    /// The folder open as `user`, nothing mounted.
+    fn activate(disk: &Disk, user: &str, vk: &crate::steps::VolumeKey) -> String {
+        sh("udevadm settle -t 10");
+        disk.device(user).unwrap().activate_with_key(&new_dm_name(user).unwrap(), vk).unwrap();
+        crate::dm::node(&dm_name(user).unwrap()).unwrap()
+    }
+
+    fn sh(command: &str) {
+        let _ = std::process::Command::new("/bin/sh").args(["-c", command]).status();
+    }
+
+    /// The tree block at the address the superblock has at `root` (80: of the
+    /// trees; 96: of the log) overwritten, every copy of it.
+    fn damage(dev: &str, root: usize) {
+        use std::os::unix::fs::FileExt;
+        let f = std::fs::OpenOptions::new().read(true).write(true).open(dev).unwrap();
+        let mut sb = [0u8; 104];
+        f.read_exact_at(&mut sb, SUPERBLOCK).unwrap();
+        let address = &sb[root..root + 8];
+        assert_ne!(address, [0; 8], "no tree there");
+        let (mut block, mut at, mut found) = (vec![0u8; 1 << 20], 0u64, 0);
+        loop {
+            let n = f.read_at(&mut block, at).unwrap();
+            if n == 0 {
+                break;
+            }
+            // A tree block says its file system and its own address.
+            for o in (0..n.saturating_sub(4095)).step_by(4096) {
+                if block[o + 32..o + 48] == sb[32..48] && block[o + 48..o + 56] == *address {
+                    f.write_all_at(&[0x5a; 4096], at + o as u64).unwrap();
+                    found += 1;
+                }
+            }
+            at += n as u64;
+        }
+        assert!(found > 0, "the tree block is not on the device");
+        f.sync_all().unwrap();
+    }
+
+    /// A folder as a power cut leaves it, not open: `user/old` in its last
+    /// commit, `user/last` only in its log.
+    fn cut_folder(images: &std::path::Path, user: &str) -> (Disk, crate::steps::VolumeKey) {
+        use std::io::Write;
+        let disk = Disk { home: images.to_path_buf() };
+        let vk = signed_in_folder(&disk, user, b"");
+        let home = home_of(user);
+        std::fs::write(format!("{home}/user/old"), b"old").unwrap();
+        sh(&format!("sync -f {home}/user"));
+        let mut last = std::fs::File::create(format!("{home}/user/last")).unwrap();
+        last.write_all(b"last").unwrap();
+        last.sync_all().unwrap();
+        // The image as it is now, before the close commits.
+        let (image, cut) = (images.join(format!("{user}.home")), images.join("cut"));
+        sh(&format!("cp -p --sparse=always {} {}", image.display(), cut.display()));
+        drop(last);
+        close(user).unwrap();
+        std::fs::rename(&cut, &image).unwrap();
+        (disk, vk)
+    }
+
+    fn open_after(user: &str) -> (bool, bool) {
+        attach(user, None).unwrap();
+        unmount_top(user).unwrap();
+        let has = |f: &str| std::path::Path::new(&format!("{}/user/{f}", home_of(user))).exists();
+        (has("old"), has("last"))
+    }
+
+    // Task T1621: a folder whose log cannot be played back opens with the
+    // log set aside, once; so it does where the service ended between the
+    // command and the mount, the mark made before both.
+    #[test]
+    #[ignore = "needs root in a private mount namespace, libcryptsetup, dm-crypt and btrfs: sudo unshare -m --propagation private <test binary> --ignored"]
+    fn a_folder_whose_log_cannot_be_played_back_opens_without_it() {
+        for ended_between in [false, true] {
+            let images = crate::store::temp_dir("t1621");
+            fresh_paths();
+            let user = "t1621u";
+            let (disk, vk) = cut_folder(&images, user);
+            let dev = activate(&disk, user, &vk);
+            damage(&dev, 96);
+            assert!(mount_top(user).is_err(), "the damaged log did not stop the mount");
+            let mut marks = 0;
+            if ended_between {
+                assert!(set_log_aside(user, "test", || { marks += 1; Ok(()) }).unwrap());
+                assert!(!mounts::is_mounted(&stage_of(user)));
+                close(user).unwrap();
+                activate(&disk, user, &vk);
+            }
+            mount_top_at_sign_in(user, || { marks += 1; Ok(()) }).unwrap();
+            assert_eq!((marks, open_after(user)), (1, (true, false)));
+            close(user).unwrap();
+            activate(&disk, user, &vk);
+            mount_top_at_sign_in(user, || panic!("set aside again")).unwrap();
+            assert_eq!(open_after(user), (true, false));
+            close(user).unwrap();
+            let _ = std::fs::remove_dir_all(&images);
+        }
+    }
+
+    // Task T1621: any other folder that does not open is not written to, nor
+    // is one whose mark cannot be kept.
+    #[test]
+    #[ignore = "needs root in a private mount namespace, libcryptsetup, dm-crypt and btrfs: sudo unshare -m --propagation private <test binary> --ignored"]
+    fn a_folder_that_fails_for_another_reason_is_left_byte_for_byte() {
+        let images = crate::store::temp_dir("t1621no");
+        fresh_paths();
+        let user = "t1621n";
+        let image = images.join(format!("{user}.home"));
+        let (disk, vk) = cut_folder(&images, user);
+        activate(&disk, user, &vk);
+        damage(&crate::dm::node(&dm_name(user).unwrap()).unwrap(), 96);
+        close(user).unwrap();
+        let unkept = std::fs::read(&image).unwrap();
+        activate(&disk, user, &vk);
+        let e = mount_top_at_sign_in(user, || Err("no room for the note".into())).unwrap_err();
+        assert_eq!(e, "no room for the note");
+        close(user).unwrap();
+        assert!(std::fs::read(&image).unwrap() == unkept, "written without the mark");
+        // The trees' root damaged too: it does not mount without the log
+        // either.
+        for log in [true, false] {
+            if !log {
+                activate(&disk, user, &vk);
+                sh(&format!("btrfs rescue zero-log {}", crate::dm::node(&dm_name(user).unwrap()).unwrap()));
+                close(user).unwrap();
+            }
+            let dev = activate(&disk, user, &vk);
+            if log {
+                damage(&dev, 80);
+            }
+            close(user).unwrap();
+            let before = std::fs::read(&image).unwrap();
+            activate(&disk, user, &vk);
+            mount_top_at_sign_in(user, || panic!("set aside")).unwrap_err();
+            close(user).unwrap();
+            assert!(std::fs::read(&image).unwrap() == before, "a refused folder was written to (with a log: {log})");
+        }
+        let _ = std::fs::remove_dir_all(&images);
     }
 
     /// A process in a mount namespace of its own, holding a copy of every
