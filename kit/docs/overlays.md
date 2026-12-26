@@ -121,8 +121,10 @@ Checked by `packages/components/test/menu_exit.py`, and `os.surface.exit` for a 
   text (24 pt, 13 / 18; `MENU_SIZE` in `menu-entry.ts`; the owner, 2026-12-18, T125). A select's
   rows are its trigger's size, so that the chosen row lies over the trigger with its text in the
   same place and the same size.
-- Menu: the trigger opens it with a press, Return, Space or Down (first item highlighted) or Up
-  (last); `{anchor: trigger, side: bottom, align: start, gap: 2, modal, fit}`.
+- Menu: the trigger opens it with a press, or Space, which chooses the first item that can be
+  chosen (so does a screen reader's press); a press of the pointer chooses none. Return is the
+  window's default button's, as on any button, and the arrows do not open it.
+  `{anchor: trigger, side: bottom, align: start, gap: 2, modal, fit}`.
 - One gesture (T137), for a menu button, a menu bar's titles and a select: the pointer's press
   opens the menu at once (not its release), and while the button is held the menu follows the
   pointer as if it were over it: rows light, submenus open after their delay, the safe triangle

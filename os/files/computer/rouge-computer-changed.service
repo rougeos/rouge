@@ -2,6 +2,8 @@
 # computer's answers changed, and its end starts the program. A path unit does
 # not watch while what it started runs, and does not ask later what it missed:
 # if that were the program, a change that comes while it ends would be lost.
+# The end of each service that writes the answers starts it too
+# (50-rouge-computer-*.conf).
 [Unit]
 Description=The computer's language, keyboard, time zone or name changed
 # Never beside the program: a start would be merged into the run under way,
@@ -17,6 +19,8 @@ StartLimitIntervalSec=0
 Type=oneshot
 # "-": the program follows whatever became of it.
 ExecStart=-/usr/bin/true
+# systemd would warn at each start that several units can start this.
+LogLevelMax=err
 # It needs nothing.
 CapabilityBoundingSet=
 NoNewPrivileges=yes

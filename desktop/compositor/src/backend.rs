@@ -15,7 +15,7 @@ use smithay::{
             Bind, ImportDma, Offscreen, Renderer,
             damage::OutputDamageTracker,
             element::Id,
-            gles::{GlesRenderbuffer, GlesRenderer},
+            gles::{Capability, GlesError, GlesRenderbuffer, GlesRenderer},
             pixman::PixmanRenderer,
         },
     },
@@ -506,6 +506,10 @@ pub struct Headless {
     /// Test only (ROUGE_COMPOSITOR_TEST_DMABUF_NODE, with test input): a node whose pictures
     /// are offered to clients, where the screen has no card of its own that would be.
     test_node: Option<DrmNode>,
+    /// Test only (ROUGE_COMPOSITOR_TEST_FENCES=1, with test input): each pass's fence is told to
+    /// the pacing as on a real screen, so that the frame log's `whole` says when the card was done
+    /// with it (the speed trial, test/pack).
+    test_fences: bool,
 }
 
 impl Headless {
@@ -533,6 +537,8 @@ impl Headless {
             test_node: std::env::var_os("ROUGE_COMPOSITOR_TEST_DMABUF_NODE")
                 .filter(|_| std::env::var("ROUGE_COMPOSITOR_TEST_INPUT").as_deref() == Ok("1"))
                 .and_then(|path| DrmNode::from_path(path).ok()),
+            test_fences: std::env::var("ROUGE_COMPOSITOR_TEST_FENCES").as_deref() == Ok("1")
+                && std::env::var("ROUGE_COMPOSITOR_TEST_INPUT").as_deref() == Ok("1"),
         })
     }
 }
@@ -587,8 +593,22 @@ fn gles_gfx() -> Result<HeadlessGfx, String> {
         None => unsafe { EGLDisplay::new(EGLSurfacelessDisplay) }.map_err(|e| format!("EGL surfaceless: {e}"))?,
     };
     let context = EGLContext::new(&display).map_err(|e| format!("EGL context: {e}"))?;
-    let renderer = unsafe { GlesRenderer::new(context) }.map_err(|e| format!("GLES: {e}"))?;
+    let renderer = gles_renderer(context).map_err(|e| format!("GLES: {e}"))?;
     Ok(HeadlessGfx::Gles { renderer, node })
+}
+
+/// The OpenGL ES renderer of both backends: without the library's fences and waits, each of which is
+/// a hand-over of work to the card (T1729; README, "Drawing without the library's fences").
+/// Our one context orders its own work; a second one that shares its pictures would not be ordered
+/// after it, so before there is one the fences must come back (`Capability::Fencing`).
+pub fn gles_renderer(context: EGLContext) -> Result<GlesRenderer, GlesError> {
+    assert!(!context.is_shared(), "the EGL context is shared: the renderer draws without fences, which shared contexts need");
+    // SAFETY: the context is current on no other thread: it was made by the caller and moves into the renderer.
+    unsafe {
+        let capabilities = GlesRenderer::supported_capabilities(&context)?;
+        // (With no OpenGL ES 3 there is none to take out.)
+        GlesRenderer::with_capabilities(context, capabilities.into_iter().filter(|c| !matches!(c, Capability::Fencing)))
+    }
 }
 
 fn pixman_gfx() -> Result<HeadlessGfx, String> {
@@ -676,6 +696,9 @@ impl Comp {
         }
         let now = smithay::backend::input::InputTime::now();
         self.end_under_way(screen, "the screen is gone", now);
+        if screen == self.main_screen() {
+            self.edge_back(crate::edge::Why::Screen);
+        }
         self.leaving.screen_goes(screen);
         if self.screens.is_one() {
             self.darken_screen(screen);
@@ -899,6 +922,7 @@ impl Comp {
         let head = head_of(&mut h.heads, screen);
         let age = head.age;
         let injected = h.fail_renders > 0;
+        let is_told = h.test_fences;
         h.fail_renders = h.fail_renders.saturating_sub(1);
         let (mut failed, mut spared, mut fence, mut is_measured) = (None, None, None, false);
         let result = if injected { Err("injected failure (test)".to_string()) } else { match (&mut h.gfx, &mut head.buffer) {
@@ -920,7 +944,7 @@ impl Comp {
                     let mut target = renderer.bind(fb).map_err(|e| e.to_string())?;
                     let r = head.damage.render_output(renderer, &mut target, age, elems, BG).map_err(|e| format!("{e:?}"))?;
                     // When the card is done with it, asked only where it is measured.
-                    if is_measured {
+                    if is_measured || is_told {
                         fence = r.sync.export();
                     }
                     Ok::<_, String>((damaged(r.damage), r.states))
@@ -1229,5 +1253,17 @@ mod tests {
         let mode = Mode { size: (1920, 1080).into(), refresh: 60_000 };
         let said = new_output("DP-1".into(), panel, mode, 1.0, (1.0, String::new()), &screen).physical_properties();
         assert_eq!([said.make, said.model, said.serial_number], ["ABC", "Screen", "Unknown"]);
+    }
+
+    /// The cause of the count, which the ordinary build cannot take itself (test/calls/ does).
+    #[test]
+    fn the_renderer_makes_no_fences() {
+        let Ok(HeadlessGfx::Gles { renderer, .. }) = gles_gfx() else { panic!("no OpenGL ES here (Mesa's software renderer is enough)") };
+        assert!(!renderer.capabilities().contains(&Capability::Fencing), "the renderer makes fences");
+        assert!(!renderer.egl_context().is_shared(), "the context is shared: without fences nothing orders the two");
+        // Both backends make theirs by `gles_renderer`, not by the library's own way.
+        for source in [include_str!("backend.rs"), include_str!("udev.rs")] {
+            assert!(!source.contains(concat!("GlesRenderer::", "new(")), "a renderer made with every capability");
+        }
     }
 }

@@ -10,6 +10,8 @@
 //!   window is open, and no key or button asked for anything. After that it gives its
 //!   places, and its windows are set aside: nothing comes back into the middle of what
 //!   the person has begun. If the session ends before it is read, it stays as it was.
+//! - **Where the windows were** is had as soon as it is read, before the guard is written:
+//!   an app that names its windows waits for that alone (sessions.rs).
 //! - **Not before the session is in front** once, with its input devices open
 //!   (udev.rs): after a sign-in it starts behind the sign-in screen. That is also when
 //!   it is seen whether Shift is held, which sets aside all of it, at a sign-in alone.
@@ -31,6 +33,11 @@
 //!   so on the disk, which it does not before the session has been in front. It waits for
 //!   `LATE` at the most, and is told of none then: the desktop's program starts it in its
 //!   turn, and it can ask again.
+//! - **An app that asks which of its windows may still come** (T1771), so that it can forget
+//!   what it keeps for the others, is told all that are open, shown or not, and all that disk.rs
+//!   says (`may_come`). It has no turn by that. "Nobody knows" is the answer for a session
+//!   that was not known as the app came, too: its windows may be in a record that is
+//!   somewhere else.
 //! - **An end that is told** (ending.rs, login.rs): what is open is written there and
 //!   then, and that the end was on purpose (guard.rs), and whoever told it is answered
 //!   once both are on the disk, or once they wait no longer. From then on nothing
@@ -55,6 +62,7 @@
 //!   word stands until another, until an end is taken back, or for `STAYS` if none comes.
 
 use std::{
+    collections::BTreeSet,
     sync::atomic::Ordering,
     time::{Duration, Instant, SystemTime},
 };
@@ -80,13 +88,13 @@ use crate::{
     record::{self, Kept, Opened, Record},
     sessions,
     state::{ClientState, Comp},
-    waiting::{self, Question},
+    waiting::{self, HeldQuestion, Question},
 };
 
 /// How long the first picture waits for the record.
 pub const FIRST: Duration = Duration::from_millis(100);
 /// How long after the session came to the front it may still come.
-const LATE: Duration = Duration::from_secs(5);
+pub const LATE: Duration = Duration::from_secs(5);
 /// How long after the last window came back a fault is still one of the restore.
 const SETTLES: Duration = Duration::from_secs(60);
 /// How long an end that was told may take. All of a person's programs have 30 s
@@ -186,6 +194,8 @@ pub struct Restore {
     answers: Vec<(Duration, Answer)>,
     /// The apps that ask what comes back, each with the time until which it waits.
     questions: Vec<(Duration, Question)>,
+    /// And those that ask what may still come.
+    held_questions: Vec<(Duration, HeldQuestion)>,
     /// That was decided, as the session last went on.
     is_decided: bool,
     /// When it is over by itself.
@@ -290,6 +300,7 @@ impl Comp {
         if self.record_opened(FIRST, false) {
             self.restore_follow();
         } else if self.restore.is_kept() {
+            self.places_opened();
             tracing::warn!("the last session's record is not read after {} ms", FIRST.as_millis());
         }
     }
@@ -318,6 +329,7 @@ impl Comp {
     /// The thread of the record says that it has read or written something.
     pub fn record_told(&mut self) {
         if self.restore.has_begun {
+            self.places_opened();
             self.record_opened(Duration::ZERO, false);
         }
         self.record_wrote(Duration::ZERO);
@@ -339,14 +351,21 @@ impl Comp {
         true
     }
 
+    /// Where the windows were, if that is read by now.
+    fn places_opened(&mut self) {
+        if let Some(places) = self.restore.record.as_ref().and_then(Record::places) {
+            self.sessions.places_read(places);
+        }
+    }
+
     /// Whether the last session's record was had now: once, and if it is read by then.
     /// `is_last`: the compositor ends.
     fn record_opened(&mut self, within: Duration, is_last: bool) -> bool {
         let r = &self.restore;
-        let Some(Opened { kept, start }) = r.record.as_ref().filter(|_| !r.disk.is_read()).and_then(|record| record.opened(within)) else { return false };
+        let Some(Opened { kept, is_lost, start }) = r.record.as_ref().filter(|_| !r.disk.is_read()).and_then(|record| record.opened(within)) else { return false };
         let Started { guard, is_written, verdict } = start;
-        let Kept { places, entries, is_on } = kept.clone().unwrap_or_default();
-        self.sessions.places_read(places);
+        let Kept { entries, is_on, .. } = kept.clone().unwrap_or_default();
+        self.places_opened();
         let is_nothing_done = self.space.elements().next().is_none() && self.activation.presses.commands() == self.restore.commands;
         let r = &mut self.restore;
         let now = r.now();
@@ -360,6 +379,7 @@ impl Comp {
         let mut of_last = Entries::from_disk(entries.clone(), verdict, date, now);
         r.entries = Entries::from_disk(entries, if is_as_it_was { verdict } else { Verdict::SetAside }, date, now);
         r.disk.opened(kept, guard, is_written);
+        r.disk.is_lost = is_lost;
         r.tries();
         let open = self.entries_open();
         let r = &mut self.restore;
@@ -403,6 +423,7 @@ impl Comp {
             self.end_is_over(true);
         }
         self.questions_answered(now);
+        self.held_answered(now);
         let r = &mut self.restore;
         let date = r.date_at(now);
         if !r.is_ending() && r.is_in_front {
@@ -418,6 +439,7 @@ impl Comp {
         self.disk_follows(now);
         let r = &self.restore;
         let of_who_waits = r.answers.iter().map(|(until, _)| *until).chain(r.questions.iter().map(|(until, _)| *until));
+        let of_who_waits = of_who_waits.chain(r.held_questions.iter().map(|(until, _)| *until));
         let of_its_own = if r.is_ending() {
             [Some(r.ends_until), None]
         } else {
@@ -576,6 +598,37 @@ impl Comp {
         for (_, question) in r.questions.extract_if(.., |(until, _)| is_decided || now >= *until) {
             waiting::answer(&question, |app, session| if is_decided { r.entries.asked(app, session, now) } else { Vec::new() });
         }
+    }
+
+    /// An app asks which windows of its session may still come (waiting.rs).
+    pub fn restore_held_asked(&mut self, question: HeldQuestion) {
+        let r = &mut self.restore;
+        r.held_questions.push((r.now() + LATE, question));
+        r.is_changed = true;
+    }
+
+    fn held_answered(&mut self, now: Duration) {
+        let is_read = !self.restore.is_kept() || self.restore.disk.is_read();
+        let all = std::mem::take(&mut self.restore.held_questions);
+        for (until, question) in all.into_iter().filter(|(_, q)| q.is_alive()) {
+            if is_read || now >= until {
+                waiting::answer_held(&question, |app, session| self.held(app, session));
+            } else {
+                self.restore.held_questions.push((until, question));
+            }
+        }
+    }
+
+    /// The names of all windows of the session that the app may still be told of, now or
+    /// after any later start, and of those that are open. None: nobody knows.
+    fn held(&self, app: &str, session: &str) -> Option<BTreeSet<String>> {
+        let r = &self.restore;
+        if !self.sessions.was_known(app, session) {
+            return None;
+        }
+        let may_come = disk::may_come(&r.entries, r.went.at(r.now()), &r.end, &r.disk)?;
+        let its = may_come.into_iter().filter(|e| e.is_of(app, session, None)).filter_map(|e| e.name.as_ref());
+        Some(its.map(|n| n.name.clone()).chain(self.session_names(app, session)).collect())
     }
 
     /// It has brought those that it brings, of those that it was told.

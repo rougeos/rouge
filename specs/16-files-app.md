@@ -306,9 +306,13 @@ Files uses the app ID `com.rougeos.Files` and stores its SQLite database in `~/a
 
 Keep a window's Home-relative folder, selected names and sort direction in its own SQLite row (T495). The listing comes from the directory. A missing item stays out of the visible selection. Keep the saved folder identity when a location is unavailable. A newly created window gets an opaque key. Only an explicit close retires it. Keep it on quit or a session restart, following [D501](10-reactive-data.md#what-belongs-to-the-app-and-the-desktop).
 
-The app can take a specific key to restore a window. The current launcher supplies no key. Kit T423 and T426 cover the desktop handoff and placement. A second launch must never take another window's saved state based on its position in a list.
+The desktop offers placement IDs from front to back (T426, T1509). Files currently reopens the first one it recognizes (T1684). Look up the window key that holds that ID before restoring the folder. The first new window can reuse the placement of the last one closed while keeping its own key and folder (D245, T1490). A second launch must never take another window’s saved state based on its position in a list.
 
 An empty restore request does not establish that a window is obsolete. An offer accepted just before expiry can survive a session ending and be offered again at a later sign-in (T1678). Age alone cannot tell Files that a saved window is safe to forget.
+
+**Proposed in Kit T1771.** After startup, ask the desktop which saved placements it can no longer offer. Keep all rows if the answer is unknown. Before acting on an answer, recheck both the window key and the placement. Keep windows in use, loading or needed for recovery. The desktop can forget a placement even when Files itself still needs the folder after a crash.
+
+**Open in [Q540](open-questions.md) (T1678).** When the person next opens Files after a crash, should Files offer to reopen the lost windows once, reopen them immediately or start fresh? The saved rows look the same after a quit, a session ending and a crash. Keep those rows when the reason is unknown. Explicitly closed windows stay closed. [Interrupted transfers](../decisions/D524-files-transfer-lifetime.md) have their own recovery rules.
 
 ### Folder sort options
 

@@ -5,21 +5,34 @@ status: in-progress
 owner: Files restore review
 area: apps
 created: 2026-12-26
-updated: 2026-12-26T15:03Z
-blocked: Safe retirement needs Kit to confirm that a saved placement can no longer be requested, including offers accepted or set aside across sessions. Current restore replies can’t establish this. Files must also recheck pending and open window keys before retirement.
+updated: 2026-12-26T22:14Z
+blocked: waiting for the owner's answer
+waiting: the owner
 parent: T1490
 ---
 
 ## Goal
 
-A saved window may still be offered after an empty initial restore. Keep those windows eligible without affecting placement of a newly opened window. Retire obsolete window rows separately once Kit can tell Files which windows it is reopening (T426 and T1509).
+Find out when Files can retire an old window without losing a folder that can still come back. The test PC retained 47 rows. Explicitly closing a window already removes its row.
 
-Kit’s offer lasts seven days. Start the eight-day grace period when Files first sees an unclaimed row. Clear that date when a window is named or opened. Never age a row just because a session ended.
+The timing trial found that even after eight days the desktop can still offer a window. Check the desktop’s answer about each placement (Kit T1771) and whether Files still needs the row after a quit or crash. Protect late requests and windows that reused a position while the answer was on its way.
+
+## Choice
+
+Files crashes while you have two folders open. When you next open Files yourself, should it offer to reopen those windows, reopen them immediately, or start fresh?
+
+I recommend offering once. You could recover both folders without automatically opening one that may have caused the crash. Windows you closed yourself stay closed. Unfinished transfers are handled separately.
+
+1. Offer to reopen the windows once
+2. Reopen them immediately
+3. Start fresh
+
+Lean: 1
 
 ## Done when
 
-- [ ] Trace a late offer, an empty first reply, a delayed session decision and a restart with the clock moved back. Preserve active or requested windows, including an offer accepted shortly before expiry.
-- [ ] Exercise the grace period over restarts with a controlled clock. Explicit close still forgets the row immediately. Reclaim only obsolete window state. Keep unrelated windows, preferences, transfers and documents intact.
+- [x] Trace a late offer, an empty first reply, a delayed session decision and a restart with the clock moved back. Preserve active or requested windows, including an offer accepted shortly before expiry.
+- [x] Exercise the grace period over restarts with a controlled clock. Explicit close still forgets the row immediately. Reclaim only obsolete window state. Keep unrelated windows, preferences, transfers and documents intact.
 
 ## Log
 
@@ -37,3 +50,36 @@ Kit’s offer lasts seven days. Start the eight-day grace period when Files firs
   - Replay and notes are in build/t1678. The launch host ran Files 70ee73461 against real SQLite. Desktop timing and sign-in were modeled from source. No schema change or production sweep.
 - 2026-12-26T14:56Z blocked: Safe retirement needs Kit to confirm that a saved placement can no longer be requested, including offers accepted or set aside across sessions. Current restore replies can’t establish this. Files must also recheck pending and open window keys before retirement.
 - 2026-12-26T15:03Z Kit confirmed that Files should keep the rows. After T1509 the desktop can consider answering which of the saved IDs are still held. Until that exists an empty offer cannot justify deletion.
+- 2026-12-26T20:05Z OS found 47 retained window rows on the test computer. Some were created before the desktop could restore them. T1771 asks Kit for the missing distinction after T1509. No rows were removed.
+- 2026-12-26T20:07Z Kit has proposed a complete list of held placements including deferred and partially accepted offers. A missing or broken answer says nothing about retirement. When T1771 settles the form, check a delayed reply across a new claim and preserve loading, open and newly reused placements.
+- 2026-12-26T20:14Z unblocked: Kit has specified the answer in T1771. We can now test a delayed reply in a private copy. The real interface will follow Kit build 32.
+- 2026-12-26T20:14Z Ask forgottenWindows about saved placements after launch. An unknown result means keep every row. For a named placement, check that the same key and placement still belong together and that neither is in use before removing anything.
+  - Test with generated windows only. The desktop can forget an app that crashed five seconds earlier. Identify what Files can distinguish in that case. Keep this separate from the earlier timing trial and from cleanup on the test computer.
+- 2026-12-26T20:15Z On Files 2275f1fe0 the launcher tracks a pending key and an active controller. A restore naming other placements while busy returns before looking them up. The database does not distinguish a recently crashed window from abandoned state.
+  - The private trial will use the agreed forgottenWindows response plus independent generated evidence that Files can release each row. I will exercise changes before the answer and keep the earlier clock trial unchanged.
+- 2026-12-26T20:16Z reworded the goal; it was:
+  - A saved window may still be offered after an empty initial restore. Keep those windows eligible without affecting placement of a newly opened window. Retire obsolete window rows separately once Kit can tell Files which windows it is reopening (T426 and T1509).
+  - Kit’s offer lasts seven days. Start the eight-day grace period when Files first sees an unclaimed row. Clear that date when a window is named or opened. Never age a row just because a session ended.
+- 2026-12-26T20:16Z checked: Trace a late offer, an empty first reply, a delayed session decision and a restart with the clock moved back. Preserve active or requested windows, including an offer accepted shortly before expiry.
+- 2026-12-26T20:16Z Independent storage check on Files 2275f1fe0. The closing callback passes the Kit reason through to FilesWindows. Only closed retires the key. Comparing all saved table rows with identical generated windows, then reading them in fresh processes.
+- 2026-12-26T20:17Z Independent comparison on 2275f1fe0 passed ten cases in 30 short processes. Every saved SQLite row matched across Quit, session end, exit without a Files callback and a modeled decline with no IDs. Two fresh readers agreed for one and two browsers. Last active recorded focus only. Explicit Close retired just the first key and kept its layout.
+  - A forgotten placement alone cannot show that Files owes no recovery. Positive release or completed recovery tied to that saved lifetime would suffice. Replay with bash build/t1678-recovery/replay. No live desktop or T1771 call.
+- 2026-12-26T20:19Z My replay matched all ten comparisons. I repeated five with the other browser focused. A new window copied its Icons view and width 254 even after the first browser closed. The focus key says nothing about how the process stopped.
+  - With 47 generated rows, a failed deletion of one row rolled the entire trial back. On retry, the window claimed during the delay kept its Columns view and width 289. The trial used an explicit simulated release for all the other rows. No live database was opened.
+- 2026-12-26T20:19Z The isolated candidate now passes strict Files types and 14 generated checks. The first archive replay skipped its patch, so the replay checks both source files byte for byte before compiling. I also corrected a wait in the recording host.
+  - On a windowless start with 47 generated rows, Files held one and asked about 46 placements. The reply returned 44, leaving the held row and two deferred rows. A failed deletion rolled back the whole batch.
+  - The real startup, window controllers and SQLite ran under test. Both the future Kit answer and Files’ independent permission to discard a row were controlled inputs.
+- 2026-12-26T20:20Z One extra control caught a failed local startup. A direct restore began during the check and failed before the reply, leaving no active or pending window to protect the key. The candidate now remembers that request through the reply.
+  - Strict types and 16 of 16 generated checks passed twice. At five seconds, eight days, after clock rollback and again at five seconds the reopened database had identical durable facts. A trial that released every key lost the five-second recovery row.
+  - T1771 answers whether the desktop can offer the placement. It cannot decide whether Files still needs the row after a quit, failed start or crash.
+- 2026-12-26T20:21Z The final replay and private patch are in build/t1678-next. A v1 row migrated to v7 and a shared placement was reused with a different key. The unrelated window, transfer, generated document, last position and last-active view and width survived.
+  - The real Kit function and a basis for Files to release a previously held row remain outstanding. The generated allowlist is only a test input. No cleanup ran on an installed system.
+- 2026-12-26T20:21Z I replayed the revised trial with the extra rollback and late claim case. All 17 checks passed. The trial protects a failed local restore even when the request has ended by the time the desktop answers.
+  - The release signal from Files and the desktop reply were both simulated. Releasing everything the desktop forgot lost a window five seconds after a crash. Keep all 47 existing rows until there is positive evidence that Files has finished with them.
+- 2026-12-26T20:21Z checked: Exercise the grace period over restarts with a controlled clock. Explicit close still forgets the row immediately. Reclaim only obsolete window state. Keep unrelated windows, preferences, transfers and documents intact.
+- 2026-12-26T20:21Z asked: Files crashes while you have two folders open. When you next open Files yourself, should it offer to reopen those windows, reopen them immediately, or start fresh? I recommend offering once. You could recover both folders without automatically opening one that may have caused the crash. Windows you closed yourself stay closed. Unfinished transfers are handled separately. (1: Offer to reopen the windows once; 2: Reopen them immediately; 3: Start fresh)
+- 2026-12-26T21:18Z T1792 checked the proposed T1771 answer with generated names and the real Files controllers. A late answer can name a position already reused by a different window. Compare both the original window key and placement after the reply, retaining claims made during the request.
+  - Keep the saved windows pending the recovery choice and a real Kit client check. No expiry rule or automatic cleanup was added.
+- 2026-12-26T21:23Z T1794 exercised the Kit client from 45f999dea with a generated host. Keep every offered placement and local opening through the reply, including failed opens. Recheck the session and the original key and placement immediately before any change.
+  - This establishes how to protect a pending restore. It cannot say which windows Files should offer on manual launch after a crash. No records were retired.
+- 2026-12-26T22:14Z T1771 is on main in Kit 33. In the T1807 private replay the desktop could confirm forgotten placements but could not tell whether Files still needed a window. Without a local release all 47 records stayed intact. Q540 still determines whether someone gets another chance to reopen folders after a crash.

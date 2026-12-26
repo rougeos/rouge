@@ -5,7 +5,7 @@ status: in-progress
 owner: Files actions agent
 area: apps
 created: 2026-12-23
-updated: 2026-12-26T15:30Z
+updated: 2026-12-26T22:29Z
 blocked: Waiting on the owner’s review of the Apps total and Files breakdown in iteration 3.
 waiting: the owner
 parent: T498
@@ -150,3 +150,7 @@ Start with a storage overview and interactive drill-downs on generated data. Dis
 - 2026-12-26T14:25Z OS T803 can temporarily omit the shared bytes during account changes. Kit T1379 already accepts a busy figure. A direct test of diskUsage on main kept free space measurable, withheld the upper limit and left the gap unmeasured while shared or both shared and system were busy. Complete readings recovered.
   - Use a calculating state for missing shared bytes. Check the installed view against T803 when it lands.
 - 2026-12-26T15:30Z T1041 now provides the Kit protocol. The running Files app has no handler yet. T1710 tracks selecting the measured file and confirming its frame. Keep the sample action separate from an installed result.
+- 2026-12-26T19:03Z T1129 confirmed a complete report through the installed Kit helper on the test PC. It returned no rows for other users on that administrator account. The partial and ordinary-user views still rely on generated examples. Check visible totals and row removal after review.
+- 2026-12-26T22:05Z T1710 confirmed Show in Files with a test requester on the installed desktop. One press selected the measured row and focused Files with or without an existing browser. Keep the live action unavailable until Storage can provide both identities and handle uncertain replies.
+- 2026-12-26T22:29Z T1811 exercised the public Show in Files call across two simulated Settings windows. Keep one request in flight across the app. Retire the visit as soon as a new reading begins or the view closes. Only a current shown answer confirms the visit.
+  - The real PersonalFile row needs the original folder and entry bytes and both measured identities. Keep the action unavailable without them. Recheck from installed Settings with and without an existing Files window.

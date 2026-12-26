@@ -15,7 +15,9 @@
 # (desktop/touchpad/: unit tests, clippy) and replays its synthetic trace into the headless
 # compositor (the check's step `touchpad_replay`, run by name), so the four parts keep their time.
 # It needs the compositor and the probe too, so it builds both; it saves nothing to the cache
-# either. A branch that changes only desktop/touchpad/ (but its glide/) runs it alone.
+# either. A branch that changes only desktop/touchpad/ (but its glide/) runs it alone. It has time to
+# spare beside the four parts, so it also runs the check of two X11 apps on two X servers (T1784,
+# desktop/compositor/test/x11/run.sh), which builds the bridge at the base's own pin.
 #
 # A sixth, `portal` (T340), builds and checks the portal backend (desktop/portal/: unit tests,
 # clippy, and its checks on private buses with the distribution's own xdg-desktop-portal). It needs
@@ -115,6 +117,8 @@ jobs:
               3) [ -n "$portal" ] || portal="the branch changes $f" ;;
               4) why="the branch changes $f"; portal=$why ;;
             esac
+            # The portal job also holds the desktop's crates to the list of notices (T1595).
+            [ "$f" != desktop/compositor/Cargo.lock ] || portal="the branch changes $f"
           done < <(tail -n +2 <<<"$files")
         fi
         # The portal job shares nothing with the others: it runs for its own folder, for this
@@ -197,6 +201,19 @@ jobs:
         rc=${PIPESTATUS[0]}
         tail -1 ../../build/scanout-check.log >> "$GITHUB_STEP_SUMMARY"
         if grep -q '^UNJUDGED' ../../build/scanout-check.log; then echo "::warning::scanout: UNJUDGED"; fi
+        exit "$rc"
+    # The lights of Caps Lock and Num Lock (T1795): keyboards made in software, on the same card.
+    # The console's keyboard is switched off, or the kernel would light them itself.
+    - name: The keyboards' lights
+      if: ${{ !cancelled() }}
+      run: |
+        sudo modprobe uinput && sudo chmod a+rw /dev/uinput || echo "::warning::no uinput: the lights are UNJUDGED"
+        sudo python3 -I -c 'import fcntl, os; fcntl.ioctl(os.open("/dev/tty0", os.O_WRONLY), 0x4B45, 4)' || true
+        mkdir -p ../../build
+        python3 -I test/lights-check.py --target target/checked 2>&1 | tee ../../build/lights-check.log
+        rc=${PIPESTATUS[0]}
+        tail -1 ../../build/lights-check.log >> "$GITHUB_STEP_SUMMARY"
+        if grep -q '^UNJUDGED' ../../build/lights-check.log; then echo "::warning::lights: UNJUDGED"; fi
         exit "$rc"
     # Several screens (T985), on virtual cards of its own with two and three connectors, made by
     # configfs beside the module's one. Where none can be made it says UNJUDGED, not PASS.
@@ -353,6 +370,9 @@ jobs:
         cargo clippy --version
     - name: Build
       run: cargo build --locked --profile checked
+    # kit/docs/notices.md; about 10 s, what it takes to fetch the compositor's crates.
+    - name: The desktop's crates against the list of notices
+      run: python3 -I ../../kit/tests/ci/notices.py --under desktop
     - name: Unit tests
       run: cargo test --locked --profile checked
     - name: Clippy
@@ -430,11 +450,31 @@ jobs:
         python3 -I test/headless-check.py --renderer all --only touchpad_replay --target target/checked \
           --touchpad-target ../touchpad/target/checked 2>&1 | tee ../../build/touchpad-replay.log
         exit "${PIPESTATUS[0]}"
-    - name: Keep the check's log
+    # Two X11 apps, each on an X server of its own (T346, T1784). What is not ours and cannot be had
+    # (a package, the bridge's source) leaves the check UNJUDGED and the job green.
+    - name: An X server, and what its bridge is built with
+      if: ${{ !cancelled() }}
+      run: |
+        "$GITHUB_WORKSPACE/os/tools/ci-apt-install" --no-install-recommends \
+          xwayland x11-xkb-utils libxcb1-dev libxcb-cursor-dev libclang-dev \
+          || echo "::warning::the X server's packages could not be installed"
+    - name: Two X11 apps on two X servers are apart
+      if: ${{ !cancelled() }}
+      working-directory: desktop/compositor
+      run: |
+        mkdir -p ../../build
+        bash test/x11/run.sh target/checked/rouge-compositor 2>&1 | tee ../../build/x11-check.log
+        rc=${PIPESTATUS[0]}
+        tail -1 ../../build/x11-check.log >> "$GITHUB_STEP_SUMMARY"
+        if grep -q '^UNJUDGED' ../../build/x11-check.log; then echo "::warning::two X11 apps: UNJUDGED"; fi
+        exit "$rc"
+    - name: Keep the checks' logs
       if: always()
       uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
       with:
         name: desktop-touchpad-replay-arm64
-        path: build/touchpad-replay.log
+        path: |
+          build/touchpad-replay.log
+          build/x11-check.log
         retention-days: 14
         if-no-files-found: ignore

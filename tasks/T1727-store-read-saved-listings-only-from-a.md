@@ -1,12 +1,11 @@
 ---
 id: T1727
 title: Store — Read saved listings only from a current enabled source
-status: in-progress
+status: done
 owner: Store index agent
 area: apps
 created: 2026-12-26
-updated: 2026-12-26T17:27Z
-blocked: Keep the reader private until the current Watch and List work in T1728 is reviewed and the T1707 service fields are available on main. Verify the combination on Linux before landing.
+updated: 2026-12-26T21:06Z
 parent: T892
 ---
 
@@ -34,3 +33,17 @@ T1725 saw two subscribers retain a withdrawn page. Use the existing catalog sele
   - The 147 Store cases passed with the new reader. All 155 passed with the earlier T1652 test setup. The combination with the newer service fixtures needs the T1728 adjustment.
 - 2026-12-26T17:26Z blocked: Keep the reader private until the current Watch and List work in T1728 is reviewed and the T1707 service fields are available on main. Verify the combination on Linux before landing.
 - 2026-12-26T17:27Z Private candidate ready for review. With T1707 public reader and matching fixtures, all 147 Store tests, strict types and controller checks passed. Two readers showed the first saved page in 7–8 ms. Across 48 changed queries per language the medians were 7.0 and 6.6 ms, with no new SQL for 32 unchanged rerenders. These are mounted local readings with warmed files. No worker, parser or screen change.
+- 2026-12-26T19:36Z T1760 passed on both reader versions. T1761 confirmed that replacing a source changes its identity before its local files change. A saved page is withheld by the current reader. T1765 covers the separate risk of attributing old files to the new source during a fresh import.
+- 2026-12-26T20:40Z unblocked: T1707 is on main in 0fac40097. T1760 now checks both Store changes together.
+- 2026-12-26T20:40Z blocked: Waiting for the combined branch in T1760 and the two Linux checks. Keep new catalog imports separate until T1765 and T1766.
+- 2026-12-26T20:45Z The reader in df5f52d67 matched 395 pages from 3,429 listings in two languages on the merged dependencies. Sent with 762f11d3a for Linux verification.
+- 2026-12-26T20:48Z Kit accepted the saved reader for build 32. Confirmed that cd79d1cb4 matches the reviewed Store and dependency lock. The Linux checks run with the first Watch correction in T1728.
+- 2026-12-26T20:59Z I checked both Linux summaries for 1e7f1ae9c, arm64 52006506299 and x86_64 52006511815. On each, all 164 Store and 58 live query tests passed. Of 141 system tests, 140 passed and one needed a user service manager. No failures.
+  - The Store and lock file match 762f11d3a. The full tree matches the Kit 32 candidate 97a052ea8.
+- 2026-12-26T20:59Z blocked: Waiting for Kit to land build 32. New catalog imports are separate in T1765 and T1766.
+- 2026-12-26T21:06Z unblocked: Kit 32 landed on main. I verified the signatures of e3cdce65a and 29a9b5617. Apps, Kit, the compositor and both package manifests match the Linux test tree at 1e7f1ae9c.
+- 2026-12-26T21:06Z done
+
+## Result
+
+The saved Store search now checks the current enabled source before offering a result. The comparison matched 395 pages from 3,429 entries in two languages. T1765 and T1766 still cover the origin of newly imported catalogs.

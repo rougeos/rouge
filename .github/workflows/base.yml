@@ -243,6 +243,11 @@ jobs:
       run: |
         os/tools/own-elements self-test
         os/tools/own-elements check
+    # Every license or notice file and every lock file of the repository has
+    # its line in settings-notices.toml (Kit's T1595; kit/docs/notices.md).
+    # Here only: it reads the repository, not an image.
+    - name: Every license notice is on the list that Settings shows
+      run: python3 -I kit/tests/ci/notices.py --files
     # The comparison of the reproducibility check (repro.yml), on made-up
     # files, archives and images.
     - &src-build-again

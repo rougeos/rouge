@@ -16,8 +16,9 @@
 //!   synced. So the file is always a whole one. It is given one write at a time, of
 //!   the record or of the guard (guard.rs), and says what became of it. What to write,
 //!   and in which order, is disk.rs's.
-//! - **Reading** is that thread's too, so that a slow disk holds up no picture
-//!   (`Record::opened`).
+//! - **Reading** is that thread's too, so that a slow disk holds up no picture. The
+//!   places are had as they are read (`Record::places`), and what comes back once the
+//!   guard for this start is written as well (`Record::opened`).
 //! - **A write that fails** leaves the old file. The log says it once, until one
 //!   succeeds.
 //! - **What was read and not understood** (not ours, of a newer version, too
@@ -86,6 +87,8 @@ impl Default for Kept {
 pub struct Opened {
     /// None: it is not to be written over.
     pub kept: Option<Kept>,
+    /// There was one, and it is put aside: nobody knows what it had.
+    pub is_lost: bool,
     pub start: Started,
 }
 
@@ -123,6 +126,7 @@ struct Version {
 /// What the compositor and the thread that writes have in common.
 #[derive(Default)]
 struct Slot {
+    places: Option<Places>,
     opened: Option<Opened>,
     /// What is to be written.
     given: Option<Write>,
@@ -285,45 +289,52 @@ fn write_kept(dir: &Path, Kept { places, entries, is_on }: &Kept) -> Result<(), 
     write(dir, NAME, &Written { version: VERSION, is_on: *is_on, entries, places: places.all() })
 }
 
-/// What the folder has; None: it is not to be written over.
-fn open(dir: &Path) -> Option<Kept> {
+/// What the folder has, None: it is not to be written over; and whether it had one that is
+/// put aside now.
+fn open(dir: &Path) -> (Option<Kept>, bool) {
     match read_kept(dir) {
-        Ok(kept) => Some(kept.unwrap_or_default()),
+        Ok(kept) => (Some(kept.unwrap_or_default()), false),
         Err(Unread::Refused(e)) => {
             tracing::warn!("windows' places: {NAME} cannot be read ({e}): it is left alone, and nothing is kept on the disk this time");
-            None
+            (None, false)
         }
         Err(Unread::NotUnderstood(why)) => match put_aside(dir) {
             Ok(name) => {
                 tracing::warn!("windows' places: {NAME} is not understood ({why}): it is put aside as {name}");
-                Some(Kept::default())
+                (Some(Kept::default()), true)
             }
             Err(e) => {
                 tracing::warn!("windows' places: {NAME} is not understood ({why}), and cannot be put aside ({e}): nothing is kept on the disk this time");
-                None
+                (None, false)
             }
         },
     }
 }
 
-/// For the check: a disk that takes that long to be read, and for each write.
+/// For the check: a disk that takes that long to be read, for the first write of the
+/// guard, and for each write after it.
 #[derive(Clone, Copy, Debug, Default)]
 pub struct Slow {
     pub read: Duration,
+    pub guard: Duration,
     pub write: Duration,
 }
 
 /// Who reads the folder, and writes there from then on. `date`: in seconds since
-/// 1970. `tells` is called on its thread, once `Record::opened` has something and
-/// as each write is over.
+/// 1970. `tells` is called on its thread, once `Record::places` has something, once
+/// `Record::opened` has, and as each write is over.
 pub fn start(dir: PathBuf, date: u64, slow: Slow, tells: impl Fn() + Send + 'static) -> Option<Record> {
     let shared = Arc::new(Shared::default());
     let its = shared.clone();
     let works = move || {
         thread::sleep(slow.read);
-        let start = guard::start(&dir, date);
-        let kept = open(&dir);
-        its.set(|s| s.opened = Some(Opened { kept, start }));
+        let found = guard::find(&dir, date);
+        let (kept, is_lost) = open(&dir);
+        its.set(|s| s.places = Some(kept.as_ref().map(|k| k.places.clone()).unwrap_or_default()));
+        tells();
+        thread::sleep(slow.guard);
+        let start = found.written(&dir);
+        its.set(|s| s.opened = Some(Opened { kept, is_lost, start }));
         tells();
         writes(&dir, &its, slow, &tells);
     };
@@ -369,7 +380,13 @@ impl Record {
         what(&mut waited.unwrap_or_else(|e| e.into_inner()).0).take()
     }
 
-    /// What the last session left, once: None if it is not read by then.
+    /// Where its windows were, once: None if that is not read yet.
+    pub fn places(&self) -> Option<Places> {
+        self.0.slot().places.take()
+    }
+
+    /// What the last session left, once: None if it is not read by then, or if the guard
+    /// for this start is not written.
     pub fn opened(&self, within: Duration) -> Option<Opened> {
         self.had(within, |s| &mut s.opened)
     }
@@ -474,7 +491,7 @@ pub mod tests {
         use std::os::unix::fs::PermissionsExt;
         let dir = Folder::new("again");
         let (first, record) = starts(&dir);
-        assert!(first.kept == Some(Kept::default()) && first.start.is_written && record.opened(SOON / 1000).is_none());
+        assert!(first.kept == Some(Kept::default()) && !first.is_lost && first.start.is_written && record.opened(SOON / 1000).is_none());
         // Left by an end in the middle of a write.
         fs::write(dir.0.join(format!("{NAME}{NEW}")), "half").unwrap();
         let names = ["one", "two \"\\ \u{1f5d4}", "three"];
@@ -533,7 +550,7 @@ pub mod tests {
         let aside = |n: usize| dir.0.join(if n == 0 { ASIDE.into() } else { format!("{ASIDE}-{}", n + 1) });
         for (n, text) in texts.iter().enumerate() {
             fs::write(dir.0.join(NAME), text).unwrap();
-            assert!(open(&dir.0) == Some(Kept::default()) && !dir.0.join(NAME).exists(), "{n}");
+            assert!(open(&dir.0) == (Some(Kept::default()), true) && !dir.0.join(NAME).exists(), "{n}");
             assert!(texts[..=n].iter().enumerate().all(|(n, text)| fs::read_to_string(aside(n)).unwrap() == *text), "{n}");
         }
         // With no name left for it, it stays where it is, and nothing is written there.
@@ -548,11 +565,11 @@ pub mod tests {
         let elsewhere = dir.0.join("elsewhere");
         fs::write(&elsewhere, "not ours").unwrap();
         std::os::unix::fs::symlink(&elsewhere, dir.0.join(NAME)).unwrap();
-        assert_eq!(open(&dir.0), None);
+        assert_eq!(open(&dir.0), (None, false));
         assert_eq!(dir.names(), ["elsewhere", NAME]);
         fs::remove_file(dir.0.join(NAME)).unwrap();
         fs::create_dir(dir.0.join(NAME)).unwrap();
-        assert_eq!(open(&dir.0), None);
+        assert_eq!(open(&dir.0), (None, false));
         assert_eq!(dir.names(), ["elsewhere", NAME]);
     }
 

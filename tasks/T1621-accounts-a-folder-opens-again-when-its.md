@@ -1,11 +1,11 @@
 ---
 id: T1621
 title: Accounts: a folder opens again when its last seconds were lost in a power cut
-status: in-progress
+status: done
 owner: t1482-agent
 area: os
 created: 2026-12-26
-updated: 2026-12-26T16:33Z
+updated: 2026-12-26T20:38Z
 parent: T1482
 ---
 
@@ -21,9 +21,9 @@ The way: when a folder does not open for this reason and for no other, the recor
 
 ## Done when
 
-- [ ] A test damages the record of a folder, and the next sign-in opens it and says that something may be missing
-- [ ] A folder that does not open for any other reason is left as it is, untouched
-- [ ] Nothing is set aside without a copy or a line in the system's log that says what was done
+- [x] A test damages the record of a folder, and the next sign-in opens it and says that something may be missing
+- [x] A folder that does not open for any other reason is left as it is, untouched
+- [x] Nothing is set aside without a copy or a line in the system's log that says what was done
 
 ## Log
 
@@ -46,3 +46,15 @@ The way: when a folder does not open for this reason and for no other, the recor
 - 2026-12-26T16:06Z Waiting for the build machine's shared heavy lock (held by other work) to finish the root tests of the review's repairs.
 - 2026-12-26T16:18Z The review's repairs are committed on base/log-replay, not pushed. On the build machine: 232 unit tests, the 15 folder root tests and the space root tests pass; one of those failed once when the machine lost a device node and passed alone. The image test O33 has not run.
 - 2026-12-26T16:33Z Read whole and accepted by the OS coordinator: e5e5e0311 and c09fd569e on base/log-replay. It goes into a joint branch with the waits after wrong passwords (T1307) and the first account (T863), after the first joint branch is on main. Its image test O33 runs there for the first time.
+- 2026-12-26T18:14Z blocked: Finished and accepted. In the joint branch, whose full run is under way (51987783958); closes when that lands.
+- 2026-12-26T19:21Z The joint branch's full run is read (51989069045): 316 results, 306 pass, 6 recorded, 4 red, all four in the desktop's test group and all for the checks' own expectations: the sign-in screen's password field, and windows that now come back after a sign-out. The checks are changed to look for exactly that; their group runs once more, then the branch lands.
+- 2026-12-26T20:38Z checked: A test damages the record of a folder, and the next sign-in opens it and says that something may be missing
+- 2026-12-26T20:38Z checked: A folder that does not open for any other reason is left as it is, untouched
+- 2026-12-26T20:38Z checked: Nothing is set aside without a copy or a line in the system's log that says what was done
+- 2026-12-26T20:38Z done
+
+## Result
+
+On main with the second joint branch. Its full run: 316 results, and the four that were red (our own checks of the new desktop) are green since.
+
+A folder whose last writes were damaged by a power cut opens again, and the person is told that something may be missing (Kit's half is T1702). A folder that does not open for another reason is left untouched.

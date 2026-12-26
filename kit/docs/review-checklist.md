@@ -133,6 +133,12 @@ answer (see [What the checks cover](#what-the-checks-cover)).
   and the variants and motion classes [the style README](../packages/style/README.md) calls errors.
 - Every other line is read by the reviewer.
 
+## What ships and is not ours
+
+- What ships and is not ours (a dependency, a font, data, a picture, copied code) gets its line in
+  `settings-notices.toml` in the same change; a crate or npm package is read from its lock file, which the
+  list names. **(check)** for license files, lock files and packages' licenses [notices](notices.md)
+
 ## Not written anywhere yet
 
 Done consistently in the code, with no rule behind it in any document. Listed so that the owner or

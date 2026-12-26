@@ -184,7 +184,9 @@ Limits of this first version:
 - Its material is opaque, in the material's own tone: the compositor's blur does not cover popups
   yet (T530).
 - A tooltip, and a dialog placed against nothing, still draw inside the surface, clipped to it.
-- No key opens a menu of the bar yet: a popup takes the keyboard on a press only.
+- With the keyboard on a menu's trigger in a surface, Space opens the menu and gives it the
+  keyboard. The bar never has the keyboard and no key brings it there, so its menus open by a press
+  only.
 
 ## The material
 
@@ -351,6 +353,23 @@ surface's `name`; its piece file then says `launcher = <the app's id>.<name>`.
 - A launcher that fails is a `<Part>` that comes back when it is asked for:
   `comesBackOn={comeBack => …}` is called as the program starts, and `comeBack` mounts the part at
   once if it is away or left out (`apps/shell/src/onLauncherWanted.ts`).
+
+## The desktop's edge and the column
+
+The compositor can move the desktop's end edge in and show one surface of one piece beside it: the
+Control Center (T1731, T1732; desktop/compositor/README.md). The piece declares `areaSurface`, the
+surface's `name`; its piece file then says `area = <the app's id>.<name>`.
+
+- The surface is mounted and drawn from the program's start, on the end edge, as wide as the column.
+  The compositor keeps it off the screen until the edge is in. It draws no background: the black
+  behind it is the compositor's.
+- `watchDesktopArea(listener)` of `@rouge-kit/shell-feed` tells how far in the edge is (`end`), how
+  many asks are over (`backs`) and why it was given back (`why`); `now` is how it stands. Undefined:
+  this compositor cannot move the edge, so make no surface and offer nothing that opens one.
+- `askForDesktopEdge(points)` asks for it in, `askForDesktopEdge(undefined)` for it back. Show the
+  content when `end` says the edge is in, never at your own ask: an ask can wait or be refused.
+- `sayMotion(isReduced)` says whether the compositor moves at all, at the start and at each change.
+- The column's own controller is `apps/shell-controls/src/useDesktopEdge.ts`.
 
 ## What a piece hands its children
 

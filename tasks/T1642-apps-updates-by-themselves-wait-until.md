@@ -1,11 +1,11 @@
 ---
 id: T1642
 title: Apps: updates by themselves wait until the app or the computer is not in use
-status: in-progress
+status: done
 owner: t1448-open-builds
 area: os
 created: 2026-12-26
-updated: 2026-12-26T16:48Z
+updated: 2026-12-26T20:38Z
 parent: T516
 ---
 
@@ -36,3 +36,12 @@ Today the service updates once a day, whatever is open. An app that is open goes
 - 2026-12-26T16:37Z d7bbb440d read and accepted by the OS coordinator, with one small change asked: an update that is refused is not asked for again each minute. It lands with the second joint branch. What is left after that is one look with the login service's real word, once the desktop gives it (its thirtieth build, T1552).
 - 2026-12-26T16:48Z An update that waited is now asked once, whatever the answer (local commit d7a70bf3c). With the rule broken on purpose in three ways, its tests go red each time. 105 unit tests and clippy pass.
 - 2026-12-26T16:48Z d7a70bf3c read and accepted: an update that waited is asked once, whatever came of it. Joined into the second joint branch, together with T1707. The branch gets its full run once the first one is on main.
+- 2026-12-26T18:14Z blocked: Finished and accepted. In the joint branch, whose full run is under way (51987783958); closes when that lands.
+- 2026-12-26T19:21Z The joint branch's full run is read (51989069045): 316 results, 306 pass, 6 recorded, 4 red, all four in the desktop's test group and all for the checks' own expectations: the sign-in screen's password field, and windows that now come back after a sign-out. The checks are changed to look for exactly that; their group runs once more, then the branch lands.
+- 2026-12-26T20:38Z done
+
+## Result
+
+On main with the second joint branch. Its full run: 316 results, and the four that were red (our own checks of the new desktop) are green since.
+
+An app that is open is updated by itself only once it is closed or nobody uses the computer. The person's own Update goes ahead at once. Apps tries it on the test PC with the new image (T1716).

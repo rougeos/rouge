@@ -5,7 +5,7 @@ status: in-progress
 owner: os-coordinator
 area: os
 created: 2026-12-26
-updated: 2026-12-26T18:03Z
+updated: 2026-12-26T22:29Z
 blocked: waiting for the owner's answer
 waiting: the owner
 parent: T277
@@ -86,3 +86,28 @@ Lean: 1
 - 2026-12-26T17:57Z For the later change notice (Watch): it also tells of a Forget, so that an open Settings window never shows an answer of an app that was removed meanwhile (asked by Apps, T1743).
 - 2026-12-26T18:03Z The service is written and committed on base/answers (not pushed): 22 unit tests pass, and the interface's file, the code and the page say the same.
   - The image part AN1 to AN7 is written too. Next it is tried in a virtual machine of the TEST image, with the real unit, two people signed in and a power cut.
+- 2026-12-26T18:18Z Tried in a virtual machine of the TEST image, with the real unit and all its locks: AN1 to AN7 pass.
+  - The kernel's UUID of the folder can be read with /home hidden, for two people, for folders opened after the service started, and for one that was closed and opened again while a program still held the first.
+  - The access list works on the run folder: nobody else can list a person's folder, or read a file in it by its name.
+  - A cut during saves left a whole file (revision 223, the last one answered was 207), and a new account with the removed one's number had no answers.
+  - A Read takes 0.4 ms, with 1,000 apps 0.9 ms; a Save 6.5 ms.
+- 2026-12-26T18:34Z The second commit is made, on base/answers-apps, from base/joint-2 (neither branch is pushed): rouge-apps has an app's answers forgotten at its removal, at a new install, and at its own start for what is no longer installed.
+  - All 108 unit tests of rouge-apps pass, twice. In the virtual machine the units did it too, and an image without rouge-answers works as before.
+  - Found on the way: rouge-apps' own unit reads what sources send and could reach the socket of the answers. It is closed to that unit now, tried from inside it.
+  - A test of rouge-apps, what_the_person_asks_for_does_not_wait, fails about once in 30 runs, without this change too: its stand-in for the first half can take a word after the service has ended it.
+  - Still to come: the two outside readers, the build of the element, and AN1 to AN7 in a run of the workflow.
+- 2026-12-26T18:43Z The service that keeps a person's answers is written and read by me: base/answers (532a159e1), and the apps service's part on base/answers-apps (ea05442e5).
+  - Seven checks in a machine pass, AN1 to AN7: two people with their own answers, a folder closed and opened again, an account removed and its number given again, a power cut during a save.
+  - Both outside readers have it now. Then the element's first build in the cloud, and a joint branch.
+- 2026-12-26T19:02Z Both commits are read by the coordinator and by three outside readers. One round of repairs begins, on one branch: base/answers is merged into base/answers-apps, and work goes on there.
+- 2026-12-26T19:02Z Three independent readings are in; none found a way to another person's answers or in for a sandboxed app. The review points go back to the task's agent in one round.
+  - Both halves, the service and the change in the apps service, become one branch, with a test of the two together.
+- 2026-12-26T19:31Z Review points repaired, on one branch (base/answers-apps, local, signed, not pushed).
+  - Unit tests of both services, service-check, own-elements and clippy pass.
+  - AN1 to AN8 pass in a VM (47 checks), with one hard power cut.
+  - The service's memory is measured with every connection in use: a peak of 20 MiB of its 64.
+  - Not run yet: the element build, and the same tests in the workflow. Ready for the coordinator's reading.
+- 2026-12-26T19:34Z The review points are repaired and the result is read and accepted: one branch now, both services together.
+  - What a person's answers are kept for holds when an app is removed, comes anew or goes by the command line; the system's own apps keep theirs. Memory is a third of before. Tests AN1 to AN8, 47 checks, pass on arm64.
+  - It is built in the image for the first time now, together with the sleep guard (T090), on base/joint-5.
+- 2026-12-26T22:29Z The first piece is on main: the service that keeps each person's answers. Its tests AN1 to AN8 pass in the full run. The next piece is the start of an app that waits for its answer; what the dialog asks is with the owner.

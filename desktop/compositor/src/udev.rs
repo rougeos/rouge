@@ -585,6 +585,8 @@ pub struct Udev {
     own: bool,
     pub renderer: ScreenRenderer,
     pub libinput: Libinput,
+    /// The keyboards that are open, for their lights (Caps Lock, Num Lock).
+    pub keyboards: Vec<smithay::reexports::input::Device>,
     /// Shift was held on one of the input devices as it was opened (devices.rs).
     pub is_shift_down: Rc<Cell<bool>>,
     /// The DRM render node of a hardware GPU; none on a software path.
@@ -744,6 +746,12 @@ impl Udev {
     /// Every connector's display properties, with the CRTC and plane we
     /// drive named (display_props.rs). Queries only.
     pub fn display_properties(&self) -> serde_json::Value {
+        // The kernel would have us wait for what the screens' thread is at, a
+        // monitor that is slow to answer included (and one given up stays so).
+        if self.worker.is_some() {
+            let why = "the screens are being read or set: ask again";
+            return serde_json::json!({"connectors": [], "why": why, "active": self.active});
+        }
         let ours = on_output!(&self.main_head().screen, |o| o.with_compositor(|c| (c.crtc(), c.plane())));
         let mut v = on_manager!(&self.card, |m| crate::display_props::report(m.device(), ours));
         v["active"] = serde_json::json!(self.active);
@@ -1090,7 +1098,7 @@ pub fn open(choice: RendererChoice, device: Option<&Path>) -> Result<Option<Udev
     };
     let gles = |(display, device, software): (EGLDisplay, EGLDevice, bool)| -> Result<(GlesRenderer, Option<DrmNode>, String), String> {
         let context = EGLContext::new(&display).map_err(|e| format!("EGL context: {e}"))?;
-        let mut renderer = unsafe { GlesRenderer::new(context) }.map_err(|e| format!("GLES renderer: {e}"))?;
+        let mut renderer = crate::backend::gles_renderer(context).map_err(|e| format!("GLES renderer: {e}"))?;
         let name = gl_name(&mut renderer);
         // A software EGL device (llvmpipe) is allowed on purpose: a VM has
         // no other. It has no render node, so dmabuf is not offered.
@@ -1331,6 +1339,7 @@ impl UdevOpen {
             own,
             renderer,
             libinput,
+            keyboards: Vec::new(),
             is_shift_down,
             render_node,
             renderer_desc,
@@ -1817,6 +1826,12 @@ impl Comp {
                     })
                 });
                 crate::cost::step(input.cost, "render (damage and drawing)", from);
+                #[cfg(feature = "scanout-check")]
+                if crate::scanout_check::is_set("SEE") {
+                    let scale = input.output.current_scale().fractional_scale();
+                    let pixels = crate::render::snapshot::<_, smithay::backend::renderer::gles::GlesRenderbuffer>(r, head.mode_size, scale, &c.elems);
+                    crate::scanout_check::seen(&input.output.name(), self.lock.is_said(), pixels);
+                }
                 if let Some(t) = &times {
                     card_times::frame_end(r, t, matches!(res, Ok((true, _))));
                 }
@@ -1847,6 +1862,12 @@ impl Comp {
                     output.with_compositor(|c| c.render_frame(r, elems, BG, flags & FrameFlags::DEFAULT).map(|f| (!f.is_empty, f.states)).map_err(|e| format!("{e:?}")))
                 });
                 crate::cost::step(input.cost, "render (damage and drawing)", from);
+                #[cfg(feature = "scanout-check")]
+                if crate::scanout_check::is_set("SEE") {
+                    let scale = input.output.current_scale().fractional_scale();
+                    let pixels = crate::render::snapshot::<_, smithay::reexports::pixman::Image<'static, 'static>>(r, head.mode_size, scale, &c.elems);
+                    crate::scanout_check::seen(&input.output.name(), self.lock.is_said(), pixels);
+                }
                 res.map(|(d, st)| {
                     let st = crate::render::merged(st, inner, &c.elems, &input, &mut head.shrink);
                     let (size, scale) = (head.mode_size, input.output.current_scale().fractional_scale());
@@ -2428,7 +2449,14 @@ impl Comp {
                 self.gesture_input(event.device().sysname(), Kind::Pinch, Step::End { cancelled: event.cancelled() }, event.time());
             }
             // A touchpad gets the values in force now (touchpad.rs, Pads).
-            InputEvent::DeviceAdded { device } => {
+            InputEvent::DeviceAdded { mut device } => {
+                // A keyboard shows what is locked from the start, however late it comes.
+                if device.has_capability(smithay::reexports::input::DeviceCapability::Keyboard)
+                    && let Backend::Udev(u) = &mut self.backend
+                {
+                    device.led_update(self.seat.get_keyboard().unwrap().led_state().into());
+                    u.keyboards.push(device.clone());
+                }
                 if let Some(applied) = self.touchpads.add(device) {
                     tracing::info!("touchpad added: {:?}", applied);
                 }
@@ -2438,6 +2466,9 @@ impl Comp {
                 // repeat ends now (state.rs, `key_repeat_start`).
                 if device.has_capability(smithay::reexports::input::DeviceCapability::Keyboard) {
                     self.key_repeat_stop();
+                }
+                if let Backend::Udev(u) = &mut self.backend {
+                    u.keyboards.retain(|k| *k != device);
                 }
                 self.activation.presses.all_up(std::time::Instant::now());
                 self.hold_device_removed(device.sysname());

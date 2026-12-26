@@ -6,11 +6,13 @@
 //
 // Early: only what is true. Not yet, and absent rather than drawn: the app's menus (after its
 // name, once the command system publishes them, T094), what the system menu holds, and the status
-// items that need the base system (network, sound, Bluetooth, notifications, the Control Center;
-// T197), before the battery at the end. The two rows are laid out to take them.
+// items that need the base system (network, sound, Bluetooth; T197), before the battery at the end.
+// The clock opens the Control Center (apps/shell-controls), where the compositor can make room. The
+// two rows are laid out to take them.
 import type { FC, ReactNode } from "react";
 import { Row } from "@rouge-kit/components";
 import { t } from "@rouge-kit/intl";
+import { useDesktopEdge } from "@rouge-kit/shell-controls/edge";
 import { tiwi } from "@rouge-kit/style";
 import { BatteryStatus } from "./batteryStatus.tsx";
 import { Clock } from "./clock.tsx";
@@ -75,6 +77,7 @@ const End = tiwi(Row)`
 
 export const TopBar: FC<TopBarProps> = props => {
   const { status } = props;
+  const { isAvailable, isWanted, toggle } = useDesktopEdge();
 
   return (
     <Band role="group" aria-label={t`Menu bar`} testID="menu-bar" takesPointer>
@@ -86,7 +89,7 @@ export const TopBar: FC<TopBarProps> = props => {
       <End role="group" aria-label={t`Status`}>
         {status}
         <BatteryStatus />
-        <Clock />
+        <Clock isOpen={isWanted} onPress={isAvailable ? toggle : undefined} />
       </End>
     </Band>
   );

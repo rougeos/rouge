@@ -69,6 +69,12 @@ test("the declaration is read and checked", () => {
   assert.throws(() => withApp({ ...launcher, readsShellFeed: false }, readDeclaration), /needs kit.readsShellFeed/);
   assert.throws(() => withApp({ ...launcher, id: undefined }, readDeclaration), /needs kit.id/);
   for (const name of ["", "the launcher", true]) assert.throws(() => withApp({ ...launcher, launcherSurface: name }, readDeclaration), /launcherSurface must/);
+  // The column's surface, shown as the compositor moves the desktop's edge (T1732).
+  const area = { ...launcher, launcherSurface: undefined, areaSurface: "column" };
+  assert.equal(withApp(area, readDeclaration).areaSurface, "column");
+  assert.throws(() => withApp({ ...area, readsShellFeed: false }, readDeclaration), /needs kit.readsShellFeed/);
+  assert.throws(() => withApp({ ...area, id: undefined }, readDeclaration), /needs kit.id/);
+  assert.throws(() => withApp({ ...area, areaSurface: "the column" }, readDeclaration), /areaSurface must/);
   assert.equal(withApp({ name: "Tasks" }, readDeclaration).hasWindow, true);
   assert.throws(() => withApp({ id: "Dock" }, readDeclaration), /not an application id/);
   assert.throws(() => withApp({ hasWindow: "no" }, readDeclaration), /hasWindow/);

@@ -19,6 +19,8 @@ export interface StoreInventoryController {
   /** Only a fresh list supplies reports. Even a fresh list can lack system apps:
    *  absence is conclusive only when imageApps is "known". */
   readonly inventory: InstalledApps | undefined;
+  /** Keep the current request visible while checking this page's inventory. */
+  readonly selectedId: string | undefined;
   /** A new visit can share its first local read with a deferred job check. */
   readonly restartCheckId: string | undefined;
   readonly isLoading: boolean;
@@ -175,5 +177,5 @@ export const useStoreInventory = controller(function useStoreInventory(
   const page = selection && !restartCheckId && (active || refreshState) ? {
     selection, source, installed, isLookDeferred: !!source?.isOn && isLocalOnly, offered, access, isCurrent,
   } : undefined;
-  return { inventory, restartCheckId, isLoading, isStale, failure, page, refreshState, isCurrent, refresh, rereadLocal, reload };
+  return { inventory, selectedId: id, restartCheckId, isLoading, isStale, failure, page, refreshState, isCurrent, refresh, rereadLocal, reload };
 });

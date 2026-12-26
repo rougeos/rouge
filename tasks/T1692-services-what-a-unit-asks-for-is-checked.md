@@ -1,11 +1,11 @@
 ---
 id: T1692
 title: Services: what a unit asks for is checked on the running image
-status: in-progress
+status: done
 owner: os-coordinator
 area: os
 created: 2026-12-26
-updated: 2026-12-26T18:11Z
+updated: 2026-12-26T20:38Z
 ---
 
 ## Goal
@@ -16,9 +16,9 @@ Our services are closed by lines in their units (no network, no file of a person
 
 ## Done when
 
-- [ ] A check on the running image goes over every running service, compares what its unit asks for with what its process has (mounts, network, capabilities, system calls, process numbers), and names each difference
-- [ ] It runs in the image tests, and a difference that is not on a list with its reason is red
-- [ ] The differences found the first time are repaired, or on that list
+- [x] A check on the running image goes over every running service, compares what its unit asks for with what its process has (mounts, network, capabilities, system calls, process numbers), and names each difference
+- [x] It runs in the image tests, and a difference that is not on a list with its reason is red
+- [x] The differences found the first time are repaired, or on that list
 
 ## Log
 
@@ -38,3 +38,14 @@ Our services are closed by lines in their units (no network, no file of a person
 - 2026-12-26T18:07Z After the first run in an image: the check now judges what a process could write and prints only unit and lock names; two units changed. Committed on base/unit-locks, not pushed. Self-tests pass; not run on the image.
 - 2026-12-26T18:11Z The check's first run in an image was red in five lines. Three were the check's own: it now judges what the process could really write. One led to a small repair in two units, and one needs the desktop's new version, which is in the same run.
   - With this no unit is an exception to the rule any more. Run 51987783958.
+- 2026-12-26T19:21Z The joint branch's full run is read (51989069045): 316 results, 306 pass, 6 recorded, 4 red, all four in the desktop's test group and all for the checks' own expectations: the sign-in screen's password field, and windows that now come back after a sign-out. The checks are changed to look for exactly that; their group runs once more, then the branch lands.
+- 2026-12-26T20:38Z checked: A check on the running image goes over every running service, compares what its unit asks for with what its process has (mounts, network, capabilities, system calls, process numbers), and names each difference
+- 2026-12-26T20:38Z checked: It runs in the image tests, and a difference that is not on a list with its reason is red
+- 2026-12-26T20:38Z checked: The differences found the first time are repaired, or on that list
+- 2026-12-26T20:38Z done
+
+## Result
+
+On main with the second joint branch. Its full run: 316 results, and the four that were red (our own checks of the new desktop) are green since.
+
+A check on the running image compares every service's locks with its process, and a difference is red. The list of exceptions is empty. One point waits for the base's next release (T1693).

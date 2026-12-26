@@ -508,7 +508,7 @@ test("a pending first frame cannot take a place claimed during the read", async 
 
 test("a retired key never names a new window on Activate", async t => {
   const { windows, key, shown } = await sizeSession(t, { restore: true, retired: true });
-  await act(() => { host.launch(activate); });
+  await act(async () => { host.launch(activate); });
   assert.ok(host.browserId && host.browserId !== key);
   await act(() => shown);
   assert.deepEqual(windows.keys(), []);
@@ -536,6 +536,7 @@ test("a refused first Open leaves no row and retires the provisional window", as
 for (const stop of ["close", "navigate", "ended"]) {
   test("Open answers refuse both the held and queued request on " + stop, { timeout: 5000 }, async t => {
     const { session, user, windows, key } = await sizeSession(t, { restore: true });
+    await mkdir(join(user, "Other"));
     let navigation;
     host.onNavigation = current => { navigation = current; };
     t.after(() => { delete host.onNavigation; });
@@ -551,7 +552,6 @@ for (const stop of ["close", "navigate", "ended"]) {
       return result;
     }, { times: 1 });
     const open = name => host.launch({ kind: "open", paths: [join(user, name)] });
-    await mkdir(join(user, "Other"));
     const answers = [];
     const held = open("Work");
     const queued = open("");
@@ -1482,7 +1482,7 @@ test("a rapid failure stays reachable across browser and separate views until a 
   await act(() => queue.retry(failed));
   assert.equal(commits.at(-1), "work");
   assert.equal(calls[1].request.id, id);
-  await act(() => calls[1].finish({ kind: "copied", isShared: false, completedBytes: 8 }));
+  await act(async () => { calls[1].finish({ kind: "copied", isShared: false, completedBytes: 8 }); });
   assert.equal(commits.at(-1), undefined);
   assert.equal(calls.length, 2);
 });

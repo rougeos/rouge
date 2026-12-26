@@ -5,7 +5,7 @@ status: in-progress
 owner: t985-real-screens
 area: kit
 created: 2026-12-23
-updated: 2026-12-26T17:07Z
+updated: 2026-12-26T21:05Z
 ---
 
 ## Goal
@@ -173,3 +173,15 @@ The owner, 2026-12-18 (D171): "For multi-monitor support, it should be as much a
   - Next: a short pack for a trial with two real screens.
 - 2026-12-26T15:27Z The short pack for a trial with two real screens is written (a script and steps, from main 4d1679ffb; never run on a machine) and handed to the coordinator by message.
 - 2026-12-26T17:07Z Step 3: nothing running; what is left of it waits for T1516. The trial pack is with the coordinator.
+- 2026-12-26T18:47Z Step 3: still waiting on T1516 for its remainder; nothing running.
+- 2026-12-26T18:48Z Step 3: what is left is listed to the coordinator (two small pieces of work on virtual cards, and the trial with two real screens); waiting on which goes in.
+- 2026-12-26T18:48Z Step 3, the two pieces the coordinator chose: branch kit/t985-lock-and-asks from main; first the display query that reads connectors while the screens' thread works, then a check of the lock on connectors that come and go.
+- 2026-12-26T18:51Z Step 3: the display query waits for the screens' thread (a59c61835). The check of the lock on connectors that come and go is written on kit/t985-lock-and-asks; its hosted trial runs. Not checkable on a virtual card: typing a password (keys can only be planted headless); the test tool opens it instead.
+- 2026-12-26T19:21Z Step 3, both pieces are on kit/t985-lock-and-asks (03ca7c64c): screens 208/0, scanout 40/0, clippy and 450 unit tests clean on a hosted runner (gh-51995200394); three faults seen to fail (gh-51992622955). No fault found in the lock. The whole desktop run comes after T1731 is merged.
+- 2026-12-26T19:21Z The coordinator read kit/t985-lock-and-asks at 03ca7c64c and accepted it: the display query waits while the screens are being read or set, and the check that a new screen starts covered while the desktop is locked. Trial gh-51995200394: 208 lines for the screens and 40 for the direct way, none red; the three planted faults were each seen red before (gh-51992622955).
+  - It goes into the build after the thirty-first. Left after it: the trial with two real screens, for which somebody has to be there to move the cables. It stays switched off until then.
+- 2026-12-26T20:25Z Step 3: the thirty-first build's main is merged into kit/t985-lock-and-asks (f54c0ee34, no conflict); a trial of the meeting steps runs on both processor types (gh-52003903327, gh-52003911627).
+- 2026-12-26T20:37Z Step 3: on the merged head f54c0ee34, screens 208/0 and scanout 40/0 on both processor types; the trial's script died before the edge and lock steps, which the coordinator's whole run of the next tree covers. My second jobs are cancelled.
+- 2026-12-26T20:37Z In the tree of the next build, whose whole desktop run has started. On f54c0ee34 the screens gave 208 lines and the direct way 40 on each processor type, none red (52003903327, 52003911627); both jobs then stopped at a mistake in their script, before the edge and the lock, which the whole run has.
+  - The workflow runs the screens on arm64 alone, so the x86_64 count is from this trial.
+- 2026-12-26T21:05Z The lock's check on screens that come and go is on main (29a9b5617), and nothing waits for a slow monitor any more. Several screens stay switched off until the trial with two real ones, for which the pack is ready.

@@ -23,6 +23,7 @@ mod dialogs;
 mod disk;
 mod display_props;
 mod drag;
+mod edge;
 mod ending;
 mod entries;
 mod feed;
@@ -37,6 +38,7 @@ mod idle;
 mod launched;
 mod launcher;
 mod light;
+mod layout;
 mod login;
 mod mode;
 mod grabs;
@@ -565,6 +567,8 @@ fn run(args: Args, start: Instant, notify: Option<String>, credentials: Option<P
     {
         state.lock.typed_life = std::time::Duration::from_millis(ms);
     }
+    // Read once: whose screen this is.
+    state.lock.is_greeter = std::env::var_os("XDG_SESSION_CLASS").is_some_and(|c| c == "greeter");
     state.password = password;
     // Headless there is nobody to ask, but for the check's own stand-in.
     let service = match args.headless {
@@ -587,7 +591,11 @@ fn run(args: Args, start: Instant, notify: Option<String>, credentials: Option<P
         let of = |name: &str| std::env::var(name).ok().and_then(|v| v.parse::<u32>().ok()).filter(|n| *n > 0);
         state.restore.speed = of("ROUGE_COMPOSITOR_TEST_RESTORE_SPEED");
         let ms = |name| std::time::Duration::from_millis(of(name).unwrap_or(0).into());
-        slow = record::Slow { read: ms("ROUGE_COMPOSITOR_TEST_RECORD_MS"), write: ms("ROUGE_COMPOSITOR_TEST_RECORD_WRITE_MS") };
+        slow = record::Slow {
+            read: ms("ROUGE_COMPOSITOR_TEST_RECORD_MS"),
+            guard: ms("ROUGE_COMPOSITOR_TEST_GUARD_MS"),
+            write: ms("ROUGE_COMPOSITOR_TEST_RECORD_WRITE_MS"),
+        };
         state.restore.test_shift = of("ROUGE_COMPOSITOR_TEST_SHIFT").is_some();
         state.restore.test_behind = of("ROUGE_COMPOSITOR_TEST_BEHIND").is_some();
         // The time between two signs of life (away.rs).
@@ -601,13 +609,20 @@ fn run(args: Args, start: Instant, notify: Option<String>, credentials: Option<P
     state.handle.insert_source(told, |_, _, state| state.record_told()).map_err(|e| format!("the record's ping: {e}"))?;
     let date = restore::date();
     let record = folder.and_then(|dir| record::start(dir, date, slow, move || tells.ping()));
-    state.sessions.start(screen);
+    state.sessions.start(screen, record.is_some());
     state.restore.start(record, date);
     // Who says that the session ends. (Without them our own order to stop is the word.)
-    let _ending_file = notify.as_ref().map(|unit| {
+    let is_session = notify.is_some();
+    state.manager = session::Manager::new(notify);
+    let _ending_file = is_session.then(|| {
         match login::start(&state.handle) {
-            Ok(login) => state.away_start(login, unit.clone(), std::env::var_os("ROUGE_IDLE_AFTER_FILE")),
+            Ok(login) => state.away_start(login, std::env::var_os("ROUGE_IDLE_AFTER_FILE")),
             Err(e) => tracing::warn!("the login service is not asked when the machine stops, nor told that nobody is there: {e}"),
+        }
+        // The person's or the computer's keyboard layout (layout.rs); without them the seat's own
+        // keymap holds.
+        if let Err(e) = layout::start(&mut state, std::env::var_os("ROUGE_KEYBOARD_FOLDER")) {
+            tracing::warn!("the computer's keyboard layout is not followed: {e}");
         }
         ending::listen(&runtime, &state.handle).map_err(|e| tracing::warn!("no socket for the session's end: {e}")).ok()
     });
@@ -621,9 +636,9 @@ fn run(args: Args, start: Instant, notify: Option<String>, credentials: Option<P
     // The contract's order: socket listening, WAYLAND_DISPLAY in the
     // manager's environment, then READY=1. READY=1 waits for the shell's
     // processes (their exclusive zones), at most to a bound (T351).
-    if let Some(ns) = notify {
+    if is_session {
         session::export_environment(&socket_name, session.as_deref())?;
-        shell::wait_ready(&mut state, ns, format!("listening on {socket_name}"), start);
+        shell::wait_ready(&mut state, format!("listening on {socket_name}"), start);
     }
     let screen = state.main_screen();
     state.screens[screen].frames.ready_ms = Some(state.ms_since_start());

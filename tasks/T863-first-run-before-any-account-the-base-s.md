@@ -5,8 +5,8 @@ status: in-progress
 owner: t863-first-account
 area: os
 created: 2026-12-23
-updated: 2026-12-26T18:11Z
-blocked: The repaired first account is in the third joint branch with T1307 and T1621, whose account tests are running. It lands with the next full run.
+updated: 2026-12-26T22:29Z
+blocked: On main: the first account and what the computer remembers. A small repair (a change that came while the last one was being finished) lands with the fifth joint branch. What is left is in T1757 (the setup starts by itself), T1775 and T1776 (a person's own keyboard and language).
 ---
 
 ## Goal
@@ -54,7 +54,7 @@ The building starts the same way for both answers.
 
 - [ ] A page agreed with the apps and desktop coordinators: the steps, which come before the account and which after, and who draws them
 - [x] Where the answers from before the account are kept: each one in the place it belongs to, so that a restart in the middle asks only what is missing
-- [ ] The one narrow way in which the setup screen creates the first account, closed for good once one exists
+- [x] The one narrow way in which the setup screen creates the first account, closed for good once one exists
 - [ ] Language, keyboard and time zone that hold after a restart, for the computer and for each person
 
 ## Log
@@ -189,3 +189,14 @@ The building starts the same way for both answers.
 - 2026-12-26T18:07Z started
 - 2026-12-26T18:07Z The watch of the computer's answers (stage 1): a change is not to be lost for good when it comes while the program ends. Branch base/computer-watch, from main.
 - 2026-12-26T18:11Z On main, test CA1 was red once (run 51980147880): of four settings changed one right after the other, three were kept but applied only at the next start. The cause is found, the repair is being made, with a test that brings the case about on purpose.
+- 2026-12-26T18:23Z The watch of the computer's answers is repaired on base/computer-watch, local.
+  - A small unit now stands between the watch and the program, so a change that comes while the program ends is applied right after it.
+  - On a real systemd (259), with the program held at its end: before 3 of 3 changes were lost, now none. In random bursts under load: before 12 of 60, now 0 of 260.
+  - CA4 is new and does the same on the image; it has not run yet, since the Mac's memory allows no machine now.
+- 2026-12-26T18:23Z blocked: Two branches wait for the OS coordinator: base/first-account (in the joint branch) and base/computer-watch (the watch of the computer's answers, with CA4 to run on an image).
+- 2026-12-26T18:27Z Read and accepted: base/computer-watch (a change that comes while the last one is being finished). In the fourth joint branch, base/joint-4, with CA1 to CA4 running on an image now.
+- 2026-12-26T19:51Z The repair of the change that could be lost while the program ended: the image builds with it and CA1 to CA4 pass on x86_64 (51989779103).
+- 2026-12-26T20:38Z checked: The one narrow way in which the setup screen creates the first account, closed for good once one exists
+- 2026-12-26T20:38Z The first account can be made by the setup's own user, once, on a computer that has none: on main, four tests pass. A person's own language and keyboard in their session are T1776.
+- 2026-12-26T20:40Z blocked: On main: the first account and what the computer remembers. A small repair (a change that came while the last one was being finished) lands with the fifth joint branch. What is left is in T1757 (the setup starts by itself), T1775 and T1776 (a person's own keyboard and language).
+- 2026-12-26T22:29Z On main: a change of the computer's settings that comes while the last one is being finished is applied too. The same fault turned one test red in two other runs today; this is its repair.

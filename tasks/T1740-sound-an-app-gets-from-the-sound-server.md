@@ -5,7 +5,7 @@ status: in-progress
 owner: t1717-sound
 area: os
 created: 2026-12-26
-updated: 2026-12-26T18:11Z
+updated: 2026-12-26T22:18Z
 parent: T277
 ---
 
@@ -19,8 +19,8 @@ A small piece, before the microphone's own switch (T1733).
 
 ## Done when
 
-- [ ] The setting is in the image, and a test shows that playing and recording work as before
-- [ ] A test holds the image to it
+- [x] The setting is in the image, and a test shows that playing and recording work as before
+- [x] A test holds the image to it
 - [ ] Three apps from Flathub that play or record are tried with it
 
 ## Log
@@ -31,3 +31,8 @@ A small piece, before the microphone's own switch (T1733).
   - Three apps to try: Firefox, Tenacity, Mumble.
 - 2026-12-26T18:11Z Read and accepted; in the joint branch. Test G24 runs in an image for the first time in run 51987783958.
   - Left after the landing: three real apps on the test PC (a browser, a recorder, a voice chat).
+- 2026-12-26T19:21Z The joint branch's full run is read (51989069045): 316 results, 306 pass, 6 recorded, 4 red, all four in the desktop's test group and all for the checks' own expectations: the sign-in screen's password field, and windows that now come back after a sign-out. The checks are changed to look for exactly that; their group runs once more, then the branch lands.
+- 2026-12-26T20:38Z checked: The setting is in the image, and a test shows that playing and recording work as before
+- 2026-12-26T20:38Z checked: A test holds the image to it
+- 2026-12-26T20:38Z On main; a test holds the image to it. Left: three apps from Flathub on the test PC.
+- 2026-12-26T22:18Z On main and in the test PC's image. What is left is the trial with three apps from Flathub there; it follows the update trial that runs now.

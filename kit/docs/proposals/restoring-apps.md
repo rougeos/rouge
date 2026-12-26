@@ -99,7 +99,7 @@ These come from the base system's coordinator, by reading, and go into the image
 
 ## Coming back
 
-1. **Before the desktop's first picture,** a thread writes the guard ("When it goes wrong"), reads the record, and
+1. **Before the desktop's first picture,** a thread reads the record, writes the guard ("When it goes wrong"), and
    unpacks pictures from the front to the back. Shift, the setting and the guard are settled before anything of the
    old session is drawn.
 2. **The first picture waits for that 100 ms at most.** What is ready is in it. The other pictures come in as they
@@ -313,6 +313,34 @@ sandbox can ask for another.
 - It is a small protocol of ours beside the public one, which has no list to ask for **(S)**. A program outside a
   sandbox can pose as any app (D183), and would learn the names of its windows.
 
+### Which windows are forgotten
+
+An app that keeps a row for each window has to know when a row can go (T1771; Files had 47 on a test computer). The
+age of a row says nothing: an offer that is taken on its last day, and set aside anew at the next sign-in, starts
+another week. The answer is the desktop's, with no day counted:
+
+- **An id gets into the record only by a window that the app opens with it.** So one that the desktop does not hold,
+  and that the app has not opened since it asked, can never be asked for again.
+- **`rouge_restore_manager_v1.get_held`** (version 2) answers with all that it holds: the windows that are open, shown
+  or not; those that wait, were told, or are set aside; those that went less than 5 s ago; those that an end keeps;
+  **and all that the file on the disk may still say.** The file is behind the rest by a write, and by more when writes
+  fail, and after a power cut it is what comes back.
+- **It takes no turn,** unlike the question for `restore`, and changes nothing.
+- **`unknown` is never an empty list:** the record is not read after 5 s, or cannot be, or was put aside; nobody knows
+  what a write that failed has left; nothing is kept on the disk; there are more than 1,024 names; or the session was
+  not known as the app came. That last one looks like a session with no window, and its windows may be in a record
+  that is somewhere else.
+- **The framework's `forgottenWindows(ids)`** turns it around: the app gives the ids that it has, and is told which are
+  forgotten. A list of what is held would lose every row of an app that takes "nobody knows" for "none". It leaves
+  out what this run of the app has opened, and what a `restore` has named: 3 s after that one the desktop holds an id
+  no longer that the app may still be loading.
+- **What cannot be repaired:** the desktop's state folder put back from an older copy than the app's data. The desktop
+  then asks for a window that the app has let go, and the app passes over it.
+- **Checks:** every order of up to nine events, and 20,000 longer ones, in the unit tests of `disk.rs`; `windows_come_back`
+  in the compositor's check; `test/restore.py` in the components; `forgotten-windows.test.mjs` in the React package; and
+  the example in [app-structure.md](../app-structure.md#windows-that-are-forgotten), run by `forget-windows.test.mjs` in the
+  live query's.
+
 ## The window's name (T423)
 
 The public protocol `xdg-session-management` is made for this. We use it as it is, in the compositor and in the
@@ -397,9 +425,9 @@ What the rules do not cover, known and left so:
 
 ## When it goes wrong
 
-**The guard** is a tiny file of its own, with two marks and a count in it. It is written and synced before the record
-is opened, and again before a picture is unpacked or an app started. If it cannot be written, nothing comes back by
-itself.
+**The guard** is a tiny file of its own, with two marks and a count in it. It is written and synced before anything
+comes back, and again before a picture is unpacked or an app started. If it cannot be written, nothing comes back by
+itself. Where the windows were is had before that, as soon as the record is read.
 
 - **The first mark: a restore is under way.** It is set just before the first app may start, and none starts before it
   is on the disk. It goes 60 s after the last entry has settled, when none is waiting or starting any more. If it is
@@ -429,6 +457,7 @@ itself.
 | The compositor dies during a restore, or the machine does | everything is set aside, and the menu bar offers it |
 | A picture is missing or cannot be read | the frame alone |
 | The record is not understood, or is of a newer version after going back to an older system | nothing comes back. The file is put aside, and the log says so |
+| An app asks for its windows' places before the record is read | its answer waits, and so do the windows that it opens by their names, for 5 s at the most. After that they open as new ones. The app keeps its session, so that its other windows are where they were once the record is read |
 | The record is read late | it is as good for 5 s, while no window is open and nothing was pressed. After that everything is set aside |
 | The record cannot be read at all | nothing comes back. It is left as it is and not written over that time: the disk may answer the next. While that lasts, each start is like the first of a new person: no app opens, nothing is offered, and windows are placed as new. If a restore had gone wrong before, the apps are offered, and not opened, once it can be read |
 | The disk is full | the last record that was written stays, and counts for what it says. The next change tries again |

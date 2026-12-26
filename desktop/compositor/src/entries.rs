@@ -134,7 +134,7 @@ pub struct Entries {
 }
 
 /// The windows that went a moment ago, the last one last.
-#[derive(Debug, Default)]
+#[derive(Clone, Debug, Default)]
 pub struct Went(Vec<(Duration, Entry)>);
 
 impl Went {
@@ -210,6 +210,11 @@ impl Entries {
         let is_new = |o: &Entry| !then.iter().any(|t| t.is_same(&o.app, o.name.as_ref()));
         let new = open.into_iter().filter(is_new).collect();
         Entries { coming: then, ..Entries::default() }.kept(new)
+    }
+
+    /// All that are not here, whatever is to become of them.
+    pub fn all(&self) -> &[Entry] {
+        &self.coming
     }
 
     /// What is written: the open windows, from the front to the back, and then

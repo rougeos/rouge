@@ -5,7 +5,7 @@ status: in-progress
 owner: settings design agent
 area: kit
 created: 2026-12-22
-updated: 2026-12-26T14:24Z
+updated: 2026-12-26T20:25Z
 waiting: the owner
 preview: canvas kit/t372-settings-design: Settings: one subject an area; Settings: Your Account; Settings: Accounts; Settings: Network; Settings: Devices; Settings: Screen; Settings: Appearance; Settings: Sound; Settings: Notifications; Settings: Keyboard & Mouse; Settings: Apps; Settings: an app's page; Settings: updating apps automatically; Settings: Agents; Settings: Privacy; Settings: Battery; Settings: battery: an afternoon, ten days, a desktop; Settings: Storage; Settings: System & Updates; Settings: Language & Time; Settings: Accessibility; Settings: search; Settings: home first; Settings: by what you want to do; Settings: as macOS does it (reference); Settings: area icons (compare)
 ---
@@ -264,3 +264,4 @@ The app itself, when it is built, is the apps coordinator's; this task is the de
   - Two answers of the first start are the computer's and not one person's: the page says which.
 - 2026-12-26T14:14Z On main in 49a01ff0a: a section's title and its note start in line with the rows' text, the owner's remark.
 - 2026-12-26T14:24Z For Storage: the disk's figures are in /run/rouge/space/<uid>.json (spec 26). From the base system's next landing (T803), shared can be missing for some seconds with shared_missing busy, as system already can. Show the last figure or Calculating, never 0.
+- 2026-12-26T20:25Z The list of what the notices page has to show is in the repository now: settings-notices.toml, explained in kit/docs/notices.md (T1595). The page reads its content from there and from the license texts on the image (T1738).
