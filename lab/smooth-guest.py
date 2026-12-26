@@ -763,7 +763,14 @@ def run_longest(args):
         step("vt-away-and-back", away, rest=5)
 
         if args.sleep:
-            step("sleep-and-wake", lambda: sh("rtcwake", "-m", "freeze", "-s", "10", timeout=90) and None, rest=8)
+            def sleep():
+                # The system's own way to sleep: its unit runs what prepares the graphics
+                # driver, which rtcwake goes past. The clock is set first, so that a
+                # machine that cannot be woken by it is not put to sleep.
+                write("/sys/class/rtc/rtc0/wakealarm", "0")
+                write("/sys/class/rtc/rtc0/wakealarm", "+12")
+                sh("systemctl", "start", "systemd-suspend.service", timeout=90)
+            step("sleep-and-wake", sleep, rest=8)
         else:
             skip("sleep-and-wake", "only with --sleep")
 

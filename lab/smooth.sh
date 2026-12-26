@@ -37,7 +37,7 @@
 # account's session is ended and started again; another's only with
 # --restart-session), a scale change, a switch away to terminal 1 and back, a
 # picture of the screen, five apps opened, a window with a blur dragged fast and
-# an opaque one dragged over it, and with --sleep a sleep of 10 s woken by the
+# an opaque one dragged over it, and with --sleep a sleep of about 12 s woken by the
 # clock. For each:
 # the most processor time it had without sleeping (stretch_ms) and the largest
 # part of any second it ran (share_1s_pct). Then a silent stream is played and
