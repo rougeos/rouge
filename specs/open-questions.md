@@ -4,7 +4,7 @@ The orchestrator maintains this file. It is the single list of what is decided, 
 
 Status values: **owner** (waiting on the owner), **research** (analysis in progress, recommendation to follow), **later** (not blocking yet).
 
-Numbers are given out in ranges, so that two coordinators never take the same one: the base system's coordinator numbers its decisions D100 to D199 and its questions Q100 to Q199; the desktop's coordinator numbered its decisions D40 to D99, which are used up, and continues at D200 to D299, with questions Q200 to Q299 (agreed between the two on 2026-12-18). The Mac hardware work's coordinator numbers its decisions D300 to D399 and its questions Q300 to Q399 (D193). The base system's range is nearly used (D196 of D199): it continues at D400 to D499 and Q400 to Q499. Apps uses D500 to D599 and Q500 to Q599 (agreed with the OS and desktop coordinators on 2026-12-21).
+Numbers are given out in ranges, so that two coordinators never take the same one: the base system's coordinator numbers its decisions D100 to D199 and its questions Q100 to Q199; the desktop's coordinator numbered its decisions D40 to D99, which are used up, and continues at D200 to D299, with questions Q200 to Q299 (agreed between the two on 2026-12-18). The Mac hardware work's coordinator numbers its decisions D300 to D399 and its questions Q300 to Q399 (D193). The base system's range is nearly used (D196 of D199): it continues at D400 to D499 and Q400 to Q499. Apps uses D500 to D599 and Q500 to Q599 (agreed with the OS and desktop coordinators on 2026-12-21). The project's site and its name and look (branding) use D600 to D699 and Q600 to Q699 (agreed on 2026-12-26).
 
 ## Open
 
