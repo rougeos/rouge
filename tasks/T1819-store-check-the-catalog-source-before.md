@@ -5,7 +5,7 @@ status: in-progress
 owner: Store integration agent
 area: apps
 created: 2026-12-26
-updated: 2026-12-26T22:44Z
+updated: 2026-12-26T22:49Z
 blocked: Waiting for OS T1765 on main, then Kit’s combined run on both Linux targets. The signed Store commit is local.
 parent: T1766
 ---
@@ -36,3 +36,4 @@ Use one refresh controller across Store windows. Keep another verified source us
 - 2026-12-26T22:44Z Verified the local signature and compared the eight files to the reviewed T1799 patch. My clean offline replay passed 177 Store and 22 Kit service tests, strict types, nine controller checks and the workspace lock. Each of four deliberate regressions failed the intended assertion.
   - Asked Kit to queue only d223e9213 once OS T1765 is on main. The future Store window needs the same refresh and jobs controllers across all windows. A change unseen by every reader remains outside the client check.
 - 2026-12-26T22:44Z blocked: Waiting for OS T1765 on main, then Kit’s combined run on both Linux targets. The signed Store commit is local.
+- 2026-12-26T22:49Z Kit queued the one reviewed commit d223e9213 for the first combined build after OS T1765 lands on main. Both Linux results remain outstanding.

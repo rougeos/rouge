@@ -5,7 +5,7 @@ status: in-progress
 owner: apps-t497
 area: apps
 created: 2026-12-22
-updated: 2026-12-26T22:44Z
+updated: 2026-12-26T22:49Z
 blocked: Waiting for the owner to review the fixed Onboarding panel and sign-in handoff in iteration 3.
 waiting: the owner
 parent: T118
@@ -146,3 +146,6 @@ Follow D501 and T461. Coordinate with OS and Kit on which answers can be collect
 - 2026-12-26T22:42Z In T1816 a fresh press after a refusal now sends one request in the trial. A lost answer still blocked a new choice. OS and Kit agree a fresh press is allowed immediately (T1820).
   - Check all three saved choices again before account creation. The service can name a different keyboard from the one the window uses. Kit added that case to T1797.
 - 2026-12-26T22:44Z Kit and OS settled the lost-reply rule in T1820. Saved describes what the current disk reading shows. Apply is available at once. Compare all three answers again before account creation. No page timer or extra service reading.
+- 2026-12-26T22:49Z Reviewed the T1817 proposal at ab42b6e9c against D528 and the T1757 setup page. The last press confirms the recovery key. The system signs in immediately. Personal setup waits for a signed-in session.
+  - Back asks before invalidating the key. After cancellation or expiry explain that it is void and require both password entries again. Do not offer Copy. Freeze submitted fields while the account is being prepared. These are proposals for the next iteration. The current preview is unchanged.
+  - T1821 passed 12 generated cases, including a delayed overwrite on another page. T1797 still needs to confirm the actual input layout.
