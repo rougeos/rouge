@@ -249,6 +249,48 @@ try:
     got = result(n, 40.0), round(time.monotonic() - started), calls()
     report(got[0] == "unavailable" and got[1] >= 29 and got[2] == [], "a-held-write-ends-not-sent", got)
 
+    # The write that got no answer is settled by the list, so that the next ones go.
+    command({"mode": "yes"})
+    listed(keyboard=GERMAN, language="fr_CH.UTF-8")
+    take(lambda: False, 1.0)
+    fake.rest(0.7)
+
+    # One read gives no answer: what a call carries over is from one that did.
+    command({"late": 1, "signals": 1})
+    ok = take(lambda: values["keyboard"]["inForce"] is None, 8.0)
+    report(ok, "a-read-with-no-answer-says-nothing-in-force", values["keyboard"])
+    time.sleep(1.5)
+    fake.rest(0.5)
+    n = write("keyboard", SWISS)
+    sent = called(8.0)
+    report(sent is not None and sent[1][:4] == ["ch", "pc105", "fr", "caps:escape"], "after-it-the-call-carries-what-was-read", sent)
+    listed(keyboard=SWISS, language="fr_CH.UTF-8")
+    result(n)
+    take(lambda: False, 1.0)
+    fake.rest(0.7)
+
+    # Neither that read nor the one before the call: not sent.
+    command({"late": 2, "signals": 1})
+    take(lambda: values["keyboard"]["inForce"] is None, 8.0)
+    time.sleep(1.5)
+    fake.rest(0.5)
+    n = write("language", "de_CH.UTF-8")
+    got = result(n, 8.0), calls(1.0)
+    report(got == ("unavailable", []), "unread-is-not-sent", got)
+    time.sleep(4)
+    fake.rest(0.5)
+    n = write("language", "de_CH.UTF-8")
+    sent = called(8.0)
+    report(sent == ("SetLocale", [["LANG=de_CH.UTF-8", "LC_TIME=de_CH.UTF-8"], True]), "and-read-again-keeps-the-lines", sent)
+    listed(keyboard=SWISS, language="de_CH.UTF-8")
+    result(n)
+
+    take(lambda: False, 1.0)
+    fake.rest(1.0)
+    command({"signals": 50})
+    reads = sum(line == "read Locale" for line in fake.rest(1.5))
+    report(1 <= reads <= 2, "fifty-signals-are-one-question-at-a-time", reads)
+
     take(lambda: False, 1.0)
     got = helper.rest(2.0)
     report(got == [], "quiet-at-rest", got)

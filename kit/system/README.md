@@ -507,7 +507,10 @@ Three sources, `computer.keyboard`, `computer.language` and `computer.timeZone` 
 - **In force** is from systemd's `locale1` and `timedate1` on the system bus: read at the start, at their
   signals, when a new connection has their name, and when what is kept changes. Both end for lack of work and
   are not started again for that: the base looks at its files after each use of them, so asking at each look
-  would start them for ever.
+  would start them for ever. Signals are hints: one
+  question at a time, however many come. A read that gets no answer leaves in force not known, and keeps what
+  was read before; a call to `locale1` goes only with what a read that answered said, so it is read once more
+  first, and if that fails too the write ends `unavailable`.
 - **Kept** is from the base's list, `/run/rouge-computer/answered.json`
   ([computer-answers.md](../../os/docs/computer-answers.md)): a plain file of root's, at most 64 KB, its
   folder watched.

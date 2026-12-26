@@ -8,7 +8,9 @@
 //!
 //! Its standard input takes one line of JSON a command: `{"mode":"yes"|"refuse"|"noReply"}` says
 //! how the next calls are answered; `{"restart":"locale"}` gives the locale service's name to
-//! another connection that waits for it. The end of the input ends it.
+//! another connection that waits for it; `{"late":N}` makes the next N reads of the locale
+//! service's properties answer only after 4 s; `{"signals":N}` sends N signals of a change of it in
+//! a row. The end of the input ends it.
 use std::collections::HashMap;
 use std::io::{BufRead, Write};
 use std::sync::{Arc, Mutex};
@@ -25,6 +27,7 @@ const TIME: (&str, &str) = ("org.freedesktop.timedate1", "/org/freedesktop/timed
 
 struct State {
     mode: String,
+    late: u32,
     locale: Vec<String>,
     layout: String,
     model: String,
@@ -42,7 +45,13 @@ fn say(line: &str) {
 
 fn read<T: Clone>(of: &Shared, name: &str, get: impl Fn(&State) -> &T) -> T {
     say(&format!("read {name}"));
-    get(&of.lock().unwrap()).clone()
+    let mut state = of.lock().unwrap();
+    // (One property of the locale service's, so once for each time all of them are asked.)
+    if name == "Locale" && state.late > 0 {
+        state.late -= 1;
+        std::thread::sleep(std::time::Duration::from_secs(4));
+    }
+    get(&state).clone()
 }
 
 /// Says the call, and answers as the mode says: `change` is made only for a yes.
@@ -131,6 +140,7 @@ impl Time {
 fn main() -> Result<(), Box<dyn std::error::Error>> {
     let state: Shared = Arc::new(Mutex::new(State {
         mode: "yes".into(),
+        late: 0,
         locale: vec!["LANG=en_US.UTF-8".into(), "LC_TIME=de_CH.UTF-8".into()],
         layout: "ch".into(),
         model: "pc105".into(),
@@ -165,6 +175,8 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         // (No flag at all, so that it waits: the library's own choice would take the name away.)
         next.request_name_with_flags(LOCALE.0, RequestNameFlags::ReplaceExisting & RequestNameFlags::AllowReplacement).await?;
         say("fake-computer: ready");
+        // Whether the locale service's name is the second one's, whose signals are then its own.
+        let mut is_restarted = false;
         while let Some(line) = rx.recv().await {
             let command: Json = serde_json::from_str(&line)?;
             if let Some(mode) = command["mode"].as_str() {
@@ -172,8 +184,15 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             }
             if command["restart"] == "locale" {
                 conn.release_name(LOCALE.0).await?;
+                is_restarted = true;
+            }
+            if let Some(late) = command["late"].as_u64() {
+                state.lock().unwrap().late = late as u32;
             }
             say("fake-computer: set");
+            for _ in 0..command["signals"].as_u64().unwrap_or(0) {
+                changed(if is_restarted { &next } else { &conn }, LOCALE).await;
+            }
         }
         Ok(())
     })

@@ -24,6 +24,8 @@ use std::io::Read;
 use std::os::unix::fs::MetadataExt;
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
+use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Duration;
 
 use futures_lite::StreamExt;
@@ -196,7 +198,9 @@ struct Out {
 enum Event {
     Line(Vec<u8>),
     Listed(Option<List>),
-    Signal(Service),
+    /// The service said that something changed. The flag is up while this waits to be read: one
+    /// question at a time.
+    Signal(Service, Arc<AtomicBool>),
     /// A change of who has the name: whether one lost it, and whether one has it now.
     Owner(Service, bool, bool),
     Answered(u64, Result<(), (&'static str, String)>),
@@ -212,6 +216,10 @@ struct Family {
     /// What each service says is in force, and the parts of it that a write must carry over.
     locale: HashMap<String, OwnedValue>,
     time: HashMap<String, OwnedValue>,
+    /// Whether the last read of each gave an answer. What it said before is kept for a write to
+    /// carry over, and is not told as in force.
+    is_locale_read: bool,
+    is_time_read: bool,
     said: HashMap<Question, String>,
     out: Option<Out>,
     waiting: VecDeque<Write>,
@@ -245,7 +253,17 @@ fn now() -> u64 {
 }
 
 impl Family {
+    fn is_read(&self, service: Service) -> bool {
+        match service {
+            Service::Locale => self.is_locale_read,
+            Service::Time => self.is_time_read,
+        }
+    }
+
     fn in_force(&self, question: Question) -> Json {
+        if !self.is_read(question.service()) {
+            return Json::Null;
+        }
         match question {
             Question::Keyboard => match text(&self.locale, "X11Layout").filter(|l| !l.is_empty()) {
                 Some(layout) => json!({ "layout": layout, "variant": text(&self.locale, "X11Variant").unwrap_or_default() }),
@@ -277,19 +295,23 @@ impl Family {
         })
         .await;
         let got = match got {
-            Ok(Ok(got)) => got,
+            Ok(Ok(got)) => Some(got),
             Ok(Err(e)) => {
                 eprintln!("kit-system: computer: {}: {e}", service.name());
-                HashMap::new()
+                None
             }
             Err(_) => {
                 eprintln!("kit-system: computer: {} does not answer", service.name());
-                HashMap::new()
+                None
             }
         };
-        match service {
-            Service::Locale => self.locale = got,
-            Service::Time => self.time = got,
+        let (of, is_read) = match service {
+            Service::Locale => (&mut self.locale, &mut self.is_locale_read),
+            Service::Time => (&mut self.time, &mut self.is_time_read),
+        };
+        *is_read = got.is_some();
+        if let Some(got) = got {
+            *of = got;
         }
     }
 
@@ -321,7 +343,7 @@ impl Family {
     }
 
     /// Sends the next write that may go.
-    fn next(&mut self) {
+    async fn next(&mut self) {
         while self.out.is_none() {
             let may_go = |w: &Write| !self.unsettled.iter().any(|(q, _, _)| q.service() == w.question.service());
             let Some(at) = self.waiting.iter().position(may_go) else { return };
@@ -330,6 +352,15 @@ impl Family {
                 answer(write.question, write.id, "unavailable", Some("no system bus"));
                 continue;
             };
+            // A call for the locale service replaces more than the source sets: the rest is from a
+            // read that answered, or the call does not go.
+            if write.question.service() == Service::Locale && !self.is_locale_read {
+                self.read(Service::Locale).await;
+                if !self.is_locale_read {
+                    answer(write.question, write.id, "unavailable", Some("the service was not read"));
+                    continue;
+                }
+            }
             // Both have it already: a service given its own value writes nothing, so no look would follow.
             if self.in_force(write.question) == write.wanted && is_kept(self.list.as_ref(), write.question, &write.wanted) {
                 answer(write.question, write.id, "done", None);
@@ -427,7 +458,11 @@ impl Family {
                     self.read(Service::Time).await;
                 }
             }
-            Event::Signal(service) => self.read(service).await,
+            Event::Signal(service, is_asked) => {
+                // Down before the read: what is said from here on is another question.
+                is_asked.store(false, Ordering::SeqCst);
+                self.read(service).await;
+            }
             Event::Owner(service, is_lost, has_owner) => {
                 // What a gone connection was asked takes effect no more.
                 if is_lost {
@@ -457,7 +492,7 @@ impl Family {
         // The values first: a write's end is heard with what it led to already said.
         self.tell();
         self.prove();
-        self.next();
+        self.next().await;
         self.hold();
         self.tell();
     }
@@ -524,8 +559,11 @@ async fn follow_services(conn: &Connection, events: &UnboundedSender<Event>) -> 
         let mut changes = MessageStream::for_match_rule(changes, conn, Some(16)).await?;
         let sender = events.clone();
         tokio::spawn(async move {
+            let is_asked = Arc::new(AtomicBool::new(false));
             while changes.next().await.is_some() {
-                let _ = sender.send(Event::Signal(service));
+                if !is_asked.swap(true, Ordering::SeqCst) {
+                    let _ = sender.send(Event::Signal(service, is_asked.clone()));
+                }
             }
             let _ = sender.send(Event::Ended);
         });
@@ -562,7 +600,7 @@ pub async fn run(folder: &Path, owner: u32) -> ExitCode {
         }
     };
     let mut family = Family {
-        conn, events: events.clone(), list: None, locale: HashMap::new(), time: HashMap::new(), said: HashMap::new(),
+        conn, events: events.clone(), list: None, locale: HashMap::new(), time: HashMap::new(), said: HashMap::new(), is_locale_read: false, is_time_read: false,
         out: None, waiting: VecDeque::new(), unsettled: Vec::new(),
     };
     // The list first, so that the first value says both.
