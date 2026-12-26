@@ -176,6 +176,18 @@ index b6cd6f0d..73a6b757 100644
          }
      }
  }
+diff --git a/crates/rune-edit/src/rich_tests.rs b/crates/rune-edit/src/rich_tests.rs
+index a3898606..ac5fa53d 100644
+--- a/crates/rune-edit/src/rich_tests.rs
++++ b/crates/rune-edit/src/rich_tests.rs
+@@ -942,6 +942,7 @@ fn code_block_style_builders_and_rich_style_literal_compat() {
+         marker: None,
+         heading_sizes: [1.0; crate::MAX_HEADING_LEVEL as usize],
+         heading_weight: None,
++        task: crate::TaskStyle::default(),
+     };
+ 
+     let def = crate::CodeBlockStyle::default();
 diff --git a/crates/rune-el/src/edit_stub/mod.rs b/crates/rune-el/src/edit_stub/mod.rs
 index 7af6d1a3..58dfe968 100644
 --- a/crates/rune-el/src/edit_stub/mod.rs

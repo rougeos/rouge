@@ -16,6 +16,9 @@ Why: a note is one field whose first line is its title, 24 pt over a text of
 14 (T791). A heading in the model would not do: Return in an empty one only
 clears it, and Backspace records a step that shows nothing.
 
+RichStyle has two fields more, so a literal of it that names every field names
+these too (one test does).
+
 Not changed: a field without a title line whose headings have words; a text
 that is empty as a whole, which has the field's own style.
 
@@ -250,6 +253,19 @@ index cf6a9294..b6cd6f0d 100644
          }
      }
  }
+diff --git a/crates/rune-edit/src/rich_tests.rs b/crates/rune-edit/src/rich_tests.rs
+index 15cd4d42..a3898606 100644
+--- a/crates/rune-edit/src/rich_tests.rs
++++ b/crates/rune-edit/src/rich_tests.rs
+@@ -940,6 +940,8 @@ fn code_block_style_builders_and_rich_style_literal_compat() {
+         link: rune_core::color::Color::WHITE,
+         quote_bar: rune_core::color::Color::WHITE,
+         marker: None,
++        heading_sizes: [1.0; crate::MAX_HEADING_LEVEL as usize],
++        heading_weight: None,
+     };
+ 
+     let def = crate::CodeBlockStyle::default();
 diff --git a/crates/rune-el/src/edit_stub/types.rs b/crates/rune-el/src/edit_stub/types.rs
 index 25c5a45b..d905fc64 100644
 --- a/crates/rune-el/src/edit_stub/types.rs
@@ -281,6 +297,18 @@ index 25c5a45b..d905fc64 100644
          }
      }
  }
+diff --git a/crates/rune-kit-core/src/controls/text_input/mod.rs b/crates/rune-kit-core/src/controls/text_input/mod.rs
+index daa705aa..1698a1ef 100644
+--- a/crates/rune-kit-core/src/controls/text_input/mod.rs
++++ b/crates/rune-kit-core/src/controls/text_input/mod.rs
+@@ -13,6 +13,7 @@ pub(crate) fn kit_rich_style(k: &Kit) -> RichStyle {
+         code_block_bg: k.c.layer_02,
+         quote_bar: k.c.border_strong,
+         marker: Some(k.c.text_muted),
++        ..RichStyle::default()
+     }
+ }
+ 
 diff --git a/crates/rune-text-types/src/block.rs b/crates/rune-text-types/src/block.rs
 index bef9ef0a..e883cfe2 100644
 --- a/crates/rune-text-types/src/block.rs
