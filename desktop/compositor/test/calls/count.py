@@ -160,7 +160,7 @@ def picture(a, work, tag, color, extra):
         # Drawn again a few times, the same picture each time, one window after the other.
         for app in apps[1:]:
             said(app("damages 1 8192 32 5", 30), "drawn again")
-        said(first("spin 1000 700 2e5a88 1", 30), "drawn again")
+        said(first(f"spin 1000 700 {color} 1", 30), "drawn again")
         time.sleep(2.0)
         return hc.ask(ctl, {"cmd": "picture"}, timeout=30)["png"]
     finally:
@@ -177,6 +177,7 @@ def main():
     ap.add_argument("--node", required=True)
     ap.add_argument("--out", required=True)
     ap.add_argument("--seconds", type=float, default=4.0)
+    ap.add_argument("--pictures-only", action="store_true")
     a = ap.parse_args()
     a.target = os.path.abspath(a.target)
     scenes = [(f"{kind}-w{w}-b{b}-{c}", kind, w, b, c, None) for kind, w, b, c in
@@ -192,12 +193,12 @@ def main():
         with_fences = picture(a, work, "picture-1", "2e5a88", {})
         again = picture(a, work, "picture-2", "2e5a88", {})
         without = picture(a, work, "picture-3", "2e5a88", {"ROUGE_PROBE_NO_FENCING": "1"})
-        other = picture(a, work, "picture-4", "2f5a88", {})
+        other = picture(a, work, "picture-4", "88502e", {})
         print(f"PICTURES same twice: {with_fences == again}; without fencing the same to the byte: {with_fences == without}; "
               f"another color seen as another picture: {with_fences != other}; {len(with_fences)} bytes of png", flush=True)
         if not (with_fences == again == without != other):
             failed.append("pictures")
-        for scene in scenes:
+        for scene in [] if a.pictures_only else scenes:
             try:
                 results.append(run(a, work, *scene))
             except (RuntimeError, AssertionError, KeyError, OSError) as e:
