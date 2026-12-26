@@ -267,18 +267,19 @@ impl Backend {
         self.shrink().blur_gles.is_last_drawn
     }
 
-    /// OpenGL ES's blur asking the driver for everything anew, or keeping it (blur.rs,
-    /// `Cache::asks_each_time`); given back: which it is now. A change blurs everything again.
-    pub fn material_each_time(&mut self, on: Option<bool>) -> bool {
+    /// OpenGL ES's blur with its picture at the filter's second level, or at the first (blur.rs,
+    /// `Cache::stops_at_two`; the second from the start); given back: which it is now. A change
+    /// blurs everything again.
+    pub fn material_stops_at_two(&mut self, on: Option<bool>) -> bool {
         if let Some(on) = on {
             self.each_shrink(|s| {
-                if on != s.blur_gles.asks_each_time {
-                    s.blur_gles.asks_each_time = on;
+                if on != s.blur_gles.stops_at_two {
+                    s.blur_gles.stops_at_two = on;
                     s.blur_gles.blur_again();
                 }
             });
         }
-        self.shrink().blur_gles.asks_each_time
+        self.shrink().blur_gles.stops_at_two
     }
 
     fn gles(&mut self) -> Option<&mut GlesRenderer> {
