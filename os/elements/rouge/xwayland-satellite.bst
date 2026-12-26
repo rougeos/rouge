@@ -71,6 +71,14 @@ config:
     set -eu
     export XDG_RUNTIME_DIR="$(mktemp -d)"
     mkdir -p -m 1777 /tmp/.X11-unix
+    # An X server started with no authority file admits its own user by name,
+    # which this sandbox may not be able to look up, and the tests' clients are
+    # refused. The server is started as ours is (os/services/x11), with -ac.
+    shim="$(mktemp -d)"
+    printf '#!/bin/sh\nexec /usr/bin/Xwayland -ac "$@"\n' > "${shim}/Xwayland"
+    chmod 755 "${shim}/Xwayland"
+    export PATH="${shim}:${PATH}"
+    id || true; grep '^root:' /etc/passwd || echo "no root in /etc/passwd"
     timeout 900 cargo test --release --frozen --offline --no-fail-fast --jobs "${MAXJOBS}" -- --test-threads=2
   install-commands:
   - install -Dm755 -t "%{install-root}%{bindir}" target/release/xwayland-satellite
