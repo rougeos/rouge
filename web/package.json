@@ -5,10 +5,11 @@
   "type": "module",
   "license": "MIT",
   "scripts": {
-    "dev": "vite dev",
-    "build": "vite build",
+    "generate:rfds": "node scripts/generate-rfds.mjs",
+    "dev": "npm run generate:rfds && vite dev",
+    "build": "npm run generate:rfds && vite build",
     "preview": "vite preview",
-    "typecheck": "tsc --noEmit",
+    "typecheck": "npm run generate:rfds && tsc --noEmit",
     "check:tokens": "node scripts/check-tokens.mjs",
     "deploy": "wrangler deploy"
   },
