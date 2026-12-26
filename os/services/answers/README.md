@@ -38,6 +38,7 @@ It makes one call at a time, and a notice waits its turn. A connection that clos
 - **At 1,000 apps** a new app's first answer is not kept, a no as little as a yes: `Full`. The question comes again with the next notice.
 - **The words** are in [words](words), built into the program. A permission that Flatpak decides, and how Flatpak hears of the yes, comes with the first dialog.
 - **A word that this image does not know** stays in the file, unseen, for the newer image that wrote it.
+- **Where the machine area is closed** (no security chip, or it did not open) the service does not start. After many calls systemd closes the socket too, until the next start of the machine. Nobody can be asked then, and nothing is allowed.
 
 ## Threat list
 
