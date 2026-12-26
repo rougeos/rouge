@@ -5,7 +5,7 @@ status: in-progress
 owner: t1774-keyboard-layout
 area: kit
 created: 2026-12-26
-updated: 2026-12-26T21:21Z
+updated: 2026-12-26T21:36Z
 ---
 
 ## Goal
@@ -47,3 +47,4 @@ Found on 2026-12-26, while the base system's draft for the setup was read (T1757
   - The locale service ends by itself when nobody asks it for a while, so a healthy session would warn of it every time.
   - Beside it, tasks of their own: the light of Caps Lock (T1795), Command as the key for shortcuts (T1796), more than one layout and layouts without Latin letters (T1797).
 - 2026-12-26T21:21Z Accepted by the coordinator for the thirty-third with one repair: a locale service that goes (it ends itself when idle) is no line, and an empty layout is information, not a warning.
+- 2026-12-26T21:36Z Joined to the thirty-third build by the coordinator (da0aea083, with T1795 as c356a5520).
