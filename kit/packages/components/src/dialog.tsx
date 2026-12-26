@@ -29,11 +29,11 @@
 // dialog that scrolls, and to none behind it.
 import { native, notifyOnNextCommit, type HostNode, type KeyDownEvent } from "@rouge-kit/react";
 import { tiwi } from "@rouge-kit/style";
-import { useLayoutEffect, useRef, useState, type FC, type ReactNode } from "react";
+import { useContext, useLayoutEffect, useRef, useState, type FC, type ReactNode } from "react";
 import { Button } from "./button.tsx";
 import { OnMaterial } from "./material-context.ts";
 import { useInPreview } from "./preview.tsx";
-import { ControlSizeContext, DIALOG_SIZE } from "./scale.ts";
+import { ControlSizeContext, DIALOG_SIZE, TextSizesContext } from "./scale.ts";
 import { t, type Text } from "@rouge-kit/intl";
 
 //
@@ -190,6 +190,7 @@ export const Dialog: FC<DialogProps> = props => {
     title, description, confirmLabel = t`OK`, cancelLabel = t`Cancel`, isConfirmDisabled, isDestructive, isWide, testID,
     children, onConfirm, onCancel,
   } = props;
+  const textSizes = useContext(TextSizesContext);
   const isPreview = useInPreview();
   const hasMiddle = !!description || !!children;
   const middle = useRef<HostNode>(null);
@@ -213,6 +214,8 @@ export const Dialog: FC<DialogProps> = props => {
       <Panel $width={isWide ? "wide" : "regular"} role="dialog" aria-label={title} testID={testID}>
         {/* Opaque: a dialog put up from a control on the material is not on it (material-context.ts). */}
         <OnMaterial.Provider value={false}>
+          {/* T1601's compare only: the toolbar's 13 pt stops at a dialog, which keeps 14. */}
+          <TextSizesContext.Provider value={textSizes === "toolbar13" ? "today" : textSizes}>
           <ControlSizeContext.Provider value={DIALOG_SIZE}>
             <Title>{title}</Title>
             {/* onScroll: without it native.scroll has no answer for it. */}
@@ -233,6 +236,7 @@ export const Dialog: FC<DialogProps> = props => {
               <Button variant={isDestructive ? "base" : "primary"} isDefault={!isDestructive} isDisabled={isConfirmDisabled} onPress={onConfirm} testID={testID && `${testID}-confirm`}>{confirmLabel}</Button>
             </Actions>
           </ControlSizeContext.Provider>
+          </TextSizesContext.Provider>
         </OnMaterial.Provider>
       </Panel>
     </Scrim>

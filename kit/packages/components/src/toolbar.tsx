@@ -30,7 +30,7 @@
 // the window when pressed and dragged, by meaning); until it exists the toolbar marks nothing.
 import { tiwi } from "@rouge-kit/style";
 import { useContext, type FC, type ReactNode } from "react";
-import { ControlSizeContext, ToolbarSizeContext } from "./scale.ts";
+import { ControlSizeContext, TextSizesContext, ToolbarSizeContext } from "./scale.ts";
 import { InToolbar } from "./toolbar-context.ts";
 import type { Text } from "@rouge-kit/intl";
 
@@ -74,11 +74,17 @@ const TitleBlock = tiwi.view`
 `;
 
 const Title = tiwi.text`
-  text-xs
   font-semibold
   text-primary
   truncate
   inactive:text-tertiary
+
+  ${{
+    textSize: {
+      xs: "text-xs",
+      sm: "text-sm",
+    },
+  }}
 `;
 
 // 11 pt on a 14 pt line, which puts its cap height 6 pt under the title's baseline.
@@ -114,10 +120,12 @@ export const Toolbar: FC<ToolbarProps> = props => {
 /** The window's title in the toolbar, with an optional subtitle under it; it is cut before any control is. */
 export const ToolbarTitle: FC<ToolbarTitleProps> = props => {
   const { title, subtitle, testID } = props;
+  // T1601's compare only.
+  const textSize = useContext(TextSizesContext) === "sidebar14" ? "sm" : "xs";
   return (
     // A group, so the title and subtitle stay together (and apart from the controls) for assistive technology.
     <TitleBlock role="group" testID={testID}>
-      <Title role="heading">{title}</Title>
+      <Title $textSize={textSize} role="heading">{title}</Title>
       {subtitle ? <Subtitle>{subtitle}</Subtitle> : undefined}
     </TitleBlock>
   );

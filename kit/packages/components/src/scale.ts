@@ -103,8 +103,22 @@ export function useControlSize(size?: ControlSize): ControlSize {
   return size ?? here;
 }
 
+/**
+ * T1601, a compare entry's options for the one text size of the toolbar and the sidebar, set only
+ * by "Window: text sizes (compare)"; goes, with every read of it, when the owner has chosen.
+ * `toolbar13`: large controls outside dialogs at 13 pt. `sidebar14`: the sidebar and the window's
+ * title at 14 pt. `large13`: every large control at 13 pt, a dialog's too.
+ */
+export type TextSizes = "today" | "toolbar13" | "sidebar14" | "large13";
+export const TextSizesContext = createContext<TextSizes>("today");
+
+/** Large with 13 pt text: its 16 pt line starts on a whole point in 28, so `lower` is regular's. */
+const LARGE_13: ControlMetrics = { ...SCALE.sizes.large, text: 13, line: 16, lower: 0.125 };
+
 /** The metrics of a control of `size`. */
 export function useMetrics(size: ControlSize = DEFAULT_SIZE): ControlMetrics {
+  const sizes = useContext(TextSizesContext);
+  if (size === "large" && (sizes === "toolbar13" || sizes === "large13")) return LARGE_13;
   return SCALE.sizes[size];
 }
 
