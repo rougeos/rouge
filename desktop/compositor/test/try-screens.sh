@@ -21,13 +21,23 @@ sudo mkdir -p /run/systemd/sessions
 printf 'ACTIVE=1\nSTATE=active\n' | sudo tee /run/systemd/sessions/1 >/dev/null
 for _ in $(seq 50); do [ -S /run/seatd.sock ] && break; sleep 0.1; done
 
-build() { cargo build --locked --profile checked --features scanout-check --bins --examples >/tmp/build.log 2>&1 || { grep -A8 '^error' /tmp/build.log | head -40; return 1; }; }
-echo "=== clean"
-build
-python3 -I test/screens-check.py --target target/checked 2>&1 | tee /tmp/clean.log || true
-python3 -I test/scanout-check.py --target target/checked 2>&1 | tail -4 || true
-
+cargo build --locked --profile checked --features scanout-check --bins --examples >/tmp/build.log 2>&1 || { grep -A8 '^error' /tmp/build.log | head -40; exit 1; }
+status=0
+echo "=== screens"
+python3 -I test/screens-check.py --target target/checked >/tmp/screens.log 2>&1 || status=1
+grep -E '^(FAIL|UNJUDGED|PASS screens)' /tmp/screens.log | head -30
+echo "=== scanout"
+python3 -I test/scanout-check.py --target target/checked >/tmp/scanout.log 2>&1 || status=1
+grep -E '^(FAIL|UNJUDGED|PASS scanout)' /tmp/scanout.log | head -30
+echo "=== headless: the edge and the lock"
+python3 -I test/headless-check.py --renderer all --only typed_log,edge,edge_ends,lock_table,lock_input,lock_cover,lock_starts,lock_password,lock_check --target target/checked >/tmp/headless.log 2>&1 || status=1
+grep -E '^(FAIL|UNJUDGED)' /tmp/headless.log | head -30
+echo "PASS lines $(grep -c '^PASS' /tmp/headless.log), FAIL lines $(grep -c '^FAIL' /tmp/headless.log), UNJUDGED $(grep -c '^UNJUDGED' /tmp/headless.log)"
+tail -3 /tmp/headless.log
 echo "=== clippy and the unit tests"
-cargo clippy --locked --release --all-targets --features scanout-check -- -D warnings 2>&1 | grep -E "^(error|warning)" -A8 | head -40 || true
-cargo test --locked --profile checked --features scanout-check --bins 2>&1 | grep -E "test result|panicked|^error" | head -8 || true
-echo "=== end"
+cargo clippy --locked --release --all-targets --features scanout-check -- -D warnings >/tmp/clippy.log 2>&1 || { status=1; grep -A8 '^error' /tmp/clippy.log | head -30; }
+cargo test --locked --profile checked --features scanout-check --bins >/tmp/test.log 2>&1 || status=1
+grep -E 'test result|panicked|^error' /tmp/test.log | head -8
+grep -q '^PASS screens' /tmp/screens.log && grep -q '^PASS scanout' /tmp/scanout.log && grep -q '^PASS' /tmp/headless.log || status=1
+echo "=== end, status $status"
+exit $status
