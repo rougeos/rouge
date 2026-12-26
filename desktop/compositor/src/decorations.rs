@@ -255,16 +255,35 @@ impl smithay::wayland::shell::kde::decoration::KdeDecorationHandler for Comp {
     }
 }
 
+/// After a commit that hid a window: the library has put its role back to its start, with the mode
+/// that its client was given. The client's own word stands until it says another.
+pub fn asked_still(w: &Window) {
+    if w.user_data().get::<RefCell<WinData>>().is_some_and(|d| d.borrow().wants_frame)
+        && let Some(tl) = w.toplevel()
+    {
+        tl.with_pending_state(|s| s.decoration_mode = Some(Mode::ServerSide));
+    }
+}
+
 type KdeDecoration = smithay::reexports::wayland_protocols_misc::server_decoration::server::org_kde_kwin_server_decoration::OrgKdeKwinServerDecoration;
 type KdeMode = smithay::reexports::wayland_protocols_misc::server_decoration::server::org_kde_kwin_server_decoration::Mode;
 
 impl Comp {
+    /// Its client says whether it wants a server frame, through either protocol: what it said last
+    /// counts.
+    pub fn frame_wanted(&self, surface: &WlSurface, is_wanted: bool) {
+        if let Some(d) = self.window_for_surface(surface).as_ref().and_then(|w| w.user_data().get::<RefCell<WinData>>()) {
+            d.borrow_mut().wants_frame = is_wanted;
+        }
+    }
+
     fn kde_set(&mut self, surface: &WlSurface, server: bool) {
         with_states(surface, |s| {
             s.data_map.insert_if_missing(|| KdeWish(std::cell::Cell::new(false)));
             s.data_map.get::<KdeWish>().unwrap().0.set(server);
         });
         let Some(tl) = self.window_for_surface(surface).and_then(|w| w.toplevel().cloned()) else { return };
+        self.frame_wanted(surface, server);
         let mode = if server { Mode::ServerSide } else { Mode::ClientSide };
         if tl.with_pending_state(|s| s.decoration_mode) == Some(mode) {
             return;

@@ -827,6 +827,8 @@ shares no build with the renderer.
     disabled (its inactive piece, on an active window too) and takes no press; zoom maximizes and
     back. The pointer over a frame is the
     compositor's, so no window under it gets enter or motion.
+  - *Hidden and shown again.* A client may hide its window with a commit of no buffer and keep it. What it asked
+    for last, through either protocol and also while it was hidden, stands as the window is shown again.
   - *When the app does not answer*, moving, resizing and zooming still work, since they are the
     compositor's alone (the client's surface keeps its old size until it answers). Close on a
     window marked not answering is only logged; Force Quit is stage 5.
@@ -2584,7 +2586,8 @@ app does not answer is moved and zoomed by its frame, and its close is only logg
 killed changes nothing on screen; at scale 2 the pieces are where expected; with no painter the
 frame is the fallback (a plain bar, gray buttons, no title), visibly paler when another window
 has the focus; a window asking through KDE's protocol gets the same frame, and none when it asks
-for client side; and the frame time with six
+for client side; a window that is hidden and shown again has the frame that its app asked for
+last, by either protocol, also while it was hidden or maximized meanwhile; and the frame time with six
 server-framed windows, with the same bounds and judged the same way.
 Then a window's shape (task T120, stage 4, `shapes`), by picture and by `windows` (its `shape`
 field): set without a commit changes nothing, and at the commit the radius, drag region and
