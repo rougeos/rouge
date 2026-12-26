@@ -196,6 +196,13 @@ impl View {
         })
     }
 
+    /// What the bars show of content at `scale` whose corner is at `at`: how far it is scrolled, and
+    /// how far it can be. Nothing along a side where all of it is in view.
+    pub fn scroll(&self, scale: f32, at: [f32; 2]) -> ([f32; 2], [f32; 2]) {
+        let max = [0, 1].map(|axis| (self.length(axis, scale) - self.port[axis]).max(0.0));
+        ([0, 1].map(|axis| if max[axis] > 0.0 { self.is.inset - at[axis] } else { 0.0 }), max)
+    }
+
     /// The content's point at `place` of the view, where the content is at `at`, `scale` large.
     fn point(place: [f32; 2], scale: f32, at: [f32; 2]) -> [f32; 2] {
         [0, 1].map(|axis| (place[axis] - at[axis]) / scale)
@@ -276,13 +283,44 @@ impl View {
         }
     }
 
-    /// The person moved the content by `by`, held at its edges or stretched past them by what
-    /// scrolls.
-    pub fn panned(&mut self, by: [f32; 2]) {
-        self.at = [0, 1].map(|axis| self.at[axis] + by[axis]);
+    /// The person scrolled by `went`, to `past` an end of what scrolls (points past the far end, or,
+    /// negative, before the near one). Returns how much of it moves the content: nothing along a
+    /// side where all of it is in view, and no further past an edge of its own than `past`. The way
+    /// back from an end (`is_return`) only brings back what is past an edge.
+    pub fn scrolled(&mut self, went: [f32; 2], past: [f32; 2], is_return: bool) -> [f32; 2] {
+        let slack = self.pinch.map_or([0.0; 2], |p| p.slack);
+        let moved = [0, 1].map(|axis| {
+            if self.fits(axis, self.scale) {
+                return 0.0;
+            }
+            let far = self.port[axis] - self.is.inset - self.is.size[axis] * self.scale + slack[axis].min(0.0);
+            let (near, at) = (self.is.inset + slack[axis].max(0.0), self.at[axis]);
+            let to = if !is_return {
+                (at - went[axis]).clamp(far - past[axis].max(0.0), near - past[axis].min(0.0))
+            } else if at > near {
+                (at - went[axis]).clamp(near, at)
+            } else if at < far {
+                (at - went[axis]).clamp(at, far)
+            } else {
+                at
+            };
+            at - to
+        });
+        self.at = [0, 1].map(|axis| self.at[axis] - moved[axis]);
         if let Some(p) = &mut self.pinch {
-            p.point = [0, 1].map(|axis| p.point[axis] - by[axis] / self.scale);
+            p.point = [0, 1].map(|axis| p.point[axis] + moved[axis] / self.scale);
         }
+        moved
+    }
+
+    /// At rest: it is within its bounds, wherever scrolling left it. Whether that moves it.
+    pub fn comes_to_rest(&mut self) -> bool {
+        let at = self.held(self.scale, self.at);
+        let is_out = (0..2).any(|axis| (at[axis] - self.at[axis]).abs() > 0.5);
+        if is_out {
+            self.at = at;
+        }
+        is_out
     }
 
     /// Two fingers took the content at `place` of the view, where it was drawn `scale` large at `at`.
@@ -369,6 +407,84 @@ impl View {
     }
 }
 
+/// Who moves what scrolls.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum By {
+    /// A new layout, or a scroll asked for with [`Scrolled::asks`].
+    Layout,
+    /// Fingers, a wheel, keys or the bar.
+    Person,
+    /// The glide they left it in.
+    Glide,
+    /// The way back from past an end.
+    Return,
+}
+
+/// What scrolls, as last told, and how much of each movement is the person's. The rest comes from the
+/// box in it that was laid out anew, and must not move the content: when Fit makes that box as small
+/// as the view while a glide goes on, the offset falls to 0, and the renderer tells one source for
+/// all of a frame.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct Scrolled {
+    offset: [f32; 2],
+    max: [f32; 2],
+    /// How far a smaller box left the offset past an end, until it is back.
+    left: [f32; 2],
+    asked: Option<[f32; 2]>,
+    /// They scrolled since the last command or pinch: a glide and a return are theirs.
+    is_theirs: bool,
+}
+
+impl Scrolled {
+    pub fn offset(&self) -> [f32; 2] {
+        self.offset
+    }
+
+    pub fn is_theirs(&self) -> bool {
+        self.is_theirs
+    }
+
+    /// A command or a pinch has the view: a glide or a return still going on moves nothing.
+    pub fn taken(&mut self) {
+        self.is_theirs = false;
+    }
+
+    /// The offset is to jump to `to`.
+    pub fn asks(&mut self, to: [f32; 2]) {
+        self.asked = Some(to);
+    }
+
+    /// It is at `offset` of `max` now. Returns how far of the way there does not move the content of
+    /// `view`; the rest did.
+    pub fn told(&mut self, offset: [f32; 2], max: [f32; 2], by: By, view: &mut View) -> [f32; 2] {
+        let past = |axis: usize, offset: f32, max: [f32; 2]| offset - offset.clamp(0.0, max[axis].max(0.0));
+        let went = [0, 1].map(|axis| offset[axis] - self.offset[axis]);
+        self.is_theirs |= by == By::Person;
+        // The jump asked for comes in the next frame, on its own or with a little of the person's.
+        let jumped = self.asked.take().map(|to| [0, 1].map(|axis| to[axis].clamp(0.0, max[axis].max(0.0)))).filter(|to| {
+            let far = |from: [f32; 2]| (0..2).map(|axis| (to[axis] - from[axis]).abs()).fold(0.0, f32::max);
+            far(offset) * 4.0 < far(self.offset)
+        });
+        let mut own = [0.0; 2];
+        let mut own_past = [0.0; 2];
+        for axis in 0..2 {
+            let was = self.offset[axis];
+            let left = self.left[axis] + past(axis, was, max) - past(axis, was, self.max);
+            let is_past = past(axis, offset[axis], max);
+            let is_left = if left * is_past > 0.0 { left.abs().min(is_past.abs()).copysign(left) } else { 0.0 };
+            self.left[axis] = is_left;
+            own[axis] = match jumped {
+                Some(to) => offset[axis] - to[axis],
+                None => went[axis] - (is_left - left),
+            };
+            own_past[axis] = is_past - is_left;
+        }
+        (self.offset, self.max) = (offset, max);
+        let moved = if by == By::Layout || !self.is_theirs { [0.0; 2] } else { view.scrolled(own, own_past, by == By::Return) };
+        [0, 1].map(|axis| went[axis] - moved[axis])
+    }
+}
+
 /// What the app is told of a view that has come to rest: once for each command and each gesture, or
 /// several in a row, also when it ends where it began; for a new layout only what is new.
 #[derive(Clone, Debug, Default, PartialEq)]
@@ -446,7 +562,8 @@ mod tests {
         for (by, visible) in [([9e3, 9e3], [0.0, 0.0]), ([-9e3, -9e3], [432.0, 240.0]), ([9e3, -9e3], [0.0, 240.0]), ([-9e3, 9e3], [432.0, 0.0])] {
             let at = [0, 1].map(|axis| v.at()[axis] + by[axis]);
             let held = v.held(1.5, at);
-            v.panned([held[0] - v.at()[0], held[1] - v.at()[1]]);
+            // As far as the scrolling goes, and further.
+            v.scrolled([0, 1].map(|axis| v.at()[axis] - held[axis] + (v.at()[axis] - held[axis]).signum() * 50.0), [0.0; 2], false);
             near(&v.shown().visible[..2], &visible);
         }
     }
@@ -527,7 +644,7 @@ mod tests {
     #[test]
     fn a_place_is_given_back() {
         let mut v = view([864.0, 540.0], Zoom::Scale(1.5), [648.0, 450.0]);
-        v.panned([-40.0, 25.0]);
+        v.scrolled([40.0, -25.0], [0.0; 2], false);
         let s = v.shown();
         let mut again = View::new(Zoomable { place: Some(Place { zoom: s.zoom, center: s.center }), zoom: Zoom::FIT, ..v.is });
         again.sized([648.0, 450.0], 1.0);
@@ -552,9 +669,105 @@ mod tests {
         let mut v = view([4000.0, 3000.0], Zoom::Scale(1.0), [800.0, 600.0]);
         v.pinch([400.0, 300.0], v.scale(), v.at());
         let at = v.at();
-        v.panned([30.0, -10.0]);
+        v.scrolled([-30.0, 10.0], [0.0; 2], false);
         v.pinched(1.0, [400.0, 300.0]);
         near(&v.at(), &[at[0] + 30.0, at[1] - 10.0]);
+    }
+
+    /// 864 by 540 at 200% in 648 by 450, scrolled to `offset`, and its scrolling.
+    fn scrolled_to(offset: [f32; 2]) -> (View, Scrolled) {
+        let mut v = view([864.0, 540.0], Zoom::Scale(2.0), [648.0, 450.0]);
+        let mut s = Scrolled::default();
+        s.told(v.offset(), [1080.0, 630.0], By::Layout, &mut v);
+        s.told(offset, [1080.0, 630.0], By::Person, &mut v);
+        near(&v.offset(), &offset);
+        (v, s)
+    }
+
+    #[test]
+    fn a_smaller_box_is_no_pan_whatever_moves_with_it() {
+        // The owner's finding (T643): Fit or 50% while the pan still moves took the picture away. The
+        // offset falls to 0 with the glide's source, or the return's, or the fingers' themselves.
+        for by in [By::Glide, By::Return, By::Person, By::Layout] {
+            for (zoom, at) in [(Zoom::FIT, [0.0, 22.0]), (Zoom::Scale(0.5), [108.0, 90.0])] {
+                let (mut v, mut s) = scrolled_to([648.0, 300.0]);
+                v.command(zoom, None);
+                s.taken();
+                assert_eq!(s.told([0.0; 2], [0.0; 2], by, &mut v), [-648.0, -300.0], "{by:?}");
+                near(&v.at(), &at);
+            }
+        }
+    }
+
+    #[test]
+    fn one_side_that_fits_stays_while_the_other_pans() {
+        // 864 by 200 at 200%: only from side to side.
+        let mut v = view([864.0, 200.0], Zoom::Scale(2.0), [648.0, 450.0]);
+        let mut s = Scrolled::default();
+        s.told(v.offset(), [1080.0, 0.0], By::Layout, &mut v);
+        let at = v.at();
+        near(&s.told([s.offset()[0] + 30.0, 7.0], [1080.0, 0.0], By::Person, &mut v), &[0.0, 7.0]);
+        near(&v.at(), &[at[0] - 30.0, at[1]]);
+    }
+
+    #[test]
+    fn a_return_moves_only_what_is_past_an_edge() {
+        // Stretched 40 past the far side, and back.
+        let (mut v, mut s) = scrolled_to([1080.0, 300.0]);
+        s.told([1120.0, 300.0], [1080.0, 630.0], By::Person, &mut v);
+        near(&v.at(), &[-1120.0, -300.0]);
+        s.told([1090.0, 300.0], [1080.0, 630.0], By::Return, &mut v);
+        near(&v.at(), &[-1090.0, -300.0]);
+        // 175% comes while it is still past it, and the box is laid out smaller: what is past the end
+        // now is the layout's, and none of its way back moves the content.
+        v.command(Zoom::Scale(1.75), None);
+        s.taken();
+        let at = v.at();
+        for offset in [1090.0, 1000.0, 864.0] {
+            s.told([offset, 300.0], [864.0, 495.0], By::Return, &mut v);
+            near(&v.at(), &at);
+        }
+    }
+
+    #[test]
+    fn a_glide_moves_nothing_after_a_command_until_the_person_scrolls_again() {
+        let (mut v, mut s) = scrolled_to([500.0, 300.0]);
+        v.command(Zoom::Scale(3.0), None);
+        s.taken();
+        let at = v.at();
+        s.told([520.0, 310.0], [1944.0, 1170.0], By::Glide, &mut v);
+        near(&v.at(), &at);
+        // The jump to where the content is drawn comes in one frame with a turn of the wheel.
+        s.asks(v.offset());
+        let to = [v.offset()[0] + 12.0, v.offset()[1]];
+        s.told(to, [1944.0, 1170.0], By::Person, &mut v);
+        near(&v.at(), &[at[0] - 12.0, at[1]]);
+        s.told([to[0] + 5.0, to[1]], [1944.0, 1170.0], By::Glide, &mut v);
+        near(&v.at(), &[at[0] - 17.0, at[1]]);
+    }
+
+    #[test]
+    fn a_pan_goes_no_further_past_an_edge_than_what_scrolls() {
+        // The box is not laid out for the new scale yet: its range is not the content's.
+        let (mut v, mut s) = scrolled_to([800.0, 300.0]);
+        v.command(Zoom::Scale(1.0), None);
+        s.taken();
+        s.told([1000.0, 300.0], [1080.0, 630.0], By::Person, &mut v);
+        near(&v.at(), &[-216.0, v.at()[1]]);
+        assert!(!v.comes_to_rest());
+        // What is out of its bounds at rest comes back.
+        v.at = [300.0, 10.0];
+        assert!(v.comes_to_rest());
+        near(&v.at(), &[0.0, 0.0]);
+    }
+
+    #[test]
+    fn the_bars_show_the_content_as_it_is_drawn() {
+        let v = view([864.0, 540.0], Zoom::FIT, [648.0, 450.0]);
+        // Halfway to Fit from 200%, scrolled to the far corner: the far corner still.
+        assert_eq!(v.scroll(1.5, [-648.0, -360.0]), ([648.0, 360.0], [648.0, 360.0]));
+        near(&v.scroll(0.8, [-43.2, 9.0]).1, &[43.2, 0.0]);
+        assert_eq!(v.scroll(0.75, [0.0, 22.0]), ([0.0; 2], [0.0; 2]));
     }
 
     #[test]

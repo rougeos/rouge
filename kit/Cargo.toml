@@ -90,6 +90,9 @@ rune-core = { git = "https://github.com/rougeos/rune", rev = "d6837cfecc8877ccde
 # The session bus, for an app's name and the launches that reach it (crates/backend-rune/src/bus.rs,
 # Linux; T486): the renderer's own client, already in the lock through its `dbus` feature.
 rune-dbus = { git = "https://github.com/rougeos/rune", rev = "d6837cfecc8877ccde1b0c28478f918a3c73d90a" }
+# Whether what moves a scroll area shows its bars: a zoom does, which scrolls nothing
+# (crates/backend-rune/src/zoom_view.rs).
+rune-el = { git = "https://github.com/rougeos/rune", rev = "d6837cfecc8877ccde1b0c28478f918a3c73d90a", default-features = false }
 rune-edit = { git = "https://github.com/rougeos/rune", rev = "d6837cfecc8877ccde1b0c28478f918a3c73d90a" }
 rune-gpu = { git = "https://github.com/rougeos/rune", rev = "d6837cfecc8877ccde1b0c28478f918a3c73d90a" }
 rune-image = { git = "https://github.com/rougeos/rune", rev = "d6837cfecc8877ccde1b0c28478f918a3c73d90a" }

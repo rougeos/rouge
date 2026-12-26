@@ -839,6 +839,9 @@ fn build_inner(h: &Host, id: NodeId, inh: &Inherited, env: Env, flow: Option<Cur
         } else {
             crate::scroll_bar::attach(e, dark, n.kind == Kind::Scroll && p.horizontal, &st)
         };
+        if p.zoomable.is_some() && n.kind == Kind::Scroll {
+            e = crate::zoom_view::follow_drawn(e, id);
+        }
         e = motion::presence_timing(e, &plan)
     }
     if let Some((outer, _)) = boxed {

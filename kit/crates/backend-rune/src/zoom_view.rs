@@ -9,12 +9,17 @@
 //! and while the content is on its way, only the drawing differs.
 //!
 //! The content is drawn at `place + fix - offset`: `offset` is what is scrolled, `place` runs on
-//! the spring, and `fix` takes up each jump of the offset that the person did not make (a new
+//! the spring, and `fix` takes up each movement of the offset that the person did not make (a new
 //! layout, a scroll asked for here), so that when each lands changes nothing that is drawn. What
-//! the person scrolls is left in, and moves it at once, also while a command is on its way.
+//! the person scrolls is left in, and moves it at once, also while a command is on its way. Which
+//! is which is [`Scrolled`]'s to say.
+//!
+//! The bars are those of any scroll area too, but told what is drawn, frame by frame, and not the box
+//! ([`Bars`]): their thumbs grow and shrink with the content.
 
 use std::cell::Cell;
 use std::collections::HashMap;
+use std::rc::Rc;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Condvar, LazyLock, Mutex, MutexGuard};
 use std::time::{Duration, Instant};
@@ -22,8 +27,10 @@ use std::time::{Duration, Instant};
 use kit_core::NodeId;
 use kit_core::protocol::Event;
 use kit_core::tree::Node;
-use kit_core::zoom_view::{Telling, View, Zoom, Zoomable};
+use kit_core::zoom_view::{By, Scrolled, Telling, View, Zoom, Zoomable};
+use rune::present::{ScrollChromeDriver, VerticalNativeBarSnapshot};
 use rune::{El, GesturePhase, Live, MagnifyEvent, OverscrollBehavior, ScrollPos, ScrollSource, Spring, Tx, WindowEvent, col, el};
+use rune_el::runtime::scroll_watch::SCROLL_WATCH_STATE;
 use serde_json::{Value, json};
 
 use crate::live::shared;
@@ -33,6 +40,8 @@ use crate::view::Host;
 /// the spring's own rest, 1.5 times its duration (kit/docs/motion.md).
 const REST: Duration = Duration::from_millis(150);
 const WAY: Duration = Duration::from_millis(480);
+/// How far content has to go past the view for a bar to be drawn (the renderer's).
+const LEAST: f32 = 0.5;
 
 struct Element {
     declared: Zoomable,
@@ -41,20 +50,33 @@ struct Element {
     scale: Live<f32>,
     place: Live<[f32; 2]>,
     fix: Live<[f32; 2]>,
-    /// What is scrolled, as last told, and what moved it.
-    offset: [f32; 2],
-    source: ScrollSource,
+    scrolled: Scrolled,
+    /// The scrolling element, as last told.
+    pos: Option<ScrollPos>,
     /// The offset last asked for, so that one the renderer gives otherwise is not asked for again.
     asked: Option<[f32; 2]>,
     /// The content as last drawn, in window points.
     drawn: Live<[f32; 4]>,
     /// Two fingers pan it, or rest on it since they did.
     is_held: bool,
+    /// How often it was out of its bounds at rest, which nothing should leave it: for the recorder.
+    mended: u32,
     /// How many commands of the app's were carried out.
     commands: u64,
     telling: Telling,
     /// The size its box was last built with ([`View::laid`]).
     built: [Option<f32>; 2],
+    /// Until when it may still be on its way.
+    moves_until: Option<Instant>,
+    thumbs: Thumbs,
+}
+
+/// What the bars were last told, and until when each stays for content that has come to fit (the
+/// runtime's clock; 0 for one that does not).
+#[derive(Default)]
+struct Thumbs {
+    told: Option<ScrollPos>,
+    stay_until: [f64; 2],
 }
 
 impl Element {
@@ -66,21 +88,25 @@ impl Element {
             scale: Live::new(1.0),
             place: Live::new([0.0; 2]),
             fix: Live::new([0.0; 2]),
-            offset: [0.0; 2],
-            source: ScrollSource::None,
+            scrolled: Scrolled::default(),
+            pos: None,
             asked: None,
             drawn: Live::new([0.0; 4]),
             is_held: false,
+            mended: 0,
             commands: 0,
             telling: Telling::default(),
             built: [None; 2],
+            moves_until: None,
+            thumbs: Thumbs::default(),
         }
     }
 
     /// Draws the view where it is: at once, or on the spring from where it is drawn.
-    fn show(&self, is_moving: bool) {
-        let (at, fix) = (self.view.at(), self.fix.get());
-        let place = [0, 1].map(|i| at[i] - fix[i] + self.offset[i]);
+    fn show(&mut self, is_moving: bool) {
+        let (at, fix, offset) = (self.view.at(), self.fix.get(), self.scrolled.offset());
+        let place = [0, 1].map(|i| at[i] - fix[i] + offset[i]);
+        self.moves_until = is_moving.then(|| Instant::now() + 2 * WAY);
         if is_moving {
             self.scale.set(self.view.scale());
             self.place.set(place);
@@ -107,9 +133,44 @@ impl Element {
 
     /// The offset the scrolling has to go to, for the edges to be where they are drawn.
     fn wants(&self) -> Option<[f32; 2]> {
-        let want = self.view.offset();
-        let is_there = (0..2).all(|i| (want[i] - self.offset[i]).abs() < 0.05);
+        let (want, offset) = (self.view.offset(), self.scrolled.offset());
+        let is_there = (0..2).all(|i| (want[i] - offset[i]).abs() < 0.05);
         (!is_there && self.asked != Some(want)).then_some(want)
+    }
+
+    /// Whether it is on the spring, or under two fingers that zoom it.
+    fn zooms(&mut self, port: [f32; 4]) -> bool {
+        if self.moves_until.is_some_and(|until| Instant::now() >= until || self.drawn(port) == (self.view.scale(), self.view.at())) {
+            self.moves_until = None;
+        }
+        self.moves_until.is_some() || self.view.is_pinched()
+    }
+
+    /// What the bars show at `now`: the content as it is drawn, on its way as the last frame drew it.
+    /// One that comes to fit keeps a thumb as long as its track until that has faded.
+    fn shows(&mut self, port: [f32; 4], now: f64) -> Option<(ScrollPos, bool)> {
+        let mut pos = self.pos?;
+        let zooms = self.zooms(port);
+        let (scale, at) = if self.moves_until.is_some() { self.drawn(port) } else { (self.view.scale(), self.view.at()) };
+        (pos.offset, pos.max) = self.view.scroll(scale, at);
+        let bar = kit_core::theme::scroll_bar();
+        for i in 0..2 {
+            let had_one = self.thumbs.told.is_some_and(|told| told.max[i] > LEAST);
+            let stays = &mut self.thumbs.stay_until[i];
+            if zooms && (pos.max[i] > LEAST || had_one) {
+                *stays = now + f64::from(bar.hold + bar.fade_out);
+            }
+            if pos.max[i] <= LEAST {
+                (pos.offset[i], pos.max[i]) = (0.0, if now < *stays { LEAST * 1.02 } else { 0.0 });
+            }
+            if now >= *stays {
+                *stays = 0.0;
+            }
+        }
+        if zooms {
+            pos.source = ScrollSource::Direct;
+        }
+        Some((pos, zooms))
     }
 }
 
@@ -174,6 +235,7 @@ pub(crate) fn content(id: NodeId, n: &Node, is: &Zoomable) -> El {
         let is_command = is_new && !is_echo && !e.view.zoom().is(is.zoom);
         if is_command {
             e.view.command(is.zoom, None);
+            e.scrolled.taken();
             e.telling.moved();
         }
         e.show(!is_resized);
@@ -216,8 +278,7 @@ pub(crate) fn view(e: El, id: NodeId, content: El) -> El {
     e.child(sized.child(content))
         .chain_scroll_offset(move |pos| scrolled(k, &pos))
         .on_scroll_offset_state(move |_: &mut Host, pos: ScrollPos, tx: &mut Tx| {
-            let is_ours = matches!(pos.source, ScrollSource::None | ScrollSource::Programmatic);
-            if !(is_ours && scrolls_there(k, tx)) {
+            if !scrolls_there(k, pos.source, tx) {
                 tx.live_only();
             }
         })
@@ -233,19 +294,23 @@ pub(crate) fn view(e: El, id: NodeId, content: El) -> El {
 fn scrolled(k: (bool, NodeId), pos: &ScrollPos) {
     let mut all = elements();
     let Some(e) = all.get_mut(&k) else { return };
-    let by = [0, 1].map(|i| pos.offset[i] - e.offset[i]);
-    (e.offset, e.source) = (pos.offset, pos.source);
-    if by != [0.0; 2] {
-        if matches!(pos.source, ScrollSource::None | ScrollSource::Programmatic) {
-            let fix = e.fix.get();
-            e.fix.snap([0, 1].map(|i| fix[i] + by[i]));
-        } else {
-            e.view.panned(by.map(|d| -d));
-            e.asked = None;
-            e.is_held = FINGERS.load(Ordering::Relaxed) && pos.source == ScrollSource::Direct;
-            e.telling.moved();
-            rests(k.1, REST);
-        }
+    e.pos = Some(*pos);
+    let by = match pos.source {
+        ScrollSource::Direct => By::Person,
+        ScrollSource::Momentum => By::Glide,
+        ScrollSource::EdgeReturn => By::Return,
+        _ => By::Layout,
+    };
+    let was = e.scrolled.offset();
+    let (rest, fix) = (e.scrolled.told(pos.offset, pos.max, by, &mut e.view), e.fix.get());
+    if rest != [0.0; 2] {
+        e.fix.snap([0, 1].map(|i| fix[i] + rest[i]));
+    }
+    if pos.offset != was && by != By::Layout && e.scrolled.is_theirs() {
+        e.asked = None;
+        e.is_held = FINGERS.load(Ordering::Relaxed) && by == By::Person;
+        e.telling.moved();
+        rests(k.1, REST);
     }
     let is_first = !e.view.is_laid_out();
     if e.view.sized(pos.viewport, PIXEL.get()) {
@@ -256,16 +321,18 @@ fn scrolled(k: (bool, NodeId), pos: &ScrollPos) {
     }
 }
 
-/// Scrolls to where the content is drawn, which `fix` made up for until now. Whether its box has
-/// another size than it was built with.
-fn scrolls_there(k: (bool, NodeId), tx: &mut Tx) -> bool {
+/// Scrolls to where the content is drawn, which `fix` made up for until now, unless the person
+/// scrolls it. Whether its box has another size than it was built with.
+fn scrolls_there(k: (bool, NodeId), moved_by: ScrollSource, tx: &mut Tx) -> bool {
     let mut all = elements();
     let Some(e) = all.get_mut(&k) else { return false };
-    if e.is_held || e.view.is_pinched() {
+    let is_theirs = e.scrolled.is_theirs() && !matches!(moved_by, ScrollSource::None | ScrollSource::Programmatic);
+    if is_theirs || e.is_held || e.view.is_pinched() {
         return false;
     }
     if let Some(to) = e.wants() {
         e.asked = Some(to);
+        e.scrolled.asks(to);
         tx.scroll_to_instant(e.key.clone(), to[0], to[1]);
     }
     e.built != e.view.laid()
@@ -298,7 +365,9 @@ fn magnified(k: (bool, NodeId), m: &MagnifyEvent, tx: &mut Tx) -> bool {
     }
     let (by, place) = (1.0 + m.delta, [m.x, m.y]);
     if m.wheel {
+        tx.stop_scroll(e.key.clone());
         e.view.command(Zoom::Scale(e.view.scale() * by), Some(place));
+        e.scrolled.taken();
         e.telling.moved();
         e.asked = None;
         e.show(true);
@@ -314,6 +383,7 @@ fn magnified(k: (bool, NodeId), m: &MagnifyEvent, tx: &mut Tx) -> bool {
         let (scale, at) = e.drawn(port);
         tx.stop_scroll(e.key.clone());
         e.view.pinch(place, scale, at);
+        e.scrolled.taken();
         e.telling.moved();
         e.is_held = false;
         due().remove(&k.1);
@@ -325,23 +395,29 @@ fn magnified(k: (bool, NodeId), m: &MagnifyEvent, tx: &mut Tx) -> bool {
     }
     let drawn = (e.view.scale(), e.view.at());
     e.view.let_go(place);
+    e.scrolled.taken();
     e.asked = None;
     // From past a limit or an edge. Under a pixel, to a whole one, is no way to wait for.
     let far = [0, 1].map(|i| (drawn.1[i] - e.view.at()[i]).abs());
     let comes_back = drawn.0 != e.view.scale() || far.iter().any(|d| *d > PIXEL.get());
     e.show(true);
+    if !comes_back {
+        e.moves_until = None;
+    }
     rests(k.1, if comes_back { WAY } else { REST });
     lay_out();
     true
 }
 
-/// A command of the app's.
-pub(crate) fn command(id: NodeId, zoom: Zoom, about: Option<[f32; 2]>) {
+/// A command of the app's. What glides, or comes back from an edge, stops for it.
+pub(crate) fn command(id: NodeId, zoom: Zoom, about: Option<[f32; 2]>, tx: &mut Tx) {
     let mut all = elements();
     let Some(e) = all.get_mut(&(true, id)) else { return };
     e.commands += 1;
     e.telling.moved();
+    tx.stop_scroll(e.key.clone());
     e.view.command(zoom, about);
+    e.scrolled.taken();
     e.asked = None;
     e.show(true);
     rests(id, WAY);
@@ -364,12 +440,109 @@ fn rested(id: NodeId, tx: &mut Tx) -> bool {
         if e.is_held || e.view.is_pinched() || !e.view.is_laid_out() {
             return false;
         }
+        if e.view.comes_to_rest() {
+            e.mended += 1;
+            e.show(true);
+            rests(id, WAY);
+            return false;
+        }
         let shown = e.view.shown();
         if let Some(shown) = e.telling.rested(shown) {
             crate::emit(Event::Zoomed { id, shown });
         }
     }
-    scrolls_there((true, id), tx)
+    scrolls_there((true, id), ScrollSource::None, tx)
+}
+
+// ---------------------------------------------------------------------------------------------
+// Its bars
+
+/// `area`, the wrapper of node `id`'s scrolling element with its bars, for a view that zooms: the
+/// bars follow what is drawn.
+pub(crate) fn follow_drawn(mut area: El, id: NodeId) -> El {
+    let k = key(id);
+    if let Some(viewport) = area.children.pop() {
+        area.children.push(viewport.bind_path(move |_, patch| {
+            if let Some(bars) = patch.scroll_chrome.take() {
+                patch.scroll_chrome = Some(Rc::new(Bars { k, bars }));
+            }
+        }));
+    }
+    area
+}
+
+/// The bars' own driver, told where the content is drawn instead of what is scrolled: when that
+/// changes, and in each frame of a zoom, which shows them as scrolling does.
+struct Bars {
+    k: (bool, NodeId),
+    bars: Rc<dyn ScrollChromeDriver>,
+}
+
+impl Bars {
+    /// Tells them, when something is `told` (whether by scrolling, and at once) or a zoom goes on.
+    fn follow(&self, told: Option<(bool, bool)>, now: f64) -> bool {
+        let port = shared().rects.get(&self.k.1).map_or([0.0; 4], |r| r.get());
+        let (pos, zooms) = {
+            let mut all = elements();
+            let Some(e) = all.get_mut(&self.k) else { return false };
+            // At rest there is nothing to follow, but for a bar that has faded.
+            let is_due = e.moves_until.is_some() || e.view.is_pinched() || e.thumbs.stay_until.iter().any(|until| *until > 0.0 && now >= *until);
+            if told.is_none() && !is_due {
+                return false;
+            }
+            let Some((pos, zooms)) = e.shows(port, now) else { return false };
+            let is_new = e.thumbs.told.replace(pos).is_none_or(|was| was.offset != pos.offset || was.max != pos.max);
+            if told.is_none() && !is_new {
+                return false;
+            }
+            (pos, zooms)
+        };
+        let (scrolled, instant) = told.unwrap_or_default();
+        let outer = SCROLL_WATCH_STATE.get();
+        if zooms || told.is_none() {
+            SCROLL_WATCH_STATE.set((zooms, instant, now));
+        }
+        self.bars.on_normal_scroll(pos, scrolled || zooms, instant, now);
+        SCROLL_WATCH_STATE.set(outer);
+        true
+    }
+}
+
+impl ScrollChromeDriver for Bars {
+    fn on_normal_scroll(&self, _: ScrollPos, scrolled: bool, instant: bool, now: f64) {
+        self.follow(Some((scrolled, instant)), now);
+    }
+
+    fn project_kept_scroll(&self, _: ScrollPos) -> bool {
+        let pos = elements().get(&self.k).and_then(|e| e.thumbs.told);
+        pos.is_some_and(|pos| self.bars.project_kept_scroll(pos))
+    }
+
+    fn on_gesture_end(&self, now: f64) {
+        self.bars.on_gesture_end(now);
+    }
+
+    fn snapshot_vertical_native(&self, _: f64) -> Option<VerticalNativeBarSnapshot> {
+        None
+    }
+
+    fn vertical_thumb_metrics(&self, now: f64) -> Option<(f32, f32, f32)> {
+        self.bars.vertical_thumb_metrics(now)
+    }
+
+    fn commit_pose_scroll(&self, at: ScrollPos, slot: [f32; 4], thumb: [f32; 4], overlay: bool, now: f64) {
+        self.bars.commit_pose_scroll(at, slot, thumb, overlay, now);
+    }
+
+    fn post_pose_hold_wake_at(&self, now: f64) -> Option<f64> {
+        self.bars.post_pose_hold_wake_at(now)
+    }
+
+    /// Called in each frame, before it is drawn.
+    fn poll_expired_pose_hold(&self, now: f64) -> bool {
+        let has_followed = self.follow(None, now);
+        self.bars.poll_expired_pose_hold(now) || has_followed
+    }
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -436,8 +609,8 @@ pub(crate) fn recorded(rt: &rune::Runtime<Host>) -> Vec<Value> {
     shown
         .into_iter()
         .map(|((_, id), e)| {
-            json!({"key": e.key, "content": e.drawn.get(), "view": sh.rects.get(id).map(|r| r.get()), "offset": e.offset,
-                "pinched": e.view.is_pinched(), "scale": e.view.scale(), "at": e.view.at(), "fix": e.fix.get(), "source": format!("{:?}", e.source),
+            json!({"key": e.key, "content": e.drawn.get(), "view": sh.rects.get(id).map(|r| r.get()), "offset": e.scrolled.offset(),
+                "pinched": e.view.is_pinched(), "scale": e.view.scale(), "at": e.view.at(), "fix": e.fix.get(), "source": e.pos.map(|p| format!("{:?}", p.source)), "mended": e.mended,
                 "bars": [thumb(&e.key, "scroll-bar"), thumb(&e.key, "scroll-bar-x")]})
         })
         .collect()

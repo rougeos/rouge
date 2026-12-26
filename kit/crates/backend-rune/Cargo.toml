@@ -15,6 +15,7 @@ rune.workspace = true
 # The renderer's default features that the workspace's `rune` line cannot name (kit/Cargo.toml).
 rune-core.workspace = true
 rune-edit.workspace = true
+rune-el.workspace = true
 rune-gpu.workspace = true
 rune-image.workspace = true
 rune-media-av.workspace = true

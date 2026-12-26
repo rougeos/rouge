@@ -690,7 +690,7 @@ impl Host {
                 tx.focus(key, ring)
             }
             Effect::Blur => tx.blur(),
-            Effect::ZoomTo(id, zoom, about) => crate::zoom_view::command(id, zoom, about),
+            Effect::ZoomTo(id, zoom, about) => crate::zoom_view::command(id, zoom, about, tx),
             Effect::InsertText(id, text) => {
                 self.waiting_inserts.push((id, text));
                 self.insert_waiting();
