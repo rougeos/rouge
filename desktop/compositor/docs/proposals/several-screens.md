@@ -427,10 +427,15 @@ set on the drawing thread. A page flip refused while a mode is being set counts 
 asked for again. A screen lit while the session went behind is dropped, and set up anew at the
 return.
 
-Not built: the answer to a card short of bandwidth (a screen it cannot set up stays dark), the
-giving up of a thread that never ends, sleep and other sessions with several screens in a check.
-Seen on virtual cards only, which set a mode at once and never refuse a flip (the refusals are
-planted).
+**Part C3:** a screen the card refuses, at the library's test commits or at the thread's commit, is
+tried again once every screen has shown a frame with no plane but its first, then in each smaller
+size of its own, the largest first; the other screens keep their planes off until it is in. If
+nothing is taken it stays dark, with one line, until the next notice. A thread that has not ended in
+ten seconds is given up: what it was lighting stays dark, it is never joined, and no other starts
+while it lives; one that died with no word is found so then, and the screens are followed again.
+
+Not built: sleep and other sessions with several screens in a check. Seen on virtual cards only,
+which set a mode at once and never refuse a flip or a screen (the refusals are planted).
 
 Step 1 is large and dull, and it touches files that others work in. It lands in three parts: the
 screen's state moved into its struct; then the readers in the files nobody else is changing; then the
