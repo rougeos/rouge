@@ -11,10 +11,18 @@ use crate::surface::{PostUi, SurfaceHost};
 /// Where a backend sends events. Called on the backend's drawing thread; must not block.
 pub type EventSink = Arc<dyn Fn(Event) + Send + Sync>;
 
+/// Whether the desktop named by `XDG_CURRENT_DESKTOP` (a list with colons between) is ours, where
+/// the logo key is Command (D63; docs/commands.md, "The platforms").
+pub fn is_command_logo(desktop: Option<&str>) -> bool {
+    desktop.is_some_and(|names| names.split(':').any(|name| name == "Rouge"))
+}
+
 /// The window to open.
 #[derive(Clone, Debug, Default)]
 pub struct WindowSpec {
     pub title: String,
+    /// The logo key is Command, as on our desktop ([`is_command_logo`]).
+    pub is_command_logo: bool,
     /// Logical size in points.
     pub width: f32,
     pub height: f32,
@@ -539,6 +547,16 @@ mod tests {
         assert_eq!(parse_size(" 640.5x400 "), Some((640.5, 400.0)));
         for bad in ["", "720", "720x", "x420", "0x420", "720x-1", "widexhigh", "infx400"] {
             assert_eq!(parse_size(bad), None, "{bad}");
+        }
+    }
+
+    #[test]
+    fn the_logo_key_is_command_on_our_desktop_alone() {
+        for ours in ["Rouge", "Rouge:GNOME", "X:Rouge"] {
+            assert!(is_command_logo(Some(ours)), "{ours}");
+        }
+        for other in [None, Some(""), Some("KDE"), Some("GNOME:ubuntu"), Some("rouge-like")] {
+            assert!(!is_command_logo(other), "{other:?}");
         }
     }
 }
