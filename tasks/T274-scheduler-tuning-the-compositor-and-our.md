@@ -5,8 +5,8 @@ status: in-progress
 owner: t274-smooth
 area: os
 created: 2026-12-21
-updated: 2026-12-26T07:16Z
-blocked: Waits for the Mac area's reading on the laptop (aarch64), and for what a game mode is (Q212), which comes to the owner later. No agent is on it.
+updated: 2026-12-26T07:35Z
+blocked: Waits for the Mac area's second reading on the laptop (a thread's turn that ends on time, on arm64). What a game mode is (Q212) comes to the owner later.
 ---
 
 ## Goal
@@ -91,3 +91,9 @@ Today the image only weights the session's own services ten to one over apps for
   - The first two items are done: the measurements, and the proposal, which is D419.
   - Left: aarch64 after the laptop's reading, the clock (T1575, waits for T1186), and what a game mode is (Q212).
 - 2026-12-26T07:16Z blocked: Waits for the Mac area's reading on the laptop (aarch64), and for what a game mode is (Q212), which comes to the owner later. No agent is on it.
+- 2026-12-26T07:35Z The laptop's first reading is in, from the Mac area.
+  - `preempt=full` helps there too and costs nothing at rest. With the short turn beside it, one load of three meets the target.
+  - The likely cause of the rest: on arm64 this kernel ends a thread's turn only at its tick, and that tick is four times as long as on our PCs. On x86_64 the turn ends exactly when it is over.
+  - The kernel has a switch for it, so it is tried on the laptop with no build. How it would ship is chosen after that, on the power it takes.
+  - `preempt=full` for aarch64 lands after that reading.
+- 2026-12-26T07:35Z blocked: Waits for the Mac area's second reading on the laptop (a thread's turn that ends on time, on arm64). What a game mode is (Q212) comes to the owner later.
