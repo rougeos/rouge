@@ -1823,6 +1823,12 @@ impl Comp {
                     })
                 });
                 crate::cost::step(input.cost, "render (damage and drawing)", from);
+                #[cfg(feature = "scanout-check")]
+                if crate::scanout_check::is_set("SEE") {
+                    let scale = input.output.current_scale().fractional_scale();
+                    let pixels = crate::render::snapshot::<_, smithay::backend::renderer::gles::GlesRenderbuffer>(r, head.mode_size, scale, &c.elems);
+                    crate::scanout_check::seen(&input.output.name(), self.lock.is_said(), pixels);
+                }
                 if let Some(t) = &times {
                     card_times::frame_end(r, t, matches!(res, Ok((true, _))));
                 }
@@ -1853,6 +1859,12 @@ impl Comp {
                     output.with_compositor(|c| c.render_frame(r, elems, BG, flags & FrameFlags::DEFAULT).map(|f| (!f.is_empty, f.states)).map_err(|e| format!("{e:?}")))
                 });
                 crate::cost::step(input.cost, "render (damage and drawing)", from);
+                #[cfg(feature = "scanout-check")]
+                if crate::scanout_check::is_set("SEE") {
+                    let scale = input.output.current_scale().fractional_scale();
+                    let pixels = crate::render::snapshot::<_, smithay::reexports::pixman::Image<'static, 'static>>(r, head.mode_size, scale, &c.elems);
+                    crate::scanout_check::seen(&input.output.name(), self.lock.is_said(), pixels);
+                }
                 res.map(|(d, st)| {
                     let st = crate::render::merged(st, inner, &c.elems, &input, &mut head.shrink);
                     let (size, scale) = (head.mode_size, input.output.current_scale().fractional_scale());

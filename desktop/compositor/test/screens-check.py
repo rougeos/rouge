@@ -334,6 +334,62 @@ def asks_off_the_loop(target, renderer):
             client.close()
 
 
+def covered_on_every_screen(target, renderer):
+    """Locked, screens come and go: every frame handed to any screen is the lock's cover, and
+    "locked" is not said before a new screen's first. The check's build says of each frame how much
+    of it is not the cover's color (a few in a hundred are the padlock and the field)."""
+    name = f"{renderer}, locked"
+    card = Card(3)
+    card.plug(1, False)
+    card.plug(2, False)
+    with Compositor(target, renderer, card, True, ("--wallpaper", "gradient"), ROUGE_SCANOUT_CHECK_SEE="1") as comp:
+        comp.started()
+        state = lambda: hc.ask(comp.control, {"cmd": "lock_state"})["lock"]
+
+        def seen(since):
+            return [(m[1], int(m[2]), m[3] == "1") for m in re.finditer(r"SEEN (\S+) other=(\d+) said=(\d)", comp.log()[since:])]
+
+        # The instrument first: unlocked, a screen is its wallpaper.
+        comp.set_scale(comp.names()[0], 2)
+        time.sleep(0.5)
+        check(seen(0) and seen(0)[-1][1] > 60, f"{name}: a frame of the desktop is read as one ({seen(0)[-1:]})")
+        hc.ask(comp.control, {"cmd": "lock"})
+        check(hc.wait_for(lambda: state()["shown"], 5), f"{name}: locked, and said ({state()})")
+        since = len(comp.log())
+
+        def step(what, plugs, count, new):
+            mark, before = len(comp.log()), comp.names()
+            for i, is_in in plugs:
+                card.plug(i, is_in)
+            came = hc.wait_for(lambda: len(comp.names()) == count and card.lit() >= bool(count), 8)
+            time.sleep(1.5)
+            frames = seen(mark)
+            worst = max((other for _, other, _ in frames), default=None)
+            check(came and state()["shown"], f"{name}: {what}: {comp.names()}, locked is said ({state()})")
+            check(worst is None or worst < 15, f"{name}: {what}: every frame is the cover ({len(frames)} frames, at most {worst} in 100 else)")
+            for added in [n for n in comp.names() if n not in before] if new is None else new:
+                first = next(((other, said) for n, other, said in frames if n == added), None)
+                check(first is not None and not first[1], f"{name}: {what}: {added} has a frame, and locked is not said before it ({first})")
+
+        step("one comes", [(1, True)], 2, None)
+        step("another", [(2, True)], 3, None)
+        step("the main one goes", [(0, False)], 2, None)
+        step("it comes back", [(0, True)], 3, None)
+        # All gone: one screen stays, dark, and a monitor takes it over.
+        step("all go", [(0, False), (1, False), (2, False)], 1, [])
+        mark = len(comp.log())
+        card.plug(1, True)
+        check(hc.wait_for(lambda: card.lit() == 1, 8), f"{name}: one is plugged after all went")
+        time.sleep(1.5)
+        frames = seen(mark)
+        check(frames and max(f[1] for f in frames) < 15 and not frames[0][2] and state()["shown"],
+              f"{name}: its every frame is the cover, and locked is said after ({frames[:2]} of {len(frames)})")
+        check(all(other < 15 for _, other, _ in seen(since)), f"{name}: no frame of the desktop on any screen while locked ({len(seen(since))} frames)")
+        mark = len(comp.log())
+        hc.ask(comp.control, {"cmd": "unlock"})
+        check(hc.wait_for(lambda: seen(mark) and seen(mark)[-1][1] > 60, 5), f"{name}: opened by the test tool, the desktop is back ({seen(mark)[-1:]})")
+
+
 def busy_while_lighting(target, renderer):
     """A card may refuse a page flip while a mode is set on another screen (a virtual card does
     not, so the refusals are planted): the frame is asked for again and nothing has failed."""
@@ -409,6 +465,7 @@ def main():
         comes_and_goes(target, renderer)
         asks_off_the_loop(target, renderer)
         busy_while_lighting(target, renderer)
+        covered_on_every_screen(target, renderer)
         short_of_bandwidth(target, renderer)
         never_ends(target, renderer)
     ok = counts["FAIL"] == 0 and counts["PASS"] > 0
