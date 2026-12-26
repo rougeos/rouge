@@ -1100,6 +1100,13 @@ shares no build with the renderer.
   for at least half the fastest core's speed, once, for itself alone: other threads and the programs it
   starts do not inherit it. It counts only while the thread runs, so nothing is spent at rest. It needs no
   privilege, only a kernel built with `CONFIG_UCLAMP_TASK`; any other refuses, which the log says once.
+  - **The whole speed while pictures follow each other** (T1591, `src/speed.rs`). Half puts the thread on a
+    fast core and leaves its clock to the kernel, which may run it lower than a moving picture wants. So a
+    picture drawn within 300 ms of the one before asks for the whole, and 300 ms with no picture gives it
+    back to half. A picture alone, such as a text cursor's blink, asks for nothing.
+  - One call each way for one movement, and one timer that is gone at rest. One thread draws all screens, so
+    there is one state. A kernel that refused at the start is not asked again. The control socket's `info`
+    tells it (`speed`).
 - **The thread that draws asks for short turns** (T1577, `src/session.rs`, `ask_for_short_turns`). With every
   processor busy, a thread that wakes waits for the kernel's next tick. The kernel lets it cut in on a running
   thread whose time slice is longer than its own, so it asks for a slice of 0.3 ms. That alone does little: the
