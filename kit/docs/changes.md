@@ -32,6 +32,15 @@ Each entry says what changed, and one of:
 - **Note. In a table, a row's icon stands under the start of its column's heading** (T1671). It was 3 pt
   further in, and the names now start 2 pt earlier, 42 pt from the table's edge instead of 44. Nothing to
   change in an app, unless it places something of its own over the first column by numbers.
+- **Act, only where another process opens your app's database. `LiveDb.open` opens it for one process**
+  (T1694). On a full disk the first write ended the whole app; now it throws "database or disk is full" and
+  the app goes on. Another process is refused with "database is locked". What to change:
+  - A database that another process opens too: `LiveDb.open(path, { isShared: true })`.
+  - Nothing else in the app opens the file, not even to read or copy it. `VACUUM INTO` writes a copy.
+  - A check that reads it while the app runs copies the log and the database first.
+  - The rules and the reasons: [app-structure.md](app-structure.md), "The app's database".
+- **Note. A commit of another connection is no longer missed when a write of the app's own comes right after
+  it** (T1699). The queries that read it are run again with that write.
 - **Note. A field that takes the place of the focused control gets the focus it asks for** (T1629).
   `shouldAutoFocus` now counts a control that the same change removes as no focus at all, so a panel
   that turns into another one needs no `native.focus` in an effect. A control that stays keeps the
