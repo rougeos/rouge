@@ -118,4 +118,6 @@ The owner chose [five parallel starts](../decisions/D515-first-apps-in-parallel.
 
 The [productivity suite](17-first-party-apps.md#productivity-suite) adds a word processor, a spreadsheet editor and a presentation app (T1635). Before choosing default formats, test whether editing and saving DOCX, XLSX and PPTX preserves the rest of each file (T1636, Q536). The order among these three apps is open.
 
+Start the video player with [local playback](17-first-party-apps.md#video-player) (T504). Then explore connecting to Plex or Jellyfin to browse a library (T1685). Keep local files usable offline.
+
 Coordinate Terminal with development environments (T507, T742), the agent manager with usage reporting and system actions (T746–T748), and the bootable USB tool with OS (T745). See the [original starting points](apps-work-log.md#starting-points-from-t387) for the remaining apps. Confirm the com.rougeos namespace before release ([D227](../decisions/D227-app-ids-under-com-rougeos.md)).

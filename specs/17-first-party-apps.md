@@ -19,7 +19,7 @@ The apps we ship use the [app framework](13-app-framework.md). This list (D92) s
 | Word processor | Create and edit formatted documents. | [D537](../decisions/D537-productivity-suite.md). DOCX is a candidate (Q536). |
 | Spreadsheet editor | Create and edit workbooks. | [D537](../decisions/D537-productivity-suite.md). XLSX is a candidate (Q536). |
 | Presentation app | Create, edit and present slide decks. | [D537](../decisions/D537-productivity-suite.md). PPTX is a candidate (Q536). |
-| Video player | "Video player for local files. Inspired by INAA." | Media and DRM in the browser are a separate matter (D145). |
+| [Video player](#video-player) | "Video player for local files. Inspired by INAA." | Media and DRM in the browser are a separate matter (D145). |
 | Passwords manager | "Simple passwords manager. With agent transparent access." | Our own password manager and an autofill API (D148). |
 | Task Manager (working title) | A task manager, added by the owner on 2026-12-22 (T464). | [Ship with the desktop](../decisions/D523-task-manager-delivery.md) and read CPU and memory use for this account’s running apps directly. [Quit and Force Quit](#task-manager) apply to a group or a single launch. Broader visibility remains open (Q503). The existing Tasks app is the project board. |
 | Terminal | Only development images may offer a system terminal. In the product, Terminal opens into development sandboxes. | Planned with the developer experience ([D502](../decisions/D502-terminal-and-development-images.md)). libghostty and built-in multiplexing like Rex are candidates (Q150). A shortcut to a new terminal is under consideration with Kit (T507, T742). |
@@ -51,6 +51,14 @@ Across the apps:
 **Open in [Q536](open-questions.md) (T1636).** The owner suggested DOCX for documents, XLSX for workbooks and PPTX for presentations. Compare using each format directly with importing and exporting it. A file that looks right on opening can still lose content when saved.
 
 Try a small edit, save, then reopen the result in both the new editor and the originating application. Check whether pagination and tables survive in a document, formulas across sheets still calculate, and slide layouts and speaker notes remain intact. Include an edit away from an unsupported feature to see whether it survives untouched.
+
+## Video player
+
+**Decided (D92, T504).** Start with local files. Opening, playing and seeking a local video should work without a server or account.
+
+**Proposed by the owner on 26 December 2026 (T1685).** Connect to a Plex or Jellyfin server, choose a library and browse its contents in the video player. For example, someone could open a movie’s details or pick a season and find an episode. Show when the server is unavailable so a connection problem never looks like an empty library.
+
+Where to connect an account (Q208), what the two integrations can share (Q209), playback from the server and syncing watch progress remain open.
 
 ## First setup
 
