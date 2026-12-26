@@ -602,12 +602,16 @@ in `ready`, `leave` while the folder is made, `confirm` and `leave` while the ke
 - It belongs to the program and not to a page: a page that goes away ends nothing.
 - Keep the password in a ref, never in state, a draft or a saved answer, and draw the key from the state.
   Neither is wiped from memory before the program ends.
-- `before` in `ready` says how the last try ended. `undone` is that the key that was shown opens nothing.
+- `before` in `ready` says how the last try ended. `undone` is that the key that was shown opens nothing: give
+  the password page a new `key` then, as the example there does, so that its fields are empty.
+- `isSlow` in `confirming` and `signingIn`: it has taken a minute. Say so, and offer nothing: how it ends is
+  not known.
 - `notKnown` with `isKeyConfirmed`: the person is to keep the key.
 - `over`: show the same picture on. The system ends the program.
 
 `@rouge-kit/system/first-account/testing` has `fakeFirstAccount(script)`, the same operation over a
-connection in memory, for the canvas and for tests, and `sampleRecoveryKey` for a single page.
+connection in memory, for the canvas and for tests, and `sampleRecoveryKey` for a single page. It refuses a
+`create` of a wrong form as the service does, whatever the script says.
 
 ## Setting a value
 

@@ -6,12 +6,15 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
 import { once } from "node:events";
-import { renameSync } from "node:fs";
+import { readFileSync, renameSync } from "node:fs";
 import { mkdtemp, rm } from "node:fs/promises";
 import { createServer } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { createElement } from "react";
+import { getHeapSnapshot, setFlagsFromString } from "node:v8";
+import { runInNewContext } from "node:vm";
+import { transformSync } from "esbuild";
+import * as React from "react";
 import { act, create as render } from "react-test-renderer";
 import { connectTo, firstAccountOver } from "../src/firstAccountOperation.ts";
 import { fakeFirstAccount, sampleRecoveryKey } from "../src/firstAccountTesting.ts";
@@ -23,11 +26,14 @@ globalThis.IS_REACT_ACT_ENVIRONMENT = true;
 const ANSWERS = { user: "ann", name: "Ann B.", language: "fr_CH.UTF-8", layout: "ch", variant: "fr" };
 // Fewer characters than bytes.
 const PASSWORD = "pässwörd 雪";
+// Of the form that the service's own words have.
+const PLAIN_PASSWORD = "correct-horse";
 
 /** A state in a word, with what tells it from others of its kind. */
 const labelOf = (state) => {
   if (state.kind === "ready" && state.before) return ["ready", state.before.kind, state.before.reason].filter(Boolean).join(" ");
-  if (state.kind === "signingIn") return `signingIn ${state.step}`;
+  if (state.kind === "signingIn") return `signingIn ${state.step}${state.isSlow ? ", slow" : ""}`;
+  if (state.kind === "confirming") return `confirming${state.isSlow ? ", slow" : ""}`;
   if (state.kind === "notKnown") return state.isKeyConfirmed ? "notKnown, key confirmed" : "notKnown";
   return state.kind;
 };
@@ -57,6 +63,9 @@ const ROWS = {
     { create: ["busy", "key"] }, { ready: ["create", "create"] }, [...START, "making", "ready refused busy", "making", "key"], ["state", "create", "create"],
   ],
   "create: not new": [{ create: ["not-new"], state: ["new", "not-new"] }, { ready: ["create"] }, [...START, "making", "over"], ["state", "create", "state"]],
+  "create: not new, but the computer says new": [
+    { create: ["not-new"] }, { ready: ["create"] }, [...START, "making", "over", "ready refused error"], ["state", "create", "state"],
+  ],
   "create: closed": [{ create: ["closed"] }, { ready: ["create"] }, [...START, "making", "ready refused noAnswer"], ["state", "create"]],
   "create: the person leaves": [{ create: ["never"] }, { ready: ["create"], making: ["leave"] }, [...START, "making", "ready"], undefined],
   "key: the person leaves": [{}, { ready: ["create"], key: ["leave"] }, [...TO_KEY, "ready undone"], ["state", "create"]],
@@ -78,6 +87,9 @@ const ROWS = {
   "signin: closed, and the state is asked until it is answered": [
     { signin: ["closed"], state: ["new", "closed", "unavailable", "not-new"] }, CONFIRMED,
     [...TO_CONFIRM, "signingIn checking", "over"], [...SENT, "signin", "state", "state", "state"],
+  ],
+  "signin: closed, but the computer says new": [
+    { signin: ["closed"] }, CONFIRMED, [...TO_CONFIRM, "signingIn checking", "over", "ready undone"], [...SENT, "signin", "state"],
   ],
 };
 
@@ -154,7 +166,9 @@ test("every_row_of_the_table: over a socket", async (t) => {
     await t.test(name, { timeout: 20_000 }, async (t) => {
       const service = await startService(t, script);
       const isSilent = Object.values(script).some((words) => words.includes("never"));
-      const operation = firstAccountOver(connectTo(service.path), { note: () => {}, pauseMs: 1, askForMs: isSilent ? 1000 : 60_000 });
+      // As the stand-in has it: silence is waited for until the person is to ask again.
+      const askForMs = isSilent ? 1000 : 60_000;
+      const operation = firstAccountOver(connectTo(service.path), { note: () => {}, pauseMs: 1, questionMs: askForMs, askForMs });
       const { seen, look } = follower(presses, operation.current);
       await new Promise((resolve) => {
         const watch = () => {
@@ -174,6 +188,24 @@ test("every_row_of_the_table: over a socket", async (t) => {
     });
   }
 });
+
+/** A stand-in's hook, rendered with no native host. */
+function shownOf(t, setup) {
+  let state, shown;
+  const Shown = () => {
+    state = setup.useFirstAccount();
+    return null;
+  };
+  act(() => { shown = render(React.createElement(Shown)); });
+  t.after(() => act(() => shown.unmount()));
+  return {
+    state: () => state,
+    // In steps: a timer that is set by another counts from the end of a step.
+    tick: (ms) => {
+      for (let i = 0; i < ms / 10; i++) act(() => t.mock.timers.tick(10));
+    },
+  };
+}
 
 test("the socket that comes after the program is found", { timeout: 20_000 }, async (t) => {
   const service = await startService(t, {});
@@ -195,20 +227,14 @@ test("every_row_of_the_table: the stand-in, in the service's own lines", async (
   for (const [name, [script, presses, states, sent]] of Object.entries(ROWS)) {
     // Each line in a tick of its own, so that no state is passed over before it is rendered.
     const setup = fakeFirstAccount({ ...script, delayMs: 1 });
-    let state, shown;
-    const Shown = () => {
-      state = setup.useFirstAccount();
-      return null;
-    };
-    act(() => { shown = render(createElement(Shown)); });
-    const { seen, look } = follower(presses, () => state);
+    const { state } = shownOf(t, setup);
+    const { seen, look } = follower(presses, state);
     for (let i = 0; i < 1000; i++) {
       look();
       await new Promise(setImmediate);
       look();
       act(() => t.mock.timers.tick(1));
     }
-    act(() => shown.unmount());
     assert.deepEqual(seen, states, name);
     if (sent) assert.deepEqual(setup.sent, sent, name);
   }
@@ -220,35 +246,64 @@ test("every_row_of_the_table: the stand-in, in the service's own lines", async (
   assert.deepEqual([...new Set(read)].filter((line) => !known.has(line)), []);
 });
 
-test("the stand-in: a stage that stays, a second key, and the time before an answer", async (t) => {
+test("the stand-in: a stage that stays, a slow one, a second key, and the time before an answer", (t) => {
   t.mock.timers.enable({ apis: ["setTimeout"] });
-  const setup = fakeFirstAccount({ signin: ["starting"], delayMs: 800 });
-  let state, shown;
-  const Shown = () => {
-    state = setup.useFirstAccount();
-    return null;
-  };
-  // In steps: a timer that is set by another counts from the end of a step.
-  const tick = (ms) => {
-    for (let i = 0; i < ms / 10; i++) act(() => t.mock.timers.tick(10));
-  };
-  act(() => { shown = render(createElement(Shown)); });
+  const { state, tick } = shownOf(t, fakeFirstAccount({ signin: ["starting"], delayMs: 800, slowMs: 5000 }));
   tick(700);
-  assert.equal(labelOf(state), "asking");
+  assert.equal(labelOf(state()), "asking");
   tick(200);
   const keys = [];
   for (const move of ["leave", "confirm"]) {
-    act(() => press(state, "create"));
+    act(() => press(state(), "create"));
     tick(900);
-    keys.push(state.recoveryKey);
-    act(() => press(state, move));
+    keys.push(state().recoveryKey);
+    act(() => press(state(), move));
   }
   // None could be a real one, whose letters are these.
   for (const key of keys) assert.doesNotMatch(key, /^[bcdefghijklnrtuv-]*$/);
   assert.equal(new Set(keys).size, 2);
-  for (let i = 0; i < 100; i++) tick(800);
-  assert.equal(labelOf(state), "signingIn starting");
-  act(() => shown.unmount());
+  tick(4000);
+  assert.equal(labelOf(state()), "signingIn starting");
+  tick(80_000);
+  assert.equal(labelOf(state()), "signingIn starting, slow");
+});
+
+test("the stand-in: a creation of a form that the service refuses", (t) => {
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  const { state, tick } = shownOf(t, fakeFirstAccount());
+  tick(10);
+  const endOf = (answers, password) => {
+    act(() => state().create({ ...ANSWERS, ...answers }, password));
+    tick(10);
+    const label = labelOf(state());
+    if (state().kind === "key") act(() => state().leave());
+    return label;
+  };
+  const refused = [
+    ...["user", "name", "language", "layout", "variant"].flatMap((field) => [undefined, 5].map((value) => [{ [field]: value }, "request"])),
+    ...["fr-CH", "", "fr_CH.UTF-8 ", "fr\nX=1"].map((language) => [{ language }, "request"]),
+    ...["", "-ch", "ch,"].map((layout) => [{ layout }, "request"]),
+    ...["-fr", "f r"].map((variant) => [{ variant }, "request"]),
+    ...["", "Ann", "1a", "a b", "a".repeat(32)].map((user) => [{ user }, "user"]),
+    ...["a:b", "a\nb", "a".repeat(257)].map((name) => [{ name }, "name"]),
+  ];
+  for (const [answers, reason] of refused) assert.equal(endOf(answers, PASSWORD), `ready refused ${reason}`, JSON.stringify(answers));
+  assert.equal(endOf({}, ""), "ready refused password");
+  for (const answers of [{}, { language: "C.UTF-8" }, { language: "sr_RS.UTF-8@latin" }, { layout: "us,ch", variant: ",fr" }, { variant: "" }, { user: "_a-1" }, { name: "雪" }]) {
+    assert.equal(endOf(answers, PASSWORD), "key", JSON.stringify(answers));
+  }
+});
+
+test("the stand-in: the time to hold a key ends with the word on it", (t) => {
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  const setup = fakeFirstAccount({ held: "closed", delayMs: 800 });
+  const { state, tick } = shownOf(t, setup);
+  tick(900);
+  act(() => press(state(), "create"));
+  tick(900);
+  act(() => press(state(), "confirm"));
+  tick(8000);
+  assert.deepEqual([labelOf(state()), setup.sent], ["over", ["state", "create", "confirm", "signin"]]);
 });
 
 //
@@ -306,6 +361,29 @@ test("a_move_counts_once", () => {
   assert.deepEqual([label(), connections.at(-1).isClosed], ["making", false]);
 });
 
+test("a_minute_of_silence_is_told", (t) => {
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  const { connections, current, label, toKey } = byHand();
+  const creation = toKey();
+  current().confirm();
+  const isSlowAfterAMinute = (state) => {
+    t.mock.timers.tick(59_999);
+    assert.equal(label(), state);
+    t.mock.timers.tick(1);
+    assert.equal(label(), `${state}, slow`);
+  };
+  isSlowAfterAMinute("confirming");
+  creation.say(SAID.confirm.done);
+  isSlowAfterAMinute("signingIn checking");
+  // A step does not make up for it.
+  creation.say(SAID.signin.starting);
+  assert.equal(label(), "signingIn starting, slow");
+  assert.deepEqual([creation.isClosed, creation.sent.length, connections.length], [false, 3, 2]);
+  creation.say(SAID.signin.done);
+  t.mock.timers.tick(24 * 60 * 60 * 1000);
+  assert.equal(label(), "over");
+});
+
 test("nothing_is_cut_after_confirm", (t) => {
   t.mock.timers.enable({ apis: ["setTimeout"] });
   const { connections, next, current, label } = byHand();
@@ -320,7 +398,7 @@ test("nothing_is_cut_after_confirm", (t) => {
     making.leave();
     key.leave();
     t.mock.timers.tick(24 * 60 * 60 * 1000);
-    assert.deepEqual([label(), creation.isClosed, connections.length], [state, false, 2]);
+    assert.deepEqual([label(), creation.isClosed, connections.length], [`${state}, slow`, false, 2]);
   };
   isUntouched("confirming");
   creation.say(SAID.confirm.done);
@@ -355,7 +433,106 @@ test("a_lost_confirm_only_asks", (t) => {
   }
 });
 
-test("a_late_answer_changes_nothing", () => {
+test("a_state_that_is_not_answered_is_asked_again", (t) => {
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  const { connections, next, current, label, toKey } = byHand();
+  /** The newest question, left with half an answer, is given up after 10 s, and the next one comes a second later. */
+  const isAskedAgain = () => {
+    const asking = connections.at(-1);
+    const { length } = connections;
+    asking.say(SAID.ready);
+    asking.type('{"answer":');
+    t.mock.timers.tick(9999);
+    assert.deepEqual([asking.isClosed, connections.length], [false, length]);
+    t.mock.timers.tick(1);
+    assert.deepEqual([asking.isClosed, connections.length], [true, length]);
+    t.mock.timers.tick(1000);
+    assert.equal(connections.length, length + 1);
+  };
+  isAskedAgain();
+  isAskedAgain();
+  t.mock.timers.tick(8000);
+  assert.deepEqual([label(), connections.at(-1).isClosed], ["notKnown", true]);
+  current().askAgain();
+  const creation = toKey();
+  current().confirm();
+  creation.say(SAID.confirm.done);
+  creation.end();
+  for (let i = 0; i < 10; i++) isAskedAgain();
+  assert.equal(label(), "over");
+  next().say(SAID.state["not-new"]);
+  const { length } = connections;
+  t.mock.timers.tick(60_000);
+  assert.deepEqual([label(), connections.length], ["over", length]);
+});
+
+test("what_came_before_a_request_is_no_answer", (t) => {
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  // With a watcher that confirms while it is being told of the key, and without one.
+  for (const isPressed of [true, false]) {
+    for (const behind of [`${SAID.confirm.done}\n`, `${SAID.confirm.again}\n`, `${SAID.confirm.done}`, "x".repeat(5000)]) {
+      const { connections, next, operation, label } = byHand();
+      if (isPressed) operation.subscribe(() => operation.current().confirm?.());
+      next().say(SAID.state.new);
+      press(operation.current(), "create");
+      const creation = next();
+      creation.type(`${SAID.create.key}\n${behind}`);
+      assert.deepEqual([label(), creation.sent.length, creation.isClosed, connections.length], ["ready refused noAnswer", 1, true, 2], behind.slice(0, 20));
+    }
+  }
+  // Half a line that comes while the key is read: nothing is asked behind it.
+  const reading = byHand();
+  const held = reading.toKey();
+  held.type('{"answer":"do');
+  reading.current().confirm();
+  assert.deepEqual([reading.label(), held.sent.length, held.isClosed], ["ready undone", 1, true]);
+  // Behind `done` the account is there: the password is not sent, and the state is asked.
+  const done = byHand();
+  const confirmed = done.toKey();
+  done.current().confirm();
+  confirmed.type(`${SAID.confirm.done}\n${SAID.signin.done}\n`);
+  assert.deepEqual([done.label(), confirmed.sent.length, confirmed.isClosed, done.connections.length], ["over", 2, true, 3]);
+  // Behind the first line: this is not the service.
+  const first = byHand();
+  first.connections[0].type(`${SAID.ready}\n${SAID.state["not-new"]}\n`);
+  assert.deepEqual([first.label(), first.connections[0].sent.length, first.connections[0].isClosed], ["asking", 0, true]);
+});
+
+test("only_a_known_end_ends_the_sign_in", (t) => {
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  for (const line of ['{"answer":"not known"}', '{"answer":"again"}', '{"answer":5}', '{"answer":null}']) {
+    const { connections, next, current, label, toKey } = byHand();
+    const creation = toKey();
+    current().confirm();
+    creation.say(SAID.confirm.done);
+    creation.say(line);
+    // The state is asked, and the sign-in's own connection is not cut.
+    assert.deepEqual([label(), connections.length, creation.isClosed], ["over", 3, false], line);
+    next().say(SAID.state.new);
+    assert.deepEqual([label(), creation.isClosed], ["ready undone", true], line);
+    press(current(), "create");
+    creation.say(SAID.create.key);
+    creation.end();
+    assert.equal(label(), "making", line);
+  }
+});
+
+test("a_watcher_that_throws_leaves_nothing_undone", (t) => {
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  const { connections, operation, current, label, toKey } = byHand();
+  const creation = toKey();
+  operation.subscribe(() => { throw new Error("the watcher's own"); });
+  const own = { message: "the watcher's own" };
+  assert.throws(() => current().confirm(), own);
+  assert.deepEqual([label(), creation.sent.slice(1)], ["confirming", ['{"op":"confirm"}\n']]);
+  assert.throws(() => creation.say(SAID.confirm.done), own);
+  assert.deepEqual([label(), creation.sent.length], ["signingIn checking", 3]);
+  assert.throws(() => creation.end(), own);
+  assert.deepEqual([label(), connections.length], ["over", 3]);
+});
+
+test("a_late_answer_changes_nothing", (t) => {
+  t.mock.timers.enable({ apis: ["setTimeout"] });
   const { next, current, label } = byHand();
   next().say(SAID.state.new);
   press(current(), "create");
@@ -379,7 +556,8 @@ test("a_late_answer_changes_nothing", () => {
   assert.equal(first.sent.length, 1);
 });
 
-test("the_sign_in_follows_on_the_same_connection", () => {
+test("the_sign_in_follows_on_the_same_connection", (t) => {
+  t.mock.timers.enable({ apis: ["setTimeout"] });
   const { connections, current, toKey } = byHand();
   const creation = toKey();
   current().confirm();
@@ -389,7 +567,8 @@ test("the_sign_in_follows_on_the_same_connection", () => {
   assert.equal(connections.length, 2);
 });
 
-test("every answer to a sign-in that the service knows ends it", () => {
+test("every answer to a sign-in that the service knows ends it", (t) => {
+  t.mock.timers.enable({ apis: ["setTimeout"] });
   const last = Object.entries(ANSWERS_BY_NAME).filter(([name, line]) => name.startsWith("signin-") && !("step" in line));
   assert.equal(last.length, 15);
   for (const [name, line] of last) {
@@ -416,21 +595,27 @@ test("a_password_over_what_the_service_reads is refused here", () => {
 
 test("lines_cut_anywhere", (t) => {
   t.mock.timers.enable({ apis: ["setTimeout"] });
-  const whole = `${SAID.ready}\n${SAID.create.key}\n`;
-  for (let at = 0; at <= whole.length; at++) {
-    const { connections, next, current, label } = byHand();
-    next().say(SAID.state.new);
-    press(current(), "create");
-    connections.at(-1).type(whole.slice(0, at));
-    connections.at(-1).type(whole.slice(at));
-    assert.deepEqual([label(), current().recoveryKey, connections.at(-1).sent.length], ["key", KEY, 1], `cut at ${at}`);
+  for (const [line, before] of [[SAID.ready, undefined], [SAID.create.key, SAID.ready]]) {
+    const whole = `${line}\n`;
+    for (let at = 0; at <= whole.length; at++) {
+      const { connections, next, current, label } = byHand();
+      next().say(SAID.state.new);
+      press(current(), "create");
+      const creation = connections.at(-1);
+      if (before) creation.say(before);
+      creation.type(whole.slice(0, at));
+      creation.type(whole.slice(at));
+      assert.deepEqual([label(), creation.sent.length], [before ? "key" : "making", 1], `${line.slice(0, 20)} cut at ${at}`);
+      if (before) assert.equal(current().recoveryKey, KEY);
+    }
   }
   // Two in one piece, the second of which ends it.
   const { current, label, toKey } = byHand();
   const creation = toKey();
   current().confirm();
-  creation.type(`${SAID.confirm.done}\n${SAID.signin.starting}\n`);
-  assert.equal(label(), "signingIn starting");
+  creation.say(SAID.confirm.done);
+  creation.type(`${SAID.signin.starting}\n${SAID.signin.showing}\n`);
+  assert.equal(label(), "signingIn showing");
   creation.type(`${SAID.signin.showing}\n${SAID.signin.done}\n`);
   assert.equal(label(), "over");
   // No answer: a line that is too long, with its end or without, one of another form, and a first line that is not the service's.
@@ -445,6 +630,29 @@ test("lines_cut_anywhere", (t) => {
   const stranger = byHand();
   stranger.connections[0].type(`{"answer":"new"}\n${SAID.ready}\n`);
   assert.deepEqual([stranger.label(), stranger.connections[0].isClosed, stranger.connections[0].sent.length], ["asking", true, 0]);
+});
+
+test("a_line_too_long_is_one_line", (t) => {
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  const long = `${"x".repeat(9000)}${SAID.signin.done}\n`;
+  for (let at = 0; at <= long.length; at += 100) {
+    const { current, label, toKey } = byHand();
+    const creation = toKey();
+    current().confirm();
+    creation.say(SAID.confirm.done);
+    for (const piece of [long.slice(0, at), long.slice(at, at + 5000), long.slice(at + 5000)]) creation.type(piece);
+    assert.equal(label(), "signingIn checking", `cut at ${at}`);
+    creation.say(SAID.signin.starting);
+    assert.equal(label(), "signingIn starting", `cut at ${at}`);
+  }
+  // Cut right at the answer that is its tail.
+  const { current, label, toKey } = byHand();
+  const creation = toKey();
+  current().confirm();
+  creation.say(SAID.confirm.done);
+  creation.type("x".repeat(9000));
+  creation.type(`${SAID.signin.done}\n`);
+  assert.equal(label(), "signingIn checking");
 });
 
 test("a_refusal_before_a_reset_is_read", { timeout: 20_000 }, async (t) => {
@@ -482,15 +690,19 @@ test("no_secret_is_told", async (t) => {
   const told = [];
   for (const name of ["log", "info", "warn", "error", "debug"]) t.mock.method(console, name, (...all) => told.push(all.join(" ")));
   t.mock.timers.enable({ apis: ["setTimeout"] });
-  const lines = [undefined, "not json", SAID.create.key, `{"answer":"${KEY}","reason":"${PASSWORD}"}`, ...["state", "create", "confirm", "signin"].flatMap((op) => Object.values(SAID[op]))];
+  const passwords = [PASSWORD, PLAIN_PASSWORD];
+  const echoes = passwords.flatMap((password) => [
+    { answer: password }, { answer: "unavailable", reason: password }, { answer: "failed", at: password }, { answer: KEY, reason: password }, { step: password },
+  ]).map((line) => JSON.stringify(line));
+  const lines = [undefined, "not json", SAID.create.key, ...echoes, ...["state", "create", "confirm", "signin"].flatMap((op) => Object.values(SAID[op]))];
   let count = 0;
   // Each line at each stage, and what follows it.
-  for (const stage of ["making", "key", "confirming", "signingIn"]) {
+  for (const [stage, password] of ["making", "key", "confirming", "signingIn"].flatMap((stage) => passwords.map((password) => [stage, password]))) {
     for (const line of lines) {
       const { notes, connections, next, current } = byHand();
       const give = (connection, what) => (what === undefined ? connection.end() : connection.say(what));
       next().say(SAID.state.new);
-      press(current(), "create");
+      current().create(ANSWERS, password);
       const creation = next();
       if (stage !== "making") creation.say(SAID.create.key);
       if (stage === "confirming" || stage === "signingIn") current().confirm();
@@ -504,6 +716,142 @@ test("no_secret_is_told", async (t) => {
   }
   assert.ok(count > 20, `only ${count} lines were logged, so this shows little`);
   for (const line of told) {
-    assert.ok(!line.includes(PASSWORD) && !line.includes(KEY) && !line.includes("example"), line);
+    assert.ok(!passwords.some((password) => line.includes(password)) && !line.includes("example"), line);
   }
+});
+
+test("no_secret_is_kept", { timeout: 60_000 }, async (t) => {
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  // One for each creation, made here so that no string of this file is one.
+  const passwordOf = (n) => Buffer.from(`${n}-tpek-${n}`).reverse().toString();
+  const ready = (c) => c.say(SAID.ready);
+  const toKey = (c) => { ready(c); c.say(SAID.create.key); };
+  const toConfirm = (c, operation) => { toKey(c); operation.current().confirm(); };
+  const WAYS = {
+    "still being made": ready,
+    "still waiting for the service to be ready": () => {},
+    "left before the service was ready": (c, operation) => operation.current().leave(),
+    "closed before the service was ready": (c) => c.end(),
+    "refused": (c) => { ready(c); c.say(SAID.create.user); },
+    "not new": (c) => { ready(c); c.say(SAID.create["not-new"]); },
+    "left with the key": (c, operation) => { toKey(c); operation.current().leave(); },
+    "closed with the key": (c) => { toKey(c); c.end(); },
+    "confirm: again": (c, operation) => { toConfirm(c, operation); c.say(SAID.confirm.again); },
+    "confirm: lost": (c, operation) => { toConfirm(c, operation); c.end(); },
+    "signin is sent": (c, operation) => { toConfirm(c, operation); c.say(SAID.confirm.done); },
+    "signin is sent, and a watcher throws": (c, operation) => {
+      toConfirm(c, operation);
+      operation.subscribe(() => { throw new Error("the watcher's own"); });
+      assert.throws(() => c.say(SAID.confirm.done));
+    },
+  };
+  // All of it stays reachable: the operations, and what the connections' ends would call.
+  const reachable = Object.values(WAYS).map((go, n) => {
+    const connections = [];
+    const operation = firstAccountOver((onText, onEnd) => {
+      connections.push({ say: (line) => onText(`${line}\n`), end: onEnd });
+      return { send: () => {}, close: () => {} };
+    }, { note: () => {} });
+    operation.subscribe(() => {});
+    connections[0].say(SAID.ready);
+    connections[0].say(SAID.state.new);
+    operation.current().create(ANSWERS, passwordOf(n));
+    go(connections.at(-1), operation);
+    return { operation, connections };
+  });
+  setFlagsFromString("--expose-gc");
+  runInNewContext("gc")();
+  let snapshot = "";
+  for await (const piece of getHeapSnapshot()) snapshot += piece;
+  const { strings } = JSON.parse(snapshot);
+  const kept = Object.keys(WAYS).filter((name, n) => strings.some((one) => one.includes(passwordOf(n))));
+  // Those that are needed still, which also shows that this finds one.
+  assert.deepEqual(kept, ["still being made", "still waiting for the service to be ready"]);
+  assert.equal(reachable.length, Object.keys(WAYS).length);
+});
+
+test("the_bytes_are_overwritten", { timeout: 20_000 }, async (t) => {
+  const service = await startService(t, {});
+  const written = [];
+  const connect = (onText, onClose) => {
+    const own = connectTo(service.path)(onText, onClose);
+    return { ...own, send: (bytes) => { written.push(bytes); own.send(bytes); } };
+  };
+  const operation = firstAccountOver(connect, { note: () => {} });
+  const { look } = follower(CONFIRMED, operation.current);
+  await new Promise((resolve) => operation.subscribe(() => (operation.current().kind === "over" ? resolve() : look())));
+  // One that cannot be written any more.
+  const closed = connect(() => {}, () => {});
+  closed.close();
+  closed.send(Buffer.from(PASSWORD));
+  await settled();
+  assert.deepEqual([service.sent, service.wrong], [["state", "create", "confirm", "signin"], []]);
+  assert.deepEqual(written.map((bytes) => bytes.every((byte) => byte === 0)), [true, true, true, true, true]);
+  // In memory of their own: what is shared with others is not ours to overwrite.
+  assert.ok(written.slice(0, 4).every((bytes) => bytes.buffer.byteLength === bytes.byteLength));
+});
+
+//
+// The example of the page, as it is written there, over connections that the test holds.
+//
+
+test("the page's example: Back while it is made, and empty fields after an undone creation", (t) => {
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  const page = readFileSync(new URL("../../../docs/proposals/first-account.md", import.meta.url), "utf8");
+  const example = page.slice(page.indexOf("### A page of the setup")).match(/```tsx\n([\s\S]*?)\n```/)[1];
+  const { connections, next, operation } = byHand();
+  /** A field that keeps its own text, as the library's does. */
+  const TextInput = ({ label, isDisabled, onChange }) => {
+    const [text, setText] = React.useState("");
+    return React.createElement("input", { label, text, isDisabled, onType: (typed) => { setText(typed); onChange(typed); } });
+  };
+  const known = {
+    React, useRef: React.useRef, useState: React.useState, controller: (hook) => hook, t: ([text]) => text, TextInput, Tr: "text", Button: "button",
+    useFirstAccount: () => React.useSyncExternalStore(operation.subscribe, operation.current),
+    ...Object.fromEntries(["Waiting", "Layout", "Before", "KeyPage", "SigningIn", "NotKnown"].map((name) => [name, name.toLowerCase()])),
+  };
+  const exports = {};
+  const { code } = transformSync(example, { loader: "tsx", format: "cjs", jsx: "transform" });
+  const module = { exports };
+  new Function("module", "exports", ...Object.keys(known), code)(module, exports, ...Object.values(known));
+  const { AccountStep } = module.exports;
+  let shown;
+  const backs = [];
+  act(() => { shown = render(React.createElement(AccountStep, { answers: ANSWERS, onBack: () => backs.push("back") })); });
+  t.after(() => act(() => shown.unmount()));
+  const fields = () => shown.root.findAllByType("input").map((field) => field.props.text);
+  const button = (text) => shown.root.findAllByType("button").find((one) => one.findByType("text").props.children === text).props;
+  const type = () => act(() => shown.root.findAllByType("input").forEach((field) => field.props.onType(PASSWORD)));
+
+  act(() => next().say(SAID.state.new));
+  assert.ok(button("Continue").isDisabled);
+  act(() => button("Back").onPress());
+  type();
+  act(() => button("Continue").onPress());
+  // Back ends the creation, and the page keeps what was typed.
+  act(() => button("Back").onPress());
+  assert.deepEqual([labelOf(operation.current()), connections.at(-1).isClosed, backs], ["ready", true, ["back"]]);
+  assert.deepEqual([fields(), button("Continue").isDisabled], [[PASSWORD, PASSWORD], false]);
+  // A refusal too.
+  act(() => button("Continue").onPress());
+  act(() => next().say(SAID.create.user));
+  assert.deepEqual([fields(), button("Continue").isDisabled], [[PASSWORD, PASSWORD], false]);
+  // The key and the end in one turn: the key is never drawn, and the fields are empty all the same. Twice.
+  for (let i = 0; i < 2; i++) {
+    act(() => button("Continue").onPress());
+    act(() => {
+      const creation = next();
+      creation.say(SAID.create.key);
+      creation.end();
+    });
+    assert.equal(labelOf(operation.current()), "ready undone");
+    assert.deepEqual([fields(), button("Continue").isDisabled], [["", ""], true]);
+    type();
+  }
+  act(() => button("Continue").onPress());
+  act(() => next().say(SAID.create.key));
+  act(() => shown.root.findByType("keypage").props.onConfirm());
+  assert.equal(shown.root.findByType("signingin").props.isSlow, false);
+  act(() => t.mock.timers.tick(60_000));
+  assert.equal(shown.root.findByType("signingin").props.isSlow, true);
 });

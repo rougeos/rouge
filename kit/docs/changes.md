@@ -33,9 +33,11 @@ Each entry says what changed, and one of:
   `@rouge-kit/system/first-account`** (T1817;
   [README](../packages/system/README.md#the-first-account-for-the-setup-program), and
   [its page](proposals/first-account.md) with an example and every way it can end). One operation from the password
-  to the signed-in person. Its state holds the moves that are possible there.
+  to the signed-in person. Its state holds the moves that are possible there, and `isSlow` when the account or the
+  sign-in has taken a minute.
   - `fakeFirstAccount` in `@rouge-kit/system/first-account/testing` runs the same operation with the answers you
-    list: `fake(useAccountSetup, setup.useFirstAccount)` on a canvas entry.
+    list: `fake(useAccountSetup, setup.useFirstAccount)` on a canvas entry. A name or a language of a wrong form is
+    refused there as the service refuses it.
   - The sign-in at its end is not in the image yet.
 - **Act, when an app brings something of others with it. Everything whose notice the product has to show
   is on one list, `settings-notices.toml` at the repository's root** (T1595; [notices.md](notices.md)). A

@@ -2,6 +2,10 @@
 // (@rouge-kit/system/first-account/testing; T1817): the operation that ships, over a connection in
 // memory whose answers a script gives. So its states, its moves and its ends are the real ones.
 //
+// Whatever the script says, a `create` is refused for its form as the service refuses it, so that a page
+// that sends a wrong one is seen here. What only the service can judge is in its comment below. The
+// service may also say `busy` by itself to a `create` right after a `leave`: here the script says it.
+//
 //   const setup = fakeFirstAccount({ create: ["busy", "key"], confirm: ["closed"], delayMs: 800 });
 //   <Fakes fakes={[fake(useAccountSetup, setup.useFirstAccount)]}><Setup /></Fakes>
 import { useSyncExternalStore } from "react";
@@ -24,6 +28,8 @@ export interface FirstAccountScript {
   readonly signin?: readonly ("done" | "wrong" | "early" | "busy" | "failed" | "unavailable" | SignInStep | NoAnswer)[];
   /** Before each line: 0 if not given. */
   readonly delayMs?: number;
+  /** After how long `confirming` and `signingIn` are slow: a minute if not given, as in the real one. */
+  readonly slowMs?: number;
 }
 
 export interface FakeFirstAccount {
@@ -42,8 +48,30 @@ export const sampleRecoveryKey = keyOf("example");
 const STEPS: readonly SignInStep[] = ["checking", "starting", "showing"];
 const IS_REFUSED: readonly string[] = ["wrong", "early", "busy", "unavailable"];
 
+/** A layout, or a variant: letters and digits first. */
+const PART = "[A-Za-z0-9][A-Za-z0-9_-]*";
+/** The fields of a `create` and their form, in the order in which the service looks at them. The one for
+ *  `language` is narrower than the service's, which looks at its letters only and would keep `fr-CH`. */
+const FORMS: readonly (readonly [field: string, form: RegExp, reason: FirstAccountRefusal])[] = [
+  ["language", /^[A-Za-z]+(_[A-Za-z0-9]+)?(\.[A-Za-z0-9-]+)?(@[A-Za-z0-9]+)?$/, "request"],
+  ["layout", new RegExp(`^${PART}(,${PART})*$`), "request"],
+  ["variant", new RegExp(`^(${PART})?(,(${PART})?)*$`), "request"],
+  ["user", /^[a-z_][a-z0-9_-]{0,30}$/, "user"],
+  ["name", /^[^:\p{Cc}]{0,256}$/u, "name"],
+];
+
+/** Why the service would not take this `create`. It alone judges whether a user is one of the system's
+ *  own, how long a language or a keyboard may be, and whether a password can be set: one that is too
+ *  long, or has the form of a recovery key, cannot. */
+function refusalOf(request: Readonly<Record<string, unknown>>, passwordLength: number): FirstAccountRefusal | undefined {
+  if (FORMS.some(([field]) => typeof request[field] !== "string")) return "request";
+  const wrong = FORMS.find(([field, form]) => !form.test(String(request[field])));
+  if (wrong) return wrong[2];
+  return passwordLength === 0 || request.length !== passwordLength ? "password" : undefined;
+}
+
 export function fakeFirstAccount(script: FirstAccountScript = {}): FakeFirstAccount {
-  const { state = ["new"], create = ["key"], held, confirm = ["done"], signin = ["done"], delayMs = 0 } = script;
+  const { state = ["new"], create = ["key"], held, confirm = ["done"], signin = ["done"], delayMs = 0, slowMs } = script;
   const sent: string[] = [];
   /** The script's word for the request that was just sent. */
   const next = <W extends string>(op: string, words: readonly W[]): W | "never" => {
@@ -53,6 +81,7 @@ export function fakeFirstAccount(script: FirstAccountScript = {}): FakeFirstAcco
 
   const connect: Connect = (onText, onClose) => {
     let isOpen = true;
+    let hold: ReturnType<typeof setTimeout> | undefined;
     const close = () => {
       if (!isOpen) return;
       isOpen = false;
@@ -87,16 +116,20 @@ export function fakeFirstAccount(script: FirstAccountScript = {}): FakeFirstAcco
       go(0);
     };
 
-    const take = (op: string) => {
+    const take = (request: Readonly<Record<string, unknown>>, passwordLength: number) => {
+      const { op } = request;
+      // The key is held no longer once there is a word on it.
+      clearTimeout(hold);
       if (op === "state") return answer(next(op, state));
       if (op === "confirm") return answer(next(op, confirm));
       if (op === "signin") return signIn(next(op, signin));
-      const word = next("create", create);
+      const scripted = next("create", create);
+      const word = refusalOf(request, passwordLength) ?? scripted;
       if (word === "key") {
         const isFirst = sent.filter((one) => one === "create").length % 2 === 1;
         return void later(() => {
           say({ answer: "key", recovery_key: isFirst ? sampleRecoveryKey : keyOf("another") });
-          if (held !== undefined) later(close);
+          if (held !== undefined) hold = later(close);
         });
       }
       if (word === "not-new" || word === "busy" || word === "closed" || word === "never") return answer(word);
@@ -108,14 +141,16 @@ export function fakeFirstAccount(script: FirstAccountScript = {}): FakeFirstAcco
     }, 0);
     return {
       send: (bytes) => {
-        const text = new TextDecoder().decode(bytes);
-        take((JSON.parse(text.slice(0, text.indexOf("\n"))) as { op: string }).op);
+        const end = bytes.indexOf(10);
+        take(JSON.parse(new TextDecoder().decode(bytes.subarray(0, end))) as Readonly<Record<string, unknown>>, bytes.length - end - 1);
       },
       close,
     };
   };
 
   // Long enough for a script's third answer, and short enough to look at what comes when there is none.
-  const operation = firstAccountOver(connect, { note: () => {}, pauseMs: delayMs, askForMs: Math.max(200, 10 * delayMs) });
+  // `never` is waited for as long, so that one stands for a service that says nothing at all.
+  const askForMs = Math.max(200, 10 * delayMs);
+  const operation = firstAccountOver(connect, { note: () => {}, pauseMs: delayMs, questionMs: askForMs, askForMs, slowMs });
   return { sent, useFirstAccount: () => useSyncExternalStore(operation.subscribe, operation.current) };
 }
