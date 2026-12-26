@@ -29,6 +29,32 @@ Each entry says what changed, and one of:
 
 ## 2026-12-26
 
+- **New. The standard entrance and exit have names, without a blur and with one** (T1596;
+  [motion.md](motion.md), "The standard entrance and exit"). Use them for anything of yours that
+  appears or leaves:
+
+  ```tsx
+  const Popover = tiwi.view`
+    enter-standard
+    exit-standard
+  `;
+
+  const Notice = tiwi.view`
+    enter-standard-blur
+    exit-standard-blur
+  `;
+  ```
+
+  In over 0.25 s from 96% of the size, out over 0.2 s; the blur is by the element's size. The same
+  classes work in `tiwi!`. The movement is the one of `enter-scale exit-scale`, which stay. The
+  library's popover and menus, and the desktop's notices, take the names; nothing moves differently.
+  - Both ways take the same one: with one of the two on `-blur`, both blur.
+  - On an element with a spring of its own (`motion-resize`) they play on that spring. Put the spring
+    on the box around it.
+- **Note. An entrance or an exit put together by hand fails the checks** (T1596), as a curve of its
+  own does: any `enter-*`, `exit-*` or `blur-fade` in an app's style that is not one of the names
+  above. No app has one today. A design that needs one is listed with its reason in
+  `packages/components/test/motion-one-offs.test.mjs`.
 - **Note. An app of the image has its icon there** (T869). `kit-react service-files` writes `Icon=<id>` in the
   app's desktop entry and the drawing that `kit.icon` names at `icons/hicolor/scalable/apps/<id>.svg`, as
   `kit-react package` does for a Flatpak: a fourth file, which the app's element installs. A `kit.icon` that

@@ -1,11 +1,12 @@
-// An entrance that starts a set time after its element appears (`enter-delay-*`, T744): the
+// An entrance that starts a set time after its element appears (`enter-delay-*`, T744), and the
+// standard entrance and exit by their names (`enter-standard`, `exit-standard`, T1596): the
 // fixture of the conformance suite's group `enter-delay` (tests/conformance/run.py). Each button
 // shows one case, and hides it when pressed again. `edge` appears with the case, at once: what
 // the wait is measured from.
 import { HostNode, native, render } from "@rouge-kit/react";
 import { useEffect, useRef, useState } from "react";
 
-const CASES = ["delay", "timer", "wait", "scroll"] as const;
+const CASES = ["delay", "timer", "wait", "scroll", "plain", "blur"] as const;
 type Case = (typeof CASES)[number];
 
 /** Keeps the app's thread from answering for 120 ms, as building a heavy panel does. */
@@ -46,6 +47,24 @@ function Scrolled() {
   );
 }
 
+/** The standard entrance and exit by name, without a blur and with one: 40 points at its smaller
+ *  side, so a blur by its size is 5. */
+function Standard({ blurs }: { blurs: boolean }) {
+  return blurs
+    ? <view testID="late" className="w-20 h-10 bg-blue-500 enter-standard-blur exit-standard-blur" />
+    : <view testID="late" className="w-20 h-10 bg-blue-500 enter-standard exit-standard" />;
+}
+
+function Shown({ by }: { by: Case }) {
+  switch (by) {
+    case "wait": return <Waiting />;
+    case "scroll": return <Scrolled />;
+    case "plain": return <Standard blurs={false} />;
+    case "blur": return <Standard blurs />;
+    default: return <Late by={by} />;
+  }
+}
+
 function App() {
   const [shown, setShown] = useState<Case>();
   return (
@@ -60,7 +79,7 @@ function App() {
       {shown && (
         <view className="flex flex-row gap-2">
           <view testID="edge" className="w-2 h-10 bg-blue-300" />
-          {shown === "wait" ? <Waiting key={shown} /> : shown === "scroll" ? <Scrolled key={shown} /> : <Late key={shown} by={shown} />}
+          <Shown key={shown} by={shown} />
           <view testID="next" className="w-2 h-10 bg-blue-300" />
         </view>
       )}
