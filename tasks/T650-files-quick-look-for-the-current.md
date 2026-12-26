@@ -5,9 +5,11 @@ status: in-progress
 owner: Files actions agent
 area: apps
 created: 2026-12-23
-updated: 2026-12-26T12:02Z
+updated: 2026-12-26T13:41Z
+blocked: Waiting for the owner’s review of the title bar and picture changes in iteration 9.
+waiting: the owner
 parent: T102
-preview: canvas kit/t650-compare: Quick Look Inset; Quick Look
+preview: canvas kit/t650-window-bar: Apps/Files/Quick Look Inset; Apps/Files/Quick Look
 ---
 
 ## Goal
@@ -81,6 +83,9 @@ Try Space to show and dismiss, Escape to dismiss, and arrow keys to move through
   - 1. No need to animate between pictures.
   - 2. The spacing in the top bar is messed up. It should be the same as for windows that have the default window top bar (that don't have a larger header like our apps).
 - 2026-12-26T12:02Z agent, state: I’ll remove the animation between pictures and match the standard window title bar spacing.
+- 2026-12-26T13:38Z agent, iteration 9: Both versions now use the standard window title bar. Switching pictures skips the resize animation. Quick Look Inset leaves a narrow border around the picture. Quick Look runs it to the edges.
+  - Select High noon and press Space. Try the arrow keys through Dawn, Last light and the slow Moonrise. The title and picture should change together when the next image is ready. Which border do you prefer with the new spacing?
+- 2026-12-26T13:41Z agent, state: A correction to my motion note. I checked still images and the explicit resize settings, but the panel can also inherit motion from its parent. Kit is checking the actual frames. The title bar comparison still applies.
 
 ## Done when
 
@@ -286,3 +291,12 @@ Try Space to show and dismiss, Escape to dismiss, and arrow keys to move through
 - 2026-12-24T03:45Z T1204 found that Kit can retain an image it decodes itself. Files supplies decoded pixels. Keep the previous picture and its name together in the comparison until the next result arrives.
   - The integration branch still switches immediately by item. T1189 covers the identity needed by Open if that button stays.
 - 2026-12-24T13:15Z On T1463 the arm64 Files and Kit controllers followed the exact selected file into the installed decoder. JPEG, PNG and JPEG again reached a usable resource in 22.52, 9.41 and 7.99 ms. The diagnostic process used a warm guest and an explicit exit after all three files and resources were released. Actual presentation and physical input remain unmeasured.
+- 2026-12-26T13:31Z I’m preparing a separate drawing on current Kit. The comparison used a custom 28 pt or 44 pt header and animated six layout layers between pictures. The standard bar has a height of 38 pt and places the close control 19 pt from both edges. I’ll keep the existing designs available while adjusting this sample.
+- 2026-12-26T13:35Z The isolated design now uses WindowTitle and WindowControl. It keeps the 8 pt material surround for Inset and the flush picture in Quick Look. Both use the standard 38 pt header. Only opening and closing keep their springs.
+  - The scoped type check passed. The narrow and standard drawings show landscape, portrait, square and damaged pictures in both light and dark. Kit T102’s two-read hold remains in the comparison until the next picture or error is ready.
+- 2026-12-26T13:36Z Local design dafb63c43 is ready for review on kit/t650-window-bar. Its three Kit design files compare directly with T102 dbf300322. Both entries retain generated pictures and use the same two layouts. The current preview and production code remain untouched. No motion sequence or live key behavior was verified.
+- 2026-12-26T13:38Z preview: canvas kit/t650-window-bar: Apps/Files/Quick Look Inset; Apps/Files/Quick Look
+- 2026-12-26T13:38Z Compared the three affected Kit files with dbf300322 and the standard window spacing. Reviewed both looks at 680 × 360 and 980 × 600. The control center is 19 pt from the top and side. The design keeps the prior reading while the next one loads and removes the six resize animations. Sent the changes to Kit T102. Physical input and transitions remain unverified.
+- 2026-12-26T13:38Z blocked: Waiting for the owner’s review of the title bar and picture changes in iteration 9.
+- 2026-12-26T13:41Z Kit T102 found a risk with a long name beside a four-digit picture size. I’m drawing both large and standard dimensions in a 260 pt panel. The existing design and its motion remain intact while Kit reviews the transition.
+- 2026-12-26T13:41Z Kit noticed an inherited curve in motion.rs. I confirmed that a panel without its own layout curve can take the parent’s. T102 is checking the frames in 51955748828. Also checking whether the dimensions still fit beside a long title.

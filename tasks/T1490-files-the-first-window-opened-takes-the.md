@@ -5,8 +5,7 @@ status: queued
 owner: apps-coordinator
 area: apps
 created: 2026-12-24
-updated: 2026-12-24T18:47Z
-blocked: the owner's answer on T423
+updated: 2026-12-26T13:39Z
 parent: T423
 ---
 
@@ -29,3 +28,9 @@ Waits for the owner's answer on T423, question 1. The framework needs no change:
 ## Log
 
 - 2026-12-24T18:47Z blocked: the owner's answer on T423
+- 2026-12-25T01:26Z Seen on the test PC (lab image of ab7a8fe60), a Files window at Downloads, moved, then a restart of the computer: Files opens at Home and at the place of a new window.
+  - Its row is in windows.sqlite with the right folder; nobody asks for it. That comes with step 3 of T426, which is not on main yet, so item 3 here is not true today.
+  - Until then every restart leaves one more row: 41 on that computer, all but one at Home. Rows that nobody will ask for again need an end, also after step 3.
+- 2026-12-26T09:51Z unblocked
+- 2026-12-26T09:51Z The owner said yes on T423: always back where it was (D245). Nothing of the framework is missing for this; "Give the id from the window's first render on" in kit/docs/app-structure.md says how.
+- 2026-12-26T13:39Z D245 settled the placement rule. Files should keep the last closed window’s position without reopening its old folder. Checking the database and first window identity against T426 before the next implementation.

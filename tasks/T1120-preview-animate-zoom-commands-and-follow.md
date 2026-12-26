@@ -5,8 +5,8 @@ status: in-progress
 owner: Preview interaction agent
 area: apps
 created: 2026-12-23
-updated: 2026-12-26T13:03Z
-blocked: Awaiting the corrected T1118 motion module after Kit’s edge regression check. The existing T643 preview stays in place.
+updated: 2026-12-26T13:31Z
+blocked: Waiting on T643 iteration 7 for the physical trackpad comparison and on T1118 for the shared control.
 parent: T643
 ---
 
@@ -92,3 +92,8 @@ Keep this design round on T643. The first window and launch checks can continue 
 - 2026-12-26T12:53Z blocked: Awaiting the matching Kit T1118 Mac module for e798fc9e3 and coordinator review before changing the registered T643 sample.
 - 2026-12-26T13:03Z The first Mac motion run 51950508534 uncovered a regression at the edge. With the scroll position 46 points beyond the edge, the picture moved only about 7. Kit withdrew e798fc9e3 before distributing a module. A replacement at 6b1856a6b is under test. Fit and 50% during an actual glide remain unverified on the Mac.
 - 2026-12-26T13:03Z blocked: Awaiting the corrected T1118 motion module after Kit’s edge regression check. The existing T643 preview stays in place.
+- 2026-12-26T13:28Z Kit’s corrected 6b1856a6b passed the arm64 Linux trial 51951555889 and Mac trial 51953372430. Kit measured at most half a point of drift on Fit and 50% during a glide. A physical pinch and one-axis-only pictures on Mac remain untried.
+  - Signed local draft ce63b82ac uses precisely that Kit tree and the previously reviewed View menu. No matching canvas module was available at 13:28 UTC.
+- 2026-12-26T13:31Z unblocked
+- 2026-12-26T13:31Z The new module’s input stamp matched ce63b82ac. Scoped types passed. Redrew the four entries at 1× and 2× in both appearances and checked the compact and wide menus, centered postcard, lighthouse and PDF. The Mac trial did not simulate a pinch or a document that scrolls on just one axis.
+- 2026-12-26T13:31Z blocked: Waiting on T643 iteration 7 for the physical trackpad comparison and on T1118 for the shared control.

@@ -1,11 +1,11 @@
 ---
 id: T1408
 title: Apps — Review existing screens against the incoming Kit window and text changes
-status: queued
-owner: Apps review agent
+status: in-progress
+owner: apps-coordinator
 area: apps
 created: 2026-12-24
-updated: 2026-12-24T10:56Z
+updated: 2026-12-26T13:39Z
 blocked: The assigned review session could not proceed. T1367 still covers Files and Preview. Coverage of all other designs remains open.
 parent: T118
 ---
@@ -25,3 +25,4 @@ Read the actual source on the working branches. Use the results already availabl
 
 - 2026-12-24T10:56Z The assigned session ended during automatic review before the source comparison started. No preview changed.
 - 2026-12-24T10:56Z blocked: The assigned review session could not proceed. T1367 still covers Files and Preview. Coverage of all other designs remains open.
+- 2026-12-26T13:39Z started: Reviewing existing window declarations and text alignment on main and in the registered designs against Kit T426 and T1363. I’ll also check when the apps read the clipboard under D247. This is a source review.

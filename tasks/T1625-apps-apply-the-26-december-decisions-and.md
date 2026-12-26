@@ -5,7 +5,7 @@ status: in-progress
 owner: apps-coordinator
 area: apps
 created: 2026-12-26
-updated: 2026-12-26T13:27Z
+updated: 2026-12-26T13:39Z
 parent: T118
 ---
 
@@ -31,3 +31,4 @@ Resume from the feedback in Tasks. Record the settled decisions, distinguish pro
   - Kit began web view research. Sent the Browser window needs in T503 and recorded the proposed delivery dependency on OS T1662.
 - 2026-12-26T13:27Z T1624 landed the combined Files and Store changes in 0fbfabbdb. The Preview and Settings files already on main matched both older reviews. I checked the Linux results and closed T1367, T1373, T1384 and T1388. Review of other existing windows in T1408 remains open.
   - T506 iteration 4 covers returning focus and the launch count. T1667 puts eight store names in the owner’s inbox. D544 records Cosmos and the first two standalone downloads.
+- 2026-12-26T13:39Z T634, T643, T644, T650 and T508 now have updated comparisons in Tasks. T771 and T1133 are checking app actions and List name alignment. T1490 is free to address how Files remembers a window’s placement. The T1408 source review resumes alongside it.

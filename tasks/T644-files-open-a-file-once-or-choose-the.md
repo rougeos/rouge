@@ -5,9 +5,11 @@ status: in-progress
 owner: Files actions agent
 area: apps
 created: 2026-12-23
-updated: 2026-12-26T13:15Z
+updated: 2026-12-26T13:32Z
+blocked: Waiting for the owner’s review of Open Once and Always Open in iteration 5.
+waiting: the owner
 parent: T572
-preview: canvas kit/t625-chooser-preview: Prototypes/Open With/Open With: to try; Prototypes/Open With/Open With: a list or radio buttons (compare); Prototypes/Open With/Open With: when it comes up; Prototypes/Open With/Open With: what Always can save; Prototypes/Open With/Open With: long names, many apps; Prototypes/Open With/Open With: Files’ smallest window; Prototypes/Open With/Open With: no app opens it; Prototypes/Open With/Open With: the file and the choice each have an answer
+preview: canvas kit/t644-open-choice: Prototypes/Open With/Open With: to try; Prototypes/Open With/Open With: when it comes up; Prototypes/Open With/Open With: what Always can save; Prototypes/Open With/Open With: long names, many apps; Prototypes/Open With/Open With: Files’ smallest window; Prototypes/Open With/Open With: no app opens it; Prototypes/Open With/Open With: the file and the choice each have an answer
 ---
 
 ## Goal
@@ -39,6 +41,8 @@ Keep the current selection and folder on cancellation, failure or a missing app.
   - The app list is good.
   - I think I'd like to see an option where we use two buttons instead of a checkbox to decide open once/always open.
 - 2026-12-26T12:02Z agent, state: I’ll show Open Once and Always Open as separate actions. An unavailable viewer preference can be handled when it actually occurs. It does not need its own standard step.
+- 2026-12-26T13:32Z agent, iteration 5: Open “Open With: to try” and pick Preview. Open Once is the default. Only Always Open changes the sample’s choice for future PDFs. Use Ask Again to compare them.
+  - The three buttons stay in view in the smallest window. Other Apps can be tried once. No files open and no real preference changes. Do the two buttons make the difference clear?
 
 ## Done when
 
@@ -137,3 +141,9 @@ Keep the current selection and folder on cancellation, failure or a missing app.
 - 2026-12-24T11:17Z T1413 followed two selected JPEG names through the existing Open controller. Each produced one call with its own press and original filename. Browse Home on main still opens only a directory. Preserve that navigation and the command state when connecting the file action.
 - 2026-12-24T13:08Z T1458 confirmed one valid two-document Open reached the chosen generated viewer once on the installed arm64 system. Both path and content pairs arrived in order. T1460 checks the case with two different viewers.
 - 2026-12-26T13:15Z Reviewing the current list sample for Open Once and Always Open. The next design will keep Cancel and make saving an explicit choice.
+- 2026-12-26T13:22Z I copied the accepted app list from the prior chooser into an isolated preview based on current main. The copied prototype passes focused types. The new draft will reserve Always Open for an explicit press and keep Open Once on Return and double-click.
+- 2026-12-26T13:30Z Signed local design dd1fcb880 with the T1664 pinned actions. Open Once is the default, and double-click takes the same one-time path. Only an explicit Always Open can change the sample preference. Cancel stays independent.
+  - The accepted list remains. I removed the radio comparison and the separate unreadable-preferences example. Focused types passed. All seven examples drew in light and dark at 1× and 2×. Live input and installed behavior remain unverified. The registered preview is unchanged pending review.
+- 2026-12-26T13:32Z preview: canvas kit/t644-open-choice: Prototypes/Open With/Open With: to try; Prototypes/Open With/Open With: when it comes up; Prototypes/Open With/Open With: what Always can save; Prototypes/Open With/Open With: long names, many apps; Prototypes/Open With/Open With: Files’ smallest window; Prototypes/Open With/Open With: no app opens it; Prototypes/Open With/Open With: the file and the choice each have an answer
+- 2026-12-26T13:32Z Reviewed the list in dd1fcb880 with Kit Dialog e67b08bc6. At 680 × 360 the list scrolls and both choices and Cancel remain in view. Only Always Open requests a saved default. Open Once and double-click pass a one-time request. The error handling remains available without a separate routine screen. The in-place sample does not check native key routing.
+- 2026-12-26T13:32Z blocked: Waiting for the owner’s review of Open Once and Always Open in iteration 5.
