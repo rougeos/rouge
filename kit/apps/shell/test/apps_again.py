@@ -447,8 +447,9 @@ def opened_by_hand(person):
     its own asking, and the program's call comes to it afterwards."""
     apps = [B, RITA]
     person.sign_in(apps)
-    person.open_apps([RITA, B])
-    # The one that stops the program is to be started first, and Rita only after it.
+    # The one opened first keeps the keyboard here, and is started first: the one that stops the
+    # program, so that Rita is named to it only afterwards.
+    person.open_apps([B, RITA])
     order = person.stacked()
     person.sign_out()
     person.behaves(B, "stop")
