@@ -1,11 +1,11 @@
 ---
 id: T1487
 title: Outside reviews: Codex is out of usage until 26 December
-status: queued
+status: done
 owner: os-coordinator
 area: os
 created: 2026-12-24
-updated: 2026-12-26T12:41Z
+updated: 2026-12-26T17:36Z
 ---
 
 ## Goal
@@ -35,7 +35,7 @@ Lean: 1
 ## Done when
 
 - [x] It is settled what stands in for the missing reading until Codex answers again
-- [ ] What was merged meanwhile has had its Codex reading afterwards
+- [x] What was merged meanwhile has had its Codex reading afterwards
 
 ## Log
 
@@ -59,3 +59,9 @@ Lean: 1
   - One of them became a task of its own: a folder opens again after a power cut even when its last seconds are lost (T1621).
 - 2026-12-26T12:36Z Both second readings of the three pieces are done (2026-12-26). Their points are with the three authors. Next: the repairs, one tree, whole runs.
 - 2026-12-26T12:41Z The second reading of the installer is written
+- 2026-12-26T17:36Z checked: What was merged meanwhile has had its Codex reading afterwards
+- 2026-12-26T17:36Z done
+
+## Result
+
+Codex has read all that waited for it; its points that hold are repaired and on main with the first joint branch.

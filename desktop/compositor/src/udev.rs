@@ -50,6 +50,7 @@ use smithay::{
     backend::{
         allocator::{
             Allocator, Fourcc, Modifier,
+            dmabuf::AsDmabuf,
             dumb::DumbAllocator,
             format::FormatSet,
             gbm::{GbmAllocator, GbmBufferFlags, GbmDevice},
@@ -67,7 +68,7 @@ use smithay::{
             PointerAxisEvent, PointerButtonEvent, PointerMotionEvent, SwitchToggleEvent,
         },
         libinput::{LibinputInputBackend, LibinputSessionInterface},
-        renderer::{ImportDma, gles::GlesRenderer, pixman::PixmanRenderer},
+        renderer::{Bind, Color32F, Frame, ImportDma, Renderer, gles::GlesRenderer, pixman::PixmanRenderer},
         session::{Event as SessionEvent, Session, libseat::LibSeatSession},
         udev::{UdevBackend, UdevEvent, all_gpus, primary_gpu},
     },
@@ -85,7 +86,7 @@ use smithay::{
         rustix::fs::OFlags,
         wayland_protocols::wp::presentation_time::server::wp_presentation_feedback,
     },
-    utils::{DeviceFd, Physical, SERIAL_COUNTER, Size},
+    utils::{DeviceFd, Physical, Rectangle, SERIAL_COUNTER, Size, Transform},
     wayland::presentation::Refresh,
 };
 
@@ -301,18 +302,26 @@ impl Card {
     /// A black picture for a new screen of our own, in the format and layout its frames
     /// will have, so that the first of them changes neither; and what `light` is to do
     /// with it.
-    fn black(&mut self, screen: &Screen, found: &Found) -> Result<(crate::light::Light, Box<dyn std::any::Any>), String> {
+    fn black(&mut self, screen: &Screen, renderer: &mut ScreenRenderer, found: &Found) -> Result<(crate::light::Light, Box<dyn std::any::Any>), String> {
         let failed = |e: String| format!("a first picture: {e}");
         let (w, h) = found.mode.size();
         let (w, h) = (u32::from(w), u32::from(h));
         let (format, modifiers, plane) = on_output!(screen, |o| o.with_compositor(|c| (c.format(), c.modifiers().to_vec(), c.plane())))
             .ok_or_else(|| failed("no output".into()))?;
+        // Zeroing 4K by the processor is several milliseconds: the renderer is asked to.
+        let mut drawn = None;
         let (picture, kept): (_, Box<dyn std::any::Any>) = match self {
             Card::Gbm { manager, gbm, node, .. } => {
-                let mut buffer = GbmAllocator::new(gbm.clone(), GbmBufferFlags::RENDERING | GbmBufferFlags::SCANOUT)
+                let buffer = GbmAllocator::new(gbm.clone(), GbmBufferFlags::RENDERING | GbmBufferFlags::SCANOUT)
                     .create_buffer(w, h, format, &modifiers)
                     .map_err(|e| failed(e.to_string()))?;
-                buffer.map_mut(0, 0, w, h, |m| m.buffer_mut().fill(0)).map_err(|e| failed(e.to_string()))?;
+                let ScreenRenderer::Gles(r) = renderer else { return Err(failed("no renderer for it".into())) };
+                let mut dmabuf = buffer.export().map_err(|e| failed(e.to_string()))?;
+                let size: Size<i32, Physical> = (i32::from(found.mode.size().0), i32::from(found.mode.size().1)).into();
+                let mut target = r.bind(&mut dmabuf).map_err(|e| failed(e.to_string()))?;
+                let mut frame = r.render(&mut target, size, Transform::Normal).map_err(|e| failed(e.to_string()))?;
+                frame.clear(Color32F::BLACK, &[Rectangle::from_size(size)]).map_err(|e| failed(e.to_string()))?;
+                drawn = Some(frame.finish().map_err(|e| failed(e.to_string()))?);
                 let exporter = GbmFramebufferExporter::new(gbm.clone(), (*node).into());
                 let fb = exporter
                     .add_framebuffer(manager.device().device_fd(), ExportBuffer::Allocator(&buffer), true)
@@ -330,7 +339,7 @@ impl Card {
                 (*fb.as_ref(), Box::new((fb, buffer)))
             }
         };
-        let light = crate::light::Light { connector: found.connector, crtc: found.crtc, plane, mode: found.mode, picture };
+        let light = crate::light::Light { connector: found.connector, crtc: found.crtc, plane, mode: found.mode, picture, drawn };
         Ok((light, kept))
     }
 
@@ -352,6 +361,23 @@ pub struct Monitor {
     pub panel: crate::scale::Panel,
     /// Which screen it is, by what it says of itself (its EDID).
     pub screen: crate::places::Screen,
+}
+
+/// What becomes of a screen that cannot be set up as the session comes to the front.
+#[derive(Debug, PartialEq)]
+enum Unmade {
+    /// The one screen there is: tried again, and at last the end of us.
+    Fails,
+    Dark,
+    MainDark,
+}
+
+fn unmade(is_main: bool, own: bool) -> Unmade {
+    match (is_main, own) {
+        (false, _) => Unmade::Dark,
+        (true, false) => Unmade::Fails,
+        (true, true) => Unmade::MainDark,
+    }
 }
 
 /// Whether the screens are made to match the connectors now: only with screens of
@@ -446,8 +472,12 @@ impl Head {
 struct Work {
     /// A notice has come since it began: the monitors are asked again after it.
     is_old: bool,
-    /// None: asking the monitors.
+    /// Neither this nor `off`: asking the monitors.
     lighting: Option<Box<Lighting>>,
+    /// The screen that went, being switched off.
+    off: Option<Box<Going>>,
+    /// A page flip refused meanwhile has been told.
+    has_said_busy: bool,
     /// Never joined: only asked whether it has ended.
     thread: std::thread::JoinHandle<()>,
     /// The timer that gives it up.
@@ -491,7 +521,16 @@ struct Lighting {
     /// For the checks: how many of the other screens' page flips are still to
     /// be refused as busy, which a virtual card never does.
     planted_busy: u32,
-    has_said_busy: bool,
+}
+
+/// A screen that is no more, kept until the thread has switched it off: letting go of the
+/// surface or of the black picture while it is lit would switch it off here, and wait a
+/// refresh for it. (In this order, so that the surface goes first.)
+struct Going {
+    connector: connector::Handle,
+    crtc: crtc::Handle,
+    _screen: Screen,
+    _black: Option<Box<dyn std::any::Any>>,
 }
 
 /// What becomes of a screen the thread was to light.
@@ -525,6 +564,8 @@ pub struct Udev {
     /// screen's, so none is given one until it has come or been given up.
     /// With each, the timer that gives it up.
     late: Vec<(crtc::Handle, RegistrationToken)>,
+    /// Screens that went and are still lit.
+    going: Vec<Going>,
     /// The thread at work, if any. While there is one, no connector or property
     /// is read here: the kernel would have us wait for it.
     worker: Option<Work>,
@@ -604,7 +645,7 @@ impl Udev {
                         TimeoutAction::Drop
                     })
                     .ok();
-                self.worker = Some(Work { is_old: false, lighting, thread, give_up });
+                self.worker = Some(Work { is_old: false, lighting, off: None, has_said_busy: false, thread, give_up });
             }
             Err(e) => tracing::warn!("no thread for the screens: {e}"),
         }
@@ -628,10 +669,25 @@ impl Udev {
         })
     }
 
+    /// The thread switches off one of the screens that went. False: none is left to it.
+    fn switch_off(&mut self, handle: &LoopHandle<'static, Comp>) -> bool {
+        let Some(going) = self.going.pop() else { return false };
+        let (connector, crtc) = (going.connector, going.crtc);
+        // (With no thread, `going` ends here and its surface switches it off.)
+        if !self.work(handle, None, move |card| crate::light::dark(&card, connector, crtc)) {
+            return false;
+        }
+        if let Some(work) = &mut self.worker {
+            work.off = Some(Box::new(going));
+        }
+        true
+    }
+
     /// The CRTCs that a screen other than `screen` cannot have.
     fn taken_crtcs(&self, screen: Option<ScreenId>) -> Vec<crtc::Handle> {
         let driven = self.heads.iter().filter(|h| Some(h.id) != screen && h.screen.is_set_up()).map(|h| h.found.crtc);
-        driven.chain(self.late.iter().map(|(c, _)| *c)).collect()
+        let going = self.going.iter().map(|g| g.crtc);
+        driven.chain(self.late.iter().map(|(c, _)| *c)).chain(going).collect()
     }
 
     /// The layouts the screen's buffers may have, for the format they are made in: taken by the
@@ -1260,6 +1316,7 @@ impl UdevOpen {
             heads: vec![Head::new(ScreenId::FIRST, screen, &main)],
             is_waiting: own,
             late: Vec::new(),
+            going: Vec::new(),
             worker: None,
             done,
             dark: Vec::new(),
@@ -1347,6 +1404,13 @@ impl Comp {
                 tracing::warn!("a screen that is gone stays: {e}");
             }
         }
+        // Off before another is lit: it may be its CRTC that the next one gets.
+        if let Backend::Udev(u) = &mut self.backend
+            && u.worker.is_none()
+            && u.switch_off(&self.handle)
+        {
+            return;
+        }
         for info in &connected {
             let Backend::Udev(u) = &mut self.backend else { return };
             // One at a time: the next when the thread is done with this one.
@@ -1400,6 +1464,18 @@ impl Comp {
         if let Some(timer) = work.give_up {
             self.handle.remove(timer);
         }
+        if let Some(going) = work.off {
+            if u.active {
+                // Off already: what its surface asks of the card as it ends changes
+                // nothing. (If the thread could not, it is switched off here.)
+                let from = Instant::now();
+                drop(going);
+                tracing::info!("a screen that went is off, its surface ended in {:.1} ms", from.elapsed().as_secs_f64() * 1e3);
+            } else {
+                // The card was not ours: again at the return.
+                u.going.push(*going);
+            }
+        }
         match work.lighting {
             None => {
                 if let Err(e) = result {
@@ -1408,7 +1484,11 @@ impl Comp {
             }
             Some(lit) => match verdict(lit.is_over, result) {
                 Lit::TakeUp => self.take_up(*lit),
-                Lit::Drop => {}
+                // The thread may have lit it: the thread switches it off.
+                Lit::Drop => {
+                    let found = lit.monitor.found;
+                    u.going.push(Going { connector: found.connector, crtc: found.crtc, _screen: lit.screen, _black: Some(lit.black) });
+                }
                 Lit::StaysDark(e) => self.refused(&lit.monitor, e),
             },
         }
@@ -1504,13 +1584,21 @@ impl Comp {
         };
         let Backend::Udev(u) = &mut self.backend else { return };
         let mut screen = u.card.no_screen();
-        let made = u.card.set_up_own(&mut screen, &monitor.found, &output).and_then(|()| u.card.black(&screen, &monitor.found));
+        // (Both on this thread: how long they take is said, to be read on a real card.)
+        let from = Instant::now();
+        let made = u.card.set_up_own(&mut screen, &monitor.found, &output).and_then(|()| {
+            let set_up = from.elapsed();
+            let black = u.card.black(&screen, &mut u.renderer, &monitor.found);
+            let (set_up, picture) = (set_up.as_secs_f64() * 1e3, (from.elapsed() - set_up).as_secs_f64() * 1e3);
+            tracing::info!("the screen on {}: set up in {set_up:.1} ms, its first picture in {picture:.1} ms", monitor.connector_name);
+            black
+        });
         match made {
             Ok((light, black)) => {
                 let planted_busy = std::env::var("ROUGE_COMPOSITOR_SCREENS_TEST_BUSY").ok().and_then(|n| n.parse().ok()).unwrap_or(0);
                 let is_refused = u.planted_refusals > 0;
                 u.planted_refusals = u.planted_refusals.saturating_sub(1);
-                let lit = Lighting { monitor, screen, output, id, is_same: same.is_some(), black, is_over: false, planted_busy, has_said_busy: false };
+                let lit = Lighting { monitor, screen, output, id, is_same: same.is_some(), black, is_over: false, planted_busy };
                 let connector = lit.monitor.found.connector;
                 let work = move |card| if is_refused { Err("refused by the check".to_string()) } else { crate::light::light(&card, &light) };
                 if !u.work(&self.handle, Some(Box::new(lit)), work) {
@@ -1590,12 +1678,20 @@ impl Comp {
         if let Some(t) = head.flip_watchdog.take() {
             self.handle.remove(t);
         }
-        // No output any more: the surface's end switches the connector and the CRTC off.
+        // No output any more: the thread switches the connector and the CRTC off. (The
+        // manager's one screen, as before: its surface's end does.)
         let was_pending = head.flip.pending && head.screen.is_set_up();
         let crtc = head.found.crtc;
         head.flip = Flip::default();
         head.shrink = ShrinkCache::default();
-        head.screen = u.card.no_screen();
+        let from = Instant::now();
+        let screen = std::mem::replace(&mut head.screen, u.card.no_screen());
+        if u.own && u.active && screen.is_set_up() {
+            u.going.push(Going { connector: head.found.connector, crtc, _screen: screen, _black: head.black.take() });
+        } else {
+            drop(screen);
+        }
+        tracing::info!("the screen on {} is let go in {:.1} ms", head.connector_name, from.elapsed().as_secs_f64() * 1e3);
         if !is_last {
             u.heads.remove(at);
         }
@@ -1800,9 +1896,11 @@ impl Comp {
             };
             self.cost_step("hand-over (queue_frame)", from);
             let Backend::Udev(u) = &mut self.backend else { return };
-            // Some while a screen is lit: whether a refusal is the first of it.
+            // Some while a mode is set on a screen: whether a refusal is the first of it.
             let lighting = match (&queued, &mut u.worker) {
-                (Some(Err(_)), Some(Work { lighting: Some(lit), .. })) if !lit.is_over => Some(!std::mem::replace(&mut lit.has_said_busy, true)),
+                (Some(Err(_)), Some(work)) if work.off.is_some() || work.lighting.as_ref().is_some_and(|lit| !lit.is_over) => {
+                    Some(!std::mem::replace(&mut work.has_said_busy, true))
+                }
                 _ => None,
             };
             let Some(head) = u.head_mut(screen) else { return };
@@ -1827,7 +1925,7 @@ impl Comp {
                 // them: the frame is asked for again, and nothing has failed.
                 Err(e) if lighting.is_some() => {
                     if lighting == Some(true) {
-                        tracing::info!("a page flip is refused while a screen is lit: asked again ({e})");
+                        tracing::info!("a page flip is refused while a screen is lit or put out: asked again ({e})");
                     }
                     let _ = on_output!(&head.screen, |o| o.with_compositor(|c| c.reset_buffers()));
                     self.screens[screen].pace.drew_nothing();
@@ -1982,6 +2080,7 @@ impl Comp {
                 }
                 self.key_fates.clear();
                 self.key_repeat_stop();
+                self.activation.presses.all_up(std::time::Instant::now());
                 // Caps Lock as the keyboard holds it after those releases.
                 let caps = kb.modifier_state().caps_lock;
                 self.feed_caps_lock(caps);
@@ -2157,10 +2256,20 @@ impl Comp {
                 u.heads[head].found = found;
                 u.card.set_up_own(&mut u.heads[head].screen, &found, &output)
             });
-            match made {
-                Ok(()) => u.say_plain_layout(&u.heads[head]),
-                Err(e) if main => return Err(e),
-                Err(e) => tracing::warn!("the screen on {} stays dark: {e}", u.heads[head].connector_name),
+            match (made, main, u.own) {
+                (Ok(()), ..) => u.say_plain_layout(&u.heads[head]),
+                (Err(e), is_main, own) => match unmade(is_main, own) {
+                    Unmade::Fails => return Err(e),
+                    Unmade::Dark => tracing::warn!("the screen on {} stays dark: {e}", u.heads[head].connector_name),
+                    // The main monitor is gone and another may be there: its
+                    // screen is dark until then, and the others wait for no
+                    // first frame of it.
+                    Unmade::MainDark => {
+                        tracing::warn!("the main screen's monitor is gone: {e}");
+                        u.is_waiting = false;
+                        self.darken_screen(*id);
+                    }
+                },
             }
         }
         let Backend::Udev(u) = &mut self.backend else { return Ok(()) };
@@ -2319,6 +2428,7 @@ impl Comp {
                 if device.has_capability(smithay::reexports::input::DeviceCapability::Keyboard) {
                     self.key_repeat_stop();
                 }
+                self.activation.presses.all_up(std::time::Instant::now());
                 self.hold_device_removed(device.sysname());
                 self.touchpads.remove(&device);
             }
@@ -2432,6 +2542,14 @@ mod tests {
         f.queued(at(t, 26));
         f.completed(at(t, 33));
         assert!(f.line().is_none(), "once");
+    }
+
+    #[test]
+    fn a_main_monitor_gone_while_behind_leaves_its_screen_dark_and_us_running() {
+        use super::{Unmade, unmade};
+        assert_eq!(unmade(true, true), Unmade::MainDark);
+        assert_eq!(unmade(true, false), Unmade::Fails, "the manager's one screen: as before");
+        assert_eq!(unmade(false, true), Unmade::Dark);
     }
 
     #[test]

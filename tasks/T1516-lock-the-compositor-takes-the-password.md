@@ -5,7 +5,7 @@ status: in-progress
 owner: kit-coordinator
 area: kit
 created: 2026-12-24
-updated: 2026-12-26T12:54Z
+updated: 2026-12-26T15:26Z
 parent: T1276
 ---
 
@@ -23,10 +23,10 @@ The lock screen's approved look comes later, with a program of its own (step 5).
 
 ## Done when
 
-- [ ] The compositor collects the password itself, dead keys included, in one block that is zeroed as the page says, and nothing that was typed is in a log at any level
-- [ ] It asks the account service, and each answer of the contract is shown; an answer that comes after a sleep, after Escape or after 45 s opens nothing
-- [ ] The screen can be locked by hand, and never where the password could not be checked
-- [ ] Both outside readers have read it, and each finding is settled
+- [x] The compositor collects the password itself, dead keys included, in one block that is zeroed as the page says, and nothing that was typed is in a log at any level
+- [x] It asks the account service, and each answer of the contract is shown; an answer that comes after a sleep, after Escape or after 45 s opens nothing
+- [x] The screen can be locked by hand, and never where the password could not be checked
+- [x] Both outside readers have read it, and each finding is settled
 - [ ] Seen on an image: locked, a wrong password, the right one, open again
 
 ## Log
@@ -101,3 +101,9 @@ The lock screen's approved look comes later, with a program of its own (step 5).
   - Each new check was red on the source before it. The repaired tree is green on the build machine (arm64): clippy, 385 unit tests, 372 checks with pixman and 41 with gles, 0 failed, 0 unjudged. Three faults put back were caught.
   - The whole run comes with the joint tree (T426, T1041).
 - 2026-12-26T12:54Z The page's section 6 has the base's two answers: one count of wrong passwords for an account at both screens, and the recovery key is checked at any time. ed9cdca57, the page alone.
+- 2026-12-26T15:26Z checked: The compositor collects the password itself, dead keys included, in one block that is zeroed as the page says, and nothing that was typed is in a log at any level
+- 2026-12-26T15:26Z checked: It asks the account service, and each answer of the contract is shown; an answer that comes after a sleep, after Escape or after 45 s opens nothing
+- 2026-12-26T15:26Z checked: The screen can be locked by hand, and never where the password could not be checked
+- 2026-12-26T15:26Z checked: Both outside readers have read it, and each finding is settled
+- 2026-12-26T15:26Z On main in 4d1679ffb: the locked screen takes the password; the whole runs 51964774395 (kit) and 51965202683 (desktop) read job by job.
+  - Left: seen on an image, with a wrong password and the right one, once the image has this build.

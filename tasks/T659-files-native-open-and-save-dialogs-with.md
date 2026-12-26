@@ -5,7 +5,7 @@ status: in-progress
 owner: Files actions agent
 area: apps
 created: 2026-12-23
-updated: 2026-12-26T14:03Z
+updated: 2026-12-26T16:05Z
 waiting: the owner
 parent: T651
 preview: canvas kit/t659-save-layout: Save in Downloads; Save Below the List; Simple Save; Simple Attach; Save with Quick Look; Save in Nested Folders; Save a Long Name; Save in a Byte Folder; Save in a Literal Folder; Save in Mixed Scripts; Attach a Picture; Save a Picture
@@ -217,3 +217,5 @@ A person should be able to attach a picture in another app, try several pictures
   - “I don't love the positioning and layout of the file text input at the bottom. I think we can do better. Also, let's challenge whether the bottom is the best place for this vs another panel to the right for example. Also, not sure we need to show the full path. Also, let's have a mini (simple) version of the dialogs like exists on mac.”
 - 2026-12-26T14:03Z Reviewed the signed design and the drawings for both layouts, the two compact dialogs, the nested folder, Quick Look, full path and Replace. The side panel leaves a single Name column in the narrow list. Full path and Replace were drawn from preset states. The examples use generated files.
 - 2026-12-26T14:03Z preview: canvas kit/t659-save-layout: Save in Downloads; Save Below the List; Simple Save; Simple Attach; Save with Quick Look; Save in Nested Folders; Save a Long Name; Save in a Byte Folder; Save in a Literal Folder; Save in Mixed Scripts; Attach a Picture; Save a Picture
+- 2026-12-26T16:05Z Agreed on Kit T1718 for editable Open requests. Only a request offering a choice shows it. Files checks whether the whole current selection is writable for display. The service checks the grant. A refused folder leaves the dialog open for another selection.
+  - Advertise the choice only when the dialog can both draw it and return the answer. The current design review remains open.

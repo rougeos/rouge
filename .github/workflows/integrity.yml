@@ -271,6 +271,15 @@ jobs:
           [ "$v" = test ] && want='on ["systemd.import_credentials=no", "systemd.import_credentials=yes"]'
           echo "$v: credential switch on the signed command line: $got (want $want)" | tee -a out/credentials-switch.txt
           [ "$got" = "$want" ] || { echo "the $v image's signed command line does not carry the expected switch" | tee -a out/credentials-switch.txt; exit 1; }
+          # The picture of start-up (T217, D424): the signed start file holds
+          # it (seal-image compared it), and the product images alone start
+          # quietly.
+          got=$(python3 -I os/tools/kargs.py cmdline "$f" | python3 -I -c 'import json,sys; print(json.dumps(json.load(sys.stdin)["quiet_start"]))')
+          want='["quiet", "loglevel=3", "vt.global_cursor_default=0"]'
+          [ "$v" = test ] && want='[]'
+          grep '^uki_splash=' out/seal-$v.log | tee -a out/credentials-switch.txt || { echo "$v: no picture in the signed start file" | tee -a out/credentials-switch.txt; exit 1; }
+          echo "$v: quiet start words on the signed command line: $got (want $want)" | tee -a out/credentials-switch.txt
+          [ "$got" = "$want" ] || { echo "the $v image's signed command line does not start as expected" | tee -a out/credentials-switch.txt; exit 1; }
         done
     - name: Install (ESP plus one btrfs partition, OS in a subvolume)
       run: |

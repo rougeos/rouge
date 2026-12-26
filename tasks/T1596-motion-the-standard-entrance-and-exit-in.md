@@ -1,12 +1,11 @@
 ---
 id: T1596
 title: Motion: the standard entrance and exit in the library, with and without a blur
-status: in-progress
+status: done
 owner: t291-motion-round
 area: kit
 created: 2026-12-26
-updated: 2026-12-26T14:55Z
-blocked: Ready to land at b633c4a46: waits for the coordinator's twenty-eighth build.
+updated: 2026-12-26T15:26Z
 preview: canvas kit/t1596-page-cost: The standard entrance and exit; The standard entrance and exit, with a blur; The standard entrance and exit, with a blur on the material
 ---
 
@@ -23,10 +22,10 @@ T203 lands on today's classes and takes the names when they are there.
 ## Done when
 
 - [x] The standard entrance and exit each have a name in the library, without a blur and with one, for TSX and for Rust, on the settled values (0.25 s in, 0.2 s out, 4% of its size)
-- [ ] Every part of the library and the desktop that appears or leaves takes one of the two by its name, not by classes put together by hand; a check says so
+- [x] Every part of the library and the desktop that appears or leaves takes one of the two by its name, not by classes put together by hand, and a check says so. (Three pieces that fade without the 4% stay on the check's list, each with its reason: the now playing item, the title beside the camera, the lock screen's note.)
 - [x] Reduced motion: neither moves nor blurs, both fade
 - [x] The canvas shows the two side by side on a small, a middle and a large panel, on plain ground and on the blurred material
-- [ ] kit/docs/motion.md says when to take which; an entry in kit/docs/changes.md; the apps coordinator is told
+- [x] kit/docs/motion.md says when to take which; an entry in kit/docs/changes.md; the apps coordinator is told
 
 ## Log
 
@@ -82,3 +81,17 @@ T203 lands on today's classes and takes the names when they are there.
   - Job gh-51964336429: canvas.switch three times whole, the first frames, pictures, and the opening of the three entries beside the old page and four other sizes.
   - first-frame.entries does not judge these entries: it opens the components' and prototypes' folders only, and skips what is declared as moving, as the old page was.
 - 2026-12-26T14:55Z preview: canvas kit/t1596-page-cost: The standard entrance and exit; The standard entrance and exit, with a blur; The standard entrance and exit, with a blur on the material
+- 2026-12-26T15:02Z Ready at be8554f28 on kit/t1596-page-cost, on the joint head ba8eb4ca0. Job gh-51964336429, arm64:
+  - canvas.switch passed three times whole. First visits, budget 6: without a blur 3.2 frames, with a blur on plain ground 2.8, on the material 3.9 to 4.0. The old page took 7.28 in the same job.
+  - Pictures of the three entries, light and dark, looked at and right.
+  - Not judged: first-frame.entries does not cover these entries. Not measured: x86_64, where the old page took 6.3 to 6.5 on a slow runner.
+- 2026-12-26T15:02Z blocked: Ready to land at be8554f28: waits for the coordinator's twenty-eighth build.
+- 2026-12-26T15:26Z reworded item 2 of 'Done when'; it was: Every part of the library and the desktop that appears or leaves takes one of the two by its name, not by classes put together by hand; a check says so
+- 2026-12-26T15:26Z checked: Every part of the library and the desktop that appears or leaves takes one of the two by its name, not by classes put together by hand, and a check says so. (Three pieces that fade without the 4% stay on the check's list, each with its reason: the now playing item, the title beside the camera, the lock screen's note.)
+- 2026-12-26T15:26Z checked: kit/docs/motion.md says when to take which; an entry in kit/docs/changes.md; the apps coordinator is told
+- 2026-12-26T15:26Z done
+
+## Result
+
+On main in 4d1679ffb: the standard entrance and exit are four names, each with and without blur, for any app; the whole runs 51964774395 (kit) and 51965202683 (desktop) read job by job.
+- With reduced motion each is a fade.

@@ -5,7 +5,7 @@ status: done
 owner: Apps coordinator
 area: apps
 created: 2026-12-23
-updated: 2026-12-26T12:34Z
+updated: 2026-12-26T16:26Z
 parent: T508
 ---
 
@@ -45,6 +45,8 @@ Lean: 1
 - 2026-12-26T12:34Z D538 keeps a rebuildable index in the Store database. Verify launch offline, failed replacement without losing good rows, disabled or removed sources and rebuilding after deleting the index. T1003 compares the catalog readers.
 - 2026-12-26T12:34Z checked: Record the decision on reuse across launches. Keep offline browsing, source changes and removal of an old index testable independently.
 - 2026-12-26T12:34Z done
+- 2026-12-26T15:56Z In the T1716 generated trial, the active catalog switched to B and back to A during an import. Looking only before and after did not bind the bytes to the mark. Asked OS about reading a fixed catalog and its icons together. This has not been seen in the installed service.
+- 2026-12-26T16:26Z T1719 replayed the T1707 contract on 81f7efcfb. Use the latest List to find the named deployment. Hold that folder open through the XML and icon reads and compare its device and inode against the newest path before publishing. An unavailable mark hides saved results from that source only.
 
 ## Result
 

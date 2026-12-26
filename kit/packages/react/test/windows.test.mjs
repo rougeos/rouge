@@ -429,6 +429,36 @@ test("a launch is answered with the window that its handler names, opens or leav
   assert.deepEqual(requests, []);
 });
 
+test("the window that a launch is answered with is the one open under that id then, and no later one (T1715)", async () => {
+  const kit = await load();
+  const { App, set } = appOf(kit, []);
+  await show(kit, h(App));
+  requests.length = 0;
+  let finish;
+  const off = kit.onLaunch(() => new Promise((done) => (finish = done)));
+  let ask = 20;
+  /** `during` comes between the answer and the turn in which it is sent. */
+  const answered = async (said, during) => {
+    send({ t: "launch", kind: "open", paths: ["/a"], ask: ++ask });
+    await turns();
+    finish(said);
+    await turns(1);
+    await during();
+    await turns();
+    return requests.splice(0).map(({ op, ask: of, ...rest }) => (assert.deepEqual([op, of], ["launched", ask]), rest));
+  };
+  assert.deepEqual(await answered("b", () => {}), [{ root: rootOf("b") }], "it is still there");
+  const first = rootOf("b");
+  // The person closes it, and the app opens another of the same id, for something else.
+  const closed = () => { kit.instantly(() => set(["a", "c"])); };
+  assert.deepEqual(await answered("b", () => { closed(); kit.instantly(() => set(["a", "c", "b"])); }), [{ refused: true }], "another has the id by then");
+  assert.notEqual(rootOf("b"), first);
+  assert.deepEqual(await answered("b", closed), [{ refused: true }], "none has it by then");
+  assert.deepEqual(await answered("b", () => { kit.instantly(() => set(["a", "c", "b"])); }), [{ root: rootOf("b") }], "it was not there yet: the first that opens with it");
+  assert.deepEqual(await answered("d", () => {}), [{ window: "d" }], "nor is it yet: left to the backend");
+  off();
+});
+
 test("a launch is never answered unasked with a window that belongs to another", async () => {
   const kit = await load();
   // As an app that shows file dialogs for others: each over the window that asked.

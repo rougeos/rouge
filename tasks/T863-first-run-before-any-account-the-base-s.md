@@ -2,10 +2,11 @@
 id: T863
 title: First run before any account: the base's half
 status: in-progress
-owner: first-run agent
+owner: t863-first-account
 area: os
 created: 2026-12-23
-updated: 2026-12-26T13:38Z
+updated: 2026-12-26T17:21Z
+blocked: The repaired first account (base/first-account, 03131e05c) waits for the OS coordinator, who takes it into the joint branch with T1307 and T1621.
 ---
 
 ## Goal
@@ -155,3 +156,32 @@ The building starts the same way for both answers.
 - 2026-12-26T13:37Z The first stage is landing on main: its full run is green (51943733127, 264 tests pass, none fail), and both outside readings were done on 2026-12-23.
   - Next: the page with the steps, agreed with the apps and the desktop, and the one narrow way in which the setup creates the first account.
 - 2026-12-26T13:38Z checked: Where the answers from before the account are kept: each one in the place it belongs to, so that a restart in the middle asks only what is missing
+- 2026-12-26T15:19Z OS coordinator: stages 3 and 4 begin, on the account service as it stands in the joint branch: the setup's own way to make the first account, with the recovery key shown before the account exists.
+  - The page with the steps comes after it, with the apps and the desktop.
+- 2026-12-26T15:22Z assigned: t863-first-account
+- 2026-12-26T15:22Z started
+- 2026-12-26T15:22Z Begun: the first account (stages 3 and 4), on base/first-account from base/joint-1. The design and the code of today are read.
+- 2026-12-26T16:06Z The first account's way in works on the real service, on a private stand in the build machine; not yet on an image.
+  - Unit tests: 239 pass (230 before). The two searches also run a creation that waits for its person: 1704 and 7241 states, no violation. Seven broken variants of the steps are each caught.
+  - End to end (FA1 to FA4): all pass, with real encrypted folders.
+  - Next: one more run after small changes, then the commit.
+- 2026-12-26T16:17Z Stages 3 and 4 are built and committed on base/first-account (c782b6df4), not pushed.
+  - Unit tests: 239 pass. End to end, FA1 to FA4: pass four times out of four on a private stand of the real service in the build machine. An earlier run failed there because that machine makes no device nodes for mappings; the stand now has the kernel's own.
+  - Not verified: an image, a real power cut, the 30 minutes at their full length, x86_64.
+  - The registry line of rouge-setup fails service-check until the installer's element is merged with it.
+  - Three points for the coordinator are in the report.
+- 2026-12-26T16:17Z blocked: The first account (base/first-account, c782b6df4) waits for the OS coordinator's review and three rulings, which are in the agent's report.
+- 2026-12-26T16:29Z started
+- 2026-12-26T16:33Z The first account's code is read by the OS coordinator and by both outside readers. The design stays; one list of review points is with its author.
+- 2026-12-26T16:43Z Review points repaired in the worktree, not committed yet.
+  - 243 unit tests pass (239 before); the two searches now run three ways of making the account, 21,897 states, none wrong.
+  - Next: deliberate breaks, the end-to-end test, the 65 root tests.
+- 2026-12-26T17:11Z All 18 deliberate breaks are caught by the unit tests; FA1 to FA4 pass once on the private stand.
+  - The root tests run now, then three more end-to-end repeats.
+  - A first root run was stopped: it shared its scratch folder with a leftover run of my own. Each has its own folder now.
+- 2026-12-26T17:21Z The review points are repaired and committed on base/first-account, local (03131e05c).
+  - 243 unit tests pass, and all 65 root tests.
+  - The searches run 21,897 states, none wrong; 18 of 18 deliberate breaks are caught.
+  - FA1 to FA4 pass 4 of 4 times on the private stand.
+  - Not run: an image, x86_64, a real power cut, the full 30 minutes.
+- 2026-12-26T17:21Z blocked: The repaired first account (base/first-account, 03131e05c) waits for the OS coordinator, who takes it into the joint branch with T1307 and T1621.

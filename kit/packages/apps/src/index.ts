@@ -12,6 +12,9 @@ export { openableKinds } from "./openableKinds.ts";
 export { saveDefaultApp } from "./saveDefaultApp.ts";
 export { MAX_NAMES, matchFilters, type FileFilter, type FilterMatches, type MatchOptions, type MatchResult } from "./matchFilters.ts";
 export { serveFileRequests } from "./serveFileRequests.ts";
+export { showInFiles } from "./showInFiles.ts";
+export { serveShowRequests } from "./serveShowRequests.ts";
+export type { ProvenIdentity, ShowAnswer, ShownItem, ShowResult, ShowTurn } from "./showRequests.ts";
 export type {
   ActiveRequest, FileAnswer, FileRequest, FileRequestServer, OpenRequest, Picked, PickedItem, PinnedChoice, PinResult, RequestTurn,
   SaveRequest, SaveSeveralRequest, Served,

@@ -27,6 +27,7 @@ The specs that matter most here: [07](../specs/07-from-source-base.md) (why a fr
 | `peer/` | The crate `rouge-peer`: who is on the other end of a service's socket ([docs/service.md](docs/service.md)). |
 | `patches/<name>/` | Changes we carry on someone else's source that no one element's `files/` folder holds (Flatpak's); listed in [docs/upstream.md](docs/upstream.md). |
 | `files/<name>/` | Files that an element installs, in a folder named after the element or its area (see the exceptions below). |
+| `files/splash/` | The picture of start-up: the script that writes the placeholder, installed by `bootc-config.bst` ([docs/sealing.md](docs/sealing.md) section 2.7). |
 | `include/` | YAML shared by several elements: `oci-image.yml` (the body of every image element), `accounts-sources.yml` and `graphics-test-sources.yml` (a crate's source plus its pinned crate list), `aliases.yml` (source URL aliases). |
 | `plugins/` | Our local BuildStream plugins: `file-owners`, which records which element installed each file, for layerkeep ([29](../specs/29-image-layers.md)); `cargo-vendor`, a source that gives an element the crates of a Cargo workspace, vendored by Cargo and pinned by digest ([docs/cargo-source.md](docs/cargo-source.md)). |
 | `accounts/` | The account service, a Rust crate ([26](../specs/26-account-service.md)). `own/` holds the unit, PAM service and drop-ins of the default service; `homed/` those of the earlier front end over systemd-homed ([23](../specs/23-accounts-build.md)). |
@@ -84,6 +85,7 @@ The specs that matter most here: [07](../specs/07-from-source-base.md) (why a fr
 | `dev-publish` | Publishes the TEST/dev image `ghcr.io/rougeos/rouge-dev` and its installer disks (`push`, `pull`, `index`, `release`, `prune`, `check-size`, `self-test`; D189, task T214). It writes to ghcr.io and the Release only from a run of `main`. |
 | `disk-sampler` | Records peak disk use, and the least memory available, while a job runs (`start`, `stop`). |
 | `export-image` | Checks an image element out of BuildStream as an OCI archive (`TARGET` chooses the image; default `oci/image.bst`). |
+| `workflow-step-length` | The longest step script of each workflow, failing above GitHub's 21,000 characters; run before a push that changes one (`self-test`). |
 | `flatpak-ceiling-lint` | The lint of an image's Flatpak ceiling, for a TEST or a product image, with a `self-test` ([docs/flatpak-ceiling.md](docs/flatpak-ceiling.md), task T277). |
 | `app-publish` | Signs built apps into the published repository and copies it to a folder in the order clients need ([docs/app-delivery.md](docs/app-delivery.md), task T245). |
 | `gh-cache` | Housekeeping of GitHub's Actions cache: `usage`; `check` that a save was not refused; `prune` the older entries of a family; `sweep` the entries of merged and deleted branches (task T084). |

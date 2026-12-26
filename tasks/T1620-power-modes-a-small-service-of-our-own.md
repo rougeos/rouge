@@ -5,8 +5,7 @@ status: in-progress
 owner: t1186-power-modes
 area: os
 created: 2026-12-26
-updated: 2026-12-26T14:47Z
-blocked: Both outside readings, by the coordinator
+updated: 2026-12-26T17:04Z
 parent: T1186
 ---
 
@@ -57,3 +56,15 @@ Clean room: whoever writes it reads the kernel's public documentation, the publi
 - 2026-12-26T14:32Z The three repairs are committed, local: 21 tests, clippy and service-check sources pass. Ready for the two outside readers.
 - 2026-12-26T14:32Z blocked: Both outside readings, by the coordinator
 - 2026-12-26T14:47Z The platform profile of a computer without ACPI is opened by one line that follows the kernel's own link, so no hardware variant adds anything (dbafb7e54). Both outside readings are running.
+- 2026-12-26T14:58Z Both outside readings are done. The review points are with the author: one round of repairs, all about what happens when hardware changes.
+- 2026-12-26T14:58Z unblocked
+- 2026-12-26T14:58Z Both outside readings are in; the coordinator's list of review points to repair. Merging base/joint-1 first.
+- 2026-12-26T15:04Z Review points repaired in the service's source (processors, sleep, watching, kept mode, start); building and testing.
+- 2026-12-26T15:15Z Review points repaired and committed locally on base/power-modes (base/joint-1 merged in, nothing pushed).
+  - Crate tests 37 pass, clippy clean; each new test fails with its repair removed.
+  - Guest parts pass on the real unit with its limits in force, but for the refusal wording (that machine's bus differs; checked under dbus-daemon).
+  - Not checked: image build, G15 in the image, udev rules in action, a real sleep, real hardware.
+- 2026-12-26T15:15Z blocked: The coordinator's reading of the repairs
+- 2026-12-26T15:17Z unblocked
+- 2026-12-26T15:17Z OS coordinator: the repairs of both outside readings are read whole and accepted, with one comment reworded by me. Not pushed yet: it goes into the full run after the joint branch, together with the other finished pieces.
+- 2026-12-26T17:04Z Waits in the second joint branch: its full run comes once the first joint branch is on main.

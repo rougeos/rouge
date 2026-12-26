@@ -473,7 +473,7 @@ Not run on aarch64: T8, T10, U1, U2, E1, P0, P1, the fs-verity reproduction matr
 
 **Decided since (D185, the owner, 2026-12-21); rules 1 and 4 built on 2026-12-22 in `rouge-update` (`back`, `--again`, `status`; tests B1 to B6 of `updates.py`; the guide is `os/docs/install.md`, section 7), Settings' warning and the report not built:** after a rollback the machine never updates by itself to the version it left; Settings still offers that version with a warning and without prompting; what went wrong is reported with the exact version (D138, Q129); when a later version is published, automatic updates resume and the last version known to work is kept as the way back. People are never shown the updater's own commands: one update command of ours decides, for people, Settings and the timer (task T265). The owner's further direction, with its open points in Q172: a reported error signature, and automatic updates only to an image whose list of fixes includes it.
 
-**Proposed (task T054, stage 1): a version that does not start is left by the machine itself.** Only a version on trial is counted:
+**Decided ([D416](../decisions/D416-a-version-that-does-not-start-is-left.md), 2026-12-26; task T054, stage 1): a version that does not start is left by the machine itself.** Only a version on trial is counted:
 
 - After staging (and after `--again` by bootc's rollback) `rouge-update` renames the new boot entry to `NAME+3.conf`, the boot loader's own counter. A version that has been good carries no counter, so an ordinary start writes nothing of this to the EFI system partition. Where the running system cannot read the loader's counting, no version is counted.
 - A start on trial is good when a person signs in, or when the system has finished starting and the machine's storage, the account service and the display drivers noted when the version was installed are there for 10 s. `systemd-bless-boot` then takes the counter off.
@@ -483,11 +483,11 @@ Not run on aarch64: T8, T10, U1, U2, E1, P0, P1, the fs-verity reproduction matr
 
 Not in this stage: counting a version that has already been good, a watchdog and lockup detectors. How it is used: `os/docs/install.md`, section 7. Tests G1 to G3 of `updates.py`.
 
-**Proposed (task T1489): some versions may not be skipped.** The same rule as a transition release ([21](21-boot-integrity.md) section 6.5), for any change that one jump cannot make:
+**Decided ([D417](../decisions/D417-some-versions-may-not-be-skipped.md), 2026-12-26; task T1489): some versions may not be skipped.** The same rule as a transition release ([21](21-boot-integrity.md) section 6.5), for any change that one jump cannot make:
 
 - `os/files/update/steps` lists published versions, oldest first. A versioned image carries the list before it as the label `org.rouge.update.steps`.
 - `rouge-update` installs the first listed version later than the one that runs, found as `REPOSITORY:VERSION` beside the name followed, of the computer's variant and architecture; after the restart `rouge-update-then.service` installs the rest. When that version cannot be had, nothing is installed.
-- A listed version is kept for ever, is never dropped from the list, and is replaced by a later one if it does not start.
+- A listed version is kept for ever and never just dropped from the list. If it does not start, another takes its place in the list: one that does not list it itself, so today one published before it was listed (`os/docs/ci.md`).
 - D185 is unchanged: a version set aside is not installed again by itself, and nothing is taken over a listed one that was set aside.
 
 The rules for publishers: `os/docs/ci.md`, "Versions that may not be skipped".

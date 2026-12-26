@@ -1,22 +1,22 @@
 # The way of a web page's frame on our own system (T1660)
 
-**Status: research, 2026-12-26.** The first proof (`kit/docs/web-view.md`) now runs on Linux on hosted
-runners, with frames from the processor. **No graphics card has run any of it.**
+**Status: research, 2026-12-26.** The first proof (`kit/docs/web-view.md`) now runs on Linux: on hosted
+runners with frames from the processor, and on both of our real machines with frames from the card.
 
-**(M)** measured on a hosted runner, **(R)** read in source or public documentation, **(I)** inferred.
+**(M)** measured on a hosted runner, **(P)** seen on both real machines with the reading pack, **(R)** read in source or public documentation, **(I)** inferred.
 
 ## The answer in ten lines
 
 1. The first proof draws pages on Linux, both processor types, under our compositor (M).
 2. It had a fault in code all platforms share (R): nothing woke the window for a new frame. Seen on Linux, repaired (M).
-3. The card's way is wired: the engine's dmabuf goes to our renderer, sampled where it is when it can be. Compiled, not run (R).
+3. The card's way is wired: the engine's dmabuf goes to our renderer, sampled where it is when it can be. On both real machines every frame came that way, without a copy (P).
 4. The ready-made framework takes the buffer back before we have read it: tearing is possible (R).
 5. It cannot be told when our screen shows a picture. It draws on its own timer (R).
 6. So 120 pictures a second in step needs our own embedding: hold the buffer until released, and pass our frame times in (I).
 7. A film cannot reach a screen plane today at any of the three places. It is one more draw each in the engine, the app and the desktop (R, I).
 8. On top of the engine's own share (the engine page's number), each further page adds 13 to 36 MiB small, 110 to 125 heavy (M, software).
 9. The engine's library is 270 MB stripped; the arm64 one is aligned for 16 KiB pages (M).
-10. A reading pack for the two real machines is built; what it finds decides the rest.
+10. At 60 pictures a second our window draws every one. At 120 it does not, whatever the size (P). Why is the next thing to find.
 
 ## 1. Linux, what was seen
 
@@ -33,7 +33,7 @@ Under our compositor with no screen, frames as pixels in memory, renderer on llv
 
 **Did not work: a scale of 2**, on an open view or a new one. The engine asks for the screen's scale, is
 answered 2, and paints one pixel a point all the same (M); `--force-device-scale-factor=2` changes nothing.
-macOS doubled. Cause not found. Only frames from the processor were seen; a card may differ.
+macOS doubled. Cause not found. A card's frames are the same: one pixel a point (P). T1688 has it.
 
 **Repaired: the window was not woken.** Nothing called the renderer surface's `set_waker`, so a new frame
 was seen only when something else drew the window. Before: 7 of about 300 frames drawn in 5 s, and a page
@@ -61,7 +61,7 @@ One frame, from the engine to the screen. Steps 1 to 3 are the engine's, 4 to 7 
 | Question | Answer | Source |
 | --- | --- | --- |
 | Formats | `AR24` (BGRA) or `AB24` (RGBA), premultiplied, sRGB | `web-cef/src/view.rs` |
-| Modifier | whatever the engine's allocator chose; passed through. Unknown until a card runs | pack |
+| Modifier | whatever the engine's allocator chose; passed through, and taken by our renderer as it is (P) | pack |
 | How long the planes are the engine's promise | **the callback only**; "cannot be accessed outside of this callback" | `cef_render_handler.h`, 158.0.7 |
 | How long we use them | 6a: until the next frame replaces it. 6b: until the copy at our next draw | `rune-media-surface/src/native_surface/linux.rs` at our pin |
 | Sync file | none given, none needed for the engine's writes (step 3). The renderer would take one | T1659; `Dmabuf::acquire_fence` |
@@ -179,12 +179,10 @@ a run shows), and libraries the system lacks. Those it can, it takes from the pa
 
 ## Not verified
 
-- The reading pack on a card. It was rehearsed on hosted runners: it ran to its end on both processor types,
-  with frames from the processor. Its frame sizes say whether a card's frames are doubled (2528x1512 for the
-  2560x1600 screen) or not (1264x756), and every figure is read with that in mind.
-- Anything on a graphics card: that frames come as dmabuf at all, their format and modifier, the import.
-- The scale change on an open view.
-- 120 pictures a second from the engine.
+- Why our window does not draw every picture at 120 a second. The first look: which waits for the other, the
+  engine's picture or our next frame.
+- A page at the screen's full sharpness on a card: every frame so far had one pixel a point.
+- Tearing, which the pack does not look for.
 - What Chromium's pool and waiting do, taken from T1659's reading, not from mine.
 
 ## What follows for the plan

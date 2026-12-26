@@ -302,7 +302,7 @@ A service that is to write much outside the folders asks for its room as an upda
 - A5. **The partition's own metadata.** A write into allocated NOCOW space may still need metadata on the partition. Round 5's experiment (build machine, kernel 7.2, one workload): an outer btrfs of 1.2 GB with data full and metadata at 88 % (52.7 of 60 MiB, filled with extended attributes until a new empty file was refused), a 512 MiB inner file system on an allocated NOCOW image, through dm-crypt and through a plain loop device: 331 MiB written into the inner file system, `write`, `fsync` and `syncfs` returned 0, every file read back whole after a remount, no kernel error. That is the evidence, with its limits: one kernel, one workload, the global reserve untouched. The metadata is given room of its own for this ("The metadata's room", below).
 
 
-**The metadata's room** (**Proposed**, task T178; `os/metadata-room/`). The partition's metadata is given its room once, so that the partition's own bookkeeping always has that room, whatever the files take.
+**The metadata's room** (decided 2026-12-26 by the OS coordinator, task T178; `os/metadata-room/`). The partition's metadata is given its room once, so that the partition's own bookkeeping always has that room, whatever the files take.
 
 - **The requirement.** The metadata's chunks hold at least this much in all, from the first start on: 1/32 of the partition rounded up to 256 MiB and at least 512 MiB, up to 64 GiB; above that 2 GiB and 1 GiB for each full 256 GiB, at most 8 GiB. (40 GiB: 1.25 GiB; 64 GiB: 2; 1 TB: 5.)
 - **The mechanism.** btrfs hands a metadata chunk back only when nothing in it is used, and data never goes into one. Each chunk of the room holds an *anchor*: an empty read-only subvolume, whose tree is one block that is never written again. The anchors are numbered folders in `metadata-room/` in the top level, root's alone. Nothing runs and nothing watches afterwards.
@@ -380,9 +380,9 @@ Every place the service opens something on a folder's mount (review 5: checked a
 
 Measurements: section 13.
 
-### Proposed: what an account may read of where the disk's space is (task T803, D526)
+### What an account may read of where the disk's space is (task T803, D526)
 
-For the coordinator to mark decided. The code is `os/accounts/src/answer.rs`.
+Decided 2026-12-26 by the OS coordinator, for D526. The code is `os/accounts/src/answer.rs`.
 
 **The files.** `/run/rouge/space/<uid>.json`, one for each signed-in account: root's, the account's group, mode 0440, in a folder that is root's, 0755. There is no request: the kernel's file permissions decide who reads. A file is written anew and renamed into place when a figure, a state, the list of accounts or a right has changed, and otherwise every 10 s; also before a sign-in or creation that worked, and any sign-out, wipe or change of administrator, is answered. It is removed at sign-out and wipe, and the folder when the service stops (`ExecStopPost`).
 

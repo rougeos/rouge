@@ -130,6 +130,20 @@ Limits, recorded:
 
 The dev image's own credential, `rouge.dev.authorized_keys`, is plain text on purpose and read by our script from `/run/credentials/@encrypted` without decryption (`os/files/test-dev/rouge-dev`); it seals nothing.
 
+### 2.7 The signed start file, and the picture of start-up (T217, D424)
+
+The start file (UKI) that `seal-image` makes and signs holds systemd-stub, the kernel, the initramfs, the command line, the boot entry's `os-release` and, since D424, a picture: the `.splash` section, `/usr/share/rouge/splash.bmp` of the image (`os/files/splash/make-splash`, a placeholder for now). The stub measures the sections and then draws the picture, centred on black and never scaled, before the kernel starts. `seal-image` adds it when the image has the file, so an image from before still seals, and stops if the signed file does not hold those bytes.
+
+What keeps it on the screen until the desktop draws:
+
+- The kernel's text console takes the screen only when there is text to show (`FRAMEBUFFER_CONSOLE_DEFERRED_TAKEOVER`), and the kernel draws no logo of its own (`os/elements/kernel/linux.bst`).
+- The product images start with `quiet loglevel=3 vt.global_cursor_default=0` (`console-kargs` of `os/elements/oci/image.bst` and `oci/nvidia/image.bst`). These are for every console, the serial one too: the journal has the kernel's lines, and the serial console shows only levels 0 to 2 of them.
+- The TEST and development image keeps its text: none of the three, so the picture is there only until the kernel's first line.
+
+What brings text to the screen on a product image: the first thing written to a virtual console. Today that is the login prompt on the first one (`getty@tty1`), until a desktop takes its place; systemd's status lines when a unit fails or takes long (`ShowStatus=auto`, `50-rouge-quiet-console.conf`); and a kernel message of level 0 to 2. A kernel panic before the console has taken the screen is drawn by `DRM_PANIC`, where the graphics driver supports it, and not as text.
+
+Checked: the lint job reads that every image holds the picture, that the product images' `kargs.d` has the three words and the TEST image's none; the integrity job reads the same from each signed command line; test P3 reads the product image's screen in a VM from power on to the login prompt; P2, PN and PC, which read the kernel's lines on the serial console, give their product starts an add-on signed with the product's key that sets `loglevel=7`.
+
 ## 3. What depends on the machine area
 
 | Depends | How | Without the area |

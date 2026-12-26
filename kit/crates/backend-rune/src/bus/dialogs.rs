@@ -4,13 +4,11 @@
 //!
 //! A call here is no launch: it opens no window, and a start by the bus that gets one goes on without any.
 
-use kit_core::apps::{self, Disks, Places};
+use kit_core::apps::{self, Disks, FILES, Places};
 use kit_core::file_requests::{Answer, Choice, Field, Listed, MAX_BODY_BYTES, NotTaken, read, requests};
 
 use super::*;
 
-/// The one app that shows them.
-const FILES: &str = "com.rougeos.Files";
 /// The one caller.
 const SERVICE: &str = "org.freedesktop.impl.portal.desktop.rouge";
 const INTERFACE: &str = "com.rougeos.FileDialogs1";
@@ -155,12 +153,6 @@ impl Interface for Dialogs {
             _ => Err(MethodError::unknown_method(member)),
         }
     }
-}
-
-/// Counted as in hand, so that the connection is not closed before it.
-fn send(shared: &Shared, reply: Reply, answer: Result<EncodedBody, MethodError>) {
-    let _in_hand = InHand::new(shared);
-    send_reply(shared, reply, answer);
 }
 
 fn listed(list: Result<Listed, Answer>) -> Result<EncodedBody, MethodError> {

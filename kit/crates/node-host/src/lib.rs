@@ -41,6 +41,7 @@ macro_rules! eprintln {
 mod web;
 mod apps;
 mod file_requests;
+mod show_requests;
 mod filters;
 #[cfg(feature = "test-hooks")]
 mod test_surface;

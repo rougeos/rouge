@@ -14,6 +14,7 @@
 //   5. queueMicrotask, setTimeout and performance.now (React's scheduler needs nothing else).
 import { createRequire } from "node:module";
 import { writeSync, watch } from "node:fs";
+import { pathToFileURL } from "node:url";
 import { isMainThread, workerData } from "node:worker_threads";
 import { addonPath } from "../node/addon.mjs"; // shared with the launcher
 
@@ -176,6 +177,25 @@ export interface NativeHost {
   /** A text says what was wrong with the answer. */
   settleFileRequest?(id: string, outcome: "chosen" | "canceled" | "failed", attempt?: number, filter?: number): string | null;
   releaseChoice?(id: string): void;
+  /** "Show in Files" (`@rouge-kit/apps`; absent from older modules): asking Files, with its answer in
+   *  the package's words. The folder is from Home; the request is made for one. */
+  showInFiles?(
+    folder: Uint8Array, name: Uint8Array, folderIdentity: Uint8Array, itemIdentity: Uint8Array, request: NativeOpenRequest,
+  ): Promise<{ readonly kind: string; readonly reason: string }>;
+  /** Files' side of it. Each event is JSON. The number is to stop with; null when this process serves
+   *  them already. */
+  serveShowRequests?(onEvent: (event: string) => void): number | null;
+  stopShowRequests?(number: number): void;
+  /** Answers the event `request`, or null when it ended meanwhile. */
+  takeShowRequest?(number: number, id: number): {
+    readonly folder: Uint8Array;
+    readonly name: Uint8Array;
+    readonly folderIdentity: Uint8Array;
+    readonly itemIdentity: Uint8Array;
+  } | null;
+  /** False, and nothing comes forward, once the request has ended. */
+  comeForwardToShow?(id: number, window: string | undefined): boolean;
+  answerShowRequest?(id: number, kind: string, reason: string): void;
   /** Looks at a choice again, off this thread, and holds it. `items` are places in `names`. */
   pinChoice?(id: string, picked: {
     readonly folder: Uint8Array;
@@ -337,20 +357,37 @@ export interface SyncDb {
   close(): void;
 }
 
+export interface OpenOptions {
+  /** Other processes open the database too. Without it the database is this process's alone, on any
+   *  number of connections and threads: another process is refused with "database is locked". */
+  readonly isShared?: boolean;
+}
+
 /** node:sqlite on Node, bun:sqlite on Bun; statements are cached by SQL text. */
-export async function openSqlite(path: string): Promise<SyncDb> {
-  return wrapSqlite(isBun ? await import("bun:sqlite" as string) : await import("node:sqlite"), path);
+export async function openSqlite(path: string, options?: OpenOptions): Promise<SyncDb> {
+  return wrapSqlite(isBun ? await import("bun:sqlite" as string) : await import("node:sqlite"), path, options);
 }
 
 /** The same, opened in the caller's pass: the module is a runtime built-in, loaded without an
  *  await (a canvas entry's fixture database is built in the same pass as the switch to it). */
-export function openSqliteSync(path: string): SyncDb {
-  return wrapSqlite(createRequire(import.meta.url)(isBun ? "bun:sqlite" : "node:sqlite"), path);
+export function openSqliteSync(path: string, options?: OpenOptions): SyncDb {
+  return wrapSqlite(createRequire(import.meta.url)(isBun ? "bun:sqlite" : "node:sqlite"), path, options);
 }
 
-function wrapSqlite(mod: any, path: string): SyncDb {
+/** How long the opening waits for an earlier start of the app that is still ending to let the file go. */
+const LAST_START_MS = 5000;
+
+/** The file for this process alone: SQLite then keeps the index of the log in memory. The ordinary way
+ *  maps it from a file beside the database, and a write to such a file on a full disk ends the whole
+ *  app, where this is an error of the one write (T1694). */
+function forOneProcess(path: string): string {
+  return `${pathToFileURL(path).href}?vfs=unix-excl`;
+}
+
+function wrapSqlite(mod: any, path: string, options?: OpenOptions): SyncDb {
   const Ctor = isBun ? mod.Database : (mod.DatabaseSync ?? mod.Database);
-  const raw = isBun ? new Ctor(path, { create: true }) : new Ctor(path);
+  const isFile = path !== ":memory:" && path !== "";
+  const raw = isBun ? new Ctor(path, { create: true }) : new Ctor(isFile && !options?.isShared ? forOneProcess(path) : path);
   const cache = new Map<string, any>();
   const stmt = (sql: string) => {
     let s = cache.get(sql);
@@ -364,7 +401,8 @@ function wrapSqlite(mod: any, path: string): SyncDb {
     exec: (sql) => raw.exec(sql),
     close: () => raw.close(),
   };
-  db.exec("PRAGMA journal_mode = WAL; PRAGMA synchronous = NORMAL; PRAGMA foreign_keys = ON;");
+  db.exec(`PRAGMA busy_timeout = ${LAST_START_MS}; PRAGMA journal_mode = WAL`);
+  db.exec("PRAGMA busy_timeout = 0; PRAGMA synchronous = NORMAL; PRAGMA foreign_keys = ON");
   return db;
 }
 
