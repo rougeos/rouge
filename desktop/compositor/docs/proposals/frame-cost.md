@@ -315,6 +315,10 @@ not taken: at the screen's edges its picture differed, and it was not the faster
 The check is the `material_shared` step. `test/blur-trial.py --sizes --alone` reads the same scenes
 with every blur on its own.
 
+The speed trial's strips (`test/pack`, `--sharing`) are not the same at its two screen sizes, so
+its two sizes are not to be compared: each strip is 300x560 pixels at 2560x1600 and 800x1120 at
+5120x2880, and each blur reads about 704x896 against 1216x1536.
+
 ## A 5K screen with windows drawn on the card (T1803)
 
 The speed trial (`test/pack`, T1753) was read on two real machines. Its windows draw on the card, as
@@ -358,3 +362,78 @@ in every picture, and a desktop at rest draws nothing already.
 **The reading needed next**, one pack for the slower machine: the scenes at 5120x2880 with windows
 as ours are and as the trial's are now, and for the blurred ones each step's time (`card_times`,
 `steps`). Only that says whether cut 1 is worth its change of look.
+
+### Cut 1 as a plan: what is behind a blur drawn at half size at once
+
+No code until the reading above is in.
+
+**What changes.** Today what is behind a blur is drawn at full size into the first picture of its
+chain, and the filter's first step halves it. The cut draws it straight into the half-size picture.
+The first picture and the first halving go. The rest of the chain, the material's own draw and the
+saturation stay as they are.
+
+**How to draw it.** The region's full size for the drawing, on a half-size picture, with the
+viewport halved. Every element then keeps its own geometry, its damage and its rounding, and the
+card's sampling does the halving. To be settled first, by reading Smithay at our pin: whether a
+viewport set after its frame begins stays through the clear and through the small pictures drawn for
+rounded corners. The damage tracker opens its own frame, so this path may need its own loop from
+back to front, which must leave out what is covered as the tracker does.
+
+The other way, wrapping each element to halve its geometry, is not proposed: it rounds each piece by
+itself, so that pieces which meet can open a seam, and the corner cut works from whole pixels.
+
+**Every kind of element it touches.** What is behind a blur can be any of them.
+
+| Element | What the half size does to it |
+| --- | --- |
+| `Surface`, `Crop`, `Beside`, `Leaving`, `Full` (the wallpaper and the whole-pass pictures) | sampled at half size: where the source is one pixel to a screen pixel, each new pixel is the average of four |
+| `Memory`, `Snapped` (cursor, painter, title bars, shadows) | the same; the shadows are soft already |
+| `Solid`, `SnappedSolid`, `Black` | nothing: flat color |
+| `Rounded`, `RoundedLayer` | the corner program finds its place from `gl_FragCoord`, which is now halved: its `to_px` must be told |
+| `Material` (a blurred window under another) | the same, in the material's program; its picture is sampled as before |
+| `Fill` | sampled; its program does not use `gl_FragCoord` |
+
+A straight edge at an odd pixel becomes one mixed pixel, which is what the filter's first step makes
+of it today. A corner's one pixel of smoothing becomes half a pixel of the small picture, or is
+widened to one: judged by the pictures.
+
+**Where it does not apply.** A region with an odd side (cut off by an output of odd size) is drawn
+as today: the half-size picture would average the clear color into its last row. The same where the
+chain has one halving only. The processor's painter (pixman) shrinks by its own way and is not
+touched, nor is `draw_onto` for a popup that leaves.
+
+**Shared steps.** The shared picture's first level goes too: parts are placed on a grid of half the
+size. Blurs shared and alone must still give the same bytes (`material_shared`).
+
+**What changes in the pictures.** Not the same to the byte. Today's first step takes five taps, a
+little wider than an average of four. After five more halvings and a deviation of 60 pixels the
+difference in a still picture should be too small to see. The risk is movement: fine lines or text
+moving behind glass could make it shimmer. Both are guesses.
+
+**How it is judged.**
+
+- A test word that draws full size again, so that one compositor gives both pictures.
+- Still pictures of the same scene, both ways: the largest and the mean difference of a channel, on
+  a busy background, text, one-pixel lines and rounded windows over one another.
+- Lines of one pixel moved one pixel at a time behind a blur: how much a fixed pixel of the blurred
+  picture varies from frame to frame, both ways. The cut must not raise it visibly.
+- The `materials`, `blur_look` and `material_shared` steps pass, and no tolerance is widened for it.
+- The owner sees both, side by side, before it is kept.
+- On a real card, `card_times`' steps before and after.
+
+**What it saves, in pixels, for one blur with one window behind it.** Today the drawing and the
+first halving write 1.25 times the region and read the region 1.25 times over. The cut writes a
+quarter of the region. Each further window behind saves three quarters of the region more, in the
+drawing and in its sampling. The rest of the chain writes under half of the region, as before.
+
+| Blur, and the screen | Region read | Pixels no longer written | No longer read by the halving |
+| --- | --- | --- | --- |
+| The dock, 2560x1600 | 0.64 million | 0.64 million | 0.80 million |
+| The dock, 5120x2880 | 1.13 million | 1.13 million | 1.41 million |
+| A sidebar the window's height, 2560x1600 | 1.43 million | 1.43 million | 1.79 million |
+| A sidebar the window's height, 5120x2880 | 2.58 million | 2.58 million | 3.23 million |
+
+A blurred window over N windows saves, more exactly, the region times (0.75 N + 0.25) in writes.
+What this is worth in time the pixels do not say: a card that draws in tiles, small steps and its
+clock all come between.
+
