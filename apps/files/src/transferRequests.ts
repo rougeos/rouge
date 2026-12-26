@@ -3,6 +3,7 @@
 import { randomUUID } from "node:crypto";
 import type { LiveDb } from "@rouge-kit/live-query";
 import type { TransferAttempt, TransferResult } from "./transferQueue.ts";
+import { writeFilesDb } from "./writeFilesDb.ts";
 
 const TABLES = ["transfer_requests"];
 const READ = "SELECT session, state, request, progress, result FROM transfer_requests ORDER BY rowid";
@@ -51,15 +52,6 @@ export class TransferRequests {
     return this.db.subscribe(this.db.entry(READ, [], TABLES), notify);
   }
 
-  private write<T>(change: () => T) {
-    return this.db.transaction(() => {
-      if (this.db.get<{ user_version: number }>("PRAGMA user_version")?.user_version !== 5) {
-        throw new Error("Unsupported Files database version");
-      }
-      return change();
-    });
-  }
-
   // A nested transaction can return after just a savepoint. A one-shot
   // live read hands off the bindings only after the outer commit. LiveDb
   // writes are synchronous, so even a silent rollback releases them this turn.
@@ -75,7 +67,7 @@ export class TransferRequests {
       }
     });
     try {
-      this.write(() => {
+      writeFilesDb(this.db, () => {
         for (const { request, result } of items) {
           const values = [batch, JSON.stringify(request), result ? "answered" : "pending",
             result ? JSON.stringify(result) : null, request.id, this.session];
@@ -100,25 +92,25 @@ export class TransferRequests {
     const claimed = this.db.entry(`SELECT 1 FROM transfer_requests
       WHERE id = ? AND session = ? AND request = ? AND state = 'claimed'`, key, TABLES);
     if (this.db.current(claimed).length) return false;
-    const changed = this.write(() => this.db.run(`UPDATE transfer_requests SET state = 'claimed'
+    const changed = writeFilesDb(this.db, () => this.db.run(`UPDATE transfer_requests SET state = 'claimed'
       WHERE id = ? AND session = ? AND request = ? AND state = 'pending'`, key, TABLES).changes);
     return changed === 1 && this.db.current(claimed).length === 1;
   }
 
   progress(request: TransferAttempt, progress: Progress) {
-    this.write(() => this.db.run(`UPDATE transfer_requests SET progress = ?
+    writeFilesDb(this.db, () => this.db.run(`UPDATE transfer_requests SET progress = ?
       WHERE id = ? AND session = ? AND request = ? AND state = 'claimed'`,
       [JSON.stringify(progress), request.id, this.session, JSON.stringify(request)], TABLES));
   }
 
   answer(request: TransferAttempt, result: TransferResult, state: Row["state"]) {
-    this.write(() => this.db.run(`UPDATE transfer_requests SET state = 'answered', result = ?, progress = NULL
+    writeFilesDb(this.db, () => this.db.run(`UPDATE transfer_requests SET state = 'answered', result = ?, progress = NULL
       WHERE id = ? AND session = ? AND request = ? AND state = ?`,
       [JSON.stringify(result), request.id, this.session, JSON.stringify(request), state], TABLES));
   }
 
   dismiss({ request, result }: StoredAttempt) {
-    return this.write(() => this.db.run(`DELETE FROM transfer_requests
+    return writeFilesDb(this.db, () => this.db.run(`DELETE FROM transfer_requests
       WHERE id = ? AND session = ? AND request = ? AND state = 'answered' AND result = ?`,
       [request.id, this.session, JSON.stringify(request), JSON.stringify(result)], TABLES).changes === 1);
   }

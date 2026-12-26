@@ -112,6 +112,10 @@ async function fixture(t) {
     });
     host.finish("ended");
   });
+  // A watch can invalidate the preload before the browser's first render.
+  // Start row actions only once their actual Home listing is current.
+  await until(() => host.browser.snapshot && session.cache.get("") === host.browser.snapshot);
+  assert.equal(host.browser.snapshot.error, undefined);
   const chooser = async (kind, lookup, Child) => {
     const caller = new AbortController();
     const request = dialogRequest(session.cache, kind, caller.signal);
