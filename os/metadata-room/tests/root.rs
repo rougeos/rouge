@@ -6,6 +6,7 @@
 //! `TMPDIR` says where the images go (sparse, about 2 GiB written each).
 
 use std::fs;
+use std::os::unix::fs::MetadataExt;
 use std::path::PathBuf;
 use std::process::Command;
 
@@ -168,13 +169,24 @@ fn time_over_is_no_failure_and_not_tried_again_at_a_start() {
     let fs = Fs::new("time", 16);
     let limited = |seconds: &str| sh(env!("CARGO_BIN_EXE_rouge-metadata-room"), &[&fs.path("sub"), seconds]);
     let line = limited("0");
-    assert!(line.contains("goes on at the next start"), "{line}");
+    assert!(line.contains("tried again at a start of another version"), "{line}");
     assert!(!fs.filler());
     let note = fs.dir.join("top/metadata-room/slow");
-    assert_eq!(fs::read_to_string(&note).unwrap(), format!("0 {}\n", 512 << 20));
+    // Loop devices have no boot image, so no version.
+    let said = format!("- 0 {}\n", 512 << 20);
+    assert_eq!(fs::read_to_string(&note).unwrap(), said);
+    // Its data is on the disk, not the name alone: a commit writes none.
+    let inode = fs::metadata(&note).unwrap().ino();
+    let tree = sh("btrfs", &["inspect-internal", "dump-tree", "-t", "5", &fs.path("img")]);
+    assert!(
+        tree.contains(&format!("({inode} EXTENT_DATA 0)")),
+        "the note has no data on the disk"
+    );
     let line = limited("60");
     assert!(line.contains("not tried again at a start"), "{line}");
-    assert!(fs.run("sub").contains("512 of 512 MiB held"));
+    // Left by another version: tried.
+    fs::write(&note, said.replace("- ", "1.0.0 ")).unwrap();
+    assert!(limited("60").contains("512 of 512 MiB held"));
     assert!(!note.exists());
 }
 
@@ -190,7 +202,7 @@ fn what_a_cut_run_left_goes() {
         "btrfs",
         &["-q", "subvolume", "create", &fs.path("top/metadata-room/99")],
     );
-    assert!(fs.run("sub").contains("nothing to do"));
+    assert!(fs.run("sub").contains("leftovers of a cut run removed"));
     assert!(!fs.filler());
     // The anchors are looked at before the answer.
     assert!(!fs.dir.join("top/metadata-room/99").exists());
@@ -211,7 +223,13 @@ fn too_little_room_is_no_failure() {
         "fallocate",
         &["-l", &(free - (2 << 30)).to_string(), &fs.path("top/data")],
     );
-    let line = fs.run("sub");
+    // With no limit, a room that is not all there is said by the status too.
+    let o = Command::new(env!("CARGO_BIN_EXE_rouge-metadata-room"))
+        .arg(fs.path("sub"))
+        .output()
+        .unwrap();
+    assert_eq!(o.status.code(), Some(3), "{o:?}");
+    let line = String::from_utf8(o.stdout).unwrap();
     // The chunk that is there is held all the same.
     assert!(line.contains("256 of 512 MiB held"), "{line}");
     assert!(line.contains("not enough free space"), "{line}");
@@ -219,4 +237,27 @@ fn too_little_room_is_no_failure() {
     fs::remove_file(fs.path("top/data")).unwrap();
     sh("btrfs", &["filesystem", "sync", &fs.path("top")]);
     assert!(fs.run("sub").contains("512 of 512 MiB held"));
+}
+
+/// The kernel takes the new chunk before the old one is full here; the room is
+/// all held all the same within two starts, and no third writes anything.
+#[test]
+#[ignore = "needs root"]
+fn room_for_one_more_chunk_is_used() {
+    let fs = Fs::new("one", 16);
+    // All but the reserve, 2 GiB, and one chunk of 256 MiB stored twice.
+    let free: u64 = sh("df", &["-B1", "--output=avail", &fs.path("top")])
+        .split_whitespace()
+        .last()
+        .unwrap()
+        .parse()
+        .unwrap();
+    let data = free - (2 << 30) - (540 << 20);
+    sh("fallocate", &["-l", &data.to_string(), &fs.path("top/data")]);
+    sh("sync", &[]);
+    let limited = || sh(env!("CARGO_BIN_EXE_rouge-metadata-room"), &[&fs.path("sub"), "60"]);
+    let (first, second) = (limited(), limited());
+    assert!(second.contains("512 of 512 MiB held"), "{first}{second}");
+    assert!(limited().contains("nothing to do"));
+    assert!(!fs.filler() && !fs.dir.join("top/metadata-room/slow").exists());
 }

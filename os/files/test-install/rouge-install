@@ -550,6 +550,20 @@ def sh(name, *args, check=True, inp=None, binary=False, tmp=None, proxy=None):
     return Ran(p.returncode, out, err)
 
 
+def make_metadata_room(top):
+    """Room for the new partition's metadata (spec 26 section 10), so that no
+    first start waits for it. If it is not all made here, the installation
+    goes on and says it."""
+    # The staging subvolume just deleted holds its space until btrfs has
+    # cleaned it.
+    sh("btrfs", "subvolume", "sync", top, check=False)
+    r = sh("rouge-metadata-room", top, check=False)
+    if r.returncode:
+        say(f"the metadata's room was not made here, a start tries again: {(r.stderr or r.stdout).strip()[-300:]}")
+    else:
+        say(r.stdout.strip()[-300:])
+
+
 def read(path):
     with open(path) as f:
         return f.read().strip()
@@ -1035,14 +1049,8 @@ class Install:
             sh("umount", "--recursive", m)
             self.mounts.remove(m)
         sh("btrfs", "-q", "subvolume", "delete", st)
-        # Room for the new partition's metadata (spec 26 section 10), so that
-        # no first start waits for it. If it fails here, the first start does it.
         self.phase = "installed; the metadata's room being made"
-        r = sh("rouge-metadata-room", top, check=False)
-        if r.returncode:
-            say(f"the metadata's room was not made here, the first start makes it: {r.stderr.strip()[-300:]}")
-        else:
-            say(r.stdout.strip()[-300:])
+        make_metadata_room(top)
         if self.keys:
             self.phase = "installed; the SSH keys being written"
             self.same()
