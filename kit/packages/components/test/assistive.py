@@ -15,6 +15,29 @@ reading (tests/lib/session.sh assistive on):
   reads 70, and so does the client).
 - `assistive.focus.tab`: Tab from the Name field puts the focus on the Search field, and the
   client is told, by a focused state change on that object.
+- `assistive.rows.list`, `.table`, `.sidebar`: test/app/longLists.tsx, 12,000 rows in the list and in
+  the table, 60 in the sidebar (T1121). Only the rows near the view are told, never more than
+  MOST_ROWS, and each says its true place and the true number of rows (`posinset`, `setsize`), the
+  sidebar's headings and the table's header not counted. A client that scrolls the last row it is told
+  into view is told the next ones, on to the last row of all, and back up the same way. The list
+  itself states its size too, which Orca says on the way in (T1213).
+- `assistive.grid`: apps/shell/test/app/launcherHeard.tsx, the launcher's panel over five made-up apps.
+  Its grid is a table of one row and five columns, each tile a button in a cell, and an arrow key
+  still tells the chosen tile as focused (T1213).
+- `assistive.chosen`: test/app/chosenResult.tsx, a field with its results under it, as the launcher is
+  made (T1122). An arrow key that chooses the next result tells that result as focused, which is what a
+  reader says, while the field keeps the app's focus. A letter typed tells the field's text and then
+  the new first result.
+- `assistive.table`: the table in the same window, four rows under a header (T1122). It says that it
+  has four rows, and an arrow key that selects the next row makes the table tell a change of its
+  selection, which holds that row: without it Orca says nothing as the arrows move.
+- `assistive.table.count`: test/app/rowCount.tsx, a table whose rows change. Each change of the count
+  makes the table say that its attributes changed, after which its NRows is the new one; without that
+  Orca goes on saying the count it first read. A change that keeps the count says nothing, and nor does
+  scrolling 12,000 rows (`.scrolled`, T1226). Not covered: Orca drops a signal that repeats within
+  0.1 s, so after two other counts that close together it can say the first.
+- `assistive.table.places`: the same table: after rows come and go, at the end and above the others,
+  every row says its own place and the size of the table as it is now (T1226).
 
 A stored tree differs on any change of the renderer's accessibility or of its bridge. A renderer
 move lists each difference and judges it before the file moves
@@ -143,10 +166,202 @@ def tables():
         a.stop()
 
 
+# The most rows of a list that may be told at once: those in a view of 560 pt, and a few past each edge.
+MOST_ROWS = 40
+
+
+def told(c, holder):
+    """The rows under `holder` that say their place: (place, size, name, path), in order."""
+    rows = []
+
+    def go(path):
+        said = c.call(path, "org.a11y.atspi.Accessible.GetAttributes")
+        place, size = (re.search(rf"'{k}': '(\d+)'", said) for k in ("posinset", "setsize"))
+        if place:
+            name = re.search(r"<(['\"])(.*)\1>", c.prop(path, "Accessible", "Name"))
+            rows.append((int(place.group(1)), int(size.group(1)) if size else None, name.group(2) if name else "", path))
+            return
+        for _, p in c.children(path):
+            go(p)
+
+    go(holder)
+    return rows
+
+
+def rows():
+    a = App(bundle=os.path.join(HERE, "app", "dist", "longLists.mjs"), size="700x600")
+    try:
+        a.wait_first_frame()
+        a.wait_sockets()
+        a.inspect.idle(5)
+        c = Client(a.p.pid)
+        time.sleep(1.0)
+        for kind, size in (("list", 12000), ("table", 12000), ("sidebar", 60)):
+            holder = c.find(f"Long {kind}")
+            seen, wrong = [], []
+            stated = holder and c.call(holder["path"], "org.a11y.atspi.Accessible.GetAttributes")
+
+            def read():
+                now = told(c, holder["path"])
+                places = [r[0] for r in now]
+                if not now or len(now) > MOST_ROWS or places != list(range(places[0], places[0] + len(now))) \
+                        or any(r[1] != size or r[2] != f"Row {r[0]}" for r in now):
+                    wrong.append([len(now), [r[:3] for r in now[:3] + now[-2:]]])
+                seen.append([places[0], places[-1]] if places else None)
+                return now
+
+            def ask(row):
+                c.call(row[3], "org.a11y.atspi.Component.ScrollTo", "6")  # anywhere in view
+                a.inspect.idle(5)
+
+            if kind == "table":
+                with c.events() as e:
+                    for y in range(0, 6000, 240):
+                        a.inspect.call("scroll", id="table-list", y=y)
+                    a.inspect.idle(5)
+                changed = sum("AttributesChanged" in l for l in e.lines)
+                check("assistive.table.count.scrolled", bool(e.lines) and not changed, {"signals": len(e.lines), "attributes_changed": changed})
+                a.inspect.call("scroll", id="table-list", y=0)
+                a.inspect.idle(5)
+            now = holder and read()
+            begins = bool(now) and now[0][0] == 1
+            goes_on = True
+            for _ in range(3):
+                if now:
+                    last = now[-1][0]
+                    ask(now[-1])
+                    now = read()
+                    goes_on = goes_on and bool(now) and now[-1][0] > last
+            a.inspect.call("scroll", id=f"{kind}-list", y=10_000_000)
+            a.inspect.idle(5)
+            now = holder and read()
+            ends = bool(now) and now[-1][0] == size
+            for _ in range(2):
+                if now:
+                    first = now[0][0]
+                    ask(now[0])
+                    now = read()
+                    goes_on = goes_on and bool(now) and now[0][0] < first
+            sized = kind != "list" or f"'setsize': '{size}'" in stated
+            check(f"assistive.rows.{kind}", begins and goes_on and ends and sized and not wrong,
+                  {"told": seen, "of": size, "goes_on": goes_on, "wrong": wrong[:4], "the_list_states": stated})
+    finally:
+        a.stop()
+
+
+def chosen():
+    a = App(bundle=os.path.join(HERE, "app", "dist", "chosenResult.mjs"), size="700x400")
+    try:
+        a.wait_first_frame()
+        a.wait_sockets()
+        a.inspect.idle(5)
+        c = Client(a.p.pid)
+        time.sleep(1.0)
+        names = {n["path"]: n["name"] for n in c.walk()}
+
+        def does(act):
+            """What an act tells: the elements that got the focus, and those whose text changed."""
+            with c.events() as e:
+                act()
+                a.inspect.idle(5)
+            lines = [(names.get(l.split(":")[0].strip(), "?"), l) for l in e.lines]
+            return [n for n, l in lines if "StateChanged ('focused', 1" in l], [n for n, l in lines if "TextChanged" in l]
+
+        def focused(n):
+            return ([n.get("id")] if "focused" in n.get("states", []) else []) + [i for k in n.get("children", []) for i in focused(k)]
+
+        down, letter = does(lambda: key("Down")), does(lambda: typed("l"))
+        has = focused(a.inspect.call("tree"))
+        check("assistive.chosen", down[0] == ["Bravo"] and letter == (["Alpha"], ["Search"]) and has == ["field"],
+              {"down": down, "l": letter, "focused": has})
+    finally:
+        a.stop()
+
+
+def grid():
+    a = App(bundle=os.path.join(KIT, "apps", "shell", "test", "app", "dist", "launcherHeard.mjs"), size="760x700")
+    try:
+        a.wait_first_frame()
+        a.wait_sockets()
+        a.inspect.idle(5)
+        c = Client(a.p.pid)
+        time.sleep(1.0)
+        nodes = c.walk()
+        names = {n["path"]: n["name"] for n in nodes}
+        path = next(n["path"] for n in nodes if n["name"] == "Apps")
+        size = [c.prop(path, "Table", k) for k in ("NRows", "NColumns")]
+        with c.events() as e:
+            key("Right")
+            a.inspect.idle(5)
+        focused = [names.get(l.split(":")[0].strip(), "?") for l in e.lines if "StateChanged ('focused', 1" in l]
+        check("assistive.grid", size == ["(<1>,)", "(<5>,)"] and focused == ["Files"], {"rows_columns": size, "focused": focused})
+    finally:
+        a.stop()
+
+
+def table():
+    a = App(bundle=os.path.join(HERE, "app", "dist", "chosenResult.mjs"), size="700x400")
+    try:
+        a.wait_first_frame()
+        a.wait_sockets()
+        a.inspect.idle(5)
+        c = Client(a.p.pid)
+        time.sleep(1.0)
+        nodes = c.walk()
+        path = next(n["path"] for n in nodes if n["name"] == "Short table")
+        click(a, "table-alpha")
+        a.inspect.idle(5)
+        with c.events() as e:
+            key("Down")
+            a.inspect.idle(5)
+        told = [l for l in e.lines if l.split(":")[0].strip() == path and "SelectionChanged" in l]
+        reply = c.call(path, "org.a11y.atspi.Selection.GetSelectedChild", "0")
+        selected = [n["name"] for n in nodes if f"'{n['path']}'" in reply]
+        rows = c.prop(path, "Table", "NRows")
+        check("assistive.table", rows == "(<4>,)" and len(told) == 1 and [n.split()[0] for n in selected] == ["Bravo"],
+              {"rows": rows, "told": told, "selected": selected})
+    finally:
+        a.stop()
+
+
+def count():
+    a = App(bundle=os.path.join(HERE, "app", "dist", "rowCount.mjs"), size="900x500")
+    try:
+        a.wait_first_frame()
+        a.wait_sockets()
+        a.inspect.idle(5)
+        c = Client(a.p.pid)
+        time.sleep(1.0)
+        path = next(n["path"] for n in c.walk() if "Table" in n["ifaces"])
+        seen, places = [], []
+        three = ["Alpha", "Bravo", "Charlie"]
+        five = three + ["Delta", "Echo"]
+        # The press, the rows after it, and whether that is another count than before (not judged for
+        # a press that shows two one after the other, the second of which may bring the first count back).
+        for press, names, changes in (("to-study", ["Marker"], True), ("to-home", three, True), ("to-home", three, False),
+                                      ("to-grown", five, True), ("to-shrunk", ["Alpha"], True), ("to-home", three, True),
+                                      ("to-put", ["Aardvark", "Abacus"] + three, True), ("to-home", three, True),
+                                      ("shrinkGrow", five, None), ("emptyFill", three, True), ("to-shrunk", ["Alpha"], True)):
+            with c.events() as e:
+                click(a, press)
+                time.sleep(0.3)
+                a.inspect.idle(5)
+            changed = any(l.split(":")[0].strip() == path and "AttributesChanged" in l for l in e.lines)
+            now = c.prop(path, "Table", "NRows")
+            seen.append([press, now, changed, now == f"(<{len(names)}>,)" and changes in (None, changed)])
+            rows = [list(r[:3]) for r in told(c, path)]
+            places.append([press, rows, rows == [[i + 1, len(names), n] for i, n in enumerate(names)]])
+        check("assistive.table.count", all(s[-1] for s in seen), {"press_nrows_told_right": seen})
+        # A row's own place and the size it states, after rows came and went around it.
+        check("assistive.table.places", all(p[-1] for p in places), {"wrong": [p for p in places if not p[-1]]})
+    finally:
+        a.stop()
+
+
 def main():
     assistive(True)
     try:
-        for part in (controls, tables):
+        for part in (controls, tables, rows, chosen, table, grid, count):
             try:
                 part()
             except Exception as e:  # noqa: BLE001

@@ -1,13 +1,11 @@
 ---
 id: T251
 title: Fonts on our image: fallback in kit apps for every script, and the fontconfig defaults the image ships
-status: in-progress
+status: done
 owner: framework agent
 area: kit
 created: 2026-12-19
-updated: 2026-12-23T15:53Z
-blocked: waiting for the owner's answer
-waiting: the owner
+updated: 2026-12-24T09:29Z
 preview: page Thai letters: with loops or without
 ---
 
@@ -39,6 +37,10 @@ This only changes what people who read Thai see.
 2. Without loops
 
 Lean: 1
+
+## Answer
+
+- 2026-12-24T00:15Z option 2: Without loops
 
 ## Thread
 
@@ -155,10 +157,10 @@ Lean: 1
 
 ## Done when
 
-- [ ] Written down with evidence: how a kit app picks fallback fonts on Linux today, and a picture from our image of a line in Japanese, Simplified and Traditional Chinese, Korean, Arabic, Hebrew, Thai, Devanagari and emoji drawn by a kit app, each in the intended font.
-- [ ] A fontconfig defaults file agreed with the base system's coordinator and installed by its element;
+- [x] Written down with evidence: how a kit app picks fallback fonts on Linux today, and a picture from our image of a line in Japanese, Simplified and Traditional Chinese, Korean, Arabic, Hebrew, Thai, Devanagari and emoji drawn by a kit app, each in the intended font.
+- [x] A fontconfig defaults file agreed with the base system's coordinator and installed by its element;
   - fc-match gives the intended family for sans-serif, serif, monospace, system-ui, emoji and each language above.
-- [ ] Open choices put to the owner if any (the Han variant when no language is known; the emoji set, which has its own task).
+- [x] Open choices put to the owner if any (the Han variant when no language is known; the emoji set, which has its own task).
 
 ## Log
 
@@ -336,3 +338,45 @@ Lean: 1
 - 2026-12-23T15:48Z T857 has a fix for the extra memory of the first Korean line, one commit on this branch's head (8497f89e3). It is not taken in yet: the Kit coordinator was asked, and I propose to take it at the landing, before the final run.
   - Both prepared Thai files' patches apply on top of it.
 - 2026-12-23T15:53Z The Kit coordinator settled when T857's fix goes in: at the landing, in the push with the Thai file, before the last run with x86_64, with its check run for Thai too.
+- 2026-12-24T00:15Z answered: option 2 (Without loops)
+- 2026-12-24T00:16Z The owner chose the Thai letters: "Without loops" (option 2, 2026-12-24T00:15Z).
+  - Now: the branch is merged with main, takes T857's fix and the Thai file without loops, and gets its last run with x86_64.
+- 2026-12-24T00:26Z On the branch at 05868222d, pushed: main merged, T857's fix, the Thai file without loops (41,476 bytes, the hash logged before), and the check of what a script opens, for Thai too.
+  - arm64 (gh-51471761993): the first Korean line opens our own file alone in 12 of 12 starts, and in none of 12 with T857's fix taken out. start-failures, inline-text and word-breaks pass.
+  - Not judged there: the Thai check, because the runner has no Thai font, and image-fonts, because that job had not fetched the image's fonts. The next job judges both.
+- 2026-12-24T00:35Z arm64 (gh-51472930973): Thai and Korean text is drawn in our own files, pixel for pixel, at 400, 500 and 600, with the image's fonts beside them; image-fonts passes 16 of 16.
+  - The first Thai line opens our own file alone in 12 of 12 starts, and in none of 12 without T857's fix.
+  - The check skipped Thai where the machine has no Thai font, so no full run would ever have judged it. The skip was not needed and is out (ddd47a8f2).
+  - Open: with the image's fonts the check passes without the fix too, so it can't tell the two apart there. The x86_64 job (gh-51474422196) reads which files are open, to see why.
+- 2026-12-24T00:46Z x86_64 (gh-51474422196): the first Korean and the first Thai line each open our own file alone in 12 of 12 starts, and in none of 12 without T857's fix. image-fonts 16 of 16, start-failures 29 of 29, inline-text and word-breaks pass.
+  - The branch is ready to land at ddd47a8f2; it merges with main without a conflict. The image's part is a patch for the OS side, not built yet.
+- 2026-12-24T00:53Z The open point is explained (gh-51476147612, and the renderer's source): it maps a font file only from the system's own folders and reads any other into memory. The check looks at mapped files, so it can't see the image's fonts where a job unpacks them, outside those folders.
+  - On the runner's own fonts it sees them: without T857's fix the first Korean line opens 7 files of Han characters, the first Thai line 16 others, and with it none.
+  - So that pass with the image's fonts said nothing about the fault, either way. Whether the fault showed on the image itself was not tried.
+  - Nothing changes on the branch: ddd47a8f2, handed over.
+- 2026-12-24T02:33Z blocked: Waiting for the coordinator: the branch (ddd47a8f2) is in the joint tree kit/joint-g0, whose full run and landing are theirs. The image's part then goes to the OS side.
+- 2026-12-24T05:05Z Our Thai and Korean files are on main in dedf563d5; kit run 51506102329 and desktop run 51506106486, read job by job (Linux on both processors, macOS). The image's part, with the fontconfig file, goes to the OS coordinator with this landing.
+- 2026-12-24T07:30Z The image's part is on main with the desktop's pin (T1240): Thai and Korean are drawn with our own files, in the framework's apps and in others, and F1 compares the files a program drew with by their sha256.
+- 2026-12-24T07:32Z Read in the full run that landed it (51506102329), on arm64 and x86_64: image-fonts 16 of 16, with Thai and Korean in our own files at 400, 500 and 600; the first line of each opens our own file alone in 12 of 12 starts; start-failures 29 of 29.
+  - The font files and the check on main are the same as those handed over.
+  - macOS: both jobs pass, but neither has a check of Thai or Korean text, so nobody has looked at our two files there.
+  - Nothing is open on the building side. The three items of Done when are the coordinator's to judge: item 1 asks for a picture from our image, and what I have is drawn with the image's fonts in a job, not on the image itself.
+- 2026-12-24T07:33Z checked: A fontconfig defaults file agreed with the base system's coordinator and installed by its element;
+- 2026-12-24T07:33Z checked: Open choices put to the owner if any (the Han variant when no language is known; the emoji set, which has its own task).
+- 2026-12-24T07:33Z blocked: One thing is left: a picture taken on the image itself, with a line in each script. The OS coordinator takes it with the next desktop pin.
+- 2026-12-24T09:27Z Looked at on the test PC (image 1.20261224.4875), in Files: names in 15 scripts and emoji are all drawn, no empty box, Japanese and Chinese forms each in their own names.
+  - One finding for the table's side: an Arabic or Hebrew name stands at the right end of its column, far from its icon. Kit and Apps have it.
+- 2026-12-24T09:28Z checked: Written down with evidence: how a kit app picks fallback fonts on Linux today, and a picture from our image of a line in Japanese, Simplified and Traditional Chinese, Korean, Arabic, Hebrew, Thai, Devanagari and emoji drawn by a kit app, each in the intended font.
+- 2026-12-24T09:28Z The picture from our image is taken: the OS side photographed the test PC (image 1.20261224.4875) with Files showing names in every script of the goal, and I looked at it.
+  - Thai is drawn without loops, with its marks in place; Korean, Japanese, both kinds of Chinese, Arabic, Hebrew, Devanagari and emoji are all drawn, with no empty box. Item 1 is checked.
+  - Which font draws each one is read from the check image-fonts, pixel by pixel, not from this picture.
+  - Seen beside it, and not a matter of fonts: a name that begins in Arabic or Hebrew stands at the far end of the Name column, away from its icon. The OS side asked Kit for a task.
+- 2026-12-24T09:29Z done
+
+## Result
+
+On main and in the image. Our apps draw Japanese, both kinds of Chinese, Korean, Arabic, Hebrew, Thai, Devanagari and emoji, each in the intended font, with no empty box.
+
+- Thai is without loops and Korean is Pretendard's, both cut and renamed, as the owner chose.
+- The OS side took the picture on the test PC, and I looked at it. The check image-fonts compares the letters pixel by pixel on both processor types.
+- Two things go on in tasks of their own: a name in Arabic or Hebrew stands at the wrong end of its row, and a check of the two files on a Mac.

@@ -14,6 +14,8 @@ macro_rules! eprintln {
     ($($part:tt)*) => { crate::lines::say(::std::format_args!($($part)*)) };
 }
 
+pub mod app_data;
+pub mod app_folders;
 pub mod apps;
 pub mod backend;
 pub mod bindings;
@@ -27,6 +29,7 @@ pub mod filters;
 #[cfg(unix)]
 pub mod fs;
 pub mod globs;
+pub mod icon_fit;
 pub mod image;
 pub mod inspect;
 pub mod launch;
@@ -41,8 +44,10 @@ pub mod paragraph;
 pub mod picture;
 pub mod props;
 pub mod protocol;
+pub mod record;
 pub mod review;
 pub mod role;
+pub mod row_keys;
 pub mod scroll_fade;
 pub mod edge_fade;
 pub mod shell;
@@ -54,6 +59,8 @@ pub mod system_menu;
 pub mod template;
 pub mod theme;
 pub mod tree;
+#[cfg(target_os = "linux")]
+pub mod turns;
 pub mod unread;
 pub mod zoom_view;
 
@@ -63,3 +70,5 @@ pub type NodeId = u32;
 /// The root of the tree: the window's content. It is not a node; children inserted into it are
 /// the window's top-level elements.
 pub const ROOT: NodeId = 0;
+/// What a window draws that is not there now: no node ([`tree::Tree::drawn_in`]).
+pub const NOWHERE: NodeId = NodeId::MAX;

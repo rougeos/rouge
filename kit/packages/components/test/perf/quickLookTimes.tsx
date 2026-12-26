@@ -35,7 +35,7 @@ const KEYMAP = defineShortcuts([ShowQuickLook, CloseQuickLook], {
 });
 
 const tell = (seen: string, more: object = {}) => writeSync(1, `${JSON.stringify({ seen, at: Date.now(), ...more })}\n`);
-const read: typeof readPicture = HELPER ? request => readWith(HELPER, request) : readPicture;
+const read: typeof readPicture = HELPER ? request => readWith({ command: [HELPER], isInFlatpak: false }, request) : readPicture;
 
 async function smallOf(path: string) {
   const file = await open(path, "r");

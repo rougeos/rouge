@@ -1,0 +1,4 @@
+/* The app of tests/bench/app_frame.mjs. */
+@import "tailwindcss/theme" theme(inline);
+@import "tailwindcss/utilities";
+@import "@rouge-kit/style/utilities.css";

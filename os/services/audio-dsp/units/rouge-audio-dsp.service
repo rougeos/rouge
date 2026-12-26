@@ -1,4 +1,4 @@
-# Hardware-agnostic speaker protection lease and ceiling service (Stage C1a).
+# Hardware-agnostic Stage 1 signal-path speaker protection service (T600).
 # No [Install]: enabled only by hardware variants; exits 0 when no profile matches.
 [Unit]
 Description=Rouge speaker protection service
@@ -44,7 +44,7 @@ LockPersonality=yes
 MemoryDenyWriteExecute=yes
 SystemCallArchitectures=native
 SystemCallFilter=@system-service
-SystemCallFilter=~@privileged @resources @ipc @network-io @mount @module @raw-io @reboot @swap @clock @cpu-emulation @debug @obsolete
+SystemCallFilter=~@privileged @resources @ipc @network-io @mount @module @raw-io @reboot @swap @clock @cpu-emulation @debug @obsolete @aio
 # glibc on aarch64 uses prlimit64 for getrlimit() at process start.
 SystemCallFilter=prlimit64
 SystemCallErrorNumber=EPERM

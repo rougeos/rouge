@@ -432,7 +432,7 @@ const PopoverDemo: FC = () => {
         <Button testID="pop-trigger" isOpen={open} popup="dialog" onPress={() => setOpen(true)}>Details</Button>
       </Line4>
       {open ? (
-        <Popover anchor="pop-trigger" label="Details" onClose={() => setOpen(false)} align="start">
+        <Popover anchor="pop-trigger" label="Details" onClose={() => setOpen(false)} align="start" testID="pop">
           <Labeled>
             <Text $weight="medium">Quarterly report</Text>
             <Text $tone="secondary">Edited 2 hours ago</Text>
@@ -625,7 +625,7 @@ export const TooltipOpen = entry("Tooltip", () => (
   </Stage>
 ), { group: "Components/Tooltip", size: [720, 260] });
 
-export const PopoverOpen = entry("Popover", () => <PopoverDemo />, { group: "Components/Popover", size: [480, 280] });
+export const PopoverOpen = entry("Popover", () => <PopoverDemo />, { group: "Components/Popover", size: [480, 280], moving: ["pop"] });
 
 export const DialogOpen = entry("Dialog", () => <DialogDemo />, { group: "Components/Dialog", size: [640, 400] });
 export const DialogDestructive = entry("Dialog: destructive", () => <DialogDemo isDestructive />, { group: "Components/Dialog", size: [640, 400] });
@@ -656,7 +656,7 @@ export const DialogGuidelines = entry("Dialog: large controls, a fixed title", (
       </JudgePopoverStage>
     </JudgeRow>
   </Stage>
-), { group: "Components/Dialog", size: [1300, 540] });
+), { group: "Components/Dialog", size: [1300, 540], moving: ["guide-pop"] });
 
 export const DialogLow = entry("Dialog: a low window", () => (
   <Preview>

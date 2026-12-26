@@ -1,9 +1,11 @@
 # Opening a file from an app: the caller's interface, and where the code lives
 
-The design of T625's step 1, being built on `kit/t625-default-apps`. It is the caller's side of
+**State: built** but for the chooser (T625, T850, D239). How it works now is in
+[packages/apps/README.md](../../packages/apps/README.md).
+
+The design of T625's step 1. It is the caller's side of
 "One way to open a file" in [default-apps.md](default-apps.md), written for Files (T644) and for any
-app of ours that opens a file in another. How to use it is in the package's
-[README](../../packages/apps/README.md).
+app of ours that opens a file in another.
 
 ## What an app calls
 
@@ -139,7 +141,8 @@ It runs in the calling app, with that app's permissions. No service, bus name or
 one we have, and GIO is not linked or run: this step writes no default.
 
 **How an app is started:**
-- **On the bus**, when the entry says `DBusActivatable` and is not a Flatpak's: all of ours. An entry of
+- **On the bus**, when the entry says `DBusActivatable`, or our own `X-Rouge-OnBus=true` (all of ours;
+  T1315), and is not a Flatpak's. An entry of
   the image's with no unit of the image's is not used: nothing would tell who holds its name.
 - **By its `Exec` line** otherwise. A Flatpak always goes this way, with its file forwarding: on the
   bus it would get a path that its sandbox cannot see.
@@ -290,7 +293,7 @@ namespaces is skipped. Nor a real Flatpak, nor Files as the caller: both are rea
 - **Only shells are known by name.** An entry that gives the file's name to another program as its code
   (`python -c %f`) is taken: its own author asked for that, and could as well run anything else.
 
-## Several files in one call (T850, being built)
+## Several files in one call (T850)
 
 A person selects sixteen photographs and presses Return. The kit coordinator, 2026-12-23: that "is not a corner
 case".
@@ -409,7 +412,7 @@ beside one that answers, and giving that up; an app that is busy, asked again un
 **A known limit:** 256 addresses near the longest a path may be, for a program that takes them (`%U`), are more than
 the system lets a program be given. It does not start, and each file is `startFailed`.
 
-## An app that only shows files (D239; decided, not built)
+## An app that only shows files (D239)
 
 The owner's ruling of 2026-12-23: a file that a person gives to an app, from Files or in an Open dialog, is the
 app's to read and to save. "An app that says it only shows files gets reading only."

@@ -210,7 +210,9 @@ The lint also refuses, on a product image, `socket session-bus` and
 `socket system-bus` (the raw bus socket passes every name and portal
 rule), and on any image `socket fallback-x11` without `socket x11`: an
 app that does not ask for Wayland gets X11 through it, even in a
-Wayland session, so it is X11.
+Wayland session, so it is X11. On any image it refuses
+`socket inherit-wayland-socket`, and `socket OPEN-ANY` with it: this
+socket is never given.
 
 ## What each image carries
 
@@ -219,8 +221,9 @@ Wayland session, so it is X11.
   `os/files/product-absent`). It follows D190: given are the network,
   Wayland, sound (the PulseAudio socket), the graphics card, a private
   `/dev/shm`, the Documents and Flatpak portals, the file chooser and the
-  network monitor. In a `#yes` block, because no dialog can say yes
-  yet: the user's folder and notifications. In an `#open` block, asked
+  network monitor, and two style files to read (below). In a `#yes`
+  block, because no dialog can say yes yet: the user's folder and
+  notifications. In an `#open` block, asked
   again: a short list of session bus names (the app menu registrar,
   StatusNotifierWatcher, the screensaver's inhibit, FileManager1) and the other desktop-portal interfaces (Secret,
   Settings and Trash among them). Everything else is refused: the whole
@@ -228,6 +231,27 @@ Wayland session, so it is X11.
   other programs' names and portal names, the raw PipeWire socket, the
   ssh and GnuPG agents, the shared keyring, X11, `ipc`, 32-bit code,
   KVM, Bluetooth, raw USB, smart cards, `--devel` and other runtimes.
+- **The two style files** (D235, T761, T1188), on the owner's word:
+  `filesystem xdg-config/gtk-4.0/gtk.css:ro` and
+  `filesystem xdg-config/gtk-3.0/gtk.css:ro`, in the ceiling and in the
+  image's global override, so that every app has them (our own apps that
+  get no folder, `no-folders.list`, have neither). The desktop writes them
+  to raise GTK's text to the system's size. Never their folders:
+  `gtk-3.0/bookmarks` holds the places saved in the file dialog. An app
+  reads them at `$XDG_CONFIG_HOME/gtk-4.0/gtk.css`, in its own folder,
+  where patch `0008` makes the folder around the file: without it Flatpak
+  leaves the mount out of a new app and says nothing. In the person's
+  settings, a link is not followed: the entry gives this file and no other.
+  **A gtk.css that is a link, or in a linked folder, does not reach sandboxed
+  apps**; the start says so. A link or a file that
+  an app put where that folder or file goes is not followed: the entry is
+  left out of its folder, and the start prints a line that says so. A file
+  that does not exist is no error; one that is replaced reaches apps
+  started after that. The stylesheet must hold its rules itself: a file it
+  imports is not given. `flatpak run` finds the files through its own
+  `XDG_CONFIG_HOME`, which the session gives to every process of the
+  person's service manager (`50-rouge-session`); started without it, an app
+  gets neither.
 - **Product image**: no ceiling file, so no app is granted anything,
   and every start prints the "Nothing is granted" line. This changes
   when D184's rulings give a product list.
@@ -240,6 +264,15 @@ file passes. Test F9 of `os/tests/accounts.py` puts a
 strict ceiling in place in the TEST image and checks that each widening
 measured in the audit is capped; on a Flatpak without the patch, each of
 them escapes and F9 fails.
+
+Test F16 checks what the file rules are for (T255): an app that asks for
+every folder, in its manifest, by the person's override and on the command
+line, cannot write a unit, a drop-in of the compositor's unit, an autostart
+entry, a D-Bus service file or a PipeWire configuration where the session
+reads them. The same writes by the person succeed, and the service manager
+and the bus are asked whether they know the files, so a place that they
+stopped reading fails the test (PipeWire is not asked). The image's override
+closes the manifest's way; the ceiling closes the two others.
 
 ## The ceiling and the first-launch dialog
 
@@ -304,7 +337,8 @@ These are other pieces of D184's work, not done by the ceiling:
   grant files;
 - PipeWire's rules (what an app with the PipeWire socket may capture);
 - a network for apps without the host's loopback;
-- the compositor's security context for Wayland clients;
+- what the compositor offers an app, which is its own to say
+  ([apps.md](apps.md#what-the-compositor-offers-an-app-in-a-sandbox));
 - anything about the portals themselves: a listed portal answers as it
   does today, with or without asking the person.
 

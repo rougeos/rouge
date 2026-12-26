@@ -1,0 +1,53 @@
+diff --git a/crates/rune-runtime/src/runtime/commit/flatten/text_prep.rs b/crates/rune-runtime/src/runtime/commit/flatten/text_prep.rs
+index c6a73943..73889c7e 100644
+--- a/crates/rune-runtime/src/runtime/commit/flatten/text_prep.rs
++++ b/crates/rune-runtime/src/runtime/commit/flatten/text_prep.rs
+@@ -229,6 +229,18 @@ fn scrub_redacted_text_cold(t: &mut TextSpec, input: Option<&InputSpec>) {
+     } else {
+         input.and_then(|i| crate::runtime::hooks::input_prep_flags(i).forced_dir).map_or(dir, crate::el::TextDir::Fixed)
+     };
++    // A one-line field stands by its own text. A right-to-left one that nothing gave a
++    // direction is given its own, which lays it out the same and tells `text_x` it is not a label.
++    let dir = match input {
++        Some(i)
++            if dir == crate::el::TextDir::Auto
++                && !t.wrap
++                && crate::Direction::of(t.display_str(Some(i))) == Some(crate::Direction::Rtl) =>
++        {
++            crate::el::TextDir::Fixed(crate::el::Flow::Rtl)
++        }
++        _ => dir,
++    };
+     if t.dir() != dir {
+         if input.is_none()
+             && (t.strong_count() > 1 || t.weak_count() > 0)
+diff --git a/crates/rune-runtime/src/runtime/commit/text_layout.rs b/crates/rune-runtime/src/runtime/commit/text_layout.rs
+index 362c97af..0a54169b 100644
+--- a/crates/rune-runtime/src/runtime/commit/text_layout.rs
++++ b/crates/rune-runtime/src/runtime/commit/text_layout.rs
+@@ -163,11 +163,25 @@ fn layout_wrap_width(flow: TextFlow<'_>) -> Option<f32> {
+ /// alignment aligns each line inside the wrap width itself, so it starts at `x0`. A right-to-left
+ /// paragraph (`flow`, its layout's base level) starts at its right edge; wrapped RTL lines use
+ /// [`text_x_flow`] to align against the layout's wrap advance rather than `full_width`.
++///
++/// One line that reads right to left by its own letters only (no element gave it a direction)
++/// keeps the edges of the interface, which runs left to right, while it fits: as CSS's `start`
++/// and `end` follow `direction`, not the text. One that does not fit stays by its own letters,
++/// so that it is cut at its end. The two rules meet where the line is as wide as its room, so
++/// nothing jumps there, and no rounding of a measured width can switch a line between them.
+ #[doc(hidden)] pub fn text_x(spec: &TextSpec, x0: f32, x1: f32, width: f32, flow: crate::el::Flow) -> f32 {
+     use crate::el::Flow;
+     if line_alignment(spec) != crate::text::Alignment::Start || (flow == Flow::Rtl && spec.wrap) {
+         return x0;
+     }
++    // `content` is read directly: a plain field's is empty, its text being the edit's.
++    if flow == Flow::Rtl && spec.dir() == crate::el::TextDir::Auto && !spec.content.contains('\n') {
++        match spec.align {
++            Align::Start => return (x1 - width).min(x0),
++            Align::End => return (x1 - width).max(x0),
++            Align::Center => {}
++        }
++    }
+     match (spec.align, flow) {
+         (Align::Start, Flow::Ltr) | (Align::End, Flow::Rtl) => x0,
+         (Align::Center, _) => x0 + (x1 - x0 - width) * 0.5,

@@ -1,12 +1,11 @@
 ---
 id: T1112
 title: Files — Enter a folder on the first assistive Open action
-status: in-progress
+status: done
 owner: Files session agent
 area: apps
 created: 2026-12-23
-updated: 2026-12-23T23:50Z
-blocked: Waiting for the joint Kit checks on both Linux targets and coordinator landing.
+updated: 2026-12-24T05:06Z
 parent: T1105
 ---
 
@@ -20,7 +19,7 @@ Keep the stale visit and selection checks for desktop requests and chooser callb
 
 - [x] Reproduce the missed first Open. Cover an unselected folder, an already selected folder, Back, and changing selection or location after capturing a callback. Verify the file remains selectable without an Open action.
 - [x] Review the fix with the real session and affected checks. Keep retained dialog and desktop callbacks from changing a later visit. Check types and structure.
-- [ ] On the built app invoke one Open on an unselected folder through AT-SPI, then one Back. Check both Linux targets with Kit and land. Keep spoken or braille verification separate.
+- [x] On the built app invoke one Open on an unselected folder through AT-SPI, then one Back. Check both Linux targets with Kit and land. Keep spoken or braille verification separate.
 
 ## Log
 
@@ -44,3 +43,14 @@ Keep the stale visit and selection checks for desktop requests and chooser callb
 - 2026-12-23T23:49Z blocked: Waiting for the joint Kit checks on both Linux targets and coordinator landing.
 - 2026-12-23T23:49Z Apps replayed the reviewed patch and all 206 relevant checks passed. Built Linux arm64 run gh-51466578287 verified both production source hashes. One public Open entered Study on all three trials, including both previously missed attempts. One Back restored Study each time. Both target checks and landing remain.
 - 2026-12-23T23:50Z Verified the signature and compared all four committed files with the reviewed patch. Sent 2ad095f31 to Kit for joint verification with T1098 and T1103.
+- 2026-12-24T00:12Z Kit included the Files opening fix alongside T910 in its seventh integration tree. Awaiting the combined Linux run.
+- 2026-12-24T02:50Z Verified that 80247b576 in kit/joint-g0 carries the reviewed 2ad095f31 change. Applying the eleven Apps changes to main reproduced every Apps file at 5064ce351. The shared Linux checks are still pending.
+- 2026-12-24T04:11Z In shared Kit run 51506102329 at 02425fd8d. Applied the 17 Apps changes to main separately and matched the complete Apps source tree. Arm64 was still running at 04:08 UTC. The x86_64 jobs follow it. T1212 tracks the joint follow-up.
+- 2026-12-24T05:06Z unblocked
+- 2026-12-24T05:06Z Landed as 7f5f00aa0 on main. Compared all of apps and kit at 3687a4105 with the tested 02425fd8d8. Both match. Read the arm64 and x86_64 results of 51506102329. Each passed 630 app tests and 65 Files window checks. Two tests for an absent decoder skipped on each.
+- 2026-12-24T05:06Z checked: On the built app invoke one Open on an unselected folder through AT-SPI, then one Back. Check both Linux targets with Kit and land. Keep spoken or braille verification separate.
+- 2026-12-24T05:06Z done
+
+## Result
+
+An assistive Open enters a folder on the first action even when it was unselected. The arm64 Linux run in T1224 opened it and returned with Back. Kit T1226 tracks a stale spoken row count. Installed checks remain in T1105.

@@ -77,6 +77,10 @@ pub struct Decl {
     /// `reserves = yes`: the piece keeps space from windows (an exclusive
     /// zone), so READY=1 waits for that zone (shell.rs; T351).
     pub reserves: bool,
+    /// `shows = no`: the piece makes no surface (a service that only
+    /// listens), so READY=1 does not wait for it (shell.rs; T1505). Cannot be
+    /// with `reserves = yes` or a `launcher`, which are surfaces of its.
+    pub shows: bool,
     /// `feed = yes`: the piece is handed the focused window's feed (feed.rs;
     /// T431). Only a piece that shows it asks.
     pub feed: bool,
@@ -88,6 +92,10 @@ pub struct Decl {
     /// on, and says there which one the person stops (awake.rs; T868). Needs
     /// `feed = yes`.
     pub awake: bool,
+    /// `apps = yes`: the piece is told on its feed how each of the person's
+    /// apps is, and may have it asked or a program ended there (apps.rs; T662).
+    /// Needs `feed = yes`.
+    pub apps: bool,
     /// `launcher = com.example.Shell.launcher`: the namespace of the layer
     /// surface of its that is kept off the screen and shown at the launcher's
     /// key (launcher.rs; T972). Needs `feed = yes`.
@@ -100,7 +108,8 @@ pub fn parse_text(text: &str) -> Result<Option<Decl>, String> {
     if text.chars().all(|c| is_blank(c) || c == '\n') {
         return Ok(None);
     }
-    let (mut command, mut order, mut reserves, mut feed, mut keys, mut awake, mut launcher) = (None, None, None, None, None, None, None);
+    let (mut command, mut order, mut reserves, mut shows, mut feed, mut keys, mut awake, mut apps, mut launcher) =
+        (None, None, None, None, None, None, None, None, None);
     for (n, line) in text.split('\n').enumerate() {
         let line = line.trim_matches(is_blank);
         if line.is_empty() || line.starts_with('#') {
@@ -114,9 +123,11 @@ pub fn parse_text(text: &str) -> Result<Option<Decl>, String> {
             "command" => &mut command,
             "order" => &mut order,
             "reserves" => &mut reserves,
+            "shows" => &mut shows,
             "feed" => &mut feed,
             "keys" => &mut keys,
             "awake" => &mut awake,
+            "apps" => &mut apps,
             "launcher" => &mut launcher,
             _ => return Err(format!("line {}: unknown key `{key}`", n + 1)),
         };
@@ -142,6 +153,14 @@ pub fn parse_text(text: &str) -> Result<Option<Decl>, String> {
         Some("yes") => true,
         Some(r) => return Err(format!("`reserves` must be `yes` or `no`, not `{r}`")),
     };
+    let shows = match shows.as_deref() {
+        None | Some("yes") => true,
+        Some("no") => false,
+        Some(s) => return Err(format!("`shows` must be `yes` or `no`, not `{s}`")),
+    };
+    if reserves && !shows {
+        return Err("`reserves = yes` keeps space with a surface, so it cannot be `shows = no`".into());
+    }
     let feed = match feed.as_deref() {
         None | Some("no") => false,
         Some("yes") => true,
@@ -163,6 +182,14 @@ pub fn parse_text(text: &str) -> Result<Option<Decl>, String> {
     if awake && !feed {
         return Err("`awake = yes` comes on the feed, so it needs `feed = yes`".into());
     }
+    let apps = match apps.as_deref() {
+        None | Some("no") => false,
+        Some("yes") => true,
+        Some(a) => return Err(format!("`apps` must be `yes` or `no`, not `{a}`")),
+    };
+    if apps && !feed {
+        return Err("`apps = yes` comes on the feed, so it needs `feed = yes`".into());
+    }
     if let Some(l) = &launcher {
         if l.is_empty() || l.len() > MAX_NAMESPACE || !l.bytes().all(|b| b.is_ascii_alphanumeric() || matches!(b, b'.' | b'-' | b'_')) {
             return Err(format!("`launcher` must be a surface's namespace (letters, digits, `.`, `-` and `_`, at most {MAX_NAMESPACE}), not `{l}`"));
@@ -171,7 +198,10 @@ pub fn parse_text(text: &str) -> Result<Option<Decl>, String> {
             return Err("`launcher` is told on the feed, so it needs `feed = yes`".into());
         }
     }
-    Ok(Some(Decl { order, argv, reserves, feed, keys, awake, launcher }))
+    if launcher.is_some() && !shows {
+        return Err("`launcher` is a surface of the piece's, so it cannot be `shows = no`".into());
+    }
+    Ok(Some(Decl { order, argv, reserves, shows, feed, keys, awake, apps, launcher }))
 }
 
 /// The program, resolved and checked; the resolved path is what runs.
@@ -368,6 +398,9 @@ pub fn read(folders: &[PathBuf], strict: bool) -> Vec<ShellProc> {
     for name in one_with(|d| &mut d.awake, &mut list) {
         tracing::warn!("shell piece `{name}`: `awake = yes` refused, an earlier piece has it; it starts without");
     }
+    for name in one_with(|d| &mut d.apps, &mut list) {
+        tracing::warn!("shell piece `{name}`: `apps = yes` refused, an earlier piece has it; it starts without");
+    }
     for name in one_with(|d| &mut d.launcher, &mut list) {
         tracing::warn!("shell piece `{name}`: `launcher` refused, an earlier piece has it; it starts without");
     }
@@ -405,7 +438,7 @@ mod tests {
     }
 
     fn decl(order: u32, argv: &[&str]) -> Option<Decl> {
-        Some(Decl { order, argv: argv.iter().map(|a| a.to_string()).collect(), reserves: false, feed: false, keys: false, awake: false, launcher: None })
+        Some(Decl { order, argv: argv.iter().map(|a| a.to_string()).collect(), reserves: false, shows: true, feed: false, keys: false, awake: false, apps: false, launcher: None })
     }
 
     #[test]
@@ -449,6 +482,19 @@ mod tests {
     }
 
     #[test]
+    fn apps_is_yes_or_no_and_needs_the_feed() {
+        let d = parse_text("command = /a\nfeed = yes\napps = yes\n").unwrap().unwrap();
+        assert!(d.apps && d.feed && !d.awake);
+        assert!(!parse_text("command = /a\nfeed = yes\napps = no\n").unwrap().unwrap().apps);
+        assert!(!parse_text("command = /a\nfeed = yes\n").unwrap().unwrap().apps);
+        for bad in ["true", "", "YES"] {
+            assert!(parse_text(&format!("command = /a\nfeed = yes\napps = {bad}\n")).is_err(), "{bad}");
+        }
+        assert_eq!(parse_text("command = /a\napps = yes\n").unwrap_err(), "`apps = yes` comes on the feed, so it needs `feed = yes`");
+        assert_eq!(parse_text("command = /a\nfeed = yes\napps = yes\napps = yes\n").unwrap_err(), "line 4: `apps` given twice");
+    }
+
+    #[test]
     fn launcher_is_a_namespace_and_needs_the_feed() {
         // T972.
         let d = parse_text("command = /a\nfeed = yes\nlauncher = com.example.Shell.launcher\n").unwrap().unwrap();
@@ -463,13 +509,16 @@ mod tests {
 
     #[test]
     fn only_the_first_piece_that_asks_has_the_keys() {
-        let keyed = |order| Decl { order, argv: vec!["/a".into()], reserves: false, feed: true, keys: true, awake: order != 10, launcher: (order > 20).then(|| "a.b".into()) };
+        let keyed = |order| Decl { order, argv: vec!["/a".into()], reserves: false, shows: true, feed: true, keys: true, awake: order != 10, apps: order != 20, launcher: (order > 20).then(|| "a.b".into()) };
         let mut list = vec![(10, "bar".to_string(), keyed(10)), (20, "plain".to_string(), Decl { keys: false, ..keyed(20) }), (30, "late".to_string(), keyed(30)), (40, "later".to_string(), keyed(40))];
         assert_eq!(one_with(|d| &mut d.keys, &mut list), ["late", "later"]);
         assert_eq!(list.iter().map(|(_, _, d)| d.keys).collect::<Vec<_>>(), [true, false, false, false]);
         // T868: the same, each on its own.
         assert_eq!(one_with(|d| &mut d.awake, &mut list), ["late", "later"]);
         assert_eq!(list.iter().map(|(_, _, d)| d.awake).collect::<Vec<_>>(), [false, true, false, false]);
+        // T662: and the apps.
+        assert_eq!(one_with(|d| &mut d.apps, &mut list), ["late", "later"]);
+        assert_eq!(list.iter().map(|(_, _, d)| d.apps).collect::<Vec<_>>(), [true, false, false, false]);
         // T972: and the launcher.
         assert_eq!(one_with(|d| &mut d.launcher, &mut list), ["later"]);
         assert_eq!(list.iter().map(|(_, _, d)| d.launcher.is_some()).collect::<Vec<_>>(), [false, false, true, false]);
@@ -487,6 +536,22 @@ mod tests {
             assert!(parse_text(&format!("command = /a\nreserves = {bad}\n")).is_err(), "{bad}");
         }
         assert_eq!(parse_text("command = /a\nreserves = yes\nreserves = yes\n").unwrap_err(), "line 3: `reserves` given twice");
+    }
+
+    #[test]
+    fn shows_is_yes_or_no_and_no_needs_no_surface() {
+        // T1505.
+        assert!(!parse_text("command = /a\nshows = no\n").unwrap().unwrap().shows);
+        assert!(parse_text("command = /a\nshows = yes\n").unwrap().unwrap().shows);
+        assert!(parse_text("command = /a\n").unwrap().unwrap().shows);
+        for bad in ["", "No", "false", "0", "no please"] {
+            assert!(parse_text(&format!("command = /a\nshows = {bad}\n")).is_err(), "{bad}");
+        }
+        assert_eq!(parse_text("command = /a\nshows = no\nshows = no\n").unwrap_err(), "line 3: `shows` given twice");
+        assert_eq!(parse_text("command = /a\nshows = no\nreserves = yes\n").unwrap_err(), "`reserves = yes` keeps space with a surface, so it cannot be `shows = no`");
+        assert!(parse_text("command = /a\nshows = no\nreserves = no\n").is_ok());
+        assert!(parse_text("command = /a\nshows = yes\nreserves = yes\n").is_ok());
+        assert_eq!(parse_text("command = /a\nfeed = yes\nlauncher = a\nshows = no\n").unwrap_err(), "`launcher` is a surface of the piece's, so it cannot be `shows = no`");
     }
 
     #[test]

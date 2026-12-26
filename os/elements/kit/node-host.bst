@@ -53,10 +53,10 @@ sources:
 - kind: git_repo
   url: github:rougeos/rouge.git
   track: main
-  ref: 829a6291cf6df1b547cb9c9f98ebeb938e86a4fc
+  ref: 013dce3f2bf62142ca5662c84077fad779c739a7
 - kind: cargo-vendor
   manifest: kit/Cargo.toml
-  ref: 0541929039523430fd7dc50a41848b195ce481f684510073e27c13f68d2faea0
+  ref: 5c10fc6de6cec7dab0d11724b2be1ae4122442c0c8a999221d13b38e20721f88
 - kind: local
   path: files/kit
   directory: os-files
@@ -116,7 +116,9 @@ config:
       echo "processors=$(nproc)"; echo "jobs=%{kit-jobs}"
       echo "features=--no-default-features --features hunspell (rune-hunspell, T042)"
       echo "kit's release profile:"; while IFS= read -r l; do case "$l" in '[profile.release'*) p=1 ;; '') p= ;; esac; [ -n "${p:-}" ] && echo "$l"; done < Cargo.toml
-    } | tee ../kit-build-settings.txt
+    }
+    # What the compile took (T257) is printed in the log and never installed:
+    # its seconds and processors differ from one build to the next (T264).
     bash ../os-files/build-measured ../kit-build-memory.txt \
       cargo build --release --frozen --offline -p kit-node-host --no-default-features --features hunspell --jobs "%{kit-jobs}"
 
@@ -134,9 +136,13 @@ config:
   - install -Dm644 kit/fonts/files/InterVariable.ttf "%{install-root}%{kitdir}/fonts/InterVariable.ttf"
   - install -Dm644 kit/fonts/files/InterVariable-Italic.ttf "%{install-root}%{kitdir}/fonts/InterVariable-Italic.ttf"
   - install -Dm644 kit/fonts/files/FiraCode-VF.ttf "%{install-root}%{kitdir}/fonts/FiraCode-VF.ttf"
+  - install -Dm644 kit/fonts/files/RougeSystemThai.ttf "%{install-root}%{kitdir}/fonts/RougeSystemThai.ttf"
+  - install -Dm644 kit/fonts/files/RougeSystemKorean.ttf "%{install-root}%{kitdir}/fonts/RougeSystemKorean.ttf"
   - install -Dm644 LICENSE "%{install-root}%{licensedir}/LICENSE"
   - install -Dm644 kit/fonts/files/Inter-LICENSE.txt "%{install-root}%{licensedir}/fonts/Inter-LICENSE.txt"
   - install -Dm644 kit/fonts/files/FiraCode-LICENSE.txt "%{install-root}%{licensedir}/fonts/FiraCode-LICENSE.txt"
+  - install -Dm644 kit/fonts/files/RougeSystemThai-LICENSE.txt "%{install-root}%{licensedir}/fonts/RougeSystemThai-LICENSE.txt"
+  - install -Dm644 kit/fonts/files/RougeSystemKorean-LICENSE.txt "%{install-root}%{licensedir}/fonts/RougeSystemKorean-LICENSE.txt"
   # Autocorrect's word lists (T343), where kit-autocorrect reads them
   # (crates/autocorrect/src/load.rs: /usr/share/rouge-kit/autocorrect), each
   # checked against the folder's SHA256SUMS. They are not under the
@@ -154,9 +160,6 @@ config:
     done < SHA256SUMS
     [ "$n" -eq 4 ] || { echo "autocorrect: $n lists in SHA256SUMS, 4 expected"; exit 1; }
     install -Dm644 NOTICE "%{install-root}%{licensedir}/data/autocorrect/NOTICE"
-  # How it was built and what it took (the measurement, T257).
-  - install -Dm644 kit-build-settings.txt "%{install-root}%{datadir}/rouge-kit/build/settings.txt"
-  - install -Dm644 kit-build-memory.txt "%{install-root}%{datadir}/rouge-kit/build/memory.txt"
   # Licences. Vendoring follows the lock file, which also holds crates this
   # build does not compile, so the check is on the crates COMPILED: cargo
   # tree for this build's package, features and platform. Each one's licence

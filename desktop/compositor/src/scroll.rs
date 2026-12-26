@@ -24,6 +24,8 @@
 //! scale. The protocol carries 256ths of a point; what a step leaves out is
 //! sent with the next (`Rest`), as a slow stroke divided by 12 would
 //! otherwise come out short.
+//! A client that reads a wheel's angle beside the distance is sent both
+//! (`Toolkit::wheel_units`).
 //!
 //! Fingers that rest on a touchpad without moving are a hold (T449): the
 //! pointer-gestures protocol's hold begin and end, sent to the pointer's
@@ -255,8 +257,8 @@ impl Speed {
     }
 }
 
-/// A divided scroll in the protocol's steps, on each axis, with what the last
-/// one left out.
+/// A scroll in steps of so many a point, on each axis, with what the last one
+/// left out.
 #[derive(Debug, Default)]
 pub struct Rest([f64; 2]);
 
@@ -266,28 +268,43 @@ impl Rest {
     }
 
     /// What is sent of `v` points on an axis now.
-    pub fn step(&mut self, axis: usize, v: f64) -> f64 {
+    pub fn step(&mut self, axis: usize, v: f64, per: f64) -> f64 {
         let all = v + self.0[axis];
-        let sent = (all * 256.0).trunc() / 256.0;
+        let sent = (all * per).trunc() / per;
         self.0[axis] = all - sent;
         sent
     }
 }
 
 impl Comp {
-    /// How many points the content under the pointer moves for one that its
-    /// client is sent.
-    pub fn points_under(&self) -> f64 {
-        let Some(surface) = self.seat.get_pointer().and_then(|p| p.current_focus()) else { return 1.0 };
-        match crate::toolkit::of(&surface) {
-            crate::toolkit::Toolkit::Unknown => 1.0,
-            toolkit => toolkit.points(self.window_of(&surface).map_or(0.0, |w| w.geometry().size.h.into())),
+    /// What the client under the pointer is sent for `v` points of a finger
+    /// on an axis: the distance, divided by what its content makes of one, and
+    /// the angle that goes with it where its toolkit reads one. Such a client
+    /// gets the distance in steps of one unit of the angle, so that the two
+    /// never differ.
+    pub fn finger_step(&mut self, axis: usize, v: f64) -> (f64, Option<f64>) {
+        let Some(surface) = self.seat.get_pointer().and_then(|p| p.current_focus()) else { return (v, None) };
+        let toolkit = crate::toolkit::of(&surface);
+        if toolkit == crate::toolkit::Toolkit::Unknown {
+            return (v, None);
+        }
+        let points = toolkit.points(self.window_of(&surface).map_or(0.0, |w| w.geometry().size.h.into()));
+        match toolkit.wheel_units() {
+            Some(units) => {
+                let sent = self.scroll_rest.step(axis, v / points, units);
+                (sent, Some(sent * units))
+            }
+            None if points == 1.0 => (v, None),
+            None => (self.scroll_rest.step(axis, v / points, 256.0), None),
         }
     }
 
     /// A scroll from the seat, sent to the client under the pointer as one
     /// axis frame.
     pub fn scroll_input(&mut self, mut s: Scroll) {
+        if self.lock.is_shut() {
+            return;
+        }
         let finger = matches!(s.source, AxisSource::Finger | AxisSource::Continuous);
         // An old button's grab keeps the focus in a window that a dialog holds
         // by now (dialogs.rs). Of a scroll only its end goes in, the fingers'
@@ -316,10 +333,11 @@ impl Comp {
                 let k = self.scroll_feel.factor(speed);
                 amount = amount.map(|a| a.map(|v| v * k));
                 self.glide_moved(s.time, amount.map(|a| a.unwrap_or(0.0)));
-                let points = self.points_under();
-                if points != 1.0 {
-                    for (i, a) in amount.iter_mut().enumerate() {
-                        *a = a.map(|v| self.scroll_rest.step(i, v / points));
+                for (i, a) in amount.iter_mut().enumerate() {
+                    if let Some(v) = *a {
+                        let (sent, angle) = self.finger_step(i, v);
+                        *a = Some(sent);
+                        s.v120[i] = angle.or(s.v120[i]);
                     }
                 }
             } else {
@@ -356,6 +374,11 @@ impl Comp {
     /// A touchpad's hold or pinch, from the seat or the check's test input:
     /// sent to the pointer's focus (Smithay keeps it to that surface's client).
     pub fn gesture_input(&mut self, device: &str, kind: Kind, step: Step, time: InputTime) {
+        // What was in progress ended with the lock, and its end, when it comes,
+        // ends nothing.
+        if self.lock.is_shut() {
+            return;
+        }
         // A client's menu keeps the pointer's focus where it was when it
         // opened (from the keyboard, another client's surface): a gesture
         // begun then is not that other client's to have.

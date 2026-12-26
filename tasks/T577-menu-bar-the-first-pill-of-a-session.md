@@ -5,7 +5,7 @@ status: in-progress
 owner: bar agent
 area: kit
 created: 2026-12-22
-updated: 2026-12-22T23:25Z
+updated: 2026-12-26T06:12Z
 blocked: the first pill's time on the laptop's real GPU, from the Mac side once the bar is on it
 ---
 
@@ -99,3 +99,6 @@ The cause is not known. The agent's guess, not checked: the session's first shap
   - Remote leftovers: both jobs removed build/t577 and reverted their job-only edits; nothing of mine is left on the slots.
 - 2026-12-22T22:32Z The findings are in the menu bar's README and in the check's KNOWN line text, carried on kit/t573-drawn-areas (10d9f5aa) so that T573's run sees them. No job numbers in tracked files.
 - 2026-12-22T23:25Z Seen in run 51189684567: on x86_64 the first pill was on time (black 1.16 s after the change, the line FIXED) while on arm64 it was not (1.75 s, KNOWN). So on software rendering the line goes either way with the runner; its mark stays, and a FIXED there is not a reason to remove it.
+- 2026-12-26T06:12Z The first pill can also be missed altogether. In main's run 51902852378 on x86_64 (5b92600d6) `menubar.caps-lock-pill` itself was red, for the first time in the 342 logs kept: its words came 2.02 s after the change, and it was never seen on the screen.
+  - Likely cause, read from the code and not shown by a trial: the pill stays 2 s, counted from the change (`useBarCenter.ts`, `show`). When its first frame takes that long, it leaves as it comes. The next slowest run had its words at 2.01 s and was seen at 2.02.
+  - What would cure it: count the stay from the first frame that is drawn. The framework has nothing yet that tells an app of that frame.

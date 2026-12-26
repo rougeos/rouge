@@ -1,12 +1,11 @@
 ---
 id: T910
 title: Preview — Open a single image at its own size in a real window
-status: in-progress
+status: done
 owner: t643-preview-window
 area: apps
 created: 2026-12-23
-updated: 2026-12-23T23:56Z
-blocked: The controlled trial passed. Review against the settled T643 design and current Kit before joining the viewer. Installed opening depends on T844. No document registration here.
+updated: 2026-12-24T05:06Z
 parent: T643
 ---
 
@@ -112,3 +111,29 @@ Keep document registration out until D239 is enforced. T685 covers a second docu
 - 2026-12-23T19:43Z checked: Check the first-document path, resizing and closing against the reviewed viewer. Record any missing public Kit support, the remaining installed checks and the two Linux results before landing.
 - 2026-12-23T19:43Z blocked: The controlled trial passed. Review against the settled T643 design and current Kit before joining the viewer. Installed opening depends on T844. No document registration here.
 - 2026-12-23T23:56Z started: Reviewing the signed window trial against current Kit and T849 after layout approval. Keeping zoom interaction work with T1120 and T1118.
+- 2026-12-23T23:58Z The signed trial changes only preview.tsx and useDocument.ts. Current main carries the same T849 source as its parent. T643 and T1014 both use a 500 × 320 minimum and a 920 × 620 fallback. Main has no launch declaration yet.
+  - Kit added Window.title for desktop and assistive clients after the trial. Preparing a small title follow-up in scratch. Host idle was 0% across two checks.
+- 2026-12-23T23:58Z unblocked: Reviewed layout approved by owner on T643. Checking the separate trial against current main without changing the registered sample.
+- 2026-12-24T00:01Z Verified the signature and reapplied just 05a258eee to an isolated copy of main 5f5a9aa19. Both source hashes match. Its parent, T849 and the current Preview app share the same source tree. The older trial branch has unrelated history.
+  - Added a one-line proposal in build/t910/review to pass the drawn title to Kit Window for the desktop and screen readers. The T1014 launcher example also predates byte paths from T663. The viewer already accepts bytes.
+  - Three samples showed 0% host idle. The bounded Linux slot check timed out. No new type, structure, app or visual tests ran. Installed first open remains with T844, T1016 and T1017.
+- 2026-12-24T00:01Z blocked: Awaiting Apps review of the window-title proposal and checks with the current Kit tree. The product manifest and installed grant remain separate.
+- 2026-12-24T00:02Z Host samples showed no idle time and the local check could not get a slot. Running scoped types, structure and the existing Preview tests on hosted arm64 gh-51469123308. The trial tree differs in Kit documentation only before applying the two Preview files and the title change. Check by 00:16 UTC if pending.
+- 2026-12-24T00:05Z unblocked: Apps approved integration after the arm64 hosted check validated the two source hashes, types, structure and 26 existing checks. Signing just the viewer change and title update on the reviewed main revision.
+- 2026-12-24T00:05Z Reviewed both changed sources with Window.title on hosted arm64 gh-51469123308. Source hashes matched. Scoped types, five structure checks and 26 existing tests passed. The no-decoder test skipped because the Linux helper was available. No gesture or installed launch result.
+- 2026-12-24T00:06Z Signed c5cc982f3a3ae80c939d869f5adf429776dc0f91 locally on kit/t910-integration with parent 5f5a9aa19ba0f2cc495ee5c9a193e91bfeb624c1. Git verified the signature and the worktree is clean.
+  - Only preview.tsx and useDocument.ts changed. Both hashes match the hosted arm64 candidate. No push, workflow or launch.
+- 2026-12-24T00:06Z blocked: Waiting for joint Kit verification on both Linux targets and coordinator landing. T1120 covers the zoom interaction separately.
+- 2026-12-24T00:06Z Apps verified the signed two-file change, compared the two sources with the hosted run and sent c5cc982f3 to Kit. Keep this first-image window separate from the motion design in T1120.
+- 2026-12-24T00:12Z Kit included the approved opening change as 1e84cfb22 in its seventh integration tree. The Mac passed types and 25 plain tests with two skips. Both Linux results are pending.
+- 2026-12-24T02:50Z Verified that 1e84cfb22 in kit/joint-g0 carries the reviewed c5cc982f3 change. Applying the eleven Apps changes to main reproduced every Apps file at 5064ce351. The shared Linux checks are still pending.
+- 2026-12-24T04:11Z In shared Kit run 51506102329 at 02425fd8d. Applied the 17 Apps changes to main separately and matched the complete Apps source tree. Arm64 was still running at 04:08 UTC. The x86_64 jobs follow it. T1212 tracks the joint follow-up.
+- 2026-12-24T05:06Z unblocked
+- 2026-12-24T05:06Z Landed as d8c3c17a4 on main. Compared all of apps and kit at 3687a4105 with the tested 02425fd8d8. Both match. Read the arm64 and x86_64 results of 51506102329. Each passed 630 app tests and 65 Files window checks. Two tests for an absent decoder skipped on each.
+- 2026-12-24T05:06Z done
+
+## Result
+
+Preview sizes the first window from the image dimensions and shares its title with the desktop. One image pixel maps to one point at Actual Size. A late answer leaves an already visible window alone.
+
+The development image launch, window choices and gesture review remain separate in T844, T685 and T1120.

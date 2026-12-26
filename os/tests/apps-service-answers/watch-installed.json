@@ -1,0 +1,19 @@
+[
+  {
+    "parameters": {
+      "jobs": [
+        {
+          "job": "18f3e0a4c0000000-1",
+          "kind": "install",
+          "id": "org.rouge.Test.Jobs.One",
+          "source": "rouge-test",
+          "by": "person",
+          "step": "done",
+          "changed": true,
+          "restart": false
+        }
+      ],
+      "updates": "off"
+    }
+  }
+]

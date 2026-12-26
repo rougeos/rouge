@@ -14,7 +14,6 @@
 //! Held keys and the caret follow the keyboard, in the renderer, whatever is said here.
 
 use crate::Host;
-use crate::host::OWN_WINDOW;
 use rune::Tx;
 
 /// The display server says that the window became the active one, or stopped being it. A window
@@ -23,35 +22,47 @@ use rune::Tx;
 pub(crate) fn activated(h: &mut Host, active: bool, tx: &mut Tx) {
     crate::trace_window("activated", &format!(r#""active":{active}"#));
     h.window_activated = Some(active);
+    crate::front::set(h.slot, active);
     if active {
         h.window_in_use = true;
+        crate::windows::note_used(h.slot);
     } else {
         left(h);
     }
+    crate::signals::focus(h);
     look(h, !active, tx);
 }
 
 /// The window gained or lost the keyboard.
 pub(crate) fn keyboard(h: &mut Host, focused: bool, tx: &mut Tx) {
+    crate::trace_window("keyboard", &format!(r#""focused":{focused}"#));
     #[cfg(feature = "overlay-surfaces")]
     let to_popup = !focused && crate::popups::has_popups(h.slot);
     #[cfg(not(feature = "overlay-surfaces"))]
     let to_popup = false;
     if focused {
+        h.focus_moved(tx);
         h.window_in_use = true;
-        if h.slot != OWN_WINDOW {
+        if crate::shell::active() {
             crate::shell::note_used_surface(h.slot);
+        } else {
+            crate::windows::note_used(h.slot);
         }
     } else if !to_popup {
         left(h);
+    }
+    // A popup of the window's own holding the keyboard leaves it where it was.
+    if h.window_activated.is_none() && !to_popup {
+        crate::front::set(h.slot, focused);
     }
     let inactive = match h.window_activated {
         Some(active) => !active,
         None if to_popup => h.window_inactive,
         None => !focused,
     };
+    crate::signals::focus(h);
     #[cfg(feature = "overlay-surfaces")]
-    crate::popups::parent_focus(h.slot, focused);
+    crate::popups::parent_focus(h, focused);
     look(h, inactive, tx);
 }
 
@@ -61,18 +72,22 @@ pub(crate) fn keyboard(h: &mut Host, focused: bool, tx: &mut Tx) {
 /// then: a bar would keep it, as it is never told that it has the keyboard.)
 #[cfg(feature = "overlay-surfaces")]
 pub(crate) fn left_from_popup(h: &mut Host) {
+    crate::front::set(h.slot, false);
     h.window_in_use = false;
     h.window_inactive = !crate::shell::active();
     crate::overlay::window_left(h);
+    crate::signals::focus(h);
     crate::trace_window("look", &format!(r#""inactive":{}"#, h.window_inactive));
 }
 
 /// A window was opened again (an app that runs without one): nothing has been said of it yet, and
 /// it starts with the active look, as a process's first window does.
 pub(crate) fn opened(h: &mut Host) {
+    crate::front::set(h.slot, false);
     h.window_activated = None;
     h.window_in_use = false;
     h.window_inactive = false;
+    crate::signals::focus(h);
 }
 
 /// The window was left: what a press outside closes is asked to close, in popups and in the

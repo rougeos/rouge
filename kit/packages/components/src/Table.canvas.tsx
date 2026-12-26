@@ -5,7 +5,7 @@ import { entry } from "@rouge-kit/canvas";
 import { decodedImage, type DecodedImage } from "@rouge-kit/react";
 import { tiwi } from "@rouge-kit/style";
 import { appWindow, file, fileImage, fileMusic, fileSpreadsheet, fileText, folder, image, music, video, type Icon as IconData } from "@rouge-kit/icons";
-import { Table, type PictureLook, type TableColumn, type TableSort } from "./table.tsx";
+import { Table, type TableColumn, type TableSort } from "./table.tsx";
 import type { ForcedState } from "./preview.tsx";
 import { Button } from "./button.tsx";
 import { List, type ListItem } from "./list.tsx";
@@ -106,7 +106,7 @@ const resizableColumns = (w: ResizeWidths): TableColumn<File>[] => [
 // Filled icons (T521) and icon tones by row (T523): folders and files whose glyphs have a filled
 // twin, and three file kinds whose glyphs have none (the image, the audio and the spreadsheet),
 // which keep their outlines; with tones, the folders in the accent and the application in the
-// primary ink, the rest in the secondary (the default).
+// primary ink, the rest in the secondary (the default). The last is disabled.
 const ITEMS: Item[] = [
   { id: "projects", name: "Projects", kind: "Folder", size: "--", icon: folder, tone: "accent" },
   { id: "receipts", name: "Receipts", kind: "Folder", size: "--", icon: folder, tone: "accent" },
@@ -116,6 +116,7 @@ const ITEMS: Item[] = [
   { id: "theme", name: "Opening Theme", kind: "MP3 Audio", size: "6.1 MB", icon: fileMusic, tone: "secondary" },
   { id: "sketch", name: "Sketchbook", kind: "Application", size: "48 MB", icon: appWindow, tone: "primary" },
   { id: "untitled", name: "Untitled", kind: "Plain Text", size: "1 KB", icon: file, tone: "secondary" },
+  { id: "locked", name: "Locked Archive", kind: "Folder", size: "--", icon: folder, tone: "accent" },
 ];
 const itemColumns = (isIconFilled: boolean, hasTones: boolean): TableColumn<Item>[] => [
   { id: "name", title: "Name", value: (f) => f.name, icon: (f) => f.icon, isIconFilled, iconTone: hasTones ? (f) => f.tone : undefined },
@@ -127,11 +128,22 @@ const ICON_ROWS = [
   { isIconFilled: true, hasTones: false, caption: "Filled" },
   { isIconFilled: false, hasTones: false, caption: "Outline" },
 ] as const;
+// The same in a list (T1141): each item says for itself whether its icon is filled and which tone it
+// has.
+const LIST_ICON_ROWS = [
+  { icons: "tones", caption: "Tones by Row" },
+  { icons: "folders", caption: "Folders Filled" },
+  { icons: "default", caption: "Default" },
+] as const;
 const ICON_CASES = [
   { look: "fill", isFocused: true, caption: "Fill, Focused" },
   { look: "accent", isFocused: true, caption: "Accent, Focused" },
   { look: "tint", isFocused: true, caption: "Tint, Focused" },
   { look: "accent", isFocused: false, caption: "Accent, Not Focused" },
+] as const;
+const LIST_ICON_CASES = [
+  ...ICON_CASES.map((c) => ({ ...c, key: `${c.look}${c.isFocused ? "" : "-rest"}`, isInactive: false })),
+  { look: "accent", isFocused: true, caption: "Accent, Inactive Window", key: "accent-inactive", isInactive: true },
 ] as const;
 
 // Pictures in rows (T642): each painted in code, at the sizes a decoder would hand over (32 pixels
@@ -161,17 +173,29 @@ const SAMPLES: readonly Sample[] = [
   { id: "broken", name: "Damaged Scan", kind: "Refused", size: "310 KB", pixels: { width: 32, height: 32, isCut: true, paint: () => [255, 0, 0, 255] } },
   { id: "waiting", name: "Not Here Yet", kind: "None so far", size: "3.3 MB" },
 ];
-const sampleColumns = (pictures: ReadonlyMap<string, DecodedImage>, pictureLook?: PictureLook): TableColumn<Sample>[] => [
-  { id: "name", title: "Name", value: (f) => f.name, icon: (f) => (f.id === "folder" ? folder : fileImage), picture: (f) => pictures.get(f.id), pictureLook },
+const sampleColumns = (pictures: ReadonlyMap<string, DecodedImage>): TableColumn<Sample>[] => [
+  { id: "name", title: "Name", value: (f) => f.name, icon: (f) => (f.id === "folder" ? folder : fileImage), picture: (f) => pictures.get(f.id) },
   { id: "kind", title: "Kind", value: (f) => f.kind, width: 110 },
   { id: "size", title: "Size", value: (f) => f.size, width: 70, isNumeric: true },
 ];
 const EMPTY_COLUMNS = sampleColumns(new Map());
-const PICTURE_LOOKS = [
-  { look: "plain", caption: "Plain: Fitted, No Decoration (the Default)" },
-  { look: "rounded", caption: "Rounded: a 3 pt Corner" },
-  { look: "outlined", caption: "Outlined: the Corner and a Hairline" },
+// A list as Messages draws its conversations, beside the table.
+const CONVERSATIONS: readonly ListItem[] = [
+  { id: "ada", title: "Ada Moreau", subtitle: "The boat leaves at nine, do not be late", avatar: "AM", accessory: "9:41" },
+  { id: "climbing", title: "Climbing Group", subtitle: "Saturday works for me", avatar: "CG", accessory: "9:12" },
+  { id: "noor", title: "Noor Haddad", subtitle: "I sent you the plans", avatar: "NH", accessory: "Yesterday" },
+  { id: "jonas", title: "Jonas Lind", subtitle: "Thank you!", avatar: "JL", accessory: "Monday" },
+];
+const FOCUS_CASES = [
+  { focused: "list", caption: "The List Has the Focus" },
+  { focused: "table", caption: "The Table Has the Focus" },
+  { focused: undefined, caption: "To Try: Click in One, Then in the Other, or Press Tab" },
 ] as const;
+// As Files draws its rows: filled icons, the folders in the accent.
+const filesColumns = (pictures: ReadonlyMap<string, DecodedImage>): TableColumn<Sample>[] => {
+  const [name, ...others] = sampleColumns(pictures);
+  return [{ ...name!, isIconFilled: true, iconTone: (f) => (f.id === "folder" ? "accent" : "secondary") }, ...others];
+};
 const PICTURE_SIZES = [
   { size: "small", caption: "Small: Rows of 20 pt" },
   { size: "regular", caption: "Regular: 24 pt" },
@@ -210,16 +234,28 @@ interface IconTableProps {
   readonly testID: string;
 }
 
+interface IconListProps {
+  /** Which icons are filled and have their tone: all (`tones`), the folders', or none. */
+  readonly icons: "tones" | "folders" | "default";
+  readonly look: "fill" | "accent" | "tint";
+  readonly isFocused: boolean;
+  readonly testID: string;
+}
+
 interface EmptyTableProps {
   readonly message: string;
   readonly action?: string;
   readonly testID: string;
 }
 
+interface FocusPairProps {
+  readonly focused: "list" | "table" | undefined;
+  readonly testID: string;
+}
+
 interface PictureTableProps {
   readonly size?: "small" | "regular" | "large";
   readonly look?: "fill" | "accent" | "tint";
-  readonly pictureLook?: PictureLook;
   readonly testID: string;
 }
 
@@ -428,7 +464,12 @@ const IconBox = tiwi.view`
   flex
   flex-col
   w-[340px]
-  h-[237px]
+  h-[261px]
+`;
+
+const IconListBox = tiwi(IconBox)`
+  w-[270px]
+  h-[222px]
 `;
 
 const IconNote = tiwi(Note)`
@@ -452,6 +493,29 @@ const EmptyMessage = tiwi.view`
 
 const EmptyWords = tiwi.text`
   text-secondary
+`;
+
+const FocusNote = tiwi(Note)`
+  w-[736px]
+`;
+
+const ConversationsPane = tiwi.view`
+  flex
+  flex-col
+  w-[280px]
+  h-[228px]
+  border-hairline
+  border-line-1
+  rounded-lg
+  corner-continuous
+  overflow-hidden
+`;
+
+const FilesPane = tiwi.view`
+  flex
+  flex-col
+  w-[440px]
+  h-[228px]
 `;
 
 const PictureNote = tiwi(Note)`
@@ -497,11 +561,22 @@ const IconTable: FC<IconTableProps> = props => {
   const { isIconFilled, hasTones, look, isFocused, testID } = props;
   const columns = useMemo(() => itemColumns(isIconFilled, hasTones), [isIconFilled, hasTones]);
   return (
-    <Table label="Files" rows={ITEMS} rowKey={(f) => f.id} columns={columns} defaultSelected={["receipts", "notes"]} look={look}
+    <Table label="Files" rows={ITEMS} rowKey={(f) => f.id} columns={columns} isDisabled={(f) => f.id === "locked"} defaultSelected={["receipts", "notes"]} look={look}
       isFramed forceState={isFocused ? ["focus"] : undefined} testID={testID} />
   );
 };
 
+const IconList: FC<IconListProps> = props => {
+  const { icons, look, isFocused, testID } = props;
+  const items = useMemo(() => ITEMS.map((f): ListItem => {
+    const isSet = icons === "tones" || (icons === "folders" && f.kind === "Folder");
+    return { id: f.id, title: f.name, icon: f.icon, isDisabled: f.id === "locked", ...(isSet && { isIconFilled: true, iconTone: f.tone }) };
+  }), [icons]);
+  return (
+    <List label="Files" items={items} selectionMode="multiple" defaultSelected={["receipts", "notes"]} look={look}
+      forceState={isFocused ? ["focus"] : undefined} testID={testID} />
+  );
+};
 
 /** The samples' pictures, by row: what an app keeps of those its decoder has handed over. */
 function usePictures(): ReadonlyMap<string, DecodedImage> {
@@ -529,11 +604,30 @@ const EmptyTable: FC<EmptyTableProps> = props => {
   );
 };
 
+/** Messages' list and Files' table side by side, in the look they have by themselves. */
+const FocusPair: FC<FocusPairProps> = props => {
+  const { focused, testID } = props;
+  const pictures = usePictures();
+  const columns = useMemo(() => filesColumns(pictures), [pictures]);
+  return (
+    <Row4>
+      <ConversationsPane>
+        <List label="Conversations" items={CONVERSATIONS} accessoryPlacement="title" selectionMode="single" defaultSelected={["climbing"]}
+          forceState={focused === "list" ? ["focus"] : undefined} testID={`${testID}-list`} />
+      </ConversationsPane>
+      <FilesPane>
+        <Table label="Files" rows={SAMPLES.slice(0, 7)} rowKey={(f) => f.id} columns={columns} defaultSelected={["wide", "tall"]}
+          isFramed forceState={focused === "table" ? ["focus"] : undefined} testID={`${testID}-table`} />
+      </FilesPane>
+    </Row4>
+  );
+};
+
 /** The samples in a table, those with a picture showing it in their icon's place. */
 const PictureTable: FC<PictureTableProps> = props => {
-  const { size, look, pictureLook, testID } = props;
+  const { size, look, testID } = props;
   const pictures = usePictures();
-  const columns = useMemo(() => sampleColumns(pictures, pictureLook), [pictures, pictureLook]);
+  const columns = useMemo(() => sampleColumns(pictures), [pictures]);
   return (
     <Table label="Files" rows={SAMPLES} rowKey={(f) => f.id} columns={columns} defaultSelected={["tall", "square"]} size={size} look={look}
       isFramed forceState={look ? ["focus"] : undefined} testID={testID} />
@@ -614,7 +708,7 @@ export const TableResizable = entry("Table: resizable columns", () => <Resizable
 export const TableLooks = entry("Table: selection look (compare)", () => (
   <Preview>
     <Stack3>
-      <LooksNote>For the owner to choose, as for the sidebar. Fill (the default): fill-3 with primary ink whether the table has the focus or not. Accent (macOS): the accent while the table has the focus, under the ink of higher contrast on it (accent-ink: near-black on this yellow, where white would be 1.9:1), fill-3 when it does not. Tint (T127): a soft tint of the accent under the usual ink, focused or not. Shown with the table focused by the keyboard, then accent unfocused.</LooksNote>
+      <LooksNote>Fill: fill-3 with primary ink whether the table has the focus or not. Accent (the default since 2026-12-23, and macOS's): the accent while the table has the focus, under the ink of higher contrast on it (accent-ink: near-black on this yellow, where white would be 1.9:1), fill-3 when it does not. Tint (T127): a soft tint of the accent under the usual ink, focused or not. Shown with the table focused by the keyboard, then accent unfocused.</LooksNote>
       <Looks style={{ w: 1480 }}>
         {(["fill", "accent", "tint"] as const).map((look) => (
           <Labeled key={look}>
@@ -634,7 +728,7 @@ export const TableLooks = entry("Table: selection look (compare)", () => (
 export const FocusRingPlacements = entry("Lists: the focus ring and the selection", () => (
   <Preview>
     <Stack3>
-      <RingNote>The owner, 2026-12-18: "For item lists that have a very clear keyboard focus state already (the item selection becomes accent when focused) we don't need the list to have an outline on keyboard focus." Shown focused from the keyboard. Gray (and Tint) look the same with and without the focus, so the ring stays on the keyboard's row: it is the only sign. Accent turns the selection to the accent while the list has the focus, so no ring is drawn on it (a cursor moved off the selection still gets one). With nothing selected no row shows the focus, so the list keeps a ring around itself: today the renderer's default one (3 pt, the system's blue), not our focus ring (an open question for the owner). To try: Tab into a list in the Messages prototype (Accent), then into the Files table (Gray).</RingNote>
+      <RingNote>The owner, 2026-12-18: "For item lists that have a very clear keyboard focus state already (the item selection becomes accent when focused) we don't need the list to have an outline on keyboard focus." Shown focused from the keyboard. Gray (and Tint) look the same with and without the focus, so the ring stays on the keyboard's row: it is the only sign. Accent turns the selection to the accent while the list has the focus, so no ring is drawn on it (a cursor moved off the selection still gets one). With nothing selected no row shows the focus, so the list keeps a ring around itself: today the renderer's default one (3 pt, the system's blue), not our focus ring (an open question for the owner). To try: Tab into a list in the Messages prototype, or into the Files table (both Accent).</RingNote>
       {RING_CASES.map((c) => (
         <Row4 key={`${c.look}-${c.sel}`}>
           <Labeled>
@@ -679,13 +773,33 @@ export const TableEdges = entry("Table: edges", () => (
 export const TableFilledIcons = entry("Table: filled icons", () => (
   <Preview>
     <Stack3>
-      <IconNote>A column with isIconFilled draws its icons as their filled twins, in the outline's place, size and ink; a glyph with no filled twin keeps its outline (the spreadsheet, the image and the audio file here). iconTone gives a row's icon its ink at rest: the accent (the folders), primary (the application) or secondary (the default). Selected, on the accent the icon takes the selection's ink and on the tint the primary ink, as the text does; on a gray fill (the fill look, the accent without the focus) it keeps its own tone, so a selected folder stays in the accent. The rows' text is primary; the rows have an 8 pt inset above the first and below the last. Focused from the keyboard, then the accent unfocused.</IconNote>
+      <IconNote>A column with isIconFilled draws its icons as their filled twins, in the outline's place, size and ink; a glyph with no filled twin keeps its outline (the spreadsheet, the image and the audio file here). iconTone gives a row's icon its ink at rest: the accent (the folders), primary (the application) or secondary (the default). Selected, on the accent the icon takes the selection's ink and on the tint the primary ink, as the text does; on a gray fill (the fill look, the accent without the focus) it keeps its own tone, so a selected folder stays in the accent. A disabled row's icon is dimmed with its text, whatever its tone. The rows' text is primary; the rows have an 8 pt inset above the first and below the last. Focused from the keyboard, then the accent unfocused.</IconNote>
       {ICON_ROWS.map((row) => (
         <Row4 key={row.caption}>
           {ICON_CASES.map((c) => (
             <Labeled key={c.caption}>
               <Caption>{`${row.caption}: ${c.caption}`}</Caption>
               <IconBox><IconTable isIconFilled={row.isIconFilled} hasTones={row.hasTones} look={c.look} isFocused={c.isFocused} testID={`tfi-${row.isIconFilled ? "filled" : "outline"}${row.hasTones ? "-tones" : ""}-${c.look}${c.isFocused ? "" : "-rest"}`} /></IconBox>
+            </Labeled>
+          ))}
+        </Row4>
+      ))}
+    </Stack3>
+  </Preview>
+), { group: "Components/List and Table", size: "content", padding: 24 });
+
+export const ListFilledIcons = entry("List: filled icons", () => (
+  <Preview>
+    <Stack3>
+      <IconNote>An item with isIconFilled draws its icon as its filled twin, in the outline's place, size and ink; a glyph with no filled twin keeps its outline. iconTone gives the icon its ink at rest: the accent (the folders), secondary (the files) or primary (the application). An item with neither keeps the outline in its title's ink (Default). Selected, on the accent and on the tint the icon takes the title's ink; on a gray fill it keeps its own tone, as a table's does. A disabled row's icon is dimmed with its title, whatever its tone. Focused from the keyboard, then the accent unfocused and in an inactive window.</IconNote>
+      {LIST_ICON_ROWS.map((row) => (
+        <Row4 key={row.icons}>
+          {LIST_ICON_CASES.map((c) => (
+            <Labeled key={c.key}>
+              <Caption>{`${row.caption}: ${c.caption}`}</Caption>
+              <view inactive={c.isInactive}>
+                <IconListBox><IconList icons={row.icons} look={c.look} isFocused={c.isFocused} testID={`lfi-${row.icons}-${c.key}`} /></IconListBox>
+              </view>
             </Labeled>
           ))}
         </Row4>
@@ -711,7 +825,7 @@ export const TableInset = entry("Table: the rows' inset", () => (
 
 export const TablePictures = entry("Table: pictures in rows", () => (
   <Stack3>
-    <PictureNote>A column with picture shows a row's picture in its icon's place, for the rows that have one. It is fitted whole in the icon's 16 pt box at its own shape and centered where the icon was: no row is taller and no text moves. It takes no ink and keeps its colors on a selection. The folder has none; the damaged scan's pixels were refused; the last has not arrived: each keeps its icon. Every picture here is painted in code.</PictureNote>
+    <PictureNote>A column with picture shows a row's picture in its icon's place, for the rows that have one. It is fitted whole in the icon's 16 pt box at its own shape, with a small corner and a hairline that follow that shape, and centered where the icon was: no row is taller and no text moves. It takes no ink and keeps its colors on a selection. The folder has none; the damaged scan's pixels were refused; the last has not arrived: each keeps its icon. Every picture here is painted in code.</PictureNote>
     <Row4>
       {PICTURE_SIZES.map((c) => (
         <Labeled key={c.size}>
@@ -723,19 +837,15 @@ export const TablePictures = entry("Table: pictures in rows", () => (
   </Stack3>
 ), { group: "Components/List and Table", size: "content", padding: 24 });
 
-export const TablePictureLooks = entry("Table: pictures in rows, their edge (compare)", () => (
+export const ListsSelection = entry("Lists: the selection follows the focus", () => (
   <Preview>
     <Stack3>
-      <PictureNote>The edge of a picture in a row, to choose: none (the default until then), a small corner, or the corner with a hairline. The corner and the hairline follow the picture's own shape, not the 16 pt box. To look at: the white page on a light surface and the night sky on a dark one, whose edges nothing else draws; the transparent badge, whose hairline is around its square; the strip, 2 pt tall. Under each, the same on a selection in the accent.</PictureNote>
-      {([undefined, "accent"] as const).map((look) => (
-        <Row4 key={look ?? "gray"}>
-          {PICTURE_LOOKS.map((c) => (
-            <Labeled key={c.look}>
-              <Caption>{look ? `${c.caption}, on the Accent` : c.caption}</Caption>
-              <PictureBox><PictureTable pictureLook={c.look} look={look} testID={`tpl-${c.look}${look ? "-accent" : ""}`} /></PictureBox>
-            </Labeled>
-          ))}
-        </Row4>
+      <FocusNote>Every list and table by itself, with no look named: the selection is in the accent in the one that has the focus, and gray in the others, so that the accent says where the keyboard is, as the focus ring does on other controls. A sidebar keeps its gray.</FocusNote>
+      {FOCUS_CASES.map((c) => (
+        <Labeled key={c.caption}>
+          <Caption>{c.caption}</Caption>
+          <FocusPair focused={c.focused} testID={`lsf-${c.focused ?? "live"}`} />
+        </Labeled>
       ))}
     </Stack3>
   </Preview>

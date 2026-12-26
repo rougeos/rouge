@@ -26,7 +26,10 @@ use std::{
 
 use smithay::{
     desktop::Window,
-    input::Seat,
+    input::{
+        Seat,
+        keyboard::{ModifiersState, keysyms},
+    },
     reexports::{
         calloop::{LoopHandle, ping::make_ping},
         wayland_server::{Resource, backend::ClientId, protocol::wl_surface::WlSurface},
@@ -70,7 +73,8 @@ const TYPING: Duration = Duration::from_secs(1);
 /// What a press is, as far as typing goes.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum Stroke {
-    /// It asks for something: Return, a key with Ctrl, Alt or Super, a button.
+    /// It asks for something: Return, Escape (to go away), a key with Ctrl, Alt
+    /// or Super, a button.
     Command,
     Tab,
     /// Right after a Tab it asks for something too: it presses the control
@@ -78,6 +82,20 @@ pub enum Stroke {
     Space,
     /// Any other key.
     Plain,
+}
+
+impl Stroke {
+    /// A press of the key that gives `sym`, with the modifiers that are `held`.
+    pub fn of(sym: u32, held: &ModifiersState) -> Self {
+        match sym {
+            _ if held.ctrl || held.alt || held.logo => Stroke::Command,
+            keysyms::KEY_Return | keysyms::KEY_KP_Enter | keysyms::KEY_Escape => Stroke::Command,
+            // (With Shift, it goes back.)
+            keysyms::KEY_Tab | keysyms::KEY_ISO_Left_Tab => Stroke::Tab,
+            keysyms::KEY_space => Stroke::Space,
+            _ => Stroke::Plain,
+        }
+    }
 }
 
 /// Why a token opens nothing. For the log and the tests, never told a client.
@@ -186,15 +204,25 @@ impl<C: PartialEq> Presses<C> {
         }
     }
 
-    /// The person took the input back (the way out), or the screen is locked,
-    /// once there is a lock: no press counts, nor a window that went.
+    /// The number of the last press.
+    pub fn number(&self) -> u64 {
+        self.count
+    }
+
+    /// When that press was made, if it is the last one.
+    pub fn made(&self, press: u64) -> Option<Instant> {
+        self.last.as_ref().filter(|p| p.number == press).map(|p| p.at)
+    }
+
+    /// The person took the input back (the way out), or the screen is locked
+    /// (lock.rs): no press counts, nor a window that went.
     pub fn forget(&mut self) {
         (self.last, self.closed) = (None, None);
     }
 
-    /// A dialog of `client`'s over another app's window gets the keyboard: what
-    /// was pressed elsewhere before has led to it, and leads to no window after
-    /// it; nor does one follow another client's that went.
+    /// A dialog of `client`'s over another app's window takes the keyboard by
+    /// itself: what was pressed elsewhere before has led to it, and leads to no
+    /// window after it; nor does one follow another client's that went.
     pub fn led_to(&mut self, client: &C) {
         self.last.take_if(|p| p.to.as_ref().is_some_and(|to| to != client));
         self.closed.take_if(|c| c.client != *client);
@@ -229,6 +257,11 @@ impl<C: PartialEq> Presses<C> {
     /// another, and no longer ago than two of them are apart.
     pub fn is_typing(&self, now: Instant) -> bool {
         self.last.as_ref().is_some_and(|p| p.typed && now.saturating_duration_since(p.at) <= TYPING)
+    }
+
+    /// Whether the last press was a plain key: one that types, and starts nothing.
+    pub fn is_plain(&self) -> bool {
+        self.plain.is_some()
     }
 
     /// The press a program that connects now may have been started for: its
@@ -290,6 +323,9 @@ struct Grant {
     maker: Option<Key>,
     /// Its maker's connection is gone (`ClientState::gone`).
     gone: Arc<AtomicBool>,
+    /// The launch that it began (apps.rs), by its number: no other token says
+    /// anything of that one, whatever app it names.
+    launch: Option<u64>,
 }
 
 impl Grant {
@@ -392,6 +428,10 @@ pub struct Activation {
     pub presses: Presses<ClientId>,
     /// One, as only the last press counts.
     consent: Option<Consent>,
+    /// The press of the shell's last token that named an app with no window,
+    /// and that app: its first window may use the press as if it had shown
+    /// the token (`open_unasked`).
+    named: Option<(u64, String)>,
     /// `WAITING` at most, one for each surface, press and answer.
     unanswered: Vec<Unanswered>,
     /// `PRESS_LIFE`; shorter for the check, through a test-only variable.
@@ -405,10 +445,19 @@ impl Activation {
             state: XdgActivationState::new::<Comp>(dh),
             presses: Presses::default(),
             consent: None,
+            named: None,
             unanswered: Vec::new(),
             life: PRESS_LIFE,
             judge: judge_for(handle)?,
         })
+    }
+
+    /// The screen is locked (lock.rs): no token made before is good again, also
+    /// after it, and none that was used waits any more.
+    pub fn forget(&mut self) {
+        self.presses.forget();
+        self.consent = None;
+        self.unanswered.clear();
     }
 
     /// For the check: a press of nobody's in particular, and a good token
@@ -417,7 +466,7 @@ impl Activation {
         self.presses.pressed(Instant::now(), crate::launched::step_now(), Stroke::Command);
         let press = self.presses.last.as_ref().map(|p| p.number);
         let (token, data) = self.state.create_external_token(None::<XdgActivationTokenData>);
-        data.user_data.insert_if_missing_threadsafe(|| Grant { press, answer: None, maker: None, gone: Arc::default() });
+        data.user_data.insert_if_missing_threadsafe(|| Grant { press, answer: None, maker: None, gone: Arc::default(), launch: None });
         token.as_str().to_owned()
     }
 
@@ -471,6 +520,15 @@ impl Activation {
         self.consent.as_ref().is_some_and(|c| c.surface == *surface) || self.unanswered.iter().any(|u| u.surface == *surface)
     }
 
+    /// The press of the shell's token that named the app of the sandbox that
+    /// `client` came through. What the client says of itself counts for
+    /// nothing. Whether the press still stands, and was not used, is judged
+    /// where a shown token is (`activation_use`).
+    fn named_for(&self, client: &ClientState) -> Option<u64> {
+        let (press, app) = self.named.as_ref()?;
+        (client.app.as_ref()?.id.as_ref() == Some(app)).then_some(*press)
+    }
+
     /// The window of `surface` has come forward, or is gone: nothing of a
     /// token waits for it any more.
     pub fn settled(&mut self, surface: &WlSurface) {
@@ -508,16 +566,33 @@ impl Comp {
             self.activation.consent = None;
             return;
         }
-        // A button may be held with no grab: a layer that takes the keyboard
-        // ends a menu's grabs under it.
-        let held = !self.buttons_down.is_empty()
-            || self.seat.get_keyboard().is_some_and(|k| k.is_grabbed())
-            || self.seat.get_pointer().is_some_and(|p| p.is_grabbed());
-        let Some(w) = shown.filter(|_| !held) else { return };
+        let Some(w) = shown.filter(|_| !self.is_input_held()) else { return };
         let press = c.press;
         tracing::debug!("window {}: comes forward, asked for by the person's press {press}", win_id(&w));
         self.focus_window(&w);
         self.pointer_recheck = true;
+    }
+
+    /// Whether a menu, a move or a button of the mouse holds the input. A
+    /// button may be held with no grab: a layer that takes the keyboard ends a
+    /// menu's grabs under it.
+    fn is_input_held(&self) -> bool {
+        !self.buttons_down.is_empty()
+            || self.seat.get_keyboard().is_some_and(|k| k.is_grabbed())
+            || self.seat.get_pointer().is_some_and(|p| p.is_grabbed())
+    }
+
+    /// Whether the app of an open window may bring it forward with no press of
+    /// the person's: while another window of the app has the keyboard, as it
+    /// may open a new one there. Judged now and not kept for later. Nobody has
+    /// it while an app opens (opening.rs). A dialog of another app's window
+    /// goes by that window, whatever its own app has (T664).
+    fn is_its_apps_turn(&self, window: &Window) -> bool {
+        let is_free = !self.is_opening() && !self.keyboard_is_kept() && !self.is_input_held();
+        is_free
+            && self.space.element_location(window).is_some()
+            && !self.is_of_another_app(window)
+            && self.keyboard_window().is_ok_and(|w| w.is_some_and(|w| w != *window && client_id(&w) == client_id(window)))
     }
 
     /// The tokens that were used too early to judge, and can be by now: one
@@ -541,22 +616,34 @@ impl Comp {
                 self.activation.consent = Some(Consent { surface, press });
                 self.activation_follow();
             }
-            Err(why) => {
-                if let Some(w) = self.window_for_surface(&surface) {
-                    self.ask_attention(&w, why);
+            Err(why) => match self.window_for_surface(&surface) {
+                Some(w) if self.is_its_apps_turn(&w) => {
+                    tracing::debug!("window {}: comes forward, brought by its app, which has the keyboard", win_id(&w));
+                    self.focus_window(&w);
+                    self.pointer_recheck = true;
                 }
-            }
+                Some(w) => self.ask_attention(&w, why),
+                None => {}
+            },
         }
     }
 
-    /// The window that has the keyboard, or gets it back when the layer
-    /// surface that holds it exclusively goes; `Err`: a layer surface has it
+    /// The window that has the keyboard, or gets it back: when the layer
+    /// surface that holds it exclusively goes, as an app that opens is
+    /// waited for no longer (opening.rs), or as the lock opens (lock.rs). None: nobody has it, nor had it.
+    /// `Err`: somebody had it and no window is left, or a layer surface has it
     /// that no window waits for, or that a window would take it from.
     pub(crate) fn keyboard_window(&self) -> Result<Option<Window>, ()> {
-        if self.exclusive_layer().is_some() {
-            return self.focus_return.as_ref().and_then(|s| self.window_of(s)).map(Some).ok_or(());
+        let focus = self.seat.get_keyboard().and_then(|k| k.current_focus()).filter(|f| f.alive());
+        let is_exclusive = self.exclusive_layer().is_some();
+        if is_exclusive || self.lock.is_shut() || (self.is_opening() && focus.is_none()) {
+            return match self.keyboard_had() {
+                Some(had) => self.window_back(Some(&had)).map(Some).ok_or(()),
+                None if is_exclusive => Err(()),
+                None => Ok(None),
+            };
         }
-        let Some(f) = self.seat.get_keyboard().and_then(|k| k.current_focus()).filter(|f| f.alive()) else { return Ok(None) };
+        let Some(f) = focus else { return Ok(None) };
         match self.feed_owner(&f) {
             Owner::Window(s) => Ok(self.window_for_surface(&s)),
             Owner::Layer => Err(()),
@@ -582,6 +669,8 @@ impl Comp {
         let (now, is_others) = (Instant::now(), self.is_of_another_app(window));
         match self.keyboard_window() {
             Ok(None) => Some(InFront::Free),
+            // The person waits for another app's (opening.rs).
+            _ if self.is_opening() => None,
             Ok(Some(w)) if client_id(&w) == client && !is_others => Some(InFront::Free),
             Ok(Some(w)) if parents(window).any(|p| p == w) && (client_id(&w) == client || !presses.is_typing(now)) => Some(InFront::Free),
             Ok(Some(_)) => client.filter(|c| !is_others && presses.follows(c, now, *life)).map(|_| InFront::Follows),
@@ -596,7 +685,11 @@ impl Comp {
     /// the last press asked for it, by a token, by starting its program or by
     /// going to its app, it comes forward from there before it is drawn; else it
     /// asks for attention.
-    pub fn open_unasked(&mut self, window: &Window) {
+    ///
+    /// `is_first`: no window of its client's was shown before. The first
+    /// window of an app that the shell's token named takes that token's
+    /// press, though it showed no token (`Activation::named_for`).
+    pub fn open_unasked(&mut self, window: &Window, is_first: bool) {
         self.stack(window);
         if let Some(d) = window.user_data().get::<std::cell::RefCell<WinData>>() {
             d.borrow_mut().unasked = true;
@@ -621,10 +714,15 @@ impl Comp {
             self.activation_use(its, surface);
             return;
         }
-        let asked = client.filter(|_| !is_others).and_then(|c| self.dh.backend_handle().get_client_data(c.id()).ok()).and_then(|d| d.downcast_ref::<ClientState>()?.asked.clone());
+        let client = client.filter(|_| !is_others);
+        let asked = client.as_ref().and_then(|c| c.get_data::<ClientState>()?.asked.clone());
+        // Last: the app of its sandbox may be the one that the shell's token
+        // named, though the window shows none.
+        let named = client.filter(|_| is_first).and_then(|c| self.activation.named_for(c.get_data::<ClientState>()?));
         match asked.map(|a| (a.answer.get(), a)) {
             Some((Some(true), a)) => self.activation_use(Some(a.press), surface),
             Some((None, a)) if self.activation.wait_for(&surface, a.press, &a.answer) => {}
+            _ if named.is_some() => self.activation_use(named, surface),
             _ => self.ask_attention(window, Refusal::NoToken),
         }
     }
@@ -634,6 +732,12 @@ impl Comp {
     /// or is no longer shown. Every refusal ends here, and it is one only when
     /// nothing is left that could still say that the person did ask.
     pub(crate) fn ask_attention(&mut self, w: &Window, why: Refusal) {
+        // Before the person's first press or key there is nothing they are
+        // busy with: what a session's start brings back by itself asks for
+        // nothing (T1523).
+        if why == Refusal::NoToken && self.activation.presses.number() == 0 {
+            return;
+        }
         if w.toplevel().is_some_and(|t| self.activation.is_open(t.wl_surface())) {
             return;
         }
@@ -675,8 +779,25 @@ impl XdgActivationHandler for Comp {
             Ok(n) => tracing::debug!("a token for the person's press {n}, to {client:?}"),
             Err(why) => tracing::debug!("a token that opens nothing, to {client:?}: {why:?}"),
         }
-        let grant = Grant { press: press.ok(), answer, maker: crate::clients::key_of(known), gone: known.gone.clone() };
+        // The person opens an app from the shell: nobody has the keyboard until
+        // its window is there (opening.rs).
+        let opens = press.ok().filter(|_| answer.is_none() && known.shell.is_some());
+        let mut grant = Grant { press: press.ok(), answer, maker: crate::clients::key_of(known), gone: known.gone.clone(), launch: None };
+        // Only one that opens something for sure names an app, and none that an
+        // app in a sandbox asked for.
+        let is_sure = matches!(grant.press(), (Some(_), true));
+        let names = data.app_id.clone().filter(|id| known.app.is_none() && is_sure && crate::awake::is_app_id(id));
         let remembered = self.activation.make_room(&client, &grant, now);
+        if let Some(press) = opens.filter(|_| remembered) {
+            self.opening_begins(press);
+        }
+        if let Some(id) = names.filter(|_| remembered) {
+            grant.launch = self.launch_begins(id.clone(), known.shell.is_some());
+            // (A launch begins only for an app with no window.)
+            if let Some(press) = opens.filter(|_| grant.launch.is_some()) {
+                self.activation.named = Some((press, id));
+            }
+        }
         data.user_data.insert_if_missing_threadsafe(|| grant);
         remembered
     }
@@ -686,6 +807,9 @@ impl XdgActivationHandler for Comp {
         // not another token has been made since (`make_room`).
         let Some(grant) = data.user_data.get::<Grant>().filter(|g| g.remembered(data.timestamp.elapsed())) else { return };
         let (press, is_sure) = grant.press();
+        if let Some(launch) = grant.launch {
+            self.launch_taken(launch, &surface);
+        }
         if let (false, Some(press), Some(answer)) = (is_sure, press, &grant.answer)
             && self.activation.wait_for(&surface, press, answer)
         {
@@ -760,7 +884,7 @@ mod tests {
     }
 
     #[test]
-    fn once_another_app_s_dialog_has_the_keyboard_no_press_of_before_opens_a_window() {
+    fn once_another_app_s_dialog_has_taken_the_keyboard_no_press_of_before_opens_a_window() {
         const FILES: u32 = 90;
         let (mut p, t) = (Presses::default(), Instant::now());
         press(&mut p, MAIL, 7, t);
@@ -791,6 +915,18 @@ mod tests {
         assert!(!p.is_typing(at(1201)), "a while after the last");
         p.pressed(at(400), STEP, Stroke::Command);
         assert!(!p.is_typing(at(400)), "Return, a shortcut or a button ends it");
+    }
+
+    #[test]
+    fn return_escape_and_a_shortcut_are_no_typing() {
+        let held = ModifiersState::default();
+        for sym in [keysyms::KEY_Return, keysyms::KEY_KP_Enter, keysyms::KEY_Escape] {
+            assert_eq!(Stroke::of(sym, &held), Stroke::Command, "{sym:#x}");
+        }
+        assert_eq!(Stroke::of(keysyms::KEY_a, &ModifiersState { ctrl: true, ..held }), Stroke::Command);
+        // Shift writes a capital.
+        assert_eq!(Stroke::of(keysyms::KEY_A, &ModifiersState { shift: true, ..held }), Stroke::Plain);
+        assert_eq!(Stroke::of(keysyms::KEY_BackSpace, &held), Stroke::Plain);
     }
 
     #[test]
@@ -986,7 +1122,7 @@ mod tests {
     #[test]
     fn a_token_is_remembered_a_minute_and_one_for_no_press_only_while_its_maker_is_there() {
         let gone = Arc::new(AtomicBool::new(false));
-        let grant = |press, answer| Grant { press, answer, maker: Some(Key::Process(7)), gone: gone.clone() };
+        let grant = |press, answer| Grant { press, answer, maker: Some(Key::Process(7)), gone: gone.clone(), launch: None };
         let (made_for_one, made_for_none) = (grant(Some(1), None), grant(None, None));
         let within = TOKEN_KEPT - Duration::from_millis(1);
         assert!(made_for_one.remembered(within) && made_for_none.remembered(within));
@@ -1009,7 +1145,7 @@ mod tests {
     #[test]
     fn an_answer_that_comes_while_a_token_is_ranked_changes_nothing_of_its_rank() {
         let (t, answer) = (Instant::now(), Arc::new(Answer::default()));
-        let g = Grant { press: Some(1), answer: Some(answer.clone()), maker: None, gone: Arc::default() };
+        let g = Grant { press: Some(1), answer: Some(answer.clone()), maker: None, gone: Arc::default(), launch: None };
         let no_comes = |_| {
             answer.give(false);
             true

@@ -148,7 +148,7 @@ impl Times {
                 }
                 4 => {
                     let ticks: Vec<u64> = match s.read.slice(..).get_mapped_range() {
-                        Ok(d) => d.chunks_exact(8).map(|b| u64::from_ne_bytes(b.try_into().unwrap())).collect(),
+                        Ok(d) => d.as_chunks::<8>().0.iter().map(|b| u64::from_ne_bytes(*b)).collect(),
                         Err(_) => Vec::new(),
                     };
                     s.read.unmap();
@@ -223,9 +223,9 @@ impl Times {
         let Some(first) = ticks.iter().take(labels.len() * 2).step_by(2).copied().min() else { return };
         let ms = |t: u64| t.saturating_sub(first) as f64 * self.period / 1.0e6;
         if how() == How::Each {
-            let ends = ticks.chunks_exact(2).take(labels.len()).map(|t| ms(t[1]));
+            let ends = ticks.as_chunks::<2>().0.iter().take(labels.len()).map(|t| ms(t[1]));
             let scenes = ends.clone().take(labels.len().saturating_sub(1)).fold(0.0, f64::max);
-            let ui = ticks.chunks_exact(2).nth(labels.len().saturating_sub(1)).map_or((0.0, 0.0), |t| (ms(t[0]), ms(t[1])));
+            let ui = ticks.as_chunks::<2>().0.get(labels.len().saturating_sub(1)).map_or((0.0, 0.0), |t| (ms(t[0]), ms(t[1])));
             eprintln!("kit: scene frame at {at:.1} gap {gap:.1} scenes {scenes:.2} ui {:.2}-{:.2}", ui.0, ui.1);
             return;
         }
@@ -233,7 +233,7 @@ impl Times {
             self.all = labels.iter().map(|l| (l.clone(), Vec::new(), Vec::new())).collect();
             self.frames = 0;
         }
-        for ((_, starts, ends), t) in self.all.iter_mut().zip(ticks.chunks_exact(2)) {
+        for ((_, starts, ends), t) in self.all.iter_mut().zip(ticks.as_chunks::<2>().0) {
             starts.push(ms(t[0]));
             ends.push(ms(t[1]));
         }

@@ -13,12 +13,13 @@
 use crate::apps::Apps;
 use crate::failure::{is_offline, of_network};
 use crate::wire::{Call, Reason};
+use serde::de::DeserializeOwned;
 use serde::{Deserialize, Serialize};
-use std::io::{BufRead, BufReader, Write};
+use std::io::{BufRead, BufReader, Read, Write};
 use std::os::unix::process::CommandExt;
 use std::path::PathBuf;
 use std::process::{Command, Stdio};
-use std::sync::mpsc::{self, RecvTimeoutError};
+use std::sync::mpsc::{self, Receiver, RecvTimeoutError};
 use std::time::{Duration, Instant};
 
 #[derive(Debug, Clone, Copy)]
@@ -38,6 +39,37 @@ pub enum Said {
     /// The end of a refresh: whether the catalogue is another one.
     Done(bool),
     Failed(Reason),
+    /// A change may be asked for: the source that it is about.
+    May(String),
+    /// Every source was asked: the apps that have something newer, each with
+    /// its source, and whether what they share has.
+    Newer { apps: Vec<(String, String)>, is_shared: bool },
+}
+
+/// The words of a process, a line each, as they come. Not waited for: a
+/// process that left the group may keep the output open for as long as it
+/// lives, and only this thread waits with it.
+pub fn words<T: DeserializeOwned + Send + 'static>(from: impl Read + Send + 'static) -> Receiver<Result<T, String>> {
+    let (say, heard) = mpsc::channel();
+    std::thread::spawn(move || {
+        for line in BufReader::new(from).lines().map_while(Result::ok) {
+            if say.send(serde_json::from_str(&line).map_err(|e| e.to_string())).is_err() {
+                return;
+            }
+        }
+    });
+    heard
+}
+
+/// The next word, within `silence` and before `end`. Without time left, a word
+/// that waits already is not taken: one that never stops talking would have no
+/// end.
+pub fn next<T>(heard: &Receiver<T>, silence: Duration, end: Instant) -> Result<T, RecvTimeoutError> {
+    let left = silence.min(end.saturating_duration_since(Instant::now()));
+    if left.is_zero() {
+        return Err(RecvTimeoutError::Timeout);
+    }
+    heard.recv_timeout(left)
 }
 
 pub struct Worker {
@@ -52,7 +84,7 @@ pub struct Worker {
 impl Worker {
     /// Has a call answered: its last word. `on_percent` gets the others.
     pub fn answer(&self, call: &Call, on_percent: &dyn Fn(u32)) -> Said {
-        let limits = if matches!(call, Call::Refresh { .. }) { self.refresh } else { self.one };
+        let limits = if matches!(call, Call::Refresh { .. } | Call::Newer) { self.refresh } else { self.one };
         self.run(call, limits, on_percent).unwrap_or_else(|e| {
             eprintln!("rouge-apps: {call:?}: {e}");
             Said::Failed(Reason::Failed)
@@ -67,24 +99,10 @@ impl Worker {
         // It fits in the pipe, and closing it is the end of it. One that
         // cannot be written ends the worker, which is seen below.
         let _ = child.stdin.take().map(|mut i| i.write_all(work.as_bytes()));
-        let out = child.stdout.take();
-        let (say, heard) = mpsc::channel();
+        let heard = words::<Said>(child.stdout.take().ok_or("it has no output")?);
         let end = Instant::now() + limits.total;
-        // Not waited for: a process that left the group may keep the output
-        // open for as long as it lives, and only this thread waits with it.
-        std::thread::spawn(move || {
-            for line in out.into_iter().flat_map(|o| BufReader::new(o).lines()).map_while(Result::ok) {
-                if say.send(serde_json::from_str::<Said>(&line)).is_err() {
-                    return;
-                }
-            }
-        });
         let said = loop {
-            let left = limits.silence.min(end.saturating_duration_since(Instant::now()));
-            // Without time left, a word that waits already is not taken: one
-            // that never stops talking would have no end.
-            let word = if left.is_zero() { Err(RecvTimeoutError::Timeout) } else { heard.recv_timeout(left) };
-            match word {
+            match next(&heard, limits.silence, end) {
                 Ok(Ok(Said::Fetched(percent))) => on_percent(percent),
                 Ok(Ok(last)) => break Ok(last),
                 Ok(Err(e)) => break Err(format!("the worker's word is not one: {e}")),
@@ -117,6 +135,7 @@ pub fn work() -> Result<(), String> {
     // that is right only while the same thread waits for it, as run() does.
     // SAFETY: a signal's number, for this process.
     unsafe { libc::prctl(libc::PR_SET_PDEATHSIG, libc::SIGKILL) };
+    crate::flatpak::print_to_the_journal();
     let (apps, call): (Apps, Call) = serde_json::from_reader(std::io::stdin()).map_err(|e| e.to_string())?;
     let say = |said: &Said| {
         let mut line = serde_json::to_vec(said).map_err(|e| e.to_string())?;
@@ -132,12 +151,16 @@ pub fn work() -> Result<(), String> {
             Ok(changed) => Said::Done(changed),
             Err(reason) => Said::Failed(reason),
         },
+        Call::Change(ask) => apps.may(ask).map_or_else(Said::Failed, Said::May),
+        Call::Newer => apps.ask_all(&|| drop(say(&Said::Fetched(0)))).map_or_else(Said::Failed, |(apps, is_shared)| Said::Newer { apps, is_shared }),
+        // Answered by the service itself.
+        Call::Cancel { .. } | Call::Watch { .. } | Call::Settings | Call::SetUpdates { .. } => Said::Failed(Reason::Failed),
     })
 }
 
 fn said<T: Serialize>(result: Result<T, Reason>) -> Said {
-    match result {
-        Ok(answer) => Said::Answer(String::from_utf8_lossy(&crate::wire::answer(&answer, false)).into_owned()),
+    match result.and_then(|answer| crate::wire::answer(&answer, false)) {
+        Ok(answer) => Said::Answer(String::from_utf8_lossy(&answer).into_owned()),
         Err(reason) => Said::Failed(reason),
     }
 }
@@ -145,7 +168,6 @@ fn said<T: Serialize>(result: Result<T, Reason>) -> Said {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use std::os::unix::fs::PermissionsExt;
 
     /// Whether a process is there and not only waiting to be counted.
     fn is_alive(pid: &str) -> bool {
@@ -159,8 +181,7 @@ mod tests {
         let dir = std::env::temp_dir().join(format!("rouge-apps-{name}-{}", std::process::id()));
         std::fs::create_dir_all(&dir).unwrap();
         let program = dir.join("worker");
-        std::fs::write(&program, format!("#!/bin/bash\n{script}\n")).unwrap();
-        std::fs::set_permissions(&program, std::fs::Permissions::from_mode(0o755)).unwrap();
+        crate::tests::program(&program, script);
         let s = Duration::from_secs(1);
         let limits = Limits { silence: s, total: s };
         let worker = Worker { program: program.clone(), apps: Apps::of_account(dir.clone(), dir.join("rules")), one: limits, refresh: limits };
@@ -211,5 +232,24 @@ mod tests {
             assert_eq!(matches!(said, Said::Answer(_)), is_answer, "{said:?}");
             assert!(took < Duration::from_secs(3), "{last}: {took:?}");
         }
+    }
+
+    /// Run by the test below, in a process of its own.
+    #[test]
+    #[ignore = "not a test"]
+    fn a_worker_whose_library_prints() {
+        crate::flatpak::print_to_the_journal();
+        println!("{{\"Fetched\":1}}");
+        crate::flatpak::print_as_the_library("Pruning repo failed");
+        println!("{{\"Done\":true}}");
+    }
+
+    #[test]
+    fn what_the_library_prints_is_no_answer() {
+        let this = std::env::current_exe().unwrap();
+        let out = Command::new(this).args(["--ignored", "--exact", "--nocapture", "worker::tests::a_worker_whose_library_prints"]).output().unwrap();
+        let (said, journal) = (String::from_utf8_lossy(&out.stdout), String::from_utf8_lossy(&out.stderr));
+        assert!(said.contains("{\"Fetched\":1}\n{\"Done\":true}\n"), "{said}");
+        assert!(journal.contains("Pruning repo failed") && !said.contains("Pruning"), "{journal}");
     }
 }

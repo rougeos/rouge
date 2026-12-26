@@ -1,7 +1,9 @@
 #!/usr/bin/env python3
 """Report on an initramfs, and check that it holds the storage drivers.
 
-    os/tools/initramfs-check [--required FILE] [--modules-dep FILE] [--list OUT] IMAGE
+    os/tools/initramfs-check [--required FILE] [--modules-dep FILE]
+                             [--modules-builtin FILE] [--list OUT] IMAGE
+    os/tools/initramfs-check self-test
 
 IMAGE is a unified kernel image (a PE file with an .initrd section) or an
 initramfs image as dracut writes it (cpio archives, the last one may be
@@ -18,6 +20,8 @@ dependency silently when its name is in omit_drivers).
 With --required, FILE lists kernel modules by name (one a line, '#' starts
 a comment, '-' and '_' are the same, as the kernel treats them). The check
 fails, and prints what is missing, if any of them is not in the initramfs.
+With --modules-builtin, the kernel's modules.builtin, a name found there is
+in the kernel itself: it is reported as built in and is not missing.
 The list is os/files/bootc/initramfs-required-<arch>, for the disks and
 disk controllers the image must find (spec 24 section 12.12).
 
@@ -30,6 +34,7 @@ import re
 import struct
 import subprocess
 import sys
+import tempfile
 
 
 def pe_sections(data):
@@ -130,12 +135,51 @@ def mb(n):
     return f"{n / 1e6:.1f} MB"
 
 
+def self_test():
+    """The verdict on a made-up initramfs that holds one module."""
+    def entry(name, mode, data=b""):
+        fields = [0, mode, 0, 0, 1, 0, len(data), 0, 0, 0, 0, len(name) + 1, 0]
+        head = b"070701" + b"".join(b"%08x" % f for f in fields) + name.encode() + b"\0"
+        head += b"\0" * (-len(head) % 4)
+        return head + data + b"\0" * (-len(data) % 4)
+
+    image = entry("usr/lib/modules/1/kernel/drivers/ata/ahci.ko", 0o100644, b"m") + entry("TRAILER!!!", 0)
+    cases = [  # required, modules.builtin, passes, a line it must print
+        ("ahci", "", True, "all 1 required"),
+        ("nvme_core", "", False, "nvme_core"),
+        ("nvme_core", "kernel/drivers/nvme/host/nvme-core.ko\n", True, "nvme_core: built in"),
+        ("ahci\nnvme_core\nsd_mod", "kernel/drivers/nvme/host/nvme-core.ko\n", False, "sd_mod"),
+    ]
+    failed = 0
+    with tempfile.TemporaryDirectory() as d:
+        def write(name, data):
+            path = os.path.join(d, name)
+            with open(path, "wb") as f:
+                f.write(data)
+            return path
+
+        for required, builtin, passes, line in cases:
+            r = subprocess.run(
+                [sys.executable, "-I", os.path.abspath(__file__),
+                 "--required", write("required", required.encode()),
+                 "--modules-builtin", write("modules.builtin", builtin.encode()),
+                 write("initramfs", image)], capture_output=True, text=True)
+            if (r.returncode == 0) != passes or line not in r.stdout + r.stderr:
+                print(f"BAD {required!r} with built in {builtin!r}: exit {r.returncode}\n{r.stdout}{r.stderr}")
+                failed += 1
+    print("initramfs-check self-test: " + (f"{failed} case(s) wrong" if failed else "pass"))
+    sys.exit(1 if failed else 0)
+
+
 def main():
+    if sys.argv[1:] == ["self-test"]:
+        self_test()
     ap = argparse.ArgumentParser()
     ap.add_argument("image")
     ap.add_argument("--required")
     ap.add_argument("--list")
     ap.add_argument("--modules-dep")
+    ap.add_argument("--modules-builtin")
     a = ap.parse_args()
     sys.stdout.reconfigure(line_buffering=True)
     data = open(a.image, "rb").read()
@@ -175,6 +219,9 @@ def main():
             for name, size in sorted(allfiles):
                 f.write(f"{size}\t{name}\n")
 
+    def modname(path):
+        return re.sub(r"\.ko(\.(zst|xz|gz))?$", "", os.path.basename(path)).replace("-", "_")
+
     have = set()
     for name, _ in allfiles:
         base = os.path.basename(name)
@@ -184,8 +231,6 @@ def main():
     failed = False
 
     if a.modules_dep:
-        def modname(path):
-            return re.sub(r"\.ko(\.(zst|xz|gz))?$", "", os.path.basename(path)).replace("-", "_")
         lacking = []
         for line in open(a.modules_dep):
             if ":" not in line:
@@ -210,14 +255,21 @@ def main():
             line = line.split("#", 1)[0].strip()
             if line:
                 want.append(line)
-        missing = [w for w in want if w.replace("-", "_") not in have]
+        builtin = set()
+        if a.modules_builtin:
+            builtin = {modname(line.strip()) for line in open(a.modules_builtin)}
+        inside = [w for w in want if w.replace("-", "_") not in have and w.replace("-", "_") in builtin]
+        for w in inside:
+            print(f"  {w}: built in")
+        missing = [w for w in want if w.replace("-", "_") not in have | builtin]
         if missing:
             print(f"initramfs-check: {len(missing)} required storage modules missing from the initramfs:", file=sys.stderr)
             for w in missing:
                 print(f"  {w}", file=sys.stderr)
             failed = True
         else:
-            print(f"initramfs-check: all {len(want)} required storage modules present")
+            print(f"initramfs-check: all {len(want)} required storage modules present"
+                  + (f", {len(inside)} of them built into the kernel" if inside else ""))
 
     if failed:
         sys.exit(1)

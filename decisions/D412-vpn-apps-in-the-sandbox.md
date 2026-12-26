@@ -1,6 +1,6 @@
 ---
 id: D412
-title: VPN apps run as sandboxed apps, through an interface of the system
+title: VPN apps such as Tailscale run as sandboxed apps, through an interface of the system
 status: decided
 date: 2026-12-23
 decided_by: owner
@@ -11,9 +11,10 @@ refines: [D184]
 specs:
   - specs/00-vision.md
   - specs/03-app-model.md
+  - specs/04-state-model.md
 ---
 
-# D412: VPN apps run as sandboxed apps, through an interface of the system
+# D412: VPN apps such as Tailscale run as sandboxed apps, through an interface of the system
 
 Tailscale and other VPNs work on Rouge as ordinary Flatpak apps. They reach the network through a special interface of the system, in the manner of iOS. No program of theirs is installed outside the sandbox.
 
@@ -33,6 +34,14 @@ What exists, read on 2026-12-23:
 - **NetworkManager, reached from the sandbox.** Mozilla's VPN is on Flathub this way: its package may talk to NetworkManager on the system bus. That permission is for all of NetworkManager and not only for a tunnel of the app's own. [Flatpak's permissions on Rouge](D184-flatpak-block-everything.md) start from everything closed.
 - **Tailscale has no Flatpak.** A request for one has been open since 2023. It has a mode without a tunnel, in which it acts as a proxy that each program must be told to use.
 - **Android has the interface that Linux lacks.** An app describes the tunnel it wants, with its addresses, routes and name servers. The system asks the person, makes the tunnel and hands the app a file descriptor to read and write its packets. The app needs no other right. One VPN runs at a time, the status bar shows it, and the person can block all traffic outside it. Tailscale's Android app, which is open source, works this way.
+
+## Added on 2026-12-26: no VPN of the system's own
+
+Asked which network software Rouge ships, the owner wrote:
+
+> "To be clear, we won't support root/system VPNs anyway, since they'll have to be shipped as a flatpak and work through flatpak-compatible APIs."
+
+So a VPN is always a sandboxed app. The system has no VPN of its own to set up, WireGuard included, and the network software is not chosen for its VPNs.
 
 ## Options considered, and why
 

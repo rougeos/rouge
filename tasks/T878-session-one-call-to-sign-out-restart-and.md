@@ -5,9 +5,7 @@ status: in-progress
 owner: coordinator
 area: os
 created: 2026-12-23
-updated: 2026-12-23T23:27Z
-blocked: waiting for the owner's answer
-waiting: the owner
+updated: 2026-12-26T10:47Z
 ---
 
 ## Goal
@@ -43,10 +41,14 @@ A firmware update being written always holds a restart, whatever you choose here
 2. Ask for an administrator's password
 3. Refuse until they sign out
 
+## Answer
+
+- 2026-12-26T08:47Z option 2: Ask for an administrator's password; (Or biometric auth). Also, we can just say "Marie is signed in", no need to describe what they're doing.
+
 ## Done when
 
-- [ ] One page of design: where it lives, who may call, the answers, what happens with a second person signed in; read by Kit before any code
-- [ ] The owner has said what a restart does while another person is signed in
+- [x] One page of design: where it lives, who may call, the answers, what happens with a second person signed in; read by Kit before any code
+- [x] The owner has said what a restart does while another person is signed in
 - [ ] Built, read by both outside harnesses, and tested on the image: each of the three, with a line of the person's, a line of another account's and one of the system's
 
 ## Log
@@ -100,3 +102,95 @@ A firmware update being written always holds a restart, whatever you choose here
 - 2026-12-23T23:27Z The coordinator read the draft and accepts the three limits: 5 s, 5 s and 30 s.
   - Now: commit on today's main, one push for LV1, then the timeline.
   - Then: what the 5 s means for a container of a dev environment (written, not built), and the service itself.
+- 2026-12-23T23:52Z The three limits are on the branch; the run for the restart test is going.
+  - A check would have gone blind: it failed a user manager's stop over 15 s, which only the old 90 s could reach. Its mark is now 4.5 s, tried with a planted fault (5.4 s, caught) and with a unit held to 3 s (3.5 s, passes).
+  - Containers of a dev environment, tried with Podman 6.2.1: they keep their own stop time, 10 s by default, and at most 30 s.
+  - Their monitor has only our 5 s, and with it goes what the container prints. A longer limit for the monitor goes with the environments' own work; the page says so.
+- 2026-12-24T00:32Z The limits work on the image (run 51464985326, LV1 passes): after a restart is asked for, the folder is closed at 6.3 s. It was 92.3 s before.
+  - 0.9 s: both programs are told to end. 3.9 s: the one that saves has saved, not cut. 6.0 s: the one that ignores the order writes its last line and is ended by force.
+  - 6.1 s: the account service begins to close. 6.3 s: folder closed, nothing lost, the 150 MB whole. 14.9 s: the next start's kernel. 25 s: login.
+  - The run took long: 45 min for the image, 13.5 of them for the framework's native module, which main's merge had made new.
+- 2026-12-24T00:34Z For the performance review: what the build after main's merge made again (run 51464985326 against 51386220567, from their logs).
+  - 34 elements built, 1,749 s of building in all; the run before built 5, all of them the image itself, 328 s.
+  - The longest: the framework's native module 751 s, the compositor 198 s, the system helper 92 s, the portal 91 s, the App Store's service 68 s, the initramfs 61 s, the skeleton 43 s, the speaker service 32 s. The image itself is 246 s in both.
+  - All of these come from main, so a run of main had made them or was making them. Why the branch did not get them from the cache is not looked into.
+- 2026-12-24T00:51Z The service rouge-leave is written: afb3a4944 on base/leave, pushed with main merged. A run is going for its image test (LV2), the limits and their guard.
+  - 15 tests of its own pass. In a container with the real login service every call answers as designed: a restart that is taken back is said after 5 s, a sign-out that hangs after 45 s.
+  - That trial found one fault that the tests had missed: the login service answers with nothing where its description promises an error, and every restart would have been called failed. Repaired, and the tests now answer as it does.
+  - The script of LV2 ran in the container too, with a stand-in for the account service.
+- 2026-12-24T01:32Z The service has been read, and the round of changes is made on the branch. It is not pushed: the first run is still going.
+  - The name is com.rougeos.Leave. The contract is on T933, for the desktop's menu.
+  - Everyone else with unfinished work is named, also when only their programs are left.
+  - Connections that say nothing no longer keep the person at the screen out (tried with four other accounts, 16 connections).
+  - 21 tests of its own pass. The image test's script passes in a container with the real login service and a stand-in for the account service.
+  - That script had two faults, both repaired: it could call a missing file whole, and its sign-in could come before the sign-out had begun.
+- 2026-12-24T01:32Z For the plan of the dev environments: the units that run one have to state their own TimeoutStopSec, because 5 s is short for a database.
+  - At most 30 s, and those are shared by all units that stop one after another.
+  - The comment in 50-rouge-user-stop.conf says so now.
+- 2026-12-24T01:46Z The service's first run on the image (51476908076, at 21f217ac1): everything is green but LV2, the service's own test.
+  - LV1 passes again: the folder is closed 6.3 s after a restart is asked for. The guard on a user manager's stop holds: 3.2 s at the slowest, its mark is 4.5 s.
+  - In LV2 the service answered as designed to every caller, and a restart with two people signed in stopped it after 0.4 s and the account service after 0.7 s.
+  - What was not as wanted, and why:
+  - An account service that stands still altogether: the answer came after 25 s as "failed", not after 45 s as "not yet". It is true: polkit asks that service about groups, so the sign-out is never started. The test and the document now say so, and a sign-out that only takes long is a case of its own.
+  - The sandboxed app did not start: a session at the screen has a capability that bwrap refuses. The test takes it away first.
+  - Ann's folder was already closed at the restart. The likely cause is the test's own race, repaired in this push; the next run has to show it.
+  - Two counts were wrong in the test: root's own session, and the restart that was taken back.
+  - Pushed: 47b88ec9b, with the round of changes from the readings. A run is going for [accounts] and [integrity].
+- 2026-12-24T01:49Z The stop limits land first, on a branch of their own: base/stop-limits at 1b536485a, from today's main.
+  - Why: the service rouge-leave waits for the owner's answer, and the limits do not. T1136 (limits for start, sign-in, restart, shutdown) waits for exactly these.
+  - In it: 5 s for each program, 5 s for a program in the login session itself, 30 s for all of a person's programs; the restart test LV1; and the guard on a user manager's stop. Nothing of the service.
+  - A full run is going: 51485791812.
+  - The coordinator has read the service's round (47b88ec9b) and accepts it. Its second run is still going (51485400818). After the limits have landed, base/leave merges main and holds the service alone.
+- 2026-12-24T01:50Z The three stop limits, LV1 and the guard on a user manager's stop go first, on a branch of their own (base/stop-limits), since only the service waits for the owner's answer. The difference is read by the coordinator and accepted; it lands when its full run is green.
+- 2026-12-24T02:42Z Both runs are green.
+  - The service (51485400818, base/leave at 47b88ec9b): LV2 passes, every line as wanted.
+  - The sandboxed app is refused on the image too, and the restart closes both people's folders with nothing lost: rouge-leave stops after 0.5 s, both folders are closed after 0.9 s.
+  - An account service that stands still: "failed" after 25.1 s, and nothing happens later. A sign-out that takes 50 s: "not yet" after 45.1 s, and it happens.
+  - base/leave rests now until the owner's answer; no further run before that.
+  - The limits (51485791812, base/stop-limits at 1b536485a, the full run): everything passes.
+  - LV1: the folder is closed 5.9 s after a restart is asked for. The slowest stop of a user manager in the guard's part was 3.2 s, its mark is 4.5 s.
+  - On aarch64 the image is built and linted; the timing tests run on x86_64 only.
+  - It merges into today's main without a conflict. Waiting for the coordinator to land it.
+- 2026-12-24T02:44Z checked: One page of design: where it lives, who may call, the answers, what happens with a second person signed in; read by Kit before any code
+- 2026-12-24T02:48Z The three limits, LV1 and the guard are on main (0dec41368).
+  - base/leave has merged main (ec2e7d056, not pushed) and holds the service alone: the service, its rights, its user number and LV2.
+  - Checked after the merge: the service builds, its 21 tests pass, and LV2's script gives every line as wanted in a container with a stand-in for the account service.
+  - Not run on an image since the merge: that is the full run, after the owner's answer.
+  - At the service's landing, base.yml's branch line goes back to main alone.
+- 2026-12-24T05:03Z For the merge: its units need the line SystemCallFilter=~@aio (T1228), or the checker refuses them.
+- 2026-12-24T07:11Z main's run 51519454364 was red on LV1 alone, by the test's own mistake; nothing was lost.
+  - The program's 182 lines were all there and in order. One had no time beside its number: the order to end goes to every process of the unit, and it ended the `date` that was writing it.
+  - Tried apart, 40 programs told to end 30 times each: 35 lines of 2,864 without a time, none missing. With bash's own clock none of 3,719. The script uses that now.
+- 2026-12-26T08:47Z answered: option 2 (Ask for an administrator's password); (Or biometric auth). Also, we can just say "Marie is signed in", no need to describe what they're doing.
+- 2026-12-26T08:49Z checked: The owner has said what a restart does while another person is signed in
+- 2026-12-26T08:49Z The owner's answer is D422: with someone else signed in, a restart or a shutdown asks for an administrator's password, or a fingerprint where the computer can check one.
+  - The question says "Marie is signed in" and nothing of what they are doing. So the service no longer sends another person's lines, only the names.
+  - What changes in the service: one step that checks an administrator. How the password reaches the check is designed first, on the page.
+- 2026-12-26T09:04Z The page has the owner's answer (D422) in its section 6, for the coordinator to read. No code yet.
+  - Proposed: polkit asks, the desktop's compositor takes the password, and the account service checks it as it does for the lock screen. The service that restarts the computer never has the password; it only hears yes or no.
+  - Any administrator's password will do, signed in or not. The question names who is signed in, and nothing of what they do.
+  - Tried with the image's own polkit in a container: only an administrator counts, the yes is good once, and the question goes away with whoever asked. The sign-in screen can ask in the same way.
+  - It has to wait for the sign-in screen's branch, and for the waits after wrong passwords (T1307).
+- 2026-12-26T09:06Z The page's section 6 (an administrator's password with someone else signed in, D422) is accepted, and the desktop's coordinator has read it and takes it.
+  - polkit asks, the account service checks the password, and the service that restarts the computer hears only yes or no.
+  - First stage, being built now: sign out, restart and shut down with nobody else signed in. With someone else signed in, the answer names them and says that an administrator is needed; nothing happens.
+  - Second stage: the password step. It needs base/joint-1, T1307 and T1516 first.
+- 2026-12-26T09:16Z Stage 1 is written on base/leave (7725d3009), on today's main. Not pushed: it waits for another run to end.
+  - With someone else signed in, a restart and a shutdown say that an administrator is needed, with the names, and do nothing. No parameter goes past that.
+  - What the others are doing is not read any more, and is in no answer.
+  - Alone, the person signs out, restarts and shuts down as before.
+  - 21 unit tests pass, and the image test's script passes in a container with stand-ins: 33 of 33 lines.
+  - The rule that gives the service its rights stays as it is: the login service takes the person's own session for someone else's, so it would refuse every restart without it (tried).
+  - The interface is in the desktop's task, T933.
+- 2026-12-26T09:17Z The first stage is written and read by the coordinator, on base/leave (7725d3009). Its full run comes after T863's.
+  - With someone else signed in, a restart and a shutdown answer with the names and do nothing. No parameter of a call goes past that.
+  - What other people's programs are doing is no longer looked at, and is in no answer.
+  - Both outside harnesses read this form before it lands: the first reading has begun, the second waits for its harness (T1487).
+- 2026-12-26T09:47Z Review points repaired (af50aef0c), pushed; the full run is 51930269749.
+  - 23 unit tests pass, and the image test's script gives all 34 lines as wanted in a container.
+  - That test now counts the real starts of the sign-out's unit: with systemd's limit back in place it fails, as it should.
+  - Nothing of stage 1 has run on an image before this run.
+- 2026-12-26T10:47Z The full run 51930269749 of stage 1 is read: every job green but one test, G8, which is not of this change.
+  - LV2 passes on the image, every line as wanted. The restart stopped the service after 0.4 s and closed the person's folder after 0.7 s, with nothing lost. LV1 and every time limit pass.
+  - G8 found a core dump of Files, in the step that takes the desktop away under it: the crash T1583 describes, whose repair is in the twenty-fifth desktop. This branch had the twenty-third.
+  - main is merged into the branch, with that desktop. It is pushed once main's own images are built.

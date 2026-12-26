@@ -36,10 +36,11 @@ writeFileSync(planFile, JSON.stringify({
   demand: { lines: [first("demand"), value("demand", "value", { n: 8 }), { source: "demand.extra", state: "value", value: { n: 80 } }], then: "wait" },
   player: { lines: [first("player"), { source: "player.current", state: "value",
     value: { isPresent: true, player: 1, state: "playing", length: 200, position: { seconds: 30, rate: 1 } } }], then: "wait" },
+  units: { lines: [first("units"), { source: "apps.runs", state: "value", value: { runs: [], ends: [] } }], then: "wait" },
   apps: { lines: [first("apps"), { source: "apps.names", state: "value", value: { apps: [["org.example.One", "One", 1]], iconFolders: [] } }], then: "wait" },
 }));
 
-const { watch: watchSource, apps, current, write, player } = await import("../src/index.ts");
+const { watch: watchSource, apps, current, forceQuit, write, player } = await import("../src/index.ts");
 // Every watch ends with its test, a failed one too, so that no test runs beside another's helper.
 const stops = new Set();
 const watch = (...of) => {
@@ -71,6 +72,15 @@ async function until(predicate, what, ms = 60_000) {
   }
 }
 
+test("a start of an app is ended with nothing else watching, and the helper goes after its answer", async () => {
+  assert.deepEqual(await forceQuit("a1"), { kind: "done" });
+  assert.match(readFileSync(logFile, "utf8"), /^units write {"end":"a1"}$/m);
+  await until(() => ended("units"), "the helper's end");
+  assert.deepEqual([starts("units"), ends("units")], [1, 1]);
+  plan("units", { lines: [first("units")], then: "wait", answer: { result: "refused", detail: "it does not end" } });
+  assert.deepEqual(await forceQuit("a1"), { kind: "refused", detail: "it does not end" });
+});
+
 test("a value, the same object until it changes; the last watch's end closes the helper", async () => {
   const s = source("steady");
   assert.deepEqual(current(s), { kind: "unknown" });
@@ -83,6 +93,8 @@ test("a value, the same object until it changes; the last watch's end closes the
   stop();
   assert.deepEqual(current(s), { kind: "unknown" });
   await until(() => ended("steady"), "the helper to end");
+  assert.match(readFileSync(logFile, "utf8"), /^steady pools 2$/m, "started with two memory pools (T522)");
+  assert.equal(process.env.MALLOC_ARENA_MAX, undefined, "and the app itself is not changed");
   await sleep(1200);
   assert.equal(starts("steady"), 1, "not started again after the last watch");
 });

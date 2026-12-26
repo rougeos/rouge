@@ -1,0 +1,8 @@
+The patches in this folder change anvil, the example compositor of Smithay
+(https://github.com/Smithay/smithay), which is under the MIT licence. Our changes are under the same.
+
+  0001  the screen's scale can be given in a variable
+  0002  drawing without a graphics card can be allowed by a variable
+  0003  anvil is built without a library that reads the screen's maker and model
+
+They are for the test image only and are in no product image (os/elements/test/anvil.bst).

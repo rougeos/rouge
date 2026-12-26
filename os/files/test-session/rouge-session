@@ -7,9 +7,8 @@
 #                     [--software | --hardware]
 #                     the user must be signed in (rouge-accounts signin);
 #                     opens the user's logind session on seat0, virtual
-#                     terminal 8, and starts the compositor as the user
-#                     (rouge-session@USER.service, then the user unit
-#                     rouge-compositor.service). By default (or with
+#                     terminal 8, and runs the compositor in it as the user
+#                     (rouge-session@USER.service). By default (or with
 #                     --compositor rouge) the compositor is ours, the
 #                     desktop's (rouge/compositor.bst, with its control
 #                     socket; T301), which chooses its renderer itself, so
@@ -19,16 +18,16 @@
 #                     software rendering is chosen when the screen's card
 #                     has no GL (virtio-gpu without virgl, a plain
 #                     framebuffer), and --software or --hardware overrides
-#                     the choice. The choice is /run/rouge-session/USER,
-#                     which the leader reads (T240): for ours it writes a
-#                     drop-in of the user's own runtime units, removed when
-#                     the session ends; for anvil it writes none
+#                     the choice. anvil, and a scale for ours, are a drop-in
+#                     of rouge-session@USER.service under /run, which this
+#                     tool writes at a start and removes at the next start
+#                     and at a stop (T240)
 #   rouge-session status USER
-#                     the session as logind shows it, the compositor's unit,
-#                     process, cgroup and socket
+#                     the session as logind shows it, its unit, the
+#                     compositor's processes, cgroup and socket
 #   rouge-session stop USER
-#                     ends the session (the compositor first); sign-out
-#                     (rouge-accounts signout) also ends it
+#                     ends the session; sign-out (rouge-accounts signout)
+#                     also ends it
 #   rouge-session scale USER [S | default] [exact | shrink]
 #                     a development aid of the TEST image (T352): our
 #                     compositor's display scale, read and set at run time
@@ -59,7 +58,8 @@ as_user() {
 }
 
 cmd_status() {
-  echo "session unit: $(systemctl show -P ActiveState "$unit") ($(systemctl show -P Result "$unit"))"
+  echo "session unit: $(systemctl show -P ActiveState "$unit") ($(systemctl show -P Result "$unit")), restarts $(systemctl show -P NRestarts "$unit")"
+  echo "session unit drop-ins: $(systemctl show -P DropInPaths "$unit")"
   sid=$(loginctl show-user "$uid" -p Display --value 2>/dev/null)
   if [ -n "$sid" ]; then
     loginctl show-session "$sid" -p Id -p Name -p User -p Service -p Type -p Class -p Seat -p TTY -p VTNr \
@@ -68,13 +68,8 @@ cmd_status() {
     echo "no graphical session of $user in logind"
   fi
   [ -d "/run/user/$uid" ] || return 0
-  echo "compositor unit: $(as_user systemctl --user show -P ActiveState rouge-compositor.service 2>&1)"
-  # `systemctl -M USER@ --user cat` is refused ("Cannot remotely cat
-  # units": cat reads files and works on the local transport only); as the
-  # user it works: rouge-session status prints where the files are.
-  echo "compositor unit files: $(as_user systemctl --user show -P FragmentPath -P DropInPaths rouge-compositor.service 2>&1 | tr '\n' ' ')"
-  echo "graphical-session.target drop-ins: $(as_user systemctl --user show -P DropInPaths graphical-session.target 2>&1)"
-  pid=$(as_user systemctl --user show -P MainPID rouge-compositor.service 2>/dev/null)
+  echo "graphical-session.target: $(as_user systemctl --user show -P ActiveState graphical-session.target 2>&1)"
+  pid=$(systemctl show -P MainPID "$unit" 2>/dev/null)
   if [ -n "$pid" ] && [ "$pid" != 0 ]; then
     for p in $(pgrep -P "$pid") "$pid"; do
       echo "process $p: $(readlink "/proc/$p/exe"), uid $(awk '/^Uid:/ {print $2}' "/proc/$p/status"), cgroup $(cut -d: -f3- "/proc/$p/cgroup")"
@@ -101,6 +96,16 @@ screen_driver() {
 }
 
 OURS=/usr/libexec/rouge-compositor
+ANVIL=/usr/libexec/rouge-test/session/compositor
+dropin_dir="/run/systemd/system/$unit.d"
+dropin="$dropin_dir/50-rouge-session.conf"
+
+drop_dropin() {
+  [ -e "$dropin" ] || return 0
+  rm -f "$dropin"
+  rmdir "$dropin_dir" 2>/dev/null
+  systemctl daemon-reload
+}
 
 cmd_start() {
   soft=auto; scale=""; comp=rouge
@@ -122,13 +127,10 @@ cmd_start() {
   esac
   mountpoint -q "/home/$user" || die "$user is not signed in (rouge-accounts signin $user)"
   systemctl -q is-active "$unit" && die "$user's session is already running"
-  # The per-user choice (TEST image only): read by the leader, as the user,
-  # before it starts the compositor. Written by root, so the user cannot
-  # choose a program; written at every start, so a choice lasts one session.
+  case "$scale" in *[!0-9.]*) die "start: --scale takes a number" ;; esac
+  # Where the permission to open at a sign-in is left for the unit (root's).
   mkdir -p /run/rouge-session && chmod 755 /run/rouge-session
-  rm -f "/run/rouge-session/$user"
-  printf 'compositor=%s\nscale=%s\n' "$comp" "$scale" > "/run/rouge-session/$user"
-  chmod 644 "/run/rouge-session/$user"
+  drop_dropin
   if [ "$comp" = rouge ]; then
     echo "rouge-session: our compositor ($OURS), for $user's session"
     soft=""
@@ -156,17 +158,28 @@ cmd_start() {
     for kv in ${ROUGE_SESSION_ENV:-}; do echo "$kv"; done
   } > /run/rouge-test-session/compositor.env
   chmod 644 /run/rouge-test-session/compositor.env
+  # A choice of this tool is a drop-in of the session's unit: root's, so the
+  # user cannot choose a program.
+  if [ "$comp" = anvil ] || [ -n "$scale" ]; then
+    mkdir -p "$dropin_dir" || die "cannot write $dropin"
+    if [ "$comp" = anvil ]; then
+      printf '[Service]\nEnvironmentFile=-/run/rouge-test-session/compositor.env\nExecStart=\nExecStart=%s\n' "$ANVIL"
+    else
+      printf '[Service]\nExecStart=\nExecStart=%s --control --start open --cursor-theme /usr/share/icons/rouge --scale %s\n' "$OURS" "$scale"
+    fi > "$dropin"
+    systemctl daemon-reload
+  fi
   systemctl reset-failed "$unit" 2>/dev/null
   systemctl start --no-block "$unit" || die "cannot start $unit"
-  # Ready when the compositor's unit is active (it reports ready once its
-  # socket listens), or failed.
+  # Ready when the unit is active (the compositor reports ready once its
+  # socket listens, and session-up has run), or failed.
   i=0
   while [ $i -lt 120 ]; do
-    st=$(as_user systemctl --user show -P ActiveState rouge-compositor.service 2>/dev/null)
+    st=$(systemctl show -P ActiveState "$unit")
     [ "$st" = active ] && break
-    if ! systemctl -q is-active "$unit" && [ $i -gt 4 ]; then
+    if { [ "$st" = failed ] || [ "$st" = inactive ]; } && [ $i -gt 4 ]; then
       echo "the session ended:"; journalctl -b -u "$unit" --no-pager -n 30 -o cat
-      journalctl -b _SYSTEMD_USER_UNIT=rouge-compositor.service _UID="$uid" --no-pager -n 40 -o cat
+      journalctl -b -t rouge-compositor _UID="$uid" --no-pager -n 40 -o cat
       exit 1
     fi
     sleep 0.5; i=$((i + 1))
@@ -178,9 +191,8 @@ cmd_start() {
 cmd_stop() {
   systemctl stop "$unit"
   systemctl reset-failed "$unit" 2>/dev/null
-  # The choice of compositor lasts one session (the leader has removed its
-  # drop-in by now).
-  rm -f "/run/rouge-session/$user"
+  # The choice of compositor lasts one session.
+  drop_dropin
   echo "session unit: $(systemctl show -P ActiveState "$unit"); virtual terminal $(cat /sys/class/tty/tty0/active 2>/dev/null)"
 }
 

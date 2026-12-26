@@ -113,6 +113,12 @@ export function prepareListings(source: AppSource, architecture: string, entries
       // Look owns the branch and commit. Neither the search row nor the
       // installed copy says which build is offered now.
       const offer = page.offered.value;
+      // Look gives all three fields the same reason for a missing catalog
+      // or entry. A matching entry without a version says "not-given".
+      const { name, developer, version } = offer;
+      if (version.kind === "missing" && (version.reason === "no-catalogue" || version.reason === "not-listed") &&
+          name.kind === "missing" && name.reason === version.reason &&
+          developer.kind === "missing" && developer.reason === version.reason) return undefined;
       return apps.get(offer.id)?.get(offer.branch);
     },
   };
@@ -126,18 +132,69 @@ export function prepareSearch(
   catalogs: readonly ReturnType<typeof prepareListings>[],
   locale?: string,
 ) {
-  const inventory = store.inventory;
   const rows = catalogs.flatMap(catalog => catalog.rowsFor(store));
-  // Normalize only the comparison keys. Keep spelling and bundle identity
-  // intact, and keep accents significant.
-  const fold = (text: string) => text.normalize("NFC").toLocaleLowerCase(locale).normalize("NFC");
-  const search = rows.map(row => ({
-    row,
-    name: fold(row.name || row.id),
-    words: fold([row.name, row.id, row.summary, row.publisher, row.description, row.categoryLabel].join(" ")),
-  }));
+  return searchRows(store, searchKeys(rows, locale), [...rows].sort(displayOrder(locale)), locale);
+}
+
+function displayOrder(locale?: string) {
   const names = new Intl.Collator(locale, { numeric: true });
-  const alphabetical = [...rows].sort((a, b) => names.compare(a.name || a.id, b.name || b.id));
+  return (a: Listing, b: Listing) => names.compare(a.name || a.id, b.name || b.id);
+}
+
+/** One read, one completed catalog per source. Keep text matches in List
+ *  order, even when a later source finishes first. */
+export function catalogSearch(store: StoreInventoryController, locale?: string) {
+  const sources = store.inventory?.sources ?? [];
+  const batches = sources.map<ReturnType<typeof searchKeys>>(() => []);
+  let previous: readonly Listing[] = [];
+
+  return (catalog: ReturnType<typeof prepareListings>) => {
+    const rows = catalog.rowsFor(store);
+    const index = rows.length ? sources.indexOf(rows[0].origin) : -1;
+    if (index >= 0 && batches[index].length) throw new Error("Catalog already loaded");
+    const compare = displayOrder(locale);
+    const incoming = [...rows].sort(compare);
+    const ordered = previous.length ? new Array<Listing>(previous.length + incoming.length) : incoming;
+    if (previous.length) {
+      // Never change an order already published. On ties use List order,
+      // just like a stable sort over the full catalog.
+      let i = 0, j = 0;
+      for (let k = 0; k < ordered.length; k++) {
+        const a = previous[i], b = incoming[j];
+        const first = !b || (a && (compare(a, b) || sources.indexOf(a.origin) - index) < 0);
+        ordered[k] = first ? previous[i++] : incoming[j++];
+      }
+    }
+    // Each publication gets its own order. Reuse only the comparison
+    // keys of earlier sources within this reading and language.
+    const keys = searchKeys(rows, locale);
+    const all = previous.length ? batches.flatMap((batch, i) => i === index ? keys : batch) : keys;
+    const search = searchRows(store, all, ordered, locale);
+    if (index >= 0) batches[index] = keys;
+    previous = ordered;
+    return search;
+  };
+}
+
+// Normalize only the comparison keys. Keep spelling and bundle identity
+// intact, and keep accents significant.
+function fold(text: string, locale?: string) {
+  return text.normalize("NFC").toLocaleLowerCase(locale).normalize("NFC");
+}
+
+function searchKeys(rows: readonly Listing[], locale?: string) {
+  return rows.map(row => ({
+    row,
+    name: fold(row.name || row.id, locale),
+    words: fold([row.name, row.id, row.summary, row.publisher, row.description, row.categoryLabel].join(" "), locale),
+  }));
+}
+
+function searchRows(
+  store: StoreInventoryController, search: ReturnType<typeof searchKeys>, alphabetical: readonly Listing[], locale?: string,
+) {
+  const inventory = store.inventory;
+  const rows = search.map(item => item.row);
   const isCurrent = (current: StoreInventoryController) => !current.isStale && current.inventory === inventory;
 
   return {
@@ -148,7 +205,7 @@ export function prepareSearch(
       if (!isCurrent(current)) {
         return [];
       }
-      const needle = fold(query).trim();
+      const needle = fold(query, locale).trim();
       if (!needle) {
         return rows;
       }

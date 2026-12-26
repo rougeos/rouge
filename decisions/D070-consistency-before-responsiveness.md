@@ -6,7 +6,7 @@ date: 2026-12-15
 decided_by: owner
 supersedes: []
 superseded_by: []
-refined_by: []
+refined_by: [D206]
 specs:
   - specs/13-app-framework.md
   - specs/10-reactive-data.md

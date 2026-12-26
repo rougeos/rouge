@@ -5,7 +5,7 @@ status: in-progress
 owner: apps-t497
 area: apps
 created: 2026-12-22
-updated: 2026-12-23T18:27Z
+updated: 2026-12-24T05:23Z
 blocked: Waiting for owner feedback on the full setup design. T864 separately covers the first sign-in boundary.
 waiting: the owner
 parent: T118
@@ -85,3 +85,9 @@ Follow D501 and T461. Coordinate with OS and Kit on which answers can be collect
 - 2026-12-23T18:15Z Kit T870 is on main in 91f0ea560. Confirmation labels can wrap, and pressing any line changes the checkbox. Allow the row to grow for translations. The current design preview stays unchanged.
 - 2026-12-23T18:27Z The T964 replay restored three unfinished choices across two Back actions. Cancelling both edits resumed the partial Mail selection. Reordering the questions kept every draft but changed which edit came first.
   - Derive progress from stable answers and drafts. Retain the order in which edits were reopened if exact Back history must survive rearrangement. Personal choices in Settings remain authoritative. T864 and the design review remain open.
+- 2026-12-24T00:47Z T864 settles the split at first sign-in. The machine setup and Personal setup entries in this design already show the two stages. Feedback on the design is still open.
+- 2026-12-24T04:03Z OS T1135 landed in 0a80d8021. The account service interface is unchanged. Hosted creation took under 3.7 seconds for half of new accounts and at most 4.6 seconds across 66 attempts. Two concurrent changes can take about 10 seconds each.
+  - Keep the progress state tied to the actual reply. These measurements are for the service alone. Lab timing is pending.
+- 2026-12-24T05:17Z D528 settles the handoff at sign-in. The Personal setup sample offers one picture viewer or Ask each time, while Settings saves one installed app per type. T1245 is checking what can be applied and resumed safely. No preference is changed by the sample.
+- 2026-12-24T05:23Z In T1245 the current writer could change JPEG while PNG retained another default. An answer that arrived too late was indistinguishable from a failed write until the next read. On returning from Settings read the choices again. Do not replay a draft.
+  - The example’s Ask each time has no equivalent today. One possible first version could offer Review in Settings or Skip. No change to the example or decision about grouping types.

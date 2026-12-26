@@ -4,10 +4,9 @@ import sys
 
 KIT = Path(__file__).resolve().parents[4] / "kit"
 sys.path.insert(0, str(KIT / "tests/lib"))
-sys.path.insert(0, str(KIT / "packages/components/test"))
 from atspi import Client
 from kitapp import App, find
-from behaviour import key, wait_for
+from driving import key, wait_for
 
 # AccessKit exposes a Switch as AT-SPI ToggleButton (62), whose on state is Pressed.
 FOCUSED, PRESSED = 12, 20

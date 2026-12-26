@@ -1,7 +1,9 @@
 # An app that outlives its last window, and a launch that reaches it (T486)
 
-**Status: accepted by the owner, 2026-12-22 (D225), and built since: how it works is in
-[app-structure.md](../app-structure.md), "An app that runs without a window" and "Launches".** The owner said
+**State: built** (T486; accepted by the owner on 2026-12-22, D225). How it works now is in
+[app-structure.md](../app-structure.md), "An app that runs without a window" and "Launches".
+
+The owner said
 yes to the six leans of section 10, adding that an app ends when its last window closes unless it
 shows a status icon (D173). The decision is in `decisions/D225-an-app-may-outlive-its-last-window.md`;
 this document stays as the design, with its measurements and the steps of the build.
@@ -542,7 +544,8 @@ sandbox (Q170, T276) is what narrows it.
     `closing` begins may outlast its 50 ms wait: the caller then gets no answer and is told the
     launch may have reached the app (it did not), and nothing is sent again; the person starts it
     once more. A process killed, or crashing, after a launch was given and before its answer went,
-    loses it the same way.
+    loses it the same way. One that had crashed before is sent nothing by our launcher: the launch
+    goes to the next process ([opens.md](opens.md), "Its limits"; T693).
 11. Starts that meet an ending app: a windowless start (the session's, at sign-in) beside an owner
     that is ending asks it nothing and exits, and no process runs until the next launch starts the
     unit again; a call to a starting app's own unique name, during its ask for the name, gets
@@ -597,7 +600,9 @@ declaration, as `kit-react shell-piece` writes a piece's file **(R)** `packages/
 ```ini
 # /usr/share/applications/com.rougeos.Files.desktop (excerpt)
 [Desktop Entry]
-DBusActivatable=true
+Exec=/usr/bin/kit-react start --app /usr/lib/rouge/apps/files --bundle ... --files %F
+DBusActivatable=true   # Files alone, for its kit.opensWithin (below)
+X-Rouge-OnBus=true
 
 # /usr/share/dbus-1/services/com.rougeos.Files.service
 [D-BUS Service]
@@ -611,8 +616,6 @@ Type=dbus
 BusName=com.rougeos.Files
 Slice=app.slice
 ExecStart=/usr/bin/kit-react start --app /usr/lib/rouge/apps/files --windowless
-# Only for an app that runs without a window: saves the launcher's one new start (step 1).
-Environment=MALLOC_ARENA_MAX=2
 # Only for an app that runs without a window: after a crash, 1 s, then longer each time, to 30 s.
 Restart=on-failure
 RestartSec=1
@@ -627,6 +630,22 @@ StartLimitIntervalSec=0
 After=graphical-session.target
 PartOf=graphical-session.target
 ```
+
+The entry does not say `DBusActivatable=true` (T1315, 2026-12-24). That line tells a standard
+launcher to call the bus itself, and one that ends as soon as it has sent the call (`gio launch`, or
+any program that launches through GIO and quits) is gone before the app can ask the bus who called,
+so it was refused: a launcher that ends at once cannot be identified, and the rule that an unknown
+caller is refused stays strict. Such a launcher now runs `Exec`, our own start, which stays until it has its
+answer. The rule about callers is as it was. Our own launcher calls the bus, by `X-Rouge-OnBus`. From
+the call to the window's first frame, by `Exec`: 36 ms where the app runs and 117 ms where it does
+not, against 9 and 77 ms by the bus (hosted arm64, sway headless, medians of 10, without the image's
+launcher script).
+
+One entry does say it: that of an app with `kit.opensWithin`, which is Files (D504: an app that asks
+for a folder outside Home gets an error it can explain). So `gio launch` of Files' entry from a
+program that ends at once is still refused, a known limit; `xdg-open`, and `gio open` from a
+program that waits, open a folder in Home. `xdg-open` does not pass a refusal on, before T1315 or
+after: it ends with status 0, the reason on its standard error only.
 
 - The bus asks the user manager to start the unit, so the app runs in `app.slice` in a unit named
   after its id, as spec 32's rule (section 1.1) needs, and not under the bus's own unit: a call
@@ -815,7 +834,8 @@ with `"closed"`, no bus name, no `onLaunch` events, a second launch starts a sec
 
 - **A crash while windowless.** The unit restarts it, windowless, after a second. If it crashes
   again it waits longer each time, 30 s at most, and is never given up (T693: with a limit on its
-  starts, a launch past it had no answer for two minutes). A launch starts it at once. The
+  starts, a launch past it had no answer for two minutes). A launch starts it at once, or, sent by our
+  launcher while its memory is still written out, as soon as that is done. The
   person sees nothing; the next window may be cold. A crash while a window is open: the window
   goes, and the person sees it go, as today; the unit restarts the app windowless, and the window
   comes back only if the person launches it again or the session restores it (T426).
@@ -868,7 +888,7 @@ Each a task to create, in the area named.
 **The base system (area os):**
 
 1. Ship, for each app that declares `runsWithoutWindow`, the desktop entry with
-   `DBusActivatable=true`, the D-Bus service file and the user unit of section 4, generated by the
+   `X-Rouge-OnBus=true` (and `DBusActivatable=true` with `kit.opensWithin`), the D-Bus service file and the user unit of section 4, generated by the
    build from the app's declaration (the framework's command writes them; the element installs
    them).
 2. The image's list of our own system apps (spec 32, section 3.1), which the session's background
@@ -947,6 +967,9 @@ window of 40 rows), ten rounds each:
 Private memory (smaps' Private_Dirty) 34.2 MB with the window open, 32.9 MB kept with none. The
 launcher's new start costs about 14 ms of every cold start of such an app; a unit file that sets
 `MALLOC_ARENA_MAX=2` itself (step 3) saves it.
+
+Since T522 there is no second start: the script that starts any installed app sets the limit before
+Node runs ([environment.md](../environment.md), "The memory pools"), and the units do not name it.
 
 **Step 2. A launch that reaches it (kit).**
 

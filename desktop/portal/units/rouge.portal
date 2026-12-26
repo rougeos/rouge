@@ -1,3 +1,6 @@
 [portal]
 DBusName=org.freedesktop.impl.portal.desktop.rouge
-Interfaces=org.freedesktop.impl.portal.Settings;
+# Flatpak's own helper reads this file too and logs an error without the line. The front end goes by
+# rouge-portals.conf.
+UseIn=rouge
+Interfaces=org.freedesktop.impl.portal.Settings;org.freedesktop.impl.portal.Inhibit;

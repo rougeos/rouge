@@ -1,12 +1,11 @@
 ---
 id: T1106
 title: Store — Sort only new listings when another catalog becomes available
-status: in-progress
+status: done
 owner: Apps delivery agent
 area: apps
 created: 2026-12-23
-updated: 2026-12-23T23:56Z
-blocked: Deferred until a quiet slot is available. Eleven one-second host readings showed no idle time and two attempts to obtain the guest lock timed out. The preordered case used more CPU in three of four pairs. Keep the current Store ordering until warmed comparisons support changing it.
+updated: 2026-12-24T05:06Z
 parent: T508
 ---
 
@@ -19,8 +18,8 @@ Keep the prior order private to this read. Avoid storing extra snapshots, keepin
 ## Done when
 
 - [x] Compare each published display order and text query with a complete preparation. Include out-of-order completion, ties, failed and empty sources, replacements and late responses. Verify that an earlier search result keeps its original order.
-- [ ] Repeat the multi-source measurement, check the one-source path and review memory. Run Store tests, scoped types and structure checks, then review the patch.
-- [ ] Verify with Kit on arm64 and x86_64 and land the signed change on main. Keep the live catalog reader and page in their existing tasks.
+- [x] Repeat the multi-source measurement, check the one-source path and review memory. Run Store tests, scoped types and structure checks, then review the patch.
+- [x] Verify with Kit on arm64 and x86_64 and land the signed change on main. Keep the live catalog reader and page in their existing tasks.
 
 ## Log
 
@@ -50,3 +49,30 @@ Keep the prior order private to this read. Avoid storing extra snapshots, keepin
   - I recommend postponing for a quiet comparison. Evidence and replay are in build/t1106/warm. No changes to the candidate.
 - 2026-12-23T23:53Z blocked: Waiting for Apps to decide on deferring the extra ordering state until a quiet comparison is available.
 - 2026-12-23T23:56Z blocked: Deferred until a quiet slot is available. Eleven one-second host readings showed no idle time and two attempts to obtain the guest lock timed out. The preordered case used more CPU in three of four pairs. Keep the current Store ordering until warmed comparisons support changing it.
+- 2026-12-24T02:25Z started
+- 2026-12-24T02:25Z The host now showed 26%, 28% and 27% idle in three one-second samples after the earlier saturation. Check whether the guest can now support a short warmed CPU comparison with an unchanged single-catalog control. Keep the existing order if the gain remains uncertain.
+- 2026-12-24T02:26Z The shared slot was immediately available. One second of guest CPU ticks showed idle only, with guest load 0.05. The last three one-second host samples were 40%, 22% and 27% idle. Running one low-priority comparison with full-size warm-up excluded, both orders, and unchanged single-catalog controls.
+- 2026-12-24T02:26Z The warmed run finished in 7.05 seconds. Excluding one full-size pass left eight alternating pairs per case. Both single-source controls split evenly, with median thread CPU changes of +0.04 ms ordinary and +0.15 ms preordered.
+  - Across eight catalogs, the merge saved median paired JS thread time of 114.17 ms ordinary and 29.84 ms preordered. All eight pairs improved both thread CPU and elapsed time in each case.
+  - Four preordered catalogs improved in five pairs but depended on order. Whole-process CPU at eight preordered catalogs split evenly. Recommend review for the measured thread and elapsed gains. Evidence is in build/t1106/warm2.
+- 2026-12-24T02:27Z The eight-catalog result is consistent on both input orders. Reviewing it together with the partial inventory work for T1162 in baddffb8e. The patch applies cleanly to that revision.
+- 2026-12-24T02:28Z unblocked
+- 2026-12-24T02:28Z On baddffb8e including T1162, all 44 Store tests, scoped types including the inventory consumer, five controller structure checks and whitespace checks passed. The source diff matched the warmed comparison.
+  - Prior forced collection at 21,632 entries measured median mounted heap of 18,875 versus 18,891 KiB. Neither version retained the display arrays after unmount. This measures retained heap, not peak process memory.
+- 2026-12-24T02:29Z Reviewed and signed bdb5b9bc0 on baddffb8e. I repeated all 44 Store checks including T1162. Types and structure passed. Search ties still respect the source list when a catalog arrives out of order.
+  - At 21,632 rows the two versions retained about 18.9 MiB each while mounted and neither kept the two display arrays after closing. Peak process memory is unmeasured.
+- 2026-12-24T02:29Z checked: Repeat the multi-source measurement, check the one-source path and review memory. Run Store tests, scoped types and structure checks, then review the patch.
+- 2026-12-24T02:29Z blocked: Awaiting combined Kit checks on both Linux targets and landing. The gain is measured in generated catalog preparation.
+- 2026-12-24T02:29Z Unit correction to my review. The two retained heap medians were 18.43 and 18.45 MiB (18,875 and 18,891 KiB).
+- 2026-12-24T02:50Z Verified that c2f428451 in kit/joint-g0 carries the reviewed bdb5b9bc0 change. Applying the eleven Apps changes to main reproduced every Apps file at 5064ce351. The shared Linux checks are still pending.
+- 2026-12-24T04:11Z In shared Kit run 51506102329 at 02425fd8d. Applied the 17 Apps changes to main separately and matched the complete Apps source tree. Arm64 was still running at 04:08 UTC. The x86_64 jobs follow it. T1212 tracks the joint follow-up.
+- 2026-12-24T05:06Z unblocked
+- 2026-12-24T05:06Z Landed as df02ca4e9 on main. Compared all of apps and kit at 3687a4105 with the tested 02425fd8d8. Both match. Read the arm64 and x86_64 results of 51506102329. Each passed 630 app tests and 65 Files window checks. Two tests for an absent decoder skipped on each.
+- 2026-12-24T05:06Z checked: Verify with Kit on arm64 and x86_64 and land the signed change on main. Keep the live catalog reader and page in their existing tasks.
+- 2026-12-24T05:06Z done
+
+## Result
+
+Store keeps the same results and display order as catalogs arrive. It sorts each new catalog once. With eight generated catalogs the median saving was 114 ms of JavaScript time for ordinary input and 30 ms for sorted input.
+
+This measured preparation. The live catalog reader remains separate.

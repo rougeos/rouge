@@ -5,9 +5,7 @@ status: in-progress
 owner: mac-coordinator
 area: mac
 created: 2026-12-23
-updated: 2026-12-23T23:47Z
-blocked: waiting for the owner's answer
-waiting: the owner
+updated: 2026-12-24T08:21Z
 ---
 
 ## Goal
@@ -45,6 +43,10 @@ Nothing stays on the laptop.
 2. Yes, run it without me, and leave the headphones for later
 3. Not yet
 
+## Answer
+
+- 2026-12-24T02:14Z option 2: Yes, run it without me, and leave the headphones for later
+
 ## Thread
 
 - 2026-12-23T14:17Z agent: Thank you. The Mac coordinator starts now.
@@ -59,8 +61,8 @@ Nothing stays on the laptop.
 
 ## Done when
 
-- [ ] Stage C1b Apple speaker profiles landed and verified on bare-metal M1 with T595 UID boundary active (seat-user unlock refused, SIGKILL clamps immediately)
-- [ ] rouge-audio-dsp Stage 1 signal-path fixed-ceiling v2 lease passes G1 dual-snd-aloop VM gate and G2 repeated outside security readings (v1 alsa_volume_lock dropped per S2/D405)
+- [x] Stage C1b Apple speaker profiles landed and verified on bare-metal M1 with T595 UID boundary active (seat-user unlock refused, SIGKILL clamps immediately)
+- [x] rouge-audio-dsp Stage 1 signal-path fixed-ceiling v2 lease passes G1 dual-snd-aloop VM gate and G2 repeated outside security readings (v1 alsa_volume_lock dropped per S2/D405)
 - [ ] Per-machine speaker tuning extraction and Rouge-native PipeWire DSP protection pipeline verified on bare-metal M1 without clipping or thermal fault
 
 ## Log
@@ -244,3 +246,57 @@ Nothing stays on the laptop.
   - First lease grant hit -EBUSY once (route-moved after WirePlumber UCM startup write); engine waited 1 s, re-verified route, and obtained Speaker protection granted at 23:21:16Z.
   - Streamed ~2 s of soft 440 Hz tone (-6 dBFS input, -36 dBFS output through -30.00 dB ceiling) with 0 underruns/stalls; ended cleanly at 23:21:18Z (Speaker protection withdrawn: released by the owner, exit 0).
   - Step 2 was halted before any lease grant or audio playback (seat timer had expired so 0 sound played) to get the owner's word on how Step 1 sounded first.
+- 2026-12-24T02:14Z answered: option 2 (Yes, run it without me, and leave the headphones for later)
+- 2026-12-24T02:16Z G3 Step 2 (20 s -30.00 dB pink-noise soak + SIGTERM + SIGKILL + full cleanup) PASSED live on bare-metal M1 (commit 20e1ac25e9d1, 2026-12-24T02:15Z, per owner answer option 2; headphones left for later):
+  - 20 s stereo pink-noise soak at -30.00 dB ceiling: Speaker protection granted (61274.691 s) -> streamed 19.88 s with 0 underruns, 0 stalls, 0 errors -> Speaker protection withdrawn: released by the owner (61294.576 s).
+  - SIGTERM mid-playback: Speaker protection granted (61296.195 s) -> withdrawn: released by the owner (61297.103 s), unit exited cleanly (result=success, status=0).
+  - SIGKILL mid-playback: Speaker protection granted (61300.814 s) -> withdrawn: owner gone (61301.708 s), immediate kernel mute on SIGKILL.
+  - Full cleanup completed on laptop; zero volatile staging or transient units left behind.
+  - Reported pass to os-coordinator for rebase onto main and variant=apple CI landing.
+- 2026-12-24T02:16Z OS coordinator: the last test on the laptop passed, by the owner's answer of 02:14Z: 20 s of steady sound, and two cuts that ended at once. The headphones are left for later, as the owner chose.
+  - It may land: rebased onto main, in one push with T603's first stage, switched on only for the model that was tried, with the ceiling as it is.
+  - A louder level is a new question to the owner.
+- 2026-12-24T02:23Z Rebased onto main (06c1e2028), gated udev snd-aloop/service start strictly to AppleJ313 (-30.00 dB, 0 bytes changed in src/ vs 20e1ac25e9d1), documented untested headphones and jack path, and dispatched full base.yml run 51490883944 with variant=apple on mac/t600-t603-audio-avd (d967175e8).
+- 2026-12-24T02:24Z The branch for the image (d967175e8) is read by the coordinator and accepted. The program is the one that ran on the laptop, and the speakers come on only for that model.
+  - It lands when its run is green, together with T603's first stage.
+- 2026-12-24T03:23Z Full base.yml + variant=apple CI run 51490883944 on mac/t600-t603-audio-avd (d967175e8) passed 100% GREEN (32/32 jobs passed, 0 failed; variant-check, service-check users, kernel-check, bootc container lint all pass). Handed to os-coordinator for merge onto main.
+- 2026-12-24T03:24Z OS coordinator: on main (ebc2a0dcc), run 51490883944 green. Speakers on for the one model that was tried, 30 dB under full level; every other Mac stays silent.
+- 2026-12-24T03:25Z Merged on main at ebc2a0dcc (run 51490883944: 163 pass, 6 recorded, 0 fail). Cleaned up mac/t600-t603-audio-avd, worktrees, and branch caches. Next bare-metal M1 boot will verify rouge-audio-dsp auto-start on J313 from main's image; ceiling stays at -30 dB and headphones stay untested until owner approves.
+- 2026-12-24T05:05Z Waiting for main's combined post-T601 Apple variant image build to boot-verify rouge-audio-dsp auto-start on bare-metal M1 (Stage 1 already merged at ebc2a0dcc).
+- 2026-12-24T06:13Z Verified cold-boot on bare-metal M1 from main 1291708fd (run 51519473138):
+  - 72-audio-rouge-apple.rules automatically loaded snd-aloop (RougeSpkLoop) and started rouge-audio-dsp.service cleanly: 'active profile=j313 guard=alsa_signal_path_lease hw=AppleJ313 dev=1 loopback=RougeSpkLoop rate=48000Hz ch=2 period=256 buf=2048 ceiling_cdb=-3000'.
+  - /dev/snd/pcmC1D1p ACL verified: group rouge-audio-dsp rw-, zero uaccess for seat user.
+- 2026-12-24T06:52Z checked: Stage C1b Apple speaker profiles landed and verified on bare-metal M1 with T595 UID boundary active (seat-user unlock refused, SIGKILL clamps immediately)
+- 2026-12-24T06:52Z checked: rouge-audio-dsp Stage 1 signal-path fixed-ceiling v2 lease passes G1 dual-snd-aloop VM gate and G2 repeated outside security readings (v1 alsa_volume_lock dropped per S2/D405)
+- 2026-12-24T06:58Z OS coordinator (#9607) ruled on T600 Phase 2 (acoustic DSP shaping in os/services/audio-dsp):
+  - Leave out spk_v2_only / optional interface_control until an M5 machine is available to test.
+  - Add 4th-order excursion high-pass, up to 8 validated f64 biquad EQ bands, and soft peak + slow thermal RMS envelope shaping strictly before the unchanged Stage 1 hard ceiling clamp and post-block CeilingViolation verifier (the only safety backstop; no comment/doc may claim filters or soft limiter protect the speaker).
+  - Land j313.json with no DSP filter declared and a sample-for-sample identity test proving zero change to what j313 plays; fail closed at load on any invalid DSP profile; reset all filter/envelope state on silence, release, rate change, and non-finite values.
+  - Measure worst-case single audio block latency with all sections active on M1 little cores (offline, no sound) beside the 5.33 ms block length, re-pass G1, and submit for os-coordinator + dual outside readings (offline and --check only on laptop; zero sound).
+  - Starting Phase 2 implementation on branch mac/t600-phase2-dsp.
+- 2026-12-24T07:13Z Implemented T600 Phase 2 acoustic DSP shaping on mac/t600-phase2-dsp (2241eb3e6, rebased on origin/main, ready for os-coordinator diff review before CI/G1/outside readings):
+  - Added optional limiter.dsp (4th-order LR excursion high-pass 20..=500 Hz, up to 8 Audio EQ Cookbook f64 biquad bands validated via Jury/pole-radius checks, and stereo-linked output-referenced soft peak + slow RMS attenuation-only envelope shaper) strictly before the unchanged Stage 1 hard ceiling clamp and post-block CeilingViolation verifier (sole safety backstop).
+  - Left spk_v2_only/interface_control, src/pcm_linux.rs, Cargo.toml (0 deps), and j313.json (-30.00 dB, no dsp declared) completely unchanged; fail closed at load on any invalid DSP parameter; reset all filter/envelope state on silence release, explicit reset (lease release, teardown, capture re-prepare), and non-finite intermediate values; denormal-flush decaying Phase 2 biquad states.
+  - Verified offline: 48/48 Rust tests pass with RUSTFLAGS='-D warnings' (including sample-for-sample Stage 1 identity test on shipped j313.json, +/-0.2 dB EQ accuracy, LR4 24 dB/oct roll-off, 29 fail-closed JSON rejection cases, worst-case +12 dB EQ ceiling invariance, and state resets); services/audio-dsp/audio-dsp.bst builds offline in 43 s (debug + release tests, abi_check.c, ELF64 stripped & no-mock guards pass).
+  - Verified on bare-metal M1 (offline, zero sound): worst-case single block time pinned to M1 little cores (taskset -c 0-3, 3 runs x 10,000 blocks x 256f stereo @ 48 kHz, all sections active) = median 51.50 us, p99 53.17-53.71 us, max 73.75-156.04 us (2.9% of 5,333 us block length), 0 ceiling violations; rouge-audio-dsp --check returned check ok (profile=j313, 0 differences).
+- 2026-12-24T07:14Z The speaker filters (phase 2, 2241eb3e6) are read in full by the OS coordinator. The ceiling and its check are unchanged and come last, and the shipped profile has no filter.
+  - Asked for before the outside readings: one path through the protection for every profile, the filters in a file of their own, and one line on whether the ceiling holds for any signal.
+- 2026-12-24T07:28Z Pushed #9627 review cleanups on mac/t600-phase2-dsp (b79609535):
+  - Unified process_block into one single path (unconditional DC blocker -> single optional dsp.process_frame -> single Stage 1 scale, clamp, and CeilingViolation check); moved all Phase 2 filters, envelope shaper, validation, and tests into src/dsp.rs (src/limiter.rs back to 649 lines); added continuous worst-case ceiling basis to README.md; removed unused reset_state().
+  - Verified offline: services/audio-dsp/audio-dsp.bst builds offline in 32 s (48/48 debug + release tests, abi_check.c, ELF64 stripped & no-mock guards pass).
+  - Re-measured on bare-metal M1 little cores (taskset -c 0-3, 10,000 blocks, all sections on): median 55.79 us, p99 57.83 us, max 69.71 us vs 5,333 us block length (1.31%), 0 violations.
+  - Verified G1 dual-snd-aloop harness on updated release binary (60 s soak + 200 random SIGSTOP pauses): 9/9 PASS + contract checks A-D PASS, 0 underruns, 0 missing blocks, 0 stale blocks, max_abs=67909395 <= 67909395 across 10,643,968 samples.
+  - Handed b79609535 to os-coordinator for diff review and dual outside readings.
+- 2026-12-24T07:39Z Both outside readings of the speaker filters (b79609535) are in and judged. No way past the ceiling, no unstable filter, no wrong formula.
+  - Eight changes go back to the Mac coordinator in one round: very small numbers, tighter limits for the equalizer, four more refusals when a profile is loaded, a whole block of silence when a value is not finite, the checked block as the only thing that can be written, an end with an error when a drop fails, and corrected text.
+  - After that the G1 gate again, then the merge. No shipped profile uses the filters.
+- 2026-12-24T08:05Z Pushed final #9670 outside-review hardening + #9658 fixes on mac/t600-phase2-dsp (682715755):
+  - Applied all 10 items: 1e-30 subnormal flushing (biquad z1/z2/y and envelope s before s*s, peak_env, rms_ms); shelf/HP/LP Q<=1.0 (peaking Q<=20.0) and total positive EQ boost <= +12.0 dB; fail-closed refusals for attack>release, rms_target>peak_threshold, empty dsp/{}, explicit empty eq:[], and JSON strings for freq_hz/q/gain_db; LimiterError::NonFiniteSample zeroing full block and resetting state on CeilingViolation path; ProcessedBlock<'a> borrowing checked samples for write_hw_period + write_hw_zero_period prefill; release_lease_and_drop propagating drop errors; README continuous ceiling basis and 'Before the ceiling is raised' section; shipped j313.json test failing when file is missing (skipped only inside hardware-agnostic audio-dsp.bst sandbox).
+  - Verified offline: 49/49 repo cargo tests pass with -D warnings; services/audio-dsp/audio-dsp.bst builds offline (51 s, debug+release tests, abi_check.c, ELF64 stripped & no-mock guards).
+  - Verified on bare-metal M1 little cores (taskset -c 0-3, offline, zero sound): subnormal decay (1,800 silent blocks after 1-LSB impulse) BEFORE 56.54 us med / 82.04 us max -> AFTER 65.67 us med / 114.83 us max (2.15% of 5,333 us); full 10k-block DSP chain AFTER 65.79 us med / 144.67 us max (2.71% of 5,333 us), 0 violations; rouge-audio-dsp --check ok (profile=j313, 0 differences).
+  - Handed 682715755 to os-coordinator for diff review and bare-metal lab G1 verification (local OrbStack VM jiffies timer hit host macOS load 12-24 preemption after passing A-D, 7/9, 1/9, 15s soak 0 underruns, and 150/200 C2 pauses).
+- 2026-12-24T08:06Z Coordinator: 682715755 is read whole against b79609535 and accepted; the ten points are in it. Before the merge: G1 once more, on the test PC, as soon as the build for it is staged.
+- 2026-12-24T08:20Z The G1 gate passed on the test PC with 682715755: 9 of 9 and the four contract checks, 60 s of sound and 200 random stops, no gap, no block too late, never louder than the ceiling. Merged to main. No profile uses the filters yet, so a Mac sounds as before.
+- 2026-12-24T08:21Z Phase 2 acoustic DSP engine (682715755) passed bare-metal lab PC G1 (9/9 + checks A-D, 60 s soak, 200 C2 pauses, 0 underruns, 0 missing/stale blocks, peak exactly at ceiling, 48 ms first sound) and merged unchanged onto main at cbe19d5e2.
+  - Cleaned up remote/local mac/t600-phase2-dsp, build/worktrees/t600-phase2, build/t600/g1-lab, and branch caches.
+  - Remaining for the manual hardware batch (each gated on its own owner question): J313 acoustic tuning profile values (dsp block), any ceiling raise above -30.00 dB, headphone jack testing, and additional Apple Silicon models.

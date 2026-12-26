@@ -1,11 +1,11 @@
 ---
 id: T092
 title: Weekly performance review, OS product: week of 2026-12-17
-status: in-progress
+status: done
 owner: os coordinator
 area: os
 created: 2026-12-17
-updated: 2026-12-17T22:41Z
+updated: 2026-12-24T10:25Z
 ---
 
 ## Goal
@@ -24,7 +24,7 @@ The result is a ranked list of cuts, each with its measurement, and the ones wor
 
 ## Done when
 
-- [ ] Each of the listed things measured, with the method written down so that next week's numbers compare
+- [x] Each of the listed things measured, with the method written down so that next week's numbers compare
 - [x] A ranked list of cuts with the gain expected from each
 - [x] The cuts worth doing are tasks on the board
 
@@ -64,3 +64,11 @@ The result is a ranked list of cuts, each with its measurement, and the ones wor
   - Read: with no desktop the OS idles under 1 GiB, and no single service stands out;
   - the services that a desktop without a printer, Bluetooth device or Wi-Fi does not use (cups, bluetooth, wpa_supplicant, udisks2) cost about 23 MiB together, so starting them on demand is tidiness and not a memory win.
   - Still to measure: the machine's own time from an update's restart to being back, taken at the next update
+- 2026-12-24T10:25Z checked: Each of the listed things measured, with the method written down so that next week's numbers compare
+- 2026-12-24T10:25Z done
+
+## Result
+
+The first weekly review of the product, closed with the last figure it lacked, from the test PC on 2026-12-24.
+  - A whole update takes 1 min 00 s: 49 s of it is the restart. The start is 16.2 s, of which the firmware is 9.6.
+  - The next review is T1342.

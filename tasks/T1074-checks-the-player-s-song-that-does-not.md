@@ -1,11 +1,11 @@
 ---
 id: T1074
 title: Checks: the player's song that does not wait for its app is red now and then
-status: in-progress
+status: done
 owner: ci-hosted-jobs
 area: kit
 created: 2026-12-23
-updated: 2026-12-23T22:17Z
+updated: 2026-12-24T02:26Z
 ---
 
 ## Goal
@@ -41,3 +41,9 @@ Read in the code, not proven yet: the check is at fault, by an order and not by 
 - 2026-12-23T22:17Z checked: The check waits for what it needs and not for a time, and is green in repeats on two busy processors
 - 2026-12-23T22:17Z checked: The new check is red when the helper does wait for the app
 - 2026-12-23T22:17Z Read and accepted at bbe82036b. For the sixth tree.
+- 2026-12-24T00:01Z In the sixth joint tree, whose full run is going; it closes when that lands.
+- 2026-12-24T02:26Z done
+
+## Result
+
+On main in c82566945; kit run 51486420154 and desktop run 51480052883, read job by job (Linux arm64 and macOS).

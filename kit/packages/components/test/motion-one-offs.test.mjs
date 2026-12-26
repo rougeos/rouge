@@ -72,8 +72,9 @@ const KEPT = {
   "kit/apps/prototypes/desktop/nowPlayingNotch.tsx": ["duration-200", "ease-out", "transition", "transition"],
   "kit/apps/prototypes/desktop/barFillet.tsx": ["transition"],
 
-  // The notification column: T203's round puts it on Move and Appear, and its landing changes this line.
-  "kit/apps/prototypes/desktop/desktop.tsx": ["spring={…}", "spring={…}"],
+  // The notification column's content, behind the column's edge; the motions are the set's. The
+  // owner, 2026-12-23: "Let's move the delay to 40ms." (T203)
+  "kit/apps/prototypes/desktop/desktop.tsx": ["enter-delay-40"],
   // The liquid pill of T226, set aside for the now-playing motion (T344) and kept as a prototype.
   "kit/apps/prototypes/desktop/liquidOverlay.tsx": ["duration-100", "ease-out", "transition"],
   // The lock screen's leaving at sign-in and its coming back at a lock, as long as its page's knob

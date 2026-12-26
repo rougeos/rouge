@@ -3,10 +3,15 @@
 # os/files/product-absent names this element.
 #
 #   /usr/lib/rouge/apps/<name>/              each app: package.json (its declaration) and dist/app.mjs
-#                                            (tasks, demo, messages, dev-strip)
+#                                            (tasks, demo, messages, dev-strip), and app-id for the three
+#                                            that are apps: the launcher gives each its own folders (T756)
 #   /usr/lib/rouge/dev/apps.list             the set, one app a line (os/files/kit-play/apps.list)
 #   /usr/libexec/rouge-dev/rouge-dev-app     opens one window of an app of the set, as
 #                                            app-<id>@<random>.service in app.slice
+#   /usr/libexec/rouge-test/store.mjs        the App Store's own controller as one script, for F14 (T1335,
+#                                            T1349: apps/app-store/test/installed.mjs). Here and not in an
+#                                            element of its own: the same sources, packages and tools, and
+#                                            already a TEST element
 #   /usr/share/rouge/dev/tasks-sample/       the task files Tasks shows (kit/apps/tasks/fixture)
 #   /usr/share/rouge/shell.d/dev-strip.shell the development strip, a piece of the shell that
 #                                            reserves space (reserves = yes; T351)
@@ -29,7 +34,7 @@ sources:
 - kind: git_repo
   url: github:rougeos/rouge.git
   track: main
-  ref: 829a6291cf6df1b547cb9c9f98ebeb938e86a4fc
+  ref: 013dce3f2bf62142ca5662c84077fad779c739a7
 - kind: local
   path: files/kit-play
   directory: os-play
@@ -76,6 +81,9 @@ config:
   # The npm workspace is the repository's root (T244): its package.json
   # lists the framework's packages and apps by folder, and apps/* (none yet).
   - node os-launcher/node-modules.mjs . "%{kitbuild}/node_modules"
+  # The Store's script for F14, as the Apps area gives the command (T1349).
+  - |
+    "$ESBUILD_BINARY_PATH" apps/app-store/test/installed.mjs --bundle --platform=node --format=esm --minify --legal-comments=inline '--external:bun:*' '--define:process.env.NODE_ENV="production"' --banner:js="import{createRequire as __kitRequire}from'node:module';const require=__kitRequire(import.meta.url);" --outfile=store.mjs
   # Each app as its own package.json's build script says: an app's folder,
   # its entry and its styles.
   - |
@@ -93,8 +101,9 @@ config:
     for d in tasks demo dev-strip prototypes/messages; do
       node -e '
         const d = JSON.parse(require("fs").readFileSync(process.argv[1], "utf8")).kit || {};
-        if (!/^com\.rougeos\./.test(d.id || "")) { console.error(process.argv[1] + ": no kit.id com.rougeos.*"); process.exit(1); }
-        console.log(process.argv[1] + ": " + d.id);' "kit/apps/$d/package.json"
+        if (!/^com\.rougeos(\.[A-Za-z][A-Za-z0-9_-]*)+$/.test(d.id || "")) { console.error(process.argv[1] + ": no kit.id com.rougeos.*"); process.exit(1); }
+        require("fs").writeFileSync(process.argv[2], d.id + "\n");
+        console.log(process.argv[1] + ": " + d.id);' "kit/apps/$d/package.json" "kit/apps/$d/app-id"
     done
     names=$(grep -v '^#' os-play/apps.list | grep -v '^$' | cut -f1 | grep -vx gtk | sort | tr '\n' ' ')
     [ "$names" = "demo files messages tasks " ] || { echo "apps.list names '$names'"; exit 1; }
@@ -120,7 +129,12 @@ config:
     inst demo demo
     inst dev-strip dev-strip
     inst prototypes/messages messages
+    # Not the strip, a piece of the desktop.
+    for a in tasks demo prototypes/messages; do
+      install -Dm644 "kit/apps/$a/app-id" "%{install-root}%{appsdir}/${a##*/}/app-id"
+    done
   - install -Dm644 os-play/apps.list "%{install-root}%{devdir}/apps.list"
+  - install -Dm644 store.mjs "%{install-root}%{prefix}/libexec/rouge-test/store.mjs"
   - install -Dm755 os-play/rouge-dev-app "%{install-root}%{prefix}/libexec/rouge-dev/rouge-dev-app"
   - |
     set -eu
