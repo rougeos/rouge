@@ -1448,15 +1448,21 @@ def _probe_touchid_internal(env: ProbeEnv) -> ProbeOutcome:
     if not has_dev:
         return ProbeOutcome("fail", "/dev/sep-bio device missing")
 
-    rc_svc, out_svc, _ = env.run_cmd(["systemctl", "is-active", "rouge-apple-biometrics"])
+    rc_sock, out_sock, _ = env.run_cmd(["systemctl", "is-active", "rouge-apple-biometrics.socket"])
+    sock_active = rc_sock == 0 and out_sock.strip() == "active"
+    rc_svc, out_svc, _ = env.run_cmd(["systemctl", "is-active", "rouge-apple-biometrics.service"])
     svc_active = rc_svc == 0 and out_svc.strip() == "active"
-    if not svc_active:
-        rc_bus, out_bus, _ = env.run_cmd(["busctl", "--system", "list"])
-        svc_active = rc_bus == 0 and "io.rouge.Biometrics" in out_bus
+    has_sock = env.exists("/run/rouge-apple-biometrics/biometrics")
 
-    if svc_active:
-        return ProbeOutcome("pass", "/dev/sep-bio present and io.rouge.Biometrics active")
-    return ProbeOutcome("partial", "/dev/sep-bio present, io.rouge.Biometrics service inactive")
+    if sock_active or svc_active or has_sock:
+        return ProbeOutcome(
+            "pass",
+            "/dev/sep-bio present and rouge-apple-biometrics Varlink socket active",
+        )
+    return ProbeOutcome(
+        "partial",
+        "/dev/sep-bio present, rouge-apple-biometrics.socket inactive",
+    )
 
 
 def _probe_nfc(env: ProbeEnv) -> ProbeOutcome:
@@ -1962,15 +1968,18 @@ def _probe_auto_brightness(env: ProbeEnv) -> ProbeOutcome:
     has_iio = bool(iio_names)
 
     active_svc: str | None = None
-    for cmd, label in (
-        (["systemctl", "--user", "is-active", "rouge-auto-brightness"], "rouge-auto-brightness(user)"),
-        (["systemctl", "is-active", "rouge-auto-brightness"], "rouge-auto-brightness"),
-        (["systemctl", "is-active", "rouge-kbd-light"], "rouge-kbd-light"),
-    ):
-        rc, out, _ = env.run_cmd(cmd)
-        if rc == 0 and out.strip() == "active":
-            active_svc = label
-            break
+    if env.glob("/run/user/*/rouge-power/power"):
+        active_svc = "rouge-power"
+    if active_svc is None:
+        for cmd, label in (
+            (["systemctl", "--user", "is-active", "rouge-auto-brightness"], "rouge-auto-brightness(user)"),
+            (["systemctl", "is-active", "rouge-auto-brightness"], "rouge-auto-brightness"),
+            (["systemctl", "is-active", "rouge-kbd-light"], "rouge-kbd-light"),
+        ):
+            rc, out, _ = env.run_cmd(cmd)
+            if rc == 0 and out.strip() == "active":
+                active_svc = label
+                break
 
     if active_svc and als_reading is not None and has_kbd_bl:
         dev_name, ch_name, val = als_reading
@@ -2004,7 +2013,20 @@ def _probe_speaker_dsp_tuning(env: ProbeEnv) -> ProbeOutcome:
         + env.glob("/usr/share/rouge-audio-dsp/profiles/*.toml")
     )
     for prof in dsp_profiles:
-        text = (_read_path_text(prof) or "").lower()
+        raw = _read_path_text(prof) or ""
+        if prof.suffix == ".json":
+            try:
+                parsed = json.loads(raw)
+            except ValueError:
+                parsed = None
+            if isinstance(parsed, dict):
+                dsp_block = parsed.get("dsp")
+                if isinstance(dsp_block, dict) and any(
+                    dsp_block.get(k) for k in ("excursion_hp_hz", "eq", "envelope")
+                ):
+                    tuning_evidence = f"profile={prof.name}"
+                    break
+        text = raw.lower()
         if any(tok in text for tok in tuning_tokens):
             tuning_evidence = f"profile={prof.name}"
             break

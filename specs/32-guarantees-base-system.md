@@ -41,7 +41,7 @@ The owner's words, quoted from the records: D84 "they can NEVER get stuck in an 
 
 All five lean on one thing: turning a process into **a subject the user knows**. D85 needs it for the indicator, D86 to know what to pause and list, D87 to name who records, D88 to name who holds, D84 to know what is in front.
 
-**Decided since (D183, the owner, 2026-12-21):** a service trusts an app's identity only to restrict, never to grant. Tested on our image, a program a person runs outside a sandbox can place itself in the session's group or in a group named after any app, so for a service it is the person and nothing more precise; only "inside a sandbox or not" is certain. Wherever this section lets a named part of the desktop ask for more than the person's other unsandboxed programs, read it as waiting for a launcher the OS controls. The owner's condition, that no unauthorized program may run outside a sandbox, is Q170 (task T276).
+**Decided since (D183, the owner, 2026-12-21):** a service trusts an app's identity only to restrict, never to grant. Tested on our image, a program a person runs outside a sandbox can place itself in the session's group or in a group named after any app, so for a service it is the person and nothing more precise; only "inside a sandbox or not" is certain. Wherever this section lets a named part of the desktop ask for more than the person's other unsandboxed programs, read it as waiting for a launcher the OS controls. The owner's condition, that no unauthorized program may run outside a sandbox, became a decision on 2026-12-23: only the system's own programs do ([D413](../decisions/D413-nothing-runs-outside-the-sandbox-but-our-own.md)). It is not enforced yet; how is Q170 (task T276).
 
 ### 1.1 The rule: the cgroup names the subject
 
@@ -52,7 +52,8 @@ Every process the user can meet sits in a cgroup whose name says what it is. Thi
 | A Flatpak app and its helpers | `.../user@UID.service/app.slice/app-flatpak-<appid>-<n>.scope` | app `<appid>` | CHECKED in spec 03 line 203 (Flatpak's scope name); not re-checked in Flatpak's source. Cross-check: `/proc/<pid>/root/.flatpak-info`, the same file the portal frontend reads to identify a caller (ASSUMED: upstream `xdp-app-info-flatpak.c`, not fetched) |
 | Our own host apps (settings, file manager) | `app-<appid>-<random>.scope` or `app-<appid>@<random>.service` | app | CHECKED upstream naming, systemd.io "Desktop Environments", fetched 2026-12-17: "the app ID can be reliably parsed out of the app's cgroup" |
 | Our own apps that are one process, reached on the session bus (D225) | `app-<appid>.service`, with no instance; the id escaped as systemd escapes a unit name (a `-` in an id is written `\x2d`) | app | Agreed with the desktop on 2026-12-22 (T518); systemd.io "Desktop Environments" allows the form with no instance for an app that runs once. Never a launcher's name before the id: `app-flatpak-` is how a sandboxed app is told apart (`os/peer`), and no app id starts with `flatpak`. CHECKED on the image with a stand-in (T512): started by the session bus, it runs in `app.slice` under that name. |
-| Compositor, shell, portals, PipeWire, the user bus | `.../user@UID.service/session.slice/<unit>` | the desktop (or a named part of it) | Proposed; `session.slice` is "only processes essential to run the user's graphical session" (CHECKED systemd.io, same page) |
+| The compositor and the shell's parts | `user-UID.slice/session-ID.scope` (spec 34, T1317) | the desktop | Built |
+| Portals, PipeWire, the user bus | `.../user@UID.service/session.slice/<unit>` | the desktop (or a named part of it) | Proposed; `session.slice` is "only processes essential to run the user's graphical session" (CHECKED systemd.io, same page) |
 | An agent's or a developer's environment | envd's slice per environment under the user's slice | environment, named by envd | CHECKED spec 05 line 158 ("Each environment is a systemd slice ... under its user's slice"); the name is envd's to give |
 | A system service | `system.slice/<unit>.service` | system service, named by its unit | Proposed |
 | Another user's process | `user-<otheruid>.slice/...` | "another person on this computer" | Proposed |
@@ -149,14 +150,26 @@ user.slice
                                            (spec 05 line 158); under memory pressure: open (2.2)
 ```
 
-- The compositor and shell are user services in `session.slice`, with `Restart=on-failure` and a watchdog (section 5). This is what the desktop side needs first (step 1 of section 8).
-- The compositor asks rtkit for real-time priority on its input and display thread (rtkit CHECKED enabled; that mutter does this: ASSUMED). A user service cannot be given capabilities, so rtkit is the route.
+- The compositor, with the shell's parts as its children, is run by the session's system unit in the login session's scope, not in `session.slice` (spec 34 section 2; T1317). The scope's `CPUWeight=1000` keeps against the person's service manager the ten to one that `session.slice` has against apps; a `memory.min` or `memory.low` for it has to be set on the scope at each start, with its ancestors. The person's other desktop services (portals, PipeWire, the bus) stay in `session.slice`. A watchdog is still to come (section 5).
+- The compositor asks the kernel for a least speed for the thread that draws, half the fastest core's, so that a processor with slow and fast cores runs it on a fast one (T1513). It asks at its start, for that thread alone, with no privilege and no service; a kernel without `CONFIG_UCLAMP_TASK` refuses, and it goes on without. It has no real-time priority and asks for none. That would hold against apps that keep every core busy, and can be allowed by one line in the session's system unit (`LimitRTPRIO=`, T1317): still to be measured. rtkit is not needed for it.
 - `memory.min` protects only if every ancestor also carries protection, so `user-UID.slice` and `user@UID.service` get it by system drop-ins (ASSUMED from the cgroup v2 documentation).
 - The user manager delegates `pids memory cpu` by default, not `io` (ASSUMED from `user@.service` upstream; check). `IOWeight` in user units needs `io` added.
 - **CHECKED in a VM (T085, 2026-12-18):** `user@.service` has `Delegate=pids memory cpu`, `TasksMax=infinity`, `OOMScoreAdjust=100`; `user-UID.slice` gets `TasksMax` 33% of the kernel's limit (10350 in a 4 GiB VM); cgroup2 is mounted with `memory_recursiveprot`; the user manager's standard slices exist (`session.slice` `CPUWeight=100`, `app.slice` 100, `background.slice` 30); no oomd drop-in ships in freedesktop-sdk; on aarch64 the active LSMs are `lockdown,capability,landlock,bpf,ima`.
 - `IOWeight` only works with the BFQ scheduler or the `io.cost` controller; NVMe usually runs `none`, where weights do nothing (ASSUMED). So I/O priority needs either BFQ or `io.cost` set up: measure first (C6).
 
 ### 2.2 When memory runs out (D173, O3; ties to T085 and T086)
+
+**Settled by a trial on 2026-12-24 (T1308).** A 4 GiB virtual machine, with programs made for it, not real apps. Where the proposal below says otherwise, this holds.
+
+- **A system service, `rouge-memory`**, not one service a person: memory is one for the whole machine, also with two people signed in.
+- **It looks at room**, not at free memory: what is available, plus what the free part of zram beyond a tenth would still give at zram's own ratio. Beside idle apps available memory was 44 to 180 MiB and the machine was well; available memory alone says nothing.
+- **It pauses** when room is under 1 GiB, or when everything stood still for more than a quarter of 20 s and room is under 2 GiB. The numbers for 8, 16 and 32 GB are still to be measured.
+- **It pauses each app's own unit,** the file first and then through the person's manager; never a slice, because the manager then no longer answers. An app that starts meanwhile is paused too. Then the paused apps' memory is moved to zram until there is room for the dialog.
+- **Agents and environments** are paused and listed with the apps (D197).
+- **A password is still checked:** in 0.9 to 1.2 s after a pause. The account service refuses a check only when room is under 576 MiB (T1305).
+- **Another person's apps** are one line with a size in the dialog, and cannot be ended from it. A locked screen offers nothing to end.
+- **systemd-oomd stays as it is** until pausing is switched on, and then becomes the step before the kernel's own.
+- **In stages:** first the service only writes down when it would pause. It pauses once the desktop has the dialog and a compositor that does not lose a paused app (T1485).
 
 The owner's answer: "We pause apps and open a dialog to ask the user what to kill, like on macOS." So in the normal path no part of the system chooses an app and ends it by itself: apps are paused and the user chooses. Proposed order:
 
@@ -198,6 +211,7 @@ Element `rouge/memory.bst`, every number a named setting with its source in the 
 - `session.slice` (user drop-in `session.slice.d/50-rouge.conf`): `CPUWeight=1000`. No `ManagedOOM*` setting on it or on any ancestor, so systemd-oomd can never choose it. `MemoryLow`/`MemoryMin` left off: the value must be the desktop's measured working set; the stand-in kept answering without it (2.2.2). `IOWeight` left off (no `io` delegation, C6).
 - `app.slice` (`app.slice.d/50-rouge.conf`): `CPUWeight=100`, `ManagedOOMSwap=kill`, `ManagedOOMMemoryPressure=kill` at 30% for 10 s (2.2.2), `TasksMax=25%` of the system's tasks, so the session keeps room under the user's 33%.
 - Each app's scope (`app-.scope.d/50-rouge.conf`, which applies to every `app-*.scope`): `TasksMax=4096` (chosen, not measured).
+- Each app that runs as a service (`app-.service.d/50-rouge.conf`, which applies to every `app-*.service`, instances and transient ones included): the same `TasksMax=4096`.
 - `background.slice`: upstream as it is (`CPUWeight=30`); not watched by oomd.
 - Not built: `OOMScoreAdjust` per app (whether a scope takes it was not checked), the protection chain on `user.slice`, `user-UID.slice` and `user@.service`, environments' slices (envd, spec 05).
 
@@ -238,13 +252,13 @@ All in a 4 GiB, 4-processor aarch64 VM under HVF on an Apple Silicon Mac, from t
 
 | Attack | Holds against it |
 | --- | --- |
-| Spins all cores | `cpu.weight` session 1000 vs apps 100; rtkit for the compositor's thread |
+| Spins all cores | `cpu.weight` session 1000 vs apps 100; a real-time priority for the compositor's thread is open (2.1, T1513) |
 | Leaks memory / fork bomb | The memory guard pauses apps and the user chooses (2.2); `memory.min` on the session; the kernel's OOM killer underneath; `TasksMax` on app scopes (proposed: a `app.slice` drop-in) |
 | Floods the disk | `io.cost` or BFQ weights (to set up, C6) |
 | Hogs the GPU | Partly: context priority where the driver has it (2.3) |
 | Grabs the keyboard, mouse or touchpad below the compositor (`EVIOCGRAB` on `/dev/input`) | No user process can open them, whatever its sandbox permissions: they carry no `uaccess` rule (section 5) |
 | Grabs a game controller it was allowed | Possible: the compositor then gets nothing from that controller until the app ends (section 5) |
-| Injects input (`/dev/uinput`) | Not reachable by a user process today (no `uaccess` rule); whether an app may be allowed it is N3. Injected input cannot stop the real keyboard reaching the compositor (section 5) |
+| Injects input (`/dev/uinput`) | Not reachable by a user process (no `uaccess` rule: the controllers' package had one until T838, now left out by `rouge/game-controllers.bst`; TESTED in the TEST image, G7); whether an app may be allowed it is N3. Injected input cannot stop the real keyboard reaching the compositor (section 5) |
 | Takes a USB keyboard from its driver through raw USB | Not if the USB permission never covers input-class devices (section 5; ASSUMED) |
 | Raises its own priority | gamemode (review, C5); rtkit's per-user limits (ASSUMED) |
 | Stops the desktop from answering | The watchdog ends and restarts it after a deadline (section 5); the desktop is built not to stall (T109) |
@@ -358,7 +372,7 @@ The compositor handles the reserved action first (kit, T107). The base system co
    - **Keyboards, mice, touchpads, touch screens:** no user process can open them, whatever its sandbox permissions, because they carry no `uaccess` rule (CHECKED `70-uaccess.rules.in`); their nodes are owned by root and the `input` group (ASSUMED from udev's default rules, not read). The compositor gets its descriptors from logind, which opens them itself (ASSUMED, logind's `TakeDevice`). So an app cannot grab them, and the reserved action on the keyboard, the touchpad and the touch screen stays the compositor's. This holds only while no user is in the `input` group: the account service must never add one (ASSUMED, check spec 26).
    - **Game controllers:** they carry `uaccess` (CHECKED), so an app allowed `input` can open one and take an exclusive grab. Once a grab is set, other readers of that device get no events (CHECKED `drivers/input/evdev.c`, `evdev_events`, read 2026-12-18), and `EVIOCREVOKE` acts only on the caller's own descriptor (CHECKED same file), so nothing short of ending the app lifts another process's grab. If the way back is given a controller button (Q99), an app can block that button on that controller; the keyboard's and touchpad's action still works. A BPF LSM rule that refuses `EVIOCGRAB` to apps might close this (ASSUMED possible, C8), at the cost of games that grab on purpose.
    - **Devices that report both as a controller and as a keyboard** (some controllers with a keyboard interface): if udev marks such a node as a joystick, it gets `uaccess` and its keys could be grabbed. ASSUMED to exist; check udev's input classification.
-   - **Virtual input (`/dev/uinput`):** no app can reach it today (no `uaccess` rule, CHECKED). If an app is allowed it (N3), it can inject events, including the reserved action (harmless to D84) and keys typed into other apps (a security matter beyond D84), but it cannot stop the real keyboard's events from reaching the compositor.
+   - **Virtual input (`/dev/uinput`):** no app can reach it, and no program of the person's (T838, TESTED: an earlier check here missed that the controllers' package gave it to whoever is signed in). If an app is allowed it (N3), it can inject events, including the reserved action (harmless to D84) and keys typed into other apps (a security matter beyond D84), but it cannot stop the real keyboard's events from reaching the compositor.
    - **hidraw:** only 3D mice carry `uaccess` (CHECKED). An app reading a keyboard's hidraw node could see keystrokes but not stop them (ASSUMED); no rule gives it one.
    - **Raw USB:** an app with write access to a USB keyboard's node could detach the kernel's driver and take the keyboard away (ASSUMED from usbfs). Proposed: the USB permission's filter never covers input-class devices, and the USB portal never offers them (C11).
 3. **Not a secure attention key.** Linux's SysRq-K kills everything on the current console, which is the compositor and so the session; most laptops have no SysRq key; it is a recovery tool, not "back to the desktop". Leave the SysRq setting as it is (value not checked).

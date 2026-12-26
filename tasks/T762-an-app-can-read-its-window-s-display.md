@@ -1,11 +1,11 @@
 ---
 id: T762
 title: An app can read its window's display scale
-status: in-progress
+status: done
 owner: t258-painter
 area: kit
 created: 2026-12-23
-updated: 2026-12-23T11:56Z
+updated: 2026-12-23T15:06Z
 ---
 
 ## Goal
@@ -16,9 +16,9 @@ A hook, useDisplayScale, gives the scale of the window a component is in and cha
 
 ## Done when
 
-- [ ] useDisplayScale gives the window's scale, 1.5 included, and renders again when it changes
+- [x] useDisplayScale gives the window's scale, 1.5 included, and renders again when it changes
 - [ ] The same in Rust, and on macOS
-- [ ] A check on a window that changes scale; the docs and changes.md; a run read; landed
+- [x] A check on a window that changes scale; the docs and changes.md; a run read; landed
 
 ## Log
 
@@ -37,3 +37,15 @@ A hook, useDisplayScale, gives the scale of the window a component is in and cha
   - Two lines failed. One was the check's own mistake: its last step set nothing.
   - The other is real and not of this change: a shell surface that comes up at 1.5 is drawn at 2 until its display gives the fraction, so the component reads 2 first. The hook's comment and the check say so.
   - A second run, with both corrected, is in the line.
+- 2026-12-23T13:08Z Main and the closed-window fix are merged in: `kit/t762-display-scale` at 3e69bd997. Only docs conflicted.
+  - Not compiled since the merges, and the corrected check has not run: the build machine takes no new run, its disk is short (12 GB free, 15 needed).
+  - A hosted run is asked of the coordinator instead.
+- 2026-12-23T14:51Z Main is merged in and the head is 3e69bd997. The coordinator lands it with the joint run 1223y, whose x86_64 half is going.
+  - Nothing is left to do here until that run is read. T808 goes on meanwhile.
+- 2026-12-23T15:06Z checked: useDisplayScale gives the window's scale, 1.5 included, and renders again when it changes
+- 2026-12-23T15:06Z checked: A check on a window that changes scale; the docs and changes.md; a run read; landed
+- 2026-12-23T15:06Z done
+
+## Result
+
+On main as 2dcfd00b6. Run 51351437019 read by the coordinator: green on arm64, x86_64 and macOS but for one test of T625's, which is not in what landed. In Rust only the name is reserved (kit/crates/kit has no code yet), so that item stays unticked and comes with the Rust interface. Per surface, for several displays, it is part of T808.

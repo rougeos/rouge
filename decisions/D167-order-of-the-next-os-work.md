@@ -1,6 +1,6 @@
 ---
 id: D167
-title: The order of the next OS work: graphics, Flatpak apps, snapshots, the installer, hardening alongside
+title: "The order of the next OS work: graphics, Flatpak apps, snapshots, the installer, hardening alongside"
 status: decided
 date: 2026-12-17
 decided_by: owner

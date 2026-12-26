@@ -6,7 +6,7 @@
 //!
 //! Its standard input takes one line of JSON a change, the properties by their D-Bus names:
 //! `{"display":{"Percentage":58},"battery":{"ChargeCycles":-1}}`, or `{"battery":null}` to take the
-//! battery away. `quit`, or the end of the input, ends it: the service goes from the bus.
+//! battery away; `{"display":{"IsPresent":null}}` makes the service not say whether there is one. `quit`, or the end of the input, ends it: the service goes from the bus.
 //! It prints `fake-power: ready` once it holds the name, and `fake-power: set` after each change.
 use std::collections::HashMap;
 use std::io::{BufRead, Write};
@@ -26,7 +26,8 @@ const DEVICE: &str = "org.freedesktop.UPower.Device";
 struct State {
     kind: u32,
     power_supply: bool,
-    is_present: bool,
+    /// None: the service does not say (a property it does not give).
+    is_present: Option<bool>,
     percentage: f64,
     state: u32,
     time_to_empty: i64,
@@ -41,7 +42,7 @@ impl State {
         match key {
             "Type" => self.kind = n as u32,
             "PowerSupply" => self.power_supply = v.as_bool().unwrap_or(false),
-            "IsPresent" => self.is_present = v.as_bool().unwrap_or(false),
+            "IsPresent" => self.is_present = v.as_bool(),
             "Percentage" => self.percentage = n,
             "State" => self.state = n as u32,
             "TimeToEmpty" => self.time_to_empty = n as i64,
@@ -53,17 +54,20 @@ impl State {
     }
 
     fn changed(&self) -> HashMap<&'static str, Value<'static>> {
-        HashMap::from([
+        let mut all = HashMap::from([
             ("Type", Value::U32(self.kind)),
             ("PowerSupply", Value::Bool(self.power_supply)),
-            ("IsPresent", Value::Bool(self.is_present)),
             ("Percentage", Value::F64(self.percentage)),
             ("State", Value::U32(self.state)),
             ("TimeToEmpty", Value::I64(self.time_to_empty)),
             ("TimeToFull", Value::I64(self.time_to_full)),
             ("Capacity", Value::F64(self.capacity)),
             ("ChargeCycles", Value::I32(self.charge_cycles)),
-        ])
+        ]);
+        if let Some(is_present) = self.is_present {
+            all.insert("IsPresent", Value::Bool(is_present));
+        }
+        all
     }
 }
 
@@ -80,8 +84,9 @@ impl Device {
         self.0.lock().unwrap().power_supply
     }
     #[zbus(property)]
-    fn is_present(&self) -> bool {
-        self.0.lock().unwrap().is_present
+    fn is_present(&self) -> zbus::fdo::Result<bool> {
+        let said = self.0.lock().unwrap().is_present;
+        said.ok_or_else(|| zbus::fdo::Error::UnknownProperty("IsPresent".into()))
     }
     #[zbus(property)]
     fn percentage(&self) -> f64 {
@@ -124,11 +129,11 @@ impl Root {
 
 fn main() -> Result<(), Box<dyn std::error::Error>> {
     let display = Arc::new(Mutex::new(State {
-        kind: 2, power_supply: true, is_present: true, percentage: 57.0, state: 2,
+        kind: 2, power_supply: true, is_present: Some(true), percentage: 57.0, state: 2,
         time_to_empty: 5400, time_to_full: 0, capacity: 0.0, charge_cycles: 0,
     }));
     let battery = Arc::new(Mutex::new(State {
-        kind: 2, power_supply: true, is_present: true, percentage: 57.0, state: 2,
+        kind: 2, power_supply: true, is_present: Some(true), percentage: 57.0, state: 2,
         time_to_empty: 5400, time_to_full: 0, capacity: 91.0, charge_cycles: 212,
     }));
     let has_battery = Arc::new(Mutex::new(true));

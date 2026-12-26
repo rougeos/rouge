@@ -21,7 +21,7 @@ await build({
   stdin: {
     contents: `
       export { SELECTABLE_KEYS, useSelectable } from "./src/selectable.ts";
-      export { addKeyListener } from "@rouge-kit/react";`,
+      export { addKeyListener, native } from "@rouge-kit/react";`,
     resolveDir: pkg,
     loader: "ts",
   },
@@ -176,4 +176,188 @@ test("a key the app gives twice counts once", (t) => {
   l.app(["b", "b"]);
   l.key("ArrowDown");
   assert.deepEqual(l.said, ["c"]);
+});
+
+test("an app that answers late hears of a move back to the row it still shows", (t) => {
+  const l = controlled(t, ["c"], false);
+  l.key("ArrowDown");
+  l.key("ArrowUp");
+  assert.deepEqual(l.said, ["d", "c"]);
+  l.app(["d"]);
+  l.key("ArrowDown");
+  assert.deepEqual(l.said, ["d", "c", "d"], "from c, where the keys had gone back to");
+  l.app(["c"]);
+  l.app(["d"]);
+  l.key("ArrowDown");
+  assert.equal(l.said.at(-1), "e");
+});
+
+test("an app that refuses a row hears of it at each press", (t) => {
+  const l = controlled(t, ["a"], false);
+  l.press("c");
+  l.press("c");
+  assert.deepEqual(l.said, ["c", "c"]);
+});
+
+/** A folder of files a to e, each row named by its file's name, with c selected by a press. `rename`
+ *  gives c another name and place and selects it; `way` is what the app renders first. */
+function renamed(t, name, way) {
+  let s, setRows, setSelected, shown;
+  const Probe = () => {
+    const [rows, rowsTo] = useState(ROWS);
+    const [selected, selectedTo] = useState([]);
+    [setRows, setSelected, shown] = [rowsTo, selectedTo, selected];
+    s = m.useSelectable({
+      order: rows, disabled: new Set(), text: (k) => k, rowHeight: 24, mode: "multiple", selected, onSelectionChange: selectedTo,
+    });
+    return null;
+  };
+  let r;
+  act(() => { r = create(h(Probe)); });
+  t.after(() => act(() => r.unmount()));
+  act(() => s.live.current("c", {}));
+  const rows = () => setRows(ROWS.map((k) => (k === "c" ? name : k)).sort());
+  const selection = () => setSelected([name]);
+  const steps = { "in one render": [() => { rows(); selection(); }], "the rows first": [rows, selection], "the selection first": [selection, rows] }[way];
+  for (const step of steps) act(step);
+  return (key, mods = {}) => {
+    act(() => s.onKey({ key, shift: false, cmd: false, alt: false, ctrl: false, ...mods }));
+    return shown.join(" ");
+  };
+}
+
+// [the new name, what Up selects, what Down selects, what Shift and Down select]
+const RENAMES = {
+  "moves down": ["dd", "d", "e", "dd e"],
+  "moves up": ["aa", "a", "b", "aa b"],
+  "becomes the first": ["0", "0", "a", "0 a"],
+  "becomes the last": ["z", "e", "z", "z"],
+};
+for (const [what, [name, up, down, extended]] of Object.entries(RENAMES)) {
+  test(`a file renamed ${what}: the arrows go to its new neighbors`, (t) => {
+    for (const way of ["in one render", "the rows first", "the selection first"]) {
+      assert.equal(renamed(t, name, way)("ArrowUp"), up, `Up, ${way}`);
+      assert.equal(renamed(t, name, way)("ArrowDown"), down, `Down, ${way}`);
+      assert.equal(renamed(t, name, way)("ArrowDown", { shift: true }), extended, `Shift and Down, ${way}`);
+    }
+  });
+}
+
+/** A list whose app holds "a" of rows a to e and takes what it is told, unless \`refuses\`: then its
+ *  handler throws at once, as one whose database cannot be written (T1217). \`press\` and \`key\` give
+ *  what was thrown; \`shown\` the rows the list was asked to bring into view. */
+function refusing(t) {
+  const app = { refuses: false, said: [], shown: [], selected: "a" };
+  t.mock.method(m.native, "show", (_, place) => app.shown.push(place.visible));
+  let s;
+  const Probe = () => {
+    const [selected, setSelected] = useState(["a"]);
+    app.selected = selected.join("");
+    s = m.useSelectable({
+      order: ROWS, disabled: new Set(), text: (k) => k, rowHeight: 24, mode: "multiple", selected,
+      onSelectionChange: (keys) => {
+        app.said.push(keys.join(""));
+        if (app.refuses) throw new Error("busy");
+        setSelected(keys);
+      },
+    });
+    s.listRef.current = {};
+    return null;
+  };
+  let r;
+  act(() => { r = create(h(Probe)); });
+  t.after(() => act(() => r.unmount()));
+  const thrown = (run) => {
+    let error;
+    act(() => { try { run(); } catch (e) { error = e.message; } });
+    return error;
+  };
+  app.press = (k, mods = {}) => thrown(() => s.live.current(k, mods));
+  app.key = (key, mods = {}) => thrown(() => s.onKey({ key, shift: false, cmd: false, alt: false, ctrl: false, ...mods }));
+  return app;
+}
+
+// What the app refuses, after "a" was selected: each would leave the anchor and cursor elsewhere.
+const REFUSED = {
+  "a press": (l) => l.press("c"),
+  "a Cmd-press": (l) => l.press("c", { cmd: true }),
+  "a Shift-press": (l) => l.press("c", { shift: true }),
+  "an arrow": (l) => l.key("ArrowDown"),
+  "Select All": (l) => { l.press("c"); l.refuses = true; return l.key("a", { cmd: true }); },
+  "type-select": (l) => l.key("d"),
+};
+for (const [what, refused] of Object.entries(REFUSED)) {
+  test(`${what} the app refuses leaves the anchor and the cursor where the selection stands`, (t) => {
+    const l = refusing(t);
+    l.refuses = what !== "Select All";
+    assert.equal(refused(l), "busy", "the error goes on to who called");
+    l.refuses = false;
+    const at = what === "Select All" ? "c" : "a";
+    assert.equal(l.selected, at);
+    assert.ok(!l.shown.includes("d"), "nothing scrolls to the refused row");
+    assert.equal(l.shown.length, 0);
+    l.key("ArrowDown", { shift: true });
+    assert.equal(l.selected, at === "a" ? "ab" : "cd");
+  });
+}
+
+test("a Shift-press after a refusal takes in no row of the refused one", (t) => {
+  const l = refusing(t);
+  l.press("a");
+  l.refuses = true;
+  l.press("c");
+  l.refuses = false;
+  l.press("b", { shift: true });
+  assert.equal(l.selected, "ab");
+});
+
+test("the same press after a refusal is told again, and its row brought into view", (t) => {
+  const l = refusing(t);
+  l.refuses = true;
+  l.key("ArrowDown");
+  l.refuses = false;
+  l.key("ArrowDown");
+  assert.deepEqual(l.said, ["b", "b"]);
+  assert.equal(l.selected, "b");
+  assert.deepEqual(l.shown, ["b"]);
+});
+
+test("a refusal keeps what was told before it and not answered yet", (t) => {
+  let refuses = false;
+  const said = [];
+  let s;
+  const Probe = () => {
+    s = m.useSelectable({
+      order: ROWS, disabled: new Set(), text: (k) => k, rowHeight: 24, mode: "multiple", selected: ["a"],
+      onSelectionChange: (keys) => { said.push(keys.join("")); if (refuses) throw new Error("busy"); },
+    });
+    return null;
+  };
+  let r;
+  act(() => { r = create(h(Probe)); });
+  t.after(() => act(() => r.unmount()));
+  act(() => s.live.current("b", {}));
+  refuses = true;
+  act(() => assert.throws(() => s.live.current("d", {}), /busy/));
+  refuses = false;
+  act(() => s.live.current("c", { shift: true }));
+  // From b, the anchor the unanswered press left; "a" stays, as the selection shown has it.
+  assert.deepEqual(said, ["b", "d", "abc"]);
+});
+
+test("a list that holds its own selection moves even when its app's handler throws", (t) => {
+  let s;
+  const Probe = () => {
+    s = m.useSelectable({
+      order: ROWS, disabled: new Set(), text: (k) => k, rowHeight: 24, mode: "multiple", defaultSelected: ["a"],
+      onSelectionChange: () => { throw new Error("busy"); },
+    });
+    return null;
+  };
+  let r;
+  act(() => { r = create(h(Probe)); });
+  t.after(() => act(() => r.unmount()));
+  act(() => { try { s.live.current("c", {}); } catch { /* the app's */ } });
+  assert.deepEqual([...s.state.selected], ["c"]);
+  assert.equal(s.state.anchor, "c");
 });

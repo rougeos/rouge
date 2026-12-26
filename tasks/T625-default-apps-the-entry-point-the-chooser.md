@@ -5,9 +5,8 @@ status: in-progress
 owner: t625-default-apps
 area: kit
 created: 2026-12-23
-updated: 2026-12-23T12:49Z
-blocked: waiting for the owner's answer
-waiting: the owner
+updated: 2026-12-24T09:46Z
+blocked: the owner's answer on the chooser's look, in T644's thread (iteration 4); the portal's chooser backend waits for the kit coordinator's word. Nothing else of T625 is open
 ---
 
 ## Goal
@@ -39,9 +38,13 @@ My pick is the first, for both ways. You chose that file for that app, and the f
 
 Lean: 1
 
+## Answer
+
+- 2026-12-23T13:53Z option 1: Yes, read and save, both ways; an app that says it only shows files gets reading only (my pick)
+
 ## Done when
 
-- [ ] Step 1, the entry point and its outcomes, as the proposal's steps say, with the check that an entry reaching a kind only through sub-class-of or an alias is neither offered nor opened
+- [x] Step 1, the entry point and its outcomes, as the proposal's steps say, with the check that an entry reaching a kind only through sub-class-of or an alias is neither offered nor opened
 - [ ] Step 2, the chooser and the writer of the person's choice (the platform's tool, started with checked arguments)
 - [ ] Step 3, the portal's chooser backend: its design, with its bus names and what it asks of the session, read by the OS coordinator and by both outside readers before it is built; then built, and a sandboxed test app opens a link and a file through it on the image
 - [ ] The apps coordinator told at each step; Files calls the entry point
@@ -180,3 +183,128 @@ Lean: 1
   - The script now deletes it. The job in the queue was sent before that and will leave one more: told to the coordinator.
 - 2026-12-23T12:47Z Correction to the entry before: slot 1 held such a module from 10:05Z as well, until the next build there, and again from 11:39Z.
 - 2026-12-23T12:49Z The coordinator started a kit run with x86_64 on 9562e83b6: run 51336124569. It is the first compile of this head; I read it myself. The job on the build machine stays for what only it shows: each fix taken out, and whether a real user manager and namespaces work there.
+- 2026-12-23T13:11Z 9562e83b6 compiles on arm64 and macOS. Two checks were red, both faults of the checks or of a name; d643384a7 fixes them, not run yet.
+  - The test of a manager that does not answer waited for a file left by the test before it.
+  - The result "cancelled" is now "canceled": names a developer writes are in American spelling. The spelling check now reads this package, and each type to its end.
+  - Fixes taken out one at a time: 15 of 16 caught; the last one has its assertion now.
+  - Not proven yet: that a started app is in none of the caller's namespaces. The test is skipped on the build machine and on the hosted runner, which let no process make one, and neither has a real user manager. It has to be read on the image.
+  - Waiting: a new run on d643384a7 (the coordinator's), and room on the build machine, which has 14 GB free and needs 15.
+- 2026-12-23T13:14Z d643384a7: the coordinator started the kit run (both architectures and macOS) and the outside reader. My short job on the build machine is 20261223-131203-8e56.
+  - Asked the OS coordinator for the reading of the namespaces on the image, with a script that needs none of our code. Nothing else waits for it.
+- 2026-12-23T13:15Z OS coordinator: the namespace check ran on the lab PC with main's image: a program started through the person's service manager is in none of the caller's namespaces, does not see its /tmp, has its variable unset and its own TMPDIR, and leaves nothing behind. Files itself is read once T625 is in an image.
+- 2026-12-23T13:15Z Read on the image by the OS coordinator (x86_64, main's image of 2026-12-23, in a person's session), with the script that asks the manager for exactly what our code asks:
+  - The caller had PrivateTmp=yes and a mount and a user namespace of its own. The started program had the ordinary service's two, not the caller's.
+  - It did not see the caller's /tmp and did not have the caller's variable. Its TMPDIR was the image's folder for that unit, its group app.slice/app-ns.check@1.service, and nothing was left behind.
+  - It stands for one start of a shell. Files itself, with our code, is read once this is in an image.
+- 2026-12-23T13:24Z The outside reader answered on d643384a7: 13 findings, and it confirms the way of starting against systemd's source. The coordinator ruled on each; there is no third reading, the coordinator reads the repairs.
+  - To fix: what counts as not started, a path that is another file for the started app, a manager absent for a moment, waits without an end, names that are not text on every path, kinds resolved each by itself, a missing program of an entry that takes no file, --files=%F.
+  - Small: Restart=no is sent, a failure report survives an interrupted send. In words only: what giving a request up promises.
+  - Then main is taken in, and one hosted run with Files' f3e504532.
+- 2026-12-23T13:28Z The outside reader's second look is in, 13 findings; the rulings are with the agent. The main one: a canceled start is not proof that the program never ran, so it is told as no answer.
+- 2026-12-23T13:33Z The rulings on the reader's 13 findings are written, on top of main: 3a5e68807, pushed, not compiled or run yet. Job 20261223-133313-ddea is in line.
+  - New for callers: a file in /tmp or /var/tmp is given to no app, refused with the reason temporaryFolder. An app can have a private folder under those names, and the same path is then another file.
+  - A start is said to have failed only when the manager's answer proves it; else noAnswer.
+  - Not held by any check: the ends of three waits and of one interrupted message, which need a process stopped between two system calls.
+  - Waiting on the coordinator: its reading, and the hosted run with Files' branch.
+- 2026-12-23T13:53Z answered: option 1 (Yes, read and save, both ways; an app that says it only shows files gets reading only (my pick))
+- 2026-12-23T13:53Z The owner chose the desktop's shared portal service for the dialogs (T692, D521), told by the apps coordinator. It is what the design has (file-dialogs.md, section 2); the paragraph now says so, to be committed with the next test results.
+  - Still not built: the portal's backend waits for the coordinator's word and for both outside readers of its design.
+- 2026-12-23T13:54Z The owner's answer of 13:53Z is D239 on main: an app reads and saves the file it is given, through a dialog and from Files; an app that says it only shows files gets reading only.
+  - What is built already gives both rights from Files, so nothing changes in what lands now.
+  - How an app says that it only shows files is designed next: one word in its declaration, read by both ways.
+- 2026-12-23T13:54Z The base system's coordinator confirmed the split for the dialogs' service: Kit owns the service, its routing and the parent window (T340, T664); the base system owns its place in the image and the image's tests (T341).
+  - Step 1 waits on three things: the coordinator's reading of the repairs (3a5e68807), the joint hosted run, and the build machine, where the job is tenth in line.
+- 2026-12-23T13:57Z The owner's ruling on saving (D239) is in the designs, with a proposed form for how an app says that it only shows files: `opensReadOnly` beside the kinds it opens, written into its desktop entry (open-file.md, 31164137e, documents only).
+  - From Files, our code gives the document with the right to read alone; in an Open dialog, the portal's backend answers so. Both read the installed entry.
+  - Sent to the coordinator for its word on the spelling and on apps that are not ours. Not built.
+  - Found by reading the portal's source: when a sandboxed app has a file opened in another app, the asking app decides about writing. D239 does not name that way; it matters once OpenURI is served.
+- 2026-12-23T13:58Z Answered the apps coordinator on T845, from the dialogs' design: each request has a cancellation, also during startup. Files registers a request before any async work and lists it from then on.
+  - Proposed, for the coordinator: a request canceled before Files is up is never sent, and Kit gives Files an AbortSignal for each request. Neither is in the design yet.
+- 2026-12-23T14:01Z The coordinator settled three things: the word `opensReadOnly`, also for apps that are not ours; a dialog request canceled before Files is up is never sent; Files gets one AbortSignal for each request.
+  - They are in the designs (ea911088b, documents only), with a draft of the typed interface Files gets, sent to the coordinator and to Apps for T845. Its types compile by themselves; nothing of it is built.
+- 2026-12-23T14:02Z The coordinator settled two points of the dialogs' interface: it lives in `@rouge-kit/apps`, and the extra menus an app may ask for inside a dialog are left out at first, answered with the values the app sent.
+  - Waiting for Apps on two: whether the draft fits Files' module (T845), and whether the first version can save several files into one folder.
+- 2026-12-23T14:03Z Apps confirmed that the dialogs' interface fits Files' module (T845). Added to the design: a request that Files cannot draw yet fails and is never answered in part, at first the save of several files into one folder. Documents only; nothing of the dialogs is built.
+- 2026-12-23T14:06Z The coordinator read and accepted 3a5e68807; in the joint run it compiled, and all of mine passed but two tests that had not followed the change.
+  - Found a fault of mine in the older run (51340931841, unit-pictures on x86_64): with more than four files opened at the same moment, a healthy one can be answered as unreadable. The cap on reads stuck on a dead disk also counts healthy ones in progress. Being fixed; told the coordinator before the joint run decides.
+- 2026-12-23T14:09Z The fix is pushed (85f827ec8): files opened at one moment wait their turn to be read, and one is refused at once only when all four places are held by reads that do not answer. New tests: sixteen files at one moment on two processors, 64 looks, eight files to one app.
+  - The hosted run 51352112081, with x86_64, is on it, started at the coordinator's word. Opening several files in one call is T850, next after this step.
+- 2026-12-23T14:33Z The build machine's job on 3a5e68807 has ended: each of the sixteen repairs, taken out by itself, was caught by its test. The two tests that failed there are the ones the coordinator has since repaired.
+  - The real app entries come out as before: of 449 that declare a kind, 403 take a file, 39 have no place for one and 7 are refused.
+  - A short job repeats two of the sixteen and adds six for the latest fix. The machine refuses it for now: 14 GB free, 15 needed.
+- 2026-12-23T14:35Z The short job (two faults to repeat, six new) was refused by the build machine: 14 GB free, 15 needed. It waits for the coordinator's word; it may follow the landing.
+- 2026-12-23T14:51Z On it again after the night's restart. The short job is accepted by the build machine.
+  - Both hosted runs that hold the latest fix (85f827ec8) are still in the arm64 unit part after more than 25 minutes, where 13 are usual, and x86_64 has not begun in either. Taken for a hang in what that commit adds until shown otherwise; the coordinator is told not to land it as it is.
+- 2026-12-23T14:52Z The short job was taken back before it began: it had no time limit and could have held a slot. One with a limit on every step takes its place, to show which test hangs.
+- 2026-12-23T14:57Z The hang is found: a fault of ours, not only of the test.
+  - A process forked while another thread is forking has a lock of the C library's held for ever (glibc 2.41 and later), and waited for it before it could begin. Twelve of sixteen programs started at one moment did not start. It is met only where there is no user manager, so in test containers and not on the image.
+  - Repaired at 37e4510ab, with a second one from the same log: a user manager that ends just before it is asked is waited for, where the answer was that the start failed.
+  - Every test of the file has a limit now. Hosted run 51362248199 and a job on the build machine are to show it; neither has a result yet.
+- 2026-12-23T14:59Z Head 0a65f4799: one more fault, of the tests this time. A stand-in for the user manager that a test had ended was at times still on the bus when the next test called it absent (read by the apps coordinator in run 51351437019, x86_64). The tests now wait until it is gone.
+  - Hosted run 51362524548, with x86_64, and a job on the build machine replace the two sent a few minutes before.
+- 2026-12-23T15:26Z Head 0a65f4799 passed every arm64 part and macOS in hosted run 51362524548. Of this step's tests 26 passed and one was skipped (namespaces, which the hosted machine does not allow); the one that hung took 0.12 s.
+  - Still open: x86_64 in the same run, and the build machine's job that runs the tests three times and takes each repair out again.
+- 2026-12-23T15:37Z T625, build machine at 0a65f4799 (arm64): the module built, the package's tests passed three times over (27, 1 skipped: no namespaces there), and all ten faults put back one by one made their own test fail, tonight's two among them (glibc's `signal` in the child; a manager that is gone for a moment). Hosted run 51362524548: arm64 and macOS green, unit-pictures read; x86_64 built and its six parts are going since 15:29Z. I read them when they end and tell you. The commit to land stays 0a65f4799.
+- 2026-12-23T15:49Z T625: x86_64 is read, and run 51362524548 at 0a65f4799 is green whole, both architectures and macOS. The package's tests on x86_64: 27, 26 passed, 0 failed, 1 skipped (namespaces, not allowed on that machine); the sixteen files took 0.17 s, and the test of a manager that is gone for a moment passed. No FAIL in any x86_64 part. The UNJUDGED lines there are not of this step: two in conformance on a slow runner (canvas.switch, scroll-bar.holds-after-glide), the rest are components' checks that need the compositor, which that part does not have.
+  - Please land the commit 0a65f4799, not the branch by name: I have now pushed T850 on top of it (e71c005ff), which brings T714's branch and main in.
+- 2026-12-23T17:29Z This task's own work landed on main (1ce391b4a). What is left waits for a word, and the work since then is on other tasks.
+  - T850 and T773: with the coordinator, for the joint tree, at 4347faa88.
+  - T646: with both outside readers, at 9b06f13fd.
+  - The dialogs: T935 has the design page and the service's half. The framework's half is this agent's to build, once the page is accepted.
+  - The portal's app chooser is not started: it waits for the coordinator's word.
+- 2026-12-23T19:10Z No work left here: the default apps are on main. The same agent is on T935 (dialogs for other apps), where the log goes on.
+- 2026-12-23T20:50Z The entry point is on main; the work since went into the tasks that use it, and is ready for the coordinator:
+  - the dialogs for other apps (T935, the framework's half) and the apps for a kind with no file (T999, for Settings).
+  - Not started, each waiting for a word: saving a choice, and the portal's chooser backend.
+- 2026-12-23T20:50Z checked: Step 1, the entry point and its outcomes, as the proposal's steps say, with the check that an entry reaching a kind only through sub-class-of or an alias is neither offered nor opened
+- 2026-12-23T20:55Z Step 2 begun, the part that needs no word of the owner's: saving the person's choice of app for a kind, by the platform's own command.
+  - The chooser's window is a visual change: it waits for a design round with the owner.
+  - Read in the platform's source before writing it: the command follows a list that is a link from the folder it runs in, so it has to run in the list's own folder; and it starts from an empty list when it finds groups in it but none it knows.
+- 2026-12-23T20:59Z Written on kit/t625-save-choice (6a43907ff): saveDefaultApp(kind, appId) in @rouge-kit/apps, for Settings and an Always Open With.
+  - The platform's command writes the list. The choice counts as saved once it is read back.
+  - The list is read first by the command's own rules: one that it would empty is left as it is, and the answer says so.
+  - The browser is saved for https and http together.
+  - A hosted check of that head is under way, with the real command.
+- 2026-12-23T21:11Z Saving a chosen app, first hosted check (gh-51436823489, arm64, 6a43907ff):
+  - The package passes three times (137 tests, 1 skipped as before), with the real command, and so do the types.
+  - The core's tests did not compile: a fault in one new test, repaired in cc1c91cfb.
+  - The core's tests and 22 faults run now on x86_64 (gh-51439060875).
+- 2026-12-23T21:20Z Saving a chosen app at cc1c91cfb: the core's tests pass on x86_64, and 22 faults put in it are all caught (gh-51439060875).
+  - The real command was given 1,832 lists, each a byte or a line away from a good one: 529 of them lose a choice to it, and we call none of those whole.
+  - The lock for two programs at once is T1051, on the same branch.
+- 2026-12-23T21:45Z The writer is ready to land with T1051: ff68bb620 on kit/t625-save-choice.
+  - Left of step 2: the chooser, whose window needs a design round with the owner.
+- 2026-12-23T21:45Z The writer (ff68bb620) is in the joint tree. Two things follow:
+  - For OS, with the first image that has it: save two choices in a row, from Settings or a test. The second one must not answer that it timed out. The lock goes only when the platform's command and all that it started have ended.
+  - The chooser's design round begins: its window over fake data on a branch, nothing opened tonight, pictures for the coordinator first, then the question to the owner.
+- 2026-12-23T21:49Z The chooser's design round, reading done: T644 (Files) already has this window in front of the owner, with radio buttons, and waits for an answer.
+  - The round here takes its words and its settled rules and adds what it lacks: icons, many apps, the other apps after the suggested ones, the two answers beside each other, no app with the way to the Store. Asked both coordinators which task puts the question.
+  - Also found: "all apps" cannot open anything today. An app is given a file only if it says that it opens the kind; an exception for an app picked by hand is the owner's to give.
+- 2026-12-23T21:52Z The chooser's prototype is on kit/t625-chooser (c5b25354c): seven entries under Prototypes/Open With, types checked. Pictures are being made in a hosted job; nothing is opened on the Mac.
+  - The apps' coordinator agrees to one design and one question, and proposes T644's thread for it, with this branch as its next preview.
+- 2026-12-23T21:59Z First pictures looked at, light and dark: the list with icons, the suggested apps before the others, long names cut at their end, the window over Files, and the two answers one under the other.
+  - Seen to be weak: in Files' smallest window (680 by 360) the list scrolls inside the dialog's own scrolling part, and "Always" is below the edge. A list in a dialog should take the height that is left; the library cannot do that yet.
+  - c69768828 adds T644's six situations and a page to try them. Its pictures are being made.
+- 2026-12-23T22:03Z The chooser's round is drawn: kit/t625-chooser at f50c59388, seven entries, pictures in light and dark looked at. Sent to both coordinators with a draft for T644's thread; nothing is posted or opened.
+  - Lean: the list with icons over the radio buttons, and one new question for the owner: may a file be opened once in an app that does not say it opens the kind.
+  - Not tried: any press or key, since only pictures were made.
+  - If the list is chosen, the library needs three things first: a list with app icons and headings, a list that takes the height left in a dialog, and a dialog with one button.
+- 2026-12-23T22:12Z The coordinators' points are in (kit/t625-chooser-preview, 113948fd6): the chooser alone on main, so a preview needs no build. A file is "sent to" an app, which may still decline it; after a save that failed, Settings shows the default; the two designs compared are named without a preference; the list gives way in a low window, so "Always" stays in view.
+  - Being tried now with a real pointer and keyboard in a hosted job, at the usual size and at 680 by 360: presses, arrows, typing a name, a double press, Return, Escape, and "Always" on an app under Other Apps.
+- 2026-12-23T22:22Z The chooser's design round is ready for its preview: branch kit/t625-chooser-preview, head c41184fb4 (from main, the prototype alone).
+  - Hosted run gh-51451603249, green: 8 of 8 entries drawn in light and dark, the 19 structure and style checks, and 45 checks with a real pointer and keyboard.
+  - Tried at the usual size and at 680 by 360: a press, Up, Down and typing a name choose; a double press and Return open; Escape cancels; "Always" goes off with another app and cannot be set under Other Apps.
+  - The trial found one fault, repaired: a press on the row already chosen took "Always" away, because a template row keeps the handler of the first render.
+  - A double press on another row opens once, whatever was ticked before.
+  - Next: apps-coordinator sets the preview and posts on T644's thread, where the owner's answer is read.
+- 2026-12-23T22:23Z The chooser is before the owner: iteration 4 in T644's thread, posted by apps-coordinator (kit/t625-chooser-preview, c41184fb4, eight entries). That thread is the one place for the answer; it is not approved yet.
+  - The branch and its worktree stay as they are for the round. No code for the chooser, or for opening in an app that does not say it opens the type, before the owner's answer.
+- 2026-12-23T22:29Z kit/docs/lists.md now says that a template row's handlers keep the first render's values, the fault the chooser's trial found: ac116aa38 on kit/t625-lists-doc, from kit/joint-e3, sent to the coordinator.
+- 2026-12-23T22:44Z Step 2's writer is on main in 9ebf4be07. The chooser's look is with the owner in T644's thread.
+- 2026-12-23T23:32Z The two questions about the image are answered by the OS coordinator, read on the test PC's image of 2026-12-23, and the code fits both without a change.
+  - The names of kinds of file are there with their translations (59 languages for a PDF).
+  - An installed app's entry is a link of the form the bound on one app's entries goes by.
+  - Not tried: Settings or Files showing them on the image itself.
+- 2026-12-24T01:12Z blocked: the owner's answer on the chooser's look, in T644's thread (iteration 4); the portal's chooser backend waits for the kit coordinator's word. Nothing else of T625 is open
+- 2026-12-24T01:22Z On the lab PC (image 1.20261223.4324, desktop 829a6291): Files selects a web page's file, and Open does nothing. That version of Files does not have the opening of files in it yet. Tried again after the next pin.
+- 2026-12-24T09:46Z On the test PC (image 1.20261224.4875, the seventh desktop build): a file selected in Files does not open with Control-O. The controller for it (useOpenSelection) is in the app, on main too, but the window does not use it yet. Tried again once it does.

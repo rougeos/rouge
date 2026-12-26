@@ -5,9 +5,7 @@ status: in-progress
 owner: mac-coordinator
 area: mac
 created: 2026-12-23
-updated: 2026-12-23T12:56Z
-blocked: waiting for the owner's answer
-waiting: the owner
+updated: 2026-12-24T08:21Z
 ---
 
 ## Goal
@@ -20,35 +18,51 @@ Phase 2 (taking inspiration from speakerguardd): add support in rouge-audio-dsp 
 
 ## Choice
 
-May we play the first sound through the MacBook's own speakers?
+May we try the first sound through the MacBook's own speakers again?
 
-This is the first time our speaker protection drives the real speakers. The program passed all its tests on virtual sound cards, two outside reviewers read it, and their findings are fixed. The next step can only be done on the laptop.
+Your first yes was used up without a sound. The program checks the laptop before it plays anything, and it refused: one value we expected of the speakers' volume control was wrong. Our test's pretend sound card had the same wrong value, so no test had shown it.
 
-What you would hear, about 65 seconds of sound in all, at the level of a quiet room:
-- a soft tone for 3 seconds;
-- a steady test sound for one minute;
-- a few short bursts, where we stop or kill the program on purpose: the sound must end at once.
+What changed since:
+- the value is right, and every other value the program expects was compared with the driver's code, line by line;
+- the program has a silent check now, which is the same code as a real start. It ran on the laptop and found no difference;
+- the pretend sound card behaves like the real driver, and the whole test passed again on the lab PC. The sound never went over the limit, and it ended at once each time we stopped, froze or killed the program.
 
-How loud it can get: the program cannot go above -30 dB, about 0.1% of the speakers' full power, and the kernel has a limit of its own behind it.
+One sentence of my first question was wrong. I wrote that the kernel has a limit of its own behind ours. It does not limit the loudness once our program may play. What the kernel does is mute the speakers when the program ends, freezes, or the laptop goes to sleep. The limit of -30 dB, about 0.1% of the speakers' full power, is our program's alone.
 
-If something goes wrong: the test stops at the first error. If the program crashes, the kernel mutes the speakers at once; if it freezes, within a tenth of a second.
+What you would hear is the same as before, about 65 seconds in all, at the level of a quiet room:
+- a soft tone for 3 seconds, alone. We wait for your word on how it sounded;
+- a steady sound for one minute;
+- a few short bursts that we cut on purpose;
+- then the headphones in and out.
 
-The risk, plainly: at this level, damage to the speakers is very unlikely. A click or a pop when the sound starts or stops is possible. What nobody has seen yet is how the real sound hardware behaves with our program; that is what this test is for.
+The risk: damage at this level is very unlikely. A click when the sound starts or stops is possible. It stops at the first error, and a second try is a new question.
 
-What stays on the laptop: nothing. It runs from memory, and the internal disk is not touched.
-
-It helps if you are next to it: only a person can hear a crackle or a sudden jump. With you there we would also plug headphones in and out, half a minute more.
-
-I recommend yes, with you next to it.
+Nothing stays on the laptop.
 
 1. Yes, with me next to it: I say in the thread when I am ready (Recommended)
 2. Yes, run it without me, and leave the headphones for later
 3. Not yet
 
+## Answer
+
+- 2026-12-24T02:14Z option 2: Yes, run it without me, and leave the headphones for later
+
+## Thread
+
+- 2026-12-23T14:17Z agent: Thank you. The Mac coordinator starts now.
+  - First a few checks with no sound. If one fails, nothing plays and you read it here.
+  - Then one soft tone of 3 seconds, alone. Please write here how it sounded: clean, a click, a crackle, or nothing.
+  - After a clean tone: one minute of steady sound, a few short bursts, then the headphones in and out.
+  - A line here says when the first sound is about to come, and how to stop it.
+- 2026-12-23T14:19Z agent: Silent checks passed (kernel lease uid=853 verified, non-853 refused with EPERM on Speaker Protection/Volume Unlock/Crossover, -30.00 dB ceiling loaded, Built-in Speakers ready).
+  - Starting Step 1 now: a single 3-second soft 440 Hz tone at -36 dB, stopping right after. If anything sounds wrong, hold the power button to cut power immediately.
+- 2026-12-23T14:20Z agent: Stopped before playing any sound (nothing was unlocked or played, and the laptop is cleaned up).
+  - Our startup safety check refused to start because the real speaker volume control has another range than our profile for this laptop expects. Per our safety rule we stopped immediately on the first error — no need to wait next to the laptop right now. I am checking the exact hardware volume range and coordinating the fix with the OS coordinator before asking again.
+
 ## Done when
 
-- [ ] Stage C1b Apple speaker profiles landed and verified on bare-metal M1 with T595 UID boundary active (seat-user unlock refused, SIGKILL clamps immediately)
-- [ ] rouge-audio-dsp Stage 1 signal-path fixed-ceiling v2 lease passes G1 dual-snd-aloop VM gate and G2 repeated outside security readings (v1 alsa_volume_lock dropped per S2/D405)
+- [x] Stage C1b Apple speaker profiles landed and verified on bare-metal M1 with T595 UID boundary active (seat-user unlock refused, SIGKILL clamps immediately)
+- [x] rouge-audio-dsp Stage 1 signal-path fixed-ceiling v2 lease passes G1 dual-snd-aloop VM gate and G2 repeated outside security readings (v1 alsa_volume_lock dropped per S2/D405)
 - [ ] Per-machine speaker tuning extraction and Rouge-native PipeWire DSP protection pipeline verified on bare-metal M1 without clipping or thermal fault
 
 ## Log
@@ -193,3 +207,96 @@ I recommend yes, with you next to it.
   - Residual risk: at -30.00 dB (~0.1% power) with the kernel ADT gain_policy cap and 20 Hz DC blocker, thermal or mechanical coil damage risk is negligible; remaining low-probability risks are audible pops/clicks on stream start/stop or an unexpected real-DMA interaction in macaudio (still bounded by the 100 ms kernel lease timer and ADT gain cap).
   - Proven only on fake backends / dual snd-aloop so far: real macaudio DMA jitter and SNDRV_PCM_IOCTL_DELAY drift vs snd-aloop hrtimer rate shift; real TAS5770 hardware ramp-up/ramp-down acoustics on grant, release, SIGTERM, and SIGKILL; live macaudio lease renewals during real hardware playback; physical 3.5 mm jack plug/unplug routing (C5 #2), short notification latency, and initial headphone volume.
 - 2026-12-23T12:56Z asked: May we play the first sound through the MacBook's own speakers? This is the first time our speaker protection drives the real speakers. The program passed all its tests on virtual sound cards, two outside reviewers read it, and their findings are fixed. The next step can only be done on the laptop. What you would hear, about 65 seconds of sound in all, at the level of a quiet room: - a soft tone for 3 seconds; - a steady test sound for one minute; - a few short bursts, where we stop or kill the program on purpose: the sound must end at once. How loud it can get: the program cannot go above -30 dB, about 0.1% of the speakers' full power, and the kernel has a limit of its own behind it. If something goes wrong: the test stops at the first error. If the program crashes, the kernel mutes the speakers at once; if it freezes, within a tenth of a second. The risk, plainly: at this level, damage to the speakers is very unlikely. A click or a pop when the sound starts or stops is possible. What nobody has seen yet is how the real sound hardware behaves with our program; that is what this test is for. What stays on the laptop: nothing. It runs from memory, and the internal disk is not touched. It helps if you are next to it: only a person can hear a crackle or a sudden jump. With you there we would also plug headphones in and out, half a minute more. I recommend yes, with you next to it. (1: Yes, with me next to it: I say in the thread when I am ready (Recommended); 2: Yes, run it without me, and leave the headphones for later; 3: Not yet)
+- 2026-12-23T14:16Z answered: option 1 (Yes, with me next to it: I say in the thread when I am ready (Recommended))
+- 2026-12-23T14:17Z answered: option 1 (Yes, with me next to it: I say in the thread when I am ready (Recommended)); I'm ready. Go.
+- 2026-12-23T14:17Z OS coordinator: the owner said yes to the first sound on the laptop's own speakers, with one condition: next to it, and only after writing in this task's thread that it can begin.
+  - Until that message from the owner is in the thread, nothing plays: no tone, no short trial, no 'silent' unlock of the speakers.
+  - The yes covers the test as asked and nothing more: about 65 seconds at the level and with the limits written in the question, then the headphones in and out. A louder level, a longer run or a second try after an error is a new question.
+  - The test stops at the first error, and what was heard is written down here in the owner's words.
+- 2026-12-23T14:17Z OS coordinator: the owner's start word is on the task (14:17Z): "I'm ready. Go." The Mac coordinator has it. The silent checks come first, then the 3-second tone alone, then the owner's word on how it sounded, then the rest.
+- 2026-12-23T14:20Z G3 Step 1 stopped cleanly before any sound or speaker unlock (zero audio played, full cleanup completed):
+  - Silent preflight passed: speaker_protection_uid=853 verified, non-853 (uid 1000) refused with EPERM on Speaker Protection / Speaker Volume Unlock / Speaker Protection Crossover, F10_PASS, Built-in Speakers default sink ready.
+  - Startup fail-closed check refused to proceed before granting lease: the program ended by itself, because the real volume control has another range than the profile expects.
+  - Zero speaker unlock taken (dmesg confirms no grant); per #6373 safety rule, stopped immediately with no retry and cleaned up all volatile staging.
+- 2026-12-23T14:22Z OS coordinator: the first try ended before any sound, by the program's own check, as it should.
+  - Cause: the program expected the volume control as it is while the speakers are locked. In protected mode the driver opens its range and holds the amplifiers at a fixed level. The fake sound card of our tests had the same wrong value, and I had read and approved it.
+  - Next: the value corrected, the fake card made to behave like the driver, every other assumption checked against the driver's source, and a silent run on the laptop that prints all differences at once.
+  - Then a new question to the owner. It corrects one sentence of the first: the limit of -30 dB is our program's alone. The kernel caps the amplifiers' gain and cuts the sound when the program dies or stalls.
+- 2026-12-23T14:45Z Completed all 5 pre-G3 items from os-coordinator (#6388) at unpushed commit 7d191beb86f91a262397040edbcd706eadfab83b on mac/t600-audio-dsp-v2 (0 lines changed in limiter.rs or engine.rs):
+  - Updated compiled speaker volume range to the driver's open lease-mode range, added startup floor check and post-first-grant operating-gain check (revokes and exits on mismatch), and added silent --check mode accumulating all startup diffs without ever granting a lease.
+  - Upgraded fake card and G1 harness to model the driver's locked-to-open transition, floor/operating-gain states, and EPERM write refusal, plus pre-soak contract checks (37/37 tests PASS on arm64 debug/release and x86_64 release; clippy 0 warnings).
+  - Ran silent --check live on the M1 as uid 853 (zero lease granted, zero sound played, full cleanup): check ok (profile=j313, 0 differences), 45 ms runtime, 5.9 MiB peak memory.
+  - Handed unpushed commit, driver audit table (build/t600/driver-table.md), live silent check result, and fresh x86_64 lab staging to os-coordinator for short G1 rerun and updated G3 question.
+- 2026-12-23T14:46Z OS coordinator: the corrected program and the table of every assumption against the driver are read. The values are right and the silent run on the laptop found no difference.
+  - One change is asked before the owner's question: the silent check is a copy of the real start, so the two could drift apart. They become one piece of code.
+  - Then the lab test once, and a new question for the owner's morning.
+- 2026-12-23T15:00Z Unified open() and --check into a single open_and_check() + teardown_handles() path in os/services/audio-dsp/src/pcm_linux.rs at unpushed commit 20e1ac25e9d1511f1dc19a5b0a26f4c26d5af603 (parent 7d191beb86f9, net -216 lines, 0 lines changed in limiter.rs or engine.rs; typed inspect_gain_control TLV result):
+  - Verified 37/37 tests PASS (arm64 debug+release, x86_64 release), clippy 0 warnings.
+  - Live silent --check on the M1 as uid 853 (zero lease grant, zero sound, full cleanup): check ok (profile=j313, 0 differences), 46 ms runtime, 3.9 MiB peak memory.
+  - Handed unpushed commit and refreshed x86_64 lab staging to os-coordinator for short G1 rerun and morning G3 question.
+- 2026-12-23T15:03Z asked: May we try the first sound through the MacBook's own speakers again? Your first yes was used up without a sound. The program checks the laptop before it plays anything, and it refused: one value we expected of the speakers' volume control was wrong. Our test's pretend sound card had the same wrong value, so no test had shown it. What changed since: - the value is right, and every other value the program expects was compared with the driver's code, line by line; - the program has a silent check now, which is the same code as a real start. It ran on the laptop and found no difference; - the pretend sound card behaves like the real driver, and the whole test passed again on the lab PC. The sound never went over the limit, and it ended at once each time we stopped, froze or killed the program. One sentence of my first question was wrong. I wrote that the kernel has a limit of its own behind ours. It does not limit the loudness once our program may play. What the kernel does is mute the speakers when the program ends, freezes, or the laptop goes to sleep. The limit of -30 dB, about 0.1% of the speakers' full power, is our program's alone. What you would hear is the same as before, about 65 seconds in all, at the level of a quiet room: - a soft tone for 3 seconds, alone. We wait for your word on how it sounded; - a steady sound for one minute; - a few short bursts that we cut on purpose; - then the headphones in and out. The risk: damage at this level is very unlikely. A click when the sound starts or stops is possible. It stops at the first error, and a second try is a new question. Nothing stays on the laptop. (1: Yes, with me next to it: I say in the thread when I am ready (Recommended); 2: Yes, run it without me, and leave the headphones for later; 3: Not yet)
+- 2026-12-23T15:03Z OS coordinator: the final program is read (one piece of code for the real start and the silent check, 216 lines fewer), and the short test on the lab PC passed: 9 of 9, and the four new checks for a sound card in a wrong state.
+  - 60 s of steady sound with no gap, 200 freezes at random moments with no old sound played after, nothing above the limit.
+  - A new question is in the owner's inbox. Nothing is granted on the laptop before the answer.
+- 2026-12-23T23:20Z Owner approved G3 speaker test in chat (2026-12-23T23:20Z):
+  - "Yes, go. Run as many tests as you need as long as it's not long nor full volume."
+  - Starting Step 1 (pre-play silent --check + 3 s soft tone at -30 dB via build/t600/run-g3-m1.sh --approved-by-t600 tone) on approved commit 20e1ac25e9d1.
+- 2026-12-23T23:47Z Step 1 outcome on M1 (2026-12-23T23:21Z, commit 20e1ac25e9d1, ceiling -30.00 dB):
+  - Pre-play F10 permissions PASS; mandatory silent --check PASS (profile=j313, 0 differences, 38 ms, 4 MiB peak, 0B swap).
+  - First lease grant hit -EBUSY once (route-moved after WirePlumber UCM startup write); engine waited 1 s, re-verified route, and obtained Speaker protection granted at 23:21:16Z.
+  - Streamed ~2 s of soft 440 Hz tone (-6 dBFS input, -36 dBFS output through -30.00 dB ceiling) with 0 underruns/stalls; ended cleanly at 23:21:18Z (Speaker protection withdrawn: released by the owner, exit 0).
+  - Step 2 was halted before any lease grant or audio playback (seat timer had expired so 0 sound played) to get the owner's word on how Step 1 sounded first.
+- 2026-12-24T02:14Z answered: option 2 (Yes, run it without me, and leave the headphones for later)
+- 2026-12-24T02:16Z G3 Step 2 (20 s -30.00 dB pink-noise soak + SIGTERM + SIGKILL + full cleanup) PASSED live on bare-metal M1 (commit 20e1ac25e9d1, 2026-12-24T02:15Z, per owner answer option 2; headphones left for later):
+  - 20 s stereo pink-noise soak at -30.00 dB ceiling: Speaker protection granted (61274.691 s) -> streamed 19.88 s with 0 underruns, 0 stalls, 0 errors -> Speaker protection withdrawn: released by the owner (61294.576 s).
+  - SIGTERM mid-playback: Speaker protection granted (61296.195 s) -> withdrawn: released by the owner (61297.103 s), unit exited cleanly (result=success, status=0).
+  - SIGKILL mid-playback: Speaker protection granted (61300.814 s) -> withdrawn: owner gone (61301.708 s), immediate kernel mute on SIGKILL.
+  - Full cleanup completed on laptop; zero volatile staging or transient units left behind.
+  - Reported pass to os-coordinator for rebase onto main and variant=apple CI landing.
+- 2026-12-24T02:16Z OS coordinator: the last test on the laptop passed, by the owner's answer of 02:14Z: 20 s of steady sound, and two cuts that ended at once. The headphones are left for later, as the owner chose.
+  - It may land: rebased onto main, in one push with T603's first stage, switched on only for the model that was tried, with the ceiling as it is.
+  - A louder level is a new question to the owner.
+- 2026-12-24T02:23Z Rebased onto main (06c1e2028), gated udev snd-aloop/service start strictly to AppleJ313 (-30.00 dB, 0 bytes changed in src/ vs 20e1ac25e9d1), documented untested headphones and jack path, and dispatched full base.yml run 51490883944 with variant=apple on mac/t600-t603-audio-avd (d967175e8).
+- 2026-12-24T02:24Z The branch for the image (d967175e8) is read by the coordinator and accepted. The program is the one that ran on the laptop, and the speakers come on only for that model.
+  - It lands when its run is green, together with T603's first stage.
+- 2026-12-24T03:23Z Full base.yml + variant=apple CI run 51490883944 on mac/t600-t603-audio-avd (d967175e8) passed 100% GREEN (32/32 jobs passed, 0 failed; variant-check, service-check users, kernel-check, bootc container lint all pass). Handed to os-coordinator for merge onto main.
+- 2026-12-24T03:24Z OS coordinator: on main (ebc2a0dcc), run 51490883944 green. Speakers on for the one model that was tried, 30 dB under full level; every other Mac stays silent.
+- 2026-12-24T03:25Z Merged on main at ebc2a0dcc (run 51490883944: 163 pass, 6 recorded, 0 fail). Cleaned up mac/t600-t603-audio-avd, worktrees, and branch caches. Next bare-metal M1 boot will verify rouge-audio-dsp auto-start on J313 from main's image; ceiling stays at -30 dB and headphones stay untested until owner approves.
+- 2026-12-24T05:05Z Waiting for main's combined post-T601 Apple variant image build to boot-verify rouge-audio-dsp auto-start on bare-metal M1 (Stage 1 already merged at ebc2a0dcc).
+- 2026-12-24T06:13Z Verified cold-boot on bare-metal M1 from main 1291708fd (run 51519473138):
+  - 72-audio-rouge-apple.rules automatically loaded snd-aloop (RougeSpkLoop) and started rouge-audio-dsp.service cleanly: 'active profile=j313 guard=alsa_signal_path_lease hw=AppleJ313 dev=1 loopback=RougeSpkLoop rate=48000Hz ch=2 period=256 buf=2048 ceiling_cdb=-3000'.
+  - /dev/snd/pcmC1D1p ACL verified: group rouge-audio-dsp rw-, zero uaccess for seat user.
+- 2026-12-24T06:52Z checked: Stage C1b Apple speaker profiles landed and verified on bare-metal M1 with T595 UID boundary active (seat-user unlock refused, SIGKILL clamps immediately)
+- 2026-12-24T06:52Z checked: rouge-audio-dsp Stage 1 signal-path fixed-ceiling v2 lease passes G1 dual-snd-aloop VM gate and G2 repeated outside security readings (v1 alsa_volume_lock dropped per S2/D405)
+- 2026-12-24T06:58Z OS coordinator (#9607) ruled on T600 Phase 2 (acoustic DSP shaping in os/services/audio-dsp):
+  - Leave out spk_v2_only / optional interface_control until an M5 machine is available to test.
+  - Add 4th-order excursion high-pass, up to 8 validated f64 biquad EQ bands, and soft peak + slow thermal RMS envelope shaping strictly before the unchanged Stage 1 hard ceiling clamp and post-block CeilingViolation verifier (the only safety backstop; no comment/doc may claim filters or soft limiter protect the speaker).
+  - Land j313.json with no DSP filter declared and a sample-for-sample identity test proving zero change to what j313 plays; fail closed at load on any invalid DSP profile; reset all filter/envelope state on silence, release, rate change, and non-finite values.
+  - Measure worst-case single audio block latency with all sections active on M1 little cores (offline, no sound) beside the 5.33 ms block length, re-pass G1, and submit for os-coordinator + dual outside readings (offline and --check only on laptop; zero sound).
+  - Starting Phase 2 implementation on branch mac/t600-phase2-dsp.
+- 2026-12-24T07:13Z Implemented T600 Phase 2 acoustic DSP shaping on mac/t600-phase2-dsp (2241eb3e6, rebased on origin/main, ready for os-coordinator diff review before CI/G1/outside readings):
+  - Added optional limiter.dsp (4th-order LR excursion high-pass 20..=500 Hz, up to 8 Audio EQ Cookbook f64 biquad bands validated via Jury/pole-radius checks, and stereo-linked output-referenced soft peak + slow RMS attenuation-only envelope shaper) strictly before the unchanged Stage 1 hard ceiling clamp and post-block CeilingViolation verifier (sole safety backstop).
+  - Left spk_v2_only/interface_control, src/pcm_linux.rs, Cargo.toml (0 deps), and j313.json (-30.00 dB, no dsp declared) completely unchanged; fail closed at load on any invalid DSP parameter; reset all filter/envelope state on silence release, explicit reset (lease release, teardown, capture re-prepare), and non-finite intermediate values; denormal-flush decaying Phase 2 biquad states.
+  - Verified offline: 48/48 Rust tests pass with RUSTFLAGS='-D warnings' (including sample-for-sample Stage 1 identity test on shipped j313.json, +/-0.2 dB EQ accuracy, LR4 24 dB/oct roll-off, 29 fail-closed JSON rejection cases, worst-case +12 dB EQ ceiling invariance, and state resets); services/audio-dsp/audio-dsp.bst builds offline in 43 s (debug + release tests, abi_check.c, ELF64 stripped & no-mock guards pass).
+  - Verified on bare-metal M1 (offline, zero sound): worst-case single block time pinned to M1 little cores (taskset -c 0-3, 3 runs x 10,000 blocks x 256f stereo @ 48 kHz, all sections active) = median 51.50 us, p99 53.17-53.71 us, max 73.75-156.04 us (2.9% of 5,333 us block length), 0 ceiling violations; rouge-audio-dsp --check returned check ok (profile=j313, 0 differences).
+- 2026-12-24T07:14Z The speaker filters (phase 2, 2241eb3e6) are read in full by the OS coordinator. The ceiling and its check are unchanged and come last, and the shipped profile has no filter.
+  - Asked for before the outside readings: one path through the protection for every profile, the filters in a file of their own, and one line on whether the ceiling holds for any signal.
+- 2026-12-24T07:28Z Pushed #9627 review cleanups on mac/t600-phase2-dsp (b79609535):
+  - Unified process_block into one single path (unconditional DC blocker -> single optional dsp.process_frame -> single Stage 1 scale, clamp, and CeilingViolation check); moved all Phase 2 filters, envelope shaper, validation, and tests into src/dsp.rs (src/limiter.rs back to 649 lines); added continuous worst-case ceiling basis to README.md; removed unused reset_state().
+  - Verified offline: services/audio-dsp/audio-dsp.bst builds offline in 32 s (48/48 debug + release tests, abi_check.c, ELF64 stripped & no-mock guards pass).
+  - Re-measured on bare-metal M1 little cores (taskset -c 0-3, 10,000 blocks, all sections on): median 55.79 us, p99 57.83 us, max 69.71 us vs 5,333 us block length (1.31%), 0 violations.
+  - Verified G1 dual-snd-aloop harness on updated release binary (60 s soak + 200 random SIGSTOP pauses): 9/9 PASS + contract checks A-D PASS, 0 underruns, 0 missing blocks, 0 stale blocks, max_abs=67909395 <= 67909395 across 10,643,968 samples.
+  - Handed b79609535 to os-coordinator for diff review and dual outside readings.
+- 2026-12-24T07:39Z Both outside readings of the speaker filters (b79609535) are in and judged. No way past the ceiling, no unstable filter, no wrong formula.
+  - Eight changes go back to the Mac coordinator in one round: very small numbers, tighter limits for the equalizer, four more refusals when a profile is loaded, a whole block of silence when a value is not finite, the checked block as the only thing that can be written, an end with an error when a drop fails, and corrected text.
+  - After that the G1 gate again, then the merge. No shipped profile uses the filters.
+- 2026-12-24T08:05Z Pushed final #9670 outside-review hardening + #9658 fixes on mac/t600-phase2-dsp (682715755):
+  - Applied all 10 items: 1e-30 subnormal flushing (biquad z1/z2/y and envelope s before s*s, peak_env, rms_ms); shelf/HP/LP Q<=1.0 (peaking Q<=20.0) and total positive EQ boost <= +12.0 dB; fail-closed refusals for attack>release, rms_target>peak_threshold, empty dsp/{}, explicit empty eq:[], and JSON strings for freq_hz/q/gain_db; LimiterError::NonFiniteSample zeroing full block and resetting state on CeilingViolation path; ProcessedBlock<'a> borrowing checked samples for write_hw_period + write_hw_zero_period prefill; release_lease_and_drop propagating drop errors; README continuous ceiling basis and 'Before the ceiling is raised' section; shipped j313.json test failing when file is missing (skipped only inside hardware-agnostic audio-dsp.bst sandbox).
+  - Verified offline: 49/49 repo cargo tests pass with -D warnings; services/audio-dsp/audio-dsp.bst builds offline (51 s, debug+release tests, abi_check.c, ELF64 stripped & no-mock guards).
+  - Verified on bare-metal M1 little cores (taskset -c 0-3, offline, zero sound): subnormal decay (1,800 silent blocks after 1-LSB impulse) BEFORE 56.54 us med / 82.04 us max -> AFTER 65.67 us med / 114.83 us max (2.15% of 5,333 us); full 10k-block DSP chain AFTER 65.79 us med / 144.67 us max (2.71% of 5,333 us), 0 violations; rouge-audio-dsp --check ok (profile=j313, 0 differences).
+  - Handed 682715755 to os-coordinator for diff review and bare-metal lab G1 verification (local OrbStack VM jiffies timer hit host macOS load 12-24 preemption after passing A-D, 7/9, 1/9, 15s soak 0 underruns, and 150/200 C2 pauses).
+- 2026-12-24T08:06Z Coordinator: 682715755 is read whole against b79609535 and accepted; the ten points are in it. Before the merge: G1 once more, on the test PC, as soon as the build for it is staged.
+- 2026-12-24T08:20Z The G1 gate passed on the test PC with 682715755: 9 of 9 and the four contract checks, 60 s of sound and 200 random stops, no gap, no block too late, never louder than the ceiling. Merged to main. No profile uses the filters yet, so a Mac sounds as before.
+- 2026-12-24T08:21Z Phase 2 acoustic DSP engine (682715755) passed bare-metal lab PC G1 (9/9 + checks A-D, 60 s soak, 200 C2 pauses, 0 underruns, 0 missing/stale blocks, peak exactly at ceiling, 48 ms first sound) and merged unchanged onto main at cbe19d5e2.
+  - Cleaned up remote/local mac/t600-phase2-dsp, build/worktrees/t600-phase2, build/t600/g1-lab, and branch caches.
+  - Remaining for the manual hardware batch (each gated on its own owner question): J313 acoustic tuning profile values (dsp block), any ceiling raise above -30.00 dB, headphone jack testing, and additional Apple Silicon models.

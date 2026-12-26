@@ -1,0 +1,60 @@
+Subject: [PATCH] motion: a due input timer draws its frame in a window at rest
+
+A window at rest answers a due timer with a poll alone and draws only for what the poll changed.
+A press held still, a finger's hold, a finger's delayed pressed look, a gesture arena's deadline, a
+key sequence's timeout and a paste's timeout are due timers too, but only a frame fires them. With
+nothing else to draw, they stayed due and did not fire until something else drew one.
+resting_wake and app_wake now ask for the frame when one of them is due.
+---
+diff --git a/changelog/unreleased/2026-12-23-input-timers-at-rest.md b/changelog/unreleased/2026-12-23-input-timers-at-rest.md
+new file mode 100644
+index 000000000..30ab603da
+--- /dev/null
++++ b/changelog/unreleased/2026-12-23-input-timers-at-rest.md
+@@ -0,0 +1 @@
++- Fixed a press held still (`El::on_long_press`) never firing in a window at rest: a due timer there polls and draws only for what the poll changed, and an armed hold, a finger's hold, a gesture arena's deadline, a key sequence's timeout and a paste's timeout fire only within a frame. Such a timer now draws its frame.
+diff --git a/crates/rune-runtime/src/runtime/frame/hidden.rs b/crates/rune-runtime/src/runtime/frame/hidden.rs
+index f96929446..f84016321 100644
+--- a/crates/rune-runtime/src/runtime/frame/hidden.rs
++++ b/crates/rune-runtime/src/runtime/frame/hidden.rs
+@@ -11,6 +11,7 @@ impl RuntimeCore {
+         let stale = self.poll_alone(app);
+         let frame = stale || self.stale() || self.host.window_frame.is_some() || self.host.window_opacity.is_some()
+             || self.frame.pending.has_immediate_wake_at(self.clock, self.frame.wall_now_ns(self.clock))
++            || self.input_timer_due()
+             || self.commit.virtual_fill.resuming(self.clock)
+             || self.commit.virtual_items.fill_resuming(self.clock);
+         self.resting_wake_frame(frame);
+diff --git a/crates/rune-runtime/src/runtime/motion/timer_wake.rs b/crates/rune-runtime/src/runtime/motion/timer_wake.rs
+index f30a0548c..b7df37cf0 100644
+--- a/crates/rune-runtime/src/runtime/motion/timer_wake.rs
++++ b/crates/rune-runtime/src/runtime/motion/timer_wake.rs
+@@ -729,8 +729,26 @@ impl RuntimeCore {
+         if !self.rests() { return None; }
+         let stale = self.poll_alone(app);
+         let steps = self.frame.pending.has_immediate_wake_at(self.clock, self.frame.wall_now_ns(self.clock));
+-        // A starved fill's wake draws the frame that resumes it; the poll alone never does.
+-        Some(stale || self.host.window_frame.is_some() || self.host.window_opacity.is_some() || steps || self.commit.virtual_fill.resuming(self.clock) || self.commit.virtual_items.fill_resuming(self.clock))
++        // A starved fill's wake draws the frame that resumes it, and an input timer's the frame
++        // that fires it; the poll alone never does.
++        Some(stale || self.host.window_frame.is_some() || self.host.window_opacity.is_some() || steps || self.input_timer_due() || self.commit.virtual_fill.resuming(self.clock) || self.commit.virtual_items.fill_resuming(self.clock))
++    }
++
++    /// Whether an input timer that only a frame fires is due (`fire_frame_input_timers_cold`): a
++    /// finger's or the pointer's hold, a finger's delayed pressed look, a gesture arena's, a key
++    /// sequence's or a paste's timeout. A poll alone leaves it due and not fired.
++    #[doc(hidden)] pub fn input_timer_due(&self) -> bool {
++        [
++            self.pointer.touch_hold_deadline(),
++            self.pointer.touch_press_delay_deadline(),
++            self.pointer.mouse_long_press_deadline(),
++            self.pointer.gesture_arena_deadline(),
++            self.kbd.keymap.pending_deadline(),
++            self.edit.paste_queue.pending_deadline(),
++        ]
++        .into_iter()
++        .flatten()
++        .any(|due| due <= self.clock)
+     }
+ 
+     /// Whether the host asked for a frame after `resting_wake`. That frame doesn't poll again

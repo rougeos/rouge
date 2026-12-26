@@ -19,6 +19,18 @@ import type { BackgroundDensity } from "./bandsBackground.tsx";
 /** Broad shafts through a window's frame, fine shafts through leaves, or one wide beam. */
 export type GoldLight = "shafts" | "leaves" | "beam";
 
+/** How the scene lights the time (T310; docs/scenes.md, `timeTint` and the rest): its face's tint
+ *  from the light toward the metal (0 to 1), its light where no shaft reaches it, what a shaft
+ *  adds, how much of the flakes' glow it takes, and the least contrast it keeps against what is
+ *  behind it. */
+export interface TimeLook {
+  readonly tint: number;
+  readonly shade: number;
+  readonly light: number;
+  readonly glow: number;
+  readonly contrast: number;
+}
+
 //
 // Constants.
 //
@@ -69,8 +81,29 @@ interface GoldBackgroundProps {
   readonly travel?: number;
   /** The move held at this point of it, 0 to 1 (previews). */
   readonly enterAt?: number;
+  /** The move backward, the camera coming back out of the flakes (locking, T310). */
+  readonly isReversed?: boolean;
+  /** The move's curve, a CSS cubic Bézier, the interface's own (T310); without it, a smoothstep. */
+  readonly curve?: readonly [number, number, number, number];
+  /** How much a flake streaks as the camera passes it: 1 as first designed, 0 none (T310). */
+  readonly streak?: number;
+  /** Over how deep a band, in the scene's units, a flake near the lens fades as the camera passes
+   *  it; 0 or absent: at once (T310: locking). */
+  readonly lensFade?: number;
+  /** Front layer: how much the time blurs at the end of the move, in points (T310). */
+  readonly timeBlur?: number;
+  /** The screen's corner radius in points (T310): the scene rounds itself, the renderer clipping it
+   *  to its rectangle only. */
+  readonly cornerRadius?: number;
+  /** Black over the picture for the text on it, clear in the middle and this dark at the top and the
+   *  bottom, 0 to 1 (T310: drawn by the scene, since a gradient over the whole screen is slow). */
+  readonly veil?: number;
   /** One band of depth alone, for showing them apart. */
   readonly only?: "near" | "mid" | "far";
+  /** How long a change of `color` takes, in seconds: the scene eases to the new color (T310). */
+  readonly colorLength?: number;
+  /** How the time is lit, in the front layer; without it, the scene's own defaults. */
+  readonly timeLook?: TimeLook;
 }
 
 //
@@ -86,13 +119,22 @@ const Layout = tiwi.view`
 //
 
 export const GoldBackground: FC<GoldBackgroundProps> = props => {
-  const { w, h, color, speed, density, isFrozen, time, focus = 1, brightness = 1, rays = 1, light = "shafts", shine = 1, shapeOf, layer, isEntering, enterLength = 0.7, travel = 1, enterAt, only } = props;
+  const { w, h, color, speed, density, isFrozen, time, focus = 1, brightness = 1, rays = 1, light = "shafts", shine = 1, shapeOf, layer, isEntering, enterLength = 0.7, travel = 1, enterAt, isReversed, curve, streak, lensFade, timeBlur, cornerRadius, veil, only, colorLength, timeLook } = props;
   const channel = (i: number) => parseInt(color.slice(1 + 2 * i, 3 + 2 * i), 16) / 255;
   const params: Record<string, number> = { red: channel(0), green: channel(1), blue: channel(2), density: DENSITY[density], speed, focus, brightness, rays, light: LIGHTS[light], shine, enterLength, travel };
   if (isFrozen || speed === 0) params.time = time ?? STILL;
   if (shapeOf) params.layer = layer === "front" ? 2 : 1;
   if (isEntering) params.enter = 1;
   if (enterAt !== undefined) params.enterAt = enterAt;
+  if (isReversed) params.enterReverse = 1;
+  if (streak !== undefined) params.streak = streak;
+  if (lensFade !== undefined) params.lensFade = lensFade;
+  if (curve) Object.assign(params, { enterX1: curve[0], enterY1: curve[1], enterX2: curve[2], enterY2: curve[3] });
+  if (timeBlur) params.timeBlur = timeBlur;
+  if (cornerRadius) params.cornerRadius = cornerRadius;
+  if (veil) params.veil = veil;
+  if (colorLength !== undefined) params.colorLength = colorLength;
+  if (timeLook) Object.assign(params, { timeTint: timeLook.tint, timeShade: timeLook.shade, timeLight: timeLook.light, timeGlow: timeLook.glow, timeContrast: timeLook.contrast });
   if (only) params.only = only === "near" ? 1 : only === "mid" ? 2 : 3;
 
   return (

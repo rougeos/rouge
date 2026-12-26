@@ -15,12 +15,12 @@ at scale 1 and 2:
   refused on our side, with no protocol error.
 
 Then the desktop's own painter (apps/shell-painter), started as the shell starts it, at scale 1
-and 2: it names its set; its bar has the frame's hairline edge above the bar's tone and the line
+and 2: it names its set; its bar has the light line of the window's edge above the bar's tone and the line
 below it; the three controls are the accent, each a step darker, and grey when inactive; a title
 has ink; a corner mask is painted; its shadows, asked exactly as the compositor asks them for a
 window (`test_shadow`: the compositor's own size for the radius and the scale, not a copy of it
 here), are all accepted, active and inactive, light and dark, at our frame's radius and a kit
-app's, with no "could not paint" (T329: the active one reached 104 points in light then, and a
+app's, with the line of the window's edge on the curve of its corner (T622), and with no "could not paint" (T329: the active one reached 104 points in light then, and a
 limit of 48 had refused it on the image; 59 points in both appearances since T155); a shadow asked larger is painted dark under the box; our
 cursors (T312): over nothing the pointer is the set's arrow, its tip (the hot spot) at the
 pointer, black inside with its white edge (the compositor's built-in arrow is the other way
@@ -44,14 +44,15 @@ import json, math, os, shutil, signal, socket, struct, subprocess, sys, tempfile
 HERE = os.path.dirname(os.path.abspath(__file__))
 KIT = os.path.abspath(os.path.join(HERE, "..", "..", ".."))
 sys.path.insert(0, HERE)
-from behaviour import check, failures  # noqa: E402
+sys.path.insert(0, os.path.join(KIT, "tests", "lib"))
+from pixels import png_rows, pixel, near  # noqa: E402,F401
+from compositor import SIZE, COMPOSITOR, ask, wait_for, start, stop, rss_of  # noqa: E402,F401
+from checks import check, failures  # noqa: E402
 
 BUNDLE = os.path.join(HERE, "app", "dist", "painter.mjs")
 APP = os.path.join(KIT, "apps", "shell-painter")
 APP_BUNDLE = os.path.join(APP, "dist", "app.mjs")
 CLI = os.path.join(KIT, "packages", "cli", "node", "cli.mjs")
-COMPOSITOR = os.environ.get("KIT_COMPOSITOR") or os.path.join(KIT, "target", "compositor", "rouge-compositor")
-SIZE = (480, 240)  # points; the compositor's --size is in pixels
 BLUE, RED, NAVY = (0x20, 0x60, 0xC0), (0xE0, 0x30, 0x30), (0x10, 0x20, 0x40)
 CLOSE, MINIMIZE, GREY, BLACK = (0xE0, 0x30, 0x30), (0xE0, 0xA0, 0x20), (0x80, 0x80, 0x80), (0, 0, 0)
 
@@ -65,123 +66,9 @@ SHADOW = (4, 10 * 2, 100, 100, "", 60, 120, False)
 MASK = (5, 8, 16, 16, "", 180, 120, False)
 
 
-def ask(path, req, timeout=10):
-    """One request to the control socket; a picture's PNG comes back as the answer's "png"."""
-    with socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as s:
-        s.settimeout(timeout)
-        s.connect(path)
-        s.sendall((json.dumps(req) + "\n").encode())
-        buf = b""
-        while not buf.endswith(b"\n"):
-            chunk = s.recv(1)
-            if not chunk:
-                break
-            buf += chunk
-        answer = json.loads(buf)
-        if answer.get("ok") and "bytes" in answer:
-            data = b""
-            while len(data) < answer["bytes"]:
-                chunk = s.recv(answer["bytes"] - len(data))
-                if not chunk:
-                    break
-                data += chunk
-            answer["png"] = data
-        return answer
-
-
-def png_rows(data):
-    """The compositor's own PNGs: 8-bit RGBA, not interlaced; rows of bytes."""
-    pos, idat, w, h = 8, b"", 0, 0
-    while pos < len(data):
-        n, kind = struct.unpack(">I4s", data[pos:pos + 8])
-        body = data[pos + 8:pos + 8 + n]
-        if kind == b"IHDR":
-            w, h = struct.unpack(">II", body[:8])
-        elif kind == b"IDAT":
-            idat += body
-        pos += 12 + n
-    raw = zlib.decompress(idat)
-    stride, rows, prev = w * 4, [], bytearray(w * 4)
-    for y in range(h):
-        f, line = raw[y * (stride + 1)], bytearray(raw[y * (stride + 1) + 1:(y + 1) * (stride + 1)])
-        for i in range(stride):
-            a = line[i - 4] if i >= 4 else 0
-            b = prev[i]
-            c = prev[i - 4] if i >= 4 else 0
-            if f == 1:
-                line[i] = (line[i] + a) & 255
-            elif f == 2:
-                line[i] = (line[i] + b) & 255
-            elif f == 3:
-                line[i] = (line[i] + (a + b) // 2) & 255
-            elif f == 4:
-                p = a + b - c
-                pa, pb, pc = abs(p - a), abs(p - b), abs(p - c)
-                line[i] = (line[i] + (a if pa <= pb and pa <= pc else b if pb <= pc else c)) & 255
-        rows.append(bytes(line))
-        prev = line
-    return rows
-
-
-def pixel(rows, x, y):
-    return tuple(rows[y][x * 4:x * 4 + 3])
-
-
-def near(a, b, tol=3):
-    return all(abs(p - q) <= tol for p, q in zip(a, b))
-
-
-def wait_for(pred, timeout=10.0, step=0.1):
-    end = time.monotonic() + timeout
-    while time.monotonic() < end:
-        v = pred()
-        if v:
-            return v
-        time.sleep(step)
-    return None
-
-
 def show(ctl, piece):
     kind, state, w, h, text, x, y, dark = piece
     return ask(ctl, {"cmd": "test_piece", "kind": kind, "state": state, "width": w, "height": h, "text": text, "x": x, "y": y, "dark": dark})
-
-
-def start(scale, work, name, shell, extra_env=None):
-    """The compositor, headless at `scale`, with `shell` as its one shell process."""
-    rt = os.path.join(work, name)
-    os.mkdir(rt, 0o700)
-    env = dict(os.environ, XDG_RUNTIME_DIR=rt, ROUGE_COMPOSITOR_TEST_INPUT="1", **(extra_env or {}))
-    env.setdefault("KIT_ADDON", os.path.join(KIT, "target", "addon", "kit_node_host.node"))
-    env.pop("WAYLAND_DISPLAY", None)
-    env.pop("NOTIFY_SOCKET", None)
-    log_path = os.path.join(rt, "compositor.log")
-    log = open(log_path, "w")
-    comp = subprocess.Popen(
-        [COMPOSITOR, "--headless", "--size", f"{SIZE[0] * scale}x{SIZE[1] * scale}", "--scale", str(scale), "--renderer", "pixman",
-         "--socket", name, "--control", "--no-shell-folders", "--shell", shell],
-        cwd=KIT, env=env, stdout=log, stderr=subprocess.STDOUT)
-    return comp, log, log_path, os.path.join(rt, name + ".control")
-
-
-def stop(comp, log, log_path, saved_as):
-    comp.send_signal(signal.SIGTERM)
-    try:
-        comp.wait(10)
-    except subprocess.TimeoutExpired:
-        comp.kill()
-    log.close()
-    saved = os.path.join(KIT, "tests", "results", "painter")
-    os.makedirs(saved, exist_ok=True)
-    shutil.copy(log_path, os.path.join(saved, saved_as))
-
-
-def rss_of(pid):
-    """A process's resident size in kB, or None."""
-    try:
-        status = open(f"/proc/{pid}/status").read()
-        return int(next(l.split()[1] for l in status.splitlines() if l.startswith("VmRSS:")))
-    except (OSError, StopIteration, TypeError, ValueError):
-        return None
 
 
 def run(scale, work):
@@ -346,7 +233,7 @@ def run_app(scale, work, tag, extra_env=None, judge=True):
         top, bottom = int(by * scale), int((by + bh) * scale) - 1
         tone = pixel(rows, mid, top + bh * scale // 2)
         edge, line = pixel(rows, mid, top), pixel(rows, mid, bottom)
-        check(f"{t}.bar", sum(edge) < sum(tone) and sum(line) < sum(tone) and min(tone) > 200,
+        check(f"{t}.bar", sum(edge) > sum(tone) and sum(line) < sum(tone) and min(tone) > 200,
               {"top edge": edge, "tone": tone, "line under": line})
         lum = lambda c: 0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2]
         sat = lambda c: max(c) - min(c)
@@ -393,11 +280,23 @@ def run_app(scale, work, tag, extra_env=None, judge=True):
               and comp.poll() is None,
               {"asked": asked, "inside the arrow": inside(), "not painted": [l.split("could not paint")[1][:150] for l in lines("could not paint")][before:][:2]})
 
-        # Asked large enough for the token's reach (2 × (59 + 18) + 1 points, within the piece's
+        # The line just outside the window's edge follows its corner (T622). On the corner's
+        # diagonal the window's edge is 4.9 points in at radius 18 and the line begins 0.7 before
+        # it; a piece with no room for the corner's whole curve has it squashed, and the line
+        # ended 4 points in, off the window.
+        ask(ctl, {"cmd": "test_piece_clear"})
+        ask(ctl, {"cmd": "test_shadow", "radius": 18, "active": True, "dark": False, "x": 240, "y": 100})
+        diagonal = lambda pt: pixel(png_rows(ask(ctl, {"cmd": "picture"})["png"]), round((240 + 59 + pt) * scale), round((100 + 59 + pt) * scale))
+        steps = [i / scale for i in range(2 * scale, 8 * scale)]
+        line = 4 if scale == 1 else 4.5
+        on_curve = wait_for(lambda: sum(diagonal(line)) < 0.93 * sum(diagonal(6)) and near(diagonal(6), diagonal(10), 2), 10)
+        check(f"{t}.shadow-corner", bool(on_curve), {"line": diagonal(line), "inside": diagonal(6), "by points": [(p, diagonal(p)) for p in steps]})
+
+        # Asked large enough for the token's reach (2 × (59 + 23) + 1 points, within the piece's
         # bound at both scales), the shadow is painted: dark under the window's box.
         before = len(lines("could not paint"))
         ask(ctl, {"cmd": "test_piece_clear"})
-        side, sx, sy = 2 * (59 + 18) + 1, 230, -60
+        side, sx, sy = 2 * (59 + 23) + 1, 230, -60
         shown = show(ctl, (4, 18 << 1, side, side, "", sx, sy, False))
         # The column under the box's middle, from its bottom edge down: the darkest of it.
         column = [(sx + side // 2, y) for y in range(sy + side - 59, min(SIZE[1], sy + side - 59 + 64), 4)]

@@ -1,11 +1,11 @@
 ---
 id: T657
 title: App model — private temporary directories and standard temp APIs
-status: in-progress
+status: done
 owner: coordinator
 area: os
 created: 2026-12-23
-updated: 2026-12-23T11:29Z
+updated: 2026-12-23T13:30Z
 parent: T636
 ---
 
@@ -71,3 +71,4 @@ Please check what existing apps see, whether a system API for creating a tempora
   - What would lift it: apps started through the person's service manager and not as children, or a ceiling that can be read from such a namespace, which is a change to a security check.
   - Kept: G11, now for apps as they are (a Flatpak app with its permission, a handed file, the example service, Podman from an app and outside).
 - 2026-12-23T11:29Z OS coordinator's ruling: no private /tmp for any app of the image, Files included. A program started from such an app sees root's files as nobody's, so our Flatpak grants it nothing. It comes back when the desktop's opener starts apps through the person's service manager. Written in os/docs/apps.md, where the drop-in is described, and in the drop-in's own comment.
+- 2026-12-23T13:30Z done

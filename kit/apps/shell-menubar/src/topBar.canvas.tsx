@@ -1,4 +1,4 @@
-// The menu bar on the canvas (T430): the bar's own components over fakes of its three controllers,
+// The menu bar on the canvas (T430): the bar's own components over fakes of its controllers,
 // on a screen of the laptop's size (1463 by 915 points: 2560 by 1600 pixels at 1.75). Under the
 // bar, the wallpaper in a rounded area on black, as the Desktop prototype's black bar has it
 // (T133): on the laptop that area's corners are the compositor's (T431) and the wallpaper the
@@ -6,7 +6,7 @@
 //
 // The design was settled with the owner in T430's thread on 2026-12-22 ("Ok that's good. Ship it.
 // Icon size 16."): the status icons at 16 pt, the asterisk as the system menu's placeholder, the
-// battery drawn to its level (batteryStatus.tsx). Wi-Fi and sound can be put beside the battery,
+// battery drawn to its level (the icon set's batteryLevel). Wi-Fi and sound can be put beside the battery,
 // as the owner judged the icons' scale with them: those two are the canvas's only, as the bar has
 // no network or sound item yet. Sound is the set's filled twin; Wi-Fi is our own drawing, shaped
 // by the owner over several rounds here and now the set's (T676).
@@ -18,8 +18,10 @@ import { fake, Fakes, type Fake } from "@rouge-kit/react";
 import { tiwi } from "@rouge-kit/style";
 import { BarCenter } from "./barCenter.tsx";
 import { BatteryStatus } from "./batteryStatus.tsx";
+import { Clock } from "./clock.tsx";
 import { BAR_SURFACE_HEIGHT, VOLUME_STEPS, type SystemChange } from "./overlay.ts";
 import { TopBar } from "./topBar.tsx";
+import { useAppName } from "./useAppName.ts";
 import { useBarCenter } from "./useBarCenter.ts";
 import { useBattery, type Battery } from "./useBattery.ts";
 import { useClock } from "./useClock.ts";
@@ -32,7 +34,7 @@ import { useFocusedApp, type FocusedApp } from "./useFocusedApp.ts";
 type Case = "tasks" | "none" | "long" | "marks" | "charging" | "full" | "low" | "noBattery";
 type Wallpaper = "dark" | "light";
 type Extras = "shown" | "hidden";
-type Center = "rest" | "capsOn" | "capsOff" | "volume" | "volumeMuted" | "volumeFull" | "volumeSilent";
+type Center = "rest" | "capsOn" | "capsOff" | "volume" | "volumeMuted" | "volumeFull" | "volumeSilent" | "brightness" | "keyboardLight";
 
 interface State {
   readonly label: string;
@@ -51,6 +53,8 @@ const SCREEN: [number, number] = [1463, 915];
 const NOW = Date.UTC(2026, 0, 15, 16, 40);
 
 const TASKS: FocusedApp = { appId: "com.rougeos.Tasks", title: "Tasks" };
+/** The one app installed here; any other id shows as itself. */
+const INSTALLED = new Map([[TASKS.appId, "Tasks"]]);
 
 // Each case's focused app and battery. Made up: no real window or machine.
 const CASES: Readonly<Record<Case, State>> = {
@@ -84,8 +88,9 @@ const EVERY_CASE: readonly Case[] = ["tasks", "none", "long", "marks", "charging
 
 /** What the middle of the bar holds: nothing, or the overlay of a change: Caps Lock turned on or
  *  off, or the volume at 9 of its 16 steps, the same muted (its level kept, faint), full, and
- *  silent. Made up: no real output. */
-const CENTER_ORDER: readonly Center[] = ["rest", "capsOn", "capsOff", "volume", "volumeMuted", "volumeFull", "volumeSilent"];
+ *  silent, the display's brightness at 12 of 16 or the keyboard's light at 6. Made up: no real
+ *  output and no real light. */
+const CENTER_ORDER: readonly Center[] = ["rest", "capsOn", "capsOff", "volume", "volumeMuted", "volumeFull", "volumeSilent", "brightness", "keyboardLight"];
 const CENTER_LABELS: Readonly<Record<Center, string>> = {
   rest: "Nothing",
   capsOn: "Caps Lock on",
@@ -94,6 +99,8 @@ const CENTER_LABELS: Readonly<Record<Center, string>> = {
   volumeMuted: "Muted",
   volumeFull: "Full",
   volumeSilent: "Silent",
+  brightness: "Brightness 75%",
+  keyboardLight: "Keyboard light 38%",
 };
 const CENTER_CHANGES: Readonly<Record<Exclude<Center, "rest">, SystemChange>> = {
   capsOn: { kind: "capsLock", isOn: true },
@@ -102,12 +109,15 @@ const CENTER_CHANGES: Readonly<Record<Exclude<Center, "rest">, SystemChange>> = 
   volumeMuted: { kind: "volume", level: 9 / VOLUME_STEPS, isMuted: true },
   volumeFull: { kind: "volume", level: 1, isMuted: false },
   volumeSilent: { kind: "volume", level: 0, isMuted: false },
+  brightness: { kind: "brightness", level: 0.75 },
+  keyboardLight: { kind: "keyboard", level: 0.375 },
 };
 
 /** The fakes that make a case: the clock fixed in UTC, the app and the battery as the case says,
  *  and the middle of the bar at rest or showing a change. */
 const fakesOf = (state: State, center: Center): readonly Fake[] => [
   fake(useFocusedApp, () => ({ app: state.app })),
+  fake(useAppName, (appId) => ({ name: appId && (INSTALLED.get(appId) ?? appId) })),
   fake(useClock, () => ({ now: NOW, offset: 0 })),
   fake(useBattery, () => ({ battery: state.battery })),
   fake(useBarCenter, () => (center === "rest" ? { change: undefined, isOverlayShown: false } : { change: CENTER_CHANGES[center], isOverlayShown: true })),
@@ -190,6 +200,20 @@ const Cell = tiwi.view`
   gap-1
   w-[64px]
   h-[48px]
+  bg-black
+  text-white/90
+`;
+
+// The clock where the bar has it: 12 pt after the battery, 16 pt from the screen's end.
+const ClockCell = tiwi.view`
+  flex
+  flex-row
+  items-center
+  justify-end
+  gap-3
+  w-[220px]
+  h-7
+  pe-4
   bg-black
   text-white/90
 `;
@@ -319,7 +343,7 @@ export const OnTheLaptop = entry("Menu bar: on the laptop's screen", () => {
         </Control>
       </Controls>
       <Note>
-        The early menu bar: the system menu's mark and the focused app's name at its start, the battery and the clock at its end, on the black band of the Desktop prototype. Wi-Fi and sound are here only to judge the icons' scale: the bar has no such items yet. The system menu opens nothing yet, and the app's menus come later, in the room left for them. The corners under the bar are drawn here as the compositor will draw them on the laptop. The middle shows the overlay of a system change, as settled in the Desktop prototype: Caps Lock, which the compositor's feed tells the bar, and the volume, read from the sound output and set by the volume keys; it grows out of the bar when either changes (a change from the canvas's switch shows it at rest).
+        The early menu bar: the system menu's mark and the focused app's name at its start, the battery and the clock at its end, on the black band of the Desktop prototype. Wi-Fi and sound are here only to judge the icons' scale: the bar has no such items yet. The system menu opens nothing yet, and the app's menus come later, in the room left for them. The corners under the bar are drawn here as the compositor will draw them on the laptop. The middle shows the overlay of a system change, as settled in the Desktop prototype: Caps Lock, which the compositor's feed tells the bar, and the volume, read from the sound output and set by the volume keys, and the brightness of the display and of the keyboard's light, as the power service answers their keys; it grows out of the bar at a change (a change from the canvas's switch shows it at rest).
       </Note>
     </Page>
   );
@@ -358,6 +382,16 @@ export const Volume = entry("Menu bar: volume overlay", () => (
   </Page>
 ), { group: GROUP, size: [SCREEN[0] + 48, VOLUME_ORDER.length * (18 + 2 * BAR_SURFACE_HEIGHT + 3 * 12) + 48], padding: 24, background: "sunken" });
 
+export const Lights = entry("Menu bar: brightness and keyboard light overlays", () => (
+  <Page>
+    {(["brightness", "keyboardLight"] as const).flatMap((center) => [
+      <Label key={`${center}-label`}>{CENTER_LABELS[center]}</Label>,
+      <Screen key={`${center}-dark`} state={CASES.tasks} wallpaper="dark" height={BAR_SURFACE_HEIGHT} hasExtras={false} center={center} />,
+      <Screen key={`${center}-light`} state={CASES.tasks} wallpaper="light" height={BAR_SURFACE_HEIGHT} hasExtras={false} center={center} />,
+    ])}
+  </Page>
+), { group: GROUP, size: [SCREEN[0] + 48, 2 * (18 + 2 * BAR_SURFACE_HEIGHT + 3 * 12) + 48], padding: 24, background: "sunken" });
+
 export const BatteryLevels = entry("Menu bar: battery levels", () => (
   <Page>
     <Levels>
@@ -372,3 +406,20 @@ export const BatteryLevels = entry("Menu bar: battery levels", () => (
     </Levels>
   </Page>
 ), { group: GROUP, size: [10 * 64 + 9 * 8 + 48, 48 + 48], padding: 24, background: "sunken" });
+
+/** The clock's states: text, as the bar has it today, then the control, closed and open, and the Do
+ *  Not Disturb glyph before it. The bar uses none but the first until T203 says what opens. */
+export const ClockStates = entry("Menu bar: the clock's states", () => (
+  <Page>
+    <Fakes fakes={[fake(useClock, () => ({ now: NOW, offset: 0 })), fake(useBattery, () => ({ battery: CASES.tasks.battery }))]}>
+      <Label>Text</Label>
+      <ClockCell testID="clock-text"><BatteryStatus /><Clock /></ClockCell>
+      <Label>Control</Label>
+      <ClockCell testID="clock-control"><BatteryStatus /><Clock onPress={() => {}} /></ClockCell>
+      <Label>Open</Label>
+      <ClockCell testID="clock-open"><BatteryStatus /><Clock isOpen onPress={() => {}} /></ClockCell>
+      <Label>Do Not Disturb</Label>
+      <ClockCell testID="clock-dnd"><BatteryStatus /><Clock isDoNotDisturb onPress={() => {}} /></ClockCell>
+    </Fakes>
+  </Page>
+), { group: GROUP, size: [220 + 48, 4 * (18 + 28) + 7 * 12 + 48], padding: 24, background: "sunken" });

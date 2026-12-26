@@ -1,11 +1,11 @@
 ---
 id: T291
 title: Motion: a standard set of animation curves and durations for the system and for apps
-status: in-progress
+status: done
 owner: motion agent
 area: kit
 created: 2026-12-21
-updated: 2026-12-23T13:00Z
+updated: 2026-12-23T16:32Z
 preview: canvas kit/t291-round: Desktop: notifications and controls on black (compare); Motion: appearing and leaving, today and the standard (compare); Motion: a drag's return, today and the standard (compare); Motion: changes of size, today and the standard (compare)
 ---
 
@@ -113,7 +113,7 @@ Lean: 1
 - [x] A research note with the references' published values and an inventory of every curve and duration we use today
 - [x] A proposed named set, with a canvas entry where each curve is felt on real motions (a panel sliding, a popover appearing, a thing changing size, a dismissal)
 - [x] The owner has chosen; the choice is recorded as a decision
-- [ ] Components and prototypes use the set, with a check that no one-off curve remains
+- [x] Components and prototypes use the set, with a check that no one-off curve remains
 
 ## Log
 
@@ -291,3 +291,30 @@ Lean: 1
 - 2026-12-23T13:00Z The coordinator (12:59Z): exit-visible is to read the moment between the last frame that shows the digit and the first that does not, with no verdict when that frame is over 5% of the roll, and the bound left at 40.
   - Tried on the 46 readings in hand: one frame at 60 Hz is about 7% of the roll, so 5% would never give a verdict; and between frames the shares go up, so 40 would let one of the two Resize readings pass.
   - Proposed: the bound at 45 and no verdict over 10%. Own spring then reads 48.5 to 49.1% hosted and 46.0 to 50.9% on the build machine; Resize 39.6 and 40.9%. Waiting for the coordinator's answer; nothing is written yet.
+- 2026-12-23T13:03Z The coordinator said yes to 45% and 10% (13:01Z). exit-visible is written that way: c7e0f7953, committed here beside aa956f1f6, not pushed to kit/t291-adopt.
+  - Replayed on the recorded readings: the 44 on the number's own spring pass and the two on Resize fail. With every other frame taken out it gives no verdict, 64 of 64.
+  - To see it fail on the workflow's machine: run 51338919610, arm64, on kit/t291-exit-break, which holds the number on Resize on purpose and never lands. Waiting for it, 55 minutes at most from 13:03Z.
+- 2026-12-23T13:28Z The adoption is on main (acb17735): what appears and leaves, a drag's return, changes of size, a scroll area too. Tested in the joint run 51331478591 (0 FAIL on both architectures and macOS).
+  - Left: the check that sees an exit on screen, and T760's menus.
+- 2026-12-23T13:29Z The adoption is on main (acb177357), and the coordinator said to go on. The two changes to the animated number's checks are on main's head on a branch of their own, kit/t291-checks (38f5ca588, fe9c84912), pushed, with a run started by hand (arm64).
+  - per-place: the second press comes when the first roll is seen, not after 80 ms.
+  - exit-visible: when the leaving digit goes is read between two frames; it asks for 45% of the roll, and gives no verdict when the frames are over 10% of it apart.
+  - Read together with run 51338919610, which must fail on exit-visible.
+- 2026-12-23T13:30Z Run 51338919610, the one that had to fail (the number on Resize's spring, never to land): it fails on the two lines it had to, and on nothing else.
+  - exit-visible.first-render: the leaving digit goes at 41.2% of the roll; made-by-a-change: 39.3%. The check asks for 45%.
+  - With the number on its own spring the recorded runs give 46 to 51%. The hosted reading of that is run 51344031901, still going.
+- 2026-12-23T13:57Z The two check commits passed on main's head: run 51344031901 on fe9c84912 (kit/t291-checks), every arm64 job green; no x86_64 and no macOS, since nothing of theirs changed.
+  - exit-visible, the share of the roll in which the leaving digit is drawn: 48.5% and 48.9%, where 45% is asked. per-place passes.
+  - With the fault put in (run 51338919610) the same two checks failed, at 41.2% and 39.3%.
+  - Ready to land: kit/t291-checks, two commits. The branch kit/t291-exit-break never lands and can be deleted.
+- 2026-12-23T14:56Z The last open item, a check that no one-off curve remains: none existed, so it is written. Branch kit/t291-set-check, ac6df3654, one commit on main, not landed.
+  - packages/components/test/motion-one-offs.test.mjs fails on a curve or a duration of a component's own in kit/ and apps/. No app has one.
+  - 15 files keep one, listed one by one with the reason: what the owner settled in its own round, what follows data, the two pages of choices, the notification column (T203) and the notch's title pill (T614).
+  - Seen to fail: three faults put in on real files were each named. Run with node here, not yet in a hosted run.
+- 2026-12-23T16:19Z The check for one-off curves is on main (46d500b7d). The agents of T203, T310, and of T555 and T677 are told that the list of exceptions is theirs to update for their own files. T310's three rows are in on its branch, and the check passes there.
+- 2026-12-23T16:32Z checked: Components and prototypes use the set, with a check that no one-off curve remains
+- 2026-12-23T16:32Z done
+
+## Result
+
+One set of motion: springs with no bounce, 0.25 s in and 0.2 s out (D229). Components, prototypes and Files use it, and a test refuses a curve of one's own that is not on its short list. T760 (menus) and T769 (the fade of a menu in its own surface) go on as tasks of their own.

@@ -28,9 +28,10 @@ changes only its names (`packages/cli/node/create.mjs`). For `--name "Hello Note
 | --- | --- |
 | `package.json` | The app's declaration, its `kit` section: `id` and `name` from the command, `hasWindow`, `minSize`, the window's first size (`size`) and its hidden title bar (`titleBar`). The scripts `build`, `start` and `dev`. |
 | `icon.svg` | The app's icon: a plain placeholder, to be replaced by its own drawing. |
-| `src/main.tsx` | Starts the app: a database, then `render(<HelloNotes isAppWindow testID="helloNotes" />)`. |
+| `src/main.tsx` | Starts the app: a database, then `render(<AppWindow />)`. |
+| `src/appWindow.tsx`, `src/useWindowSize.ts` | The window on the screen, and the controller that keeps the size the person gave it ([app-structure.md](app-structure.md), "A window that opens at the size it kept"). |
 | `src/helloNotes.tsx` | The window, `HelloNotes`, in the three sections of [component-style.md](component-style.md): a field and Add, the notes, Remove. Its words are written localized, in place (`<Tr>`, `` t`…` ``; [component-style.md](component-style.md#text)). |
-| `src/useNotes.ts` | Its controller ([app-structure.md](app-structure.md)): the live query, adding and removing. The only file that names the database. |
+| `src/useNotes.ts` | Its controller ([app-structure.md](app-structure.md)): the live query, adding and removing. The only file that names the notes' table. |
 | `src/helloNotes.canvas.tsx` | Three canvas entries in the app's own subgroup, `Apps/Hello Notes`: over a fixture, with no notes, and with two hundred notes from a fake of the controller (`<Fakes>`). |
 | `src/app.css` | The Tailwind entry, with the design tokens. |
 | `tsconfig.json` | Extends `kit/tsconfig.json`: `npx tsc -p apps/notes` type-checks the app alone (kit's own type check covers every `apps/*/src` too). |
@@ -42,8 +43,8 @@ folder that is neither in `apps/` nor inside `kit/` (below), an id that is not a
 (`declaration.mjs`), and a name that is not words of letters and digits or that the template's
 code already uses (`Button`, `List`).
 
-Ids of our apps are `com.rougeos.<Name>`; the build warns about an id outside that namespace
-(`APP_ID_NAMESPACE` in `declaration.mjs`).
+Ids of our apps are `com.rougeos.<Name>`; `kit-react build` warns about an id outside that namespace
+(`APP_ID_NAMESPACE` in `declaration.mjs`). A start and a package say nothing about it.
 
 The template is a real app, checked like the others: kit's type check covers it, the canvas
 shows its entries in **Apps/Template**, and the behaviour part `template`
@@ -83,6 +84,7 @@ where an app finds them by walking up from its own folder. So:
 **Where it keeps its files.** `appFolders()` of `@rouge-kit/system` gives the app its own `data`,
 `cache` and `temporary` folders ([its README](../packages/system/README.md#the-apps-own-folders)). An app
 never puts such a path together from its id, and goes on with memory alone where there is no cache.
+`npm run dev` gives a development app folders of its own, apart from the installed app's (the same README).
 
 **What it starts.** Two kinds of program, and they get different folders:
 
@@ -151,6 +153,24 @@ Everything comes from the app's `package.json`. Beside what the app has already 
 
 What the folder holds is in the proposal's
 [section 4](proposals/app-skeleton.md#what-the-packaging-step-hands-over-agreed-and-built-2026-12-23-t656).
+
+**A trial build needs another id.** On Rouge, an app under `com.rougeos` starts only from the image itself
+(T527). So a package of one of our apps that you install in an account, to try it, is made with `--id` and an
+id outside our namespace:
+
+```sh
+npx kit-react package --framework framework.json --arch x86_64 --out ../../build/package/notes-trial --id org.example.NotesTrial
+```
+
+- **What follows the id:** the Flatpak's name, the name on the session bus, the window's id, the desktop entry,
+  the icon, and the app's folders. So the trial shares no data with the real app, and both can be open.
+- **Its name gets "(Trial)" after it**, in the entry and in the window's own name, so that the two are told apart
+  in a list of apps.
+- **What does not follow:** any id or folder that the app's own code spells out. An app that takes its folders
+  from `appFolders()` spells none out.
+- **When it is not needed:** `kit-react dev` and `kit-react start` run the app without a Flatpak, and the
+  rule is about Flatpaks. The package we ship is made without `--id`.
+- An id under `com.rougeos` is refused, `com.rougeos.Notes.Devel` too. The app's `package.json` is not changed.
 
 **What is refused**, each with one line that says why:
 

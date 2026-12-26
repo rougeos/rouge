@@ -8,7 +8,7 @@ import argparse, json, os, subprocess, sys, tempfile, time
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "lib"))
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from kitapp import ROOT, RESULTS, line_call  # noqa: E402
+from kitapp import ROOT, RESULTS, inspect_path, line_call  # noqa: E402
 import lists  # noqa: E402
 
 TARGETS = {"jump": [(200000, None), (40000, None), (250000, None), (1000, None), (120000, None)],
@@ -27,7 +27,7 @@ def run(tab, script, size, scale, mode):
     # Relative to the kit folder, both processes' working directory: a socket's path is limited
     # to 104 bytes on macOS, and a checkout's absolute path can be longer.
     os.chdir(ROOT)
-    sock = os.path.relpath(os.path.join(tmp, "i.sock"), ROOT)
+    sock = inspect_path(os.path.relpath(os.path.join(tmp, "i.sock"), ROOT))
     env = dict(os.environ, KIT_INSPECT=sock, DEMO_TAB=tab, DEMO_DB=os.path.join(tmp, "demo.db"), KIT_TRACE="1")
     if mode != "sync":
         env["KIT_ROWS_SYNC"] = "0"

@@ -8,7 +8,7 @@ Needs on the Mac: Homebrew's `qemu` and `swtpm`, `gh` signed in, and an OrbStack
 
 ```sh
 os/tools/ci-wait latest                 # a green base run, for its id
-os/tools/mac-vm make RUN_ID             # download image-aarch64, seal, install: about 5 min with the download
+os/tools/mac-vm make RUN_ID             # a machine of its image-aarch64: seconds once the sealed disk is there
 os/tools/mac-vm make RUN_ID --artifact image-pages16k-aarch64   # a hardware variant's TEST image instead (hardware-variant.md)
 os/tools/mac-vm start                   # about 16 s to a login, 18 s to SSH
 os/tools/mac-vm ssh rouge-test-graphics start --software
@@ -17,11 +17,23 @@ os/tools/mac-vm shot screen.png
 os/tools/mac-vm stop
 ```
 
-`make` downloads the artifact with one `gh run download`, seals it with throwaway TEST keys (made for this disk and deleted after sealing), installs it with `make-disk-subvol` (32 GiB, `--size` to change) and writes `disk.qcow2`. Everything is under the main checkout's gitignored `build/mac-vm/`: the disk, the firmware's variable store (`efivars.fd`), the software TPM (`tpm/`), the SSH key, the serial log. The machine area is sealed to that TPM: keep the three together; a new `make` starts all three again. `/home` is in memory in the TEST image; the machine area survives a stop and start.
+The first `make` of an image downloads the artifact (checked against GitHub's SHA-256 of it), seals it with throwaway TEST keys (made for this disk, inside the Linux machine, and deleted after sealing) and installs it with `make-disk-subvol` (32 GiB, `--size` to change). `disk.qcow2` is an APFS clone of that sealed disk ([below](#one-sealed-disk-for-each-image)). Everything of a machine is under the main checkout's gitignored `build/mac-vm/`: the disk, the firmware's variable store (`efivars.fd`), the software TPM (`tpm/`), the SSH key, the serial log. The machine area is sealed to that TPM: keep the three together; a new `make` starts all three again. `/home` is in memory in the TEST image; the machine area survives a stop and start.
 
 A second VM beside the first (for another team or another test): set `MAC_VM_DIR` to another folder under `build/` and `MAC_VM_SSH_PORT` to another port, for `make` and for every later command. Each folder has its own disk, variable store, TPM state and key.
 
 `start` options: `--memory MB` (default 4096), `--cpus N` (default 4), `--window`. SSH is on `127.0.0.1:2290` (`MAC_VM_SSH_PORT`), QMP on `build/mac-vm/qmp.sock`, the serial console on `build/mac-vm/serial.sock`, logged to `serial.log`. `make` writes the SSH public key (`build/mac-vm/ssh/id_ed25519.pub`, plus `--key FILE.pub`) to the disk's ESP, where the TEST/dev image takes it at every start ([dev-image.md](dev-image.md)), so `start` only waits for SSH; the host key is recorded in `build/mac-vm/known_hosts` and checked. Only with an image that lacks the dev door does `start` type the key on the serial console, and it says so.
+
+## One sealed disk for each image
+
+Sealing is the slow part of making a machine, and several agents often want machines of one image (task T1347). So `make` and `test-delivery` seal each image once:
+
+- The sealed, never started disk is `build/mac-vm-disks/<name>.qcow2`, the name made from the artifact's digest (which covers the image, its architecture and the sealing tools), `--size`, and the content of the scripts that make the disk. A changed script, in any worktree, makes a disk of its own.
+- A machine's `disk.qcow2` is a clone of it (`cp -c`: no space until the machine writes).
+- What belongs to one machine is not in the shared disk. Its public keys are written into the clone, over 4 KiB of comment lines left for them on the ESP. The SSH key pair, the TPM state and the variable store are the machine's folder's, and the machine area, the SSH host key and the machine ID are made at the first start. The boot's random seed is removed from the ESP. No private key is in the shared disk: the sealing keys are deleted inside the Linux machine.
+- The GPT, btrfs and FAT identifiers are the same in machines of one disk.
+- Two `make`s of one disk at once: one seals, the other waits for it. A disk has its name only when it is whole.
+- The 3 disks used last are kept; making another removes the rest and what cut off makes left. A machine's clone stays. `build/mac-vm-disks/` may be removed by hand when no `make` is running.
+- `make` still asks GitHub for the run's artifact (two calls), also when the disk is there.
 
 ## The screen
 
@@ -35,6 +47,7 @@ To see the screen yourself, in a QEMU window: `os/tools/mac-vm start --window` (
 - **Accelerated graphics.** Homebrew's QEMU has no `virtio-gpu-gl-pci` and no OpenGL display, so there is no virgl or Venus with it. UTM's own QEMU (UTM 5.0.9) does have `virtio-gpu-gl-pci` (virgl, drawn through ANGLE on Metal) and Venus; our image has Mesa's virgl driver (`virtio_gpu_dri.so`), so OpenGL through virgl may work in UTM. Venus would also need Mesa's Venus Vulkan driver, which the image lacks (its Vulkan drivers are lavapipe and hardware ones). Not tried.
 - **The saved variable store and another device order.** `efivars.fd` holds boot entries that name `start`'s PCI slots. A QEMU command line with the devices in another order may fall into the firmware's shell; start such a one with an empty 64 MiB store instead (as `test-graphics` does).
 - **Sound, clipboard, shared folders, resizing the screen to a window.** None.
+- Do not take a processor offline and online again inside this VM: under HVF the guest kernel panics as the processor comes back (`kernel BUG at arch/arm64/kernel/smp.c`, seen with kernel 7.4); emulated (`-accel tcg`) it works.
 
 ## Opening the same disk in UTM (written, not tried)
 
@@ -54,7 +67,7 @@ The graphics VM test (`os/tests/integrity.py`, G1 and G2) runs on x86_64 in CI u
 
 ### A named test: `test ID`
 
-`os/tools/mac-vm test ID [--memory MB]` (the VM stopped, and started once after `make`, so that its TPM state exists) runs one of `integrity.py`'s tests the same way, on a copy of the disk, and writes `results.md`, `results.json`, the serial log and the pictures to `MAC_VM_DIR/test-<id>/`. The tests it takes are those that boot the TEST disk alone with a screen: `G1` (G1 and G2; `test-graphics` is the same as `test G1`) and `G7` (G7 to G10: the play set, Files, the helper for system values and a sandboxed caller, task T519). The test's own temporary files and QMP socket are kept under that folder. Its VM runs on the Mac, which has no `flock`, so while it runs a command in the OrbStack machine holds one slot of the shared lock (`build/locks/heavy`), released when the test ends. `make` also keeps `gh`'s download, a zip of several GB, under the VM's folder.
+`os/tools/mac-vm test ID [--memory MB]` (the VM stopped, and started once after `make`, so that its TPM state exists) runs one of `integrity.py`'s tests the same way, on a copy of the disk, and writes `results.md`, `results.json`, the serial log and the pictures to `MAC_VM_DIR/test-<id>/`. The tests it takes are those that boot the TEST disk alone with a screen: `G1` (G1 and G2; `test-graphics` is the same as `test G1`) and `G7` (G7 to G11: the play set, Files, the helper for system values, a sandboxed caller and the picture helper, task T519). The test's own temporary files and QMP socket are kept under that folder. Its VM runs on the Mac, which has no `flock`, so while it runs a command in the OrbStack machine holds one slot of the shared lock (`build/locks/heavy`), released when the test ends. `make` also keeps `gh`'s download, a zip of several GB, under the VM's folder.
 
 `test G7` needs nothing that `test G1` does not: the same 4 GiB and 4 processors, x86_64's `virtio-vga` given as `virtio-gpu-pci`, and inside the VM the Flatpak test repository that G10 makes (gpg, flatpak and the image's own bash and gdbus). None of its waits was changed for software rendering. On 2026-12-23, with the aarch64 TEST image of main's run 51227671453 (the desktop pinned to 0b640296), all four passed in 231 s:
 
@@ -62,3 +75,18 @@ The graphics VM test (`os/tests/integrity.py`, G1 and G2) runs on x86_64 in CI u
 - G8: every check, `gio mime` and both `gio open`s included.
 - G9: the helper (1,842,792 bytes) links glibc and libgcc_s only. `power` gave the no-battery line. `sound` gave a value (`Dummy Output`, volume 1.0, not muted): this VM's PipeWire answers, where on x86_64 in CI the answer has been `noService`.
 - G10: both refusals were `com.rougeos.Launch.Sandboxed`, from the Flatpak proxy's `app-flatpak-com.rougeos.test.Wayland-<n>.scope`. The bus's start was inactive 75 s after its refusal. The session's own `Activate` was taken. (The refusal of a sandboxed caller predates that pin; what aaa818af adds, `Stalled`, is not exercised by G10.)
+
+### Our packaged apps: `test-delivery RUN_ID`
+
+DL1 to DL5 ([app-delivery.md](app-delivery.md), "The tests") on arm64, from one `base` run's own two artifacts (T1313):
+
+    os/tools/mac-vm test-delivery RUN_ID [--downloads DIR] [--memory MB] [--stock-platform]
+
+- **`--stock-platform`** runs them on the stock Freedesktop Platform from Flathub, which the VM downloads ([app-delivery.md](app-delivery.md), "On the stock Platform").
+- **It needs no `make` and no VM of yours.** It takes the image's [sealed disk](#one-sealed-disk-for-each-image) (downloading and sealing the image only when there is none), downloads the app repository, runs the tests and removes its disks. It uses its own folder, `build/mac-vm-delivery`, whatever `MAC_VM_DIR` says; the results stay in `test-dl1/` there. The disk has never started, so it gets an empty TPM, as in CI.
+- **It says what is tested by what**, first and last, and in `test-dl1/commits.txt`: the commit of the image and of the app repository, the commit of the tests (this checkout), and by name each test script that differs between them.
+- **It refuses two runs.** Both artifacts must be of the run named, and of its commit, and their digests must be GitHub's. Kept downloads say in `run.json` which run they are of; those of another run, or without the file, are refused before anything is fetched.
+- **`--downloads DIR`** keeps the downloads in DIR, or uses the ones there, which are only read. Without it they are removed at the end.
+- **It takes a slot of the shared lock** while it seals (if it does) and while its VM runs. One at a time: a second is refused.
+
+On 2026-12-24, with run 51523003288 (commit 4f9997b20) and the tests of that day's main, DL1 to DL5 passed, the tests in 240 s. A run takes about 16 minutes from kept downloads when nobody else holds the shared lock, and the image takes 8 more to download.

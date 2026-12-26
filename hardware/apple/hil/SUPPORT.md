@@ -7,7 +7,7 @@ Do not edit manually.
 
 | Board | SoC | Target Pin | Support Progress | Pass / Applicable | Partial | Fail | Untested |
 | --- | --- | --- | --- | ---: | ---: | ---: | ---: |
-| `j313` — MacBook Air 13" (M1) | M1 | `7.4.0-rouge-apple` (`253cc2fe`) | `[#############-------]` 65.5% | 38 / 58 | 9 | 4 | 7 |
+| `j313` — MacBook Air 13" (M1) | M1 | `7.4.0-rouge-apple` (`5a715184c`) | `[##############------]` 70.7% | 41 / 58 | 8 | 3 | 6 |
 | `j813` — MacBook Air 13" (M5) | M5 | _unpinned_ | `[--------------------]` 0.0% | 0 / 69 | 0 | 0 | 69 |
 
 ## Category Breakdown
@@ -16,13 +16,13 @@ Do not edit manually.
 | --- | ---: | ---: |
 | Boot & Firmware | 3/6 (50%) | 0/6 (0%) |
 | Display | 1/3 (33%) | 0/4 (0%) |
-| GPU & Graphics | 2/3 (67%) | 0/5 (0%) |
+| GPU & Graphics | 3/3 (100%) | 0/5 (0%) |
 | Networking | 3/3 (100%) | 0/5 (0%) |
 | Storage & I/O | 4/4 (100%) | 0/4 (0%) |
 | Input | 3/4 (75%) | 0/4 (0%) |
-| Power & Thermal | 3/8 (38%) | 0/9 (0%) |
+| Power & Thermal | 4/8 (50%) | 0/9 (0%) |
 | Security & SEP | 5/6 (83%) | 0/6 (0%) |
-| Audio | 2/5 (40%) | 0/5 (0%) |
+| Audio | 3/5 (60%) | 0/5 (0%) |
 | Camera & Media | 6/8 (75%) | 0/11 (0%) |
 | SoC & Compute | 6/8 (75%) | 0/10 (0%) |
 
@@ -56,7 +56,7 @@ Do not edit manually.
 | GPU Graphics & Compute Benchmark | `bench-gpu` | manual | PASS | UNTESTED (T599) |
 | GPU Ray Tracing & Mesh Shaders | `gpu-rt-mesh` | `gpu_rt_mesh` | N/A | UNTESTED (T599) |
 | GPU Neural Accelerators | `gpu-neural` | `gpu_neural` | N/A | UNTESTED (T599) |
-| Sandboxed Flatpak Hardware GPU Acceleration | `flatpak-gpu` | manual | UNTESTED (T599) | UNTESTED (T599) |
+| Sandboxed Flatpak Hardware GPU Acceleration | `flatpak-gpu` | manual | PASS | UNTESTED (T599) |
 
 ### Networking
 
@@ -93,10 +93,10 @@ Do not edit manually.
 | Battery Telemetry & Charging | `battery` | `battery` | PASS | UNTESTED (T605) |
 | MagSafe 3 Charging & Status LED | `magsafe` | `magsafe` | N/A | UNTESTED (T597) |
 | SMC Sensors & Thermal Telemetry | `smc` | `smc` | PASS | UNTESTED (T605) |
-| Power Profiles & Thermal Policy | `power-profiles` | `power_profiles` | PARTIAL (T597) | UNTESTED (T597) |
+| Power Profiles & Thermal Policy | `power-profiles` | `power_profiles` | PARTIAL (T1186) | UNTESTED (T1186) |
 | AOP Ambient Light & Inertial Sensors | `sensors-aop` | `sensors_aop` | PARTIAL (T601) | UNTESTED (T601) |
 | Idle Power Telemetry & SoC Low-Power States | `idle-power` | `idle_power` | PASS | UNTESTED (T597) |
-| Suspend-to-Idle (s2idle) | `s2idle` | `s2idle` | PARTIAL (T597) | UNTESTED (T597) |
+| Suspend-to-Idle (s2idle) | `s2idle` | `s2idle` | PASS | UNTESTED (T597) |
 | Deep Suspend-to-RAM (S2R) | `deep-sleep` | `deep_sleep` | PARTIAL (T597) | UNTESTED (T597) |
 | Hibernation (Suspend-to-Disk) | `hibernation` | `hibernation` | FAIL (T597) | UNTESTED (T597) |
 
@@ -115,7 +115,7 @@ Do not edit manually.
 
 | Feature | ID | Probe | `j313` (M1) | `j813` (M5) |
 | --- | --- | --- | --- | --- |
-| Built-in Speakers & Protection DSP | `speakers` | `speakers` | PARTIAL (T600) | UNTESTED (T600) |
+| Built-in Speakers & Protection DSP | `speakers` | `speakers` | PASS | UNTESTED (T600) |
 | Per-Machine Acoustic Speaker DSP Tuning (Phase 2) | `speaker-dsp-tuning` | `speaker_dsp_tuning` | PARTIAL (T600) | UNTESTED (T600) |
 | 3.5 mm Headphone Jack & Detection | `headphones` | `headphones` | PASS | UNTESTED (T605) |
 | Built-in Microphone Array | `mics` | `mics` | PASS | UNTESTED (T605) |
@@ -130,7 +130,7 @@ Do not edit manually.
 | Hardware Camera Privacy LED | `cam-privacy-led` | `cam_privacy_led` | PASS | UNTESTED (T598) |
 | Hardware Capture Privacy Overlay | `capture-privacy-overlay` | `capture_privacy_overlay` | PASS | UNTESTED (T598) |
 | Center Stage Camera Framing | `center-stage` | `center_stage` | N/A | UNTESTED (T602) |
-| Hardware Video Decode (H.264 / HEVC / VP9) | `video` | `video` | FAIL (T603) | UNTESTED (T603) |
+| Hardware Video Decode (H.264 / HEVC / VP9) | `video` | `video` | PARTIAL (T603) | UNTESTED (T603) |
 | Hardware Video Encode | `video-enc` | `video_enc` | PASS | UNTESTED (T603) |
 | Hardware AV1 Decode | `av1` | `av1` | N/A | UNTESTED (T603) |
 | Hardware ProRes Media Engine | `prores` | `prores` | N/A | UNTESTED (T603) |
@@ -154,28 +154,25 @@ Do not edit manually.
 
 ## Open Gaps & Task Mapping
 
-### `j313` — MacBook Air 13" (M1) (20 remaining)
+### `j313` — MacBook Air 13" (M1) (17 remaining)
 
 | Feature | State | Task | Evidence |
 | --- | --- | --- | --- |
 | `ane` | FAIL | T605 | no Apple Neural Engine accel/platform device found |
-| `auto-brightness` | PARTIAL | T601 | kbd_backlight + iio (aop-sensors-als) present, session auto-brightness inactive |
+| `auto-brightness` | PARTIAL | T601 | rouge-power=active, but ALS lux channel unreadable/ENODATA |
 | `boot-kbd-internal` | UNTESTED | — | Pending manual bootloader keyboard check. |
-| `deep-sleep` | PARTIAL | T597 | mem_sleep=s2idle [deep], suspend_success=0 — advertised in mem_sleep, no verified wake cycle on this boot |
+| `deep-sleep` | PARTIAL | T597 | mem_sleep=s2idle [deep], apple-sleep and PMP ready; requires on-disk aura Stage 1 boot object for deep S2R resume handoff |
 | `display-p3` | PARTIAL | T598 | card1-eDP-1 active without verified wide-gamut Display P3 color-management pipeline |
 | `ext-display` | UNTESTED | — | 2 external DRM connector(s) present, none currently connected |
-| `flatpak-gpu` | UNTESTED | T599 | Pending manual Flatpak hardware GPU acceleration check. |
 | `hibernation` | FAIL | T597 | disk hibernation not advertised in /sys/power/state (freeze mem) |
 | `mic-lid-disconnect` | UNTESTED | — | Pending manual lid-close microphone check. |
-| `power-profiles` | PARTIAL | T597 | cpufreq governors only (ondemand, userspace, performance, schedutil), no profile daemon |
+| `power-profiles` | PARTIAL | T1186 | cpufreq governors only (ondemand, userspace, performance, schedutil), no profile daemon |
 | `rouge-only-install` | UNTESTED | T474 | Pending manual standalone Rouge-only install and firmware update check. |
-| `s2idle` | PARTIAL | T597 | mem_sleep=s2idle [deep], suspend_success=0 — advertised in mem_sleep, no verified wake cycle on this boot |
 | `sensors-aop` | PARTIAL | T601 | iio device present (aop-sensors-als) but channels unreadable/ENODATA — calibration missing |
-| `speaker-dsp-tuning` | PARTIAL | T600 | card=1 [AppleJ313]: macaudio - MacBook Air J313, rouge-audio-dsp inactive and Phase 2 acoustic tuning profile absent |
-| `speakers` | PARTIAL | T600 | card=1 [AppleJ313      ]: macaudio - MacBook Air J313, rouge-audio-dsp inactive |
+| `speaker-dsp-tuning` | PARTIAL | T600 | card=1 [AppleJ313      ]: macaudio - MacBook Air J313, rouge-audio-dsp=active (safety clamp only), Phase 2 acoustic tuning profile absent |
 | `stub-272` | UNTESTED | T605 | Pending manual bootloader stub check. |
 | `touchid-lid-disable` | UNTESTED | T463 | Pending manual lid-close Touch ID check. |
-| `video` | FAIL | T603 | no V4L2 hardware video decoder device found |
+| `video` | PARTIAL | T603 | video16 (avd) present, VA-API v4l2_request driver missing |
 | `webcam-pipeline` | PARTIAL | T602 | video0 (apple-isp) present without active rouge-camera-pipeline |
 | `x86-compat` | FAIL | T604 | neither kernel user4k nor FEXInterpreter found |
 
@@ -226,7 +223,7 @@ Do not edit manually.
 | `nvme` | UNTESTED | T605 | Pending M5 bare-metal bring-up sweep. |
 | `nvram` | UNTESTED | T605 | Pending M5 bare-metal bring-up sweep. |
 | `perf-pmu` | UNTESTED | T605 | Pending M5 bare-metal bring-up sweep. |
-| `power-profiles` | UNTESTED | T597 | Pending M5 bare-metal bring-up sweep. |
+| `power-profiles` | UNTESTED | T1186 | Pending M5 bare-metal bring-up sweep. |
 | `prores` | UNTESTED | T603 | Pending M5 bare-metal bring-up sweep. |
 | `reboot` | UNTESTED | T605 | Pending M5 bare-metal bring-up sweep. |
 | `rouge-only-install` | UNTESTED | T474 | Pending M5 bare-metal bring-up sweep. |

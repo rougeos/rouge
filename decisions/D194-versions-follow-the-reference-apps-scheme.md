@@ -68,7 +68,7 @@ The owner chose the first:
 - **The date is the commit's own**, its committer date in UTC.
 - **N is the number of commits reachable from the commit** (`git rev-list --count`), which for a commit of `main` is every commit `main` holds up to it, merged branches' commits included. This is the coordinator's choice between two counts: the count along `main`'s own line only (first parents) is smaller and easier to read, but it stops rising if a merge is ever made the wrong way round, and two coordinators commit to `main`; the count of everything reachable rises with every new head by construction, which is the one thing the owner asked of the number. On the day of the decision `main`'s head was `1.20261221.2124` by this count (1664 along its own line).
 - **Versions are ordered by N alone in practice**, since N rises with every head; the date is there for the reader. The scheme's rule (date, then N, as integers; a text of another form is not a version) gives the same order.
-- **The version is carried by the image's version label**, which the updater shows as the version of what runs and what is staged, by a tag in the registry beside the tag per commit, and by the Release's title and notes. It is not written into the files of the image for now. A commit-derived version would not break identical builds if it were (two builds of one commit agree on it); the reason left is cost: a file that changes with every commit, low in the build's dependency graph, would rebuild what depends on it at every commit. Whether and where it goes into the files is decided when it is built.
+- **The version is carried by the image's version label**, which the updater shows as the version of what runs and what is staged, by a tag in the registry beside the tag per commit, and by the Release's title and notes. No file of the image's root names a version. The os-release inside the signed boot image does (`VERSION_ID`), and it names the entry in the boot menu (task T568, 2026-12-25). A version in a file of the root would make every commit a new image where nothing else changed, and the updater could no longer tell a later version with the same files.
 - **A commit that changes nothing in the image still raises N**, so published versions have gaps. That is accepted: the number orders builds, it does not count them.
 - **The channel is in the image's name** (`rouge-dev` is the TEST/dev channel), so a registry tag is the bare version; a git tag for a channel's release follows the scheme's form.
 - **The framework, where it is released by itself, computes its version the same way** from the commit it is built from; the image carries the framework at a pinned commit, usually an older one, so the image's metadata names both.
@@ -78,7 +78,7 @@ The owner chose the first:
 
 - A version says which commit was built and in which order, not what is in it: two versions do not tell a reader which is "bigger" in features, and there is no part that marks a breaking change.
 - It is not the reference app's scheme to the letter: the form is the same, and what the last two parts count differs.
-- The version is not inside the image's files for now, so a program that wants it asks the updater or reads the label, and a copy of the files alone does not say its version.
+- A copy of the root's files alone does not say its version. A running system has it in `/run/systemd/stub/os-release`, and the updater shows it.
 - `main`'s history must never be rewritten: a force-push could make N fall. It never is.
 
 ## Links

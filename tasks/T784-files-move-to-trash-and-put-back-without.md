@@ -1,11 +1,11 @@
 ---
 id: T784
 title: Files — Move to Trash and put back without overwriting
-status: in-progress
+status: done
 owner: t641-rename
 area: kit
 created: 2026-12-23
-updated: 2026-12-23T12:56Z
+updated: 2026-12-23T15:06Z
 parent: T723
 ---
 
@@ -17,8 +17,8 @@ Two items can have identical names. An occupied name, a changed original folder 
 
 ## Done when
 
-- [ ] Cover exact filename bytes, same-volume moves, repeated names, links and conflicts. Preserve the source on refusal.
-- [ ] Expose failures and recovery information to Files for Undo and Put Back. Leave UI, permanent deletion and the portal permission separate.
+- [x] Cover exact filename bytes, same-volume moves, repeated names, links and conflicts. Preserve the source on refusal.
+- [x] Expose failures and recovery information to Files for Undo and Put Back. Leave UI, permanent deletion and the portal permission separate.
 
 ## Log
 
@@ -46,3 +46,15 @@ Two items can have identical names. An occupied name, a changed original folder 
   - Written in the worktree, not pushed while the run goes: moveToTrash takes the item's identity and answers otherItem for another one under its name. Nothing changes without it.
   - The coordinator is asked whether it belongs to this task; my advice is yes.
 - 2026-12-23T12:56Z The coordinator agreed that the expected item belongs to this task (a message between agents). It is written with its sentence in the README about what it does not hold, and is pushed once the running hosted run is read; that head then gets a run of its own.
+- 2026-12-23T13:17Z Hosted run 51335576383 at b6118c59c: the Trash's checks pass on macOS, on ext4 and on btrfs, in arm64. The run failed on the identity on btrfs only (T794).
+  - Head 6105c48f8 pushed: the expected item (answer otherItem), the btrfs repair, main merged. It waits for the coordinator's hosted run.
+- 2026-12-23T13:54Z Hosted run 51341823495 at 6105c48f8 (kit/t784-trash) is read on arm64 and macOS; its x86_64 half is still running.
+  - On btrfs and on ext4: 66 of 66 checks each, and an item keeps its identity when the volume is mounted again. exFAT and FAT answer unavailable, as meant.
+  - The package's tests: 49 of 49 on Linux; on macOS 46 pass and 3 are skipped (Linux only).
+- 2026-12-23T15:06Z checked: Cover exact filename bytes, same-volume moves, repeated names, links and conflicts. Preserve the source on refusal.
+- 2026-12-23T15:06Z checked: Expose failures and recovery information to Files for Undo and Put Back. Leave UI, permanent deletion and the portal permission separate.
+- 2026-12-23T15:06Z done
+
+## Result
+
+On main as eee2747e3, with T794. Run 51351437019 read by the coordinator: green on arm64, x86_64 and macOS but for one test of T625's, which is not in what landed. On btrfs and ext4 66 of 66 checks each; exFAT and FAT answer unavailable, as meant.

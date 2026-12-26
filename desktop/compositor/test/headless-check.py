@@ -25,8 +25,11 @@ Exits 0 when every step passes; prints PASS or FAIL lines as it goes.
 """
 import argparse
 import contextlib
+import ctypes
 import gc
+import glob
 import io
+import itertools
 import select
 import json
 import math
@@ -41,6 +44,7 @@ import subprocess
 import sys
 import tempfile
 import time
+import types
 import zlib
 
 BG = (41, 46, 59)  # render.rs BG, [0.16, 0.18, 0.23] in 8 bits
@@ -200,6 +204,20 @@ def frames(ctl):
     return ask(ctl, {"cmd": "frames"})["frames"]["drawn"]
 
 
+def told_scale(pr, want, timeout=5, ask="scale-told"):
+    """The scale a client was told, once it is `want`, or the last one it
+    knew: on a busy machine the news of a change takes longer than one
+    look. `scale-heard` asks the compositor nothing, so it can answer while
+    the compositor's loop is held."""
+    last = [None]
+
+    def there():
+        last[0] = pr(ask)
+        return last[0].startswith(want)
+    wait_for(there, timeout, 0)
+    return last[0]
+
+
 def run(renderer, target, work):
     print(f"--- renderer {renderer}", flush=True)
     rt = os.path.join(work, renderer)
@@ -210,7 +228,7 @@ def run(renderer, target, work):
     log = open(os.path.join(rt, "compositor.log"), "w")
     comp = subprocess.Popen(
         [os.path.join(target, "rouge-compositor"), "--headless", "--size", f"{SIZE[0]}x{SIZE[1]}",
-         "--renderer", renderer, "--socket", "wayland-check", "--control"],
+         "--renderer", renderer, "--socket", "wayland-check", "--control", "--wallpaper", "none"],
         env=env, stdout=log, stderr=subprocess.STDOUT)
     ctl = os.path.join(rt, "wayland-check.control")
     client = None
@@ -219,7 +237,8 @@ def run(renderer, target, work):
             return
         info = ask(ctl, {"cmd": "info"})
         print("    " + info["backend"], flush=True)
-        check(not info["dmabuf"], f"{renderer}: no linux-dmabuf offered without a GPU")
+        has_card = renderer == "gles" and "llvmpipe" not in info["backend"]
+        check(info["dmabuf"] == has_card, f"{renderer}: linux-dmabuf is offered on a graphics card, and only there: {info['dmabuf']}")
 
         # 1. Idle: the first frame, then nothing.
         wait_for(lambda: frames(ctl) >= 1, 5)
@@ -229,7 +248,7 @@ def run(renderer, target, work):
         check(n0 == 1 and n1 == n0, f"{renderer}: idle compositor drew its first frame and then none ({n0} -> {n1})")
 
         # 2. A window.
-        cenv = dict(env, WAYLAND_DISPLAY="wayland-check")
+        cenv = dict(env, WAYLAND_DISPLAY="wayland-check", PROBE_CONTROL=ctl)
         client = subprocess.Popen(
             [os.path.join(target, "examples", "test-client"), str(WIN_SIZE[0]), str(WIN_SIZE[1]),
              "%02x%02x%02x" % WIN, "check window"],
@@ -389,18 +408,23 @@ class Probe:
             self.p.wait()
 
 
-def start(renderer, target, rt, name, extra_env=None, extra_args=(), preexec_fn=None):
+def start(renderer, target, rt, name, extra_env=None, extra_args=(), preexec_fn=None, plain=True):
+    """A compositor for a step; `plain`: with no wallpaper, so that what is
+    behind windows is one color (BG) that a step can compare with."""
     env = dict(os.environ, XDG_RUNTIME_DIR=rt, **(extra_env or {}))
     env.pop("WAYLAND_DISPLAY", None)
-    env.pop("NOTIFY_SOCKET", None)
+    if "NOTIFY_SOCKET" not in (extra_env or {}):
+        env.pop("NOTIFY_SOCKET", None)
     log = open(os.path.join(rt, name + ".log"), "w")
     comp = subprocess.Popen(
         [os.path.join(target, "rouge-compositor"), "--headless", "--size", f"{SIZE[0]}x{SIZE[1]}",
-         "--renderer", renderer, "--socket", name, "--control", *(extra_args or ("--no-shell-folders",))],
+         "--renderer", renderer, "--socket", name, "--control", *(extra_args or ("--no-shell-folders",)),
+         *(("--wallpaper", "none") if plain else ())],
         env=env, stdout=log, stderr=subprocess.STDOUT, preexec_fn=preexec_fn)
     ctl = os.path.join(rt, name + ".control")
     wait_for(lambda: os.path.exists(ctl))
-    return comp, ctl, dict(env, WAYLAND_DISPLAY=name), log
+    # PROBE_CONTROL: a probe's window opens as one the person asked for.
+    return comp, ctl, dict(env, WAYLAND_DISPLAY=name, PROBE_CONTROL=ctl), log
 
 
 def stop(comp, log):
@@ -601,10 +625,383 @@ def popup_grabs(renderer, target, work):
         a("popup-destroy")
         r = a("popup 40 40 ff0000 grab last")
         check(r == "ok done 0", f"{renderer}: a menu opened with the serial of the click just made keeps its grab: {r} (security 1)")
+
+        # The keyboard held by something that is no menu, as an emoji picker
+        # will: A keeps its focus, and that opens no menu for it (T890).
+        a("popup-destroy")
+        held = ask(ctl, {"cmd": "test_keys_held", "on": True})
+        none, last = a("popup 40 40 ff0000 grab 0"), (a("popup-destroy"), a("popup 40 40 ff0000 grab last"))[1]
+        check(held["ok"] and (none, last) == ("ok done 1", "ok done 1") and focused() == [wa["id"]],
+              f"{renderer}: with the keyboard held by something else, the client that has its focus gets no menu: with no serial {none}, with its click's {last}, {held} (T890)")
+        a("popup-destroy")
+        ask(ctl, {"cmd": "test_keys_held", "on": False})
+        ask(ctl, {"cmd": "test_click", "x": pa[0], "y": pa[1]})
+        r = a("popup 40 40 ff0000 grab last")
+        check(r == "ok done 0", f"{renderer}: and once it is let go, it does: {r} (T890)")
     finally:
         for p in probes:
             p.close()
         stop(comp, log)
+
+
+def held_menu(renderer, target, work):
+    """T1550: a popup grabbed while the button is down does not lose the release. While that button
+    is held, the client goes on hearing the pointer where nothing of its own is under it, and hears
+    it let go; after that the pointer is where it is. The press that closes the menu still reaches
+    no window."""
+    rt = os.path.join(work, renderer + "-held-menu")
+    os.mkdir(rt, 0o700)
+    comp, ctl, cenv, log = start(renderer, target, rt, "wayland-held-menu", {"ROUGE_COMPOSITOR_TEST_INPUT": "1"})
+    probes = []
+    try:
+        a, b = Probe(target, cenv), Probe(target, cenv)
+        probes += [a, b]
+        b("toplevel 200 150 aa5533")
+        a("toplevel 300 200 3355aa")
+        wins = sorted((w for w in ask(ctl, {"cmd": "windows"})["windows"] if w["mapped"]), key=lambda w: w["id"])
+        wb, wa = wins
+        inside = lambda w, p: w["x"] <= p[0] < w["x"] + w["width"] and w["y"] <= p[1] < w["y"] + w["height"]  # noqa: E731
+        free = lambda w, o: next((x, y) for y in range(w["y"] + 2, w["y"] + w["height"], 4)  # noqa: E731
+                                 for x in range(w["x"] + 2, w["x"] + w["width"], 4) if not inside(o, (x, y)))
+        # The menu below is centered on (10, 10) of the first window: a point of the second clear
+        # of both, at its far side.
+        pa, pb, desk = (wa["x"] + 150, wa["y"] + 150), (wb["x"] + wb["width"] - 4, wb["y"] + 2), (SIZE[0] - 10, SIZE[1] - 10)
+
+        def button(at, state):
+            r = ask(ctl, {"cmd": "test_button", "x": at[0], "y": at[1], "state": state})
+            check(r.get("ok", True), f"{renderer}: held menu: the button is taken: {r} (T1550)")
+
+        def motion(at):
+            ask(ctl, {"cmd": "test_motion", "x": at[0], "y": at[1]})
+
+        buttons = lambda p: int(p("pointer").split()[3])  # noqa: E731
+        enters = lambda p: int(p("pointer").split()[1])  # noqa: E731
+        k = enters(b)
+        motion(pb)
+        check(not inside(wa, pb) and enters(b) == k + 1, f"{renderer}: held menu: the point on the second window is on it and uncovered: {pb}, enters {k} -> {enters(b)} (T1550)")
+        leaves = lambda p: int(p("leaves").split()[1])  # noqa: E731
+        dones = lambda: int(a("popup-done").split()[1])  # noqa: E731
+        for where, at in (("the desktop", desk), ("another client's window", pb)):
+            button(pa, "press")
+            r = a("popup 40 40 ff0000 grab last")
+            n, m, gone, other = buttons(a), leaves(a), dones(), buttons(b)
+            motion((wa["x"] + 10, wa["y"] + 10))  # over the menu first
+            motion(at)
+            # Where the client hears it: from the corner of the window pressed on, not the menu's.
+            heard, want = a("pointer").split()[5:], [str(int(at[0] - wa["x"])), str(int(at[1] - wa["y"]))]
+            check(heard == want, f"{renderer}: held menu: over {where} the surface pressed on hears the pointer: at {heard}, want {want} (T1550)")
+            held = leaves(a)
+            button(at, "release")
+            check(r == "ok done 0" and held == m + 2 and buttons(a) == n + 1 and dones() == gone and buttons(b) == other,
+                  f"{renderer}: held menu: the button down as the menu opened is let go over {where}: the client hears it, no other does, the menu stays: {r}, "
+                  f"leaves {m} -> {held}, buttons {n} -> {buttons(a)}, the other's {other} -> {buttons(b)} (T1550)")
+            check(leaves(a) == m + 3, f"{renderer}: held menu: and then the pointer has left it: leaves {m} -> {leaves(a)} (T1550)")
+            n = buttons(a)
+            button(at, "press")
+            button(at, "release")
+            check(dones() == gone + 1 and buttons(a) == n and buttons(b) == other,
+                  f"{renderer}: held menu: the press that closes it over {where} reaches no window: done {gone} -> {dones()}, "
+                  f"buttons {n} -> {buttons(a)}, the other's {other} -> {buttons(b)} (T1550)")
+            a("popup-destroy")
+        # With the button held away, the scene changes: a window of another
+        # client comes and goes. And the app takes its menu away meanwhile.
+        for what in ("a window comes and goes", "its app takes the menu away"):
+            button(pa, "press")
+            r = a("popup 40 40 ff0000 grab last")
+            n, m, other = buttons(a), leaves(a), buttons(b)
+            motion(desk)
+            if what == "a window comes and goes":
+                c = Probe(target, cenv)
+                probes.append(c)
+                c("toplevel 60 40 55aa33")
+                c.close()
+                probes.remove(c)
+                wait_for(lambda: len([w for w in ask(ctl, {"cmd": "windows"})["windows"] if w["mapped"]]) == 2)
+                kept = leaves(a) == m
+            else:
+                a("popup-destroy")
+                a("popup-done")  # (a roundtrip: the menu is gone before the pointer moves)
+                kept = True
+                motion(pb)
+            k = enters(b)
+            button(pb if what != "a window comes and goes" else desk, "release")
+            check(r == "ok done 0" and kept and buttons(a) == n + 1 and buttons(b) == other,
+                  f"{renderer}: held menu: {what} while the button is held: the client still hears it let go, no other does: {r}, leaves {m} -> {leaves(a)}, "
+                  f"buttons {n} -> {buttons(a)}, the other's {other} -> {buttons(b)} (T1550)")
+            if what != "a window comes and goes":
+                check(enters(b) == k + 1, f"{renderer}: held menu: and then the pointer is on the window it is over: the other's enters {k} -> {enters(b)} (T1550)")
+            else:
+                a("popup-destroy")
+        # The press that opened the menu starts a drag: the other window is
+        # entered and gets the drop.
+        b("clipboard")  # (its data device: without one it is told of no drag)
+        b("accept")
+        button(pa, "press")
+        r = a("popup 40 40 ff0000 grab last")
+        over, dropped = (int(b("dragged").split()[i]) for i in (1, 3))
+        a("drag copy")
+        motion(pb)
+        entered = wait_for(lambda: int(b("dragged").split()[1]) > over, 3)
+        b("heard")  # (what it takes the drag with is sent at its next look)
+        button(pb, "release")
+        got = wait_for(lambda: int(b("dragged").split()[3]) == dropped + 1, 3)
+        check(r == "ok done 0" and entered and got,
+              f"{renderer}: held menu: a drag started with the press that opened the menu enters the other window and drops there: {r}, {b('dragged')}, from over {over} dropped {dropped} (T1550)")
+        a("popup-destroy")
+        # A dialog comes over the window while the menu's press is held, which
+        # ends the press: the pointer is free, and another window is clicked.
+        button(pa, "press")
+        r = a("popup 40 40 ff0000 grab last")
+        a("d open held 100 80 cccc33 modal over=main")
+        k = enters(b)
+        motion(pb)
+        check(r == "ok done 0" and enters(b) == k + 1,
+              f"{renderer}: held menu: a dialog ends the held press: the pointer enters the window it is over, the button still down: {r}, enters {k} -> {enters(b)} (T1550)")
+        button(pb, "release")
+        button(pb, "press")
+        button(pb, "release")
+        focused = [w["id"] for w in ask(ctl, {"cmd": "windows"})["windows"] if w["focused"]]
+        check(focused == [wb["id"]], f"{renderer}: held menu: and a click there activates that window: focused {focused}, want {[wb['id']]} (T1550)")
+        a("d close held")
+        a("popup-destroy")
+        # A menu opened with no button down: the pointer leaves as ever.
+        button(pa, "press")
+        button(pa, "release")
+        r = a("popup 40 40 ff0000 grab last")
+        m = leaves(a)
+        motion(desk)
+        check(r == "ok done 0" and leaves(a) == m + 1, f"{renderer}: held menu: with no button down the pointer leaves at once: {r}, leaves {m} -> {leaves(a)} (T1550)")
+    finally:
+        for p in probes:
+            p.close()
+        stop(comp, log)
+
+
+def menu_drag(renderer, target, work):
+    """T1551: a drag begun by a press inside an open menu starts, though the pointer's grab is
+    the menu's, from an earlier press. The menu keeps the keyboard, and takes the pointer back
+    after, so that a press outside still closes it. A request no held press answers is told so."""
+    rt = os.path.join(work, renderer + "-menu-drag")
+    os.mkdir(rt, 0o700)
+    env = {"ROUGE_COMPOSITOR_TEST_INPUT": "1", "ROUGE_COMPOSITOR_LOG": "warn,rouge_compositor=info,smithay::wayland::selection=debug"}
+    comp, ctl, cenv, log = start(renderer, target, rt, "wayland-menu-drag", env)
+    probes = []
+    try:
+        a, b = Probe(target, cenv), Probe(target, cenv)
+        probes += [a, b]
+        b("toplevel 200 150 aa5533")
+        a("toplevel 300 200 3355aa")
+        wins = sorted((w for w in ask(ctl, {"cmd": "windows"})["windows"] if w["mapped"]), key=lambda w: w["id"])
+        wb, wa = wins
+        inside = lambda w, p: w["x"] <= p[0] < w["x"] + w["width"] and w["y"] <= p[1] < w["y"] + w["height"]  # noqa: E731
+        free = lambda w, o: next((x, y) for y in range(w["y"] + 2, w["y"] + w["height"], 4)  # noqa: E731
+                                 for x in range(w["x"] + 2, w["x"] + w["width"], 4) if not inside(o, (x, y)))
+        # The menu is centered on (10, 10) of the first window.
+        item, on_a, over = (wa["x"] + 10, wa["y"] + 10), (wa["x"] + 150, wa["y"] + 150), (wb["x"] + wb["width"] - 4, wb["y"] + 2)
+        desk = (SIZE[0] - 10, SIZE[1] - 10)
+        check(not inside(wa, over) and not inside(wa, desk) and not inside(wb, desk), f"{renderer}: menu drag: the points are clear (set-up): {over}, {desk} (T1551)")
+
+        def button(at, state):
+            r = ask(ctl, {"cmd": "test_button", "x": at[0], "y": at[1], "state": state})
+            check(r.get("ok", True), f"{renderer}: menu drag: the button is taken: {r} (T1551)")
+
+        def click(at):
+            button(at, "press")
+            button(at, "release")
+
+        def motion(at):
+            r = ask(ctl, {"cmd": "test_motion", "x": at[0], "y": at[1]})
+            check(r.get("ok", True), f"{renderer}: menu drag: the motion is taken: {r} (T1551)")
+
+        number = lambda p, q, i=1: int(p(q).split()[i])  # noqa: E731
+        entered = lambda p: number(p, "dragged")  # noqa: E731
+        dropped = lambda p: number(p, "dragged", 3)  # noqa: E731
+        told = lambda p: number(p, "drag-cancelled")  # noqa: E731
+        dones = lambda: number(a, "popup-done")  # noqa: E731
+        a("clipboard")
+        b("clipboard")
+        b("accept")
+
+        def menu():
+            a("popup-destroy")
+            click(on_a)
+            r = a("popup 100 60 22aa22 grab last")
+            motion(item)
+            where = a("pfocus")
+            check(r == "ok done 0" and where == "pfocus popup", f"{renderer}: menu drag: a menu is open with the pointer in it (set-up): {r}, {where} (T1551)")
+
+        def outside_closes(what):
+            n, other = dones(), number(b, "pointer", 3)
+            motion(desk)
+            click(desk)
+            check(dones() == n + 1 and number(b, "pointer", 3) == other,
+                  f"{renderer}: menu drag: {what}, a press outside still closes the menu: done {n} -> {dones()} (T1551)")
+
+        def drag_over(what, request):
+            """`request` starts a drag that reaches the other window and drops."""
+            seen, got, n = entered(b), dropped(b), dones()
+            r = a(request)
+            motion(over)
+            came = wait_for(lambda: entered(b) > seen, 3)
+            keys = a("kfocus")
+            b("heard")  # (what it takes the drag with is sent at its next look)
+            button(over, "release")
+            # (More than one: it is told once for each data device it has made.)
+            landed = wait_for(lambda: dropped(b) > got, 3)
+            check(r == "ok" and came and landed,
+                  f"{renderer}: menu drag: {what} enters the other window and drops there: {r}, {b('dragged')}, from entered {seen} dropped {got} (T1551)")
+            return keys, dones() - n
+
+        menu()
+        button(item, "press")
+        keys, closed = drag_over("a drag begun by a press inside an open menu", "drag copy popup")
+        check(keys == "kfocus popup" and closed == 0, f"{renderer}: menu drag: the menu keeps the keyboard during it and is not closed: {keys}, done {closed} (T1551)")
+        outside_closes("after the drop")
+
+        # The app closes its menu as the drag begins: the drag goes on.
+        menu()
+        button(item, "press")
+        r = a("drag copy popup")
+        a("popup-destroy")
+        seen, got = entered(b), dropped(b)
+        motion(over)
+        came = wait_for(lambda: entered(b) > seen, 3)
+        b("heard")
+        button(over, "release")
+        landed = wait_for(lambda: dropped(b) == got + 1, 3)
+        check(r == "ok" and came and landed, f"{renderer}: menu drag: a menu closed by its app as the drag begins leaves the drag on: {r}, {b('dragged')} (T1551)")
+        k = a("kfocus")
+        click(over)
+        focused = [w["id"] for w in ask(ctl, {"cmd": "windows"})["windows"] if w["focused"]]
+        check(k == "kfocus main" and focused == [wb["id"]], f"{renderer}: menu drag: and nothing is held after: {k}, a click activates the other window {focused} (T1551)")
+
+        # Escape ends it with the button down; the menu is as before.
+        menu()
+        button(item, "press")
+        n = told(a)
+        a("drag copy popup")
+        ask(ctl, {"cmd": "test_key", "code": 1})
+        ended = told(a) - n
+        button(item, "release")
+        check(ended == 1, f"{renderer}: menu drag: Escape cancels it: {ended} (T1551)")
+        outside_closes("after Escape")
+
+        # Refused, and told: no drag, the menu untouched.
+        def refused(what, by, request):
+            seen, n, gone = entered(b), told(by), dones()
+            r = by(request)
+            motion(over)
+            time.sleep(0.2)
+            check(r == "ok" and told(by) == n + 1 and entered(b) == seen and dones() == gone,
+                  f"{renderer}: menu drag: {what} is refused and told so: {r}, cancelled {n} -> {told(by)}, entered {seen} -> {entered(b)} (T1551)")
+
+        menu()
+        click(item)
+        refused("a drag for a press that is over", a, "drag copy popup")
+        outside_closes("after a refusal")
+        menu()
+        motion(on_a)
+        button(on_a, "press")
+        refused("a press on the window for a drag out of its menu", a, "drag copy popup")
+        button(over, "release")
+        menu()
+        button(item, "press")
+        refused("a press in the menu for a drag out of the window", a, "drag copy")
+        button(over, "release")
+        menu()
+        button(item, "press")
+        press = number(a, "serial")
+        refused("another app's request for that press", b, f"drag {press}")
+        button(over, "release")
+
+        # A drag within the app, with no source.
+        menu()
+        click(item)
+        r = a("drag popup nosource")
+        check(r == "ok" and a("kfocus") == "kfocus popup", f"{renderer}: menu drag: a refused drag with no source harms nothing: {r} (T1551)")
+        button(item, "press")
+        seen = entered(a)
+        r = a("drag popup nosource")
+        motion(on_a)
+        came = wait_for(lambda: entered(a) > seen, 3)
+        button(on_a, "release")
+        check(r == "ok" and came, f"{renderer}: menu drag: and one begun inside a menu enters its own window: {r}, {a('dragged')} (T1551)")
+        outside_closes("after it")
+
+        # The press that opened the menu (held_menu's drag), which left the
+        # menu with no grab before.
+        a("popup-destroy")
+        button(on_a, "press")
+        r = a("popup 100 60 22aa22 grab last")
+        keys, closed = drag_over("a drag with the press that opened the menu", "drag copy")
+        check(r == "ok done 0" and keys == "kfocus popup" and closed == 0, f"{renderer}: menu drag: that menu keeps the keyboard too: {r}, {keys}, done {closed} (T1551)")
+        outside_closes("after that drag")
+
+        # And that press, held: another app's request for it.
+        a("popup-destroy")
+        button(on_a, "press")
+        r = a("popup 100 60 22aa22 grab last")
+        press = number(a, "serial")
+        refused("another app's request for the press that opened the menu", b, f"drag {press}")
+        button(over, "release")
+
+        # With no menu at all: the press held in one app, asked for by another.
+        a("popup-destroy")
+        button(on_a, "press")
+        press = number(a, "serial")
+        refused("another app's request for a press in a window", b, f"drag {press}")
+        button(over, "release")
+    finally:
+        for p in probes:
+            p.close()
+        stop(comp, log)
+        with open(os.path.join(rt, "wayland-menu-drag.log")) as f:
+            print(f"    NOTE menu drag {renderer}: the library's own refusals in the log: {f.read().count('denying drag from client')}", flush=True)
+
+
+def popup_parents(renderer, target, work):
+    """A popup's parents are walked by the compositor, at most 32 of them, and none may repeat:
+    what a client asks for, each on a compositor of its own, whether that client is ended, and
+    that the compositor answers after."""
+    asked = (("32", False), ("33", True), ("own", True), ("round", True), ("again", True), ("twice", True), ("no-role", True))
+    for how, refused in asked:
+        rt = os.path.join(work, f"{renderer}-popup-parents-{how}")
+        os.mkdir(rt, 0o700)
+        comp, ctl, cenv, log = start(renderer, target, rt, "wayland-popup-parents")
+        p = Probe(target, cenv)
+        try:
+            p("toplevel 300 200 3355aa")
+            r = p(f"popup-parents {how}", timeout=5)
+            try:
+                answers = ask(ctl, {"cmd": "info"}, timeout=5).get("ok") is True
+            except (OSError, ValueError):
+                answers = False
+            check(answers and (r.startswith("dead") and "error 3 " in r if refused else r == "ok"),
+                  f"{renderer}: popups with the parents `{how}`: {r}, want {'the client ended' if refused else 'ok'}; the compositor answers after: {answers}")
+        finally:
+            p.close()
+            stop(comp, log)
+
+
+def surface_parents(renderer, target, work):
+    """A surface's parents are walked by the compositor, at most 32 of them, whichever way a client
+    puts its subsurfaces together: each on a compositor of its own, whether that client is ended,
+    and that the compositor answers after."""
+    for how in ("down", "up", "joined"):
+        for n in (32, 33):
+            rt = os.path.join(work, f"{renderer}-surface-parents-{how}-{n}")
+            os.mkdir(rt, 0o700)
+            comp, ctl, cenv, log = start(renderer, target, rt, "wayland-surface-parents")
+            p = Probe(target, cenv)
+            try:
+                p("toplevel 300 200 3355aa")
+                r = p(f"surface-parents {how} {n}", timeout=5)
+                answers = ask(ctl, {"cmd": "info"}, timeout=5).get("ok") is True
+                check(answers and (r.startswith("dead") and "error 1 " in r if n > 32 else r == "ok"),
+                      f"{renderer}: {n} subsurfaces one below the other ({how}): {r}, want {'the client ended' if n > 32 else 'ok'}; the compositor answers after: {answers}")
+            finally:
+                p.close()
+                stop(comp, log)
 
 
 def bad_options(target):
@@ -622,7 +1019,7 @@ def bad_options(target):
         before = [l[:120] for l in r.stdout.splitlines() if "control socket" not in l]
         check("must be inside" in r.stdout and not before and not os.listdir(rt),
               f"the refusal comes first: nothing of the renderer, the seat or the socket before it ({len(before)} other line(s): {before[:3]}) (security 11)")
-    for opts in (["--scale", "0"], ["--scale", "nan"], ["--scale", "10000"], ["--size", "0x600"], ["--size", "99999x99999"]):
+    for opts in (["--scale", "0"], ["--scale", "nan"], ["--scale", "10000"], ["--size", "0x600"], ["--size", "99999x99999"], ["--wallpaper", "photo"], ["--start", "maybe"]):
         r = subprocess.run([os.path.join(target, "rouge-compositor"), "--headless", *opts],
                            stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=10)
         check(r.returncode == 2, f"{' '.join(opts)} is refused: exit {r.returncode} (security 18)")
@@ -929,6 +1326,320 @@ sys.stdin.read()
 """
 
 
+def sockets(comp):
+    """How many sockets the compositor holds, each once however many
+    descriptors are on it (its watch of a client is a second one on the
+    same)."""
+    d, held = f"/proc/{comp.pid}/fd", set()
+    for f in os.listdir(d):
+        try:
+            held.add(os.readlink(os.path.join(d, f)))
+        except FileNotFoundError:
+            pass  # closed since it was listed
+    return sum(name.startswith("socket:") for name in held)
+
+
+def behind(renderer, target, work):
+    """T1486 (behind.rs): an app that stops reading for a while under a
+    moving pointer stays, is sent no more movements after a few hundred, and
+    reads each press and drop at the place where it was made."""
+    rt = os.path.join(work, renderer + "-behind")
+    os.mkdir(rt, 0o700)
+    # A press or a key asks the client whether it answers, and the end of that
+    # wait wakes the loop, which then sends what it holds: put far off, so
+    # that what arrives here arrives with nothing else happening.
+    comp, ctl, cenv, log = start(renderer, target, rt, "wayland-behind",
+                                 {"ROUGE_COMPOSITOR_TEST_INPUT": "1", "ROUGE_COMPOSITOR_TEST_PING_MS": "600000"})
+    a, b = Probe(target, cenv), Probe(target, cenv)
+
+    def do(cmd, **more):
+        r = ask(ctl, {"cmd": cmd, **more})
+        if not r.get("ok"):
+            raise RuntimeError(f"{cmd}: {r}")
+        return r
+
+    def move(at):
+        do("test_motion", x=at[0], y=at[1])
+
+    def button(at, *states):
+        for s in states or ("press", "release"):
+            do("test_button", x=at[0], y=at[1], state=s, still=True)
+
+    def flood(at, end, n=4000):
+        for i in range(n):
+            move((at[0] + i % 40, at[1]))
+        move(end)
+
+    def heard(pr):
+        words = pr("heard").split()
+        v = [float(w) for w in words] if len(words) == 11 else [-1] * 11
+        return dict(moves=v[0], presses=v[1], pressed=(v[2], v[3]), at=(v[4], v[5]), keys=v[6], stops=v[7],
+                    drops=v[8], dropped=(v[9], v[10]))
+
+    def until(pr, ok):
+        """What the client has heard once `ok` of it, with nothing asked of
+        the compositor meanwhile."""
+        got = [heard(pr)]
+
+        def look():
+            got[0] = heard(pr)
+            return ok(got[0])
+        wait_for(look, 2)
+        return got[0]
+
+    def settle():
+        """Waits, with nothing asked of the compositor, until it has closed
+        the connections of the requests above: closing them wakes it, and it
+        sends what it holds at every turn."""
+        if not wait_for(lambda: sockets(comp) <= rest, 5):
+            raise RuntimeError(f"{sockets(comp)} sockets, {rest} at rest")
+
+    def stop_it(pr):
+        pr.p.send_signal(signal.SIGSTOP)
+
+    def go_on(pr):
+        pr.p.send_signal(signal.SIGCONT)
+
+    try:
+        a("toplevel 500 300 ff0000 server app=behind.a")
+        b("toplevel 800 200 00ff00 server app=behind.b")
+        b("clipboard")
+        b("accept")
+        # Neither answers a ping: its answer is a request, which would wake
+        # the loop, and these clients only read.
+        a("nopong on")
+        b("nopong on")
+        wait_for(lambda: window(ctl, "behind.a") and window(ctl, "behind.b"))
+        wa, wb = window(ctl, "behind.a"), window(ctl, "behind.b")
+        inside = lambda w, x, y: (w["x"] + x, w["y"] + y)
+        pa = lambda x, y: inside(wa, x, y)
+        move(pa(10, 10))
+        button(pa(10, 10))
+        pb = (wa["x"] + 600, wb["y"] + 100)
+        desk = (SIZE[0] - 3, SIZE[1] - 3)
+        move(pa(100, 100))
+        time.sleep(1.5)
+        rest = sockets(comp)
+
+        was = until(a, lambda h: h["presses"] == 1)
+        for k in range(3):
+            flood(pa(100, 100), pa(150 + k, 100), 299)
+            now = until(a, lambda h: h["at"] == (150 + k, 100))
+        check(now["moves"] - was["moves"] == 900, f"{renderer}: a client that reads gets every movement: {now['moves'] - was['moves']:.0f} of 900")
+
+        was = heard(a)
+        stop_it(a)
+        flood(pa(100, 120), pa(321, 222))
+        button(pa(321, 222))
+        for _ in range(20):
+            do("test_key", code=30)
+        settle()
+        go_on(a)
+        now = until(a, lambda h: h["presses"] == was["presses"] + 1 and h["keys"] == was["keys"] + 20)
+        check(now["keys"] == was["keys"] + 20, f"{renderer}: the 20 keys after that press come with nothing else happening: {now['keys'] - was['keys']:.0f}")
+        check(now["presses"] == was["presses"] + 1 and now["pressed"] == (321, 222),
+              f"{renderer}: stopped under 4,000 movements and a press: it reads the press where it was made: {now['pressed']} (want (321, 222))")
+        got = now["moves"] - was["moves"]
+        check(500 <= got < 1500, f"{renderer}: it was sent {got:.0f} of the 4,000 movements")
+
+        stop_it(a)
+        flood(pa(100, 140), pa(333, 111))
+        go_on(a)
+        now = until(a, lambda h: h["at"] == (333, 111))
+        check(now["at"] == (333, 111), f"{renderer}: once it reads again it has the present place: {now['at']} (want (333, 111))")
+
+        was = heard(a)
+        stop_it(a)
+        flood(pa(100, 160), pa(400, 50))
+        move(desk)
+        move(pa(222, 133))
+        button(pa(222, 133))
+        go_on(a)
+        now = until(a, lambda h: h["presses"] == was["presses"] + 1)
+        check(now["pressed"] == (222, 133), f"{renderer}: the pointer left and came back: the press is where it came: {now['pressed']} (want (222, 133))")
+
+        was = heard(a)
+        stop_it(a)
+        for _ in range(3000):
+            do("test_scroll", source="finger", dy=4)
+        do("test_scroll", source="finger", dy=0)
+        go_on(a)
+        now = until(a, lambda h: h["stops"] > was["stops"])
+        check(now["stops"] == was["stops"] + 1, f"{renderer}: a scroll's stop is not held: {now['stops'] - was['stops']:.0f}")
+
+        # (Keys alone fill a socket too, the pointer on the desktop.)
+        move(desk)
+        was = heard(a)
+        stop_it(a)
+        for _ in range(600):
+            do("test_key", code=30)
+        settle()
+        go_on(a)
+        now = until(a, lambda h: h["keys"] >= was["keys"] + 600)
+        check(now["keys"] == was["keys"] + 600, f"{renderer}: 600 keys typed while it did not read all come: {now['keys'] - was['keys']:.0f}")
+
+        def turn_ms():
+            t = time.monotonic()
+            flood(pb, pb, 500)
+            return (time.monotonic() - t) / 501 * 1000
+        move(pa(100, 100))
+        move(pb)
+        healthy = turn_ms()
+        until(b, lambda h: h["at"] == (pb[0] - wb["x"], pb[1] - wb["y"]))
+        move(pa(100, 100))
+        stop_it(a)
+        flood(pa(100, 100), pa(100, 100))
+        move(pb)
+        was = heard(b)
+        for k in range(5):
+            flood(pb, (pb[0] + k, pb[1]), 299)
+            now = until(b, lambda h: h["at"] == (pb[0] - wb["x"] + k, pb[1] - wb["y"]))
+        check(now["moves"] - was["moves"] == 1500, f"{renderer}: with another client behind, it gets every movement: {now['moves'] - was['moves']:.0f} of 1,500")
+        print(f"    a movement's turn: {healthy:.3f} ms with all reading, {turn_ms():.3f} ms with one stopped", flush=True)
+
+        def switches():
+            with open(f"/proc/{comp.pid}/task/{comp.pid}/status") as f:
+                return int(next(l for l in f if l.startswith("voluntary_ctxt_switches")).split()[1])
+        move(pa(100, 100))
+        flood(pa(100, 100), pa(100, 100))
+        time.sleep(1.5)
+        n = switches()
+        time.sleep(2.0)
+        n = switches() - n
+        check(n <= 5, f"{renderer}: at rest with a client behind the loop woke {n} times in 2 s")
+        go_on(a)
+        until(a, lambda h: h["at"] == (100, 100))
+
+        # A drag from a's window over b's, which stops before the drop.
+        move(pa(50, 50))
+        button(pa(50, 50), "press")
+        until(a, lambda h: h["pressed"] == (50, 50))
+        a("drag copy")
+        move(pb)
+        check(wait_for(lambda: b("dragged").startswith("over 1 "), 3), f"{renderer}: the drag is over b's window")
+        # (What it takes the drag with is sent at its next look.)
+        b("heard")
+        was = heard(b)
+        stop_it(b)
+        # (Over b's own part: 800 wide, and a stands over its middle.)
+        flood(pb, (pb[0] - 77, pb[1] + 33))
+        button((pb[0] - 77, pb[1] + 33), "release")
+        settle()
+        go_on(b)
+        want = (pb[0] - 77 - wb["x"], pb[1] + 33 - wb["y"])
+        now = until(b, lambda h: h["drops"] > was["drops"])
+        check(now["dropped"] == want, f"{renderer}: a drop on a client that did not read is where it was made: {now['dropped']} (want {want})")
+
+        # Four wl_pointer objects, so four times the bytes a movement.
+        for _ in range(3):
+            a("pointer-more")
+        move(pa(100, 100))
+        stop_it(a)
+        for i in range(3000):
+            step = 15 if i % 2 else -15
+            do("test_scroll", source="wheel", dx=step, dy=step, v120_x=step * 8, v120_y=step * 8)
+        go_on(a)
+        other = Wire(os.path.join(rt, "wayland-behind"))
+        other.sync()
+        other.close()
+        check(window(ctl, "behind.a") is not None and a("pointer").startswith("enter "),
+              f"{renderer}: with four pointers, scrolled faster than it reads, it is not cut off")
+
+        # One that never reads is still cut off.
+        move(pa(100, 100))
+        button(pa(100, 100))
+        stop_it(a)
+        for _ in range(4000):
+            do("test_key", code=30)
+        other = Wire(os.path.join(rt, "wayland-behind"))
+        other.sync()
+        other.close()
+        check(wait_for(lambda: window(ctl, "behind.a") is None, 3), f"{renderer}: a client that never reads is cut off")
+        check(wait_for(lambda: sockets(comp) == rest - 1, 5),
+              f"{renderer}: nothing of ours keeps its connection open: {sockets(comp)} sockets, {rest} at rest with it")
+    finally:
+        for pr in (a, b):
+            pr.p.send_signal(signal.SIGCONT)
+            pr.close()
+        stop(comp, log)
+
+
+def asked_unread(renderer, target, work):
+    """T1486: what a client that does not read has asked for is counted with
+    what its process holds, and ends nobody until room runs out."""
+    rt = os.path.join(work, renderer + "-asked-unread")
+    os.mkdir(rt, 0o700)
+    name = "wayland-unread"
+    LIMIT, CEILING = 1600, 1600 - 256
+    comp, _, cenv, log = start(renderer, target, rt, name, None, (),
+                               lambda: resource.setrlimit(resource.RLIMIT_NOFILE, (LIMIT, LIMIT)))
+    path = os.path.join(rt, name)
+    other = Probe(target, cenv)
+
+    def full(wires):
+        """Their sockets filled with small answers, each sent by itself."""
+        for _ in range(320):
+            for w in wires:
+                w.send(1, 0, struct.pack("<I", w.new_id()))
+            time.sleep(0.005)
+
+    def keyboards(wire, n):
+        seat = wire.bind("wl_seat")
+        made = [wire.new_id() for _ in range(n)]
+        for k in made:
+            wire.send(seat, 1, struct.pack("<I", k))
+        return made
+
+    try:
+        other("toplevel 200 150 00ff00 server")
+        one = Wire(path)
+        full([one])
+        made = keyboards(one, 40)
+        time.sleep(0.5)
+        # It reads again, and then asks something, which turns the loop for
+        # what was stored: it has no pointer or keyboard to be watched for.
+        one.s.settimeout(0.3)
+        try:
+            while chunk := one.s.recv(1 << 16):
+                one.buf += chunk
+        except OSError:
+            pass
+        one.s.settimeout(5)
+        ok = one.sync()
+        got = sum(k in one.heard for k in made)
+        check(ok and got == 40, f"{renderer}: 40 asked for at once by a client that is behind: it lives, and has {got} answers")
+        one.close()
+
+        many = [Wire(path) for _ in range(10)]
+        full(many)
+        for w in many:
+            keyboards(w, 150)
+        time.sleep(0.5)
+        Wire(path).close()
+
+        def ended(w):
+            w.s.settimeout(3)
+            try:
+                while w.s.recv(1 << 16):
+                    pass
+            except socket.timeout:
+                return False
+            except OSError:
+                pass
+            return True
+
+        gone = sum(ended(w) for w in many)
+        with open(os.path.join(rt, name + ".log")) as f:
+            said = "it holds up to" in f.read()
+        check(gone == 10 and said, f"{renderer}: with room run out, the one that holds what it has not read is disconnected ({gone} of 10 connections)")
+        check(other("pointer").startswith("enter "), f"{renderer}: another client lives")
+        for w in many:
+            w.close()
+    finally:
+        other.close()
+        stop(comp, log)
+
+
 def buffers_held(renderer, target, work):
     """T609: what clients' buffers hold of the compositor's descriptors
     (clients.rs, `relieve`), with a limit of 4,096: the process that holds
@@ -1001,7 +1712,7 @@ def buffers_held(renderer, target, work):
                                         stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True))
         back = wait_for(lambda: 0 <= held() < base + 1600, 5)
         text = open(os.path.join(rt, name + ".log"), errors="replace").read()
-        check((made, told) == (near, "-") and f"process {quiet}: its buffers hold" in text and bool(back),
+        check((made, told) == (near, "-") and f"process {quiet}: it holds up to" in text and bool(back),
               f"{renderer}: one quiet with {made} pools is disconnected when a connection finds no room: {held()} descriptors after (T609)")
         last = Probe(target, cenv)
         probes.append(last)
@@ -1014,13 +1725,13 @@ def buffers_held(renderer, target, work):
             each = [keep("pools", 850, app.path) for _ in range(3)]
             back = wait_for(lambda: 0 <= held() < base + 1600, 5)
             text = open(os.path.join(rt, name + ".log"), errors="replace").read()
-            check(all(m <= 850 for m, _ in each) and 'app "org.example.Keeper" of "org.example.Sandbox": its buffers hold' in text and bool(back),
+            check(all(m <= 850 for m, _ in each) and 'app "org.example.Keeper" of "org.example.Sandbox": it holds up to' in text and bool(back),
                   f"{renderer}: an app in a sandbox with three processes of up to 850 pools is disconnected as one: {each}; {held()} descriptors after (T609)")
         finally:
             app.close()
         r = [k.pid for k in keepers[:2]]
         text = open(os.path.join(rt, name + ".log"), errors="replace").read()
-        gone = re.findall(r"process (\d+): its buffers hold up to (\d+)", text)
+        gone = re.findall(r"process (\d+): it holds up to (\d+)", text)
         check(not {str(p) for p in r} & {p for p, _ in gone} and all(1024 <= int(n) <= CEILING + 8 for _, n in gone) and len(gone) >= 4,
               f"{renderer}: the log names each, and neither the client with 1,500 pools nor the one with 2,500 buffers of one: {gone} (T609)")
     finally:
@@ -1042,6 +1753,8 @@ class Wire:
         self.s.settimeout(5)
         self.s.connect(path)
         self.buf, self.next_id, self.error = b"", 3, None
+        # Objects that have had their first event.
+        self.heard = set()
         # What it is offered: a global's name -> its number.
         self.globals = {}
         self.send(1, 1, struct.pack("<I", 2))
@@ -1082,6 +1795,8 @@ class Wire:
                     self.error = (struct.unpack("<I", b[4:8])[0], b[12:11 + n].decode())
                 elif obj == done:
                     return True
+                elif op == 0:
+                    self.heard.add(obj)
             try:
                 chunk = self.s.recv(1 << 16)
             except OSError:
@@ -1147,11 +1862,12 @@ class Sandbox:
 # is added, or that goes to someone else, changes here as well.
 EVERYONE = {
     "wl_compositor", "wl_subcompositor", "wl_shm", "wl_seat", "xdg_wm_base", "rouge_material_manager_v1",
-    "xdg_activation_v1", "wl_data_device_manager", "zwp_primary_selection_device_manager_v1", "zwp_pointer_gestures_v1", "wp_presentation",
-    "wl_output", "zxdg_output_manager_v1", "wp_fractional_scale_manager_v1", "wp_viewporter", "wp_cursor_shape_manager_v1",
-    "zxdg_decoration_manager_v1", "org_kde_kwin_server_decoration_manager", "rouge_window_shape_manager_v1"}
-NOT_APPS = {"wp_security_context_manager_v1"}
-SHELLS = {"zwlr_layer_shell_v1", "rouge_painter_manager_v1"}
+    "xdg_activation_v1", "wl_data_device_manager", "zwp_pointer_gestures_v1", "wp_presentation", "wl_output", "zxdg_output_manager_v1",
+    "wp_fractional_scale_manager_v1", "wp_viewporter", "wp_cursor_shape_manager_v1",
+    "zxdg_decoration_manager_v1", "org_kde_kwin_server_decoration_manager", "rouge_window_shape_manager_v1",
+    "zwp_idle_inhibit_manager_v1", "xdg_wm_dialog_v1", "zxdg_exporter_v2", "xdg_session_manager_v1"}
+NOT_APPS = {"wp_security_context_manager_v1", "rouge_popup_exit_manager_v1", "zxdg_importer_v2", "rouge_awake_manager_v1"}
+SHELLS = {"zwlr_layer_shell_v1", "rouge_painter_manager_v1", "ext_idle_notifier_v1"}
 
 
 def sandboxed(renderer, target, work):
@@ -1216,6 +1932,27 @@ def sandboxed(renderer, target, work):
             check(got == want, f"{renderer}: {who} is offered what the table says: {len(got)} globals, "
                                f"besides {sorted(got - want)}, without {sorted(want - got)} (T609)")
 
+        # Copy and paste, both ways between a program of the person's and an
+        # app: what is copied. What is only selected is nobody's (no global
+        # of it in the table above), and nor is a way around the keyboard's
+        # focus (a data-control one).
+        for i, (who, a, b) in enumerate((("a program of the person's to an app", person, app), ("an app to a program of the person's", app, person))):
+            for pr in (a, b):
+                pr("clipboard")
+            a("extra 1 60 40 335533")  # (the newest window has the keyboard)
+            a(f"copy from {i}")
+            # (In the second round it holds the offer of its own copy.)
+            early = b("paste")
+            if early == "asked":
+                a("frame 200")
+                early = b("pasted")
+            check(f"from {i}" not in early, f"{renderer}: a client without the keyboard cannot read what is copied: {early!r} (T609)")
+            b("extra 1 60 40 553333")
+            asked = b("paste")
+            a("frame 200")
+            r = b("pasted") if asked == "asked" else asked
+            check(r == f"text from {i}", f"{renderer}: copy and paste from {who}: {r!r} (T609)")
+
         # A global it was not told of, by its number.
         numbers = wire(path).globals
         for g in sorted(NOT_APPS | {"wl_shm"}):
@@ -1223,6 +1960,16 @@ def sandboxed(renderer, target, work):
             w.bind(g, numbers[g])
             ok = w.sync()
             check(ok == (g == "wl_shm"), f"{renderer}: an app that binds {g} by its number is {'let' if ok else 'refused'}: {w.error} (T609)")
+
+        # The shell's, whose numbers neither of them is told: how long a
+        # person has been away is told to no program but the shell's (T764).
+        for who, p in (("a program of the person's", path), ("an app", first.path)):
+            let = []
+            for g in sorted(SHELLS):
+                w = wire(p)
+                w.bind(g, int(sh(f"number {g}")))
+                let += [g] if w.sync() else []
+            check(not let, f"{renderer}: {who} that binds one of the shell's {len(SHELLS)} globals by its number is refused: let to {let} (T609, T764)")
 
         # The sandbox closes its end: nobody new, and who is there stays.
         # Whatever it gave to know that by, and waiting for it costs nothing.
@@ -1437,11 +2184,14 @@ def unreadable(renderer, target, work):
                 r = a("frame 1000")
                 wid = wait_for(lambda: next((w["id"] for w in ask(ctl, {"cmd": "windows"})["windows"] if w["id"] not in before and w["mapped"]), None), 5)
                 w = next((w for w in ask(ctl, {"cmd": "windows"})["windows"] if w["id"] == wid), None)
+                # The pointer on the window, drawn there; then the cut, and one move off it: its
+                # pixels that were under the pointer are drawn again. (Off and back on would be
+                # two moves in one pass: the same picture, and no frame due.)
+                ask(ctl, {"cmd": "test_motion", "x": w["x"] + 50, "y": w["y"] + 50})
+                time.sleep(0.04)
                 a("pool-cut")
                 drawn0 = ask(ctl, {"cmd": "frames"})["frames"]["drawn"]
-                # Off the window, then over it: its pixels under the pointer are drawn again.
                 ask(ctl, {"cmd": "test_motion", "x": 2, "y": 2})
-                ask(ctl, {"cmd": "test_motion", "x": w["x"] + 50, "y": w["y"] + 50})
                 ok = wait_for(lambda: ask(ctl, {"cmd": "frames"})["frames"]["drawn"] > drawn0, 1.0, 0.01)
                 after.append(bool(ok))
                 if a("frame 200", timeout=3) != "done 1":
@@ -1492,6 +2242,1663 @@ class ShellProbe:
 
     def close(self):
         self.s.close()
+
+
+def kept_awake(renderer, target, work):
+    """T868: an app keeps the screen on while its window is seen (awake.rs).
+    The piece whose file says `awake = yes` is told on its feed which app does,
+    by the name its sandbox or its unit gave it, and can stop it there until it
+    allows it again or the app's last connection has gone. What an app asks
+    through the portal is said by the portal's service, by the app's name alone,
+    and holds with any window of it that is seen (T1119). (Which unit a program
+    is in is said by the check; how the kernel's answer is read is a unit test.)"""
+    rt = os.path.join(work, renderer + "-kept-awake")
+    folder, entries = (os.path.join(rt, d) for d in ("shell.d", "entries"))
+    for d in (rt, folder, entries):
+        os.mkdir(d, 0o700)
+    for app in ("org.example.Term", "org.example.Film"):
+        open(os.path.join(entries, app + ".desktop"), "w").close()
+    probe = os.path.abspath(os.path.join(target, "examples", "probe-client"))
+    listeners = {}
+    for k, order in (("bar", 10), ("late", 20)):
+        path = os.path.join(rt, k + ".sock")
+        listeners[k] = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+        listeners[k].bind(path)
+        listeners[k].listen(4)
+        with open(os.path.join(folder, k + ".shell"), "w") as f:
+            f.write(f"command = {probe} --connect {path}\norder = {order}\nfeed = yes\nawake = yes\n")
+    name = "wayland-kept-awake"
+    # (The bar reads its feed when it is asked for it here, and only then.)
+    comp, ctl, cenv, log = start(renderer, target, rt, name, {"ROUGE_COMPOSITOR_TEST_INPUT": "1", "ROUGE_COMPOSITOR_TEST_TAKEN_MS": "1500"},
+                                 ("--shell-folders", folder))
+    probes, boxes, bar, late = [], [], None, None
+    FILM, SLIDES, TERM, TALK = "org.example.Film", "org.example.Slides", "org.example.Term", "org.example.Talk"
+    WHERE = "/user.slice/user-1000.slice/user@1000.service/app.slice/"
+
+    def lines(piece):
+        r = piece("feed")
+        return [json.loads(l) for l in json.loads(r)["lines"]] if r.startswith("{") else []
+
+    def told():
+        """The last list the bar was told, as {id: whether it is stopped}."""
+        states = [l for l in lines(bar) if "focus" in l]
+        listed = states[-1].get("awake") if states else None
+        return None if listed is None else {a["id"]: a["stopped"] for a in listed}
+
+    def on():
+        return ask(ctl, {"cmd": "test_idle"})["awake"]
+
+    def stops():
+        return ask(ctl, {"cmd": "test_idle"})["stops"]
+
+    def comes(want, awake):
+        """The bar is told this list, and the screen is kept on or not."""
+        wait_for(lambda: told() == want and on() == awake, 5)
+        r = told(), on()
+        return r == (want, awake), r
+
+    def then(want, awake):
+        """The same, on the way to a check: said only when it does not come."""
+        ok, r = comes(want, awake)
+        if not ok:
+            check(False, f"{renderer}: on the way to the next check: wanted {(want, awake)}, got {r} (T868)")
+
+    def stops_are(n):
+        return bool(wait_for(lambda: stops() == n, 5))
+
+    def say(what, app):
+        return bar("feed-write " + (json.dumps({"awake": what, "id": app}) + "\n").encode().hex())
+
+    def count(words):
+        return sum(words in l for l in open(os.path.join(rt, name + ".log"), errors="replace"))
+
+    def box(n, app):
+        b = Sandbox(rt, n, os.path.join(rt, name), engine="org.example.Sandbox", app=app)
+        boxes.append(b)
+        return b
+
+    def window(env, asks=True, size="200 150"):
+        """A program with a window that asks to keep the screen on."""
+        pr = Probe(target, env)
+        probes.append(pr)
+        pr(f"toplevel {size} aa5533")
+        if asks:
+            pr("keep-awake on")
+        return pr
+
+    def inside(b, **how):
+        return window(dict(cenv, WAYLAND_DISPLAY=b.path), **how)
+
+    def unit(group):
+        """The unit of who connects from now on."""
+        return ask(ctl, {"cmd": "test_units", "entries": entries, "group": group and WHERE + group})
+
+    def refuses(b):
+        """The compositor takes nobody any more from this sandbox's socket."""
+        with socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as s:
+            try:
+                s.connect(b.path)
+            except OSError:
+                return True
+        return False
+
+    def windows_of(app):
+        return [w for w in ask(ctl, {"cmd": "windows"})["windows"] if w["sandbox"] and w["sandbox"]["app"] == app]
+
+    try:
+        bar, late = ShellProbe(listeners["bar"]), ShellProbe(listeners["late"])
+        wait_for(lambda: len(lines(bar)) >= 2 and len(lines(late)) >= 2, 5)
+        first, other = lines(bar)[:2], lines(late)[:2]
+        refused = late("feed-write")
+        check(first == [{"feed": 1}, {"focus": None, "awake": []}] and other == [{"feed": 1}, {"focus": None}] and refused.startswith("refused")
+              and count("shell piece `late`: `awake = yes` refused") == 1,
+              f"{renderer}: one piece is told what keeps the screen on, the first that asks: {first}; the second is not, and cannot write: {other}, {refused} (T868)")
+
+        # Seen, it counts, and the bar is told who: not what the window claims.
+        unit(None)
+        bar("idle-ask screen 400")
+        wait_for(lambda: bar("idle-told screen").split()[-2:-1] == ["idled"], 5)
+        film_box = box("film", FILM)
+        film = inside(film_box)
+        ok, r = comes({FILM: False}, True)
+        ask(ctl, {"cmd": "test_motion", "x": 310, "y": 300})
+        time.sleep(0.6)
+        held = bar("idle-told screen").split()[-2:-1]
+        check(ok and held == ["resumed"], f"{renderer}: an app's window keeps the screen on, and the bar is told which app: {r}, the screen's time {held} (T868)")
+
+        # Stopped, the screen's time runs from then.
+        t0 = time.monotonic()
+        wrote = say("stop", FILM)
+        ok, r = comes({FILM: True}, False)
+        wait_for(lambda: bar("idle-told screen").split()[-2:-1] == ["idled"], 5)
+        t = time.monotonic() - t0
+        idled = bar("idle-told screen").split()[-2:-1]
+        check(wrote == "wrote" and ok and idled == ["idled"] and t >= 0.4, f"{renderer}: the bar stops it: {r}, and the screen's time runs from then: {idled} after {t * 1000:.0f} ms (T868)")
+        bar("idle-drop screen")
+
+        # The stop is the app's, while any connection of its is there: a new
+        # window, a second connection, another sandbox of it, and the first
+        # one's going. Another app is not stopped, and its going changes nothing.
+        film("toplevel 210 160 5533aa")
+        film("keep-awake on")
+        film("frame 1000")
+        ok, r = comes({FILM: True}, False)
+        check(ok and len(windows_of(FILM)) == 2, f"{renderer}: the stop holds for the app's next window: {r}, {len(windows_of(FILM))} windows (T868)")
+        second = inside(film_box)
+        second("frame 1000")
+        third = inside(box("film-2", FILM))
+        third("frame 1000")
+        ok, r = comes({FILM: True}, False)
+        n = len(windows_of(FILM))
+        film.close()
+        second.close()
+        went = bool(wait_for(lambda: len(windows_of(FILM)) == 1, 5))
+        ok2, r2 = comes({FILM: True}, False)
+        check(ok and n == 4 and went and ok2 and stops() == 1, f"{renderer}: and for its next connections: {r}, {n} windows, also when the first have gone: {r2} (T868)")
+        film = third
+        slides_box = box("slides", SLIDES)
+        slides = inside(slides_box)
+        ok, r = comes({FILM: True, SLIDES: False}, True)
+        slides.close()
+        ok2, r2 = comes({FILM: True}, False)
+        check(ok and ok2 and stops() == 1, f"{renderer}: another app is not stopped: {r}, and when it goes the stop holds: {r2} (T868)")
+        slides = inside(slides_box)
+        then({FILM: True, SLIDES: False}, True)
+        say("stop", SLIDES)
+        both, r = comes({FILM: True, SLIDES: True}, False)
+        say("allow", FILM)
+        one, r2 = comes({FILM: False, SLIDES: True}, True)
+        check(both and one, f"{renderer}: both stopped, nothing keeps it on: {r}; one allowed again: {r2} (T868)")
+
+        # What it says of an app that asks for nothing is ignored.
+        before = stops()
+        for app in ("org.example.Nobody", "", "\n", "a" * 400):
+            say("stop", app)
+        time.sleep(0.2)
+        r = told(), stops()
+        check(before == 1 and r == ({FILM: False, SLIDES: True}, 1), f"{renderer}: a stop of an app that asks for nothing is none: {r} (T868)")
+        # One that is stopped may be allowed when it asks for nothing now.
+        slides("keep-awake off")
+        ok, r = comes({FILM: False}, True)
+        say("allow", SLIDES)
+        left = stops_are(0)
+        slides("keep-awake on")
+        ok2, r2 = comes({FILM: False, SLIDES: False}, True)
+        check(ok and left and ok2, f"{renderer}: a stopped app that asks for nothing now: {r}, is allowed again: {r2} (T868)")
+
+        # Many in one go: nothing waits for them, each is done, and the last
+        # one on an app holds. (The last of all is on the other app.)
+        many = [("allow", FILM), ("stop", FILM)] * 300 + [("stop", SLIDES)]
+        many = "".join(json.dumps({"awake": w, "id": app}) + "\n" for w, app in many)
+        n = len(lines(bar))
+        t0 = time.monotonic()
+        wrote = bar("feed-write " + many.encode().hex())
+        ask(ctl, {"cmd": "frames"})
+        t = time.monotonic() - t0
+        ok, r = comes({FILM: True, SLIDES: True}, False)
+        whole = time.monotonic() - t0
+        n = len(lines(bar)) - n
+        check(wrote == "wrote" and ok and t < 1 and whole < 2 and n < 20,
+              f"{renderer}: 601 lines in one go: the last hold: {r} after {whole * 1000:.0f} ms, the compositor answers in {t * 1000:.0f} ms, and says {n} lines back (T868)")
+
+        # Its last connection gone, it is not stopped any more, whatever else
+        # of it is there: its sandboxes are open.
+        still = stops()
+        film.close()
+        left = stops_are(1)
+        film = inside(film_box)
+        ok, r = comes({FILM: False, SLIDES: True}, True)
+        check(still == 2 and left and ok and not refuses(film_box), f"{renderer}: a stop ends with the app's last connection ({still} stops before): {r} (T868)")
+        # And no sooner: its sandbox takes nobody any more, and it is connected.
+        say("stop", FILM)
+        then({FILM: True, SLIDES: True}, False)
+        film_box.close()
+        ended = bool(wait_for(lambda: refuses(film_box), 5))
+        film("keep-awake off")
+        then({SLIDES: True}, False)
+        film("keep-awake on")
+        ok, r = comes({FILM: True, SLIDES: True}, False)
+        still = stops()
+        film.close()
+        left = stops_are(1)
+        check(ended and ok and still == 2 and left, f"{renderer}: a stop holds for a program whose sandbox has ended: {r}, {still} stops, and goes with it (T868)")
+        film_box = box("film-3", FILM)
+        film = inside(film_box)
+        then({FILM: False, SLIDES: True}, True)
+
+        # Only what is seen: covered whole, hidden; and one column of it left.
+        slides("unmap")
+        then({FILM: False}, True)
+        for what, end, again in (("covered whole", lambda: bar(f"layer cover overlay {SIZE[0]} {SIZE[1]} 202020 anchor=tblr"), lambda: bar("layer-destroy cover")),
+                                 ("hidden", lambda: film("unmap"), lambda: film("remap"))):
+            end()
+            ok, r = comes({}, False)
+            again()
+            ok2, r2 = comes({FILM: False}, True)
+            check(ok and ok2, f"{renderer}: a window that is {what} does not keep the screen on: {r}; seen again it does: {r2} (T868)")
+        w = next(w for w in windows_of(FILM) if w["mapped"])
+        x, y = w["x"] + w["width"] - 1, w["y"] + w["height"] // 2
+
+        def seen():
+            """The column left to see, and the one beside it under the cover."""
+            _, _, rows = png_rgba(ask(ctl, {"cmd": "picture"})["png"])
+            return pixel(rows, x, y), pixel(rows, x - 1, y)
+
+        bar(f"layer cover overlay {x} {SIZE[1]} 202020 anchor=tl")
+        covered = wait_for(lambda: close(seen()[1], (0x20, 0x20, 0x20)), 5)
+        time.sleep(0.3)
+        r = told(), on()
+        check(covered and not close(seen()[0], (0x20, 0x20, 0x20)) and not close(seen()[0], BG) and r == ({FILM: False}, True),
+              f"{renderer}: with one column of it left to see, it does: {r}, {seen()} (T868)")
+        bar("layer-destroy cover")
+
+        # A program of the person's is the app its unit is named after, as one
+        # started in a terminal is the terminal.
+        film.close()
+        then({}, False)
+        unit("app-org.example.Term-1.scope")
+        one = window(cenv)
+        ok, r = comes({TERM: False}, True)
+        say("stop", TERM)
+        ok2, r2 = comes({TERM: True}, False)
+        check(ok and ok2, f"{renderer}: a program outside a sandbox is the app of its unit: {r}, and is stopped as that: {r2} (T868)")
+        # Another unit of it is the same app, while one of the two is connected.
+        unit("app-org.example.Term-2.scope")
+        two = window(cenv, asks=False)
+        one.close()
+        then({}, False)
+        two("keep-awake on")
+        ok, r = comes({TERM: True}, False)
+        still = stops()
+        two.close()
+        left = stops_are(1)
+        three = window(cenv)
+        ok2, r2 = comes({TERM: False}, True)
+        check(ok and still == 2 and left and ok2, f"{renderer}: the stop holds for what another unit of it runs: {r}, {still} stops; with the last one gone it counts when it is back: {r2} (T868)")
+        three.close()
+        then({}, False)
+        # A unit named after an app that the image has not is no part of the
+        # app that a sandbox calls so.
+        talk = inside(box("talk", TALK))
+        then({TALK: False}, True)
+        say("stop", TALK)
+        ok, r = comes({TALK: True}, False)
+        still = stops()
+        unit("app-org.example.Talk-1.scope")
+        other = window(cenv, asks=False)
+        talk.close()
+        left = stops_are(1)
+        check(ok and still == 2 and left, f"{renderer}: a program in a unit with a sandboxed app's name does not hold its stop: {r}, {still} stops (T868)")
+        other.close()
+        then({}, False)
+
+        # Nobody the person could be told of: not counted, one line of the log.
+        for what, start_it in (("in no unit of an app", lambda: unit("run-u7.scope") and window(cenv)),
+                               ("in the unit of an app that is not installed", lambda: unit("app-org.example.Gone-1.scope") and window(cenv)),
+                               ("in a sandbox that gave no id", lambda: inside(box("no-id", ""))),
+                               ("in a sandbox that gave no app's id", lambda: inside(box("odd-id", "Film")))):
+            n = count("not counted, no installed app is known for it")
+            pr = start_it()
+            pr("keep-awake on")
+            pr("frame 1000")
+            time.sleep(0.1)
+            r = told(), on(), count("not counted, no installed app is known for it") - n
+            check(r == ({}, False, 1), f"{renderer}: a program {what} does not keep the screen on, and the log says so once: {r} (T868)")
+            pr.close()
+
+        # An app has 64 surfaces that ask, and no more.
+        crowd = inside(film_box, asks=False)
+        # (The other app's hidden window asks still.)
+        before = ask(ctl, {"cmd": "test_idle"})["keepers"]
+        crowd("keep-awake many 64")
+        crowd("keep-awake on")
+        crowd("frame 1000")
+        r = told(), on(), ask(ctl, {"cmd": "test_idle"})["keepers"] - before, count("one more is not counted")
+        crowd("keep-awake off")
+        crowd("keep-awake many 63")
+        crowd("keep-awake on")
+        ok, r2 = comes({FILM: False}, True)
+        check(r == ({}, False, 64, 1) and ok, f"{renderer}: the 65th surface of an app that asks is not counted: {r}; the 64th is: {r2} (T868)")
+        # A request that was one too many, and a later one for the same surface
+        # that counts: the end of the first is not the end of the second.
+        crowd("keep-awake off")
+        then({}, False)
+        crowd("keep-awake many 64")
+        crowd("keep-awake on")
+        crowd("keep-awake drop 0")
+        crowd("frame 1000")
+        r = told(), on()
+        crowd("keep-awake on")
+        ok, r2 = comes({FILM: False}, True)
+        crowd("keep-awake drop 63")
+        crowd("frame 1000")
+        time.sleep(0.2)
+        r3 = told(), on()
+        check(r == ({}, False) and ok and r3 == ({FILM: False}, True), f"{renderer}: of two requests for a surface the one that counts holds when the other ends: {r}, {r2}, {r3} (T868)")
+        crowd.close()
+
+        # Asked through the portal (T1119): its service names the app, and no
+        # surface. The app's windows here ask for nothing themselves.
+        def asks():
+            return ask(ctl, {"cmd": "test_idle"})["asks"]
+
+        portal = Probe(target, cenv)
+        probes.append(portal)
+        then({}, False)
+        for app in (FILM, TALK):
+            portal(f"awake-ask {app}")
+        time.sleep(0.2)
+        r = told(), on(), asks()
+        check(r == ({}, False, 2), f"{renderer}: an app without a window that asks through the portal keeps nothing on: {r} (T1119)")
+        film = inside(film_box, asks=False)
+        ok, r = comes({FILM: False}, True)
+        check(ok, f"{renderer}: with a window that is seen it keeps the screen on, and the bar is told which app: {r} (T1119)")
+        film("unmap")
+        ok, r = comes({}, False)
+        film("remap")
+        ok2, r2 = comes({FILM: False}, True)
+        bar(f"layer cover overlay {SIZE[0]} {SIZE[1]} 202020 anchor=tblr")
+        ok3, r3 = comes({}, False)
+        bar("layer-destroy cover")
+        ok4, r4 = comes({FILM: False}, True)
+        check(ok and ok2 and ok3 and ok4, f"{renderer}: not while its window is hidden: {r}, {r2}, nor covered whole: {r3}, {r4} (T1119)")
+        # Any window of it, whichever connection has it; not another app's.
+        second = inside(film_box, asks=False)
+        film("unmap")
+        second("frame 1000")
+        ok, r = comes({FILM: False}, True)
+        second.close()
+        other = inside(slides_box, asks=False)
+        other("frame 1000")
+        ok2, r2 = comes({}, False)
+        other.close()
+        film("remap")
+        then({FILM: False}, True)
+        check(ok and ok2, f"{renderer}: any window of the app is enough: {r}; another app's is not: {r2} (T1119)")
+        # One line for both ways of asking, and one stop.
+        say("stop", FILM)
+        ok, r = comes({FILM: True}, False)
+        film("keep-awake on")
+        portal(f"awake-ask {FILM}")
+        film("frame 1000")
+        time.sleep(0.2)
+        r2 = told(), on()
+        check(ok and r2 == ({FILM: True}, False), f"{renderer}: the bar stops it: {r}, and that holds for the window's own request and the next through the portal: {r2} (T1119)")
+        say("allow", FILM)
+        then({FILM: False}, True)
+        portal("awake-ask-drop 2")
+        portal("awake-ask-drop 0")
+        ok, r = comes({FILM: False}, True)
+        film("keep-awake off")
+        ok2, r2 = comes({}, False)
+        check(ok and ok2, f"{renderer}: its end through the portal leaves the window's request: {r}, and with that one's end nothing is left: {r2} (T1119)")
+        # It ends with who said it, however that ends.
+        portal(f"awake-ask {FILM}")
+        then({FILM: False}, True)
+        portal.p.kill()
+        ok, r = comes({}, False)
+        check(ok and asks() == 0, f"{renderer}: what the service said goes with it: {r}, {asks()} left (T1119)")
+        # What names no app asks for nothing, and is no error; so is one too many.
+        portal = Probe(target, cenv)
+        probes.append(portal)
+        for app in ("Film", "org..Film", "org.example." + "a" * 244):
+            portal(f"awake-ask {app}")
+        odd = asks()
+        portal(f"awake-ask {TALK} 1024")
+        portal(f"awake-ask {FILM}")
+        film("frame 1000")
+        time.sleep(0.2)
+        r = told(), on(), asks()
+        portal("awake-ask-drop 3")
+        portal(f"awake-ask {FILM}")
+        ok, r2 = comes({FILM: False}, True)
+        check(odd == 0 and r == ({}, False, 1024) and ok, f"{renderer}: names that are no app's are not taken: {odd}; nor the 1,025th request: {r}; with room again it is: {r2} (T1119)")
+        r = film(f"awake-ask {FILM}")
+        check(r.startswith("refused"), f"{renderer}: an app in a sandbox cannot speak for the portal: {r[:80]} (T1119)")
+        portal.close()
+        then({}, False)
+        # They are counted for each client: one that says too much takes no room of the service's.
+        full, portal = Probe(target, cenv), Probe(target, cenv)
+        probes.extend((full, portal))
+        full(f"awake-ask {TALK} 1024")
+        portal(f"awake-ask {FILM}")
+        film("frame 1000")
+        ok, r = comes({FILM: False}, True)
+        check(ok and asks() == 1025, f"{renderer}: another client's 1,024 requests take no room of the service's: {r}, {asks()} (T1119)")
+        full.close()
+        # The person stops it as it goes, with what the service said of it still there: that is no stop
+        # for its next start.
+        film.close()
+        then({}, False)
+        before = stops()
+        say("stop", FILM)
+        time.sleep(0.2)
+        after = stops()
+        portal("awake-ask-drop 0")
+        film = inside(film_box, asks=False)
+        portal(f"awake-ask {FILM}")
+        ok, r = comes({FILM: False}, True)
+        check(ok and after == before, f"{renderer}: a stop that comes once the app has gone does not hold for its next start: {r}, {before} stopped, then {after} (T1119)")
+        portal.close()
+        film.close()
+        then({}, False)
+
+        # The bar says something else: it is not heard any more, so no app may
+        # be stopped, and none keeps the screen on. It still reads. What it said
+        # together with it is not done (below: still stopped).
+        slides("remap")
+        film = inside(film_box)
+        ok, r = comes({FILM: False, SLIDES: True}, True)
+        bar("feed-write " + (json.dumps({"awake": "allow", "id": SLIDES}) + "\nx\n").encode().hex())
+        ok2, r2 = comes({}, False)
+        film("title after")
+        reads = bool(wait_for(lambda: (lines(bar)[-1].get("focus") or {}).get("title") == "after", 5))
+        wrote = say("allow", SLIDES)
+        check(ok and ok2 and reads and wrote.startswith("refused") and count("says a line that is not known on its feed") == 1,
+              f"{renderer}: after a line that is none the bar is not heard ({wrote}) and no app counts: {r}, then {r2}; it still reads its feed: {reads} (T868)")
+
+        # Started again it is, with what was stopped before.
+        bar("exit 1 again")
+        bar.close()
+        bar = ShellProbe(listeners["bar"])
+        ok, r = comes({FILM: False, SLIDES: True}, True)
+        check(ok and lines(bar)[0] == {"feed": 1}, f"{renderer}: a bar that starts again is told all of it, the stops too: {r} (T868)")
+        # A bar that restarts for no fault of its feed is no fault of the feed.
+        n = count("on its feed")
+        bar("exit 1 again")
+        bar.close()
+        bar = ShellProbe(listeners["bar"])
+        ok, r = comes({FILM: False, SLIDES: True}, True)
+        check(ok and count("on its feed") == n, f"{renderer}: one that ends and starts is said nothing of but that: {r}, {count('on its feed') - n} lines (T868)")
+
+        # While it is away, nobody can be told or stop an app: none counts.
+        # (Its third end in a row: 400 ms.) Back, it is told what is then.
+        bar("exit 1 again")
+        away = bool(wait_for(lambda: not on(), 0.3, 0.01))
+        slides("keep-awake off")
+        bar.close()
+        bar = ShellProbe(listeners["bar"])
+        ok, r = comes({FILM: False}, True)
+        never = all(a["id"] != SLIDES for l in lines(bar) for a in l.get("awake", []))
+        check(away and ok and never, f"{renderer}: while the bar is away no app keeps the screen on ({away}); back, it does, and what changed meanwhile is told: {r}, {never} (T868)")
+        slides("keep-awake on")
+        then({FILM: False, SLIDES: True}, True)
+
+        # It runs and reads nothing: what it shows is not what is.
+        before = count("has not read its feed")
+        film("title unread")
+        early = on()
+        t0 = time.monotonic()
+        off = bool(wait_for(lambda: not on(), 5))
+        t = time.monotonic() - t0
+        n = count("has not read its feed") - before
+        ok, r = comes({FILM: False, SLIDES: True}, True)
+        check(early and off and t > 1 and n == 1 and ok, f"{renderer}: a bar that reads nothing for 1.5 s: no app keeps the screen on after {t:.1f} s, {n} line of the log; once it has read, it does: {r} (T868)")
+
+        # Its last word is done, also when it ends right after it: more than is
+        # read in a turn, and its end, all there when the compositor looks.
+        many = "".join(json.dumps({"awake": w, "id": FILM}) + "\n" for w in ("allow",) * 200 + ("stop",))
+        comp.send_signal(signal.SIGSTOP)
+        try:
+            wrote = bar("feed-write " + many.encode().hex())
+            bar("exit 1 again")
+            time.sleep(0.2)
+        finally:
+            comp.send_signal(signal.SIGCONT)
+        bar.close()
+        bar = ShellProbe(listeners["bar"])
+        ok, r = comes({FILM: True, SLIDES: True}, False)
+        check(wrote == "wrote" and ok, f"{renderer}: what the bar says last before it ends is done: {r} (T868)")
+        say("allow", FILM)
+        then({FILM: False, SLIDES: True}, True)
+        bar("exit 69 enough")
+        time.sleep(0.3)
+        check(not on(), f"{renderer}: with the bar left stopped no app keeps the screen on: {on()} (T868)")
+    finally:
+        for p in (bar, late, *probes, *boxes):
+            if p:
+                p.close()
+        for l in listeners.values():
+            l.close()
+        stop(comp, log)
+
+
+
+def app_states(renderer, target, work):
+    """T662: how each app is, for the piece whose file says `apps = yes`
+    (apps.rs): its windows, whether it answers, and whether it is opening, by the
+    name its sandbox or its unit gave it. (Which unit a program is in is said by
+    the check, as in `kept_awake`.) An app may take 1.2 s to open here before it
+    takes long, and has 500 ms to answer."""
+    rt = os.path.join(work, renderer + "-app-states")
+    folder, entries = (os.path.join(rt, d) for d in ("shell.d", "entries"))
+    for d in (rt, folder, entries):
+        os.mkdir(d, 0o700)
+    TERM, FILM, SLIDES, FILES, TALK = ("org.example." + n for n in ("Term", "Film", "Slides", "Files", "Talk"))
+    for app in (TERM, FILM, SLIDES, FILES):
+        open(os.path.join(entries, app + ".desktop"), "w").close()
+    probe = os.path.abspath(os.path.join(target, "examples", "probe-client"))
+    listeners = {}
+    for k, order in (("bar", 10), ("late", 20)):
+        path = os.path.join(rt, k + ".sock")
+        listeners[k] = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+        listeners[k].bind(path)
+        listeners[k].listen(4)
+        with open(os.path.join(folder, k + ".shell"), "w") as f:
+            f.write(f"command = {probe} --connect {path}\norder = {order}\nfeed = yes\napps = yes\n")
+    LATE, PING = 1.2, 0.5
+    name = "wayland-app-states"
+    comp, ctl, cenv, log = start(renderer, target, rt, name,
+                                 {"ROUGE_COMPOSITOR_TEST_INPUT": "1", "ROUGE_COMPOSITOR_TEST_PING_MS": str(int(PING * 1000)), "ROUGE_COMPOSITOR_TEST_LATE_MS": str(int(LATE * 1000))},
+                                 ("--shell-folders", folder))
+    plain = {k: v for k, v in cenv.items() if k != "PROBE_CONTROL"}
+    probes, boxes, bar, late = [], [], None, None
+
+    def expect(ok, what):
+        return check(ok, f"{renderer}: {what} (T662)")
+
+    def states(piece):
+        r = piece("feed")
+        return [json.loads(l) for l in json.loads(r)["lines"]] if r.startswith("{") else []
+
+    def now():
+        return states(bar)[-1]
+
+    def app(id):
+        """What the bar is told of an app: (windows, answers, opening: None, "opening" or "late")."""
+        a = next((a for a in now()["apps"] if a["id"] == id), None)
+        return a and (a["windows"], a["answers"], a.get("opening") and ("late" if a["opening"]["late"] else "opening"))
+
+    def program(title):
+        return next((p for p in now()["programs"] if p["title"] == title), None)
+
+    def comes(read, want, timeout=5):
+        wait_for(lambda: read() == want, timeout)
+        r = read()
+        return r == want, r
+
+    def stays(read, want, time_s):
+        """It is so for that long."""
+        end = time.monotonic() + time_s
+        while time.monotonic() < end:
+            if read() != want:
+                return False, read()
+            time.sleep(0.05)
+        return True, want
+
+    def say(**word):
+        return bar("feed-write " + (json.dumps(word) + "\n").encode().hex())
+
+    def count(words):
+        return sum(words in l for l in open(os.path.join(rt, name + ".log"), errors="replace"))
+
+    def client(unit, env=None, ignores=False):
+        """A program in that unit (None: in no app's)."""
+        group = unit and "/user.slice/user-1000.slice/user@1000.service/app.slice/" + unit
+        ask(ctl, {"cmd": "test_units", "entries": entries, "group": group or "/user.slice/user-1000.slice/user@1000.service/background.slice"})
+        if ignores:
+            was = signal.signal(signal.SIGTERM, signal.SIG_IGN)
+        p = Probe(target, env or plain)
+        if ignores:
+            signal.signal(signal.SIGTERM, was)
+        probes.append(p)
+        p("pid")
+        return p
+
+    def service(id):
+        return client(f"app-{id}.service")
+
+    def tab(n):
+        """Started in the terminal."""
+        return client(f"app-{TERM}.slice/tab-{n}.scope")
+
+    def gone(p):
+        p.close()
+        probes.remove(p)
+
+    def win(id, boxed=False, title=None):
+        return next(w for w in ask(ctl, {"cmd": "windows"})["windows"] if w["app_id"] == id and bool(w["sandbox"]) == boxed and title in (None, w["title"]))
+
+    def press_on(w):
+        """A press where no window covers it."""
+        shown = [o for o in ask(ctl, {"cmd": "windows"})["windows"] if o["mapped"]]
+        over = shown[next(i for i, o in enumerate(shown) if o["id"] == w["id"]) + 1:]
+        at = next((x, y) for x in range(w["x"] + 6, w["x"] + w["width"], 12) for y in range(max(w["y"], 28) + 6, w["y"] + w["height"], 12)
+                  if not any(o["x"] <= x < o["x"] + o["width"] and o["y"] <= y < o["y"] + o["height"] for o in over))
+        ask(ctl, {"cmd": "test_click", "x": at[0], "y": at[1]})
+
+    def launch(id, which="last"):
+        """The person presses on the strip, which asks for a token for that app."""
+        ask(ctl, {"cmd": "test_click", "x": 700, "y": 10})
+        bar("pointer")
+        return bar(f"token {which} {id}").split()[-1]
+
+    def pings(p):
+        return int(p("pings").split()[1])
+
+    def since(id):
+        return next((a["opening"]["since"] for a in now()["apps"] if a["id"] == id and "opening" in a), None)
+
+    OPENING, NOTHING = (0, True, "opening"), (0, True, None)
+    try:
+        bar, late = ShellProbe(listeners["bar"]), ShellProbe(listeners["late"])
+        wait_for(lambda: len(states(bar)) >= 2 and len(states(late)) >= 2, 5)
+        first, other = states(bar)[:2], states(late)[:2]
+        refused = late("feed-write " + b'{"apps":"ask"}\n'.hex())
+        expect(first == [{"feed": 1}, {"focus": None, "apps": [], "programs": []}] and other == [{"feed": 1}, {"focus": None}] and refused.startswith("refused")
+               and count("shell piece `late`: `apps = yes` refused") == 1,
+               f"one piece is told of the apps, the first that asks: {first}; the second is not, and cannot write: {other}, {refused}")
+        bar("layer strip top 0 28 222222 anchor=tlr exclusive=28 keyboard=none")
+
+        # Who is an app.
+        term = service(TERM)
+        ok, r = comes(lambda: app(TERM), (0, True, None))
+        term(f"toplevel 300 200 aa5533 app={TERM}")
+        ok2, r2 = comes(lambda: app(TERM), (1, True, None))
+        focus = now()["focus"]
+        ask(ctl, {"cmd": "test_focus", "id": win(TERM)["id"]})
+        ok3, focus = comes(lambda: now()["focus"], {"app_id": TERM, "title": "probe", "id": TERM})
+        expect(ok and ok2 and ok3 and now()["programs"] == [], f"a program is the app of its unit, before it has a window: {r}, and with one: {r2}; the focus says which: {focus}")
+        copy = tab(1)
+        copy(f"toplevel 260 180 5533aa app={FILM}")
+        copy("title Holiday")
+        ok, r = comes(lambda: (program("Holiday") or {}).get("windows"), 1)
+        p = program("Holiday")
+        ask(ctl, {"cmd": "test_focus", "id": win(FILM)["id"]})
+        ok2, focus = comes(lambda: now()["focus"], {"app_id": FILM, "title": "Holiday", "program": p and p["program"]})
+        expect(ok and p == {"program": p["program"], "app_id": FILM, "title": "Holiday", "windows": 1, "answers": True} and ok2 and app(TERM) == (1, True, None) and app(FILM) is None,
+               f"a copy of an app started in the terminal is neither: {p}, {focus}, the terminal {app(TERM)}, the app {app(FILM)}")
+        copy("title Sunday")
+        ok, r = comes(lambda: bool(program("Sunday")) and not program("Holiday"), True)
+        expect(ok, f"its title is told as it changes: {now()['programs']}")
+        lone = client(None)
+        lone(f"toplevel 200 150 33aa55 app={SLIDES}")
+        lone("title Alone")
+        ok, r = comes(lambda: (program("Alone") or {}).get("app_id"), SLIDES)
+        expect(ok and app(SLIDES) is None and program("Alone")["program"] != p["program"], f"what is in no app's unit is a program by itself, whatever it says: {program('Alone')}")
+        b = Sandbox(rt, "talk", os.path.join(rt, name), engine="org.example.Sandbox", app=TALK)
+        boxes.append(b)
+        talk = client(None, dict(plain, WAYLAND_DISPLAY=b.path))
+        talk(f"toplevel 220 160 aa3355 app={TERM}")
+        ok, r = comes(lambda: app(TALK), (1, True, None))
+        expect(ok and app(TERM) == (1, True, None), f"an app in a sandbox is that app, whatever its window says: {r}, the terminal {app(TERM)}")
+        for w in (win(TERM, True), win(FILM)):  # (it opened by itself, so it asks for attention until it has had the focus)
+            ask(ctl, {"cmd": "test_focus", "id": w["id"]})
+        comes(lambda: (now()["focus"] or {}).get("title"), "Sunday")
+        time.sleep(0.1)
+        built = lambda: ask(ctl, {"cmd": "feed"})["feed"]["built"]  # noqa: E731
+        n = built()
+        for word in (f"app-id {FILM}", "title Else", f"app-id {TERM}"):
+            talk(word)
+        time.sleep(0.1)
+        expect(built() == n, f"so nothing is worked out as its window says another: {built() - n}")
+        told = {}
+        for k, said in (("noid", {}), ("nodot", {"app": "talk"})):
+            b2 = Sandbox(rt, k, os.path.join(rt, name), engine="org.example.Sandbox", **said)
+            boxes.append(b2)
+            p2 = client(None, dict(plain, WAYLAND_DISPLAY=b2.path))
+            p2(f"toplevel 200 140 aa3355 app=org.example.{k}")
+            p2(f"title {k}")
+            ask(ctl, {"cmd": "test_focus", "id": win(f"org.example.{k}", True)["id"]})
+            told[k] = comes(lambda: now()["focus"], {"app_id": f"org.example.{k}", "title": k})[0], program(k), [a["id"] for a in now()["apps"]] == [TALK, TERM] or now()["apps"]
+            gone(p2)
+        expect(set(map(str, told.values())) == {"(True, None, True)"}, f"one whose sandbox gave it no id, or one that is none, is told as nobody: {told}")
+
+        # Opening.
+        t0 = time.monotonic() * 1000
+        launch(FILM)
+        ok, r = comes(lambda: app(FILM), (0, True, "opening"), 1)
+        began = since(FILM)
+        t1 = time.monotonic() * 1000
+        film = service(FILM)
+        ok2, r2 = stays(lambda: app(FILM), (0, True, "opening"), 0.2)
+        film(f"toplevel 240 170 aa5533 app={FILM}")
+        ok3, r3 = comes(lambda: app(FILM), (1, True, None))
+        expect(ok and began is not None and t0 - 1 <= began <= t1 and ok2 and ok3,
+               f"an app that a token names is opening from then ({(began or 0) - t0:.0f} ms after the press): {r}, still as it connects: {r2}, until its window shows: {r3}")
+        launch(FILM)
+        ok, r = stays(lambda: app(FILM), (1, True, None), 0.3)
+        expect(ok, f"one with a window is not opening: {r}")
+        launch(SLIDES)
+        t0 = time.monotonic()
+        ok, r = comes(lambda: app(SLIDES), (0, True, "opening"), 1)
+        ok2, r2 = comes(lambda: app(SLIDES), None, 3)
+        t = time.monotonic() - t0
+        expect(ok and ok2 and t >= LATE - 0.2, f"one that makes no window is opening for a while: {r}, then no more: {r2} after {t:.1f} s")
+        launch(SLIDES)
+        slides = service(SLIDES)
+        slides(f"toplevel 240 170 5533aa app={SLIDES} nobuffer")
+        ok, r = comes(lambda: app(SLIDES), (0, True, "late"), 3)
+        time.sleep(0.3)
+        n = pings(slides)
+        say(apps="ask", id=SLIDES)
+        time.sleep(0.2)
+        n = pings(slides) - n
+        slides("redraw")
+        ok2, r2 = comes(lambda: app(SLIDES), (1, True, None))
+        expect(ok and n == 0 and ok2, f"one whose window waits to be shown takes long: {r}, and is not asked meanwhile ({n}), until it shows: {r2}")
+        gone(slides)
+        comes(lambda: app(SLIDES), None)
+        launch(SLIDES)
+        slides = service(SLIDES)
+        slides(f"toplevel 240 170 5533aa app={SLIDES} nobuffer")
+        ok, r = comes(lambda: app(SLIDES), (0, True, "late"), 3)
+        gone(slides)
+        ok2, r2 = comes(lambda: app(SLIDES), None)
+        expect(ok and ok2, f"or until it goes: {r}, {r2}")
+        token = launch(SLIDES)
+        other = client(None)
+        other("toplevel 200 150 773311 nobuffer")
+        other(f"activate {token}")
+        ok, r = comes(lambda: app(SLIDES), (0, True, "late"), 3)
+        other("redraw")
+        ok2, r2 = comes(lambda: app(SLIDES), None)
+        expect(ok and ok2, f"a window that took the token counts as the app's: {r}, until it shows: {r2}")
+        gone(other)
+
+        # A window that waited before the launch is not what it waits for, nor what keeps the app from being asked.
+        slides = service(SLIDES)
+        slides(f"toplevel 240 170 5533aa app={SLIDES} nobuffer")
+        time.sleep(LATE + 0.1)
+        n = pings(slides)
+        launch(SLIDES)
+        ok, r = comes(lambda: app(SLIDES), OPENING, 1)
+        ok2, r2 = comes(lambda: app(SLIDES), NOTHING, 3)
+        n = pings(slides) - n
+        expect(ok and ok2 and n == 1, f"a window that never showed, from before the launch, does not hold it: {r}, then {r2}; the app is asked ({n})")
+        gone(slides)
+        comes(lambda: app(SLIDES), None)
+
+        # A window that waits goes, and its program stays.
+        launch(SLIDES)
+        slides = service(SLIDES)
+        slides(f"toplevel 240 170 5533aa app={SLIDES} nobuffer")
+        ok, r = comes(lambda: app(SLIDES), (0, True, "late"), 3)
+        slides("drop-main")
+        ok2, r2 = comes(lambda: app(SLIDES), NOTHING, 1)
+        expect(ok and ok2, f"or until that window goes alone: {r}, {r2}")
+        gone(slides)
+        comes(lambda: app(SLIDES), None)
+
+        # The person tries again, and the programs of the app go.
+        launch(SLIDES)
+        comes(lambda: app(SLIDES), OPENING, 1)
+        first = since(SLIDES)
+        time.sleep(LATE - 0.4)
+        launch(SLIDES)
+        ok, r = stays(lambda: app(SLIDES), OPENING, 0.7)
+        second = since(SLIDES)
+        launch(SLIDES)
+        slides = service(SLIDES)
+        launch(SLIDES)
+        time.sleep(0.1)
+        gone(slides)
+        t0 = time.monotonic()
+        ok2, r2 = comes(lambda: app(SLIDES), None, 3)
+        t = time.monotonic() - t0
+        expect(ok and first is not None and second is not None and second - first >= (LATE - 0.5) * 1000, f"one more launch has the whole time again: {r}, {first} then {second}")
+        expect(ok2 and t < LATE - 0.4, f"its programs came and went: it opens no more, {t:.2f} s later: {r2}")
+        # (Held up from when the first has gone, so that the second is there in time however slow the
+        # machine is; tried again if we were slow ourselves.)
+        for _ in range(4):
+            launch(SLIDES)
+            slides = service(SLIDES)
+            launch(SLIDES)
+            slides.p.kill()
+            slides.p.wait()
+            t0 = time.monotonic()
+            ask(ctl, {"cmd": "frames"})
+            with socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as stall:
+                stall.settimeout(5)
+                stall.connect(ctl)
+                stall.sendall(b'{"cmd":"test_stall","ms":500}\n')
+                t = time.monotonic() - t0
+                gone(slides)
+                slides = Probe(target, plain)
+                probes.append(slides)
+                stall.makefile().readline()
+            slides("pid")
+            if t < LATE / 20:
+                break
+            gone(slides)
+            comes(lambda: app(SLIDES), None, 3)
+        ok, r = stays(lambda: app(SLIDES), OPENING, 0.3)
+        expect(ok, f"one that comes again at once, as one that only looked at the display first, still opens: {r}")
+        gone(slides)
+        comes(lambda: app(SLIDES), None, 3)
+
+        # Whose window says that it is another app, until it no longer does.
+        slides = service(SLIDES)
+        slides(f"toplevel 240 170 5533aa app={FILES}")
+        launch(SLIDES)
+        ok, r = comes(lambda: app(SLIDES), OPENING, 1)
+        slides(f"app-id {SLIDES}")
+        ok2, r2 = comes(lambda: app(SLIDES), (1, True, None), 0.5)
+        expect(ok and ok2, f"a window that turns out to be the app's ends its opening too: {r}, then {r2}")
+        gone(slides)
+        comes(lambda: app(SLIDES), None)
+
+        # Whose token names an app.
+        launch(SLIDES, "none")
+        ok, r = stays(lambda: app(SLIDES), None, 0.3)
+        expect(ok, f"a token for no press names nobody: {r}")
+        told = {}
+        for who, pr, w in (("a sandboxed app", talk, win(TERM, True)), ("another app", film, win(FILM, title="probe"))):  # (the copy says that it is FILM too)
+            press_on(w)
+            pressed = int(pr("pointer").split()[3]) > 0
+            pr(f"token last {SLIDES}")
+            time.sleep(0.1)
+            told[who] = (pressed, app(SLIDES))
+        expect(told == {"a sandboxed app": (True, None), "another app": (True, (0, True, "opening"))}, f"an app in a sandbox names nobody, another does: {told}")
+        comes(lambda: app(SLIDES), None, 3)
+
+        # Nor does a token that names nobody end the launch of the app that it says: used on a window
+        # that is shown, and on one that shows later.
+        talk2 = client(None, dict(plain, WAYLAND_DISPLAY=b.path))
+        talk2("toplevel 200 140 aa3355 nobuffer")
+        launch(SLIDES)
+        ok, r = comes(lambda: app(SLIDES), (0, True, "opening"), 1)
+        talk("activate " + talk(f"token none {SLIDES}").split()[-1])
+        ok2, r2 = stays(lambda: app(SLIDES), (0, True, "opening"), 0.2)
+        talk2("activate " + talk2(f"token none {SLIDES}").split()[-1])
+        talk2("redraw")
+        ok3, r3 = comes(lambda: app(TALK), (2, True, None), 1)
+        ok4, r4 = stays(lambda: app(SLIDES), (0, True, "opening"), 0.2)
+        expect(ok and ok2 and ok3 and ok4, f"an app in a sandbox ends no other's launch by naming it, with a window that is shown: {r}, {r2}; and one that shows then: {r3}, {r4}")
+        launch(SLIDES)
+        film("activate " + film(f"token none {SLIDES}").split()[-1])
+        ok, r = stays(lambda: app(SLIDES), (0, True, "opening"), 0.2)
+        expect(ok, f"nor does any other program with a token for no press: {r}")
+        gone(talk2)
+        comes(lambda: app(SLIDES), None, 3)
+
+        # Whether it answers, asked by the piece alone.
+        term("freeze")
+        ok, r = stays(lambda: app(TERM), (1, True, None), PING + 0.5)
+        say(apps="ask", id=TERM)
+        ok2, r2 = comes(lambda: app(TERM), (1, False, None), 3)
+        marked = not win(TERM)["answering"]
+        term("thaw")
+        ok3, r3 = comes(lambda: app(TERM), (1, True, None), 3)
+        expect(ok and ok2 and marked and ok3, f"an app that hangs is found when the piece asks: {r}, then {r2}, its window too ({marked}); and it answers again: {r3}")
+        n = {k: pings(v) for k, v in (("term", term), ("copy", copy), ("lone", lone), ("talk", talk), ("film", film))}
+        time.sleep(1.1)
+        say(apps="ask")
+        now_ = {}
+        wait_for(lambda: now_.update({k: pings(v) - n[k] for k, v in (("term", term), ("copy", copy), ("lone", lone), ("talk", talk), ("film", film))}) or all(now_.values()), 3)
+        expect(set(now_.values()) == {1}, f"everyone in the list is asked at once: {now_}")
+        tool = tab(2)
+        time.sleep(LATE + 0.1)
+        tool("freeze")
+        say(apps="ask", id=TERM)
+        ok, r = stays(lambda: app(TERM), (1, True, None), PING + 0.5)
+        expect(ok, f"what hangs unseen in an app's unit says nothing of the app: {r}")
+        gone(tool)
+
+        # With no window: the launch asks it, once it may have loaded.
+        files = service(FILES)
+        launch(FILES)
+        time.sleep(0.3)
+        new = pings(files)
+        time.sleep(LATE)
+        launch(FILES)
+        ok, r = comes(lambda: pings(files), 1, 1)
+        comes(lambda: app(FILES), (0, True, None), 3)
+        files("freeze")
+        time.sleep(1)
+        launch(FILES)
+        ok2, r2 = comes(lambda: app(FILES), (0, False, "opening"), 1)
+        ok3, r3 = comes(lambda: app(FILES), (0, False, None), 3)
+        files("thaw")
+        ok4, r4 = comes(lambda: app(FILES), (0, True, None), 3)
+        expect(new == 0 and ok and ok2 and ok3 and ok4, f"an app with no window is asked by a launch, but not while it loads ({new}): {r}; one that hangs: {r2}, then {r3}, then {r4}")
+
+        # Another connection of an app with no window may be one that nobody reads.
+        deaf = service(FILES)
+        time.sleep(LATE + 0.1)
+        deaf("freeze")
+        say(apps="ask", id=FILES)
+        ok, r = stays(lambda: app(FILES), NOTHING, PING + 0.4)
+        expect(ok, f"one of its connections that answers is enough: {r}")
+        deaf.p.kill()
+        gone(deaf)
+
+        # Who destroys what it was asked through runs; and of many binds the last is kept.
+        time.sleep(1)
+        files("nopong on")
+        say(apps="ask", id=FILES)
+        ok, r = comes(lambda: app(FILES), (0, False, None), 3)
+        files("rebind 1")
+        ok2, r2 = comes(lambda: app(FILES), NOTHING, 1)
+        files("nopong off")
+        files("rebind 4")
+        n = pings(files)
+        time.sleep(1)
+        say(apps="ask", id=FILES)
+        ok3, n3 = comes(lambda: pings(files) - n, 1, 1)
+        expect(ok and ok2, f"an app that destroys the xdg_wm_base it was asked through answers again: {r}, then {r2}")
+        expect(ok3, f"it is asked through the fifth that it bound, the others gone: {n3}")
+        time.sleep(1)
+        files(f"toplevel 240 170 5533aa app={FILES} nobuffer")
+        n = pings(files)
+        say(apps="ask", id=FILES)
+        time.sleep(0.2)
+        expect(pings(files) == n, f"nor while its first window waits to be shown: {pings(files) - n}")
+        gone(files)
+
+        # The compositor's own lateness is not the app's.
+        n, was = count("not answering"), count("ms late: the client has")
+        film("pong-delay 1500")
+        say(apps="ask", id=FILM)
+        ask(ctl, {"cmd": "frames"})
+        ask(ctl, {"cmd": "test_stall", "ms": 1300})
+        ok, r = stays(lambda: app(FILM), (1, True, None), 0.8)
+        film("pong-delay 0")
+        expect(ok and count("not answering") == n and count("ms late: the client has") == was + 1, f"held up itself, the compositor gives an app the time once more: {r}")
+        time.sleep(1)
+        was = count("ms late: the client has")
+        film("pong-delay 3500")
+        say(apps="ask", id=FILM)
+        for _ in range(2):
+            ask(ctl, {"cmd": "frames"})
+            ask(ctl, {"cmd": "test_stall", "ms": 1300})
+        ok, r = comes(lambda: app(FILM), (1, False, None), 1)
+        film("pong-delay 0")
+        ok2, r2 = comes(lambda: app(FILM), (1, True, None), 5)
+        more = count("ms late: the client has") - was
+        expect(ok and ok2 and more <= 1, f"and no third time: {r} after {more} more, then {r2}")
+
+        # A program is ended, and no app.
+        stubborn = client(None, ignores=True)
+        stubborn(f"toplevel 200 150 33aa55 app={SLIDES}")
+        stubborn("title Stubborn")
+        comes(lambda: bool(program("Stubborn")), True)
+        numbers = {t: program(t)["program"] for t in ("Sunday", "Alone", "Stubborn")}
+        for k in range(1, 60):
+            if k not in numbers.values():
+                say(apps="end", program=k)
+        time.sleep(0.3)
+        alive = [x.p.poll() is None for x in (term, copy, lone, talk, film, stubborn)]
+        expect(all(alive), f"no app is ended by a number: {alive}")
+        copy("freeze")
+        say(apps="end", program=numbers["Sunday"])
+        wait_for(lambda: copy.p.poll() is not None, 1.5)
+        ok, r = comes(lambda: program("Sunday"), None)
+        expect(copy.p.poll() == -signal.SIGTERM and ok and term.p.poll() is None and app(TERM) == (1, True, None), f"the copy in the terminal is, by itself: {copy.p.poll()}, and the terminal stays: {app(TERM)}")
+        t0 = time.monotonic()
+        say(apps="end", program=numbers["Stubborn"])
+        wait_for(lambda: stubborn.p.poll() is not None, 5)
+        t = time.monotonic() - t0
+        expect(stubborn.p.poll() == -signal.SIGKILL and 1.9 <= t < 4 and lone.p.poll() is None, f"one that does not stop is killed after 2 s: {stubborn.p.poll()} after {t:.1f} s")
+
+        # A word that is none ends what the piece may say.
+        bar("feed-write " + b'{"apps":"end","id":"org.example.Term"}\n'.hex())
+        heard = wait_for(lambda: count("says a line that is not known on its feed") == 1, 3)
+        expect(bool(heard) and term.p.poll() is None, "a word that is none: the piece is not heard any more")
+    except Exception as e:
+        expect(False, f"the step ended early: {e!r}")
+    finally:
+        for p in probes:
+            p.close()
+        for b in boxes:
+            b.close()
+        for s in (bar, late):
+            if s:
+                s.close()
+        stop(comp, log)
+        for l in listeners.values():
+            l.close()
+
+
+def copied_types(renderer, target, work):
+    """A copy's list of types is bounded (src/copied.rs): the first ones are
+    kept, whether it is copied or dragged, and it pastes as before."""
+    rt = os.path.join(work, renderer + "-copied-types")
+    os.mkdir(rt, 0o700)
+    comp, ctl, cenv, log = start(renderer, target, rt, "wayland-copied-types", {"ROUGE_COMPOSITOR_TEST_INPUT": "1"})
+    probes = []
+    try:
+        a, b = (Probe(target, cenv) for _ in range(2))
+        probes += [a, b]
+        for pr in (a, b):
+            pr("toplevel 300 200 3355aa")
+            pr("clipboard")
+        windows = ask(ctl, {"cmd": "windows"})["windows"]
+
+        def told(i, types):
+            """What the second window is told of the first's copy, and what it pastes."""
+            ask(ctl, {"cmd": "test_focus", "id": windows[0]["id"]})
+            a(types)
+            a(f"copy {i}")
+            ask(ctl, {"cmd": "test_focus", "id": windows[1]["id"]})
+            r = b("told-types")
+            asked = b("paste")
+            a("told-types")  # (it reads its events)
+            return r, b("pasted") if asked == "asked" else asked
+
+        for i, (what, types, want) in enumerate((
+                ("a list of 30 types of 40 letters is told whole", "types 29 40", "30 types 1170 bytes first text/plain last x/28"),
+                ("of 256 types all are", "types 255 20", "256 types 5110 bytes first text/plain last x/254"),
+                ("of 257 the first 256", "types 256 20", "256 types 5110 bytes first text/plain last x/254"),
+                ("of 1,000 types the first 256", "types 999 20", "256 types 5110 bytes first text/plain last x/254"),
+                # (30 KB: a client's library gives up on much more than its socket takes at once.)
+                ("of 150 types with names of 200 letters, the first ones up to 16 KiB", "types 149 200", "82 types 16210 bytes first text/plain last x/80"))):
+            r = told(i, types)
+            check(r == (want, f"text {i}"), f"{renderer}: what is copied: {what}, and it pastes: {r} (T1008)")
+
+        # The same of a drag, over the other window.
+        ask(ctl, {"cmd": "test_focus", "id": windows[0]["id"]})
+        w = [next(w for w in ask(ctl, {"cmd": "windows"})["windows"] if w["id"] == x["id"]) for x in windows]
+        at = (w[0]["x"] + 5, w[0]["y"] + 5)
+        n = int(a("pointer").split()[3])
+        ask(ctl, {"cmd": "test_motion", "x": at[0], "y": at[1]})
+        ask(ctl, {"cmd": "test_button", "x": at[0], "y": at[1], "state": "press", "still": True})
+        wait_for(lambda: int(a("pointer").split()[3]) > n, 2)
+        a("types 999 20")
+        r = a("drag")
+        over = (w[1]["x"] + w[1]["width"] - 5, w[1]["y"] + w[1]["height"] - 5)
+        ask(ctl, {"cmd": "test_motion", "x": over[0], "y": over[1]})
+        r = (r, b("told-types"))
+        ask(ctl, {"cmd": "test_button", "x": over[0], "y": over[1], "state": "release", "still": True})
+        check(r == ("ok", "256 types 5110 bytes first text/plain last x/254"), f"{renderer}: what is dragged: of 1,000 types the first 256: {r} (T1008)")
+    finally:
+        for p in probes:
+            p.close()
+        stop(comp, log)
+
+
+def drag_picture(renderer, target, work):
+    """T1393 (drag.rs): an app's picture of its drag is seen under the
+    pointer, over a window, a menu, the bar and an overlay, at scales 1 and
+    1.5 in both ways and for an app drawn smaller, moved by the app's offset,
+    with its subsurfaces; it is told that it is shown; it takes no input; a
+    move redraws little and a still drag nothing; it goes at a drop, a
+    cancel, the app's end, and a refused drag leaves none."""
+    rt = os.path.join(work, renderer + "-drag-picture")
+    os.mkdir(rt, 0o700)
+    probe_bin = os.path.join(target, "examples", "probe-client")
+    CYAN, MAGENTA = (0, 255, 255), (255, 0, 255)
+    seq = [0]
+
+    def session(scale, way):
+        seq[0] += 1
+        sock = os.path.join(rt, f"shell{seq[0]}.sock")
+        listener = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+        listener.bind(sock)
+        listener.listen(4)
+        comp, ctl, cenv, log = start(renderer, target, rt, f"{renderer}-dp{seq[0]}", {"ROUGE_COMPOSITOR_TEST_INPUT": "1"},
+                                     ("--no-shell-folders", "--scale", str(scale), "--shell", f"{probe_bin} --connect {sock}"))
+        try:
+            sh = ShellProbe(listener)
+        except OSError:
+            sh = lambda line, timeout=10: "(no shell probe)"
+            sh.close = lambda: None
+        finally:
+            listener.close()
+        ask(ctl, {"cmd": "set_scale", "scale": scale, "way": way})
+        return comp, ctl, cenv, log, sh
+
+    for scale, way in ((1, "exact"), (1.5, "exact"), (1.5, "shrink")):
+        at = f"{renderer} at {scale}x {way}"
+        comp, ctl, cenv, log, sh = session(scale, way)
+        a, b = Probe(target, cenv), Probe(target, cenv)
+        try:
+            out = (round(SIZE[0] / scale), round(SIZE[1] / scale))
+            check(sh("layer bar top 0 28 222222 anchor=tlr exclusive=28 keyboard=none").startswith("configured"), f"{at}: a bar")
+            check(sh("layer panel overlay 120 80 999999 anchor=br keyboard=none").startswith("configured"), f"{at}: an overlay")
+            a("toplevel 300 200 3355aa")
+            a("clipboard")
+            b("toplevel 300 200 33aa55")
+            b("popup 60 40 ff0000")
+            wa, wb = window(ctl), window(ctl, nth=1)
+
+            def pic():
+                return png_rgba(ask(ctl, {"cmd": "picture"})["png"])[2]
+
+            def px(v):
+                return int(v * scale + 0.5)  # as the compositor rounds
+
+            def box(origin, w, h):
+                return px(origin[0]), px(origin[1]), px(w), px(h)
+
+            def inside(rows, origin, w, h):
+                x, y, w, h = box(origin, w, h)
+                return [pixel(rows, x + w - 3, y + h - 3), pixel(rows, x + w - 3, y + 2), pixel(rows, x + 2, y + h - 3)]
+
+            def around(rows, origin, w, h):
+                x, y, w, h = box(origin, w, h)
+                at_ = [(x - 3, y + h // 2), (x + w // 2, y - 3), (x + w + 2, y + h // 2), (x + w // 2, y + h + 2)]
+                return [pixel(rows, i, j) for i, j in at_ if 0 <= i < len(rows[0]) // 4 and 0 <= j < len(rows)]
+
+            def is_drawn(origin, color, w=64, h=64):
+                """It is there, to its edges and no farther."""
+                def now():
+                    rows = pic()
+                    return (all(close(c, color, 3) for c in inside(rows, origin, w, h))
+                            and not any(close(c, color, 3) for c in around(rows, origin, w, h)))
+                return wait_for(now, 3) is not None
+
+            def is_gone(origin, color, w=64, h=64):
+                return wait_for(lambda: not any(close(c, color, 3) for c in inside(pic(), origin, w, h)), 3) is not None
+
+            def move(p):
+                ask(ctl, {"cmd": "test_motion", "x": p[0], "y": p[1]})
+
+            def button(p, state):
+                ask(ctl, {"cmd": "test_button", "x": p[0], "y": p[1], "state": state, "still": True})
+
+            def press(p):
+                n = int(b("pointer").split()[3])
+                move(p)
+                button(p, "press")
+                wait_for(lambda: int(b("pointer").split()[3]) > n, 2)
+
+            def count(probe, what):
+                return [int(v) for v in probe(what).split()[1::2]]
+
+            start_at = (wb["x"] + 200, wb["y"] + 120)
+
+            def escape_ends_a_drag():
+                """T1523: Escape cancels a drag of data, whoever has the
+                keyboard, and the key and the held button reach no app."""
+                ESC, CTRL, ALT, LOGO = 1, 29, 56, 125
+                at_a = (wa["x"] + 12, wa["y"] + 72)
+
+                def holds(w, p):
+                    return w["x"] <= p[0] < w["x"] + w["width"] and w["y"] <= p[1] < w["y"] + w["height"]
+
+                def key(code, state=None):
+                    r = ask(ctl, dict({"cmd": "test_key", "code": code}, **({"state": state} if state else {})))
+                    check(r.get("ok", True), f"{at}: the key is taken: {r} (set-up) (T1523)")
+
+                def keys():
+                    """Each app's key presses and releases."""
+                    return [count(p, "keys")[::2] for p in (a, b)]
+
+                check(holds(wa, at_a) and not holds(wb, at_a) and holds(wb, start_at),
+                      f"{at}: a point of the first window's own, one of the second's (set-up) (T1523)")
+                a("accept")
+                ask(ctl, {"cmd": "test_focus", "id": wb["id"]})
+                k0 = keys()
+                key(ESC)
+                check(wait_for(lambda: keys() == [k0[0], [k0[1][0] + 1, k0[1][1] + 1]], 2) is not None,
+                      f"{at}: with no drag, Escape reaches the app that has the keyboard: {k0}, then {keys()} (T1523)")
+
+                for i, (who, typed, window) in enumerate((("the app that began it", b, wb), ("another app", a, wa))):
+                    whose = f"{at}: {who} has the keyboard"
+                    ask(ctl, {"cmd": "test_focus", "id": wb["id"]})
+                    press(start_at)
+                    over, serial = count(a, "dragged")[0], b("serial").split()[-1]
+                    b("drag-icon 00ffff 64 64")
+                    check(is_drawn(start_at, CYAN), f"{whose}: a drag starts (set-up) (T1523)")
+                    move(at_a)
+                    check(wait_for(lambda: count(a, "dragged")[0] > over, 2) is not None, f"{whose}: it is over the other window (set-up) (T1523)")
+                    ask(ctl, {"cmd": "test_focus", "id": window["id"]})
+                    cancelled, left, dropped = count(b, "drag-cancelled")[0], count(a, "drag-left")[0], count(a, "dragged")[1]
+
+                    for mod in (CTRL, ALT, LOGO):
+                        n = count(typed, "keys")[0]
+                        key(mod, "press")
+                        key(ESC)
+                        key(mod, "release")
+                        got = count(typed, "keys")[0] - n
+                        check(got == 2 and is_drawn(at_a, CYAN) and count(b, "drag-cancelled")[0] == cancelled,
+                              f"{whose}: with modifier {mod} held it is not that key: the app has it ({got} of 2), the drag goes on (T1523)")
+
+                    def pointed():
+                        """Each app's pointer enters and button events."""
+                        return [count(p, "pointer")[:2] for p in (a, b)]
+
+                    k0, p0 = keys(), pointed()
+                    key(ESC, "press")
+                    check(is_gone(at_a, CYAN), f"{whose}: Escape: the picture is gone, the button still held (T1523)")
+                    key(ESC, "release")
+                    told = lambda: (count(b, "drag-cancelled")[0] - cancelled, count(a, "drag-left")[0] - left)
+                    wait_for(lambda: told() == (1, 1), 2)
+                    check(told() == (1, 1), f"{whose}: Escape: the source is told it is canceled, the window under the pointer has its leave: {told()} (T1523)")
+                    check(count(a, "dragged")[1] == dropped, f"{whose}: Escape: nothing is dropped: {a('dragged')} after {dropped} (T1523)")
+                    check(keys() == k0, f"{whose}: Escape: no app is sent the key's press or release: {k0}, then {keys()} (T1523)")
+
+                    move((at_a[0] + 3, at_a[1] + 3))
+                    time.sleep(0.2)
+                    check(pointed() == p0, f"{whose}: the button still held, no window has the pointer: {p0}, then {pointed()} (T1523)")
+                    if i == 0:
+                        # (With the press's own serial: a key's begins none anyway.)
+                        over = count(a, "dragged")[0]
+                        b(f"drag {serial}")
+                        move((at_a[0] + 5, at_a[1] + 5))
+                        time.sleep(0.2)
+                        check(count(a, "dragged")[0] == over, f"{whose}: and it begins no other drag: {a('dragged')} after {over} (T1523)")
+                    button(at_a, "release")
+                    wait_for(lambda: pointed()[0][0] > p0[0][0], 2)
+                    p1 = pointed()
+                    check([n for _, n in p1] == [n for _, n in p0] and p1[0][0] == p0[0][0] + 1,
+                          f"{whose}: its release goes to nobody, and the window under the pointer has it back: {p0}, then {p1} (T1523)")
+
+                    # The next drag drops as ever.
+                    ask(ctl, {"cmd": "test_focus", "id": wb["id"]})
+                    press(start_at)
+                    over = count(a, "dragged")[0]
+                    b("drag-icon 00ffff 64 64")
+                    move(at_a)
+                    # (It takes the drag as it reads of it.)
+                    wait_for(lambda: count(a, "dragged")[0] > over, 2)
+                    button(at_a, "release")
+                    check(wait_for(lambda: count(a, "dragged")[1] == dropped + 1, 2) is not None and is_gone(at_a, CYAN),
+                          f"{whose}: the next drag is dropped where it is let go: {a('dragged')} after {dropped} (T1523)")
+
+            # What is under each place, before anything is dragged.
+            move((5, out[1] - 5))
+            base = pic()
+            red = [(i, j) for j in range(len(base)) for i in range(len(base[0]) // 4) if pixel(base, i, j) == (255, 0, 0)]
+            check(bool(red), f"{at}: a menu is open")
+            menu = (red[0][0] / scale - 20, red[0][1] / scale - 20) if red else start_at
+
+            press(start_at)
+            check(b("drag-icon 00ffff 64 64") == "ok", f"{at}: a drag starts")
+            check(is_drawn(start_at, CYAN), f"{at}: its picture's top left is at the pointer, 64 points a side")
+            rows = pic()
+            x, y = px(start_at[0]), px(start_at[1])
+            over = sum(not close(pixel(rows, x + i, y + j), CYAN, 3) for i in range(16) for j in range(16))
+            check(over >= 10, f"{at}: the pointer is drawn over it: {over} of its pixels there are not the picture's")
+            ids = [w["id"] for w in ask(ctl, {"cmd": "windows"})["windows"]]
+            check(sorted(ids) == sorted([wa["id"], wb["id"]]), f"{at}: it is no window: {ids}")
+            # (A buffer scale of 1 need not be told: it is the protocol's default.)
+            want = ("buffer 2",) if scale > 1 else ("buffer 0", "buffer 1")
+            got = told_scale(b, want[-1], ask="icon-told")
+            check(got in want, f"{at}: it is told the scale: {got}")
+
+            def across():
+                """A place where the picture lies on both windows' own color."""
+                colors = ((0x33, 0x55, 0xaa), (0x33, 0xaa, 0x55))
+                for y in range(40, out[1] - 70, 4):
+                    for x in range(4, out[0] - 70, 4):
+                        ends = (pixel(base, px(x) + 2, px(y + 60)), pixel(base, px(x + 60), px(y + 60)))
+                        if any(close(ends[0], one) and close(ends[1], two) for one, two in (colors, colors[::-1])):
+                            return x, y
+                return None
+
+            # Over everything.
+            for what, p, under in (("the bar", (60, 4), (0x22, 0x22, 0x22)),
+                                   ("an overlay", (out[0] - 100, out[1] - 70), (0x99, 0x99, 0x99)),
+                                   ("a menu", menu, (255, 0, 0)),
+                                   ("two windows", across(), None)):
+                if under:
+                    x, y = px(p[0] + 20), px(p[1] + 20)
+                    check(close(pixel(base, x, y), under), f"{at}: {what} is under where it goes: {pixel(base, x, y)}")
+                elif not check(p is not None, f"{at}: there is a place across two windows"):
+                    continue
+                move(p)
+                check(is_drawn(p, CYAN), f"{at}: it is drawn over {what}")
+                if not under and PICTURES[0]:
+                    with open(os.path.join(PICTURES[0], f"drag-two-windows-{renderer}-{scale}-{way}.png"), "wb") as f:
+                        f.write(ask(ctl, {"cmd": "picture"})["png"])
+
+            # A move redraws what it leaves and reaches; a still one, nothing.
+            p0, p1 = (wb["x"] + 60, wb["y"] + 100), (wb["x"] + 180, wb["y"] + 100)
+            move(p0)
+            check(is_drawn(p0, CYAN), f"{at}: it moves with the pointer")
+            time.sleep(0.2)
+            n0 = ask(ctl, {"cmd": "frames"})["frames"]
+            move(p1)
+            check(is_drawn(p1, CYAN) and is_gone(p0, CYAN), f"{at}: what it leaves is drawn again")
+            time.sleep(0.2)
+            n1 = ask(ctl, {"cmd": "frames"})["frames"]
+            damaged = n1["damaged_px"] - n0["damaged_px"]
+            check(0 < damaged < SIZE[0] * SIZE[1] // 4, f"{at}: a move damages {damaged} of {SIZE[0] * SIZE[1]} pixels")
+            d0 = frames(ctl)
+            time.sleep(0.5)
+            check(frames(ctl) == d0, f"{at}: a still drag draws nothing ({d0} -> {frames(ctl)})")
+
+            # The app's offsets add up.
+            check(b("drag-draw 00ffff 64 64 -32 -16") == "ok", f"{at}: an offset")
+            check(is_drawn((p1[0] - 32, p1[1] - 16), CYAN), f"{at}: it is moved by the app's offset")
+            b("drag-draw 00ffff 64 64 -8 4")
+            origin = (p1[0] - 40, p1[1] - 12)
+            check(is_drawn(origin, CYAN), f"{at}: and the offsets add up")
+            b("drag-child 64 0 32 32 ff00ff")
+            sub = (origin[0] + 64, origin[1])
+            check(is_drawn(sub, MAGENTA, 32, 32), f"{at}: with its subsurface")
+
+            # It is told that it is shown.
+            got = b("drag-frames 400")
+            check(got.startswith("done ") and int(got.split()[1]) >= 5, f"{at}: its frame callbacks come, one after another: {got}")
+            got = b("drag-timed 00ffff 64 64")
+            check(got.endswith(" presented 1"), f"{at}: and its presentation feedback: {got}")
+
+            # It takes no input: the window under it has the drag, and the drop.
+            entered = count(a, "dragged")[0]
+            end, p = (wa["x"] - 28, wa["y"] + 60), (wa["x"] + 12, wa["y"] + 72)
+            move(p)  # the pointer inside the picture, 40 and 12 points into it
+            wait_for(lambda: count(a, "dragged")[0] > entered, 2)
+            check(count(a, "dragged")[0] > entered, f"{at}: the drag enters the window under the picture: {a('dragged')}")
+            button(p, "release")
+            origin = end
+            check(is_gone(origin, CYAN) and is_gone((end[0] + 64, end[1]), MAGENTA, 32, 32), f"{at}: a drop: it is gone, its surface kept")
+            b("drag-draw 00ffff 64 64")
+            time.sleep(0.2)
+            check(is_gone(origin, CYAN), f"{at}: and a commit of it afterwards draws nothing")
+
+            # A second drag replaces the first; the app's cancel ends it.
+            press(start_at)
+            b("drag-icon 00ffff 64 64")
+            check(is_drawn(start_at, CYAN), f"{at}: a drag again")
+            b("drag-icon ff00ff 64 64")
+            check(is_drawn(start_at, MAGENTA) and is_gone(start_at, CYAN), f"{at}: a second request in the same press: only its picture")
+            b("drag-cancel")
+            check(is_gone(start_at, MAGENTA), f"{at}: the app destroys its source, the button still held: it is gone")
+            move((start_at[0] + 1, start_at[1]))
+            check(is_gone((start_at[0] + 1, start_at[1]), MAGENTA), f"{at}: and stays gone")
+            button(start_at, "release")
+
+            # Dropped on nothing.
+            press(start_at)
+            b("drag-icon 00ffff 64 64")
+            nowhere = (5, out[1] - 90)
+            move(nowhere)
+            check(is_drawn(nowhere, CYAN), f"{at}: over the desktop")
+            button(nowhere, "release")
+            check(is_gone(nowhere, CYAN), f"{at}: released over nothing: it is gone")
+
+            # A subsurface farther than a cursor's may be: none of it is drawn.
+            press(start_at)
+            b("drag-icon 00ffff 64 64")
+            check(is_drawn(start_at, CYAN), f"{at}: drawn before")
+            b("drag-child 5000 0 16 16 ff00ff")
+            check(is_gone(start_at, CYAN), f"{at}: a picture with a subsurface 5000 points away is not drawn")
+            button(start_at, "release")
+
+            # Refused: no press at all, and a press whose client lost the keyboard.
+            n = count(b, "drag-cancelled")[0]
+            move(start_at)
+            b("drag-icon 00ffff 64 64")
+            time.sleep(0.2)
+            check(is_gone(start_at, CYAN), f"{at}: asked for with no press: no picture")
+            press(start_at)
+            ask(ctl, {"cmd": "test_focus", "id": wa["id"]})
+            b("drag-icon 00ffff 64 64")
+            wait_for(lambda: count(b, "drag-cancelled")[0] > n, 2)
+            check(count(b, "drag-cancelled")[0] > n, f"{at}: a drag from an app that has lost the keyboard is refused: {b('drag-cancelled')}")
+            move((start_at[0] + 2, start_at[1]))
+            time.sleep(0.2)
+            check(is_gone((start_at[0] + 2, start_at[1]), CYAN), f"{at}: and leaves no picture")
+            button(start_at, "release")
+
+            if scale == 1:
+                escape_ends_a_drag()
+
+            # The screen locked in the middle of a drag (lock.rs).
+            ask(ctl, {"cmd": "test_focus", "id": wb["id"]})
+            press(start_at)
+            b("drag-icon 00ffff 64 64")
+            check(is_drawn(start_at, CYAN), f"{at}: drawn before the lock")
+            ask(ctl, {"cmd": "lock"})
+            # (At once, while the cover still comes over the desktop, which is seen through it.)
+            seen, stage = inside(pic(), start_at, 64, 64), lock_state(ctl)["stage"]
+            check(stage == "locking" and not any(close(c, CYAN, 60) for c in seen), f"{at}: locked: gone as the cover comes: {stage}, {seen}")
+            check(stage_is(ctl, "locked"), f"{at}: locked")
+            b("drag-icon 00ffff 64 64")
+            b("drag-draw 00ffff 64 64")
+            time.sleep(0.2)
+            check(not any(close(c, CYAN, 60) for c in inside(pic(), start_at, 64, 64)), f"{at}: and none over the cover")
+            button(start_at, "release")
+            ask(ctl, {"cmd": "unlock"})
+            check(stage_is(ctl, "open"), f"{at}: opened")
+            move((start_at[0] + 3, start_at[1]))
+            time.sleep(0.2)
+            check(is_gone((start_at[0] + 3, start_at[1]), CYAN), f"{at}: and none comes back")
+
+            # The app's end.
+            press(start_at)
+            b("drag-icon 00ffff 64 64")
+            check(is_drawn(start_at, CYAN), f"{at}: drawn before the app ends")
+            b.p.kill()
+            check(is_gone(start_at, CYAN), f"{at}: the app is killed in the drag: it is gone")
+            button(start_at, "release")
+            d0 = frames(ctl)
+            time.sleep(0.5)
+            check(frames(ctl) == d0, f"{at}: with no drag, nothing is drawn ({d0} -> {frames(ctl)})")
+        finally:
+            a.close()
+            b.close()
+            sh.close()
+            stop(comp, log)
+
+    # An app drawn smaller (app_scale.rs): its picture and offset at its factor.
+    at = f"{renderer}, an app drawn at three quarters"
+    with open(os.path.join(rt, "rouge-gtk-style"), "w") as f:
+        f.write("gtk-4.0\n")
+    library = os.path.join(rt, "libgtk-4.so.1")
+    with open(library, "wb") as f:
+        f.write(b"x" * 4096)
+    comp, ctl, cenv, log, sh = session(1, "exact")
+    pr = Probe(target, dict(cenv, PROBE_MAPS=library))
+    try:
+        pr("toplevel 300 200 33aa55 fractional")
+        w = window(ctl)
+        check(w.get("factor") == 0.75, f"{at}: its factor: {w.get('factor')}")
+        p = (w["x"] + 60, w["y"] + 40)
+        n = int(pr("pointer").split()[3])
+        ask(ctl, {"cmd": "test_motion", "x": p[0], "y": p[1]})
+        ask(ctl, {"cmd": "test_button", "x": p[0], "y": p[1], "state": "press", "still": True})
+        wait_for(lambda: int(pr("pointer").split()[3]) > n, 2)
+        pr("drag-icon 00ffff 64 64")
+
+        def cyan_box():
+            rows = png_rgba(ask(ctl, {"cmd": "picture"})["png"])[2]
+            found = [(i, j) for j in range(len(rows)) for i in range(len(rows[0]) // 4) if close(pixel(rows, i, j), CYAN, 3)]
+            if not found:
+                return None
+            xs, ys = [i for i, _ in found], [j for _, j in found]
+            return min(xs), min(ys), max(xs) + 1, max(ys) + 1
+
+        # (The pointer's arrow is over its top left: the box's far corner is its own.)
+        def near(got, want):
+            return got is not None and all(abs(g - w_) <= 1 for g, w_ in zip(got, want))
+
+        want = (p[0] + 48, p[1] + 48)
+        check(wait_for(lambda: near((cyan_box() or (0, 0, 0, 0))[2:], want), 3) is not None, f"{at}: 64 of its points are 48 of ours: it ends at {cyan_box()}, want {want}")
+        pr("drag-draw 00ffff 64 64 -32 -32")
+        want = (p[0] - 24, p[1] - 24, p[0] + 24, p[1] + 24)
+        check(wait_for(lambda: near(cyan_box(), want), 3) is not None, f"{at}: and its offset too: {cyan_box()}, want {want}")
+        ask(ctl, {"cmd": "test_button", "x": p[0], "y": p[1], "state": "release", "still": True})
+    finally:
+        pr.close()
+        sh.close()
+        stop(comp, log)
+
+
+def nobody_there(renderer, target, work):
+    """T764: a piece of the shell is told when nobody has used the machine
+    for the time it asks for, and at the first input again (idle.rs); what
+    keeps the screen on holds that back while it is seen, and no longer. (Who
+    may ask at all is in `sandboxed`. The devices are the check's stand-ins:
+    which of a real one's events count is `of_the_person`, udev.rs.)"""
+    rt = os.path.join(work, renderer + "-nobody-there")
+    os.mkdir(rt, 0o700)
+    sock = os.path.join(rt, "probe.sock")
+    listener = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+    listener.bind(sock)
+    listener.listen(4)
+    piece = f"{os.path.join(target, 'examples', 'probe-client')} --connect {sock}"
+    comp, ctl, cenv, log = start(renderer, target, rt, "wayland-nobody-there", {"ROUGE_COMPOSITOR_TEST_INPUT": "1"},
+                                 ("--shell", piece, "--shell", piece))
+    sh, film, person = None, None, None
+
+    def told(name):
+        """What the notice was told: [("idled", ms since it was asked for), ...]."""
+        t = sh(f"idle-told {name}").split()
+        return [] if t == ["-"] else list(zip(t[::2], map(int, t[1::2])))
+
+    def words(name):
+        return [w for w, _ in told(name)]
+
+    def idle(*names):
+        return all(words(n)[-1:] == ["idled"] for n in names)
+
+    def awake():
+        return ask(ctl, {"cmd": "test_idle"})["awake"]
+
+    def move(x):
+        return ask(ctl, {"cmd": "test_motion", "x": x, "y": 300})
+
+    try:
+        sh, film = ShellProbe(listener), ShellProbe(listener)
+
+        # Its time from when it asked, not from the last input or the start.
+        time.sleep(0.5)
+        sh("idle-ask screen 400")
+        sh("idle-ask light 400 input")
+        wait_for(lambda: idle("screen", "light"), 5)
+        r = told("screen") + told("light")
+        check([w for w, _ in r] == ["idled"] * 2 and all(t >= 400 for _, t in r),
+              f"{renderer}: asked for 400 ms with nobody there: each told once, not before: {r} (T764)")
+
+        # Each kind of input is the person; then its time again.
+        want = ["idled"]
+        for what, reqs in (("the pointer moved", [{"cmd": "test_motion", "x": 300, "y": 300}]),
+                           ("a key", [{"cmd": "test_key", "code": 30}]),
+                           ("a click", [{"cmd": "test_click", "x": 300, "y": 300}]),
+                           ("a scroll", [{"cmd": "test_scroll", "source": "wheel", "dy": 15, "v120_y": 120}]),
+                           ("fingers laid on the touchpad", [{"cmd": "test_hold", "phase": "begin", "fingers": 2}, {"cmd": "test_hold", "phase": "end"}])):
+            t0 = time.monotonic()
+            ok = all(ask(ctl, q)["ok"] for q in reqs)
+            wait_for(lambda: idle("screen", "light") and len(told("light")) > len(want), 5)
+            t = time.monotonic() - t0
+            want += ["resumed", "idled"]
+            check(ok and words("screen") == want == words("light") and t >= 0.4,
+                  f"{renderer}: {what}: told that someone is back, and that nobody is {t * 1000:.0f} ms after, each once (T764)")
+
+        # What is no input: a window that opens under the pointer, the
+        # keyboard given to one, the pointer's window moved from under it.
+        person = Probe(target, cenv)
+        person("toplevel 300 200 3355aa")
+        w = wait_for(lambda: next((w for w in ask(ctl, {"cmd": "windows"})["windows"] if w["mapped"]), None), 5)
+        ask(ctl, {"cmd": "test_focus", "id": w["id"]})
+        person("frame 1000")
+        person.close()
+        person = None
+        time.sleep(0.2)
+        check(words("screen") == want and words("light") == want, f"{renderer}: a window that opens, takes the keyboard and goes is no input (T764)")
+        sh("idle-drop screen")
+        sh("idle-drop light")
+
+        # The timer: while someone types it never wakes, and nobody is told;
+        # once told, never.
+        sh("idle-ask light 1000 input")
+        sh("idle-ask screen 600000")
+        r0, t0, gap, last = ask(ctl, {"cmd": "test_idle"}), time.monotonic(), 0, time.monotonic()
+        while time.monotonic() - t0 < 3:
+            ask(ctl, {"cmd": "test_key", "code": 30})
+            now = time.monotonic()
+            gap, last = max(gap, now - last), now
+            time.sleep(0.05)
+        r1, took = ask(ctl, {"cmd": "test_idle"}), time.monotonic() - t0
+        if gap >= 0.9:
+            print(f"    NOTE {renderer}: the check itself paused {gap:.2f} s between two keys: the wake-ups while typing are not judged")
+        else:
+            check(r1["wakes"] == r0["wakes"] and told("light") == [] and r1["asked"] == 2,
+                  f"{renderer}: a key every 50 ms for {took:.1f} s with 1 s asked for: {r1['wakes'] - r0['wakes']} wake-ups, nobody told {told('light')} (T764)")
+        wait_for(lambda: idle("light"), 5)
+        sh("idle-drop screen")
+        r0 = ask(ctl, {"cmd": "test_idle"})["wakes"]
+        time.sleep(1.5)
+        r1 = ask(ctl, {"cmd": "test_idle"})["wakes"]
+        check(idle("light") and r0 == r1, f"{renderer}: once told, no wake-up: {r1 - r0} in 1.5 s (T764)")
+        sh("idle-drop light")
+
+        # The loop held up past the time while a key waits: the devices are
+        # read before the timers, so the time runs from that key. (Told first,
+        # it would be from about 900 ms on, not 1300.)
+        with socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as keys, socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as stall:
+            for s in (keys, stall):
+                s.settimeout(5)
+                s.connect(ctl)
+                s.sendall(b'{"cmd":"frames"}\n')
+                s.makefile().readline()
+            sh("idle-ask light 400 input")
+            stall.sendall(b'{"cmd":"test_stall","ms":900}\n')
+            time.sleep(0.2)
+            keys.sendall(b'{"cmd":"test_key","code":30}\n')
+            keys.makefile().readline()
+        wait_for(lambda: idle("light"), 5)
+        r = told("light")
+        check(len(r) == 1 and r[0][1] >= 1300, f"{renderer}: a key that waits while the loop is held past the time is read first: {r} (T764)")
+        sh("idle-drop light")
+
+        # No time at all: told at once, and once after each input.
+        sh("idle-ask now 0")
+        wait_for(lambda: idle("now"), 5)
+        move(305)
+        wait_for(lambda: len(told("now")) >= 3, 5)
+        r0 = ask(ctl, {"cmd": "test_idle"})["wakes"]
+        time.sleep(0.3)
+        r1 = ask(ctl, {"cmd": "test_idle"})["wakes"]
+        check(words("now") == ["idled", "resumed", "idled"] and r0 == r1, f"{renderer}: asked for 0 ms: told at once, once after an input, and no loop ({r1 - r0} wake-ups): {told('now')} (T764)")
+        sh("idle-drop now")
+
+        # Kept awake by a window that is seen. It is not the person: who is
+        # told that nobody is there stays told when it starts.
+        sh("idle-ask screen 400")
+        sh("idle-ask light 400 input")
+        wait_for(lambda: idle("screen", "light"), 5)
+        film("toplevel 200 150 aa5533")
+        film("keep-awake on")
+        on = bool(wait_for(awake, 5))
+        time.sleep(0.2)
+        check(on and words("screen") == words("light") == ["idled"], f"{renderer}: a film that starts with nobody there tells nobody that someone is back: {words('screen')} (T764)")
+
+        def drop():
+            film("exit 0 gone")
+        ends = (("is covered", lambda: sh(f"layer cover overlay {SIZE[0]} {SIZE[1]} 202020 anchor=tblr"), lambda: sh("layer-destroy cover")),
+                ("is hidden", lambda: film("unmap"), lambda: film("remap")),
+                ("asks no longer", lambda: film("keep-awake off"), lambda: (film("keep-awake on"), film("keep-awake on"))),
+                ("ends", drop, None))
+        for what, end, again in ends:
+            move(310)
+            back = words("screen")[-1], words("light")[-1]
+            wait_for(lambda: idle("light"), 5)
+            time.sleep(0.5)
+            held = words("screen")[-1]
+            t0 = time.monotonic()
+            end()
+            wait_for(lambda: idle("screen"), 5)
+            t = time.monotonic() - t0
+            check(back == ("resumed", "resumed") and held == "resumed" and idle("screen", "light") and t >= 0.4 and not awake(),
+                  f"{renderer}: a film keeps the screen on ({held}) and not what asks for input alone; once it {what} the screen's time runs, {t * 1000:.0f} ms (T764)")
+            if again:
+                again()
+                check(bool(wait_for(awake, 5)) and idle("screen"), f"{renderer}: a film seen again keeps the screen on from the next time (T764)")
+
+        # With no piece that says which app does it, none does (T868).
+        b = Sandbox(rt, "app", os.path.join(rt, "wayland-nobody-there"), engine="org.example.Sandbox", app="org.example.Film")
+        person = Probe(target, dict(cenv, WAYLAND_DISPLAY=b.path))
+        person("toplevel 200 150 aa5533")
+        person("keep-awake on")
+        person("frame 1000")
+        time.sleep(0.2)
+        r = ask(ctl, {"cmd": "test_idle"})
+        check(r["keepers"] == 1 and not r["awake"], f"{renderer}: an app that asks where no piece shows it keeps nothing awake: {r} (T868)")
+        person.close()
+        person = None
+        b.close()
+
+        # Never shown, it keeps nothing awake.
+        film.close()
+        film = ShellProbe(listener, 20)
+        film("toplevel 200 150 aa5533 nobuffer")
+        film("keep-awake on")
+        move(320)
+        wait_for(lambda: idle("screen", "light"), 5)
+        check(idle("screen", "light") and not awake(), f"{renderer}: a surface that was never shown keeps nothing awake (T764)")
+    finally:
+        for p in (sh, film):
+            if p:
+                p.close()
+        if person:
+            person.close()
+        listener.close()
+        stop(comp, log)
 
 
 def layer_first(renderer, target, work):
@@ -1676,26 +4083,26 @@ def shell(renderer, target, work):
         k2 = o3("keys")
         check(k2.split()[1] == str(int(k1.split()[1]) + 1), f"{renderer}: the window gets the keys again: {k1}->{k2} (T241)")
 
-        # A killed shell process is started again, three times in a minute;
-        # the fourth death is final. The rest of the desktop goes on. Its
-        # bar's space is held while it is away: a window maximized in the
-        # gap still goes below where the bar was, and nothing moves when
-        # the bar comes back; when the process is left stopped, the space
-        # is released.
+        # A killed shell process is started again each time, after a wait
+        # twice as long (T809; the longest and the return to the first are
+        # the unit test's). The rest of the desktop goes on. Its bar's space
+        # is held while it is away: a window maximized in the gap still goes
+        # below where the bar was, and nothing moves when the bar comes back;
+        # when the process is left stopped (it exits 69), the space is
+        # released.
         r = sh("layer menu-bar top 0 30 cc0000 anchor=tlr exclusive=30")
         o2("frame 500")
         check(win(mx["id"])["y"] == 30, f"{renderer}: the maximized window moves below a new bar: {win(mx['id'])} (T241)")
         o5 = None
-        for n in range(1, 5):
+        for n in range(1, 6):
             pid = int(sh("pid").split()[1])
             os.kill(pid, signal.SIGKILL)
             sh.close()
-            try:
-                sh = ShellProbe(listener, timeout=3 if n == 4 else 10)
-                back = True
-            except OSError:
-                sh, back = None, False
-            check(back == (n < 4), f"{renderer}: shell process killed ({n} in a minute): started again {back} (T241)")
+            t0 = time.monotonic()
+            sh = ShellProbe(listener)
+            away = round((time.monotonic() - t0) * 1000)
+            least = 100 * 2 ** (n - 1)
+            check(least - 20 <= away <= least + 900, f"{renderer}: shell process killed ({n} in a row): started again after {away} ms, {least} asked (T809)")
             check(ask(ctl, {"cmd": "frames"}).get("ok"), f"{renderer}: the compositor answers after shell death {n} (T241)")
             # The top window (one covered by another gets no frame callbacks).
             top = o5 or o3
@@ -1710,11 +4117,12 @@ def shell(renderer, target, work):
                 o5("frame 500")
                 g2 = win(g["id"])
                 check((g2["y"], g2["height"]) == (30, SIZE[1] - 30), f"{renderer}: nothing moves when the bar comes back: {g2} (T241)")
-            if 1 < n < 4:
+            if n > 1:
                 o2("frame 500")
                 check(win(mx["id"])["y"] == 30, f"{renderer}: the bar's space is held after shell death {n}: {win(mx['id'])} (T241)")
-            if sh is not None:
-                check(sh("has zwlr_layer_shell_v1") == "yes", f"{renderer}: the restarted shell process is offered layer-shell (T241)")
+            check(sh("has zwlr_layer_shell_v1") == "yes", f"{renderer}: the restarted shell process is offered layer-shell (T241)")
+        sh("exit 69 enough")
+        wait_for(lambda: win(mx["id"])["y"] == 0, 3)
         o2("frame 500")
         final = win(mx["id"])
         check((final["y"], final["height"]) == (0, SIZE[1]), f"{renderer}: when the process is left stopped, the bar's space is released: {final} (T241)")
@@ -1752,6 +4160,325 @@ def shell(renderer, target, work):
     check(gone and comp.returncode == 0, f"{renderer}: on a clean exit (status {comp.returncode}) the shell process is ended (T241)")
     quitter.close()
     stayer.close()
+
+
+def callback_times(renderer, target, work):
+    """T609: what a client is told of a frame's time does not hold how long
+    the compositor took to draw it (here 40 ms, as a slow blur would): the
+    frame callback comes when the pass begins, and the presentation time is
+    of then where no hardware says it. Also for a surface shown for the
+    first time; and one that is uncovered gets its callback soon after.
+    T1514: a window that only a material's blur shows is told of each frame,
+    one that nobody can see once a second."""
+    rt = os.path.join(work, renderer + "-callback-times")
+    os.mkdir(rt, 0o700)
+    sock = os.path.join(rt, "probe.sock")
+    listener = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+    listener.bind(sock)
+    listener.listen(4)
+    probe = os.path.join(target, "examples", "probe-client")
+    seen_through_shrunk(renderer, target, rt, probe)
+    comp, ctl, cenv, log = start(renderer, target, rt, "wayland-callback-times",
+                                 {"ROUGE_COMPOSITOR_TEST_DRAW_MS": "40", "ROUGE_COMPOSITOR_TEST_INPUT": "1"},
+                                 ("--shell", f"{probe} --connect {sock}"))
+    sh, probes = None, []
+    try:
+        sh = ShellProbe(listener)
+        sh("layer bar top 0 30 202020 anchor=tlr first")
+        got = sh("layer-first 1000 1 1")
+        m = re.search(r"after (-?\d+) (-?\d+)$", got)
+        check(m and 0 <= int(m[1]) <= int(m[2]) - 30,
+              f"{renderer}: a new surface's callback comes when its first pass begins, at least 30 ms before the frame's end: {got} (T609)")
+        a = Probe(target, cenv)
+        probes.append(a)
+        a("toplevel 200 150 3355aa")
+        rows = []
+        for _ in range(5):
+            time.sleep(0.1)
+            rows.append([float(x) for x in a("timed").split()[1::2]])
+        # (The least of five: a loaded machine makes one late, never early.)
+        callback, shown = (min(r[i] for r in rows) for i in (0, 1))
+        check(0 <= callback <= 15 and 0 <= shown <= 15,
+              f"{renderer}: a frame that takes 40 ms to draw: its callback {callback} ms after the commit, presented at {shown} (T609)")
+        # Covered, it is told once a second; uncovered, at once again.
+        top = Probe(target, cenv)
+        probes.append(top)
+        top("toplevel 300 200 aa3355 fullscreen")
+        time.sleep(0.2)
+        a("frame 1500")
+        a.p.stdin.write("frame 1500\n")
+        a.p.stdin.flush()
+        time.sleep(0.2)
+        early = select.select([a.p.stdout], [], [], 0)[0] != []
+        t = time.monotonic()
+        top.close()
+        r = a.p.stdout.readline().strip()
+        took = (time.monotonic() - t) * 1000
+        check(not early and r == "done 1" and took < 400,
+              f"{renderer}: a covered window's callback waits (came early: {early}), and comes {took:.0f} ms after it is uncovered: {r} (T609)")
+        seen_through(renderer, ctl, sh, a, lambda: probes.append(Probe(target, cenv)) or probes[-1])
+    finally:
+        for p in (sh, *probes):
+            if p:
+                p.close()
+        stop(comp, log)
+        listener.close()
+
+
+def seen_through(renderer, ctl, sh, a, probe):
+    """T1514, part of `callback_times`: the window of `a` behind sheets over
+    the whole output (the shell's layers), as it draws at each callback for a
+    second. Seen through a material's blur it is told of each frame and each is
+    presented; where nobody can see it, once a second and none is."""
+    W, H = SIZE
+    LID = (0x20, 0x20, 0x20)
+
+    def said(reply):
+        assert reply.get("ok"), reply
+        return reply
+
+    def sheet(name, layer, color, width=W):
+        r = sh(f"layer {name} {layer} {width} {H} {color} anchor={'tblr' if width == W else 'tbl'}")
+        assert r == f"configured {width} {H}", r
+
+    def material(name, x=0):
+        r = sh(f"material layer:{name} rects {x} 0 {W - x} {H} 0"), sh(f"material layer:{name} commit")
+        assert r == ("ok", "ok"), r
+
+    def glass(name, layer="overlay", x=0):
+        sheet(name, layer, "80ffffff")
+        material(name, x)
+
+    def gone(*names):
+        for n in names:
+            # (Its material object first: the probe keeps them by the name.)
+            r = sh(f"material layer:{n} destroy"), sh(f"layer-destroy {n}")
+            assert r == ("ok", "ok"), r
+
+    def told(what, every):
+        time.sleep(0.3)
+        got = json.loads(a("pace 1000 0", 30))
+        n, shown = len(got["told"]), sum(s is not None for s in got["shown"])
+        ok = n >= 8 and shown >= n - 2 if every else n <= 3 and shown == 0
+        check(ok, f"{renderer}: a window {what}: {n} callbacks in a second, {shown} frames presented, "
+              f"want {'each frame' if every else 'once a second and none'} (T1514)")
+
+    def stats():
+        return said(ask(ctl, {"cmd": "material"}))["stats"]
+
+    def at(x, y):
+        return pixel(png_rgba(said(ask(ctl, {"cmd": "picture"}, timeout=30))["png"])[2], x, y)
+
+    said(ask(ctl, {"cmd": "test_draw_time", "ms": 0}))
+    # (The pointer starts in the middle, where the pictures are read.)
+    said(ask(ctl, {"cmd": "test_motion", "x": 1, "y": 1}))
+    windows = lambda: said(ask(ctl, {"cmd": "windows"}))["windows"]
+    assert wait_for(lambda: len(windows()) == 1, 5), windows()
+    w, = windows()
+    middle, right = (w["x"] + w["width"] // 2, w["y"] + w["height"] // 2), w["x"] + w["width"]
+
+    glass("glass")
+    told("behind a translucent sheet with a material", True)
+    s = stats()
+    check(s["admitted"] == 1 and s["kept"] == 1, f"{renderer}: and the material is drawn: {s['admitted']} admitted, {s['kept']} kept (T1514)")
+    sheet("lid", "overlay", "202020")
+    check(close(at(*middle), LID), f"{renderer}: an opaque sheet over that one: {at(*middle)} (T1514)")
+    told("behind a material that an opaque sheet covers", False)
+    gone("lid", "glass")
+    sheet("lid", "overlay", "202020")
+    told("behind an opaque sheet", False)
+    gone("lid")
+
+    # An opaque window between it and the material: nothing of it in the blur.
+    between = probe()
+    between("toplevel 300 200 aa3355 fullscreen")
+    glass("glass")
+    told("behind an opaque window that is behind a material", False)
+    between.close()
+    gone("glass")
+    assert wait_for(lambda: len(windows()) == 1, 5), windows()
+
+    # Two materials, one behind the other.
+    glass("under", "top")
+    glass("glass")
+    told("behind two materials, one over the other", True)
+    gone("glass", "under")
+
+    # Three sheets of the whole output: the caps take two pictures, so the one
+    # nearest the window is drawn without, and the next one's blur shows it.
+    for n in ("third", "second", "glass"):
+        glass(n)
+    told("behind a sheet turned away by the caps, which a material in front reads", True)
+    s = stats()
+    check(s["admitted"] == 2, f"{renderer}: and the caps turned one of the three away: {s['admitted']} admitted (T1514)")
+    gone("glass", "second", "third")
+
+    # The blur's reach (90 points). An opaque strip over the window, in front
+    # of the sheet; the material begins beside the strip, near or far.
+    strip = right + 10
+    check(strip + 100 < W - 50, f"{renderer}: room beside the window for the reach's two places: its right edge at {right} of {W} (T1514)")
+    glass("glass", x=strip + 100)
+    sheet("lid", "overlay", "202020", strip)
+    check(close(at(*middle), LID), f"{renderer}: the strip covers the window: {at(*middle)} (T1514)")
+    told("covered, further from a material than its blur reaches", False)
+    material("glass", strip)
+    told("covered, within the reach of a material's blur", True)
+    gone("lid", "glass")
+
+    # A blur that fails: the sheet is drawn without and the window shows
+    # through it on the screen itself.
+    said(ask(ctl, {"cmd": "set_material", "on": True, "fail": True}))
+    glass("glass")
+    told("behind a sheet whose blur fails", True)
+    s = stats()
+    check(s["failed"] >= 1 and s["kept"] == 0, f"{renderer}: and it did fail: {s['failed']} failed, {s['kept']} kept (T1514)")
+    gone("glass")
+
+
+def seen_through_shrunk(renderer, target, rt, probe):
+    """T1514, part of `callback_times`: the shrink way (a scale of 1.5), whose
+    scene is composed into a picture, by a pass of its own."""
+    sock = os.path.join(rt, "shrunk.sock")
+    listener = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+    listener.bind(sock)
+    listener.listen(4)
+    comp, ctl, cenv, log = start(renderer, target, rt, "wayland-seen-shrunk", None,
+                                 ("--no-shell-folders", "--scale", "1.5", "--scale-way", "shrink", "--shell", f"{probe} --connect {sock}"))
+    sh, a = None, None
+    try:
+        sh = ShellProbe(listener)
+        a = Probe(target, cenv)
+        a("toplevel 200 150 3355aa")
+        outputs = ask(ctl, {"cmd": "scale"})["outputs"]
+        check(outputs[0]["way"] == "shrink", f"{renderer}: the shrink way at 1.5: {outputs[0]['way']} (T1514)")
+        W, H = outputs[0]["logical"]
+        for name, color, what, every in (("glass", "80ffffff", "shrink way, behind a translucent sheet with a material", True),
+                                          ("lid", "202020", "shrink way, behind an opaque sheet over that one", False)):
+            r = sh(f"layer {name} overlay {W} {H} {color} anchor=tblr")
+            assert r.startswith("configured "), r
+            if name == "glass":
+                r = sh(f"material layer:glass rects 0 0 {W} {H} 0"), sh("material layer:glass commit")
+                assert r == ("ok", "ok"), r
+            time.sleep(0.3)
+            got = json.loads(a("pace 1000 0", 30))
+            n, shown = len(got["told"]), sum(s is not None for s in got["shown"])
+            ok = n >= 8 and shown >= n - 2 if every else n <= 3 and shown == 0
+            check(ok, f"{renderer}: a window, {what}: {n} callbacks in a second, {shown} frames presented (T1514)")
+    finally:
+        for p in (sh, a):
+            if p:
+                p.close()
+        stop(comp, log)
+        listener.close()
+
+
+def late_pass(renderer, target, work):
+    """T1390: an app that draws in answer to a refresh is on the screen at the
+    next one, also beside a window that moves: the compositor's pass waits for
+    it. With the screen's refreshes of its own (ROUGE_COMPOSITOR_TEST_FLIPS):
+    a frame is shown at the refresh after its pass, and said to be shown then.
+    A pass that is too late for having waited brings the early start back, and
+    at rest nothing is drawn or woken."""
+    rt = os.path.join(work, renderer + "-late-pass")
+    os.mkdir(rt, 0o700)
+    comp, ctl, cenv, log = start(renderer, target, rt, "wayland-late-pass",
+                                 {"ROUGE_COMPOSITOR_TEST_FLIPS": "1", "ROUGE_COMPOSITOR_TEST_INPUT": "1"})
+    moving, a = None, None
+    frames = lambda: ask(ctl, {"cmd": "frames"})["frames"]
+    middle = lambda v: sorted(v)[len(v) // 2]
+
+    def paced(ms):
+        """The client answers each callback in 4 ms for `ms`: for each frame,
+        how long after its callback it was shown; and how long after the frame
+        before was shown it got that callback."""
+        got = json.loads(a(f"pace {ms} 4", 30))
+        told, shown = got["told"], got["shown"]
+        # (The first frame answers no callback.)
+        return ([s - t for t, s in zip(told[1:], shown[1:]) if s], [t - s for t, s in zip(told[1:], shown) if s],
+                sum(s is None for s in shown))
+
+    def missed(ms, before=None):
+        """While the client paces, or since `before`: pictures whose pass had
+        waited, and those of them that were too late."""
+        before = before or frames()
+        paced(ms)
+        now = frames()
+        return now["waited"] - before["waited"], now["late"] - before["late"]
+
+    def draw_for(ms):
+        ask(ctl, {"cmd": "test_draw_time", "ms": ms})
+
+    def passes_wait():
+        """The start's long passes (cold shaders) are forgotten, and a pass
+        waits as long as short ones let it."""
+        return wait_for(lambda: (frames()["wait_us"] or 0) >= 8000, 15)
+
+    try:
+        # (Larger than the client's window, which is placed over its middle.)
+        moving = subprocess.Popen([os.path.join(target, "examples", "test-client"), "600", "400", "336699", "moving", "animate"],
+                                  env=cenv, stdout=subprocess.DEVNULL)
+        wait_for(lambda: any(w["mapped"] for w in ask(ctl, {"cmd": "windows"})["windows"]))
+        a = Probe(target, cenv)
+        a("toplevel 200 150 3355aa")
+        drawn = frames()["drawn"]
+        time.sleep(0.5)
+        drawn = frames()["drawn"] - drawn
+        check(drawn >= 20, f"{renderer}: the other window moves, not covered: {drawn} frames in half a second (T1390)")
+        check(passes_wait(), f"{renderer}: with the start's passes forgotten, a pass waits 8 ms or more after a refresh: {frames()['wait_us']} us (T1390)")
+        after, told, unshown = paced(3000)
+        f = frames()
+        took = sorted(us / 1000 for _, us in f["whole"])
+        print(f"    passes: the middle of the last {len(took)} took {middle(took):.1f} ms, the longest {took[-1]:.1f}; "
+              f"{f['waited']} had waited, {f['late']} too late, {f['pace_wakes']} wake-ups, of {f['drawn']} frames; "
+              f"the longest remembered {f['worst_us'] / 1000:.1f} ms, so a pass waits {(f['wait_us'] or 0) / 1000:.1f} ms after a refresh", flush=True)
+        half, late = middle(after), sum(d > 25 for d in after)
+        check(len(after) >= 60 and half < 25,
+              f"{renderer}: beside a window that moves, an app that answers in 4 ms is on the screen at the next refresh: "
+              f"{half:.1f} ms after its callback, the middle of {len(after)} frames, {late} later than a refresh and a half (T1390)")
+        check(abs(middle(told)) < 3, f"{renderer}: and hears of each refresh when it is one: {middle(told):.1f} ms after the last frame was shown (T1390)")
+        check(unshown <= 1, f"{renderer}: and its frames are not drawn over before they are shown, but for one as it begins: {unshown} were not (T1390)")
+        # A pass that is suddenly long, and every one after it.
+        passes_wait()
+        before = frames()
+        draw_for(6)
+        waited, late = missed(500, before)
+        check(late == 1 and waited <= 3,
+              f"{renderer}: a pass suddenly 6 ms long is too late once, and the passes after it draw at once: "
+              f"{late} too late, {waited} that had waited (T1390)")
+        # Counted from when it says that they wait. A runner that holds up one more pass in that
+        # second makes it two, and one in the counted time begins it anew: counted again then.
+        for tries in range(1, 4):
+            wait_for(lambda: frames()["wait_us"], 15)
+            waited, late = missed(1500)
+            if waited >= 30:
+                break
+        check(waited >= 30 and late <= 2,
+              f"{renderer}: after a second they wait again, by what a pass now takes: {waited} that had waited, {late} too late, at try {tries} (T1390)")
+        # A computer whose every pass takes most of a refresh: no waiting.
+        draw_for(14)
+        missed(500)
+        waited, late = missed(1000)
+        check(waited == 0 and late == 0,
+              f"{renderer}: where a pass takes 14 ms no pass waits: {waited} that had, {late} too late (T1390)")
+        draw_for(0)
+        moving.terminate()
+        moving.wait(5)
+        time.sleep(0.5)
+        keys = ("drawn", "empty", "pace_wakes", "overdue_wakes")
+        before = frames()
+        time.sleep(1.0)
+        now = frames()
+        rose = {k: now[k] - before[k] for k in keys if now[k] != before[k]}
+        check(before["pace_wakes"] > 0 and not rose,
+              f"{renderer}: at rest nothing is drawn or woken for a second: {rose or 'nothing'}, "
+              f"after {before['pace_wakes']} wake-ups of passes that waited (T1390)")
+    finally:
+        if moving:
+            moving.terminate()
+            moving.wait(5)
+        if a:
+            a.close()
+        stop(comp, log)
 
 
 def cascade(renderer, target, work):
@@ -1796,6 +4523,603 @@ def cascade(renderer, target, work):
         stop(comp, log)
 
 
+def windows_return(renderer, target, work):
+    """T423: an app names its windows (xdg-session-management), and one that is
+    opened again by its name is where it was, also after the compositor's end
+    (sessions.rs, places.rs, record.rs). Which unit a program is in is said by
+    the check."""
+    rt = os.path.join(work, renderer + "-windows-return")
+    kept, entries = os.path.join(rt, "state"), os.path.join(rt, "entries")
+    for d in (rt, kept, entries):
+        os.mkdir(d, 0o700)
+    FILM, TERM, MANY = "org.example.Film", "org.example.Term", "org.example.Many"
+    for app in (FILM, TERM, MANY):
+        open(os.path.join(entries, app + ".desktop"), "w").close()
+    record = os.path.join(kept, "windows.json")
+    listener = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+    listener.bind(os.path.join(rt, "bar.sock"))
+    listener.listen(4)
+    probe = os.path.abspath(os.path.join(target, "examples", "probe-client"))
+    # What a session has: who is told that it is ready, and the manager's tool.
+    note = socket.socket(socket.AF_UNIX, socket.SOCK_DGRAM)
+    note.bind(os.path.join(rt, "notify"))
+    tools = os.path.join(rt, "bin")
+    os.mkdir(tools)
+    with open(os.path.join(tools, "systemctl"), "w") as f:
+        f.write("#!/bin/sh\nexit 0\n")
+    os.chmod(os.path.join(tools, "systemctl"), 0o755)
+    now, probes, n = {}, [], [0]
+
+    def says(ok, what):
+        check(ok, f"{renderer}: {what} (T423)")
+
+    def begin(*args, folder=kept, state=None):
+        """A compositor, with what the last one left on the disk. `state`: in a
+        session, with that for the person's state folder and none named."""
+        n[0] += 1
+        env = {"ROUGE_COMPOSITOR_TEST_INPUT": "1", "ROUGE_COMPOSITOR_TEST_PLACES_MS": "100"}
+        where = {"NOTIFY_SOCKET": note.getsockname(), "XDG_STATE_HOME": state, "PATH": tools + ":" + os.environ.get("PATH", "")} if state else {"STATE_DIRECTORY": folder}
+        now["name"] = f"wayland-return-{n[0]}"
+        now["comp"], now["ctl"], now["env"], now["log"] = start(renderer, target, rt, now["name"], dict(env, **where), ("--no-shell-folders", *args))
+
+    def end(kill=False):
+        if kill:
+            now["comp"].kill()
+            now["comp"].wait()
+            now["log"].close()
+        else:
+            stop(now["comp"], now["log"])
+        for p in probes:
+            p.close()
+        probes.clear()
+
+    def app(who=FILM):
+        """A program in the unit of `who`; None: in no app's."""
+        group = who and f"/user.slice/user-1000.slice/user@1000.service/app.slice/app-{who}-{len(probes)}.scope"
+        ask(now["ctl"], {"cmd": "test_units", "entries": entries, "group": group})
+        p = Probe(target, now["env"])
+        p("s told")
+        probes.append(p)
+        return p
+
+    def places():
+        return ask(now["ctl"], {"cmd": "test_places"})
+
+    def settled():
+        return bool(wait_for(lambda: not places()["due"], 5))
+
+    def at(w):
+        for x in ask(now["ctl"], {"cmd": "windows"})["windows"]:
+            if x["title"] == f"title of {w}" and x["mapped"]:
+                return x["x"], x["y"], x["width"], x["height"]
+
+    def drag(w, dx, dy):
+        x, y, _, _ = at(w)
+        ask(now["ctl"], {"cmd": "test_drag", "x": x + 100, "y": y - 10, "to_x": x + 100 + dx, "to_y": y - 10 + dy})
+
+    NONE, OPEN = "0x0 max=false full=false", "300 200 3355aa in=one server name="
+    try:
+        # One run of the compositor: a window is moved, closed and opened again.
+        begin()
+        p = app()
+        got = p("s get one - 1").split()
+        ID = got[-1]
+        says(got[0] == "created" and re.fullmatch(r"[A-Za-z0-9]{32}", ID), f"a new session has an id that nobody can guess: {got[0]} and {len(ID)} letters")
+        r = p("s open a " + OPEN + "doc")
+        first = at("a")
+        says(r == NONE, f"a name that is new is not restored, and its window chooses its size: {r}")
+        drag("a", -170, 90)
+        p("s size a 340 220")
+        was = at("a")
+        says(was == (first[0] - 170, first[1] + 90, 340, 220), f"it was at {first}; moved and drawn larger it is at {was}")
+        p("s close a")
+        r = p("s open a " + OPEN + "doc")
+        says(r == "340x220 max=false full=false window-restored" and at("a") == was, f"closed and opened again by its name it is told its size, and is where it was: {r}, {at('a')}")
+        p("s close a")
+        r = p("s open a " + OPEN + "doc empty")
+        says(r.endswith("window-restored") and at("a") == was, f"also with a commit more before its first picture: {r}, {at('a')}")
+        p("s hide a")
+        gone, r = at("a"), p("s show a")
+        says(gone is None and r == "340x220 max=false full=false" and at("a") == was, f"hidden and shown again it is there again, and is told no more than its size: {gone}, {r}, {at('a')}")
+        p("s mode a max")
+        p("s hide a")
+        r = p("s show a"), p("s mode a unmax"), at("a")
+        says("max=true" in r[0] and r[2] == was, f"hidden while it was maximized, too: {r}")
+        r = p("s open b " + OPEN + "other")
+        says(r == NONE and at("b") != was, f"a window of another name is a new one: {r}, {at('b')}")
+        p("s close b")
+        says(settled() and os.stat(record).st_mode & 0o777 == 0o600 and sorted(os.listdir(kept)) == ["windows.json"], f"one file is kept, for the person's eyes only: {os.listdir(kept)}")
+        text = open(record).read()
+        says("title of" not in text and "CompositorProbe" not in text and {k["app"] for k in json.loads(text)["places"]} == {FILM}, "no title is in it, nor what the window says that it is: its app is its unit's")
+        file = os.stat(record)
+        for _ in range(5):
+            p("s size a 340 220")
+            time.sleep(0.05)
+        time.sleep(0.3)
+        after = os.stat(record)
+        says(not places()["due"] and (file.st_ino, file.st_mtime_ns) == (after.st_ino, after.st_mtime_ns), "a window that draws and does not change writes nothing")
+
+        # The compositor ends, by a request and by a fault, with the window open.
+        drag("a", 11, 7)
+        was = at("a")
+        end()
+        begin()
+        p = app()
+        r = p(f"s get one {ID} 3"), p("s open a " + OPEN + "doc")
+        says(r == ("restored", "340x220 max=false full=false window-restored") and at("a") == was, f"after the compositor's end, with the last move of just before it: {r}, {at('a')}, was {was}")
+        drag("a", 20, -30)
+        was = at("a")
+        time.sleep(0.05)
+        settled()
+        time.sleep(0.2)
+        end(kill=True)
+        begin()
+        p = app()
+        p(f"s get one {ID} 2")
+        p("s open a " + OPEN + "doc")
+        says(at("a") == was, f"after it was killed, once it had written: {at('a')}, was {was}")
+
+        # The disk fails for a while: the end writes what the last change could not.
+        os.mkdir(record + ".new")
+        drag("a", 9, 14)
+        was = at("a")
+        p("s close a")
+        time.sleep(0.05)
+        settled()
+        time.sleep(0.2)
+        before = open(record).read()
+        os.rmdir(record + ".new")
+        end()
+        says(before != open(record).read(), "what could not be written is written as the compositor ends")
+        begin()
+        p = app()
+        p(f"s get one {ID} 2")
+        p("s open a " + OPEN + "doc")
+        says(at("a") == was, f"and is there the next time: {at('a')}, was {was}")
+
+        # Whose a session is.
+        for who in (TERM, None):
+            o = app(who)
+            r = o(f"s get one {ID} 1").split()
+            told = o("s open x " + OPEN + "doc")
+            says(r[0] == "created" and r[1] != ID and told == NONE, f"{who or 'a program in no unit of an app'} that asks for it gets a new one, and finds nothing: {r[0]}, {told}")
+            o("s close x")
+        r = app()("s get one " + "x" * 32 + " 1").split()
+        says(r[0] == "created" and r[1] != "x" * 32, f"so does the app itself with an id that nobody knows: {r[0]}")
+        o = app()
+        r = o(f"s get one {ID} 1"), p("s told"), at("a"), o("s open a2 " + OPEN + "doc"), at("a2")
+        says(r == ("restored", "replaced", was, "340x220 max=false full=false window-restored", was), f"another connection of the app takes it over: the first is told, its window stays, and its place is had: {r}")
+        r = p("s open late " + OPEN + "new"), p("s rename a new"), p("s remove one doc"), p("s end one")
+        o("s close a2")
+        says(r == (NONE, "", "", "") and o("s open a2 " + OPEN + "doc").endswith("window-restored"), f"what the first still asks for changes nothing: {r}")
+
+        # Sizes of the window's own, and its bounds.
+        p.close()
+        o("s close a2")
+        o("s open a " + OPEN + "doc own")
+        small = at("a")
+        o("s close a")
+        r = o("s open a " + OPEN + "doc")
+        says(small[2:] == (300, 200) and r.startswith("300x200 ") and at("a") == small, f"a size that it takes itself is its size from then on: {small}, then {r}, {at('a')}")
+        o("s close a")
+        r = o("s open a " + OPEN + "doc max=250x500 min=20x210")
+        says(r.startswith("250x210 "), f"it is offered no size that it does not take: {r}")
+        o("s close a")
+
+        # Its modes, and where it goes back to.
+        o("s open m " + OPEN + "mode")
+        drag("m", -120, -60)
+        was, modes = at("m"), {}
+        for mode, back, told in (("max", "unmax", "max=true full=false"), ("full", "unfull", "max=false full=true")):
+            o(f"s mode m {mode}")
+            wide = modes[mode] = at("m")
+            o("s close m")
+            r = o("s open m " + OPEN + "mode")
+            there = at("m")
+            o(f"s mode m {back}")
+            says(r == f"{wide[2]}x{wide[3]} {told} window-restored" and there == wide and at("m") == was, f"left {mode}, it comes back so, and goes back to its place: {r}, {there}, then {at('m')}, was {was}")
+        o("s mode m max")
+        o("s mode m full")
+        o("s close m")
+        r = o("s open m " + OPEN + "mode"), o("s mode m unfull"), at("m"), o("s mode m unmax"), at("m")
+        says("full=true" in r[0] and r[2] == modes["max"] and r[4] == was, f"full screen from maximized: {r}")
+        o("s size m 260 180")
+        own = at("m")
+        o("s mode m max")
+        o("s mode m unmax")
+        says(at("m") == own, f"drawn at another size since it came back, it goes back to that one: {at('m')}, was {own}")
+        o("s close m")
+
+        # A dialog has no place of its own.
+        o("s open a " + OPEN + "doc")
+        o("s open d 200 100 aa5533 in=one name=dialog over=a")
+        o("s close d")
+        r = o("s open d 200 100 aa5533 in=one name=dialog")
+        says(r == NONE, f"a dialog's place is not kept: {r}")
+        o("s open e 210 110 aa5533 in=one name=mode over=a")
+        a, e = at("a"), at("e")
+        middle = (a[0] + a[2] / 2, e[0] + e[2] / 2)
+        says(e[2:] == (210, 110) and abs(middle[0] - middle[1]) <= 1, f"nor does one take a place: it is over its window: {e}, over {a}")
+
+        # Names.
+        long = "x" * 129
+        r = o("s open l " + OPEN + long), o("s close l"), o("s open l " + OPEN + long), o("s close l")
+        says(r == (NONE, "", NONE, ""), f"a name that is too long is no error, and nothing is kept: {r}")
+        o("s open l " + OPEN + long)
+        r = o("s remove one " + long), o("s rename l shorter"), o("s close l"), o("s open l " + OPEN + "shorter"), o("s close l")
+        says(r == ("", "", "", NONE, ""), f"removed under such a name, a window is in the session no more: {r}")
+        o("s open l " + OPEN + long)
+        drag("l", 40, 30)
+        was = at("l")
+        o("s rename l short")
+        o("s close l")
+        r = o("s open l " + OPEN + "short"), at("l"), o("s close l")
+        says(r[0].endswith("window-restored") and r[1] == was, f"one that had such a name is kept by the shorter one it is given: {r}, was {was}")
+        one, two = app(), app()
+        it = one("s get x - 1").split()[-1]
+        one("s open l " + OPEN.replace("in=one", "in=x") + long)
+        r = two(f"s get x {it} 1"), two("s open m " + OPEN.replace("in=one", "in=x") + "main"), one("s rename l main"), one("s told"), two("s told")
+        says(r == ("restored", NONE, "replaced", "", ""), f"nor once the session is another connection's, which hears nothing of it: {r}")
+        one("s close l")
+        two("s close m")
+        r = o("s open l " + OPEN + long[1:]), o("s close l"), o("s open l " + OPEN + long[1:]), o("s close l")
+        says(r[0] == NONE and r[2].endswith("window-restored"), f"one of 128 bytes is kept: {r}")
+        o("s open r " + OPEN + "before")
+        drag("r", 90, 60)
+        was = at("r")
+        time.sleep(0.05)
+        settled()
+        o("s rename r after")
+        o("s close r")
+        r = o("s open r " + OPEN + "before"), o("s close r"), o("s open r " + OPEN + "after"), at("r")
+        says(r[0] == NONE and r[3] == was, f"renamed, its place goes with it: {r}, was {was}")
+        o("s remove one after")
+        r = at("r"), o("s close r"), o("s open r " + OPEN + "after")
+        says(r[0] == was and r[2] == NONE, f"removed while it is open, it stays and is not known the next time: {r}")
+        o("s close r")
+
+        # Without its session object a window stays, and its name is another's to have.
+        o("s open n " + OPEN + "freed")
+        drag("n", 60, 90)
+        was = at("n")
+        r = o("s unname n"), at("n"), o("s open n2 " + OPEN + "freed"), at("n2")
+        says(r[0] == "" and r[1] == was and r[2].endswith("window-restored") and r[3] == was, f"named no more, it stays, and another opened by its name is where it was: {r}, was {was}")
+        drag("n2", 30, -40)
+        moved = at("n2")
+        o("s close n2")
+        o("s close n")
+        r = o("s open n " + OPEN + "freed"), at("n")
+        says(moved != was and r[1] == moved, f"the one with the name is the one that is kept: {r}, was {moved}")
+        o("s close n")
+
+        # What the protocol forbids ends the connection.
+        MANAGER, SESSION = "error xdg_session_manager_v1 ", "error xdg_session_v1 "
+        OTHER = {}
+
+        def fresh():
+            q = app()
+            OTHER["id"] = q("s get one - 1").split()[-1]
+            q("s open w " + OPEN + "w")
+            return q
+        for what, line, want in (
+            ("the same session twice on a connection", lambda: f"s get two {OTHER['id']} 1", MANAGER + "1"),
+            ("a reason that there is not", lambda: "s get two - 9", MANAGER + "3"),
+            ("a name that an open window has", lambda: "s open v " + OPEN + "w", SESSION + "1"),
+            ("the same to be added", lambda: "s open v " + OPEN + "w add", SESSION + "1"),
+            ("a window restored after its first commit", lambda: "s open v " + OPEN + "v late", SESSION + "2"),
+            ("a window named twice", lambda: "s open v " + OPEN + "v twice", SESSION + "4"),
+        ):
+            q = fresh()
+            r = q(line())
+            says(r == want, f"{what}: {r}")
+        q = fresh()
+        r = q("s open v " + OPEN + long), q("s open y " + OPEN + long)
+        says(r == (NONE, SESSION + "1"), f"nor has a second window a name that is too long to be kept: {r}")
+        q = fresh()
+        q("s close w")
+        r = q("s open v " + OPEN + "w add")
+        says(r == SESSION + "1", f"a name that is known is not added, also when its window is closed: {r}")
+        q = fresh()
+        r = q("s open v " + OPEN + "v late add"), q("s rename v w")
+        says(r == (NONE, SESSION + "1"), f"a window is added late without an error, and cannot take another's name: {r}")
+
+        # The shares.
+        q = app(TERM)
+        q("s get one - 1")
+        q("s open main " + OPEN + "main")
+        for k in range(70):
+            q(f"s open w {OPEN}w{k}")
+            q("s close w")
+        drag("main", 25, 15)
+        was = at("main")
+        time.sleep(0.05)
+        settled()
+        its = lambda: [k for k in places()["places"] if k["app"] == TERM]
+        names = [k["name"] for k in its()]
+        says(sorted(names) == sorted(["main"] + [f"w{k}" for k in range(7, 70)]), f"of 71 windows of an app 64 are kept, the open one and the last of the others: {len(names)}, {sorted(names)[:2]}")
+        q("s close main")
+        r = q("s open main " + OPEN + "main"), at("main")
+        says(r[0].endswith("window-restored") and r[1] == was, f"and the open one is where it was last, though it opened first: {r}, was {was}")
+        q("s close main")
+        # More open at once than an app has places: those that came first have them.
+        for k in range(65):
+            if k == 64:
+                time.sleep(0.05)
+                settled()
+            q(f"s open o{k} 60 40 3355aa in=one server name=o{k}")
+        time.sleep(0.05)
+        settled()
+        names, first = {k["name"] for k in its()}, {f"o{k}" for k in range(64)}
+        says(names == first, f"with 65 open the last one has no place, and takes no open one's: {sorted(first - names)} went, {sorted(names - first)} came")
+        for k in range(65):
+            q(f"s close o{k}")
+        film = [k for k in places()["places"] if k["app"] == FILM]
+        for k in range(20):
+            q(f"s get s{k} - 1")
+            q(f"s open w {OPEN.replace('in=one', f'in=s{k}')}w")
+            q("s close w")
+            if k >= 10:
+                q(f"s end s{k}")
+        says(len({k["session"] for k in its()}) <= 16 and film == [k for k in places()["places"] if k["app"] == FILM], f"an app has 16 sessions at the most, and loses only its own: {len({k['session'] for k in its()})}")
+        before = {k["session"] for k in its()}
+        r = q("s drop s9")
+        gone = before - {k["session"] for k in its()}
+        says(r == "" and len(gone) == 1 and q("s open w " + OPEN + "again") == NONE, f"a session that is removed goes with its places, and the others stay: {r}, {len(gone)} of {len(before)}")
+
+        q = app(MANY)
+        known = q("s get old - 1").split()[-1]
+        q("s open w " + OPEN.replace("in=one", "in=old") + "w")
+        q("s close w")
+        q("s end old")
+        for k in range(16):
+            q(f"s get k{k} - 1")
+        r = q(f"s get again {known} 1").split()
+        says(r[0] == "created" and r[1] != known and q("s open w " + OPEN.replace("in=one", "in=again") + "w") == NONE, f"with 16 in use, one that is known is told what a new one is: {r[0]}")
+        q("s close w")
+        q("s end again")
+        q("s end k0")
+        r = q(f"s get again {known} 1"), q("s open w " + OPEN.replace("in=one", "in=again") + "w")
+        says(r[0] == "restored" and r[1].endswith("window-restored"), f"and with one of them ended it is restored: {r}")
+
+        # A smaller screen, and then the first one again.
+        o("s close a")
+        p = app()
+        p(f"s get one {ID} 2")
+        p("s open g 700 450 3355aa in=one server name=large")
+        drag("g", 40, 30)
+        was = at("g")
+        end()
+        begin("--size", "500x400")
+        p = app()
+        p(f"s get one {ID} 1")
+        r = p("s open g 700 450 3355aa in=one server name=large")
+        x, y, w, h = at("g")
+        says(x >= 0 and y >= 0 and x + w <= 500 and y + h <= 400 and r.startswith(f"{w}x{h} "), f"on a smaller screen it is fitted, whole: {r}, {at('g')}")
+        p("s close g")
+        # (A terminal draws a whole number of cells.)
+        p(f"s open g {w - 7} {h - 9} 3355aa in=one server name=large own")
+        says(at("g")[2:] == (w - 7, h - 9), f"and may draw a little less: {at('g')}")
+        p("s close g")
+        end()
+
+        # On the first one again; and a piece that takes its room after the window has come.
+        begin("--shell", f"{probe} --connect {os.path.join(rt, 'bar.sock')}")
+        bar = ShellProbe(listener)
+        p = app()
+        p(f"s get one {ID} 1")
+        p("s open g 700 450 3355aa in=one server name=large")
+        says(at("g") == was, f"on the first screen again it is where it was: {at('g')}, was {was}")
+        p("s open t 300 200 3355aa in=one server name=top")
+        drag("t", -20, -500)
+        bar("layer bar top 0 40 202020 anchor=tlr exclusive=40")
+        low = at("t")
+        p("s open u " + OPEN + "under")
+        drag("u", -100, -120)
+        under = at("u")
+        p("s open v " + OPEN + "cells")
+        drag("v", -140, -110)
+        cells = at("v")
+        for w in "tuv":
+            p(f"s close {w}")
+        # Maximized under the bar, and closed when it has gone.
+        p("s open m " + OPEN + "wide")
+        drag("m", 90, 70)
+        wide = at("m")
+        p("s mode m max")
+        bar("layer-destroy bar")
+        wait_for(lambda: at("m")[1] == 28, 3)
+        p("s close m")
+        # Two that only just fit without it.
+        p("s open tall 300 560 3355aa in=one server name=tall")
+        drag("tall", 60, 0)
+        tall = at("tall")
+        p("s open broad 780 300 3355aa in=one server name=broad")
+        drag("broad", -at("broad")[0], 0)
+        broad = at("broad")
+        end()
+        bar.close()
+        begin("--shell", f"{probe} --connect {os.path.join(rt, 'bar.sock')}")
+        bar = ShellProbe(listener)
+        p = app()
+        p(f"s get one {ID} 1")
+        p("s open u " + OPEN + "under")
+        early = at("u")
+        p("s open v 293 191 3355aa in=one server name=cells own")
+        p("s open b " + OPEN + "doc min=20x260")
+        bar("layer bar top 0 40 202020 anchor=tlr exclusive=40")
+        wait_for(lambda: at("u") == under, 3)
+        says(early != under and at("u") == under, f"opened before the bar was there, it is where it was once the bar is: {early}, then {at('u')}, was {under}")
+        says(at("v") == (*cells[:2], 293, 191), f"so is one that draws a little less than it is offered: {at('v')}, was {cells}")
+        p("s draw b")
+        r = at("b")[2:], p("s mode b max"), p("s mode b unmax"), at("b")[2:]
+        says(r[0][1] == 260 and r[0] == r[3], f"in the bounds that it set, also as the room changes and as it goes back: {r}")
+        p("s close b")
+        p("s open m " + OPEN + "wide")
+        r = p("s mode m unmax"), at("m")
+        says(r[1] == wide, f"kept with the room that its place was in, not the one that it left maximized: {r}, was {wide}")
+        p("s close m")
+
+        # The room changes between the first configure and the first picture.
+        def bar_goes():
+            bar("layer-destroy bar")
+
+        def bar_comes():
+            bar("layer bar top 0 40 202020 anchor=tlr exclusive=40")
+
+        TALL = "s open tall 300 560 3355aa in=one server name=tall waits"
+        r = p(TALL), p("freeze"), bar_goes(), p("s draw tall"), p("thaw"), at("tall")
+        says(not r[0].startswith("300x560 ") and r[5] == tall, f"offered less for want of room, it has its whole size as the room is there before its first picture: {r}, was {tall}")
+        p("s close tall")
+        p("s open broad 780 300 3355aa in=one server name=broad")
+        p("freeze")
+        bar("layer side top 40 0 202020 anchor=tbr exclusive=40")
+        bar("layer-destroy side")
+        r = p("s draw broad"), p("thaw"), at("broad")
+        says(broad[0] == 0 and r[0].startswith("780x300") and r[2] == broad, f"asked for less, and for as much again before it drew that: {r}, was {broad}")
+        p("s close broad")
+        r = p(TALL), p("freeze"), bar_comes(), p("s draw tall"), p("thaw"), at("tall")
+        x, y, w, h = r[5]
+        says(r[0].startswith("300x560 ") and y >= 40 + 28 and y + h <= SIZE[1], f"offered its whole size, it is fitted as the room is less before its first picture: {r}")
+        bar_goes()
+        r = p("s draw tall"), at("tall")
+        says(r[1] == tall, f"and has it again once the room is there: {r}, was {tall}")
+        p("s close tall")
+        bar_comes()
+        r = p("s open t 300 200 3355aa in=one server name=top"), at("t")
+        says(low[1] == 28 and r[1] == (low[0], 40 + 28, *low[2:]), f"one whose title the shell's bar covered comes back right under that bar: {r}, was {low}")
+        p("s close t")
+        drag("u", 30, 100)
+        moved = at("u")
+        bar("layer-destroy bar")
+        time.sleep(0.2)
+        says(moved != under and at("u") == moved, f"moved since, it stays when the room changes: {at('u')}, was {moved}")
+        end()
+        bar.close()
+
+        # A record that cannot be read.
+        whole, before = open(record).read(), {}
+        aside = lambda: {f: open(os.path.join(kept, f)).read() for f in os.listdir(kept) if ".unread" in f}
+        for what, text in (("half a file", whole[: len(whole) // 2]), ("a newer version", whole.replace('"version":1', '"version":7'))):
+            with open(record, "w") as f:
+                f.write(text)
+            begin()
+            p = app()
+            r = p(f"s get one {ID} 1").split()[0]
+            after = aside()
+            says(r == "created" and before.items() <= after.items() and [t for f, t in after.items() if f not in before] == [text],
+                 f"{what}: nothing is known, and it is put aside as it was, beside those that are there: {r}, {sorted(after)}")
+            before = after
+            end()
+            with open(record, "w") as f:
+                f.write(whole)
+        for f in before:
+            os.remove(os.path.join(kept, f))
+        # A link is not followed: there is something, and it cannot be read.
+        other = os.path.join(rt, "elsewhere.json")
+        os.rename(record, other)
+        os.symlink(other, record)
+        begin()
+        p = app()
+        r = p(f"s get one {ID} 1").split()[0]
+        p("s open a " + OPEN + "doc")
+        drag("a", 12, 8)
+        time.sleep(0.05)
+        settled()
+        end()
+        says(r == "created" and os.path.islink(record) and open(other).read() == whole and os.listdir(kept) == ["windows.json"], f"one that cannot be read at all is left alone, and nothing is written in its place: {r}, {sorted(os.listdir(kept))}")
+        os.remove(record)
+        os.rename(other, record)
+        # In a session that names no folder: its own, in the person's state folder.
+        person = os.path.join(rt, "person", "state")
+        own, elsewhere = os.path.join(person, "rouge-compositor"), os.path.join(rt, "elsewhere")
+        begin(state=person)
+        p = app()
+        mine = p("s get one - 1").split()[-1]
+        p("s open a " + OPEN + "doc")
+        drag("a", 33, 21)
+        was = at("a")
+        end()
+        made = os.lstat(own).st_mode
+        begin(state=person)
+        p = app()
+        r = p(f"s get one {mine} 1"), p("s open a " + OPEN + "doc"), at("a")
+        end()
+        says(made == 0o40700 and os.listdir(own) == ["windows.json"] and r == ("restored", "300x200 max=false full=false window-restored", was),
+             f"with no folder named, a session makes its own, and the place is there the next time: {made:o}, {r}, was {was}")
+        os.rename(own, elsewhere)
+        os.symlink(elsewhere, own)
+        text = open(os.path.join(elsewhere, "windows.json")).read()
+        begin(state=person)
+        p = app()
+        r = p(f"s get one {mine} 1").split()[0], places()["on_disk"]
+        p("s open a " + OPEN + "doc")
+        drag("a", 12, 8)
+        time.sleep(0.05)
+        settled()
+        end()
+        says(r == ("created", False) and os.path.islink(own) and os.listdir(elsewhere) == ["windows.json"] and open(os.path.join(elsewhere, "windows.json")).read() == text,
+             f"a link in its place is not followed, and nothing is written through it: {r}, {os.listdir(elsewhere)}")
+        # With no folder, and so nothing that looks at the windows now and then:
+        # a place is the one of the very end, however a window goes.
+        begin(folder="not/one:folder")
+        p = app()
+        ID = p("s get one - 1").split()[-1]
+        p("s open a " + OPEN + "doc")
+
+        def there(how, goes, p=p):
+            """Moved, gone by `goes`, and opened again: by whom."""
+            drag("a", 17, 11)
+            was = at("a")
+            q = goes() or p
+            r = q("s open a " + OPEN + "doc"), at("a")
+            says(r[0].endswith("window-restored") and r[1] == was, f"moved and then {how}, it comes back there: {r}, was {was}")
+            return q
+
+        def killed():
+            p.p.kill()
+            wait_for(lambda: at("a") is None, 5)
+            q = app()
+            q(f"s get one {ID} 2")
+            return q
+
+        def taken_over():
+            q = app()
+            q(f"s get one {ID} 2")
+            r = p("s told")
+            p.close()
+            wait_for(lambda: at("a") is None, 5)
+            return q if r == "replaced" else p
+        there("closed", lambda: p("s close a") and None)
+        there("hidden and closed", lambda: (p("s hide a"), p("s close a")) and None)
+        p = there("taken over by another connection", taken_over)
+        p = there("its app killed", killed)
+        q = app(TERM)
+        q("s get one - 1")
+        for k in range(64):
+            q(f"s open w {OPEN}w{k}")
+            q("s close w")
+        its = lambda: {k["name"] for k in places()["places"] if k["app"] == TERM}
+        full = its()
+        q("s get two - 1")
+        q("s open w " + OPEN.replace("in=one", "in=two") + "w")
+        q("s drop two")
+        says(len(full) == 64 and full == its(), "a session that is removed with a window open takes no other's place")
+        q("s close w")
+        for name in ("w0", "new"):
+            q(f"s open w {OPEN}{name}")
+            q("s close w")
+        says(full - its() == {"w1"}, f"one that is opened and closed where it was is the one used last: {full - its()} made room")
+        q.close()
+        wait_for(lambda: at("w") is None, 5)
+        says(not places()["on_disk"] and places()["windows"] == 1 and sorted(os.listdir(kept)) == ["windows.json"], "with no folder nothing is written")
+    finally:
+        for p in probes:
+            p.close()
+        stop(now["comp"], now["log"])
+        listener.close()
+        note.close()
+
+
 def session_ready(renderer, target, work):
     """T351: under systemd (NOTIFY_SOCKET), READY=1 is sent once every shell
     process is in (its first layer surface's first state committed, so its
@@ -1816,14 +5140,21 @@ def session_ready(renderer, target, work):
     tp = os.path.abspath(os.path.join(target, "examples", "test-painter"))
     BOUND, ZONE = 2.0, 32
 
-    def case(name, shells, body):
+    def case(name, shells, body, pieces=None):
         ns = os.path.join(rt, name + ".notify")
         note = socket.socket(socket.AF_UNIX, socket.SOCK_DGRAM)
         note.bind(ns)
         env = dict(os.environ, XDG_RUNTIME_DIR=rt, NOTIFY_SOCKET=ns, PATH=bindir + ":" + os.environ.get("PATH", ""),
-                   ROUGE_COMPOSITOR_TEST_INPUT="1")
+                   XDG_STATE_HOME=os.path.join(rt, "state"), ROUGE_COMPOSITOR_TEST_INPUT="1")
         env.pop("WAYLAND_DISPLAY", None)
         args = ["--no-shell-folders"]
+        if pieces:
+            folder = os.path.join(rt, name + ".shell.d")
+            os.mkdir(folder)
+            for piece, text in pieces.items():
+                with open(os.path.join(folder, piece + ".shell"), "w") as f:
+                    f.write(text)
+            args = ["--shell-folders", folder]
         reserving = False
         for s in shells:
             if s == "--shell-reserving":
@@ -1851,7 +5182,7 @@ def session_ready(renderer, target, work):
             return [l for l in text if all(w in l for w in words)]
 
         ctl = os.path.join(rt, name + ".control")
-        cenv = dict(env, WAYLAND_DISPLAY=name)
+        cenv = dict(env, WAYLAND_DISPLAY=name, PROBE_CONTROL=ctl)
         cenv.pop("NOTIFY_SOCKET")
         try:
             body(ready, lines, ctl, cenv, t0, name)
@@ -2094,6 +5425,67 @@ def session_ready(renderer, target, work):
 
     case("ready-stopped", ["sh -c 'exit 69'"], stopped)
 
+    # (i) A piece whose file says it shows nothing is not waited for, and the
+    # word is its own: READY=1 waits for the other piece and comes with it, not
+    # at the bound (T1505).
+    def piece(sock, more=""):
+        return f"command = {os.path.abspath(probe)} --connect {os.path.join(rt, sock)}\n{more}"
+
+    def listen(sock):
+        listener = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+        listener.bind(os.path.join(rt, sock))
+        listener.listen(1)
+        return listener
+
+    def quiet_beside(ready, lines, ctl, cenv, t0, name):
+        quiet = shown = None
+        try:
+            quiet, shown = ShellProbe(quiet_l), ShellProbe(shown_l)
+            early = ready(0.3)
+            check(early is None, f"{renderer}: no READY=1 while the piece that shows something has not, beside one that shows nothing: READY at {early} s (T1505 i)")
+            r = shown(f"layer strip bottom 0 {ZONE} cc0000 anchor=blr exclusive={ZONE}")
+            got = early if early is not None else ready(BOUND + 1)
+            said = wait_for(lambda: lines("READY=1 sent"), 2)
+            check(got is not None and said and "every shell process is in" in said[-1],
+                  f"{renderer}: then READY=1 comes because every piece waited for is in, not at the bound ({r}): at {got} s, {said} (T1505 i)")
+            check(not lines("not waited for"), f"{renderer}: nobody is said to be not waited for: {lines('not waited for')} (T1505 i)")
+        finally:
+            for s in (quiet, shown):
+                if s:
+                    s.close()
+            quiet_l.close()
+            shown_l.close()
+
+    quiet_l, shown_l = listen("i-quiet.sock"), listen("i-shown.sock")
+    case("ready-quiet", [], quiet_beside, {"quiet": piece("i-quiet.sock", "shows = no\n"), "shown": piece("i-shown.sock")})
+
+    # (j) At the bound, only the piece that was waited for is named.
+    def quiet_late(ready, lines, ctl, cenv, t0, name):
+        try:
+            got = ready(BOUND + 1)
+            warned = wait_for(lambda: lines("WARN", "not waited for"), 2)
+            check(got is not None and warned and "`shown`" in warned[0] and "`quiet`" not in warned[0],
+                  f"{renderer}: at the bound, the warning names the piece that was waited for and not the one that shows nothing: READY at {got} s, {warned} (T1505 j)")
+        finally:
+            quiet_l.close()
+            shown_l.close()
+
+    quiet_l, shown_l = listen("j-quiet.sock"), listen("j-shown.sock")
+    case("ready-quiet-late", [], quiet_late, {"quiet": piece("j-quiet.sock", "shows = no\n"), "shown": piece("j-shown.sock")})
+
+    # (k) Only pieces that show nothing: READY=1 at once, as with no piece.
+    def quiet_only(ready, lines, ctl, cenv, t0, name):
+        try:
+            got = ready(BOUND + 1)
+            said = wait_for(lambda: lines("READY=1 sent"), 2)
+            check(got is not None and said and "no shell process to wait for" in said[-1],
+                  f"{renderer}: with only a piece that shows nothing READY=1 comes at once: at {got} s, {said} (T1505 k)")
+        finally:
+            quiet_l.close()
+
+    quiet_l = listen("k-quiet.sock")
+    case("ready-quiet-only", [], quiet_only, {"quiet": piece("k-quiet.sock", "shows = no\n")})
+
 
 def pieces(renderer, target, work):
     """T253: the shell's pieces from folders (README, "The shell's pieces
@@ -2331,9 +5723,12 @@ def pieces_review(renderer, target, work):
             g.s.close()
         return ours_alive()
 
+    # Tried again at 0.1, 0.3, 0.7 and 1.5 s, then at 3.1 s (T809).
     alive, text = faulty("watch", "watched", after_watch)
-    check(sum("could not watch" in l for l in text) == 4 and any("left stopped" in l for l in text) and alive == [],
-          f"{renderer}: B8: a child whose watch cannot be set up is killed, reaped and counted: {sum('could not watch' in l for l in text)} failed starts, alive {alive}")
+    tries = [l for l in text if "could not watch" in l]
+    waits = [int(m.group(1)) for m in (re.search(r"starting it again in (\d+) ms", l) for l in tries) if m]
+    check(waits[:5] == [100, 200, 400, 800, 1600] and len(waits) == len(tries) <= 6 and alive == [],
+          f"{renderer}: B8: a child whose watch cannot be set up is killed, reaped and counted, one line a try: waits {waits} ms in {len(tries)} lines, alive {alive}")
 
     def after_timer():
         g = accept_all(1, 10)
@@ -2376,8 +5771,10 @@ def pieces_review(renderer, target, work):
     finally:
         stop(comp, log)
     text = lines_of("wayland-lastline")
-    stopped = [l for l in text if "left stopped" in l]
-    check(len(stopped) == 1 and "first-run-line" not in stopped[0], f"{renderer}: B10: a failed start does not report the previous run's line: {stopped}")
+    first = [l for l in text if "ended (exit status: 1)" in l]
+    failed = [l for l in text if "did not start" in l]
+    check(len(first) == 1 and "first-run-line" in first[0] and len(failed) >= 2 and not any("first-run-line" in l for l in failed),
+          f"{renderer}: B10: a failed start does not report the previous run's line: {first}, {failed}")
     listener.close()
 
 
@@ -2551,8 +5948,9 @@ def stage1(renderer, target, work):
 def painter(renderer, target, work):
     """T120 stage 2 (i): rouge_painter_v1 and the piece store, with the test
     painter (examples/test-painter.rs), after the outside reviews' smaller
-    model: one painter, a violation is a protocol error, only pictures
-    complete a set. Each check names its point (README, the table)."""
+    model: one painter, a violation is a protocol error, a set comes in at
+    once when every piece shown is answered. Each check names its point
+    (README, the table)."""
     rt = os.path.join(work, renderer + "-painter")
     os.mkdir(rt, 0o700)
     tp = os.path.abspath(os.path.join(target, "examples", "test-painter"))
@@ -2637,7 +6035,7 @@ def painter(renderer, target, work):
             stop(comp, log)
 
     # --- A pool made empty under the piece: refused, and nothing kept, over
-    # many tries (24 painters, each started up to four times).
+    # many tries (24 painters, each started again and again).
     name = "wayland-v-truncate"
     comp, ctl, cenv, log = comp_with(name, *[f"--set t --mode truncate --wait {150 * i}" for i in range(24)])
     try:
@@ -2648,7 +6046,7 @@ def painter(renderer, target, work):
             with open(f"/proc/{comp.pid}/status") as f:
                 return int(next(l for l in f if l.startswith("VmRSS:")).split()[1]) // 1024
         r0 = rss()
-        wait_for(lambda: len(lines(name, "left stopped")) >= 24, 40, 0.5)
+        wait_for(lambda: len(lines(name, "starting it again in")) >= 96 and len(lines(name, "protocol error")) >= 50, 40, 0.5)
         errs = lines(name, "protocol error")
         grew = rss() - r0
         check(r.get("ok") and len(errs) >= 50 and all("bad_pool" in l for l in errs) and grew < 24
@@ -2682,24 +6080,132 @@ def painter(renderer, target, work):
     finally:
         stop(comp, log)
 
-    # --- What abandons a coming set and keeps the one shown: a failed, a
-    # question left unanswered (late answers dropped, no error), a hello
-    # of the set shown.
-    for mode, extra, why in (("fail", "", "failed"), ("normal", " --slow 1200", "in time"), ("back", " --back a", "cancelled")):
-        name = "wayland-abandon-" + mode
-        comp, ctl, cenv, log = comp_with(name, "--set a --color 3366cc", f"--set b --color cc3333 --wait 1000 --mode {mode}{extra}",
-                                         extra_env={"ROUGE_COMPOSITOR_TEST_ASK_MS": "500"})
+    # --- What does not take the shown set's place: a set of which nothing
+    # could be painted, and one its painter takes back (a hello of the set
+    # shown).
+    for mode, extra, said in (("fail", "", "could not paint"), ("back", " --back a", "cancelled")):
+        name = "wayland-kept-" + mode
+        comp, ctl, cenv, log = comp_with(name, "--set a --color 3366cc", f"--set b --color cc3333 --wait 1000 --mode {mode}{extra}")
         try:
             show(ctl)
             wait_for(lambda: all_of(ctl, BLUE), 5)
-            wait_for(lambda: lines(name, "set `b`", "abandoned") or lines(name, "set `b`", "cancelled"), 5)
-            time.sleep(2.0)
-            said = lines(name, "set `b`", "abandoned") + lines(name, "set `b`", "cancelled")
-            escaped = mode != "fail" or any("on purpose\\nwith" in l for l in lines(name, "could not paint"))
-            check(said and all_of(ctl, BLUE) and not lines(name, "protocol error") and not lines(name, "switched to set `b`") and escaped,
-                  f"{renderer}: {mode}: the coming set is given up ({why}) and the one shown stays: {said[:1]} (A3, A4)")
+            got = wait_for(lambda: lines(name, "painter:", said), 5) or []
+            time.sleep(1.0)
+            escaped = mode != "fail" or any("on purpose\\nwith" in l for l in got)
+            check(got and all_of(ctl, BLUE) and not lines(name, "protocol error") and not lines(name, "switched to set `b`") and escaped,
+                  f"{renderer}: {mode}: the set shown stays: {got[:1]} (A3, A4)")
         finally:
             stop(comp, log)
+
+    # --- One picture that does not come (T867): refused, or later than a
+    # question stays open. It counts as answered: the set comes in whole but
+    # for that one, over a set shown and as the first, and the painter is
+    # asked for what is shown afterwards. A late picture is used when it
+    # comes; a refused one is not asked for again.
+    def later(ctl):
+        """A piece shown now, that nothing was asked for before: its color
+        once it is painted, or what it is after 3 s."""
+        at = lambda: pixel(png_rgba(ask(ctl, {"cmd": "picture"})["png"])[2], 85, 132)
+        ask(ctl, {"cmd": "test_piece", "kind": 1, "state": 1, "width": 90, "height": 24, "x": 40, "y": 120})
+        wait_for(lambda: close(at(), RED), 3)
+        return at()
+
+    for how, mode in (("refused", "--mode fail-first --count 1"), ("late", "--mode late --first-delay 2500")):
+        for over in (True, False):
+            what = f"{how}, {'over a set shown' if over else 'the first set'}"
+            name = f"wayland-one-{how}-{'over' if over else 'first'}"
+            painters = (["--set a --color 3366cc"] if over else []) + [f"--set b --color cc3333 --wait 1000 {mode}"]
+            comp, ctl, cenv, log = comp_with(name, *painters, extra_env={"ROUGE_COMPOSITOR_TEST_ASK_MS": "700"})
+            try:
+                show(ctl)
+                if over:
+                    wait_for(lambda: all_of(ctl, BLUE), 5)
+                switched = wait_for(lambda: lines(name, "switched to set `b`"), 4)
+                time.sleep(0.2)
+                cs = colours(ctl)
+                check(switched and close(cs[0], FALLBACK[0]) and all(close(c, RED) for c in cs[1:]),
+                      f"{renderer}: {what}: the set comes in, the one picture its fallback: {switched and switched[0][-60:]} {cs} (T867)")
+                ended = lines(name, "test-painter: disconnected")
+                check(not ended, f"{renderer}: {what}: no painter lost its connection: {ended[-1:]} (T867)")
+                if how == "late":
+                    done = wait_for(lambda: all_of(ctl, RED), 4)
+                    check(done and not lines(name, "protocol error"), f"{renderer}: {what}: it is used when it comes: {colours(ctl)} (T867)")
+                c = later(ctl)
+                check(close(c, RED), f"{renderer}: {what}: a piece shown afterwards is painted: {c} (T867)")
+                if how == "refused":
+                    n = len(lines(name, "could not paint"))
+                    check(n == 1, f"{renderer}: {what}: it is asked for once: refused {n} times (T867)")
+            finally:
+                stop(comp, log)
+
+    # Nothing in time, over a set shown: that one stays until there is a
+    # picture to show, and every late picture is used.
+    name = "wayland-all-late"
+    comp, ctl, cenv, log = comp_with(name, "--set a --color 3366cc", "--set b --color cc3333 --wait 1000 --slow 1200",
+                                     extra_env={"ROUGE_COMPOSITOR_TEST_ASK_MS": "500"})
+    try:
+        show(ctl)
+        wait_for(lambda: all_of(ctl, BLUE), 5)
+        wait_for(lambda: lines(name, "not answered in time"), 5)
+        time.sleep(0.2)
+        kept = all_of(ctl, BLUE)
+        done = wait_for(lambda: all_of(ctl, RED), 6)
+        check(kept and done and not lines(name, "protocol error"),
+              f"{renderer}: every answer late: the set shown stays until one comes ({kept}), then all are used: {colours(ctl)} (T867)")
+    finally:
+        stop(comp, log)
+
+    # No room for one of the pictures (the store cut to 14,000 bytes; the
+    # title takes 15,360): the same.
+    name = "wayland-no-room"
+    comp, ctl, cenv, log = comp_with(name, "--set b --color cc3333 --wait 1000", extra_env={"ROUGE_COMPOSITOR_TEST_STORE_BYTES": "14000"})
+    try:
+        show(ctl)
+        switched = wait_for(lambda: lines(name, "switched to set `b`"), 4)
+        time.sleep(0.2)
+        cs = colours(ctl)
+        ask(ctl, {"cmd": "test_piece", "kind": 3, "state": 4, "width": 12, "height": 12, "x": 40, "y": 120})
+        at = lambda: pixel(png_rgba(ask(ctl, {"cmd": "picture"})["png"])[2], 46, 126)
+        wait_for(lambda: close(at(), RED), 3)
+        check(switched and close(cs[0], RED) and close(cs[1], RED) and close(cs[2], FALLBACK[2]) and close(at(), RED),
+              f"{renderer}: no room for one picture: the set comes in without it, and a piece shown afterwards is painted: {cs} {at()} (T867)")
+    finally:
+        stop(comp, log)
+
+    # A refusal is remembered while its painter lives, also of a piece that
+    # leaves the screen and comes back.
+    name = "wayland-refused-back"
+    comp, ctl, cenv, log = comp_with(name, "--set a --mode fail")
+    try:
+        show(ctl)
+        wait_for(lambda: len(lines(name, "could not paint")) >= 3, 4)
+        for _ in range(3):
+            ask(ctl, {"cmd": "test_piece_clear"})
+            time.sleep(0.2)
+            show(ctl)
+            time.sleep(0.3)
+        n = len(lines(name, "could not paint"))
+        check(n == 3, f"{renderer}: three refused pieces that leave the screen and come back three times are asked for once each: {n} refusals (T867)")
+    finally:
+        stop(comp, log)
+
+    # Titles that change without end cannot hold every open question: a
+    # painter that answers no title still paints a button at once.
+    name = "wayland-titles"
+    comp, ctl, cenv, log = comp_with(name, "--set b --color cc3333 --mode no-titles")
+    try:
+        wait_for(lambda: lines(name, "switched to set `b`"), 3)
+        for turn in range(3):
+            ask(ctl, {"cmd": "test_piece_clear"})
+            for i in range(40):
+                ask(ctl, {"cmd": "test_piece", "kind": 6, "state": 0, "width": 40, "height": 10, "text": f"{turn} {i}",
+                          "x": 40 + (i % 10) * 70, "y": 300 + (i // 10) * 40})
+        ask(ctl, {"cmd": "test_piece", "kind": 3, "state": 0, "width": 20, "height": 20, "x": 200, "y": 42})
+        at = lambda: pixel(png_rgba(ask(ctl, {"cmd": "picture"})["png"])[2], 210, 52)
+        ok = wait_for(lambda: close(at(), RED), 2)
+        check(ok, f"{renderer}: with 120 titles asked and none answered, a button is painted at once: {at()} (T867)")
+    finally:
+        stop(comp, log)
 
     # --- Bound once for a client's whole life: after a destroy, and after
     # being replaced (the new painter's coming set untouched).
@@ -2765,6 +6271,46 @@ def painter(renderer, target, work):
         ok = wait_for(lambda: lines(name, "switched to set `b` (0 pieces"), 4)
         check(ok, f"{renderer}: once nothing is shown, a new set asks for nothing and switches at once (A5)")
     finally:
+        stop(comp, log)
+
+
+def painter_front(renderer, target, work):
+    """T867: more pieces than are painted (WANTED_MAX, 48): the pointer and
+    the windows in front keep theirs, those furthest behind go without. 42
+    windows with our bar, each with a title of its own (55 pieces)."""
+    rt = os.path.join(work, renderer + "-painter-front")
+    os.mkdir(rt, 0o700)
+    tp = os.path.abspath(os.path.join(target, "examples", "test-painter"))
+    env = {"ROUGE_COMPOSITOR_TEST_INPUT": "1"}
+    comp, ctl, cenv, log = start(renderer, target, rt, "wayland-front", env, ("--no-shell-folders", "--shell", f"{tp} --set s --styled"))
+    probes = []
+    try:
+        for i in range(42):
+            pr = Probe(target, cenv)
+            probes.append(pr)
+            pr("toplevel 300 200 3355aa")
+            pr(f"title window {i}")
+            pr("decoration server")
+        ws = ask(ctl, {"cmd": "windows"})["windows"]
+        w = next(w for w in ws if w["title"] == "window 41")
+        # A place that is nobody's, for the pointer.
+        px, py = next((x, y) for y in range(SIZE[1] - 60, 0, -20) for x in range(SIZE[0] - 60, 0, -20)
+                      if not any(o["x"] - 40 < x < o["x"] + o["width"] + 40 and o["y"] - 70 < y < o["y"] + o["height"] + 40 for o in ws))
+        ask(ctl, {"cmd": "test_motion", "x": px, "y": py})
+
+        def seen():
+            _, _, rows = png_rgba(ask(ctl, {"cmd": "picture"})["png"])
+            x, y = w["x"], w["y"]
+            return {"bar": pixel(rows, x + 66, y - 14), "close": pixel(rows, x + 15, y - 14), "title": pixel(rows, x + 182, y - 14),
+                    "pointer": pixel(rows, px + 5, py + 5)}
+        want = {"bar": (0x33, 0x66, 0xcc), "close": (0xcc, 0x88, 0x00), "title": (0x22, 0x22, 0x22), "pointer": cursor_color("default")}
+        ok = wait_for(lambda: all(close(c, want[k]) for k, c in seen().items()), 5)
+        got = seen()
+        check(ok and w["focused"], f"{renderer}: with 42 titled windows, the front one and the pointer are painted: "
+              + ", ".join(f"{k} {got[k]}" + ("" if close(got[k], want[k]) else f" not {want[k]}") for k in want) + " (T867)")
+    finally:
+        for pr in probes:
+            pr.close()
         stop(comp, log)
 
 
@@ -3339,6 +6885,28 @@ def shapes(renderer, target, work):
         check(not any(close(c, C1) for c in corners) and close(pixel(rows, x - 20, y + 100), (0, 0, 0)),
               f"{name}: the corners cut and the painter's shadow around: {corners} (radius)")
 
+        # The appearance (T812): light until said, at the commit, and back. The styled test
+        # painter paints a dark piece with its red and blue exchanged, and a dark shadow blue.
+        DARK_BUTTON, DARK_SHADOW = BUTTON[::-1], (0, 0, 0x80)
+
+        def looks():
+            rows = pic()
+            return pixel(rows, x + 10 + 3, y + 20), pixel(rows, x - 20, y + 100)
+        said = [(byid(id1).get("shape") or {}).get("dark")]
+        p1("shape appearance 1")
+        said.append((byid(id1).get("shape") or {}).get("dark"))
+        p1("shape commit")
+        said.append((byid(id1).get("shape") or {}).get("dark"))
+        in_dark = wait_for(lambda: (lambda b, s: close(b, DARK_BUTTON) and close(s, DARK_SHADOW))(*looks()), 5)
+        dark_looks = looks()
+        check(said == [False, False, True] and in_dark,
+              f"{name}: a window that says it is dark has dark's shadow and buttons, from its commit: said {said}, button and shadow {dark_looks} (appearance; T812)")
+        p1("shape appearance 0")
+        p1("shape commit")
+        in_light = wait_for(lambda: (lambda b, s: close(b, BUTTON) and close(s, (0, 0, 0)))(*looks()), 5)
+        check(in_light and (byid(id1).get("shape") or {}).get("dark") is False,
+              f"{name}: and light's again when it says so: button and shadow {looks()} (appearance; T812)")
+
         # A press in the drag region moves the window; the client sees no press.
         b0 = int(p1("pointer").split()[3])
         drag(x + 150, y + 30, 30, 20)
@@ -3413,6 +6981,17 @@ def shapes(renderer, target, work):
         b5 = int(p1("pointer").split()[3])
         check(s["decorated"] and close(pixel(rows, s["x"] + 13 + 40, s["y"] + 20), C1) and (s2["x"], s2["y"]) == (s["x"], s["y"]) and b5 > b4,
               f"{name}: a server-framed window ignores its shape: no controls, the drag region inert (server frame)")
+        # But for its appearance, which the compositor's bar follows (T812).
+        fr = byid(id1)["frame"]
+        # Past the title's room and the buttons', at the bar's end.
+        bar_at = lambda: pixel(pic(), fr["x"] + fr["width"] - 14, fr["y"] + 14)
+        light_bar = bar_at()
+        p1("shape appearance 1")
+        p1("shape commit")
+        followed = wait_for(lambda: close(bar_at(), light_bar[::-1]) and not close(light_bar, light_bar[::-1]), 5)
+        check(followed, f"{name}: the bar of a server-framed window follows the appearance it says: {light_bar} then {bar_at()} (server frame; T812)")
+        p1("shape appearance 0")
+        p1("shape commit")
         p1("decoration")
         p1("frame 300")
 
@@ -3443,8 +7022,69 @@ def shapes(renderer, target, work):
         r1 = (byid(id5).get("shape") or {}).get("recomputes")
         check(r1 == r0 + 1, f"{name}: 10,000 sets then one commit: {r1 - r0} recompute (flood)")
 
+        # Buttons drawn disabled (T858): at the commit, at the place asked and in a server frame. The press
+        # on a disabled close still asks the client, which is what finds one that hangs; and one that
+        # does not answer has its buttons live again.
+        p6, id6 = new("55aa33")
+        for c in ("shape radius 10", "shape controls 10 20", "shape commit"):
+            p6(c)
+        w6 = byid(id6)
+        lit = (w6["x"] + 13, w6["y"] + 20)
+        disabled = lambda: (byid(id6).get("shape") or {}).get("disabled")
+        closes = lambda: int(p6("pings").split()[3])
+        was = wait_for(lambda: close(pixel(pic(), *lit), BUTTON), 5)
+        p6("shape disable 3")
+        held = disabled()
+        p6("shape commit")
+        dim = wait_for(lambda: close(pixel(pic(), *lit), DIMMED), 5)
+        check(was and held == [] and dim and disabled() == ["close", "minimize"],
+              f"{name}: set_disabled_controls: nothing before the commit ({held}), then close drawn disabled: {pixel(pic(), *lit)}, {disabled()} (disabled)")
+        c0 = closes()
+        click(*lit)
+        check(wait_for(lambda: closes() == c0 + 1, 3) and byid(id6), f"{name}: a press on a disabled close still asks the client, whose window stays (disabled)")
+        p6("decoration server")
+        p6("frame 300")
+        f6 = byid(id6)
+        bar = (f6["x"] + 8 + 3, f6["y"] - 14)
+        dim = wait_for(lambda: close(pixel(pic(), *bar), DIMMED), 5)
+        drawn = pixel(pic(), *bar)
+        c0 = closes()
+        click(*bar)
+        check(f6["decorated"] and dim and wait_for(lambda: closes() == c0 + 1, 3),
+              f"{name}: the same in a server frame: drawn {drawn}, and its press asks the client (disabled)")
+        time.sleep(1.1)
+        p6("freeze")
+        click(f6["x"] + 150, f6["y"] + 100)
+        stuck = wait_for(lambda: byid(id6).get("answering") is False, 3)
+        live = wait_for(lambda: not close(pixel(pic(), *bar), DIMMED), 3)
+        named = disabled()
+        p6("thaw")
+        back = wait_for(lambda: byid(id6).get("answering") and disabled() == ["close", "minimize"] and close(pixel(pic(), *bar), DIMMED), 3)
+        check(stuck and live and named == [] and back, f"{name}: while the client does not answer its close is drawn live: {named}, and disabled again once it does: {pixel(pic(), *bar)} (disabled)")
+        p6("shape disable 0")
+        p6("shape commit")
+        check(disabled() == [] and wait_for(lambda: close(pixel(pic(), *bar), BUTTON), 5), f"{name}: and live again when the client says so (disabled)")
+
+        # A window in our frame that asked for that alone, and then draws its own title bar: a shape with
+        # nothing in it, so no buttons, no drag region and square corners, but our resize band.
+        p7, id7 = new("5533aa")
+        beside = lambda: ask(ctl, {"cmd": "test_motion", "x": byid(id7)["x"] + 300 + 2, "y": byid(id7)["y"] + 100}).get("edges")
+        plain = beside()
+        for c in ("decoration server", "frame 300", "shape disable 1", "shape commit"):
+            p7(c)
+        framed = (byid(id7)["decorated"], (byid(id7).get("shape") or {}).get("disabled"))
+        for c in ("decoration", "frame 300"):
+            p7(c)
+        s7 = byid(id7)
+        own = s7.get("shape") or {}
+        check(plain == 0 and framed == (True, ["close"]) and not s7["decorated"] and beside() == 8
+              and [own.get(k) for k in ("radius", "drag", "controls", "disabled")] == [0, None, None, ["close"]],
+              f"{name}: a window in our frame that has a close disabled, then draws its own title bar: {framed} then {own}, its right edge {plain} then {beside()} (disabled)")
+
         # The bounds as protocol errors.
         for cmds, word in ((["shape radius 33"], "bad_radius"), (["shape drag-many 65"], "too_complex"),
+                           (["shape disable 4"], "bad_control"), (["shape mark 2"], "bad_mark"),
+                           (["shape appearance 2"], "bad_appearance"), (["shape appearance 4294967295"], "bad_appearance"),
                            (["shape radius 1", "shape second"], "already_shaped")):
             pe, _ = new("777777", 100, 80)
             answers = [pe(c) for c in cmds]
@@ -4070,6 +7710,87 @@ def grip_band(renderer, target, work):
             for pr in probes:
                 pr.close()
             stop(comp, log)
+
+
+def dark_fallback(renderer, target, work):
+    """T812, with no painter: the frame made in code follows the appearance a window says; a window
+    with our bar over one point of content keeps its shadow; and a shape object made at version 1,
+    asked what only version 2 has."""
+    rt = os.path.join(work, renderer + "-dark-fallback")
+    os.mkdir(rt, 0o700)
+    name, BACK = renderer, (40, 46, 58)
+    comp, ctl, cenv, log = start(renderer, target, rt, renderer + "-dark-fallback")
+    probes = []
+
+    def pic():
+        return png_rgba(ask(ctl, {"cmd": "picture"})["png"])[2]
+
+    def new(w, h, *cmds):
+        p = Probe(target, cenv)
+        probes.append(p)
+        before = {x["id"] for x in ask(ctl, {"cmd": "windows"})["windows"]}
+        p(f"toplevel {w} {h} 3355aa")
+        for c in cmds:
+            p(c)
+        p("frame 500")
+        return p, next(x["id"] for x in ask(ctl, {"cmd": "windows"})["windows"] if x["id"] not in before)
+
+    def byid(i):
+        return next(w for w in ask(ctl, {"cmd": "windows"})["windows"] if w["id"] == i)
+
+    def followed(p, i, place, light, dark):
+        """What is drawn at a place, and what is reported, as the window says light, dark, light."""
+        seen = []
+        for said, want in ((None, light), (1, dark), (0, light)):
+            if said is not None:
+                p(f"shape appearance {said}")
+                p("shape commit")
+            wait_for(lambda: close(pixel(pic(), *place), (want,) * 3), 3)
+            seen.append((pixel(pic(), *place), (byid(i).get("shape") or {}).get("dark")))
+        return seen, all(close(got, (want,) * 3) and told is (want == dark) for (got, told), want in zip(seen, (light, dark, light)))
+
+    try:
+        p1, i1 = new(300, 200, "decoration server")
+        fr = byid(i1)["frame"]
+        seen, ok = followed(p1, i1, (fr["x"] + fr["width"] - 14, fr["y"] + 14), 0xd8, 0x38)
+        check(ok, f"{name}: with no painter, our bar is dark on a window that says it is, and light again: {seen} (T812)")
+        p2, i2 = new(300, 200, "shape radius 10", "shape controls 10 20", "shape commit")
+        w = byid(i2)
+        seen, ok = followed(p2, i2, (w["x"] + 13, w["y"] + 20), 0x80, 0x90)
+        check(ok, f"{name}: and so are the buttons in a window that draws its own header: {seen} (T812)")
+        while probes:
+            probes.pop().close()
+        wait_for(lambda: not ask(ctl, {"cmd": "windows"})["windows"], 3)
+
+        _, i3 = new(300, 1, "decoration server")
+        fr = byid(i3)["frame"]
+        rows = pic()
+        beside, away = pixel(rows, fr["x"] - 1, fr["y"] + 14), pixel(rows, fr["x"] - 60, fr["y"] + 14)
+        check(close(away, BACK) and sum(beside) < 0.9 * sum(BACK),
+              f"{name}: a window one point high under our bar has its shadow: {beside} beside {fr}, {away} away from it (T812)")
+
+        # The protocol's version 1 has no appearance: asked for on an object made at version 1,
+        # it ends that client, not reaching our code, and nobody else.
+        wire = Wire(os.path.join(rt, cenv["WAYLAND_DISPLAY"]))
+        try:
+            compositor, base, manager = (wire.bind(g) for g in ("wl_compositor", "xdg_wm_base", "rouge_window_shape_manager_v1"))
+            surface, xdg, toplevel, shape = (wire.new_id() for _ in range(4))
+            wire.send(compositor, 0, struct.pack("<I", surface))
+            wire.send(base, 2, struct.pack("<II", xdg, surface))
+            wire.send(xdg, 1, struct.pack("<I", toplevel))
+            wire.send(manager, 1, struct.pack("<II", shape, toplevel))
+            wire.send(shape, 1, struct.pack("<I", 10))
+            took = wire.sync()
+            wire.send(shape, 4, struct.pack("<I", 1))
+            refused = not wire.sync()
+            check(took and refused and wire.error is not None and wire.error[0] == 1 and byid(i3)["mapped"],
+                  f"{name}: an appearance on a shape object of version 1 is a protocol error, the version's own requests are not: {took}, {wire.error} (T812)")
+        finally:
+            wire.close()
+    finally:
+        for p in probes:
+            p.close()
+        stop(comp, log)
 
 
 def shape_review(renderer, target, work):
@@ -5954,7 +9675,7 @@ def scales(renderer, target, work):
             got = q(ctl, {"cmd": "set_scale", "scale": scale})
             check(got.get("ok") and got.get("scale") == scale and (got.get("output") or {}).get("logical") == [SIZE[0] // scale, SIZE[1] // scale],
                   f"{name}: set_scale {scale} at run time answers the new scale and size in points: {got} (live change, set_scale {scale})")
-            told = a("scale-told")
+            told = told_scale(a, f"buffer {scale} ")
             check(told.startswith(f"buffer {scale} "), f"{name}: after the change, a client is told {scale}: {told} (live change, told {scale})")
             a("redraw")
             b("redraw")
@@ -6268,7 +9989,7 @@ def scale_ways(renderer, target, work):
         stable(ctl)
         for way, told_a, told_b in (("shrink", "buffer 2 fractional 240", "buffer 2 "), ("exact", "buffer 2 fractional 180", "buffer 2 ")):
             got = q(ctl, {"cmd": "set_scale", "way": way})
-            ta, tb = a("scale-told"), b("scale-told")
+            ta, tb = told_scale(a, told_a), told_scale(b, told_b)
             a("redraw")
             b("redraw")
             now = stable(ctl, fresh.get(way))
@@ -6277,6 +9998,24 @@ def scale_ways(renderer, target, work):
                   f"{name}: switched to the {way} way at run time, clients told {ta} and {tb}, the picture a fresh start's: {n} pixels differ (switch, to {way})")
         got = q(ctl, {"cmd": "set_scale", "way": "sideways"})
         check(not got.get("ok") and out(ctl).get("way") == "exact", f"{name}: an unknown way is refused: {got} (switch, refusal)")
+        # The news of a change goes out before its first picture is drawn: the
+        # loop is held for 1.5 s where it goes on to that one, as a slow
+        # picture holds it, and the command is answered after that.
+        for what, asked, told in (("way", {"way": "shrink"}, "buffer 2 fractional 240"), ("scale", {"scale": 1.25, "way": "exact"}, "buffer 2 fractional 150")):
+            t0 = time.monotonic()
+            with socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as c:
+                c.settimeout(20)
+                c.connect(ctl)
+                c.sendall((json.dumps({"cmd": "set_scale", "slow_frame_ms": 1500, **asked}) + "\n").encode())
+                news = told_scale(a, told, 10, "scale-heard")
+                t1 = time.monotonic()
+                early = not select.select([c], [], [], 0)[0]
+                answer = json.loads(c.makefile().readline())
+                t2 = time.monotonic()
+            check(answer.get("ok") and news == told and early,
+                  f"{name}: a change of the {what}, the loop held for 1.5 s before its first picture: a client is told ({news}) after {(t1 - t0) * 1000:.0f} ms, "
+                  f"the command is answered after {(t2 - t0) * 1000:.0f} ms (T830)")
+        q(ctl, {"cmd": "set_scale", "scale": 1.5, "way": "exact"})
         got = q(ctl, {"cmd": "set_scale", "scale": 0.75, "way": "shrink"})
         o = out(ctl)
         check(got.get("ok") and o.get("drawn_at") == 0.75 and pic(ctl) is not None,
@@ -6419,7 +10158,10 @@ def scale_follow(renderer, target, work):
                     faults.append(f"not moved by (7, 5) from {before}: at {(w['x'], w['y'])}")
                 q(ctl, {"cmd": "test_motion", "x": (PX[0] - 4) / scale, "y": (PX[1] - 4) / scale})
                 rows = stable(ctl)
-                box = content_box(rows, int((w["x"] + 100) * scale), int((w["y"] + 50) * scale)) if rows else None
+                if not rows:
+                    faults.append(f"{(w['x'], w['y'])}: no picture that stays the same within 8 s")
+                    continue
+                box = content_box(rows, int((w["x"] + 100) * scale), int((w["y"] + 50) * scale))
                 if not box:
                     faults.append(f"{(w['x'], w['y'])}: no content")
                     continue
@@ -7005,6 +10747,104 @@ def scale_after(renderer, target, work):
         finally:
             finish(comp, log, probes, sh)
 
+    # 7. T956: after a change every window lies whole in the usable part of
+    # the screen, or as much of it as its smallest size allows with its title
+    # bar in reach, and stays so once its client chooses its size again: a
+    # configure that asks for no size (the keyboard went to another window)
+    # makes one of our apps keep within its bounds, its smallest size first.
+    # A bar of 28 points at the top; at 2 the room is 640x372, a window's own
+    # bar included. Seen first as an app's window of 600x400 that ended at 584x400,
+    # 64 points of it below the screen.
+    BAR = 28
+    MIN, WIDE = "min=420x400", "min=700x200"
+
+    def whole(r, area):
+        """Its bar and its content inside the area."""
+        return bool(r) and inside((r[0], r[1] - BAR, r[2], r[3] + BAR), area)
+
+    def with_bar(scale="1"):
+        comp, ctl, cenv, log, sh = comp_at(("--scale", scale), shell=True)
+        sh(f"layer bar top 0 {BAR} cc0000 anchor=tlr exclusive={BAR}")
+        wait_for(lambda: usable(ctl)[1] == BAR, 5)
+        return comp, ctl, cenv, log, sh
+
+    def chosen_again(ctl, cenv, probes, pr, w):
+        """The window's size and place once its client has chosen again, and
+        the configure that made it."""
+        open_probe(ctl, cenv, probes, "toplevel 100 60 33aa55")
+        pr("frame 500")
+        said = pr("states")
+        return rect(byid(ctl, w["id"]) if w else None), said
+
+    # The window, how it was placed, and what is right at 2 (None: any place
+    # where it is whole, at its own size).
+    for what, size, flags, at, want in (
+            ("too tall for its smallest height", (640, 400), f" {MIN}", None, (0, 2 * BAR, 640, 400)),
+            ("too tall for its smallest height, moved by the person", (640, 400), f" {MIN}", (500, 300), (0, 2 * BAR, 640, 400)),
+            ("too wide for its smallest width", (800, 300), f" {WIDE}", None, (0, 2 * BAR + 8, 700, 300)),
+            ("as wide as the room, moved by the person", (640, 300), "", (500, 300), None),
+            ("a little narrower than the screen", (636, 300), "", None, None),
+            ("hung over the screen's corner by the person", (500, 300), "", (1000, 600), None)):
+        comp, ctl, cenv, log, sh = with_bar()
+        probes = []
+        try:
+            pr, w = open_probe(ctl, cenv, probes, f"toplevel {size[0]} {size[1]} 3355aa server within{flags}")
+            pr("frame 500")
+            if at:
+                moved_to(ctl, w, *at)
+            r0 = rect(byid(ctl, w["id"]) if w else None)
+            scale_to(ctl, [pr], 2)
+            r1, area = rect(byid(ctl, w["id"]) if w else None), usable(ctl)
+            r2, said = chosen_again(ctl, cenv, probes, pr, w)
+            scale_to(ctl, [pr], 1)
+            r3 = rect(byid(ctl, w["id"]) if w else None)
+
+            def right(r):
+                return r == want if want else whole(r, area) and r[2:] == size
+            check(r0 and r0[2:] == size and (not at or r0[:2] == at) and right(r1),
+                  f"{name}: a window {what}, {r0} at 1, is at 2 {r1}, {want or 'whole, at its size'} is right, in {area} (T956 fitted)")
+            check(right(r2) and said.endswith("size 0 0"),
+                  f"{name}: the same window once its client has chosen its size again ({said}): {r2}, {want or 'whole, at its size'} is right, in {area} (T956 chosen again)")
+            check(r0 and r3 == r0, f"{name}: the same window back at 1: {r3}, was {r0} (T956 back)")
+        finally:
+            finish(comp, log, probes, sh)
+
+    # Taken out of a mode at 2, and opened at 2: the same. One that opened
+    # maximized has no size of its own to go back to: two thirds of the room,
+    # its smallest height, centered. One opened at 2 keeps within the room it
+    # is told from its first frame, as our apps do: 8 points in on each side.
+    tall, wide = ("tall for its smallest height", f"640 400 3355aa server within {MIN}"), ("wide for its smallest width", f"800 300 3355aa server within {WIDE}")
+    for (too, line), how, flags, want in (
+            (tall, "maximized at the change, taken out after it", "", (0, 2 * BAR, 640, 400)),
+            (wide, "maximized at the change, taken out after it", "", (0, 66, 700, 300)),
+            (tall, "always maximized until after it", " maximized", (107, 2 * BAR, 426, 400)),
+            (wide, "always maximized until after it", " maximized", (0, 90, 700, 248)),
+            (tall, "opened after it", " bounds", (8, 2 * BAR, 624, 400))):
+        opened = how.startswith("opened")
+        comp, ctl, cenv, log, sh = with_bar("2" if opened else "1")
+        probes = []
+        try:
+            pr, w = open_probe(ctl, cenv, probes, f"toplevel {line}{flags}")
+            pr("frame 500")
+            r0 = rect(byid(ctl, w["id"]) if w else None)
+            if not opened:
+                if not flags:
+                    pr("maximize")
+                    pr("frame 500")
+                scale_to(ctl, [pr], 2)
+                pr("unmaximize")
+                pr("frame 500")
+            r1, area = rect(byid(ctl, w["id"]) if w else None), usable(ctl)
+            r2, said = chosen_again(ctl, cenv, probes, pr, w)
+            check(r1 == want and r2 == want,
+                  f"{name}: a window too {too}, {how}: {r1}, and {r2} once its client has chosen its size again ({said}); {want} is right, in {area} (T956 {how.split()[0]})")
+            if not opened and not flags:
+                scale_to(ctl, [pr], 1)
+                r3 = rect(byid(ctl, w["id"]) if w else None)
+                check(r0 and r3 == r0, f"{name}: the same window back at 1: {r3}, was {r0} (T956 maximized, back)")
+        finally:
+            finish(comp, log, probes, sh)
+
 
 def scale_cost(renderer, target, work):
     """T292 stage 2: what the shrink way costs, measured and not judged
@@ -7048,6 +10888,356 @@ def scale_cost(renderer, target, work):
                 for pr in probes:
                     pr.close()
                 stop(comp, log)
+
+
+def app_scaled(renderer, target, work):
+    """T761 (D235): GTK's apps are drawn at three quarters of their size
+    (app_scale.rs), those of the versions whose text the session's switch
+    says was raised. A probe that maps GTK's library stands for one. It
+    draws at the scale it is told, through a viewport; at 1, 1.25, 1.5 and 2: the scale it is told,
+    its size in our points, its buffer shown one for one; the pointer, a
+    press held outside, the scroll, in its points; its popup where it asked
+    and kept on the screen; resized by its right and left edges, the other
+    edge staying; maximized and fullscreen to the last pixel and back; its
+    bounds; a change of scale at run time; its keys. A client of
+    no known toolkit is as it was. Which are scaled, by toolkit and by
+    switch; one that runs when the switch changes, and one whose toolkit is
+    known too late; and a finger's 100 points are 100 on the screen. Then the frame's time, scaled and not
+    (MEASURE)."""
+    from math import ceil, floor
+    near = lambda v: floor(v + 0.5)  # as the compositor rounds (round() takes a half to the even side)
+    rt = os.path.join(work, renderer + "-app-scaled")
+    os.mkdir(rt, 0o700)
+    name = renderer
+    n = [0]
+    switch = os.path.join(rt, "rouge-gtk-style")
+
+    def turn(*versions):
+        if os.path.lexists(switch):
+            os.unlink(switch)
+        if versions:
+            with open(switch, "w") as out:
+                out.write("".join(v + "\n" for v in versions))
+
+    def of(cenv, *files):
+        """A probe whose process maps files of these names."""
+        maps = []
+        for f in files:
+            at = os.path.join(rt, "libraries", f)
+            os.makedirs(os.path.dirname(at), exist_ok=True)
+            if not os.path.exists(at):
+                with open(at, "wb") as out:
+                    out.write(b"x" * 4096)
+            maps.append(at)
+        return Probe(target, dict(cenv, PROBE_MAPS=":".join(maps)) if maps else cenv)
+
+    gtk = lambda cenv: of(cenv, "libgtk-4.so.1")
+    turn("gtk-3.0", "gtk-4.0")
+
+    def comp_at(*args, env=None):
+        n[0] += 1
+        return start(renderer, target, rt, f"{renderer}-as{n[0]}", {"ROUGE_COMPOSITOR_TEST_INPUT": "1", **(env or {})}, ("--no-shell-folders", *args))
+
+    def misses(rows, ox, oy, bw, bh, clip=None):
+        """Pixels of the probe's pattern (bw x bh, from (ox, oy)) that are
+        not on the screen as they are in its buffer."""
+        w, h = clip or (len(rows[0]) // 4, len(rows))
+        return sum(pixel(rows, ox + i, oy + j) != (i & 255, j & 255, 0x33)
+                   for j in range(0, bh, 7) for i in range(0, bw, 5) if 0 <= ox + i < w and 0 <= oy + j < h)
+
+    for scale in (1, 1.25, 1.5, 2):
+        at = f"{name} at {scale}x"
+        comp, ctl, cenv, log = comp_at("--scale", str(scale))
+        pr = gtk(cenv)
+        try:
+            told = near(scale * 90)
+            k = told / 120 / scale
+            out = (near(SIZE[0] / scale), near(SIZE[1] / scale))
+            whole = (ceil(SIZE[0] / scale - 1e-6), ceil(SIZE[1] / scale - 1e-6))
+            pts = lambda v: ceil(v * k - 0.5)
+            own = lambda v: near(v / k)
+            fill = lambda v: ceil(v / k - 1e-6)
+            buf = lambda v: int(v * told / 120 + 0.5)
+            pic = lambda: png_rgba(ask(ctl, {"cmd": "picture"})["png"])[2]
+            win = lambda: window(ctl) or {}
+            corner = lambda: ask(ctl, {"cmd": "test_motion", "x": out[0] - 1, "y": out[1] - 1})
+
+            def shown(w, what):
+                """Its buffer on the screen, one for one, from its place."""
+                corner()
+                bw, bh = buf(w["own"][0]), buf(w["own"][1])
+                place = near(w["x"] * scale), near(w["y"] * scale)
+                left = lambda: misses(pic(), *place, bw, bh)
+                wait_for(lambda: left() == 0, 3)
+                check(left() == 0, f"{at}: {what}: its {bw}x{bh} buffer is shown one for one: {left()} pixels differ (one for one)")
+
+            pr("toplevel 240 160 33aa55 fractional")
+            w = win()
+            got = pr("scale-told")
+            # (A buffer scale of 1 need not be told: it is the protocol's default.)
+            check(got == f"buffer {ceil(told / 120)} fractional {told}" or (told <= 120 and got == f"buffer 0 fractional {told}"), f"{at}: the app is told {told} in 120ths: {got} (told)")
+            check(w.get("own") == [240, 160] and [w["width"], w["height"]] == [pts(240), pts(160)],
+                  f"{at}: its 240x160 are {pts(240)}x{pts(160)} of our points: {w.get('own')}, {w['width']}x{w['height']} (size)")
+            shown(w, "as it opens")
+
+            # The pointer, in its points; then a press held outside it.
+            pos = lambda: [int(v) for v in pr("pointer").split()[-2:]]
+            ask(ctl, {"cmd": "test_motion", "x": w["x"] + 60, "y": w["y"] + 30})
+            got, want = pos(), [int(60 / k + 0.5), int(30 / k + 0.5)]
+            check(got == want, f"{at}: the pointer 60, 30 points into it is at {want} for it: {got} (pointer)")
+            ask(ctl, {"cmd": "test_button", "x": w["x"] + 60, "y": w["y"] + 30, "state": "press"})
+            ask(ctl, {"cmd": "test_motion", "x": w["x"] - 30, "y": w["y"] - 15})
+            got = pos()
+            check(all(abs(g + v / k) <= 0.51 for g, v in zip(got, (30, 15))), f"{at}: held and moved 30, 15 points outside, it is told as far in its own: {got} (pointer held)")
+            ask(ctl, {"cmd": "test_button", "x": w["x"] - 30, "y": w["y"] - 15, "state": "release"})
+            ask(ctl, {"cmd": "test_motion", "x": w["x"] + w["width"] - 1, "y": w["y"] + w["height"] - 1})
+            got = pos()
+            check(230 < got[0] < 240 and 150 < got[1] < 160, f"{at}: at its far corner the pointer is over it, at {got} of 240x160 (pointer, far corner)")
+            ask(ctl, {"cmd": "test_motion", "x": w["x"] + 60, "y": w["y"] + 30})
+            pr("scrolled-reset")
+            ask(ctl, {"cmd": "test_axis", "source": "finger", "dy": 30.0})
+            got = pr("scrolled").split()
+            check(abs(float(got[2]) - 30 / k) < 0.05, f"{at}: a finger's 30 points are {30 / k:.1f} of its own, 30 on the screen: {got[2]} (scroll)")
+            ask(ctl, {"cmd": "test_key", "code": 30})
+            got = pr("keys")
+            check(got.startswith("keys 1 "), f"{at}: a key goes to it: {got} (keys)")
+
+            # A popup above its point (10, 0): there; and a taller one kept
+            # on the screen, sliding down over it.
+            RED = (0xff, 0, 0)
+            r = pr("popup-up 60 40 ff0000")
+            corner()
+            px, py = (int(v) for v in r.split()[1:3])
+            box = [near(w["x"] * scale) + near(px * told / 120), near(w["y"] * scale) + near(py * told / 120), buf(60), buf(40)]
+            rows = pic()
+            inside = [pixel(rows, box[0] + 2, box[1] + 2), pixel(rows, box[0] + box[2] - 3, box[1] + box[3] - 3)]
+            outside = [pixel(rows, box[0] - 3, box[1] + 5), pixel(rows, box[0] + box[2] + 2, box[1] + 5), pixel(rows, box[0] + 5, box[1] - 3)]
+            check(py == -40 and all(close(p, RED) for p in inside) and not any(close(p, RED) for p in outside),
+                  f"{at}: its popup is above its edge, {box[2]}x{box[3]} pixels at {box[:2]}: told {px} {py}, inside {inside}, outside {outside} (popup)")
+            ask(ctl, {"cmd": "test_motion", "x": w["x"] + (px + 30) * k, "y": w["y"] + (py + 20) * k})
+            got = pos()
+            check(got == [30, 20], f"{at}: the pointer in the middle of its popup is at 30 20 of it: {got} (popup, pointer)")
+            pr("popup-destroy")
+            tall = own(w["y"]) + 60
+            r = pr(f"popup-up 60 {tall} ff0000")
+            corner()
+            px, py = (int(v) for v in r.split()[1:3])
+            top = pixel(pic(), near(w["x"] * scale) + near((px + 30) * told / 120), 2)
+            check(-w["y"] / k <= py < -w["y"] / k + 1 and close(top, RED),
+                  f"{at}: a popup too tall for the room above is kept on the screen from its top: told {py}, the top {-w['y'] / k:.1f} away, the pixel there {top} (popup kept)")
+            pr("popup-destroy")
+
+            # Resized by its right edge, then its left one, the other staying.
+            for edge, by, what in ((8, 30, "right"), (4, -30, "left")):
+                w = win()
+                x, y = w["x"] + 40, w["y"] + 40
+                ask(ctl, {"cmd": "test_button", "x": x, "y": y, "state": "press"})
+                pr("serial")
+                pr(f"resize {edge}")
+                ask(ctl, {"cmd": "test_motion", "x": x + by, "y": y})
+                pr("frame 500")
+                ask(ctl, {"cmd": "test_button", "x": x + by, "y": y, "state": "release"})
+                pr("frame 500")
+                v = win()
+                want = w["width"] + 30
+                stays = (v["x"] == w["x"]) if edge == 8 else (v["x"] + v["width"] == w["x"] + w["width"])
+                check(v["width"] == want and v["own"] == [own(want), w["own"][1]] and v["height"] == w["height"] and stays,
+                      f"{at}: its {what} edge dragged 30 points: {w['width']} to {v['width']} wide ({v['own']} of its own), at {w['x']} then {v['x']}, the other edge staying: {stays} (resize)")
+                shown(v, f"resized by its {what} edge")
+
+            # Maximized, fullscreen: the screen to its last pixel; and back.
+            back = win()
+            for on, off, what in (("maximize", "toggle-maximize 2", "maximized"), ("fullscreen on", "fullscreen off", "fullscreen")):
+                pr(on)
+                pr("frame 500")
+                v = win()
+                corner()
+                rows = pic()
+                edges = [misses(rows, 0, 0, buf(v["own"][0]), buf(v["own"][1])), pixel(rows, 4, SIZE[1] - 1), pixel(rows, SIZE[0] - 1, 4)]
+                full = whole if what == "fullscreen" else out
+                ok = edges[1] == (4, (SIZE[1] - 1) & 255, 0x33) and edges[2] == ((SIZE[0] - 1) & 255, 4, 0x33)
+                check(0 <= v["width"] - full[0] <= 1 and 0 <= v["height"] - full[1] <= 1 and v["own"] == [fill(full[0]), fill(full[1])] and edges[0] == 0 and ok,
+                      f"{at}: {what}, it is asked for {fill(full[0])}x{fill(full[1])} of its points and covers the screen: {v['own']}, {v['width']}x{v['height']} of {full}, {edges} ({what})")
+                if what == "fullscreen":
+                    pr(off)
+                else:
+                    ask(ctl, {"cmd": "test_quiet_over"})
+                    pr(off)
+                pr("frame 500")
+                v = win()
+                check([v[c] for c in ("x", "y", "width", "height")] == [back[c] for c in ("x", "y", "width", "height")],
+                      f"{at}: back from {what}, where and as large as it was: {[v[c] for c in ('x', 'y', 'width', 'height')]} (back from {what})")
+
+            # A client of no known toolkit.
+            other = subprocess.Popen([os.path.join(target, "examples", "test-client"), "64", "64", "336699", "other"], env=cenv, stdout=subprocess.DEVNULL)
+            try:
+                o = wait_for(lambda: (v := window(ctl, "org.rouge.CompositorTest")) and v["mapped"] and v, 5) or {}
+                check(o.get("factor") == 1 and [o["width"], o["height"]] == o["own"] == [64, 64], f"{at}: a client of no known toolkit is as it draws itself: {o.get('factor')}, {o.get('own')} (others)")
+            finally:
+                other.terminate()
+                other.wait(5)
+
+            # Another scale while it is open.
+            to = {1: 2, 1.25: 1.5, 1.5: 1, 2: 1.5}[scale]
+            before = win()
+            ask(ctl, {"cmd": "set_scale", "scale": to})
+            pr("frame 500")
+            pr("redraw")
+            pr("frame 500")
+            v, got = win(), pr("scale-told")
+            check(got.endswith(f"fractional {near(to * 90)}") and abs(v["width"] - before["width"]) <= 1,
+                  f"{at}: the screen's scale made {to}: it is told {near(to * 90)} and stays {before['width']} points wide: {got}, {v['width']} (new scale)")
+            scale, told = to, near(to * 90)
+            k, out = told / 120 / to, (near(SIZE[0] / to), near(SIZE[1] / to))
+            shown(v, "after it")
+        finally:
+            pr.close()
+            stop(comp, log)
+
+    # Its bounds.
+    comp, ctl, cenv, log = comp_at()
+    pr = gtk(cenv)
+    try:
+        pr("toplevel 3000 3000 33aa55 bounds")
+        w = window(ctl) or {}
+        room = [side - 2 * 8 for side in SIZE]  # what every window is told it has: 8 points clear at each end (T668)
+        check(w.get("own") == [side * 4 // 3 for side in room] and [w["width"], w["height"]] == [ceil((side * 4 // 3) * 0.75 - 0.5) for side in room],
+              f"{name}: an app that keeps within its bounds fills the room it is told, {room}, and no more: {w.get('own')} of its own, {w.get('width')}x{w.get('height')} (bounds)")
+    finally:
+        pr.close()
+        stop(comp, log)
+
+    # Which are scaled: by toolkit, and by the switch as it was when each connected.
+    comp, ctl, cenv, log = comp_at()
+    try:
+        ask(ctl, {"cmd": "set_scrolling", "gain": 1, "v_half": 0, "top": 1})
+        clock = 5_000_000_000
+
+        def factor_of(*files):
+            pr = of(cenv, *files)
+            pr("toplevel 300 300 3355aa fractional")
+            return pr, window(ctl) or {}
+
+        def gone(pr):
+            pr.close()
+            wait_for(lambda: not ask(ctl, {"cmd": "windows"})["windows"], 3)
+
+        four, three, both = ("gtk-4.0",), ("gtk-3.0",), ("gtk-3.0", "gtk-4.0")
+        for versions, files, want in ((both, ("libgtk-4.so.1",), 0.75), (both, ("libgtk-4.so.1", "libadwaita-1.so.0"), 0.75), (both, ("libgtk-3.so.0",), 0.75),
+                                      (both, ("libgtk-3.so.0", "libxul.so"), 1), (both, ("libgtk-3.so.0", "chrome_100_percent.pak"), 1),
+                                      (both, ("libQt6Widgets.so.6",), 1), (both, ("libQt6Widgets.so.6", "libgtk-3.so.0"), 1), (both, ("libQt6Quick.so.6",), 1),
+                                      (both, ("libgtk-3.so.0", "libdecor-0.so.0"), 1), (both, ("libgtk-3.so.0", "libSDL2-2.0.so.0"), 1), (both, (), 1),
+                                      (four, ("libgtk-4.so.1",), 0.75), (four, ("libgtk-3.so.0",), 1), (three, ("libgtk-4.so.1",), 1), (three, ("libgtk-3.so.0",), 0.75),
+                                      ((), ("libgtk-4.so.1",), 1), ((), ("libgtk-3.so.0",), 1)):
+            turn(*versions)
+            pr, w = factor_of(*files)
+            told = pr("scale-told")
+            side = int(300 * want)
+            check(w.get("factor") == want and [w.get("width"), w.get("height")] == [side, side] and told.endswith(f"fractional {int(120 * want)}"),
+                  f"{name}: switch {versions or 'off'}: a client that maps {files or 'none of them'} is drawn at {w.get('factor')} (want {want}), "
+                  f"{w.get('width')}x{w.get('height')}, and told {told} (which apps)")
+            if want != 1:
+                # Its content moves as far as the finger, by what its toolkit makes of it.
+                by = 2.5 if "libgtk-4.so.1" in files else 300 ** (2 / 3) / 10
+                ask(ctl, {"cmd": "test_motion", "x": w["x"] + 100, "y": w["y"] + 100})
+                pr("scrolled-reset")
+                clock += 1_000_000
+                for i in range(11):
+                    clock += 8_000 if i < 10 else 400_000
+                    ask(ctl, {"cmd": "test_scroll", "source": "finger", "dy": 10 if i < 10 else 0, "time_us": clock})
+                moved = float(pr("scrolled").split()[2]) * by * want
+                check(abs(moved - 100) < 0.2, f"{name}: {files[0]}: 100 points of a finger move its content by {moved:.2f} points of the screen (which apps, scroll)")
+            gone(pr)
+
+        # Switched while an app runs: it stays as it is, its next window too, and the next app follows.
+        for before, after, want in ((both, (), 0.75), ((), both, 1)):
+            turn(*before)
+            pr, w = factor_of("libgtk-4.so.1")
+            turn(*after)
+            pr("extra 1 200 150 aa5533")
+            kept = [x.get("factor") for x in ask(ctl, {"cmd": "windows"})["windows"]]
+            check(w.get("factor") == want and kept == [want, want], f"{name}: the switch changed while an app runs: it was at {w.get('factor')}, and its two windows are at {kept} (want {want}) (switched)")
+            gone(pr)
+            pr, w = factor_of("libgtk-4.so.1")
+            check(w.get("factor") == (1 if want != 1 else 0.75), f"{name}: the next app follows it: {w.get('factor')} (switched)")
+            gone(pr)
+
+        # Switched between an app's connection and its first window: as it was when it connected, by
+        # when it has read its style file or is about to.
+        for before, after, want in ((both, (), 0.75), ((), both, 1)):
+            turn(*before)
+            pr = gtk(cenv)
+            pr("scrolled")  # (Answered: it is connected.)
+            turn(*after)
+            pr("toplevel 300 300 3355aa fractional")
+            w = window(ctl) or {}
+            check(w.get("factor") == want, f"{name}: the switch changed after an app connected and before its first window: {w.get('factor')} (want {want}) (connected)")
+            gone(pr)
+
+        # What is no plain file counts as none, and holds nobody up.
+        for what in ("a pipe", "a link", "a folder"):
+            turn()
+            if what == "a pipe":
+                os.mkfifo(switch)
+            elif what == "a folder":
+                os.mkdir(switch)
+            else:
+                with open(os.path.join(rt, "elsewhere"), "w") as out:
+                    out.write("gtk-4.0\n")
+                os.symlink(os.path.join(rt, "elsewhere"), switch)
+            pr, w = factor_of("libgtk-4.so.1")
+            check(w.get("factor") == 1, f"{name}: a switch that is {what} is none: {w.get('factor')} (switch)")
+            gone(pr)
+            if what == "a folder":
+                os.rmdir(switch)
+    finally:
+        stop(comp, log)
+
+    # Known too late, its toolkit counts for nothing, for good.
+    turn("gtk-3.0", "gtk-4.0")
+    comp, ctl, cenv, log = comp_at(env={"ROUGE_COMPOSITOR_TEST_TOOLKIT_MS": "400"})
+    pr = gtk(cenv)
+    try:
+        pr("toplevel 300 300 3355aa fractional")
+        first = (window(ctl) or {}).get("factor")
+        time.sleep(0.6)
+        pr("extra 1 200 150 aa5533")
+        after = [x.get("factor") for x in ask(ctl, {"cmd": "windows"})["windows"]]
+        check(first == 1 and after == [1, 1], f"{name}: an app whose toolkit is known too late is not scaled: {first}, and its windows once it is: {after} (late)")
+    finally:
+        pr.close()
+        stop(comp, log)
+
+    # One that knows whole scales only draws at 1 and is shrunk: smoothed, in
+    # both renderers (pixman has one filter for both ways; T761).
+    comp, ctl, cenv, log = comp_at("--scale", "1")
+    pr = gtk(cenv)
+    try:
+        pr("toplevel 240 160 33aa55 whole")
+        w = window(ctl) or {}
+        got = wait_for(lambda: (f := ask(ctl, {"cmd": "frames"}).get("frames", {}).get("sharp")) == [renderer != "pixman", None] and f, 3) or ask(ctl, {"cmd": "frames"}).get("frames", {}).get("sharp")
+        check([w.get("width"), w.get("height")] == [180, 120] and got == [renderer != "pixman", None],
+              f"{name}: an app that draws at 1 is shown at three quarters, {w.get('width')}x{w.get('height')}, the filter it is shrunk with smoothed: {got} (whole scales)")
+    finally:
+        pr.close()
+        stop(comp, log)
+
+    # The frame's time: the same pixels, from an app scaled and one that is not.
+    for kind, size, what in ((of, "900 600", "not scaled"), (gtk, "1200 800", "at three quarters")):
+        comp, ctl, cenv, log = comp_at("--size", "2560x1600", "--scale", "2")
+        prs = []
+        try:
+            for _ in range(4):
+                prs.append(kind(cenv))
+                prs[-1](f"toplevel {size} 33aa55 fractional")
+            time.sleep(0.5)
+            ask(ctl, {"cmd": "bench", "frames": 5}, timeout=120)
+            ms = sorted(ask(ctl, {"cmd": "bench", "frames": 60}, timeout=300).get("ms") or [0])
+            print(f"MEASURE {name}: four windows of 1800x1200 pixels on 2560x1600, {what}: a whole frame p50 {ms[len(ms) // 2]:.2f} ms, p95 {ms[int(len(ms) * 0.95) - 1]:.2f} ms", flush=True)
+        finally:
+            for p in prs:
+                p.close()
+            stop(comp, log)
 
 
 def scale_review(renderer, target, work):
@@ -7925,7 +12115,8 @@ def display_props(renderer, target, work):
 def control_file(renderer, target, work):
     """T303: the control socket's file. A stale one (its compositor died
     and left it) is taken over at start; the compositor's own goes at a
-    clean stop and when it dies of a fatal signal."""
+    clean stop and when it dies of a fatal signal. And a connection to it
+    that has ended goes at once."""
     rt = os.path.join(work, renderer + "-control-file")
     os.mkdir(rt, 0o700)
     name = renderer
@@ -7944,6 +12135,28 @@ def control_file(renderer, target, work):
     comp, _, _, log = start(renderer, target, rt, tag)
     ok = wait_for(ready, 10)
     check(ok, f"{name}: a stale control socket left at the path is taken over at start (the task's list)")
+    with socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as kept:
+        kept.settimeout(10)
+        kept.connect(path)
+        lines = kept.makefile("rwb", buffering=0)
+
+        def held():
+            """Its sockets, once it has looked at every connection that
+            ended before this: it may answer the first request ahead of
+            that, in the same turn of its loop, the second only in a later."""
+            for _ in range(2):
+                lines.write(b'{"cmd":"info"}\n')
+                if not json.loads(lines.readline()).get("ok"):
+                    raise RuntimeError("info: not answered")
+            return sockets(comp)
+
+        rest = held()
+        for _ in range(40):
+            if not ask(path, {"cmd": "info"}).get("ok"):
+                raise RuntimeError("info: not answered")
+        now = held()
+        check(now == rest, f"{name}: a connection that has ended is let go of at once: {now} sockets after 40 of them, {rest} before")
+        lines.close()
     comp.send_signal(signal.SIGTERM)
     try:
         rc = comp.wait(10)
@@ -7968,12 +12181,92 @@ def control_file(renderer, target, work):
             os.unlink(path)
 
 
+SCHED_CALLS = {"x86_64": (314, 315), "aarch64": (274, 275)}
+
+
+class SchedAttr(ctypes.Structure):
+    """The kernel's struct sched_attr, since 5.3."""
+    _fields_ = [("size", ctypes.c_uint32), ("policy", ctypes.c_uint32), ("flags", ctypes.c_uint64), ("nice", ctypes.c_int32),
+                ("priority", ctypes.c_uint32), ("runtime", ctypes.c_uint64), ("deadline", ctypes.c_uint64), ("period", ctypes.c_uint64),
+                ("util_min", ctypes.c_uint32), ("util_max", ctypes.c_uint32)]
+
+
+def speed(renderer, target, work):
+    """T1513, T1577: the compositor asks for a fast core and for short turns
+    for the thread that draws, and for nothing else: none of its other threads
+    and none of the programs it starts has either. A kernel without the option
+    of the first refuses it, which is said once and is no fault; one before
+    6.12 has no turns to set, and the second is not judged there."""
+    libc = ctypes.CDLL(None, use_errno=True)
+    set_nr, get_nr = SCHED_CALLS[os.uname().machine]
+    size = ctypes.sizeof(SchedAttr)
+
+    def asked(tid):
+        a = SchedAttr()
+        if libc.syscall(get_nr, tid, ctypes.byref(a), size, 0) != 0:
+            raise OSError(ctypes.get_errno(), f"sched_getattr {tid}")
+        return a
+
+    def least(tid):
+        """The least speed that a thread asks for, and its nice value."""
+        a = asked(tid)
+        return a.util_min, a.nice
+
+    # What this kernel takes: asked for this thread itself, with the policy and the values it has
+    # (flags: keep policy, keep params, a least speed), and none as the least.
+    a = SchedAttr(size=size, flags=0x08 | 0x10 | 0x20)
+    takes = libc.syscall(set_nr, 0, ctypes.byref(a), 0) == 0
+    # And whether it has turns to set: asked for this thread, read back, and given up again (0).
+    turn = 300_000
+    a = SchedAttr(size=size, nice=least(0)[1], runtime=turn)
+    has_turns = libc.syscall(set_nr, 0, ctypes.byref(a), 0) == 0 and asked(0).runtime == turn
+    a.runtime = 0
+    libc.syscall(set_nr, 0, ctypes.byref(a), 0)
+    rt = os.path.join(work, renderer + "-speed")
+    os.mkdir(rt, 0o700)
+    name = renderer
+    comp, ctl, _, log = start(renderer, target, rt, name, None, ("--shell", "sleep 60"))
+    try:
+        if not wait_for(lambda: os.path.exists(ctl) and ask(ctl, {"cmd": "info"}).get("ok"), 15):
+            raise RuntimeError("speed: the compositor did not start")
+
+        def children():
+            with open(f"/proc/{comp.pid}/task/{comp.pid}/children") as f:
+                return [int(p) for p in f.read().split()]
+
+        if not wait_for(children, 10):
+            raise RuntimeError("speed: the program it was to start is not there")
+        main, nice = least(comp.pid)
+        others = {int(t): least(int(t))[0] for t in os.listdir(f"/proc/{comp.pid}/task") if int(t) != comp.pid}
+        started = {p: least(p)[0] for p in children()}
+        said = [line for line in open(log.name) if "fast core" in line or "core's speed" in line]
+        want = 512 if takes else 0
+        check(main == want and nice == least(0)[1] and len(said) == 1 and ("no request" in said[0]) != takes,
+              f"{name}: the thread that draws asks for half the fastest core's speed where the kernel takes it ({takes}): {main}, nice {nice}, said {said} (T1513)")
+        check((others or renderer == "pixman") and started and not any(others.values()) and not any(started.values()),
+              f"{name}: none of its {len(others)} other threads and none of the {len(started)} programs it started has the request: {others} {started} (T1513)")
+        if not has_turns:
+            print(f"UNJUDGED {name}: the thread that draws asks for short turns: this kernel has none to set (T1577)", flush=True)
+            return
+        check(asked(comp.pid).runtime == turn and nice == least(0)[1],
+              f"{name}: the thread that draws asks for turns of 0.3 ms, its nice value as it was: {asked(comp.pid).runtime} ns, nice {nice} (T1577)")
+        others = {t: asked(t).runtime for t in others}
+        started = {p: asked(p).runtime for p in started}
+        check((others or renderer == "pixman") and started and turn not in others.values() and turn not in started.values(),
+              f"{name}: no other thread and no program it started has such turns: {others} {started} (T1577)")
+    finally:
+        stop(comp, log)
+
+
 def first_click(renderer, target, work):
     """T275, C1 (D213): a press on an inactive window's own surface is
     sent to its app before the window is activated, so that the app can
     tell the activating press; the window is raised and activated at that
     button's release, at once if the app takes a popup grab or asks for a
-    move with that press's serial, and never if it starts a drag with it."""
+    move with that press's serial, and never if it starts a drag with it.
+
+    T1555: a popup the window asks for during the press and shows while the
+    button is down counts as that answer too, grab or none."""
     rt = os.path.join(work, renderer + "-first-click")
     os.mkdir(rt, 0o700)
     env = {"ROUGE_COMPOSITOR_TEST_INPUT": "1"}
@@ -7998,8 +12291,9 @@ def first_click(renderer, target, work):
     def presses(pr):
         return int(pr("pointer").split()[3])
 
-    def two():
-        """A, then B over it and active; a point of A that B does not cover."""
+    def two(other=False):
+        """A, then B over it and active; a point of A that B does not cover.
+        `other`: A's app has a second window, "other"."""
         ids = []
         for rgb in ("3355aa", "aa5533"):
             pr = Probe(target, cenv)
@@ -8008,6 +12302,9 @@ def first_click(renderer, target, work):
             pr(f"toplevel 300 200 {rgb}")
             pr("frame 300")
             ids.append(next(w["id"] for w in stack() if w["id"] not in before))
+            if other and len(ids) == 1:
+                pr("d open other 100 80 cccc33")
+                pr("frame 300")
         pa, pb = probes[-2], probes[-1]
         a, b = byid(ids[0]), byid(ids[1])
         # The cascade puts B below and right of A: A's top left is A's own.
@@ -8095,6 +12392,90 @@ def first_click(renderer, target, work):
         end = (byid(ia).get("focused"), top())
         check(r == "ok" and mid == (False, ib) and end == (False, ib) and byid(ib).get("focused"),
               f"{name}: a drag out of an inactive window leaves it behind and inactive: during {mid}, after the drop {end} (C1)")
+        close_all()
+
+        # A menu without a grab (T1555), as a browser's page menu is.
+        def state():
+            return byid(ia).get("focused"), top()
+
+        pa, ia, pb, ib, at = two()
+        held(pa, at)
+        pa("order")
+        r = pa("popup 100 60 22aa22")
+        during, o = state(), pa("order").split()
+        ob = pb("order").split()
+        check(r == "ok" and during == (True, ia) and sorted(o[1:]) == ["active", "kenter"] and sorted(ob[1:]) == ["inactive", "kleave"] and pa("kfocus") == "kfocus main",
+              f"{name}: a popup without a grab, shown while the press is held, brings its window forward, active and with the keyboard: {r}, focused and top {during}, {o}; the other {ob} (T1555)")
+        release(at)
+        o = pa("order")
+        done = pa("popup-done")
+        check(o == "order release" and state() == (True, ia) and pb("order") == "order -" and done.startswith("done 0"),
+              f"{name}: and the release raises and activates nothing again, the popup staying: {o}, {done} (T1555)")
+        close_all()
+
+        pa, ia, pb, ib, at = two()
+        held(pa, at)
+        r = pa("popup 100 60 22aa22 later")
+        unseen = state()
+        check(r == "ok" and unseen == (False, ib), f"{name}: a popup asked for and not yet shown moves no window: {r}, {unseen} (T1555)")
+        pa("popup-redraw 100 60 22aa22")
+        check(state() == (True, ia), f"{name}: at its first picture, the button still down, the window comes forward: {state()} (T1555)")
+        release(at)
+        close_all()
+
+        # A tooltip: there, or asked for, before the press.
+        for shown, what in (("", "one already up, drawn again"), (" later", "one asked for before and first shown during it")):
+            pa, ia, pb, ib, at = two()
+            r = pa("popup-at 60 100 40 20 22aa22" + shown)
+            held(pa, at)
+            pa("popup-redraw 40 20 33bb33")
+            got = state()
+            check(r == "ok" and got == (False, ib), f"{name}: a popup from before the press brings no window forward, {what}: {r}, {got} (T1555)")
+            release(at)
+            check(state() == (True, ia), f"{name}: the release does, as ever: {state()}, {what} (T1555)")
+            close_all()
+
+        # A popup of another window of the same app, and one of another app.
+        pa, ia, pb, ib, at = two(other=True)
+        held(pa, at)
+        r = pa("popup 40 20 22aa22 of=other")
+        got = state()
+        check(r == "ok" and got == (False, ib), f"{name}: a popup of another window of the same app brings no window forward: {r}, {got} (T1555)")
+        release(at)
+        close_all()
+        pa, ia, pb, ib, at = two()
+        held(pa, at)
+        r = pb("popup 40 20 22aa22")
+        got = state()
+        check(r == "ok" and got == (False, ib), f"{name}: nor does another app's: {r}, {got} (T1555)")
+        release(at)
+        close_all()
+
+        # A drag leaves the window behind, also with a popup during it.
+        pa, ia, pb, ib, at = two()
+        held(pa, at)
+        r = (pa("drag"), pa("popup 100 60 22aa22"))
+        mid = state()
+        b = byid(ib)
+        over = (b["x"] + b["width"] // 2, b["y"] + b["height"] // 2)
+        ctl_ask({"cmd": "test_motion", "x": over[0], "y": over[1]})
+        release(over)
+        check(r == ("ok", "ok") and mid == (False, ib) and state() == (False, ib),
+              f"{name}: a popup the app shows during a drag brings no window forward: {r}, during {mid}, after {state()} (T1555)")
+        close_all()
+
+        # After the release, a popup of the press changes nothing: here the
+        # desktop is pressed between, and the window stays inactive.
+        pa, ia, pb, ib, at = two()
+        held(pa, at)
+        r = pa("popup-at 60 100 40 20 22aa22 later")
+        release(at)
+        desk = (SIZE[0] - 10, SIZE[1] - 10)
+        ctl_ask({"cmd": "test_click", "x": desk[0], "y": desk[1]})
+        was = byid(ia).get("focused")
+        pa("popup-redraw 40 20 22aa22")
+        check(r == "ok" and was is False and byid(ia).get("focused") is False,
+              f"{name}: a popup of the press first shown after the release activates nothing: {r}, focused before {was}, after {byid(ia).get('focused')} (T1555)")
         close_all()
     finally:
         for pr in probes:
@@ -8549,7 +12930,18 @@ def shadow_reach(renderer, target, work):
     - a reach over the compositor's limit is refused (a "could not paint"
       line), and the window has the shadow made in code all the same;
     - with no painter, the shadow made in code; it reaches no further than
-      its own reach."""
+      its own reach.
+
+    T1021: the shadow made in code is not seen through a see-through window:
+    beside each side and in each corner, inside, it is as light as its body.
+    T1048: nor is a painter's, which is painted under the window too.
+
+    T795: the pieces of the shadow meet with no step. With a shadow as the
+    design states it, over one light color, at 1.25, 1.5 and 1.75 (and at 1
+    and 2, where it was so before): 4 pixels out of each side of a window,
+    from past a corner to the side's middle, no pixel differs from the next
+    by more than 2 of 255, and the side is one color between the corners."""
+    global SIZE
     rt = os.path.join(work, renderer + "-shadow-reach")
     os.mkdir(rt, 0o700)
     tp = os.path.abspath(os.path.join(target, "examples", "test-painter"))
@@ -8601,142 +12993,120 @@ def shadow_reach(renderer, target, work):
                   f"{what}: {why}: the window has the shadow made in code: 3 points out {got[0]}, 40 out {got[1]}{', refused in the log' if refused else ''} (T329)")
         return body
 
+    def made_dark(scale):
+        # The shadow made in code follows the window's appearance, and its line with it: just
+        # outside the edge, a dark window's is nearly black, a light one's a shade of the ground.
+        comp, ctl, cenv, log = start(renderer, target, rt, f"{renderer}-shadow-dark-{scale}", env,
+                                     ("--no-shell-folders",) + (("--scale", str(scale)) if scale != 1 else ()))
+        pr = Probe(target, cenv)
+        try:
+            pr("toplevel 120 80 3355aa")
+            for c in (f"shape radius {R}", "shape commit"):
+                pr(c)
+            w = window(ctl)
+
+            def line():
+                rows = png_rgba(ask(ctl, {"cmd": "picture"})["png"])[2]
+                return pixel(rows, int(w["x"] * scale) - 1, int((w["y"] + 40) * scale))
+            wait_for(lambda: sum(line()) < 0.8 * sum(BACK), 5)
+            light = line()
+            pr("shape appearance 1")
+            pr("shape commit")
+            ok = wait_for(lambda: sum(line()) < 0.2 * sum(BACK), 5)
+            check(ok and 0.35 * sum(BACK) < sum(light) < 0.8 * sum(BACK),
+                  f"{renderer} at {scale}x: with no painter, the line outside the edge of a light window {light}, of a dark one {line()}, over {BACK} (T622, T812)")
+        finally:
+            pr.close()
+            stop(comp, log)
+
+    def under(scale, painted):
+        # A see-through window over one color, with no painter (T1021), and with one whose shadow is
+        # black and is painted under the window too (T1048).
+        shell = ("--shell", f"{tp} --set a --shadow-under") if painted else ()
+        comp, ctl, cenv, log = start(renderer, target, rt, f"{renderer}-shadow-under-{scale}{'-painted' if painted else ''}", env,
+                                     ("--no-shell-folders",) + shell + (("--scale", str(scale)) if scale != 1 else ()))
+        pr = Probe(target, cenv)
+        try:
+            pr("toplevel 240 160 80ffffff")
+            for c in (f"shape radius {R}", "shape commit"):
+                pr(c)
+            w = window(ctl)
+            px = lambda v: math.floor(v * scale + 0.5)
+            x0, y0, x1, y1 = px(w["x"]), px(w["y"]), px(w["x"] + 240), px(w["y"] + 160)
+            pic = lambda: png_rgba(ask(ctl, {"cmd": "picture"})["png"])[2]
+            # Its shadow is there, beside it: the painter's, 20 points out too, where the one made in
+            # code does not reach.
+            beside = lambda d: pixel(pic(), x0 - px(d), (y0 + y1) // 2)
+            there = wait_for((lambda: close(beside(20), BLACK)) if painted else (lambda: sum(beside(3)) < sum(BACK) - 15), 5)
+            rows = pic()
+            # Beside the pointer, which stands in the middle.
+            body = pixel(rows, x0 + px(60), y0 + px(50))
+            c, m = px(6), px(40)
+            inside = {"left": (x0, y0 + m), "top": (x0 + m, y0), "right": (x1 - 1, y0 + m), "bottom": (x0 + m, y1 - 1),
+                      "top left": (x0 + c, y0 + c), "top right": (x1 - 1 - c, y0 + c), "bottom left": (x0 + c, y1 - 1 - c), "bottom right": (x1 - 1 - c, y1 - 1 - c)}
+            off = {k: pixel(rows, *p) for k, p in inside.items() if not close(pixel(rows, *p), body, 1)}
+            check(there and close(body, over("80ffffff", BACK), 2) and not off,
+                  f"{renderer} at {scale}x: with {'a painter that paints the shadow under it too' if painted else 'no painter'}, a see-through window is as light "
+                  f"at its sides and corners as in its body, {body}: {off or 'all eight'}{'' if there else ', no shadow beside it'} ({'T1048' if painted else 'T1021'})")
+        finally:
+            pr.close()
+            stop(comp, log)
+
+    for scale in (1, 1.5, 2):
+        under(scale, False)
+        under(scale, True)
     for scale in (1, 2):
         case("design", scale, f"{tp} --set a --shadow-reach 59", accepted)
         case("refused", scale, f"{tp} --set a --shadow-reach 140", made_in_code("a shadow refused"))
         case("none", scale, None, made_in_code("no painter"))
+        made_dark(scale)
 
-
-def corners_any(renderer, target, work):
-    """T377: a window with a declared radius has round corners whatever its
-    buffer. On GLES they are cut in a shader as the window's surfaces are
-    drawn; pixman keeps the mask path (a copy of the client's pixels at each
-    corner times the painter's mask), which needs a shared-memory buffer
-    shown whole, and says so in its log when it cannot round.
-
-    The buffer here goes through a viewport. That stands in for a dmabuf,
-    which the headless backend cannot be given (it offers linux-dmabuf only
-    with a hardware render node); the mask path refuses both for the same
-    reason (not shared memory shown whole), and the shader never looks at
-    the buffer. At 1 (a buffer of twice the size, shrunk by the viewport),
-    1.25, 1.5, 1.75 and 2 (a buffer of the scale's size, shown one for one):
-    - on GLES, a pixel just inside each corner of the window's rectangle,
-      outside the curve, is what is behind the window, and one inside the
-      curve is the window's; on pixman the corners stay the window's;
-    - the shadow is drawn (a point out of the window's left edge);
-    - `radius_drawn` says what is drawn: the radius on GLES, 0 on pixman,
-      whose log says once that it cannot round this window.
-    On GLES, a shared-memory window's corners drawn by the shader and by
-    pixman's mask path (both in this job) are compared pixel by pixel at 1
-    and 2; the largest difference is printed (MEASURE) and bounded."""
-    rt = os.path.join(work, renderer + "-corners-any")
-    os.mkdir(rt, 0o700)
-    tp = os.path.abspath(os.path.join(target, "examples", "test-painter"))
-    env = {"ROUGE_COMPOSITOR_TEST_INPUT": "1"}
-    BACK, BLACK, C1, R = (40, 46, 58), (0, 0, 0), (0x33, 0x55, 0xaa), 16
-    W, H = 300, 200
-    seq = [0]
-
-    def text(log):
-        log.flush()
-        return open(log.name, errors="replace").read()
-
-    def comp_at(r, scale):
-        seq[0] += 1
-        args = ("--no-shell-folders", "--shell", f"{tp} --set a") + (("--scale", str(scale)) if scale != 1 else ())
-        return start(r, target, rt, f"{renderer}-ca{seq[0]}-{r}", env, args)
-
-    def opened(ctl, cenv, line):
-        pr = Probe(target, cenv)
-        pr(line)
-        w = window(ctl)
-        ask(ctl, {"cmd": "test_click", "x": w["x"] + W // 2, "y": w["y"] + H // 2})
-        # The radius through the shape protocol, as kit's apps declare it.
-        pr(f"shape radius {R}")
-        pr("shape commit")
-        return pr, w
-
-    def shape_of(ctl, i):
-        w = next((w for w in ask(ctl, {"cmd": "windows"})["windows"] if w["id"] == i), {})
-        return w.get("shape") or {}
-
-    def corners_px(w, scale, d):
-        """Device pixels `d` in from each corner of the window's rectangle."""
-        x0, y0 = round(w["x"] * scale), round(w["y"] * scale)
-        x1, y1 = round((w["x"] + w["width"]) * scale) - 1, round((w["y"] + w["height"]) * scale) - 1
-        return [(x0 + d, y0 + d), (x1 - d, y0 + d), (x0 + d, y1 - d), (x1 - d, y1 - d)]
-
+    size0 = SIZE
     for scale in (1, 1.25, 1.5, 1.75, 2):
-        comp, ctl, cenv, log = comp_at(renderer, scale)
-        pr = None
+        SIZE = (round(640 * scale), round(420 * scale))
+        probes = []
+        args = ("--no-shell-folders", "--shell", f"{tp} --set s --design-shadow", "--scale", str(scale))
+        comp, ctl, cenv, log = start(renderer, target, rt, f"{renderer}-seams-{scale}", env, args)
         try:
-            pr, w = opened(ctl, cenv, f"toplevel {W} {H} 3355aa fractional")
-            k = 2 if scale == 1 else scale
-            bw, bh = round(W * k), round(H * k)
-            got = pr(f"view 0 0 {bw} {bh} {W} {H} {bw} {bh}")
-            w = window(ctl)
-            mid = (int((w["x"] - 3) * scale), int((w["y"] + H // 2) * scale))
+            for line in ("toplevel 620 400 f0f0f0", "toplevel 300 200 2b2b30"):
+                probes.append(Probe(target, cenv))
+                probes[-1](line)
+            probes[-1]("shape radius 18")
+            probes[-1]("shape commit")
+            ask(ctl, {"cmd": "test_motion", "x": 636, "y": 416})
             pic = lambda: png_rgba(ask(ctl, {"cmd": "picture"})["png"])[2]
-            shadow = wait_for(lambda: close(pixel(pic(), *mid), BLACK), 5)
-            time.sleep(0.3)
+            wide = next(w for w in ask(ctl, {"cmd": "windows"})["windows"] if w["width"] == 620)
+            w = next(w for w in ask(ctl, {"cmd": "windows"})["windows"] if w["width"] == 300)
+            px = lambda v: math.floor(v * scale + 0.5)
+            x0, y0, x1, y1 = px(w["x"]), px(w["y"]), px(w["x"] + 300), px(w["y"] + 200)
+            # The painter's shadow reaches further than the one made in code.
+            below = (px(w["x"] + 150), min(px(w["y"] + 225), SIZE[1] - 1))
+            there = wait_for(lambda: pixel(pic(), *below)[0] < 0xf0 - 2, 8, 0.1)
+            time.sleep(0.2)
             rows = pic()
-            outside = [pixel(rows, *q) for q in corners_px(w, scale, 2)]
-            inside = [pixel(rows, *q) for q in corners_px(w, scale, int(R * scale / 2))]
-            s = shape_of(ctl, w["id"])
-            what = f"{renderer} at {scale}: a window drawn through a viewport ({bw}x{bh} shown at {W}x{H} points)"
-            check(got == "ok" and shadow, f"{what}: its shadow is drawn ({pixel(rows, *mid)} 3 points out of its left edge) (T377)")
-            if renderer == "gles":
-                check(all(close(c, BACK) for c in outside) and all(close(c, C1) for c in inside),
-                      f"{what}: outside each corner's curve, what is behind it: {outside}; inside, the window: {inside} (T377)")
-                check(s.get("radius_drawn") == R, f"{what}: radius_drawn is the radius drawn: {s.get('radius_drawn')} (T377)")
-            else:
-                said = text(log).count("cannot round")
-                check(all(close(c, C1) for c in outside) and s.get("radius_drawn") == 0 and said == 1,
-                      f"{what}: pixman keeps square corners {outside}, radius_drawn {s.get('radius_drawn')}, and says so once in its log ({said}) (T377)")
+            light = lambda x, y: (px(wide["x"]) < x < min(SIZE[0], px(wide["x"] + 620)) - 1 and px(wide["y"]) < y < min(SIZE[1], px(wide["y"] + 400)) - 1)
+            # The picture's corners run 24 points along a side (`corner_run`, and half its middle).
+            past, run = round(10 * scale), px(24) + 1
+            worst, uneven, read = (0, None), (0, None), 0
+            for side, cross, (a, b) in (("left", x0 - 4, (y0, y1)), ("right", x1 + 3, (y0, y1)), ("top", y0 - 4, (x0, x1)), ("bottom", y1 + 3, (x0, x1))):
+                line = [(k, (cross, k) if side in ("left", "right") else (k, cross)) for k in range(a - past, b + past)]
+                line = [(k, pixel(rows, *at)[1]) for k, at in line if light(*at)]
+                read += len(line)
+                for (k, p), (_, q) in zip(line, line[1:]):
+                    worst = max(worst, (abs(p - q), f"{side}, {(k - a) / scale:.1f} points along"), key=lambda v: v[0])
+                along = [v for k, v in line if a + run <= k < b - run]
+                if along:
+                    uneven = max(uneven, (max(along) - min(along), side), key=lambda v: v[0])
+            name = f"{renderer} at {scale:g}"
+            print(f"MEASURE {name}: the shadow 4 pixels out of the window's sides: its largest step {worst}, a side's darkest and lightest apart {uneven}, {read} pixels read (T795)", flush=True)
+            check(there and read > 900 * scale and worst[0] <= 2 and uneven[0] <= 1,
+                  f"{name}: the shadow's pieces meet with no step: the largest {worst[0]} of 255 (2 allowed) at {worst[1]}, "
+                  f"one color along a side but for {uneven[0]} (1 allowed); the painter's shadow there {bool(there)} (T795)")
         finally:
-            if pr:
+            for pr in probes:
                 pr.close()
             stop(comp, log)
-
-    if renderer != "gles":
-        return
-    # The shader's corner against the mask path's, the same shared-memory
-    # window over the same background, at 1 and 2. The window draws at the
-    # scale (`whole`): the mask path's corners are copies of the client's
-    # pixels, as fine as its buffer.
-    for scale in (1, 2):
-        pics = {}
-        for r in ("gles", "pixman"):
-            comp, ctl, cenv, log = comp_at(r, scale)
-            pr = None
-            try:
-                pr, w = opened(ctl, cenv, f"toplevel {W} {H} 3355aa whole")
-                mid = (int((w["x"] - 3) * scale), int((w["y"] + H // 2) * scale))
-                pic = lambda: png_rgba(ask(ctl, {"cmd": "picture"})["png"])[2]
-                wait_for(lambda: close(pixel(pic(), *mid), BLACK) and close(pixel(pic(), *corners_px(w, scale, 2)[0]), BACK), 5)
-                time.sleep(0.3)
-                pics[r] = (pic(), window(ctl), shape_of(ctl, w["id"]).get("radius_drawn"))
-            finally:
-                if pr:
-                    pr.close()
-                stop(comp, log)
-        (a, wa, ra), (b, wb, rb) = pics["gles"], pics["pixman"]
-        side = math.ceil(1.25 * R * scale) + 2
-        worst, at = 0, None
-        for (cx, cy), (sx, sy) in zip(corners_px(wa, scale, 0), ((1, 1), (-1, 1), (1, -1), (-1, -1))):
-            for j in range(-2, side):
-                for i in range(-2, side):
-                    x, y = cx + sx * i, cy + sy * j
-                    d = max(abs(p - q) for p, q in zip(pixel(a, x, y), pixel(b, x, y)))
-                    if d > worst:
-                        worst, at = d, (x, y, pixel(a, x, y), pixel(b, x, y))
-        print(f"MEASURE gles at {scale}: the shader's corners against the mask path's (pixman), {side}x{side} device pixels a corner: "
-              f"largest difference {worst} of 255{f' at {at}' if at else ''} (T377)", flush=True)
-        # The two differ where the mask path stops: its piece is the radius
-        # a side, the curve reaches 1.25 times it (a fifth of a pixel at
-        # most there), and in 8-bit rounding.
-        check(wa == wb and ra == rb == R and worst <= 24,
-              f"gles at {scale}: the shader's corners are the mask path's within 24 of 255 (largest {worst}), radius_drawn {ra} and {rb} (T377)")
+            SIZE = size0
 
 
 def sd_continuous(p, half, r):
@@ -8758,6 +13128,356 @@ def sd_continuous(p, half, r):
     return e * (f - 1) / max(math.hypot(*g), 1e-6)
 
 
+def saturate(c):
+    l = 0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2]
+    return tuple(min(255.0, max(0.0, l + (v - l) * 2.4)) for v in c)
+
+
+def over(tint, c):
+    # The probe's pixels: premultiplied, as it fills them (probe-client.rs).
+    a = int(tint[:2], 16)
+    t = [int(tint[k:k + 2], 16) * a // 255 for k in (2, 4, 6)]
+    return tuple(round(t[k] + c[k] * (255 - a) / 255) for k in range(3))
+
+
+def cut_error(rows, w, scale, which, seen, r, back):
+    """The largest difference, over the square at a corner (`which`: tl, tr,
+    bl, br) of a window (`w`, its listed geometry), between the picture and
+    the color `seen` cut by the design's curve of radius `r` (points) over
+    the color `back`: the window's edges and the curve at the output's own
+    pixels."""
+    px = lambda v: math.floor(v * scale + 0.5)
+    x0, y0, ww, hh = px(w["x"]), px(w["y"]), px(w["width"]), px(w["height"])
+    half = (ww / 2, hh / 2)
+    side = math.ceil(1.25 * r * scale) + 1
+    worst = 0
+    for j in range(side):
+        for i in range(side):
+            x = x0 + i if which in ("tl", "bl") else x0 + ww - 1 - i
+            y = y0 + j if which in ("tl", "tr") else y0 + hh - 1 - j
+            c = max(0.0, min(1.0, 0.5 - sd_continuous((x + 0.5 - x0 - half[0], y + 0.5 - y0 - half[1]), half, r * scale)))
+            want = [c * a + (1 - c) * b for a, b in zip(seen, back)]
+            worst = max(worst, max(abs(p - q) for p, q in zip(pixel(rows, x, y), want)))
+    return round(worst)
+
+
+def buffer_format(renderer, target, work):
+    """T796: a window whose next buffer, of the same size and through shared
+    memory, has transparency where the last had none, or the reverse, is
+    drawn as its new buffer says.
+
+    What a see-through window looks like is read from a window that is
+    see-through from its first buffer. The opaque buffers' unused byte is 0:
+    read as an opacity, it would show what is behind them. A plain window
+    declares itself opaque as a whole, so that shows only where a rounded
+    window's corners are cut: there nothing is declared opaque."""
+    rt = os.path.join(work, renderer + "-buffer-format")
+    os.mkdir(rt, 0o700)
+    comp, ctl, cenv, log = start(renderer, target, rt, renderer + "-format", {"ROUGE_COMPOSITOR_TEST_INPUT": "1"})
+    BLUE, SEEN = (0x33, 0x55, 0xaa), over("80ffffff", BG)
+    OPAQUE, THROUGH = "repaint xrgb 003355aa", "repaint argb 80808080"
+    probes = []
+
+    def opened(rgb, radius):
+        pr = Probe(target, cenv)
+        probes.append(pr)
+        pr(f"toplevel 200 140 {rgb}")
+        if radius:
+            pr(f"shape radius {radius}")
+            pr("shape commit")
+        pr("frame 500")
+        return pr
+
+    def shown():
+        """A point in the body of the window, beside the pointer's arrow (the
+        window opens around it), and one inside its corner's square."""
+        w = window(ctl)
+        rows = png_rgba(ask(ctl, {"cmd": "picture"})["png"])[2]
+        return pixel(rows, w["x"] + 50, w["y"] + 100), pixel(rows, w["x"] + 6, w["y"] + 6)
+
+    def judge(what, want):
+        wait_for(lambda: all(close(a, b) for a, b in zip(shown(), want)), 2, 0.1)
+        got = shown()
+        check(all(close(a, b) for a, b in zip(got, want)), f"{what}: its body and corner are {got}, want {want} (T796)")
+
+    try:
+        for radius, kind in ((0, "a plain window"), (12, "a rounded window")):
+            name = f"{renderer}: {kind}"
+            pr = opened("80ffffff", radius)
+            wait_for(lambda: close(shown()[0], SEEN), 2, 0.1)
+            through = shown()
+            check(close(through[0], SEEN) and not any(close(c, BLUE, 20) for c in through), f"{name}, see-through from its first buffer: {through}, its body {SEEN} (T796 control)")
+            pr(OPAQUE)
+            judge(f"{name}, see-through, then opaque", (BLUE, BLUE))
+            pr.close()
+            wait_for(lambda: not ask(ctl, {"cmd": "windows"})["windows"], 3)
+            pr = opened("3355aa", radius)
+            judge(f"{name}, opaque from its first buffer", (BLUE, BLUE))
+            pr(THROUGH)
+            judge(f"{name}, opaque, then see-through", through)
+            pr(OPAQUE)
+            judge(f"{name}, then opaque again", (BLUE, BLUE))
+            pr.close()
+            wait_for(lambda: not ask(ctl, {"cmd": "windows"})["windows"], 3)
+    finally:
+        for p in probes:
+            p.close()
+        stop(comp, log)
+
+
+def corners_any(renderer, target, work):
+    """T377, T563: a window with a declared radius has the design's round
+    corners whatever its buffer and the scale, on both painters: every pixel
+    of a corner's square is the window's color times the curve's coverage at
+    the output's own pixels, over what is behind, within 4 of 255 (`cut_error`).
+
+    At 1, 1.25, 1.5, 1.75 and 2, on one compositor each:
+    - a window whose buffer goes through a viewport, as our own apps' do at
+      every scale but 1 (it was square on pixman: T563). It also stands in
+      for a dmabuf, which the headless backend cannot be given. At 1 the
+      buffer is twice the size, shrunk;
+    - the same half off the output's left edge: its two corners on it;
+    - a window with a plain buffer at the next whole scale (its corners were
+      resampled pieces on pixman at a fractional scale: T563);
+    - a window whose whole surface is the material, and an opaque window with
+      its top-left corner over it;
+    - from 2 to 1.5 while the window is shown (the one output's scale; the
+      compositor has no second).
+    `radius_drawn` is the radius each time, and the shadow is drawn.
+
+    On OpenGL ES, again at 1.5 and 2 without its rounding program
+    (`ROUGE_COMPOSITOR_TEST_NO_ROUND_PROGRAM`), as if it did not compile: the
+    same corners, cut as pixman's are."""
+    rt = os.path.join(work, renderer + "-corners-any")
+    os.mkdir(rt, 0o700)
+    tp = os.path.abspath(os.path.join(target, "examples", "test-painter"))
+    BLACK, C1, C2, R = (0, 0, 0), (0x33, 0x55, 0xaa), (0xaa, 0x55, 0x33), 16
+    ALL = ("tl", "tr", "bl", "br")
+
+    def session(scale, without):
+        name = f"{renderer} at {scale}" + (" without its program" if without else "")
+        env = {"ROUGE_COMPOSITOR_TEST_INPUT": "1", **({"ROUGE_COMPOSITOR_TEST_NO_ROUND_PROGRAM": "1"} if without else {})}
+        args = ("--no-shell-folders", "--shell", f"{tp} --set a") + (("--scale", str(scale)) if scale != 1 else ())
+        comp, ctl, cenv, log = start(renderer, target, rt, f"{renderer}-ca{scale}{'-w' if without else ''}", env, args)
+        probes = []
+        pic = lambda: png_rgba(ask(ctl, {"cmd": "picture"})["png"])[2]
+
+        def byid(i):
+            return next((w for w in ask(ctl, {"cmd": "windows"})["windows"] if w["id"] == i), {})
+
+        def opened(w, h, rgb, at, view=True, material=False):
+            """A window of `w`x`h` points at `at`, its buffer through a
+            viewport or plain, round, and its material set."""
+            pr = Probe(target, cenv)
+            probes.append(pr)
+            before = {v["id"] for v in ask(ctl, {"cmd": "windows"})["windows"]}
+            pr(f"toplevel {w} {h} {rgb}" + (" fractional" if view else ""))
+            i = next(v["id"] for v in ask(ctl, {"cmd": "windows"})["windows"] if v["id"] not in before)
+            for line in (f"shape radius {R}", f"shape drag 0 0 {w} 40", "shape commit"):
+                pr(line)
+            k = 2 if scale == 1 else scale
+            bw, bh = round(w * k), round(h * k)
+            pr(f"view 0 0 {bw} {bh} {w} {h} {bw} {bh}" if view else f"rescale {math.ceil(scale)}")
+            if material:
+                pr(f"material win rects 0 0 {w} {h} 0")
+                pr("material win commit")
+            move(i, at)
+            return pr, i
+
+        def move(i, at):
+            w = byid(i)
+            # By a point that is on the output before and after.
+            gx = w["width"] - 40
+            ask(ctl, {"cmd": "test_drag", "x": w["x"] + gx, "y": w["y"] + 20, "to_x": at[0] + gx, "to_y": at[1] + 20})
+            ask(ctl, {"cmd": "test_motion", "x": SIZE[0] / scale - 3, "y": SIZE[1] / scale - 3})
+            wait_for(lambda: (byid(i)["x"], byid(i)["y"]) == at, 3)
+
+        def judge(i, what, seen, back=BG, corners=ALL, at_scale=scale, allowed=4):
+            """Waits for the corners (a few frames), then judges them."""
+            got = {}
+
+            def right():
+                w, rows = byid(i), pic()
+                got.clear()
+                got.update({c: cut_error(rows, w, at_scale, c, seen, R, back) for c in corners})
+                return max(got.values()) <= allowed
+            wait_for(right, 3, 0.1)
+            w = byid(i)
+            drawn = (w.get("shape") or {}).get("radius_drawn")
+            check(max(got.values()) <= allowed and drawn == R,
+                  f"{name}: {what}, at {w['x']},{w['y']}: the corners are the design's curve, largest difference {got} of 255 ({allowed} allowed), radius_drawn {drawn} (T563)")
+
+        try:
+            pr, i = opened(300, 200, "3355aa", (48, 40))
+            judge(i, "through a viewport", C1)
+            w = byid(i)
+            mid = (int((w["x"] - 3) * scale), int((w["y"] + 100) * scale))
+            ok = wait_for(lambda: close(pixel(pic(), *mid), BLACK), 5)
+            check(ok, f"{name}: through a viewport: its shadow is drawn ({pixel(pic(), *mid)} 3 points out of its left edge) (T377)")
+            move(i, (-148, 40))
+            judge(i, "half off the output's left edge", C1, corners=("tr", "br"))
+            if scale == 2:
+                move(i, (48, 40))
+                ask(ctl, {"cmd": "set_scale", "scale": 1.5})
+                judge(i, "from 2 to 1.5 while shown", C1, at_scale=1.5)
+                ask(ctl, {"cmd": "set_scale", "scale": 2})
+            pr.close()
+            pr, i = opened(300, 200, "3355aa", (48, 40), view=False)
+            judge(i, "a plain buffer", C1)
+            pr.close()
+            pr, i = opened(240, 160, "ccffffff", (20, 40), material=True)
+            w = byid(i)
+            at = (int((w["x"] + 120) * scale), int((w["y"] + 80) * scale))
+            # The tint over the background's blur, saturated, once drawn.
+            want = over("ccffffff", saturate(BG))
+            wait_for(lambda: close(pixel(pic(), *at), want, 4), 3, 0.1)
+            seen = pixel(pic(), *at)
+            check(close(seen, want, 4), f"{name}: the material's middle is the tint over the saturated blur: {seen}, want {want}")
+            # The blur and the tint are each cut, one over the other: at
+            # half coverage that is a fifth of what the saturation changed
+            # (3 of 255 here) from one cut of both.
+            judge(i, f"the material {seen}", seen, allowed=6)
+            pr2, i2 = opened(200, 120, "aa5533", (140, 120))
+            judge(i2, "opaque, its top-left corner over the material", C2, back=pixel(pic(), *at), corners=("tl",))
+            text = open(log.name, errors="replace").read()
+            check(("no rounding program (test)" in text) == without and "could not be cut" not in text,
+                  f"{name}: the way asked, and no corner that could not be cut in the log (T563)")
+        finally:
+            for pr in probes:
+                pr.close()
+            stop(comp, log)
+
+    for scale in (1, 1.25, 1.5, 1.75, 2):
+        session(scale, False)
+    if renderer == "gles":
+        for scale in (1.5, 2):
+            session(scale, True)
+
+
+def outermost(renderer, target, work):
+    """T904: the outermost pixels of an enlarged picture are wholly its own.
+    On pixman they were read partly outside it, where it is clear: 215, 198
+    and 187 for 240 at 1.25, 1.5 and 1.75.
+
+    Along the four sides of a window, each pixel its color to within 1 of 255:
+    - at 1.25, 1.5 and 1.75, one that draws at 1 whatever it is told; then
+      with round corners, its sides between them;
+    - at 1, one that enlarges its buffer by a viewport, by 1.65;
+    - at 2, one that draws at 1, over such a window: that one has the whole
+      pass smoothed."""
+    global SIZE
+    rt = os.path.join(work, renderer + "-outermost")
+    os.mkdir(rt, 0o700)
+    size0 = SIZE
+
+    def sides(ctl, s, skip=0):
+        """The least and the most of blue on each side of the window in front, `skip` points
+        from its ends on (the probe's pattern has its color in blue)."""
+        time.sleep(0.3)
+        w = next(w for w in ask(ctl, {"cmd": "windows"})["windows"] if w["focused"])
+        rows = png_rgba(ask(ctl, {"cmd": "picture"})["png"])[2]
+        px = lambda v: math.floor(v * s + 0.5)
+        x0, y0, n = px(w["x"]), px(w["y"]), px(skip)
+        x1, y1 = x0 + px(w["width"]) - 1, y0 + px(w["height"]) - 1
+        across, down = range(x0 + n, x1 + 1 - n), range(y0 + n, y1 + 1 - n)
+        seen = {"left": [pixel(rows, x0, y)[2] for y in down], "right": [pixel(rows, x1, y)[2] for y in down],
+                "top": [pixel(rows, x, y0)[2] for x in across], "bottom": [pixel(rows, x, y1)[2] for x in across]}
+        return {k: (min(v), max(v)) for k, v in seen.items()}, (w["width"], w["height"])
+
+    def right(seen):
+        return all(abs(v - 240) <= 1 for ends in seen[0].values() for v in ends)
+
+    for s in (1, 1.25, 1.5, 1.75, 2):
+        SIZE = (round(480 * s), round(360 * s))
+        comp, ctl, cenv, log = start(renderer, target, rt, f"{renderer}-outermost-{s}", {"ROUGE_COMPOSITOR_TEST_INPUT": "1"},
+                                     ("--no-shell-folders", "--scale", str(s)))
+        probes = []
+        try:
+            ask(ctl, {"cmd": "test_motion", "x": 478, "y": 358})
+            if s in (1, 2):
+                probes.append(Probe(target, cenv))
+                probes[-1]("toplevel 200 150 f0f0f0 fractional")
+                probes[-1]("viewport 330 250")
+                if s == 1:
+                    seen = sides(ctl, s)
+                    check(right(seen) and seen[1] == (330, 250), f"{renderer}: a picture enlarged by a viewport, {seen[1]}, at 1: its outermost pixels, least and most, "
+                          f"{seen[0]} (240 is meant, 1 off allowed) (T904)")
+                    continue
+            probes.append(Probe(target, cenv))
+            probes[-1](f"toplevel {'101 81' if s == 2 else '301 201'} f0f0f0")
+            seen = sides(ctl, s)
+            check(right(seen) and seen[1] == ((101, 81) if s == 2 else (301, 201)), f"{renderer}: a window that draws at 1, {seen[1]}, at {s}: its outermost pixels, least and most, "
+                  f"{seen[0]} (240 is meant, 1 off allowed) (T904)")
+            if s != 2:
+                probes[-1]("shape radius 18")
+                probes[-1]("shape commit")
+                seen = sides(ctl, s, skip=25)
+                check(right(seen), f"{renderer}: the same with round corners, between them: {seen[0]} (T904)")
+        finally:
+            for p in probes:
+                p.close()
+            stop(comp, log)
+            SIZE = size0
+
+
+def crowds(renderer, target, work):
+    """The lists an app's surfaces send are bounded together (damage.rs), with
+    many surfaces, of one window and of a hundred, each sending as much damage
+    and as large an opaque region as a surface may, or one damage and no
+    region:
+    - the picture is the same;
+    - a frame with their lists takes no longer than twice one without, and
+      5 ms, nor does one with a single small opaque rectangle of each (not
+      judged where the frames without, before and after, differ). So with
+      windows that are opaque by their buffer, and by a region of two
+      rectangles: they hide what is behind them whatever their children
+      send."""
+    rt = os.path.join(work, renderer + "-crowds")
+    os.mkdir(rt, 0o700)
+    for k, (what, windows, each, own) in enumerate((("300 surfaces of a window", 1, 300, ""), ("10 surfaces of each of 100 windows", 100, 10, ""),
+                                                  ("10 surfaces of each of 100 windows opaque in two halves", 100, 10, "2"))):
+        name = f"{renderer}: {what}"
+        comp, ctl, cenv, log = start(renderer, target, rt, f"{renderer}-crowd{k}", {"ROUGE_COMPOSITOR_TEST_INPUT": "1"}, ("--no-shell-folders",))
+        pr = Probe(target, cenv)
+        try:
+            pr("toplevel 760 560 3355aa")
+            if windows > 1:
+                pr(f"extra {windows - 1} 300 200 {'ff' if own else ''}aa5533", timeout=60)
+            made = pr(f"crowd {each} 128 {20 if windows == 1 else 30} {own}", timeout=60)
+            pics, said = [], []
+            for damages, opaque, color in ((1, 0, "336699"), (64, 64, "996633"), (1, 0, "996633"), (64, 64, "336699")):
+                said.append(pr(f"crowd-frame {damages} {opaque} {color} 3", timeout=60))
+                time.sleep(0.3)
+                pics.append(png_rgba(ask(ctl, {"cmd": "picture"}, timeout=60)["png"])[2])
+            same = (pics[0] == pics[3], pics[1] == pics[2])
+            check(made == f"ok {windows * each}" and all(v.startswith("ok") for v in said) and all(same) and pics[0] != pics[1],
+                  f"{name}: made {made}, drawn {said}: the picture is the same with their lists and without, in two colors: {same}, "
+                  f"and another in the other color: {pics[0] != pics[1]}")
+
+            def cost(damages, opaque):
+                """The longer of two medians, in ms: of the frames drawn as they draw, and of whole
+                ones while they are still."""
+                if not pr(f"crowd-frame {damages} {opaque} 336699 12", timeout=60).startswith("ok"):
+                    return math.inf
+                drawn = sorted(f[1] / 1000 for f in ask(ctl, {"cmd": "frames"}, timeout=60)["frames"]["recent"][-10:])
+                whole = sorted(ask(ctl, {"cmd": "bench", "frames": 5}, timeout=60)["ms"])
+                return max(drawn[len(drawn) // 2], whole[len(whole) // 2])
+
+            before, lists, small, after = cost(1, 0), cost(64, 64), cost(1, 1), cost(1, 0)
+            without = max(before, after)
+            limit = 2 * without + 5
+            seen = (f"{name}: a frame takes {lists:.1f} ms with their lists, {small:.1f} with one small opaque rectangle of each, "
+                    f"{before:.1f} and {after:.1f} without, before and after: at most {limit:.1f}")
+            # Without them it takes the same before and after, unless the machine was not quiet.
+            if max(lists, small) > limit and without < math.inf and without > 1.25 * min(before, after) + 1:
+                print(f"UNJUDGED {seen}: the machine is not quiet", flush=True)
+            else:
+                check(max(lists, small) <= limit and without < math.inf, seen)
+        finally:
+            pr.close()
+            stop(comp, log)
+
+
 def corners_review(renderer, target, work):
     """T377, the outside readings' points, each a check (seen failing on the
     first pushed head where it was a fault):
@@ -8765,26 +13485,30 @@ def corners_review(renderer, target, work):
       subsurface over the root's corner, the dark layer of a window that
       stopped answering): each corner pixel is the coverage of the design's
       curve times what is seen, over what is behind, as for one surface
-      (GLES; the largest difference printed);
+      (the largest difference printed);
     - a change of the window's geometry with no new buffer (grown, shrunk
       over a subsurface, grown over an opaque subsurface) leaves no stale
-      corner (GLES);
+      corner;
+    - many small surfaces over a corner cost at most twice the same in the
+      middle, plus 1 ms;
     - damage: a radius flip and a resize step damage the corners' squares
-      and what moved, not the whole output (GLES; printed);
-    - pixman: a subsurface over a corner is not replaced by the root's
-      pixels (square, radius_drawn 0); with no painter, radius_drawn 0;
-    - an ARGB buffer through a viewport is cut as an XRGB one is (GLES);
+      and what moved, not the whole output (printed);
+    - with no painter the corners are round all the same (T563);
+    - an ARGB buffer through a viewport is cut as an XRGB one is;
     - wp_single_pixel_buffer is not offered (its buffers are drawn as
-      solids, which the shader does not cut)."""
+      solids, which the shader does not cut).
+    On both painters since T563 (before it pixman had a way of its own, with
+    square corners under a subsurface and with no painter)."""
     rt = os.path.join(work, renderer + "-corners-review")
     os.mkdir(rt, 0o700)
     tp = os.path.abspath(os.path.join(target, "examples", "test-painter"))
     BACK, C1, SUB, R = (41, 46, 59), (0x33, 0x55, 0xaa), (0x77, 0x77, 0x77), 16
-    gles = renderer == "gles"
     seq = [0]
+    now = {}
 
     def comp_at(scale=1, painter=True, env=None):
         seq[0] += 1
+        now.update(scale=scale, painter=painter)
         args = ("--no-shell-folders",) + (("--shell", f"{tp} --set a") if painter else ()) + (("--scale", str(scale)) if scale != 1 else ())
         return start(renderer, target, rt, f"{renderer}-cr{seq[0]}", {"ROUGE_COMPOSITOR_TEST_INPUT": "1", **(env or {})}, args)
 
@@ -8802,6 +13526,13 @@ def corners_review(renderer, target, work):
             ask(ctl, {"cmd": "test_click", "x": w["x"] + 100, "y": w["y"] + 100})
         pr(f"shape radius {R}")
         pr("shape commit")
+        # Until the painter's shadow is there the compositor draws its own,
+        # which darkens what is behind a corner (by up to 16 of 255 here). The
+        # painter's is one color beside the window, and clear at its corners.
+        if now["painter"]:
+            at = (int((w["x"] - 3) * now["scale"]), int((w["y"] + w["height"] / 2) * now["scale"]))
+            if not wait_for(lambda: pixel(pic(ctl), *at) in ((0, 0, 0), (0x60,) * 3), 8, 0.1):
+                print(f"    NOTE {renderer}: no shadow of the painter's after 8 s, 3 points out of the window's left edge {pixel(pic(ctl), *at)}", flush=True)
         return pr, i
 
     def pic(ctl):
@@ -8814,203 +13545,233 @@ def corners_review(renderer, target, work):
     def drawn(ctl, i):
         return ((byid(ctl, i).get("shape") or {}).get("radius_drawn"))
 
-    def rect_px(w, scale):
-        x0, y0 = round(w["x"] * scale), round(w["y"] * scale)
-        return x0, y0, round((w["x"] + w["width"]) * scale) - x0, round((w["y"] + w["height"]) * scale) - y0
-
     def corner_error(rows, w, scale, which, seen):
-        """The largest difference, over a corner's square, between the
-        picture and `seen` cut by the curve over the background."""
-        x0, y0, ww, hh = rect_px(w, scale)
-        half = (ww / 2, hh / 2)
-        side = math.ceil(1.25 * R * scale) + 1
-        worst = 0
-        for j in range(side):
-            for i in range(side):
-                x = x0 + i if which in ("tl", "bl") else x0 + ww - 1 - i
-                y = y0 + j if which in ("tl", "tr") else y0 + hh - 1 - j
-                c = max(0.0, min(1.0, 0.5 - sd_continuous((x + 0.5 - x0 - half[0], y + 0.5 - y0 - half[1]), half, R * scale)))
-                want = [c * a + (1 - c) * b for a, b in zip(seen, BACK)]
-                worst = max(worst, max(abs(p - q) for p, q in zip(pixel(rows, x, y), want)))
-        return round(worst)
+        return cut_error(rows, w, scale, which, seen, R, BACK)
 
     def finish(comp, log, probes):
         for pr in probes:
             pr.close()
         stop(comp, log)
 
-    if gles:
-        # Overlap: an opaque subsurface over the top-left corner.
-        for scale in (1, 2):
-            comp, ctl, cenv, log = comp_at(scale)
-            probes = []
-            try:
-                pr, i = opened(ctl, cenv, "toplevel 300 200 3355aa", probes)
-                pr("subsurface 0 0 40 40")
-                rows = settled(ctl)
-                w = byid(ctl, i)
-                lone, under = corner_error(rows, w, scale, "tr", C1), corner_error(rows, w, scale, "tl", SUB)
-                print(f"MEASURE gles at {scale}: a corner against the curve over the background, largest difference: alone {lone}, "
-                      f"an opaque subsurface over the root {under} (T377 overlap)", flush=True)
-                check(lone <= 4 and under <= 4,
-                      f"gles at {scale}: in a corner only the surface seen is cut, once: alone {lone}, a subsurface over the root {under} of 255 (4 allowed) (T377 overlap)")
-            finally:
-                finish(comp, log, probes)
-        # Overlap: the dark layer of a window that stopped answering.
-        comp, ctl, cenv, log = comp_at(1, env={"ROUGE_COMPOSITOR_TEST_PING_MS": "600"})
-        probes = []
-        try:
-            # (Not pressed before: a press pings at most once a while.)
-            pr, i = opened(ctl, cenv, "toplevel 300 200 3355aa", probes, click=False)
-            pr("frame 500")
-            pr("freeze")
-            w = byid(ctl, i)
-            ask(ctl, {"cmd": "test_click", "x": w["x"] + 150, "y": w["y"] + 100})
-            ask(ctl, {"cmd": "test_motion", "x": SIZE[0] - 5, "y": SIZE[1] - 5})
-            stuck = wait_for(lambda: byid(ctl, i).get("answering") is False, 3)
-            dark = tuple(round(v * (1 - 0.35)) for v in C1)
-            # The dark layer comes with the frame after the mark.
-            stuck = stuck and wait_for(lambda: close(pixel(pic(ctl), w["x"] + 150, w["y"] + 40), dark), 3)
-            rows = settled(ctl)
-            err = corner_error(rows, byid(ctl, i), 1, "tr", dark)
-            print(f"MEASURE gles: a stopped window's corner against the curve over the background, largest difference {err} (T377 overlap, dark layer)", flush=True)
-            w = byid(ctl, i)
-            check(stuck and err <= 4, f"gles: a stopped window's dark layer is cut with it, once: largest difference {err} of 255 (4 allowed); "
-                  f"marked and dark {stuck}, inside {pixel(rows, w['x'] + 150, w['y'] + 40)}, near the corner {pixel(rows, w['x'] + w['width'] - 3, w['y'] + 3)} (T377 overlap)")
-            pr("thaw")
-        finally:
-            finish(comp, log, probes)
-
-        # A change of geometry with no new buffer.
-        comp, ctl, cenv, log = comp_at(1)
-        probes = []
-        try:
-            pr, i = opened(ctl, cenv, "toplevel 200 100 3355aa", probes)
-            pr("geometry 0 0 100 100")
-            settled(ctl)
-            pr("geometry 0 0 200 100")
-            rows = settled(ctl)
-            w = byid(ctl, i)
-            got = (pixel(rows, w["x"] + 98, w["y"] + 1), pixel(rows, w["x"] + 198, w["y"] + 1))
-            check(close(got[0], C1) and close(got[1], BACK),
-                  f"gles: grown from 100 to 200 points wide with no new buffer, the old corner is the window's {got[0]}, the new one cut {got[1]} (T377 geometry)")
-        finally:
-            finish(comp, log, probes)
-        for name, first, then, at, want in (("shrunk over a subsurface", "0 0 300 200", "0 0 200 200", 198, BACK),
-                                             ("grown over an opaque subsurface", "0 0 200 200", "0 0 300 200", 198, SUB)):
-            comp, ctl, cenv, log = comp_at(1)
-            probes = []
-            try:
-                pr, i = opened(ctl, cenv, "toplevel 300 200 3355aa", probes)
-                pr("subsurface 150 0 50 50")
-                pr(f"geometry {first}")
-                settled(ctl)
-                pr(f"geometry {then}")
-                rows = settled(ctl)
-                w = byid(ctl, i)
-                got = pixel(rows, w["x"] + at, w["y"] + 1)
-                check(close(got, want), f"gles: {name} ({first} to {then}), the pixel at {at}, 1 is {got}, {want} wanted (T377 geometry)")
-            finally:
-                finish(comp, log, probes)
-
-        # A client's lever (the coordinator's reading): many opaque
-        # subsurfaces stacked over one corner cost no more than the same
-        # stacked in the middle of the window. The two medians are taken in
-        # the same step, one after the other; on the remote build machine
-        # the middle one was 4.23 to 4.32 ms over three runs, and the corner
-        # one 17.34 before the bound and 5.50 after: the bound (twice, plus
-        # 1 ms) sits well between. Judged only when neither measure ran on
-        # a loaded machine (fewer than one free core, or waiting for a
-        # processor more than a tenth of the time); otherwise UNJUDGED,
-        # which is not a pass. Not by `frame_verdict`: load on the first
-        # measure would make the second look good.
-        N = 6000
-        times, load = {}, []
-        for where, (x, y) in (("in the middle", (146, 96)), ("over a corner", (0, 0))):
-            comp, ctl, cenv, log = comp_at(1)
-            probes = []
-            try:
-                pr, i = opened(ctl, cenv, "toplevel 300 200 3355aa", probes)
-                made = pr(f"subsurfaces {N} {x} {y} 8 8")
-                settled(ctl)
-                ask(ctl, {"cmd": "bench", "frames": 5}, timeout=120)
-                a = cpu_sample(comp.pid)
-                ms = sorted(ask(ctl, {"cmd": "bench", "frames": 30}, timeout=120)["ms"])
-                b = cpu_sample(comp.pid)
-                span = b[0] - a[0]
-                load.append((os.cpu_count() - ((b[1] - a[1]) - (b[2] - a[2])) / span, (b[3] - a[3]) / span))
-                times[where] = (made, ms[len(ms) // 2])
-            finally:
-                finish(comp, log, probes)
-        (mm, mid), (mc, cor) = times["in the middle"], times["over a corner"]
-        seen = (f"{N} opaque 8x8 subsurfaces stacked in the middle of a window ({mm}): a frame drawn whole {mid:.2f} ms (median of 30); "
-                f"over its corner ({mc}): {cor:.2f} ms; free cores and time waited, middle then corner: "
-                + ", ".join(f"{free:.1f} and {100 * waited:.0f}%" for free, waited in load))
-        print(f"MEASURE gles: {seen} (T377 overlap bound)", flush=True)
-        check(mm == mc == f"ok {N}", f"gles: {N} subsurfaces made each time: {mm}, {mc} (T377 overlap bound)")
-        if any(free < 1.0 or waited > 0.1 for free, waited in load):
-            print(f"UNJUDGED gles: not judged, the machine is loaded: {seen} (T377 overlap bound)", flush=True)
-        else:
-            check(cor <= 2 * mid + 1, f"gles: opaque subsurfaces over a corner draw within twice the time of the same in the middle, plus 1 ms: {seen} (T377 overlap bound)")
-
-        # Damage: a radius flip, and a resize step.
-        comp, ctl, cenv, log = comp_at(1)
-        probes = []
-        try:
-            pr, i = opened(ctl, cenv, "toplevel 300 200 3355aa", probes)
-            settled(ctl)
-            dmg = lambda: ask(ctl, {"cmd": "frames"})["frames"].get("damaged_px", -1)
-            seen = {}
-            for what, lines in (("a radius flip (16 to 17)", ("shape radius 17", "shape commit")), ("a resize step (geometry 300 to 299 wide)", ("geometry 0 0 299 200",))):
-                d0 = dmg()
-                for line in lines:
-                    pr(line)
-                time.sleep(0.5)
-                seen[what] = dmg() - d0
-            out = SIZE[0] * SIZE[1]
-            print("MEASURE gles: damage, " + "; ".join(f"{k}: {v} pixels" for k, v in seen.items()) + f" (the output is {out}) (T377 damage)", flush=True)
-            check(all(0 < v < out // 2 for v in seen.values()),
-                  f"gles: a radius flip and a resize step damage less than half the output: {seen} (T377 damage)")
-        finally:
-            finish(comp, log, probes)
-
-        # ARGB through a viewport, at 1.5.
-        comp, ctl, cenv, log = comp_at(1.5)
-        probes = []
-        try:
-            pr, i = opened(ctl, cenv, "toplevel 300 200 ff3355aa fractional", probes)
-            pr("view 0 0 450 300 300 200 450 300")
-            rows = settled(ctl)
-            err = corner_error(rows, byid(ctl, i), 1.5, "tl", C1)
-            check(err <= 4, f"gles at 1.5: an ARGB buffer through a viewport is cut: largest difference {err} of 255 (T377 ARGB)")
-            has = pr("has wp_single_pixel_buffer_manager_v1")
-            check(has == "no", f"gles: wp_single_pixel_buffer is not offered: {has} (T377 single pixel)")
-        finally:
-            finish(comp, log, probes)
-    else:
-        # Pixman: a subsurface over a corner, and no painter.
-        comp, ctl, cenv, log = comp_at(1)
+    # Overlap: an opaque subsurface over the top-left corner.
+    for scale in (1, 2):
+        comp, ctl, cenv, log = comp_at(scale)
         probes = []
         try:
             pr, i = opened(ctl, cenv, "toplevel 300 200 3355aa", probes)
             pr("subsurface 0 0 40 40")
             rows = settled(ctl)
             w = byid(ctl, i)
-            got = (pixel(rows, w["x"] + 1, w["y"] + 1), pixel(rows, w["x"] + 8, w["y"] + 8))
-            check(close(got[0], SUB) and close(got[1], SUB) and drawn(ctl, i) == 0,
-                  f"pixman: a subsurface over a corner is shown, the corner square: {got}, radius_drawn {drawn(ctl, i)} (T377 pixman subsurface)")
+            lone, under = corner_error(rows, w, scale, "tr", C1), corner_error(rows, w, scale, "tl", SUB)
+            print(f"MEASURE {renderer} at {scale}: a corner against the curve over the background, largest difference: alone {lone}, "
+                  f"an opaque subsurface over the root {under} (T377 overlap)", flush=True)
+            check(lone <= 4 and under <= 4,
+                  f"{renderer} at {scale}: in a corner only the surface seen is cut, once: alone {lone}, a subsurface over the root {under} of 255 (4 allowed) (T377 overlap)")
         finally:
             finish(comp, log, probes)
-        comp, ctl, cenv, log = comp_at(1, painter=False)
+    # Overlap: the dark layer of a window that stopped answering.
+    comp, ctl, cenv, log = comp_at(1, env={"ROUGE_COMPOSITOR_TEST_PING_MS": "600"})
+    probes = []
+    try:
+        # (Not pressed before: a press pings at most once a while.)
+        pr, i = opened(ctl, cenv, "toplevel 300 200 3355aa", probes, click=False)
+        pr("frame 500")
+        pr("freeze")
+        w = byid(ctl, i)
+        ask(ctl, {"cmd": "test_click", "x": w["x"] + 150, "y": w["y"] + 100})
+        ask(ctl, {"cmd": "test_motion", "x": SIZE[0] - 5, "y": SIZE[1] - 5})
+        stuck = wait_for(lambda: byid(ctl, i).get("answering") is False, 3)
+        dark = tuple(round(v * (1 - 0.35)) for v in C1)
+        # The dark layer comes with the frame after the mark.
+        stuck = stuck and wait_for(lambda: close(pixel(pic(ctl), w["x"] + 150, w["y"] + 40), dark), 3)
+        rows = settled(ctl)
+        err = corner_error(rows, byid(ctl, i), 1, "tr", dark)
+        print(f"MEASURE {renderer}: a stopped window's corner against the curve over the background, largest difference {err} (T377 overlap, dark layer)", flush=True)
+        w = byid(ctl, i)
+        check(stuck and err <= 4, f"{renderer}: a stopped window's dark layer is cut with it, once: largest difference {err} of 255 (4 allowed); "
+              f"marked and dark {stuck}, inside {pixel(rows, w['x'] + 150, w['y'] + 40)}, near the corner {pixel(rows, w['x'] + w['width'] - 3, w['y'] + 3)} (T377 overlap)")
+        pr("thaw")
+    finally:
+        finish(comp, log, probes)
+
+    # A change of geometry with no new buffer.
+    comp, ctl, cenv, log = comp_at(1)
+    probes = []
+    try:
+        pr, i = opened(ctl, cenv, "toplevel 200 100 3355aa", probes)
+        pr("geometry 0 0 100 100")
+        settled(ctl)
+        pr("geometry 0 0 200 100")
+        rows = settled(ctl)
+        w = byid(ctl, i)
+        got = (pixel(rows, w["x"] + 98, w["y"] + 1), pixel(rows, w["x"] + 198, w["y"] + 1))
+        check(close(got[0], C1) and close(got[1], BACK),
+              f"{renderer}: grown from 100 to 200 points wide with no new buffer, the old corner is the window's {got[0]}, the new one cut {got[1]} (T377 geometry)")
+    finally:
+        finish(comp, log, probes)
+    for name, first, then, at, want in (("shrunk over a subsurface", "0 0 300 200", "0 0 200 200", 198, BACK),
+                                         ("grown over an opaque subsurface", "0 0 200 200", "0 0 300 200", 198, SUB)):
+        comp, ctl, cenv, log = comp_at(1)
         probes = []
         try:
             pr, i = opened(ctl, cenv, "toplevel 300 200 3355aa", probes)
+            pr("subsurface 150 0 50 50")
+            pr(f"geometry {first}")
+            settled(ctl)
+            pr(f"geometry {then}")
             rows = settled(ctl)
             w = byid(ctl, i)
-            check(close(pixel(rows, w["x"] + 1, w["y"] + 1), C1) and drawn(ctl, i) == 0,
-                  f"pixman: with no painter the corners are square and radius_drawn says 0: {drawn(ctl, i)} (T377 radius_drawn)")
+            got = pixel(rows, w["x"] + at, w["y"] + 1)
+            check(close(got, want), f"{renderer}: {name} ({first} to {then}), the pixel at {at}, 1 is {got}, {want} wanted (T377 geometry)")
         finally:
             finish(comp, log, probes)
+
+    # A surface wholly behind an opaque one of its own window is left out of
+    # the scene (T563). It is still sent its frame callbacks, at the pace of
+    # any covered one (one a second), and is there in the next frame when what
+    # hid it goes. And what a client says of a surface that is not opaque
+    # changes nothing outside its own window: not beside it, nor in the
+    # corner past the curve.
+    comp, ctl, cenv, log = comp_at(1)
+    probes = []
+    try:
+        opened(ctl, cenv, "toplevel 420 320 aa5533", probes)
+        pr, i = opened(ctl, cenv, "toplevel 300 200 3355aa", probes)
+        made = [pr("subsurfaces 1 0 0 12 12 22aa22"), pr("subsurfaces 1 0 0 40 40 aa2222")]
+        settled(ctl)
+        w = byid(ctl, i)
+        at = (w["x"] + 9, w["y"] + 9)
+        top = pixel(settled(ctl), *at)
+        slow = pr("child-frames 0 3200")
+        f0 = frames(ctl)
+        pr("child-hide 1")
+        wait_for(lambda: frames(ctl) > f0, 3)
+        under = pixel(png_rgba(ask(ctl, {"cmd": "picture"})["png"])[2], *at)
+        drew = frames(ctl) - f0
+        fast = pr("child-frames 0 1000")
+        n_slow, n_fast = int(slow.split()[1]), int(fast.split()[1])
+        check(made == ["ok 1", "ok 2"] and close(top, (0xaa, 0x22, 0x22)) and 2 <= n_slow <= 5 and close(under, (0x22, 0xaa, 0x22)) and drew == 1 and n_fast >= 10,
+              f"{renderer}: a surface behind an opaque one at a corner: {top} seen, {n_slow} callbacks in 3.2 s (one a second); the other gone, {under} after {drew} frame(s) (want 1), "
+              f"then {n_fast} callbacks in 1 s (T563 left out)")
+        pr("subsurfaces 1 0 0 40 40 60ffffff")
+        true = settled(ctl)
+        pr("child-claim 2 40 40 60ffffff")
+        false = settled(ctl)
+        w = byid(ctl, i)
+        x0, y0, x1, y1 = w["x"], w["y"], w["x"] + 300, w["y"] + 200
+        out = [(x, y) for y in range(len(true)) for x in range(len(true[0]) // 4)
+               if not (x0 <= x < x1 and y0 <= y < y1) or (x, y) == (x0, y0)]
+        off = [p for p in out if pixel(true, *p) != pixel(false, *p)]
+        inside = pixel(true, *at) != pixel(false, *at)
+        check(not off and inside, f"{renderer}: a surface that says it is opaque and is not: {len(off)} pixels outside its window changed (want 0) {off[:3]}, "
+                                  f"its own window's changed: {inside} (T563 false claim)")
+    finally:
+        finish(comp, log, probes)
+
+    # A client's lever (the coordinator's reading): many opaque
+    # subsurfaces stacked over one corner cost no more than the same
+    # stacked in the middle of the window, nor do larger ones that reach
+    # past it. The medians are taken in the same step, one after the
+    # other; on the remote build machine (OpenGL ES) the middle one was 4.23
+    # to 4.32 ms over three runs, and the corner one 17.34 before the bound
+    # and 5.50 after; on a hosted runner (pixman) 6.43 and 15.76 before a
+    # surface wholly behind an opaque one of its window was left out of
+    # the scene (T563). Judged only when no measure ran on
+    # a loaded machine (fewer than one free core, or waiting for a
+    # processor more than a tenth of the time); otherwise UNJUDGED,
+    # which is not a pass. Not by `frame_verdict`: load on the first
+    # measure would make the second look good.
+    # A hosted machine can also draw at half its speed or less for one measure,
+    # with its cores free (over a corner 9.35 ms between 3.02 and 3.09, once
+    # in some 45 rounds; in 3 of 25 others every figure was 8 ms and not 4). So a
+    # round over the bound is taken again, twice at most: what the corner itself
+    # costs is there in each of them.
+    N = 6000
+
+    def stacked(x, y, side):
+        """What was made, the median frame in ms, and the machine's free cores and time waited."""
+        comp, ctl, cenv, log = comp_at(1)
+        probes = []
+        try:
+            pr, i = opened(ctl, cenv, "toplevel 300 200 3355aa", probes)
+            made = pr(f"subsurfaces {N} {x} {y} {side} {side}")
+            settled(ctl)
+            ask(ctl, {"cmd": "bench", "frames": 5}, timeout=120)
+            a = cpu_sample(comp.pid)
+            ms = sorted(ask(ctl, {"cmd": "bench", "frames": 30}, timeout=120)["ms"])
+            b = cpu_sample(comp.pid)
+            span = b[0] - a[0]
+            return made, ms[len(ms) // 2], (os.cpu_count() - ((b[1] - a[1]) - (b[2] - a[2])) / span, (b[3] - a[3]) / span)
+        finally:
+            finish(comp, log, probes)
+
+    for _ in range(3):
+        got = [stacked(*at) for at in ((146, 96, 8), (0, 0, 8), (0, 0, 40))]
+        (mm, mid, _), (mc, cor, _), (mp, past, _) = got
+        load = [l for _, _, l in got]
+        is_bounded = max(cor, past) <= 2 * mid + 1
+        if is_bounded:
+            break
+        print(f"MEASURE {renderer}: over the bound in this round: {mid:.2f} ms in the middle, {cor:.2f} over a corner, {past:.2f} past it (T377 overlap bound)", flush=True)
+    seen = (f"{N} opaque 8x8 subsurfaces stacked in the middle of a window ({mm}): a frame drawn whole {mid:.2f} ms (median of 30); "
+            f"over its corner ({mc}): {cor:.2f} ms; 40x40 ones over it and past it ({mp}): {past:.2f} ms; free cores and time waited, in that order: "
+            + ", ".join(f"{free:.1f} and {100 * waited:.0f}%" for free, waited in load))
+    print(f"MEASURE {renderer}: {seen} (T377 overlap bound)", flush=True)
+    check(mm == mc == mp == f"ok {N}", f"{renderer}: {N} subsurfaces made each time: {mm}, {mc}, {mp} (T377 overlap bound)")
+    if any(free < 1.0 or waited > 0.1 for free, waited in load):
+        print(f"UNJUDGED {renderer}: not judged, the machine is loaded: {seen} (T377 overlap bound)", flush=True)
+    else:
+        check(is_bounded, f"{renderer}: opaque subsurfaces over a corner draw within twice the time of the same in the middle, plus 1 ms: {seen} (T377 overlap bound)")
+
+    # Damage: a radius flip, and a resize step.
+    comp, ctl, cenv, log = comp_at(1)
+    probes = []
+    try:
+        pr, i = opened(ctl, cenv, "toplevel 300 200 3355aa", probes)
+        settled(ctl)
+        dmg = lambda: ask(ctl, {"cmd": "frames"})["frames"].get("damaged_px", -1)
+        seen = {}
+        for what, lines in (("a radius flip (16 to 17)", ("shape radius 17", "shape commit")), ("a resize step (geometry 300 to 299 wide)", ("geometry 0 0 299 200",))):
+            d0 = dmg()
+            for line in lines:
+                pr(line)
+            time.sleep(0.5)
+            seen[what] = dmg() - d0
+        out = SIZE[0] * SIZE[1]
+        print(f"MEASURE {renderer}: damage, " + "; ".join(f"{k}: {v} pixels" for k, v in seen.items()) + f" (the output is {out}) (T377 damage)", flush=True)
+        check(all(0 < v < out // 2 for v in seen.values()),
+              f"{renderer}: a radius flip and a resize step damage less than half the output: {seen} (T377 damage)")
+    finally:
+        finish(comp, log, probes)
+
+    # ARGB through a viewport, at 1.5.
+    comp, ctl, cenv, log = comp_at(1.5)
+    probes = []
+    try:
+        pr, i = opened(ctl, cenv, "toplevel 300 200 ff3355aa fractional", probes)
+        pr("view 0 0 450 300 300 200 450 300")
+        rows = settled(ctl)
+        err = corner_error(rows, byid(ctl, i), 1.5, "tl", C1)
+        check(err <= 4, f"{renderer} at 1.5: an ARGB buffer through a viewport is cut: largest difference {err} of 255 (T377 ARGB)")
+        has = pr("has wp_single_pixel_buffer_manager_v1")
+        check(has == "no", f"{renderer}: wp_single_pixel_buffer is not offered: {has} (T377 single pixel)")
+    finally:
+        finish(comp, log, probes)
+
+    # No painter: nothing to wait for, the corners are round.
+    comp, ctl, cenv, log = comp_at(1, painter=False)
+    probes = []
+    try:
+        pr, i = opened(ctl, cenv, "toplevel 300 200 3355aa", probes)
+        rows = settled(ctl)
+        w = byid(ctl, i)
+        # (The shadow made in code lies under the corner: only the curve's
+        # outside is looked at, 2 pixels in.)
+        got = pixel(rows, w["x"] + 2, w["y"] + 2)
+        check(not close(got, C1, 40) and close(pixel(rows, w["x"] + 12, w["y"] + 12), C1) and drawn(ctl, i) == R,
+              f"{renderer}: with no painter the corners are round: {got} 2 pixels in, radius_drawn {drawn(ctl, i)} (T563)")
+    finally:
+        finish(comp, log, probes)
 
 
 def stuck(renderer, target, work):
@@ -9232,6 +13993,125 @@ def stuck(renderer, target, work):
         p1("thaw")
 
     run_one(renderer + "-stuck-rm", reduced, extra_env={"ROUGE_REDUCED_MOTION": "1"})
+
+    def own(ctl, new):
+        # A window that shows by itself that its app does not answer (T662): `nopong` is a client whose
+        # code is stuck while what draws its windows still runs.
+        name = renderer
+        closes = lambda pr: int(pr("pings").split()[3])
+        not_closed = lambda: sum("is not answering: not closed" in l for l in open(run_log[0], errors="replace"))
+        body = lambda i: (lambda w: pixel(pic(ctl), w["x"] + 20, w["y"] + 120))(byid(ctl, i))
+        marked = lambda i: (byid(ctl, i).get("shape") or {}).get("marked")
+
+        def shaped(*more):
+            pr, i = new()
+            for c in ("shape radius 10", "shape controls 10 20", *more, "shape commit"):
+                pr(c)
+            return pr, i
+
+        def press_close(i):
+            w = byid(ctl, i)
+            at = (w["x"] + 8 + 3, w["y"] - 14) if w["decorated"] else (w["x"] + 13, w["y"] + 20)
+            ask(ctl, {"cmd": "test_click", "x": at[0], "y": at[1]})
+            park(ctl)
+
+        def acted_on(i, within=3):
+            """A press in it, and whether its client is marked for not answering that one's ping."""
+            w = byid(ctl, i)
+            ask(ctl, {"cmd": "test_click", "x": w["x"] + 150, "y": w["y"] + 100})
+            park(ctl)
+            return bool(wait_for(lambda: byid(ctl, i).get("answering") is False, within))
+
+        def dragged(i):
+            w = byid(ctl, i)
+            ask(ctl, {"cmd": "test_drag", "x": w["x"] + 40, "y": w["y"] + 150, "to_x": w["x"] + 70, "to_y": w["y"] + 160})
+            park(ctl)
+            m = byid(ctl, i)
+            return m["x"] - w["x"], m["y"] - w["y"]
+
+        # One that says it always, though it answers: nothing is different.
+        p1, i1 = shaped("shape mark 1")
+        b0 = int(p1("pointer").split()[3])
+        is_marked = acted_on(i1, 1)
+        press_close(i1)
+        asked = wait_for(lambda: closes(p1) == 1, 3)
+        seen = {"said": marked(i1), "marked": is_marked, "buttons": int(p1("pointer").split()[3]) - b0, "closes": closes(p1), "body": body(i1), "moved": dragged(i1)}
+        check(seen["said"] is True and not is_marked and seen["buttons"] == 2 and asked and near(seen["body"], C1) and seen["moved"] == (0, 0),
+              f"{name}: a client that says it always and answers is as any other: {seen} (T662, own mark)")
+
+        # The same one, once it no longer answers: no layer of ours, its close sent; the rest as ever.
+        time.sleep(1.1)
+        p1("nopong on")
+        is_marked = acted_on(i1)
+        time.sleep(0.4)
+        b0 = int(p1("pointer").split()[3])
+        w = byid(ctl, i1)
+        rows = pic(ctl)
+        bare = all(near(p, C1) for p in ring(rows, w["x"] + 150, w["y"] + 100) + [pixel(rows, w["x"] + 20, w["y"] + 120)])
+        check(is_marked and bare, f"{name}: a window that shows by itself that its app does not answer is not shown so twice: no layer, no spinner (T662, own mark)")
+        press_close(i1)
+        check(wait_for(lambda: closes(p1) == 2, 3) and not_closed() == 0, f"{name}: and its close button still asks it to close: {closes(p1) - 1} asked (T662, own mark)")
+        d0 = int(p1("popup-done").split()[1])
+        p1("popup 100 60 22aa22")
+        gone = wait_for(lambda: int(p1("popup-done").split()[1]) == d0 + 1, 2)
+        p1("popup-destroy")
+        moved = dragged(i1)
+        check(moved == (30, 10) and int(p1("pointer").split()[3]) == b0 and gone,
+              f"{name}: the rest is as for any other: it moves from anywhere in it by {moved}, gets no press, and its new popup is dismissed: {bool(gone)} (T662, own mark)")
+
+        # It takes the word back while it does not answer: with the commit, and no sooner.
+        p1("shape mark 0")
+        time.sleep(0.3)
+        held = (marked(i1), body(i1))
+        p1("shape commit")
+        dark = wait_for(lambda: near(body(i1), DARK), 2)
+        press_close(i1)
+        logged = wait_for(lambda: not_closed() == 1, 3)
+        check(held[0] is True and near(held[1], C1) and dark and marked(i1) is False and logged and closes(p1) == 2,
+              f"{name}: it no longer says so: before the commit {held}, then our layer {body(i1)} and its close not sent (T662, own mark)")
+        p1("shape mark 1")
+        p1("shape commit")
+        check(wait_for(lambda: near(body(i1), C1), 2), f"{name}: it says so again: our layer goes: {body(i1)} (T662, own mark)")
+        # The button pressed while it says so, and let go once it does not.
+        w = byid(ctl, i1)
+        at = {"x": w["x"] + 13, "y": w["y"] + 20}
+        ask(ctl, {"cmd": "test_button", "state": "press", **at})
+        p1("shape mark 0")
+        p1("shape commit")
+        dark = wait_for(lambda: near(body(i1), DARK), 2)
+        ask(ctl, {"cmd": "test_button", "state": "release", **at})
+        park(ctl)
+        check(dark and wait_for(lambda: closes(p1) == 3, 3) and not_closed() == 1,
+              f"{name}: a close pressed while it says so is sent when the word goes meanwhile: {closes(p1) - 2} asked (T662, own mark)")
+        p1.close()
+        time.sleep(0.2)
+
+        # One whose drawing stops too, after it said so: its last picture says it. The window moves, and
+        # what it was asked meanwhile it gets when it goes on.
+        p2, i2 = shaped("shape mark 1")
+        is_marked = stop_answering(ctl, p2, i2)
+        time.sleep(0.4)
+        press_close(i2)
+        seen = {"marked": is_marked, "body": body(i2), "moved": dragged(i2)}
+        p2("thaw")
+        back = wait_for(lambda: byid(ctl, i2).get("answering") is True, 3)
+        check(is_marked and near(seen["body"], C1) and seen["moved"] == (30, 10) and back and wait_for(lambda: closes(p2) == 1, 3),
+              f"{name}: a client that says it and then stops altogether: {seen}, then back with {closes(p2)} close (T662, own mark)")
+        p2.close()
+        time.sleep(0.2)
+
+        # In a frame of ours.
+        p3, i3 = new("server")
+        p3("shape mark 1")
+        p3("shape commit")
+        p3("nopong on")
+        is_marked = acted_on(i3)
+        time.sleep(0.4)
+        press_close(i3)
+        check(is_marked and byid(ctl, i3)["decorated"] and wait_for(lambda: closes(p3) == 1, 3) and near(body(i3), C1),
+              f"{name}: the same in our frame: {body(i3)}, {closes(p3)} close (T662, own mark)")
+
+    run_one(renderer + "-stuck-own", own)
 
     def many(ctl, new):
         # One client with two hundred windows that stops answering (S4):
@@ -9749,11 +14629,17 @@ def first_place(renderer, target, work):
         close_all()
 
         # Bounds: told at the first configure, the usable area less the
-        # bar; an app that keeps within them opens fitted at its first frame.
+        # margin at each end and the bar; an app that keeps within them opens
+        # fitted at its first frame, clear of the area's edges (T668).
         pr, before = new(300, 700, "server bounds")
         w = newest(before)
-        check(w is not None and w["height"] == UH - BAR and inside(w),
+        check(w is not None and w["height"] == UH - 2 * M - BAR and inside(w),
               f"{name}: a client that keeps within its bounds opens fitted at its first frame: {rect(w)} (place, bounds)")
+        close_all()
+        pr, before = new(900, 700, "bounds")
+        w = newest(before)
+        check(w is not None and rect(w) == (M, M, SIZE[0] - 2 * M, UH - 2 * M),
+              f"{name}: one too big on both sides opens {M} points in from each end of the area: {rect(w)} (place, bounds, both sides)")
         close_all()
 
         # A geometry of a huge height with a server bar: no overflow.
@@ -9776,6 +14662,480 @@ def first_place(renderer, target, work):
             p.close()
         stop(comp, log)
         listener.close()
+
+
+def own_size(renderer, target, work):
+    """T983: a size a client gives its own window lasts, also once a person
+    has resized the window or it was taken out of maximized. The size it was
+    given then stays in its configures only while it has it: a configure sent
+    for another reason (the keyboard comes or goes) does not take it back.
+    T1067: so it is for a client that answers with a size near the one it was
+    given, as a terminal does, which sizes in whole cells."""
+    rt = os.path.join(work, renderer + "-own-size")
+    os.mkdir(rt, 0o700)
+    name = renderer
+    comp, ctl, cenv, log = start(renderer, target, rt, renderer + "-own", {"ROUGE_COMPOSITOR_TEST_INPUT": "1"}, ("--no-shell-folders",))
+    probes = []
+
+    def win(i):
+        w = next((w for w in ask(ctl, {"cmd": "windows"})["windows"] if w["id"] == i), None)
+        return w and (w["x"], w["y"], w["width"], w["height"])
+
+    def opened(line):
+        before = {w["id"] for w in ask(ctl, {"cmd": "windows"})["windows"]}
+        pr = Probe(target, cenv)
+        probes.append(pr)
+        pr(line)
+        return pr, next(w["id"] for w in ask(ctl, {"cmd": "windows"})["windows"] if w["id"] not in before)
+
+    try:
+        for how, given, answer in (("resized by the person", (360, 240), (360, 240)), ("taken out of maximized", (300, 200), (300, 200)),
+                                   ("resized by the person, that sizes in steps", (360, 240), (352, 232))):
+            pr, i = opened("toplevel 300 200 3355aa")
+
+            def drawn():
+                """It has read what it was sent, and draws its answer."""
+                if answer == given:
+                    pr("frame 500")
+                else:
+                    pr("states")
+                    pr("buffer %d %d" % answer)
+
+            x, y, _, _ = win(i)
+            if given == (360, 240):
+                ask(ctl, {"cmd": "test_button", "x": x + 100, "y": y + 100, "state": "press"})
+                pr("serial")
+                pr("resize 10")
+                ask(ctl, {"cmd": "test_motion", "x": x + 160, "y": y + 140})
+                drawn()
+                ask(ctl, {"cmd": "test_button", "x": x + 160, "y": y + 140, "state": "release"})
+            else:
+                pr("maximize")
+                pr("frame 500")
+                pr("unmaximize")
+            drawn()
+            # The keyboard goes to another window: the size it was given.
+            other, _ = opened("toplevel 60 60 aa5533")
+            drawn()
+            r = win(i)
+            check(r and r[2:] == answer, f"{name}: a window {how} is as it answered {given}, {answer}, once the keyboard has left it: {r} (T983 given)")
+            # Its client's own size, then the keyboard comes back.
+            pr("buffer 240 160")
+            other.close()
+            probes.remove(other)
+            wait_for(lambda: any(w["id"] == i and w["focused"] for w in ask(ctl, {"cmd": "windows"})["windows"]), 3)
+            pr("frame 500")
+            said, r = pr("states"), win(i)
+            check(r and r[2:] == (240, 160) and said.endswith("size 0 0"),
+                  f"{name}: a window {how}, then given 240x160 by its own client, keeps that when the keyboard comes back: {r}, the configure {said} (T983 own size)")
+            pr.close()
+            probes.remove(pr)
+            wait_for(lambda: not ask(ctl, {"cmd": "windows"})["windows"], 3)
+    finally:
+        for p in probes:
+            p.close()
+        stop(comp, log)
+
+
+def toolkits(renderer, target, work):
+    """T755 (D222): a client's toolkit is known from the files its process has
+    mapped, whatever their folder, before its first window's first
+    configure, and a finger's scroll is divided by that toolkit's factor
+    (docs/toolkits.md), so that every app's content moves as far. A wheel's
+    click and a continuous source's scroll are not, and a client that maps
+    none of them gets the plain values. A process whose list cannot be read
+    in time is unknown: its window waits 100 ms and no more, and nobody else
+    waits for it."""
+    rt = os.path.join(work, renderer + "-toolkits")
+    os.mkdir(rt, 0o700)
+    name = f"{renderer}: toolkits"
+    clock = [5_000_000_000]
+    probes = []
+
+    def app(cenv, *files):
+        # Each in a folder of its own, none where a system has it.
+        cenv = dict(cenv, PROBE_V120="1")
+        maps = []
+        for f in files:
+            at = os.path.join(rt, f"some where {len(probes)}", f)
+            os.makedirs(os.path.dirname(at), exist_ok=True)
+            with open(at, "wb") as out:
+                out.write(b"x" * 4096)
+            maps.append(at)
+        p = Probe(target, dict(cenv, PROBE_MAPS=":".join(maps)) if maps else cenv)
+        probes.append(p)
+        return p
+
+    def stroke(ctl, dy, n, dx=0.0):
+        clock[0] += 1_000_000
+        for i, v in enumerate([(dx, dy)] * n + [(0, 0)]):
+            clock[0] += 8_000 if i < n else 400_000  # (at rest before they lift: no glide)
+            ask(ctl, dict({"cmd": "test_scroll", "source": "finger", "dy": v[1], "time_us": clock[0]}, **({"dx": v[0]} if dx else {})))
+
+    def got(p):
+        r = p("scrolled").split()
+        p("scrolled-reset")
+        return {"h": float(r[1]), "v": float(r[2]), "stops": int(r[4]), "sources": r[9], "v120": (int(r[11]), int(r[12]))}
+
+    comp, ctl, cenv, log = start(renderer, target, rt, f"{renderer}-toolkits", {"ROUGE_COMPOSITOR_TEST_INPUT": "1"})
+    try:
+        ask(ctl, {"cmd": "set_scrolling", "gain": 1, "v_half": 0, "top": 1})
+        for files, toolkit, factor in (((), "unknown", 1), (("libgtk-4.so.1",), "gtk4", 2.5), (("libgtk-3.so.0.2404.1",), "gtk3", 300 ** (2 / 3) / 10),
+                                       (("libQt6Widgets.so.6",), "qt-widgets", 6), (("libQt6Quick.so.6",), "qt-quick", 1),
+                                       (("libgtk-3.so.0", "libxul.so"), "firefox", 4), (("libgtk-3.so.0", "chrome_100_percent.pak"), "chromium", 12),
+                                       (("libQt6Quick.so.6", "libQt6Widgets.so.6", "libQt6QuickWidgets.so.6"), "qt-widgets", 6),
+                                       (("libQt6Quick.so.6", "libQt6Widgets.so.6", "libQt6QuickControls2.so.6"), "unknown", 1),
+                                       (("libQt6Quick.so.6", "libQt6Widgets.so.6", "libQt6WebEngineCore.so.6"), "qt-widgets", 6),
+                                       (("libQt6Widgets.so.6", "libQt6QuickControls2.so.6", "libQt6Quick.so.6", "libQt6WebEngineCore.so.6"), "qt-widgets", 6), (("chrome_100_percent.pak", "libcef.so"), "unknown", 1),
+                                       (("libQt6Quick.so.6", "libQt6Widgets.so.6", "libQt6QuickControls2.so.6", "libqqc2desktopstyleplugin.so"), "qt-kde", 1),
+                                       (("libQt6Widgets.so.6", "libQt6WebEngineCore.so.6", "libqqc2desktopstyleplugin.so"), "qt-kde", 1)):
+            p = app(cenv, *files)
+            p("toplevel 300 300 3355aa")
+            w = window(ctl)
+            check(w.get("toolkit") == toolkit, f"{name}: a client that maps {files or 'none of them'} is {w.get('toolkit')} (want {toolkit})")
+            ask(ctl, {"cmd": "test_motion", "x": w["x"] + 150, "y": w["y"] + 100})
+            p("scrolled-reset")
+            stroke(ctl, 6, 10)
+            g = got(p)
+            # A slow one as well: 200 steps of 0.1, where a step of the
+            # protocol (1/256) is a large part of what is sent.
+            stroke(ctl, 0.1, 200, dx=0.05)
+            s = got(p)
+            # (With nothing divided each step is cut to the protocol's, as before T755.)
+            down, across = (20, 10) if factor != 1 or toolkit == "qt-kde" else (200 * int(0.1 * 256) / 256, 200 * int(0.05 * 256) / 256)
+            # KDE's desktop style gets the wheel's angle beside the distance, 2 units a point, in steps
+            # of half a point; nothing else gets one.
+            angle = 2 if toolkit == "qt-kde" else 0
+            near = 0.6 if angle else 0.1
+            check(g["v120"] == (0, 60 * angle) and abs(s["v120"][0] - 10 * angle) <= 1 and abs(s["v120"][1] - 20 * angle) <= 1
+                  and (not angle or (s["v"] * 2, s["h"] * 2) == (s["v120"][1], s["v120"][0])),
+                  f"{name}: {toolkit}: the wheel's angle beside the distance: {g} {s}")
+            check(abs(g["v"] * factor - 60) < 0.06 and g["stops"] == 1 and abs(s["v"] * factor - down) < near and abs(s["h"] * factor - across) < near,
+                  f"{name}: {toolkit}: 60 points of a finger move its content by {g['v'] * factor:.2f}, 20 slow ones by {s['v'] * factor:.2f} "
+                  f"and 10 across by {s['h'] * factor:.2f}: {g} {s}")
+            ask(ctl, {"cmd": "test_scroll", "source": "wheel", "dy": 15, "v120_y": 120})
+            wheel = got(p)
+            ask(ctl, {"cmd": "test_scroll", "source": "continuous", "dy": 6})
+            cont = got(p)
+            check(abs(wheel["v"] - 15) < 0.02 and abs(cont["v"] - 6) < 0.02, f"{name}: {toolkit}: a wheel's click and a continuous source untouched: {wheel} {cont}")
+            p.close()
+            wait_for(lambda: not ask(ctl, {"cmd": "windows"})["windows"], 3)
+    finally:
+        for p in probes:
+            p.close()
+        stop(comp, log)
+
+    # Each read a second longer, as one that its process holds.
+    probes.clear()
+    comp, ctl, cenv, log = start(renderer, target, rt, f"{renderer}-toolkits-slow", {"ROUGE_COMPOSITOR_TEST_INPUT": "1", "ROUGE_COMPOSITOR_TEST_TOOLKIT_MS": "1000"})
+    try:
+        p = app(cenv, "libgtk-4.so.1")
+        # (Connected, and the compositor's own start over.)
+        p("scrolled")
+        wait_for(lambda: ask(ctl, {"cmd": "frames"})["frames"]["drawn"] >= 1, 2.0)
+        p.p.stdin.write("toplevel 300 300 3355aa\n")
+        p.p.stdin.flush()
+        slowest = 0.0
+        t0 = time.monotonic()
+        while time.monotonic() - t0 < 0.08:
+            t = time.monotonic()
+            ask(ctl, {"cmd": "info"})
+            slowest = max(slowest, time.monotonic() - t)
+        p.p.stdout.readline()
+        waited = float(p("first-configure"))
+        time.sleep(1.2)
+        w = window(ctl)
+        check(90 <= waited <= 400 and slowest < 0.06 and w.get("toolkit") == "unknown",
+              f"{name}: a process that is not read in time: its window waits {waited:.0f} ms (100 at most, and a loaded machine), "
+              f"everyone else {slowest * 1000:.0f} ms at most, and it is {w.get('toolkit')} for good, also once the answer is in")
+        p("extra 1 200 150 aa5533")
+        check(all(x.get("toolkit") == "unknown" for x in ask(ctl, {"cmd": "windows"})["windows"]), f"{name}: its next window does not wait again")
+        # More than may be read at once: none is left without its configure.
+        many = [app(cenv, "libgtk-4.so.1") for _ in range(40)]
+        for m in many:
+            m.p.stdin.write("toplevel 60 40 3355aa\n")
+            m.p.stdin.flush()
+        opened = sum(m.p.stdout.readline().strip() == "ok" for m in many)
+        check(opened == 40, f"{name}: 40 clients at once whose processes are not read in time: {opened} get their window")
+    finally:
+        for p in probes:
+            p.close()
+        stop(comp, log)
+
+
+def glides(renderer, target, work):
+    """T755 (D222, glide.rs): after a flick in a window of a toolkit we know,
+    the compositor goes on scrolling it along our apps' own curve
+    (kit/docs/scrolling.md: 681.5 points from 3000 a second), and holds the
+    stop back until that is over. What the app gets is read from the probe's
+    log, each event with its own time. An app of no known toolkit gets its
+    stop at the lift and nothing more. Then what ends a glide: two fingers
+    put down (the stop, then the hold), a pinch, a key, a button, a wheel's
+    click, the pointer leaving, the window going away; what does not, as in our own apps:
+    one finger that rests and then moves the pointer over the window, three
+    fingers, a mouse; fingers that scroll on; and a lift too slow to glide."""
+    rt = os.path.join(work, renderer + "-glides")
+    os.mkdir(rt, 0o700)
+    name = f"{renderer}: glides"
+    probes, logs = [], [0]
+    comp, ctl, cenv, log = start(renderer, target, rt, f"{renderer}-glides", {"ROUGE_COMPOSITOR_TEST_INPUT": "1"})
+
+    def app(mark, colour="3355aa"):
+        env = cenv
+        if mark:
+            at = os.path.join(rt, f"files{len(probes)}", mark)
+            os.makedirs(os.path.dirname(at))
+            with open(at, "wb") as f:
+                f.write(b"x" * 4096)
+            env = dict(cenv, PROBE_MAPS=at)
+        p = Probe(target, env)
+        probes.append(p)
+        p(f"toplevel 300 300 {colour}")
+        p("hold")
+        w = window(ctl)
+        point(w)
+        return p, w
+
+    def point(w, dx=150, dy=100):
+        ask(ctl, {"cmd": "test_motion", "x": w["x"] + dx, "y": w["y"] + dy})
+
+    def stroke(dy=24.0, n=10):
+        """The fingers move `n` times, 8 ms apart, and lift 8 ms after the
+        last; when they did, in microseconds."""
+        t = int(time.monotonic() * 1e6)
+        for i in range(n + 1):
+            time.sleep(max(0.0, (t + i * 8000) / 1e6 - time.monotonic()))
+            ask(ctl, {"cmd": "test_scroll", "source": "finger", "dy": dy if i < n else 0, "time_us": t + i * 8000})
+        return t + n * 8000
+
+    def rec(p, what, wait=1.5):
+        """What `p` gets of a stroke and what `what(lift)` does after it."""
+        logs[0] += 1
+        path = os.path.join(rt, f"log{logs[0]}")
+        p(f"log {path}")
+        lift = stroke()
+        what(lift)
+        time.sleep(max(0.0, lift / 1e6 + wait - time.monotonic()))
+        p("log-stop")
+        with open(path) as f:
+            return lift, [json.loads(l) for l in f][1:]
+
+    def slowed(events):
+        """A log of a client of KDE's desktop style without what goes before
+        each of its stops: eight frames of half a point, forward and back in
+        turn, 16 ms apart, the stop
+        16 ms after the last. The stop is given the first one's time, so that
+        what follows reads as for any app; a stop without them keeps its own."""
+        out = []
+        for e in events:
+            if e["k"] == "scroll" and "stop" in e:
+                before = [x for x in out if x["k"] == "scroll"][-8:]
+                times = [x["t"] for x in before] + [e["t"]]
+                moved = [x.get("dy", 0) for x in before]
+                if len(before) == 8 and abs(moved[0]) == 0.5 and moved == [moved[0], -moved[0]] * 4 and all(15000 <= b - a <= 17000 for a, b in zip(times, times[1:])):
+                    out = [x for x in out if not any(x is y for y in before)]
+                    e = dict(e, t=times[0], slowed=True)
+            out.append(e)
+        return out
+
+    def after(events, lift):
+        """The glide of a log: its steps (seconds after the lift, content's
+        points so far) and the times of its stops."""
+        steps, stops, y = [], [], 0.0
+        for e in events:
+            if e["k"] != "scroll" or e["t"] < lift - 1000:
+                continue
+            if "stop" in e:
+                stops.append((e["t"] - lift) / 1e6)
+            elif e.get("dy"):
+                y += e["dy"]
+                steps.append(((e["t"] - lift) / 1e6, y))
+        return steps, stops
+
+    def curve(s, v0=3000.0):
+        t = 0.063 * v0 ** (1 / 3)
+        return v0 * t / 4 * (1 - max(0.0, 1 - s / t) ** 4)
+
+    def until(lift, s):
+        time.sleep(max(0.0, lift / 1e6 + s - time.monotonic()))
+
+    kinds = lambda events, t: [e["k"] + ("-" + e["phase"] if e["k"] != "move" else "") for e in events if e["t"] >= t]
+    try:
+        ask(ctl, {"cmd": "set_scrolling", "gain": 1, "v_half": 0, "top": 1})
+        for mark, factor, rests in ((None, 1, True), ("libgtk-4.so.1", 2.5, True), ("libgtk-3.so.0", 300 ** (2 / 3) / 10, False),
+                                    ("libxul.so", 4, False), ("chrome_100_percent.pak", 12, True), ("libqqc2desktopstyleplugin.so", 1, True)):
+            p, w = app(mark)
+            who = w["toolkit"]
+
+            def read(what):
+                lift, ev = rec(p, what)
+                return lift, slowed(ev) if who == "qt-kde" else ev
+            lift, ev = read(lambda lift: None)
+            if who == "qt-kde":
+                check(sum("slowed" in e for e in ev) == 1, f"{name}: {who}: four pairs of slow frames go before the stop: {[e for e in ev if e['k'] == 'scroll'][-9:]}")
+            steps, stops = after(ev, lift)
+            if not mark:
+                check(steps == [] and len(stops) == 1 and stops[0] <= 0.002, f"{name}: {who}: its stop at the lift and nothing after it: {steps[:3]} {stops}")
+                p.close()
+                continue
+            far = steps[-1][1] * factor if steps else 0.0
+            off = max((abs(y * factor - curve(s)) for s, y in steps), default=1e9)
+            check(abs(far - curve(9)) < 2 and off < 5 and len(steps) >= 20,
+                  f"{name}: {who}: glides {far:.1f} points in {len(steps)} steps, ours {curve(9):.1f}, never {off:.1f} off our curve")
+            last = steps[-1][0] if steps else 0.0
+            wait = stops[0] - last if stops else -1.0
+            check(len(stops) == 1 and (0 <= wait < 0.25 if rests else 0.299 <= wait < 0.45),
+                  f"{name}: {who}: one stop, {wait * 1000:.0f} ms after the last movement (want {'at once' if rests else '300'})")
+
+            # Two fingers put down, 0.2 s into it.
+            def touch(lift):
+                until(lift, 0.2)
+                ask(ctl, {"cmd": "test_hold", "phase": "begin", "fingers": 2})
+                until(lift, 0.8)
+                ask(ctl, {"cmd": "test_hold", "phase": "end"})
+            lift, ev = read(touch)
+            if who == "qt-kde":
+                check(sum("slowed" in e for e in ev) == 1, f"{name}: {who}: and before the stop of fingers put down")
+            steps, stops = after(ev, lift)
+            hold = next(((e["t"] - lift) / 1e6 for e in ev if e["k"] == "hold"), 9.0)
+            far = steps[-1][1] * factor
+            order = [k for k in kinds(ev, lift) if k != "scroll-change"]
+            wait = stops[0] - steps[-1][0] if stops else -1.0
+            check(steps[-1][0] <= hold + 0.001 and abs(far - curve(steps[-1][0])) < 5 and len(stops) == 1
+                  and (order[:2] == ["scroll-end", "hold-begin"] and wait < 0.1 if rests else order[0] == "hold-begin" and 0.299 <= wait < 0.45),
+                  f"{name}: {who}: fingers put down at {hold * 1000:.0f} ms: it stands from {steps[-1][0] * 1000:.0f} ms at {far:.0f} points, the stop {wait * 1000:.0f} ms after: {order}")
+            if mark == "libgtk-3.so.0":
+                # A stop at once would set it gliding, and it is not told that
+                # a finger rests: once the pointer left, it gets neither.
+                lift, ev = rec(p, lambda lift: (until(lift, 0.2), point(w, -40, 100)))
+                steps, stops = after(ev, lift)
+                check(steps[-1][0] < 0.35 and stops == [] and not any(e["k"] == "hold" for e in ev),
+                      f"{name}: {who}: the pointer leaves the window: it stands from {steps[-1][0] * 1000:.0f} ms, stops {stops}")
+                point(w)
+            if who == "qt-kde":
+                # Fingers that came to rest, then lifted: what goes before the
+                # stop moves the content by nothing.
+                p("scrolled-reset")
+                t = int(time.monotonic() * 1e6)
+                for i in range(5):
+                    ask(ctl, {"cmd": "test_scroll", "source": "finger", "dy": 8, "time_us": t + i * 8000})
+                time.sleep(0.45)
+                ask(ctl, {"cmd": "test_scroll", "source": "finger", "dy": 0, "time_us": t + 440_000})
+                time.sleep(0.3)
+                got = p("scrolled").split()
+                check(abs(float(got[2]) - 40) < 0.01 and int(got[4]) == 1,
+                      f"{name}: {who}: a lift of fingers at rest adds nothing to the 40 points they moved: {got}")
+                lift, ev = read(lambda lift: (until(lift, 0.2), point(w, -40, 100)))
+                steps, stops = after(ev, lift)
+                order = [k for k in kinds(ev, lift) if k != "scroll-change"]
+                check(sum("slowed" in e for e in ev) == 1 and order[:2] == ["scroll-end", "hold-begin"] and len(stops) == 1,
+                      f"{name}: {who}: the pointer leaves the window: the slow frames and the stop before it has gone: {order}")
+                point(w)
+            p.close()
+            wait_for(lambda: not ask(ctl, {"cmd": "windows"})["windows"], 3)
+
+        p, w = app("libgtk-4.so.1")
+        # What ends it with the stop held back.
+        for what, req in (("a key", {"cmd": "test_key", "code": 29}), ("a wheel's click", {"cmd": "test_scroll", "source": "wheel", "dy": 15, "v120_y": 120}),
+                          ("a pinch no hold came before", {"cmd": "test_pinch", "phase": "begin", "fingers": 2}),
+                          ("a button", {"cmd": "test_button", "x": w["x"] + 150, "y": w["y"] + 100, "state": "press"})):
+            did = []
+
+            def end(lift):
+                until(lift, 0.2)
+                ask(ctl, req)
+                did.append((int(time.monotonic() * 1e6) - lift) / 1e6)
+            lift, ev = rec(p, end)
+            steps, stops = after([e for e in ev if e.get("source") != "wheel"], lift)
+            wait = stops[0] - steps[-1][0] if stops else -1.0
+            check(steps[-1][0] <= did[0] and len(stops) == 1 and 0.299 <= wait < 0.45,
+                  f"{name}: {what} at {did[0] * 1000:.0f} ms ends it: the last step at {steps[-1][0] * 1000:.0f} ms, one stop {wait * 1000:.0f} ms later")
+        ask(ctl, {"cmd": "test_pinch", "phase": "end"})
+        ask(ctl, {"cmd": "test_button", "x": w["x"] + 150, "y": w["y"] + 100, "state": "release"})
+
+        # Over the same window it glides on: under a mouse, under one finger
+        # that rests (the app is told) and then moves the pointer, and under
+        # three that rest (it is not).
+        def move(lift, fingers=0):
+            until(lift, 0.1)
+            if fingers:
+                ask(ctl, {"cmd": "test_hold", "phase": "begin", "fingers": fingers})
+                until(lift, 0.2)
+                ask(ctl, {"cmd": "test_hold", "phase": "end", "cancelled": True})
+            for i in range(10):
+                until(lift, 0.2 + i * 0.03)
+                point(w, 150 + i, 100)
+        for what, fingers, holds in (("a mouse that moves", 0, 0), ("one finger that rests and moves the pointer", 1, 2), ("three fingers that rest", 3, 0)):
+            lift, ev = rec(p, lambda lift: move(lift, fingers))
+            steps, stops = after(ev, lift)
+            told = sum(e["k"] == "hold" for e in ev)
+            check(abs(steps[-1][1] * 2.5 - curve(9)) < 2 and len(stops) == 1 and stops[0] > 0.8 and told == holds and sum(e["k"] == "move" for e in ev) == 10,
+                  f"{name}: {what} over the window: it glides on, {steps[-1][1] * 2.5:.1f} points, stops {stops}, {told} hold events (want {holds})")
+
+        # The pointer leaves it.
+        left = p("leaves")
+        lift, ev = rec(p, lambda lift: (until(lift, 0.2), point(w, -40, 100)))
+        steps, stops = after(ev, lift)
+        order = [k for k in kinds(ev, lift) if k != "scroll-change"]
+        check(steps[-1][0] < 0.35 and order[:2] == ["scroll-end", "hold-begin"] and order.count("hold-end") == len(stops) == 1,
+              f"{name}: the pointer leaves the window: the stop, then a finger that rests a moment: {order} ({left}, {p('leaves')})")
+        point(w)
+
+        # The fingers scroll on, in a glide and in the wait after a slow lift:
+        # one scroll, with one stop.
+        def again(lift):
+            until(lift, 0.15)
+            stroke()
+        lift, ev = rec(p, again, wait=1.8)
+        steps, stops = after(ev, lift)
+        check(len(stops) == 1 and stops[0] > 1.0, f"{name}: a second flick in the first's glide: one stop, at the end: {stops}")
+        logs[0] += 1
+        path = os.path.join(rt, f"log{logs[0]}")
+        p(f"log {path}")
+        lift = stroke(dy=0.4)
+        time.sleep(0.6)
+        p("log-stop")
+        with open(path) as f:
+            steps, stops = after([json.loads(l) for l in f][1:], lift)
+        check(steps == [] and len(stops) == 1 and 0.28 <= stops[0] < 0.45, f"{name}: a lift at 50 points a second does not glide: {steps[:2]}, its stop {stops} s later")
+
+        # Nothing is drawn for it once it is over.
+        time.sleep(0.2)
+        f0 = ask(ctl, {"cmd": "frames"})["frames"]
+        time.sleep(0.5)
+        f1 = ask(ctl, {"cmd": "frames"})["frames"]
+        passes = f1["drawn"] + f1["empty"] - f0["drawn"] - f0["empty"]
+        check(passes <= 1, f"{name}: at rest again, the screen is not drawn: {passes} passes in half a second")
+
+        # A window opens over it: it is left, as when the pointer moves off.
+        lift, ev = rec(p, lambda lift: (until(lift, 0.15), probes.append(Probe(target, cenv)), probes[-1]("toplevel 300 300 55aa33")))
+        steps, stops = after(ev, lift)
+        order = [k for k in kinds(ev, lift) if k != "scroll-change"]
+        over = window(ctl)
+        check(steps[-1][0] < 1.0 and order[:2] == ["scroll-end", "hold-begin"] and len(stops) == 1,
+              f"{name}: a window opens over it in the glide: {order}, from {steps[-1][0] * 1000:.0f} ms ({over['x']}, {over['y']}; {w['x']}, {w['y']})")
+        probes[-1].close()
+        time.sleep(0.2)
+        point(w)
+
+        # Its window goes away under it, another's behind it.
+        below = p
+        q, wq = app("libgtk-4.so.1", "aa5533")
+        logs[0] += 1
+        path = os.path.join(rt, f"log{logs[0]}")
+        below(f"log {path}")
+        lift = stroke()
+        until(lift, 0.15)
+        q.close()
+        time.sleep(1.2)
+        below("log-stop")
+        with open(path) as f:
+            got = [e for e in map(json.loads, f) if e["k"] in ("scroll", "hold")]
+        check(got == [] and below("frame 1000") == "done 1", f"{name}: its window closed in the glide: the one behind gets none of it: {got[:3]}")
+    finally:
+        for p in probes:
+            p.close()
+        stop(comp, log)
 
 
 def scrolling(renderer, target, work):
@@ -10139,6 +15499,217 @@ def holds(renderer, target, work):
         stop(comp, log)
 
 
+def pinches(renderer, target, work):
+    """T1025: a pinch of two fingers reaches the app under the pointer, whole, and no other. With
+    `test_pinch`, probes holding a pointer-gestures pinch object, each counting what it gets
+    ("open": a begin with no end yet; "wrong": a begin while one is open, a change or an end with
+    none open). The cases: a pinch's scale, turn, travel and end, as they were given; the hold that
+    comes before it, cancelled at its begin; three and four fingers (not forwarded); a pointer that
+    goes to another window in mid-pinch and comes back; a window mapped on top; the surface
+    destroyed; its client gone; a move grab and a popup grab; two touchpads, and a hold from one in
+    the other's pinch (the latest wins); requests that are refused. What a menu opened from the
+    keyboard keeps from the other clients is `holds`' (the same rule); a pause of the session
+    cannot be made headless: both are unit-checked (scroll.rs)."""
+    rt = os.path.join(work, renderer + "-pinches")
+    os.mkdir(rt, 0o700)
+    name = f"{renderer}: pinches"
+    comp, ctl, cenv, log = start(renderer, target, rt, f"{renderer}-pinches", {"ROUGE_COMPOSITOR_TEST_INPUT": "1"})
+    probes = []
+
+    def probe(*lines):
+        p = Probe(target, cenv)
+        probes.append(p)
+        for l in lines:
+            p(l)
+        return p
+
+    def gone(p, left):
+        p.close()
+        probes.remove(p)
+        wait_for(lambda: len(wins()) == left, 3)
+
+    def got(p, before=None):
+        """What `p` counted since `before` (another answer of this)."""
+        r = p("pinched").split()
+        i = r.index("travel")
+        out = {r[k]: float(r[k + 1]) for k in range(0, i, 2)}
+        out |= {"travel": (float(r[i + 1]), float(r[i + 2])), "open": float(r[i + 4]), "wrong": float(r[i + 6])}
+        return out if before is None else out | {k: out[k] - before[k] for k in COUNTS}
+
+    def pinch(phase, **h):
+        return ask(ctl, dict({"cmd": "test_pinch", "phase": phase}, **h))
+
+    def at(x, y):
+        ask(ctl, {"cmd": "test_motion", "x": x, "y": y})
+
+    COUNTS = ("begins", "changes", "ends", "cancelled")
+    counts = lambda g: tuple(int(g[k]) for k in COUNTS + ("open", "wrong"))
+    NOTHING = (0, 0, 0, 0, 0, 0)
+    mid = lambda w: (w["x"] + w["width"] / 2, w["y"] + w["height"] / 2)
+    wins = lambda: [w for w in ask(ctl, {"cmd": "windows"})["windows"] if w.get("mapped")]
+    by_id = lambda i: next((w for w in wins() if w["id"] == i), None)
+    newest = lambda old: next((w for w in wins() if w["id"] not in old), None)
+    try:
+        a = probe("toplevel 300 200 3355aa", "hold")
+        check(a("pinch") == "ok" and a("pinch") == "ok", f"{name}: a pinch object, asked for twice, is one")
+        wa = window(ctl)
+        a_id = wa["id"]
+        at(*mid(wa))
+
+        # As the input library gives it: the fingers rest, then they spread.
+        a0, h0 = got(a), a("held")
+        ask(ctl, {"cmd": "test_hold", "phase": "begin", "fingers": 2})
+        ask(ctl, {"cmd": "test_hold", "phase": "end", "cancelled": True})
+        rs = [pinch("begin", fingers=2), pinch("change", scale=1.25, turn=2.5, dx=1.0, dy=-0.5),
+              pinch("change", scale=0.75, turn=-4.0), pinch("change", scale=1.5, turn=0.5, dy=2.0)]
+        g1 = got(a, a0)
+        rs.append(pinch("end"))
+        g = got(a, a0)
+        check(all(r.get("ok") for r in rs) and counts(g1) == (1, 3, 0, 0, 1, 0) and counts(g) == (1, 3, 1, 0, 0, 0)
+              and (g["fingers"], g["scale"], g["turn"], g["travel"]) == (2, 1.5, -1.0, (1.0, 1.5)),
+              f"{name}: a pinch of two fingers reaches the app under the pointer, its scale since the begin, its turns, its travel and its end: {g} {rs}")
+        held = a("held")
+        check(h0.startswith("begins 0 ") and held == "begins 1 ends 1 cancelled 1 fingers 2 open 0 wrong 0",
+              f"{name}: the hold before it had its begin and its cancelled end: {held}")
+
+        a0 = got(a)
+        pinch("change", scale=2.0)
+        pinch("end")
+        pinch("begin", fingers=2)
+        pinch("end", cancelled=True)
+        g = got(a, a0)
+        check(counts(g) == (1, 0, 1, 1, 0, 0), f"{name}: a change and an end with no pinch on are dropped; one that the library cancels ends so: {g}")
+
+        for fingers in (3, 4):
+            a0 = got(a)
+            rs = [pinch("begin", fingers=fingers), pinch("change", scale=1.5), pinch("end")]
+            g = got(a, a0)
+            check(all(r.get("ok") for r in rs) and counts(g) == NOTHING, f"{name}: a pinch of {fingers} fingers reaches no app: {g} {rs}")
+
+        # To another window and back, in mid-pinch.
+        b = probe("toplevel 200 150 aa5533", "pinch")
+        wb = newest({a_id})
+        inside = lambda w, x, y: w["x"] <= x < w["x"] + w["width"] and w["y"] <= y < w["y"] + w["height"]
+        on_a = next(((x, y) for x in range(wa["x"] + 5, wa["x"] + wa["width"], 10) for y in range(wa["y"] + 5, wa["y"] + wa["height"], 10)
+                     if not inside(wb, x, y)), None)
+        check(on_a is not None, f"{name}: a place of the first window beside the second: {on_a} ({wa}, {wb})")
+        at(*(on_a or mid(wa)))
+        a0, b0 = got(a), got(b)
+        pinch("begin", fingers=2)
+        pinch("change", scale=1.25)
+        at(*mid(wb))
+        pinch("change", scale=1.5)
+        g1, gb1 = got(a, a0), got(b, b0)
+        at(*(on_a or mid(wa)))
+        pinch("change", scale=1.75)
+        pinch("end")
+        g, gb = got(a, a0), got(b, b0)
+        check(counts(g1) == (1, 1, 1, 1, 0, 0) and counts(g) == counts(g1) and g["scale"] == 1.25 and counts(gb1) == counts(gb) == NOTHING,
+              f"{name}: the pointer goes to another window in mid-pinch and back: the first gets a cancel then and nothing more, the other nothing: "
+              f"{g1} then {g}, the other {gb}")
+        # A pinch over the second is the second's.
+        at(*mid(wb))
+        a0, b0 = got(a), got(b)
+        pinch("begin", fingers=2)
+        pinch("change", scale=1.25)
+        pinch("end")
+        g, gb = got(a, a0), got(b, b0)
+        check(counts(g) == NOTHING and counts(gb) == (1, 1, 1, 0, 0, 0), f"{name}: the next one over the other window is that one's: {gb}, the first {g}")
+        gone(b, 1)
+
+        at(*mid(wa))
+        a0 = got(a)
+        pinch("begin", fingers=2)
+        b = probe("toplevel 800 600 aa5533 maximized", "pinch")
+        pinch("change", scale=1.5)
+        pinch("end")
+        g, gb = got(a, a0), got(b)
+        check(g["begins"] == 1 and g["ends"] == 1 and g["open"] == 0 and g["wrong"] == 0 and counts(gb) == NOTHING,
+              f"{name}: a window mapped on top in mid-pinch: the first gets one end, the new one nothing: {g}, the new one {gb}")
+        gone(b, 1)
+
+        for how in ("destroyed", "gone with its client"):
+            d = probe("toplevel 200 150 33aa55", "pinch")
+            at(*mid(newest({a_id})))
+            a0, d0 = got(a), got(d)
+            pinch("begin", fingers=2)
+            pinch("change", scale=1.25)
+            on = got(d, d0)
+            if how == "destroyed":
+                d("drop-main")
+                g1 = got(d, d0)
+            else:
+                gone(d, 1)
+            pinch("change", scale=1.5)
+            pinch("end")
+            g = got(a, a0)
+            if how == "destroyed":
+                gd = got(d, d0)
+                check(counts(on) == (1, 1, 0, 0, 1, 0) and counts(g1) == counts(gd) == (1, 1, 1, 1, 0, 0) and counts(g) == NOTHING,
+                      f"{name}: its surface destroyed in mid-pinch: that client gets a cancel then and nothing more, the window under it nothing: "
+                      f"{g1} then {gd}, under it {g}")
+                gone(d, 1)
+            else:
+                check(counts(on) == (1, 1, 0, 0, 1, 0) and counts(g) == NOTHING and comp.poll() is None,
+                      f"{name}: its client gone in mid-pinch: the window under it gets nothing of it: {g}")
+
+        for grab in ("move", "popup"):
+            at(*mid(wa))
+            ask(ctl, {"cmd": "test_button", "x": 0, "y": 0, "still": True, "state": "press"})
+            a0 = got(a)
+            pinch("begin", fingers=2)
+            pinch("change", scale=1.25)
+            if grab == "move":
+                r = a("move-serial " + a("serial").split()[1])
+                x0 = by_id(a_id)["x"]
+                at(mid(wa)[0] + 30, mid(wa)[1])
+                started = by_id(a_id)["x"] == x0 + 30
+            else:
+                r = a("popup 60 40 22aa22 grab last")
+                started = r == "ok done 0"
+            g1 = got(a, a0)
+            pinch("change", scale=1.5)
+            pinch("end")
+            g = got(a, a0)
+            if grab == "popup":
+                a("popup-destroy")
+            ask(ctl, {"cmd": "test_button", "x": 0, "y": 0, "still": True, "state": "release"})
+            check(started and counts(g1) == counts(g) == (1, 1, 1, 1, 0, 0),
+                  f"{name}: a {grab} grab started in mid-pinch ({r}, started {started}): a cancel as it starts and nothing more: {g1} then {g}")
+            wa = by_id(a_id)
+
+        at(*mid(wa))
+        a0 = got(a)
+        pinch("begin", fingers=2, device=0)
+        pinch("begin", fingers=2, device=1)
+        pinch("change", scale=3.0, device=0)
+        pinch("end", device=0)
+        g1 = got(a, a0)
+        pinch("change", scale=1.25, device=1)
+        ask(ctl, {"cmd": "test_hold", "phase": "begin", "fingers": 2, "device": 0})
+        pinch("end", device=1)
+        g = got(a, a0)
+        ask(ctl, {"cmd": "test_hold", "phase": "end", "device": 0})
+        held = a("held")
+        check(counts(g1) == (2, 0, 1, 1, 1, 0) and counts(g) == (2, 1, 2, 2, 0, 0) and g["scale"] == 1.25 and held.endswith("open 0 wrong 0"),
+              f"{name}: two touchpads: the second's begin ends the first's pinch, a hold from the first ends the second's: {g1} then {g}, holds {held}")
+
+        a0 = got(a)
+        for bad in ({"phase": "begin"}, {"phase": "begin", "fingers": 1}, {"phase": "begin", "fingers": 6}, {"phase": "begin", "fingers": 2, "scale": 1.0},
+                    {"phase": "change"}, {"phase": "change", "scale": 0}, {"phase": "change", "scale": -1.0}, {"phase": "change", "turn": 1e9},
+                    {"phase": "change", "scale": 1.5, "fingers": 2}, {"phase": "end", "scale": 1.0}, {"phase": "stop"}):
+            r = ask(ctl, dict({"cmd": "test_pinch"}, **bad))
+            check(r.get("ok") is False and r.get("error"), f"{name}: test_pinch {bad} is refused: {r}")
+        rs = [pinch("begin", fingers=2, time_us=2**64 - 1), pinch("change", scale=1e4, turn=-1e4, time_us=2**64 - 1), pinch("end", time_us=2**64 - 1)]
+        g = got(a, a0)
+        check(all(r.get("ok") for r in rs) and counts(g) == (1, 1, 1, 0, 0, 0) and comp.poll() is None,
+              f"{name}: the largest amounts and a time of 2^64 - 1 microseconds are taken without harm, and nothing of the refused: {g} {rs}")
+    finally:
+        for p in probes:
+            p.close()
+        stop(comp, log)
+
+
 def touchpad(renderer, target, work):
     """T370 (D200): the touchpads' settings are read and set through the
     control socket (`touchpad`, `set_touchpad`): the defaults read back
@@ -10209,6 +15780,201 @@ def corner_coverage(rect, radius, corners, x, y):
     else:
         d = max(-qx, -qy)
     return min(max(0.5 - d, 0.0), 1.0)
+
+
+def wallpaper(renderer, target, work):
+    """T810: the wallpaper, drawn by the compositor with no program. At 1, at
+    1.75 and at 1.75 the shrink way, on both renderers:
+    - with nothing asked, every pixel looked at is the gradient's own formula
+      (kit's three colors to the bottom right, mixed in sRGB), its color is
+      the mean of the picture in light, and one picture was made of the pass's
+      size;
+    - at rest nothing is drawn, and windows that come, move and go make no
+      other picture: what they leave is the gradient again;
+    - the background program of an older image, its layer over the whole
+      display, covers it and leaves it whole when it goes;
+    - a window over the whole display hides it, and so does the black of one
+      that has not followed yet; it is back after;
+    - another scale the exact way keeps the picture, the shrink way makes one
+      of its own size, and coming back one of the display's;
+    - `--wallpaper none` is the plain color, with no picture and no color."""
+    rt = os.path.join(work, renderer + "-wallpaper")
+    os.mkdir(rt, 0o700)
+    probe = os.path.join(target, "examples", "probe-client")
+    env = {"ROUGE_COMPOSITOR_TEST_INPUT": "1"}
+    COLORS = ((0x3d, 0x4a, 0x5c), (0x5b, 0x4a, 0x6b), (0x8a, 0x6a, 0x52))
+    WIN, OLD = (0x33, 0x55, 0xaa), (0x20, 0x20, 0x20)
+    CTRL, LOGO = 29, 125
+    W, H = SIZE
+
+    def want(x, y):
+        t = (x + 0.5) / W + (y + 0.5) / H
+        i = 0 if t < 1 else 1
+        return tuple(a + (b - a) * (t - i) for a, b in zip(COLORS[i], COLORS[i + 1]))
+
+    def comp_with(n, *args):
+        sock = os.path.join(rt, f"probe{n}.sock")
+        listener = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+        listener.bind(sock)
+        listener.listen(4)
+        comp, ctl, cenv, log = start(renderer, target, rt, f"wayland-wall{n}", env, ("--shell", f"{probe} --connect {sock}", *args), plain=False)
+        sh = ShellProbe(listener)
+        listener.close()
+        return comp, ctl, cenv, log, sh
+
+    def rows(ctl):
+        return png_rgba(ask(ctl, {"cmd": "picture"})["png"])[2]
+
+    def wall(ctl):
+        return ask(ctl, {"cmd": "wallpaper"}).get("wallpaper") or {}
+
+    def park(ctl, scale=1):
+        """The pointer, which a picture has in it, to where `off` does not look."""
+        ask(ctl, {"cmd": "test_motion", "x": (W - 60) / scale, "y": 40 / scale})
+
+    def off(ctl, skip=None):
+        """The largest difference from the gradient over the display, a pixel
+        in 7 each way and its edges, leaving out the parked pointer and the
+        rectangle `skip`."""
+        got, worst = rows(ctl), (0, None)
+        for y in [*range(0, H, 7), H - 1]:
+            for x in [*range(0, W, 7), W - 1]:
+                if (x >= W - 64 and 36 <= y < 100) or (skip and skip[0] <= x < skip[2] and skip[1] <= y < skip[3]):
+                    continue
+                e = max(abs(a - b) for a, b in zip(pixel(got, x, y), want(x, y)))
+                worst = max(worst, (round(e, 2), (x, y)), key=lambda v: v[0])
+        return worst
+
+    # The program it replaces, while it is in the tree: the same colors.
+    src = open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "..", "kit", "apps", "shell-background", "src", "main.tsx")).read()
+    kits = [tuple(bytes.fromhex(m[1])) if (m := re.search(rf"\b{k}-\[#([0-9a-f]{{6}})\]", src)) else None for k in ("from", "via", "to")]
+    check(kits == list(COLORS) and "bg-linear-to-br" in src, f"{renderer}: the gradient's colors are those of kit's background program: {kits} (T810)")
+
+    linear = lambda v: v / 12.92 if v <= 0.04045 else ((v + 0.055) / 1.055) ** 2.4
+    encoded = lambda v: v * 12.92 if v <= 0.0031308 else 1.055 * v ** (1 / 2.4) - 0.055
+    seen = [want(x, y) for y in range(0, H, 5) for x in range(0, W, 5)]
+    mean = tuple(round(encoded(sum(linear(c[k] / 255) for c in seen) / len(seen)) * 255) for k in range(3))
+
+    for n, (scale, way) in enumerate(((1, None), (1.75, None), (1.75, "shrink"))):
+        name = f"{renderer} at {scale}{' (shrink)' if way else ''}"
+        # The shrink way smooths a larger picture down: half a level more.
+        near = 1.6 if way else 1.1
+        comp, ctl, cenv, log, sh = comp_with(n, *(("--scale", str(scale)) if scale != 1 else ()), *(("--scale-way", way) if way else ()))
+        pr = None
+        try:
+            wait_for(lambda: ask(ctl, {"cmd": "frames"})["frames"]["drawn"] >= 1)
+            park(ctl, scale)
+            time.sleep(0.3)  # a picture is the last frame drawn
+            e, w = off(ctl), wall(ctl)
+            check(e[0] <= near, f"{name}: with nothing asked, the display shows the gradient: largest difference {e} (T810)")
+            color = tuple(bytes.fromhex((w.get("color") or "#000000")[1:]))
+            check(w.get("shows") == "gradient" and close(color, mean, 1), f"{name}: its color is the picture's mean in light, {mean}: {w} (T810)")
+            size = w.get("size") or [0, 0]
+            large = size == [W, H] if not way else size[0] > W and size[1] > H
+            check(w.get("makes") == 1 and large, f"{name}: one picture, of the pass's size: {size}, {w.get('makes')} (T810)")
+            print(f"MEASURE {name}: the wallpaper's picture made in {w.get('made_ms', 0):.1f} ms (T810)", flush=True)
+            time.sleep(0.3)
+            f0 = ask(ctl, {"cmd": "frames"})["frames"]["drawn"]
+            time.sleep(0.5)
+            f1 = ask(ctl, {"cmd": "frames"})["frames"]["drawn"]
+            check(f1 == f0, f"{name}: at rest nothing is drawn: {f1 - f0} frames in half a second (T810)")
+
+            # A window that comes, moves and goes.
+            pr = Probe(target, cenv)
+            pr(f"toplevel 240 160 {'%02x%02x%02x' % WIN}")
+            win = wait_for(lambda: window(ctl))
+            mid = lambda v: (round((v["x"] + 120) * scale), round((v["y"] + 80) * scale))
+            box = lambda v: tuple(round(k * scale) for k in (v["x"] - 60, v["y"] - 60, v["x"] + v["width"] + 60, v["y"] + v["height"] + 60))
+            over = wait_for(lambda: close(pixel(rows(ctl), *mid(win)), WIN))
+            e = off(ctl, box(win))
+            check(over and e[0] <= near, f"{name}: a window is over it, the rest is the gradient: {pixel(rows(ctl), *mid(win))}, {e} (T810)")
+            # The desktop's own move: Ctrl+Logo and a drag anywhere in it.
+            keys = lambda state, *codes: [ask(ctl, {"cmd": "test_key", "code": c, "state": state}) for c in codes]
+            keys("press", CTRL, LOGO)
+            ask(ctl, {"cmd": "test_drag", "x": win["x"] + 120, "y": win["y"] + 80, "to_x": win["x"] + 220, "to_y": win["y"] + 150})
+            keys("release", LOGO, CTRL)
+            park(ctl, scale)
+            time.sleep(0.3)
+            now = window(ctl)
+            e = off(ctl, box(now))
+            check((now["x"], now["y"]) != (win["x"], win["y"]) and e[0] <= near,
+                  f"{name}: where a window was, the gradient is back: from {win['x'], win['y']} to {now['x'], now['y']}, {e} (T810)")
+            # The move above took the window out of what it may ask for
+            # (mode.rs, `take_out`): a press in it gives that back.
+            for state in ("press", "release"):
+                ask(ctl, {"cmd": "test_button", "x": now["x"] + 120, "y": now["y"] + 80, "state": state})
+            park(ctl, scale)
+            whole = lambda: [pixel(rows(ctl), x, y) for x, y in ((3, 3), (W // 2, 3), (W - 4, H - 4), (W // 2, H // 2))]
+            pr("fullscreen on")
+            time.sleep(0.2)
+            got = whole()
+            check(all(close(p, (0, 0, 0)) for p in got[:3]) and close(got[3], WIN),
+                  f"{name}: a full-screen window that has not followed yet is on its black, not on the gradient: {got} (T810)")
+            pr("frame 500")
+            full = wait_for(lambda: all(close(p, WIN) for p in whole()))
+            check(full, f"{name}: a window over the whole display hides it: {whole()} (T810)")
+            pr("fullscreen off")
+            pr("frame 500")
+            wait_for(lambda: window(ctl)["width"] == now["width"])
+            time.sleep(0.3)
+            e = off(ctl, box(window(ctl)))
+            check(e[0] <= near, f"{name}: out of full screen, the gradient is back: {e} (T810)")
+            pr.close()
+            pr = None
+            wait_for(lambda: window(ctl) is None)
+            time.sleep(0.2)
+            e, w = off(ctl), wall(ctl)
+            check(e[0] <= near and w.get("makes") == 1, f"{name}: the window gone, the gradient is whole, and still the one picture: {e}, {w.get('makes')} (T810)")
+
+            # An older image's background program, over ours.
+            sh(f"layer bg background 0 0 {'%02x%02x%02x' % OLD} anchor=tblr")
+            time.sleep(0.3)
+            got = rows(ctl)
+            # The shrink way smooths the last column and row with what is past
+            # them, and so does pixman a buffer drawn larger (this layer's at 1.75).
+            i = 2 if scale != 1 else 0
+            pts = [pixel(got, x, y) for x, y in ((i, i), (W - 1 - i, i), (W // 2, H // 2), (i, H - 1 - i), (W - 1 - i, H - 1 - i))]
+            check(all(close(p, OLD) for p in pts), f"{name}: a background layer covers it whole: {pts} (T810)")
+            sh("layer-destroy bg")
+            time.sleep(0.3)
+            e = off(ctl)
+            check(e[0] <= near, f"{name}: the background layer gone, ours shows: {e} (T810)")
+            if scale != 1:
+                continue
+            # A picture for each size of pass, and none for an exact scale.
+            ask(ctl, {"cmd": "set_scale", "scale": 2})
+            park(ctl, 2)
+            time.sleep(0.3)
+            e, w = off(ctl), wall(ctl)
+            check(e[0] <= near and w.get("makes") == 1, f"{name}: another scale the exact way keeps its picture: {e}, {w.get('makes')} (T810)")
+            ask(ctl, {"cmd": "set_scale", "scale": 1.75, "way": "shrink"})
+            park(ctl, 1.75)
+            time.sleep(0.4)
+            e, w = off(ctl), wall(ctl)
+            check(e[0] <= 1.6 and w.get("makes") == 2 and w["size"][0] > W, f"{name}: the shrink way makes one of its own size: {e}, {w} (T810)")
+            ask(ctl, {"cmd": "set_scale", "scale": 1, "way": "exact"})
+            park(ctl)
+            time.sleep(0.4)
+            e, w = off(ctl), wall(ctl)
+            check(e[0] <= near and w.get("makes") == 3 and w["size"] == [W, H], f"{name}: back at 1, one of the display's size: {e}, {w} (T810)")
+        finally:
+            if pr:
+                pr.close()
+            sh.close()
+            stop(comp, log)
+
+    comp, ctl, cenv, log, sh = comp_with(9, "--wallpaper", "none")
+    try:
+        wait_for(lambda: ask(ctl, {"cmd": "frames"})["frames"]["drawn"] >= 1)
+        park(ctl)
+        time.sleep(0.3)
+        got, w = rows(ctl), wall(ctl)
+        pts = [pixel(got, x, y) for x, y in ((0, 0), (W - 1, 0), (W // 2, H // 2), (W - 1, H - 1))]
+        check(all(close(p, BG) for p in pts) and w.get("shows") == "none" and w.get("color") is None and w.get("makes") == 0,
+              f"{renderer}: --wallpaper none is the plain color, with no picture: {pts}, {w} (T810)")
+    finally:
+        sh.close()
+        stop(comp, log)
 
 
 def desktop_corners(renderer, target, work):
@@ -10520,6 +16286,136 @@ def focus_after_menu(renderer, target, work):
         listener.close()
 
 
+def key_release(renderer, target, work):
+    """T1484: GTK asks for a menu's grab with the serial of the latest key
+    press or release, or button press. A key's release counts while the press
+    of that key is still remembered for the same client, and never else: not
+    for another client, not after the keyboard has been elsewhere, the lock or
+    the way out, not for a drag; a button's release counts never. The rule is
+    the same with both renderers."""
+    if renderer == "gles":
+        return
+    rt = os.path.join(work, renderer + "-key-release")
+    os.mkdir(rt, 0o700)
+    comp, ctl, cenv, log = start(renderer, target, rt, "wayland-key-release", {"ROUGE_COMPOSITOR_TEST_INPUT": "1"})
+    probes = []
+    focused = lambda: [w["id"] for w in ask(ctl, {"cmd": "windows"})["windows"] if w["focused"]]
+    key = lambda code, state: ask(ctl, {"cmd": "test_key", "code": code, "state": state})
+    tap = lambda code: ask(ctl, {"cmd": "test_key", "code": code})
+    try:
+        b = Probe(target, cenv)
+        probes.append(b)
+        b("toplevel 500 60 aa5533")  # wider than A and lower: neither covers the other
+        a = Probe(target, cenv)
+        probes.append(a)
+        a("toplevel 300 200 3355aa")
+        wins = sorted((w for w in ask(ctl, {"cmd": "windows"})["windows"] if w["mapped"]), key=lambda w: w["id"])
+        wb, wa = wins
+        inside = lambda w, x, y: w["x"] <= x < w["x"] + w["width"] and w["y"] <= y < w["y"] + w["height"]
+        free = lambda w, o: next((x, y) for y in range(w["y"] + 2, w["y"] + w["height"], 4)
+                                 for x in range(w["x"] + 2, w["x"] + w["width"], 4) if not inside(o, x, y))
+        pa, pb = free(wa, wb), free(wb, wa)
+        click = lambda p: ask(ctl, {"cmd": "test_click", "x": p[0], "y": p[1]})
+        button = lambda p, state: ask(ctl, {"cmd": "test_button", "x": p[0], "y": p[1], "state": state})
+
+        def menu(probe, serial, want, what):
+            r = probe(f"popup 40 40 ff0000 grab {serial.split()[-1]}")
+            probe("popup-destroy")
+            check(r == f"ok done {0 if want else 1}",
+                  f"{renderer}: {what}: {'the menu keeps its grab' if want else 'no grab'}: {serial}, {r} (T1484)")
+
+        click(pa)
+        press = a("serial")
+        tap(30)
+        released = a("serial release")
+        check(released != press and focused() == [wa["id"]], f"{renderer}: a key is pressed and let go in A: {press}, then {released} (T1484)")
+        menu(a, released, True, "a menu asked with the key's release, as GTK does after F10")
+
+        click(pa)
+        menu(a, a("serial release"), False, "a menu asked with the button's release")
+
+        key(30, "press")
+        button(pa, "press")
+        key(30, "release")
+        released = a("serial release")
+        button(pa, "release")
+        menu(a, released, True, "a key let go while the menu's button is held")
+
+        # The releases take no room from the presses.
+        click(pa)
+        press = a("serial")
+        for _ in range(10):
+            tap(30)
+        menu(a, press, True, "the click's own serial after ten keys, twenty presses and releases")
+
+        key(30, "press")
+        click(pb)
+        key(30, "release")
+        released = b("serial release")
+        check(focused() == [wb["id"]], f"{renderer}: B has the keyboard at the release of a key pressed in A: {focused()}, {released} (T1484)")
+        menu(b, released, False, "another client's release of a key that A was sent the press of")
+
+        click(pa)
+        tap(30)
+        released = a("serial release")
+        click(pb)
+        click(pa)
+        menu(a, released, False, "a release from before the keyboard was in B")
+
+        # The lock lets go of a held key with nobody to tell, and the press is
+        # forgotten: what A still has opens nothing.
+        click(pa)
+        key(30, "press")
+        press, before = a("serial"), a("serial release")
+        ask(ctl, {"cmd": "lock"})
+        locked = stage_is(ctl, "locked")
+        ask(ctl, {"cmd": "unlock"})
+        opened = stage_is(ctl, "open")
+        key(30, "release")
+        released = a("serial release")
+        check(locked and opened and released == before and focused() == [wa["id"]],
+              f"{renderer}: a key pressed before the lock and let go after it sends A no release: {locked}, {opened}, {before} then {released} (T1484)")
+        menu(a, press, False, "the key pressed before the lock")
+
+        key(30, "press")
+        before = a("serial release")
+        key(29, "press")
+        key(125, "press")
+        click(pa)
+        key(125, "release")
+        key(29, "release")
+        key(30, "release")
+        released = a("serial release")
+        out = "taken out by the person" in open(log.name, errors="replace").read()
+        check(out and released != before and focused() == [wa["id"]],
+              f"{renderer}: a key held through the way out and let go after it: {out}, {before} then {released} (T1484)")
+        menu(a, released, False, "a key's release after the way out")
+
+        click(pa)
+        menu(a, a("serial"), True, "and a click after all that")
+
+        # A drag is begun with a button's press alone. One refused is told so at
+        # once, and one begun only as it is dropped on nothing that takes it.
+        def told():
+            return int(a("drag-cancelled").split()[1])
+
+        for which, begins in (("the release of a key", False), ("the press's own", True)):
+            key(30, "press")
+            button(pa, "press")
+            press, before = a("serial"), told()
+            key(30, "release")
+            a("drag " + (press if begins else a("serial release")).split()[1])
+            asked = told() - before
+            button(pa, "release")
+            dropped = told() - before - asked
+            check((asked, dropped) == ((0, 1) if begins else (1, 0)),
+                  f"{renderer}: a drag asked with {which} is {'begun' if begins else 'refused'}: cancelled {asked} at the asking, {dropped} at the drop (T1484, T1551)")
+    finally:
+        for p in probes:
+            p.close()
+        stop(comp, log)
+
+
 def popup_keyboard(renderer, target, work):
     """T583: when a popup that holds the keyboard (a menu's grab) goes, the
     keyboard goes in the same turn to what is under it, the menu below it or
@@ -10793,15 +16689,17 @@ def popup_keyboard(renderer, target, work):
                   f"{renderer}: a press outside that menu dismisses it ({d1 - d0} of 1): {kf1}, grabs {g1}, gone {bool(left)} (T683)")
         a("popup-hide")
         # What the compositor logged meanwhile: nothing above information
-        # but the library's own line for such a commit (docs/upstream.md).
+        # but the event loop's line for a source taken out in the same turn as
+        # its event came: that event is dropped, which is what is wanted (hosted
+        # run 51341671554 had it here). It comes from the frame callbacks'
+        # timer; branch kit/t683-removed-source has that timer end by itself.
+        # When it is on main, this allowance goes: such a line is then news.
         log.flush()
         with open(log.name, errors="replace") as f:
             f.seek(log_at)
             loud = [ln.strip() for ln in f if " ERROR " in ln or " WARN " in ln]
-        known = [ln for ln in loud if ln.endswith("surface missing from known popups")]
-        check(len(known) == len(loud), f"{renderer}: nothing else is logged as an error or a warning by it: {[ln for ln in loud if ln not in known]} (T683)")
-        print(f"    NOTE {renderer}: the library logged a hidden popup's bare commit {len(known)} times"
-              + ("" if known else ": no longer, so its row in docs/upstream.md can go") + " (T683)", flush=True)
+        other = [ln for ln in loud if "calloop::loop_logic: Received an event for non-existent source" not in ln]
+        check(not other, f"{renderer}: nothing else is logged as an error or a warning by it: {other} (T683)")
 
         # 6. The app gone with its menu open (no destroy request: the
         # connection closed), a menu shown again on a hidden one's surface
@@ -10860,6 +16758,238 @@ def popup_keyboard(renderer, target, work):
             pr.close()
         if sh:
             sh.close()
+        stop(comp, log)
+        listener.close()
+
+
+def bar_menus(renderer, target, work):
+    """T879: a menu out of a bar, a layer surface that never takes the
+    keyboard. While it is open the keyboard is in it, by its grab, and the
+    active window stays active and the feed's focus. When it ends, however it
+    ends, the keyboard is back on the active window in the same turn: closed
+    by its app, by a press outside (consumed: it activates nothing), by a
+    change of scale, by the bar destroyed or made again with the menu open, by
+    the bar's process gone. With no window active (after a press on the
+    desktop), none becomes so by a menu opened and closed. From one title to
+    the next, the second menu opens with the first one's press."""
+    rt = os.path.join(work, renderer + "-bar-menus")
+    os.mkdir(rt, 0o700)
+    folder = os.path.join(rt, "shell.d")
+    os.mkdir(folder)
+    sock = os.path.join(rt, "bar.sock")
+    listener = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+    listener.bind(sock)
+    listener.listen(4)
+    probe = os.path.abspath(os.path.join(target, "examples", "probe-client"))
+    with open(os.path.join(folder, "bar.shell"), "w") as f:
+        f.write(f"command = {probe} --connect {sock}\norder = 10\nfeed = yes\n")
+    comp, ctl, cenv, log = start(renderer, target, rt, "wayland-bar-menus",
+                                 {"ROUGE_COMPOSITOR_TEST_INPUT": "1", "ROUGE_COMPOSITOR_LOG": "warn,rouge_compositor=info,rouge_compositor::popup_grab=debug"},
+                                 ("--shell-folders", folder))
+    probes, bar = [], None
+    free, held = {"pointer": False, "keyboard": False}, {"pointer": True, "keyboard": True}
+    BAR = "layer bar top 0 28 222222 anchor=tlr exclusive=28 keyboard=none"
+    MENU, W, H, GREEN = SIZE[0] - 160, 100, 60, (0x22, 0xAA, 0x22)
+    grabs = lambda: ask(ctl, {"cmd": "info"}).get("grabs")  # noqa: E731
+    stack = lambda: [w for w in ask(ctl, {"cmd": "windows"})["windows"] if w["mapped"]]  # noqa: E731
+    focused = lambda: [w["id"] for w in stack() if w["focused"]]  # noqa: E731
+    dones = lambda: int((bar("popup-done").split() + ["", "-1"])[1])  # noqa: E731
+    drawn = lambda: close(pixel(png_rgba(ask(ctl, {"cmd": "picture"})["png"])[2], MENU + 20, 28 + 20), GREEN)  # noqa: E731
+
+    heard = [0]
+
+    def said():
+        """The focus the feed gave since the last time asked, line by line
+        (the probe answers with every line since its start)."""
+        r = bar("feed")
+        lines = [json.loads(ln) for ln in json.loads(r)["lines"]] if r.startswith("{") else [r]
+        new, heard[0] = lines[heard[0]:], len(lines)
+        return [ln["focus"] and ln["focus"]["title"] if isinstance(ln, dict) and "focus" in ln else ln for ln in new]
+
+    def button(at_, *states):
+        for st in states or ("press", "release"):
+            ask(ctl, {"cmd": "test_button", "x": at_[0], "y": at_[1], "state": st})
+
+    def letter():
+        ask(ctl, {"cmd": "test_key", "code": 30})
+
+    def opened():
+        """The bar pressed, its menu open with that press's grab; what the
+        clients were told so far read and dropped."""
+        for p_ in (pa, pb):
+            for c in ("order", "keys-on"):
+                p_(c)
+        bar("keys-on")
+        said()
+        button((MENU + 10, 10))
+        return bar(f"popup-of bar {MENU} {W} {H} 22aa22 grab last")
+
+    try:
+        try:
+            bar = ShellProbe(listener)
+        except OSError as e:
+            check(False, f"{renderer}: the bar piece started and connected: {e!r} (T879)")
+            return
+        r = bar(BAR)
+        ids = []
+        for rgb, title in (("3355aa", "a"), ("aa5533", "b")):
+            pr = Probe(target, cenv)
+            probes.append(pr)
+            before = {w["id"] for w in stack()}
+            pr(f"toplevel 300 200 {rgb}")
+            pr(f"title {title}")
+            pr("frame 300")
+            ids.append(next(w["id"] for w in stack() if w["id"] not in before))
+        pa, pb = probes
+        ia, ib = ids
+        a, b = (next(w for w in stack() if w["id"] == i) for i in ids)
+        hit = lambda w, x, y: w["x"] <= x < w["x"] + w["width"] and w["y"] <= y < w["y"] + w["height"]  # noqa: E731
+        on_a, on_b, desk = (a["x"] + 10, a["y"] + 10), (b["x"] + 150, b["y"] + 150), (SIZE[0] - 10, SIZE[1] - 10)
+        clear = (hit(a, *on_a) and not hit(b, *on_a) and hit(b, *on_b) and not hit(a, *desk) and not hit(b, *desk)
+                 and not any(w["x"] + w["width"] > MENU and w["y"] < 28 + H for w in (a, b)))
+        check(r.startswith("configured") and focused() == [ib] and clear,
+              f"{renderer}: two windows, the second active, a bar along the top, the menu's place and the points pressed clear "
+              f"(set-up: {r}, focused {focused()}, a {a}, b {b}) (T879)")
+        if not clear:
+            return
+
+        # 1. Open: the menu under the bar, the keyboard in it, the window
+        # still active and still the feed's. Then closed by its app.
+        r = opened()
+        letter()
+        kf, k, g, seen, o, f = bar("kfocus"), bar("keys-on"), grabs(), wait_for(drawn, 3), pb("order"), said()
+        check(r == "ok done 0" and kf == "kfocus popup" and k == "keys-on popup" and g == held and seen,
+              f"{renderer}: a menu out of a bar that takes no keyboard: {r}, drawn {bool(seen)}, the keyboard in it ({kf}, a letter: {k}), grabs {g} (T879)")
+        check(o == "order kleave" and f == [],
+              f"{renderer}: meanwhile the active window stays active ({o}) and the feed says nothing new ({f}) (T879)")
+        n0 = bar("pointer").split()
+        button((MENU + 20, 28 + 20))
+        n1 = bar("pointer").split()
+        got = int(n1[3]) - int(n0[3]) if len(n0) > 3 and len(n1) > 3 else None
+        bar("popup-destroy")
+        kf, g = pb("kfocus"), grabs()
+        letter()
+        k, f = pb("keys-on"), said()
+        check(got == 2 and kf == "kfocus main" and g == free and k == "keys-on main" and f == [] and focused() == [ib],
+              f"{renderer}: a press in the menu reaches it ({got} of 2 button events); closed by its app, the keyboard is back on the active window "
+              f"({kf}, a letter: {k}), grabs {g}, the feed says nothing ({f}) (T879)")
+
+        # 2. A press outside it: on the active window, on the other, on the
+        # desktop. The menu dismissed, the press consumed, nothing activated,
+        # the keyboard back on the active window at the press.
+        for where, at_ in (("the active window", on_b), ("the other window", on_a), ("the desktop", desk)):
+            r, d0, pa0, pb0 = opened(), dones(), pa("pointer").split(), pb("pointer").split()
+            button(at_, "press")
+            kf, kbar, g, d = pb("kfocus"), bar("kfocus"), grabs(), dones() - d0
+            button(at_, "release")
+            letter()
+            k, f, o = pb("keys-on"), said(), pa("order")
+            got = [int(n1[3]) - int(n0[3]) for n0, n1 in ((pa0, pa("pointer").split()), (pb0, pb("pointer").split()))]
+            bar("popup-destroy")
+            check(r == "ok done 0" and d == 1 and g == free and kf == "kfocus main" and kbar == "kfocus none" and k == "keys-on main",
+                  f"{renderer}: a press on {where} with the bar's menu open: dismissed ({d} of 1), grabs {g}, the keyboard back on the active window "
+                  f"at the press ({kf}, the bar {kbar}, then a letter: {k}) (T879)")
+            check(got == [0, 0] and o == "order -" and focused() == [ib] and stack()[-1]["id"] == ib and f == [],
+                  f"{renderer}: ({where}) the press consumed and nothing activated: {got} button events to the windows, the other told {o}, "
+                  f"focused {focused()}, the feed {f} (T879)")
+
+        # 3. From one title to the next: the first menu destroyed and the
+        # second asked for with the same press, in one batch, then apart.
+        for how in ("in one batch", "apart"):
+            r, d0 = opened(), dones()
+            if how == "apart":
+                bar("popup-destroy")
+            r2 = bar(f"popup-of bar {MENU - 60} {W} {H} 22aa22 grab last")
+            letter()
+            kf, k, g = bar("kfocus"), bar("keys-on"), grabs()
+            bar("popup-destroy")
+            check((r, r2) == ("ok done 0", "ok done 0") and kf == "kfocus popup" and k == "keys-on popup" and g == held and pb("kfocus") == "kfocus main",
+                  f"{renderer}: the next title's menu, with the first one's press, {how}: {r2}, {kf}, a letter: {k}, grabs {g}; closed, the active window "
+                  f"{pb('kfocus')} (T879)")
+
+        # 4. The scale changed with the menu open: it is dismissed.
+        r, d0 = opened(), dones()
+        s = ask(ctl, {"cmd": "set_scale", "scale": 1.25})
+        d, kf, g = dones() - d0, pb("kfocus"), grabs()
+        bar("popup-destroy")
+        ask(ctl, {"cmd": "set_scale", "scale": 1})
+        b = next(w for w in stack() if w["id"] == ib)
+        on_b = (b["x"] + 150, b["y"] + 150)
+        # (It is told so twice, by its grab's end and with every other popup.)
+        check(r == "ok done 0" and s.get("ok") and d >= 1 and kf == "kfocus main" and g == free,
+              f"{renderer}: the scale changed with the bar's menu open: dismissed (told {d} times), {kf}, grabs {g} (T879)")
+
+        # 5. The bar destroyed with its menu open, the menu first, as our
+        # renderer does; and the menu left, as one that does not. The bar made
+        # again after each, and its menu opens.
+        for how in ("menu", ""):
+            what = "its menu first" if how else "its menu left"
+            r = opened()
+            r1 = bar(f"layer-destroy bar {how}".strip())
+            kf, g = pb("kfocus"), grabs()
+            letter()
+            k = pb("keys-on")
+            gone = wait_for(lambda: not drawn(), 3)
+            bar("popup-destroy")
+            r2 = bar(BAR)
+            r3 = opened()
+            kf3 = bar("kfocus")
+            bar("popup-destroy")
+            check(r == "ok done 0" and r1 == "ok" and kf == "kfocus main" and k == "keys-on main" and g == free and gone and focused() == [ib],
+                  f"{renderer}: the bar destroyed with its menu open, {what}: {r1}, the keyboard on the active window ({kf}, a letter: {k}), "
+                  f"grabs {g}, the menu gone {bool(gone)} (T879)")
+            check(r2.startswith("configured") and r3 == "ok done 0" and kf3 == "kfocus popup",
+                  f"{renderer}: ({what}) the bar made again ({r2}): its menu opens ({r3}, {kf3}) (T879)")
+
+        # 6. No window active, after a press on the desktop: a menu opened and
+        # closed makes none so, closed by its app or by a press outside.
+        button(desk)
+        none0 = focused()
+        for how in ("its app", "a press on the desktop", "a press on a window"):
+            r = opened()
+            if how == "its app":
+                bar("popup-destroy")
+            else:
+                button(desk if "desktop" in how else on_b)
+                bar("popup-destroy")
+            o, f, kf, g = pb("order"), said(), pb("kfocus"), grabs()
+            check(none0 == [] and r == "ok done 0" and focused() == [] and o == "order -" and f == [] and kf == "kfocus none" and g == free,
+                  f"{renderer}: no window active, the bar's menu opened and closed by {how}: none becomes active (focused {focused()}, {o}, the feed {f}, "
+                  f"{kf}), grabs {g} (T879)")
+
+        # 7. The active window gone while the menu is open: the menu closed,
+        # the next window has the keyboard.
+        button(on_b)
+        r = opened()
+        pb("unmap")
+        kf0 = bar("kfocus")
+        bar("popup-destroy")
+        kf, f = pa("kfocus"), focused()
+        pb("remap")
+        wait_for(lambda: len(stack()) == 2, 3)
+        b = next(w for w in stack() if w["id"] == ib)
+        on_b = (b["x"] + 150, b["y"] + 150)
+        check(r == "ok done 0" and kf0 == "kfocus popup" and kf == "kfocus main" and f == [ia],
+              f"{renderer}: the active window gone with the bar's menu open: the menu keeps the keyboard ({kf0}); closed, the next window has it "
+              f"({kf}, focused {f}) (T879)")
+
+        # 8. The bar's process gone with its menu open.
+        button(on_b)
+        r = opened()
+        pid = int((bar("pid").split() + ["", "0"])[1])
+        if pid > 0:
+            os.kill(pid, signal.SIGKILL)
+        back = wait_for(lambda: grabs() == free, 3)
+        kf = pb("kfocus")
+        letter()
+        k = pb("keys-on")
+        check(r == "ok done 0" and pid > 0 and back and kf == "kfocus main" and k == "keys-on main" and focused() == [ib],
+              f"{renderer}: the bar's process gone with its menu open: the keyboard on the active window ({kf}, a letter: {k}), grabs {grabs()} (T879)")
+    finally:
+        for pr in probes:
+            pr.close()
+        if bar:
+            bar.close()
         stop(comp, log)
         listener.close()
 
@@ -11012,13 +17142,19 @@ def activation(renderer, target, work):
     listener.listen(4)
     probe = os.path.abspath(os.path.join(target, "examples", "probe-client"))
     with open(os.path.join(folder, "strip.shell"), "w") as f:
-        f.write(f"command = {probe} --connect {sock}\norder = 10\n")
-    comp, ctl, cenv, log = start(renderer, target, rt, "wayland-activation",
+        f.write(f"command = {probe} --connect {sock}\norder = 10\nfeed = yes\n")
+    comp, ctl, asked, log = start(renderer, target, rt, "wayland-activation",
                                  {"ROUGE_COMPOSITOR_TEST_INPUT": "1", "ROUGE_COMPOSITOR_TEST_PRESS_MS": "3000",
                                   "ROUGE_COMPOSITOR_TEST_PING_MS": "400", "ROUGE_COMPOSITOR_LOG": "trace"},
                                  ("--shell-folders", folder))
+    # The windows of the set-up are asked for; the others only by what a case says.
+    cenv = {k: v for k, v in asked.items() if k != "PROBE_CONTROL"}
     probes, given = [], []
-    SHIFT, CTRL, LOGO, KEY_A = 42, 29, 125, 30
+    ESC, SHIFT, CTRL, LOGO, KEY_A, RETURN = 1, 42, 29, 125, 30, 28
+    programs = os.path.join(rt, "programs.sock")
+    started = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+    started.bind(programs)
+    started.listen(4)
 
     def stack():
         """The mapped windows, bottom to top."""
@@ -11051,13 +17187,57 @@ def activation(renderer, target, work):
         given.append(t)
         return t
 
-    def opened(size="300 200", flags="", rgb="3355aa"):
-        p = Probe(target, cenv)
+    def opened(size="300 200", flags="", rgb="3355aa", env=asked):
+        p = Probe(target, env)
         probes.append(p)
         before = {w["id"] for w in ask(ctl, {"cmd": "windows"})["windows"]}
         p(f"toplevel {size} {rgb} {flags}".strip())
         return p, next(w["id"] for w in ask(ctl, {"cmd": "windows"})["windows"] if w["id"] not in before)
 
+    def at_a_start():
+        """T1523: before the person's first press or key, a window that came
+        with no token is not marked. A session of its own, as any press of
+        this one's set-up would count."""
+        comp, ctl, env, log = start(renderer, target, rt, "wayland-quiet", {"ROUGE_COMPOSITOR_TEST_INPUT": "1"})
+        env = {k: v for k, v in env.items() if k != "PROBE_CONTROL"}
+        mine = []
+
+        def windows():
+            return [w for w in ask(ctl, {"cmd": "windows"})["windows"] if w["mapped"]]
+
+        def another():
+            p = Probe(target, env)
+            mine.append(p)
+            before = {w["id"] for w in windows()}
+            p("toplevel 200 150 3355aa")
+            return p, next(w["id"] for w in windows() if w["id"] not in before)
+
+        def now():
+            """(the focused windows, the order, bottom to top, the marked)"""
+            w = windows()
+            return [x["id"] for x in w if x["focused"]], [x["id"] for x in w], sorted(x["id"] for x in w if x["attention"])
+
+        try:
+            (x, ix), (y, iy) = another(), another()
+            check(now() == ([ix], [iy, ix], []), f"{renderer}: at a session's start a second window opens behind the first, not marked: {now()} (T1523)")
+            r = ask(ctl, {"cmd": "test_motion", "x": 40, "y": 40})
+            _, iz = another()
+            check(r.get("ok", True) and now() == ([ix], [iy, iz, ix], []), f"{renderer}: the pointer's movement is no press: {now()} (T1523)")
+            t = y("token none").split()[-1]
+            y(f"activate {t}")
+            wait_for(lambda: now()[2] == [iy], 2)
+            check(now() == ([ix], [iy, iz, ix], [iy]), f"{renderer}: a client that asks with a token that opens nothing is marked all the same: {now()} (T1523)")
+            n = int(x("keys").split()[1])
+            ask(ctl, {"cmd": "test_key", "code": 30})
+            check(wait_for(lambda: int(x("keys").split()[1]) == n + 1, 2) is not None, f"{renderer}: the person's first key reaches the window (set-up) (T1523)")
+            _, iw = another()
+            check(now() == ([ix], [iy, iz, iw, ix], sorted([iy, iw])), f"{renderer}: after it, a window that comes with no token is marked: {now()} (T1523)")
+        finally:
+            for p in mine:
+                p.close()
+            stop(comp, log)
+
+    at_a_start()
     try:
         try:
             strip = ShellProbe(listener)
@@ -11133,6 +17313,9 @@ def activation(renderer, target, work):
         ask(ctl, {"cmd": "test_scroll", "source": "wheel", "dy": 15.0, "v120_y": 120.0})
         works("after a modifier alone, a movement and a scroll", t)
 
+        def newest():
+            return next(i for i in state()[1] if i not in (ia, ib, id_))
+
         # A window not yet shown.
         reset()
         t = strip_token()
@@ -11142,14 +17325,14 @@ def activation(renderer, target, work):
         c(f"activate {t}")
         c("buffer 100 80")
         s = state()
-        ic, alone = s[1][-1], len(s[1]) == 4
+        ic, alone = s[1][-1], len(s[1]) == 4  # judged again from the log, at the end
         check(s[0] == [s[1][-1]] and s[0][0] not in (ia, ib, id_), f"{renderer}: a good token for a window not yet shown: it opens in front with the keyboard: {s} (T511)")
         c.close()
         probes.remove(c)
         wait_for(lambda: len(stack()) == 3, 3)
 
-        # Shown while a menu has the input, it does not take the keyboard as
-        # a new window does: the token gives it, when the menu ends.
+        # Shown while a menu has the input, it waits under the menu's window,
+        # with no mark, until the menu ends.
         reset()
         click(on_b)
         t = token(b)
@@ -11159,12 +17342,14 @@ def activation(renderer, target, work):
         c("toplevel 100 80 888888 nobuffer")
         c(f"activate {t}")
         c("buffer 100 80")
+        c(f"activate {token(strip, 'none')}")
         time.sleep(0.1)
-        during = state()
+        during, i = state(), newest()
+        m = byid(i)["attention"]
         b("popup-destroy")
-        ok = wait_for(lambda: state()[0] == [during[1][-1]], 2)
-        check(len(during[1]) == 4 and during[1][-1] not in during[0] and ok,
-              f"{renderer}: a good token for a window shown while a menu is open: without the keyboard ({during}), then with it: {state()} (T511)")
+        ok = wait_for(lambda: state() == ([i], [id_, ia, ib, i]), 2)
+        check(during == ([], [id_, ia, i, ib]) and not m and ok,
+              f"{renderer}: a good token for a window shown while a menu is open: under its window ({during}), not marked ({m}), nor by one that opens nothing used after it, then in front with the keyboard: {state()} (T511)")
 
         # A good token is for the window it named, not for the next one on
         # the same surface.
@@ -11193,6 +17378,22 @@ def activation(renderer, target, work):
         b("popup-destroy")
         ok = wait_for(lambda: state() == ([ia], [id_, ib, ia]), 2)
         check(r == "ok done 0" and during == [id_, ia, ib] and ok, f"{renderer}: a good token used while a menu is open: nothing moves ({during}) until it ends, then {state()} (T511)")
+
+        # The same, and a key pressed in the menu: the token is over at once.
+        reset()
+        click(on_b)
+        t = token(b)
+        b("popup 60 40 22aa22 grab last")
+        a(f"activate {t}")
+        waits = byid(ia)["attention"]
+        key(KEY_A)
+        over = wait_for(lambda: byid(ia)["attention"], 2)
+        during = state()[1]
+        b("popup-destroy")
+        time.sleep(0.1)
+        s = state()
+        check(not waits and over and during == [id_, ia, ib] and s == ([ib], [id_, ia, ib]) and byid(ia)["attention"],
+              f"{renderer}: a good token that waits for a menu to end, and a key is pressed in the menu: marked at the key ({waits}, then {over}), and behind when the menu is gone: {s} (T511)")
 
         # While a layer surface holds the keyboard (a launcher).
         reset()
@@ -11275,7 +17476,9 @@ def activation(renderer, target, work):
         works("the first of two from one press, again", t)
         refused("the second of the same press", u, b, ib)
         reset()
+        # Escape first: while the app opens nobody has the keyboard, and a key is dropped (step `opening`).
         t = strip_token()
+        key(ESC)
         key(KEY_A)
         refused("after a key in another window", t)
         reset()
@@ -11309,17 +17512,420 @@ def activation(renderer, target, work):
         check(all(re.fullmatch("[A-Za-z0-9]{32}", x) for x in (good, none)) and good != none,
               f"{renderer}: a good token and one that opens nothing have the same form (T511)")
 
-        # The mark ends with the keyboard, and with the window's picture.
+        # Started by another app (launched.rs): B is the terminal, and what it
+        # starts asks for the token, with no serial, for a window that is open.
+        def program(p=b, how=""):
+            r = p(f"start {programs} {how}".strip())
+            probes.append(ShellProbe(started))
+            check(r.startswith("started "), f"{renderer}: a program started by an app (set-up): {r} (T511)")
+            return probes[-1]
+
+        for what, how, name in (("started since Return in a terminal", "", "none"),
+                                ("the same, naming the serial 0 as GTK does", "", "0"),
+                                ("left behind by the shell it was typed in", "left", "none")):
+            reset()
+            key(RETURN)
+            works(f"asked by a program {what}", token(program(how=how), name))
         reset()
-        refused("to see the mark end", token(strip, "none"))
+        for k in (KEY_A, KEY_A, RETURN):
+            key(k)
+        p, q = program(), program()
+        works("asked by a program started since the Return after a word", token(p, "none"))
+        refused("asked by the second program of the same Return", token(q, "none"), b, ib)
+        reset()
+        key(KEY_A)
+        ask(ctl, {"cmd": "test_key", "code": 29, "state": "press"})
+        key(KEY_A)
+        ask(ctl, {"cmd": "test_key", "code": 29, "state": "release"})
+        works("asked by a program started since a shortcut right after a letter", token(program(), "none"))
+
+        reset()
+        key(RETURN)
+        refused("asked by a program in a session of its own that its parent left", token(program(how="apart"), "none"))
+        reset()
+        key(RETURN)
+        refused("asked by a program that another app started since Return in the terminal", token(program(d), "none"))
+        reset()
+        p = program()
+        key(RETURN)
+        refused("asked by a program started before the press", token(p, "none"))
+        reset()
+        key(RETURN)
+        p = program()
+        t = token(p, "none")
+        key(KEY_A)
+        refused("asked by a program started since Return, after another key", t)
+        reset()
+        refused("asked by it after that key", token(p, "none"))
+        reset()
+        key(RETURN)
+        p = program()
+        time.sleep(3.2)
+        refused("asked by a program 3.2 s after its press, where a press counts for 3", token(p, "none"))
+        reset()
+        key(KEY_A)
+        key(KEY_A)
+        refused("asked by a program started while the person types in the terminal", token(program(), "none"))
+
+        # It is not known yet who started a program: the loop goes on, and the
+        # token used meanwhile is judged when the answer is there.
+        def held(hold):
+            check(ask(ctl, {"cmd": "test_launched_hold", "hold": hold}).get("ok"), f"{renderer}: the answers on who started a program held: {hold} (set-up) (T511)")
+        for what, by, then, comes in (("the terminal", b, None, True), ("the terminal, and a key came first", b, KEY_A, False), ("another app", d, None, False)):
+            reset()
+            held(True)
+            enters = lambda: int(a("keys").split()[3])
+            n = enters()
+            key(RETURN)
+            t = token(program(by), "none")
+            before = state()
+            a(f"activate {t}")
+            time.sleep(0.1)
+            meanwhile, m = state(), byid(ia)["attention"]
+            if then:
+                key(then)
+            else:
+                held(False)
+            if comes:
+                # Seen by its client, with nothing asked of the compositor. That
+                # the answer itself wakes the loop is a unit test's: here a
+                # timer of its own would, a little later.
+                woke = wait_for(lambda: enters() > n, 5)
+                check(woke, f"{renderer}: the window's client is told of the keyboard once it is known who started the program (T511)")
+            wait_for(lambda: state()[0] == [ia] or byid(ia)["attention"], 5)
+            now = state()
+            check(meanwhile == before and not m and (now[0] == [ia]) == comes and byid(ia)["attention"] != comes,
+                  f"{renderer}: a token used before it is known who started its program, {what}: nothing moves ({before}, then {meanwhile}, marked: {m}), "
+                  f"and then {'the window comes forward' if comes else 'it is marked'}: {now} (T511)")
+            if then:
+                held(False)
+        # Two programs ask for the same window before it is known who started
+        # them: the second, that another app started, takes nothing from the
+        # first.
+        reset()
+        held(True)
+        key(RETURN)
+        others, ours = token(program(d), "none"), token(program(b), "none")
+        a(f"activate {ours}")
+        a(f"activate {others}")
+        held(False)
+        wait_for(lambda: state()[0] == [ia], 5)
+        now = state()
+        check(now[0] == [ia] and not byid(ia)["attention"],
+              f"{renderer}: two programs ask for one window before it is known who started them, and only the first was started from the terminal: "
+              f"it comes forward: {now}, marked: {byid(ia)['attention']} (T511)")
+
+        # A new window that came with no token (T511's second part).
+        def asking():
+            """The apps the feed's last state line says ask for attention; None: no such line yet."""
+            said = [x for x in map(json.loads, json.loads(strip("feed")).get("lines") or []) if "focus" in x]
+            return [x["app_id"] for x in said[-1].get("attention", [])] if said else None
+
+        def gone(p):
+            p.close()
+            probes.remove(p)
+            wait_for(lambda: len(stack()) == 3, 3)
+
+        APP = "org.rouge.CompositorProbe"
+
+        def behind(what, p, i, focus=None):
+            """Window `i` has just opened: directly under B, which keeps the keyboard."""
+            s, m = state(), byid(i)["attention"]
+            n = int(b("keys").split()[1])
+            key(KEY_A)
+            typed = int(b("keys").split()[1]) - n
+            told = wait_for(lambda: asking() == [APP], 2)
+            check(s == ([ib], [id_, ia, i, ib]) and m and typed == 1 and told,
+                  f"{renderer}: a new window, {what}: under the window that has the keyboard, which keeps it ({s}, {typed} key of 1), marked ({m}), and the shell is told: {asking()} (T511)")
+            gone(p)
+            check(wait_for(lambda: asking() == [], 2) is not None, f"{renderer}: the shell is told that it no longer asks, when it is gone: {asking()} (T511)")
+
+        def in_front(what, i):
+            ok = wait_for(lambda: state()[0] == [i], 2)
+            s = state()
+            check(ok and s[1][-1] == i and not byid(i)["attention"], f"{renderer}: a new window, {what}: in front, with the keyboard: {s} (T511)")
+
+        reset()
+        check(asking() == [], f"{renderer}: no window asks for attention: {asking()} (set-up) (T511)")
+        behind("that nobody asked for", *opened("120 80", env=cenv))
+        reset()
+        click(on_strip)
+        behind("after a press that says nothing of it", *opened("120 80", env=cenv))
+        reset()
+        b("asked off")
+        click(on_strip)
+        b("extra 1 120 80 884422")
+        i = newest()
+        in_front("of the app that has the keyboard, the last press elsewhere", i)
+        # That app's other window has the keyboard: B's own is behind now.
         click(on_a)
-        check(byid(ia)["focused"] and not byid(ia)["attention"], f"{renderer}: a window that gets the keyboard loses the mark (T511)")
+        b("extra 1 100 60 448822 child")
+        s = state()
+        n = next(w["id"] for w in stack() if w["id"] not in (ia, ib, id_, i))
+        check(s[0] == [ia] and s[1].index(n) == s[1].index(ib) + 1 and byid(n)["attention"],
+              f"{renderer}: a dialog of an app that does not have the keyboard: directly over its parent, marked: {s} (T511)")
+        b.close()
+        probes.remove(b)
+        wait_for(lambda: len(stack()) == 2, 3)
+        b, ib = opened(rgb="aa5533")
+        wb = byid(ib)
+        on_b = (wb["x"] + wb["width"] - 8, wb["y"] + wb["height"] - 8)
+        reset()
+
+        for what, how in (("a program started since Return in a terminal", ""), ("one left behind by the shell it was typed in", "left")):
+            reset()
+            key(RETURN)
+            p = program(b, how)
+            p("toplevel 120 80 226688")
+            in_front(f"of {what}, that asks for no token", newest())
+            gone(p)
+        for what, by, first, then in (("a program that another app started", d, True, False), ("a program started before the press", b, False, False),
+                                      ("a program started since Return, after another key", b, True, True)):
+            reset()
+            if first:
+                key(RETURN)
+            p = program(by)
+            p("has xdg_wm_base")
+            if not first:
+                key(RETURN)
+            if then:
+                key(KEY_A)
+            p("toplevel 120 80 226688")
+            behind(f"of {what}", p, newest())
+        for comes in (True, False):
+            reset()
+            held(True)
+            key(RETURN)
+            p = program(b if comes else d)
+            p("toplevel 120 80 226688")
+            i = newest()
+            m = [byid(i)["attention"]]
+            p(f"activate {token(strip, 'none')}")
+            before = state()
+            m.append(byid(i)["attention"])
+            held(False)
+            wait_for(lambda: state()[0] == [i] or byid(i)["attention"], 5)
+            s = state()
+            check(before == ([ib], [id_, ia, i, ib]) and not any(m) and (s[0] == [i]) == comes and byid(i)["attention"] != comes,
+                  f"{renderer}: a new window before it is known who started its program: under the other, not marked, nor after a token that opens nothing ({before}, {m}), "
+                  f"and then {'in front' if comes else 'marked'}: {s} (T511)")
+            gone(p)
+
+        # Its own program was started for the press; the token it was handed
+        # is of one not judged yet, which was not: one good reason is enough.
+        reset()
+        key(RETURN)
+        p, r = program(b), program(d)
+        p("toplevel 120 80 226688 nobuffer")
+        # They are judged in turn: once the second is known, by A's mark, so
+        # is the first.
+        a(f"activate {token(r, 'none')}")
+        known = wait_for(lambda: marked(ia), 5)
+        held(True)
+        q = program(d)
+        p(f"activate {token(q, 'none')}")
+        p("buffer 120 80")
+        s = state()
+        i = s[1][-1]
+        held(False)
+        time.sleep(0.2)
+        after = state()
+        check(known and s == ([i], [id_, ia, ib, i]) and i not in (ia, ib, id_) and after == s and not byid(i)["attention"],
+              f"{renderer}: a new window of a program started since Return, with a token of one that is not known yet: in front, with the keyboard: {s}, "
+              f"and still when that one is known not to be: {after}, marked: {byid(i)['attention']} (T511)")
+        for x in (q, r):
+            x.close()
+            probes.remove(x)
+        gone(p)
+
+        # The person is in a dialog: the new window goes under the dialog's
+        # own window too, and does not get the keyboard when the dialog goes,
+        # nor when that window goes.
+        reset()
+        b("extra 1 100 60 448822 child")
+        dialog = newest()
+        p, i = opened("120 80", env=cenv)
+        during = state()
+        b("extra-gone")
+        after = state()
+        b("unmap")
+        last = state()
+        check(during == ([dialog], [id_, ia, i, ib, dialog]) and after == ([ib], [id_, ia, i, ib]) and last == ([ia], [id_, i, ia]) and byid(i)["attention"],
+              f"{renderer}: a new window that nobody asked for, while a dialog has the keyboard: under the dialog's window too: {during}; "
+              f"the dialog goes: {after}; that window goes: {last}; still marked: {byid(i)['attention']} (T511)")
+        a("unmap")
+        d("unmap")
+        check(state() == ([i], [i]) and not byid(i)["attention"], f"{renderer}: it gets the keyboard when there is no other window: {state()} (T511)")
+        for x in (a, d, b):  # as they were opened: each has its place again
+            x("remap")
+        gone(p)
+
+        # An app pressed in a window behind opens one: after the button's
+        # release, which brings that window forward first.
+        reset()
+        c, ic = opened(rgb="8855aa")
+        c("asked off")
+        wc = byid(ic)
+        on_c, b_corner = (wc["x"] + wc["width"] - 8, wc["y"] + wc["height"] - 8), (wb["x"] + 8, wb["y"] + 8)
+        for what, since in (("whose window behind was pressed", False), ("the same, a key pressed since", True)):
+            click(b_corner)
+            order = state()
+            button(on_c, "press")
+            if since:
+                key(KEY_A)
+            c("extra 2 120 80 448822")
+            during = state()
+            i, second = [i for i in during[1] if i not in order[1]]
+            m = [byid(x)["attention"] for x in (i, second)]
+            button(on_c, "release")
+            ok = wait_for(lambda: state()[0] == [ic if since else i], 2)
+            s = state()
+            check(order[0] == [ib] and during == ([ib], order[1][:-1] + [i, second, ib]) and m == [since, True] and ok and s[1][-1] == s[0][0]
+                  and byid(i)["attention"] == since and byid(second)["attention"],
+                  f"{renderer}: two new windows of an app {what}: under the other while the button is held ({during}, marked: {m}), "
+                  f"then {'both still behind' if since else 'the first in front'}: {s} (T511)")
+        gone(c)
+
+        # A press that was typing counts only while its app has the keyboard.
+        reset()
+        b("asked off")
+        c, ic = opened(rgb="8855aa")
+        wc = byid(ic)
+        on_c = (wc["x"] + wc["width"] - 8, wc["y"] + wc["height"] - 8)
+        click(b_corner)
+        button(on_c, "press")
+        for _ in range(2):
+            key(KEY_A)
+        button(on_c, "release")
+        wait_for(lambda: state()[0] == [ic], 2)
+        before = state()
+        b("extra 1 120 80 448822")
+        s = state()
+        i = next(i for i in s[1] if i not in before[1])
+        check(before == ([ic], [id_, ia, ib, ic]) and s == ([ic], [id_, ia, ib, i, ic]) and byid(i)["attention"],
+              f"{renderer}: a new window of the app that was typed in, once a click has brought another forward: behind that one: {before}, then {s}, marked: {byid(i)['attention']} (T511)")
+        b("extra-gone")
+        gone(c)
+
+        # One window closes, the app's next one opens (a splash screen).
+        for what, how in (("whose window with the keyboard has just closed", ""), ("the same, a key pressed since", "key"),
+                          ("whose window closed without the keyboard", "behind"), ("that is not the one whose window has just closed", "other")):
+            reset()
+            c, ic = opened(rgb="8855aa")
+            c("asked off")
+            if how == "behind":
+                click(b_corner)
+            c("unmap")
+            between = state()
+            if how == "key":
+                key(KEY_A)
+            if how == "other":
+                p, i = opened("120 80", env=cenv)
+            else:
+                i = ic
+                c("remap")
+            s, m = state(), byid(i)["attention"]
+            want = ([i], [id_, ia, ib, i]) if not how else ([ib], [id_, ia, i, ib])
+            check(between == ([ib], [id_, ia, ib]) and s == want and m == bool(how),
+                  f"{renderer}: a new window of an app {what}: {between}, then {s}, marked: {m} (T511)")
+            if how == "other":
+                gone(p)
+            if not how:
+                c("unmap")
+                c("remap")
+                s, m = state(), byid(i)["attention"]
+                check(s == ([ib], [id_, ia, i, ib]) and m, f"{renderer}: that one closed too, with nothing pressed: the next opens behind: {s}, marked: {m} (T511)")
+            gone(c)
+
+        # One that opens while a button is held (on the strip, so that the
+        # press is no reason of its own) is shown on top as before, with no
+        # keyboard and no mark, and another may still follow.
+        reset()
+        c, ic = opened(rgb="8855aa")
+        c("asked off")
+        button(on_strip, "press")
+        c("unmap")
+        c("remap")
+        during, m = state(), byid(ic)["attention"]
+        button(on_strip, "release")
+        c("unmap")
+        c("remap")
+        s = state()
+        check(during == ([ib], [id_, ia, ib, ic]) and not m and s == ([ic], [id_, ia, ib, ic]) and not byid(ic)["attention"],
+              f"{renderer}: a new window of an app whose window has just closed, while a button is held: {during}, marked: {m}; and its next, after the release: {s} (T511)")
+        gone(c)
+
+        # A menu, a launcher, and nothing at all have the keyboard.
+        reset()
+        click(on_b)
+        b("popup 60 40 22aa22 grab last")
+        p, i = opened("120 80", env=cenv)
+        during, m = state()[1], byid(i)["attention"]
+        b("popup-destroy")
+        ok = wait_for(lambda: state()[0] == [ib], 2)
+        check(during == [id_, ia, i, ib] and m and ok, f"{renderer}: a new window that nobody asked for, while a menu is open: under its window ({during}), marked ({m}), and the keyboard goes back: {state()} (T511)")
+        gone(p)
+        reset()
+        strip("layer launcher overlay 200 60 444444 keyboard=exclusive")
+        p, i = opened("120 80", env=cenv)
+        during, m = state(), byid(i)["attention"]
+        strip("layer-destroy launcher")
+        ok = wait_for(lambda: state()[0] == [ib], 2)
+        check(during[1] == [id_, ia, i, ib] and m and ok, f"{renderer}: the same while a layer surface has the keyboard: {during}, marked ({m}), and the keyboard goes back: {state()} (T511)")
+        gone(p)
+        reset()
+        b("asked off")
+        click(on_strip)
+        strip("layer launcher overlay 200 60 444444 keyboard=exclusive")
+        b("extra 1 120 80 448822")
+        i = newest()
+        m = byid(i)["attention"]
+        strip("layer-destroy launcher")
+        in_front(f"of the app that gets the keyboard back from a layer surface (marked meanwhile: {m})", i)
+        b("extra-gone")
+        for what, layer in (("a layer surface that no window waits for", "exclusive"), ("a panel that was pressed", "ondemand")):
+            reset()
+            if layer == "exclusive":
+                click(desk)
+            strip(f"layer launcher overlay 200 60 444444 anchor=tl margin=4,0,0,4 keyboard={layer}")
+            if layer == "ondemand":
+                click((40, 60))  # the strip's space ends at 28: the panel is at 32 to 92
+            n = int(strip("keys").split()[1])
+            p, i = opened("120 80", env=cenv)
+            key(KEY_A)
+            typed = int(strip("keys").split()[1]) - n
+            during, m = state(), byid(i)["attention"]
+            check(during == ([], [id_, ia, i, ib]) and m and typed == 1,
+                  f"{renderer}: the same while {what} has the keyboard, which keeps it: under the topmost window: {during}, marked ({m}), {typed} key of 1 (T511)")
+            strip("layer-destroy launcher")
+            gone(p)
+        reset()
+        click(desk)
+        nobody = state()[0]
+        p, i = opened("120 80", env=cenv)
+        if not nobody:
+            in_front("when nothing has the keyboard", i)
+        else:
+            check(False, f"{renderer}: a press on the desktop leaves the keyboard with nobody: {nobody} (set-up) (T511)")
+        gone(p)
+
+        # The mark ends with the keyboard, and with the window's picture. (A
+        # was mapped again above, which reset its app id, as the protocol has it.)
+        reset()
+        name = byid(ia)["app_id"]
+        refused("to see the mark end", token(strip, "none"))
+        told = [wait_for(lambda: asking() == [name], 2)]
+        click(on_a)
+        told.append(wait_for(lambda: asking() == [], 2))
+        check(byid(ia)["focused"] and not byid(ia)["attention"] and all(told), f"{renderer}: a window that gets the keyboard loses the mark, and the shell is told of both {told}, by the name {name!r} (T511)")
         reset()
         refused("to see the mark end again", token(strip, "none"))
+        told = [wait_for(lambda: asking() == [name], 2)]
         a("unmap")
-        gone = marked(ia)
+        mark = marked(ia)
+        told.append(wait_for(lambda: asking() == [], 2))
         a("remap")
-        check(not gone and not marked(ia), f"{renderer}: a window no longer shown has no mark, nor when it is shown again (T511)")
+        check(not mark and not marked(ia) and all(told), f"{renderer}: a window no longer shown has no mark, nor when it is shown again, and the shell is told {told} (T511)")
 
         # Limits: 16 a client; another's good token stays.
         click(on_b)
@@ -11344,7 +17950,7 @@ def activation(renderer, target, work):
         # its sandboxes (T609's key).
         boxes = [Sandbox(rt, n, os.path.join(rt, "wayland-activation"), engine="org.example.Sandbox", app="org.example.App", instance=n)
                  for n in ("one", "two")]
-        apps = [Probe(target, dict(cenv, WAYLAND_DISPLAY=x.path)) for x in boxes]
+        apps = [Probe(target, dict(asked, WAYLAND_DISPLAY=x.path)) for x in boxes]
         probes.extend(apps)
         n0 = ask(ctl, {"cmd": "test_tokens"})["tokens"]
         firsts, lasts = zip(*(p("tokens 16").split()[1:] for p in apps))
@@ -11377,6 +17983,29 @@ def activation(renderer, target, work):
         n1 = ask(ctl, {"cmd": "test_tokens"})["tokens"]
         check(n1 <= n0 - 15, f"{renderer}: the tokens of a client that is gone: {n0} remembered before, {n1} after (T511)")
 
+        # In all, filled by 64 processes: one more that opens nothing is not
+        # remembered, a good one takes the place of one that opens nothing.
+        remembered = lambda: ask(ctl, {"cmd": "test_tokens"})["tokens"]
+        crowd = [Probe(target, cenv) for _ in range(65)]
+        probes.extend(crowd)
+        for c in crowd[:64]:
+            given.extend(c("tokens 16").split()[1:])
+        n = [remembered()]
+        reset()
+        refused("asked with 1,024 remembered", token(crowd[64], "none"), mark=False)
+        key(KEY_A)
+        t = token(b)
+        n.append(remembered())
+        works("asked with 1,024 remembered", t)
+        again = token(b)
+        n.append(remembered())
+        reset()
+        refused("asked for a press already used, with 1,024 remembered", again, mark=False)
+        check(n == [1024] * 3, f"{renderer}: never more than 1,024 tokens, whoever asks: {n} (T511)")
+        for c in crowd:
+            c.close()
+            probes.remove(c)
+
         # A client that does not answer.
         e, ie = opened("120 80", "", "999999")
         e("nopong on")
@@ -11392,10 +18021,1762 @@ def activation(renderer, target, work):
         stop(comp, log)
     with open(os.path.join(rt, "wayland-activation.log")) as f:
         text = f.read()
-    check(alone and text.count(f"window {ic}: comes forward") == 0 and "comes forward, asked for by" in text,
+    check(alone and text.count(f"window {ic}: comes forward, asked for by") == 1,
           f"{renderer}: a window shown with the keyboard has used its token: it does not come forward a second time (T511)")
     check("a token for the person's press" in text and len(given) > 20 and not [t for t in given if t in text],
           f"{renderer}: the log at its most detailed ({len(text)} characters) says when a token is given, and holds none of the {len(given)} given (T511)")
+
+
+def dialogs(renderer, target, work):
+    """T664: a dialog that belongs to another app's window, by that window's
+    handle (xdg-foreign, foreign.rs), and the hold of a modal one (xdg-dialog,
+    dialogs.rs; docs/proposals/foreign-dialogs.md).
+
+    A is the app that asks; F shows the dialogs, as Files does; B is another
+    app; the strip is a piece of the shell along the top. None of F's windows
+    is asked for by a press, as those of the file portal are not."""
+    rt = os.path.join(work, renderer + "-dialogs")
+    os.mkdir(rt, 0o700)
+    probe = os.path.abspath(os.path.join(target, "examples", "probe-client"))
+    KEY_A, KEY_B, RETURN, CTRL, LOGO, RIGHT = 30, 48, 28, 29, 125, 0x111
+    TAB, SPACE, SHIFT, ESC = 15, 57, 42, 1
+    TOP = 28  # the strip's
+    given = []  # every handle of the step
+
+    def expect(ok, what):
+        return check(ok, f"{renderer}: {what} (T664)")
+
+    class Desk:
+        """A compositor with the strip, and what a check does on it."""
+
+        def __init__(self, name, scale=1):
+            self.name = "wayland-" + name
+            self.size = [int(n / scale) for n in SIZE]
+            self.log_path = os.path.join(rt, self.name + ".log")
+            folder, sock = os.path.join(rt, name + ".d"), os.path.join(rt, name + ".sock")
+            os.mkdir(folder)
+            listener = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+            listener.bind(sock)
+            listener.listen(4)
+            with open(os.path.join(folder, "strip.shell"), "w") as f:
+                f.write(f"command = {probe} --connect {sock}\norder = 10\n")
+            self.comp, self.ctl, self.asked, self.log = start(
+                renderer, target, rt, self.name,
+                {"ROUGE_COMPOSITOR_TEST_INPUT": "1", "ROUGE_COMPOSITOR_TEST_PING_MS": "500", "ROUGE_COMPOSITOR_TEST_OPENING_MS": "1500", "ROUGE_COMPOSITOR_LOG": "trace"},
+                ("--shell-folders", folder) + (("--scale", str(scale)) if scale != 1 else ()))
+            self.plain = {k: v for k, v in self.asked.items() if k != "PROBE_CONTROL"}
+            self.probes = []
+            self.strip = ShellProbe(listener)
+            self.strip(f"layer strip top 0 {TOP} 222222 anchor=tlr exclusive={TOP} keyboard=none")
+
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *_):
+            for p in self.probes:
+                p.close()
+            self.strip.close()
+            stop(self.comp, self.log)
+
+        def client(self, asked=False, **env):
+            p = Probe(target, dict(self.asked if asked else self.plain, **env))
+            self.probes.append(p)
+            return p
+
+        def app(self, size="400 300", rgb="3355aa", flags="", **env):
+            """A client with a window that a press asked for, and its id."""
+            p = self.client(True, **env)
+            before = {w["id"] for w in self.all()}
+            p(f"toplevel {size} {rgb} {flags}".strip())
+            return p, next(w["id"] for w in self.all() if w["id"] not in before)
+
+        def files(self):
+            """F, with none of its windows shown."""
+            return self.client()
+
+        def gone(self, p):
+            p.close()
+            self.probes.remove(p)
+
+        def all(self):
+            return ask(self.ctl, {"cmd": "windows"})["windows"]
+
+        def order(self):
+            """The shown windows, bottom to top: a number, or a dialog's name."""
+            return [w["title"] if w["title"] not in ("probe", "") else w["id"] for w in self.all() if w["mapped"]]
+
+        def win(self, which):
+            return next((w for w in self.all() if which in (w["id"], w["title"])), None)
+
+        def keyboard(self):
+            return next((w["title"] if w["title"] not in ("probe", "") else w["id"] for w in self.all() if w["focused"]), None)
+
+        def held_by(self, which):
+            """The title of the dialog that holds a window, or None."""
+            by = self.win(which)["dialog"]["held_by"]
+            return by and next(w["title"] or w["id"] for w in self.all() if w["id"] == by)
+
+        def at(self, which):
+            w = self.win(which)
+            return (w["x"], w["y"])
+
+        def mid(self, which):
+            w = self.win(which)
+            return (w["x"] + w["width"] // 2, w["y"] + w["height"] // 2)
+
+        def corner(self, which):
+            """A point of a window that its dialogs, over its middle, do not cover."""
+            w = self.win(which)
+            return (w["x"] + 12, w["y"] + w["height"] - 12)
+
+        def click(self, at):
+            ask(self.ctl, {"cmd": "test_click", "x": at[0], "y": at[1]})
+
+        def button(self, at, state, **more):
+            ask(self.ctl, {"cmd": "test_button", "x": at[0], "y": at[1], "state": state, **more})
+
+        def move(self, at):
+            return ask(self.ctl, {"cmd": "test_motion", "x": at[0], "y": at[1]})
+
+        def key(self, code, state=None):
+            ask(self.ctl, dict({"cmd": "test_key", "code": code}, **({"state": state} if state else {})))
+
+        def drag(self, a, b, mods=True):
+            """A window moved from anywhere in it, with the modifiers."""
+            for k in (CTRL, LOGO) if mods else ():
+                self.key(k, "press")
+            ask(self.ctl, {"cmd": "test_drag", "x": a[0], "y": a[1], "to_x": b[0], "to_y": b[1]})
+            for k in (LOGO, CTRL) if mods else ():
+                self.key(k, "release")
+
+        def path(self, which, by):
+            """From where to where the pointer moves a window by so much, held where there is the room for it."""
+            w = self.win(which)
+            far = [min(w[p] + w[s], whole) - 12 for p, s, whole in zip(("x", "y"), ("width", "height"), self.size)]
+            x, y = (f if b < 0 else w[p] + 12 for f, b, p in zip(far, by, ("x", "y")))
+            return (x, y), (x + by[0], y + by[1])
+
+        def shift(self, which, by):
+            self.drag(*self.path(which, by))
+
+        def pull(self, which, by):
+            """The same, the button still down; where that is."""
+            a, b = self.path(which, by)
+            for c in (CTRL, LOGO):
+                self.key(c, "press")
+            self.button(a, "press")
+            self.move(((a[0] + b[0]) // 2, (a[1] + b[1]) // 2))
+            self.move(b)
+            return b
+
+        def let_go(self, at):
+            self.button(at, "release")
+            for c in (LOGO, CTRL):
+                self.key(c, "release")
+
+        def inside(self, which):
+            """Whether a window with no bar of ours is whole below the strip."""
+            w = self.win(which)
+            return w["x"] >= 0 and w["y"] >= TOP and w["x"] + w["width"] <= self.size[0] and w["y"] + w["height"] <= self.size[1]
+
+        def between(self, a, b):
+            """How far apart the middles of two windows are, in half points."""
+            a, b = self.win(a), self.win(b)
+            return max(abs(2 * a[p] + a[s] - 2 * b[p] - b[s]) for p, s in (("x", "width"), ("y", "height")))
+
+        def counts(self):
+            a = ask(self.ctl, {"cmd": "test_handles"})
+            return a["given"], a["uses"]
+
+        def picture(self):
+            return png_rgba(ask(self.ctl, {"cmd": "picture"})["png"])[2]
+
+    def number(p, what):
+        """How many presses and releases, or keys, a client was sent in all."""
+        return int(p("pointer").split()[3] if what == "buttons" else p("keys").split()[1])
+
+    def token(p):
+        """For the last press, once the client has read of it."""
+        p("pointer")
+        return p("token last").split()[-1]
+
+    def export(p, name="main", n=1):
+        hs = p(f"d export {name} {n}").split()[1:]
+        given.extend(hs)
+        return hs[0] if n == 1 else hs
+
+    def dialog(p, name, handle=None, size="200 120", flags="modal", rgb="aa5533"):
+        """A client shows a dialog over the window a handle is of."""
+        if handle:
+            p(f"d import {name} {handle}")
+        return p(f"d open {name} {size} {rgb} {flags}" + (f" via={name}" if handle else ""))
+
+    # -- 1. The place, with each painter.
+    for scale in (1, 1.5):
+        with Desk(f"place{scale}", scale) as k:
+            out = ask(k.ctl, {"cmd": "info"})
+            wide, high = round(SIZE[0] / scale), round(SIZE[1] / scale)
+            size = "260 180"
+            a, ia = k.app(size)
+            f = k.files()
+            h = export(a)
+            f(f"d import i {h}")
+            area = (0, TOP, wide, high)
+
+            def opened(size="160 100", name="ask", more="modal"):
+                f(f"d open {name} {size} aa5533 via=i {more}")
+                w, d = k.win(ia), k.win(name)
+                return w, d
+            inside = lambda d: d["x"] >= area[0] and d["y"] >= area[1] and d["x"] + d["width"] <= area[2] and d["y"] + d["height"] <= area[3]
+            w, d = opened()
+            mid = [abs(2 * (d[p] - w[p]) + d[s] - w[s]) for p, s in (("x", "width"), ("y", "height"))]
+            w2, d2 = opened(name="next")
+            expect(max(mid) <= 1 and (d2["x"] - d["x"], d2["y"] - d["y"]) == (32, 32), f"at {scale}: over the middle of its window ({mid}), a second one 32 points down and to the right: {d2['x'] - d['x']}, {d2['y'] - d['y']}")
+            f("d close next")
+            _, small = opened("90 60", name="small")
+            apart = (2 * (small["x"] - d["x"]) + 90 - 160, 2 * (small["y"] - d["y"]) + 60 - 100)
+            expect(max(abs(n - 64) for n in apart) <= 1, f"at {scale}: a smaller second one the same, so that the first does not hide it: {apart} half points from middle to middle")
+            f("d close small")
+            f("d close ask")
+            got, home = {}, k.at(ia)
+            for edge, to in (("left", (-200, None)), ("right", (wide - 60, None)), ("bottom", (None, high - 60)), ("top", (None, TOP))):
+                now = k.at(ia)
+                goal = tuple(n if t is None else t for n, t in zip(home, to))
+                k.shift(ia, (goal[0] - now[0], goal[1] - now[1]))
+                w, d = opened()
+                got[edge] = (inside(d), (w["x"], w["y"]), (d["x"], d["y"]))
+                f("d close ask")
+            now = k.at(ia)
+            k.shift(ia, (home[0] - now[0], home[1] - now[1]))
+            expect(all(g[0] for g in got.values()) and got["left"][1][0] < 0 and got["bottom"][1][1] > high - 100, f"at {scale}: whole on the screen, with its window half off each side: {got}")
+            opened(f"{wide + 200} {high + 200}")
+            f("d fit ask")
+            d = k.win("ask")
+            f("d close ask")
+            expect(inside(d), f"at {scale}: one larger than the screen is fitted: {[d[p] for p in ('x', 'y', 'width', 'height')]} in {area}")
+
+            # Moves.
+            w, d = opened()
+            f("d open loose 60 40 33aaaa via=i")
+            loose = k.at("loose")
+            p, q = k.at(ia), k.at("ask")
+            k.shift(ia, (-23, 17))
+            p1, q1 = k.at(ia), k.at("ask")
+            k.drag((q1[0] + 8, q1[1] + 8), (q1[0] + 48, q1[1] + 8))
+            p2, q2 = k.at(ia), k.at("ask")
+            expect((p1[0] - p[0], p1[1] - p[1]) == (q1[0] - q[0], q1[1] - q[1]) == (-23, 17) and p2 == p1 and q2 == (q1[0] + 40, q1[1]) and k.at("loose") == loose,
+                   f"at {scale}: the dialog moves along with its window, and alone when it is moved itself; one that is not modal stays: {p}, {q}; {p1}, {q1}; {p2}, {q2}")
+            k.shift(ia, (wide - 40 - p2[0], 0))
+            w, d = k.win(ia), k.win("ask")
+            whole = d["x"] + d["width"] == wide and d["y"] == q2[1]
+            expect(w["x"] == wide - 40 and whole, f"at {scale}: the window moved until the dialog is off the screen: it comes back by as little as needed, the window stays: {w['x']}, {d['x']} + {d['width']}")
+            f("d close loose")
+            f("d close ask")
+            now = k.at(ia)
+            k.shift(ia, (home[0] - now[0], home[1] - now[1]))
+
+            # One put beside its window, which is moved toward it by more than
+            # is between them; a pointer of any speed is held by a line meanwhile.
+            k.shift(ia, (-40, -31))
+            w, d = opened("100 100")
+            k.shift("ask", (w["x"] + w["width"] + 5 - d["x"], 0))
+            was = ask(k.ctl, {"cmd": "alignment"})["alignment"]
+            ask(k.ctl, {"cmd": "set_alignment", "pass_speed": 0})
+            p, e = k.at(ia), k.at("ask")
+            k.shift(ia, (12, 9))
+            q = k.at(ia)
+            ask(k.ctl, {"cmd": "set_alignment", "pass_speed": was["pass_speed"]})
+            f("d close ask")
+            expect(e[0] == p[0] + w["width"] + 5 and (q[0] - p[0], q[1] - p[1]) == (12, 9), f"at {scale}: the window does not line up with the dialog that moves along with it: {p}, {e}, {q}")
+
+            # Fullscreen: the bar does not come back.
+            # (A press in it first: the modifiers' drag is the way out of
+            # fullscreen, which is then refused.)
+            k.click(k.corner(ia))
+            a("fullscreen on")
+            a("frame 500")
+            before = pixel(k.picture(), int(wide * scale) // 2, 6)
+            w, d = opened()
+            rows = k.picture()
+            during = pixel(rows, int(wide * scale) // 2, 6)
+            shown = pixel(rows, int((d["x"] + 8) * scale), int((d["y"] + 8) * scale))
+            mid = max(abs(2 * d["x"] + d["width"] - wide), abs(2 * d["y"] + d["height"] - high))
+            f("d close ask")
+            expect(close(before, (0x33, 0x55, 0xaa)) and during == before and close(shown, (0xaa, 0x55, 0x33)) and mid <= 2,
+                   f"at {scale}: over a fullscreen window: that stays above the bar ({before}, {during}), the dialog is over its middle and seen: {shown}, {mid}")
+
+    # The rest is no painter's.
+    if renderer != "pixman":
+        return
+
+    # -- 2. Handles.
+    with Desk("handles") as k:
+        a, ia = k.app()
+        f = k.files()
+        k.click(k.corner(ia))
+        h = export(a)
+        dialog(f, "ask", h)
+        w, held = k.win("ask"), k.held_by(ia)
+        expect(re.fullmatch(r"[A-Za-z0-9]{32}", h) and w["dialog"] == {"parent": ia, "modal": True, "held_by": None} and held == "ask"
+               and k.order() == [ia, "ask"] and k.keyboard() == "ask" and f("d ended").startswith("ended 0 of 1"),
+               f"a window's handle ({len(h)} letters and digits), used by another client: its dialog is above it, holds it and has the keyboard: {w['dialog']}, {held}, {k.order()}, {k.keyboard()}")
+        f("d close ask")
+        f("d unimport ask")
+        other = ("A" if h[0] != "A" else "B") + h[1:]
+        wrong = {"another": other, "cut": h[:-1], "longer": h + "A", "very_long": "A" * 3000, "case": h.swapcase()}
+        for name, text in wrong.items():
+            f(f"d import {name} {text}")
+        dialog(f, "lost", flags="modal via=another")
+        ended, lost = f("d ended"), k.win("lost")
+        expect(ended.startswith(f"ended {len(wrong)} of {len(wrong)}") and lost["dialog"]["parent"] is None and k.held_by(ia) is None,
+               f"a handle that nobody gave out, one too short, too long, of 3,000 letters, in other letters: told at once that it has ended, and it puts nothing above: {ended}, {lost['dialog']}")
+        f("d close lost")
+        for name in wrong:
+            f(f"d unimport {name}")
+
+        # Withdrawn, with two clients that use it.
+        g = k.files()
+        dialog(f, "one", h)
+        dialog(g, "two", h)
+        before = [k.win(n)["dialog"]["parent"] for n in ("one", "two")]
+        a(f"d unexport {h}")
+        after = [k.win(n)["dialog"]["parent"] for n in ("one", "two")]
+        told = [p("d ended") for p in (f, g)]
+        expect(before == [ia, ia] and after == [None, None] and told == ["ended 1 of 1: one", "ended 1 of 1: two"] and k.held_by(ia) is None and k.counts() == (0, 0),
+               f"a handle withdrawn: both clients that use it are told, both dialogs are let go, the window is free: {before}, {after}, {told}")
+        f("d import late " + h)
+        expect(f("d ended").startswith("ended 2 of 2"), "and the handle opens nothing any more")
+        k.gone(g)
+        for n in ("one", "late"):
+            f(f"d unimport {n}")
+        f("d close one")
+
+        # A use of it ended by its user; the window that was put there is let go.
+        h = export(a)
+        dialog(f, "used", h)
+        f("d unimport used")
+        expect(k.win("used")["dialog"]["parent"] is None and k.held_by(ia) is None and k.counts() == (1, 0), f"the use of a handle given up: the dialog is let go: {k.win('used')['dialog']}")
+        f("d close used")
+
+        # Its window hidden, then gone; its app gone.
+        c, ic = k.app("300 200", "55aa33")
+        hc = export(c)
+        dialog(f, "hid", hc)
+        c("unmap")
+        hid = k.win("hid")["dialog"]["parent"]
+        c("remap")
+        back = k.win("hid")["dialog"]["parent"]
+        f("d via hid hid")
+        again = k.win("hid")["dialog"]["parent"]
+        expect((hid, back, again) == (None, None, ic) and f("d ended").startswith("ended 0"),
+               f"its window hidden: the dialog is let go, and not given back when the window is shown again; the handle still works: {hid}, {back}, {again}")
+        c("d open second 100 80 777777")
+        hs = export(c, "second")
+        dialog(f, "of_second", hs)
+        c("d close second")
+        expect(f("d ended") == "ended 1 of 2: of_second" and k.win("of_second")["dialog"]["parent"] is None and k.win("hid")["dialog"]["parent"] == ic,
+               f"the window of a handle closes: that handle ends, and the app's other one does not: {f('d ended')}")
+        c.p.kill()
+        gone = wait_for(lambda: f("d ended").startswith("ended 2 of 2"), 3)
+        expect(gone and k.win("hid")["dialog"]["parent"] is None, f"the app killed: its handles end: {f('d ended')}")
+        for n in ("hid", "of_second"):
+            f(f"d close {n}")
+            f(f"d unimport {n}")
+
+        # Limits: each app its own.
+        a("d unexport all")
+        many = export(a, n=65)
+        b, ib = k.app("300 200", "aa3355")
+        hb = export(b)
+        full = k.counts()
+        f(f"d import last {many[63]}")
+        f(f"d import past {many[64]}")
+        f(f"d import others {hb}")
+        ended = f("d ended")
+        expect(len(set(many)) == 65 and full == (65, 0) and ended == "ended 1 of 3: past",
+               f"an app that gives out 65 handles: the first 64 open, the 65th opens nothing, and another app's still does: {full}, {ended}")
+        a(f"d unexport {many[0]}")
+        fresh = export(a)
+        f(f"d import fresh {fresh}")
+        expect(f("d ended") == "ended 1 of 4: past", "and one withdrawn makes room for one more")
+        for n in ("last", "past", "others", "fresh"):
+            f(f"d unimport {n}")
+        f(f"d import use {hb} 65")
+        g = k.files()
+        g(f"d import its {hb}")
+        ended, its = f("d ended"), g("d ended")
+        expect(ended == "ended 1 of 65: use64" and its.startswith("ended 0 of 1") and k.counts()[1] == 65,
+               f"a client that uses handles 65 times: 64 work, the next is told that it ended, and another client's works: {ended}, {its}")
+        k.gone(g)
+        k.gone(f)
+        expect(wait_for(lambda: k.counts()[1] == 0, 3), "the uses of a client that has gone are given up")
+
+        # What is no window.
+        for what in ("export", "import"):
+            p = k.files()
+            p(f"d import x {hb}")
+            r = p(f"d wrong {what} x")
+            expect(r == "the connection ended" and k.comp.poll() is None, f"a surface that is no window, {what}ed: an error of the protocol: {r}")
+            k.gone(p)
+        a("d unexport all")
+        b("d unexport all")
+        time.sleep(0.1)
+        expect(k.counts() == (0, 0), f"nothing is left of any of them: {k.counts()}")
+        said = open(k.log_path, errors="replace").read()
+        leaks = [x for x in given if x in said]
+        expect(len(given) > 70 and not leaks and "windows' handles" in said, f"none of the {len(given)} handles is in the log, at its finest level, which says who reached the limit")
+
+    # -- 3. Several dialogs, and what a held window gets.
+    with Desk("hold") as k:
+        a, ia = k.app()
+        b, ib = k.app("120 90", "55aa33")
+        k.drag(k.mid(ib), (90, 540))
+        k.click(k.corner(ia))
+        f, g = k.files(), k.files()
+        h, h2 = export(a), export(a)
+        dialog(f, "one", h)
+        f("d open two 160 100 8855aa modal via=one")
+        dialog(g, "three", h2, "120 80")
+        s = (k.order(), k.held_by(ia), k.keyboard())
+        expect(s == ([ib, ia, "two", "three", "one"], "one", "one"), f"two dialogs through one handle and one through another: all above, the first keeps the keyboard and holds the window: {s}")
+        steps = {k.at(n) for n in ("one", "two", "three")}
+        expect(len(steps) == 3, f"each where it can be seen: {sorted(steps)}")
+        k.click(k.mid(ib))
+        k.click(k.corner(ia))
+        s = (k.order(), k.keyboard())
+        expect(s == ([ib, ia, "two", "three", "one"], "one"), f"a press on the window from another app: the whole group comes forward, the topmost dialog with the keyboard: {s}")
+        k.click(k.corner("two"))
+        s = (k.order(), k.held_by(ia), k.keyboard())
+        expect(s == ([ib, ia, "three", "one", "two"], "two", "two"), f"a press on the lowest dialog: over the others: {s}")
+        g("d close three")
+        two = k.held_by(ia)
+        f("d close two")
+        one = (k.held_by(ia), k.keyboard())
+        a(f"d unexport {h}")
+        free = (k.held_by(ia), k.win("one")["dialog"]["parent"])
+        expect(two == "two" and one == ("one", "one") and free == (None, None), f"one closes, then the next, then the handle ends: held until the last: {two}, {one}, {free}")
+        f("d close one")
+        k.click(k.corner(ia))
+        expect(k.keyboard() == ia, "and the window takes presses again")
+
+        # Input.
+        a("scrolled-reset")
+        a("clipboard")
+        b("clipboard")
+        k.move(k.corner(ia))
+        n0 = (number(a, "buttons"), a("pfocus"))
+        dialog(f, "ask", h2)
+        hover = a("pfocus")
+        k.move((k.corner(ia)[0] + 3, k.corner(ia)[1]))
+        over = a("pfocus")
+        k.click(k.corner(ia))
+        k.button(k.corner(ia), "press", button=RIGHT)
+        k.button(k.corner(ia), "release", button=RIGHT)
+        ask(k.ctl, {"cmd": "test_scroll", "source": "wheel", "dy": 15, "v120_y": 120})
+        n1 = (number(a, "buttons"), a("pfocus"))
+        scrolled = a("scrolled")
+        keys = number(a, "keys")
+        k.key(KEY_A)
+        got = (number(a, "keys") - keys, f("keys-on"))
+        expect(n0[1] == "pfocus main" and hover == over == "pfocus none" and n1 == (n0[0], "pfocus none") and scrolled.startswith("axis 0 0") and got == (0, "keys-on ask"),
+               f"a held window: the pointer leaves it as the dialog appears ({n0[1]}, {hover}, {over}), presses with two buttons {n1[0] - n0[0]}, {scrolled}, keys {got}")
+        k.click(k.mid(ib))
+        a(f"activate {token(b)}")
+        s = (k.order(), k.keyboard())
+        expect(s == ([ib, ia, "ask"], "ask"), f"a good token for the held window: the dialog comes forward with it: {s}")
+
+        # A drop.
+        def drop(on):
+            seen = [int(v) for v in a("dragged").split()[1::2]] + [int(v) for v in b("dragged").split()[1::2]]
+            at = k.mid(ib)
+            k.button(at, "press")
+            b("serial")
+            b("drag")
+            k.move(on)
+            k.button(on, "release")
+            now = [int(v) for v in a("dragged").split()[1::2]] + [int(v) for v in b("dragged").split()[1::2]]
+            return [y - x for x, y in zip(seen, now)]
+        held = drop(k.corner(ia))
+        f("d close ask")
+        free = drop(k.corner(ia))
+        expect(held[:2] == [0, 0] and free[0] == 1, f"something dragged from another app over the held window: it is not told of it ({held}); once free, it is ({free})")
+
+        # The app's other window, the strip, the desktop.
+        a("d open mine 100 80 cccc33")
+        k.drag(k.mid("mine"), (730, 540))
+        dialog(f, "ask", h2)
+        k.click(k.mid("mine"))
+        mine = (k.keyboard(), a("pfocus"))
+        n = number(k.strip, "buttons")
+        k.click((400, 10))
+        on_strip = number(k.strip, "buttons") - n
+        k.click((400, 590))
+        desk = k.keyboard()
+        expect(mine == ("mine", "pfocus mine") and on_strip == 2 and k.held_by(ia) == "ask",
+               f"the app's other window, the bar and the desktop are free: {mine}, {on_strip}, {desk}")
+        a("d close mine")
+        f("d close ask")
+
+        # A window that is shown already is put above; a drag region of the held one.
+        f("d open plain 90 60 8855aa")
+        was = k.order()
+        k.click(k.corner(ia))
+        under = k.order()
+        f("d mark plain modal")
+        f("d via plain ask")
+        s = (k.order(), k.held_by(ia))
+        a("shape drag 0 0 400 40")
+        a("shape commit")
+        p = (k.at(ia), k.at("plain"))
+        n = number(a, "buttons")
+        k.drag((p[0][0] + 20, p[0][1] + 10), (p[0][0] + 45, p[0][1] + 16), mods=False)
+        q = (k.at(ia), k.at("plain"))
+        n = number(a, "buttons") - n
+        p2 = k.at(ia)
+        for state, at in (("press", (p2[0] + 20, p2[1] + 10)), ("release", (p2[0] + 60, p2[1] + 30))):
+            k.button(at, state, button=RIGHT)
+        right = (p2, k.at(ia))
+        a("shape drag-none")
+        a("shape commit")
+        k.shift(ia, (-25, -6))
+        f("d close plain")
+        expect(under.index("plain") < under.index(ia) and s == ([x for x in under if x != "plain"] + ["plain"], "plain"),
+               f"a window that is on the screen already, under it, is put above it by its handle, and holds it: {was}, {under}, {s}")
+        expect(all((y[0] - x[0], y[1] - x[1]) == (25, 6) for x, y in zip(p, q)) and n == 0 and k.keyboard() == ia,
+               f"a held window that draws its own bar is still moved by it, the region it gave the compositor: {p}, {q}, {n}")
+        expect(right[0] == right[1], f"by the first button alone, as while it is not held: {right}")
+
+        # A dialog that is not modal; the app's own dialogs (T820).
+        dialog(f, "loose", h2, flags="")
+        k.click(k.corner(ia))
+        s = (k.order(), k.keyboard(), k.held_by(ia))
+        expect(s == ([ib, ia, "loose"], ia, None), f"a dialog that is not modal: above its window, which takes the press and the keyboard: {s}")
+        f("d close loose")
+        a("d open own 200 120 aa5533 modal over=main")
+        s = (k.held_by(ia), k.keyboard())
+        k.click(k.corner(ia))
+        k.key(KEY_A)
+        own = (a("keys-on"), a("pfocus"), k.keyboard())
+        a("d open owns 100 60 33aaaa modal over=own")
+        k.click(k.corner(ia))
+        deep = (k.order(), k.keyboard(), k.held_by("own"))
+        expect(s == ("own", "own") and own[0].endswith("own") and own[1:] == ("pfocus none", "own") and deep == ([ib, ia, "own", "owns"], "owns", "owns"),
+               f"an app's own modal dialog holds its window the same, and a dialog of the dialog holds that: {s}, {own}, {deep}")
+        a("d close owns")
+        a("d close own")
+
+        # What was begun before the hold ends as it began.
+        k.click(k.corner(ia))
+        a("order")
+        n = number(a, "buttons")
+        a("scrolled-reset")
+        k.button(k.corner(ia), "press")
+        finger = lambda dy: ask(k.ctl, {"cmd": "test_scroll", "source": "finger", "dy": dy})
+        finger(5)
+        before = a("scrolled")
+        dialog(f, "ask", h2)
+        k.button(k.corner(ia), "press", button=RIGHT)
+        k.button(k.corner(ia), "release", button=RIGHT)
+        finger(5)
+        during = a("scrolled")
+        finger(0)
+        stopped = a("scrolled")
+        ask(k.ctl, {"cmd": "test_scroll", "source": "wheel", "dy": 15, "v120_y": 120})
+        k.move((k.corner(ia)[0] + 40, k.corner(ia)[1]))
+        k.button((k.corner(ia)[0] + 40, k.corner(ia)[1]), "release")
+        n1, rest = number(a, "buttons"), a("pfocus")
+        k.click(k.corner(ia))
+        s = (a("pfocus"), number(a, "buttons"), a("scrolled"), k.keyboard())
+        expect(n1 - n == 2 and s[:2] == ("pfocus none", n1) and s[2] == stopped and s[3] == "ask",
+               f"a button that is down as the dialog appears: the window gets its release, not a second button, a wheel or the next press: {n1 - n}, {s}")
+        expect(rest == "pfocus none", f"and the pointer leaves it at that release, with no movement: {rest}")
+        expect(not before.startswith("axis 0 0 ") and " stops 0 " in before and during == before and stopped == before.replace(" stops 0 ", " stops 1 "),
+               f"of a scroll that the fingers had begun there, only its end: {before}; {during}; {stopped}")
+        f("d close ask")
+        k.click(k.corner(ia))
+        seen = b("dragged")
+        k.button(k.corner(ia), "press")
+        a("serial")
+        a("drag")
+        dialog(f, "ask", h2)
+        k.move(k.mid(ib))
+        k.button(k.mid(ib), "release")
+        now = b("dragged")
+        expect(int(now.split()[1]) > int(seen.split()[1]), f"a drag from the window that is on its way as the dialog appears goes on, to another app's window: {seen}, {now}")
+        f("d close ask")
+        k.click(k.corner(ia))
+        a("kevents")
+        k.key(KEY_A, "press")
+        dialog(f, "ask", h2)
+        ev = a("kevents")
+        k.key(KEY_A, "release")
+        k.key(KEY_B)
+        expect(ev == "kevents leave:main" and k.keyboard() == "ask" and f("keys-on").endswith("ask"), f"a key held down as the dialog takes the keyboard: the window is told that the keyboard has left: {ev}")
+        f("d close ask")
+        k.click(k.corner(ia))
+        a("hold")
+        ask(k.ctl, {"cmd": "test_hold", "phase": "begin", "fingers": 2})
+        began = a("held")
+        dialog(f, "ask", h2)
+        ended = a("held")
+        ask(k.ctl, {"cmd": "test_hold", "phase": "end"})
+        last = a("held")
+        expect("open 1" in began and "cancelled 1" in ended and "open 0" in ended and last == ended,
+               f"fingers that rest on the window as the dialog appears: their end comes, cancelled, once: {began}; {ended}; {last}")
+        f("d close ask")
+
+        # A menu it had open.
+        k.click(k.corner(ia))
+        a("serial")
+        r = a("popup 60 40 22aa22 grab last")
+        a("kevents")
+        dialog(f, "ask", h2)
+        done, grabs, ev = a("popup-done"), ask(k.ctl, {"cmd": "info"})["grabs"], a("kevents")
+        a("popup-destroy")
+        s = (k.keyboard(), a("kfocus"))
+        expect(r == "ok done 0" and done.endswith("1") and not any(grabs.values()) and s == ("ask", "kfocus none"),
+               f"a menu that the window has open closes, and the dialog has the keyboard: {r}, {done}, {grabs}, {s}")
+        expect(ev == "kevents leave:popup", f"which does not go by the window: {ev}")
+        f("d close ask")
+
+        # A button that is down then: the one that opened the menu, and one in the menu.
+        k.click(k.corner(ia))
+        n, m = number(a, "buttons"), number(f, "buttons")
+        k.button(k.corner(ia), "press")
+        a("serial")
+        r = a("popup 60 40 22aa22 grab last")
+        dialog(f, "ask", h2)
+        now = number(a, "buttons") - n
+        k.button(k.mid("ask"), "release")
+        then = (number(a, "buttons") - n, number(f, "buttons") - m)
+        a("popup-destroy")
+        k.click(k.mid("ask"))
+        last = number(f, "buttons") - m
+        expect((r, now, then, last) == ("ok done 0", 2, (2, 0), 2), f"the button that opened the menu is still down: its window gets the release with the menu's end, and nobody the one that comes later: {r}, {now}, {then}, {last}")
+        f("d close ask")
+        k.click(k.corner(ia))
+        a("serial")
+        a("popup 60 40 22aa22 grab last")
+        n, m = number(a, "buttons"), number(f, "buttons")
+        at = (k.at(ia)[0] + 20, k.at(ia)[1] + 15)
+        k.button(at, "press", button=RIGHT)
+        on = a("pfocus")
+        dialog(f, "ask", h2)
+        k.button(at, "release", button=RIGHT)
+        now = (number(a, "buttons") - n, number(f, "buttons") - m)
+        a("popup-destroy")
+        k.click(k.mid("ask"))
+        k.move(k.mid(ib))
+        s = (number(f, "buttons") - m, b("pfocus"))
+        expect(on == "pfocus popup" and now == (1, 0) and s == (2, "pfocus main"), f"one that was pressed in the menu: no release, which could choose from it, and the next buttons work: {on}, {now}, {s}")
+        f("d close ask")
+        k.click(k.corner(ia))
+        a("popup 60 40 22aa22")
+        done = [a("popup-done")]
+        dialog(f, "ask", h2)
+        done.append(a("popup-done"))
+        a("popup-destroy")
+        expect(int(done[1].split()[1]) == int(done[0].split()[1]) + 1, f"so does a popup of it that holds nothing (a tooltip): {done}")
+
+    # -- 4. The hold's end.
+    with Desk("end") as k:
+        a, ia = k.app()
+        f = k.files()
+        h = export(a)
+        k.click(k.corner(ia))
+
+        def presses():
+            n = number(a, "buttons")
+            k.click(k.corner(ia))
+            return number(a, "buttons") - n
+        got = {}
+        dialog(f, "ask", h)
+        got["held"] = presses()
+        f("d mark ask none")
+        still = a("pfocus")
+        got["the mark taken off while it is shown"] = presses()
+        f("d mark ask modal")
+        got["held, marked again"] = presses()
+        f("d unmark ask")
+        got["its xdg_dialog object destroyed"] = presses()
+        f("d mark ask modal")
+        got["held, with a new one"] = presses()
+        f("d over ask none")
+        got["it has no parent any more"] = presses()
+        f("d via ask ask")
+        got["held, put there again"] = presses()
+        f("d hide ask")
+        got["it is hidden"] = presses()
+        f("d close ask")
+        dialog(f, "ask", None, flags="modal via=ask")
+        got["held, by a new one"] = presses()
+        f("d close ask")
+        got["it closes"] = presses()
+        dialog(f, "ask", None, flags="modal via=ask")
+        got["held, by the last"] = presses()
+        f.p.kill()
+        wait_for(lambda: k.win("ask") is None, 3)
+        got["its app is killed"] = presses()
+        wrong = {w: n for w, n in got.items() if n != (0 if w.startswith("held") else 2)}
+        expect(not wrong and len(got) == 12 and still == "pfocus main", f"the window is held, or free once {', '.join(w for w in got if not w.startswith('held'))}: wrong {wrong}; the pointer that rests on it is there again at once: {still}")
+
+        # Its app does not answer: found by a press on the *held* window.
+        f = k.files()
+        dialog(f, "ask", h)
+        time.sleep(1.1)  # (An app is asked at most once a second.)
+        f("freeze")
+        first = presses()
+        free = wait_for(lambda: k.held_by(ia) is None, 3)
+        then = (presses(), k.keyboard(), k.order())
+        a("popup 60 40 22aa22")
+        tip = [a("popup-done").split()[1]]
+        f("thaw")
+        back = wait_for(lambda: k.held_by(ia) == "ask", 3)
+        tip.append(a("popup-done").split()[1])
+        a("popup-destroy")
+        kept = (k.keyboard(), a("pfocus"))
+        again = (presses(), k.keyboard())
+        expect(first == 0 and free and then == (2, ia, [ia, "ask"]) and back and kept == ("ask", "pfocus none") and again == (0, "ask"),
+               f"the dialog's app stops answering: a press on the window finds it out and the window is free; it answers again: held, the pointer off it, the keyboard in the dialog: {first}, {then}, {kept}, {again}")
+        expect(int(tip[1]) == int(tip[0]) + 1, f"a popup that the window opened meanwhile closes then: {tip}")
+
+        # One of two that hold one another, asked by a press on the first window.
+        g = k.files()
+        dialog(g, "over", export(f, "ask"), "100 60")
+        time.sleep(1.1)  # (At most once a second.)
+        f("nopong on")
+        s = (k.held_by(ia), k.held_by("ask"))
+        k.click(k.corner(ia))
+        t = k.keyboard()
+        free = wait_for(lambda: k.held_by(ia) is None, 3)
+        expect(s == ("ask", "over") and t == "over" and free and k.held_by("ask") == "over", f"a dialog that another one holds stops answering: a press on the window finds that out too: {s}, {t}, {free}")
+        k.gone(g)
+        k.gone(f)
+        # One that hangs as it appears.
+        f = k.files()
+        f("nopong on")
+        dialog(f, "ask", h)
+        s = k.held_by(ia)
+        free = wait_for(lambda: k.held_by(ia) is None, 3)
+        expect(s == "ask" and free, f"a dialog whose app hangs as it appears: found out with no press: {s}, {free}")
+        k.gone(f)
+
+    # -- 5. The frame of a held window.
+    with Desk("frame") as k:
+        a, ia = k.app(flags="server")
+        a("frame 500")
+        f = k.files()
+        h = export(a)
+        dialog(f, "ask", h)
+        w = k.win(ia)
+        bar = lambda dx: (k.win(ia)["x"] + dx, k.win(ia)["y"] - 14)
+        k.click(k.mid("ask"))
+        k.click(bar(15))
+        shut = (a("pings").split()[-1], k.keyboard(), k.order())
+        at = (k.at(ia), k.at("ask"))
+        k.drag(bar(200), (bar(200)[0] + 30, bar(200)[1] + 20), mods=False)
+        now = (k.at(ia), k.at("ask"))
+        expect(shut == ("0", "ask", [ia, "ask"]) and all((q[0] - p[0], q[1] - p[1]) == (30, 20) for p, q in zip(at, now)),
+               f"a held window: its close button closes nothing, and the dialog comes forward ({shut}); its bar moves it, with the dialog: {at}, {now}")
+        k.button(bar(15), "press")
+        f("d close ask")
+        free = k.held_by(ia)
+        k.button(bar(15), "release")
+        n = a("pings").split()[-1]
+        expect(free is None and n == "0", f"nor does the release of a press on its close button once the dialog has closed: {free}, {n}")
+        dialog(f, "ask", None, flags="modal via=ask")
+        w = k.win(ia)
+        edge = (w["x"] + w["width"] + 2, w["y"] + 150)
+        k.drag(edge, (edge[0] + 30, edge[1]), mods=False)
+        a("frame 500")
+        wide = wait_for(lambda: k.win(ia)["width"] == w["width"] + 30, 2)
+        k.click(bar(55))
+        a("frame 500")
+        zoomed = wait_for(lambda: k.win(ia)["maximized"], 2)
+        d = k.win("ask")
+        middle = (d["x"] + d["width"] / 2, d["y"] + d["height"] / 2)
+        want = (SIZE[0] / 2, TOP + (SIZE[1] - TOP) / 2)
+        expect(wide and zoomed and max(abs(middle[0] - want[0]), abs(middle[1] - want[1])) <= 1 and k.keyboard() == "ask",
+               f"its edge resizes it and its zoom button zooms it, and the dialog is over its middle again: {middle}, {want} wanted")
+        k.click((k.win(ia)["x"] + 55, k.win(ia)["y"] - 14))
+        d = k.win("ask")
+        a("frame 500")
+        wait_for(lambda: not k.win(ia)["maximized"], 2)
+        now = (k.win(ia), k.win("ask"))
+        w = now[0]
+        apart = [abs(2 * d["x"] + d["width"] - 2 * w["x"] - w["width"]), abs(2 * d["y"] + d["height"] - 2 * w["y"] - w["height"] + 28)]
+        expect(max(apart) <= 1 and (d["x"], d["y"]) == (now[1]["x"], now[1]["y"]), f"and back: over the middle of the size it goes back to, before its app has drawn it: {apart} half points")
+        f("freeze")
+        # (An app is asked at most once a second whether it is there.)
+        wait_for(lambda: k.held_by(ia) is None or k.click(k.corner(ia)), 4, 0.3)
+        k.click(bar(15))
+        n = a("pings").split()[-1]
+        f("thaw")
+        expect(n == "1", f"once the dialog's app does not answer, the close button asks the app to close: {n}")
+
+    # -- 6. Who.
+    with Desk("who") as k:
+        box = Sandbox(rt, "app", os.path.join(rt, k.name), engine="org.example.Sandbox", app="org.example.App")
+        try:
+            a, ia = k.app(WAYLAND_DISPLAY=box.path)
+            f = k.files()
+            offered = [tuple(p(f"has {n}") for n in ("zxdg_exporter_v2", "zxdg_importer_v2", "xdg_wm_dialog_v1")) for p in (a, f)]
+            h = export(a)
+            k.click(k.corner(ia))
+            dialog(f, "ask", h)
+            s = (k.win(ia)["sandbox"]["app"], k.order(), k.held_by(ia), k.keyboard())
+            expect(offered == [("yes", "no", "yes"), ("yes", "yes", "yes")] and s == ("org.example.App", [ia, "ask"], "ask", "ask"),
+                   f"an app in a sandbox gives its handle out and is not offered the use of one: {offered}; a program outside puts its dialog there, which holds: {s}")
+            f("d close ask")
+            a("d open own 100 80 aa5533 modal over=main")
+            expect(k.held_by(ia) == "own", "its own dialogs hold its windows")
+        finally:
+            box.close()
+
+    # -- 7. The keyboard.
+    with Desk("keyboard") as k:
+        a, ia = k.app()
+        b, ib = k.app("120 90", "55aa33")
+        k.drag(k.mid(ib), (90, 540))
+        f = k.files()
+        h = export(a)
+        f(f"d import i {h}")
+        opens = "d open ask 200 120 aa5533 modal via=i"
+        k.click(k.corner(ia))
+        k.key(RETURN)
+        f(opens)
+        s = k.keyboard()
+        k.key(KEY_A)
+        f("d close ask")
+        back = (k.keyboard(), a("kfocus"))
+        expect(s == "ask" and back == (ia, "kfocus main"), f"asked for with Return: the dialog has the keyboard, and gives it back to its window: {s}, {back}")
+
+        k.click(k.corner(ia))
+        for c in (KEY_A, KEY_B):
+            k.key(c)
+        f(opens)
+        s = (k.keyboard(), k.order(), k.win("ask")["attention"], k.held_by(ia))
+        n = number(a, "keys")
+        k.key(KEY_A)
+        n = number(a, "keys") - n
+        menu = (a("popup 60 40 22aa22 grab last"), k.keyboard())
+        a("popup-destroy")
+        k.click(k.corner(ia))
+        t = k.keyboard()
+        f("d close ask")
+        expect(menu == ("ok done 1", ia), f"a held window that still has the keys opens no menu with one of them: {menu}")
+        expect(s == (ia, [ib, ia, "ask"], True, "ask") and n == 1 and t == "ask",
+               f"the person types in the window: the dialog opens above it without the keyboard, and asks for attention: {s}; the keys go on to the window ({n}) until the next press: {t}")
+
+        k.click(k.corner(ia))
+        got = {}
+        for what, codes in (("Escape twice", (ESC, ESC)), ("two letters and Escape", (KEY_A, KEY_B, ESC))):
+            for c in codes:
+                k.key(c)
+            f(opens)
+            got[what] = k.keyboard()
+            f("d close ask")
+        expect(list(got.values()) == ["ask", "ask"], f"asked for right after Escape: the dialog has the keyboard: {got}")
+
+        # A button gone to with Tab and pressed with Space, as fast as one can.
+        got = {}
+        for what, codes in (("Tab, Space", (TAB, SPACE)), ("words, Tab, Tab, Space", (KEY_A, KEY_B, TAB, TAB, SPACE)),
+                            ("Shift+Tab, Space", (SHIFT, TAB, SPACE)), ("a letter, Space", (KEY_A, SPACE)), ("Tab, a letter, Space", (TAB, KEY_A, SPACE)), ("Tab, Tab", (TAB, TAB))):
+            k.click(k.corner(ia))
+            if SHIFT in codes:
+                k.key(SHIFT, "press")
+                k.key(TAB)
+                k.key(SHIFT, "release")
+            for c in codes[2:] if SHIFT in codes else codes:
+                k.key(c)
+            f(opens)
+            got[what] = k.keyboard()
+            f("d close ask")
+        expect(list(got.values()) == ["ask", "ask", "ask", ia, ia, ia], f"a Space right after a Tab presses a button: the dialog has the keyboard; after a letter it is typing: {got}")
+
+        k.click(k.mid(ib))
+        f(opens)
+        s = (k.keyboard(), k.order(), k.win("ask")["attention"])
+        f("d close ask")
+        t = (k.keyboard(), k.order())
+        expect(s == (ib, [ia, "ask", ib], True) and t == (ib, [ia, ib]), f"the person is in another app: the dialog opens over its window, behind that app, and its end moves nothing: {s}, {t}")
+
+        # F has a window of its own.
+        f("d open files 100 80 cccc33 later")
+        f(f"d activate files {ask(k.ctl, {'cmd': 'test_token'})['token']}")
+        f("d show files")
+        k.drag(k.mid("files"), (730, 540))
+        k.click(k.mid("files"))
+        f(opens)
+        s = (k.keyboard(), k.win("ask")["attention"])
+        k.click(k.corner(ia))
+        t = k.keyboard()
+        f("d close ask")
+        u = k.keyboard()
+        expect(s == ("files", True) and (t, u) == ("ask", ia), f"the person is in a window of the dialog's own app: the same; and the keyboard goes back to the window that the dialog was of: {s}, {t}, {u}")
+        f("d close files")
+
+        # While a menu of the window has the keys.
+        k.click(k.corner(ia))
+        a("serial")
+        a("popup 60 40 22aa22 grab last")
+        for c in (KEY_A, KEY_B):
+            k.key(c)
+        f(opens)
+        s = (k.keyboard(), a("kfocus"), k.win("ask")["attention"])
+        a("popup-destroy")
+        f("d close ask")
+        expect(s == (ia, "kfocus main", True), f"the person types in a menu of the window, which closes: the window keeps the keyboard: {s}")
+
+        # A program that the person's press in another app has started.
+        path = os.path.join(rt, "programs.sock")
+        started = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+        started.bind(path)
+        started.listen(4)
+        k.click(k.mid(ib))
+        k.key(RETURN)
+        b(f"start {path}")
+        p = ShellProbe(started)
+        p(f"d import i {h}")
+        p(opens)
+        wait_for(lambda: k.keyboard() == "ask", 0.5)
+        s = (k.keyboard(), k.order(), k.win("ask")["attention"])
+        p("d open plain 60 40 777777")
+        comes = wait_for(lambda: k.keyboard() == "plain", 5)
+        expect(s == (ib, [ia, "ask", ib], True) and comes, f"a program that a press in one app has started puts its dialog over another app's window: behind, as any other; a window of its own comes forward for that press: {s}, {comes}")
+        p.close()
+        started.close()
+        wait_for(lambda: k.win("plain") is None, 3)
+
+        # Another window of F's came up over all while a button was down in the dialog.
+        k.click(k.corner(ia))
+        f(opens)
+        k.button(k.mid("ask"), "press")
+        f("d open late 60 40 33aaaa")
+        k.button(k.mid("ask"), "release")
+        s = (k.keyboard(), k.order())
+        f("d close ask")
+        t = k.keyboard()
+        f("d close late")
+        expect(s == ("ask", [ib, ia, "ask", "late"]) and t == ia, f"the dialog closes with a window of its app's own over all: the keyboard goes to the window that the dialog was of: {s}, {t}")
+
+        # A token F was given.
+        k.click(k.corner(ia))
+        for c in (KEY_A, KEY_B):
+            k.key(c)
+        t = token(a)
+        f("d open tok 200 120 aa5533 modal via=i later")
+        f(f"d activate tok {t}")
+        f("d show tok")
+        expect(k.keyboard() == "tok", f"a good token for the dialog: it has the keyboard, though the person types: {k.keyboard()}")
+        f("d close tok")
+
+        # A surface above all, with the keyboard for itself.
+        k.click(k.corner(ia))
+        k.strip("layer lock overlay 200 60 444444 keyboard=exclusive")
+        f(opens)
+        s = (k.keyboard(), k.strip("kfocus"))
+        k.click(k.corner(ia))
+        t = (k.keyboard(), k.strip("kfocus"))
+        n = number(k.strip, "keys")
+        k.key(KEY_A)
+        n = number(k.strip, "keys") - n
+        k.strip("layer-destroy lock")
+        u = wait_for(lambda: k.keyboard() == "ask", 2)
+        expect(s == t == (None, "kfocus other") and n == 1 and u, f"a surface of the system above all that has the keyboard for itself keeps it, from the dialog and from a press on the held window: {s}, {t}, {n}; then the dialog has it")
+        k.strip("layer lock overlay 200 60 444444 keyboard=exclusive")
+        s = k.strip("kfocus")
+        f("d close ask")
+        t = k.strip("kfocus")
+        k.strip("layer-destroy lock")
+        expect(s == t == "kfocus other" and wait_for(lambda: k.keyboard() == ia, 2), f"also from its window as the dialog closes: {s}, {t}")
+        c, ic = k.app("100 80", "8855aa")
+        k.click(k.corner(ia))
+        k.strip("layer lock overlay 200 60 444444 keyboard=exclusive")
+        a("unmap")
+        f("d open late 60 40 33aaaa")
+        s = k.order()
+        k.strip("layer-destroy lock")
+        a("remap")
+        f("d close late")
+        k.gone(c)
+        expect(s == [ib, "late", ic], f"a window opens meanwhile, and the one that waited for the keyboard is hidden: under the front one: {s}")
+
+    # -- 8. The app's own windows beside another app's dialog.
+    with Desk("beside") as k:
+        a, ia = k.app()
+        a("asked off")
+        b, ib = k.app("120 90", "55aa33")
+        k.drag(k.mid(ib), (90, 540))
+        f = k.files()
+        h = export(a)
+        f(f"d import i {h}")
+        opens = "d open ask 200 120 aa5533 modal via=i"
+        # Its bottom right corner is not under a larger one over the same middle.
+        beyond = lambda n: (k.win(n)["x"] + k.win(n)["width"] - 4, k.win(n)["y"] + k.win(n)["height"] - 4)
+        got = {}
+
+        def tried(what, flags="", first=False, given_token=False):
+            """The app opens a window while the dialog has the keyboard, for its press before the dialog."""
+            k.click(k.corner(ia))
+            t = token(a)
+            a(f"d open save 160 100 33aaaa later {flags}")
+            if given_token and first:
+                a(f"d activate save {t}")
+            f(opens)
+            if given_token and not first:
+                a(f"d activate save {t}")
+            a("d show save")
+            got[what] = (k.keyboard(), k.order(), k.win("save")["attention"])
+            a("d close save")
+            f("d close ask")
+        tried("a dialog of the same window", "modal over=main")
+        tried("a window with no parent")
+        tried("with a token of that press", "over=main", given_token=True)
+        tried("with one used before the dialog", "over=main", True, True)
+        over = [ib, ia, "save", "ask"]
+        want = {n: ("ask", [ib, "save", ia, "ask"] if n == "a window with no parent" else over, True) for n in got}
+        expect(got == want and len(got) == 4, f"an app's own window takes the keyboard from no other app's dialog, for no press before it, and goes under it: {got}")
+
+        k.click(k.corner(ia))
+        f(opens)
+        f("d open next 160 100 8855aa modal via=i")
+        s = (k.keyboard(), k.order(), k.win("next")["attention"])
+        f("d close next")
+        expect(s == ("ask", [ib, ia, "next", "ask"], True), f"nor does a second one of the dialog's app: {s}")
+
+        # What the person asks for.
+        a("d open save 160 100 33aaaa over=main")
+        k.click(beyond("save"))
+        s = (k.keyboard(), k.order())
+        k.click(k.corner(ia))
+        t = (k.keyboard(), k.order())
+        expect(s == ("save", over) and t == ("ask", over), f"a press on the app's own dialog gives it the keyboard, and it stays under the one that a handle put there: {s}; and a press on the window: {t}")
+        a("d close save")
+        k.click((400, 10))
+        t = token(k.strip)
+        a("d open late 160 100 33aaaa later")
+        a(f"d activate late {t}")
+        a("d show late")
+        s = (k.keyboard(), k.order())
+        a("d close late")
+        expect(s == ("late", [ib, ia, "ask", "late"]), f"a window that a press on the bar asked the app for comes forward: {s}")
+
+        # What the person pressed since the dialog came, and the keyboard is
+        # given back to the dialog before the window is there.
+        c, got = k.client(), {}
+
+        def comes(what, t, back, p=c):
+            p("d open late 160 100 33aaaa later")
+            if t:
+                p(f"d activate late {t}")
+            p("d show late")
+            got[what] = (back, k.keyboard(), k.order()[-1])
+            p("d close late")
+
+        def from_bar(p, name):
+            """A small window that a press on the bar asked for."""
+            k.click((400, 10))
+            t = token(k.strip)
+            p(f"d open {name} 90 60 777777 later")
+            p(f"d activate {name} {t}")
+            p(f"d show {name}")
+        k.strip("layer launcher overlay 200 60 444444 keyboard=exclusive")
+        k.key(RETURN)
+        t, at = token(k.strip), k.keyboard()
+        k.strip("layer-destroy launcher")
+        comes("Return in a launcher", t, (at, k.keyboard()))
+
+        def from_menu():
+            """An app is started in a menu of the bar: the token, and who has the keyboard after the menu."""
+            k.click((400, 10))
+            r = k.strip("popup-of strip 380 60 40 22aa22 grab last")
+            k.click((400, 48))
+            t = token(k.strip)
+            k.strip("popup-destroy")
+            return t, (r, k.keyboard())
+        # (Nobody, while the app opens: T455.)
+        comes("a press in a menu of the bar", *from_menu())
+        from_bar(c, "splash")
+        at = k.keyboard()
+        c("d close splash")
+        comes("the app's first window closes, the next one has no token", None, (at, k.keyboard()))
+        from_bar(a, "other")
+        k.click(k.mid("other"))
+        t, at = token(a), k.keyboard()
+        a("d close other")
+        comes("a press in another window of the asking app", t, (at, k.keyboard()), a)
+        want = dict(zip(got, [((None, "ask"), "late", "late"), (("ok done 0", None), "late", "late"), (("splash", "ask"), "late", "late"), (("other", "ask"), "late", "late")]))
+        expect(got == want and len(got) == 4, f"what the person pressed since the dialog came brings its window forward, also where the dialog was given the keyboard back meanwhile: {got}")
+        was = k.keyboard(), k.order()
+        at = from_menu()[1][1]
+        wait_for(lambda: k.keyboard() is not None, 4)
+        now = k.keyboard(), k.order()
+        expect(was[0] == "ask" and at is None and now == was, f"an app is started in a menu of the bar, and no window comes: the dialog has the keyboard back, and nothing is raised: {was}, {at}, {now}")
+        k.gone(c)
+        f("d close ask")
+
+        # The person is in another app.
+        f(opens)
+        k.click(k.mid(ib))
+        a("d open save 160 100 33aaaa over=main")
+        s = (k.keyboard(), k.order())
+        a("d close save")
+        f("d close ask")
+        k.click(k.corner(ia))
+        expect(s == (ib, [ia, "save", "ask", ib]), f"a dialog that the app opens while the person is in another app: under that one too: {s}")
+
+        # Orders of the app that move windows.
+        a("d open x 100 80 cccc33")
+        k.click(k.corner(ia))
+        f(opens)
+        was = k.order()
+        a("d over x main")
+        s = (k.order(), k.keyboard())
+        a("d close x")
+        expect(was == [ib, "x", ia, "ask"] and s == ([ib, ia, "x", "ask"], "ask"), f"a window that the app puts over the same one, by its parent: under the dialog: {was}, {s}")
+        a("d open q 300 200 cccc33")
+        f(f"d import j {export(a, 'q')}")
+        f("d open e 120 80 33aaaa modal via=j")
+        k.click(k.corner("q"))
+        was = k.order()
+        a("d over main q")
+        s = (k.order(), k.win(ia)["dialog"]["parent"] == k.win("q")["id"])
+        expect(was == [ib, ia, "ask", "q", "e"] and s == ([ib, "q", ia, "ask", "e"], True), f"the app puts one held window over another: it changes nothing between their dialogs: {was}, {s}")
+        a("d over main none")
+        f("d close e")
+        f("d unimport j")
+        a("d close q")
+        f("d close ask")
+
+        # A dialog that is not modal is over its window, which has the keyboard.
+        a("d open loose 160 100 33aaaa over=main")
+        got = {}
+        for what in ("a launcher", "a menu of the bar"):
+            k.click(k.corner(ia))
+            at = k.keyboard()
+            if what == "a launcher":
+                k.strip("layer launcher overlay 200 60 444444 keyboard=exclusive")
+                k.strip("layer-destroy launcher")
+            else:
+                k.click((400, 10))
+                k.strip("popup-of strip 380 60 40 22aa22 grab last")
+                k.strip("popup-destroy")
+            got[what] = (at, k.keyboard(), k.order())
+        a("d close loose")
+        expect(list(got.values()) == [(ia, ia, [ib, ia, "loose"])] * 2, f"a window has the keyboard under its own dialog that is not modal, and has it back after a launcher and after a menu of the bar: {got}")
+
+        # The dialog between goes, and the handle after it.
+        f(opens)
+        f("d open sub 80 60 33aaaa modal over=ask")
+        f("d hide ask")
+        up = (k.win("sub")["dialog"]["parent"], k.held_by(ia))
+        a(f"d unexport {h}")
+        end = (k.win("sub")["dialog"]["parent"], k.held_by(ia))
+        f("d close sub")
+        f("d close ask")
+        f("d unimport i")
+        expect(up == (ia, "sub") and end == (None, None), f"a dialog between two is hidden: its own is the window's, by the same handle, and is let go as that ends: {up}, {end}")
+        h = export(a)
+        f(f"d import i {h}")
+        f(opens)
+        g = k.files()
+        dialog(g, "on", export(f, "ask"), "100 60")
+        was = k.held_by("ask")
+        f("d hide ask")
+        s = (k.win("on")["dialog"]["parent"], k.held_by(ia))
+        f("d close ask")
+        expect(was == "on" and s == (None, None), f"one that a third program put over the dialog between, which is hidden, gets no window that gave it no handle: {was}, {s}")
+        k.gone(g)
+
+    # -- An app brings a window of its own forward, with no press of the person's (T820).
+    with Desk("own") as k:
+        a, ia = k.app()
+        b, ib = k.app("120 90", "55aa33")
+        k.drag(k.mid(ib), (90, 540))
+        no_press = lambda p: p("token none").split()[-1]
+        now = lambda *whose: (k.keyboard(), k.order(), *(k.win(w)["attention"] for w in whose))
+        k.click(k.corner(ia))
+        a("d open second 200 120 66aa22")
+        k.drag(k.mid("second"), (690, 540))  # Beside the other, for the presses in it below.
+        s = [now()]
+        a(f"activate {no_press(a)}")
+        s.append(now(ia))
+        a(f"d activate second {no_press(a)}")
+        s.append(now("second"))
+        expect(s == [("second", [ib, ia, "second"]), (ia, [ib, "second", ia], False), ("second", [ib, ia, "second"], False)],
+               f"an app that has the keyboard brings one of its two windows forward, and the other: {s} (T820)")
+
+        k.key(RETURN)
+        press = a("token last").split()[-1]
+        a(f"activate {no_press(a)}")
+        s = now(ia)
+        b(f"activate {press}")
+        t = now(ib)
+        expect(s[0] == ia and t == (ib, ["second", ia, ib], False), f"and uses no press for it: the last one still brings another app's window forward: {s}, {t} (T820)")
+
+        a(f"d activate second {no_press(a)}")
+        s = now("second")
+        expect(s == (ib, ["second", ia, ib], True), f"with the keyboard in another app it brings none, and the window asks for attention: {s} (T820)")
+
+        k.click(k.corner(ia))
+        a("serial")
+        menu = a("popup 60 40 22aa22 grab last")
+        a(f"d activate second {no_press(a)}")
+        s = now("second")
+        a("popup-destroy")
+        time.sleep(0.1)
+        t = now("second")
+        # The menu has the keyboard, which is no window; then its window again.
+        expect(menu == "ok done 0" and (s, t) == ((None, ["second", ib, ia], True), (ia, ["second", ib, ia], True)), f"nor while a menu of its own is open, and not as it closes either: {menu}, {s}, {t} (T820)")
+        k.button(k.corner(ia), "press")
+        a(f"d activate second {no_press(a)}")
+        s = now("second")
+        k.button(k.corner(ia), "release")
+        time.sleep(0.1)
+        t = now("second")
+        expect(s == t == (ia, ["second", ib, ia], True), f"nor while a button is held, or as it is let go: {s}, {t} (T820)")
+
+        # Another app's dialog holds the one, and the other has the keyboard.
+        f = k.files()
+        f(f"d import i {export(a)}")
+        f("d open ask 200 120 aa5533 modal via=i")
+        k.click(k.corner("second"))
+        s = now("ask"), k.held_by(ia)
+        a(f"activate {no_press(a)}")
+        t = now("ask"), a("kfocus")
+        expect(s == (("second", [ib, ia, "ask", "second"], False), "ask") and t == (("ask", [ib, "second", ia, "ask"], False), "kfocus none"),
+               f"one that another app's dialog holds comes forward with that dialog, which has the keyboard: {s}, {t} (T820)")
+        # That dialog's own app has another window, with the keyboard.
+        f("d open files 100 80 cccc33 later")
+        f(f"d activate files {ask(k.ctl, {'cmd': 'test_token'})['token']}")
+        f("d show files")
+        s = k.keyboard()
+        f(f"d activate ask {no_press(f)}")
+        t = now("ask")
+        expect(s == t[0] == "files" and t[2], f"a dialog of another app's window is not brought forward by its own app, which has the keyboard: {s}, {t} (T820)")
+
+    # -- 9. A hold that begins with the dialog on the screen.
+    with Desk("late") as k:
+        a, ia = k.app()
+        f = k.files()
+        f(f"d import i {export(a)}")
+        ask_is = lambda how: f(f"d mark ask {how}")
+        got = {}
+        k.click(k.corner(ia))
+        f("d open ask 200 120 aa5533 via=i")
+        k.click(k.corner(ia))
+        was = [k.keyboard()]
+        ask_is("modal")
+        got["marked"] = k.keyboard()
+        f("d over ask none")
+        k.click(k.corner(ia))
+        was.append(k.keyboard())
+        f("d via ask i")
+        got["put over the window"] = k.keyboard()
+        ask_is("none")
+        f("d open own 80 60 33aaaa modal over=ask")
+        k.click(k.corner(ia))
+        was.append(k.keyboard())
+        f("d hide ask")
+        got["one between them is hidden"] = k.keyboard()
+        f("d close own")
+        f("d close ask")
+        expect(was == [ia] * 3 and got == {"marked": "ask", "put over the window": "ask", "one between them is hidden": "own"}, f"the window has the keyboard as a dialog that is there begins to hold it: the dialog gets it: {was}, {got}")
+        f("d open ask 200 120 aa5533 via=i")
+        k.click(k.corner(ia))
+        for c in (KEY_A, KEY_B):
+            k.key(c)
+        ask_is("modal")
+        s = (k.keyboard(), k.held_by(ia), k.win("ask")["attention"])
+        expect(s == (ia, "ask", True), f"not while the person types there; the dialog asks for attention: {s}")
+        k.click(k.corner(ia))
+
+        # On the screen, whatever takes it from the window that it moved along with.
+        # (It is put near the edge, and its window drawn that way.)
+        c, ic = k.app()
+        f(f"d import c {export(c)}")
+        got = {}
+
+        def moved_out(what, how, back=None):
+            f("d open far 200 120 33aaaa modal via=c")
+            k.shift("far", (280, 0))
+            at = k.pull(ic, (150, 0))
+            out = k.inside("far")
+            how()
+            got[what] = (out, k.inside("far"))
+            k.let_go(at)
+            if back:
+                back()
+            f("d close far")
+            k.shift(ic, (200 - k.at(ic)[0], 164 - k.at(ic)[1]))
+        moved_out("its mark is taken off", lambda: f("d mark far none"))
+        moved_out("its parent is taken off", lambda: f("d over far none"))
+        moved_out("another parent", lambda: f("d via far i"))
+        moved_out("its window is hidden", lambda: c("unmap"), lambda: c("remap"))
+        moved_out("the handle ends", lambda: c("d unexport all"))
+        expect(all(g == (False, True) for g in got.values()) and len(got) == 5, f"a dialog that moves off the screen along with its window, whose button is still down, is whole on it again at once: {got}")
+        k.gone(c)
+        k.click(k.corner(ia))
+        k.shift("ask", (350, 0))
+        out = k.inside("ask")
+        k.click(k.corner(ia))
+        expect(not out and k.inside("ask"), f"one that the person moved half off comes back with a press on its window: {k.at('ask')}")
+        f("d close ask")
+
+        # A second object for one window.
+        g = k.files()
+        g("d open two 60 40 777777")
+        r = g("d twice two")
+        k.gone(g)
+        expect(r == "the connection ended" and wait_for(lambda: k.win("two") is None, 3) and k.comp.poll() is None and k.win(ia), f"a second xdg_dialog object for one window: an error of the protocol, and only that app ends: {r}")
+
+    # -- 10. The keyboard after a dialog whose handle, or whose whole program, went.
+    with Desk("after") as k:
+        a, ia = k.app()
+        b, ib = k.app("120 90", "55aa33")
+        k.drag(k.mid(ib), (90, 540))
+        for p in (a, b):
+            p("asked off")
+            p("d open note 30 20 cccc33 over=main")
+        ha, hb = export(a), export(b)
+        wrong = []
+        for i in range(20):
+            f = k.files()
+            f(f"d import x {ha}")
+            f(f"d import y {hb}")
+            two = [("x", ia), ("y", ib)][::1 if i % 2 else -1]
+            name, over = two[1]
+            crossed = i % 8 > 3
+            if crossed:
+                # The last one's surface is the first made, so it is dead before
+                # the other window goes.
+                f(f"d open {name} 60 40 aa5533 later")
+            for n, o in two:
+                k.click(k.corner(o))
+                f(f"d open {n} 60 40 aa5533 modal via={n}" + (" again" if crossed and n == name else ""))
+            had = k.keyboard()
+            if i % 4 > 1:
+                f(f"d unimport {name}")
+            f.p.kill()
+            f.p.wait()
+            wait_for(lambda: k.win("x") is None and k.win("y") is None, 3)
+            if (had, k.keyboard()) != (name, over):
+                wrong.append((i, had, k.keyboard(), over))
+            k.gone(f)
+        expect(not wrong, f"a program with dialogs over two apps' windows is killed, 20 times, 10 of them with the import of the last given up before: the keyboard goes to the window whose dialog had it: wrong {wrong}")
+        f = k.files()
+        f("d open own 60 40 777777")
+        f(f"d import x {ha}")
+        k.click(k.corner(ia))
+        f("d open x 120 80 aa5533 modal via=x")
+        f("d unimport x")
+        f("d close x")
+        f("d open new 60 40 777777")
+        s = (k.keyboard(), k.win("new")["attention"])
+        expect(s == (ia, True), f"and the dialog's app opens no window in front for the one that went: {s}")
+
+    # -- 11. A smaller screen, and a fullscreen window under another's.
+    with Desk("screen") as k:
+        a, ia = k.app("600 500")
+        f = k.files()
+        dialog(f, "ask", export(a), "120 80")
+        got = [k.between(ia, "ask")]
+        k.strip("layer low bottom 0 100 444444 anchor=blr exclusive=100 keyboard=none")
+        a("pointer")  # its app has read of the smaller size, and not drawn it
+        k.strip("layer lower bottom 0 100 555555 anchor=blr exclusive=100 keyboard=none")
+        at, early = [k.at(ia)], k.at("ask")
+        a("frame 500")
+        still = k.at("ask") == early
+        got.append(k.between(ia, "ask"))
+        k.strip("layer lowest bottom 0 100 666666 anchor=blr exclusive=100 keyboard=none")
+        a("frame 500")
+        at.append(k.at(ia))
+        size = [k.win(ia)[s] for s in ("width", "height")]
+        got.append(k.between(ia, "ask"))
+        for n in ("low", "lower", "lowest"):
+            k.strip(f"layer-destroy {n}")
+        a("frame 500")
+        got.append(k.between(ia, "ask"))
+        ask(k.ctl, {"cmd": "set_scale", "scale": 1.5})
+        a("frame 500")
+        got.append(k.between(ia, "ask"))
+        expect(max(got) <= 1 and still and at[0] == at[1] and size[1] <= 272, f"a smaller screen, by the shell's pieces and by the scale: the dialog is over the middle of the size its window is asked to take, also when that stays at its place, and before its app has drawn it ({still}): {got} half points, {at}, {size}")
+    with Desk("full") as k:
+        a, ia = k.app()
+        a("asked off")
+        b, ib = k.app("300 200", "55aa33")
+        k.click(k.corner(ia))
+        a("fullscreen on")
+        a("frame 500")
+        full = pixel(k.picture(), 400, 6)
+        a("d open small 80 60 cccc33")
+        # Each app hands the other the token of the press it got.
+        k.click(k.corner(ia))
+        b(f"activate {token(a)}")
+        k.click(k.mid(ib))
+        a(f"d activate small {token(b)}")
+        was = k.order()
+        a("d over small main")
+        a("frame 500")  # drawn since
+        s = (k.order(), pixel(k.picture(), 400, 6))
+        k.click(k.mid("small"))
+        a("frame 500")
+        t = (k.order(), pixel(k.picture(), 400, 6))
+        expect(close(full, (0x33, 0x55, 0xaa)) and was == s[0] == [ia, ib, "small"] and close(s[1], (0x22, 0x22, 0x22)) and t[0] == [ib, ia, "small"] and t[1] == full,
+               f"a window put over a fullscreen one with another app's between them: the bar stays until the two stand together: {full}, {was}, {s}, {t}")
+
+    # -- 12. Orders that nobody means.
+    with Desk("odd") as k:
+        a, ia = k.app()
+        f = k.files()
+        alive = lambda: k.comp.poll() is None and ask(k.ctl, {"cmd": "windows"})["ok"]
+        h = export(a)
+        names = ("x", "y", "z")
+        for order in itertools.permutations(names):
+            f(f"d import i {h}")
+            f("d open x 90 60 aa5533 modal via=i")
+            f("d open y 80 50 55aa33 modal over=x")
+            f("d open z 70 40 5533aa modal over=y")
+            for i, n in enumerate(order):
+                f(f"d close {n}" + (" keep" if i % 2 else ""))
+                k.click(k.corner(ia))
+            f("d old")
+            f("d unimport i")
+        n = number(a, "buttons")
+        k.click(k.corner(ia))
+        expect(alive() and k.order() == [ia] and k.held_by(ia) is None and number(a, "buttons") - n == 2, f"a dialog, its dialog and that one's, closed in each order, their old objects used after: nothing is left, the window is free: {k.order()}")
+        # The middle one goes: its dialog is its parent's.
+        f(f"d import i {h}")
+        f("d open x 90 60 aa5533 modal via=i")
+        f("d open y 80 50 55aa33 modal over=x")
+        f("d close x")
+        up = k.win("y")["dialog"]["parent"]
+        f("d close y")
+        expect(up == ia, f"a dialog between two closes: the last is a dialog of the first: {up}")
+        # A new window on the surface of a dialog whose object is kept.
+        f("d open x 90 60 aa5533 modal via=i")
+        f("d open x 90 60 aa5533 again")
+        f("d old mark")
+        s = k.win("x")["dialog"]
+        f("d old")
+        f("d close x")
+        expect(s["modal"] is False and s["parent"] is None and alive(), f"a new window on a dialog's surface is not marked by the old one's object: {s}")
+        f("d open x 90 60 aa5533 modal via=i")
+        f("d open x 90 60 aa5533 modal via=i again")
+        f("d old unmark")
+        got = [k.win("x")["dialog"]["modal"]]
+        f("d mark x none")
+        got.append(k.win("x")["dialog"]["modal"])
+        f("d old mark")
+        got.append(k.win("x")["dialog"]["modal"])
+        f("d mark x modal")
+        got.append(k.win("x")["dialog"]["modal"])
+        f("d old")
+        f("d close x")
+        expect(got == [True, False, False, True], f"nor does that object keep the new window's own marks from being heard: {got}")
+        # Round, by two handles.
+        f("d open p 90 60 aa5533 modal via=i")
+        f("d open q 80 50 55aa33 modal over=p")
+        hp, hq = export(f, "p"), export(f, "q")
+        f(f"d import ip {hp}")
+        f(f"d import iq {hq}")
+        for n, i in (("p", "ip"), ("p", "iq"), ("q", "iq"), ("q", "ip"), ("p", "iq")):
+            f(f"d via {n} {i}")
+        k.click(k.mid("p"))
+        s = [k.win(n)["dialog"]["parent"] for n in ("p", "q")]
+        expect(alive() and s == [ia, k.win("p")["id"]], f"windows put above themselves and above one another, by handles: nothing changes: {s}")
+        f("d close p")
+        f("d close q")
+        # Deep: 32 above one another, and not one more, also by joining two.
+        f("d open m 40 30 777777")
+        g = k.files()
+        g("toplevel 40 30 8855aa")
+        g("d many 40 chain modal")
+        deep = [w["dialog"]["parent"] for w in k.all() if re.fullmatch(r"m\d+", w["title"])]
+        k.click(k.corner(ia))
+        expect(alive() and len(deep) == 40 and deep.count(None) == 1 and deep.index(None) == 32,
+               f"40 dialogs, each of the last: 32 windows above one another, the next has no parent: {[i for i, p in enumerate(deep) if p is None]}")
+        g("d over m0 none")
+        g("d over m32 m31")
+        t = g("d export m31").split()[-1]
+        given.append(t)
+        f(f"d import deep {t}")
+        f("d via m deep")
+        one = k.win("m")["dialog"]["parent"]
+        f("d over m none")
+        f("d open n 30 20 777777 over=m")
+        f("d via m deep")
+        two = k.win("m")["dialog"]["parent"]
+        expect(alive() and one == k.win("m31")["id"] and two is None, f"two chains joined by a handle: a window at the depth of 32 is put there, one that has a dialog of its own is not: {one}, {two}")
+        t0 = time.monotonic()
+        g("d over-flood m39 m38 2000", 20)
+        took = time.monotonic() - t0
+        expect(alive() and took < 5, f"a parent set 2,000 times in a row: {took:.2f} s")
+        k.gone(g)
+        expect(wait_for(lambda: not any(w["title"].startswith("m") and w["title"] != "m" for w in k.all()), 5) and alive(), "all of them gone at once")
+
+
+def dialogs_cost(renderer, target, work):
+    """T664: what the hold costs with 1,000 windows, where it is worked out
+    anew each time: a pointer motion over the held window, a press on it, and
+    the close of them all; the same with windows that are no dialogs. Asked for
+    by name: figures, not a verdict."""
+    rt = os.path.join(work, renderer + "-dialogs-cost")
+    os.mkdir(rt, 0o700)
+    N = 1000
+
+    def spent(pid):
+        """The processor time of a process so far, in ms, all its threads."""
+        total = 0
+        for t in os.listdir(f"/proc/{pid}/task"):
+            with contextlib.suppress(OSError), open(f"/proc/{pid}/task/{t}/schedstat") as f:
+                total += int(f.read().split()[0])
+        return total / 1e6
+
+    for i, (kind, flags) in enumerate((("windows of their own", "alone"), ("dialogs of one window, not modal", ""), ("modal dialogs of one window", "modal"),
+                                       ("modal dialogs, 32 above one another", "modal chain"))):
+        comp, ctl, cenv, log = start(renderer, target, rt, f"wayland-cost{i}", {"ROUGE_COMPOSITOR_TEST_INPUT": "1"})
+        p = Probe(target, {k: v for k, v in cenv.items() if k != "PROBE_CONTROL"})
+        try:
+            p("toplevel 500 400 3355aa")
+            made = spent(comp.pid)
+            p(f"d many {N} {flags}", 60)
+            made = spent(comp.pid) - made
+            w = next(w for w in ask(ctl, {"cmd": "windows"})["windows"] if w["title"] == "probe")
+            at = (w["x"] + 12, w["y"] + w["height"] - 12)
+
+            def cost(req, n):
+                before = spent(comp.pid)
+                for i in range(n):
+                    ask(ctl, dict(req, x=at[0] + i % 2, y=at[1]), 60)
+                return (spent(comp.pid) - before) / n
+
+            def frames():
+                f = ask(ctl, {"cmd": "frames"})["frames"]
+                return f["drawn"] + f["empty"]
+            motion, drawn = cost({"cmd": "test_motion"}, 300), frames()
+            press = cost({"cmd": "test_click"}, 30)
+            drawn = (frames() - drawn) / 30
+            q = Probe(target, cenv)
+            q("toplevel 60 40 55aa33")  # in front of them all
+            rise = cost({"cmd": "test_click"}, 1)
+            q.close()
+            at = (10, SIZE[1] - 10)
+            bare = cost({"cmd": "test_motion"}, 300)
+            # The app's own requests, many between two frames.
+            asked = {}
+
+            def asks(what, line, n):
+                before = spent(comp.pid)
+                p(line, 60)
+                asked[what] = round((spent(comp.pid) - before) / n, 2)
+            for i in range(20):
+                p(f"d open t{i} 40 30 8855aa")
+            asks("one gets a parent or none", "d over-flood m999 main 400", 400)
+            asks("one is marked or not", "d flood modal m999 400", 400)
+            asks("the window gets a parent above it, with all of its own", "d flood climb main 20", 20)
+            asks("the window is zoomed or put back", "d flood zoom main 40", 40)
+            for i in range(20):
+                p(f"d open s{i} 40 30 8855aa over=main later")
+            asks("20 more are shown, each", "d flood show main 20", 20)
+            asks("20 close, each", "d flood close main 20", 20)
+            asks("the window is hidden, and all of its own go to its parent", "unmap", 1)
+            gone = spent(comp.pid)
+            p.p.kill()
+            left = wait_for(lambda: not ask(ctl, {"cmd": "windows"}, 60)["windows"], 60, 0.2)
+            gone = spent(comp.pid) - gone
+            check(left, f"{renderer}: {N} {kind}: shown {made:.0f} ms, a motion {motion:.2f} ms ({bare:.2f} over the desktop), a press and its release {press:.2f} ms with {drawn:.1f} frames ({rise:.0f} ms from behind another window), all of them gone {gone:.0f} ms "
+                        f"(the compositor's processor time, its frames in it) (T664)")
+            print(f"     one request with them: {asked} ms", flush=True)
+        finally:
+            p.close()
+            stop(comp, log)
+
+
+def pointer_lookup(renderer, target, work):
+    """T1039: what is under the pointer, found as a motion finds it (the
+    windows that are not near are passed over), is what asking every window in
+    full finds, at each point of a grid over the output, after each thing that
+    changes where a window is or what it has (docs/proposals/pointer-lookup.md);
+    and each window's kept place is the one a search of the library's list
+    gives (placed.rs).
+    Nothing of it depends on the renderer."""
+    if renderer != "pixman":
+        return
+    rt = os.path.join(work, renderer + "-pointer-lookup")
+    os.mkdir(rt, 0o700)
+    CTRL, LOGO = 29, 125
+    passed = [0]
+
+    class Desk:
+        """A compositor, and what is done on it."""
+
+        def __init__(self, name, size=SIZE):
+            self.size, self.name = size, name
+            self.comp, self.ctl, self.cenv, self.log = start(
+                renderer, target, rt, "wayland-" + name, {"ROUGE_COMPOSITOR_TEST_INPUT": "1", "ROUGE_COMPOSITOR_TEST_PING_MS": "500"},
+                ("--no-shell-folders", "--size", f"{size[0]}x{size[1]}"))
+            self.probes = []
+
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *_):
+            for p in self.probes:
+                p.close()
+            stop(self.comp, self.log)
+
+        def do(self, cmd, **req):
+            return ask(self.ctl, dict(req, cmd=cmd))
+
+        def all(self):
+            return self.do("windows")["windows"]
+
+        def app(self, size, flags="", at=None):
+            """A client with a window put at a place, and the window's id."""
+            p = Probe(target, self.cenv)
+            self.probes.append(p)
+            before = {w["id"] for w in self.all()}
+            p(f"toplevel {size} 3355aa {flags}".strip())
+            i = next(w["id"] for w in self.all() if w["id"] not in before)
+            if at:
+                w = self.win(i)
+                self.drag(i, at[0] - w["x"], at[1] - w["y"])
+            return p, i
+
+        def win(self, which):
+            return next(w for w in self.all() if which in (w["id"], w["title"]))
+
+        def at(self, which):
+            w = self.win(which)
+            return (w["x"], w["y"], w["width"], w["height"])
+
+        def keys(self, state):
+            for k in (CTRL, LOGO):
+                self.do("test_key", code=k, state=state)
+
+        def drag(self, which, dx, dy, then=lambda: None, corner=False):
+            """A window moved with the modifiers, from its middle, or from near its bottom left, where
+            another one over its middle leaves it free; `then` with the button still down."""
+            x, y, w, h = self.at(which)
+            x, y = (x + 14, y + h - 14) if corner else (x + w // 2, y + h // 2)
+            self.keys("press")
+            self.do("test_button", x=x, y=y, state="press")
+            self.do("test_motion", x=x + dx // 2, y=y + dy // 2)
+            self.do("test_motion", x=x + dx, y=y + dy)
+            then()
+            self.do("test_button", x=x + dx, y=y + dy, state="release")
+            self.keys("release")
+
+        def same(self, what, step=6, ok=True):
+            r = self.do("test_lookup", step=step)
+            passed[0] += r["passed"]
+            check(ok and r["ok"] and r["hits"] > 0 and r["differ"] == 0 and r["misplaced"] == [],
+                  f"{renderer}: {what}: the same found at {r['points']} points, {r['hits']} of them with a window: {r['differ']} differ {r['wrong']}, every window where the list has it {r['misplaced']}{'' if ok else ' (it did not happen)'} (T1039)")
+
+        def moved(self, which, act, what):
+            """An act that changes a window's place or size, and the lookup after."""
+            a = self.at(which)
+            act()
+            b = self.at(which)
+            self.same(f"{what} ({a} to {b})", ok=a != b)
+
+    with Desk("lookup") as k:
+        # A frame of ours, a declared shape with its controls, a subsurface
+        # outside the window's geometry, and small ones far from them all.
+        a, ia = k.app("260 160", "server", (60, 60))
+        b, ib = k.app("220 160", at=(420, 60))
+        for line in ("shape radius 18", "shape controls 10 20", "shape drag 0 0 220 40", "shape commit"):
+            b(line)
+        c, ic = k.app("200 140", at=(120, 330))
+        c("geometry 30 20 150 100")
+        c("subsurface -50 70 70 60")
+        d, far = k.app("160 100", at=(540, 420))
+        d("d many 8 alone")
+        k.same("windows of each kind, apart")
+        k.do("test_click", x=k.at(ia)[0] + 80, y=k.at(ia)[1] + 80)
+        k.same("one brought forward", ok=[w["id"] for w in k.all() if w["mapped"]][-1] == ia)
+        # Its place: moved, and carried partly off the output.
+        k.moved(ia, lambda: k.drag(ia, 170, 90, lambda: k.same("as it is dragged")), "a window moved")
+        k.moved(ic, lambda: k.drag(ic, -190, 0), "one carried partly off the output")
+        k.moved(ic, lambda: k.drag(ic, 260, -120), "and back over the others")
+
+        def pull(p, x, y, dx, dy):
+            k.do("test_drag", x=x, y=y, to_x=x + dx, to_y=y + dy)
+            p("frame 500")
+        x, y, w, h = k.at(ia)
+        k.moved(ia, lambda: pull(a, x - 2, y + 30, -40, 0), "resized from its left")  # above the one over its lower part
+        x, y, w, h = k.at(ia)
+        k.moved(ia, lambda: pull(a, x + w // 2, y - 30, 0, -20), "resized from its top")
+        x, y, w, h = k.at(ib)
+        k.moved(ib, lambda: pull(b, x + w - 4, y + h - 4, 30, 40), "resized from its bottom right")
+        # Its popups, outside it, and none again.
+        b("popup-at -90 180 80 120 22aa22")
+        k.same("a popup outside its window")
+        k.moved(ib, lambda: k.drag(ib, -60, 30), "the window moved with its popup")
+        b("popup-destroy")
+        k.same("the popup gone")
+        # Its mode. (A press first: a window that the person took out of
+        # fullscreen lately may not cover the screen by itself.)
+        k.do("test_quiet_over")
+        k.do("test_click", x=k.at(ib)[0] + 100, y=k.at(ib)[1] + 90)
+        for p, i, on, off, what in ((a, ia, "maximize", "unmaximize", "maximized"), (b, ib, "fullscreen on", "fullscreen off", "fullscreen"),
+                                    (b, ib, "maximize", "unmaximize", "with a shape, maximized")):
+            def turn(line):
+                p(line)
+                p("frame 500")
+            k.moved(i, lambda: turn(on), what)
+            k.moved(i, lambda: turn(off), f"{what}, and back")
+        # A smaller buffer than its mode asks, and one on its way back; the
+        # frame that covers it put aside first.
+        x, y, _, _ = k.at(ia)
+        k.moved(ia, lambda: k.drag(ia, 40 - x, 60 - y, corner=True), "the first one put aside")
+        k.do("test_click", x=k.at(ic)[0] + 60, y=k.at(ic)[1] + 80)
+        c("fullscreen on")
+        k.same("fullscreen with its old small buffer", ok=k.win(ic)["mode"]["mode"] == "fullscreen")
+        c("fullscreen off")
+        k.same("back from it")
+        # The output's scale.
+        for scale in (1.5, 1):
+            before = [k.at(i) for i in (ia, ib, ic, far)]
+            k.do("set_scale", scale=scale)
+            time.sleep(0.3)
+            for p in (a, b, c, d):
+                p("frame 500")
+            k.same(f"at a scale of {scale}", ok=before != [k.at(i) for i in (ia, ib, ic, far)])
+        # A dialog, its window moved with it, and the hold.
+        a("d open ask 140 90 aa5533 modal over=main")
+        k.same("a window held by its dialog", ok=k.win(ia)["dialog"]["held_by"] is not None)
+        was = k.at("ask")
+        k.moved(ia, lambda: k.drag(ia, 70, 60, lambda: k.same("as it is dragged with its dialog"), corner=True), "a held window moved")
+        k.same("its dialog carried along", ok=k.at("ask") != was)
+        k.moved("ask", lambda: k.drag("ask", 90, 40), "the dialog moved")
+        a("d close ask")
+        k.same("the dialog closed")
+        # The widest grips.
+        k.do("set_grips", out=16, inside=12, corner_inside=24, corner_reach=64, corner_min=64)
+        k.same("the widest grips", 3)
+        k.do("set_grips", default=True)
+        # Not shown, and shown again; not answering; gone.
+        n = sum(w["mapped"] for w in k.all())
+        c("unmap")
+        k.same("one no longer shown", ok=sum(w["mapped"] for w in k.all()) == n - 1)
+        c("remap")
+        k.same("shown again", ok=sum(w["mapped"] for w in k.all()) == n)
+        b("freeze")
+        k.do("test_click", x=k.at(ib)[0] + 100, y=k.at(ib)[1] + 90)
+        k.same("one that does not answer", ok=wait_for(lambda: not k.win(ib)["answering"], 5))
+        d.p.kill()
+        k.same("a client killed, with nine windows", ok=wait_for(lambda: len(k.all()) == 3, 5))
+    # Each point, on a small output: every edge of a frame and its grips.
+    with Desk("lookup-each", (300, 220)) as k:
+        k.app("120 70", "server", (40, 60))
+        b, _ = k.app("90 80", at=(190, 90))
+        b("shape radius 18")
+        b("shape commit")
+        k.same("every point of a small output", 1)
+    check(passed[0] > 0, f"{renderer}: windows that are not near were passed over: {passed[0]} times (T1039)")
 
 
 def focus_feed(renderer, target, work):
@@ -11798,18 +20179,23 @@ def system_keys(renderer, target, work):
               f"{renderer}: Shift+Play is the bar's, by the key's first symbol: {got}, the window's keys {before} then {window_keys(o)} (Shift only) (T555 keys, reading 4)")
 
         # 1. A kept key gives the focused client no serial of input: a popup
-        # grab with any serial from its own last key to the kept key's release
-        # is refused.
+        # grab with any serial after its own last key's release, to the kept
+        # key's release, is refused. Its own release it may ask with (T1484),
+        # which shows that the serials asked here are the right ones: the kept
+        # key's press and release are the next two.
         ask(ctl, {"cmd": "test_key", "code": 30})
-        s0 = int(o("serial").split()[-1])
+        pressed, up = int(o("serial").split()[-1]), int(o("serial release").split()[-1])
         ask(ctl, {"cmd": "test_key", "code": 115})
-        taken = []
-        for sv in range(s0 + 1, s0 + 5):
+
+        def grabbed(sv):
             r = o(f"popup 40 40 ff0000 grab {sv}")
-            if r == "ok done 0":
-                taken.append(sv)
             o("popup-destroy")
-        check(taken == [], f"{renderer}: no serial of a kept key lets the client grab: serials {s0 + 1} to {s0 + 4}, taken {taken} (T555 keys, reading 1)")
+            return r == "ok done 0"
+
+        taken = [sv for sv in range(up + 1, up + 5) if grabbed(sv)]
+        check(taken == [], f"{renderer}: no serial of a kept key, press or release, lets the client grab: serials {up + 1} to {up + 4}, taken {taken} (T555 keys, reading 1)")
+        own = grabbed(up)
+        check(up == pressed + 1 and own, f"{renderer}: the client's own release just before them is taken: press {pressed}, release {up}, {own} (T1484)")
 
         # 7. A system key held when the focus moves: no enter lists it, by a
         # new window or by a press on another.
@@ -11926,6 +20312,2119 @@ def system_keys(renderer, target, work):
         for ls in listeners.values():
             ls.close()
 
+
+def launcher_told(sp):
+    """What the feed told a piece of the launcher, in order: each change in its
+    state line, and each `wanted`, a line of its own."""
+    time.sleep(0.04)  # a state line waits 16 ms after the one before
+    r = sp("feed")
+    all_, state = [], None
+    for line in map(json.loads, json.loads(r)["lines"] if r.startswith("{") else []):
+        word = line.get("launcher")
+        if word == "wanted" and len(line) == 1:
+            all_.append(word)
+        elif word is not None and word != state:
+            state = word
+            all_.append(word)
+    return all_
+
+
+def launcher(renderer, target, work):
+    """T972: the launcher's panel (launcher.rs). A piece whose file gives a
+    `launcher` has a layer surface of that namespace that is kept off the
+    screen, and shown by the compositor at Command-Space, with the keyboard:
+    - the key, the key again, a press outside (no window's) and the shell
+      close it, and the window that had the keyboard has it again; held, it
+      counts once; the letters typed right after it are the panel's;
+    - while it is kept, it gets a callback for what it commits, a refresh
+      apart at the most, and nothing is drawn for it; a new picture, a new
+      size and a new scale reach it, and the next opening shows them;
+    - a key that finds no panel ready is remembered, unless something else is
+      pressed; a process that has drawn and has no panel is ended once, and
+      not again until a panel was shown; one that has drawn nothing is not;
+    - the key does nothing while another surface has the keyboard, and closes
+      an open menu; a token made before it opens nothing;
+    - the piece is told on its feed as it starts that the panel is closed, and
+      then as that changes; another piece, which is told nothing, or its
+      surface of that name, is never the launcher's; a
+      piece left stopped gives the key back."""
+    rt = os.path.join(work, renderer + "-launcher")
+    os.mkdir(rt, 0o700)
+    folder = os.path.join(rt, "shell.d")
+    os.mkdir(folder)
+    PANEL, PATIENCE = "org.rouge.Shell.launcher", 0.6
+    probe = os.path.abspath(os.path.join(target, "examples", "probe-client"))
+    listeners = {}
+    for order, k in ((10, "desk"), (20, "prompt")):
+        path = os.path.join(rt, f"{k}.sock")
+        listeners[k] = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+        listeners[k].bind(path)
+        listeners[k].listen(4)
+        with open(os.path.join(folder, f"{k}.shell"), "w") as f:
+            f.write(f"command = {probe} --connect {path}\norder = {order}\nfeed = yes\nlauncher = {PANEL}\n")
+    comp, ctl, cenv, log = start(renderer, target, rt, "wayland-launcher",
+                                 {"ROUGE_COMPOSITOR_TEST_INPUT": "1", "ROUGE_COMPOSITOR_TEST_LAUNCHER_MS": str(int(PATIENCE * 1000))},
+                                 ("--shell-folders", folder))
+    probes, shells = [], {}
+    LOGO, SPACE, KEY_A, KEY_B = 125, 57, 30, 48
+    RED, GREEN = (0xcc, 0x22, 0x22), (0x22, 0xcc, 0x22)
+    BAR = "layer bar top 0 28 222222 anchor=tlr exclusive=28 keyboard=none"
+    MAKE = f"layer {PANEL} overlay 200 120 cc2222 anchor=t margin=50 keyboard=exclusive"
+    MIDDLE = (SIZE[0] // 2, SIZE[1] // 2)
+
+    def key(code, state=None):
+        ask(ctl, dict({"cmd": "test_key", "code": code}, **({"state": state} if state else {})))
+
+    def chord():
+        key(LOGO, "press")
+        key(SPACE)
+        key(LOGO, "release")
+
+    def now():
+        return ask(ctl, {"cmd": "launcher"})["launcher"]
+
+    def middle():
+        return pixel(png_rgba(ask(ctl, {"cmd": "picture"})["png"])[2], *MIDDLE)
+
+    def shows(color):
+        return bool(wait_for(lambda: close(middle(), color), 3))
+
+    def count(p, what="keys"):
+        """How many key presses, or button events, it was sent."""
+        r = p(what).split()
+        return int(r[1] if what == "keys" else r[3])
+
+    def callbacks(sp, ms=200):
+        """Those that came so far, after `ms` more."""
+        return int(sp(f"layer-first {ms} 1000000 0").split()[1])
+
+    def said(text):
+        with open(os.path.join(rt, "wayland-launcher.log")) as f:
+            return [l for l in f.read().splitlines() if text in l]
+
+    def came(k):
+        shells[k] = ShellProbe(listeners[k])
+        return shells[k]
+
+    try:
+        try:
+            desk, prompt = came("desk"), came("prompt")
+        except OSError as e:
+            check(False, f"{renderer}: the pieces started and connected: {e!r} (T972)")
+            return
+        check(len(said("shell piece `prompt`: `launcher` refused")) == 1, f"{renderer}: a second piece that asks for the launcher is refused, in one line of the log (T972)")
+        o = Probe(target, cenv)
+        probes.append(o)
+        o("toplevel 300 200 3355aa")
+        w = window(ctl)
+        on_window = (w["x"] + 8, w["y"] + 8)
+
+        # (The pointer's picture is off the middle, which is looked at.)
+        ask(ctl, {"cmd": "test_motion", "x": 2, "y": 2})
+
+        # Starting: nothing is drawn yet, and the key is remembered.
+        n, pid = count(o), desk("pid")
+        chord()
+        r = now()
+        check(r["waits"] and not r["open"] and launcher_told(desk) == ["closed", "wanted"] and count(o) == n + 1,
+              f"{renderer}: the key before there is a panel is remembered, told, and no window's: {r}, {launcher_told(desk)}, the window's keys {n} then {count(o)} (Super only) (T972)")
+        time.sleep(PATIENCE + 0.4)
+        check(now()["waits"] and desk("pid") == pid, f"{renderer}: a process that has drawn nothing is waited for, and not ended (T972)")
+        desk(MAKE)
+        check(shows(RED) and now()["open"] and launcher_told(desk) == ["closed", "wanted", "opened"], f"{renderer}: the panel opens as soon as it is ready: {now()}, {launcher_told(desk)} (T972)")
+        chord()
+        check(not close(middle(), RED) and launcher_told(desk)[-1] == "closed" and o("kfocus") == "kfocus main",
+              f"{renderer}: the key again takes it away at once, and the window has the keyboard: {launcher_told(desk)}, {o('kfocus')} (T972)")
+
+        # Another piece's surface of the same name is an ordinary one.
+        prompt(f"layer {PANEL} overlay 200 120 aaaa22")
+        check(shows((0xaa, 0xaa, 0x22)) and now()["ready"] and not now()["open"], f"{renderer}: another piece's surface of that name is not the launcher's: {now()} (T972)")
+        check(launcher_told(prompt) == [], f"{renderer}: another piece is told nothing of the launcher: {launcher_told(prompt)} (T972)")
+        prompt(f"layer-destroy {PANEL}")
+
+        # The key held, with letters typed at once.
+        n, m, before = count(o), count(desk), len(launcher_told(desk))
+        key(LOGO, "press")
+        key(SPACE, "press")
+        for code in (KEY_A, KEY_B):
+            key(code)
+        first = middle()
+        time.sleep(0.8)
+        key(SPACE, "release")
+        key(LOGO, "release")
+        check(close(first, RED), f"{renderer}: the panel is on the screen in the first picture after the key: {first} (T972)")
+        check(count(desk) == m + 2 and count(o) == n + 1, f"{renderer}: the letters typed right after the key are the panel's: its keys {m} then {count(desk)}, the window's {n} then {count(o)} (Super only) (T972)")
+        check(now()["open"] and launcher_told(desk)[before:] == ["opened"], f"{renderer}: held down, it counts once: {launcher_told(desk)[before:]} (T972)")
+
+        # Presses inside and outside.
+        n, m = count(o, "pointer"), count(desk, "pointer")
+        ask(ctl, {"cmd": "test_click", "x": MIDDLE[0], "y": MIDDLE[1]})
+        inside = count(desk, "pointer")
+        check(inside > m and now()["open"], f"{renderer}: a press on the panel is the panel's: {m} then {inside} (T972)")
+        ask(ctl, {"cmd": "test_click", "x": on_window[0], "y": on_window[1]})
+        check(not now()["open"] and count(o, "pointer") == n and o("kfocus") == "kfocus main",
+              f"{renderer}: a press outside closes it and reaches no window: {n} then {count(o, 'pointer')}, {o('kfocus')} (T972)")
+        ask(ctl, {"cmd": "test_click", "x": on_window[0], "y": on_window[1]})
+        check(count(o, "pointer") > n, f"{renderer}: the next press is the window's (T972)")
+
+        # The shell puts it away, and makes it ready again.
+        chord()
+        desk(f"layer-keyboard {PANEL} none")
+        check(not now()["open"] and launcher_told(desk)[-1] == "closed" and o("kfocus") == "kfocus main" and not close(middle(), RED),
+              f"{renderer}: the shell puts it away by asking for no keyboard: {now()}, {o('kfocus')} (T972)")
+        chord()
+        waits = now()
+        desk(f"layer-keyboard {PANEL} exclusive")
+        check(waits["waits"] and not waits["open"] and now()["open"], f"{renderer}: the key before it is ready again opens it once it is: {waits}, then {now()} (T972)")
+        desk(f"layer-keyboard {PANEL} none")
+        chord()
+        key(KEY_A)
+        desk(f"layer-keyboard {PANEL} exclusive")
+        check(not now()["open"] and not now()["waits"], f"{renderer}: not if something else was pressed since: {now()} (T972)")
+        desk(f"layer-keyboard {PANEL} none")
+        chord()
+        was = now()["waits"]
+        chord()
+        gone = not now()["waits"]
+        desk(f"layer-keyboard {PANEL} exclusive")
+        check(was and gone and not now()["open"], f"{renderer}: nor if the key was pressed again: {now()} (T972)")
+
+        # While it is kept off the screen.
+        wait_for(lambda: (lambda a: time.sleep(0.2) or frames(ctl) == a)(frames(ctl)), 5)
+        c, drawn = callbacks(desk), frames(ctl)
+        desk(f"layer-draw {PANEL} 200 120 22cc22")
+        one, more = callbacks(desk), callbacks(desk, 500)
+        check((one, more) == (c + 1, c + 1), f"{renderer}: kept, it gets one callback for one commit, and no other: {c}, {one}, {more} (T972)")
+        n = int(desk("layer-frames " + PANEL + " 1000").split()[1])
+        check(40 <= n <= 62, f"{renderer}: kept, and committing at every callback, it gets them a refresh apart: {n} in 1 s (T972)")
+        check(frames(ctl) == drawn, f"{renderer}: nothing is drawn on the screen for it: {drawn} frames, then {frames(ctl)} (T972)")
+        desk(f"layer-draw {PANEL} 240 140 22cc22")
+        size = desk("layer-size")
+        check(size == "size 240 140", f"{renderer}: kept, it is told the size it asks for: {size} (T972)")
+        # Every size asked for is answered, also when what it may have did not
+        # change: the panel draws nothing until it is (T1185). More than the
+        # display's height, twice.
+        most = f"configured 240 {SIZE[1]}"
+        asked = [desk(f"layer-ask {PANEL} 240 5000"), desk(f"layer-ask {PANEL} 240 5000"), desk(f"layer-ask {PANEL}")]
+        check(asked == [most, most, "none"], f"{renderer}: kept, a size asked again that it may not have is answered each time, and a commit that asks none is not: {asked} (T1185)")
+        chord()
+        asked = [desk(f"layer-ask {PANEL} 240 5000"), desk(f"layer-ask {PANEL} 240 5000"), desk(f"layer-ask {PANEL}")]
+        check(now()["open"] and asked == [most, most, "none"], f"{renderer}: the same while it is on the screen: {asked} (T1185)")
+        chord()
+        desk(f"layer-ask {PANEL} 240 140")
+        prompt("layer other top 100 60 444444 anchor=b")
+        asked = [prompt("layer-ask other 100 5000"), prompt("layer-ask other 100 5000"), prompt("layer-ask other")]
+        check(asked == [f"configured 100 {SIZE[1]}"] * 2 + ["none"], f"{renderer}: so is any layer surface: {asked} (T1185)")
+        prompt("layer-destroy other")
+        was = desk("scale-heard")
+        ask(ctl, {"cmd": "set_scale", "scale": 1.25})
+        there = told_scale(desk, "buffer 2", ask="scale-heard")
+        ask(ctl, {"cmd": "set_scale", "scale": 1})
+        back = told_scale(desk, "buffer 1", ask="scale-heard")
+        check(was.startswith(("buffer 0", "buffer 1")) and there.startswith("buffer 2") and back.startswith("buffer 1"), f"{renderer}: kept, it is told the scale as it changes: {was}, {there}, {back} (T972)")
+        chord()
+        first = middle()
+        check(close(first, GREEN), f"{renderer}: the next opening shows what it drew meanwhile, in its first picture: {first} (T972)")
+        chord()
+
+        # Another surface has the keyboard: a system prompt.
+        n, before = count(prompt), launcher_told(desk)
+        prompt("layer prompt overlay 100 60 ffff00 anchor=b keyboard=exclusive")
+        chord()
+        time.sleep(PATIENCE + 0.2)
+        r = now()
+        check(not r["open"] and not r["waits"] and launcher_told(desk) == before and count(prompt) == n + 1 and desk("pid") == pid,
+              f"{renderer}: the key does nothing while a prompt has the keyboard: {r}, the prompt's keys {n} then {count(prompt)} (Super only) (T972)")
+        prompt("layer-destroy prompt")
+        chord()
+        was_open = now()["open"]
+        prompt("layer prompt overlay 100 60 ffff00 anchor=b keyboard=exclusive")
+        check(was_open and not now()["open"] and prompt("kfocus") == "kfocus other", f"{renderer}: a prompt that comes over the panel closes it and has the keyboard: {prompt('kfocus')} (T972)")
+        prompt("layer-destroy prompt")
+        check(o("kfocus") == "kfocus main", f"{renderer}: and the window has it again after the prompt: {o('kfocus')} (T972)")
+
+        # An open menu goes first.
+        key(KEY_A)
+        o("popup 60 60 ff00ff grab last")
+        on_menu = o("kfocus")
+        chord()
+        gone = o("popup-done")
+        check(on_menu == "kfocus popup" and gone.startswith("done 1") and now()["open"] and o("kfocus") == "kfocus none",
+              f"{renderer}: the key closes an open menu, and the panel has the keyboard: {on_menu}, {gone}, {o('kfocus')} (T972)")
+        o("popup-destroy")
+        chord()
+        check(o("kfocus") == "kfocus main", f"{renderer}: closed, the menu's window has the keyboard: {o('kfocus')} (T972)")
+
+        # The key is a press of the person's.
+        behind = Probe(target, cenv)
+        probes.insert(0, behind)
+        behind("toplevel 200 150 55aa33")
+        ask(ctl, {"cmd": "test_click", "x": on_window[0], "y": on_window[1]})
+        key(KEY_A)
+        o("pointer")
+        t = o("token last").split()[-1]
+        chord()
+        chord()
+        behind(f"activate {t}")
+        time.sleep(0.1)
+        check(o("kfocus") == "kfocus main" and behind("kfocus") == "kfocus none", f"{renderer}: a token made before the key opens nothing after it: {behind('kfocus')} (T972)")
+
+        # A process that draws, and has no panel.
+        ENDED, STILL = "has no panel", "still has no panel"
+        ended = lambda: len([l for l in said(ENDED) if STILL not in l])
+        desk(BAR)
+        desk(f"layer-destroy {PANEL}")
+        check(not now()["surface"] and ended() == 0, f"{renderer}: a program that left its panel out: {now()} (set-up) (T972)")
+        chord()
+        desk = came("desk")
+        check(desk("pid") != pid and ended() == 1, f"{renderer}: with no panel {PATIENCE} s after the key it is ended, in one line, and started again: {pid}, {desk('pid')} (T972)")
+        pid = desk("pid")
+        desk(BAR)
+        desk(MAKE)
+        check(now()["ready"] and not now()["open"] and not now()["waits"], f"{renderer}: the key that ended it opens nothing when it is back: {now()} (T972)")
+        desk(f"layer-destroy {PANEL}")
+        chord()
+        check(wait_for(lambda: len(said(STILL)) == 1, 3) and desk("pid") == pid, f"{renderer}: back and still without one, it is not ended again: a line says so (T972)")
+        chord()
+        check(wait_for(lambda: len(said(STILL)) == 2, 3) and desk("pid") == pid and ended() == 1, f"{renderer}: nor at the next press of the key (T972)")
+        desk(MAKE)
+        chord()
+        check(shows(RED) and wait_for(lambda: not now()["ended"], 3), f"{renderer}: a panel that is shown makes that good: {now()} (T972)")
+        chord()
+        desk(f"layer-destroy {PANEL}")
+        chord()
+        desk = came("desk")
+        check(ended() == 2, f"{renderer}: from then on it is ended again for having none (T972)")
+        desk(BAR)
+        desk(MAKE)
+        chord()
+        check(shows(RED) and now()["open"], f"{renderer}: and its panel opens again at the key: {now()} (T972)")
+
+        rows = png_rgba(ask(ctl, {"cmd": "picture"})["png"])[2]
+        red = lambda dx, dy: close(pixel(rows, MIDDLE[0] + dx, MIDDLE[1] + dy), RED)
+        edges = [red(-100, -60), red(99, 59), red(-101, 0), red(100, 0), red(0, -61), red(0, 60)]
+        check(edges == [True, True, False, False, False, False], f"{renderer}: it stands in the middle of the display, whatever edge and margin it asks for and whatever the bar keeps: {edges} (T972)")
+
+        # It ends by itself with the panel open.
+        desk("exit 1 gone with its panel open")
+        check(wait_for(lambda: o("kfocus") == "kfocus main", 3) and not now()["open"], f"{renderer}: a panel whose process ends gives the keyboard back: {o('kfocus')} (T972)")
+        chord()
+        desk = came("desk")
+        desk(MAKE)
+        check(shows(RED), f"{renderer}: the key pressed meanwhile opens it when it is back: {now()} (T972)")
+        chord()
+
+        # (Those before may have waited for the panel, from their keys.)
+        shown = []
+        for _ in range(7):
+            n = len(now()["shown_us"])
+            chord()
+            wait_for(lambda: len(now()["shown_us"]) > n, 1, 0.01)
+            shown += now()["shown_us"][n:]
+            chord()
+            time.sleep(0.05)  # the frame without it is over: a key in one waits for the next
+        shown.sort()
+        median = shown[len(shown) // 2] / 1000 if shown else -1
+        print(f"MEASURE {renderer}: the launcher's panel, from the key to the screen: {median:.1f} ms at the median of {len(shown)} (T972)", flush=True)
+        check(len(shown) >= 5 and 0 < median < 50, f"{renderer}: from the key to the screen: {median:.1f} ms at the median, {shown[-1] / 1000 if shown else -1:.1f} at the most, {len(shown)} openings (T972)")
+
+        desk("exit 69 done")
+        back = wait_for(lambda: said("is left stopped: the launcher's key goes to the focused window again"), 5)
+        n = count(o)
+        chord()
+        check(back and count(o) == n + 2 and not now()["waits"], f"{renderer}: a piece left stopped gives the key back, in one line: the window's keys {n} then {count(o)} (T972)")
+    finally:
+        for p in probes:
+            p.close()
+        for sp in shells.values():
+            sp.close()
+        for ls in listeners.values():
+            ls.close()
+        stop(comp, log)
+
+
+def launcher_edges(renderer, target, work):
+    """T972, what the two outside readings of the launcher's key asked for:
+    - while a button is held the key waits for its release, whatever it is
+      held on, and the process is not ended for that; the panel then opens over
+      all that the release did; anything pressed meanwhile ends the wait;
+    - a button held on the panel as it closes is the panel's to its release;
+    - it is ready on the top and the overlay layer only, and closes as it
+      leaves them;
+    - whether it is open is in the feed's state line, and how often it was;
+    - a key given up is none: the next is a new one;
+    - kept, the feedback it asks for is `discarded`, a popup of its is
+      dismissed at once, and it is not told that it left the output as it is
+      drawn at another size; as it closes, a popup with no grab goes too;
+    - asked for no size, it has the output's, kept and open;
+    - its picture taken away is answered with nothing, and it can come back;
+    - a panel of a process that ended is let go, and nothing that a connection
+      of it still does counts for the process that runs now, nor is a panel of
+      its the launcher's."""
+    rt = os.path.join(work, renderer + "-launcher-edges")
+    os.mkdir(rt, 0o700)
+    folder = os.path.join(rt, "shell.d")
+    os.mkdir(folder)
+    PANEL, PATIENCE = "org.rouge.Shell.launcher", 0.6
+    GIVEN_UP = 5 * PATIENCE
+    probe = os.path.abspath(os.path.join(target, "examples", "probe-client"))
+    path = os.path.join(rt, "desk.sock")
+    listener = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+    listener.bind(path)
+    listener.listen(4)
+    with open(os.path.join(folder, "desk.shell"), "w") as f:
+        f.write(f"command = {probe} --connect {path}\norder = 10\nfeed = yes\nlauncher = {PANEL}\n")
+    comp, ctl, cenv, log = start(renderer, target, rt, "wayland-launcher-edges",
+                                 {"ROUGE_COMPOSITOR_TEST_INPUT": "1", "ROUGE_COMPOSITOR_TEST_LAUNCHER_MS": str(int(PATIENCE * 1000))},
+                                 ("--shell-folders", folder))
+    probes, shells = [], []
+    LOGO, SPACE, KEY_A = 125, 57, 30
+    RED, GREEN = (0xcc, 0x22, 0x22), (0x22, 0xcc, 0x22)
+    MIDDLE = (SIZE[0] // 2, SIZE[1] // 2)
+    MAKE = f"layer {PANEL} overlay 200 120 cc2222 keyboard=exclusive"
+
+    def key(code, state=None):
+        ask(ctl, dict({"cmd": "test_key", "code": code}, **({"state": state} if state else {})))
+
+    def chord():
+        key(LOGO, "press")
+        key(SPACE)
+        key(LOGO, "release")
+
+    def button(at, state):
+        ask(ctl, {"cmd": "test_button", "x": at[0], "y": at[1], "state": state})
+
+    def now():
+        return ask(ctl, {"cmd": "launcher"})["launcher"]
+
+    def picture():
+        return png_rgba(ask(ctl, {"cmd": "picture"})["png"])[2]
+
+    def buttons(p):
+        return int(p("pointer").split()[3])
+
+    def came():
+        shells.append(ShellProbe(listener))
+        return shells[-1]
+
+    def answers(sp, ms=0, n=0):
+        """Its frame callbacks, and its feedback presented and discarded."""
+        r = sp(f"layer-first {ms} 0 {n}").split()
+        return int(r[1]), int(r[3]), int(r[5])
+
+    try:
+        try:
+            desk = came()
+        except OSError as e:
+            check(False, f"{renderer}: the piece started and connected: {e!r} (T972)")
+            return
+        windows = []
+        for rgb in ("3355aa", "aa5533"):
+            p = Probe(target, cenv)
+            probes.append(p)
+            p(f"toplevel 300 200 {rgb}")
+        a, b = probes
+        inactive = next(w for w in ask(ctl, {"cmd": "windows"})["windows"] if not w["focused"])
+        behind = a if a("kfocus") == "kfocus none" else b
+        on_it = (inactive["x"] + 8, inactive["y"] + 8)
+        ask(ctl, {"cmd": "test_motion", "x": 2, "y": 2})
+
+        # Given up.
+        chord()
+        was = now()["waits"]
+        time.sleep(GIVEN_UP + 0.2)
+        gone = not now()["waits"]
+        chord()
+        check(was and gone and now()["waits"], f"{renderer}: a key that was given up is none, and the next is a new one: {was}, {gone}, {now()} (T972)")
+        desk(MAKE)
+        check(now()["open"], f"{renderer}: which opens the panel when it is there: {now()} (T972)")
+
+        # The state line.
+        def state_line():
+            time.sleep(0.04)
+            line = [l for l in map(json.loads, json.loads(desk("feed"))["lines"]) if "focus" in l][-1]
+            return line.get("launcher"), line.get("launcherOpenings")
+
+        there = state_line()
+        chord()
+        gone = state_line()
+        check((there, gone) == (("opened", 1), ("closed", 1)), f"{renderer}: the feed's state line says whether it is open, and how often it was: {there}, then {gone} (T972)")
+        for _ in range(6):
+            chord()
+        r = state_line()
+        check(r == ("closed", 4), f"{renderer}: opened and closed at once, it is in the count: {r} (T972)")
+
+        # A button held: on a window that is not the active one.
+        pid, n, shown = desk("pid"), buttons(behind), len(now()["shown_us"])
+        button(on_it, "press")
+        chord()
+        time.sleep(PATIENCE + 0.3)
+        held = now()
+        button(on_it, "release")
+        r = now()
+        check(held["waits"] and not held["open"] and r["open"] and desk("pid") == pid,
+              f"{renderer}: with a button held the key waits, and the panel opens at the release: {held}, then {r} (T972)")
+        kept = desk("kfocus")
+        check(buttons(behind) == n + 2 and kept == "kfocus other" and behind("kfocus") == "kfocus none",
+              f"{renderer}: the window has the press and the release, and the panel the keyboard over what they did: {n} then {buttons(behind)}, {kept}, {behind('kfocus')} (T972)")
+        late = wait_for(lambda: now()["shown_us"][shown:], 2) or [0]
+        check(len(late) == 1 and late[0] > (PATIENCE + 0.3) * 1e6, f"{renderer}: an opening that waited is measured from its key: {late} us (T972)")
+        chord()
+        button(on_it, "press")
+        chord()
+        key(KEY_A)
+        button(on_it, "release")
+        check(not now()["open"] and not now()["waits"], f"{renderer}: not if something else was pressed while it was held: {now()} (T972)")
+
+        # A button held on the panel as it closes.
+        chord()
+        n, m = [buttons(p) for p in probes], buttons(desk)
+        button(MIDDLE, "press")
+        chord()
+        closed = not now()["open"]
+        button(MIDDLE, "release")
+        check(closed and buttons(desk) == m + 2 and [buttons(p) for p in probes] == n,
+              f"{renderer}: a button held on the panel as it closes is the panel's to its release: {m} then {buttons(desk)}, the windows' {n} then {[buttons(p) for p in probes]} (T972)")
+        ask(ctl, {"cmd": "test_motion", "x": 2, "y": 2})
+
+        # Below the windows it could be open with no keyboard.
+        desk(f"layer-level {PANEL} bottom")
+        chord()
+        low = now()
+        desk(f"layer-level {PANEL} top")
+        check(not low["ready"] and not low["open"] and low["waits"] and now()["open"], f"{renderer}: on a layer that has no keyboard it is not ready, and is once it leaves that: {low}, then {now()} (T972)")
+        desk(f"layer-level {PANEL} background")
+        check(not now()["open"] and desk("kfocus") == "kfocus none", f"{renderer}: open, it closes as it goes to such a layer: {now()}, {desk('kfocus')} (T972)")
+        desk(f"layer-level {PANEL} overlay")
+
+        # What it is owed while it is kept.
+        _, seen, not_seen = answers(desk)
+        desk(f"layer-commit {PANEL} damage")
+        r = answers(desk, 300, seen + not_seen + 1)
+        check(r[1:] == (seen, not_seen + 1), f"{renderer}: kept, the feedback it asks for is discarded: {(seen, not_seen)}, then {r[1:]} (T972)")
+        r = desk(f"popup-ask {PANEL}")
+        check(r == "done 1 configured false", f"{renderer}: kept, a popup of its is dismissed at once: {r} (T972)")
+        was = desk("output-told")  # (it is on it, or there is nothing to be told)
+        for size in ("260 150", "240 140"):
+            desk(f"layer-draw {PANEL} {size} 22cc22")
+        r = desk("output-told")
+        check(r == was != "enter 0 leave 0", f"{renderer}: kept, it is told of no output as its size changes: {was}, then {r} (T972)")
+        chord()
+        desk(f"popup-of {PANEL} 10 60 40 2222cc")
+        was = desk("popup-done")
+        chord()
+        r = desk("popup-done")
+        check(was.startswith("done ") and int(r.split()[1]) == int(was.split()[1]) + 1, f"{renderer}: as it closes, a popup of its with no grab goes too: {was}, then {r} (T972)")
+        desk("popup-destroy")
+
+        # Its picture taken away, and shown again.
+        r = desk(f"layer-unmap {PANEL}")
+        off = now()
+        told = desk(f"layer-map {PANEL} 200 120 22cc22")
+        check(r == "none" and not off["ready"] and told == "configured 200 120" and now()["ready"], f"{renderer}: its picture taken away is answered with nothing, and it can come back: {r}, {told}, {now()} (T972)")
+
+        # No size of its own.
+        desk(f"layer-destroy {PANEL}")
+        told = desk(f"layer {PANEL} overlay 0 0 cc2222 anchor=tblr keyboard=exclusive")
+        chord()
+        rows, size = picture(), desk("layer-size")
+        corners = [close(pixel(rows, x, y), RED) for x, y in ((30, 30), (SIZE[0] - 2, SIZE[1] - 2))]
+        check(told == f"configured {SIZE[0]} {SIZE[1]}" and size == f"size {SIZE[0]} {SIZE[1]}" and all(corners),
+              f"{renderer}: with no size of its own it has the display's, kept and open: {told}, {size}, {corners} (T972)")
+
+        # Its process ends with the panel open, and a child of it goes on with the connection.
+        old = desk
+        old("outlive")
+        let_go = wait_for(lambda: not now()["surface"], 3)
+        desk = came()
+        pid = desk("pid")
+        chord()
+        old(f"layer-draw {PANEL} 200 120 22cc22")
+        r = now()
+        check(let_go and r["waits"] and not r["open"] and not r["surface"], f"{renderer}: the panel of a process that ended is let go, whatever holds its connection: {let_go}, {r} (T972)")
+        drew = old("layer org.rouge.Shell.other top 100 20 2222cc")
+        time.sleep(PATIENCE + 0.3)
+        r = now()
+        check(drew.startswith("configured") and r["waits"] and desk("pid") == pid, f"{renderer}: what that still draws is no picture of the process that runs now, which is waited for: {drew}, {r} (T972)")
+        # (Not taken, it is not told a size: the probe waits for that for ever.)
+        told = old(MAKE, 0.5)
+        r = now()
+        check(told == "(no answer)" and r["waits"] and not r["surface"], f"{renderer}: nor is a panel that it makes the launcher's: {told}, {r} (T972)")
+        desk(MAKE)
+        check(wait_for(lambda: close(pixel(picture(), *MIDDLE), RED), 2) and now()["open"], f"{renderer}: whose panel opens when it is there: {now()} (T972)")
+    finally:
+        for p in probes:
+            p.close()
+        for sp in shells:
+            sp.close()
+        listener.close()
+        stop(comp, log)
+
+
+@contextlib.contextmanager
+def opening_desk(renderer, target, work, name):
+    """The compositor for the steps of T455, with one piece: a bar and the
+    launcher's panel. A window that an app opens is waited for 1.5 s (5 s)
+    there, and the panel's next picture 0.3 s (0.05). None: no piece came."""
+    rt = os.path.join(work, f"{renderer}-{name}")
+    os.mkdir(rt, 0o700)
+    folder = os.path.join(rt, "shell.d")
+    os.mkdir(folder)
+    PANEL, LIFE = "org.rouge.Shell.launcher", 1.5
+    sock = os.path.join(rt, "desk.sock")
+    listener = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+    listener.bind(sock)
+    listener.listen(4)
+    probe = os.path.abspath(os.path.join(target, "examples", "probe-client"))
+    with open(os.path.join(folder, "desk.shell"), "w") as f:
+        f.write(f"command = {probe} --connect {sock}\norder = 10\nfeed = yes\nlauncher = {PANEL}\n")
+    comp, ctl, asked, log = start(renderer, target, rt, "wayland-" + name,
+                                 {"ROUGE_COMPOSITOR_TEST_INPUT": "1", "ROUGE_COMPOSITOR_TEST_OPENING_MS": str(int(LIFE * 1000)), "ROUGE_COMPOSITOR_LOG": "trace"},
+                                 ("--shell-folders", folder))
+    cenv = {k: v for k, v in asked.items() if k != "PROBE_CONTROL"}
+    probes = []
+    LOGO, SPACE, RETURN = 125, 57, 28
+
+    def key(code, state=None):
+        ask(ctl, dict({"cmd": "test_key", "code": code}, **({"state": state} if state else {})))
+
+    def chord():
+        key(LOGO, "press")
+        key(SPACE)
+        key(LOGO, "release")
+
+    def click(at):
+        ask(ctl, {"cmd": "test_click", "x": at[0], "y": at[1]})
+
+    def windows():
+        """From the lowest up."""
+        return [w for w in ask(ctl, {"cmd": "windows"})["windows"] if w["mapped"]]
+
+    def state():
+        """Who has the keyboard, and who is drawn as active."""
+        return [w["id"] for w in windows() if w["focused"]], [w["id"] for w in windows() if w["active"]]
+
+    def keys(p):
+        return int(p("keys").split()[1])
+
+    def token(p):
+        p("pointer")  # what was sent to it is read first
+        return p("token last").split()[-1]
+
+    def opened(env=cenv, rgb="3355aa"):
+        p = Probe(target, env)
+        probes.append(p)
+        before = {w["id"] for w in windows()}
+        p(f"toplevel 300 200 {rgb}")
+        return p, next((w["id"] for w in windows() if w["id"] not in before), None)
+
+    def goes_back(what, i, within=0.4):
+        ok = wait_for(lambda: state() == ([i], [i]), within, 0.01)
+        check(ok, f"{renderer}: {what}: the keyboard goes back to the window that had it: {state()}, not {i} (T455)")
+
+    def launcher():
+        return ask(ctl, {"cmd": "launcher"})["launcher"]
+
+    def pieces():
+        """The piece, once it is there, with its bar and its panel."""
+        desk = ShellProbe(listener)
+        desk("layer bar top 0 28 222222 anchor=tlr exclusive=28 keyboard=none")
+        desk(f"layer {PANEL} overlay 200 120 cc2222 keyboard=exclusive")
+        return desk
+
+    try:
+        try:
+            desk = pieces()
+        except OSError as e:
+            check(False, f"{renderer}: the piece started and connected: {e!r} (T455)")
+            yield None
+            return
+
+        def starts(before=lambda: None, is_ready=True):
+            """An app started from the panel, which closes: at which of its openings."""
+            chord()
+            before()
+            key(RETURN)
+            token(desk)
+            n = launcher()["openings"]
+            desk(f"layer-keyboard {PANEL} none")
+            if is_ready:
+                desk(f"layer-keyboard {PANEL} exclusive")
+            return n
+
+        def asks(n):
+            """The panel asked for, for the app started at that opening."""
+            return desk("feed-write " + (json.dumps({"launcher": "open", "opening": n}) + "\n").encode().hex())
+
+        yield types.SimpleNamespace(rt=rt, ctl=ctl, asked=asked, cenv=cenv, desk=desk, probes=probes, key=key, chord=chord, click=click, windows=windows, state=state, keys=keys,
+                                    token=token, opened=opened, goes_back=goes_back, launcher=launcher, pieces=pieces, starts=starts, asks=asks,
+                                    PANEL=PANEL, LIFE=LIFE, on_bar=(SIZE[0] // 2, 10), bare=(10, SIZE[1] - 10))
+    finally:
+        for p in probes:
+            p.close()
+        listener.close()
+        stop(comp, log)
+
+
+def opening(renderer, target, work):
+    """T455, its first landing (opening.rs): from a press in the shell that
+    opens an app until the app's window, for 1.5 s at most here (5 s), nobody
+    has the keyboard.
+    - No window is active, and what is typed goes to no window: not to the one
+      behind, nor to the new one. It does not end the token, whose window comes
+      forward with the keyboard, and is told nothing of a key still down.
+    - With no window in time, at Escape and at a press, the keyboard goes back,
+      or where the press puts it. The token is as good as before.
+    - Another window that opens meanwhile stays behind; with nobody at the
+      keyboard before, it takes it.
+    - From the launcher and from a menu of the bar it begins as they go. The
+      launcher again, and a prompt, have the keyboard, and it goes back after.
+    - An app that does not open: the panel comes back when the shell asks on
+      its feed, and not with a button held, before its release; nor once
+      something was typed, nor after that time.
+    - An app's own token starts nothing."""
+    with opening_desk(renderer, target, work, "opening") as on:
+        if on is None:
+            return
+        rt, ctl, asked, cenv, desk, probes = on.rt, on.ctl, on.asked, on.cenv, on.desk, on.probes
+        key, chord, click, windows, state, keys, token, opened, goes_back, launcher = on.key, on.chord, on.click, on.windows, on.state, on.keys, on.token, on.opened, on.goes_back, on.launcher
+        PANEL, LIFE, on_bar, bare = on.PANEL, on.LIFE, on.on_bar, on.bare
+        KEY_A, KEY_Q, RETURN, ESC, SHIFT, SPACE = 30, 16, 28, 1, 42, 57
+
+        # Nobody has the keyboard: any window that opens takes it.
+        click(on_bar)
+        token(desk)
+        a, ia = opened()
+        check(state() == ([ia], [ia]), f"{renderer}: with no window before, one that opens takes the keyboard: {state()} (T455)")
+        b, ib = opened(asked, "aa5533")
+        wa, wb = (next(w for w in windows() if w["id"] == i) for i in (ia, ib))
+        on_a, on_b = (wa["x"] + 8, wa["y"] + 8), (wb["x"] + wb["width"] - 8, wb["y"] + wb["height"] - 8)
+        check(state() == ([ib], [ib]), f"{renderer}: two windows, the second with the keyboard: {state()} (set-up) (T455)")
+
+        # What is typed goes to nobody; the token's window comes forward.
+        nobody = lambda: sum('"focus":null' in l for l in json.loads(desk("feed"))["lines"])
+        time.sleep(0.1)
+        n, said = [keys(a), keys(b)], nobody()
+        click(on_bar)
+        t = token(desk)
+        check(state() == ([], []) and b("kfocus") == "kfocus none", f"{renderer}: an app opens from the bar: nobody has the keyboard, and no window is active: {state()} (T455)")
+        key(SHIFT, "press")
+        for code in (KEY_A, KEY_Q, RETURN, SPACE):
+            key(code)
+        key(SHIFT, "release")
+        key(KEY_A, "press")
+        time.sleep(0.1)
+        check(nobody() == said, f"{renderer}: the feed names the window behind meanwhile: {nobody() - said} times that there is none (T455)")
+        a(f"activate {t}")
+        there = wait_for(lambda: state() == ([ia], [ia]), 2)
+        key(KEY_A, "release")
+        check(there and [keys(a), keys(b)] == n, f"{renderer}: what is typed goes to no window and does not end the token, whose window comes forward: {state()}, keys {n} then {[keys(a), keys(b)]} (T455)")
+        key(KEY_Q)
+        check([keys(a), keys(b)] == [n[0] + 1, n[1]], f"{renderer}: the next key is that window's: {[keys(a), keys(b)]} (T455)")
+
+        # A new program: its window comes, and then uses the token.
+        click(on_b)
+        click(on_bar)
+        t = token(desk)
+        c, ic = opened(rgb="55aa33")
+        before = state()
+        c(f"activate {t}")
+        check(before == ([], []) and wait_for(lambda: state() == ([ic], [ic]), 2), f"{renderer}: a new program's window has the keyboard with the token, and not before: {before}, {state()} (T455)")
+        c.close()
+        probes.remove(c)
+
+        # No window in time.
+        click(on_b)
+        n = keys(b)
+        t0 = time.monotonic()
+        click(on_bar)
+        t = token(desk)
+        key(KEY_A)
+        held = state()
+        time.sleep(max(0, LIFE - 0.3 - (time.monotonic() - t0)))
+        still = state()
+        goes_back(f"no window in {LIFE} s", ib, 0.8)
+        took = time.monotonic() - t0
+        check((held, still) == (([], []), ([], [])) and LIFE <= took < LIFE + 0.5 and keys(b) == n,
+              f"{renderer}: until then nobody has it: {held}, {still}, back {took:.2f} s after the press, and what was typed is gone: {n} then {keys(b)} (T455)")
+        a(f"activate {t}")
+        check(wait_for(lambda: state() == ([ia], [ia]), 2), f"{renderer}: the token is as good as before: {state()} (T455)")
+
+        # Escape, and presses.
+        click(on_b)
+        n = keys(b)
+        click(on_bar)
+        token(desk)
+        key(KEY_A)
+        key(ESC)
+        goes_back("Escape", ib)
+        check(keys(b) == n, f"{renderer}: and the window is not told of it: {n} then {keys(b)} (T455)")
+        click(on_bar)
+        token(desk)
+        click(on_a)
+        check(state() == ([ia], [ia]), f"{renderer}: a window that is pressed has the keyboard: {state()} (T455)")
+        click(on_b)
+        click(on_bar)
+        token(desk)
+        click(bare)
+        check(state() == ([], []), f"{renderer}: a press on the desktop: nobody has it, as always: {state()} (T455)")
+        time.sleep(LIFE + 0.2)
+        check(state() == ([], []), f"{renderer}: and that stays so: {state()} (T455)")
+
+        # Another window opens; the window that had it goes.
+        click(on_b)
+        n = keys(b)
+        click(on_bar)
+        token(desk)
+        d, id_ = opened(rgb="aaaa22")
+        order = [w["id"] for w in windows()]
+        key(KEY_A)
+        check(state() == ([], []) and order.index(id_) < order.index(ib) and keys(d) == 0,
+              f"{renderer}: another window that opens meanwhile stays behind, and gets nothing: {state()}, {order}, {keys(d)} keys (T455)")
+        goes_back("and no window comes", ib, LIFE + 0.5)
+        d.close()
+        probes.remove(d)
+        # Nor does the app that had the keyboard bring another of its windows forward (T820).
+        b("asked off")
+        b("d open more 120 80 aa22aa")
+        b("asked on")
+        more = next(w["id"] for w in windows() if w["title"] == "more")
+        click(on_b)
+        click(on_bar)
+        token(desk)
+        b(f"d activate more {b('token none').split()[-1]}")
+        marked = next(w["attention"] for w in windows() if w["id"] == more)
+        check(state() == ([], []) and marked, f"{renderer}: an app brings none of its own forward while another opens: {state()}, marked: {marked} (T820)")
+        goes_back("and no window comes after that", ib, LIFE + 0.5)
+        b(f"d activate more {b('token none').split()[-1]}")
+        check(state() == ([more], [more]), f"{renderer}: once it has the keyboard again it does: {state()} (T820)")
+        desk("layer prompt overlay 100 60 ffff00 anchor=b keyboard=exclusive")
+        b(f"activate {b('token none').split()[-1]}")
+        desk("layer-destroy prompt")
+        marked = next(w["attention"] for w in windows() if w["id"] == ib)
+        check(state() == ([more], [more]) and marked, f"{renderer}: nor under a prompt that has the keyboard, or as it goes: {state()}, marked: {marked} (T820)")
+        b("d close more")
+        click(on_b)
+        # So does a second one of the app that had the keyboard.
+        click(on_bar)
+        token(desk)
+        n = len(windows())
+        b("asked off")
+        b("extra 1 60 40 aa22aa")
+        r = state(), len(windows()) - n
+        b("extra-gone")
+        b("asked on")
+        check(r == (([], []), 1) and state() == ([], []), f"{renderer}: and one of the app that had the keyboard: {r}, {state()} (T455)")
+        key(ESC)
+        goes_back("Escape again", ib)
+
+        # An app's own token.
+        key(KEY_A)
+        t = token(b)
+        check(state() == ([ib], [ib]) and t, f"{renderer}: an app's own token takes the keyboard from nobody: {state()} (T455)")
+
+        # From the launcher.
+        n = [keys(b), keys(desk)]
+        chord()
+        key(RETURN)
+        t = token(desk)
+        with_panel = state()
+        desk(f"layer-keyboard {PANEL} none")
+        gone = state()
+        for code in (KEY_A, KEY_Q):
+            key(code)
+        desk(f"layer-keyboard {PANEL} exclusive")
+        ready = state()
+        a(f"activate {t}")
+        there = wait_for(lambda: state() == ([ia], [ia]), 2)
+        # (The window sees Super alone go by, before the panel is there.)
+        check(with_panel == ([], [ib]) and gone == ready == ([], []) and there and [keys(b), keys(desk)] == [n[0] + 1, n[1] + 1],
+              f"{renderer}: from the launcher it begins as the panel goes: {with_panel}, {gone}, {ready}, then {state()}; keys {n} then {[keys(b), keys(desk)]} (T455)")
+        click(on_b)
+        click(on_bar)
+        token(desk)
+        chord()
+        is_open = launcher()["open"] and desk("kfocus") == "kfocus other"
+        chord()
+        check(is_open, f"{renderer}: the launcher's key opens it meanwhile, with the keyboard (T455)")
+        goes_back("the launcher closed", ib)
+
+        # An app that does not open: the panel comes back to say so.
+        def fails(during=lambda: None, before=lambda: None):
+            """`before`, and an app started from the panel, which closes; `during`; then the panel asked for, and its next picture."""
+            n = on.starts(before)
+            during()
+            r = on.asks(n)
+            desk(f"layer-draw {PANEL} 200 120 22cc22")
+            time.sleep(0.1)
+            return r, launcher()["open"]
+
+        ask(ctl, {"cmd": "test_motion", "x": 2, "y": 2})
+        r = fails()
+        rows = png_rgba(ask(ctl, {"cmd": "picture"})["png"])[2]
+        check(r == ("wrote", True) and desk("kfocus") == "kfocus other" and close(pixel(rows, SIZE[0] // 2, SIZE[1] // 2), (0x22, 0xcc, 0x22)),
+              f"{renderer}: an app did not open: the panel comes back when the shell asks, with its new picture and the keyboard: {r} (T455)")
+        chord()
+        goes_back("the panel closed", ib)
+        button = lambda state: ask(ctl, {"cmd": "test_button", "x": SIZE[0] // 2, "y": SIZE[1] // 2, "state": state})
+        r = fails(before=lambda: button("press"))
+        button("release")
+        after = launcher()["open"]
+        check(r == ("wrote", False) and after, f"{renderer}: with a button held since the panel was there, it comes at the release: {r}, {after} (T455)")
+        chord()
+        goes_back("that panel closed", ib)
+        ask(ctl, {"cmd": "test_motion", "x": 2, "y": 2})
+        r = fails(lambda: key(KEY_A))
+        check(r == ("wrote", False), f"{renderer}: not if something was typed: {r} (T455)")
+        key(ESC)
+        r = fails(lambda: key(ESC))
+        check(r == ("wrote", False) and state() == ([ib], [ib]), f"{renderer}: nor after Escape: {r}, {state()} (T455)")
+        r = fails(lambda: time.sleep(LIFE + 0.2))
+        check(r == ("wrote", False) and state() == ([ib], [ib]), f"{renderer}: nor once the {LIFE} s are over: {r}, {state()} (T455)")
+        on.asks(launcher()["openings"])
+        time.sleep(0.1)
+        check(not launcher()["open"], f"{renderer}: nor with nothing started (T455)")
+        # Asked for the first of two apps, with no panel ready; the second is waited for when it is.
+        on.asks(on.starts(is_ready=False))
+        click(on_bar)
+        token(desk)
+        desk(f"layer-keyboard {PANEL} exclusive")
+        time.sleep(0.1)
+        r = launcher()["open"]
+        check(not r and state() == ([], []), f"{renderer}: nor over the next app that opens: {r}, {state()} (T455)")
+        key(ESC)
+
+        # A prompt, and a menu of the bar's.
+        click(on_bar)
+        token(desk)
+        desk("layer prompt overlay 100 60 ffff00 anchor=b keyboard=exclusive")
+        has_it = desk("kfocus") == "kfocus other"
+        time.sleep(LIFE + 0.2)
+        still = desk("kfocus") == "kfocus other"
+        desk("layer-destroy prompt")
+        check(has_it and still, f"{renderer}: a prompt that comes meanwhile has the keyboard, and keeps it: {has_it}, {still} (T455)")
+        goes_back("after the prompt", ib)
+        click(on_bar)
+        token(desk)
+        desk("layer prompt overlay 100 60 ffff00 anchor=b keyboard=exclusive")
+        desk("layer-destroy prompt")
+        goes_back("after a short prompt, which ended it", ib)
+        ask(ctl, {"cmd": "test_button", "x": on_bar[0], "y": on_bar[1], "state": "press"})
+        ask(ctl, {"cmd": "test_button", "x": on_bar[0], "y": on_bar[1], "state": "release"})
+        r = desk(f"popup-of bar {on_bar[0] - 10} 100 80 22aa22 grab last")
+        click((on_bar[0], 50))
+        token(desk)
+        desk("popup-destroy")
+        check(state() == ([], []), f"{renderer}: from a menu of the bar's it begins as the menu goes: {r}, {state()} (T455)")
+        goes_back("and no window comes from it", ib, LIFE + 0.5)
+        click(on_bar)
+        token(desk)
+        r = desk(f"popup-of bar {on_bar[0] - 10} 100 80 22aa22 grab last"), desk("kfocus")
+        desk("popup-destroy")
+        check(r == ("ok done 1", "kfocus none") and state() == ([], []), f"{renderer}: a menu for the press before does not get the keyboard meanwhile: {r}, {state()} (T455)")
+        goes_back("and still no window comes", ib, LIFE + 0.5)
+
+        # The window that had it goes.
+        click(on_bar)
+        token(desk)
+        b.close()
+        probes.remove(b)
+        after = wait_for(lambda: len(windows()) == 1, 3) and state()
+        goes_back("the window that had it went, so to the one on top", ia, LIFE + 0.5)
+        check(after == ([], []), f"{renderer}: until then nobody has it: {after} (T455)")
+        with open(os.path.join(rt, "wayland-opening.log")) as f:
+            lines = f.read().splitlines()
+        check(any("an app opens no longer" in l for l in lines), f"{renderer}: the log says when it ends (T455)")
+        r = desk("feed-write " + '{"awake":"stop","id":"org.a.A"}\n'.encode().hex())
+        heard = wait_for(lambda: on.asks(1).startswith("refused"), 3)
+        check(r == "wrote" and heard and "it is not heard any more" in open(os.path.join(rt, "wayland-opening.log")).read(),
+              f"{renderer}: a word that is another piece's ends what it may say (T455)")
+
+
+def opening_edges(renderer, target, work):
+    """T455, its rules where a window, a menu or the piece goes meanwhile (the
+    head of opening.rs has them in words), and T1059.
+    - Somebody had the keyboard, also once that window went, under the panel
+      too: another that opens does not take it, and the next has it after. One
+      that is not on the screen does not get it.
+    - What is typed from the token on is dropped, also with the panel there,
+      which keeps the keyboard in a menu of its own. Under a prompt no wait
+      begins.
+    - After a menu nobody has it, nor the surface that the menu is of; a second
+      menu changes nothing of who had it.
+    - One press starts one wait, and none once its time is over.
+    - A button acts on what is under the pointer, and then ends it; a window
+      gets the keyboard back under its dialog. The launcher's key gives it to
+      nobody else in between.
+    - The second press of a double click on an app in the panel, which has gone,
+      reaches nothing (T972). One farther off, or later, counts.
+    - A modal dialog that opens over the window behind (T664) does not take the
+      keyboard. It has it in that window's place once it is given back, and
+      nothing is raised. That ends no press: a slower app still comes forward.
+      Nor does a dialog end one that takes the keyboard, as nobody had it.
+    - The panel comes back for the app started at that opening, with its new
+      picture or once that one's time is over, and not for another process.
+    - Nobody had it: nobody gets it back from the launcher or a prompt (T1059)."""
+    with opening_desk(renderer, target, work, "opening-edges") as on:
+        if on is None:
+            return
+        ctl, asked, desk, probes = on.ctl, on.asked, on.desk, on.probes
+        key, chord, click, windows, state, keys, token, opened, goes_back, launcher = on.key, on.chord, on.click, on.windows, on.state, on.keys, on.token, on.opened, on.goes_back, on.launcher
+        PANEL, LIFE, on_bar, bare = on.PANEL, on.LIFE, on.on_bar, on.bare
+        KEY_A, KEY_Q, RETURN, ESC = 30, 16, 28, 1
+        nobody = ([], [])
+
+        def close(p):
+            n = len(windows())
+            p.close()
+            probes.remove(p)
+            wait_for(lambda: len(windows()) < n, 3)
+
+        def starts(at=on_bar):
+            click(at)
+            return token(desk)
+
+        def is_(what, now, want):
+            check(now == want, f"{renderer}: {what}: {now}, not {want} (T455)")
+
+        # The only window goes, which had the keyboard, and another opens.
+        a, ia = opened(asked)
+        starts()
+        close(a)
+        c, ic = opened()
+        is_("the only window had the keyboard and went: one that opens then does not take it", state(), nobody)
+        goes_back("it is the only one left", ic, LIFE + 0.5)
+        close(c)
+
+        # The window that had it goes under the panel, or under the bar's menu, before the app is started.
+        (a, ia), (b, ib) = opened(asked), opened(asked, "aa5533")
+        for how in ("the launcher", "a menu of the bar's"):
+            c, ic = opened(asked, "55aa33")
+            is_(f"a third window has the keyboard (set-up, {how})", state(), ([ic], [ic]))
+            if how == "the launcher":
+                chord()
+                close(c)
+                key(RETURN)
+                token(desk)
+                desk(f"layer-keyboard {PANEL} none")
+                desk(f"layer-keyboard {PANEL} exclusive")
+            else:
+                click(on_bar)
+                r = desk(f"popup-of bar {on_bar[0] - 10} 100 80 22aa22 grab last")
+                close(c)
+                click((on_bar[0], 50))
+                token(desk)
+                desk("popup-destroy")
+            during = state()
+            e, ie = opened(rgb="aaaa22")
+            is_(f"the window that had it went under {how}: nobody has it as an app opens, nor does another window that opens", (during, state()), (nobody, nobody))
+            key(ESC)
+            goes_back(f"that window went under {how}, so the next one", ib)
+            close(e)
+
+        # The window that had it is no longer on the screen.
+        starts()
+        b("unmap")
+        key(ESC)
+        goes_back("the window that had it is unmapped, so the next one", ia)
+        b("remap")
+        wait_for(lambda: len(windows()) == 2, 3)
+        wa, wb = (next(w for w in windows() if w["id"] == i) for i in (ia, ib))
+        on_a, on_b = (wa["x"] + 8, wa["y"] + 8), (wb["x"] + wb["width"] - 8, wb["y"] + wb["height"] - 8)
+        click(on_b)
+        is_("the window is there again, with the keyboard (set-up)", state(), ([ib], [ib]))
+
+        # Typed while the panel is still there.
+        n = keys(desk)
+        chord()
+        key(RETURN)
+        token(desk)
+        key(KEY_A)
+        opening = launcher()["openings"]
+        desk(f"layer-keyboard {PANEL} none")
+        desk(f"layer-keyboard {PANEL} exclusive")
+        now = state()
+        key(KEY_Q)
+        # (Return went to the panel.)
+        is_("typed right after Return, with the panel still there: it is dropped, and the app is waited for", (now, keys(desk) - n), (nobody, 1))
+        on.asks(opening)
+        time.sleep(0.4)
+        is_("and it counts as typed: the panel does not come back", (launcher()["open"], state()), (False, nobody))
+        key(ESC)
+        goes_back("Escape after that", ib)
+
+        # Typed before the token, which names that key.
+        chord()
+        key(RETURN)
+        key(KEY_A)
+        token(desk)
+        opening = launcher()["openings"]
+        desk(f"layer-keyboard {PANEL} none")
+        desk(f"layer-keyboard {PANEL} exclusive")
+        now = state()
+        on.asks(opening)
+        time.sleep(0.4)
+        is_("typed right after Return, before the token: nobody has the keyboard, and the panel does not come back", (now, launcher()["open"], state()), (nobody, False, nobody))
+        key(ESC)
+        goes_back("Escape after a key before the token", ib)
+
+        # The panel's own menu has the keyboard.
+        chord()
+        click((SIZE[0] // 2, SIZE[1] // 2))
+        r = desk(f"popup-of {PANEL} 20 100 60 22aa22 grab last"), desk("kfocus")
+        token(desk)
+        desk("layer-commit bar damage")
+        now = desk("kfocus")
+        key(KEY_A)
+        desk("popup-destroy")
+        desk(f"layer-keyboard {PANEL} none")
+        is_("an app is started from a menu of the panel's, which keeps the keyboard as another surface of the shell is drawn", (r, now, state()), (("ok done 0", "kfocus popup"), "kfocus popup", nobody))
+        desk(f"layer-keyboard {PANEL} exclusive")
+        key(ESC)
+        goes_back("Escape after the panel's menu", ib)
+
+        # A prompt is there before the token.
+        click(on_bar)
+        desk("layer prompt overlay 100 60 ffff00 anchor=b keyboard=exclusive")
+        token(desk)
+        desk("layer-destroy prompt")
+        is_("a token asked for under a prompt: no app is waited for, and the window has it back at once", state(), ([ib], [ib]))
+
+        # A surface that has the keyboard when it is pressed, and its menus.
+        desk("layer tool overlay 120 40 22cccc anchor=tl margin=60,0,0,500 keyboard=ondemand")
+        on_tool = (560, 95)
+        click(on_tool)
+        had = desk("kfocus")
+        r = desk("popup-of tool 20 100 60 22aa22 grab last"), desk("kfocus")
+        token(desk)
+        desk("popup-destroy")
+        is_("an app is started from the menu of a surface that had the keyboard: neither it nor a window has it", (had, r, desk("kfocus"), state()),
+            ("kfocus other", ("ok done 0", "kfocus popup"), "kfocus none", nobody))
+        r = desk("popup-of tool 20 100 60 22aa22 grab last"), desk("kfocus")
+        desk("popup-destroy")
+        is_("a second menu there, which has the keyboard and goes", (r, desk("kfocus"), state()), (("ok done 0", "kfocus popup"), "kfocus none", nobody))
+        key(ESC)
+        goes_back("who had it before that second menu", ib)
+        desk("layer-destroy tool")
+
+        # One press, one wait.
+        b("kevents")
+        starts()
+        key(ESC)
+        goes_back("Escape", ib)
+        r = b("kevents"), token(desk) and b("kevents")
+        is_("a token asked for again for the same press takes the keyboard no more", (r, state()), (("kevents leave:main,enter:main", "kevents -"), ([ib], [ib])))
+        click(on_bar)
+        time.sleep(LIFE + 0.1)
+        token(desk)
+        is_("nor does one asked for once the time is over", (b("kevents"), state()), ("kevents -", ([ib], [ib])))
+
+        # A dialog of the window's opens meanwhile, over it.
+        starts()
+        before = {w["id"] for w in windows()}
+        b("asked off")
+        b("extra 1 120 80 aa22aa child")
+        b("asked on")
+        dialog = next(w for w in windows() if w["id"] not in before)
+        order = lambda: [w["id"] for w in windows() if w["id"] in (ib, dialog["id"])]
+        during = state(), order()
+        key(ESC)
+        goes_back("a dialog of the window's opened meanwhile", ib)
+        is_("and it stands over its window, before and after", (during, order()), ((nobody, [ib, dialog["id"]]), [ib, dialog["id"]]))
+        starts()
+        b("kevents")
+        click((dialog["x"] + dialog["width"] // 2, dialog["y"] + dialog["height"] // 2))
+        is_("a press on the dialog is the dialog's, and its window has the keyboard at no time", (state(), b("kevents")), (([dialog["id"]],) * 2, "kevents enter:other"))
+        b("extra-gone")
+        goes_back("the dialog closed", ib)
+
+        # Presses.
+        starts()
+        a("kevents")
+        b("kevents")
+        ask(ctl, {"cmd": "test_button", "x": on_a[0], "y": on_a[1], "state": "press"})
+        during = state()
+        ask(ctl, {"cmd": "test_button", "x": on_a[0], "y": on_a[1], "state": "release"})
+        is_("another window is pressed: it has the keyboard, and the one before at no time", (during, state(), a("kevents"), b("kevents")), (nobody, ([ia], [ia]), "kevents enter:main", "kevents -"))
+        click(on_b)
+        starts()
+        click(on_bar)
+        is_("the bar is pressed again: the window has it back at once", state(), ([ib], [ib]))
+        starts()
+        b("kevents")
+        chord()
+        is_("the launcher's key: the panel has the keyboard, and the window at no time", (desk("kfocus"), b("kevents")), ("kfocus other", "kevents -"))
+        chord()
+        goes_back("the launcher closed by its key", ib)
+
+        # The word is for one opening, and waits for a picture.
+        n = on.starts()
+        r = on.asks(n - 1), wait_for(lambda: launcher()["open"], 0.5), on.asks(n), bool(wait_for(lambda: launcher()["open"], 0.8))
+        is_("the panel is asked for: for an app started at an opening before, and for this one", r, ("wrote", None, "wrote", True))
+        chord()
+        button = lambda st: ask(ctl, {"cmd": "test_button", "x": SIZE[0] // 2, "y": SIZE[1] // 2, "state": st})
+        n = on.starts(lambda: button("press"))
+        t0 = time.monotonic()
+        on.asks(n)
+        button("release")
+        came = wait_for(lambda: launcher()["open"], 1, 0.01) and time.monotonic() - t0
+        check(came and came > 0.25, f"{renderer}: at a button's release the panel still waits for its picture, or 0.3 s: {came} s (T455)")
+        chord()
+        t0 = time.monotonic()
+        on.asks(on.starts())
+        n = on.starts()
+        time.sleep(0.1)
+        t1 = time.monotonic()
+        on.asks(n)
+        came = wait_for(lambda: launcher()["open"], 1, 0.01) and time.monotonic() - t1
+        check(came and came > 0.25, f"{renderer}: the panel asked for a second time, {t1 - t0:.2f} s after the first: it waits its own 0.3 s: {came} s (T455)")
+        chord()
+        goes_back("the panel closed", ib)
+
+        # A double click on an app in the panel, with a window behind it (T972).
+        w = next(w for w in windows() if w["id"] == ib)
+        x0, y0 = max(w["x"], SIZE[0] // 2 - 100) + 10, max(w["y"], SIZE[1] // 2 - 60) + 10
+        check(x0 + 10 < min(w["x"] + w["width"], SIZE[0] // 2 + 100) and y0 < min(w["y"] + w["height"], SIZE[1] // 2 + 60),
+              f"{renderer}: the panel is over the window at {x0}, {y0} (set-up): {w} (T972)")
+        presses = lambda: int(b("pointer").split()[3])
+
+        def double(by=0, after=0.0):
+            """An app is started by a click, and a second one comes: its token, how many presses and releases the window behind got, and who has the keyboard."""
+            chord()
+            click((x0, y0))
+            t = token(desk)
+            desk(f"layer-keyboard {PANEL} none")
+            desk(f"layer-keyboard {PANEL} exclusive")
+            n = presses()
+            time.sleep(after)
+            click((x0 + by, y0))
+            return t, presses() - n, state()
+        t, n, now = double()
+        e, ie = opened(rgb="aaaa22")
+        e(f"activate {t}")
+        is_("an app in the launcher is double-clicked: the window behind sees neither press nor release, and the app's window comes in front (T972)", (n, now, state()), (0, nobody, ([ie], [ie])))
+        close(e)
+        is_("a second press 4 points off is the window's, which has the keyboard (T972)", double(by=4)[1:], (2, ([ib], [ib])))
+        is_("so is one half a second later (T972)", double(after=0.5)[1:], (2, ([ib], [ib])))
+
+        # A modal dialog holds the window that had it (T664).
+        def dialog(name, more="modal"):
+            b("asked off")
+            b(f"d open {name} 120 80 aa22aa over=main {more}")
+            b("asked on")
+            return next(w["id"] for w in windows() if w["title"] == name)
+        order = lambda: [w["id"] for w in windows()]
+        f = Probe(target, on.cenv)
+        probes.append(f)
+        f("d import i " + b("d export main").split()[1])
+        for whose in ("its app's", "another app's"):
+            t = starts()
+            if whose == "its app's":
+                dialog("ask")
+            else:
+                f("d open ask 120 80 aa22aa modal via=i")
+            n = keys(b)
+            key(KEY_A)
+            during = state(), keys(b) - n
+            e, ie = opened(rgb="aaaa22")
+            e(f"activate {t}")
+            is_(f"a dialog of {whose} that holds the window behind opens: nobody has the keyboard, until the app's window comes", (during, state()), ((nobody, 0), ([ie], [ie])))
+            close(e)
+            (b if whose == "its app's" else f)("d close ask")
+            is_(f"both closed, {whose} dialog last: the window has it (set-up)", state(), ([ib], [ib]))
+        starts()
+        holds = dialog("ask")
+        dialog("loose", "")
+        before = order()
+        goes_back("that dialog opened and no window came, so the dialog", holds, LIFE + 0.5)
+        is_("and nothing is raised", order(), before)
+        starts()
+        during = state()
+        key(ESC)
+        goes_back("a dialog had it before", holds)
+        is_("nobody meanwhile, and nothing is raised", (during, order()), (nobody, before))
+        b("d close loose")
+        b("d close ask")
+        f("d open theirs 120 80 aa22aa modal via=i")
+        theirs = next(w["id"] for w in windows() if w["title"] == "theirs")
+        t = starts()
+        goes_back("another app's dialog had it, and no window came", theirs, LIFE + 0.5)
+        e, ie = opened(rgb="aaaa22")
+        e(f"activate {t}")
+        is_("the app's window comes after that, with nothing pressed since: it has it", state(), ([ie], [ie]))
+        close(e)
+        f("d close theirs")
+
+        # Nobody had it, and another window takes it meanwhile.
+        for what, more in (("a window", ""), ("a dialog of another app's window", "modal via=i")):
+            click(bare)
+            had, t = state(), starts()
+            f(f"d open theirs 120 80 aa22aa {more}")
+            theirs = next(w["id"] for w in windows() if w["title"] == "theirs")
+            during = state()
+            e, ie = opened(rgb="aaaa22")
+            e(f"activate {t}")
+            is_(f"nobody had the keyboard as the app was started: {what} opens and has it, and the app's window still comes forward", (had, during, state()), (nobody, ([theirs], [theirs]), ([ie], [ie])))
+            close(e)
+            f("d close theirs")
+        click(on_b)
+        close(f)
+        is_("both gone: the window has it (set-up)", state(), ([ib], [ib]))
+
+        # Nobody has the keyboard (T1059).
+        click(bare)
+        is_("a press on the desktop: nobody has the keyboard (set-up)", state(), nobody)
+        chord()
+        chord()
+        is_("the launcher opened and closed after it: nobody has it (T1059)", state(), nobody)
+        desk("layer prompt overlay 100 60 ffff00 anchor=b keyboard=exclusive")
+        desk("layer-destroy prompt")
+        is_("a prompt that came and went after it: nobody has it (T1059)", state(), nobody)
+        chord()
+        c, ic = opened()
+        marked = next(w for w in windows() if w["id"] == ic).get("attention")
+        chord()
+        is_("nor has a window that opened under the launcher meanwhile, which asks for attention (T1059)", (state(), marked), (nobody, True))
+        close(c)
+        click(on_b)
+
+        # The piece ends, with its panel asked for: the next one's is not.
+        n = on.starts(is_ready=False)
+        t0 = time.monotonic()
+        on.asks(n)
+        desk("quit")
+        try:
+            desk = on.pieces()
+            there = time.monotonic() - t0
+        except OSError as e:
+            desk, there = None, repr(e)
+        time.sleep(0.1)
+        now = launcher()
+        check(isinstance(there, float) and there < LIFE - 0.3 and now["ready"] and not now["open"],
+              f"{renderer}: the piece ended after it asked, and is there again {there} s later: its new panel does not come for it: {now} (T455)")
+
+
+COVER = (15, 15, 18)  # lock.rs COLOR, in 8 bits
+PADLOCK_SIDE = 48  # lock.rs SIDE, in points
+# The moves, and what a runner's loop may be late by.
+LOCKING_S, OPENING_S, LATE_S = 1.2, 1.0, 0.8
+
+
+def named_app(renderer, target, work):
+    """T1396 (activation.md): the shell's token names the app it is for. The
+    first window of that app, known by its sandbox's word, takes the keyboard
+    and the front though it shows no token; once, and while the press stands.
+    Each case starts from the window A with the keyboard."""
+    with opening_desk(renderer, target, work, "named-app") as on:
+        if on is None:
+            return
+        rt, ctl, desk, probes, key, click, windows, state, opened, on_bar, LIFE = on.rt, on.ctl, on.desk, on.probes, on.key, on.click, on.windows, on.state, on.opened, on.on_bar, on.LIFE
+        NAMED, OTHER, KEY_Q = "org.example.Named", "org.example.Other", 16
+        boxes = {app: Sandbox(rt, app, os.path.join(rt, "wayland-named-app"), engine="org.example.Sandbox", app=app, instance="1") for app in (NAMED, OTHER)}
+        inside = lambda app: dict(on.cenv, WAYLAND_DISPLAY=boxes[app].path)
+        click(on_bar)
+        a, ia = opened(on.asked)
+        wa = next(w for w in windows() if w["id"] == ia)
+        on_a = (wa["x"] + 8, wa["y"] + 8)
+
+        def launch(app=NAMED):
+            """The person presses in the shell, which asks for a token for that app."""
+            click(on_bar)
+            desk("pointer")
+            return desk(f"token last {app}").split()[-1]
+
+        def in_front(what, i):
+            w = next((w for w in windows() if w["id"] == i), None)
+            s = state(), windows()[-1]["id"], w and w["attention"]
+            check(s == (([i], [i]), i, False), f"{renderer}: {what}: it has the keyboard, on top: {s}, window {i} (T1396)")
+
+        def behind(what, i):
+            s = state(), windows()[-1]["id"]
+            check(i is not None and i not in s[0][0] and s[1] != i, f"{renderer}: {what}: it opens behind, without the keyboard: {s}, window {i} (T1396)")
+
+        def again():
+            """Everything but A goes, and A has the keyboard."""
+            for p in probes[1:]:
+                p.close()
+                probes.remove(p)
+            wait_for(lambda: [w["id"] for w in windows()] == [ia], 3)
+            click(on_a)
+            check(state() == ([ia], [ia]), f"{renderer}: A alone, with the keyboard (set-up): {state()} (T1396)")
+
+        try:
+            t = launch()
+            p, i = opened(inside(NAMED))
+            in_front("the named app's first window, with no token", i)
+            p(f"activate {t}")
+            in_front("and nothing more when it shows the token a moment later", i)
+            _, i2 = opened(inside(NAMED))
+            behind("one token, one window: another of the app's", i2)
+            a(f"activate {t}")
+            time.sleep(0.1)
+            s = state()
+            check(s == ([i], [i]), f"{renderer}: the name used the token: shown on another window it brings nothing: {s} (T1396)")
+
+            again()
+            launch()
+            _, i = opened(inside(OTHER))
+            behind("another app in a sandbox", i)
+            _, i = opened(rgb=f"55aa33 app={NAMED}")
+            behind("the named id with no sandbox, said by the toplevel", i)
+            _, i = opened(inside(OTHER), f"aa33aa app={NAMED}")
+            behind("another sandbox whose window says the named id", i)
+            _, i = opened(inside(NAMED))
+            in_front("none of those used the token: the named app after them", i)
+
+            again()
+            t = launch()
+            a(f"activate {t}")
+            wait_for(lambda: state() == ([ia], [ia]), 2)
+            _, i = opened(inside(NAMED))
+            behind("the token was shown first: the name gives nothing more", i)
+
+            again()
+            launch()
+            click(on_a)
+            _, i = opened(inside(NAMED))
+            behind("a press between the launcher's and the window", i)
+
+            again()
+            launch()
+            time.sleep(LIFE + 0.3)
+            _, i = opened(inside(NAMED))
+            in_front("an app slower than the wait, with nothing pressed", i)
+
+            again()
+            launch()
+            time.sleep(LIFE + 0.3)
+            key(KEY_Q)
+            _, i = opened(inside(NAMED))
+            behind("a key between the launcher's press and the window", i)
+
+            again()
+            _, i = opened(inside(NAMED))
+            behind("with no launch at all", i)
+            launch()
+            _, i = opened(inside(NAMED))
+            behind("the app had a window as the token was made", i)
+
+            again()
+            p, i = opened(inside(NAMED))
+            p("unmap")
+            click(on_a)
+            launch()
+            before = {w["id"] for w in windows()}
+            p("toplevel 300 200 3355aa")
+            i = next((w["id"] for w in windows() if w["id"] not in before), None)
+            behind("a later window of a client that has shown one before", i)
+
+            again()
+            launch(NAMED)
+            launch(OTHER)
+            _, i = opened(inside(NAMED))
+            behind("two apps started one after the other: the first", i)
+            _, i = opened(inside(OTHER))
+            in_front("two apps started one after the other: the second", i)
+
+            again()
+            click(on_a)
+            a("pointer")
+            a(f"token last {NAMED}")
+            _, i = opened(inside(NAMED))
+            behind("a token that an app asked for, naming another", i)
+
+            again()
+            launch()
+            ask(ctl, {"cmd": "lock"})
+            _, i = opened(inside(NAMED))
+            locked = state()
+            ask(ctl, {"cmd": "unlock"})
+            stage_is(ctl, "open")
+            check(i not in locked[0] and state() == ([ia], [ia]), f"{renderer}: a window that comes while locked gets nothing: {locked}, after {state()}, window {i} (T1396)")
+
+            again()
+            launch()
+            ask(ctl, {"cmd": "lock"})
+            ask(ctl, {"cmd": "unlock"})
+            stage_is(ctl, "open")
+            _, i = opened(inside(NAMED))
+            behind("the screen was locked since the launch", i)
+        finally:
+            for box in boxes.values():
+                box.close()
+
+
+def beside_cover(rows, scale=1.0):
+    """What a picture has besides the lock's cover: None, or the first such
+    place and its pixel. The cover is one color, and a white padlock drawn over
+    its middle."""
+    w, h = len(rows[0]) // 4, len(rows)
+    base = bytes(rows[0][:4])
+    if not close(base[:3], COVER):
+        return 0, 0, tuple(base[:3])
+    side = math.ceil(PADLOCK_SIDE * scale) + 2
+    x0, y0 = (w - side) // 2, (h - side) // 2
+    for y, r in enumerate(rows):
+        r, is_in = bytes(r), y0 <= y < y0 + side
+        for a, b in ((0, x0), (x0 + side, w)) if is_in else ((0, w),):
+            if r[a * 4:b * 4] != base * (b - a):
+                x = next(x for x in range(a, b) if r[x * 4:x * 4 + 4] != base)
+                return x, y, tuple(r[x * 4:x * 4 + 3])
+        for x in range(x0, x0 + side) if is_in else ():
+            p = tuple(r[x * 4:x * 4 + 3])
+            white = (p[0] - COVER[0]) / (255 - COVER[0])
+            if not close(p, [c + (255 - c) * white for c in COVER], 3):
+                return x, y, p
+    return None
+
+
+def padlock_seen(rows, scale=1.0):
+    """Whether the padlock is in the middle, of the size for this scale: its
+    body ends 19 points under it."""
+    x, y = len(rows[0]) // 8, len(rows) // 2
+    return min(pixel(rows, x, y + round(17 * scale))) > 150 and close(pixel(rows, x, y + round(22 * scale)), COVER)
+
+
+def lock_state(ctl):
+    return ask(ctl, {"cmd": "lock_state"})["lock"]
+
+
+def stage_is(ctl, want, timeout=4):
+    return bool(wait_for(lambda: lock_state(ctl)["stage"] == want, timeout, 0.02))
+
+
+def lock_start(renderer, target, rt, name, permit=None, extra_env=None, extra_args=("--no-shell-folders",), how="locked"):
+    """A compositor that starts as on a screen (T1360): locked, but for a
+    permission to open once. `permit`: for how many seconds that is good, or
+    what its file says instead; None: there is no file."""
+    cred = os.path.join(rt, name + ".credentials")
+    os.makedirs(cred, exist_ok=True)
+    path = os.path.join(cred, "permit")
+    with contextlib.suppress(FileNotFoundError):
+        os.unlink(path)
+    if permit is not None:
+        if not isinstance(permit, str):
+            permit = f"{int((time.clock_gettime(time.CLOCK_BOOTTIME) + permit) * 1e6)}\n"
+        with open(path, "w") as f:
+            f.write(permit)
+    # One that was killed left its socket, which `start` would take for this one's.
+    with contextlib.suppress(FileNotFoundError):
+        os.unlink(os.path.join(rt, name + ".control"))
+    env = {"CREDENTIALS_DIRECTORY": cred, "ROUGE_COMPOSITOR_TEST_INPUT": "1", **(extra_env or {})}
+    comp, ctl, cenv, log = start(renderer, target, rt, name, env, (*extra_args, *(("--start", how) if how else ())))
+    cenv.pop("CREDENTIALS_DIRECTORY")
+    return comp, ctl, cenv, log
+
+
+def lock_table(renderer, target, work):
+    """T1360: each cell of the lock's table (docs/proposals/lock-and-sign-in.md,
+    section 4) that has no password, sleep or lock program in it: what an event
+    makes of a stage, at once; a window has the keyboard only while it is open;
+    where it is locked with no move, the first frame is the cover and nothing
+    else. It draws nothing of its own, so with gles it returns at once
+    (`lock_cover` has both renderers)."""
+    if renderer == "gles":
+        return
+    rt = os.path.join(work, renderer + "-lock-table")
+    os.mkdir(rt, 0o700)
+    STAGES = ("open", "locking", "locked", "opening")
+    TABLE = {
+        "the order": ({"cmd": "lock"}, ("locking", "locking", "locked", "locked")),
+        "a sleep": ({"cmd": "test_lock", "event": "sleep"}, ("locked", "locked", "locked", "locked")),
+        "another session in front": ({"cmd": "test_lock", "event": "away"}, ("locked", "locked", "locked", "locked")),
+        "the screen's first frame": ({"cmd": "test_lock", "event": "front"}, ("open", "locked", "locked", "opening")),
+        "the right password": ({"cmd": "unlock"}, ("open", "opening", "opening", "opening")),
+    }
+    comp, ctl, cenv, log = lock_start(renderer, target, rt, "wayland-lock-table", permit=30)
+    pr = Probe(target, cenv)
+
+    def reach(stage):
+        """From wherever it stands."""
+        if not lock_state(ctl)["in_front"]:
+            ask(ctl, {"cmd": "test_lock", "event": "front"})
+        if stage in ("open", "locking"):
+            ask(ctl, {"cmd": "unlock"})
+            stage_is(ctl, "open")
+        if stage == "locking":
+            ask(ctl, {"cmd": "lock"})
+        if stage in ("locked", "opening"):
+            ask(ctl, {"cmd": "test_lock", "event": "sleep"})
+        if stage == "opening":
+            ask(ctl, {"cmd": "unlock"})
+
+    try:
+        pr("toplevel 500 400 ff0000")
+        for event, (req, wants) in TABLE.items():
+            for stage, want in zip(STAGES, wants):
+                reach(stage)
+                was, now = lock_state(ctl)["stage"], ask(ctl, req)["lock"]["stage"]
+                on = pr("kfocus")
+                keyboard = "none" if want in ("locking", "locked") else "main"
+                ok = (was, now, on) == (stage, want, f"kfocus {keyboard}")
+                check(ok, f"{renderer}: {event}, {stage}: {want} at once, the window's keyboard: {keyboard}: {was} to {now}, {on} (T1360 table)")
+                if want == "locked" and stage in ("open", "opening"):
+                    wait_for(lambda: lock_state(ctl)["shown"], 3)
+                    _, _, rows = png_rgba(ask(ctl, {"cmd": "picture"})["png"])
+                    b = beside_cover(rows)
+                    # (Away, the check's screen goes on, which a real one does not.)
+                    late = event == "another session in front" and b is not None
+                    if late:
+                        time.sleep(0.2)
+                        b = beside_cover(png_rgba(ask(ctl, {"cmd": "picture"})["png"])[2])
+                    check(b is None, f"{renderer}: {event}, {stage}: with no move, the cover and nothing else: {b} (T1360 table)")
+        # The moves' ends, by the clock alone: nobody asks for anything meanwhile.
+        for stage, want, least in (("locking", "locked", LOCKING_S), ("opening", "open", OPENING_S)):
+            reach(stage)
+            t0 = time.monotonic()
+            ok, s = stage_is(ctl, want), time.monotonic() - t0
+            check(ok and least - 0.15 <= s <= least + LATE_S, f"{renderer}: {stage}, its time over: {want} after {s:.2f} s (want {least}, and {LATE_S} more at most) (T1360 table)")
+        # In front again while it opens: the cover goes from the start, in its whole time.
+        reach("opening")
+        time.sleep(0.6)
+        ask(ctl, {"cmd": "test_lock", "event": "front"})
+        t0 = time.monotonic()
+        ok, s = stage_is(ctl, "open"), time.monotonic() - t0
+        check(ok and OPENING_S - 0.15 <= s <= OPENING_S + LATE_S, f"{renderer}: opening, and the screen's first frame 0.6 s after: open {s:.2f} s after that (want {OPENING_S}, and {LATE_S} more at most) (T1360 table)")
+    finally:
+        pr.close()
+        stop(comp, log)
+
+
+def lock_input(renderer, target, work):
+    """T1360: from the order to lock on, no key, pointer or gesture event
+    reaches a client, while the cover comes and under it, and what each one had
+    of the person's input is taken from it.
+
+    A has the keyboard and the pointer; the bar is a piece of the shell with the
+    feed and the system keys. First every event does reach A, so that the counts
+    can tell. It draws nothing of its own, so with gles it returns at once."""
+    if renderer == "gles":
+        return
+    rt = os.path.join(work, renderer + "-lock-input")
+    os.mkdir(rt, 0o700)
+    folder = os.path.join(rt, "shell.d")
+    os.mkdir(folder)
+    sock = os.path.join(rt, "bar.sock")
+    listener = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+    listener.bind(sock)
+    listener.listen(4)
+    probe = os.path.abspath(os.path.join(target, "examples", "probe-client"))
+    with open(os.path.join(folder, "bar.shell"), "w") as f:
+        f.write(f"command = {probe} --connect {sock}\norder = 10\nfeed = yes\nkeys = system\n")
+    comp, ctl, cenv, log = lock_start(renderer, target, rt, "wayland-lock-input", permit=30, extra_args=("--shell-folders", folder))
+    # The windows opened later are asked for by nobody.
+    unasked = {k: v for k, v in cenv.items() if k != "PROBE_CONTROL"}
+    probes, bar = [], None
+    A_KEY, B_KEY, C_KEY, SHIFT, VOLUME_UP, LEFT, RIGHT = 30, 48, 46, 42, 115, 0x110, 0x111
+    say = lambda ok, what: check(ok, f"{renderer}: {what} (T1360 input)")
+
+    def key(code, state=None):
+        ask(ctl, dict({"cmd": "test_key", "code": code}, **({"state": state} if state else {})))
+
+    def button(what, code=LEFT, at=None):
+        x, y = at or mid
+        ask(ctl, {"cmd": "test_button", "x": x, "y": y, "state": what, "button": code})
+
+    def at(x, y):
+        ask(ctl, {"cmd": "test_motion", "x": x, "y": y})
+
+    def windows():
+        return {w["id"]: w for w in ask(ctl, {"cmd": "windows"})["windows"]}
+
+    def focused():
+        return [i for i, w in windows().items() if w["focused"]]
+
+    def got(p):
+        """All of the person's input that a client was sent, counted."""
+        return {q: p(q) for q in ("keys", "pointer", "leaves", "scrolled", "held", "pinched")}
+
+    def everything():
+        """One of each thing a person can do, over A."""
+        key(A_KEY)
+        button("press")
+        button("release")
+        button("press", RIGHT)
+        button("release", RIGHT)
+        at(2, 2)
+        at(mid[0] + 3, mid[1] + 3)
+        at(*mid)
+        ask(ctl, {"cmd": "test_scroll", "source": "wheel", "dy": 15, "v120_y": 120})
+        ask(ctl, {"cmd": "test_scroll", "source": "finger", "dy": 10})
+        ask(ctl, {"cmd": "test_scroll", "source": "finger", "dy": 0})
+        ask(ctl, {"cmd": "test_axis", "source": "wheel", "dy": 15})
+        ask(ctl, {"cmd": "test_hold", "phase": "begin", "fingers": 2})
+        ask(ctl, {"cmd": "test_hold", "phase": "end"})
+        ask(ctl, {"cmd": "test_pinch", "phase": "begin", "fingers": 2})
+        ask(ctl, {"cmd": "test_pinch", "phase": "change", "scale": 1.2})
+        ask(ctl, {"cmd": "test_pinch", "phase": "end"})
+
+    def opened():
+        ask(ctl, {"cmd": "unlock"})
+        return stage_is(ctl, "open")
+
+    def new(line, env):
+        p = Probe(target, env)
+        probes.append(p)
+        old = set(windows())
+        p(line)
+        return p, next((i for i in windows() if i not in old), None)
+
+    def key_lines():
+        r = bar("feed")
+        return [json.loads(l) for l in (json.loads(r)["lines"] if r.startswith("{") else []) if l.startswith('{"key"')]
+
+    def feed_focus():
+        r = bar("feed")
+        states = [json.loads(l) for l in (json.loads(r)["lines"] if r.startswith("{") else []) if '"focus"' in l]
+        return states[-1]["focus"] if states else "no line"
+
+    try:
+        bar = ShellProbe(listener)
+        # With no window nobody has the keyboard, so nothing but the lock ends
+        # what a press on the bar is good for.
+        bar("layer strip top 0 28 222222 anchor=tlr exclusive=28 keyboard=none")
+        menus = []
+        for is_locked in (False, True):
+            ask(ctl, {"cmd": "test_click", "x": SIZE[0] // 2, "y": 10})
+            bar("pointer")
+            if is_locked:
+                ask(ctl, {"cmd": "lock"})
+                opened()
+            menus.append(bar("popup-of strip 600 60 60 00ff00 grab last"))
+            bar("popup-destroy")
+        say(menus == ["ok done 0", "ok done 1"], f"a press on the bar opens its menu, and one from before the lock does not after it: {menus}")
+        a, ia = new("toplevel 400 300 3355aa", cenv)
+        wa = windows()[ia]
+        mid = (wa["x"] + wa["width"] / 2, wa["y"] + wa["height"] / 2)
+        a("hold")
+        a("pinch")
+        at(*mid)
+        c0 = got(a)
+        everything()
+        c1 = got(a)
+        same = [q for q in c0 if c0[q] == c1[q]]
+        say(lock_state(ctl)["stage"] == "open" and not same, f"open, each of them reaches the window (set-up): unchanged {same}")
+
+        # Locked with a key, a button and two resting fingers down.
+        a("kevents")
+        key(A_KEY, "press")
+        ask(ctl, {"cmd": "test_hold", "phase": "begin", "fingers": 2})
+        button("press")
+        before = got(a)
+        ask(ctl, {"cmd": "lock"})
+        kevents, base = a("kevents"), got(a)
+        held = base["held"].split()
+        say(kevents == "kevents leave:main" and focused() == [], f"at the order the keyboard leaves its window, and nobody has it: {kevents}, {focused()}")
+        say(int(base["leaves"].split()[1]) == int(before["leaves"].split()[1]) + 1, f"the pointer leaves its window: {before['leaves']} then {base['leaves']}")
+        say(held[held.index("open") + 1] == "0" and held[held.index("wrong") + 1] == "0", f"the fingers' hold ended for it: {base['held']}")
+        say(all(base[q] == before[q] for q in ("keys", "scrolled")), f"and nothing else is said to it: {before['keys']} then {base['keys']}")
+        key(A_KEY, "release")
+        button("release")
+        ask(ctl, {"cmd": "test_hold", "phase": "end"})
+        everything()
+        stage, now = lock_state(ctl)["stage"], got(a)
+        say(stage == "locking" and now == base, f"while the cover comes ({stage}) nothing reaches it, the releases of what was down among it: {[(base[q], now[q]) for q in base if now[q] != base[q]]}")
+        stage_is(ctl, "locked")
+        everything()
+        stage, now = lock_state(ctl)["stage"], got(a)
+        say(stage == "locked" and now == base, f"nor under the cover ({stage}): {[(base[q], now[q]) for q in base if now[q] != base[q]]}")
+        f = feed_focus()
+        say(f is None, f"the shell's pieces are told that no window has the focus: {f}")
+        k0 = key_lines()
+        key(VOLUME_UP)
+        k1 = wait_for(lambda: (lambda v: v if len(v) > len(k0) else None)(key_lines()), 3) or key_lines()
+        say(k1[len(k0):] == [{"key": "volumeUp", "repeat": False}] and got(a) == base, f"a system key does what it does, and no client has it: {k1[len(k0):]}")
+        ask(ctl, {"cmd": "test_focus", "id": ia})
+        say(a("kfocus") == "kfocus none", f"the keyboard is given to no window that something would give it to: {a('kfocus')}")
+
+        # What is pressed while locked is nobody's after it either.
+        key(C_KEY, "press")
+        button("press", RIGHT)
+        a("kevents")
+        ask(ctl, {"cmd": "unlock"})
+        kevents, entered = a("kevents"), a("enter-keys")
+        key(C_KEY, "release")
+        button("release", RIGHT)
+        now = got(a)
+        count = lambda c: (c["keys"].split()[1], c["keys"].split()[5], c["pointer"].split()[3])
+        say(kevents == "kevents enter:main" and focused() == [ia], f"opened, the window that had the keyboard has it, at once: {kevents}, {focused()}")
+        say(entered.startswith("held") and not entered.split()[1:], f"with no key down that was pressed before the lock or during it: {entered!r}")
+        say(count(now) == count(base), f"a key and a button pressed while locked and let go after: nothing of either (keys, releases, buttons): {count(base)} then {count(now)}")
+        say(wait_for(lambda: feed_focus() not in (None, "no line"), 3), f"and the pieces are told of the window again: {feed_focus()}")
+        opened()
+        c0 = got(a)
+        everything()
+        c1 = got(a)
+        say(not [q for q in c0 if c0[q] == c1[q]], f"open again, each of them reaches it as before: unchanged {[q for q in c0 if c0[q] == c1[q]]}")
+
+        # Held as it locks, and let go under it or after it: over for the
+        # window, and for the click after it, which holds the pointer no longer
+        # than it lasts.
+        for what in ("under it", "after it"):
+            at(*mid)
+            key(B_KEY, "press")
+            button("press")
+            c0 = got(a)
+            ask(ctl, {"cmd": "lock"})
+            if what == "under it":
+                key(B_KEY, "release")
+                button("release")
+            opened()
+            entered = a("enter-keys")
+            if what == "after it":
+                key(B_KEY, "release")
+                button("release")
+            c1 = got(a)
+            say(not entered.split()[1:] and count(c0) == count(c1), f"a key and a button held as it locks and let go {what}: {entered!r}, (keys, releases, buttons): {count(c0)} then {count(c1)}")
+            button("press", RIGHT)
+            button("release", RIGHT)
+            e0 = int(bar("pointer").split()[1])
+            at(SIZE[0] // 2, 10)
+            e1 = int(bar("pointer").split()[1])
+            say(e1 == e0 + 1, f"and after another click there the pointer goes on to the bar: its enters {e0} then {e1}")
+        at(*mid)
+        # A modifier pressed under it and still down as it opens.
+        ask(ctl, {"cmd": "lock"})
+        key(SHIFT, "press")
+        opened()
+        m0 = a("mods")
+        key(SHIFT, "release")
+        m1 = a("mods")
+        say((m0, m1) == ("mods 1", "mods 0"), f"Shift held as it opens: the window is told that it is down, and that it is up: {m0}, then {m1}")
+
+        # A menu, a drag and a move in progress.
+        ask(ctl, {"cmd": "test_click", "x": mid[0], "y": mid[1]})
+        r = a(f"popup 60 60 00ff00 grab {a('serial').split()[-1]}")
+        on = a("kfocus")
+        ask(ctl, {"cmd": "lock"})
+        done, off = a("popup-done"), a("kfocus")
+        say(r == "ok done 0" and on == "kfocus popup" and done.startswith("done 1") and off == "kfocus none", f"an open menu is closed, and the keyboard is nobody's: {r!r}, {on}, then {done!r}, {off}")
+        a("popup-destroy")
+        r = a("popup 60 60 00ff00 grab last")
+        say(r.startswith("ok done 1"), f"a menu asked for while locked, with that press, is refused: {r!r}")
+        a("popup-destroy")
+        opened()
+        say(a("kfocus") == "kfocus main", f"and the window has the keyboard after it: {a('kfocus')}")
+
+        button("press")
+        a("serial")  # the press is read first
+        a("drag")
+        at(mid[0] + 20, mid[1] + 20)
+        c0 = a("drag-cancelled")
+        ask(ctl, {"cmd": "lock"})
+        c1 = a("drag-cancelled")
+        button("release")
+        opened()
+        say((c0, c1) == ("cancelled 0", "cancelled 1"), f"a drag from one window to another is cancelled: {c0}, then {c1}")
+
+        place = lambda: (windows()[ia]["x"], windows()[ia]["y"])
+        button("press")
+        a("serial")
+        a("move")
+        p0 = place()
+        at(mid[0] + 30, mid[1] + 10)
+        p1 = place()
+        ask(ctl, {"cmd": "lock"})
+        at(mid[0] + 60, mid[1] + 40)
+        p2 = place()
+        ask(ctl, {"cmd": "unlock"})
+        at(mid[0] + 90, mid[1] + 70)
+        p3 = place()
+        button("release")
+        opened()
+        say(p0 != p1 and p1 == p2 == p3, f"a window being moved stays where it is, also once it is open: {p0}, {p1}, then {p2}, {p3}")
+        wa = windows()[ia]
+        mid = (wa["x"] + wa["width"] / 2, wa["y"] + wa["height"] / 2)
+
+        # What opens and what asks for the keyboard while locked.
+        ask(ctl, {"cmd": "test_click", "x": mid[0], "y": mid[1]})
+        enters = lambda: int(bar("keys").split()[3])
+        e0 = enters()
+        ask(ctl, {"cmd": "lock"})
+        b, ib = new("toplevel 200 150 aa5533", unasked)
+        on_b, mapped = b("kfocus"), windows().get(ib, {}).get("mapped")
+        bar("layer over overlay 100 40 ffff00 keyboard=exclusive")
+        e1 = enters()
+        say(mapped and on_b == "kfocus none", f"a window opened while locked is there, without the keyboard: {mapped}, {on_b}")
+        say(e1 == e0, f"a layer surface that takes the keyboard for itself does not get it: enters {e0} then {e1}")
+        opened()
+        e2 = enters()
+        say(e2 == e0 + 1 and focused() == [], f"it has it as the lock opens: enters {e0} then {e2}, {focused()}")
+        bar("layer-destroy over")
+        ok = wait_for(lambda: focused() == [ia], 3)
+        say(ok and windows()[ib]["mapped"], f"and the window that had it before the lock after that, not the one opened since: {focused()} (want {[ia]})")
+
+        # Tokens from before the lock. First that such a one is good without it.
+        def tokens(n):
+            wb = windows()[ib]
+            x, y = next((x, y) for x in range(wa["x"] + 4, wa["x"] + wa["width"], 8) for y in range(wa["y"] + 4, wa["y"] + wa["height"], 8)
+                        if not (wb["x"] <= x < wb["x"] + wb["width"] and wb["y"] <= y < wb["y"] + wb["height"]))
+            ask(ctl, {"cmd": "test_click", "x": x, "y": y})
+            a("pointer")
+            return [a("token last").split()[-1] for _ in range(n)]
+        t, = tokens(1)
+        b(f"activate {t}")
+        ok = wait_for(lambda: focused() == [ib], 3)
+        say(ok, f"a token of the last press brings a window forward (set-up): {focused()}")
+        t1, t2 = tokens(2)
+        was = focused()
+        ask(ctl, {"cmd": "lock"})
+        b(f"activate {t1}")
+        opened()
+        during = focused()
+        b(f"activate {t2}")
+        time.sleep(0.2)
+        say(was == during == focused() == [ia], f"one from before the lock does not, used while locked or after it: {was}, {during}, {focused()} (want {[ia]})")
+
+        # The order while an app opens from the shell: nobody has the keyboard
+        # then, and the pieces still name the window that had it.
+        ask(ctl, {"cmd": "test_click", "x": SIZE[0] // 2, "y": 10})
+        bar("pointer")
+        t = bar("token last").split()[-1]
+        on, f0 = a("kfocus"), feed_focus()
+        ask(ctl, {"cmd": "lock"})
+        ok = wait_for(lambda: feed_focus() is None, 2)
+        say(on == "kfocus none" and f0 not in (None, "no line") and ok, f"locked while an app opens: the pieces are told that no window has the focus: {on}, {f0}, then {feed_focus()}")
+        c, ic = new("toplevel 200 150 55aa33", unasked)
+        c(f"activate {t}")
+        on = c("kfocus")
+        opened()
+        say(on == "kfocus none" and focused() == [ia] and windows()[ic]["mapped"], f"its window comes under the lock, and the one that had the keyboard has it after: {on}, {focused()} (want {[ia]})")
+    finally:
+        for p in probes:
+            p.close()
+        if bar:
+            bar.close()
+        stop(comp, log)
+        listener.close()
+
+
+def lock_cover(renderer, target, work):
+    """T1360: the cover, on each renderer. It comes over the desktop in 1.2 s, on
+    the compositor's own clock, whatever the clients do: one goes on drawing red,
+    and then one does not answer at all. From "locked" on no frame has a pixel of
+    a window, a layer over them all or a client's cursor; "locked" is said only
+    then; nothing is drawn while nothing moves; and the desktop is as it was
+    after it. The same at other scales, set before it and under it."""
+    rt = os.path.join(work, renderer + "-lock-cover")
+    os.mkdir(rt, 0o700)
+    sock = os.path.join(rt, "probe.sock")
+    listener = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+    listener.bind(sock)
+    listener.listen(1)
+    probe = os.path.join(target, "examples", "probe-client")
+    comp, ctl, cenv, log = lock_start(renderer, target, rt, "wayland-lock-cover", permit=30, extra_args=("--shell", f"{probe} --connect {sock}"))
+    logged = lambda: open(os.path.join(rt, "wayland-lock-cover.log"), errors="replace").read()
+    say = lambda ok, what: check(ok, f"{renderer}: {what} (T1360 cover)")
+    red = sh = None
+
+    def picture():
+        return png_rgba(ask(ctl, {"cmd": "picture"})["png"])[2]
+
+    try:
+        sh = ShellProbe(listener)
+        red = Probe(target, cenv)
+        red("cursor ff0000")
+        red("toplevel 500 400 ff0000")
+        sh("layer over overlay 0 40 ff0000 anchor=blr")
+        # Over the window's middle, with a blur of what is under it.
+        sh("layer glass overlay 120 80 40202020")
+        sh("material layer:glass rects 0 0 120 80 0")
+        sh("material layer:glass commit")
+        blurs = lambda: ask(ctl, {"cmd": "material"})["stats"]["blurs"]
+        w = window(ctl)
+        inside = (w["x"] + 60, w["y"] + 60)
+        ask(ctl, {"cmd": "test_motion", "x": w["x"] + w["width"] - 30, "y": w["y"] + w["height"] - 30})
+        time.sleep(0.3)
+        desktop = picture()
+        say(close(pixel(desktop, *inside), (255, 0, 0)) and close(pixel(desktop, 400, SIZE[1] - 10), (255, 0, 0)), "a red window, a red strip over all and a red cursor (set-up)")
+
+        # Red goes on drawing: each frame as its last callback comes.
+        red.p.stdin.write("paced 100000 4500\n")
+        red.p.stdin.flush()
+        b0 = blurs()
+        time.sleep(0.2)
+        b1 = blurs()
+        say(b1 > b0, f"open, the desktop is composed as it draws (set-up): blurs {b0} then {b1}")
+        t0 = time.monotonic()
+        ask(ctl, {"cmd": "lock"})
+        seen, early = [], None
+        while time.monotonic() - t0 < 5:
+            s = lock_state(ctl)
+            rows = picture()
+            if s["stage"] == "locked":
+                break
+            early = early or s["shown"]
+            seen.append((round(time.monotonic() - t0, 2), pixel(rows, *inside)[0]))
+        took = time.monotonic() - t0
+        say(s["stage"] == "locked" and LOCKING_S - 0.05 <= took <= LOCKING_S + LATE_S, f"locked {took:.2f} s after the order, the window drawing on")
+        reds = [r for _, r in seen]
+        say(any(40 < r < 215 for r in reds) and all(b <= a + 2 for a, b in zip(reds, reds[1:])), f"the cover comes over it: its red at each look {seen[::max(1, len(seen) // 8)]}")
+        say(not early, "that it is locked is not said before")
+        ok = wait_for(lambda: lock_state(ctl)["shown"], 2)
+        say(ok and logged().count("locked: the cover is on the screen") == 1, "it is said, and in the log once, with the cover on the screen")
+        b0 = blurs()
+        n0, until, worst, looks = frames(ctl), time.monotonic() + 1.5, None, 0
+        while time.monotonic() < until and not worst:
+            rows = picture()
+            worst, looks = beside_cover(rows), looks + 1
+            ask(ctl, {"cmd": "test_motion", "x": 300 + looks, "y": 300})
+        n1 = frames(ctl)
+        say(worst is None and padlock_seen(rows), f"for 1.5 s, in {looks} pictures, the cover, its padlock and nothing else, no pointer either: {worst}")
+        say(n0 == n1, f"and no frame is drawn, the window committing and the pointer moving: {n0} then {n1}")
+        b1 = blurs()
+        say(b0 == b1, f"nor is the desktop composed under it: blurs {b0} then {b1}")
+
+        # It does not answer at all: the clock is ours.
+        drew = red.p.stdout.readline().strip()  # it has drawn its time
+        ask(ctl, {"cmd": "unlock"})
+        say(stage_is(ctl, "open") and drew.startswith("done"), f"it opens; the window drew on until then: {drew}")
+        # The pointer over the bare desktop, where the first picture had none.
+        ask(ctl, {"cmd": "test_motion", "x": 60, "y": 60})
+        time.sleep(0.1)
+        off = lambda rows: max(abs(a - b) for y in range(50, 90) for a, b in zip(bytes(rows[y][200:360]), bytes(desktop[y][200:360])))
+        there, n0 = off(picture()), frames(ctl)
+        os.kill(red.p.pid, signal.SIGSTOP)
+        t0 = time.monotonic()
+        ask(ctl, {"cmd": "lock"})
+        wait_for(lambda: frames(ctl) > n0, 1, 0.005)
+        gone = off(picture())
+        say(there > 60 and gone < 15, f"the pointer goes with the order, before the cover is there: {there} off the bare desktop, then {gone}")
+        ok, took = stage_is(ctl, "locked", 5), time.monotonic() - t0
+        wait_for(lambda: lock_state(ctl)["shown"], 2)
+        b = beside_cover(picture())
+        os.kill(red.p.pid, signal.SIGCONT)
+        say(ok and took <= LOCKING_S + LATE_S and b is None, f"over a window that has stopped answering too: locked after {took:.2f} s, beside the cover {b}")
+
+        ask(ctl, {"cmd": "unlock"})
+        mid = picture()
+        stage_is(ctl, "open")
+        ask(ctl, {"cmd": "test_motion", "x": w["x"] + w["width"] - 30, "y": w["y"] + w["height"] - 30})
+        say(beside_cover(mid) is None or pixel(mid, *inside)[0] < 250, f"it opens from the cover, not with a jump: {pixel(mid, *inside)}")
+        def same():
+            red("pointer")  # it sets its cursor as the pointer is back
+            return [bytes(r) for r in picture()] == [bytes(r) for r in desktop]
+        say(wait_for(same, 5, 0.1), "and the desktop is as it was before, to the pixel, the client's cursor too")
+
+        # Locked at once, at other scales; then the scale changed under the cover.
+        for scale, way in ((2, "exact"), (1.5, "exact"), (1.5, "shrink")):
+            r = ask(ctl, {"cmd": "set_scale", "scale": scale, "way": way})
+            ask(ctl, {"cmd": "test_lock", "event": "sleep"})
+            ok = wait_for(lambda: lock_state(ctl)["shown"], 3)
+            rows = picture()
+            b = beside_cover(rows, scale)
+            say(r.get("ok") and ok and b is None and padlock_seen(rows, scale), f"locked at scale {scale} ({way}), at once: the cover and a padlock of that size, nothing else: {b}")
+            ask(ctl, {"cmd": "unlock"})
+            stage_is(ctl, "open")
+        ask(ctl, {"cmd": "test_lock", "event": "sleep"})
+        wait_for(lambda: lock_state(ctl)["shown"], 3)
+        ask(ctl, {"cmd": "set_scale", "scale": 1, "way": "exact"})
+        b = wait_for(lambda: (lambda rows: "none" if beside_cover(rows) is None and padlock_seen(rows) else None)(picture()), 3, 0.1)
+        say(b == "none", "the scale changed while locked: the cover for the new one")
+        comp.send_signal(signal.SIGTERM)
+        say(comp.wait(10) == 0, f"a session that ends while locked ends as ever: exit {comp.returncode}")
+    finally:
+        if red:
+            with contextlib.suppress(OSError):
+                os.kill(red.p.pid, signal.SIGCONT)
+            red.close()
+        if sh:
+            sh.close()
+        if comp.poll() is None:
+            stop(comp, log)
+        log.close()
+        listener.close()
+
+
+def lock_starts(renderer, target, work):
+    """T1360: every start of a compositor on a screen is a locked one, after a
+    kill too, but for the permission to open once: read at the start, good until
+    its time, and in no program that is started. (That it lapses at a sleep and
+    at an order before the session is in front is a unit test, lock.rs: without
+    a screen it is in front from the start.) And `--start open`, for a session
+    that nothing could open yet, and no option, without a screen. It draws
+    nothing of its own, so with gles it returns at once."""
+    if renderer == "gles":
+        return
+    rt = os.path.join(work, renderer + "-lock-starts")
+    os.mkdir(rt, 0o700)
+    say = lambda ok, what: check(ok, f"{renderer}: {what} (T1360 starts)")
+    n = itertools.count()
+
+    @contextlib.contextmanager
+    def run_one(permit=None, name=None, **kw):
+        name = name or f"wayland-lock-start-{next(n)}"
+        comp, ctl, cenv, log = lock_start(renderer, target, rt, name, permit, **kw)
+        try:
+            yield comp, ctl, cenv, lambda: open(os.path.join(rt, name + ".log"), errors="replace").read()
+        finally:
+            if comp.poll() is None:
+                stop(comp, log)
+            log.close()
+
+    left_aside = "the permission to open is left aside"
+    past = -5
+    for what, permit, is_open, is_told in (
+        ("with no permission", None, False, False),
+        ("`none`, as at every start but the first", "none\n", False, False),
+        ("a good permission", 15, True, False),
+        ("one whose time has passed", past, False, False),
+        ("one that is good for an hour", 3600, False, True),
+        ("something else", "open\n", False, True),
+        ("an empty file", "", False, True),
+    ):
+        with run_one(permit) as (comp, ctl, cenv, logged):
+            wait_for(lambda: frames(ctl) > 0, 5)
+            first, rows = lock_state(ctl), png_rgba(ask(ctl, {"cmd": "picture"})["png"])[2]
+            b = beside_cover(rows)
+            pr = Probe(target, cenv)
+            pr("toplevel 300 200 ff0000")
+            on = pr("kfocus")
+            pr.close()
+            stage, keyboard = ("open", "kfocus main") if is_open else ("locked", "kfocus none")
+            say(first["stage"] == stage and on == keyboard and (b is None) != is_open and not first["may_open"],
+                f"{what}: it starts {stage}, a first window's keyboard: {first}, {on}, beside the cover {b}")
+            say((left_aside in logged()) == is_told, f"{what}: {'one line' if is_told else 'no word'} of it in the log")
+
+    # Killed, open or locked: the same name again, with what a restart is given.
+    for was in ("open", "locked"):
+        name = f"wayland-lock-killed-{was}"
+        with run_one(15, name) as (comp, ctl, cenv, logged):
+            if was == "locked":
+                ask(ctl, {"cmd": "test_lock", "event": "sleep"})
+            stage = lock_state(ctl)["stage"]
+            comp.kill()
+            comp.wait()
+        with run_one("none", name) as (comp, ctl, cenv, logged):
+            wait_for(lambda: frames(ctl) > 0, 5)
+            s, b = lock_state(ctl), beside_cover(png_rgba(ask(ctl, {"cmd": "picture"})["png"])[2])
+            say((stage, s["stage"], b) == (was, "locked", None), f"killed while {was}, it comes back locked, its first frame the cover: {stage}, then {s}, {b}")
+
+    # What it starts has neither the variable nor the file.
+    out = os.path.join(rt, "child.txt")
+    child = f"sh -c 'env > {out}.part; ls -l /proc/self/fd >> {out}.part; mv {out}.part {out}; sleep 60'"
+    with run_one(15, extra_args=("--shell", child)) as (comp, ctl, cenv, logged):
+        text = open(out).read() if wait_for(lambda: os.path.exists(out), 10) else ""
+        say("XDG_RUNTIME_DIR=" in text and "CREDENTIALS_DIRECTORY" not in text and "permit" not in text,
+            f"a program that it starts has neither the variable nor the open file: {[l for l in text.splitlines() if 'CREDENTIALS' in l or 'permit' in l]}")
+
+    # The test tool opens it only where nothing else could.
+    plain = {"ROUGE_COMPOSITOR_TEST_INPUT": "0"}
+    with run_one("none", extra_env=plain) as (comp, ctl, cenv, logged):
+        r, s = ask(ctl, {"cmd": "unlock"}), lock_state(ctl)["stage"]
+        say(not r["ok"] and s == "locked", f"started locked, the control socket does not open it: {r}, {s}")
+    for how, args in (("`--start open`", "open"), ("no option, without a screen", None)):
+        with run_one(None, extra_env=plain, how=args) as (comp, ctl, cenv, logged):
+            s0 = lock_state(ctl)["stage"]
+            s1 = ask(ctl, {"cmd": "lock"})["lock"]["stage"]
+            r = ask(ctl, {"cmd": "unlock"})
+            ok = stage_is(ctl, "open")
+            say((s0, s1) == ("open", "locking") and r["ok"] and ok, f"{how}: it starts open, locks by the order and is opened by the control socket: {s0}, {s1}, {r}")
+    with run_one(None, how="open") as (comp, ctl, cenv, logged):
+        got = [ask(ctl, {"cmd": "test_lock", "event": e})["lock"]["stage"] for e in ("sleep", "away", "front")]
+        say(got == ["open"] * 3, f"`--start open`: neither a sleep nor another session in front locks it: {got}")
+
+
 def touchpad_replay(renderer, target, work):
     """T478 (D222, stage 1): a touchpad trace replayed into the compositor at
     its recorded timing, twice, gives the client the same events both times.
@@ -11940,7 +22439,8 @@ def touchpad_replay(renderer, target, work):
     two fingers resting (a hold and its end), two finger scrolls each with
     its stop (up, then down, each with the hold it cancelled), the pointer
     moved right and down by the motion's amounts, two clicks (the tap's and
-    the press's); and the pinch, left out by the replay, which counts it.
+    the press's); and a pinch from its begin to its end, which spreads
+    (T1025).
 
     Both logs start from the same state: before each replay the pointer is
     put at the window's middle, and the probe's `log` starts with a
@@ -11967,7 +22467,7 @@ def touchpad_replay(renderer, target, work):
         check(made.returncode == 0 and summary.get("ok") and summary.get("invented") and summary.get("lib", 0) > 0,
               f"{name}: the synthetic trace is made and read back, its pad invented: {summary}")
         pr("toplevel 600 400 3355aa")
-        check(pr("hold") == "ok", f"{name}: the probe holds a pointer-gestures hold object")
+        check(pr("hold") == "ok" and pr("pinch") == "ok", f"{name}: the probe holds a pointer-gestures hold object and a pinch one")
         w = window(ctl)
         centre = (w["x"] + 300, w["y"] + 200)
         runs = []
@@ -12022,10 +22522,12 @@ def touchpad_replay(renderer, target, work):
               f"{name}: the motion moved the pointer from the window's middle (300, 200) by its amounts, 200 and 50: at {last}")
         buttons = [(e["button"], e["state"]) for e in a if e["k"] == "button"]
         check(buttons == [(0x110, "press"), (0x110, "release")] * 2, f"{name}: the tap's click and the press's: {buttons}")
-        skipped = runs[0][0].get("skipped", {})
-        check(skipped.get("pinch_begin") == 1 and skipped.get("pinch_end") == 1 and skipped.get("pinch_update", 0) > 0
-              and not any(e["k"] == "pinch" for e in a),
-              f"{name}: the pinch is left out, and the replay says so: {skipped}")
+        pinch = [e for e in a if e["k"] == "pinch"]
+        scales = [e["scale"] for e in pinch if e["phase"] == "change"]
+        check([e["phase"] for e in pinch] == ["begin"] + ["change"] * len(scales) + ["end"] and len(scales) > 5
+              and scales == sorted(scales) and abs(scales[-1] - 50 / 30) < 0.01 and pinch[0]["fingers"] == 2 and pinch[-1]["cancelled"] is False,
+              f"{name}: the pinch, its fingers from 30 mm apart to 50, ends {scales[-1:]} times its begin after {len(scales)} changes")
+        check(runs[0][0].get("skipped") == {}, f"{name}: the replay left nothing out: {runs[0][0]}")
     finally:
         pr.close()
         stop(comp, log)
@@ -12048,16 +22550,6 @@ def materials(renderer, target, work):
     probe_bin = os.path.abspath(os.path.join(target, "examples", "probe-client"))
     tp = os.path.abspath(os.path.join(target, "examples", "test-painter"))
     size0 = SIZE
-
-    def saturate(c):
-        l = 0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2]
-        return tuple(min(255.0, max(0.0, l + (v - l) * 2.4)) for v in c)
-
-    def over(tint, c):
-        # The probe's pixels: premultiplied, as it fills them (probe-client.rs).
-        a = int(tint[:2], 16)
-        t = [int(tint[k:k + 2], 16) * a // 255 for k in (2, 4, 6)]
-        return tuple(round(t[k] + c[k] * (255 - a) / 255) for k in range(3))
 
     def at_scale(scale):
         global SIZE
@@ -12142,16 +22634,17 @@ def materials(renderer, target, work):
                     rows = png_rgba(ask(ctl, {"cmd": "picture"}, timeout=30)["png"])[2]
                     x0, y0, n = round(w["x"] * scale), round(w["y"] * scale), round(12 * scale)
                     blue = max(rows[y][x * 4 + 2] for y in range(y0, y0 + n) for x in range(x0, x0 + n))
-                    seen = f"{name}: dark: the corner band's bluest pixel {blue}, the background's {BG[2]} (corners)"
-                    if renderer == "pixman" and scale != 1:
-                        # Recorded, not judged: on the cpu painter at any
-                        # scale but 1 the window's corners come from the
-                        # painter's pieces resampled (blocks of 2 pixels at
-                        # 2, soft at 1.5), already so without the material
-                        # (T563).
-                        print(f"    NOTE {seen}, recorded", flush=True)
-                    else:
-                        check(blue <= BG[2] + 6, seen)
+                    check(blue <= BG[2] + 6, f"{name}: dark: the corner band's bluest pixel {blue}, the background's {BG[2]} (corners)")
+                if look == "light":
+                    # One blur is one piece of work for the graphics card
+                    # (T1507), at every depth of the filter: five halvings at
+                    # scale 1, six at 2. pixman hands over none.
+                    s0 = stats()
+                    ask(ctl, {"cmd": "bench", "frames": 4, "reblur": True}, timeout=60)
+                    s1 = stats()
+                    made, handed = s1["blurs"] - s0["blurs"], s1["pieces"] - s0["pieces"]
+                    want = made if renderer == "gles" else 0
+                    check(made >= 4 and handed == want, f"{name}: {made} blurs over 4 frames handed over {handed} pieces, want {want} (pieces)")
                 if look == "light" and scale != 1.5:
                     # The idle line: at rest, no frame and no blur.
                     time.sleep(0.3)
@@ -12319,6 +22812,121 @@ def materials(renderer, target, work):
                   f"{s1['without'] - s0['without']} counted drawn without (the front at {at['x']},{at['y']}, the material's window at "
                   f"{back['x']},{back['y']}) (covered)")
             for pr in (pf, pb):
+                pr.close()
+                probes.remove(pr)
+            # What changes behind a material is drawn by the output's own frame
+            # over the whole of the material, whose picture changed (T1507: it
+            # is written again in the same texture). Judged by the damage of the
+            # frames drawn: `picture` draws everything, and would show it right.
+            ps, ws = new("toplevel 40 40 777777")
+            pm, wm = new(f"toplevel 240 160 {LIGHT}")
+            for c in ("shape drag 0 0 240 40", "shape commit", "material win rects 0 0 240 160 0", "material win commit"):
+                pm(c)
+            small, over_it = byid(ws), byid(wm)
+            to = (small["x"] - 100, small["y"] - 60)
+            ask(ctl, {"cmd": "test_drag", "x": over_it["x"] + 60, "y": over_it["y"] + 15, "to_x": to[0] + 60, "to_y": to[1] + 15})
+            there = wait_for(lambda: (byid(wm)["x"], byid(wm)["y"]) == to, 5)
+            # Nor the frame that lets the move's wide picture go.
+            time.sleep(0.5)
+            wait_for(lambda: stats()["wide"] == 0, 3)
+            s0, p0 = stats(), ask(ctl, {"cmd": "frames"})["frames"]
+            said = ps("repaint xrgb ff2060c0")
+            drew = wait_for(lambda: frames(ctl) > p0["drawn"], 3)
+            time.sleep(0.3)
+            s1, p1 = stats(), ask(ctl, {"cmd": "frames"})["frames"]
+            px_drawn, area = p1["damaged_px"] - p0["damaged_px"], round(240 * scale) * round(160 * scale)
+            check(bool(there) and bool(drew) and s1["blurs"] > s0["blurs"] and px_drawn >= area,
+                  f"{name}: a window changes behind a material: {s1['blurs'] - s0['blurs']} blurs, {px_drawn} pixels drawn by the "
+                  f"output's frames, at least the material's {area} (output damage; {said}, in place {bool(there)})")
+            for pr in (pm, ps):
+                pr.close()
+                probes.remove(pr)
+            # A client that commits 65 small separate damages: the material is
+            # drawn again in those alone (past 64 it was drawn over the box of
+            # them all, and the window's own picture was lost between them).
+            pr, wid = new(f"toplevel 240 160 {LIGHT}")
+            pr("material win rects 0 0 240 160 0")
+            pr("material win commit")
+            w = byid(wid)
+            becomes(w["x"] + 120, w["y"] + 80, over(LIGHT, saturate(BG)))
+            time.sleep(0.3)
+
+            def window():
+                rows = png_rgba(ask(ctl, {"cmd": "picture"}, timeout=30)["png"])[2]
+                return [pixel(rows, x, y) for y in range(w["y"] + 2, w["y"] + 158) for x in range(w["x"] + 2, w["x"] + 238)]
+            was, s0, f0 = window(), stats(), frames(ctl)
+            said = pr("damages 65 4 16")
+            drew = wait_for(lambda: frames(ctl) > f0, 3)
+            time.sleep(0.2)
+            now, s1 = window(), stats()
+            off = sum(1 for a, b in zip(was, now) if not close(a, b, 1))
+            check(said.startswith("ok") and drew and off == 0 and s1["blurs"] == s0["blurs"],
+                  f"{name}: 65 small separate damages over a material: {off} pixels of the window changed (want 0), {s1['blurs'] - s0['blurs']} blurs made (want 0), "
+                  f"a frame drawn {bool(drew)} (pieces)")
+            pr.close()
+            probes.remove(pr)
+            # The lists a surface sends are bounded (damage.rs): 64 rectangles
+            # of damage are kept as they are, more become their box; also those
+            # of commits with no buffer, which add up. Judged by the pixels
+            # drawn again.
+            pr, wid = new(f"toplevel 420 420 {LIGHT}")
+            pr("frame 500")
+            time.sleep(0.3)
+
+            def again(cmd):
+                p0 = ask(ctl, {"cmd": "frames"})["frames"]
+                said = pr(cmd)
+                wait_for(lambda: frames(ctl) > p0["drawn"], 3)
+                time.sleep(0.2)
+                f = ask(ctl, {"cmd": "frames"})["frames"]
+                return said, f["damaged_px"] - p0["damaged_px"], f["drawn"] - p0["drawn"]
+            was = png_rgba(ask(ctl, {"cmd": "picture"}, timeout=30)["png"])[2]
+            few, many, kept = again("damages 60 2 4"), again("damages 1000 2 4"), again("damages-kept 5 60 2 4")
+            same = was == png_rgba(ask(ctl, {"cmd": "picture"}, timeout=30)["png"])[2]
+            # 105 across: 60 in one row; 1,000 in 10 rows; 300 in 3. (60, not
+            # 64: the client's own frame has left one that waits.)
+            check(few[0].startswith("ok") and few[1] == 60 * 4 and many[1] >= 418 * 38 and kept[1] >= 418 * 10 and same,
+                  f"{name}: damage of one surface: 60 pieces draw {few[1]} pixels again (want 240), 1000 of them {many[1]} (want their box, 15884), "
+                  f"300 over five commits with no buffer {kept[1]} (want their box, 4180), the picture the same {same} (bounded)")
+            # And its opaque region: 64 rectangles are kept, one more and there
+            # is none (it only says what need not be drawn behind).
+            said = [pr("regions opaque 64 2 4 1")]
+            kept = byid(wid)["opaque"]
+            said.append(pr("regions opaque 65 2 4 1"))
+            check(all(s.startswith("ok") for s in said) and kept is not None and len(kept) == 64 and byid(wid)["opaque"] is None,
+                  f"{name}: an opaque region of 64 rectangles is kept ({None if kept is None else len(kept)}), one of 65 is none "
+                  f"({None if byid(wid)['opaque'] is None else len(byid(wid)['opaque'])}) (bounded, opaque)")
+            pr.close()
+            probes.remove(pr)
+            # The same, with a material between the two that reads it for its
+            # own blur: it takes part, so that what is seen of the one between
+            # is the same with the opaque one there as without.
+            pb, wb = new("toplevel 200 150 10ffffff")
+            pm, wm = new("toplevel 420 300 10ffffff")
+            for pr, (w, h) in ((pb, (200, 150)), (pm, (420, 300))):
+                pr(f"material win rects 0 0 {w} {h} 0")
+                pr("material win commit")
+            wait_for(lambda: stats()["materials"] == 2, 5)
+            back, mid = byid(wb), byid(wm)
+            x0, y0, x1, y1 = back["x"], back["y"], back["x"] + 200, back["y"] + 150
+            over_it = mid["x"] < x0 and mid["y"] < y0 and mid["x"] + 420 > x1 and mid["y"] + 300 > y1
+
+            def between():
+                ask(ctl, {"cmd": "bench", "frames": 3, "reblur": True}, timeout=60)
+                time.sleep(0.2)
+                return png_rgba(ask(ctl, {"cmd": "picture"}, timeout=30)["png"])[2], stats()["admitted"]
+            without, _ = between()
+            bg(f"layer lid top {x1 - x0} {y1 - y0} 777777 anchor=tl margin={y0},0,0,{x0}")
+            under, taking = between()
+            lid = pixel(under, x0 + 100, y0 + 75)
+            # The window between the two, inside its own edge.
+            seen = [(x, y) for y in range(mid["y"] + 2, mid["y"] + 298) for x in range(mid["x"] + 2, mid["x"] + 418) if not (x0 <= x < x1 and y0 <= y < y1)]
+            worst = max((max(abs(a - b) for a, b in zip(pixel(under, x, y), pixel(without, x, y))), (x, y)) for x, y in seen) if over_it else (255, None)
+            check(over_it and close(lid, (0x77, 0x77, 0x77), 2) and taking == 2 and worst[0] <= 1,
+                  f"{name}: a covered material that one between reads: {taking} admitted (want 2), the one between differs by {worst[0]} at {worst[1]} "
+                  f"from without the opaque one ({lid} there) (read under)")
+            bg("layer-destroy lid")
+            for pr in (pm, pb):
                 pr.close()
                 probes.remove(pr)
             # What the caps do not bound, measured once (an accepted limit):
@@ -12535,6 +23143,10 @@ def materials(renderer, target, work):
             told, tried, again, told_on = (lambda: in_log("frames in a row had a blur failing"),
                                            lambda: in_log("a blur tried again failed"), lambda: in_log("a blur tried again was drawn"),
                                            lambda: in_log("the clients are told the blur is drawn again"))
+            w = byid(wid)
+            mid = (w["x"] + 120, w["y"] + 80)
+            whole = lambda: png_rgba(ask(ctl, {"cmd": "picture"}, timeout=30)["png"])[2]
+            healthy = whole()
             s0, t0, r0, a0, o0 = stats(), told(), tried(), again(), told_on()
             ask(ctl, {"cmd": "set_material", "on": True, "fail": True, "retry_ms": 300})
             ask(ctl, {"cmd": "bench", "frames": 3, "reblur": True}, timeout=120)
@@ -12544,6 +23156,11 @@ def materials(renderer, target, work):
             s1, t1 = stats(), told()
             # Still failing at the first try (0.3 s).
             failed_try = wait_for(lambda: tried() > r0, 3)
+            # A blur that stops in the middle of its steps (OpenGL ES) harms
+            # nothing drawn after it: the window has the bare tint, and, the
+            # blur back, the whole picture is the one from before.
+            bare = px(*mid)
+            check(close(bare, over(LIGHT, BG), 4), f"{name}: failing: the window has the bare tint: {bare}, want {over(LIGHT, BG)} (failing)")
             # Blurs made to fail no more: that alone does not end it; the next try does.
             ask(ctl, {"cmd": "set_material", "on": True, "fail": False})
             back = wait_for(lambda: ask(ctl, {"cmd": "material"})["drawn"] and stats()["kept"] >= 1, 5)
@@ -12552,6 +23169,9 @@ def materials(renderer, target, work):
                   f"{name}: one window whose blur fails every frame: off {bool(off)} after {s1['failed'] - s0['failed']} failures, "
                   f"said {t1 - t0} times, {s1['admitted']} admitted while off; a try that failed {bool(failed_try)}; "
                   f"back by itself {bool(back)}, the try said {again() - a0} times, the clients told {told_on() - o0} times (failing)")
+            same = wait_for(lambda: whole() == healthy, 3, 0.2)
+            apart = 0 if same else sum(a != b for x, y in zip(whole(), healthy) for a, b in zip(x, y))
+            check(bool(same), f"{name}: after the failures the whole picture is as before them: {apart} bytes differ (failing)")
             p.close()
             probes.remove(p)
             # A client's buffer that imported cleanly is made unreadable (its
@@ -12637,6 +23257,1647 @@ def materials(renderer, target, work):
                   f"{s1['bytes'] / out_bytes:.2f} outputs held, pictures and the passes' together (at most 4) (bound)")
             quiet = wait_for(lambda: (lambda a: (time.sleep(1.0), frames(ctl) == a)[1])(frames(ctl)), 6, 0)
             check(quiet, f"{name}: those {n} materials at rest: a second with no frame (bound)")
+            for pr in probes:
+                pr.close()
+            probes.clear()
+            # While the blur is off, the screen is drawn as usual: each change
+            # at once, though the blur is not tried again for a minute. Judged
+            # by the frames drawn: `picture` draws one of its own. The last of
+            # this compositor, for the blur does not come back in it.
+            pc, wc = new("toplevel 40 40 777777")
+            pm, _ = new(f"toplevel 240 160 {LIGHT}")
+            pm("material win rects 0 0 240 160 0")
+            pm("material win commit")
+            wait_for(lambda: stats()["materials"] == 1 and stats()["kept"] == 1, 5)
+            ask(ctl, {"cmd": "set_material", "on": True, "fail": True, "retry_ms": 60000})
+            ask(ctl, {"cmd": "bench", "frames": 3, "reblur": True}, timeout=120)
+            off = wait_for(lambda: not ask(ctl, {"cmd": "material"})["drawn"] and stats()["admitted"] == 0, 3)
+            time.sleep(0.3)
+            took = []
+            for rgb in ("2060c0", "c06020", "20c060"):
+                f0, px0, t = frames(ctl), ask(ctl, {"cmd": "frames"})["frames"]["damaged_px"], time.monotonic()
+                said = pc(f"repaint xrgb ff{rgb}")
+                drew = wait_for(lambda: ask(ctl, {"cmd": "frames"})["frames"]["damaged_px"] - px0 >= 40 * 40, 3, 0.01)
+                took.append(round(time.monotonic() - t, 2) if drew else f"none in 3 s ({said}, {frames(ctl) - f0} frames)")
+            still = not ask(ctl, {"cmd": "material"})["drawn"]
+            check(bool(off) and still and all(isinstance(t, float) and t < 2 for t in took),
+                  f"{name}: the blur off {bool(off)}, and still off {still}: a window's three changes are drawn at once, after (s): {took} (off, drawn)")
+        finally:
+            for pr in probes:
+                pr.close()
+            stop(comp, log)
+            listener.close()
+
+    for scale in (1, 2, 1.5):
+        run_at(scale)
+
+
+def card_times(renderer, target, work):
+    """T1563 (card_times.rs): what a frame costs the card, read step by step, and the kept
+    picture off. Off until asked; measuring changes no picture and no count of frames or blurs,
+    and asks for no frame; every step of a blur has a reading; `set_material` `reblur` blurs in
+    every frame drawn; and the trial (blur-trial.py) runs. The painter here is software: its
+    times say nothing about a card."""
+    rt = os.path.join(work, f"{renderer}-card-times")
+    os.mkdir(rt, 0o700)
+    comp, ctl, cenv, log = start(renderer, target, rt, f"{renderer}-card-times", {"ROUGE_COMPOSITOR_TEST_INPUT": "1"})
+    p = Probe(target, cenv)
+    try:
+        def blurs():
+            return ask(ctl, {"cmd": "material"})["stats"]["blurs"]
+
+        def times(mode=None):
+            return ask(ctl, {"cmd": "card_times", **({"mode": mode} if mode else {})})["times"]
+
+        def bench(n):
+            b0 = blurs()
+            answer = ask(ctl, {"cmd": "bench", "frames": n}, timeout=120)
+            assert answer["ok"], answer
+            return blurs() - b0
+
+        def picture():
+            return png_rgba(ask(ctl, {"cmd": "picture"}, timeout=30)["png"])[2]
+
+        def reblur(on):
+            return ask(ctl, {"cmd": "set_material", "on": True, "reblur": on})
+
+        # With the old last step, which has a step of each kind; the new way's are held below.
+        ask(ctl, {"cmd": "set_material", "on": True, "last_step": True})
+        for line in ("toplevel 400 300 ccffffff", "material win rects 0 0 400 300 0", "material win commit"):
+            p(line)
+        assert wait_for(lambda: blurs() > 0, 5), "no blur to measure"
+        time.sleep(0.5)
+        bench(3)
+        t = times()
+        check(t.get("frames", 0) == 0 and not any((t.get("card") or {}).values()), f"{renderer}: no readings until asked: {t}")
+        plain = picture()
+        kept = bench(4)
+        said = reblur(True)
+        time.sleep(0.3)
+        every = bench(4)
+        # Each bench asks for a real frame after its own: with the kept picture off that one blurs too.
+        check(said.get("reblur") is True and (kept, every) == (0, 5),
+              f"{renderer}: blurred in every frame at rest once asked: {said}; {kept} blurs with the picture kept, {every} in 4 benched frames and the one after with it off")
+        f0, b0 = frames(ctl), blurs()
+        time.sleep(1.0)
+        check((frames(ctl) - f0, blurs() - b0) == (0, 0), f"{renderer}: the kept picture off asks for no frame: {frames(ctl) - f0} frames, {blurs() - b0} blurs in a second")
+
+        def a_run():
+            """A live frame, a second's rest and benched frames: the frames, blurs, pieces and picture."""
+            f0, s0 = frames(ctl), ask(ctl, {"cmd": "material"})["stats"]
+            reblur(True)
+            time.sleep(1.0)
+            bench(10)
+            s1 = ask(ctl, {"cmd": "material"})["stats"]
+            return frames(ctl) - f0, s1["blurs"] - s0["blurs"], s1["pieces"] - s0["pieces"], picture()
+
+        off = a_run()
+        times("steps")
+        on = a_run()
+        check(on[:3] == off[:3] and on[3] == off[3] == plain and off[0] >= 1,
+              f"{renderer}: measuring, the same frames, blurs, pieces and picture: {on[:3]} measured, {off[:3]} not; pictures the same: {on[3] == off[3] == plain}")
+        if renderer == "pixman":
+            t = times()
+            check(bool(t.get("why")) and not t.get("card"), f"{renderer}: no card to read, and why: {t}")
+            return
+        steps = wait_for(lambda: (t := times()) and ((t.get("card") or {}).get("frame") or {}).get("n", 0) >= 11 and t, 10) or times()
+        want = ("behind", "halve", "double", "last", "frame")
+        read = {k: (v or {}).get("n", 0) for k, v in (steps.get("card") or {}).items()}
+        check(steps.get("why") is None and all(read.get(k, 0) >= 11 for k in want) and read.get("one") == 0 and steps["cpu"] and steps["whole"],
+              f"{renderer}: every step has a reading: {read}, why {steps.get('why')}, disjoint {steps.get('disjoint')}, skipped {steps.get('skipped')}")
+        px = steps.get("px") or {}
+        # Passes traced by their parts, with no query; then a blur's calls with no blur.
+        def traced(calls):
+            ask(ctl, {"cmd": "card_times", "mode": "off", "slow": True, "calls": calls})
+            bench(12)
+            got = times()
+            ask(ctl, {"cmd": "card_times", "mode": "off"})
+            t = got.get("traces") or {}
+            part = {n: (w or {}).get("median", 0) for n, w in zip(t.get("parts", []), t.get("part_wall", []))}
+            return t, part
+
+        def shown_as(t, part):
+            return f"{t.get('passes')} passes, {t.get('over')} slow, parts {part}"
+
+        t, part = traced(False)
+        first = (t.get("slow") or [{}])[0]
+        check(t.get("passes", 0) >= 12 and part.get("behind", 0) > 0 and part.get("filter", 0) > 0 and part.get("output", 0) > 0 and len(first.get("wall", [])) == 6 and len(first.get("cores", [])) == 2,
+              f"{renderer}: each pass is traced by its parts, and a slow one kept: {shown_as(t, part)}; {first}")
+        ask(ctl, {"cmd": "set_material", "on": False})
+        t, part = traced(False)
+        check(t.get("passes", 0) >= 12 and part.get("filter") == 0, f"{renderer}: with no material drawn no filter runs: {shown_as(t, part)}")
+        t, part = traced(True)
+        check(t.get("passes", 0) >= 12 and part.get("filter", 0) > 0 and part.get("behind", 0) > 0,
+              f"{renderer}: and with a blur's calls asked for, each pass makes them: {shown_as(t, part)}")
+        ask(ctl, {"cmd": "set_material", "on": True})
+        taps = {"halve": 5, "double": 8, "last": 8}
+        check(px.get("last", {}).get("written") == 400 * 300 and all(px.get(k, {}).get("read") == n * px[k]["written"] for k, n in taps.items()),
+              f"{renderer}: the pixels each step wrote and read: {px}")
+        ask(ctl, {"cmd": "set_material", "on": True, "last_step": False})
+        times("steps")
+        bench(12)
+        new = wait_for(lambda: (t := times()) and ((t.get("card") or {}).get("frame") or {}).get("n", 0) >= 12 and t, 10) or times()
+        read = {k: v["n"] for k, v in (new.get("card") or {}).items() if v}
+        check(sorted(read) == ["behind", "double", "frame", "halve"], f"{renderer}: without the old last step there is none: {read}")
+        ask(ctl, {"cmd": "set_material", "on": True, "last_step": True})
+        times("one")
+        bench(30)
+        one = wait_for(lambda: (t := times()) and ((t.get("card") or {}).get("one") or {}).get("n", 0) >= 30 and t, 10) or times()
+        read = {k: v["n"] for k, v in (one.get("card") or {}).items() if v}
+        check(list(read) == ["one"] and read["one"] >= 30, f"{renderer}: one query round the whole pass, and no other: {read}")
+        # The blur's steps against what the blur adds to a benched frame, waited for. Roughly: on the software
+        # painter the steps' readings add up to more than the pass takes, and the frame without the material
+        # is another frame.
+        def benched(material):
+            ask(ctl, {"cmd": "set_material", "on": material})
+            times("steps")
+            bench(30)
+            return wait_for(lambda: (t := times()) and ((t.get("card") or {}).get("frame") or {}).get("n", 0) >= 30 and t, 10) or times()
+
+        floor, parts = benched(False), benched(True)
+        total = sum(((parts.get("card") or {}).get(k) or {}).get("median", 0) for k in ("behind", "halve", "double", "last"))
+        added = parts["whole"]["median"] - floor["whole"]["median"]
+        check(added > 0 and 0.6 * added <= total <= 1.6 * added,
+              f"{renderer}: the blur's steps add up to about what it adds to a frame: {total:.3f} ms against {added:.3f} ms "
+              f"({parts['whole']['median']:.3f} with the material, {floor['whole']['median']:.3f} without)")
+        # One query round the whole pass holds everything within it: the blur's steps and the frame.
+        def median(of, name):
+            return ((of.get("card") or {}).get(name) or {}).get("median", 0)
+
+        print(f"    NOTE {renderer}: ms a benched frame, medians: one {median(one, 'one'):.3f} (whole then {one['whole']['median']:.3f}); "
+              f"frame {median(parts, 'frame'):.3f}, the blur's steps {total:.3f} (whole then {parts['whole']['median']:.3f}; "
+              f"without the material: frame {median(floor, 'frame'):.3f}, whole {floor['whole']['median']:.3f})", flush=True)
+        # Against the clock round the very same passes: the steps were timed in other frames,
+        # and on the software painter those take what they take.
+        check(median(one, "one") >= 0.8 * one["whole"]["median"] > 0,
+              f"{renderer}: one query round the whole pass is not closed by a step within it: {median(one, 'one'):.3f} ms, the same passes by the clock {one['whole']['median']:.3f}")
+        times("off")
+        bench(3)
+        t = times()
+        check(t.get("frames", 0) == 0, f"{renderer}: off again, no readings: {t}")
+        said = reblur(False)
+        check(said.get("reblur") is False and bench(4) == 0, f"{renderer}: the picture kept again: {said}")
+        trial = subprocess.run([sys.executable, "-I", os.path.join(os.path.dirname(os.path.abspath(__file__)), "blur-trial.py"), "--headless",
+                                "--renderer", renderer, "--size", "640x400@1", "--seconds", "1", "--target", os.path.abspath(target)],
+                               capture_output=True, text=True, timeout=180)
+        print(trial.stdout + trial.stderr, flush=True)
+        check(trial.returncode == 0 and trial.stdout.count("== headless") == 2 and "a software painter" in trial.stdout,
+              f"{renderer}: the trial runs and prints its table, paced and fast (status {trial.returncode})")
+        # The way a real machine is read: against a compositor that is already running.
+        trial = subprocess.run([sys.executable, "-I", os.path.join(os.path.dirname(os.path.abspath(__file__)), "blur-trial.py"),
+                                "--socket", cenv["WAYLAND_DISPLAY"], "--seconds", "1", "--target", os.path.abspath(target)],
+                               env=cenv, capture_output=True, text=True, timeout=180)
+        print(trial.stdout + trial.stderr, flush=True)
+        # The trial's windows gone, and what was behind them blurred once more, before the blurs at rest are counted.
+        assert wait_for(lambda: len(ask(ctl, {"cmd": "windows"})["windows"]) == 1, 5), "the trial's windows are still there"
+        bench(1)
+        left = (bench(4), times().get("mode", "off"), ask(ctl, {"cmd": "material"})["drawn"])
+        check(trial.returncode == 0 and "== the session" in trial.stdout and "a software painter" in trial.stdout and left[1:] == ("off", True) and left[0] == 0,
+              f"{renderer}: the trial reads a running compositor and leaves it as it was (status {trial.returncode}; blurs in 4 frames at rest, "
+              f"what is measured, material drawn: {left})")
+    finally:
+        p.close()
+        stop(comp, log)
+
+
+def blur_look(renderer, target, work):
+    """T1563: the blur made the new way against the old way, in one compositor, over thin
+    stripes, noise, small white text on black, a smooth dark gradient and a red half beside a
+    blue one: as the blur is drawn at scale 1, 1.5 and 2, and at 1.5 under the light and the
+    dark tint a window paints over it, at rest.
+
+    Bare, over the stripes no channel is more than 6 of 255 apart anywhere and 0.7 in the
+    middle, over anything else 4 and 0.65; under a tint, 2 and 0.5. (The stripes' are read on
+    the workflow's arm64 painter, whose own rounding is coarser: there one value of 1.76
+    million is 6 apart, and the approved blur itself is up to 10 from x86_64's, 4.6 in the
+    middle.) The bare blur is allowed that much
+    probably because its picture is kept in 8 bits at a quarter of each side and the saturation
+    then stretches the steps of that 2.4 times (not shown). As the content moves a pixel a
+    frame, a frame differs from the last by at most 1 more than the old way's does (0.1 more in
+    the middle).
+
+    Small materials too, at scale 1 and 1.5, bare and under both tints (those at 1.5): a strip
+    24 points high over the whole width and a box of 60 by 40 points at an odd place, across the
+    red and the blue. There, bare over the stripes, the middle may be 0.85: these are the finest
+    stripes alone, and it is as far from 0.7 at 96 points high as at 24.
+
+    At the screen's own edges, at scale 1, 1.5 and 2, and under both tints at 1.5: a strip along
+    the top and one along the bottom, and a box in two corners. Each is the old way's by the same bound, inside and at
+    the edges, and at each edge it touches both are the approved blur of the whole screen there."""
+    if renderer != "gles":
+        return
+    looks = (("bare", "03000000", 4, 0.65), ("light", "ccffffff", 2, 0.5), ("dark", "c21e1e1e", 2, 0.5))
+    for scale, (look, tint, most_apart, mean_apart) in itertools.product((1, 1.5, 2), looks):
+        if look != "bare" and scale != 1.5:
+            continue
+        global SIZE
+        name, bare = f"{renderer} s{scale} {look}", look == "bare"
+        rt = os.path.join(work, f"{renderer}-blur-look-s{scale}-{look}")
+        os.mkdir(rt, 0o700)
+        size0, SIZE = SIZE, (round(SIZE[0] * scale), round(SIZE[1] * scale))
+        # The bare looks end with surfaces over everything: those are a shell process's to make.
+        listener, sock = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM), os.path.join(rt, "shell.sock")
+        listener.bind(sock)
+        listener.listen(4)
+        try:
+            comp, ctl, cenv, log = start(renderer, target, rt, f"{renderer}-blur-look-s{scale}-{look}", {"ROUGE_COMPOSITOR_TEST_INPUT": "1"},
+                                         ("--no-shell-folders", "--scale", str(scale), "--shell", f"{os.path.join(target, 'examples', 'probe-client')} --connect {sock}"))
+        finally:
+            SIZE = size0
+        probes = []
+        try:
+            shell = ShellProbe(listener)
+            probes.append(shell)
+            listener.close()
+            # A picture is of the last frame drawn, so each change is waited for by the frame
+            # that holds it. Nothing else is pending when one is made: the last was waited for.
+            def settled(act):
+                """A change that needs no new blur, or may need none: a frame after it."""
+                f0 = frames(ctl)
+                act()
+                assert wait_for(lambda: frames(ctl) > f0, 10, 0.005), "no frame drawn"
+
+            def made(act):
+                """A change that a blur is made for: the frame that made it."""
+                before = blurs()
+                act()
+                assert wait_for(lambda: blurs() > before, 10, 0.005), f"no blur made for this change: {before}"
+
+            def opened(line):
+                pr = Probe(target, cenv)
+                probes.append(pr)
+                before = {w["id"] for w in ask(ctl, {"cmd": "windows"})["windows"]}
+                pr(line)
+                got = wait_for(lambda: next((w for w in ask(ctl, {"cmd": "windows"})["windows"] if w["id"] not in before and w["mapped"]), None), 5)
+                return pr, got
+
+            def blurs():
+                return ask(ctl, {"cmd": "material"})["stats"]["blurs"]
+
+            behind, _ = opened("toplevel 1100 700 202020")
+            # Bare (03: nothing painted at all), what is seen is the blur alone.
+            front, at = opened(f"toplevel 620 420 {tint}")
+            front("material win rects 0 0 620 420 0")
+            made(lambda: front("material win commit"))
+            x0, y0, x1, y1 = (round(v * scale) for v in (at["x"], at["y"], at["x"] + at["width"], at["y"] + at["height"]))
+
+            counted = [blurs()]
+            # The way last asked for, while the material is on.
+            asked = [None]
+
+            def taken(keep=None, box=None):
+                """A part of the output by rows: the front window's, or `box` (x, y, width, height)."""
+                png = ask(ctl, {"cmd": "picture", "rect": box or [x0, y0, x1 - x0, y1 - y0]}, timeout=30)["png"]
+                if PICTURES[0] and keep:
+                    with open(os.path.join(PICTURES[0], keep + ".png"), "wb") as f:
+                        f.write(png)
+                return [bytes(row) for row in png_rgba(png)[2]]
+
+            def shown(old, keep=None, box=None):
+                """The blur by the old way or the new; a blur was made since the last one taken."""
+                wait = made if asked[0] not in (None, old) else settled
+                wait(lambda: ask(ctl, {"cmd": "set_material", "on": True, "last_step": old}))
+                asked[0] = old
+                before, counted[0] = counted[0], blurs()
+                assert counted[0] > before, f"no blur made for this picture: {before} and {counted[0]}"
+                return taken(keep, box)
+
+            def apart(a, b):
+                """The largest and the mean difference of a color channel."""
+                most, total, n = 0, 0, 0
+                for ra, rb in zip(a, b):
+                    for c in (0, 1, 2):
+                        d = [abs(p - q) for p, q in zip(ra[c::4], rb[c::4])]
+                        most, total, n = max(most, max(d)), total + sum(d), n + len(d)
+                return most, total / n
+
+            for kind in ("stripes", "noise", "text", "ramp", "halves"):
+                made(lambda: behind(f"paint {kind} 0"))
+                settled(lambda: ask(ctl, {"cmd": "set_material", "on": False}))
+                asked[0] = None
+                plain = taken(f"{kind}-s{scale}-{look}-plain")
+                old, new = shown(True, f"{kind}-s{scale}-{look}-old"), shown(False, f"{kind}-s{scale}-{look}-new")
+                # What is compared is a blur of what is behind: neither black nor the content as it is.
+                # (A tint leaves too little of the gradient to say so by the same figures.)
+                lit = max(max(max(r[c::4]) for r in old) for c in (0, 1, 2))
+                off = apart(old, plain)[1]
+                least = 1 if bare else 0
+                check(lit > 20 and off > least, f"{name}: {kind}: the old way's picture is a blur of what is behind: {lit} of 255 at its brightest (want over 20), {off:.1f} from the content as it is (want over {least})")
+                if kind == "halves" and bare:
+                    row = old[len(old) // 2]
+                    red, blue = row[0::4], row[2::4]
+                    check(red[0] > blue[0] + 80 and blue[-1] > red[-1] + 80 and any(abs(r - b) < 60 for r, b in zip(red, blue)),
+                          f"{name}: a red half beside a blue one is red, mixed near the border and blue: ({red[0]}, {blue[0]}) to ({red[-1]}, {blue[-1]})")
+                most, mean = apart(old, new)
+                bound, middle = (6, 0.7) if bare and kind == "stripes" else (most_apart, mean_apart)
+                check(most <= bound and mean <= middle,
+                      f"{name}: {kind}: the new blur is the old to sight: {most} of 255 at most (want {bound}), {mean:.3f} in the middle (want {middle})")
+            for kind in ("stripes", "halves") if bare else ():
+                changes = {}
+                for old in (True, False):
+                    seen = []
+                    for shift in range(4):
+                        made(lambda: behind(f"paint {kind} {shift}"))
+                        seen.append(shown(old))
+                    pairs = [apart(a, b) for a, b in zip(seen, seen[1:])]
+                    changes[old] = (max(p[0] for p in pairs), max(p[1] for p in pairs))
+                check(changes[True][1] > 0, f"{name}: {kind} moving a pixel a frame: the old way's picture moves with it ({changes[True][0]} of 255 at most, {changes[True][1]:.3f} in the middle)")
+                check(changes[False][0] <= changes[True][0] + 1 and changes[False][1] <= changes[True][1] + 0.1,
+                      f"{name}: {kind} moving a pixel a frame: the picture changes by {changes[False][0]} of 255 at most, {changes[False][1]:.3f} in the middle; "
+                      f"the old way {changes[True][0]} and {changes[True][1]:.3f}")
+            if scale != 2:
+                # Where the red half of `halves` ends and the blue begins, in the front window.
+                front.close()
+                probes.remove(front)
+                front, at = opened(f"toplevel 800 420 {tint}")
+                under = next(w for w in ask(ctl, {"cmd": "windows"})["windows"] if w["width"] == 1100)
+                border = under["x"] + 400 - at["x"]
+                for what, (rx, ry, rw, rh) in (("a strip 24 points high over the whole width", (0, 101, at["width"], 24)), ("a box of 60 by 40 points", (border - 29, 137, 60, 40))):
+                    x0, y0, x1, y1 = (round(v * scale) for v in (at["x"] + rx, at["y"] + ry, at["x"] + rx + rw, at["y"] + ry + rh))
+                    front(f"material win rects {rx} {ry} {rw} {rh} 0")
+                    made(lambda: front("material win commit"))
+                    for kind in ("stripes", "halves"):
+                        made(lambda: behind(f"paint {kind} 1"))
+                        old, new = shown(True, f"{kind}-s{scale}-{rw}x{rh}-old"), shown(False, f"{kind}-s{scale}-{rw}x{rh}-new")
+                        lit = max(max(max(r[c::4]) for r in old) for c in (0, 1, 2))
+                        most, mean = apart(old, new)
+                        bound, middle = (6, 0.85) if bare and kind == "stripes" else (most_apart, mean_apart)
+                        check(lit > 20 and most <= bound and mean <= middle,
+                              f"{name}: {what}, {kind}: the new blur is the old to sight: {most} of 255 at most (want {bound}), {mean:.3f} in the middle (want {middle}), {lit} at its brightest")
+            # Materials at the screen's own edges, where the pictures the blur is drawn from end:
+            # each against the approved way's, and both against the approved blur of a material
+            # over the whole screen at the same place.
+            for pr in (front, behind):
+                pr.close()
+                probes.remove(pr)
+            behind, _ = opened("toplevel 800 600 202020 fullscreen")
+            def put(anchor, w, h):
+                """A surface over everything, a material over all of it."""
+                r = shell(f"layer edge overlay {w} {h} {tint} anchor={anchor}")
+                assert r.startswith("configured"), r
+                shell(f"material layer:edge rects 0 0 {w} {h} 0")
+                made(lambda: shell("material layer:edge commit"))
+
+            def gone():
+                shell("material layer:edge destroy")
+                settled(lambda: shell("layer-destroy edge"))
+
+            def part(rows, x, y, w, h):
+                return [r[x * 4 : (x + w) * 4] for r in rows[y : y + h]]
+
+            kinds = ("stripes", "halves", "bands")
+            materials = (("a strip along the top", "tlr", (0, 0, 800, 24)), ("a strip along the bottom", "blr", (0, 576, 800, 24)),
+                         ("a box in the top left corner", "tl", (0, 0, 60, 40)), ("a box in the bottom right corner", "br", (740, 560, 60, 40)))
+            # The whole screen's blur where each of them will be.
+            whole = {}
+            put("tblr", 800, 600)
+            for kind in kinds:
+                made(lambda: behind(f"paint {kind} 1"))
+                for i, (_, anchor, rect) in enumerate(materials):
+                    at, keep = [round(v * scale) for v in rect], f"{kind}-s{scale}-whole-{anchor}"
+                    whole[kind, anchor] = shown(True, keep, at) if i == 0 else taken(keep, at)
+            gone()
+            # The most over its bound at each edge, of each of the two comparisons: (over, most,
+            # bound, what).
+            worst = {}
+            for what, anchor, (rx, ry, rw, rh) in materials:
+                put(anchor, rw, rh)
+                at = [round(v * scale) for v in (rx, ry, rw, rh)]
+                for kind in kinds:
+                    made(lambda: behind(f"paint {kind} 1"))
+                    old, new = (shown(way, f"{kind}-s{scale}-{anchor}-{'old' if way else 'new'}", at) for way in (True, False))
+                    there = whole[kind, anchor]
+                    bound = 5 if bare and kind == "stripes" else most_apart
+                    edges = [("whole", (0, 0, at[2], at[3]))]
+                    edges += [("left", (0, 0, 2, at[3]))] if rx == 0 else []
+                    edges += [("right", (at[2] - 2, 0, 2, at[3]))] if rx + rw == 800 else []
+                    edges += [("top", (0, 0, at[2], 2))] if ry == 0 else []
+                    edges += [("bottom", (0, at[3] - 2, at[2], 2))] if ry + rh == 600 else []
+                    for edge, box in edges:
+                        o, n, t = (part(rows, *box) for rows in (old, new, there))
+                        # The new way against the old, on the same surface: the same bound everywhere.
+                        most = apart(n, o)[0]
+                        worst[edge, "old"] = max(worst.get((edge, "old"), (-256,)), (most - bound, most, bound, f"{what}, {kind}"))
+                        # Both against the whole screen's, at the edges alone: at its inner border a
+                        # small surface differs from the whole screen's in the old way too.
+                        if edge != "whole":
+                            most = max(apart(o, t)[0], apart(n, t)[0])
+                            worst[edge, "screen"] = max(worst.get((edge, "screen"), (-256,)), (most - bound, most, bound, f"{what}, {kind}"))
+                    lit = max(max(max(r[c::4]) for r in there) for c in (0, 1, 2))
+                    assert lit > 20, f"{what}, {kind}: nothing to see: {lit}"
+                gone()
+            for (edge, against), (over, most, bound, what) in sorted(worst.items()):
+                where = "in all of it" if edge == "whole" else f"at the screen's {edge} edge"
+                than = "the old way's picture" if against == "old" else "the whole screen's blur there"
+                check(over <= 0, f"{name}: a material at the screen's edges, {where}, against {than}: {most} of 255 apart at most (want {bound}), {what}")
+        finally:
+            for pr in probes:
+                pr.close()
+            stop(comp, log)
+
+
+def material_move(renderer, target, work):
+    """T1512: a window with a material is dragged, over a translucent window as
+    large as the screen with a material and a shadow of its own. OpenGL ES: over
+    things at rest one wide picture is made and each frame takes its part, and at
+    rest it goes. Both painters: what is seen of a place is the same from
+    wherever the blur is made (the grid is the output's), within 3 levels of 255.
+    What changes behind in mid-drag is blurred in the frame that shows it, and
+    what keeps changing never costs a wide picture. The things behind are as far
+    apart as colors are, so that a pixel's shift shows. At scale 1, 1.5 and 2."""
+    from operator import sub
+    CLEAR, BOUND, REST = "10ffffff", 3, 0.5
+    LARGE, SMALL = (480, 360), (200, 140)
+    gles = renderer == "gles"
+    probe_bin = os.path.abspath(os.path.join(target, "examples", "probe-client"))
+    tp = os.path.abspath(os.path.join(target, "examples", "test-painter"))
+    global SIZE
+    size0 = SIZE
+
+    def run_at(scale):
+        global SIZE
+        name, run = f"{renderer} s{scale}", f"{renderer}-material-move-{scale}"
+        rt = os.path.join(work, run)
+        os.mkdir(rt, 0o700)
+        sock = os.path.join(rt, "probe.sock")
+        listener = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+        listener.bind(sock)
+        listener.listen(2)
+        SIZE = (round(size0[0] * scale), round(size0[1] * scale))
+        try:
+            comp, ctl, cenv, log = start(renderer, target, rt, run, {"ROUGE_COMPOSITOR_TEST_INPUT": "1"},
+                                         ("--no-shell-folders", "--scale", str(scale), "--shell", f"{probe_bin} --connect {sock}",
+                                          "--shell", f"{tp} --set s --design-shadow"))
+        finally:
+            SIZE = size0
+        probes = []
+
+        def windows():
+            return ask(ctl, {"cmd": "windows"})["windows"]
+
+        def place(wid):
+            return next(((w["x"], w["y"]) for w in windows() if w["id"] == wid), None)
+
+        def stats():
+            return ask(ctl, {"cmd": "material"})["stats"]
+
+        def passes():
+            """The frames drawn, and the passes that found nothing to draw."""
+            f = ask(ctl, {"cmd": "frames"})["frames"]
+            return f["drawn"] + f["empty"]
+
+        def settled():
+            """No frame for a quarter of a second."""
+            return wait_for(lambda: (lambda f: (time.sleep(0.25), frames(ctl) == f)[1])(frames(ctl)), 6, 0)
+
+        def window(size, at, color=CLEAR, material=True):
+            """A window at a place; its material is set only there, so that its
+            first picture is of its box."""
+            pr = Probe(target, cenv)
+            probes.append(pr)
+            before = {w["id"] for w in windows()}
+            for c in (f"toplevel {size[0]} {size[1]} {color}", f"shape drag 0 0 {size[0]} 40", "shape commit"):
+                pr(c)
+            wid = wait_for(lambda: next((w["id"] for w in windows() if w["id"] not in before and w["mapped"]), None), 5)
+            x, y = place(wid)
+            ask(ctl, {"cmd": "test_drag", "x": x + 60, "y": y + 15, "to_x": at[0] + 60, "to_y": at[1] + 15})
+            wait_for(lambda: place(wid) == at, 5)
+            if material:
+                pr(f"material win rects 0 0 {size[0]} {size[1]} 0")
+                pr("material win commit")
+            settled()
+            return pr, wid
+
+        def gone(pr):
+            pr.close()
+            probes.remove(pr)
+            settled()
+
+        def picture(at=None, size=None):
+            """The output's last frame, or the part of it at `at`, as bytes: a
+            drag does not wait for them to be read."""
+            box = [] if at is None else [round(at[0] * scale), round(at[1] * scale), round(size[0] * scale), round(size[1] * scale)]
+            return ask(ctl, {"cmd": "picture", **({"rect": box} if box else {})}, timeout=30)["png"]
+
+        def apart(a, b):
+            """How far two pictures are apart at their worst, below a window's
+            bar, where the pointer is."""
+            (w, h, a), (_, _, b) = png_rgba(a), png_rgba(b)
+            top = round(50 * scale)
+            return max((max(map(abs, map(sub, p, q))) if p != q else 0) for p, q in zip(a[top:h], b[top:h]))
+
+        class Held:
+            """A window held by its bar and moved a few points a frame."""
+
+            def __init__(self, wid, step, wait=0.6):
+                self.at, self.step, self.wid = place(wid), step, wid
+                # Past the double press's time (decorations.rs, DOUBLE_PRESS).
+                time.sleep(wait)
+                self.frames, self.steps = 0, 0
+                self.point("test_button", state="press")
+
+            def point(self, cmd, **more):
+                ask(ctl, {"cmd": cmd, "x": self.at[0] + 60, "y": self.at[1] + 15, **more})
+
+            def to(self, *way):
+                for end in way:
+                    (x, y), n = self.at, math.ceil(max(abs(end[0] - self.at[0]), abs(end[1] - self.at[1])) / self.step)
+                    for k in range(1, n + 1):
+                        self.at, f = (round(x + (end[0] - x) * k / n), round(y + (end[1] - y) * k / n)), frames(ctl)
+                        self.point("test_motion")
+                        self.steps += 1
+                        self.frames += bool(wait_for(lambda: frames(ctl) > f, 2, 0.004))
+                return place(self.wid) == self.at
+
+            def release(self):
+                self.point("test_button", state="release")
+
+        try:
+            bg = ShellProbe(listener)
+            bg("layer wall background 0 0 ff0000 anchor=tblr")
+            bg("layer right bottom 400 300 00ffff anchor=tr")
+            bg("layer low bottom 0 300 ffff00 anchor=blr")
+            # No line holds a window that is dragged past it; no blur on the
+            # processor is put off while it moves.
+            ask(ctl, {"cmd": "set_alignment", "hold": 0})
+            ask(ctl, {"cmd": "set_material", "on": True, "freeze": "off"})
+            window((760, 560), (20, 20))
+            # By each side of the output, far from any other color: that side's
+            # own, and nothing of the side across.
+            rows, seen = png_rgba(picture())[2], []
+            for at, color in (((200, 26), (255, 0, 0)), ((700, 26), (0, 255, 255)), ((26, 150), (255, 0, 0)), ((774, 150), (0, 255, 255)),
+                              ((100, 574), (255, 255, 0)), ((700, 574), (255, 255, 0))):
+                got, own = pixel(rows, round(at[0] * scale), round(at[1] * scale)), over(CLEAR, saturate(color))
+                seen.append((at, got, own, close(got, own, 4)))
+            check(all(ok for *_, ok in seen), f"{name}: the blur by the output's sides has that side's own color (at, seen, want): {[s[:3] for s in seen]} (edges)")
+            spot, _ = window((90, 70), (330, 260), "2060c0", material=False)
+
+            def fresh(size, at):
+                pr, _ = window(size, at)
+                whole, part, st = picture(), picture(at, size), stats()
+                gone(pr)
+                return whole, part, st
+            # The first two lie 7 by 5 points apart, no multiple of any halving;
+            # the third reads to the output's right and bottom edges; the last
+            # is partly off the output.
+            A, B, C, OFF = (97, 61), (104, 66), (300, 200), (430, 340)
+            want = {at: fresh(LARGE, at) for at in (A, B, C)}
+            # The place that both of them show, from each one's own blur.
+            both = (LARGE[0] - 7, LARGE[1] - 5)
+            pr, _ = window(LARGE, A)
+            one = picture(B, both)
+            gone(pr)
+            pr, _ = window(LARGE, B)
+            other = picture(B, both)
+            worst = apart(one, other)
+            check(worst <= BOUND and stats()["wide"] == 0,
+                  f"{name}: one place of the screen, blurred for a window here and for one 7 by 5 points on: {worst} levels apart at most (want {BOUND}) (grid)")
+            gone(pr)
+
+            step = 9 if gles else 60
+            pr, wid = window(LARGE, (40, 40))
+            s0, hand = stats(), Held(wid, step)
+            there = hand.to(A, B, C, OFF)
+            s1 = stats()
+            hand.release()
+            if gles:
+                made = s1["blurs"] - s0["blurs"]
+                check(there and hand.frames >= 40 and 1 <= made <= 2 and s1["wide"] == 1 and s1["failed"] == s0["failed"],
+                      f"{name}: a large window dragged over things at rest, {hand.steps} steps in {hand.frames} frames, its last place partly off the "
+                      f"output: {made} blurs (want 1 or 2), {s1['wide']} wide picture kept (blurs)")
+            # Back by another way, and seen in mid-drag.
+            hand, seen = Held(wid, step), []
+            for at in (B, A, C):
+                there = hand.to(at) and there
+                seen.append((at, picture(at, LARGE), stats()["wide"]))
+            hand.release()
+            worst = [apart(got, want[at][1]) for at, got, _ in seen]
+            wide = [w for _, _, w in seen]
+            check(there and max(worst) <= BOUND and wide == [int(gles)] * 3,
+                  f"{name}: three places reached by a drag, and by a window put there: {worst} levels apart at most (want {BOUND}); drawn from a wide "
+                  f"picture {wide} (same place)")
+            # At rest: its own picture again, the memory given back, no frame more.
+            rests = wait_for(lambda: stats()["wide"] == 0, 6 * REST, 0.05)
+            settled()
+            f0 = passes()
+            time.sleep(2 * REST)
+            f1, whole, held = passes(), picture(), stats()["bytes"]
+            same = png_rgba(whole)[2] == png_rgba(want[C][0])[2]
+            check(bool(rests) and same and held == want[C][2]["bytes"] and f1 == f0,
+                  f"{name}: at rest after the drag: the wide picture gone {bool(rests)}, the whole output as without a drag {same}, {held} bytes held "
+                  f"(without a drag {want[C][2]['bytes']}), {f1 - f0} passes in a second (at rest)")
+            if PICTURES[0]:
+                for what, png in (("mid-drag", seen[2][1]), ("put-there", want[C][1]), ("at-rest", whole)):
+                    with open(os.path.join(PICTURES[0], f"material-move-{renderer}-{scale}-{what}.png"), "wb") as f:
+                        f.write(png)
+            gone(pr)
+
+            if gles:
+                # A small one's wide picture is a part of the output, made again
+                # as the drag comes near its end.
+                D, E = (300, 230), (431, 262)
+                put = {at: fresh(SMALL, at)[1] for at in (D, E)}
+                pr, wid = window(SMALL, (120, 180))
+                s0, hand, seen = stats(), Held(wid, 8), []
+                for at in (D, E):
+                    there = hand.to(at)
+                    seen.append((there, apart(picture(at, SMALL), put[at]), stats()["wide"]))
+                hand.to((560, 300))
+                hand.release()
+                s1 = stats()
+                made, wide = s1["blurs"] - s0["blurs"], s1["wide_blurs"] - s0["wide_blurs"]
+                check(all(t and w <= BOUND and k == 1 for t, w, k in seen) and 2 <= wide <= made <= hand.frames // 3,
+                      f"{name}: a small window dragged for {hand.frames} frames: {made} blurs, {wide} of them wide (want 2 to {hand.frames // 3}); in two "
+                      f"places {[w for _, w, _ in seen]} levels apart at most from one put there (want {BOUND}) (small)")
+                gone(pr)
+            if scale != 1:
+                return
+
+            def forced(at, size):
+                """The same frame with every blur made again, each of its box."""
+                ask(ctl, {"cmd": "bench", "frames": 1, "reblur": True}, timeout=60)
+                got = picture(at, size)
+                settled()
+                return got
+            # What changes behind in mid-drag: blurred in the one frame that
+            # shows it, its box alone.
+            pr, wid = window(LARGE, (40, 40))
+            hand, seen = Held(wid, step), []
+            for k, rgb in enumerate(("c06020", "20c060", "2060c0")):
+                hand.to((90 + 20 * k, 80), (100 + 20 * k, 85))
+                was, at = picture(hand.at, LARGE), hand.at
+                hand.to((at[0] + 5, at[1]), at)
+                s0, f0, t0 = stats(), frames(ctl), time.monotonic()
+                said = spot(f"repaint xrgb ff{rgb}")
+                wait_for(lambda: frames(ctl) > f0, 3, 0.004)
+                after = round(1000 * (time.monotonic() - t0))
+                got = picture(hand.at, LARGE)
+                time.sleep(0.1)
+                s1, f1 = stats(), frames(ctl)
+                seen.append((said, after, s0["wide"], f1 - f0, s1["blurs"] - s0["blurs"], s1["wide_blurs"] - s0["wide_blurs"], apart(got, was),
+                             apart(got, forced(hand.at, LARGE))))
+            check(all((said, wide, n, made, more) == ("ok", int(gles), 1, 1, 0) and after < 400 and moved > 20 and off <= BOUND
+                      for said, after, wide, n, made, more, moved, off in seen),
+                  f"{name}: a window behind changes in mid-drag, three times: said, ms from the last move, wide picture, frames, blurs, wide ones, levels changed, "
+                  f"levels apart from every blur made again (want ok, under 400, {int(gles)}, 1, 1, 0, over 20, at most {BOUND}): {seen} (change)")
+            # What changes in every frame: a blur of the box a frame at most, as
+            # with no wide picture.
+            # (Each change sent by hand: a window wholly behind another is asked
+            # for a new frame once a second only.)
+            def plays(ways):
+                for k, at in enumerate(ways):
+                    spot(f"repaint xrgb ff{('c06020', '20c060')[k % 2]}")
+                    hand.to(at)
+            plays([(120, 80), (125, 82), (130, 84)])
+            # (Frames first here and last below: one drawn between the two
+            # questions is a frame with no blur, never a blur with no frame.)
+            f0, s0, t0 = frames(ctl), stats(), time.monotonic()
+            plays([(130 - 4 * k, 84 - k) for k in range(1, 25)])
+            s1, f1, took = stats(), frames(ctl), time.monotonic() - t0
+            hand.release()
+            made, wide, n = s1["blurs"] - s0["blurs"], s1["wide_blurs"] - s0["wide_blurs"], f1 - f0
+            check(took / 24 < 0.09 and 24 <= made <= n and wide == 0,
+                  f"{name}: a window behind that changes at every step of a drag, 24 times, {1000 * took / 24:.0f} ms apart (want under 90): {made} blurs in "
+                  f"{n} frames (want 24 or more, one a frame at most), {wide} of them wide (want none) (plays)")
+            gone(pr)
+            if not gles:
+                return
+            # What changes past the reach of the window's blur, in the wide
+            # picture alone, costs nothing until the window comes near it.
+            pr, wid = window(SMALL, (10, 230))
+            spot("repaint xrgb ff00ffff")
+            settled()
+            hand = Held(wid, 5)
+            hand.to((30, 230))
+            s0, f0 = stats(), frames(ctl)
+            said = spot("repaint xrgb ffff0000")
+            wait_for(lambda: frames(ctl) > f0, 3, 0.004)
+            time.sleep(0.1)
+            s1 = stats()
+            hand.to((75, 230))
+            s2, got = stats(), picture(hand.at, SMALL)
+            off = apart(got, forced(hand.at, SMALL))
+            hand.release()
+            none, then = s1["blurs"] - s0["blurs"], s2["blurs"] - s1["blurs"]
+            check(said == "ok" and s0["wide"] == 1 and none == 0 and then >= 1 and off <= BOUND,
+                  f"{name}: a window changes past the reach of the dragged one's blur ({said}): {none} blurs then (want 0), {then} on the way there (want 1 "
+                  f"or more), {off} levels apart from every blur made again (want {BOUND}) (elsewhere)")
+            gone(pr)
+            # Locked before the wide picture goes: no material is drawn under
+            # the cover, and nothing asks for a frame. A lock takes longer to
+            # close than the picture stays, but for one that was just opening,
+            # which is whole at once (lock.rs, `after`): so the window is
+            # dragged while the lock opens.
+            pr, wid = window(LARGE, (40, 40))
+            stage = lambda cmd: ask(ctl, {"cmd": cmd})["lock"]["stage"]
+            stage("lock")
+            wait_for(lambda: stage("lock_state") == "locked", 5)
+            opens = stage("unlock")
+            hand = Held(wid, step, wait=0)
+            there = hand.to((100, 80))
+            hand.release()
+            wide, locked = stats()["wide"], stage("lock")
+            time.sleep(4 * REST)
+            f0 = passes()
+            time.sleep(2 * REST)
+            f1, still = passes(), stats()["wide"]
+            check((opens, there, wide, locked, still) == ("opening", True, 1, "locked", 1) and f1 == f0,
+                  f"{name}: the lock {opens}, a window dragged {there}, {wide} wide picture, then the lock at once {locked}: two seconds after, {f1 - f0} passes "
+                  f"in a second (want none), {still} wide picture kept (locked)")
+        finally:
+            for pr in probes:
+                pr.close()
+            stop(comp, log)
+            listener.close()
+
+    for scale in (1, 1.5, 2):
+        run_at(scale)
+
+
+# Where pictures to look at are kept (`--pictures`); None: nowhere.
+PICTURES = [None]
+
+
+def fill_wallpaper(renderer, target, work):
+    """T816 with T810: the fills take the color of the wallpaper that the compositor draws. With
+    nothing asked, the tint is the gradient's own mean, and an opaque fill is the tone that the
+    design's code gives for it (kit/apps/prototypes/materials/wallpaper-tint.ts, `tint` at 0.3),
+    light and dark. With `--pictures`, the display at scale 1 and 2, light and dark, to look at: a
+    window that is all chrome, filled by the compositor, and the same with no tint. With no
+    wallpaper there is no tint."""
+    MEAN = "#5f5064"
+    LOOKS = {"light": ("e5e5e5", "cc", (0xe8, 0xe3, 0xea)), "dark": ("181818", "c2", (0x1a, 0x17, 0x1b))}
+    tp = os.path.abspath(os.path.join(target, "examples", "test-painter"))
+    global SIZE
+    size0 = SIZE
+    for scale, wall in ((1, True), (2, True), (1, False)):
+        name = f"{renderer} s{scale}{'' if wall else ' no wallpaper'}"
+        rt = os.path.join(work, f"{renderer}-fw-{scale}{'' if wall else 'n'}")
+        os.mkdir(rt, 0o700)
+        SIZE = (size0[0] * scale, size0[1] * scale)
+        try:
+            comp, ctl, cenv, log = start(renderer, target, rt, f"{renderer}-fw-{scale}{'' if wall else 'n'}", {"ROUGE_COMPOSITOR_TEST_INPUT": "1"},
+                                         ("--no-shell-folders", "--scale", str(scale), "--shell", f"{tp} --set s --design-shadow"), plain=not wall)
+        finally:
+            SIZE = size0
+        pr = None
+        try:
+            ask(ctl, {"cmd": "test_motion", "x": 1, "y": 1})
+            told = ask(ctl, {"cmd": "material"})["tint"]
+            check(told == (MEAN if wall else None), f"{name}: the fills are tinted by the wallpaper's own color: {told} (tint)")
+            for look, (rgb, alpha, tone) in LOOKS.items():
+                pr = Probe(target, cenv)
+                pr("material version 2")
+                pr("toplevel 560 380 03000000")
+                answers = [pr(c) for c in ("shape radius 18", "shape commit", "material win rects 0 0 560 380 0", f"material win fill {rgb}ff", "material win commit")]
+                bad = [a for a in answers if a != "ok"]
+                w = wait_for(lambda: next((w for w in ask(ctl, {"cmd": "windows"})["windows"] if w["mapped"]), None), 5)
+                at = [round((w["x"] + 280) * scale), round((w["y"] + 190) * scale), 1, 1]
+                want = tone if wall else tuple(int(rgb[k:k + 2], 16) for k in (0, 2, 4))
+                got = [None]
+
+                def there():
+                    got[0] = pixel(png_rgba(ask(ctl, {"cmd": "picture", "rect": at}, timeout=30)["png"])[2], 0, 0)
+                    return close(got[0], want, 1)
+                ok = wait_for(there, 3, 0.1)
+                check(ok and not bad, f"{name}: {look}: an opaque fill: {got[0]}, want {want}; answers that are not ok: {bad} (tone)")
+                if PICTURES[0] and wall:
+                    pr(f"material win fill {rgb}{alpha}")
+                    pr("material win commit")
+                    for color, tag in ((MEAN, ""), (None, "-untinted")):
+                        ask(ctl, {"cmd": "set_tint", "color": color})
+                        time.sleep(0.4)
+                        with open(os.path.join(PICTURES[0], f"fill-{look}-{scale}-{renderer}{tag}.png"), "wb") as out:
+                            out.write(ask(ctl, {"cmd": "picture"}, timeout=30)["png"])
+                    ask(ctl, {"cmd": "set_tint", "color": MEAN})
+                pr.close()
+                pr = None
+                wait_for(lambda: not ask(ctl, {"cmd": "windows"})["windows"], 5)
+        finally:
+            if pr:
+                pr.close()
+            stop(comp, log)
+
+
+def popup_exit(renderer, target, work):
+    """T769: a popup that asked for an exit (rouge_popup_exit_v1) is seen a moment more after it is
+    destroyed, as a picture the compositor keeps (leaving.rs), and is gone in every other way.
+    With the fade held at a moment (`hold_leaving`): at its start the screen is what it was with
+    the popup open, its material and fill included, at scale 1 and 1.5; half way it is half of the
+    popup over what is behind it, at the size the curve gives, about its middle; with reduced
+    motion, in place. Running: about a quarter of a second of frames, then none, and the screen as
+    before the popup. A submenu and its menu; a press and a key during the fade, for what is
+    behind; the window moved, and closed. At once: never asked, and taken back. The bounds, and an
+    exit the protocol has not. The picture's making and a frame's cost are recorded, not judged."""
+    import math
+    probe_bin = os.path.abspath(os.path.join(target, "examples", "probe-client"))
+    tp = os.path.abspath(os.path.join(target, "examples", "test-painter"))
+    size0 = SIZE
+
+    def look(ms):
+        """The strength and the size `ms` after it went (leaving.rs, Exit::Standard)."""
+        x = 2 * math.pi / 0.2 * ms / 1000
+        left = (1 + x) * math.exp(-x)
+        return left, 0.96 + 0.04 * left
+
+    def run_at(scale, part, env=None, painter=False):
+        """A compositor of its own for `part`, which gets it as an object."""
+        global SIZE
+        name = f"{renderer} s{scale}{' reduced' if env else ''}"
+        rt = os.path.join(work, f"{renderer}-exit-{part.__name__}-s{scale}")
+        os.mkdir(rt, 0o700)
+        sock = os.path.join(rt, "probe.sock")
+        listener = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+        listener.bind(sock)
+        listener.listen(2)
+        shells = ("--shell", f"{probe_bin} --connect {sock}") + (("--shell", f"{tp} --set s --design-shadow") if painter else ())
+        SIZE = (round(size0[0] * scale), round(size0[1] * scale))
+        try:
+            comp, ctl, cenv, log = start(renderer, target, rt, f"{renderer}-exit-s{scale}", {"ROUGE_COMPOSITOR_TEST_INPUT": "1", **(env or {})},
+                                         ("--no-shell-folders", "--scale", str(scale), *shells))
+        finally:
+            SIZE = size0
+        probes = []
+
+        class On:
+            pass
+        on = On()
+        on.name, on.ctl, on.scale, on.log = name, ctl, scale, os.path.join(rt, f"{renderer}-exit-s{scale}.log")
+
+        def windows():
+            return [w for w in ask(ctl, {"cmd": "windows"})["windows"] if w["mapped"]]
+
+        def new(cmd):
+            pr = Probe(target, cenv)
+            probes.append(pr)
+            before = {w["id"] for w in windows()}
+            pr("material version 2")
+            pr(cmd)
+            return pr, wait_for(lambda: next((w for w in windows() if w["id"] not in before), None), 5)
+
+        def settled():
+            """The screen once two pictures in a row are the same."""
+            last = [None]
+
+            def same():
+                now = png_rgba(ask(ctl, {"cmd": "picture"}, timeout=30)["png"])[2]
+                ok, last[0] = now == last[0], now
+                return ok
+            wait_for(same, 5, 0.1)
+            return last[0]
+
+        on.windows, on.new, on.settled = windows, new, settled
+        on.told = lambda: ask(ctl, {"cmd": "leaving"})["leaving"]
+        on.hold = lambda ms: ask(ctl, {"cmd": "hold_leaving", "ms": ms})
+        on.gone = lambda: bool(wait_for(lambda: not on.told()["leaving"], 3))
+        bg = None
+        try:
+            bg = ShellProbe(listener)
+            bg("layer wall background 0 0 4070a0 anchor=tblr")
+            ask(ctl, {"cmd": "test_motion", "x": 1, "y": 1})
+            part(on)
+        finally:
+            for pr in probes:
+                pr.close()
+            if bg:
+                bg.close()
+            stop(comp, log)
+            listener.close()
+
+    def apart(a, b, but=()):
+        """How far two screens are, the pixels `but` left out: the largest difference of a
+        channel, and where."""
+        worst = (0, None)
+        for y, (p, q) in enumerate(zip(a, b)):
+            if p != q:
+                d, i = max(((abs(u - v), i) for i, (u, v) in enumerate(zip(p, q)) if u != v and (i // 4, y) not in but), default=(0, 0))
+                if d > worst[0]:
+                    worst = (d, (i // 4, y))
+        return worst
+
+    def pictures(on):
+        """The start of the fade against the open popup; its end against the screen before it."""
+        p, w = on.new("toplevel 420 300 4a6a8a")
+        for c in ("shape radius 18", "shape commit"):
+            p(c)
+        for what, rgb, material in (("opaque", "22aa22", ()), ("a material and its fill", "03000000", ("rects 0 0 201 121 14", "fill ffffffcc", "commit"))):
+            before = on.settled()
+            p(f"popup-at 160 110 201 121 {rgb}")
+            for c in material:
+                p(f"material popup {c}")
+            p("popup-exit standard")
+            shown = on.settled()
+            seen = apart(before, shown)[0]
+            on.hold(0)
+            p("popup-destroy")
+            held, st = on.settled(), on.told()
+            edge = set()
+            if renderer == "pixman" and on.scale != 1 and not material:
+                # The CPU painter writes an opaque buffer that it scales with a dark line round it:
+                # the outermost pixels blended with nothing, and written over what is behind. The
+                # picture has the same share of the popup there, drawn over the window: so these
+                # pixels are judged for that, each between the popup's color and the window's.
+                x0, y0, x1, y1 = (round(v * on.scale) for v in (w["x"] + 70, w["y"] + 60, w["x"] + 271, w["y"] + 181))
+                edge = {(x, y) for y in range(y0 - 1, y1 + 2) for x in range(x0 - 1, x1 + 2) if not (x0 + 1 < x < x1 - 2 and y0 + 1 < y < y1 - 2)}
+                wrong = [(at, pixel(held, *at)) for at in sorted(edge)
+                         if not all(min(u, v) - 2 <= c <= max(u, v) + 2 for c, u, v in zip(pixel(held, *at), (0x22, 0xaa, 0x22), (0x4a, 0x6a, 0x8a)))]
+                check(not wrong, f"{on.name}: {what}: the {len(edge)} pixels along its outline are the popup's color and the window's mixed: {wrong[:3] or 'each'} (start)")
+            far = apart(shown, held, edge)
+            check(seen > 40 and len(st["leaving"]) == 1 and far[0] <= 2,
+                  f"{on.name}: {what}: the popup gone, its fade held at its start: the screen as with it open, {far[0]} apart at most "
+                  f"(at {far[1]}; the popup itself {seen}), {st['leaving']} (start)")
+            on.hold(None)
+            ended, after = on.gone(), on.settled()
+            far = apart(before, after)
+            check(ended and far[0] == 0, f"{on.name}: {what}: the fade ended: {ended}, the screen as before the popup: {far} (end)")
+
+    def halfway(on, sized=True):
+        """Partway: the popup's share, and its place."""
+        p, w = on.new("toplevel 420 300 dfe6ee")
+        window = (0xdf, 0xe6, 0xee)
+        for ms in (53, 100):
+            p("popup-at 160 110 200 120 22aa22")
+            p("popup-exit standard")
+            on.settled()
+            on.hold(ms)
+            p("popup-destroy")
+            rows, st = on.settled(), on.told()["leaving"]
+            u = ms / 180
+            strength, size = look(ms) if sized else (1 - u * u * (3 - 2 * u), 1.0)
+            want = tuple(round(a * strength + b * (1 - strength)) for a, b in zip((0x22, 0xaa, 0x22), window))
+            # Its middle is the window's point (170, 120) (the probe's `popup-at`).
+            mx, my = w["x"] + 170, w["y"] + 120
+            x0, y0 = round(mx - 100 * size), round(my - 60 * size)
+            x1, y1 = round(mx + 100 * size), round(my + 60 * size)
+            got = pixel(rows, mx, my)
+            check(len(st) == 1 and abs(st[0]["strength"] - strength) < 0.002 and abs(st[0]["size"] - size) < 0.001 and close(got, want, 3),
+                  f"{on.name}: {ms} ms after it went: {got} in its middle, want {want}; {st}, want {strength:.3f} and {size:.4f} (part)")
+            edges = {"left": ((x0 + 1, my), (x0 - 2, my)), "right": ((x1 - 2, my), (x1 + 1, my)),
+                     "top": ((mx, y0 + 1), (mx, y0 - 2)), "bottom": ((mx, y1 - 2), (mx, y1 + 1))}
+            wrong = {k: (pixel(rows, *i), pixel(rows, *o)) for k, (i, o) in edges.items()
+                     if not close(pixel(rows, *i), want, 3) or not close(pixel(rows, *o), window, 3)}
+            check(not wrong, f"{on.name}: {ms} ms after it went, from ({x0}, {y0}) to ({x1}, {y1}) and no further: {wrong or 'each edge'} (place)")
+            on.hold(None)
+            on.gone()
+
+    def in_place(on):
+        halfway(on, sized=False)
+
+    def undrawn(on):
+        """Committed and gone before a frame has drawn it: the picture has the material of the
+        last frame, in both directions (T1560)."""
+        p, _ = on.new("toplevel 420 300 dfe6ee")
+        for what, had, then in (("a material cut a row shorter", ("rects 0 0 200 120 14", "fill ffffff40", "commit"), ("rects 0 0 200 119 14",)),
+                                ("a material set where there was none", (), ("rects 0 0 200 120 14", "fill ffffffcc")),
+                                ("the material object destroyed", ("rects 0 0 200 120 14", "fill ffffff40", "commit"), ("destroy",)),
+                                ("the fill changed alone", ("rects 0 0 200 120 14", "fill ffffff40", "commit"), ("fill 00ff0080",))):
+            on.settled()
+            # Over the window's edge and the wall, so that a blur shows.
+            p("popup-at 320 110 200 120 03000000")
+            for c in had:
+                p(f"material popup {c}")
+            p("popup-exit standard")
+            shown = on.settled()
+            for c in then:
+                p(f"material popup {c}")
+            on.hold(0)
+            p("popup-destroy committed")
+            held, st = on.settled(), on.told()
+            far = apart(shown, held)
+            check(len(st["leaving"]) == 1 and far[0] <= 2,
+                  f"{on.name}: {what}, committed and gone at once: the screen as the last frame showed it, {far[0]} apart at most (at {far[1]}) (undrawn)")
+            on.hold(None)
+            on.gone()
+
+    def ways(on):
+        """What happens during a fade, and what does not have one."""
+        ctl, name = on.ctl, on.name
+        p, w = on.new("toplevel 420 300 dfe6ee")
+
+        # At its own pace: frames for about a quarter of a second, then none.
+        before = on.settled()
+        p("popup-at 160 110 200 120 22aa22")
+        p("popup-exit standard")
+        on.settled()
+        f0, t0 = frames(ctl), time.monotonic()
+        p("popup-destroy")
+        n0 = len(on.told()["leaving"])
+        ended = on.gone()
+        took = time.monotonic() - t0
+        time.sleep(0.2)
+        f1 = frames(ctl)
+        time.sleep(0.8)
+        f2 = frames(ctl)
+        check(n0 == 1 and ended and 5 <= f1 - f0 <= 24 and f2 == f1,
+              f"{name}: a fade on its own: {f1 - f0} frames, ended in {took * 1000:.0f} ms, then {f2 - f1} frames in 0.8 s (idle)")
+        far = apart(before, on.settled())
+        check(far[0] == 0, f"{name}: after it the screen is as before: {far} (idle)")
+
+        # Never asked, and taken back: at once.
+        for what, asks in (("never asked", ()), ("asked and taken back", ("popup-exit standard", "popup-exit none"))):
+            on.hold(0)
+            p("popup-at 160 110 200 120 22aa22")
+            for c in asks:
+                p(c)
+            on.settled()
+            p("popup-destroy")
+            far, st = apart(before, on.settled()), on.told()
+            check(far[0] == 0 and not st["leaving"], f"{name}: {what}: gone at once: {far}, {st['leaving']} (at once)")
+            on.hold(None)
+
+        # A submenu, then its menu, each held where it was; then both in one batch. Both have the
+        # grab: a press during the fade is the window's, and so is the keyboard.
+        def nested():
+            ask(ctl, {"cmd": "test_click", "x": w["x"] + 380, "y": w["y"] + 270})
+            r = p("popup-at 160 110 200 120 22aa22 grab last"), p("submenu 80 60 aa2222 grab last")
+            p("popup-exit standard")
+            p("popup-exit standard submenu")
+            return r, on.settled()
+        r, shown = nested()
+        on.hold(0)
+        p("submenu-destroy")
+        far1, n1 = apart(shown, on.settled()), len(on.told()["leaving"])
+        p("popup-destroy")
+        far2, n2 = apart(shown, on.settled()), len(on.told()["leaving"])
+        check(r == ("ok done 0", "ok done 0") and (n1, n2) == (1, 2) and far1[0] <= 2 and far2[0] <= 2,
+              f"{name}: a submenu gone, then its menu, both held at their start: the screen as with both open: {far1}, {far2}, {n1} then {n2} leaving, {r} (submenu)")
+        kf, g = p("kfocus"), ask(ctl, {"cmd": "info"}).get("grabs")
+        p("keys-on")
+        b0 = p("pointer").split()
+        ask(ctl, {"cmd": "test_click", "x": w["x"] + 170, "y": w["y"] + 120})
+        b1 = p("pointer").split()
+        ask(ctl, {"cmd": "test_key", "code": 30})
+        k = p("keys-on")
+        check(kf == "kfocus main" and g == {"pointer": False, "keyboard": False} and int(b1[3]) - int(b0[3]) == 2 and b1[5:7] == ["170", "120"]
+              and k == "keys-on main" and len(on.told()["leaving"]) == 2,
+              f"{name}: a press and a key where the menu is still seen: the window's ({' '.join(b0)} -> {' '.join(b1)}, {k}; {kf}, grabs {g}) (input)")
+        on.hold(None)
+        on.gone()
+        r, shown = nested()
+        on.hold(0)
+        p("popup-destroy")
+        far, n = apart(shown, on.settled()), len(on.told()["leaving"])
+        check(n == 2 and far[0] <= 2, f"{name}: a submenu and its menu gone in one batch: {n} leaving, the screen as with both open: {far} (submenu)")
+
+        # A press on another client's surface (the wall) dismisses the menu: it is seen leaving while
+        # its client still has it, and its client destroying it after makes no second picture.
+        on.hold(None)
+        on.gone()
+        ask(ctl, {"cmd": "test_click", "x": w["x"] + 380, "y": w["y"] + 270})
+        r = p("popup-at 160 110 200 120 22aa22 grab last")
+        p("popup-exit standard")
+        # The pointer is where the press will be, and its own picture there is not judged.
+        ask(ctl, {"cmd": "test_motion", "x": 2, "y": 2})
+        arrow = {(x, y) for x in range(40) for y in range(40)}
+        shown = on.settled()
+        on.hold(0)
+        s0 = on.told()["stats"]["made"]
+        ask(ctl, {"cmd": "test_click", "x": 2, "y": 2})
+        far1, n1 = apart(shown, on.settled(), arrow), on.told()["stats"]["made"] - s0
+        done = p("popup-done")
+        p("popup-destroy")
+        far2, n2 = apart(shown, on.settled(), arrow), on.told()["stats"]["made"] - s0
+        check(r == "ok done 0" and (n1, n2) == (1, 1) and far1[0] <= 2 and far2[0] <= 2,
+              f"{name}: a menu dismissed by a press outside: the screen as with it open, {far1} before its client destroys it "
+              f"and {far2} after; {n1} then {n2} pictures made ({r}, {done}) (dismissed)")
+
+        # Hidden, its surface kept, and asked for again on it without ever being shown.
+        on.hold(None)
+        on.gone()
+        p("popup-at 160 110 200 120 22aa22")
+        p("popup-exit standard")
+        on.settled()
+        s0 = on.told()["stats"]["made"]
+        p("popup-hide")
+        r = p("popup-blink 5")
+        made = on.told()["stats"]["made"] - s0
+        check(r == "ok" and made == 1, f"{name}: a menu hidden, then five on its surface that are never shown: {made} picture made, want 1 ({r}) (reused)")
+
+        # The window moved meanwhile: they go with it. Then its client gone: so are they.
+        on.hold(None)
+        on.gone()
+        p("popup-at 160 110 200 120 22aa22")
+        p("popup-exit standard")
+        on.settled()
+        on.hold(0)
+        p("popup-destroy")
+        ask(ctl, {"cmd": "test_button", "x": w["x"] + 380, "y": w["y"] + 270, "state": "press"})
+        p("serial")  # read, so that the move is asked for with this press
+        p("move")
+        ask(ctl, {"cmd": "test_motion", "x": w["x"] + 340, "y": w["y"] + 230})
+        ask(ctl, {"cmd": "test_button", "x": w["x"] + 340, "y": w["y"] + 230, "state": "release"})
+        v, rows = next(v for v in on.windows() if v["id"] == w["id"]), on.settled()
+        by = (v["x"] - w["x"], v["y"] - w["y"])
+        spot, left = pixel(rows, v["x"] + 200, v["y"] + 150), pixel(rows, w["x"] + 269, w["y"] + 179)
+        check(by == (-40, -40) and close(spot, (0x22, 0xaa, 0x22), 2) and close(left, (0xdf, 0xe6, 0xee), 2),
+              f"{name}: the window moved by {by}: the menu seen with it, {spot}, and not where it was, {left} (moved)")
+        p.close()
+        ended = on.gone()
+        check(ended and not on.windows(), f"{name}: the client gone with its menu still seen: {on.told()['leaving']} leaving (closed)")
+
+        # Its client killed with a menu open; and a menu whose buffer can no longer be read, which
+        # the CPU painter finds as it makes the picture: that client is ended, and no one else.
+        for what in ("killed", "pool cut"):
+            p, w = on.new("toplevel 420 300 dfe6ee")
+            p("popup-at 160 110 200 120 22aa22")
+            p("popup-exit standard")
+            on.settled()
+            s0 = on.told()["stats"]["made"]
+            if what == "killed":
+                p.p.kill()
+                ok = wait_for(lambda: not on.windows(), 5) and on.gone()
+                check(ok, f"{name}: the client killed with its menu open: nothing leaves, {on.told()['leaving']} (closed)")
+                continue
+            p("pool-cut")
+            p("popup-destroy")
+            made = on.told()["stats"]["made"] - s0
+            check(made == (renderer == "gles") and ask(ctl, {"cmd": "info"}).get("ok"),
+                  f"{name}: a menu gone whose buffer cannot be read any more: {made} picture made, the compositor goes on (unreadable)")
+            p.close()
+            on.gone()
+
+        # The bounds, the fades held so that none ends meanwhile.
+        p, w = on.new("toplevel 420 300 dfe6ee")
+        for cmd, want in (("popup-flood 20 60 40 cc3333", (16, 4, 16 * 2400)), ("popup-flood 3 700 500 cc3333", (1, 2, 350000))):
+            on.hold(0)
+            s0 = on.told()["stats"]
+            p(cmd)
+            st = on.told()
+            got = (st["stats"]["made"] - s0["made"], st["stats"]["at_once"] - s0["at_once"], st["pixels"])
+            check(got == want, f"{name}: {cmd}: {got[0]} pictures of {got[2]} pixels together, {got[1]} popups at once "
+                               f"({st['stats']['why']}); want {want} (bounds)")
+            if want[0] == 1:
+                cost = lambda: sorted(ask(ctl, {"cmd": "bench", "frames": 30}, timeout=60)["ms"])[15]  # noqa: E731
+                with_ = cost()
+            on.hold(None)
+            on.gone()
+        print(f"    NOTE {name}: a picture of 700x500 made in {st['stats']['last_ms']:.1f} ms; a whole frame with it {with_:.2f} ms, "
+              f"without {cost():.2f} ms (recorded, not judged)", flush=True)
+
+        # An exit the protocol has not.
+        p("popup-at 160 110 200 120 22aa22")
+        r = p("popup-exit 7")
+        told = any("protocol error bad_exit" in line for line in open(on.log, errors="replace"))
+        check(r.startswith("dead") and told and ask(ctl, {"cmd": "info"}).get("ok"),
+              f"{name}: an exit numbered 7: {r}, logged: {told}; the compositor goes on (protocol)")
+
+    run_at(1, pictures, painter=True)
+    run_at(1.5, pictures, painter=True)
+    run_at(1, halfway)
+    run_at(1, in_place, env={"ROUGE_REDUCED_MOTION": "1"})
+    run_at(1, ways)
+    run_at(1, undrawn)
+
+
+def fills(renderer, target, work):
+    """T816: the material's fill (rouge_material_v1 version 2, set_fill; src/fill.rs): the client
+    leaves its material unpainted and the compositor paints the color it told, tinted by the
+    wallpaper's color. Over a background of one color, so that each picture is known: the fill
+    over the blur, light and dark, with no tint and with two, the tones the design's own code
+    gives (kit/apps/prototypes/materials/wallpaper-tint.ts). The fill is the same picture as a
+    client painting that color itself, the corners included. Never a hole: with the blur off,
+    failing, and past its caps, fullscreen and maximized, on a client that has stopped, on a
+    popup and on a layer surface. A new tint reaches a stopped client's window: no client is
+    asked for anything. Pending until the commit; a fill taken back; a fill on a surface that is
+    gone; the idle line; many fills. A client that binds version 1 is the step `materials`."""
+    BG = (0x40, 0x70, 0xa0)
+    # A fill (RRGGBBAA), and its tones by no tint and by two wallpapers' colors.
+    TINTS = (None, "#ba6047", "#af67b7")
+    LOOKS = {"light": ("cc", ("ffffff", "fff7ee", "fff6ff")), "dark": ("c2", ("1e1e1e", "2d1812", "281729"))}
+    OPAQUE = ("e5e5e5", "fcddd4", "f4dcf6")
+    CLEAR = "03000000"
+    probe_bin = os.path.abspath(os.path.join(target, "examples", "probe-client"))
+    tp = os.path.abspath(os.path.join(target, "examples", "test-painter"))
+    size0 = SIZE
+
+    def saturate(c):
+        l = 0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2]
+        return tuple(min(255.0, max(0.0, l + (v - l) * 2.4)) for v in c)
+
+    def over(rgb, alpha, c):
+        a = int(alpha, 16)
+        return tuple(round((int(rgb[k:k + 2], 16) * a + c[k // 2] * (255 - a)) / 255) for k in (0, 2, 4))
+
+    def run_at(scale):
+        global SIZE
+        name = f"{renderer} s{scale}"
+        rt = os.path.join(work, f"{renderer}-fills-s{scale}")
+        os.mkdir(rt, 0o700)
+        sock = os.path.join(rt, "probe.sock")
+        listener = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+        listener.bind(sock)
+        listener.listen(2)
+        SIZE = (round(size0[0] * scale), round(size0[1] * scale))
+        try:
+            comp, ctl, cenv, log = start(renderer, target, rt, f"{renderer}-fills-s{scale}", {"ROUGE_COMPOSITOR_TEST_INPUT": "1"},
+                                         ("--no-shell-folders", "--scale", str(scale), "--shell", f"{probe_bin} --connect {sock}",
+                                          "--shell", f"{tp} --set s --design-shadow"))
+        finally:
+            SIZE = size0
+        probes = []
+
+        def windows():
+            return ask(ctl, {"cmd": "windows"})["windows"]
+
+        def new(cmd, *then):
+            """A window, then each command: with its answers' first that is not ok, if any."""
+            pr = Probe(target, cenv)
+            probes.append(pr)
+            before = {w["id"] for w in windows()}
+            pr("material version 2")
+            pr(cmd)
+            wid = wait_for(lambda: next((w["id"] for w in windows() if w["id"] not in before and w["mapped"]), None), 5)
+            bad = [a for a in (pr(c) for c in then) if a != "ok"]
+            check(not bad, f"{name}: {cmd}: every command answered ok: {bad} (asked)")
+            return pr, wid
+
+        def gone(pr):
+            pr.close()
+            probes.remove(pr)
+
+        def byid(i):
+            return next(w for w in windows() if w["id"] == i)
+
+        def rows():
+            return png_rgba(ask(ctl, {"cmd": "picture"}, timeout=30)["png"])[2]
+
+        def px(x, y):
+            at = [round(x * scale), round(y * scale), 1, 1]
+            return pixel(png_rgba(ask(ctl, {"cmd": "picture", "rect": at}, timeout=30)["png"])[2], 0, 0)
+
+        def becomes(x, y, want, timeout=3, tol=3):
+            got = [None]
+
+            def ok():
+                got[0] = px(x, y)
+                return close(got[0], want, tol)
+            wait_for(ok, timeout, 0.1)
+            return close(got[0], want, tol), got[0]
+
+        def tint(color):
+            ask(ctl, {"cmd": "set_tint", "color": color})
+
+        def told():
+            return ask(ctl, {"cmd": "material"})
+
+        shaped = ("shape radius 18", "shape commit")
+        try:
+            bg = ShellProbe(listener)
+            bg("layer wall background 0 0 %02x%02x%02x anchor=tblr" % BG)
+            ask(ctl, {"cmd": "test_motion", "x": 1, "y": 1})
+            sat = saturate(BG)
+            for look, (alpha, tones) in LOOKS.items():
+                p, wid = new(f"toplevel 240 160 {CLEAR}", *shaped, "material win rects 0 0 240 160 0", f"material win fill {tones[0]}{alpha}")
+                w = byid(wid)
+                cx, cy = w["x"] + 120, w["y"] + 80
+                time.sleep(0.2)
+                got = px(cx, cy)
+                check(close(got, BG, 3), f"{name}: {look}: a fill set and not committed, nothing yet: {got}, the background {BG} (pending)")
+                p("material win commit")
+                for color, tone in zip(TINTS, tones):
+                    tint(color)
+                    ok, got = becomes(cx, cy, over(tone, alpha, sat))
+                    check(ok, f"{name}: {look}, tint {color}: {got}, want {over(tone, alpha, sat)}, #{tone} at {alpha} over the blur (tone)")
+                check(told()["fill"]["fills"] == 1 and told()["tint"] == TINTS[-1], f"{name}: the control socket tells one fill and the tint: {told()['fill']}, {told()['tint']} (told)")
+                # Outside the window's curve, the fill is cut away.
+                got = px(w["x"], w["y"])
+                check(not close(got, over(tones[-1], alpha, sat), 24), f"{name}: {look}: the window's corner is cut: {got} (corner)")
+                # The blur off: the fill over the background itself, and never the background alone.
+                ask(ctl, {"cmd": "set_material", "on": False})
+                want = over(tones[-1], alpha, BG)
+                ok, got = becomes(cx, cy, want)
+                check(ok, f"{name}: {look}: the blur off, the fill stays: {got}, want {want} (off)")
+                # The opaque form a client then asks for, tinted the same.
+                p(f"material win fill {OPAQUE[0]}ff")
+                p("material win commit")
+                want = over(OPAQUE[-1], "ff", BG)
+                ok, got = becomes(cx, cy, want)
+                check(ok, f"{name}: the opaque form, tinted: {got}, want {want} (off)")
+                ask(ctl, {"cmd": "set_material", "on": True})
+                # Taken back: the client paints its own again (here, nothing).
+                p("material win fill ffffff00")
+                p("material win commit")
+                ok, got = becomes(cx, cy, tuple(round(v) for v in sat), tol=4)
+                check(ok, f"{name}: a fill taken back: the blur alone, {got}, want {sat} (none)")
+                tint(None)
+                gone(p)
+
+            # The same picture as a client that paints the color itself, corners and edge included.
+            shots = []
+            for cmd, extra in ((f"toplevel 240 160 {LOOKS['light'][0]}ffffff", ()), (f"toplevel 240 160 {CLEAR}", ("material win fill ffffffcc",))):
+                p, wid = new(cmd, *shaped, "material win rects 0 0 240 160 0", *extra, "material win commit")
+                w = byid(wid)
+                becomes(w["x"] + 120, w["y"] + 80, over("ffffff", "cc", sat))
+                time.sleep(0.2)
+                r = rows()
+                x0, y0, x1, y1 = (round(v * scale) for v in (w["x"] - 2, w["y"] - 2, w["x"] + 242, w["y"] + 162))
+                shots.append([[pixel(r, x, y) for x in range(x0, x1)] for y in range(y0, y1)])
+                gone(p)
+            corner = round(26 * scale)
+            h, wd = len(shots[0]), len(shots[0][0])
+            left, top, right, bottom = (int(v * scale + 0.5) - o for v, o in ((w["x"], x0), (w["y"], y0), (w["x"] + 240, x0), (w["y"] + 160, y0)))
+            want = over("ffffff", "cc", sat)
+            most, worst, edge = {"corners": 0, "edge": 0, "rest": 0}, {}, []
+            for y in range(h):
+                for x in range(wd):
+                    d = max(abs(a - b) for a, b in zip(shots[0][y][x], shots[1][y][x]))
+                    at = "rest"
+                    if min(x, wd - 1 - x) < corner and min(y, h - 1 - y) < corner:
+                        at = "corners"
+                    elif left <= x < right and top <= y < bottom and (x in (left, right - 1) or y in (top, bottom - 1)):
+                        at = "edge"
+                        edge.append(shots[1][y][x])
+                    if d > most[at]:
+                        most[at], worst[at] = d, ((x - left, y - top), shots[0][y][x], shots[1][y][x])
+            seen = f"{name}: a fill against the client painting it: at most {most['rest']} of 255 apart, {most['edge']} in the outermost pixels, {most['corners']} in the corners: {worst} (same)"
+            # pixman takes a client's corners through the painter's mask, resampled at any scale but
+            # 1 (T563), and a client's buffer, stretched, fades in its outermost pixels: it blends
+            # them with nothing. The fill's are the design's curve and the whole color, so there it
+            # is judged against its tone and not against the client's.
+            fades = renderer == "pixman" and scale != int(scale)
+            check(most["rest"] <= 2 and (most["edge"] <= 2 or fades) and (most["corners"] <= 24 or renderer == "pixman"), seen)
+            off = [e for e in edge if not close(e, want)]
+            check(len(edge) > 400 and not off, f"{name}: the fill's {len(edge)} outermost pixels are the whole color {want}: {off[:3]} (same)")
+
+            # The corners in steps (nothing can cut them smooth: no program, no picture, or past
+            # the bounds): the whole color wherever it was whole, and nothing where there was
+            # nothing, outside the window's curve.
+            p, wid = new(f"toplevel 240 160 {CLEAR}", *shaped, "material win rects 0 0 240 160 0", "material win fill ffffffcc", "material win commit")
+            becomes(w["x"] + 120, w["y"] + 80, want)
+            time.sleep(0.2)
+            pics = []
+            for steps in (False, True):
+                ask(ctl, {"cmd": "set_material", "on": True, "steps": steps})
+                wait_for(lambda: told()["fill"]["smooth"] == (0 if steps else 1), 3)
+                time.sleep(0.2)
+                r = rows()
+                pics.append([[pixel(r, x, y) for x in range(x0 + left, x0 + right)] for y in range(y0 + top, y0 + bottom)])
+            ask(ctl, {"cmd": "set_material", "on": True, "steps": False})
+            n = {"whole": 0, "outside": 0}
+            bad = []
+            out = round(3 * scale)
+            for y in range(bottom - top):
+                for x in range(right - left):
+                    a, b = pics[0][y][x], pics[1][y][x]
+                    if close(a, want):
+                        n["whole"] += 1
+                        ok = close(b, want)
+                    elif min(x, right - left - 1 - x) < out and min(y, bottom - top - 1 - y) < out:
+                        n["outside"] += 1
+                        ok = close(b, a)
+                    else:
+                        continue
+                    if not ok:
+                        bad.append(((x, y), a, b))
+            check(not bad and n["outside"] == 4 * out * out and n["whole"] > (right - left) * (bottom - top) * 0.97,
+                  f"{name}: corners in steps: {n} pixels as they are smooth, but {len(bad)}: {bad[:3]} (steps)")
+            gone(p)
+
+            # No client is asked for anything: a stopped one's window takes the new tint.
+            p, wid = new(f"toplevel 240 160 {CLEAR}", *shaped, "material win rects 0 0 240 160 0", "material win fill ffffffcc", "material win commit")
+            w = byid(wid)
+            cx, cy = w["x"] + 120, w["y"] + 80
+            becomes(cx, cy, over("ffffff", "cc", sat))
+            os.kill(p.p.pid, signal.SIGSTOP)
+            try:
+                tint(TINTS[1])
+                want = over(LOOKS["light"][1][1], "cc", sat)
+                ok, got = becomes(cx, cy, want)
+                check(ok, f"{name}: a stopped client's window takes a new tint: {got}, want {want} (stopped)")
+            finally:
+                os.kill(p.p.pid, signal.SIGCONT)
+            # At rest, no frame; the same tint again is no change.
+            time.sleep(0.5)
+            f0 = frames(ctl)
+            tint(TINTS[1])
+            time.sleep(1.0)
+            check(frames(ctl) == f0, f"{name}: a second at rest, the same tint told again: {frames(ctl) - f0} frames (idle)")
+            tint(None)
+            # Maximized, then fullscreen (no blur, over black): the fill is there.
+            for cmd, want in (("maximize", over("ffffff", "cc", sat)), ("fullscreen on", over("ffffff", "cc", (0, 0, 0)))):
+                p(cmd)
+                w1, h1 = (int(v) for v in p("states").split()[-2:])
+                p(f"buffer {w1} {h1}")
+                p(f"material win rects 0 0 {w1} {h1} 0")
+                p("material win commit")
+                s = byid(wid)
+                ok, got = becomes(s["x"] + w1 / 2, s["y"] + h1 / 2, want)
+                check(ok and w1 > 240, f"{name}: {cmd}: the fill over the whole window ({w1}x{h1}): {got}, want {want} (modes)")
+                # A buffer larger than what the mode shows, its material one round part: cut
+                # straight at the screen's edges, round only at the part's own corner. The same
+                # for the blur alone (nothing asks for a fill: version 1's picture).
+                p(f"buffer {w1 + 120} {h1 + 90}")
+                p(f"material win rects 0 0 {w1 + 120} {h1 + 90} 32")
+                p("material win commit")
+                s = byid(wid)
+                far = (s["x"] + w1 - 1 / scale, s["y"] + h1 - 1 / scale)
+                # (The far pixel had this color before: the near one says when it is drawn.)
+                cut = wait_for(lambda: not close(px(s["x"], s["y"]), want, 24), 3, 0.1)
+                ok, got = becomes(*far, want)
+                near = px(s["x"], s["y"])
+                check(ok and cut, f"{name}: {cmd}, a buffer past the screen: the fill to the screen's corner, {got}, want {want}, and cut at its own, {near} (clip)")
+                if cmd == "maximize":
+                    p("material win fill ffffff00")
+                    p("material win commit")
+                    # (At 1.5 pixman fades the ground's own picture at the display's edge, by 6.)
+                    ok, got = becomes(*far, tuple(round(v) for v in sat), tol=8)
+                    near = px(s["x"], s["y"])
+                    check(ok and not close(near, sat, 24), f"{name}: {cmd}, the same with the blur alone: {got}, want {sat}, and {near} (clip)")
+                    p("material win fill ffffffcc")
+                    p("material win commit")
+            gone(p)
+            # A layer surface's fill, and a popup's.
+            bg("material version 2")
+            bg("layer dock top 200 60 %s anchor=t" % CLEAR)
+            for c in ("rects 0 0 200 60 20", "fill 1e1e1ec2", "commit"):
+                bg(f"material layer:dock {c}")
+            want = over("1e1e1e", "c2", sat)
+            ok, got = becomes(size0[0] / 2, 30, want)
+            check(ok, f"{name}: a layer surface's fill: {got}, want {want} (layer)")
+            bg("layer-destroy dock")
+            p, wid = new("toplevel 360 260 %02x%02x%02x" % BG, *shaped)
+            w = byid(wid)
+            p(f"popup-at 170 120 120 80 {CLEAR}")
+            for c in ("rects 0 0 120 80 12", "fill ffffffcc", "commit"):
+                p(f"material popup {c}")
+            want = over("ffffff", "cc", sat)
+            ok, got = becomes(w["x"] + 180, w["y"] + 130, want)
+            check(ok, f"{name}: a popup's fill: {got}, want {want} (popup)")
+            gone(p)
+            if scale == 2:
+                # Eight windows of the largest corners, all with a new tint at once, the blur off:
+                # on pixman more than one frame's work. The frames owed are asked for, and all the
+                # corners are smooth in the end, with nothing else drawing.
+                ask(ctl, {"cmd": "set_material", "on": False})
+                for _ in range(8):
+                    new(f"toplevel 160 120 {CLEAR}", "shape radius 32", "shape commit", "material win rects 0 0 160 120 32", "material win fill ffffffcc", "material win commit")
+                wait_for(lambda: told()["fill"]["smooth"] == 8, 5)
+                r0 = told()["fill"]["renewed"]
+                tint(TINTS[1])
+                ok = wait_for(lambda: told()["fill"]["renewed"] >= r0 + 8 and told()["fill"]["smooth"] == 8, 5)
+                st = told()["fill"]
+                time.sleep(0.5)
+                f0 = frames(ctl)
+                time.sleep(0.7)
+                check(ok and frames(ctl) == f0 and (st["bytes"] > 0) == (renderer == "pixman"),
+                      f"{name}: eight windows' corners after a new tint, the blur off: {st}; then {frames(ctl) - f0} frames (owed)")
+                tint(None)
+                # An opaque window over all of them: none keeps pictures (pixman), and they come back.
+                big, wid = new("toplevel 780 560 405060")
+                big("maximize")
+                full = tuple(int(v) for v in big("states").split()[-2:])
+                big("buffer %d %d" % full)
+                b = byid(wid)
+                hidden = (b["x"], b["y"], *full) == (0, 0, *size0)
+                left_ = 0 if renderer == "pixman" else 8
+                ok = wait_for(lambda: told()["fill"]["smooth"] == left_, 3)
+                st = told()["fill"]
+                gone(big)
+                back = wait_for(lambda: told()["fill"]["smooth"] == 8, 5)
+                check(hidden and ok and back, f"{name}: under an opaque window (over all of them: {hidden}): {st}; and once it is gone: {told()['fill']} (covered)")
+                for q in list(probes):
+                    gone(q)
+                ask(ctl, {"cmd": "set_material", "on": True})
+            if scale != 1:
+                return
+            # A new color of the client's is one new look, whatever a tint makes of it: two that
+            # come to the same bytes, with a tint and without.
+            p, wid = new(f"toplevel 80 40 {CLEAR}", "material win rects 0 0 80 40 0", "material win fill 0a0a0a01", "material win commit")
+            looks = []
+            for color in (None, TINTS[1]):
+                tint(color)
+                p("material win fill 0a0a0a01")
+                p("material win commit")
+                time.sleep(0.2)
+                r0 = told()["fill"]["renewed"]
+                p("material win fill 0b0b0b01")
+                p("material win commit")
+                wait_for(lambda: told()["fill"]["renewed"] != r0, 2)
+                time.sleep(0.2)
+                looks.append(told()["fill"]["renewed"] - r0)
+            check(looks == [1, 1], f"{name}: a new color is one new look, with no tint and with one: {looks} (look)")
+            tint(None)
+            gone(p)
+            # Every blur failing: the fill is drawn in each of those frames and after them.
+            p, wid = new(f"toplevel 240 160 {CLEAR}", *shaped, "material win rects 0 0 240 160 0", "material win fill ffffffcc", "material win commit")
+            w = byid(wid)
+            cx, cy = w["x"] + 120, w["y"] + 80
+            becomes(cx, cy, over("ffffff", "cc", sat))
+            # Moved by a drag, a frame at a time: it is where the window is, and no part of it
+            # is made again.
+            st = told()["fill"]
+            b0 = int(p("pointer").split()[3])
+            ask(ctl, {"cmd": "test_button", "x": cx, "y": cy, "state": "press"})
+            held = wait_for(lambda: int(p("pointer").split()[3]) > b0, 2) and p("move") == "ok"
+            f0 = frames(ctl)
+            for k in range(1, 11):
+                ask(ctl, {"cmd": "test_motion", "x": cx + 7 * k, "y": cy + 5 * k})
+                time.sleep(0.04)
+            ask(ctl, {"cmd": "test_button", "x": cx + 70, "y": cy + 50, "state": "release", "still": True})
+            m = byid(wid)
+            by, drawn = (m["x"] - w["x"], m["y"] - w["y"]), frames(ctl) - f0
+            # By its right edge, where the window was not (and where its own shadow is under it).
+            ok, got = becomes(m["x"] + 230, m["y"] + 80, over("ffffff", "cc", sat), tol=12)
+            check(held and min(by) > 20 and drawn >= 5 and ok and told()["fill"] == st,
+                  f"{name}: a window moved by {by} in {drawn} frames, its fill with it ({got}), and none of it made again: {st}, then {told()['fill']} (moved)")
+            cx, cy = m["x"] + 120, m["y"] + 80
+            ask(ctl, {"cmd": "test_motion", "x": 1, "y": 1})
+            ask(ctl, {"cmd": "set_material", "on": True, "fail": True, "retry_ms": 300})
+            ask(ctl, {"cmd": "bench", "frames": 3, "reblur": True}, timeout=120)
+            want = over("ffffff", "cc", BG)
+            ok, got = becomes(cx, cy, want)
+            check(ok, f"{name}: every blur failing, the fill stays: {got}, want {want} (failing)")
+            ask(ctl, {"cmd": "set_material", "on": True, "fail": False})
+            ok, got = becomes(cx, cy, over("ffffff", "cc", sat), timeout=6)
+            check(ok, f"{name}: the blur back under it: {got} (failing)")
+            gone(p)
+            # Past the blur's caps: 34 windows (32 are admitted), each its own color, each drawn. The
+            # first two, behind the others and so the ones left out, are large: seen around them.
+            made = []
+            for k in range(34):
+                rgb = f"{40 + 6 * k:02x}{240 - 6 * k:02x}80"
+                bw, bh = {0: (720, 500), 1: (520, 360)}.get(k, (80, 40))
+                p, wid = new(f"toplevel {bw} {bh} {CLEAR}", f"material win rects 0 0 {bw} {bh} 0", f"material win fill {rgb}fe", "material win commit")
+                made.append((wid, rgb, bw, bh))
+            wait_for(lambda: told()["fill"]["fills"] == 34, 5)
+            time.sleep(0.3)
+            r, ws, holes, looked = rows(), {w["id"]: w for w in windows()}, [], []
+            for k, (wid, rgb, bw, bh) in enumerate(made):
+                w = ws[wid]
+                in_front = [(ws[i], ow, oh) for i, _, ow, oh in made[k + 1:]]
+                at = next(((x, y) for y in range(w["y"] + 2, w["y"] + bh - 2, 3) for x in range(w["x"] + 2, w["x"] + bw - 2, 3)
+                           if 0 <= x < size0[0] and 0 <= y < size0[1] and not any(o["x"] <= x < o["x"] + ow and o["y"] <= y < o["y"] + oh for o, ow, oh in in_front)), None)
+                if at is None:
+                    continue
+                looked.append(k)
+                if not close(pixel(r, *at), over(rgb, "fe", BG), 4):
+                    holes.append((k, at, pixel(r, *at), rgb))
+            st = told()["stats"]
+            check(looked[:2] == [0, 1] and len(looked) > 4 and not holes and st["materials"] == 34 and st["admitted"] == 32,
+                  f"{name}: {st['materials']} windows with a fill, {st['admitted']} blurs admitted: {looked} seen, each its own color, but {holes} (caps)")
+            for p in list(probes):
+                gone(p)
+            # Round parts one over the other, past the usual cut's bound (fill.rs, `pieces`): each
+            # pixel of them is filled once (the color is translucent: twice, it is another), and
+            # none beside them. The blur off: the fill over the background.
+            many = [(0, 0, 191, 199, 4), (4, 30, 120, 148, 12), (11, 27, 184, 74, 12), (179, 24, 19, 67, 12), (137, 1, 48, 197, 12), (28, 4, 46, 173, 12),
+                    (69, 34, 24, 21, 0), (117, 5, 67, 190, 32), (1, 20, 199, 144, 4), (29, 6, 166, 167, 32), (24, 88, 85, 75, 12)]
+            ask(ctl, {"cmd": "set_material", "on": False})
+            p, wid = new(f"toplevel 200 200 {CLEAR}", "material win rects " + " ".join(str(v) for m in many for v in m), "material win fill ffffff80", "material win commit")
+            w = byid(wid)
+            want = over("ffffff", "80", BG)
+            becomes(w["x"] + 100, w["y"] + 100, want)
+            time.sleep(0.2)
+            r, wrong, judged = rows(), [], {"in": 0, "out": 0}
+            for y in range(1, 199):
+                for x in range(1, 199):
+                    in_ = [m for m in many if m[0] <= x < m[0] + m[2] and m[1] <= y < m[1] + m[3]]
+                    far = lambda m: min(x - m[0], m[0] + m[2] - 1 - x) > 1.25 * m[4] + 2 or min(y - m[1], m[1] + m[3] - 1 - y) > 1.25 * m[4] + 2
+                    if in_ and not any(far(m) for m in in_):
+                        continue  # In a corner's curve.
+                    judged["in" if in_ else "out"] += 1
+                    got = pixel(r, w["x"] + x, w["y"] + y)
+                    if not close(got, want if in_ else BG, 2):
+                        wrong.append(((x, y), got))
+            check(judged["in"] > 30000 and judged["out"] > 50 and not wrong,
+                  f"{name}: eleven round parts one over the other, each pixel filled once and none beside them: {judged} judged, {len(wrong)} wrong, {wrong[:3]}, want {want} (once)")
+            gone(p)
+            # The same in a window with a curve: nothing outside it, however its parts are drawn.
+            p, wid = new(f"toplevel 200 200 {CLEAR}", *shaped, "material win rects " + " ".join(str(v) for m in many for v in m), "material win fill ffffff80", "material win commit")
+            w = byid(wid)
+            # (With the blur off the window's own shadow shows through its fill, as through a color
+            # the client paints: a few levels at a corner.)
+            ok, got = becomes(w["x"] + 9, w["y"] + 9, want, tol=8)
+            outside = [px(w["x"] + d, w["y"] + e) for d, e in ((0, 0), (1, 1), (3, 0), (0, 3), (2, 2))]
+            check(ok and all(close(c, BG, 24) for c in outside), f"{name}: the same in a window with round corners: {got} within its curve, want {want}, and outside it {outside} (curve)")
+            ask(ctl, {"cmd": "set_material", "on": True})
+            gone(p)
+            # What a client can cost: sixteen round parts of its whole window, a new color at each
+            # frame, and a flood of colors; the compositor answers all the while.
+            p, wid = new(f"toplevel 600 400 {CLEAR}", *shaped)
+            p("material win rects " + " ".join(f"{k * 7} {k * 5} {600 - k * 14} {400 - k * 10} 32" for k in range(16)))
+            t = []
+            for k in range(20):
+                p(f"material win fill {k * 12:02x}8040cc")
+                t0 = time.monotonic()
+                p("material win commit")
+                ask(ctl, {"cmd": "info"})
+                t.append((time.monotonic() - t0) * 1000)
+            flood = p("material win fill-flood 20000", timeout=30)
+            p("material win fill ffffffcc")
+            p("material win commit")
+            ok, got = becomes(byid(wid)["x"] + 300, byid(wid)["y"] + 200, over("ffffff", "cc", sat))
+            check(flood == "ok" and ok and comp.poll() is None, f"{name}: sixteen round parts, a new color a frame, then 20,000 colors: {flood}, {got} (bound)")
+            print(f"    NOTE {name}: a commit of a new color over sixteen round parts and the compositor's next answer: "
+                  f"median {sorted(t)[len(t) // 2]:.1f} ms, most {max(t):.1f} ms (recorded, not judged)", flush=True)
+            # A client killed: its fill goes with its window.
+            p.p.kill()
+            left = wait_for(lambda: told()["fill"]["fills"] == 0, 5)
+            check(left and close(px(size0[0] / 2, size0[1] / 2), BG, 3), f"{name}: the client killed, no fill is left: {told()['fill']['fills']} (gone)")
+            # A fill asked of a surface that is gone: the protocol's error, as for a rectangle.
+            pe, _ = new("toplevel 100 80 777777", "material win fill ffffffcc", "material win commit")
+            answer = pe("material win gone")
+            check(answer.startswith("dead"), f"{name}: a request after the surface is gone: {answer[:60]} (gone)")
         finally:
             for pr in probes:
                 pr.close()
@@ -13004,7 +25265,7 @@ def window_align(renderer, target, work):
 # Steps run only when named with --only: their tools are built by a job of
 # their own (the workflow's touchpad job builds desktop/touchpad and runs
 # touchpad_replay), so the four parts do not count or run them.
-ASKED = [touchpad_replay]
+ASKED = [touchpad_replay, dialogs_cost]
 TOUCHPAD_TARGET = [os.path.join("..", "touchpad", "target", "checked")]
 
 
@@ -13014,47 +25275,113 @@ TOUCHPAD_TARGET = [os.path.join("..", "touchpad", "target", "checked")]
 # the steps out evenly: a step missing here counts as DEFAULT_SECONDS, and
 # the check prints each step's time to refresh these.
 STEP_SECONDS = {
-    "modes": (138, 138), "painter": (66, 41), "stuck": (51, 51), "scale_follow": (31, 31),
-    "scale_follow_review": (28, 28), "cursor_pictures": (50, 51), "cursors": (26, 26), "scale_review": (21, 22), "scale_ways": (19, 20),
+    # T867: painter and painter_front on a hosted runner, with the checks of a refused picture.
+    "modes": (138, 138), "painter": (49, 53), "painter_front": (11, 12), "stuck": (63, 63), "scale_follow": (31, 31),
+    "scale_follow_review": (28, 28), "cursor_pictures": (50, 51), "cursors": (26, 26), "scale_review": (21, 22), "scale_ways": (22, 23),
     "shape_review": (17, 17), "scale_cost": (18, 12), "pieces_review": (11, 12), "server_frames": (11, 12),
-    "shell": (11, 11), "lesser": (11, 11), "run": (8, 9), "stage1": (10, 10), "shapes": (7, 8), "scales": (7, 7),
-    "session_ready": (5, 6), "first_place": (5, 5), "layer_first": (2, 2), "first_click": (4, 4), "pieces": (4, 4),
-    "shadow_reach": (3, 3), "protocol": (2, 3), "cascade": (1, 1), "bad_options": (2, 2), "frame_rule": (0, 0), "window_frames": (2, 3),
-    "popup_grabs": (2, 2), "control_file": (1, 2), "display_props": (1, 1), "faults": (1, 1), "scale_after": (6, 7),
-    # T377: measured on the remote build machine (pixman 2.7 s, gles 5.6 s
-    # with four scales), one and a half times that for a hosted runner and
-    # the fifth scale; pixman has no comparison.
-    "corners_any": (5, 10),
-    # T377, the readings' checks: pixman 1.2 s, gles 10.2 s on the remote
-    # build machine (with the 6,000 subsurfaces of the overlap bound).
-    "corners_review": (2, 15),
-    # T530: 14.3 s pixman, 14.8 s gles on the remote build machine (three
-    # compositors, 20 pictures), one and a half times that for a runner.
-    "materials": (25, 23),
+    "shell": (11, 11), "lesser": (11, 11), "run": (8, 9), "stage1": (10, 10), "shapes": (12, 13), "scales": (7, 7),
+    "first_place": (5, 5), "layer_first": (2, 2), "first_click": (4, 4), "pieces": (4, 4),
+    "shadow_reach": (8, 9), "protocol": (2, 3), "cascade": (1, 1), "bad_options": (2, 2), "frame_rule": (0, 0), "window_frames": (2, 3),
+    "held_menu": (9, 9), "menu_drag": (10, 10), "popup_grabs": (2, 2), "key_release": (7, 0), "popup_parents": (1, 1), "control_file": (1, 2), "speed": (1, 1), "display_props": (1, 1), "faults": (1, 1), "scale_after": (15, 15), "frame_cost": (2, 2), "screens": (8, 8), "screens_own": (8, 8),
+    "held_pictures": (10, 10), "screens_go": (27, 27), "screens_pace": (15, 15),
+    # T1360: on a hosted arm64 runner (gh-51562051273, gh-51564951745).
+    "lock_table": (14, 0), "lock_input": (25, 0), "lock_cover": (13, 13), "lock_starts": (5, 0),
+    # T1505: with its three cases of a piece that shows nothing (gh-51667812416).
+    "session_ready": (11, 12),
+    # T983: on a hosted arm64 runner (gh-51415848365).
+    "own_size": (2, 2),
+    # T879: on a hosted arm64 runner (gh-51373118699).
+    "bar_menus": (20, 20),
+    # T426: on a hosted arm64 runner (gh-51536777979).
+    "windows_return": (10, 12),
+    # T563: 10.3 s pixman, 16.0 s gles on run 51350580473 (five compositors,
+    # and two more on gles; most of it pictures decoded).
+    "corners_any": (11, 17),
+    # T796: the time of run 51424252725 without what its failures waited.
+    "buffer_format": (2, 2),
+    # T377, T563: 12.0 s pixman, 12.7 s gles on the same run; the surface left
+    # out of the scene and the third stack since, about 8 s (4.2 of them waits).
+    "corners_review": (20, 21),
+    # 19.6 s pixman, 24.8 s gles on a runner (three scenes, most of it frames timed).
+    "crowds": (20, 25),
+    "outermost": (6, 6),
+    # T530, T563: 35.5 s pixman, 35.6 s gles on the same run; the lists'
+    # bounds since, about 2 s.
+    "materials": (38, 38),
+    # T1512: on a hosted arm64 runner (gh-51684779131).
+    "material_move": (38, 66),
+    "card_times": (5, 60),
+    "blur_look": (0, 55),
+    # T812: about 2 s on either renderer on the remote build machine but for
+    # its waits, one and a half times that for a runner.
+    "dark_fallback": (3, 3),
+    "surface_parents": (1, 1),
+    # T816: 39.1 s pixman, 35.0 s gles on a runner (three compositors).
+    "fills": (39, 35),
+    # T816 with T810: 4.6 s pixman, 5.7 s gles on a runner (three compositors, two windows each).
+    "fill_wallpaper": (5, 6),
     # T369, T449: not yet measured on a runner; 2.4 s on an arm64 build machine, both renderers.
     "scrolling": (3, 3),
+    # T755: 12.6 s on either renderer on run 51520037534; 34.3 s on run 51354134611.
+    "toolkits": (13, 13),
+    "glides": (34, 34),
     # T370: not yet measured on a runner; 0.1 s on an arm64 build machine.
     "touchpad": (1, 1),
     # T449: not yet measured on a runner; 5.0 s on an arm64 build machine.
     "holds": (6, 6),
+    # T1025: 5.4 s on a hosted arm64 runner (gh-51433243562), both renderers.
+    "pinches": (6, 6),
     # T431: not yet measured on a runner.
     "desktop_corners": (8, 10),
+    # T810: 18.8 s pixman, 19.1 s gles on run 51344104038.
+    "wallpaper": (19, 19),
     # T588: not yet measured; a hundred rounds of a client each.
     "unreadable": (39, 21),
     "focus_feed": (8, 8),
-    # T609: not yet measured on a runner; 4.8 s, 3.8 s and 0.8 s on
-    # the remote build machine and an arm64 one.
+    # T609: not yet measured on a runner; 6 s, 9 s and 4 s on an
+    # arm64 build machine.
     "connections": (7, 7),
+    # T1486: 23 s and 5 s with each renderer on a hosted arm64 runner
+    # (gh-51674969000 and gh-51671584449); of the first most is some 25,000
+    # requests one at a time, of the second a fixed wait.
+    "behind": (23, 23),
+    "asked_unread": (5, 5),
     "buffers_held": (8, 8),
-    "sandboxed": (3, 3),
+    "sandboxed": (3, 3), "copied_types": (2, 2),
+    # T1393: 39.7 s with each renderer on a hosted arm64 runner (gh-51649061251), 36 s on x86_64.
+    "drag_picture": (52, 56),
+    # T1514: 20.3 s pixman, 20.6 s gles on an arm64 runner (run 51688007786).
+    "callback_times": (21, 21),
+    "late_pass": (16, 16),
+    # T764: 15.8 s with each renderer on the remote build machine (7 s of it
+    # fixed waits), 16.0 s at 2 CPUs; not yet measured on a runner.
+    "nobody_there": (17, 17),
+    # T868: 12.3 s with each renderer on a hosted arm64 runner.
+    "kept_awake": (13, 13),
+    # T662: 43.8 s with each renderer on a hosted arm64 runner (gh-51494600475); 20 s of it fixed waits.
+    "app_states": (44, 44),
     # T560: 2.1 s pixman, 2.1 s gles on run 51150798927.
     "desktop_press": (3, 3),
     # T511: 15.1 s pixman, 15.2 s gles on an arm64 build machine (one wait of 3.2 s in it).
-    "activation": (15, 15),
+    "activation": (33, 32), "dialogs": (25, 3),
+    # T1039: not yet measured; it draws nothing of its own, so with gles it returns at once.
+    "pointer_lookup": (11, 0),
     # T555: 14.6 s pixman, 14.7 s gles on the remote build machine with the
     # readings' checks (6.5 s of it fixed waits); not yet measured on a runner.
     "system_keys": (15, 15),
+    # T972: 15.5 s pixman, 15.6 s gles on a hosted arm64 runner.
+    "launcher": (16, 16),
+    # The same: 8.9 s and 8.9 s.
+    "launcher_edges": (9, 9),
+    # T455: 19.4 s pixman, 19.5 s gles on a hosted arm64 runner; its edges 21.2 s and
+    # 21.1 s on run 51463737468.
+    "opening": (20, 20),
+    "opening_edges": (21, 21),
+    # T1396: 8.6 s on either renderer on a hosted arm64 runner (gh-51642174544); 3.7 s of it fixed waits.
+    "named_app": (9, 9),
     "focus_after_menu": (8, 8),
+    # T769: 18.1 s pixman, 17.0 s gles on run 51365974317, two clients more since.
+    "popup_exit": (21, 22),
     # T583, T683: 20.3 s pixman, 20.4 s gles on the remote build machine,
     # the same at 2 CPUs; not yet measured on a runner.
     "popup_keyboard": (22, 22),
@@ -13066,6 +25393,8 @@ STEP_SECONDS = {
     # T448, second round: 47.9 s pixman, 48.6 s gles on run 51032730457; the
     # tint's three pictures a scale since, about a second in all.
     "grip_band": (50, 50),
+    # T761: 23.1 s pixman, 25.1 s gles on run 51504356041.
+    "app_scaled": (23, 25),
     # T478: run by the touchpad job only (ASKED); not yet measured on a
     # runner: 5.1 s with each renderer on the remote build machine (two
     # replays of a 2.3 s trace, and a compositor's start).
@@ -13121,6 +25450,1122 @@ def warm_up(renderer, target, work):
     print(f"--- warm-up {renderer}: {time.monotonic() - t0:.1f} s (not a check)", flush=True)
 
 
+def frame_cost(renderer, target, work):
+    """T1567: what `frame_cost` counts of a frame, on two windows whose places say it: a window
+    behind another that draws all of itself again, a translucent third window over a part of it,
+    then a small change alone."""
+    rt = os.path.join(work, renderer + "-frame-cost")
+    os.mkdir(rt, 0o700)
+    comp, ctl, cenv, log = start(renderer, target, rt, "wayland-frame-cost", {"ROUGE_COMPOSITOR_TEST_INPUT": "1"})
+    probes = [Probe(target, cenv) for _ in range(3)]
+    a, b, veil = probes
+
+    def counted(mode):
+        """`mode` on, until ten frames are counted or some seconds pass; what was counted."""
+        ask(ctl, {"cmd": "frame_cost", "mode": mode, "age": 1})
+
+        def enough():
+            c = ask(ctl, {"cmd": "frame_cost"})["cost"]
+            n = c["passes"].get("output", {}).get("frames", 0) if mode == "pixels" else c["steps"].get("compose", {}).get("n", 0)
+            return c if n >= 10 else None
+        return wait_for(enough, 8) or ask(ctl, {"cmd": "frame_cost"})["cost"]
+
+    def animate(probe, side):
+        probe.p.stdin.write(f"damages 1 {side} 32 1000000\n")
+        probe.p.stdin.flush()
+
+    try:
+        a("toplevel 400 300 3355aa")
+        first = window(ctl)
+        b("toplevel 400 300 aa5533")
+        second = next(w for w in ask(ctl, {"cmd": "windows"})["windows"] if w["id"] != first["id"])
+        # The pointer out of both windows: nothing of it is in what changes.
+        ask(ctl, {"cmd": "test_motion", "x": SIZE[0] - 1, "y": SIZE[1] - 1})
+        veil("toplevel 400 300 80000000")
+        third = next(w for w in ask(ctl, {"cmd": "windows"})["windows"] if w["id"] not in (first["id"], second["id"]))
+
+        def over(p, q):
+            return max(0, min(p["x"], q["x"]) + 400 - max(p["x"], q["x"])) * max(0, min(p["y"], q["y"]) + 300 - max(p["y"], q["y"]))
+        # What of the first window the second hides, and what of it the third lies over.
+        hidden, veiled = over(first, second), over(first, third)
+        check(0 < hidden < 400 * 300 and 0 < veiled < 400 * 300,
+              f"{renderer}: the two windows in front lie over a part of the first: {[(w['x'], w['y']) for w in (first, second, third)]} (frame cost)")
+        time.sleep(0.3)
+        off = ask(ctl, {"cmd": "frame_cost"})
+        animate(a, 4096)
+        c = counted("pixels")
+        p = c["passes"].get("output", {"frames": 0, "sum": {}, "by_kind": {}, "under": {}})
+        n, s, whole = p["frames"], p["sum"], 400 * 300
+        check(n >= 10 and s["changed"] == n * whole and s["written"] == n * (whole + veiled) and p["by_kind"]["window"]["covered"] == n * hidden,
+              f"{renderer}: a window drawn again behind another: what is behind it is not drawn: {n} frames, {s}, {p['by_kind']}, {hidden} hidden (frame cost)")
+        check(n >= 10 and p["under"] == {"window": n * veiled} and s["written"] - s["once"] == n * veiled and s["blended"] == n * veiled,
+              f"{renderer}: what is drawn under a translucent window is counted as written twice, and by what covers it: {p['under']}, {s} (frame cost)")
+        t = counted("times")
+        check(all(k in t["steps"] for k in ("scene input", "compose", "render (damage and drawing)")) and not t["passes"] and "damage walk" not in t["steps"],
+              f"{renderer}: asked for times, the steps are timed and no pixels counted: {sorted(t['steps'])}, {list(t['passes'])} (frame cost)")
+        now = ask(ctl, {"cmd": "frame_cost", "mode": "off"})
+        then = ask(ctl, {"cmd": "frame_cost"})
+        check(off["on"] is False and now["on"] is False and then["on"] is False and "cost" not in off and "cost" not in then,
+              f"{renderer}: nothing is counted unless asked, nor after it is switched off (frame cost)")
+        a.p.kill()
+        time.sleep(0.3)
+        animate(b, 16)
+        c = counted("pixels")
+        p = c["passes"].get("output", {"frames": 0, "sum": {}})
+        n, s = p["frames"], p["sum"]
+        check(n >= 10 and s["changed"] == n * 256 and s["written"] == n * 256 and s["cleared"] == 0,
+              f"{renderer}: a change of 16 by 16 pixels is drawn as that and no more: {n} frames, {s} (frame cost)")
+    finally:
+        for pr in probes:
+            pr.p.kill()
+            pr.close()
+        stop(comp, log)
+
+
+def screens(renderer, target, work):
+    """Several headless screens (T985, step 2): one that comes does not disturb the first, and a
+    layer surface on each has its own room."""
+    rt = os.path.join(work, renderer + "-screens")
+    os.mkdir(rt, 0o700)
+    probe_bin = os.path.join(target, "examples", "probe-client")
+    sock = os.path.join(rt, "shell.sock")
+    listener = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+    listener.bind(sock)
+    listener.listen(4)
+    comp, ctl, cenv, log = start(renderer, target, rt, "wayland-screens", {"ROUGE_COMPOSITOR_TEST_INPUT": "1"},
+                                 ("--no-shell-folders", "--shell", f"{probe_bin} --connect {sock}"))
+    probe = Probe(target, cenv)
+    shell = None
+    try:
+        shell = ShellProbe(listener)
+        probe("toplevel 400 300 3355aa")
+        first = window(ctl)
+        pic = lambda output=None: png_rgba(ask(ctl, {"cmd": "picture", **({"output": output} if output else {})})["png"])
+        frames = lambda: ask(ctl, {"cmd": "frames"})["frames"]
+        probe.p.stdin.write("damages 1 16 32 1000000\n")
+        probe.p.stdin.flush()
+        time.sleep(0.5)
+        before = frames()
+        added = ask(ctl, {"cmd": "test_screen_add", "width": 800, "height": 600})
+        time.sleep(0.5)
+        after = frames()
+        at = [t for t, _ in after["recent"] if t >= before["recent"][-1][0]]
+        gaps = [b - a for a, b in zip(at, at[1:])]
+        check(added.get("output") == "HEADLESS-2" and len(gaps) >= 20 and max(gaps) < 2.5 * 1000 / 60,
+              f"{renderer}: a screen that comes costs a window animating on the first at most one refresh: {added}, "
+              f"{len(gaps)} frames, the longest wait {max(gaps, default=0):.1f} ms (screens)")
+        # A commit asks for a pass of the screens that show it, and of no other.
+        def passes(output=None):
+            f = ask(ctl, {"cmd": "frames", **({"output": output} if output else {})})["frames"]
+            return f["drawn"] + f["empty"], f["drawn"]
+        other0, mine0 = passes("HEADLESS-2")[0], passes()[1]
+        time.sleep(0.5)
+        other, mine = passes("HEADLESS-2")[0] - other0, passes()[1] - mine0
+        check(mine >= 20 and other <= 1,
+              f"{renderer}: a window animating on the first asks nothing of the second: {mine} frames there, {other} passes here (screens)")
+
+        rows = pic()[2]
+        mid = (first["x"] + 50, first["y"] + 50)  # not the middle: the probe leaves that black
+        other = pic("HEADLESS-2")
+        check(close(pixel(rows, *mid), (0x33, 0x55, 0xaa)) and other[:2] == (800, 600) and close(pixel(other[2], 400, 300), (40, 46, 58)),
+              f"{renderer}: the first screen still shows its window, and the new one is bare and not black: "
+              f"{pixel(rows, *mid)}, {other[:2]}, {pixel(other[2], 400, 300)} (screens)")
+
+        shell("layer bar top 0 30 ff0000 anchor=tlr exclusive=30")
+        shell("layer other top 0 40 00ff00 anchor=tlr exclusive=40 screen=1")
+        usable = [o["usable"] for o in ask(ctl, {"cmd": "scale"})["outputs"]]
+        check(usable == [[0, 30, SIZE[0], SIZE[1] - 30], [SIZE[0], 40, 800, 560]],
+              f"{renderer}: each screen has the room its own layer surface leaves it: {usable} (screens)")
+        time.sleep(0.2)
+        one, two = pic()[2], pic("HEADLESS-2")[2]
+        got = (pixel(one, 5, 5), pixel(one, 5, 35), pixel(two, 5, 5), pixel(two, 5, 35), pixel(two, 5, 45))
+        check(all(close(c, w) for c, w in zip(got, ((255, 0, 0), (40, 46, 58), (0, 255, 0), (0, 255, 0), (40, 46, 58)))),
+              f"{renderer}: each layer surface is drawn on its own screen: {got} (screens)")
+
+        # What one screen shows through a blur the other's pass does not take back.
+        def glass(name, on=""):
+            r = shell(f"layer {name} overlay {SIZE[0]} {SIZE[1]} 80ffffff anchor=tblr {on}".strip())
+            assert r.startswith("configured "), r
+            r = shell(f"material layer:{name} rects 0 0 {SIZE[0]} {SIZE[1]} 0"), shell(f"material layer:{name} commit")
+            assert r == ("ok", "ok"), r
+
+        def gone(name):
+            r = shell(f"material layer:{name} destroy"), shell(f"layer-destroy {name}")
+            assert r == ("ok", "ok"), r
+
+        under_glass = Probe(target, cenv)
+        try:
+            under_glass("toplevel 200 150 aa3355")
+            glass("glass")
+            time.sleep(0.3)
+            # (The pointer moving on the second keeps it drawing.)
+            under_glass.p.stdin.write("pace 1000 0\n")
+            under_glass.p.stdin.flush()
+            until, at = time.monotonic() + 1.2, 0
+            while time.monotonic() < until:
+                at = (at + 1) % 200
+                ask(ctl, {"cmd": "test_motion", "x": SIZE[0] + 100 + at, "y": 300})
+                time.sleep(0.01)
+            got = json.loads(under_glass.p.stdout.readline())
+            told, shown = len(got["told"]), sum(s is not None for s in got["shown"])
+            check(told >= 8 and shown >= told - 2,
+                  f"{renderer}: a window that only a blur on the first screen shows is told of each frame while the second draws: "
+                  f"{told} callbacks in a second, {shown} presented (screens)")
+            gone("glass")
+        finally:
+            under_glass.close()
+
+        # A window over the edge between two screens is drawn again on both.
+        mover = Probe(target, cenv)
+        try:
+            mover("toplevel 200 150 33aa55")
+            w = max(ask(ctl, {"cmd": "windows"})["windows"], key=lambda w: w["id"])
+            x, y = w["x"] + 100, w["y"] + 75
+            ask(ctl, {"cmd": "test_button", "x": x, "y": y, "state": "press"})
+            mover("serial")
+            mover("move")
+            to = (x + SIZE[0] - 130 - w["x"], y)
+            ask(ctl, {"cmd": "test_motion", "x": to[0], "y": to[1]})
+            ask(ctl, {"cmd": "test_button", "x": to[0], "y": to[1], "state": "release"})
+            now = max(ask(ctl, {"cmd": "windows"})["windows"], key=lambda w: w["id"])
+            time.sleep(0.3)
+            # (Damage in the part that is over the edge.)
+            mover.p.stdin.write("damages 1 16 32 1000000 180 40\n")
+            mover.p.stdin.flush()
+            time.sleep(0.3)
+            other0 = passes("HEADLESS-2")[1]
+            time.sleep(0.5)
+            other = passes("HEADLESS-2")[1] - other0
+            check(now["x"] < SIZE[0] < now["x"] + now["width"] and other >= 20,
+                  f"{renderer}: a window over the edge, mostly on the first (x {now['x']}), is drawn again on the second too: "
+                  f"{other} frames (screens)")
+        finally:
+            mover.p.kill()
+            mover.close()
+
+        # A blur that fails on the second screen alone is told to the clients.
+        assert ask(ctl, {"cmd": "set_material", "on": True, "fail": True})["ok"]
+        glass("far", "screen=1")
+        is_told = bool(wait_for(lambda: not ask(ctl, {"cmd": "material"})["drawn"], 4))
+        check(is_told, f"{renderer}: a blur failing on the second screen alone is told: {ask(ctl, {'cmd': 'material'})['drawn']} drawn (screens)")
+        assert ask(ctl, {"cmd": "set_material", "on": True, "fail": False})["ok"]
+        gone("far")
+
+        # A screen that comes while locked has the cover, and never anything else (T985).
+        ask(ctl, {"cmd": "lock"})
+        wait_for(lambda: lock_state(ctl)["shown"], 4)
+        third = ask(ctl, {"cmd": "test_screen_add", "width": 800, "height": 600})["output"]
+        bare = beside_cover(pic(third)[2])
+        shell("layer late overlay 0 40 ff0000 anchor=tlr screen=2")
+        under = beside_cover(pic(third)[2])
+        shown = bool(wait_for(lambda: lock_state(ctl)["shown"], 2))
+        ask(ctl, {"cmd": "unlock"})
+        stage_is(ctl, "open")
+        time.sleep(0.2)
+        after = pixel(pic(third)[2], 5, 5)
+        check(bare is None and under is None and shown and close(after, (255, 0, 0)),
+              f"{renderer}: a screen that comes while locked has the cover from its first picture, and over a surface that comes after: "
+              f"{bare}, {under}, said again {shown}; opened, the surface is there {after} (screens)")
+    finally:
+        if shell:
+            shell.close()
+        listener.close()
+        probe.p.kill()
+        probe.close()
+        stop(comp, log)
+
+
+def screens_own(renderer, target, work):
+    """What a window, the pointer and a new window have of the screen they are on (T985, step 2):
+    a second screen at another scale and refresh than the first."""
+    rt = os.path.join(work, renderer + "-screens-own")
+    os.mkdir(rt, 0o700)
+    probe_bin = os.path.join(target, "examples", "probe-client")
+    sock = os.path.join(rt, "shell.sock")
+    listener = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+    listener.bind(sock)
+    listener.listen(4)
+    comp, ctl, cenv, log = start(renderer, target, rt, "wayland-screens-own", {"ROUGE_COMPOSITOR_TEST_INPUT": "1"},
+                                 ("--no-shell-folders", "--shell", f"{probe_bin} --connect {sock}"))
+    probes, shell = [], None
+    say = lambda ok, what: check(ok, f"{renderer}: {what} (screens own)")
+    try:
+        shell = ShellProbe(listener)
+        ask(ctl, {"cmd": "test_screen_add", "width": 800, "height": 600, "scale": 2, "refresh": 120})
+        sized = lambda width: next((w for w in ask(ctl, {"cmd": "windows"})["windows"] if w["width"] == width), None)
+        for size, rgb in (("200 150", "3355aa"), ("100 80", "aa3355")):
+            probes.append(Probe(target, cenv))
+            probes[-1](f"toplevel {size} {rgb} fractional")
+        a, b = probes
+        w = sized(100)
+        x, y = w["x"] + 50, w["y"] + 40
+        ask(ctl, {"cmd": "test_button", "x": x, "y": y, "state": "press"})
+        b("serial")
+        b("move")
+        ask(ctl, {"cmd": "test_motion", "x": SIZE[0] + 150, "y": 150})
+        ask(ctl, {"cmd": "test_button", "x": SIZE[0] + 150, "y": 150, "state": "release"})
+        time.sleep(0.2)
+        b("redraw")
+        time.sleep(0.2)
+        told = a("scale-told"), b("scale-told")
+        say(sized(100)["x"] >= SIZE[0] and told[0].endswith("fractional 120") and told[1].endswith("fractional 240"),
+            f"each app is told the scale of its window's screen: {told}")
+        paced = [len(json.loads(p("pace 1000 0", 30))["told"]) for p in (a, b)]
+        say(40 <= paced[0] <= 70 and paced[1] >= 90, f"and draws at its refresh: {paced[0]} callbacks in a second at 60 Hz, {paced[1]} at 120")
+
+        b("maximize")
+        m = max(ask(ctl, {"cmd": "windows"})["windows"], key=lambda w: w["x"])
+        asked = b("states")
+        say((m["x"], m["y"]) == (SIZE[0], 0) and asked == "states max 1 full 0 size 400 300", f"maximized on its own screen: at {m['x']},{m['y']}, '{asked}'")
+
+        a("extra 1 60 40 00ff00")
+        b("extra 1 62 40 00ff00")
+        time.sleep(0.2)
+        new = sized(60), sized(62)
+        say(new[0]["x"] < SIZE[0] <= new[1]["x"], f"an app's new window opens on the screen of its last: x {new[0]['x']} and {new[1]['x']}")
+
+        shell("layer far top 0 30 ff0000 anchor=tlr screen=1")
+        ask(ctl, {"cmd": "test_motion", "x": SIZE[0] + 100, "y": 10})
+        on_layer = shell("pointer")
+        m = max((w for w in ask(ctl, {"cmd": "windows"})["windows"] if w["x"] >= SIZE[0]), key=lambda w: w["width"])
+        ask(ctl, {"cmd": "test_motion", "x": m["x"] + 10, "y": m["y"] + 50})
+        on_window = b("pointer")
+        say(on_layer.endswith("at 100 10") and on_window.endswith("at 10 50"),
+            f"the pointer crosses to the second screen, and what is under it is told where: a layer surface '{on_layer}', a window '{on_window}'")
+
+        # A scale, a size and a rate changed with windows open: the screen to the right of a
+        # changed one moves with its windows, and nothing on it changes.
+        def at():
+            return sized(100)["x"], sized(62)["x"]  # (The probe draws no new size.)
+
+        def changed(command, **words):
+            r = ask(ctl, {"cmd": command, **words})
+            assert r["ok"], r
+            time.sleep(0.3)
+            return at()
+
+        was = at()
+        smaller = changed("set_scale", output="HEADLESS-1", scale=2)
+        kept = b("states")
+        back = changed("set_scale", output="HEADLESS-1", scale=1)
+        wider = changed("test_screen_set", output="HEADLESS-1", width=1000)
+        again = changed("test_screen_set", output="HEADLESS-1", width=800)
+        say(smaller == (was[0] - 400, was[1] - 400) and back == was and wider == (was[0] + 200, was[1] + 200) and again == was
+            and kept == "states max 1 full 0 size 400 300",
+            f"the second screen's windows go with it as the first changes its size: {was}, at scale 2 {smaller}, back {back}, "
+            f"wider {wider}, back {again}, '{kept}'")
+
+        changed("test_screen_set", output="HEADLESS-2", refresh=60)
+        slow = len(json.loads(b("pace 1000 0", 30))["told"])
+        changed("test_screen_set", output="HEADLESS-2", width=1200, height=900)
+        # (`states` is of the last window told: asked again, the maximized one is that.)
+        b("maximize")
+        fitted = b("states")
+        size = png_rgba(ask(ctl, {"cmd": "picture", "output": "HEADLESS-2"})["png"])[:2]
+        say(40 <= slow <= 70 and fitted == "states max 1 full 0 size 600 450" and size == (1200, 900),
+            f"its own rate and size changed: {slow} callbacks in a second at 60 Hz, '{fitted}', a picture of {size}")
+
+        timed = ask(ctl, {"cmd": "bench", "frames": 2, "output": "HEADLESS-2"}, timeout=30)
+        cost = ask(ctl, {"cmd": "frame_cost", "mode": "times", "output": "HEADLESS-2"})
+        none = ask(ctl, {"cmd": "bench", "frames": 2, "output": "HEADLESS-9"})
+        ask(ctl, {"cmd": "frame_cost", "mode": "off"})
+        say(timed["ok"] and len(timed["ms"]) == 2 and cost["ok"] and not none["ok"],
+            f"the bench and the frame's cost are asked of a screen by name: {timed['ok']}, {cost['ok']}, {none}")
+    finally:
+        for p in probes:
+            p.p.kill()
+            p.close()
+        if shell:
+            shell.close()
+        listener.close()
+
+
+def vgem_node():
+    """The node of the kernel's vgem, whose fences a program can hold; None without one."""
+    for card in sorted(glob.glob("/sys/class/drm/card*")):
+        if "/vgem/" in os.path.realpath(card):
+            return "/dev/dri/" + os.path.basename(card)
+    return None
+
+
+class Held(Probe):
+    """examples/fence-probe: the same, over pictures that are finished when it is told."""
+
+    def __init__(self, target, cenv, node):
+        self.p = subprocess.Popen([os.path.join(target, "examples", "fence-probe"), node], env=cenv,
+                                  stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True, bufsize=1)
+
+    def __call__(self, line, timeout=20):
+        # Longer than vgem's 10 seconds: a compositor that waits for a fence answers late, and
+        # the check is to say so, not to break off.
+        return super().__call__(line, timeout)
+
+    def frames(self):
+        """The frame callbacks answered; -1 when the client gives no such answer."""
+        r = self("sync")
+        return int(r.rsplit("=", 1)[1]) if r.startswith("ok") else -1
+
+
+def told_size(reply):
+    """The size in a client's answer `ok size=WxH ...`; none in any other answer."""
+    if not reply.startswith("ok"):
+        return 0, 0
+    width, height = reply.split()[1].split("=")[1].split("x")
+    return int(width), int(height)
+
+
+def held_pictures(renderer, target, work):
+    """T1573: a picture that is not finished is taken into no frame, and nothing else waits for
+    it (src/ready.rs). The pictures are vgem's, with fences that `fence-probe` holds, so what is
+    finished and when is the check's to say. On OpenGL ES an unfinished picture taken shows
+    as red; on pixman the whole desktop stands until it is finished."""
+    node = vgem_node()
+    if node is None:
+        print(f"UNJUDGED {renderer}: held pictures: no vgem here (T1573)", flush=True)
+        return
+    red, blue, green, yellow, cyan, magenta = (
+        (255, 0, 0), (0, 0, 255), (0, 255, 0), (255, 255, 0), (0, 255, 255), (255, 0, 255))
+    rt = os.path.join(work, renderer + "-held")
+    os.mkdir(rt, 0o700)
+    env = {"ROUGE_COMPOSITOR_TEST_INPUT": "1", "ROUGE_COMPOSITOR_TEST_DMABUF_NODE": node, "ROUGE_COMPOSITOR_TEST_FLIPS": "1"}
+    comp, ctl, cenv, log = start(renderer, target, rt, "wayland-held", extra_env=env)
+    probes, apps = [], []
+
+    def held():
+        return ask(ctl, {"cmd": "frames"}, timeout=15)["held"]
+
+    def held_window():
+        ws = ask(ctl, {"cmd": "windows"}, timeout=20)["windows"]
+        return next((w for w in ws if w["app_id"] == "org.rouge.Held"), None)
+
+    def seen(x, y):
+        """The composed picture's color at a point of the screen."""
+        w, _, rows = png_rgba(ask(ctl, {"cmd": "picture"}, timeout=15)["png"])
+        return pixel(rows, int(x * w / SIZE[0]), int(y * w / SIZE[0]))
+
+    def is_seen(x, y, color, what, within=2.0):
+        got = wait_for(lambda: close(seen(x, y), color), within)
+        check(got, f"{renderer}: held: {what}" + ("" if got else f": {seen(x, y)} at {(x, y)}, not {color}"))
+
+    def stays(x, y, color, what):
+        """The same color in every picture composed for a while: a picture taken early shows."""
+        got = []
+        for _ in range(8):
+            got.append(seen(x, y))
+            time.sleep(0.03)
+        bad = [c for c in got if not close(c, color)]
+        check(not bad, f"{renderer}: held: {what}" + (f": {bad[0]} in {len(bad)} of {len(got)}, not {color}" if bad else ""))
+
+    def never_red(what):
+        """No point of a grid over the screen is red in a few pictures: red is unfinished."""
+        for _ in range(6):
+            w, h, rows = png_rgba(ask(ctl, {"cmd": "picture"}, timeout=15)["png"])
+            bad = next(((x, y) for y in range(0, h, 16) for x in range(0, w, 16) if close(pixel(rows, x, y), red)), None)
+            if bad:
+                break
+            time.sleep(0.03)
+        check(not bad, f"{renderer}: held: {what}" + (f": red at {bad}" if bad else ""))
+
+    def fresh(frame=""):
+        p = Held(target, cenv, node)
+        probes.append(p)
+        # The pointer starts in the middle, where its arrow would be in what is read.
+        ask(ctl, {"cmd": "test_motion", "x": 5, "y": 5})
+        r = p(f"open 400 300 0000ff {frame}")
+        check(r.startswith("ok"), f"{renderer}: held: a window of the card's pictures opens: {r}")
+        w = wait_for(lambda: (v := held_window()) and v["mapped"] and v)
+        assert w, "the window did not map"
+        return p, w
+
+    try:
+        p, w = fresh()
+        mid = (w["x"] + w["width"] // 2, w["y"] + w["height"] // 2)
+        corner = (w["x"] + 30, w["y"] + 30)
+        is_seen(*mid, blue, "a finished picture is shown")
+        made = held()["made"]
+        p("commit 400 300 ffff00")
+        is_seen(*mid, yellow, "the next finished picture is shown")
+        check(held()["made"] == made, f"{renderer}: held: a client whose pictures are finished at the commit is never held: {held()}")
+
+        # Beside it, another app's animation and the pointer go on while the picture is awaited.
+        apps.append(subprocess.Popen([os.path.join(target, "examples", "test-client"), "100", "80", "808080", "beside", "animate"],
+                                     env=cenv, stdout=subprocess.DEVNULL))
+        assert wait_for(lambda: window(ctl, "org.rouge.CompositorTest")), "the other app did not map"
+        had, drawn = p.frames(), frames(ctl)
+        p("commit 400 300 00ff00 held")
+        # The worst answer counts.
+        worst, began = 0.0, time.monotonic()
+        while time.monotonic() - began < 0.5:
+            t = time.monotonic()
+            ask(ctl, {"cmd": "test_motion", "x": 40 + int((t - began) * 100), "y": 40}, timeout=20)
+            worst = max(worst, time.monotonic() - t)
+            time.sleep(0.008)
+        passed = time.monotonic() - began
+        more = ask(ctl, {"cmd": "frames"}, timeout=20)["frames"]["drawn"] - drawn
+        check(worst < 0.1 and more >= 40 * passed,
+              f"{renderer}: held: the other app and the pointer keep their pace: the pointer's worst answer {worst * 1000:.0f} ms, "
+              f"{more} frames in {passed:.2f} s")
+        apps[-1].kill()
+        apps.pop().wait()
+        assert wait_for(lambda: window(ctl, "org.rouge.CompositorTest") is None), "the other app did not go"
+        stays(*mid, yellow, "the slow window never shows an unfinished picture: the last one stays")
+        check(held()["now"] == 1 and p.frames() == had,
+              f"{renderer}: held: the commit waits, with its frame callback: {held()}, {p.frames()} callbacks after {had}")
+        p("finish")
+        is_seen(*mid, green, "finished, it is shown")
+        check(wait_for(lambda: p.frames() > had) and held()["now"] == 0,
+              f"{renderer}: held: and its frame callback is answered, and nothing is left held: {held()}, {p('sync')}")
+
+        # A synchronized subsurface's picture and its parent's next one go together.
+        p("child 100 100 00ffff held")
+        p("commit 400 300 ff00ff")
+        stays(*corner, green, "a subsurface's unfinished picture is not shown")
+        stays(*mid, green, "and its parent's next picture waits with it")
+        p("finish")
+        is_seen(*corner, cyan, "finished, the subsurface is shown")
+        is_seen(*mid, magenta, "with its parent's")
+
+        # A subsurface destroyed while its parent's commit waits for it: the parent goes on.
+        p("child 100 100 ffff00 held")
+        p("commit 400 300 00ff00")
+        p("destroy-child")
+        p("finish")
+        is_seen(*mid, green, "a subsurface gone while its parent's commit waits for it: the parent's picture comes")
+
+        # A popup's first picture.
+        at = (w["x"] + 120, w["y"] + 80)
+        p("popup ff00ff")
+        stays(*at, green, "a popup whose first picture is not finished is not shown")
+        p("finish")
+        is_seen(*at, magenta, "finished, the popup is shown")
+        p.close()
+
+        # A size given and the picture that answers it: maximized and back, and full screen.
+        wait_for(lambda: held_window() is None)
+        p, w = fresh()
+        for ask_, back in (("maximize", "unmaximize"), ("fullscreen", "unfullscreen")):
+            old = (w["width"], w["height"])
+            for request, color, name in ((ask_, "00ff00", ask_), (back, "ffff00", back)):
+                before = held_window()
+                r = p(request)
+                width, height = told_size(r)
+                width, height = (width or old[0]), (height or old[1])
+                p(f"commit {width} {height} {color} held")
+                v = held_window()
+                check((v["width"], v["height"]) == (before["width"], before["height"]),
+                      f"{renderer}: held: {name}: the window keeps its old picture's size until the new one is finished: {v['width']}x{v['height']}")
+                never_red(f"{name}: and nothing of the unfinished one is drawn")
+                p("finish")
+                got = wait_for(lambda: (u := held_window()) and (u["width"], u["height"]) == (width, height) and u)
+                check(got, f"{renderer}: held: {name}: finished, the window has the size it was given, {width}x{height}: {held_window()}")
+                got = got or held_window() or before
+                is_seen(got["x"] + width // 2, got["y"] + height // 2, green if color == "00ff00" else yellow, f"{name}: with its picture")
+
+        # A resize from the left, the pictures slower than the person's hand: the right edge stays
+        # where it is. The client has acknowledged the last size when the picture before it is taken.
+        p.close()
+        wait_for(lambda: held_window() is None)
+        p, v = fresh("framed")
+        check(v["decorated"], f"{renderer}: held: resize: the window has our frame, whose edges resize it")
+        right = v["x"] + v["width"]
+        height = v["height"]
+        grab = (v["x"] - 2, v["y"] + height // 2)
+
+        def button(x, state):
+            ask(ctl, {"cmd": "test_button", "x": x, "y": grab[1], "state": state})
+
+        def motion(x):
+            return ask(ctl, {"cmd": "test_motion", "x": x, "y": grab[1]})
+
+        p("acks off")
+        # (The way back from full screen may still be moving: the grip is there once it rests.)
+        hover = wait_for(lambda: (h := motion(grab[0])).get("edges") and h, 3) or motion(grab[0])
+        button(grab[0], "press")
+        motion(grab[0] - 40)
+        r = p("sync")
+        first = told_size(r)[0]
+        check(first == v["width"] + 40, f"{renderer}: held: resize: the grip takes the drag: {first} wide from {v['width']}: {hover}, at {grab} of {[v[k] for k in ('x', 'y', 'width', 'height')]}")
+        p("ack")
+        p(f"commit {first} {height} 00ff00 held")
+        motion(grab[0] - 80)
+        button(grab[0] - 80, "release")
+        p("sync")
+        p("ack")
+        p("finish")
+        got = wait_for(lambda: (u := held_window()) and u["width"] == first and u)
+        check(got and got["x"] + got["width"] == right,
+              f"{renderer}: held: resize: the held picture is taken with the right edge where it was, {right}: {held_window()}")
+        p(f"commit {first + 40} {height} ffff00")
+        got = wait_for(lambda: (u := held_window()) and u["width"] == first + 40 and u)
+        check(got and got["x"] + got["width"] == right,
+              f"{renderer}: held: resize: and the last size's picture keeps it there, {right}: {held_window()}")
+        p.close()
+        wait_for(lambda: held_window() is None)
+
+        # A pointer of the app's own and a drag's picture are held the same way, and where they
+        # are is part of the same commit as the picture. (A picture of the card's is never taken
+        # for one of ours, so it is drawn as it was sent: recognize.rs reads shared memory only.)
+        apps.append(subprocess.Popen([os.path.join(target, "examples", "test-client"), "100", "80", "808080", "beside", "animate"],
+                                     env=cenv, stdout=subprocess.DEVNULL))
+        assert wait_for(lambda: window(ctl, "org.rouge.CompositorTest")), "the other app did not map"
+
+        def motion(at):
+            r = ask(ctl, {"cmd": "test_motion", "x": at[0], "y": at[1]}, timeout=20)
+            if not r.get("ok", True):
+                check(False, f"{renderer}: held: the motion is taken: {r}")
+
+        def button(at, state):
+            r = ask(ctl, {"cmd": "test_button", "x": at[0], "y": at[1], "state": state}, timeout=20)
+            check(r.get("ok", True), f"{renderer}: held: the button is taken: {r}")
+
+        def rest_point():
+            """A point of our window for the pointer, with all that is read around it in the
+            window and under no other one."""
+            w = held_window()
+            others = [o for o in ask(ctl, {"cmd": "windows"})["windows"] if o["mapped"] and o["id"] != w["id"]]
+            for y in range(w["y"] + 10, w["y"] + w["height"] - 80, 10):
+                for x in range(w["x"] + 40, w["x"] + w["width"] - 140, 10):
+                    if not any(o["x"] < x + 140 and x - 40 < o["x"] + o["width"] and o["y"] < y + 80 and y - 10 < o["y"] + o["height"]
+                               for o in others):
+                        return x, y
+            raise AssertionError(f"no point of the window is clear of {others}")
+
+        def beside(at, dx, dy):
+            return at[0] + dx, at[1] + dy
+
+        def goes_on(at, what):
+            """The pointer moves about for a while and ends at `at`; its answers and the other
+            app's frames are on time."""
+            drawn, worst, began = frames(ctl), 0.0, time.monotonic()
+            while time.monotonic() - began < 0.25:
+                t = time.monotonic()
+                motion(beside(at, int((t - began) * 40) % 9, 0))
+                worst = max(worst, time.monotonic() - t)
+                time.sleep(0.008)
+            motion(at)
+            passed, more = time.monotonic() - began, frames(ctl) - drawn
+            check(worst < 0.1 and more >= 40 * passed,
+                  f"{renderer}: held: {what}: the other app and the pointer keep their pace: worst answer {worst * 1000:.0f} ms, "
+                  f"{more} frames in {passed:.2f} s")
+
+        p, w = fresh()
+        at = rest_point()
+        motion(at)
+        p("sync")
+        # The hot spot is (4, 4): 32 wide, the picture reaches 4 left of the point and 28 right.
+        p("pointer 32 32 00ffff 0 0 held")
+        goes_on(at, "a pointer's first picture")
+        stays(*beside(at, 10, 10), blue, "nothing of a pointer's first picture is seen before it is finished")
+        check(held()["now"] == 1, f"{renderer}: held: a pointer's first picture waits: {held()}")
+        p("finish")
+        is_seen(*beside(at, 25, 10), cyan, "finished, the pointer's picture is shown")
+        is_seen(*beside(at, -2, 10), cyan, "a pointer's picture is shown at its hot spot")
+        is_seen(*beside(at, -7, 10), blue, "a pointer's picture ends where its hot spot puts it")
+        # The offset moves the hot spot to (24, 4).
+        p("pointer 32 32 ff00ff -20 0 held")
+        goes_on(at, "a pointer's next picture")
+        stays(*beside(at, 20, 10), cyan, "a pointer's last picture stays while the next one is not finished")
+        stays(*beside(at, -15, 10), blue, "a pointer's hot spot waits with its picture")
+        p("finish")
+        is_seen(*beside(at, -15, 10), magenta, "finished, the pointer's next picture is shown with the hot spot of its commit")
+        is_seen(*beside(at, 20, 10), blue, "a pointer's last picture is gone")
+
+        # A drag's picture: its place is the pointer's moved by the offsets.
+        p.close()
+        wait_for(lambda: held_window() is None)
+        p, w = fresh()
+        at = rest_point()
+        motion(at)
+        button(at, "press")
+        p("sync")
+        p("drag 40 40 ffff00 30 30 held")
+        goes_on(at, "a drag's first picture")
+        stays(*beside(at, 50, 50), blue, "nothing of a drag's first picture is seen before it is finished")
+        check(held()["now"] == 1, f"{renderer}: held: a drag's first picture waits: {held()}")
+        p("finish")
+        is_seen(*beside(at, 50, 50), yellow, "finished, the drag's picture is shown")
+        is_seen(*beside(at, 33, 33), yellow, "a drag's picture is shown at its offset")
+        is_seen(*beside(at, 27, 50), blue, "a drag's picture begins at its offset")
+        p("icon 40 40 00ff00 60 0 held")
+        goes_on(at, "a drag's next picture")
+        stays(*beside(at, 50, 50), yellow, "a drag's last picture stays while the next one is not finished")
+        stays(*beside(at, 110, 50), blue, "a drag's offset waits with its picture")
+        p("finish")
+        is_seen(*beside(at, 110, 50), green, "finished, the drag's next picture is shown at the offset of its commit")
+        is_seen(*beside(at, 50, 50), blue, "a drag's last picture is gone")
+        button(at, "release")
+        is_seen(*beside(at, 110, 50), blue, "the drag over, its picture goes")
+
+        # A drag that ends while its picture is held, and a client that goes during one.
+        button(at, "press")
+        p("sync")
+        p("drag 40 40 ffff00 30 30 held")
+        check(held()["now"] == 1, f"{renderer}: held: a drag's picture waits: {held()}")
+        button(at, "release")
+        p("finish")
+        check(wait_for(lambda: held()["now"] == 0, 3), f"{renderer}: held: a drag over before its picture is finished leaves nothing held: {held()}")
+        stays(*beside(at, 50, 50), blue, "a drag over before its picture is finished shows nothing of it")
+        button(at, "press")
+        p("sync")
+        p("drag 40 40 ffff00 30 30 held")
+        check(held()["now"] == 1, f"{renderer}: held: a drag's picture waits: {held()}")
+        # Its picture stays unfinished after it.
+        p("keep")
+        p.p.kill()
+        p.close()
+        check(wait_for(lambda: held()["now"] == 0, 3), f"{renderer}: held: its client gone during a drag, nothing is held: {held()}")
+        button(at, "release")
+        apps[-1].kill()
+        apps.pop().wait()
+
+        # A client that goes while its commit waits leaves nothing behind.
+        p, w = fresh()
+        p("commit 400 300 00ff00 held")
+        check(held()["now"] == 1, f"{renderer}: held: a commit waits: {held()}")
+        p.p.kill()
+        p.close()
+        check(wait_for(lambda: held()["now"] == 0, 3), f"{renderer}: held: its client gone, nothing is held: {held()}")
+
+        # And on a desktop that stands still: its surface is shown nowhere.
+        p = Held(target, cenv, node)
+        probes.append(p)
+        p("loose 64 64 00ff00")
+        check(held()["now"] == 1, f"{renderer}: held: a commit of a surface shown nowhere waits: {held()}")
+        # Its picture stays unfinished after it: the work on it is another process's now.
+        p("keep")
+        p.p.kill()
+        p.close()
+        check(wait_for(lambda: held()["now"] == 0, 3), f"{renderer}: held: its client gone with nothing drawn, nothing is held: {held()}")
+
+        # One client with very many commits waiting: said at 64, ended past 1,024.
+        p, w = fresh()
+        p("commit 400 300 00ff00 held")
+        r = p("again 200", timeout=20)
+        text = lambda: open(os.path.join(rt, "wayland-held.log")).read()  # noqa: E731
+        check(r.startswith("ok") and held()["now"] == 201 and "64 commits wait" in text(),
+              f"{renderer}: held: 201 commits waiting are kept, and said: {r}, {held()}")
+        r = p("again 900", timeout=30)
+        check(r.startswith("error") and "more than 1024 commits wait" in text(), f"{renderer}: held: past 1,024 the client is ended: {r}")
+        check(wait_for(lambda: held()["now"] == 0, 15) and held_window() is None, f"{renderer}: held: and the compositor goes on: {held()}")
+    finally:
+        for a in apps:
+            a.kill()
+            a.wait()
+        for pr in probes:
+            pr.p.kill()
+            pr.close()
+        stop(comp, log)
+
+    # The start of a pass looks at what is held: with no wake at all (the check's), a picture
+    # that is finished is in the next pass, which the other app's animation brings.
+    rt = os.path.join(work, renderer + "-held-pass")
+    os.mkdir(rt, 0o700)
+    comp, ctl, cenv, log = start(renderer, target, rt, "wayland-pass", extra_env={**env, "ROUGE_COMPOSITOR_TEST_HELD_NO_WAKE": "1"})
+    probes, apps = [], []
+    try:
+        p, w = fresh()
+        mid = (w["x"] + w["width"] // 2, w["y"] + w["height"] // 2)
+        apps.append(subprocess.Popen([os.path.join(target, "examples", "test-client"), "64", "64", "808080", "beside", "animate"],
+                                     env=cenv, stdout=subprocess.DEVNULL))
+        assert wait_for(lambda: window(ctl, "org.rouge.CompositorTest")), "the other app did not map"
+        had = p.frames()
+        p("commit 400 300 00ff00 held")
+        check(held()["now"] == 1, f"{renderer}: held: no wake: the commit waits: {held()}")
+        p("finish")
+        got = wait_for(lambda: held()["now"] == 0 and p.frames() > had, 2)
+        h = held()
+        check(got and h["at_pass"] >= 1 and h["woken"] == 0,
+              f"{renderer}: held: a picture finished before a pass is in it though no wake has come: {h}")
+    finally:
+        for a in apps:
+            a.kill()
+            a.wait()
+        for pr in probes:
+            pr.p.kill()
+            pr.close()
+
+
+        stop(comp, log)
+
+
+def screens_go(renderer, target, work):
+    """Screens that go (T985, step 2): their windows, layer surfaces, pointer and grabs, the
+    lock, and the last one."""
+    rt = os.path.join(work, renderer + "-screens-go")
+    os.mkdir(rt, 0o700)
+    probe_bin = os.path.join(target, "examples", "probe-client")
+    sock = os.path.join(rt, "shell.sock")
+    listener = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+    listener.bind(sock)
+    listener.listen(4)
+    comp, ctl, cenv, log = start(renderer, target, rt, "wayland-screens-go", {"ROUGE_COMPOSITOR_TEST_INPUT": "1"},
+                                 ("--no-shell-folders", "--shell", f"{probe_bin} --connect {sock}"))
+    probes, shell = [], None
+    say = lambda ok, what: check(ok, f"{renderer}: {what} (screens go)")
+
+    def asked(command, **words):
+        r = ask(ctl, {"cmd": command, **words}, timeout=30)
+        time.sleep(0.3)
+        return r
+
+    def done(command, **words):
+        r = asked(command, **words)
+        assert r["ok"], (command, words, r)
+        return r
+
+    windows = lambda: ask(ctl, {"cmd": "windows"})["windows"]
+    sized = lambda width: next((w for w in windows() if w["width"] == width), None)
+    outputs = lambda: [(o["name"], o["usable"]) for o in ask(ctl, {"cmd": "scale"})["outputs"]]
+    pic = lambda output=None: png_rgba(ask(ctl, {"cmd": "picture", **({"output": output} if output else {})})["png"])
+    inside = lambda w, x0, width: x0 <= w["x"] and w["x"] + w["width"] <= x0 + width
+    motion = lambda x, y: done("test_motion", x=x, y=y)
+    button = lambda x, y, state: done("test_button", x=x, y=y, state=state)
+
+    def opened(size, rgb):
+        probes.append(Probe(target, cenv))
+        probes[-1](f"toplevel {size} {rgb}")
+        return probes[-1]
+
+    def dragged_to(p, width, x, y):
+        w = sized(width)
+        button(w["x"] + 40, w["y"] + 30, "press")
+        p("serial")
+        p("move")
+        motion(x, y)
+        button(x, y, "release")
+        # (What the lines after this say is of a window that was on that screen.)
+        assert sized(width)["x"] >= 800, ("not dragged to the second screen", windows())
+
+    try:
+        shell = ShellProbe(listener)
+        done("test_screen_add", width=800, height=600)
+        a, b, c = opened("200 150", "3355aa"), opened("300 200", "aa3355"), opened("100 80", "33aa55")
+        dragged_to(b, 300, 900, 100)
+        dragged_to(c, 100, 1300, 400)
+        c("maximize")
+        shell("layer named top 0 20 0000ff anchor=tlr screen=1")
+        shell("layer plain top 0 30 ff0000 anchor=tlr exclusive=30")
+        b0, order = sized(300), [w["id"] for w in windows()]
+        u1, u2 = (o[1] for o in outputs())
+        c("states")
+        b("output-told")
+        entered = b("output-told 1")
+        shell("output-told 1")
+        offered = lambda: shell("globals").split().count("wl_output")
+        had = offered()
+        # Over the top of the screen that goes, past the right of the one left: the nearest
+        # point of that one is on the bar, whose surface says where the pointer is on it.
+        motion(800 + 790, 10)
+
+        # A menu fading on the screen that stays, and a client that has the number of the
+        # output that goes (the later of the two) and binds it only afterwards.
+        other = Wire(os.path.join(rt, "wayland-screens-go"))
+        number = other.globals["wl_output"]
+        a("popup 40 40 ff0000")
+        a("popup-exit standard")
+        time.sleep(0.3)
+        done("hold_leaving", ms=100)
+        a("popup-destroy")
+        time.sleep(0.3)
+
+        done("test_screen_remove", output="HEADLESS-2")
+        other.bind("wl_output", number)
+        bound = other.sync()
+        fading = len(ask(ctl, {"cmd": "leaving"})["leaving"]["leaving"])
+        done("hold_leaving")
+        other.close()
+        say(bound and other.error is None, f"the output that went can still be bound for a while: {other.error}")
+        say(fading == 1, f"a menu fading on the screen that stays is kept: {fading} fading")
+        b1, after = sized(300), [w["id"] for w in windows()]
+        share = lambda w, u: ((w["x"] - u[0]) / (u[2] - w["width"]), (w["y"] - u[1]) / (u[3] - w["height"]))
+        was, now = share(b0, u2), share(b1, outputs()[0][1])
+        say(inside(b1, 0, 800) and all(abs(p - q) < 0.02 for p, q in zip(was, now)) and after == order,
+            f"a window of a screen that goes is on the main one, at the same place in proportion ({was} then {now}), in the same order")
+        states, at = c("states"), sized(100)
+        say(states == "states max 1 full 0 size 800 570" and (at["x"], at["y"]) == (0, 30), f"a maximized one is maximized there: '{states}' at {at['x']},{at['y']}")
+        say(b1["was_on"][0] == "HEADLESS-2" and b1["was_on"][1:] == [b0["x"] - 800, b0["y"]] and sized(200)["was_on"] is None,
+            f"where it was is kept: {b1['was_on']}, and of one that did not move {sized(200)['was_on']}")
+        told = shell("layers-closed"), [o[0] for o in outputs()], entered, b("output-told"), had, offered()
+        say(told[0] == "closed 1" and told[1] == ["HEADLESS-1"] and told[2].endswith("leave 0") and told[3].endswith("leave 1") and told[4:] == (2, 1),
+            f"a layer surface that named it is closed, its windows are told they left it, and apps that it is withdrawn: {told}")
+        late = shell("layer late top 0 20 00ff00 anchor=tlr screen=kept"), shell("layers-closed")
+        say(late == ("closed", "closed 2"), f"one that names a screen that has gone is closed at once: {late}")
+        pointer = shell("pointer")
+        say(pointer.endswith("at 799 10"), f"the pointer on it is on the nearest point of the screen left: '{pointer}'")
+
+        # The main one goes: the next is the main one, and what named no output goes to it.
+        added = done("test_screen_add", width=800, height=600)["output"]
+        done("test_screen_remove", output="HEADLESS-1")
+        heard = int(shell("layer-frames plain 500").split()[1])
+        say(heard >= 20, f"the bar that named none hears of its frames at its new screen's pace at once: {heard} in half a second")
+        left, red = outputs(), pixel(pic()[2], 5, 5)
+        say(added == "HEADLESS-3" and [o[0] for o in left] == ["HEADLESS-3"] and left[0][1] == [0, 30, 800, 570] and close(red, (255, 0, 0))
+            and shell("layers-closed") == "closed 2" and all(inside(w, 0, 800) for w in windows()) and sized(200)["was_on"][0] == "HEADLESS-1",
+            f"the main screen goes: {added} takes over, with the bar that named none ({left}, {red}), and the windows")
+
+        # The main one goes while a shell process is away: the room held for its bar goes along.
+        done("test_screen_add", width=800, height=600)
+        shell("exit 1 away")
+        shell.close()
+        shell = ShellProbe(listener)
+        done("test_screen_remove", output=outputs()[0][0])
+        held = outputs()
+        say(len(held) == 1 and held[0][1] == [0, 30, 800, 570], f"the room held for a shell that is away goes to the next main screen: {held}")
+
+        # A resize under way on a screen that goes.
+        added = done("test_screen_add", width=800, height=600)["output"]
+        dragged_to(b, 300, 900, 100)
+        w = sized(300)
+        button(w["x"] + 290, w["y"] + 190, "press")
+        b("serial")
+        b("resize 10")
+        motion(w["x"] + 320, w["y"] + 220)
+        mid = b("resizing")
+        done("test_screen_remove", output=added)
+        end, w0 = b("resizing"), sized(300)
+        motion(100, 100)
+        w1 = sized(300)
+        button(100, 100, "release")
+        say(mid == "resizing 1" and end == "resizing 0" and (w0["x"], w0["y"]) == (w1["x"], w1["y"]) and inside(w1, 0, 800),
+            f"a resize under way there ends where the window is fitted: '{mid}' then '{end}', at {w1['x']},{w1['y']} and no more moved")
+
+        # A drag of something under way there goes on.
+        added = done("test_screen_add", width=800, height=600)["output"]
+        dragged_to(b, 300, 900, 100)
+        a("clipboard")
+        a("accept")
+        w = sized(300)
+        button(w["x"] + 20, w["y"] + 20, "press")
+        b("drag copy")
+        motion(w["x"] + 60, w["y"] + 60)
+        over, dropped = (int(a("dragged").split()[i]) for i in (1, 3))
+        done("test_screen_remove", output=added)
+        cancelled = b("drag-cancelled")
+        t = sized(200)
+        motion(t["x"] + 100, t["y"] + 75)
+        a("heard")
+        button(t["x"] + 100, t["y"] + 75, "release")
+        got = wait_for(lambda: int(a("dragged").split()[3]) == dropped + 1, 3)
+        say(cancelled == "cancelled 0" and got, f"a drag of something goes on and drops on the screen left: '{cancelled}', '{a('dragged')}', from {over} {dropped}")
+
+        # A screen that goes while a window draws on it, with a frame of it on the way.
+        added = done("test_screen_add", width=800, height=600)["output"]
+        dragged_to(b, 300, 900, 100)
+        b.p.stdin.write("damages 1 16 32 1000000\n")
+        b.p.stdin.flush()
+        time.sleep(0.3)
+        done("test_screen_remove", output=added)
+        time.sleep(1.2)
+        n0 = ask(ctl, {"cmd": "frames"})["frames"]["drawn"]
+        time.sleep(0.5)
+        n = ask(ctl, {"cmd": "frames"})["frames"]["drawn"] - n0
+        say(comp.poll() is None and n >= 20, f"a screen goes while a window draws on it: it goes on drawing on the one left, {n} frames in half a second")
+        b.p.kill()
+        probes.remove(b)
+        b.close()
+
+        # A screen that comes and goes while locked.
+        done("lock")
+        wait_for(lambda: lock_state(ctl)["shown"], 4)
+        added = done("test_screen_add", width=800, height=600)["output"]
+        done("test_screen_remove", output=added)
+        state = lock_state(ctl)
+        say(state["stage"] == "locked" and state["shown"] and beside_cover(pic()[2]) is None, f"a screen comes and goes while locked: {state['stage']}, said {state['shown']}")
+        done("unlock")
+        stage_is(ctl, "open")
+
+        # The last screen: apps are not told, nothing is drawn, and the next takes its place.
+        w = sized(200)
+        button(w["x"] + 50, w["y"] + 50, "press")
+        a("popup 40 40 ff0000 grab last")
+        button(w["x"] + 50, w["y"] + 50, "release")
+        a("output-told")
+        name = outputs()[0][0]
+        done("test_screen_remove", output=name)
+        menu = a("popup-done")
+        refused = asked("picture"), asked("bench", frames=1), asked("test_screen_remove", output=name)
+        say([r.get("error") for r in refused] == ["there is no screen"] * 3 and menu.startswith("done 1") and [o[0] for o in outputs()] == [name],
+            f"the last screen goes: its menu closes ('{menu}'), and a picture, a bench and another removal are refused: {[r.get('error') for r in refused]}")
+        slow = len(json.loads(a("pace 2500 0", 30))["told"])
+        done("lock")
+        locked = bool(wait_for(lambda: lock_state(ctl)["shown"], 4))
+        done("unlock")
+        stage_is(ctl, "open")
+        say(2 <= slow <= 5 and locked, f"with no screen a window is still told it may draw, slowly ({slow} times in 2.5 s), and a locked session is said locked: {locked}")
+        back = done("test_screen_add", width=1000, height=700)["output"]
+        time.sleep(0.3)
+        told, size = a("output-told"), pic()[:2]
+        m = sized(100)
+        states = c("states")
+        say(back == name and told.endswith("leave 0") and size == (1000, 700) and states == "states max 1 full 0 size 1000 670" and (m["x"], m["y"]) == (0, 30),
+            f"the next takes its place and name, with its own size, and apps were never without one: {back}, '{told}', {size}, '{states}'")
+    finally:
+        for p in probes:
+            p.p.kill()
+            p.close()
+        if shell:
+            shell.close()
+        listener.close()
+        stop(comp, log)
+
+
+def screens_pace(renderer, target, work):
+    """What a second screen costs the first (T985, step 2, part D): a pass goes through the windows
+    that reach its screen, what reaches onto the other is drawn there, nothing of one screen wakes
+    the other, and of two passes that are due the one whose refresh is nearer is drawn first."""
+    rt = os.path.join(work, renderer + "-screens-pace")
+    os.mkdir(rt, 0o700)
+    comp, ctl, cenv, log = start(renderer, target, rt, "wayland-screens-pace", {"ROUGE_COMPOSITOR_TEST_INPUT": "1"})
+    probes = []
+    say = lambda ok, what: check(ok, f"{renderer}: {what} (screens pace)")
+
+    def done(command, **words):
+        r = ask(ctl, {"cmd": command, **words}, timeout=30)
+        assert r["ok"], (command, words, r)
+        time.sleep(0.2)
+        return r
+
+    frames = lambda output: ask(ctl, {"cmd": "frames", "output": output})["frames"]
+    windows = lambda: ask(ctl, {"cmd": "windows"})["windows"]
+    sized = lambda width: next(w for w in windows() if w["width"] == width)
+    pic = lambda output: png_rgba(ask(ctl, {"cmd": "picture", "output": output})["png"])[2]
+    motion = lambda x, y: done("test_motion", x=x, y=y)
+    button = lambda x, y, state: done("test_button", x=x, y=y, state=state)
+
+    def passes(output):
+        f = frames(output)
+        return f["drawn"] + f["empty"]
+
+    def still(do):
+        """The passes of the second screen while `do` is done."""
+        before = passes("HEADLESS-2")
+        do()
+        time.sleep(0.2)
+        return passes("HEADLESS-2") - before
+
+    def opened(size, rgb):
+        probes.append(Probe(target, cenv))
+        probes[-1](f"toplevel {size} {rgb}")
+        return probes[-1]
+
+    def dragged(p, width, x, y):
+        """The window of that width taken by a point inside it and dropped with that point at (x, y)."""
+        w = sized(width)
+        button(w["x"] + 20, w["y"] + 20, "press")
+        p("serial")
+        p("move")
+        # (With Alt held, so that no window's edge draws it elsewhere.)
+        done("test_key", code=56, state="press")
+        motion(x, y)
+        button(x, y, "release")
+        done("test_key", code=56, state="release")
+
+    try:
+        done("test_screen_add", width=800, height=600)
+        a, b, c = opened("200 150", "3355aa server maximized"), opened("120 90", "aa3355"), opened("100 80", "33aa55")
+        dragged(c, 100, SIZE[0] + 300, 100)
+        c("extra 20 60 40 00ff00")
+        time.sleep(0.3)
+        on_second = [w for w in windows() if w["x"] >= SIZE[0] + 100]
+        walked = frames("HEADLESS-1")["windows"], frames("HEADLESS-2")["windows"]
+        say(len(on_second) == 21 and walked == (2, 21),
+            f"a pass goes through its own screen's windows alone: {walked} on the first and the second, {len(on_second)} of 23 on the second")
+        heard = len(json.loads(c("pace 500 0", 30))["told"])
+        say(heard >= 20, f"and each of them hears of its screen's frames: {heard} in half a second")
+
+        # A window that goes over to the other screen: the one it left lets go of it.
+        dragged(b, 120, SIZE[0] + 200, 400)
+        dragged(b, 120, 200, 300)
+        time.sleep(0.3)
+        heard = len(json.loads(b("pace 500 0", 30))["told"])
+        say(heard >= 20 and frames("HEADLESS-2")["windows"] == 21,
+            f"a window that leaves a screen hears of the frames of the one it came to: {heard} in half a second")
+
+        # A menu of a window with no shadow that reaches onto the other screen.
+        dragged(b, 120, SIZE[0] - 120 + 20 - 10, 320)
+        w = sized(120)
+        assert w["x"] + w["width"] == SIZE[0] - 10, w
+        b(f"popup-at {SIZE[0] + 40 - (w['x'] + 10)} 40 100 40 ff8800")
+        time.sleep(0.2)
+        menu = pixel(pic("HEADLESS-2"), 40, w["y"] + 50)
+        say(close(menu, (255, 136, 0)) and frames("HEADLESS-2")["windows"] == 22,
+            f"a menu that leaves its screen is drawn on the other: {menu}, {frames('HEADLESS-2')['windows']} windows there")
+        b("popup-destroy")
+
+        # The shadow of a window that stops short of the edge.
+        b("shape radius 18")
+        b("shape commit")
+        time.sleep(0.3)
+        shade, bare = pixel(pic("HEADLESS-2"), 2, w["y"] + 45), pixel(pic("HEADLESS-2"), 2, 590)
+        say(sum(shade) < sum(bare), f"a shadow that reaches onto the other screen is drawn there: {shade} beside {bare}")
+
+        # The window that fills the first screen, beside the second, with our frame, which would
+        # give it a shadow were it not maximized.
+        assert sized(SIZE[0])["maximized"], windows()
+        a.p.stdin.write("damages 1 16 32 1000000\n")
+        a.p.stdin.flush()
+        time.sleep(0.3)
+        mine = passes("HEADLESS-1")
+        other = still(lambda: time.sleep(0.5))
+        mine = passes("HEADLESS-1") - mine
+        say(mine >= 20 and other == 0, f"a window that fills the first screen and animates asks nothing of the second: {mine} passes there, {other} here")
+
+        def moving():
+            for i in range(30):
+                ask(ctl, {"cmd": "test_motion", "x": 100 + 7 * i, "y": 200})
+                time.sleep(0.02)
+
+        other = still(moving)
+        say(other <= 1, f"the pointer moving on the first asks nothing of the second: {other} passes")
+
+        a.p.kill()
+        time.sleep(0.3)
+        w = sized(120)
+        dragged(b, 120, 320, 320)
+
+        # (Taken up before it is counted: a press and the grab's start and end each draw
+        # every screen once.)
+        w = sized(120)
+        button(w["x"] + 20, w["y"] + 20, "press")
+        b("serial")
+        b("move")
+        time.sleep(0.2)
+
+        def dragging():
+            for i in range(30):
+                ask(ctl, {"cmd": "test_motion", "x": 320 + 5 * i, "y": 320})
+                time.sleep(0.02)
+
+        other = still(dragging)
+        button(465, 320, "release")
+        say(other <= 1, f"a window moved on the first asks nothing of the second: {other} passes")
+
+        b("popup 60 60 ff0000")
+        b("popup-exit standard")
+        time.sleep(0.3)
+        was = ask(ctl, {"cmd": "leaving"})["leaving"]["stats"]["made"]
+        other = still(lambda: b("popup-destroy"))
+        made = ask(ctl, {"cmd": "leaving"})["leaving"]["stats"]["made"] - was
+        say(made == 1 and other <= 2, f"a menu that fades on the first asks nothing of the second but the pass at its end: {made} faded, {other} passes")
+
+        # Both due at once: the 120 Hz screen's refresh is nearer than the 30 Hz one's.
+        done("test_screen_set", output="HEADLESS-1", refresh=30)
+        done("test_screen_set", output="HEADLESS-2", refresh=120)
+        done("test_draw_time", ms=8, output="HEADLESS-1")
+        time.sleep(0.3)
+        was = frames("HEADLESS-1")["drawn"], frames("HEADLESS-2")["drawn"]
+        done("set_desktop_corners", radius=12, corners="all")
+        first, second = frames("HEADLESS-1"), frames("HEADLESS-2")
+        at = first["recent"][-1][0], second["recent"][-1][0]
+        say(first["drawn"] == was[0] + 1 and second["drawn"] == was[1] + 1 and at[1] < at[0],
+            f"of two passes that are due the nearer refresh's is drawn first: at {at[1]:.1f} ms on the second (120 Hz), {at[0]:.1f} on the first (30 Hz)")
+    finally:
+        for p in probes:
+            p.p.kill()
+            p.close()
+        stop(comp, log)
+
+
 def shard_of(units, spec):
     """The K-th of N parts of the (renderer, step) pairs, by spec "K/N". Every
     pair is put in exactly one part: the longest first, each into the part
@@ -13158,11 +26603,15 @@ def main():
     ap.add_argument("--target", default=os.environ.get("CARGO_TARGET_DIR", "target") + "/checked")
     ap.add_argument("--only", help="some steps, by name (comma-separated), for a quick local run")
     ap.add_argument("--shard", help="K/N: run the K-th of N parts of the steps (the workflow's jobs)")
+    ap.add_argument("--pictures", help="a folder to keep pictures to look at in (fill_wallpaper)")
     ap.add_argument("--touchpad-target", help="where desktop/touchpad's tools are built (touchpad_replay)")
     a = ap.parse_args()
-    steps = [run, protocol, popup_grabs, shell, layer_first, cascade, session_ready, stage1, painter, window_frames, server_frames, shapes, corner_grips, window_align, grip_band, shape_review, modes, stuck, first_place, first_click, lesser, control_file, display_props, shadow_reach, corners_any, corners_review, cursors, cursor_pictures, scrolling, holds, touchpad, desktop_corners, focus_feed, desktop_press, activation, system_keys, focus_after_menu, popup_keyboard, pieces, pieces_review, faults, scales, scale_ways, scale_review, scale_follow, scale_follow_review, scale_after, scale_cost, materials, unreadable, connections, buffers_held, sandboxed]
+    steps = [run, protocol, popup_grabs, held_menu, menu_drag, key_release, popup_parents, surface_parents, shell, layer_first, callback_times, late_pass, cascade, windows_return, session_ready, stage1, painter, painter_front, window_frames, server_frames, shapes, dark_fallback, corner_grips, window_align, grip_band, shape_review, modes, stuck, first_place, own_size, first_click, lesser, control_file, speed, display_props, shadow_reach, buffer_format, corners_any, corners_review, crowds, outermost, cursors, cursor_pictures, scrolling, toolkits, glides, holds, pinches, touchpad, desktop_corners, wallpaper, focus_feed, desktop_press, activation, dialogs, pointer_lookup, system_keys, launcher, launcher_edges, opening, opening_edges, named_app, focus_after_menu, popup_keyboard, bar_menus, pieces, pieces_review, faults, scales, scale_ways, scale_review, scale_follow, scale_follow_review, scale_after, scale_cost, materials, card_times, blur_look, material_move, fills, popup_exit, lock_table, lock_input, lock_cover, lock_starts, fill_wallpaper, unreadable, connections, behind, asked_unread, buffers_held, sandboxed, copied_types, nobody_there, app_scaled, kept_awake, app_states, drag_picture, frame_cost, screens, screens_own, held_pictures, screens_go, screens_pace]
     if a.touchpad_target:
         TOUCHPAD_TARGET[0] = a.touchpad_target
+    if a.pictures:
+        os.makedirs(a.pictures, exist_ok=True)
+        PICTURES[0] = a.pictures
     if a.only:
         steps = [f for f in steps + ASKED if f.__name__ in a.only.split(",")]
     renderers = ["pixman", "gles"] if a.renderer == "all" else [a.renderer]

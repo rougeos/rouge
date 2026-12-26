@@ -1,11 +1,11 @@
 ---
 id: T563
 title: Compositor: window corners at a fractional scale on the cpu painter
-status: in-progress
+status: done
 owner: t530-blur
 area: kit
 created: 2026-12-22
-updated: 2026-12-23T12:52Z
+updated: 2026-12-23T16:32Z
 ---
 
 ## Goal
@@ -20,8 +20,8 @@ It is not fixed inside the blur's work: the corner pieces are drawn for the outp
 
 ## Done when
 
-- [ ] The corner of a framed window on the cpu painter at 1.25, 1.5 and 1.75 follows the same curve as at 1 and 2, within one device pixel, with and without a material behind it; a picture check for each
-- [ ] The frame's cost on the cpu painter is measured before and after
+- [x] The corner of a framed window on the cpu painter at 1.25, 1.5 and 1.75 follows the same curve as at 1 and 2, within one device pixel, with and without a material behind it; a picture check for each
+- [x] The frame's cost on the cpu painter is measured before and after
 
 ## Log
 
@@ -72,3 +72,31 @@ It is not fixed inside the blur's work: the corner pieces are drawn for the outp
   - The six bounds on frame time: with the machine quiet, server_frames, shapes, stuck and desktop_corners pass on the new build (313 checks, 0 failed). Six windows on the cpu painter, 7,000 frames each: the usual frame 1.09 ms before and 1.15 after; the slow ones as many on both builds.
   - The saving on pixels inside the curve is in (6fef0ad65). A whole frame at 2 then read 0.15 ms more where the window was square and 0.06 with a material, on a busier machine.
   - main is merged into the branch (one conflict, in the check, where main had changed a comment); it is being built and checked before it is committed.
+- 2026-12-23T13:24Z main is merged into the branch (1e44f507e, signed). On the merged tree: 180 unit tests, clippy clean, 16 steps on both painters: 922 checks pass, 6 failed.
+  - One without a clock, scale_after on the cpu painter: a window still at its old size after a change of scale. It gives the same words on the unchanged build (3 runs of 10) and on main alone (1 of 10), and on all three when starved of processor time. The check's client has 50 ms to hear its new size, as in scale_ways.
+  - Five time bounds with other programs busy on the machine. The one on binds passed twice since. The four on frame time failed again; six server-framed windows are being measured on the unchanged build, main alone and the merged one in turn, before the head is sent.
+- 2026-12-23T13:24Z checked: The corner of a framed window on the cpu painter at 1.25, 1.5 and 1.75 follows the same curve as at 1 and 2, within one device pixel, with and without a material behind it; a picture check for each
+- 2026-12-23T13:24Z checked: The frame's cost on the cpu painter is measured before and after
+- 2026-12-23T13:33Z Two findings by an outside reader on the blur of T530 (blur.rs), older than this change, given to me to judge within T563. Both are right; the fixes are written, not yet built.
+  - A material redrawn in more than 64 pieces was drawn over the box of them all, so also over pixels in front that nobody redraws. Now past 64 the pieces are kept as they came: the library's damage never overlaps (read in its shaper), and a union by rows would only cut them smaller.
+  - A material wholly behind an opaque window was skipped even when a translucent window between the two still read it for its own blur. Now it takes part then, and only then.
+  - Each has a unit test; the second also a picture check in the materials step, which must fail on main's build.
+  - The rest of that reader's findings are T816's; the lines are agreed with its agent.
+- 2026-12-23T14:00Z Head for the hosted run: 3083b277c, pushed, with main of today merged (T511 and T609 in it).
+  - The two findings on the blur are repaired, each with a unit test and a picture check that fails on main's compositor and passes here, on both painters. 65 separate damages from one client: 14,032 pixels of its window lost before, 0 now. A covered material that a window between reads: that window differed by 17 to 19 levels before, 0 now.
+  - On the merged tree: 204 unit tests, clippy clean, 409 checks pass in the seven steps these changes touch; one bound on frame time failed with other programs busy.
+  - Six server-framed windows, 2,400 frames a build, the unchanged one, main alone and this branch before the two repairs, in turn: median 2.13, 2.09 and 2.14 ms on the cpu painter, 21.3, 21.5 and 20.2 on the other. So the server-framed bounds that failed here are the machine's load.
+  - Not seen: a real GPU, and the steps' times on a hosted runner.
+- 2026-12-23T14:50Z On it again after the stop. Next: main merged (T810, T816), then one desktop run on that head.
+- 2026-12-23T14:53Z On top of 3083b277c: a surface wholly behind an opaque one of its own window is left out of the scene, and the lists a surface sends are bounded. Main merged (T810, T816). Pushed as 65061a934 [skip ci]; one desktop run on it next.
+- 2026-12-23T15:03Z Head 8c2b5b61a (main merged again, T809), desktop run 51363405451 started by hand.
+  - The one reading of 15 of 255 at a corner on OpenGL ES, seen once on a busy machine, is explained: until the painter's shadow is there the compositor draws its own, which shades what is behind a corner. Pictures taken from the opening on read 15 with that one and 1 after it. The check now waits for the painter's.
+- 2026-12-23T15:16Z Desktop run 51363405451 on 8c2b5b61a is green: all four parts and the touchpad job, 3,608 checks pass, 0 failed, 0 unjudged, 221 unit tests.
+  - A surface behind an opaque one of its own window gets one callback a second and is back in the next frame; a false claim changes 0 pixels outside its window; the lists a surface sends are bounded. Both painters.
+  - 6,000 small surfaces over a corner on the cpu painter: 4.28 ms, 4.20 ms in the middle of the window (15.76 and 6.43 in the run before).
+  - Not verified: a real graphics card.
+- 2026-12-23T16:32Z done
+
+## Result
+
+Window corners are cut by the pixel at every scale, on both renderers. On main as 46d500b7d (kit run 51369987559 and desktop run 51369995958, both green).

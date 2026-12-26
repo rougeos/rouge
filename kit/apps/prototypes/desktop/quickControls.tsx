@@ -26,14 +26,13 @@ import { tiwi } from "@rouge-kit/style";
 import type { HostNode } from "@rouge-kit/react";
 import type { FilledIcon, Icon as IconData } from "@rouge-kit/icons";
 import {
-  accessibility as accessibilityIcon, batteryMedium, bluetooth as bluetoothIcon, circleDot, coffee, contrast, eye, gauge,
+  accessibility as accessibilityIcon, batteryLevel, batteryMedium, bluetooth as bluetoothIcon, circleDot, coffee, contrast, eye, gauge,
   headphones, keyboard, leaf, monitor, moon, mouse, plane, speaker, sunDim, sunset, volume2, wifi as wifiIcon, wifiHigh, wifiLow,
 } from "@rouge-kit/icons";
 import { Column, Icon, Menu, Pressable, Row, type MenuEntry } from "@rouge-kit/components";
 import { LevelBar } from "./levelBar.tsx";
 import { QuickTile, type QuickTileState } from "./quickTile.tsx";
 import { strings } from "./strings.ts";
-import { batteryGlyph } from "./batteryGlyph.ts";
 
 //
 // Types.
@@ -294,7 +293,7 @@ export const QuickControls: FC<QuickControlsProps> = props => {
     recording: { label: S.recording, status: onOff(isRecording, S.recordingNow), icon: circleDot, state: isRecording ? "on" : "off", onToggle: () => setIsRecording(!isRecording) },
     awake: { label: S.keepAwake, status: onOff(isAwake, S.forAnHour), icon: coffee, state: isAwake ? "on" : "off", onToggle: () => setIsAwake(!isAwake) },
     battery: {
-      label: S.lowPower, status: S.battery, icon: power === "low" ? leaf : batteryMedium, filledIcon: power === "low" ? undefined : batteryGlyph(82, false, 1.75), state: power === "low" ? "on" : "off", detail: "battery",
+      label: S.lowPower, status: S.battery, icon: power === "low" ? leaf : batteryMedium, filledIcon: power === "low" ? undefined : batteryLevel(82, false), state: power === "low" ? "on" : "off", detail: "battery",
       onToggle: () => setPower(power === "low" ? "automatic" : "low"),
     },
   };

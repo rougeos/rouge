@@ -1,11 +1,11 @@
 ---
 id: T783
 title: Files — Keep the Home Trash private from sandboxed apps
-status: queued
-owner: coordinator
+status: in-progress
+owner: t783-home-trash
 area: os
 created: 2026-12-23
-updated: 2026-12-23T12:05Z
+updated: 2026-12-24T10:08Z
 parent: T723
 ---
 
@@ -19,3 +19,51 @@ Keep payloads and their original locations inaccessible through an app’s gener
 
 - [ ] Support same-volume moves and ensure the per-account Trash exists before apps start on a new account and on sign-in.
 - [ ] Check the Home grant and read-only cover with the image. Confirm Files can put an item back. Keep portal policy in Q179 separate.
+
+## Log
+
+- 2026-12-24T03:03Z assigned: t783-home-trash
+- 2026-12-24T03:03Z started
+- 2026-12-24T03:08Z Design page written (build/t783/design.md), waiting for the coordinator's word. Tried on the build machine: GLib trashes on the bind only with x-gvfs-trash set by a remount; the person can remove a folder another namespace has mounted over. No code yet.
+- 2026-12-24T03:09Z The first design kept the Trash inside the folder that apps are given and hid it there. It is not taken: the Trash is to stand outside that folder, beside the person's files on the same volume, so nothing has to be hidden.
+  - What must hold: a move stays one rename, an older account is carried over, and going back to the previous version still opens it.
+  - Kit and Apps are told not to build on the path ~/user/.Trash-<uid>.
+- 2026-12-24T03:11Z The first design (a cover) is replaced by a trash that stands outside the folder apps are given, because that needs no guard.
+- 2026-12-24T03:11Z Kernel checks done on a small btrfs image. Going back to the previous version does not hold for the new shape as described, so the page is not rewritten; the coordinator is told.
+- 2026-12-24T03:13Z Decided: two steps, so that going back to the previous version always opens the account. First the account service opens both layouts and changes none; the move of older accounts comes in a later landing, once the version before it knows the new layout.
+  - Tried on a small test disk: a move to the trash is one rename and refuses to replace, and a program that held the folder sees nothing else of the trash.
+- 2026-12-24T03:15Z New design page written (two steps, so that going back keeps working), waiting for the coordinator's word. Tried on a small btrfs image: the new layout can be built in a snapshot and swapped in with one rename. No code yet.
+- 2026-12-24T03:16Z Design agreed; step 1's code started on base/home-trash.
+- 2026-12-24T03:16Z Coordinator: the page with the format is agreed, with four corrections. The person's volume holds the files and the trash side by side; the home shows the files only; the person's own programs reach both through a second mount that no sandboxed app is given.
+  - An older account is moved in a later landing: a complete copy is prepared (without copying data) and swapped in at once, so the account is always wholly in the old form or wholly in the new one.
+  - Kit and Apps have the paths. Now: the code of the first landing.
+- 2026-12-24T03:24Z Step 1's code is written in the worktree; unit and root tests of the account service pass in rouge-base. Now: the guest tests (TR1 to TR3, F21) on a TEST image in a VM.
+- 2026-12-24T04:09Z Step 1 committed on base/home-trash, not pushed: diff with the coordinator. In a VM (aarch64 TEST image of a green main run, the branch's service bound over it) TR1, TR2, TR3 and F21 pass; an old account's mounts and modes are the same as under main's service. Unit tests and the root tests of folder.rs and session.rs pass in rouge-base. Not run yet: the workflow (needs the push), x86_64, the request-time rows.
+- 2026-12-24T04:11Z OS coordinator: the first half is read whole and accepted with two small points: a mount left over from another folder is never taken for this person's Trash, and the service's other tests that need root run in the workflow too.
+  - Both outside reviews run now. Then one push for the account tests, and a full run before it lands. No folder changes its layout with this half.
+- 2026-12-24T04:20Z OS coordinator: both outside reviews of the first half are read. Folders as they are today were found sound by both.
+  - A change of place, before anything uses it: the person's volume is mounted a second time at /home/.volume/<uid>, not at /run/rouge/volume/<uid>. A service that is told to keep out of /home would have reached the files through the old place.
+  - Six small repairs go with it. Then one run of the account tests, and the full run.
+- 2026-12-24T04:38Z After the readings: second mount moved to /home/.volume/<uid>, the top's owner and mode checked, a foreign mount there left alone, flush through the second mount, test checks tightened; the workflow of root tests now takes every ignored test. Unit and root tests pass in rouge-base. Now: TR and F21 again in a VM, then one push.
+- 2026-12-24T04:49Z The decision record (D415) and the spec text for the first landing are written, ready to go in with it: two layouts, the second mount, what happens when it cannot be made.
+- 2026-12-24T04:59Z Pushed base/home-trash. Runs: base 51513597772 ([accounts]), accounts-root 51513403057 (started by hand on the branch). The branch adds its own name to base.yml; that commit is not for main.
+- 2026-12-24T04:59Z The repairs after both outside readings are read and accepted. The second mount is at /home/.volume/<uid>; a mount that is not this folder's own is never taken for its Trash; a volume whose top others could enter gets none.
+  - In a VM a service that may not see /home sees nothing of it, whether started before or after the sign-in, and does not hold the folder at the sign-out.
+  - Open: one of the root tests was refused a mount several times at the sign-in after a forced close. Its cause is looked for before anything lands.
+  - The full run comes after T617, which changes the same places.
+- 2026-12-24T05:44Z accounts-root on the branch is green (run 51517682534): 54 passed; 2 held-folder tests left out, the runner's 7.0 kernel has no btrfs shutdown ioctl. Both pass here on 7.2.
+- 2026-12-24T05:47Z The refused mount (EPERM) at the sign-in after a held close did not come back in about 40 repeats with kernel probes. main's code fails at the same call too, once (with ENOENT). Cause not found; the error now names the call, file system, device and flags (47c1867dc).
+- 2026-12-24T05:48Z The coordinator has read 47c1867dc and accepts it: the root tests now cover the whole account service, where main runs those of the space part only. Two of them need a kernel that can shut a file system down under its holder; the hosted machine's cannot, so they are left out there with a warning and run in a VM.
+  - The mount that was refused once did not come back in about 40 tries with probes on the kernel, and its cause is not known. The error now names the call, the device and the flags, so the next one can be traced. The search ends here.
+  - Next: the full run 51513597772, then main's sign-out change (T617), then one last full run.
+- 2026-12-24T06:09Z base run 51513597772 on the branch (x86_64) is green: 77 account checks passed, none failed, TR1 TR2 TR3 F21 among them. Waiting for base/signout-cut to land before merging main.
+- 2026-12-24T06:09Z Run 51513597772 is read by the coordinator: 77 account checks pass, none fails, TR1 to TR3 and F21 among them.
+  - Seen in the evidence: an app with every grant for the person's folder finds nothing of the Trash, also not from a folder that it held open while it was deleted; an account that a newer version changed is refused in plain words, and nothing of it stays open.
+  - It waits for the cheaper sign-out (T617) on main, then one merge and one last full run.
+- 2026-12-24T06:50Z main merged (T617 in). The second mount is now set aside before the sign-out's resizes and put back if the close stops. GB covers both layouts and a poweroff during a give-back (GB6). Unit 135 and space root 40 pass here; the two longest run in CI. Pushed for the full run.
+- 2026-12-24T07:25Z The coordinator read the last merge's own changes: the Trash's mount set aside during a sign-out's resizes, and GB6. Accepted.
+  - At the landing GB6 announces its order to switch off, so that the time limits of T1136 judge it too.
+- 2026-12-24T08:21Z Full run on the merge is green: base 51530095286 and accounts-root 51530092618 (758fe1294). GB1 to GB6 (both layouts), TR1 to TR3 and F21 pass on x86_64. With the coordinator for landing.
+- 2026-12-24T08:21Z Read by the coordinator: 199 of 199, with the six known ones recorded; TR1 to TR3, F21 and GB1 to GB6 pass, and the machine was off 2 s after a shutdown in the middle of a give-back. First half merged to main with D415; no account changes yet.
+  - Left: the second half, once a published version has the first. Then new accounts get the Trash, the others are moved, and Files follows (T1222).
+- 2026-12-24T10:08Z The first half is on main and its full run there is green (51550102608: 231 pass, 6 recorded, none failed). The second half, which makes new accounts the new way and moves the others, comes once a published version with the first half is the one to go back to.

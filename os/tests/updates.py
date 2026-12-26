@@ -85,6 +85,7 @@ ROOT = os.path.abspath(os.path.join(HERE, "..", ".."))
 sys.path.insert(0, os.path.join(HERE, "..", "tools"))
 sys.path.insert(0, os.path.join(HERE, "..", "files", "update"))
 import vmtest  # noqa: E402
+import person_times  # noqa: E402
 import rouge_version  # noqa: E402
 
 A = None
@@ -214,6 +215,53 @@ def versions_shown(v):
                    "print(\"VERSIONS\", *[((s.get(k) or {}).get(\"image\") or {}).get(\"version\") for k in (\"booted\", \"staged\")])'")
     m = re.findall(r"VERSIONS (\S+) (\S+)", out)
     return tuple(None if x == "None" else x for x in m[-1]) if m else ("(not read)", "(not read)")
+
+
+# What a person reads of the running version: the boot entries, os-release and
+# the updater's first line (task T568).
+NAMED_CMD = ("ls /boot >/dev/null; for f in /boot/loader/entries/*.conf; do echo \"ENTRY $(basename \"$f\")\"; "
+             "cat \"$f\"; done; echo RELEASE; cat /usr/lib/os-release; echo STATUS; "
+             "rouge-update status 2>&1 | grep '^Runs:'; echo NAMED-END")
+
+
+def one_version(out, digest, want):
+    """What is wrong in NAMED_CMD's output when the version that runs (composefs
+    digest DIGEST) is WANT: the boot entry that starts it names WANT in its
+    title, version and file name, `rouge-update status` shows it, and
+    os-release names no version at all. An empty list when all holds."""
+    out = out.replace("\r", "")
+    entries, _, rest = out.partition("\nRELEASE\n")
+    release, _, status = rest.partition("\nSTATUS\n")
+    wrong = []
+    mine = [(n, t) for n, t in re.findall(r"^ENTRY (\S+)\n(.*?)(?=^ENTRY |\Z)", entries + "\n", re.M | re.S)
+            if digest and digest in t]
+    if len(mine) != 1:
+        wrong.append(f"{len(mine)} boot entries start what runs")
+    for name, text in mine:
+        title = re.search(r"^title (.*?)\s*$", text, re.M)
+        ver = re.search(r"^version (\S+)", text, re.M)
+        if not (title and title[1].endswith(f") {want}")):
+            wrong.append(f"the entry's title is {title[1] if title else 'missing'}")
+        if not (ver and ver[1] == want):
+            wrong.append(f"the entry's version is {ver[1] if ver else 'missing'}")
+        if f"-{want}-" not in name:
+            wrong.append(f"the entry's file name is {name}")
+    if re.search(r"^VERSION(_ID)?=", release, re.M):
+        wrong.append("os-release has a version")
+    if not re.search(r'^PRETTY_NAME="Rouge \([^"]*\)"$', release, re.M):
+        wrong.append("os-release's PRETTY_NAME is not the name and variant alone")
+    if not re.search(rf"^Runs: +{re.escape(want)} \(", status, re.M):
+        wrong.append("rouge-update status does not show it as running")
+    return wrong
+
+
+def named(v, want, ev):
+    """one_version on the running machine; its evidence into EV."""
+    digest = booted_digest(v)
+    _, out = v.run(NAMED_CMD)
+    wrong = one_version(out.split("NAMED-END")[0], digest, want)
+    ev.append(f"--- the version a person reads ({want}): {'; '.join(wrong) or 'one and the same'}\n{out}")
+    return not wrong
 
 
 def verity_in(out):
@@ -507,9 +555,11 @@ def space(v):
     """The account service's numbers (rouge-accounts space), or {}."""
     _, out = v.run("rouge-accounts space")
     for line in reversed(out.splitlines()):
-        if line.startswith("{"):
+        # On the console, the shell's prompt can stand before the answer.
+        at = line.find('{"')
+        if at >= 0:
             try:
-                return json.loads(line)
+                return json.loads(line[at:])
             except ValueError:
                 return {}
     return {}
@@ -652,6 +702,7 @@ def t_room_update(tag):
         want_a, want_t = label_of("a"), label_of(tag)
         ev.append(f"bootc status: runs version {shown0[0]}, staged {shown0[1]} (A's label: {want_a})")
         versions_ok = shown0 == (want_a, None)
+        versions_ok &= named(v, want_a, ev)
         # A later version with A's files (a2: A's layers under another
         # config, another version): bootc refuses to stage it, so
         # rouge-update says there is nothing to update, asks no room and
@@ -720,7 +771,7 @@ def t_room_update(tag):
                 v.login(60)
                 booted = image_digest(v)
                 shown2 = versions_shown(v)
-                versions_ok &= shown2 == (want_t, None)
+                versions_ok &= shown2 == (want_t, None) and named(v, want_t, ev)
                 ev.append(f"bootc status after the restart: runs version {shown2[0]}, staged {shown2[1]}")
             ev.append(f"after the restart: runs {booted}")
         # F1: nothing new (it runs what it follows): no room asked, nothing taken.
@@ -751,7 +802,9 @@ def t_room_update(tag):
            "was smaller and was not shrunk again while the partition stayed above its reserve (F2), and 15 s after the "
            "command ended nothing is held and the folder has grown again; then, with nothing new, `rouge-update` exits 0 "
            "saying so, asks no room and leaves the folder's size as it was (F1). Versions (T325): bootc's status shows "
-           "each image's version label for what runs and what is staged, and `rouge-update status` shows it; a later "
+           "each image's version label for what runs and what is staged, and `rouge-update status` shows it; the boot "
+           "entry of what runs names the same version in its title, version and file name, before and after the update, "
+           "and os-release names none (T568); a later "
            "version with the files of the one that runs (a2, when the layout has it) is not staged: exit 0, nothing to "
            "update, no room asked",
            "pass" if ok else "fail", "\n".join(ev), **extra)
@@ -809,6 +862,45 @@ def t_room_full(tag):
            "\n".join(ev), **extra)
 
 
+def scrubbed(answers):
+    """(clean, why) from what one or two scrubs said, each with the kernel's
+    lines on it. Clean is `no errors found`, or, once, superblocks alone that
+    are one commit away from the one the scrub expected, and then, after a
+    commit, a clean scrub (task T1199). Two harmless cases look like that:
+    a power cut between the writes of the two copies leaves one of them a
+    commit behind until the next; and a commit writes them a moment before it
+    notes its own number as the last (fs/btrfs/transaction.c,
+    btrfs_commit_transaction), so a scrub that starts between the two finds
+    them a commit ahead."""
+    if "no errors found" in answers[0]:
+        return True, "clean"
+    said = re.search(r"Error summary:(.*)", answers[0])
+    kinds = [k.split("=")[0] for k in said.group(1).split()] if said else []
+    if kinds != ["super"]:
+        return False, f"the scrub found {', '.join(kinds) or 'no answer'}"
+    lines = [l for l in answers[0].splitlines() if "scrub: super block" in l]
+    near = [re.search(r"has bad generation (\d+) expect (\d+)", l) for l in lines]
+    if not lines or not all(m and abs(int(m.group(1)) - int(m.group(2))) == 1 for m in near):
+        return False, "a superblock is wrong"
+    if len(answers) < 2:
+        return False, "a superblock is one commit away: scrub again"
+    if "no errors found" in answers[1]:
+        return True, "clean after a commit (a superblock was one commit away at the first)"
+    return False, "the second scrub found something"
+
+
+def scrub(v, path):
+    """Scrub PATH's file system: (clean, why, all that was said)."""
+    answers = []
+    while True:
+        again = f"btrfs filesystem sync {path}; " if answers else ""
+        _, out = v.run(f"dmesg -C; {again}btrfs scrub start -B {path} 2>&1; dmesg | grep -i btrfs | tail -8", timeout=600)
+        answers.append(out)
+        clean, why = scrubbed(answers)
+        if len(answers) == 2 or not why.endswith("scrub again"):
+            return clean, why, "\n--- again:\n".join(answers)
+
+
 def t_room_cut(tag):
     """R3: a power cut while the room is being taken back from dev's folder,
     which has its data in its highest chunks so the take-back moves it."""
@@ -858,14 +950,15 @@ def t_room_cut(tag):
             v.login(300)
             ok &= signed_in(v, ev)
             v.run(INSECURE)
-            _, chk = v.run("sha256sum -c /var/lib/rouge/machine/r3.sha; btrfs scrub start -B /home/dev/user 2>&1 | tail -2; "
+            clean, why, said = scrub(v, "/home/dev/user")
+            _, chk = v.run("sha256sum -c /var/lib/rouge/machine/r3.sha; "
                            "btrfs device stats /home/dev/user | awk '$2 != 0' ; journalctl -b -u rouge-accounts --no-pager "
                            "| grep -E 'shrunk|grown|signed in' | tail -4", timeout=600)
             sp2 = space(v)
             staged = staged_image(v)
-            ev.append(f"after the restart:\n{chk}\nstaged {staged or 'nothing'}; dev's folder {dev_of(sp2).get('fs_size')}, "
+            ev.append(f"after the restart:\n{chk}\nscrub: {why}\n{said}\nstaged {staged or 'nothing'}; dev's folder {dev_of(sp2).get('fs_size')}, "
                       f"rule_gap {dev_of(sp2).get('rule_gap')}, held {sp2.get('held_for_update')}")
-            intact = chk.count(": OK") == 1 and "no errors found" in chk and "_errs" not in chk
+            intact = chk.count(": OK") == 1 and clean and "_errs" not in chk
             ok &= intact and dev_of(sp2).get("rule_gap") == 0 and sp2.get("held_for_update") == 0
             _, up = v.run(f"rouge-update --to {REGISTRY}/rouge-test:{tag} 2>&1 | tail -6; echo RC=${{PIPESTATUS[0]}}", timeout=3600)
             staged = staged_image(v)
@@ -1072,10 +1165,14 @@ def t_back(works, left, later, order_tags=()):
         V.note("B5", "back", ok and image_digest(v) == w and aside_of(update_status(v)) == x,
                f"rouge-update back: status {rc}\n{out}\nafter the restart: runs {image_digest(v)}")
         idx = publish_index(later, "follow")
-        rc, out = v.run("(rouge-update --auto 2>&1 | tail -4; exit ${PIPESTATUS[0]})", timeout=3600)
+        # Through the unit the timer starts, under the unit's own limits, and
+        # not from this shell (task T1228).
+        _, out = v.run("S=$(date +%s); systemctl start rouge-update.service; "
+                       "echo RESULT=$(systemctl show -P Result rouge-update.service) RC=$?; "
+                       "journalctl -u rouge-update.service --since @$S --no-pager -o cat | tail -8", timeout=3600)
         st = update_status(v)
-        V.note("B5", "later taken", rc == 0 and staged_image(v) == y, f"follow -> {later}, published as an index of two "
-               f"architectures ({idx}); rouge-update --auto: status {rc}, staged {staged_image(v) or 'nothing'} (the updater "
+        V.note("B5", "later taken", "RESULT=success" in out and staged_image(v) == y, f"follow -> {later}, published as an index of two "
+               f"architectures ({idx}); rouge-update.service: staged {staged_image(v) or 'nothing'} (the updater "
                f"reports the platform's manifest {y}, not the index)\n{out}")
         V.note("B5", "still set aside", aside_of(st) == x and kept_of(st) == x and st.get("can_go_back") is False,
                f"until {later} runs, {left} is still the version kept: set aside {aside_of(st)}, kept {kept_of(st)}, "
@@ -1132,7 +1229,7 @@ def t_back(works, left, later, order_tags=()):
                f"(installed again) and {works} kept"),
         "B5": ("Back again, then a later version published",
                f"`back` and a restart: {works} runs, {left} set aside; follow -> {later} (A's image, no longer on the disk): "
-               f"published as an index of two architectures, `rouge-update --auto` stages it (the updater reports the platform's "
+               f"published as an index of two architectures, `rouge-update.service` started stages it (the updater reports the platform's "
                f"manifest), {left} stays set aside and kept until the restart (`back` not offered); after the restart {later} runs, "
                f"the record is closed (a later version), {works} (the version that worked) is kept, and {left} is not among the "
                f"updater's deployments"),
@@ -1434,6 +1531,7 @@ def t_cut_c(n, rnd):
             v.run(CUT_DROPIN.format(delay=delay), check=True)
             mk = v.mark()
             v.send("\nsystemctl reboot\n")
+            person_times.cut(v, "P-c: a reset during the finalize")
             p, mt = v.wait(r"rouge-cut: (during|after) the finalize", 300, since=mk)
             where = f"{mt.group(1)} the finalize" if p else "no cut seen on the console"
             v2, note = started(m, v, since=mk)
@@ -1907,7 +2005,9 @@ def main():
                     help="P: power cuts after switch, rollback and in the finalize (A, B and C cuts; task T270). "
                          "Needs the tag ours in the layout")
     ap.add_argument("--seed", type=int, default=None, help="for the cuts' moments (default: from the clock, printed)")
+    ap.add_argument("--part", help="the workflow's job, which names this run's person-times result (PT-<part>)")
     A = ap.parse_args()
+    person_times.install(vmtest)
     os.makedirs(A.out, exist_ok=True)
     A.work = tempfile.mkdtemp(prefix="rouge-up-", dir="/var/tmp")
     A.enrolled_vars = vmtest.enrolled_vars(A.keys, os.path.join(A.work, "vars-enrolled.fd"))
@@ -1944,6 +2044,11 @@ def main():
     finally:
         reg.terminate()
         shutil.rmtree(A.work, ignore_errors=True)
+    passed, evidence = person_times.report(A.out)
+    # One id a job (the workflow's parts), so that the merged report keeps each.
+    part = A.part or ("I" if A.install else "P" if A.cuts else "B" if A.back else "F" if A.fail else "MS")
+    record(f"PT-{part}", f"No start, restart or shut-down was slow or hung in part {part}", person_times.CRITERION,
+           "pass" if passed else "fail", evidence)
     bad = [r for r in RESULTS if r["result"] != "pass"]
     print(f"{len(RESULTS)} results, {len(bad)} failed")
     sys.exit(1 if bad else 0)

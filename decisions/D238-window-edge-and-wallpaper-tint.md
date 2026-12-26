@@ -16,7 +16,7 @@ specs:
 
 A window has two thin lines at its edge, a dark one outside and a light one inside, in light and in dark. The window's chrome (its sidebar and header, not its content) takes a share of the wallpaper's average color.
 
-**Status:** decided on 2026-12-23 by the owner, in the design rounds of tasks T612 and T622. Being built: the edge first, then the tint.
+**Status:** decided on 2026-12-23 by the owner, in the design rounds of tasks T612 and T622. Built the same day: both are on `main`, in the compositor and the framework.
 
 ## Context
 
@@ -65,7 +65,7 @@ This part is the coordinator's design, not the owner's words.
 
 - An app that is not built with our framework keeps its own colors, as on macOS. The title bar the desktop draws for it stays an untinted gray for now.
 - An app's own picture of its window no longer holds the chrome's fill. A check that judges the chrome reads the compositor's picture.
-- In a first version a dark window on the real desktop has light's fainter outside line, because the compositor is not yet told which windows are dark (T812).
+- A window has to tell the compositor whether it is light or dark, so that it gets the right outside line (T812). One that says nothing gets light's.
 
 ## Open
 

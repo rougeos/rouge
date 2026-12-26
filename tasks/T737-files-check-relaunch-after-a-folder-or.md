@@ -1,12 +1,11 @@
 ---
 id: T737
 title: Files — Check relaunch after a folder or window changes while Files is stopped
-status: in-progress
+status: done
 owner: Files actions agent
 area: apps
 created: 2026-12-23
-updated: 2026-12-23T13:26Z
-blocked: Reviewed the independent 40-launch result on 6a20e117e, including all six sort changes and the seven shutdown cases. Waiting for T785 and native T794 before closing this regression.
+updated: 2026-12-23T15:07Z
 parent: T495
 ---
 
@@ -58,3 +57,11 @@ Start with an isolated trial. Keep the app’s current behavior for ordinary lau
 - 2026-12-23T13:26Z checked: Reopen with the folder temporarily unavailable, with the selected file removed, and after restoring the folder. Include two distinct names with the same display text if supported. Verify no unrelated selection or filesystem write.
 - 2026-12-23T13:26Z blocked: Independent controlled replay passed on 6a20e117e. Waiting for Apps review and the T785 landing with Kit T794.
 - 2026-12-23T13:26Z blocked: Reviewed the independent 40-launch result on 6a20e117e, including all six sort changes and the seven shutdown cases. Waiting for T785 and native T794 before closing this regression.
+- 2026-12-23T14:07Z Verified inclusion in Kit run 51351437019 at 7660310d6. Check both Linux results by 15:16 UTC. This replaces the earlier deadline for this work.
+- 2026-12-23T15:07Z Verified the T785 fix on main in ebdbe88b8 with Kit eee2747e3. Both Linux targets passed byte-name restoration and the delayed sort case in 51351437019. The independent replay covered 40 launches.
+- 2026-12-23T15:07Z unblocked: The underlying selection changes are on main.
+- 2026-12-23T15:07Z done
+
+## Result
+
+Supplied window keys restore the folder, sort order and confirmed selection. Replacements stay unselected. Desktop delivery of the key remains with T423 and T426.

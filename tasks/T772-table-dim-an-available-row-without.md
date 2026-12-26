@@ -5,7 +5,8 @@ status: in-progress
 owner: t642-table-pictures
 area: kit
 created: 2026-12-23
-updated: 2026-12-23T12:16Z
+updated: 2026-12-23T16:54Z
+blocked: waits behind T642, whose look is with the owner; the candidate is drawn (704b81a10), its checks come after
 parent: T771
 preview: canvas kit/t772-absent-rows: Table: rows whose item is not there now
 ---
@@ -34,3 +35,4 @@ A two-row Table illustrates this. The installed row has a name and image. The re
   - Checked: types clean; the entry drawn off screen and looked at in light and dark: at rest, selected with the focus, selected without it. Not tried in a live window, and it has no check of its own yet.
   - Seen, and not changed: a disabled row's icon or picture is not faded, in any table today.
 - 2026-12-23T12:16Z 704b81a10: a disabled row's icon or picture fades with its text too, on the kit coordinator's word: an icon that looks usable beside text that does not is a fault. This changes disabled rows in every table. Looked at in light and dark.
+- 2026-12-23T16:54Z blocked: waits behind T642, whose look is with the owner; the candidate is drawn (704b81a10), its checks come after

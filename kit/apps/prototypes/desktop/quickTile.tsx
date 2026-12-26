@@ -161,7 +161,7 @@ const Chevron = tiwi(Pressable)`
   justify-center
   shrink-0
   w-7
-  border-l-hairline
+  border-s-hairline
 
   ${{
     look: {

@@ -23,19 +23,28 @@ with its next piece of work, and reads the result when it is ready. The workflow
    ```sh
    kit/tests/tools/ci status            # newest run of this branch: queued, running, passed, failed
    kit/tests/tools/ci status main       # of another branch
-   kit/tests/tools/ci wait              # blocks until the arm64 and macOS jobs have ended; exits 1 if one failed
+   kit/tests/tools/ci wait              # blocks until the arm64 and macOS jobs have ended, or the first is red; exits 1 if one failed
+   kit/tests/tools/ci wait --rest       # blocks until they have all ended, red or not
    kit/tests/tools/ci wait --all        # blocks until the whole run has ended, x86_64 included
    kit/tests/tools/ci x86               # a new run of the branch with the x86_64 jobs (below)
-   kit/tests/tools/ci macos             # ... with the macOS job; `ci all` with both
+   kit/tests/tools/ci macos             # ... with the macOS job, and its checks on macOS 27 too; `ci all` with both
    kit/tests/tools/ci pictures shots    # pictures (arm64) of the newest finished run, into build/shots
    ```
 
+   A `wait` ends at the first red job and says what still runs, so that you can begin with what is
+   red (T1127: over three days the first red job had ended 8 minutes before the last one, at the
+   median). A push cancels the run, and 51 of 176 red runs had two red jobs or more: read the rest
+   with `wait --rest` before you push.
+
    `status` lists every job with its result and time and, for a failed job, its FAIL lines
-   pulled from the job's log. `wait` asks GitHub once every two minutes, no faster: the API allows 5,000 calls an hour
-   for the one account every agent shares, and when they are spent every call fails for everyone
-   (it happened on 2026-12-18). So do not loop on `status` yourself and never use `gh run watch`;
-   use `wait`. When GitHub cannot be asked, the tool says `not known` and exits 3 (`wait` keeps
-   waiting): a failed call is never a finished or a failed run.
+   pulled from the job's log. The API allows 5,000 calls an hour for the one account every agent shares, and when
+   they are spent every call fails for everyone (it happened on 2026-12-18 and 2026-12-23). So the
+   runs' states come from one answer that all waits share, at most a minute old
+   (`kit/tests/tools/github_runs.py`, T918), and a run's jobs are asked for once it has ended, or on
+   `status`. Do not loop on `status` yourself and never use `gh run watch`; use `wait`. Straight
+   after a push `status` may still show the run before it, and says as of when; `wait` takes only an
+   answer asked for after it began. When GitHub cannot be asked, `status` says `not known` and
+   exits 3, and `wait` says so once and goes on: a failed call is never a finished or a failed run.
 3. Every job also writes a short summary on the run's page (counts of PASS, FAIL, KNOWN and
    FIXED per stage, and every FAIL line verbatim) and uploads its logs as an artifact
    (`kit-logs-<job>-<arch>`): `gh run download <run id> --name kit-logs-behaviour-1-ARM64 --dir build/...`.
@@ -43,11 +52,17 @@ with its next piece of work, and reads the result when it is ready. The workflow
 A red result is fixed forward on the branch, or the change is taken back. The coordinator lands a
 branch when its run is green.
 
+Several branches that go to `main` as one build are put together on a branch of their own. That tree
+is compiled first, on a hosted runner (`remote start --hosted`, [remote.md](remote.md)), with
+clippy, the unit tests and the steps the branches touch, and only then gets its whole runs: branches
+that merge without a conflict can still not fit. (On 2026-12-26 one read a field where another had
+moved it, and both whole runs were spent on a tree that did not compile.)
+
 ## What the jobs run
 
-On `main`, seventeen jobs per run: on each architecture the build and six test jobs (unit and
-pictures in one, conformance, four behaviour shards), on arm64 the behaviour check and our
-compositor's build (below, "Our compositor"), and one macOS job (below). On a `kit/` branch, ten:
+On `main`, twenty-five jobs per run: on each architecture the build, nine test jobs (unit,
+pictures, conformance, six behaviour shards) and our compositor's build (below, "Our
+compositor"), on arm64 the behaviour check, and two macOS jobs (below). On a `kit/` branch, thirteen:
 the arm64 ones, the compositor's build and a few seconds of `plan`, plus the macOS job and the
 x86_64 ones when the branch needs them or asks for them (below, "What runs where"). And, only in a run whose set-up has no prepared image yet, a
 `box image` job per architecture (below). All but the behaviour check and the macOS job run in a
@@ -58,13 +73,15 @@ started from the prepared image when there is one.
 
 | Job | What it runs |
 | --- | --- |
-| build | frees disk and adds a 24 GB swap file (`tests/ci/host-prepare.sh`); restores the renderer build of an earlier run; `crates/node-host/build-addon.sh` with the checks' hooks (`KIT_ADDON_FEATURES=test-hooks`, never in the image's build), `cargo build --release -p vinput`, `cargo build --release -p kit-backend-rune --example scroll_trace`; the system helper (stage `system-helper`: `cargo build --release --locked` in its own workspace, `kit/system`, with network, put beside the native module as `target/addon/kit-system`, where the package's lookup finds it; for the `menubar` part, T555), 32 s on arm64 and 29 s on x86_64 from an empty cargo home (hosted run 51231011661, 2026-12-23); hands the four files to the other jobs |
-| unit-pictures: unit | `npm ci`, `npm run typecheck`, `cargo test -p kit-core -p kit-style-resolve -p kit-macros -p kit-autocorrect` (offline, below), the autocorrect lists' hashes (`sha256sum -c`), `npm test`, `tests/style-conformance/run.sh` (the two style resolvers give the same style for a class list and for components: two lines), `tools/task_test.py` (the task tool the Tasks app runs, one line per test, through `tests/ci/unittest-lines.py`), Cargo.lock unchanged and the three Cargo workspaces apart (`tests/ci/locks.py`: kit's, the compositor's and the system helper's share no path dependency, and zbus and Tokio are in the helper's only), the system helper's crates against their list of record (`system/tests/licences.py`, from the lock alone, 26 ms with locks.py), the system helper's own check (`system/tests/run.sh`, with network: its build, its unit tests, the power family against a stand-in power service on a private bus, an app's side with 10 s at rest, opened once every process has been still for 3 s, the sound family against stand-ins of its tools with 10 s at rest, the player family against stand-in players on a private session bus with 10 s at rest, the licences as cargo reads them; 84 lines, 2 m 01 s in the workflow's arm64 unit job and 2 m 02 s in its x86_64 one, from an empty cargo home with the helper's build (36 s and 34 s; run 51225879831), and 76 s on the remote build machine with a warm cargo home; T570, T587), then the image's own package resolver on a clean copy of the commit's tree (`tests/ci/image-resolver.sh`: `os/files/kit-launcher/node-modules.mjs` run with a stand-in for the build tools made from `package-lock.json`; 0.2 to 0.4 s, Node only, no network), which exists because npm and our checks skip a folder under `apps/*` with no `package.json` while the image's build refuses it, so `main` was green and could not be pinned by the image (T257) |
-| behaviour-1 to -4 | the behaviour checks in four shards (below): the parts of `packages/components/test/behaviour.sh` (the components, the prototypes' behaviour, the settled checks, the lists, the caret's height, blur), `apps/tasks/test/behaviour.sh`, `apps/canvas/test/worker.sh` (the app's thread does not stop behind a live window) |
+| build | frees disk and adds a 24 GB swap file (`tests/ci/host-prepare.sh`); restores the renderer build of an earlier run; `crates/node-host/build-addon.sh` with the checks' hooks (`KIT_ADDON_FEATURES=test-hooks`, never in the image's build), `cargo build --release -p vinput`, `cargo build --release -p kit-backend-rune --example scroll_trace` with the optimizer off for that crate; the backend crate's own tests (stage `backend-tests`, both below); the system helper, beside all of these (stage `system-helper`, below: `cargo build --release --locked` in its own workspace, `kit/system`, with network, put beside the native module as `target/addon/kit-system`, where the package's lookup finds it; for the `menubar` part, T555), 32 s on arm64 and 29 s on x86_64 from an empty cargo home (hosted run 51231011661, 2026-12-23); hands the four files to the other jobs |
+| unit | `npm ci`, `npm run typecheck`, `cargo test -p kit-core -p kit-style-resolve -p kit-macros -p kit-autocorrect -p kit-intl` (offline, below), the autocorrect lists' hashes (`sha256sum -c`), `npm test`, `tests/style-conformance/run.sh` (the two style resolvers give the same style for a class list and for components: two lines), `tools/task_test.py` (the task tool the Tasks app runs, one line per test, through `tests/ci/unittest-lines.py`), `tests/ci/run_folder_test.py` (importing the checks' library makes no folder on the machine; T1171), Cargo.lock unchanged and the three Cargo workspaces apart (`tests/ci/locks.py`: kit's, the compositor's and the system helper's share no path dependency, and zbus and Tokio are in the helper's only), the system helper's crates against their list of record (`system/tests/licences.py`, from the lock alone, 26 ms with locks.py), the system helper's own check (`system/tests/run.sh`, with network: its build, its unit tests, the power family against a stand-in power service on a private bus, an app's side with 10 s at rest, opened once every process has been still for 3 s, the sound family against stand-ins of its tools with 10 s at rest, the player family against stand-in players on a private session bus with 10 s at rest, the licences as cargo reads them; 84 lines, 2 m 01 s in the workflow's arm64 unit job and 2 m 02 s in its x86_64 one, from an empty cargo home with the helper's build (36 s and 34 s; run 51225879831), and 76 s on the remote build machine with a warm cargo home; T570, T587), then the image's own package resolver on a clean copy of the commit's tree (`tests/ci/image-resolver.sh`: `os/files/kit-launcher/node-modules.mjs` run with a stand-in for the build tools made from `package-lock.json`; 0.2 to 0.4 s, Node only, no network), which exists because npm and our checks skip a folder under `apps/*` with no `package.json` while the image's build refuses it, so `main` was green and could not be pinned by the image (T257) |
+| behaviour-1 to -6 | the behaviour checks in six shards (below): the parts of `packages/components/test/behaviour.sh` (the components, the prototypes' behaviour, the settled checks, the lists, the caret's height, blur), `apps/tasks/test/behaviour.sh`, `apps/canvas/test/worker.sh` (the app's thread does not stop behind a live window) |
 | behaviour (arm64 only) | no container, about 10 s once the shards end: every part ran in exactly one shard and every shard passed (`tests/ci/shards.py check`); the shards' counts summed in one line, and every FAIL line |
-| unit-pictures: pictures | after unit, in the same job and container (T152), in one session at scale 2, `packages/components/test/snapshots.sh`; then `apps/canvas/test/restart.sh`, `apps/canvas/test/switches.sh` and `packages/components/test/cap-centring.mjs` (labels centered by their cap height, in a headless canvas of its own); the snapshot folders are uploaded as `kit-pictures-<arch>` |
+| pictures | in one session at scale 2, `packages/components/test/snapshots.sh`; then `apps/canvas/test/restart.sh`, `apps/canvas/test/switches.sh` and `packages/components/test/cap-centring.mjs` (labels centered by their cap height, in a headless canvas of its own); the snapshot folders are uploaded as `kit-pictures-<arch>` |
+| unit: volumes | on the runner itself, after the suite (`tests/ci/fs-volumes.sh`): images of btrfs, ext4, exFAT and FAT mounted as root, for what a file operation answers after a remount; then `kit_core::fs`'s own checks on btrfs and on ext4, and that of a new name chosen in a dialog on all four |
 | conformance | `tests/conformance/run.sh`, with the `scroll_trace` the build job made |
 | macos (arm64) | on a hosted macOS runner, from the start of the run (on a branch, only when needed, below): `crates/node-host/build-addon.sh`, the native module for macOS (below) |
+| macos-27 (arm64) | on `main` and with `ci macos`, after the macOS job: its checks once more on macOS 27, with the module it built; decides no run (below) |
 
 The test sessions run with no assistive client reading (`tests/lib/session.sh`: the AT-SPI bus
 is there, IsEnabled false), as a desktop without a screen reader does, and timings are judged on
@@ -75,7 +92,7 @@ same first visits without the suffix come from `canvas.switch`). A REPORT line i
 kept for comparison and judged by nobody; the job's summary lists them. What the difference is
 made of: [records/accessibility-cost.md](records/accessibility-cost.md).
 
-The four test jobs start together when the build ends. arm64 (`ubuntu-24.04-arm`) is the
+The test jobs start together when the build ends. arm64 (`ubuntu-24.04-arm`) is the
 reference. x86_64 (`ubuntu-24.04`) runs the same jobs and reports, but its failures do not fail
 the run until it is proven.
 
@@ -171,6 +188,35 @@ lines are REPORT lines and carry the ratio beside their figures.
   show, and a slow runner can leave one sample changing late, as one did on arm64 that day); it
   is not under this rule yet.
 
+## A wait that runs out says so
+
+A poll that gives up and goes on without a word keeps every check green while something is wrong:
+the canvas's stage did not take its size for a day, and the only sign was 33 s more a run (T410;
+the review that found it: [perf-review/2026-12-22.md](perf-review/2026-12-22.md)). So a wait in a
+check or in the canvas's control server that runs out does one of two things (T419):
+
+- **It fails**, where nothing that follows could be right: the stage's window at its size and its
+  device scale (an error in the request's answer), an app's sockets (`App.wait_sockets`).
+- **It prints `WAIT <name> <ms> ms: <why>`** at the start of a line and goes on. The job's summary
+  has a WAIT column and lists the lines, the behaviour shards' sum too. **On `main` the count is
+  zero**: a line there is a fault to look into, though nothing failed.
+
+A new wait uses the helper there is:
+
+| Where | Helper |
+| --- | --- |
+| a check in Python | `tests/lib/waits.py`: `wait_until(name, holds, timeout, every, why)`, and `at_rest(name, idle)` for the inspect interface's `idle` |
+| the control server | `packages/canvas/node/control/waits.mjs`, on the server's context: `waitUntil(name, holds, { ms, every, why, isFault })` and `atRest(name, ins, seconds)` |
+| a check in JavaScript | the same two: `const { waitUntil, atRest } = waits()`, from `@rouge-kit/canvas/control` |
+
+The control server's lines go to the canvas's log and into the request's answer (`waits`), and the
+client prints them on stderr, so an agent at the command line sees them too. A check that keeps a
+program's stderr to itself passes the `WAIT` lines on (`tests/conformance/canvas_checks.py`).
+
+A wait whose outcome the next line judges needs none of this (`wait_for` in `tests/lib/driving.py`),
+and one that may run out with nothing wrong says so in a comment and prints nothing (the bench that
+switches through every entry, some of which move for ever: `tests/bench/switch.py`).
+
 ## What runs where
 
 | Run | arm64 | macOS | x86_64 |
@@ -213,8 +259,13 @@ workflow's own token, not the agents' shared budget). Its lists:
 - **macOS** (what the native module for macOS is compiled from): every `.rs` file and every
   `Cargo.toml` under `kit/`, `Cargo.lock`, `rust-toolchain.toml`, `.cargo/`,
   `crates/node-host/build-addon.sh`, `tests/ci/renderer.sh`, `.github/workflows/kit.yml`;
-  and the files of its menus check (T535): `packages/components/test/overlay_surfaces*.py`,
-  `packages/components/test/app/overlaySurfaces.tsx`, `apps/tasks/test/macpointer.swift`.
+  `tests/ci/node-mac` (its Node, T465); and the files of its menus check (T535): `packages/components/test/overlay_surfaces*.py`,
+  `packages/components/test/app/overlaySurfaces.tsx`, `apps/tasks/test/macpointer.swift`; and of
+  its `scroll-into-view` (T779): `packages/components/test/scroll_into_view.py`, `app/scrollIntoView.tsx`;
+  of its `blur-layers` (T1123): `packages/components/test/blur_layers.py`, `app/blurLayers.tsx`, `tests/lib/png.py`;
+  and of its `back-forward` (T548): `packages/components/test/back_forward.py`, `app/backForward.tsx`;
+  and of its `os.mac.script-fonts` (T1364): `packages/components/test/script_fonts_mac.py`, `app/scriptFonts.tsx`,
+  `kit/fonts/files/RougeSystem*`.
 
 - **autocorrect** (T343; the job `autocorrect floors (arm64)`, which needs no other job: it starts
   the container, fetches LibreOffice's `en_US` and `de_DE_frami` at a pinned commit and hash, and
@@ -226,13 +277,24 @@ workflow's own token, not the agents' shared budget). Its lists:
 - **debug** (T480; the job `debug check (arm64)`, which needs no other job: it starts the
   container and runs `cargo check --locked -p kit-node-host` in the dev profile,
   `tests/ci/suite.sh debug-check`): the macOS list above but its menus check, since it is what
-  the native module is compiled from. On `main` always. `[debug]` in a commit message asks for it. Every other job
+  the native module is compiled from; and the system helper's `.rs` and `Cargo` files and its
+  toolchain, for the clippy below (T1374). On `main` always. `[debug]` in a commit message asks for it. Every other job
   builds with the release profile, so code compiled only with debug assertions (the renderer's
   verify code, `debug_assert!`, `cfg(debug_assertions)`) is checked nowhere else: a move of the
   renderer on 2026-12-22 left it uncompilable, unseen for a day. 2m17s a job, the check 85 s
   with an empty cargo home (run 51118089540; where it failed at that pin, as it should, it
   stopped at 43 s, 1m27s a job, run 51070372088): beside the build, so no time to a verdict,
   about 2.3 runner-minutes a run.
+  After it, in the same job, **clippy** (T1089): every crate of the workspace with its tests and
+  tools, a warning as an error, 22 s more on the dependencies just checked (hosted job
+  51460858366). A finding is repaired, or gets an `allow` with its reason beside it. Two things it
+  does not see: `kit-web-cef` and `web-probe`, which would download the web engine and compile a
+  TLS library (330 s), and the code that only macOS compiles.
+  Last, **clippy on the system helper's workspace** (`kit/system`, T1374), the same rule. Its
+  dependencies are not shared with the build before it, so it downloads and checks them each time:
+  17 s with nothing fetched, 2 s when only our own crates are checked again (hosted job
+  51654109384). Each finding is a line that begins `FAIL clippy kit/system/`, so that `ci status`
+  shows it.
 
 If the comparison cannot be read, or lists 300 files or more, all of them run. The run's summary page
 says which reason applied to each.
@@ -240,12 +302,23 @@ says which reason applied to each.
 **Our compositor** is built in every run of kit's jobs, on `main` and on a branch (T437). The job
 `compositor (arm64)` builds `desktop/compositor` on the hosted image beside the build (1m38s
 against the build's 4m17s on `main`'s run 50978377463, so no time to a verdict, and about 1.6
-runner-minutes a run). It hands the binary to `behaviour-2`, the shard that holds every part that
-runs under it (`painter`, `shape`, `patches`, `focus-at-start`, `session-start`, `scroll-points`,
-`window-size`, `flick`, `closing`). Every arm64 test job leaves `required` beside it, so a part that needs it
-and finds none fails; only x86_64, which never gets it, prints UNJUDGED. A branch that changes
+runner-minutes a run). It hands the binary (14 MB) to every shard, so that a part that runs under
+it may be in any (T1127; until then only shard 2 had it, and a part put elsewhere failed). The job
+`compositor (x86_64)` does the same for the x86_64 jobs, in every run that has them (T990; until then
+those parts were UNJUDGED there). Every test job leaves
+`required` beside it, so a part that needs it and finds none fails, on both. A branch that changes
 only the compositor starts no kit run (the `desktop` workflow checks it); those parts run under
 the changed compositor on `main`.
+
+The compositor's job also builds `rouge-touchpad-trace` and `rouge-touchpad-replay` (the touchpad
+workspace, `desktop/touchpad`) and hands them over beside it, for the part `probe-log` (T510), which
+replays a made trace into the compositor. A change to `desktop/touchpad` alone starts no kit run.
+
+So `behaviour-2 (x86_64)` takes about 25 minutes since T990 and not 15, and that is no slow day: 24m48s
+in run 51421014369, 14m58s in `main`'s run 51407223912, whose parts under our compositor were
+skipped. The 25 parts take 653 s there: `lifetime` 129 s, `compositor-gone` 86, `material` 76,
+`content-size` 72, `shape` 35, `overlay-surfaces` 33, `shell-menus` 26, the other eighteen 196. No
+landing waits for it: x86_64 decides no run.
 
 Until T437 it was built on a branch only when a hand-kept list of the painter's and the shape's
 files changed. On 2026-12-22 the scroll fix (T404) landed on a branch run where its new `flick`
@@ -253,7 +326,7 @@ part had printed UNJUDGED, and the run was green: the list missed that part, the
 part and the renderer's pin. `[painter]` and `ci painter` are gone with the list.
 
 **x86_64 after arm64, on a branch** (T417). When a branch's run has the x86_64 jobs, they start
-only once every arm64 test job (conformance, unit-pictures and the four behaviour shards) has
+only once every arm64 test job (conformance, unit, pictures and the behaviour shards) has
 passed: the job `build (x86_64, after arm64)` needs them, and its own test jobs follow it. A red
 arm64 run starts no x86_64 job. `[x86_64-now]` in the head commit's message asks for x86_64 at
 once, beside arm64, as before (the job `build (x86_64)` and its tests); it also counts as asking
@@ -318,9 +391,54 @@ Locally, any parts run alone with `behaviour.sh --only lists,blur` (or `KIT_ONLY
 in the same order as a full run; with no `--only`, every part runs in one session as before.
 
 A check added to an existing part needs nothing more. A new part is a new file: a free number
-below 990, its `part NAME SHARD` line in the shortest shard by the measured times below (the
-parts that use our compositor in shard 2, the one job that fetches it), and its `run`. A new
-shard needs an entry in the behaviour matrix of `kit.yml`.
+below 990, its `part NAME SHARD` line in the shard that the newest run on `main` shows as the
+shortest, and its `run`. A new shard needs an entry in the behaviour matrix of `kit.yml`.
+
+### Evening the shards
+
+A part's weight is the time it took: `behaviour.sh` prints `part NAME took N s` for each file, and
+nobody writes it down. The longest shard holds back every verdict, and on 2026-12-22 the four were
+within 1.12 times their median; a day of new parts later shard 2 took 1.5 times the median, 19 and
+then 25 minutes, and nothing had said so.
+
+So the `behaviour` job names a shard that took over 1.25 times the median of all (`UNEVEN
+shards.even`, a warning on the run and a line in its summary). It fails nothing. It would have
+named none of the 39 runs made while the shards were even, 17 of the 27 in the hours they drifted,
+and all of the 188 of the day after.
+
+To even them, take the shards' logs of a run or three and let the tool move the parts:
+
+```sh
+gh run download RUN --pattern 'kit-logs-behaviour-*-ARM64' --dir build/even/RUN
+kit/tests/ci/shards.py even 5 build/even/*           # what it would move, and each shard's seconds
+kit/tests/ci/shards.py even 5 build/even/* --write   # puts the new numbers in the parts' files
+```
+
+It takes the median of the runs, and moves one file's parts at a time from the longest shard to the
+shortest for as long as that helps, so that few parts move. `tasks` and `worker` count and stay.
+
+Last done on 2026-12-24 (T1127), with the times of runs 51480052907 and 51486420154, when the fifth
+shard was made and the unit tests left the pictures' job. Nine moves: `prototypes`, `lists`,
+`lifetime`, `launches` and `scroll-place` to shard 5, `compositor-gone` and `radio-tab` to 1,
+`images` to 2, `overlay-surfaces` to 3. The parts' seconds went from 744, 1536, 1050 and 851 to 836
+in each of the five. The first run with them (51495845202) took 15.0 to 15.6 minutes a shard and gave
+its verdict after 19.1, against 31.6 and 32.0 in the two runs before. A sixth shard would make a
+shard about 700 seconds, but the unit job takes 15.3 minutes and would then be the last.
+
+The sixth shard came with T1247, which shortened the unit job, with the times of runs 51534947132
+and 51538600126. Eight moves: `prototypes`, `caret`, `canvas-zoom`, `held-typing` and `launcher` to
+shard 6, `windows` to 5, `painter` to 3, `menu-exit` to 4. The parts' seconds go from 910, 933, 921,
+980 and 953 to 765 to 802 in each of the six.
+
+The first run with both (51544244243, arm64): the shards took 13.9 to 14.5 minutes a job and the unit
+job 11.9 (its stage `system` 218 s, 223 on x86_64). The behaviour check ended 885 s after the build,
+against 1054 and 1078 s in the two runs before, and 18m08s after the run started, with a build of
+3 minutes.
+
+The numbers of shards in what follows are those of the day it was written; a part's shard is the
+one its file names.
+
+### How the shards came about
 
 Measured on 2026-12-17 (arm64; the unsplit job of runs on `main` before the split, and run
 50174410524 after):
@@ -336,8 +454,12 @@ Measured on 2026-12-17 (arm64; the unsplit job of runs on `main` before the spli
 | `caret` (the caret's height, from T048) | 24 s | 2 |
 | `switch` (the switch thumb's curve, frame by frame, from T147) | about 35 s, estimated; 28 s on 2026-12-22 | 3 (since T418) |
 | `fade` (the scroll fade's length and edges, from T149 and T167) | not measured yet | 2 |
+| `min-prop` (the smallest size a window gives itself, T439) | 11 (hosted, arm64) | 4 |
+| `kept-size` (a window opens at the size the person left it, T565) | 21 (hosted, arm64) | 2 |
+| `list-ends` (a list keeps its end when its window's width and height change in one step, T307; needs the renderer patch) | 21 to 26 (hosted, arm64) | 1 |
 | `canvas-pan` (a content-sized entry pans, from T159) | not measured yet | 2 |
 | `blur` | 24 to 28 s | 2 |
+| `pinch` (a touchpad's pinch reaches `onZoom`, T1025) | not measured yet | 2 |
 | `dialogs` (a dialog's control sizes and its one-line title, T286) | not measured yet | 2 |
 | `patches` (checks that prove a renderer patch nothing else sees, T042: `patches.present-confirmed`, and `patches.layer-only` with our compositor) | not measured yet | 2 |
 | `range` (a list at rest tells its app no range, T471) | 32 s on arm64, 2026-12-22 | 3 |
@@ -382,16 +504,26 @@ seconds either way; x86_64 gives the same order):
 | `prototype-windows`, `blur`, `inline-text`, `truncate-fade`, `edge-fade` | 8, 8, 4, 4, 2 | 3 |
 | `assistive`, `images`, `pictures`, `dialogs`, `spelling`, `patches` | 1 or 2 each | 3, except `patches` (2) |
 | `template` (the template app, then an app made from it by `kit-react create`, built and checked; T244, added after the measure) | about 15 on the remote machine | 3 |
-| `start-failures` (a start that cannot load its app ends at once, and the launcher bundled into one file as the image has it starts an app; T384, added after the measure) | about 12 on the remote machine (5 of them working starts left running) | 3 |
+| `launcher-pools` (the two scripts that start an installed app limit its memory pools to two, and no program it starts is handed the limit; T522, added after the measure) | about 30, most of it one build of its own app | 4 |
+| `start-failures` (a start that cannot load its app ends at once, and the launcher bundled into one file as the image has it starts an app; T384, added after the measure; an app that fails around its first frame, T306) | about 12 on the remote machine (5 of them working starts left running); 15 on a hosted arm64 runner with T306's cases (6 of them one that must go on) | 4 |
 | `initial-selection` (a text field that opens with part of its text selected, typed into; T639, added after the measure) | 9 on the remote machine | 3 |
 | `given-selection` (the arrows in a list whose selection its app gives; T763, added after the measure) | 9 on the remote machine | 3 |
+| `field-caret` (where a field's caret is, told and asked, and a long text opened where it was; T791, added after the measure) | 10 | 3 |
+| `shorter-field` (a field that gets shorter keeps its caret's line in view, on both painters; T900, added after the measure) | 22 on a hosted runner | 3 |
+| `text-foot` (a press and a drag in the empty foot of a text area; T901, added after the measure) | 17 on a hosted runner | 3 |
+| `soft-hyphens` (a line that ends at a soft hyphen shows a hyphen; T958, added after the measure) | 8 on a hosted runner | 3 |
 | `menu-ring` (no focus ring around a menu or a web view's surface after a key press, by pictures; T697, added after the measure) | about 25, by its waits | 3 |
+| `unseen-exit` (what a stalled frame carried past its blank start still leaves, and what has no ink goes at once; T442, added after the measure) | 37 on a hosted runner, its session's start and its app's build included | 2 |
+| `menu-exit` (how a closed menu leaves, and what the next press and key reach; T760, added after the measure) | about 40 in the workflow's arm64 job | 5 |
 | `live-query` (one click drawn whole in the next frame by every live query that reads it, T396, added after the measure) | 14 on the remote machine, the suite's builds of the test apps included | 3 |
+| `truncate-middle` (a name cut in its middle against every cut that could have been made, and the tooltip that shows it whole; T861, added after the measure) | 13 (run 51375305570) | 3 |
+| `cut-text-layout` (the control that shows a cut name whole changes nothing in the layout around it, in boxes and in popovers; T957, added after the measure) | 8 (job gh-51408042647) | 4 |
+| `new-emoji` (the characters new in Emoji 18.0 drawn from an emoji font the check makes; T652, added after the measure) | under 1 (job gh-51395286688) | 4 |
+| `emoji-layers` (an emoji of colored layers keeps its colors at soft edges, on white and on black; T945, added after the measure) | 1 (job gh-51398234970) | 4 |
+| `older-bundle` (an app built as its interface was first published, on today's framework, and four copies spoiled on purpose; T427, added after the measure) | 28 (job gh-51419972221) | 4 |
 
-The parts that use our compositor (above, "Our compositor") stay in
-shard 2, the one job that fetches it, so it is fetched once. Shard 2 then holds about 590 s of
-parts and shard 3 about 520 s. A new part goes in the shorter of the two. Both come in under
-conformance once each job's set-up (about a minute) is added.
+Shard 2 then held about 590 s of parts and shard 3 about 520 s. Both came in under conformance once
+each job's set-up (about a minute) was added.
 
 Evened again on 2026-12-22 (T418), when the cuts to conformance and the pictures had made the
 shards the last jobs of a run: shard 1 was 12m04s and ended runs, against 10m10s and 10m34s
@@ -409,6 +541,8 @@ need the compositor, in shard 2; `start-failures` (6 s) and `live-query` (3 s) i
 last line, and is in shard 3.
 `closing` (T432: what runs as an app's process ends, 14 short app starts) needs the compositor
 too and is in shard 2: about 2 s in run 50991951164.
+`see-through-start` (T766: a see-through window's first frame, 16 short app starts) needs the
+compositor too and is in shard 2; it takes 1 s on the remote machine.
 `image-fonts` (T371: the fallback for each script drawn against the image's own fonts) is in
 shard 2 since T436 (it was in 3), and the workflow's fonts step goes with it: the step reads the
 shard from the part's own file, `parts/225-image-fonts.sh`. It takes 16 s on the remote machine. Its job also fetches the fonts before the container starts
@@ -430,6 +564,9 @@ split, from estimates, left shard 3 at 12m13s (`prototypes` took 259 s, not the 
 | 3 | `prototypes` 259, `motion-set` 118, `shell-appearance` 15, then `tasks` 88 | 480 |
 | 4 | `caret` 156, `animated-number` 63, `desktop` 56, `fade` 53, `canvas-reload` 50, `assistive` 26, `table-columns` 22, `pseudo-entries` 21, `fallback-fonts` 15, `min-size` 10, `template` 9, `blur` 9 (last), and twelve parts of 1 to 7 s | 520 |
 
+`caret` is longer since T909 by its run between the whole scales: 39 s on a hosted arm64 runner
+(gh-51393706331), so shard 4 comes to about 560 s until the parts are evened again.
+
 Four parts came after that run, each in the shard with room for it: `shell-feed` (T431, 5 s) in
 shard 1, `closing` (T432, under our compositor, 3 s) and `image-fonts` (T371, 16 s on the remote
 machine, with the fonts' fetch) in shard 2, `back-to-back` (T440, 36 s) in shard 3.
@@ -437,6 +574,8 @@ machine, with the fonts' fetch) in shard 2, `back-to-back` (T440, 36 s) in shard
 about 5 s in behaviour-3 (arm64) of run 51022116794, from the last line of `live-query` to its
 own last line, with its test app built before the session; it is in shard 1, the shortest
 without the compositor (9m27s, against 2's 9m09s plus `image-fonts` and the fonts' fetch).
+`input-at-once` (T908: keys and clicks while something moves, and what is typed fast in a long text)
+took 28 s on a hosted arm64 runner (run gh-51399800080); it needs no compositor and is in shard 3.
 `lifetime` (T486: an app that runs without a window, 15 short app starts, on sway and under our
 compositor) needs the compositor and is in shard 2: 8 to 9 s in the workflow's container on the
 remote machine (arm64), where `closing` took 2 s; 25 s there with T561's declared-size starts,
@@ -454,7 +593,9 @@ after two forced collections and the backend's release of free memory to the sys
 off (by the 20th close): what is in use grows within 2 MB from close 40 to 60, and the private
 memory at the 60th close is within 34 MB of the windowless start's. Ten runs sat 20.1 to 24.1 MB
 over the start; the reconciler keeping removed descendants (a leak at each close), 170 MB; the
-core's node map kept (a fault that is bounded, so no growth), 47.1 to 50.8 MB. `list-cycles`, a
+core's node map kept (a fault that is bounded, so no growth), 47.1 to 50.8 MB. That last figure is from
+before T581: the map's slots now hold a pointer and not the node, so a map kept empty is by its size
+about 0.1 MB, and this case no longer sees it. `list-cycles`, a
 list of 1,000 template rows opened and closed 30 times: what is in use at the 30th close within
 2 MB of the tenth.
 
@@ -469,12 +610,16 @@ the 20 closes each case is judged on:
 | `list-cycles`, 49 readings on the workflow's runners | 0.3 to 4.3 | 0.2 to 0.8 |
 | `list-cycles`, ten runs on 2 processors and ten on 4 (20261223-090201-dc59) | 0.2 to 0.8 | 0.2 to 0.3 |
 | `list-cycles`, each list's scratch tree kept, three runs | 17.8 to 19.8 | 17.9 to 18.0 |
+| the same fault since a row's elements are small (T566), one run | 4.2 | 3.7 |
 | `cycles`, 49 readings on the workflow's runners | -1.5 to 7.6 | -0.7 to 0.3 |
 | `cycles`, ten runs on 2 processors and ten on 4 | -1.5 to 1.6 | -0.7 to 0.2 |
 | `cycles`, the reconciler keeping removed descendants, three runs | 51.5 to 53.2 | 23.5 to 24.4 |
 
-The room of 2 MB, 100 KB a close, is 2.5 times the worst good reading and 9 times under the smaller
-fault. The private memory keeps a wide room of its own over the same 20 closes, 16 MB: twice the
+The room of 2 MB, 100 KB a close, is 2.5 times the worst good reading and 1.8 times under the smaller
+fault (9 times before T566). So `list-cycles` also counts the scratch trees left, and there may be
+none.
+
+The private memory keeps a wide room of its own over the same 20 closes, 16 MB: twice the
 most seen with nothing kept, it is there for memory mapped outside the allocator and the script
 heap (a buffer a window, for one), which the count of what is in use does not see, from 0.8 MB a
 close. `cycles`' bound over the start and `rest` are still on private memory alone. Both have the
@@ -503,8 +648,27 @@ four more starts by the bus, two of them waiting 1.5 s on such a path). It is in
 the same under ours. The session sets `KIT_NEW_INSTANCE=test` (tests/lib/session.sh), so that
 every other check's starts of one app are processes of their own; `launches` unsets it.
 
+`scroll-into-view` (T779: an element brought into view, and the focus given to the first thing in one)
+takes 2 s on the remote machine (20261223-120712-8acf), beside its app's bundle, and is in shard 1.
+
+`back-forward` (T548: the mouse's back and forward buttons as the app's Back and Forward) needs our
+compositor and is in shard 2; without the binary it is UNJUDGED. Its script runs on macOS too (below).
+
+`list-top` (T874: a list shown with one row first in view), `long-press` (T872: a press held still,
+by a real pointer) and `scroll-place` (T549: scroll views that open where they were left; 3 s on a
+hosted runner) are in shard 1.
+`answering` (T662: an app whose code is stuck, loading, slow or ended, as our compositor finds it; its ping
+waits 1.5 s there, not 3) took 28 s on a hosted arm64 runner (gh-51466206654), its two apps built. It
+needs the compositor.
+
+`description` (T544: an element's name and description, read from outside the app) takes 1 s on a hosted
+runner (arm64, gh-51395234365), beside its app's bundle, and is in shard 4.
+`blur-layers` (T1123: a blurred panel stays blurred in a group that fades, tilts or stretches) takes
+4 to 6 s on a hosted runner (gh-51488955998), beside its app's bundle, and is in shard 4. It is drawn by the GPU painter
+over the software driver.
+
 `launch-token` (T511: a press in a bar brings an open app's window forward, and the same start without
-the press's token does not) took 7 s on the remote machine (20261223-085312-84dc), its own build of
+the press's token does not; T773: so does a start by the app's id, `startApp`, running or not) took 7 s on the remote machine (20261223-085312-84dc), its own build of
 the app included. It needs our compositor and is in shard 2; without the binary it is UNJUDGED.
 
 `menubar` (T430: the menu bar as it ships, under sway, read from the display's pixels) took 14 s
@@ -522,16 +686,78 @@ the remote machine (20261223-065715-26d9 and 20261223-064723-66dd); they are in 
 `overlay-surfaces` (T535: a menu at a small window's edge, in the window and in a popup of its
 own, under our compositor on the CPU painter, 5 opens a path and the behaviors of each) took
 30 s on the remote machine's container at 2 CPUs and at 4, with the compositor of T583 (run
-20261223-021644-4db8; 61 s before it, when a dismissing press could need a second); it needs the
+20261223-021644-4db8; 61 s before it, when a dismissing press could need a second), and 39 s on a
+hosted arm64 runner with its menus read over the accessibility bus (gh-51408385395); it needs the
 compositor and is in shard 2. The backend's `overlay-surfaces` feature is built in by default,
 its switch off but for this part's popup path; a module built without it makes both paths
 UNJUDGED.
+
+`shell-menus` (T879: menus out of a bar of the shell that never takes the keyboard, each way one can
+end, from title to title, and the bar taken away and at another scale with one open; T535: the same
+menu read over the accessibility bus, and no work done for a reader when there is none, counted) took
+53 s on a hosted arm64 runner (gh-51408385395; 24 and 26 s before the reader's checks), before the cases
+of a second surface (T808); it needs the compositor and is in shard 2.
+
+`several-surfaces` (T808: two and five shell surfaces of one program, on sway and under our
+compositor) took 26 s on a hosted arm64 runner (gh-51405107778). It is in shard 2, for the
+compositor. `surface-gap` (T808: what the launcher and the lock screen do to the
+bar's animation in the same program) took 19 s there; it needs no compositor and is in shard 3.
+
+`launcher` (T972: the desktop's program with the bar and the launcher under our compositor, then the same
+with a launcher that fails) took 63 s on a hosted arm64 runner (gh-51488872368). It is in shard 2, for
+the compositor.
+
+`surface-material` (T1068: the material of a shell surface, at scale 1 and 2: its corners, its shadow,
+its opaque form, on a curve, closed and opened again, and shown by another surface) took 45 s on a
+hosted arm64 runner (gh-51488872368). It needs the compositor.
+
+`several-windows` (T820: an app of several windows, each with a size, a title, the keyboard, menus and
+frames of its own, the app's first closed before the others; what a window tells of itself, one that
+makes way for another, the window a launch goes to, and what a further one costs; on sway and under our
+compositor, there also the material of two, T1068) took 45 s on a hosted arm64 runner (gh-51488872368).
+In an earlier run (gh-51480080273) a second and a third window had their first frame 23 ms after they
+were asked for, and took 1 and 3 MB of private memory (37 MB with the first). It needs the compositor.
+What a further window does to the frames of the first is
+`tests/bench/several_windows.sh`'s to say.
+
+`may-confirm` (T949: a press or a key that came too early in its window confirms nothing, by the keyboard, the
+pointer and assistive technology, and the second press of a double press that closes one window over another;
+on sway and under our compositor) took 64 s on a hosted arm64 runner (gh-51510429254). It needs the
+compositor and is in shard 2. `CONFIRM_MEASURE=1` measures how late the app reads a key.
+
+`active-look` (T593: a window opened in front and behind, and its menu's keyboard taken by another
+app's window, on sway and under our compositor) took 3 s in the workflow (run 51314909495); it needs
+the compositor and is in shard 2.
 
 `canvas-zoom` (T674: a zoomed page of each kind swiped to its four edges, and swiped while the zoom
 still glides) took 120 s on the remote machine (20261223-080356-20c4; 153 s before it looked only
 once at what the kinds of page share). Most of it is real swipes and the waits for the page to come
 to rest. It needs no compositor and is in shard 3: shard 2, where `canvas-pan` is, already holds
 `lifetime` and `launches`.
+
+`desktop-look` (T810: our compositor with the wallpaper it draws, the menu bar, the windows' painter
+and an app's window, light and dark, at scale 1 and 2) leaves its four pictures in the job's logs,
+`desktop-look/<look>-<scale>.png`, to look at. It needs the compositor.
+
+`dialog-height` and `checkbox-label` (T860, T870: dialogs in a window 360 points high, with real keys
+through every choice, and labels too long for their row) took 35 s and 2 s on a hosted arm64 runner
+(job gh-51377483246). They need no compositor and are in shard 4, the shortest.
+
+`radio-tab` (T915: where Tab enters a radio group and a segmented control, and arrow keys pressed
+faster than an app answers) took 13 s on a hosted arm64 runner (job gh-51385072108). It needs no
+compositor and is in shard 4.
+
+`lock-screen` (T310: the lock screen as the owner settled it: its one bar, the clock's roll frame by
+frame, the field's dots until the answer, and signing in and locking again in the canvas's live
+entry) took 35 s in behaviour-3 (arm64) of run 51369085283, its three test apps built with it. It
+needs no compositor and is in shard 3. There is no GPU there, so it sees the gold's plain form.
+
+`window-parent` (T1070: a window over another program's, on both painters under our compositor: its
+first frame, a stuck app, an app or a window that goes, a desktop without the protocol, a second and a
+third window of one app, and a file dialog used with real keys) took 71 s with a session of its own on a
+hosted arm64 runner (job gh-51479750640), and 109 s on another one (gh-51481543624). On the first
+machine it took 59 s without the app of several windows. In about 25 s of it an app answers nothing for
+6 s, four times. It needs the compositor.
 
 Each shard also builds the test apps and starts its session, about 25 s, before its first part.
 
@@ -565,7 +791,7 @@ longest one, and a run is bounded by the build plus conformance. In conformance,
 `canvas.sidebar-scroll` alone takes about 83 s in nearly every run, most of it waiting up to a
 minute for the canvas to show its entry count; that is the next place to look.
 
-A run on `main` is 17 jobs (a branch's 9 to 17, "What runs where"; 15 before the fourth shard, T436; 16 before T152, 13 before T359) and the organization runs 60 at once, shared with the OS workflows, so three
+A run on `main` is 25 jobs (a branch's 13 to 24, "What runs where"; 23 before T1247, 19 before T1127, 15 before the fourth shard, T436) and the organization runs 60 at once, shared with the OS workflows, so three
 or four runs in flight fill it: at a busy moment on 2026-12-17 test jobs waited up to 4 minutes
 for a runner after their build.
 
@@ -580,6 +806,11 @@ a release build with the default features, against the pinned renderer, with the
 prints the compiler's `error` lines as FAIL lines (`ci status` shows them); otherwise it prints
 one PASS line with the time and the kind of file made (a Mach-O arm64 library).
 
+Its checks, here and on macOS 27, run on the Node we ship, 26.15.0 (T465): `tests/ci/node-mac` fetches
+it from nodejs.org right after the checkout, holds it to its sha256 and puts it first on PATH, in 5 s.
+The images' own are Node 22 on macOS 15 and 24 on macOS 27. The checks take as long as with those
+(runs 51484563128 and 51486172687, 2026-12-24).
+
 What it covers: everything of ours that is compiled for macOS into the native module (the
 `#[cfg(target_os = "macos")]` code of the backend and the node host, and the renderer's macOS
 code at the pin), and the link against the system frameworks. Then one check runs a window
@@ -588,7 +819,8 @@ there: `scroll.mac-flick.glides` (T457; `tests/conformance/mac_flick.py`, its wi
 the system's momentum after the lift, which must glide on our physics. It needs the runner's
 session to take posted input with its times, and Reduce Motion off: GitHub's macOS runners
 have it on, under which a lift makes no glide by design, so the step turns it off first (and the
-check reads it again). The runner draws on the CPU (its GPU refuses the renderer's shaders) and
+check reads it again). The renderer draws this window on the CPU there. (Asked with
+`RUNE_CPU_FIRST=off`, it draws on the runner's own GPU too, a paravirtual one: T1123.) The runner
 merges posted movements, so the check judges against the launch the window measured from the
 events it took. Where the session does not let it judge, it says UNJUDGED with the
 reason, as a warning on the run and in its summary, and the job stays green: UNJUDGED is not a
@@ -599,20 +831,109 @@ about 25 s of check).
 A second check runs the menus of T535 there: `os.mac`
 (`packages/components/test/overlay_surfaces_mac.py`), the app of
 `packages/components/test/app/overlaySurfaces.tsx` in a 360 by 240 window without its title bar,
-with the module above: its menus in the window, then in child panels of their own
-(`KIT_OVERLAY_SURFACES=1`), input posted through the system (`apps/tasks/test/macpointer.swift`,
-compiled by the check with the runner's Xcode). The step runs the workspace's `npm ci` with the
-runner's own Node, installs nothing else, and builds the app's bundle. It presses no point of
-the window's own buttons, which lie over the content's top left. The press on the desktop beside
-the window comes last, each path's in an app of its own: macOS can take it as the press that
-reveals the desktop, and the window does not always come back. UNJUDGED (exit 2) is a warning
-with its reason, as for the flick; what one part could not judge does not stop the others. Its time, with the window's path alone (run 51227565212):
+with the module above: its menus in the window (`KIT_SYSTEM_MENUS=0`), then in child panels of
+their own (`KIT_OVERLAY_SURFACES=1` as well), then the system's own, as an app shows them with
+neither set (T624), input posted through the system (`apps/tasks/test/macpointer.swift`,
+compiled by the check with the runner's Xcode). The step runs the workspace's `npm ci`, installs
+nothing else, and builds the app's bundle. It presses no point of
+the window's own buttons, which lie over the content's top left. Each group of lines runs in an
+app of its own, and one that is UNJUDGED does not stop the others; the press on the desktop comes
+last, since macOS may answer it by moving every window aside. Pictures of the three looks, of our
+own app's windows only, go into the job's logs (`overlay-mac/*.png`); `os.system.look` judges from
+two of them that the system's menu is dark in a dark app and light in a light one. UNJUDGED (exit 2) is a warning
+with its reason, as for the flick. Its time, with the window's path alone (run 51227565212):
 34 s, of which `npm ci` 5 s and the bundle under 1 s.
+
+A third, `os.mac.display-scale` (T762; `packages/components/test/display_scale_mac.py`), reads the
+scale a component is given (`useDisplayScale`) in an open window, then switches the runner's
+display to a mode of another scale (`macscale.swift`; the system puts the mode back as the check
+ends) and reads it again. UNJUDGED where the display offers one scale only. It refuses to run
+anywhere but in the workflow.
+
+A fourth, `view-size` (T865; `packages/components/test/view_size.py`), is the Linux part's own script:
+the size a component reads of an element (`useViewSize`) as the window is resized and the element is
+moved, hidden and left alone. It goes through the inspect interface, so none of it is UNJUDGED.
+After it, `first-size` (T865; `packages/components/test/first_size.py`; UNJUDGED where the runner is too
+slow for the 150 ms such a window waits, in three starts, T1111): a window that is loading until
+a picture is made at the size of its box has that picture in its first drawn frame.
+
+A fifth, `os.mac.window-stays` (T858; `packages/components/test/window_controls_mac.py`), opens the
+app of `packages/components/test/app/lifetime.tsx` with its window said to stay, reads which of the
+window's three buttons take a press, and presses close and minimize through the system. UNJUDGED
+where the session takes no posted input.
+
+`back-forward.mac` (T548; `packages/components/test/back_forward.py`), the Linux part's own script and
+app, presses the mouse's back and forward buttons through the system. UNJUDGED where the session
+takes no posted input.
+
+Another, `os.mac.present` (T843; `packages/components/test/present_mac.py`), asks a window that
+stands still for one more frame (the inspect request `present`) again and again, with the painter
+the renderer chooses and with its software one, and holds a still window to drawing nothing. A
+request fails when no frame was drawn for it. The runner's display gives no frame a time on screen,
+so its answers say `discarded`, or `sent` after 3 s, and both count. The software painter answers
+itself, in milliseconds. About 80 s (81 in run 51398035679).
+
+A sixth, `window.min-prop` (T439; `packages/components/test/window_min_prop.py`), is the Linux
+part's own script (`min-prop`): the smallest size a window gives itself holds a drag of its corner,
+posted through the system, and a size asked. The drags are UNJUDGED where the session takes no
+posted input.
+
+A seventh, `kept-size` (T565; `packages/components/test/kept_size.py`), is the Linux part's own script:
+a window opens at the size the person left it, which the app is told once, as they let go of the
+corner. The drag is UNJUDGED where the session takes no posted input; the sizes a window opens at
+never are.
+
+Another, `os.mac.control-tab` (T991; `packages/components/test/control_tab_mac.py`), holds two keys that
+AppKit would keep to move among a window's views and that our renderer hands on: Control-Tab and
+Shift-Control-Tab as an app's shortcuts, from a field and with nothing focused, with Tab and Shift-Tab
+as before. The keys are posted through the system (`mac_input.py`). UNJUDGED, with why, where a press or
+a key did not reach the window. About 15 s.
+
+Another, `os.mac.several` (T820; `packages/components/test/several_windows_mac.py`), opens two windows of
+the app that the Linux part `several-windows` uses, and holds what is AppKit's in each: its own three
+buttons, one of them off in one window and on in the other, which of the two is in front, and the app's
+first window closed before the other. A third that asks a question holds `mayConfirm()` there (T949): a Return
+as it opens, and a first click without the keyboard. UNJUDGED where no press reached a window.
+
+Another, `os.mac.reader-rows` (T1084; `packages/components/test/reader_rows_mac.py`), reads a list, a table
+and a sidebar as a screen reader does (`macrows.swift`, compiled by the check): their rows are their own
+children, an arrow key tells what VoiceOver follows, and a reader's press selects a row. In a list and a
+table of 12,000 rows and a long sidebar it goes from row to row by the index each states, as VoiceOver
+does, over the first 60 and the last 60 and back, with only the rows near the view told (T1121).
+Under a field, a result that an arrow key chooses is told as the focused element (T1122).
+`--whole` walks every row of the list, down and back, and is not run here. No screen reader runs: what
+VoiceOver says was heard by hand on the macOS test VM. UNJUDGED where a press or a key did not reach the
+window, or the system does not let the check read other apps.
+
+`edit-menu.mac` (T1094; `packages/components/test/edit_menu.py`), the Linux part's own script and app,
+picks Copy, Paste, Undo and Select All from the menus we draw (`KIT_SYSTEM_MENUS=0`) with a text field
+focused. Its presses and keys are posted through the system: UNJUDGED where the session takes none.
 
 What it does not: no other window, no test but the one below, no snapshot; the canvas's macOS
 scripts, the JavaScript workspace and the fonts are not exercised; the Metal shaders are compiled by the renderer when
 it runs, so they are not checked; x86_64 Macs are not built for. A patched renderer
 (`KIT_RUNE_PATCH` in `build-mac`) is a local matter and is not built here.
+
+`scroll-into-view` (T779) runs there too, the same script and app as the Linux part of that name: it
+drives the app through the inspect interface and posts no input, so it is never UNJUDGED. Its one check
+that needs real keys, the focus ring's, is Linux's only.
+
+`blur-layers` (T1123) runs there too, the same script and app as the Linux part of that name, on the
+runner's own GPU. It takes the backend's own pictures, posts no input and is never UNJUDGED. About 4 s
+(run 51488983904). GitHub's runners have Reduce Transparency on, and the renderer then draws no blur in
+any window: the step turns it off first, and the check asks that its panel is blurred at rest.
+
+`description` (T544) runs there too, the same script and app as the Linux part of that name: an element's
+name and description, and a window's name (T376), read from outside the app, there through the system's
+accessibility interface (`macax.swift`, compiled by the check). It posts no input. UNJUDGED where the
+system does not let the check read other apps.
+
+`os.mac.script-fonts` (T1364; `packages/components/test/script_fonts_mac.py`) holds that Thai and Korean are
+drawn from our own files (D232) and not from the Mac's: the app of
+`packages/components/test/app/scriptFonts.tsx` renders a line of each off screen at 400 and 600, scale 2,
+and each is the same pixels as with our file given alone and unlike the line without it. The Linux check
+is `image-fonts`, whose probe asks fontconfig and so does not run on a Mac. It posts no input and is never
+UNJUDGED. About 3 s, the app's build included (run 51556933327).
 
 Its last check, `macos.fs` (T641, T690, T726), runs the tests of `@rouge-kit/fs` with the module just
 built: the rename and the move that never replace another item and the open that takes only a regular
@@ -627,6 +948,37 @@ unpacking 9 s, the toolchain 9 s, our three crates 2m43s), while a run's last ar
 ends about 14 minutes after the push. A deliberate macOS-only type error in the backend failed
 it with the compiler's error as FAIL lines while the Linux jobs of the same commit passed (run
 50182099566). Hosted macOS minutes are not billed for a public repository.
+
+### The same checks on macOS 27
+
+The job `macos-27 (arm64)` runs every check above once more on macOS 27 (T1034), because the checks
+on macOS 15 missed two faults that only 27 shows (T653, T991). It compiles no Rust: the macOS job
+hands it the native module and the flick's window (the artifact `kit-mac-checks`, kept 3 days), so
+one module is judged on both systems. What a check needs of Swift is compiled there, with Xcode 27.
+
+- **When.** On `main`, and on a branch with `kit/tests/tools/ci macos`; not on every branch run. The
+  organization has five macOS runners at a time, for all its repositories. The job takes one of them
+  for about 8 minutes, after the macOS job has ended: 8m24s in the first run on `main`
+  (51491335384), begun 4 s after the module was handed over.
+- **Its share of the five places.** They give 120 hours a day. On 2026-12-21, 22 and 23, 36, 38 and 9
+  runs on `main` had a macOS job; at 8.4 minutes each this one would have taken 5, 5 and 1 of those
+  hours, 4% at most. The macOS job itself, on `main` and on branches, took 11, 13 and 41 (34%).
+- **It decides no run.** `ci wait` does not wait for it, and `ci status` prints it with its red lines.
+  A red line of it on `main` gets a task the same day, since nothing else holds it.
+- **The image.** GitHub's label is `xcode-27`: it names the Xcode and not the system, and there is no
+  label for macOS 27. Under this name the system was macOS 26 until September 2026. So the job says
+  what it runs on (`macos-27.system`), and is red when that is not macOS 27. On 2026-12-23 it was
+  27.0.1, while Apple's newest was 27.2: a fault that came after 27.0.1 does not show there.
+- **A new check** in the macOS job gets a name in the file (`- &mac-<name>`) and a line in this job
+  (`- *mac-<name>`). `ci.mac-module` is red when one is missing.
+- **A check of this job alone**: `os.mac.font-memory` (T1080; `packages/components/test/font_memory_mac.py`).
+  A font registered from its file takes its own size in memory, and not twice that, which a copy
+  costs on macOS 27 only (T653). 20 s in the first run on `main`.
+- **What the first run said** (51434409332): 113 checks passed there, and 116 on macOS 15. One was
+  red, `os.mac.quit-asks`: macOS 27 sends an app no request to quit until it counts it as launched,
+  0.35 to 0.75 s after our first frame, and the check asked sooner. The check waits for that now.
+  On `main` (51491335384) 125 passed and none was red. Two were not judged, both of the display's
+  scale: that runner has one display, at scale 1.
 
 ## The module main keeps
 
@@ -690,6 +1042,60 @@ changes the crate's hash), and links the example with thin LTO. Both in one carg
 2m36s (run 50980006574): the second compile is a few seconds, the cost is the two links, and
 one call saved 7 s, so it was not kept (T418).
 
+## Which job runs a crate's own tests
+
+Every crate of `kit/`'s workspaces that has tests, and where they run (T542, 2026-12-23):
+
+| Crate | Tests run in |
+| --- | --- |
+| `kit-core`, `kit-style-resolve`, `kit-macros` | unit |
+| `kit-autocorrect` | unit; its four floors, which need dictionaries, in the autocorrect job |
+| `kit-backend-rune` | build, stage `backend-tests` |
+| the system helper's workspace, `system/` (`artwork`, `helper`) | unit, stage `system` |
+| `kit-node-host`, `kit-web`, `kit-web-cef`, `vinput`, `web-probe` | they have none |
+
+The backend's tests link with the renderer, which only the build job has compiled. As the release
+profile has it, that link took 77 s on arm64 and 86 s on x86_64, and every verdict waits for the
+build job. The stage turns the optimizer off for this one crate: 17 s and 19 s (hosted runs
+51400203052 and 51400214190), with the 42 tests themselves under a second. The renderer is not
+compiled again, and neither the module nor `scroll_trace` is rebuilt after it. The test program (79
+MB) is left out of the kept renderer build. The renderer's own tests are not built.
+
+A test that fails there fails the build job, so the run's other test jobs do not start.
+
+The headless scrolling tool (`scroll_trace`) is linked the same way since T959: 22 s, against 93 s
+(arm64, hosted run 51403740287). The conformance checks read its output, so both builds were run on
+all 289 traces those checks ask for: the output was the same, byte for byte (8.2 MB). It takes
+4.4 s for all of them, against 2.4 s. The file is 77 MB, against 34. The native module is not linked so:
+its speed is what the checks time.
+
+The system helper is compiled beside the native module since T1127, at a lower priority, and the
+stages after the module go on beside it. Every test job waits for the whole build job, so what it
+does after the module counts in every verdict. Timed on hosted runners, two rounds each (runs
+51480069711 and 51480106437), until everything was built:
+
+| | arm64 | x86_64 |
+| --- | --- | --- |
+| one after the other | 220 s | 217 s |
+| the system helper beside the module | 193 s | 200 s |
+| the scrolling tool and the backend's tests beside it too, in a copy of the target folder | 184 s | 198 s |
+
+The runner's four processors are the limit: the module alone keeps three of them busy. The third
+way is not taken, for its second target folder and the few seconds it gives. Both runners were slow
+ones: the module took 120 s there, and takes 70 to 75 s on others.
+
+The stage `system` runs the helper's six families of checks side by side since T1247: their time is
+mostly waits, each has a bus and folders of its own, and `system/tests/run.sh` prints each one whole.
+On hosted runners, with the helper built, the script took 411 to 423 s one after another and 119 to
+121 s side by side, the same 419 names: 20 rounds of 20 green on arm64 and 8 of 8 on x86_64, on 4
+processors. Held to 2 (measured before `units` was there), `player.one-that-starts-among-three-at-full-speed` fails in one round of four
+with nothing beside it (7 of 28), so two processors are no measure of company.
+
+The stage itself stays alone in the unit job. It was tried beside the job's other stages, 20 rounds
+on 4 processors (arm64): two were red, one in `apps.written-to-without-end`, which passed every
+round with no stage beside it, and one in a kit-core test. The verdict would gain nothing while the
+shards take longer than the unit job.
+
 ## The prepared image
 
 Every Linux job used to pull a bare Fedora image and install its packages, Node and, for the
@@ -734,7 +1140,8 @@ jobs now start from an image that already holds all of that.
   the image, and every later run with the same inputs starts from it.
 - **Changing the set-up:** edit `setup-fedora.sh` (what goes in the image is its `--install`
   part; what every job does, its `--user` part) and push: the branch's first run falls back and
-  publishes the new tag, and the next one uses it. Nothing else is needed. The image holds the
+  publishes the new tag, and the next one uses it. A new version of Node also needs its sha256 for
+  macOS, in `node-mac` beside it; nothing else is needed. The image holds the
   packages as they were on the day it was made: Fedora's updates come in when an input moves.
 - **Moving the base:** `box-base` holds the reference
   `registry.fedoraproject.org/fedora:44@sha256:<digest>`. To move it, replace the digest with the
@@ -751,14 +1158,19 @@ jobs now start from an image that already holds all of that.
   locked commit, the registry's index, and the crates that `kit-core`, `kit-style-resolve` and
   `kit-macros` build and test with, fetched there first if the carried cargo home lacks them)
   into the artifact `kit-cargo-<arch>`, kept 1 day (this run's jobs and a re-run the same day);
-  only the unit-and-pictures job downloads it, and runs cargo with `CARGO_NET_OFFLINE=true`.
+  only the unit job downloads it, and runs cargo with `CARGO_NET_OFFLINE=true`.
   Without it (no file made, the artifact expired or not downloaded), cargo fetches as before:
   about 17 s a job, nearly all of it the renderer's git repository from github.com.
 - **Bounds on what still downloads:** the pulls, 4 minutes a try, twice for the prepared image and
   three times for the base; dnf (fall-back only) drops a mirror slower than 256 KB/s for 20 s and
   stops an attempt after 5 minutes, once more after that; the Node download, 20 s to connect, 2
-  minutes and at least 100 KB/s an attempt, three attempts; the renderer artifact's download is
-  stopped after 10 minutes and the built files' after 5; the whole container step after 25.
+  minutes and at least 100 KB/s an attempt, three attempts; the renderer, the
+  built files and our compositor come with `os/tools/ci-get-artifact`, which opens a connection
+  again that is silent or slow for 30 s and gives up after 15 minutes; the other artifacts with the
+  ready-made step, stopped after 5; the whole container step after 25. The tool asks GitHub's API
+  twice a file, about 26 calls in a run's arm64 half. They come out of the budget all jobs of the
+  repository share, 15,000 an hour, of which 385 were used when it was read (hosted run
+  51484324721, 2026-12-24).
 - **The remote build machine** (`docs/remote.md`) does not use the published image: it makes its
   own from the branch's `setup-fedora.sh` (all of it, `--install` and `--user` at once), as
   before.
@@ -793,6 +1205,9 @@ Both need a `gh` token with the `read:packages` and `delete:packages` scopes
   uses the newest one from `main` or from its own branch, and makes a new one only when none
   exists, so it is rebuilt when the pin or the toolchain moves. Cargo still rebuilds whatever is
   stale in it, which is always our own crates. A run started by hand with `fresh` ignores it.
+  **A landing on `main` that moves the renderer's pin is followed at once by a kit run on `main`**
+  (`gh workflow run kit.yml --ref main`): until it has kept its build, every new branch and every
+  hosted job that compiles builds the renderer from nothing.
   The macOS job carries its own the same way, as `kit-renderer-macos-arm64-<renderer
   commit>-rust<toolchain>` (737 MB).
 - Between runs: the image's own fonts and fontconfig files, for the behaviour part `image-fonts`
