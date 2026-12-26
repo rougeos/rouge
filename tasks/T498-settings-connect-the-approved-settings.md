@@ -5,7 +5,7 @@ status: in-progress
 owner: apps-t498
 area: apps
 created: 2026-12-22
-updated: 2026-12-26T22:56Z
+updated: 2026-12-26T22:58Z
 blocked: The T372 design, approved screen integration and a clean installed app following real UPower changes still need verification.
 parent: T118
 ---
@@ -83,3 +83,5 @@ Kit is designing the layout in T372. Start with one real setting or status, such
 - 2026-12-26T18:14Z T1751 follows the sleep times supplied by T090. The Watch method returns both durations at once and again after a change. Only Settings consumes this API, so keep its description in the app.
 - 2026-12-26T22:56Z Reviewed OS T1813 against T372. The proposed first stage covers the account list, display name, language and keyboard. An ordinary account needs only its own row. Asked OS to clarify removal when sign-in state is missing and how all readers hear of a change in rights.
   - The design currently offers to show a recovery key again. Propose New Recovery Key… in the next design round, explaining when the old one stops working. OS will ask the owner who sees a new account’s first key. First setup stays under D528.
+- 2026-12-26T22:58Z OS confirmed the first stage of T1813 will replace each affected account list on a change of rights or coverage even if the target account revision is unchanged. Each row describes the reader’s current rights. Withhold removal of another account until the sign-in state is known.
+  - T1826 checks these changes in two windows. The app data switch in T1607 has separate rules.

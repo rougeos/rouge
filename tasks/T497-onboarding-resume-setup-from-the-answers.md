@@ -5,7 +5,7 @@ status: in-progress
 owner: apps-t497
 area: apps
 created: 2026-12-22
-updated: 2026-12-26T22:49Z
+updated: 2026-12-26T22:58Z
 blocked: Waiting for the owner to review the fixed Onboarding panel and sign-in handoff in iteration 3.
 waiting: the owner
 parent: T118
@@ -149,3 +149,5 @@ Follow D501 and T461. Coordinate with OS and Kit on which answers can be collect
 - 2026-12-26T22:49Z Reviewed the T1817 proposal at ab42b6e9c against D528 and the T1757 setup page. The last press confirms the recovery key. The system signs in immediately. Personal setup waits for a signed-in session.
   - Back asks before invalidating the key. After cancellation or expiry explain that it is void and require both password entries again. Do not offer Copy. Freeze submitted fields while the account is being prepared. These are proposals for the next iteration. The current preview is unchanged.
   - T1821 passed 12 generated cases, including a delayed overwrite on another page. T1797 still needs to confirm the actual input layout.
+- 2026-12-26T22:58Z T1823 reproduced a false change when the person accepted a saved UTC value and reopened setup. Preserve an explicitly accepted value exactly. Use Etc/UTC for a new choice. Across 11 generated sessions, only six explicit saves reached Kit.
+  - The installed handoff and persistence are still unverified. T1757’s later setup description on 5e217e1b5 leaves the suggestions unchanged.
