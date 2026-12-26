@@ -5,7 +5,7 @@ status: in-progress
 owner: Files actions agent
 area: apps
 created: 2026-12-25
-updated: 2026-12-26T14:14Z
+updated: 2026-12-26T14:46Z
 ---
 
 ## Goal
@@ -43,3 +43,6 @@ It is rare. The same test passed 8 times alone, and its whole file 18 times, six
 - 2026-12-26T14:13Z Both Linux trials passed on ed884997c, including 51959078980 on x86_64. A new Mac replay failed later in the same test after the initial wait, at line 258. Checking for another invalidation between the three turns. Initial listing readiness alone is insufficient to close this task.
 - 2026-12-26T14:13Z Signed the isolated test-only follow-up 5f2286f30. The full navigation file passed 28 checks with three Linux skips. Production code is unchanged.
 - 2026-12-26T14:14Z The second replay showed two rows still visible while a setup event had invalidated the current list. The stale control correctly ignored the press. Switched only the same-turn action case to its existing static folder fixture. Kept the separate watch refresh checks intact. The identical sequence now passes under the delayed callback. Testing 5f2286f30 with T1490.
+- 2026-12-26T14:25Z The isolated setup passed in arm64 run 51959606393. The Files suite passed 681 checks with one helper skip. The 65 window checks and answering.two passed. Joint arm64 and x86_64 run 51960731048 is on f99374913, due for a check by 15:16 UTC.
+- 2026-12-26T14:42Z Read the arm64 unit results from 51960731048. All 13 new placement checks passed, with 681 Files passes and one helper skip. The full window checks and x86_64 results are pending.
+- 2026-12-26T14:46Z Read the arm64 window results from 51960731048. All 65 passed, including answering.two. The three first frames each showed the expected 22 rows without an empty or previous listing. The x86_64 build followed arm64 and is still running.

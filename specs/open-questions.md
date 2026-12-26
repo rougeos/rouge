@@ -126,6 +126,7 @@ Numbers are given out in ranges, so that two coordinators never take the same on
 | Q534 | What should Move do with the original after a verified copy from Home to another disk? | owner | [Copy and move progress](16-files-app.md#copy-and-move-progress) (T1297) | Trash permits recovery but keeps space in use. A completed byte count alone cannot establish that the file arrived under the requested name (T1295). |
 | Q536 | Should the three editors use DOCX, XLSX and PPTX as their default file formats or support them through import and export? | later | [Productivity suite](17-first-party-apps.md#productivity-suite) (D537, T1636) | Compare what survives opening, editing and saving a file in each editor before choosing. |
 | Q537 | What name should appear on the app for finding and managing software? | owner | [Browsing the Store](17-first-party-apps.md#browsing-the-store) (T1667) | The owner ruled out App Store. Compare Software, App Center, Store, Rouge Store and Discover. |
+| Q538 | Should apps reserve space for window state outside history and backups so small updates can succeed when an account fills up? | owner | [Window state](16-files-app.md#window-state) (T1207, T1632) | About 1 MB per app in the trial. D513 still applies. Keep drafts, settings and transfer records in backed-up data. |
 
 ## Resolved without a decision
 

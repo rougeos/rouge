@@ -5,8 +5,11 @@ status: in-progress
 owner: t642-table-pictures
 area: kit
 created: 2026-12-26
-updated: 2026-12-26T14:11Z
+updated: 2026-12-26T14:58Z
+blocked: the owner's word on the outline (iteration 1)
+waiting: the owner
 parent: T771
+preview: canvas kit/t1670-row-menu: Table: a menu for its rows
 ---
 
 ## Goal
@@ -14,6 +17,31 @@ parent: T771
 Files needs app actions on the row where a person opens the context menu. Select Notes and secondary-click Music. Move to Trash must target Music or be unavailable there, even if the previous selection was Notes.
 
 Table supplies selection and open callbacks. A ContextMenu around the whole table has no row key. Guessing from window coordinates also risks treating the heading or a blank area as a row after scrolling.
+
+## Choice
+
+When you right-click a row that is not selected, should that row have an outline while its menu is open?
+
+The menu is then about that row alone, and the selected rows stay as they were. The outline says which row that is, so that "Move to Trash" is never a surprise.
+
+It goes when the menu closes, and nothing else in the window has a ring meanwhile. A right-click on a selected row draws no outline: the menu is about all the selected rows.
+
+Press Open Preview, and right-click the rows of the table at the top.
+
+1. Yes, as it is drawn
+2. No outline
+3. Another look: I say what to change
+
+Lean: 1
+
+## Thread
+
+- 2026-12-26T14:57Z agent, iteration 1: a row's own menu: right-click a row, or press Shift F10
+  - the table at the top is live: right-click a selected row, one that is not selected, the empty space below the rows; with several rows selected, right-click one of them
+  - the two tables below it hold the menu open: on one row that is not selected, and on three selected rows
+  - the selected rows stay yellow while the table's own menu is open, on Linux as on the Mac, although you once asked for the yellow only where the focus is
+  - not tried by hand in a window yet: the pictures and the automatic checks are what I have seen
+  - your turn: the question on this task, about the outline
 
 ## Done when
 
@@ -33,3 +61,18 @@ Table supplies selection and open callbacks. A ContextMenu around the whole tabl
 - 2026-12-26T13:58Z started
 - 2026-12-26T13:58Z The form is accepted by both coordinators, with the Rust it needs. Work begins on kit/t1670-row-menu, cut from kit/t1671-table-heading.
 - 2026-12-26T14:11Z Written on kit/t1670-row-menu (0cb8aad5e): ContextMenu and CommandContextMenu take a function of the rows' keys, the table says which rows, the secondary press of a template row carries its record and its point, the menu key and Shift F10 have a name. 512 plain tests and the types pass; the canvas entry is drawn light and dark. A hosted job compiles it and runs the new behavior part.
+- 2026-12-26T14:29Z Hosted job gh-51959263617 (0cb8aad5e, arm64): the native part compiles; 457 of the core's tests pass, one failed on the order of two lines in the interface's list. Menus 199 and tables 189 behavior checks pass, one not judged (needs our compositor).
+  - The new part failed by its own fault: with a menu open the tree holds the menu alone, so the script could not read the rows. It showed that the menu is about the pressed row and opens at the pointer. Both put right in 38821ab77; gh-51961296125 runs them again, with the pictures.
+- 2026-12-26T14:47Z Hosted job gh-51961296125 (38821ab77, arm64): the new part row-menu passes, 36 checks, and 242 of the parts around it. One not judged, which needs our compositor.
+  - The pictures stopped at the new entry: its open menu lies over rows that the check measures. Those rows are excepted with the reason in 147c44e84; the same rows are held in the entry's first table. gh-51963395820 runs every picture and the new part three times.
+  - Asked the coordinator: may the table keep its accent while its menu is open, and may the owner's Mac compile the branch's module for a try.
+- 2026-12-26T14:53Z The coordinator agreed (#11419): the table keeps the accent on its selection while its own menu is open, on Linux too, and the owner is told so in one sentence. One native compile of this branch on the owner's Mac is allowed, for the preview. Then one round for the owner: the outline of the pressed row, the menu for one and for several rows, the accent that stays.
+- 2026-12-26T14:57Z preview: canvas kit/t1670-row-menu: Table: a menu for its rows
+- 2026-12-26T14:57Z asked: When you right-click a row that is not selected, should that row have an outline while its menu is open? The menu is then about that row alone, and the selected rows stay as they were. The outline says which row that is, so that "Move to Trash" is never a surprise. It goes when the menu closes, and nothing else in the window has a ring meanwhile. A right-click on a selected row draws no outline: the menu is about all the selected rows. Press Open Preview, and right-click the rows of the table at the top. (1: Yes, as it is drawn; 2: No outline; 3: Another look: I say what to change)
+- 2026-12-26T14:57Z blocked: the owner's word on the outline (iteration 1)
+- 2026-12-26T14:57Z The branch's module is compiled on the owner's Mac (one build, 3 minutes) and the entry drawn with it, light and dark, and looked at: the outline of the pressed row, the menus for one and for three rows, the selection in the accent.
+  - The preview is set and iteration 1 is posted, with the outline as a question of its own, lean yes.
+  - Not tried by hand in a live window.
+- 2026-12-26T14:58Z Hosted job gh-51963395820 (147c44e84, arm64) passed: the new part row-menu three times, 36 checks each, and 1285 picture checks, none failed, none not judged.
+  - The entry's dark Linux picture at scale 1 is looked at: as on the Mac.
+  - Left: the owner's word on the outline, then the coordinator's full run, which is the first on x86_64.

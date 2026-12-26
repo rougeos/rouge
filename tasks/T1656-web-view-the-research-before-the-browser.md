@@ -5,7 +5,7 @@ status: in-progress
 owner: kit-coordinator
 area: kit
 created: 2026-12-26
-updated: 2026-12-26T14:08Z
+updated: 2026-12-26T14:32Z
 blocked: waiting for the owner's answer
 waiting: the owner
 ---
@@ -46,9 +46,9 @@ Lean: 1
 
 ## Done when
 
-- [ ] Three pages are read by the coordinator and on main: what a developer writes, how the engine is embedded and built, and the way of a frame on our own system
-- [ ] The plan is in order in specs/kit-plan.md: what is built first, by whom, and what it needs from the base system and the apps
-- [ ] The questions that are the owner's are in their inbox, in plain words, each with a recommendation
+- [x] Three pages are read by the coordinator and on main: what a developer writes, how the engine is embedded and built, and the way of a frame on our own system
+- [x] The plan is in order in specs/kit-plan.md: what is built first, by whom, and what it needs from the base system and the apps
+- [x] The questions that are the owner's are in their inbox, in plain words, each with a recommendation
 
 ## Log
 
@@ -66,3 +66,8 @@ Lean: 1
 - 2026-12-26T14:08Z The sandbox trial (T1674, T1676) is answered on x86_64: all six steps pass on our image with no permission added, and the stricter way held in 14 of 14 tries of our probe. Left: the image with 16 KiB memory pages, and Chromium's own page processes in the stricter way, which needs a change to Chromium.
   - The three pages are read and accepted; they go on main together today.
   - The five choices for ordinary apps are in the owner's inbox. The later ones (where the engine is built, the channel, repairs, restarts, codecs, Google's services, the browser and the person's files) are asked when each is due.
+- 2026-12-26T14:32Z checked: Three pages are read by the coordinator and on main: what a developer writes, how the engine is embedded and built, and the way of a frame on our own system
+- 2026-12-26T14:32Z checked: The plan is in order in specs/kit-plan.md: what is built first, by whom, and what it needs from the base system and the apps
+- 2026-12-26T14:32Z checked: The questions that are the owner's are in their inbox, in plain words, each with a recommendation
+- 2026-12-26T14:32Z The three pages and the sandbox's trial program are on main (fd232c3db). The plan is in specs/kit-plan.md.
+  - Open here: the owner's answer to the five choices. The decision record on how the engine is delivered follows it.

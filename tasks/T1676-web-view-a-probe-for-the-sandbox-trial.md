@@ -1,12 +1,11 @@
 ---
 id: T1676
 title: Web view: a probe for the sandbox trial
-status: in-progress
+status: done
 owner: t1659-web-engine
 area: kit
 created: 2026-12-26
-updated: 2026-12-26T14:09Z
-blocked: Waits for the OS coordinator: they read the source, then run the trial on their test machine. Nothing is left for the probe's author until then.
+updated: 2026-12-26T14:32Z
 parent: T1656
 ---
 
@@ -49,3 +48,9 @@ A line that says "refused" is worth nothing if the same try would have been refu
 - 2026-12-26T14:09Z The repaired probe, d4afce772, ran green on hosted x86_64 and arm64, also with a home laid out as ours: 12 PASS each, the three faults go red, 40 kills each and no copy survived
   - Its files and their sums are sent to both coordinators
   - Not seen: this head under Flatpak's portal; the run on the test computer was 58bd62230
+- 2026-12-26T14:32Z done
+
+## Result
+
+On main in fd232c3db: desktop/web-runtime-eval/sandbox-probe. It passes on hosted machines of both processor types, and an earlier form passed on a real x86_64 machine.
+- What stays open: a machine with 16 KiB memory pages, which needs an image that has them (T1674).

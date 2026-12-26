@@ -5,7 +5,8 @@ status: in-progress
 owner: t656-app-package
 area: kit
 created: 2026-12-21
-updated: 2026-12-26T13:56Z
+updated: 2026-12-26T14:42Z
+blocked: Waits for OS's T919: the bridge's element with change 534, its socket and its service. The check then runs on that service, and the two outside readings follow.
 ---
 
 ## Goal
@@ -96,3 +97,13 @@ Lean: 1
 - 2026-12-26T13:53Z blocked: Waits for OS's T919: the xwayland-satellite element with change 534, its socket and its service. The check of two X11 apps apart from each other, and the two outside readings, come on top of it.
 - 2026-12-26T13:56Z unblocked
 - 2026-12-26T13:56Z The coordinator's word: the check of two X11 apps apart from each other is written now, in a hosted job against the bridge started by hand. T919's service comes under it later, and the two outside readings after that.
+- 2026-12-26T14:35Z The check of two X11 apps apart from each other is written: desktop/compositor/test/x11/apart.py, on kit/t346-x11-apart (af87c50dd).
+  - Each app tries to list, picture and read the other's windows and to send them keys, and copies and pastes both ways. It speaks X11 itself, so it needs no toolkit and no new package.
+  - Seen here, arm64, with the bridge started by hand and no graphics card: 39 PASS, 0 FAIL at scale 1 (three times), 1.5 and 2.
+  - Each line was seen red: the 18 that say "cannot" with both apps on one server (three times), the two of copy and paste with a copy key that does nothing, since on one server pasting works anyway.
+  - A hosted job runs the same against main's compositor.
+  - Not covered: that an app reaches no server but its own. That is the sandbox's part, with T919.
+- 2026-12-26T14:42Z The hosted run agrees, with main's compositor of today (gh-51962396355, arm64, no graphics card): two servers 39 PASS, 0 FAIL at scales 1, 1.5 and 2; one server, exactly the 18 "cannot" lines fail; no copy, exactly the two paste lines fail.
+  - The check is ready to land: kit/t346-x11-apart, af87c50dd, two new files under desktop/compositor/test/x11. No workflow runs it yet: it needs Xwayland and the bridge's binary, which come with T919.
+  - Not tried: x86_64 and a graphics card.
+- 2026-12-26T14:42Z blocked: Waits for OS's T919: the bridge's element with change 534, its socket and its service. The check then runs on that service, and the two outside readings follow.

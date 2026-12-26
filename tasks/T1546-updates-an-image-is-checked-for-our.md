@@ -5,7 +5,7 @@ status: in-progress
 owner: t246-signers
 area: os
 created: 2026-12-25
-updated: 2026-12-26T13:16Z
+updated: 2026-12-26T14:47Z
 blocked: Waits for the second reading (T1487) and for the joint branch. The publishing part is being built meanwhile.
 parent: T214
 ---
@@ -99,3 +99,6 @@ Lean: 1
 - 2026-12-26T11:47Z blocked: Waits for the second reading (T1487) and for the joint branch. The publishing part is being built meanwhile.
 - 2026-12-26T12:13Z Publishing part (one key scope, rouge-dev): written on base/image-policy, not pushed. Image element, sign and read-back in dev-publish and base.yml, lab disk and update.sh follow rouge-dev:latest. Waiting for the Mac's shared build lock to rehearse it against a local registry.
 - 2026-12-26T13:16Z Added: a refused update is now counted like any failed staging (the second reader's point), self-test 0 failed. The local signing rehearsal waits for a free build slot on the Mac, which is heavily loaded.
+- 2026-12-26T14:38Z Publishing part written and committed locally on base/image-policy, not pushed: 3 commits. Local signing rehearsal passes (unsigned and wrong key refused, signed taken, only the run's own images signed); lint checks and 348 unit tests pass; the new element builds. Not tried: the workflow jobs, the update tests, a signing run on main.
+- 2026-12-26T14:42Z The published TEST/dev updates are now signed and checked, on base/image-policy. Run 51962861104 (with the dev rehearsal and the update tests) started.
+- 2026-12-26T14:47Z The publishing part is read and accepted. A run with the rehearsal and the update tests is under way (51962861104).

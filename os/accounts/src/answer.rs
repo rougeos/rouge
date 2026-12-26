@@ -700,7 +700,7 @@ mod tests {
         let dir = folder("fault");
         let _ = std::fs::remove_dir_all(&dir);
         let r = reading(vec![]);
-        let readers = [who("ann", false)];
+        let readers = [me(1000, "ann", false)];
         // Something that is no folder stands where it goes.
         std::fs::write(&dir, "x").unwrap();
         let mut f = Files::new(&dir, 5000);
