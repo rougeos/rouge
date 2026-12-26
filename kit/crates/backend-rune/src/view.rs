@@ -818,6 +818,14 @@ fn build_inner(h: &Host, id: NodeId, inh: &Inherited, env: Env, flow: Option<Cur
         if let Some(f) = kit_core::scroll_fade::ScrollFade::of(&st) {
             e = crate::scroll_fade::apply(e, &f)
         }
+        // What is brought into view keeps the content's padding in sight, as it keeps clear of
+        // the fade: the larger of the two. The renderer takes one number for all four edges, and
+        // no more of it than the element leaves room for.
+        let fade = kit_core::scroll_fade::ScrollFade::of(&st).map_or(0.0, |f| f.clearance());
+        let room = fade.max(content_padding(h, n, &st, env));
+        if room > 0.0 {
+            e = e.scroll_margin(room)
+        }
     } else if let Some(f) = kit_core::edge_fade::EdgeFade::of(&st) {
         // Any other element's content fades toward the edges it asks (edge-fade-*): a soft clip
         // of what it contains (a text's glyphs, a box's children).
@@ -839,6 +847,24 @@ fn build_inner(h: &Host, id: NodeId, inh: &Inherited, env: Env, flow: Option<Cur
     e
 }
 
+
+/// The most padding at an end of what scrolling element `n` scrolls, along the ways it scrolls:
+/// its own `st`, and that of the one element that holds its content, if one does.
+fn content_padding(h: &Host, n: &kit_core::tree::Node, st: &kit_core::style::Style, env: Env) -> f32 {
+    let tree = h.tree();
+    let is_sideways = n.kind == Kind::Scroll && n.props.horizontal;
+    let is_down = !is_sideways || n.props.vertical;
+    let most = |st: &kit_core::style::Style| {
+        let down = if is_down { [st.pt, st.pb] } else { [None, None] };
+        let across = if is_sideways { [st.pl, st.pr] } else { [None, None] };
+        down.into_iter().chain(across).flatten().fold(0.0, f32::max)
+    };
+    let held = match n.children[..] {
+        [only] => tree.nodes.get(&only).map_or(0.0, |c| most(&h.overrides().effective_style(&tree, only, &env.within(&c.props)).0)),
+        _ => 0.0,
+    };
+    most(st) + held
+}
 
 /// A scrolling element whose offset the app follows: told as it scrolls (`onScroll`), published as
 /// a shared value (`scroll_value`), and kept for the `scroll` request.
