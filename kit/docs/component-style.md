@@ -103,7 +103,9 @@ export const SwitchRow: FC<SwitchRowProps> = props => {
   is not a flex container or that wants its content's minimum width.
 - **Motion names its purpose.** Something that moves takes the standard set's class for what it is
   doing (`motion-appear`, `motion-move`, `motion-resize`, `motion-state`, `motion-follow`,
-  `motion-dismiss`, with `-out` for the way away), never a spring or a duration of its own; the set
+  `motion-dismiss`, with `-out` for the way away), and something that appears or leaves takes
+  `enter-standard` and `exit-standard`, or the two with `-blur`; never a spring, a duration or an
+  entrance of its own; the set
   and its rules are in [motion.md](motion.md) (D229). The switch's thumb is the one exception. A test
   holds it for `kit/` and `apps/` (`packages/components/test/motion-one-offs.test.mjs`).
 - **Inline `style`** is for values computed at run time only (a measured size, a position that
