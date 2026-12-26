@@ -4031,7 +4031,7 @@ try:
     ok, error, ws = read()
 except Exception as e:  # noqa: BLE001
     ok, error, ws = False, f"{type(e).__name__}: {e}", []
-ws = [{k: w.get(k) for k in ("id", "app_id", "title", "x", "y", "width", "height", "frame")} for w in ws if isinstance(w, dict)]
+ws = [{k: w.get(k) for k in ("id", "app_id", "title", "x", "y", "width", "height", "frame", "focused")} for w in ws if isinstance(w, dict)]
 print(json.dumps({"ok": ok, "error": error, "windows": ws} if checked else ws))
 """
 
@@ -4919,7 +4919,9 @@ def t_play():
              "$HOME/apps/com.rougeos.Files/data is then the user's, mode 700. After `rouge-session "
              "stop`, within 15 s no Files process runs and its unit is neither active nor failed. In the next session "
              "(started again for G7's failing opener), once Files' unit is active, running and its main process owns the "
-             "name (within 60 s): a new folder $HOME/user/g8-open-<hex> made as the user; a checked reading lists no "
+             "name (within 60 s): the window that was open at the first session's end is back within 60 s (T426), the only one of "
+             "com.rougeos.Files, with the same row in Files' database and the keyboard; Control-W on the machine's keyboard "
+             "closes it, its row goes, and the same process goes on. Then a new folder $HOME/user/g8-open-<hex> made as the user; a checked reading lists no "
              "window of com.rougeos.Files; `gio open` of that folder exits 0, and within 30 s one window of "
              "com.rougeos.Files is listed, "
              "with the same main process owning the name, the only one running Files, and its restart count unchanged; "
@@ -5118,7 +5120,8 @@ def t_play():
               "the user's manager and the tests' Flatpak app are each offered xdg_session_manager_v1 version 1, neither is offered "
               "zwlr_layer_shell_v1, and only the program is offered zxdg_importer_v2 (the control that the sandbox is known). A "
               "window that the program names and shows has its place in windows.json (mode 0600) within 20 s, which holds ids, "
-              "names and numbers and not the window's title, and nothing else is in the folder")
+              "names and numbers and not the window's title (its second version, T426: the setting, the open windows of apps and the "
+              "places, with no other field), and beside it is guard.json alone (mode 0600), which holds two marks and times")
     checks19, ev19 = {}, []
     # G21, after it (T611, T699): os/tests/offered-guest.py holds the checks.
     title21 = "What our compositor offers a program and a sandboxed app is the list in the repository"
@@ -6289,6 +6292,24 @@ def t_play():
         _, fj = v.run(f"journalctl -b _UID={uid} _SYSTEMD_USER_UNIT={files_unit} --no-pager -o cat | cut -c1-200 | tail -15",
                       timeout=60)
         ev8.append(f"--- Files' journal in the session (recorded)\n{fj}")
+
+        # G8 (T426): the window that is open now, by its row in Files' own
+        # database, is to be back in the next session.
+        with tempfile.NamedTemporaryFile("w", suffix=".mjs", delete=False) as t:
+            t.write(G8_ROWS)
+        push_file(v, t.name, "/run/g7/rows.mjs")
+        os.unlink(t.name)
+        v.run("chmod 644 /run/g7/rows.mjs")
+
+        def rows():
+            _, o = v.run(f"{mgr} node /run/g7/rows.mjs /home/{u}/apps/com.rougeos.Files/data/windows.sqlite "
+                         f"2>/dev/null | tail -1", timeout=60)
+            try:
+                r = json.loads(o.strip().splitlines()[-1])
+            except (ValueError, IndexError):
+                return {"ok": False, "error": f"no reading: {o.strip()[-200:]}"}
+            return r if isinstance(r, dict) else {"ok": False, "error": "not an object"}
+        f_left, rows_left = files_state(), rows()
         rc, out = rcrun(f"rouge-session stop {u}", timeout=60)
         ev.append(f"--- stop (rc {rc})\n{out}")
 
@@ -6330,8 +6351,7 @@ def t_play():
         ev.append(f"--- start with the opener failing (rc {rc})\n{out}\n{f}")
 
         # G8, an open that reaches Files (apps T557, T576), in this second
-        # session, where Files has been started again at sign-in with no
-        # window (in the first, the Activate's window stays to its end). A
+        # session, once the window that came back is closed. A
         # folder made for it under Files' Home ($HOME/user), so that the path
         # shows it reached Files: a plain Activate opens Home itself. The
         # window's folder is read from Files' own database, the row the open
@@ -6345,6 +6365,36 @@ def t_play():
                 break
             time.sleep(3)
         pid_2 = f_2.get("MainPID", "")
+
+        # T426: the desktop brings back the window that the Activate opened in
+        # the first session and that was open at its end: one, with the same
+        # row, and the keyboard, since nobody has pressed anything. Closed with
+        # its key, it goes with its row, and Files goes on.
+        end, f_back = time.time() + 60, {}
+        while time.time() < end:
+            f_back = files_state()
+            if f_back["windows"]:
+                break
+            time.sleep(2)
+        time.sleep(4)
+        f_back, rows_back = files_state(), rows()
+        focused = [w.get("app_id") for w in windows() if w.get("focused")]
+        checks8["the window open at the session's end is back in the next one, alone, with its saved row and the keyboard"] = (
+            f_left["windows_ok"] and len(f_left["windows"]) == 1 and f_back["windows_ok"] and len(f_back["windows"]) == 1
+            and rows_left.get("ok") is True and len(rows_left["rows"]) == 1 and rows_back == rows_left
+            and focused == ["com.rougeos.Files"])
+        press_key(qsock, "ctrl", "w")
+        end, f_shut, rows_shut = time.time() + 20, {}, {}
+        while time.time() < end:
+            f_shut, rows_shut = files_state(), rows()
+            if f_shut["windows_ok"] and not f_shut["windows"] and rows_shut.get("rows") == []:
+                break
+            time.sleep(2)
+        checks8["closed with its key, it goes with its row, and Files goes on as the same process"] = (
+            f_shut["windows_ok"] and f_shut["windows"] == [] and rows_shut == {"ok": True, "rows": []} and bool(pid_2)
+            and f_shut.get("MainPID") == pid_2 and f_shut.get("owner_pid") == pid_2 and f_shut.get("procs", "").split() == [pid_2])
+        ev8.append(f"--- at the first session's end: {f_left['windows']}; saved windows {rows_left}\n--- in the next one: "
+                   f"{f_back}; saved windows {rows_back}; the keyboard: {focused}\n--- after Control-W: {f_shut}; saved windows {rows_shut}")
 
         # G10 (T591): a sandboxed app's Activate, with Files running and no
         # window of it. The tests' Flatpak app, installed for the user now;
@@ -6416,20 +6466,6 @@ def t_play():
 
         child = f"g8-open-{os.urandom(4).hex()}"
         rc_d, o_d = rcrun(f"{mgr} mkdir /home/{u}/user/{child}", timeout=60, lines=3)
-        with tempfile.NamedTemporaryFile("w", suffix=".mjs", delete=False) as t:
-            t.write(G8_ROWS)
-        push_file(v, t.name, "/run/g7/rows.mjs")
-        os.unlink(t.name)
-        v.run("chmod 644 /run/g7/rows.mjs")
-
-        def rows():
-            _, o = v.run(f"{mgr} node /run/g7/rows.mjs /home/{u}/apps/com.rougeos.Files/data/windows.sqlite "
-                         f"2>/dev/null | tail -1", timeout=60)
-            try:
-                r = json.loads(o.strip().splitlines()[-1])
-            except (ValueError, IndexError):
-                return {"ok": False, "error": f"no reading: {o.strip()[-200:]}"}
-            return r if isinstance(r, dict) else {"ok": False, "error": "not an object"}
         # The name can be owned before Files has made its table: a reading
         # that fails is tried again for 20 s, and its error kept if it stays.
         rows_before, end_rb = rows(), time.time() + 20
@@ -7896,8 +7932,8 @@ def x11_apps(v, qsock, user, checks, ev):
     guest("X2", "end", "B")
 
 
-def press_key(qsock, qcode):
-    """A press and release of one key of the machine's keyboard."""
+def press_key(qsock, *qcodes):
+    """A press and release of the machine's keyboard: one key, or the last with the others held."""
     import socket
     s = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
     s.settimeout(30)
@@ -7905,7 +7941,8 @@ def press_key(qsock, qcode):
     with contextlib.closing(s), s.makefile("rw") as f:
         f.readline()
         events = ({"execute": "input-send-event", "arguments": {"events": [
-            {"type": "key", "data": {"down": down, "key": {"type": "qcode", "data": qcode}}}]}} for down in (True, False))
+            {"type": "key", "data": {"down": down, "key": {"type": "qcode", "data": qcode}}}]}}
+                  for down in (True, False) for qcode in (qcodes if down else reversed(qcodes)))
         for c in ({"execute": "qmp_capabilities"}, *events):
             f.write(json.dumps(c) + "\n")
             f.flush()
