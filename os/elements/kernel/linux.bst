@@ -157,6 +157,15 @@ config:
     # intel_pstate or amd-pstate in their active mode). Not per control group.
     # "has ||": a variant that sets it itself (variants/apple).
     has UCLAMP_TASK || enable UCLAMP_TASK
+    # The framebuffer console takes the screen only when text is first written
+    # to a virtual console, not as soon as a framebuffer appears (T217, D424).
+    # Until then the screen keeps what the firmware and the boot stub put
+    # there. The product's command line writes no ordinary text (quiet); the
+    # TEST image's console=tty0 writes at once, as before. A panic before the
+    # takeover is drawn by DRM_PANIC, not as text. "enable" records it, so the
+    # check below stops the build if olddefconfig drops it (it needs FB built
+    # in, the framebuffer console and the dummy console).
+    enable FRAMEBUFFER_CONSOLE_DEFERRED_TAKEOVER
     # Fast USB storage (UAS), built in as usb-storage is: with it as a module,
     # usb-storage leaves such drives to it, so an initramfs without it would
     # not find a root on one. "has ||" here and below keeps a variant that
@@ -215,7 +224,7 @@ config:
       fi
     done
     [ "${missing_configs}" = 0 ]
-    grep -E '^CONFIG_(MODULE_SIG|MODULE_SIG_FORCE|MODULE_SIG_ALL|MODULE_SIG_KEY|MODULE_SIG_SHA512|MODULE_SIG_HASH|SECURITY_LOCKDOWN_LSM|SECURITY_LOCKDOWN_LSM_EARLY|SYSTEM_TRUSTED_KEYS|SYSTEM_EXTRA_CERTIFICATE|SYSTEM_EXTRA_CERTIFICATE_SIZE|LOG_BUF_SHIFT|SECURITY_YAMA|UCLAMP_TASK|LSM|USB_STORAGE|USB_UAS|TIGON3|AQTION|EXPERT|DPM_WATCHDOG[A-Z_]*|PANIC_TIMEOUT|KERNEL_[A-Z0-9]+|EFI_ZBOOT|MODULE_COMPRESS_[A-Z]+)=' .config
+    grep -E '^CONFIG_(MODULE_SIG|MODULE_SIG_FORCE|MODULE_SIG_ALL|MODULE_SIG_KEY|MODULE_SIG_SHA512|MODULE_SIG_HASH|SECURITY_LOCKDOWN_LSM|SECURITY_LOCKDOWN_LSM_EARLY|SYSTEM_TRUSTED_KEYS|SYSTEM_EXTRA_CERTIFICATE|SYSTEM_EXTRA_CERTIFICATE_SIZE|LOG_BUF_SHIFT|SECURITY_YAMA|UCLAMP_TASK|FRAMEBUFFER_CONSOLE_DEFERRED_TAKEOVER|LSM|USB_STORAGE|USB_UAS|TIGON3|AQTION|EXPERT|DPM_WATCHDOG[A-Z_]*|PANIC_TIMEOUT|KERNEL_[A-Z0-9]+|EFI_ZBOOT|MODULE_COMPRESS_[A-Z]+)=' .config
 
     # Build and install.
     make -j"${MAXJOBS}"
