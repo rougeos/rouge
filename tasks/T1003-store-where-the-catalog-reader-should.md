@@ -5,7 +5,7 @@ status: in-progress
 owner: Apps coordinator
 area: apps
 created: 2026-12-23
-updated: 2026-12-26T14:53Z
+updated: 2026-12-26T15:11Z
 parent: T508
 ---
 
@@ -43,6 +43,8 @@ Lean: 1
 - 2026-12-26T14:53Z agent: Flatpak can keep downloading the catalogs. Its AppStream library can also give the Store the publisher, categories and icon sizes. The trial reader we wrote still lacks those fields.
   - On a generated catalog of 3,428 app builds, the library used about 264 MiB while reading. Our streaming prototype used about 2 MiB. Both returned the same basic listings and SQLite kept the previous index if we canceled an update.
   - Those figures cover only the readers. The importer still holds the whole result. I’ll keep the packaging choice open until we can compare the same fields on a published catalog with the library version in the image.
+- 2026-12-26T15:11Z agent: I extended the streaming trial to include publisher, categories, descriptions and icon sizes. Both readers returned identical details for 3,428 generated listings. The reader alone used about 2 MiB for streaming and 264 MiB for the system library. In two sets of runs the median times were 41–61 ms and 110–164 ms.
+  - The smaller cases show the cost of maintaining our own reader. Two mistakes surfaced in the prototype. The readers still disagree on language fallback and some incomplete entries. I’m keeping the choice open until we can check representative catalogs with the library version in the image.
 
 ## Done when
 
@@ -76,3 +78,4 @@ Lean: 1
   - Stopping the isolated reader after 10 ms took under 1 ms in these runs. Already emitted partial data was discarded. In-process cancellation, real public inputs, the shipped 1.1.6 library, target access and packaging remain open. Sent the offline replay and limits for coordinator review.
 - 2026-12-26T14:53Z Replayed the comparison with both readers and the Store’s branch selection. All 3,428 generated listings agreed on common fields. Cancellation before commit kept the previous four entries and the other source unchanged.
   - Median reader times varied with load. Streaming took 68 and 108 ms across the two runs and the full library took 181 and 346 ms. Peak reader memory stayed near 2 and 264 MiB respectively. The separate import process still held the full reply in memory.
+- 2026-12-26T15:11Z T1700 measured identical listing fields on the large generated input, with the library using roughly 264 MiB and the expanded streaming reader about 2 MiB. Smaller inputs disagreed on locale fallback, handling missing IDs, publisher and icon names. Check the image’s library with representative data before choosing.

@@ -5,7 +5,7 @@ status: in-progress
 owner: apps-coordinator
 area: apps
 created: 2026-12-22
-updated: 2026-12-26T14:20Z
+updated: 2026-12-26T15:11Z
 parent: T117
 preview: canvas kit/t524-files-thumbnails: Image thumbnails
 ---
@@ -30,8 +30,8 @@ Coordinate shared image decoding with Preview and Quick Look. Keep folder openin
 
 ## Done when
 
-- [ ] A visible image gets a thumbnail without delaying the first listing. An unavailable preview keeps the ordinary file icon.
-- [ ] Refresh replaced files, discard results from the previous location and bound background work and cache size.
+- [x] A visible image gets a thumbnail without delaying the first listing. An unavailable preview keeps the ordinary file icon.
+- [x] Refresh replaced files, discard results from the previous location and bound background work and cache size.
 
 ## Log
 
@@ -236,3 +236,19 @@ Coordinate shared image decoding with Preview and Quick Look. Keep folder openin
   - The interfaces are those of 4715f1182: picture on the column, onRowsInView on the table, decodedImage. The picture's corner and thin line, and the accent selection while the table has the focus, come by themselves.
 - 2026-12-26T14:19Z started: Kit T642 and T767 are on main. Connect the existing queue to the visible rows at 16 points and check replacement, fallback and invalidation.
 - 2026-12-26T14:20Z unblocked: The table can display the thumbnail beside each visible name. Preserve the original comparison while integrating on the current Kit version.
+- 2026-12-26T14:24Z started: Reviewing the real Files listing, visible row updates and display scale on current main. The earlier preview stays separate.
+- 2026-12-26T14:26Z The table already reports visible keys and Kit supplies the display scale and image outline. The browser adapter exposes get, subscribe and preload only. Forward the existing thumbnail method from the same folder cache and share the visible-row queue with the other readers.
+  - Use 16 points rounded up at the display scale. Keep the approved Kit row default, original file icon and in-memory queue with two shared slots.
+- 2026-12-26T14:29Z The browser List now calls the shared per-view thumbnail hook. A single bound readThumbnail method gives it the listing’s cache. The canvas with only made-up rows has no cache and starts no reads. The first run passed strict types and 39 table, picture and shared reader checks, with eight platform skips. Adding a controlled browser trial for replacement, resize and retirement.
+- 2026-12-26T14:31Z The controlled browser trial used actual Files rows, a SQLite window and generated files. Before Kit reported a visible range the listing already held the 24 pt rows and file icons with zero thumbnail opens. At 1×, 1.51× and 2× it asked for 16, 25 and 32 pixels respectively.
+  - Replacing a file, visiting another folder with the same name, scrolling it away and unmounting each retired the old picture. Two held reads blocked a third start until a slot returned. The trial used a controlled decoder. Running the related Files suites.
+- 2026-12-26T14:32Z checked: A visible image gets a thumbnail without delaying the first listing. An unavailable preview keeps the ordinary file icon.
+- 2026-12-26T14:32Z checked: Refresh replaced files, discard results from the previous location and bound background work and cache size.
+- 2026-12-26T14:32Z Strict Files types passed. Across ten targeted Mac suites 247 cases passed, 45 platform cases skipped, none failed. The range test enters through startFiles. The generated browser case uses the real folder cache with a controlled watch, file opener and decoder. Scrolling retired the published row without releasing a picture still held elsewhere. Unpublished late pictures were released exactly once.
+  - Only the current visible requests and two shared background reads are retained by the listing queue. Collection of published native pixels and end-to-end latency with the Linux helper remain separate from this headless check.
+- 2026-12-26T14:33Z Signed and verified local fd9b59acb on kit/t524-visible from f5d5c31fe. The previous preview and local edits are intact. The current launcher gained one cache method only. Sent the focused replay and patch for review. No push or workflow. Coordinator review and both Linux architectures remain.
+- 2026-12-26T14:39Z Reviewed fd9b59acb against Kit T642, 24 point rows and the transfer and navigation changes. The table reuses the existing image queue. T658 will update the website sample separately.
+  - Combining the controller checks in an isolated checkout. Its initial export omitted the theme needed by the component compiler. Repeating with Kit’s design files included.
+- 2026-12-26T14:42Z Combined the List thumbnails, Back and Forward selection, and saved transfer progress with the window placement changes. Strict Files types passed. Across 16 suites on macOS, 409 checks passed, 90 skipped and none failed.
+  - This used a controlled decoder. Linux checks and a measurement with the real thumbnail reader remain open.
+- 2026-12-26T15:11Z Signed d80d6c263 on kit/t1682-apps, based on 022b60835. The 15 Files paths match the staged tree. Hosted arm64 trial 51966114572 is checking compilation, unit suites, Files windows and responsiveness. Check by 15:29 UTC.

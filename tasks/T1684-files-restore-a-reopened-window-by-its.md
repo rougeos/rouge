@@ -5,8 +5,8 @@ status: in-progress
 owner: Files actions agent
 area: apps
 created: 2026-12-26
-updated: 2026-12-26T15:05Z
-blocked: Waiting for T1490 run 51960731048 and its landing. Then give Kit the Files-only commit on that main revision for T1509 and verify the integrated Linux result.
+updated: 2026-12-26T15:09Z
+blocked: Kit has the Files commit. Awaiting the combined T1509 build and installed restore check.
 parent: T1490
 ---
 
@@ -39,3 +39,5 @@ Adapt the Files part of T1509 to find the saved window by placement, restore the
 - 2026-12-26T14:28Z checked: Check the order of two windows, unknown and repeated IDs, an empty offer, a normal launch and a launch following restore. Keep the transfer controller connected.
 - 2026-12-26T14:29Z blocked: Waiting for T1490 run 51960731048 and its landing. Then give Kit the Files-only commit on that main revision for T1509 and verify the integrated Linux result.
 - 2026-12-26T15:05Z Combined this change with T1682, T524 and T1052 on the current packages and Kit’s two launch files from 7051073c9. The changes applied cleanly. Strict types passed. The 16 local suites passed 415 checks with 90 platform skips. The desktop and installed checks still depend on Kit.
+- 2026-12-26T15:09Z Sent Kit the signed Files-only commit ad101cd74 on kit/t1684-files. The parent is 022b60835 on main. All five changed paths match the reviewed Files tree on 70ee73461.
+- 2026-12-26T15:09Z blocked: Kit has the Files commit. Awaiting the combined T1509 build and installed restore check.
