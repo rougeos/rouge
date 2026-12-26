@@ -737,6 +737,6 @@ stripping, which checks no type), then the helper's processes as the package run
 helper (`test/fakeHelper.mjs`), and the values read from its lines; then the standard folders over
 accounts made for the test, on Linux, and the app's own folders; then the running apps over a tree of
 units made for the test, and, where the user has a service manager, over real units against its own
-count; then the calls to a service, against the package's fake one, and the apps service's readers
-against its interface file. The helper with an app's side
+count; then the calls to a service, against the package's fake one, the apps service's readers
+against its interface file, and the answers service, with its stand-in, against its own. The helper with an app's side
 (Node with this package, its wakeups at rest) is checked by `kit/system/tests/power.py`.
