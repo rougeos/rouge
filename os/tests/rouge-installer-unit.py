@@ -583,5 +583,125 @@ check("the image's list: the installer is in it, sign-ins and the network are no
                                 "systemd-networkd", "rouge-update", "udisks", "systemd-repart",
                                 "systemd-firstboot", "emergency", "rescue", "debug-shell")) for x in may), may)
 
+# -- the note codes and the stand-in, against the interface -------------------
+import ast
+import re
+
+with open(os.path.join(files, "installer", "com.rougeos.Installer.varlink")) as f:
+    INTERFACE = f.read()
+listed = {code: set(filter(None, names.split(", ")))
+          for code, names in re.findall(r"^#   (\w+) \(([\w, ]*)\): ", INTERFACE, re.M)}
+sent, unknown = {}, []
+for source, maker in ((os.path.join(files, "rouge-install"), "Why"), (path, "note")):
+    with open(source) as f:
+        for n in ast.walk(ast.parse(f.read())):
+            if not (isinstance(n, ast.Call) and isinstance(n.func, ast.Name) and n.func.id == maker):
+                continue
+            names = {k.arg for k in n.keywords if k.arg}
+            if isinstance(n.args[0], ast.Constant):
+                sent.setdefault(n.args[0].value, set()).update(names)
+            elif ast.unparse(n.args[0]) not in ("why.code", "result['code']", "step"):
+                unknown.append(ast.unparse(n))
+for code in [*ri.TOLD, *s.FAILED]:
+    sent.setdefault(code, set())
+check("every note's code can be read from the source", not unknown, unknown)
+check("the interface lists the codes and names that are sent, and no other", listed == sent,
+      {c: (listed.get(c), sent.get(c)) for c in set(listed) ^ set(sent) | {c for c in set(listed) & set(sent)
+                                                                          if listed[c] != sent[c]}})
+
+
+def split(text):
+    """The parts of a list at its own commas."""
+    parts, depth, part = [], 0, ""
+    for c in text:
+        depth += (c == "(") - (c == ")")
+        if c == "," and not depth:
+            parts, part = [*parts, part], ""
+        else:
+            part += c
+    return [p.strip() for p in [*parts, part] if p.strip()]
+
+
+bare = re.sub(r"#.*", "", INTERFACE)
+
+
+def block(at):
+    """What is inside the parentheses that open at `at`, and where they end."""
+    depth = 0
+    for i in range(at, len(bare)):
+        depth += (bare[i] == "(") - (bare[i] == ")")
+        if not depth:
+            return bare[at + 1:i], i + 1
+
+
+types = {m[1]: "(" + block(m.end() - 1)[0] + ")" for m in re.finditer(r"^type (\w+) \(", bare, re.M)}
+replies = {}
+for m in re.finditer(r"^method (\w+)\(", bare, re.M):
+    end = block(m.end() - 1)[1]
+    replies[m[1]] = "(" + block(bare.index("(", end))[0] + ")"
+
+
+def fits(value, kind):
+    kind = kind.strip()
+    if kind.startswith("?"):
+        return value is None or fits(value, kind[1:])
+    if kind.startswith("[]"):
+        return isinstance(value, list) and all(fits(v, kind[2:]) for v in value)
+    if kind.startswith("[string]"):
+        return isinstance(value, dict) and all(fits(v, kind[8:]) for v in value.values())
+    if kind.startswith("("):
+        parts = split(kind[1:-1])
+        if parts and ":" not in parts[0]:
+            return value in parts
+        wanted = dict(p.split(":", 1) for p in parts)
+        return isinstance(value, dict) and set(value) == set(wanted) and all(fits(value[k], t) for k, t in wanted.items())
+    if kind in types:
+        return fits(value, types[kind])
+    return type(value) is {"bool": bool, "int": int, "string": str}[kind]
+
+
+STANDIN = os.path.join(here, "installer-standin.py")
+for ending, state, untouched, code in (
+        ("installed", "installed", False, None), ("failed_early", "failed", True, "not_started"),
+        ("failed_late", "failed", False, "copying"), ("room_short", "failed", False, "room_short"),
+        ("discard_stuck", "failed", False, "discard_stuck"), ("stopped", "failed", False, "stopped"),
+        ("disk_changed", None, None, "disk_changed")):
+    at = os.path.join(tmp, f"standin-{ending}")
+    standin = subprocess.Popen([sys.executable, STANDIN, at, ending, "--seconds", "0.5"], stderr=subprocess.DEVNULL)
+    try:
+        for _ in range(200):
+            if os.path.exists(at):
+                break
+            time.sleep(0.05)
+        time.sleep(0.05)
+        probe = call(at, "Probe")["parameters"]
+        verdicts = sorted(d["verdict"] for d in probe["disks"])
+        codes = sorted(d["note"]["code"] for d in probe["disks"] if d["note"])
+        check(f"stand-in {ending}: Probe", fits(probe, replies["Probe"]) and codes == ["in_use", "too_small"]
+              and verdicts == ["erase", "erase_named", "not_offered", "not_offered"], probe)
+        plan = call(at, "Plan", {"disk": 12})["parameters"]
+        check(f"stand-in {ending}: Plan", fits(plan, replies["Plan"]), plan)
+        started = call(at, "Start", {"plan": plan["plan"]["plan"]})
+        if state is None:
+            got = started.get("parameters", {}).get("note")
+            check(f"stand-in {ending}: Start is refused", fits(got, "Note") and got["code"] == code, started)
+            continue
+        watching = connect(at)
+        watching.sendall(b'{"method":"com.rougeos.Installer.Watch","more":true}\0')
+        seen = to_end(watching)
+        check(f"stand-in {ending}: the run", all(fits(r, replies["Watch"]) for r in seen)
+              and seen[-1]["state"] == state and seen[-1]["disk_untouched"] is untouched
+              and (seen[-1]["note"] or {}).get("code") == code, seen[-1:])
+    finally:
+        standin.kill()
+        standin.wait()
+
+# Nothing on the stick puts a computer to sleep: logind's targets need these
+# services, which the mask leaves off while they are not listed.
+SLEEPS = {f"systemd-{n}.service" for n in ("suspend", "hibernate", "hybrid-sleep", "suspend-then-hibernate")}
+with open(os.path.join(files, "installer", "may-run")) as f:
+    may = {line.split("#")[0].strip() for line in f}
+check("no sleep service may run on the stick", not SLEEPS & may, SLEEPS & may)
+
 print(f"{fails} failed")
 sys.exit(1 if fails else 0)
