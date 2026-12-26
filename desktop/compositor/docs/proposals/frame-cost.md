@@ -264,3 +264,35 @@ check is the `materials` step's lines marked `(sizes)`.
 
 A set cut down from one larger one was not taken: the filter would read other pixels at a region's
 edge, and the pictures would differ.
+
+## Several blurred windows share their steps (T1590)
+
+A blur's time is many small steps, each with a picture of its own to write. The card changes what it
+writes to at every step of every window. Where several blurs are made in one pass, they can change it
+once a step for all of them: what each reads is drawn into its own part of one larger picture, and
+the filter's steps run over every part before the next picture is bound.
+
+The rule, on the card's painter only:
+
+- A blur waits for the others unless it reads the box of one that waits. Then those are written
+  first and it begins the next group, so a window over another still sees it blurred.
+- A group of one is drawn as a blur was before.
+- Each tap is held within its own part by the shader. The pictures are the same to the byte as with
+  each blur on its own.
+- The shared picture counts in the same limit as the sets of working pictures, two screens' worth of
+  bytes a screen: 118 MB at 5120x2880, and 33 MB beside it for a screen of 2560x1600, so 151 MB at
+  the most for the two. A group that does not fit is drawn each on its own.
+- Its sides are whole numbers of 256 pixels. It is kept while the parts fit, so a window being
+  resized makes none at each size, and is made smaller once it has had over twice the room for half a
+  second.
+- With no blur for half a second it is given back. A still desktop holds no more than it did: one set
+  of working pictures at the most.
+- If it cannot be made or drawn, each blur is drawn on its own in the same pass, the log says so
+  once, the control socket's `material` says `sharing_off`, and there is no sharing until the
+  working pictures are next freed.
+
+The other way tried, a border of what lies beyond round each part with nothing to hold a tap, was
+not taken: at the screen's edges its picture differed, and it was not the faster one.
+
+The check is the `material_shared` step. `test/blur-trial.py --sizes --alone` reads the same scenes
+with every blur on its own.
