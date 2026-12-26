@@ -448,12 +448,15 @@ def opened_by_hand(person):
     apps = [B, RITA]
     person.sign_in(apps)
     person.open_apps([RITA, B])
+    # The one that stops the program is to be started first, and Rita only after it.
+    order = person.stacked()
     person.sign_out()
     person.behaves(B, "stop")
     d = person.sign_in(apps)
     program = person.program()
     # Named to the program, which does not run: what the compositor said waits for it.
     is_named = bool(wait_for(lambda: RITA in [e for e in person.restore()["told"]["start"]] and person.open_ids() == [B], 40, 0.05))
+    named = person.restore()
     try:
         person.open_apps([RITA])
         is_given = bool(wait_for(lambda: not person.restore()["coming"], 15, 0.05))
@@ -464,8 +467,10 @@ def opened_by_hand(person):
     is_called = bool(wait_for(lambda: "launch:without-press" in person.rita_said() or len(person.launches()) > len(heard), 20, 0.05))
     time.sleep(2)
     windows = person.open_ids()
-    check("again.one-opened-by-hand-has-one-window-each", is_named and is_given and windows == sorted([B, RITA]) and person.began() == [B, RITA],
-          {"named": is_named, "windows": windows, "started": person.began(), "restore": person.restore()})
+    check("again.one-opened-by-hand-has-one-window-each",
+          order == [B, RITA] and is_named and is_given and windows == sorted([B, RITA]) and person.began() == [B, RITA],
+          {"order": order, "named": is_named, "then": named["told"], "windows": windows, "started": person.began(),
+           "lines": [l[-200:] for l in d.text().splitlines() if "[restore]" in l][-3:]})
     asking = [w["app_id"] for w in ask(d.ctl, {"cmd": "windows"})["windows"] if w["attention"]]
     check("again.a-call-after-it-has-its-windows-is-nothing",
           is_given and heard == ["restore"] and is_called and person.launches() == ["restore"] and person.stacked() == stacked and asking == [],
