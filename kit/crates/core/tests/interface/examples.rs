@@ -319,7 +319,7 @@ pub fn events() -> Vec<Event> {
         Event::Focus { id: 7, on: true },
         Event::FocusWithin { id: 7, on: true },
         Event::Selection { id: 7, start: 1, end: 3 },
-        Event::Edits { id: Some(7), can: vec![FieldEdit::Undo, FieldEdit::Redo, FieldEdit::Cut, FieldEdit::Copy, FieldEdit::Paste, FieldEdit::SelectAll], root: Some(1) },
+        Event::Edits { id: Some(7), can: vec![FieldEdit::Undo, FieldEdit::Redo, FieldEdit::Cut, FieldEdit::Copy, FieldEdit::Paste, FieldEdit::SelectAll, FieldEdit::TaskList], root: Some(1) },
         Event::Edits { id: None, can: vec![], root: None },
         Event::Hover { id: 7, on: true },
         Event::Scroll { id: 7, x: 1.5, y: 2.5 },
@@ -400,7 +400,7 @@ pub fn events() -> Vec<Event> {
 #[allow(dead_code)]
 fn every_word(e: FieldEdit, h: Hold, r: ClosingReason, k: FailKind, l: Launch) {
     match e {
-        FieldEdit::Undo | FieldEdit::Redo | FieldEdit::Cut | FieldEdit::Copy | FieldEdit::Paste | FieldEdit::SelectAll => {}
+        FieldEdit::Undo | FieldEdit::Redo | FieldEdit::Cut | FieldEdit::Copy | FieldEdit::Paste | FieldEdit::SelectAll | FieldEdit::TaskList => {}
     }
     match h {
         Hold::Asked | Hold::Over => {}
