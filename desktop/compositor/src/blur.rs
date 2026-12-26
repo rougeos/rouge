@@ -1070,20 +1070,80 @@ impl<T> Entry<T> {
     }
 }
 
-/// The passes' pictures, kept for the next blur of the same size (OpenGL ES:
-/// a chain of halvings; pixman: the backdrop's picture), and freed when no
-/// material is admitted.
+/// The passes' working pictures (OpenGL ES: a chain of halvings; pixman: the backdrop's
+/// picture): a set for each size a blur reads, kept for the next blur of that size. A set
+/// that no material's size calls for goes before the pass's blurs (`prepass`); all but the
+/// last used go once no blur was made for `REST`; all go when no material is admitted.
 #[derive(Default)]
 pub struct Scratch {
-    gles_chain: Option<(Size<i32, Physical>, Vec<GlesTexture>)>,
-    pixman: Option<(Size<i32, Physical>, smithay::reexports::pixman::Image<'static, 'static>)>,
+    gles_chain: Sets<Vec<GlesTexture>>,
+    pixman: Sets<smithay::reexports::pixman::Image<'static, 'static>>,
 }
 
 impl Scratch {
     fn bytes(&self) -> usize {
-        let chain = self.gles_chain.as_ref().map_or(0, |(s, v)| chain_bytes(*s, v.len()));
-        let pixman = self.pixman.as_ref().map_or(0, |(s, _)| picture_bytes(Rectangle::from_size(*s)));
-        chain.saturating_add(pixman)
+        self.gles_chain.bytes().saturating_add(self.pixman.bytes())
+    }
+}
+
+/// What a set was made for: the size read, and the halvings (which follow the scale).
+type SetKey = (Size<i32, Physical>, u32);
+
+/// Sets of working pictures, the last used last.
+pub struct Sets<P> {
+    list: Vec<(SetKey, usize, P)>,
+    /// The most bytes they may hold together. One set is held whatever it takes.
+    limit: usize,
+    used: Option<Instant>,
+}
+
+impl<P> Default for Sets<P> {
+    fn default() -> Self {
+        Sets { list: Vec::new(), limit: 0, used: None }
+    }
+}
+
+impl<P> Sets<P> {
+    /// The set for `key`, and whether it was made now. Before one is made, those used longest
+    /// ago go until it fits under the limit with the rest.
+    fn of(&mut self, key: SetKey, bytes: usize, make: impl FnOnce() -> Result<P, String>) -> Result<(&mut P, bool), String> {
+        self.used = Some(Instant::now());
+        let found = self.list.iter().position(|(k, ..)| *k == key);
+        match found {
+            Some(i) => self.list[i..].rotate_left(1),
+            None => {
+                while !self.list.is_empty() && self.bytes().saturating_add(bytes) > self.limit {
+                    self.list.remove(0);
+                }
+                self.list.push((key, bytes, make()?));
+            }
+        }
+        let (.., set) = self.list.last_mut().ok_or("no set")?;
+        Ok((set, found.is_none()))
+    }
+
+    fn drop_of(&mut self, key: SetKey) {
+        self.list.retain(|(k, ..)| *k != key);
+    }
+
+    fn retain(&mut self, keep: impl Fn(Size<i32, Physical>) -> bool) {
+        self.list.retain(|((size, _), ..)| keep(*size));
+    }
+
+    /// With no blur for `REST`, only the last used is held.
+    fn rest(&mut self, now: Instant) {
+        if self.rest_in(now) == Some(Duration::ZERO) {
+            self.list.drain(..self.list.len() - 1);
+        }
+    }
+
+    /// How long until `rest` gives something back.
+    fn rest_in(&self, now: Instant) -> Option<Duration> {
+        self.used.filter(|_| self.list.len() > 1).map(|t| REST.saturating_sub(now.saturating_duration_since(t)))
+    }
+
+    fn bytes(&self) -> usize {
+        self.list.iter().fold(0, |sum, (_, bytes, _)| sum.saturating_add(*bytes))
     }
 }
 
@@ -1244,7 +1304,8 @@ impl<T> Cache<T> {
     /// or a wide picture let go. The caller draws one then.
     pub fn wakes_in(&self, now: Instant) -> Option<Duration> {
         let rested = self.entries.values().filter_map(|e| e.wide_for(now)).map(|t| REST.saturating_sub(t));
-        self.health.retry_in(now).into_iter().chain(rested).min()
+        let sets = self.scratch.gles_chain.rest_in(now).into_iter().chain(self.scratch.pixman.rest_in(now));
+        self.health.retry_in(now).into_iter().chain(rested).chain(sets).min()
     }
 
     /// The clients are to be told the blur is not drawn: its programs could not be made, or it
@@ -1292,6 +1353,8 @@ impl<T> Cache<T> {
             self.refresh |= (failed && !self.health.off()) || (!was_off && self.health.off());
         }
         self.again = false;
+        self.scratch.gles_chain.rest(t0);
+        self.scratch.pixman.rest(t0);
         self.stats.kept = self.entries.values().filter(|e| e.tex.is_some()).count();
         self.stats.wide = self.entries.values().filter(|e| e.wide_for(t0).is_some()).count();
         self.stats.bytes = self.entries.values().fold(self.scratch.bytes(), |s, e| s.saturating_add(e.bytes));
@@ -1684,6 +1747,29 @@ where
     // What admission left under the cap is for the wide pictures, those there are first.
     let spare = fits.iter().fold(kept_max, |left, (_, at)| left.saturating_sub(charged(*at)));
     let mut spare = drop_unfit(&mut cache.entries, &fits, scale, spare);
+    // The working pictures of sizes no longer called for go before any are made: a window
+    // being resized leaves none behind. Called for: what each material's blur reads now,
+    // what its wide picture was made from, and, while it is moved without a change of size,
+    // a grid's step either way, since what it reads changes by that as it goes.
+    let reads: Vec<(Size<i32, Physical>, Option<Size<i32, Physical>>, bool)> = fits
+        .iter()
+        .map(|(key, at)| {
+            let entry = cache.entries.get(key);
+            let made = entry.filter(|e| e.tex.is_some()).map(|e| e.made.region.size);
+            let is_moved = entry.is_some_and(|e| {
+                e.last.is_some_and(|last| last.size == at.size && (last != *at || e.moved_at.is_some_and(|t| t0.saturating_duration_since(t) < REST)))
+            });
+            (region_of(*at, out_rect, scale).size, made, is_moved)
+        })
+        .collect();
+    let step = grid(scale);
+    let is_called_for = |size: Size<i32, Physical>| {
+        reads.iter().any(|&(now, made, is_moved)| size == now || Some(size) == made || (is_moved && (size.w - now.w).abs() <= step && (size.h - now.h).abs() <= step))
+    };
+    cache.scratch.gles_chain.retain(is_called_for);
+    cache.scratch.pixman.retain(is_called_for);
+    let limit = PICTURES_OUTPUTS.saturating_mul(picture_bytes(out_rect));
+    (cache.scratch.gles_chain.limit, cache.scratch.pixman.limit) = (limit, limit);
     let st = &mut cache.stats;
     st.materials = idx.len();
     st.admitted = keys.len();
@@ -2377,7 +2463,7 @@ fn blur_gles(
     r: &mut GlesRenderer,
     behind: &[OutElem<GlesRenderer>],
     job: &Job<'_>,
-    chain: &mut Option<(Size<i32, Physical>, Vec<GlesTexture>)>,
+    chain: &mut Sets<Vec<GlesTexture>>,
     old: Option<GlesTexture>,
     stats: &mut Stats,
 ) -> Result<(GlesTexture, Rect), String> {
@@ -2393,9 +2479,8 @@ fn blur_gles(
     let (n, o) = levels(sigma_px(scale));
     let size = region.size;
     let buffer = |s: Size<i32, Physical>| -> Size<i32, BufferCoords> { (s.w, s.h).into() };
-    let is_chain_new = chain.as_ref().is_none_or(|(s, v)| *s != size || v.len() != n as usize + 1);
-    if is_chain_new {
-        *chain = None;
+    let key = (size, n);
+    let (levels, is_chain_new) = chain.of(key, chain_bytes(size, n as usize + 1), || {
         let mut v = Vec::with_capacity(n as usize + 1);
         for k in 0..=n {
             v.push(Offscreen::<GlesTexture>::create_buffer(r, Fourcc::Abgr8888, buffer(halved(size, k))).map_err(|e| format!("{e:?}"))?);
@@ -2417,10 +2502,9 @@ fn blur_gles(
             unsafe { gl.BindTexture(ffi::TEXTURE_2D, 0) };
         })
         .map_err(|e| format!("{e:?}"))?;
-        *chain = Some((size, v));
-    }
+        Ok(v)
+    })?;
     mark(Part::Pictures);
-    let levels = &mut chain.as_mut().ok_or("no chain")?.1;
     // The picture: of the box, drawn by a last step, or its level's texels under it.
     let level = picture_level(n as usize, job.is_last_drawn, job.stops_at_two);
     let under = level_of(region, at, level);
@@ -2508,7 +2592,7 @@ fn blur_gles(
     mark(Part::Filter);
     // Pictures of a chain that failed may not all have been looked at: made again.
     if filtered.is_err() {
-        *chain = None;
+        chain.drop_of(key);
     }
     filtered?;
     Ok((out, covers))
@@ -2536,7 +2620,7 @@ fn blur_pixman(
     r: &mut PixmanRenderer,
     behind: &[OutElem<PixmanRenderer>],
     job: &Job<'_>,
-    scratch: &mut Option<(Size<i32, Physical>, smithay::reexports::pixman::Image<'static, 'static>)>,
+    scratch: &mut Sets<smithay::reexports::pixman::Image<'static, 'static>>,
     stats: &mut Stats,
 ) -> Result<(PixmanTexture, Rect), String> {
     if job.fail {
@@ -2544,14 +2628,12 @@ fn blur_pixman(
     }
     let (region, at) = (job.region, job.at);
     let size = region.size;
-    if scratch.as_ref().is_none_or(|(s, _)| *s != size) {
-        *scratch = None;
+    let (img, _) = scratch.of((size, 0), picture_bytes(Rectangle::from_size(size)), || {
         let img = Offscreen::<smithay::reexports::pixman::Image<'static, 'static>>::create_buffer(r, Fourcc::Abgr8888, (size.w, size.h).into())
             .map_err(|e| format!("{e:?}"))?;
-        *scratch = Some((size, img));
         stats.working_made += 1;
-    }
-    let img = &mut scratch.as_mut().ok_or("no scratch")?.1;
+        Ok(img)
+    })?;
     let px = {
         let mut target = r.bind(img).map_err(|e| format!("{e:?}"))?;
         draw_behind::<PixmanRenderer>(r, &mut target, behind, region, job.scale)?;
@@ -3297,6 +3379,26 @@ mod tests {
         let gone = Rectangle::new((900, 0).into(), (700, OUT).into());
         assert_eq!(drop_unfit(&mut entries, &[(0, gone)], 1.0, more), more);
         assert!(entries[&0].tex.is_none() && entries[&0].bytes == 0);
+    }
+
+    /// The sets of working pictures: one a size; the longest unused goes for room; all but the
+    /// last used once none was asked for in `REST`.
+    #[test]
+    fn working_pictures_are_kept_by_size() {
+        let key = |w: i32| (Size::from((w, 64)), 6);
+        let mut sets = Sets::<i32> { limit: 100, ..Sets::default() };
+        let ask = |sets: &mut Sets<i32>, w: i32| sets.of(key(w), 40, || Ok(w)).map(|(set, is_new)| (*set, is_new)).unwrap();
+        assert_eq!([ask(&mut sets, 1), ask(&mut sets, 2), ask(&mut sets, 1)], [(1, true), (2, true), (1, false)]);
+        assert_eq!(sets.bytes(), 80);
+        // No room for a third: the second goes, used longer ago than the first.
+        assert_eq!([ask(&mut sets, 3), ask(&mut sets, 1), ask(&mut sets, 2)], [(3, true), (1, false), (2, true)]);
+        assert_eq!(sets.bytes(), 80);
+        let used = sets.used.unwrap();
+        sets.rest(used);
+        assert_eq!((sets.bytes(), sets.rest_in(used)), (80, Some(REST)));
+        sets.rest(used + REST);
+        assert_eq!((sets.bytes(), sets.rest_in(used + REST)), (40, None));
+        assert!(!ask(&mut sets, 2).1, "the one held is the one used last");
     }
 
     /// A wide picture asks for the frame that lets it go, `REST` after its box last moved; one of
