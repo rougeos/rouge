@@ -26318,8 +26318,11 @@ def screens_pace(renderer, target, work):
         button(w["x"] + 20, w["y"] + 20, "press")
         p("serial")
         p("move")
+        # (With Alt held, so that no window's edge draws it elsewhere.)
+        done("test_key", code=56, state="press")
         motion(x, y)
         button(x, y, "release")
+        done("test_key", code=56, state="release")
 
     try:
         done("test_screen_add", width=800, height=600)
