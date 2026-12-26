@@ -63,6 +63,8 @@ ENGINE_MOST = 4
 
 state = tempfile.mkdtemp(prefix="t570-power-")
 bus_path = os.path.join(state, "bus")
+# What the helpers say on their stderr, in a file of its own: it would cut the lines of this check.
+said = open(os.path.join(state, "said"), "a+b")
 daemon = subprocess.run(["dbus-daemon", "--session", "--fork", "--print-address=1", "--print-pid=1",
                          f"--address=unix:path={bus_path}"], capture_output=True, text=True, check=True)
 bus_pid = int(daemon.stdout.split()[1])
@@ -87,7 +89,7 @@ def tell(fake, fake_lines, change):
 
 
 def start_helper(extra_env=None):
-    proc = subprocess.Popen([HELPER, "power"], stdin=subprocess.PIPE, stdout=subprocess.PIPE,
+    proc = subprocess.Popen([HELPER, "power"], stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=said,
                             env=dict(env, **(extra_env or {})))
     return proc, Lines(proc)
 
@@ -239,10 +241,10 @@ try:
     v = value(out.json())
     report(v and v["isPresent"] and v["percentage"] == 57.0, "battery-back", json.dumps(v))
 
-    idle = subprocess.Popen(["node", app_js, "none"], stdin=subprocess.PIPE, stdout=subprocess.PIPE, env=app_env)
+    idle = subprocess.Popen(["node", app_js, "none"], stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=said, env=app_env)
     report(Lines(idle).next(10.0) == "app: ready", "app-none-ready")
     ready_at = {"an app watching nothing": time.monotonic()}
-    app = subprocess.Popen(["node", app_js, "watch"], stdin=subprocess.PIPE, stdout=subprocess.PIPE, env=app_env)
+    app = subprocess.Popen(["node", app_js, "watch"], stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=said, env=app_env)
     app_out = Lines(app)
     ready, line = app_out.next(10.0), app_out.next(10.0)
     ready_at["app"] = time.monotonic()
@@ -413,5 +415,8 @@ finally:
             os.kill(pid, signal.SIGTERM)
         except ProcessLookupError:
             pass
+    said.seek(0)
+    for line in said.read().decode(errors="replace").splitlines():
+        print(f"INFO power.said: {line}", flush=True)
 
 sys.exit(1 if failed else 0)
