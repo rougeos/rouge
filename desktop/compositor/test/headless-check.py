@@ -25259,6 +25259,16 @@ def screens(renderer, target, work):
         check(added.get("output") == "HEADLESS-2" and len(gaps) >= 20 and max(gaps) < 2.5 * 1000 / 60,
               f"{renderer}: a screen that comes costs a window animating on the first at most one refresh: {added}, "
               f"{len(gaps)} frames, the longest wait {max(gaps, default=0):.1f} ms (screens)")
+        # A commit asks for a pass of the screens that show it, and of no other.
+        def passes(output=None):
+            f = ask(ctl, {"cmd": "frames", **({"output": output} if output else {})})["frames"]
+            return f["drawn"] + f["empty"], f["drawn"]
+        other0, mine0 = passes("HEADLESS-2")[0], passes()[1]
+        time.sleep(0.5)
+        other, mine = passes("HEADLESS-2")[0] - other0, passes()[1] - mine0
+        check(mine >= 20 and other <= 1,
+              f"{renderer}: a window animating on the first asks nothing of the second: {mine} frames there, {other} passes here (screens)")
+
         rows = pic()[2]
         mid = (first["x"] + 50, first["y"] + 50)  # not the middle: the probe leaves that black
         other = pic("HEADLESS-2")
@@ -25293,7 +25303,15 @@ def screens(renderer, target, work):
             under_glass("toplevel 200 150 aa3355")
             glass("glass")
             time.sleep(0.3)
-            got = json.loads(under_glass("pace 1000 0", 30))
+            # (The pointer moving on the second keeps it drawing.)
+            under_glass.p.stdin.write("pace 1000 0\n")
+            under_glass.p.stdin.flush()
+            until, at = time.monotonic() + 1.2, 0
+            while time.monotonic() < until:
+                at = (at + 1) % 200
+                ask(ctl, {"cmd": "test_motion", "x": SIZE[0] + 100 + at, "y": 300})
+                time.sleep(0.01)
+            got = json.loads(under_glass.p.stdout.readline())
             told, shown = len(got["told"]), sum(s is not None for s in got["shown"])
             check(told >= 8 and shown >= told - 2,
                   f"{renderer}: a window that only a blur on the first screen shows is told of each frame while the second draws: "
@@ -25301,6 +25319,34 @@ def screens(renderer, target, work):
             gone("glass")
         finally:
             under_glass.close()
+
+        # A window over the edge between two screens is drawn again on both.
+        mover = Probe(target, cenv)
+        try:
+            mover("toplevel 200 150 33aa55")
+            w = max(ask(ctl, {"cmd": "windows"})["windows"], key=lambda w: w["id"])
+            x, y = w["x"] + 100, w["y"] + 75
+            ask(ctl, {"cmd": "test_button", "x": x, "y": y, "state": "press"})
+            mover("serial")
+            mover("move")
+            to = (x + SIZE[0] - 130 - w["x"], y)
+            ask(ctl, {"cmd": "test_motion", "x": to[0], "y": to[1]})
+            ask(ctl, {"cmd": "test_button", "x": to[0], "y": to[1], "state": "release"})
+            now = max(ask(ctl, {"cmd": "windows"})["windows"], key=lambda w: w["id"])
+            time.sleep(0.3)
+            # (Damage in the part that is over the edge.)
+            mover.p.stdin.write("damages 1 16 32 1000000 180 40\n")
+            mover.p.stdin.flush()
+            time.sleep(0.3)
+            other0 = passes("HEADLESS-2")[1]
+            time.sleep(0.5)
+            other = passes("HEADLESS-2")[1] - other0
+            check(now["x"] < SIZE[0] < now["x"] + now["width"] and other >= 20,
+                  f"{renderer}: a window over the edge, mostly on the first (x {now['x']}), is drawn again on the second too: "
+                  f"{other} frames (screens)")
+        finally:
+            mover.p.kill()
+            mover.close()
 
         # A blur that fails on the second screen alone is told to the clients.
         assert ask(ctl, {"cmd": "set_material", "on": True, "fail": True})["ok"]

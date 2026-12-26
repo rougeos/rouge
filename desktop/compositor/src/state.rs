@@ -2634,6 +2634,8 @@ impl CompositorHandler for Comp {
     }
 
     fn commit(&mut self, surface: &WlSurface) {
+        // Where its tree was shown before this commit: what it leaves is drawn again too.
+        let shown_before = self.screens_showing(&tree_root(surface));
         let screen = self.surface_screen(surface);
         crate::damage::bound(surface, &mut self.screens[screen].redrawn);
         smithay::backend::renderer::utils::on_commit_buffer_handler::<Self>(surface);
@@ -2685,8 +2687,9 @@ impl CompositorHandler for Comp {
         // Only what can be seen asks for a frame: a mapped window, a layer
         // surface, a popup of either, the cursor. (Mapping and unmapping ask
         // for theirs.)
-        if self.is_visible_root(&root) {
-            self.schedule_redraw();
+        let shown = self.screens_showing(&root);
+        if shown != 0 {
+            self.schedule_redraw_on(shown | shown_before);
         }
     }
 
@@ -2703,6 +2706,9 @@ impl CompositorHandler for Comp {
         }
     }
 }
+
+/// How far past a window its frame and its shadow reach, at most, in points.
+const AROUND: i32 = 128;
 
 /// The surface a tree of subsurfaces hangs on (itself, for one that is in none).
 fn tree_root(surface: &WlSurface) -> WlSurface {
@@ -3177,29 +3183,40 @@ impl Comp {
         layer_map_for_output(&self.screens[self.surface_screen(&root)].output).layer_for_surface(&root, WindowSurfaceType::TOPLEVEL).map(|_| root)
     }
 
-    /// Whether commits to this root surface can change what is on screen.
-    fn is_visible_root(&self, root: &WlSurface) -> bool {
-        if self.space.elements().any(|w| w.toplevel().is_some_and(|t| t.wl_surface() == root)) {
-            return true;
+    /// The screens that show the tree of `root`, a bit each (`ScreenId::bit`); none for what
+    /// is not seen. A cursor or a drag's picture, which may cross from one to the next, is
+    /// every screen's.
+    fn screens_showing(&self, root: &WlSurface) -> u8 {
+        let every = || self.screens.ids().fold(0, |all, s| all | s.bit());
+        if let Some(window) = self.space.elements().find(|w| w.toplevel().is_some_and(|t| t.wl_surface() == root)) {
+            // With one screen there is nothing to tell apart.
+            if self.screens.is_one() {
+                return every();
+            }
+            let Some(at) = self.space.element_location(window) else { return every() };
+            let mut area = window.bbox_with_popups();
+            area.loc += at - window.geometry().loc;
+            // Its frame and its shadow reach past it.
+            area.loc -= Point::from((AROUND, AROUND));
+            area.size += Size::from((2 * AROUND, 2 * AROUND));
+            let on = self.screens.ids().filter(|&s| self.output_rect(s).overlaps(area)).fold(0, |on, s| on | s.bit());
+            return if on == 0 { every() } else { on };
         }
-        if layer_map_for_output(&self.screens[self.surface_screen(root)].output).layer_for_surface(root, WindowSurfaceType::TOPLEVEL).is_some() {
-            return true;
+        let screen = self.surface_screen(root);
+        if layer_map_for_output(&self.screens[screen].output).layer_for_surface(root, WindowSurfaceType::TOPLEVEL).is_some() {
+            return screen.bit();
         }
-        if let CursorImageStatus::Surface(s) = &self.cursor_status
-            && s == root
-        {
-            return true;
+        if matches!(&self.cursor_status, CursorImageStatus::Surface(s) if s == root) || self.drag_icon() == Some(root) {
+            return every();
         }
-        if self.drag_icon() == Some(root) {
-            return true;
-        }
-        // A popup: visible when its own root is.
+        // A popup: shown where its own root is.
         if let Some(p) = self.popups.find_popup(root)
             && let Ok(r) = find_popup_root_surface(&p)
+            && &r != root
         {
-            return &r != root && self.is_visible_root(&r);
+            return self.screens_showing(&r);
         }
-        false
+        0
     }
 }
 
