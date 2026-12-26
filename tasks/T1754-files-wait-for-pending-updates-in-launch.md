@@ -5,7 +5,7 @@ status: in-progress
 owner: Files test agent
 area: apps
 created: 2026-12-26
-updated: 2026-12-26T18:50Z
+updated: 2026-12-26T19:26Z
 blocked: Waiting for Kit’s thirty-first build. Confirm on both architectures that the Files suite still passes and the five warnings are gone.
 parent: T1517
 ---
@@ -35,3 +35,4 @@ Identify which actions issue the updates. Wait for them in the tests without cha
 - 2026-12-26T18:50Z I verified the change against main at 0ca1889d3. The generated folder watcher reproduced all five warnings before the change and none afterward. Ten further runs passed all 50 cases. The full launch file passed 74 with 10 Linux skips and no act warnings on macOS.
   - Kit has the reviewed patch and the warning text for the thirty-first combined build. No app code changed.
 - 2026-12-26T18:50Z blocked: Waiting for Kit’s thirty-first build. Confirm on both architectures that the Files suite still passes and the five warnings are gone.
+- 2026-12-26T19:26Z Kit included f600d6d72 in 957cce353 on kit/joint-ii-1. Both unit jobs in 51995198648 were in progress at 19:25 UTC. Read the actual warnings on both when the logs are available.

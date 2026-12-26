@@ -5,7 +5,7 @@ status: in-progress
 owner: Settings permissions agent
 area: apps
 created: 2026-12-26
-updated: 2026-12-26T19:02Z
+updated: 2026-12-26T19:26Z
 blocked: The actual caller and installed Settings check need the T090 service on an image and the T372 design review. Check a computer with no battery as well as a portable computer.
 parent: T498
 ---
@@ -59,3 +59,5 @@ Review the visible controls through T372 before checking the installed window.
   - Generated permission answers do not establish actual authority. T372 review, the installed service, connection limits and hardware still need separate checks.
 - 2026-12-26T19:02Z OS clarified the current TEST image reports 600 and 1,800 seconds. A separate switch inhibits sleep there. The earlier zero readings are generated edge cases or possible fallback values.
   - Never is limited to idle sleep. After a wake without input, the computer still returns to sleep in two minutes.
+- 2026-12-26T19:26Z Compared 03de2965c with the private trial. The types match. The service clarifies that a write made while saved values are unavailable gives the unmentioned duration its image default. Reread both after saving.
+  - The private reader can wait through silence. Once an established subscription disconnects, it currently needs an explicit retry. OS asks clients to reconnect on service restart.
