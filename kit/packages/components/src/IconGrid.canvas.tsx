@@ -10,7 +10,6 @@ import { IconGrid, type IconGridSelectedLook, type IconGridSize } from "./iconGr
 import { Preview, type ForcedState } from "./preview.tsx";
 import { Row } from "./row.tsx";
 import { SegmentedControl } from "./segmentedControl.tsx";
-import type { SelectionLook } from "./selection-look.ts";
 
 //
 // Types.
@@ -28,7 +27,6 @@ interface FileItem {
   /** Still being copied here: it cannot be selected yet. */
   readonly isArriving?: boolean;
 }
-type NameCut = "end" | "middle";
 
 //
 // Constants.
@@ -79,15 +77,13 @@ const MANY: readonly FileItem[] = Array.from({ length: 12_000 }, (_, i) => {
 
 const SIZES = [{ value: "48", label: "48" }, { value: "64", label: "64" }, { value: "96", label: "96" }] as const;
 const SELECTED = [{ value: "item", label: "Whole Item" }, { value: "parts", label: "Icon and Name" }] as const;
-const LOOKS = [{ value: "fill", label: "Gray" }, { value: "accent", label: "Accent" }, { value: "tint", label: "Tint" }] as const;
-const CUTS = [{ value: "end", label: "At the End" }, { value: "middle", label: "In the Middle" }] as const;
 const COUNTS = [{ value: "few", label: "18" }, { value: "many", label: "12,000" }] as const;
 
 const LOOK_CASES = [
-  { selectedLook: "item", look: "fill", caption: "The Whole Item, Gray" },
-  { selectedLook: "parts", look: "fill", caption: "The Icon and the Name, Gray" },
-  { selectedLook: "item", look: "accent", caption: "The Whole Item, Accent While It Has the Focus" },
-  { selectedLook: "parts", look: "accent", caption: "The Icon and the Name, Accent While It Has the Focus" },
+  { selectedLook: "item", isFocused: true, caption: "The Whole Item, with the Focus" },
+  { selectedLook: "parts", isFocused: true, caption: "The Icon and the Name, with the Focus" },
+  { selectedLook: "item", isFocused: false, caption: "The Whole Item, without the Focus" },
+  { selectedLook: "parts", isFocused: false, caption: "The Icon and the Name, without the Focus" },
 ] as const;
 
 //
@@ -98,8 +94,6 @@ interface FileGridProps {
   readonly items?: readonly FileItem[];
   readonly iconSize?: IconGridSize;
   readonly selectedLook?: IconGridSelectedLook;
-  readonly look?: SelectionLook;
-  readonly nameCut?: NameCut;
   readonly defaultSelected?: readonly string[];
   readonly forceState?: readonly ForcedState[];
   readonly testID: string;
@@ -184,19 +178,15 @@ function usePictures(): ReadonlyMap<Scene, DecodedImage> {
   }, []);
 }
 
-/** A stand-in for a cut in the middle, by a count of characters, to judge the look of one: the
- *  library cuts a text at its end only. */
-const cutInMiddle = (name: string) => (name.length <= 26 ? name : `${name.slice(0, 12).trimEnd()}…${name.slice(-9).trimStart()}`);
-
 const keyOf = (f: FileItem) => f.id;
+const titleOf = (f: FileItem) => f.name;
 const iconOf = (f: FileItem) => f.icon;
 const toneOf = (f: FileItem) => f.tone;
 const isArriving = (f: FileItem) => !!f.isArriving;
 
 const FileGrid: FC<FileGridProps> = props => {
-  const { items = FILES, iconSize, selectedLook, look, nameCut = "end", defaultSelected, forceState, testID, onSelectionChange, onOpen, onItemsInView } = props;
+  const { items = FILES, iconSize, selectedLook, defaultSelected, forceState, testID, onSelectionChange, onOpen, onItemsInView } = props;
   const pictures = usePictures();
-  const title = useCallback((f: FileItem) => (nameCut === "middle" ? cutInMiddle(f.name) : f.name), [nameCut]);
   const picture = useCallback((f: FileItem) => (f.scene ? pictures.get(f.scene) : undefined), [pictures]);
 
   return (
@@ -204,7 +194,7 @@ const FileGrid: FC<FileGridProps> = props => {
       label="Files"
       items={items}
       itemKey={keyOf}
-      title={title}
+      title={titleOf}
       icon={iconOf}
       isIconFilled
       iconTone={toneOf}
@@ -212,7 +202,6 @@ const FileGrid: FC<FileGridProps> = props => {
       isDisabled={isArriving}
       iconSize={iconSize}
       selectedLook={selectedLook}
-      look={look}
       defaultSelected={defaultSelected}
       forceState={forceState}
       testID={testID}
@@ -226,8 +215,6 @@ const FileGrid: FC<FileGridProps> = props => {
 const Trial: FC = () => {
   const [size, setSize] = useState<(typeof SIZES)[number]["value"]>("64");
   const [selectedLook, setSelectedLook] = useState<IconGridSelectedLook>("item");
-  const [look, setLook] = useState<SelectionLook>("accent");
-  const [nameCut, setNameCut] = useState<NameCut>("end");
   const [count, setCount] = useState<(typeof COUNTS)[number]["value"]>("few");
   const [selection, setSelection] = useState<readonly string[]>([]);
   const [opened, setOpened] = useState<string | undefined>(undefined);
@@ -238,8 +225,6 @@ const Trial: FC = () => {
       <Choices role="none">
         <Choice role="none"><Caption>Icon Size</Caption><SegmentedControl label="Icon Size" options={[...SIZES]} value={size} size="small" testID="ig-size" onChange={setSize} /></Choice>
         <Choice role="none"><Caption>Selection Behind</Caption><SegmentedControl label="Selection Behind" options={[...SELECTED]} value={selectedLook} size="small" testID="ig-selected" onChange={setSelectedLook} /></Choice>
-        <Choice role="none"><Caption>Selection Color</Caption><SegmentedControl label="Selection Color" options={[...LOOKS]} value={look} size="small" testID="ig-look" onChange={setLook} /></Choice>
-        <Choice role="none"><Caption>Long Names Cut</Caption><SegmentedControl label="Long Names Cut" options={[...CUTS]} value={nameCut} size="small" testID="ig-cut" onChange={setNameCut} /></Choice>
         <Choice role="none"><Caption>Files</Caption><SegmentedControl label="Files" options={[...COUNTS]} value={count} size="small" testID="ig-count" onChange={setCount} /></Choice>
       </Choices>
       <FileGrid
@@ -248,8 +233,6 @@ const Trial: FC = () => {
         items={count === "few" ? FILES : MANY}
         iconSize={Number(size) as IconGridSize}
         selectedLook={selectedLook}
-        look={look}
-        nameCut={nameCut}
         testID="ig"
         onSelectionChange={setSelection}
         onOpen={(keys) => setOpened(keys[0])}
@@ -273,7 +256,7 @@ export const SelectedLooks = entry("Icon grid: a selected item (compare)", () =>
         <Labeled key={c.caption} role="none">
           <Caption>{c.caption}</Caption>
           <Pane role="none" style={{ w: 590, h: 430 }}>
-            <FileGrid items={FILES.slice(3)} selectedLook={c.selectedLook} look={c.look} defaultSelected={["harbor", "lighthouse", "scan", "figures"]} forceState={["focus"]} testID={`igl-${c.selectedLook}-${c.look}`} />
+            <FileGrid items={FILES.slice(3)} selectedLook={c.selectedLook} defaultSelected={["archive", "lighthouse", "scan", "figures"]} forceState={c.isFocused ? ["focus"] : undefined} testID={`igl-${c.selectedLook}-${c.isFocused ? "focused" : "unfocused"}`} />
           </Pane>
         </Labeled>
       ))}
@@ -296,11 +279,11 @@ export const Sizes = entry("Icon grid: sizes (compare)", () => (
 
 export const Widths = entry("Icon grid: widths and long names", () => (
   <Cases role="none">
-    {([250, 400, 510] as const).map((w, i) => (
+    {([250, 400, 510] as const).map((w) => (
       <Labeled key={w} role="none">
-        <Caption>{`${w} pt Wide, Names Cut ${i === 1 ? "in the Middle" : "at the End"}`}</Caption>
+        <Caption>{`${w} pt Wide`}</Caption>
         <Pane role="none" style={{ w, h: 560 }}>
-          <FileGrid nameCut={i === 1 ? "middle" : "end"} defaultSelected={["figures"]} testID={`igw-${w}`} />
+          <FileGrid defaultSelected={["figures"]} testID={`igw-${w}`} />
         </Pane>
       </Labeled>
     ))}

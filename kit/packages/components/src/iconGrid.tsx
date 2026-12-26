@@ -14,15 +14,18 @@
 //
 // The selection is the list's and the table's (selection.ts), with lines of several items.
 //
+// A name too long for its two lines is cut in its middle, so that its end stays, and is shown whole
+// in a tooltip. A picture has the corner and the hairline of the table's (owner, T642).
+//
 // Open until the owner has chosen, each with a compare entry: the icons' size (`iconSize`) and how a
-// selected item looks (`selectedLook`). A name is cut at the end of its second line; the library
-// cannot cut one in its middle yet.
+// selected item looks (`selectedLook`).
 import { useCallback, useLayoutEffect, useMemo, useRef, useState } from "react";
 import type { Icon as IconData } from "@rouge-kit/icons";
 import { t, useLocale, type Text } from "@rouge-kit/intl";
 import { Image, native, TemplateList, when, type DecodedImage, type KeyDownEvent, type PressEvent } from "@rouge-kit/react";
 import { tiwi } from "@rouge-kit/style";
 import { Column } from "./column.tsx";
+import { CutTextTooltip } from "./cutTextTooltip.tsx";
 import { FitCount } from "./fitCount.tsx";
 import { useForced, type ForcedState } from "./preview.tsx";
 import { Row } from "./row.tsx";
@@ -81,8 +84,9 @@ type Line = { readonly key: string }
 
 const MAX_COLUMNS = 24;
 const PLACES = Array.from({ length: MAX_COLUMNS }, (_, i) => i as Place);
-/** The narrowest an item may be, by its icon's size: room for the name's words. */
-const WIDTHS: Record<IconGridSize, number> = { 48: 96, 64: 112, 96: 136 };
+/** The narrowest an item may be, by its icon's size: room for the name's words, and 16 between two
+ *  names at least. The first is the tile of a folder in the dock (T780). */
+const WIDTHS: Record<IconGridSize, number> = { 48: 112, 64: 128, 96: 144 };
 // An item's padding above and below, the space between its icon and its name, and the space between two lines: the
 // classes below say the same.
 const PAD = 8;
@@ -195,6 +199,13 @@ const Scroller = tiwi(TemplateList<Line>)`
   scroll-bar-inset-y-0
 `;
 
+// Around the lines, whose scroll view fills the room.
+const CutNames = tiwi(CutTextTooltip)`
+  grow
+  min-h-0
+  w-full
+`;
+
 const Items = tiwi(Row)`
   w-full
   items-start
@@ -305,10 +316,29 @@ const Glyph = tiwi.icon`
   }}
 `;
 
+// The box is the largest it may be: the core gives it each picture's own shape (docs/lists.md),
+// which the corner and the hairline follow. That needs the size in classes, not in a style.
 const Picture = tiwi(Image)`
   shrink-0
+  rounded-[4px]
+  border-hairline
+  border-line-2
 
   ${{
+    size: {
+      "48": `
+        w-12
+        h-12
+      `,
+      "64": `
+        w-16
+        h-16
+      `,
+      "96": `
+        w-24
+        h-24
+      `,
+    },
     faded: "opacity-50",
   }}
 `;
@@ -345,6 +375,7 @@ const Name = tiwi.text`
   text-center
   whitespace-normal
   line-clamp-2
+  truncate-middle
 `;
 
 const EmptyLayout = tiwi(Column)`
@@ -538,52 +569,54 @@ export function IconGrid<T>(props: IconGridProps<T>) {
         {items.length === 0 ? (
           <EmptyLayout role="none"><Empty testID={`${testID}-empty`}>{emptyText}</Empty></EmptyLayout>
         ) : fitting === undefined ? undefined : (
-          <Scroller
-            items={lines}
-            keyField="key"
-            rowHeight={lineHeight}
-            listRef={s.listRef}
-            initialScroll={shown !== undefined ? { row: lineOf(shown) } : undefined}
-            onVisibleRange={onVisibleRange}
-            testID={`${testID}-list`}
-            row={(r) => (
-              <Items role="row" style={{ h: lineHeight }}>
-                {PLACES.map((i) => when(r[`p${i}`], (
-                  <PlaceBox key={i} role="none" style={{ h: itemHeight }}>
-                    {when(r[`k${i}`], (
-                      <Item
-                        role="gridcell"
-                        aria-label={r[`t${i}`]}
-                        aria-selected={r[`o${i}`]}
-                        testID={`${testID}-${r[`k${i}`]}`}
-                        focusable={false}
-                        $sel={isInParts ? "rest" : r[`s${i}`].is(...SELS)}
-                        style={{ w: WIDTHS[iconSize] }}
-                        onPress={(e: PressEvent) => {
-                          const key = String(r[`k${i}`]);
-                          s.live.current(key, { shift: e.shift, cmd: e.cmd, alt: e.alt });
-                          // The second press of a double press opens what the first selected.
-                          if (e.count >= 2 && !e.shift && !e.cmd) {
-                            open.current?.([key]);
-                          }
-                        }}
-                      >
-                        <Cursor role="none" $cur={r[`c${i}`]} />
-                        <IconBox role="none" $ink={r[`i${i}`].is(...INKS)} style={box}>
-                          {isInParts ? <IconBack role="none" $sel={r[`s${i}`].is(...SELS)} /> : undefined}
-                          {when(r[`m${i}`].not(), <Glyph glyph={r[`g${i}`]} filled={isIconFilled} stroke={1.25} style={box} $faded={r[`f${i}`]} />)}
-                          {when(r[`m${i}`], <Picture source={{ pixels: r[`m${i}`] }} style={box} $faded={r[`f${i}`]} testID={`${testID}-${r[`k${i}`]}-picture`} isDecorative />)}
-                        </IconBox>
-                        <NameBox role="none" $sel={isInParts ? r[`s${i}`].is(...SELS) : "rest"}>
-                          <Name style={text}>{r[`t${i}`]}</Name>
-                        </NameBox>
-                      </Item>
-                    ))}
-                  </PlaceBox>
-                )))}
-              </Items>
-            )}
-          />
+          <CutNames isEnabled testID={testID}>
+            <Scroller
+              items={lines}
+              keyField="key"
+              rowHeight={lineHeight}
+              listRef={s.listRef}
+              initialScroll={shown !== undefined ? { row: lineOf(shown) } : undefined}
+              onVisibleRange={onVisibleRange}
+              testID={`${testID}-list`}
+              row={(r) => (
+                <Items role="row" style={{ h: lineHeight }}>
+                  {PLACES.map((i) => when(r[`p${i}`], (
+                    <PlaceBox key={i} role="none" style={{ h: itemHeight }}>
+                      {when(r[`k${i}`], (
+                        <Item
+                          role="gridcell"
+                          aria-label={r[`t${i}`]}
+                          aria-selected={r[`o${i}`]}
+                          testID={`${testID}-${r[`k${i}`]}`}
+                          focusable={false}
+                          $sel={isInParts ? "rest" : r[`s${i}`].is(...SELS)}
+                          style={{ w: WIDTHS[iconSize] }}
+                          onPress={(e: PressEvent) => {
+                            const key = String(r[`k${i}`]);
+                            s.live.current(key, { shift: e.shift, cmd: e.cmd, alt: e.alt });
+                            // The second press of a double press opens what the first selected.
+                            if (e.count >= 2 && !e.shift && !e.cmd) {
+                              open.current?.([key]);
+                            }
+                          }}
+                        >
+                          <Cursor role="none" $cur={r[`c${i}`]} />
+                          <IconBox role="none" $ink={r[`i${i}`].is(...INKS)} style={box}>
+                            {isInParts ? <IconBack role="none" $sel={r[`s${i}`].is(...SELS)} /> : undefined}
+                            {when(r[`m${i}`].not(), <Glyph glyph={r[`g${i}`]} filled={isIconFilled} stroke={1.25} style={box} $faded={r[`f${i}`]} />)}
+                            {when(r[`m${i}`], <Picture source={{ pixels: r[`m${i}`] }} $size={`${iconSize}`} $faded={r[`f${i}`]} testID={`${testID}-${r[`k${i}`]}-picture`} isDecorative />)}
+                          </IconBox>
+                          <NameBox role="none" $sel={isInParts ? r[`s${i}`].is(...SELS) : "rest"}>
+                            <Name style={text}>{r[`t${i}`]}</Name>
+                          </NameBox>
+                        </Item>
+                      ))}
+                    </PlaceBox>
+                  )))}
+                </Items>
+              )}
+            />
+          </CutNames>
         )}
       </Body>
     </Frame>
