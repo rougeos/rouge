@@ -2080,6 +2080,7 @@ impl Comp {
                 }
                 self.key_fates.clear();
                 self.key_repeat_stop();
+                self.activation.presses.all_up(std::time::Instant::now());
                 // Caps Lock as the keyboard holds it after those releases.
                 let caps = kb.modifier_state().caps_lock;
                 self.feed_caps_lock(caps);
@@ -2427,6 +2428,7 @@ impl Comp {
                 if device.has_capability(smithay::reexports::input::DeviceCapability::Keyboard) {
                     self.key_repeat_stop();
                 }
+                self.activation.presses.all_up(std::time::Instant::now());
                 self.hold_device_removed(device.sysname());
                 self.touchpads.remove(&device);
             }
