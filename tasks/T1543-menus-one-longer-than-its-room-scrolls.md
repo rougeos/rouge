@@ -2,10 +2,10 @@
 id: T1543
 title: Menus: one longer than its room scrolls
 status: in-progress
-owner: t1543-long-menus
+owner: kit-coordinator
 area: kit
 created: 2026-12-25
-updated: 2026-12-25T18:18Z
+updated: 2026-12-25T23:26Z
 blocked: waiting for the owner's answer
 waiting: the owner
 parent: T535
@@ -41,10 +41,10 @@ Lean: 1
 
 ## Done when
 
-- [ ] A menu, a submenu, a context menu, a menu bar's menu and a select's list that are longer than their room can be scrolled to every item: with two fingers or a wheel, with the arrow keys, and by resting the pointer at an end that has more
-- [ ] A select's list opens with its chosen row in view, and nothing changes for a menu that fits
-- [ ] It is the same for a menu inside its window and one in a surface of its own (T535), and a screen reader hears every item
-- [ ] Each new check was seen to fail with its fault put back, and the whole kit run is read
+- [x] A menu, a submenu, a context menu, a menu bar's menu and a select's list that are longer than their room can be scrolled to every item: with two fingers or a wheel, with the arrow keys, and by resting the pointer at an end that has more
+- [x] A select's list opens with its chosen row in view, and nothing changes for a menu that fits
+- [x] It is the same for a menu inside its window and one in a surface of its own (T535), and a screen reader hears every item
+- [x] Each new check was seen to fail with its fault put back, and the whole kit run is read
 - [ ] The owner has seen how an end with more items looks
 
 ## Log
@@ -143,3 +143,60 @@ Lean: 1
 - 2026-12-25T18:16Z Trial gh-51826878198 read: the check of a list a hair short of its end is green in 36 of 36, in the window and in a surface, at three scales, on both painters. The missing blur is seen pixel by pixel: every stripe behind the closing menu is sharp, in 11 of 20 tries. The cause is what the two running trials print.
 - 2026-12-25T18:18Z The missing blur is not this branch's: main loses it as often (gh-51826979177: 20 of 40 when a menu is closed at once, 0 of 40 after 0.3 s). It has its own task, T1560.
   - Here the check lets the menu rest before it closes it, and says why. Then the whole run starts.
+- 2026-12-25T18:42Z The whole run on the branch's head (51828046857, 30b150b4f) is green on arm64, no line failed.
+  - All checks of main's last run are in it but the two of the macOS 27 job, which is still running; the 752 picture comparisons that were not judged before are there. 76 checks are new.
+  - The x86_64 half has started.
+- 2026-12-25T19:04Z The whole kit run is read, job by job (51828046857 on 30b150b4f): green on arm64, x86_64, macOS and macOS 27. 5,915 checks by name, 76 of them new, and none of main's list missing.
+  - Not shown yet, though this task asks for it: a long context menu, a long menu of a menu bar, and that a screen reader hears every item. These get their checks next.
+- 2026-12-25T19:04Z Whole run 51828046857 on 30b150b4f: green on both processors and both macOS jobs; read by kit-coordinator (5,915 check names, none of main's missing). Still to show (tests only): a long context menu near the window's bottom, a long menu-bar menu (MenuBar and the desktop's bar), and what a screen reader has of a long menu, window and surface.
+- 2026-12-25T19:13Z Tests written for the three proofs (long context menu near the bottom, long menu-bar menu in the window and in the desktop's bar, what an assistive client has), with faults put back, the old menu among them: gh-51834689032.
+- 2026-12-25T19:51Z gh-51836098812: long_menus 76 of 76 and shell_menus 30 of 30 with the new proofs (context and menu-bar menus reached by wheel, resting and End in window and surface; the desktop's bar too; an assistive client gets all 60 items in order and its focus follows the arrows and End; no menu, short or long, gives it a position or count). With main's menu back every reach check is red (56 in long_menus, 3 in shell_menus). Room, reader and fits-wheel faults: gh-51839228685.
+- 2026-12-25T19:51Z Three of the kinds this task names are now shown: a long context menu, a long menu of a menu bar and one of the desktop's own bar (hosted job gh-51836098812).
+  - Each is scrolled to its last item by the wheel, by resting the pointer at its end and by the End key, in the window and in a surface of its own. With the old menu put back the same checks fail.
+  - An assistive client has all 60 items, in order and by name, and its focus follows to items out of sight. This passed, but the two faults meant to turn it red did not build, so it is not proven yet.
+  - Left: those two faults, and a submenu and a select's list by the wheel and by resting, which so far are shown with the keys only.
+- 2026-12-25T20:18Z A submenu and a select's list are scrolled to their last item by the wheel, by resting the pointer at the end and by the End key too, in the window and in a surface of their own; with the old menu put back all of it fails (hosted jobs gh-51839312307, gh-51841422843).
+  - An assistive client's checks were seen to fail: with the rows' names or the focus taken away.
+  - A select's list seemed to open without its lower arrow in a surface of its own. The coordinator looked at the picture: it opens scrolled to its end, so there is nothing below. The check expected the wrong thing.
+  - Left for the agent: that line, and one that could not fail (a short menu turned by the wheel both ways).
+- 2026-12-25T20:19Z Rows seen red with their fault, by hosted job:
+  - Keys (arrows, End, typed), submenu and select keys: reveal doing nothing (gh-51785855556).
+  - List a fraction of a point short of its end (rest-short): gh-51816306420.
+  - Old menu put back (gh-51836098812, gh-51841422843): marks, wheel, resting, held press, submenu leaving, select opening; context, menu bar, desktop bar, submenu and select list by wheel, rest and End, window and surface.
+  - strip-press and reader-press (gh-51836098812); home (same job).
+  - reader.items and reader.focus (gh-51839228685; focus in the window, its surface half cut off).
+  - fits (same jobs, with a menu padded or cut short).
+  - select.room and context.room: main's whole kit, 1450 points tall (gh-51839228685).
+  - Green on main too, a menu from a trigger being limited there already: menu.room. Never run against a fault: menubar.room.
+- 2026-12-25T20:30Z gh-51842477612: long_menus 94 pass, 2 fail (surface only: a resting pointer did not scroll the menu at all, once; passed in two earlier runs), shell_menus 30 of 30. Repeating with a trace: gh-51843766093.
+- 2026-12-25T20:30Z Read by the coordinator, hosted job gh-51842477612: not clean, and not put down to the check. Once, in a menu in a surface of its own, a pointer resting on the lower arrow for 12 s scrolled nothing; the saved picture shows the pointer on the arrow and the list at its top. The same step passed in the earlier clean runs, and the other menus' in this one.
+  - To be told apart by the trace of 30 repeats (gh-51843766093): the menu never judged the pointer to be on the arrow; or it asked for the scroll and the request was lost; or the scroll was stopped at once.
+  - If the request was lost, moving the pointer within the arrow does not ask again (menuList.tsx, scrollOn returns when the direction is unchanged), so a person would meet it too.
+- 2026-12-25T20:51Z The resting red in a surface, traced (gh-51845060954, 1 of 30): the menu asks to scroll on and the list never moves; nothing stops it afterwards. So the ask is lost between the menu and the popup, and the menu does not ask again. Tracing where: gh-51846304381. No component change yet.
+- 2026-12-25T20:51Z Shown, by 30 traced rounds (hosted job gh-51845060954, 29 pass, 1 red): in a menu in a surface of its own the scroll that a resting pointer asks for is now and then lost after the menu has asked for it. The menu's own trace is the same as in the good rounds, and nothing scrolls. Moving on the arrow does not ask again; leaving it and coming back does.
+  - So it is a fault a person can meet, not the check's. Menus drawn in their window are not concerned as far as seen.
+  - Next: where the request is lost, traced in 60 rounds. No repair before that is shown.
+- 2026-12-25T21:11Z Cause of the resting red, shown (gh-51846423229): the scroll asked of a menu in a surface is handed to the popup after it was stepped, and nothing wakes the window, so it waits for the next event (12 s in the traced round, 3 ms in good ones). Repair proposed to kit-coordinator: wake the window there. Not written.
+- 2026-12-25T21:12Z Cause shown (hosted job gh-51846423229, 60 traced rounds) and the repair accepted: the scroll request reaches the menu's surface right after that surface was stepped, and nothing wakes the app to step it again. A resting pointer makes no event, so the request waits; in the red round 12 s, until the pointer moved, in good rounds 3 ms.
+  - The repair is one line in popups.rs: the app is woken once more after such a request.
+  - To come with it: a check that makes the case on purpose, in a window's list and in the bar's menu, red before the repair; the resting step 100 and 50 times; a count that shows nothing runs at rest.
+- 2026-12-25T21:15Z Repair written as agreed: popups.wake() after the asks in poll() (f040ccc33, pushed from a second worktree). Checks made on purpose (83a6ecede): an app timer scrolls a list in a window's popup (long.surface.late) and in the bar's (shell-menus.late). Jobs gh-51849022690 (red before, green after, poll counts) and gh-51849034592 (two files whole, types, resting 100 rounds in the window and 50 in the bar) running.
+- 2026-12-25T21:16Z The repair of the lost scroll is written (f040ccc33, one line) with its checks before it (83a6ecede): a list in a surface of its own that the app scrolls from a timer, no pointer moving, in a window and in the bar. Two hosted jobs run: red before and green after, a count of what runs at rest, the two files whole, the resting step 100 times in the window and 50 in the bar.
+- 2026-12-25T21:30Z The two checks made to show the lost scroll on purpose are green without the repair too, 20 of 20 (hosted job gh-51849022690): they do not make the case, so they prove nothing of it. What the job does show: one extra step for each request, none while a menu is closed or lies still.
+  - Asked: what wakes the menu in the checks' case and not in the lost one. If no check can make the case, the proof is the resting step 100 times without the line and 100 with it on one runner.
+- 2026-12-25T21:32Z With the repair the resting step passes 100 of 100 in a window's own surface and 50 of 50 in the bar (hosted job gh-51849034592); without it the window's failed in 8 of 160 rounds of three earlier jobs. The two files are whole: long menus 97 of 97, the bar's menus 31 of 31, types clean.
+  - Still open: what makes the case each time. A traced job runs (gh-51851038927).
+- 2026-12-25T22:06Z Why one wake more is needed (trace gh-51853424572, without the line): in a lost round the poll that takes the ask is the one the ask's own wake brought, so no wake is left; in the other rounds and the timer's case the ask is taken by a poll already due, and its own wake then steps the popup. No suite check can choose where the ask lands, so none is made; the timer checks, green without the repair too, are taken out (283e3a007, 726a7af54). Control running: gh-51855020324.
+- 2026-12-25T22:33Z Control on one runner (gh-51855020324), resting at a long list's end in a popup, 100 rounds each: without the wake 17 red (the list never moved in 12 s), with it 0. The two files whole at 726a7af54: long menus 96/0, bar 30/0.
+- 2026-12-25T22:35Z checked: A menu, a submenu, a context menu, a menu bar's menu and a select's list that are longer than their room can be scrolled to every item: with two fingers or a wheel, with the arrow keys, and by resting the pointer at an end that has more
+- 2026-12-25T22:35Z checked: A select's list opens with its chosen row in view, and nothing changes for a menu that fits
+- 2026-12-25T22:35Z checked: It is the same for a menu inside its window and one in a surface of its own (T535), and a screen reader hears every item
+- 2026-12-25T22:35Z The lost scroll is settled and accepted, read by the coordinator (726a7af54, hosted job gh-51855020324, one runner): a pointer resting at the end of a long list in a surface of its own scrolled nothing in 17 of 100 rounds without the added wake, in none of 100 with it. No check in the suite makes that case, and the code says so.
+  - Items 1 to 3 ticked: shown by the whole run 51828046857 and the later jobs, each reach check seen red with the old menu back.
+  - Item 4 stays open: menubar.room was never run against a fault, and the whole run on the branch joined with main's newest build is to come.
+  - The look is with the owner.
+- 2026-12-25T22:36Z Main (b7b9d52fb, with T1560) merged into the branch: 73e666336. Running: faults for menubar.room and menu.room, the reader's focus fault in a surface and clippy (gh-51858434147), and the whole kit run on the merged head.
+- 2026-12-25T23:26Z Whole kit run on the merged head 73e666336 (51858445194, arm64, x86_64, macOS 14 and 27): every job passed, every stage passed, no FAIL; none of main's 5,851 names lost (8 are UNJUDGED or KNOWN lines here), 123 new. menubar.room is red with fit taken off its menu, green under main's rule; said in the file (2c0dfbd22, a comment only). reader.focus red in a surface with its fault. Clippy passes.
+- 2026-12-25T23:26Z checked: Each new check was seen to fail with its fault put back, and the whole kit run is read
+- 2026-12-25T23:26Z Accepted at 2c0dfbd22 (73e666336 and one comment). The whole kit run 51858445194 read by me too: 0 FAIL on both processor types and on both macOS versions, none of main's 5,851 checks missing, 123 new. Every new check was seen red with its fault put back. What is left is the owner's look; T1553 and T1550 land with it.
+- 2026-12-25T23:26Z assigned: kit-coordinator

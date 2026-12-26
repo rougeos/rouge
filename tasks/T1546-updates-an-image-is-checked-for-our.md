@@ -5,8 +5,8 @@ status: in-progress
 owner: t246-signers
 area: os
 created: 2026-12-25
-updated: 2026-12-25T15:26Z
-blocked: waiting for the owner's answer
+updated: 2026-12-26T03:26Z
+blocked: Waits for the second outside reading (T1487), for the joint branch, and for the owner's answer on the two lasting test keys.
 waiting: the owner
 parent: T214
 ---
@@ -78,3 +78,11 @@ Lean: 1
   - A refused update leaves no trace that Settings could show. That is a small piece for later, with the Settings page for updates.
 - 2026-12-25T15:26Z checked: Tried in a virtual machine: whether the policy holds on the way our updater pulls (T246's trial D)
 - 2026-12-25T15:26Z checked: A second trusted key works, so that a key can be changed without locking a computer out
+- 2026-12-26T02:31Z The first outside reading is done, and its points are being repaired on base/image-policy. The second reader follows.
+- 2026-12-26T02:44Z Review points repaired. Local self-test, unit tests and source checks pass; pushed for one run with [updates]: 51885738813.
+- 2026-12-26T03:26Z Review points repaired. Run 51885738813 on 14c0ef0c4 passed, all update parts.
+- 2026-12-26T03:26Z The first outside reading's points are repaired on base/image-policy (14c0ef0c4), and the updates run is green: 47 of 47 (51885738813). Read by the coordinator.
+  - Tests now cover a signature that cannot be read, one made for another repository, the second key through the updater, and an image published for two architectures.
+  - For the publishing stage: the index and each architecture's own image are both signed, because a computer takes its image by its own digest.
+  - Next: the second outside reading, then it lands after the joint branch.
+- 2026-12-26T03:26Z blocked: Waits for the second outside reading (T1487), for the joint branch, and for the owner's answer on the two lasting test keys.

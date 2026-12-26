@@ -241,7 +241,8 @@ fn build_inner(h: &Host, id: NodeId, inh: &Inherited, env: Env, flow: Option<Cur
                         }
                     },
                 )
-                .virtual_rows_version(n.ver);
+                // The list's own id too: a list made anew at the same element has other keys.
+                .virtual_rows_version((id, tree.row_keys_version(id)));
             let list = crate::rows::anchoring(list, id);
             let list_key = n.key.clone();
             shared().scrolls.entry(id).or_insert([0.0, 0.0]);

@@ -146,7 +146,7 @@ This is the reading of that day. Since then the core's defaults, CrossFade's box
 | animated number (T283) | digits rolling, places moving | 0.35 s | spring-settle | token; a change while a place rolls waits 120 ms into that roll (one-off) | "New queuing logic is great." |
 | windows (T146) | window open / close, five kinds | 0.16 to 0.32 s open, 0.16 to 0.26 s close | springs, bounce 0 to 0.1; fades on CSS curves; reduced fade 150 ms | one-offs (six) | T146: chosen to try; T183's controls |
 | overlay pill (T226) | the pill out of the bar, and back | 0.72 s out, 0.5 s back | its own closed form, drawn by the scene; the content's fade 100 ms ease-out | one-offs (three) | "Animation needs to be faster, with less bounce, and a smooth end" |
-| notifications on black (T225, T203) | the area's edge, the column's content | 0.22 s; provisionally 0.45 s; the content 60 ms behind | spring, bounce 0 | one-offs (three) | "I want a softer end for the curve of the movement" (of the 0.22 s spring) |
+| notifications on black (T225, T203); on the set since 2026-12-26 | the area's edge, the column's content | 0.22 s; provisionally 0.45 s; the content 60 ms behind | spring, bounce 0 | one-offs (three) | "I want a softer end for the curve of the movement" (of the 0.22 s spring) |
 | lock screen (T205) | leaving on sign-in, the desktop's scale behind it | 0.7 s (0.5, 0.7 or 1 s to choose) | spring, bounce 0 | one-off | |
 | loops: spinner, shimmer, dots | | 1 s, 1.4 s, 650 ms | linear, linear, eased | tokens | not part of this set |
 

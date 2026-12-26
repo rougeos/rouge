@@ -36,6 +36,7 @@ import struct
 import subprocess
 import sys
 import time
+import xml.etree.ElementTree as ET
 import zlib
 
 WORK = "/run/apprepo/work"  # the disk's own room: /var is in memory, and small
@@ -44,6 +45,7 @@ PORT = 8011
 URL = f"http://127.0.0.1:{PORT}/"
 APP = "com.rougeos.TestSample"
 ORDINARY = "org.example.Ordinary"  # anyone's app, made here: it asks for no permission
+RELEASE = "1.0.0"  # the version every app here is published as
 OVERRIDES = "/usr/share/rouge/flatpak/overrides"
 KEYS = "/usr/share/ostree/trusted.gpg.d"
 SOURCES = "/usr/share/rouge/flatpak/sources"
@@ -154,6 +156,8 @@ def trust(*names):
 
 def publish(built, *names, new=False):
     args = " ".join(f"--key {key(n)}" for n in names) + (" --one-key" if len(names) == 1 else "") + (" --new" if new else "")
+    apps = sh(f"ostree --repo={built} refs | sed -n 's|^app/\\([^/]*\\)/.*|\\1|p'", check=True)[1]
+    args += "".join(f" --release {a}={RELEASE}" for a in apps.split())
     p = f"{WORK}/app-publish"
     _, a = sh(f"{p} sign {built} {STATE} {args}", check=True)
     _, b = sh(f"{p} upload {STATE} {SERVED} && {p} clean {STATE} {SERVED}", check=True)
@@ -165,11 +169,13 @@ def published(ref=None):
     return sh(f"ostree --repo={STATE} rev-parse {ref}", check=True)[1]
 
 
-def version(n):
-    """The TEST app again, with one file more: a build of another version."""
+def version(n, metainfo=False):
+    """The TEST app again, with one file more: a build of another version.
+    `metainfo`: one whose metainfo names another app."""
     ref = sh(f"ostree --repo={WORK}/built refs | grep ^app/{APP}/", check=True)[1]
     d = f"{WORK}/app-{n}"
     sh(f"rm -rf {d} {WORK}/built-{n}; ostree --repo={WORK}/built checkout -U {ref} {d} && echo {n} > {d}/files/lib/app/version && "
+       + (f"sed -i 's|<id>.*</id>|<id>{ORDINARY}</id>|' {d}/export/share/metainfo/{APP}.metainfo.xml && " if metainfo else "") +
        f"flatpak build-export --disable-sandbox --no-update-summary --timestamp=2011-11-11T11:11:11Z {WORK}/built-{n} {d} {ref.split('/')[-1]}",
        check=True)
     return f"{WORK}/built-{n}"
@@ -211,7 +217,19 @@ def ordinary():
     platform, arch = json.load(open(f"{WORK}/framework.json"))["platform"], sh("flatpak --default-arch", check=True)[1]
     d = f"{WORK}/ordinary"
     os.makedirs(f"{d}/files")
-    os.makedirs(f"{d}/export")  # build-export asks for it: the build is finished
+    # What publishing asks of every app: a metainfo, an icon and the
+    # catalogue's two PNGs of it. The icons are the TEST app's.
+    test = sh(f"ostree --repo={WORK}/built refs | grep ^app/{APP}/", check=True)[1]
+    for path in ["export/share/icons/hicolor/scalable/apps/{}.svg"] + [
+            f"files/share/app-info/icons/flatpak/{n}x{n}/{{}}.png" for n in (64, 128)]:
+        own = f"{d}/{path.format(ORDINARY)}"
+        os.makedirs(os.path.dirname(own), exist_ok=True)
+        sh(f"ostree --repo={WORK}/built cat {test} /{path.format(APP)} > {own}", check=True)
+    os.makedirs(f"{d}/export/share/metainfo")
+    with open(f"{d}/export/share/metainfo/{ORDINARY}.metainfo.xml", "w") as f:
+        f.write(f"<component type='desktop-application'><id>{ORDINARY}</id><metadata_license>MIT</metadata_license>"
+                "<name>Ordinary</name><summary>An app to compare with</summary>"
+                "<description><p>An app to compare with.</p></description></component>")
     with open(f"{d}/metadata", "w") as f:
         f.write(f"[Application]\nname={ORDINARY}\nruntime=org.freedesktop.Platform/{arch}/{platform}\n"
                 f"sdk=org.freedesktop.Sdk/{arch}/{platform}\ncommand=sh\n")
@@ -258,6 +276,7 @@ def setup(repo, tool, option=None):
     os.chmod(WORK, 0o755)
     shutil.copy(tool, f"{WORK}/app-publish")
     os.chmod(f"{WORK}/app-publish", 0o755)
+    shutil.copy(os.path.join(os.path.dirname(tool), "app-catalogue"), f"{WORK}/app-catalogue")
     checks["the image trusts no key and names no source of ours"] = (
         [f for f in os.listdir(KEYS) if not f.startswith("README")] == []
         and (not os.path.isdir(SOURCES) or os.listdir(SOURCES) == []))
@@ -392,6 +411,38 @@ def interface(u):
         (n := re.fullmatch(r"(\d+)\.(\d+)", v)) and n[1] == m[1] and int(m[2]) <= int(n[2]) <= int(m[3]) for v in needs.values())
 
 
+def catalogue(u):
+    """What a store reads of our source, by the image's own Flatpak (T669)."""
+    rc, out = u(f"flatpak update --appstream --user {NAME}")
+    note(f"the source's catalogue fetched (rc {rc})", out)
+    # remote-ls reads our source's catalogue alone; `search` would also fetch Flathub's.
+    _, found = u(f"flatpak remote-ls --user --app --columns=application,name,description,version {NAME}")
+    note("flatpak remote-ls", found)
+    checks["the catalogue names the TEST app, with its summary and release"] = any(
+        row[:2] == [APP, "Sample"] and len(row) == 4 and row[2] and row[3] == RELEASE
+        for row in (line.split("\t") for line in found.splitlines()))
+    arch = sh("flatpak --default-arch", check=True)[1]
+    fetched = u(f'echo "$FLATPAK_USER_DIR/appstream/{NAME}/{arch}/active"')[1].strip()
+    try:
+        root = ET.parse(f"{fetched}/appstream.xml").getroot()
+        own = next(c for c in root.findall("component") if c.findtext("id") == APP)
+        release = own.find("releases/release")
+        note("its entry", ET.tostring(own, encoding="unicode"))
+        said = "".join(own.find("description").itertext()).strip()
+        checks["its entry has the description, the version and the day"] = (
+            bool(said) and release.get("version") == RELEASE and bool(re.fullmatch(r"\d{4}-\d\d-\d\d", release.get("date"))))
+        sizes = {}
+        for n in (64, 128):
+            with open(f"{fetched}/icons/{n}x{n}/{APP}.png", "rb") as f:
+                sizes[n] = struct.unpack(">II", f.read(24)[16:])
+        note("its icons", sizes)
+        checks["and both its icons are in it"] = sizes == {64: (64, 64), 128: (128, 128)}
+    except (OSError, StopIteration, AttributeError, ET.ParseError) as e:
+        note("the catalogue could not be read", repr(e))
+        checks["its entry has the description, the version and the day"] = False
+        checks["and both its icons are in it"] = False
+
+
 def install(user):
     u = User(user)
     note("the unit's result at sign-in", u.settle())
@@ -401,6 +452,7 @@ def install(user):
     f = u.source("flathub")
     note("Flathub, beside it", f)
     checks["Flathub is there as before, with its own key"] = f.get("gpg-verify") == "true" and f["key_file"]
+    catalogue(u)
     interface(u)
     t = time.time()
     rc, out = u(f"flatpak install --user -y --noninteractive {NAME} {APP}", timeout=2400 if is_stock() else 600)
@@ -475,7 +527,15 @@ def update(user):
     note("rolled back: version 1 published again", publish(f"{WORK}/built", "a", "b"))
     checks["a rollback, the older build published again, is taken"] = tried("rollback", True)
     checks["and gives version 1's files"] = u(f'test ! -e "$(flatpak info --user --show-location {APP})/files/lib/app/version"')[0] == 0
+    before = published()
     publish(f"{WORK}/built", "a", "b")
+    checks["the same build published again is the same commit, its catalogue entry with it"] = published() == before
+    # Another app's metainfo in the place of the app's own: refused, and nothing added.
+    bad = version("bad-metainfo", metainfo=True)
+    rc, out = sh(f"{WORK}/app-publish sign {bad} {STATE} --key {key('a')} --key {key('b')}")
+    note("a metainfo with another app's id", out)
+    checks["a metainfo with another app's id is refused in a sentence, and nothing is added"] = (
+        rc == 1 and "another app's id" in out and published() == before)
     _, n = sh(f"for r in $(ostree --repo={STATE} refs); do echo $r $(ostree --repo={STATE} show --gpg-homedir={WORK}/gnupg $r | sed -n 's/^Found \\([0-9]*\\) signature.*/\\1/p'); done")
     note("signatures of each newest commit, after the same was published twice", n)
     counts = [line.split()[-1] for line in n.splitlines() if re.match(r"(app|runtime|appstream2?)/", line)]

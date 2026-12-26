@@ -403,7 +403,8 @@ impl Comp {
     /// An app that asks through the portal is shown with any of its windows'.
     fn keepers_shown(&self) -> (bool, Vec<String>) {
         let (mut desktop, mut apps) = (false, Vec::new());
-        let is_seen = |s: &WlSurface, states: &SurfaceData| surface_primary_scanout_output(s, states).is_some_and(|o| o == self.output);
+        // On any of the screens.
+        let is_seen = |s: &WlSurface, states: &SurfaceData| surface_primary_scanout_output(s, states).is_some_and(|on| self.space.outputs().any(|o| *o == on));
         let mut look = |s: &WlSurface, states: &SurfaceData| match self.awake.keepers.get(&s.id()) {
             Some(who) if is_seen(s, states) => match who {
                 Who::Desktop => desktop = true,
@@ -411,14 +412,16 @@ impl Comp {
             },
             _ => {}
         };
-        for w in self.space.elements() {
+        for w in self.windows() {
             w.with_surfaces(&mut look);
         }
-        for l in layer_map_for_output(&self.output).layers() {
-            l.with_surfaces(&mut look);
+        for screen in self.screens.ids() {
+            for l in layer_map_for_output(&self.screens[screen].output).layers() {
+                l.with_surfaces(&mut look);
+            }
         }
         let asks: HashSet<&str> = self.awake.asks.values().map(|(_, app)| app.as_str()).collect();
-        for w in self.space.elements().filter(|_| !asks.is_empty()) {
+        for w in self.windows().filter(|_| !asks.is_empty()) {
             let Some(client) = w.toplevel().and_then(|t| t.wl_surface().client()) else { continue };
             let Some(id) = client.get_data::<ClientState>().and_then(id_of).filter(|id| asks.contains(id)) else { continue };
             let mut seen = false;
