@@ -67,7 +67,8 @@ class Notices:
 
         def prepare(desktop):
             command, self.started_files = desktop.marks(FILES)
-            desktop.install(FILES, "Files", command=command, image=True)
+            # The person's own entry, over the image's: an app asked for is looked up as installed apps are.
+            desktop.install(FILES, "Files", command=command)
 
         self.put("notices", {"last_changes_lost": False})
         self.d = Desktop(BUNDLE, env, prepare=prepare)
@@ -336,9 +337,12 @@ def checks(n):
     if action:
         n.press(action, COLUMN)
     started = wait_for(lambda: os.path.exists(n.started_files), 8)
-    gone = wait_for(lambda: not n.listed("appQuit"), 5)
+    closed = wait_for(lambda: d.node("control-center") is None, 5)
+    time.sleep(1)
+    gone = closed and n.open_column() and not n.listed("appQuit")
+    n.close_column()
     check("notices.open-again-starts-the-app", bool(action and "Open Again" in json.dumps(action) and started and gone),
-          {"action": action, "started": bool(started), "gone": bool(gone),
+          {"action": action, "started": bool(started), "closed": bool(closed), "gone": bool(gone),
            "said": [line for line in d.text().splitlines() if "[notices]" in line or "was not started" in line][-4:]})
 
     # What is said at a session's start.

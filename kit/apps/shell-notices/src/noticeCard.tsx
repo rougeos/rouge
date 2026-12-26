@@ -386,17 +386,21 @@ export const NoticeCard: FC<NoticeCardProps> = props => {
         onPointerOver?.(over);
       }}
       onFocusWithin={setHasKeyboard}
+      // Delete clears from anywhere in the card, its close control and actions too; but not while
+      // a field is written in.
+      keys={hasFooter ? undefined : keys}
+      onKeyDown={hasFooter ? undefined : onKey}
       style={place === "banner" ? { transformOrigin: "top right" } : undefined}
       $place={place}
       $critical={isCritical}
       $motion={motion}
     >
       {onOpen ? (
-        <Main ref={focusRef} label={t`Open ${appName}: ${title}`} keys={keys} testID={`${testID}-open`} onPress={onOpen} onKeyDown={onKey} $reserved={!isOverlaid}>
+        <Main ref={focusRef} label={t`Open ${appName}: ${title}`} testID={`${testID}-open`} onPress={onOpen} $reserved={!isOverlaid}>
           {contents}
         </Main>
       ) : (
-        <Fact ref={focusRef} role="group" aria-label={t`${title}. ${body}`} focusable keys={keys} testID={`${testID}-open`} onKeyDown={onKey} $reserved={!isOverlaid}>
+        <Fact ref={focusRef} role="group" aria-label={t`${title}. ${body}`} focusable testID={`${testID}-open`} $reserved={!isOverlaid}>
           {contents}
         </Fact>
       )}
