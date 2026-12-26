@@ -166,7 +166,8 @@ fn watch(inotify: &OwnedFd, folder: &Path) -> io::Result<()> {
 
 /// `folder`: instead of the base system's (the check's).
 pub fn start(state: &mut Comp, folder: Option<OsString>) -> Result<(), String> {
-    state.layouts.seats = state.seat.get_keyboard().unwrap().keymap_file().as_str().to_owned();
+    let keyboard = state.seat.get_keyboard().unwrap();
+    state.layouts.seats = keyboard.with_xkb_state(state, |xkb| xkb.xkb().lock().unwrap().keymap_as_string());
     state.layouts.has = state.layouts.seats.clone();
     if let Err(e) = person_start(state, folder.map_or_else(|| FOLDER.into(), PathBuf::from)) {
         tracing::warn!("the folder of the person's keyboard layout is not watched: {e}");
