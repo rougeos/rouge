@@ -7,7 +7,7 @@ Do not edit manually.
 
 | Board | SoC | Target Pin | Support Progress | Pass / Applicable | Partial | Fail | Untested |
 | --- | --- | --- | --- | ---: | ---: | ---: | ---: |
-| `j313` — MacBook Air 13" (M1) | M1 | `7.4.0-rouge-apple` (`5a715184c`) | `[##############------]` 70.7% | 41 / 58 | 8 | 3 | 6 |
+| `j313` — MacBook Air 13" (M1) | M1 | `7.4.0-rouge-apple` (`ac609ba48`) | `[##############------]` 72.4% | 42 / 58 | 7 | 3 | 6 |
 | `j813` — MacBook Air 13" (M5) | M5 | _unpinned_ | `[--------------------]` 0.0% | 0 / 69 | 0 | 0 | 69 |
 
 ## Category Breakdown
@@ -23,7 +23,7 @@ Do not edit manually.
 | Power & Thermal | 4/8 (50%) | 0/9 (0%) |
 | Security & SEP | 5/6 (83%) | 0/6 (0%) |
 | Audio | 3/5 (60%) | 0/5 (0%) |
-| Camera & Media | 6/8 (75%) | 0/11 (0%) |
+| Camera & Media | 7/8 (88%) | 0/11 (0%) |
 | SoC & Compute | 6/8 (75%) | 0/10 (0%) |
 
 ## Feature Matrix
@@ -97,8 +97,8 @@ Do not edit manually.
 | AOP Ambient Light & Inertial Sensors | `sensors-aop` | `sensors_aop` | PARTIAL (T601) | UNTESTED (T601) |
 | Idle Power Telemetry & SoC Low-Power States | `idle-power` | `idle_power` | PASS | UNTESTED (T597) |
 | Suspend-to-Idle (s2idle) | `s2idle` | `s2idle` | PASS | UNTESTED (T597) |
-| Deep Suspend-to-RAM (S2R) | `deep-sleep` | `deep_sleep` | PARTIAL (T597) | UNTESTED (T597) |
-| Hibernation (Suspend-to-Disk) | `hibernation` | `hibernation` | FAIL (T597) | UNTESTED (T597) |
+| Deep Suspend-to-RAM (S2R) | `deep-sleep` | `deep_sleep` | PARTIAL (T605) | UNTESTED (T597) |
+| Hibernation (Suspend-to-Disk) | `hibernation` | `hibernation` | FAIL (T605) | UNTESTED (T597) |
 
 ### Security & SEP
 
@@ -126,7 +126,7 @@ Do not edit manually.
 | Feature | ID | Probe | `j313` (M1) | `j813` (M5) |
 | --- | --- | --- | --- | --- |
 | Built-in Camera ISP (V4L2) | `camera` | `camera` | PASS | UNTESTED (T602) |
-| Denoised Webcam Pipeline (ISP -> PipeWire) | `webcam-pipeline` | `webcam_pipeline` | PARTIAL (T602) | UNTESTED (T602) |
+| Denoised Webcam Pipeline (ISP -> PipeWire) | `webcam-pipeline` | `webcam_pipeline` | PASS | UNTESTED (T602) |
 | Hardware Camera Privacy LED | `cam-privacy-led` | `cam_privacy_led` | PASS | UNTESTED (T598) |
 | Hardware Capture Privacy Overlay | `capture-privacy-overlay` | `capture_privacy_overlay` | PASS | UNTESTED (T598) |
 | Center Stage Camera Framing | `center-stage` | `center_stage` | N/A | UNTESTED (T602) |
@@ -154,17 +154,17 @@ Do not edit manually.
 
 ## Open Gaps & Task Mapping
 
-### `j313` — MacBook Air 13" (M1) (17 remaining)
+### `j313` — MacBook Air 13" (M1) (16 remaining)
 
 | Feature | State | Task | Evidence |
 | --- | --- | --- | --- |
 | `ane` | FAIL | T605 | no Apple Neural Engine accel/platform device found |
 | `auto-brightness` | PARTIAL | T601 | rouge-power=active, but ALS lux channel unreadable/ENODATA |
 | `boot-kbd-internal` | UNTESTED | — | Pending manual bootloader keyboard check. |
-| `deep-sleep` | PARTIAL | T597 | mem_sleep=s2idle [deep], apple-sleep and PMP ready; requires on-disk aura Stage 1 boot object for deep S2R resume handoff |
+| `deep-sleep` | PARTIAL | T605 | mem_sleep=s2idle [deep], apple-sleep and PMP ready; requires on-disk aura Stage 1 boot object for deep S2R resume handoff |
 | `display-p3` | PARTIAL | T598 | card1-eDP-1 active without verified wide-gamut Display P3 color-management pipeline |
 | `ext-display` | UNTESTED | — | 2 external DRM connector(s) present, none currently connected |
-| `hibernation` | FAIL | T597 | disk hibernation not advertised in /sys/power/state (freeze mem) |
+| `hibernation` | FAIL | T605 | disk hibernation not advertised in /sys/power/state (freeze mem) |
 | `mic-lid-disconnect` | UNTESTED | — | Pending manual lid-close microphone check. |
 | `power-profiles` | PARTIAL | T1186 | cpufreq governors only (ondemand, userspace, performance, schedutil), no profile daemon |
 | `rouge-only-install` | UNTESTED | T474 | Pending manual standalone Rouge-only install and firmware update check. |
@@ -173,8 +173,7 @@ Do not edit manually.
 | `stub-272` | UNTESTED | T605 | Pending manual bootloader stub check. |
 | `touchid-lid-disable` | UNTESTED | T463 | Pending manual lid-close Touch ID check. |
 | `video` | PARTIAL | T603 | video16 (avd) present, VA-API v4l2_request driver missing |
-| `webcam-pipeline` | PARTIAL | T602 | video0 (apple-isp) present without active rouge-camera-pipeline |
-| `x86-compat` | FAIL | T604 | neither kernel user4k nor FEXInterpreter found |
+| `x86-compat` | FAIL | T604 | deferred by D301 (ARM containers only for now; small 4 KiB KVM + FEX VM deferred until needed) |
 
 ### `j813` — MacBook Air 13" (M5) (69 remaining)
 
