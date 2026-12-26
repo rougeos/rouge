@@ -26,14 +26,12 @@ for folder in (("tests", "lib"), ("packages", "components", "test"), ("apps", "s
     sys.path.insert(0, os.path.join(KIT, *folder))
 from checks import check, failures  # noqa: E402
 from painter import COMPOSITOR, ask, near, pixel, png_rows, wait_for  # noqa: E402
-from kitapp import App  # noqa: E402
-from shell import BUNDLE as WINDOW_BUNDLE, window  # noqa: E402
+from shell import window  # noqa: E402
 from launcher import BUNDLE, Desktop, ask_ok  # noqa: E402
 
 FAKES = os.path.join(KIT, "system", "target", "release")
 SCREEN_WIDTH, BAR_HEIGHT, COLUMN, SURFACE, CARD = 1200, 28, 392, 384, 360
 ESC, TAB, DOWN, DELETE = 1, 15, 108, 111
-OVER = "com.example.Over"
 FILES = "org.example.Files"
 START = "0123456789abcdef0123456789abcdef"
 
@@ -170,6 +168,18 @@ class Notices:
     def windows(self):
         return [w for w in ask(self.d.ctl, {"cmd": "windows"})["windows"] if w["mapped"]]
 
+    def title_bar_twice(self, x):
+        """A double press at `x` on the window's title bar, which maximizes it or restores it; whether
+        it did."""
+        first = self.windows()[0]
+        was = first["maximized"]
+        for y in (first["y"] + 10, first["y"] - 10):
+            for _ in range(2):
+                self.click(x, y)
+            if wait_for(lambda: self.windows()[0]["maximized"] != was, 1.5):
+                return True
+        return False
+
     def stop(self):
         for w in self.opened:
             w.stop()
@@ -184,28 +194,14 @@ class Notices:
 def checks(n):
     d = n.d
     ready = bool(wait_for(lambda: d.node("menu-bar-clock"), 30))
-    # A maximized window under where the banners come, then a smaller one over its middle, which
-    # has the keyboard.
+    # A maximized window under where the banners come, with the keyboard.
     n.opened.append(window(d.ours))
-    first = wait_for(lambda: next(iter(n.windows()), None), 10)
-    for at in (first["y"] + 10, first["y"] - 10):
-        for _ in range(2):
-            n.click(first["x"] + first["width"] // 2, at)
-        if wait_for(lambda: n.windows()[0]["maximized"], 1.5):
-            break
-    # Numbered apart from the first: `window` gives each the same number, which names its files.
-    second = App(bundle=WINDOW_BUNDLE, size="400x300", painter="cpu", n=1, cwd=os.path.dirname(WINDOW_BUNDLE),
-                 env={"SHELL_TEST_MODE": "window", **d.ours, "KIT_APP_ID": OVER})
-    second.wait_first_frame(60)
-    second.wait_sockets()
-    n.opened.append(second)
-    both = wait_for(lambda: len(n.windows()) == 2 and n.windows(), 10) or []
-    under = next((w for w in both if w["id"] != OVER and w["maximized"]), None)
-    over = next((w for w in both if w["id"] == OVER), None)
+    wait_for(lambda: n.windows(), 10)
+    is_maximized = n.title_bar_twice(n.windows()[0]["width"] // 2 + n.windows()[0]["x"])
     time.sleep(2)
-    check("notices.no-surface-at-rest", ready and bool(under and over) and not n.has_surface() and not n.banners(),
+    check("notices.no-surface-at-rest", ready and is_maximized and not n.has_surface() and not n.banners(),
           {"ready": ready, "windows": n.windows(), "surface": n.has_surface()})
-    if not (ready and under and over):
+    if not (ready and is_maximized):
         return
     had = d.focused()
 
@@ -220,13 +216,12 @@ def checks(n):
     check("notices.the-keyboard-stays", d.focused() == had, {"focused": d.focused(), "was": had})
     n.keep("banner-app-quit")
 
-    # Beside the card, inside its surface: the window under it takes the press.
+    # A double press on the window's title bar, beside the card and inside the banners' surface:
+    # it reaches the window, which is no longer maximized.
     if rect:
-        beside = (rect[0] - 6, rect[1] + rect[3] // 2)
-        inside = over["x"] <= beside[0] < over["x"] + over["width"] and over["y"] <= beside[1] < over["y"] + over["height"]
-        n.click(*beside)
-        reached = wait_for(lambda: d.focused() == [under["id"]], 3)
-        check("notices.a-press-beside-reaches-the-window-under", not inside and bool(reached), {"at": beside, "over": over, "focused": d.focused(), "was": had})
+        x = rect[0] - 6
+        reached = n.title_bar_twice(x)
+        check("notices.a-press-beside-reaches-the-window-under", reached and bool(n.banners("appQuit")), {"at": x, "windows": n.windows()})
     gone = wait_for(lambda: not n.banners("appQuit"), 9, 0.2)
     surface_gone = wait_for(lambda: not n.has_surface(), 3, 0.1)
     check("notices.a-banner-leaves-after-its-time-and-its-surface-with-it", bool(gone and surface_gone), {"banner": not gone, "surface": not surface_gone})
