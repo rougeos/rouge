@@ -10,10 +10,11 @@ Run all commands from `web/`:
 
 ```bash
 npm ci
-npm run dev           # local Vite + Cloudflare Workers dev server with HMR
+npm run generate:rfds # regenerate src/generated/ RFD index & detail modules from ../decisions/
+npm run dev           # local Vite + Cloudflare Workers dev server with HMR (watches ../decisions/)
 npm run check:tokens  # verify web/src/styles/app.css stays aligned with kit/design/theme.css
-npm run typecheck     # TypeScript check (tsc --noEmit)
-npm run build         # production client + Cloudflare Worker bundle
+npm run typecheck     # regenerate RFDs + TypeScript check (tsc --noEmit)
+npm run build         # regenerate RFDs + production client + Cloudflare Worker bundle
 npm run preview       # preview the built Worker locally in workerd
 ```
 

@@ -1,11 +1,11 @@
 # Public website checks (web/): typecheck and production Cloudflare Worker build.
-# Runs only on changes under web/** or this workflow on main and branding/** branches.
+# Runs only on changes under web/**, decisions/**, or this workflow on main and branding/** branches.
 name: web
 
 on:
   push:
     branches: [main, 'branding/**']
-    paths: [web/**, .github/workflows/web.yml]
+    paths: [web/**, decisions/**, .github/workflows/web.yml]
   workflow_dispatch:
 
 permissions:
