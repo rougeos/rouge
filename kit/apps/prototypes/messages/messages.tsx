@@ -421,7 +421,14 @@ export const Messages: FC<MessagesProps> = props => {
 
   // Unified, the bar holds the window's lights only (an empty toolbar keeps it a toolbar's
   // height); the name is in the content's header. Divided, as before: the toolbar's title.
-  const toolbar = isUnified ? <view role="none" /> : (
+  // New Message is not built yet: the button is there, and does nothing (the entry's note).
+  const compose = <IconButton icon={squarePen} label={strings.newMessage} size="large" testID={`${testID}-compose`} />;
+  const toolbar = headerLook && headerToolbar ? (
+    <ToolbarHeader look={headerLook} toolbar={headerToolbar} leading={compose} way={null} title={person} isTitleInPage={false}
+      actions={headerToolbar.hasActions ? HEADER_ACTIONS : []}
+      search={headerToolbar.searchAt === "toolbar" ? { label: strings.search, placeholder: strings.search, value: search, onChange: setSearch } : undefined}
+      testID={`${testID}-header`} />
+  ) : isUnified ? <view role="none" /> : (
     <Toolbar label={strings.appName} testID={`${testID}-toolbar`}>
       <ToolbarTitle title={person || strings.appName} subtitle={typing != null && typing === open ? strings.typing : undefined} testID={`${testID}-title`} />
       <ToolbarSpace />
@@ -432,18 +439,15 @@ export const Messages: FC<MessagesProps> = props => {
   // desktop prototype's other layout) keeps the content under it.
   // The New Message button shows where the lights' row is right above the side pane.
   const hasCompose = isUnified && !menuBar;
-  const wrap = (content: ReactNode, header: ReactNode) => (isUnified && !menuBar ? <Column role="none" style={{ mt: -bar.height, ...(shape ? { pt: shape.inset } : {}) }}>{content}{header}</Column> : content);
+  const wrap = (content: ReactNode) => (isUnified && !menuBar && !headerToolbar ? <Column role="none" style={{ mt: -bar.height, ...(shape ? { pt: shape.inset } : {}) }}>{content}</Column> : content);
 
   return (
     <CommandWindow registry={registry ?? ownRegistry} isActive={isActive}>
       <WindowFrame title={person || strings.appName} isActive={isActive} isAppWindow={isAppWindow} width={width} height={height} toolbar={toolbar} layout={layout} controls={controls} menuBar={menuBar} barPreview={shape?.bar} chromePreview={shape && headerPreview?.shape === "full" ? "no-card" : undefined} testID={testID}>
         <Body role="none">
           <SidePane role="none" $layout={layout}>
-            {hasCompose ? (
-              <ComposeRow role="none" style={{ mt: -bar.height, h: bar.height }}>
-                {/* New Message is not built yet: the button is there, and does nothing (the entry's note). */}
-                <IconButton icon={squarePen} label={strings.newMessage} size="large" testID={`${testID}-compose`} />
-              </ComposeRow>
+            {hasCompose && !headerToolbar ? (
+              <ComposeRow role="none" style={{ mt: -bar.height, h: bar.height }}>{compose}</ComposeRow>
             ) : null}
             {/* The large search field (owner, T158: "use the large textbox for search"). */}
             {headerToolbar?.searchAt === "toolbar" ? null : (
@@ -498,13 +502,7 @@ export const Messages: FC<MessagesProps> = props => {
               </Header>
             ) : null}
             <Composer draft={draft} isDisabled={open == null} testID={testID} onChange={setDraft} onSend={send} />
-          </WindowContent>,
-          headerLook && headerToolbar ? (
-            <ToolbarHeader look={headerLook} toolbar={headerToolbar} way={null} title={person} isTitleInPage={false}
-              actions={headerToolbar.hasActions ? HEADER_ACTIONS : []}
-              search={headerToolbar.searchAt === "toolbar" ? { label: strings.search, placeholder: strings.search, value: search, onChange: setSearch } : undefined}
-              testID={`${testID}-header`} />
-          ) : null,
+          </WindowContent>
           )}
         </Body>
       </WindowFrame>

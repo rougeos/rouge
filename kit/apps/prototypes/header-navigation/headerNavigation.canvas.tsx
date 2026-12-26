@@ -35,7 +35,7 @@ const PATTERN: HeaderPattern = "parent";
 /** What the toolbar holds first: all that the owner asked to see in it, with the title centered. */
 const TOOLBAR = ARRANGEMENTS.find((a) => a.id === "search")!.toolbar;
 
-const NOTE = "Try: Back, then another network with a long name; DNS Servers, one level further in; Command-[ and Command-]. What is fake: every page, value and conversation is made up; the button over the sidebar and the two at the end of the header are there to be looked at and do nothing.";
+const NOTE = "Try: Back, then another network with a long name; DNS Servers, one level further in; Command-[ and Command-]. What is fake: every page, value and conversation is made up; the first button after the lights and the two at the end of the header are there to be looked at and do nothing.";
 
 //
 // Style.

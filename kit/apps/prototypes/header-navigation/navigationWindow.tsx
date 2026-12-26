@@ -180,8 +180,10 @@ export const NavigationWindow: FC<NavigationWindowProps> = props => {
   const isInToolbar = preview.shape === "toolbar";
   const isSearchInToolbar = isInToolbar && preview.toolbar.searchAt === "toolbar";
   const parentTitle = ancestors[ancestors.length - 1]?.title;
+  // An example of a toolbar's button, to line the header up with: it does nothing.
+  const sidebarButton = <IconButton icon={panelLeftClose} label={t`Hide Sidebar`} size="large" testID={`${testID}-toolbar-button`} />;
   const header = isInToolbar ? (
-    <ToolbarHeader look={look} toolbar={preview.toolbar} title={title} isTitleInPage={isTitleInPage}
+    <ToolbarHeader look={look} toolbar={preview.toolbar} title={title} isTitleInPage={isTitleInPage} leading={sidebarButton}
       way={pattern === "history" ? <HistoryButtons look={look} testID={`${testID}-header`} />
         : pattern === "back" ? <BackButton look={look} testID={`${testID}-header-back`} />
         : parentTitle === undefined ? null : <ParentButton look={look} parentTitle={parentTitle} isInToolbar testID={`${testID}-header-back`} />}
@@ -201,13 +203,10 @@ export const NavigationWindow: FC<NavigationWindowProps> = props => {
   return (
     <CommandWindow registry={registry}>
       <PageCommands canGoBack={isSearching || place.canGoBack} canGoForward={!isSearching && place.canGoForward} onBack={back} onForward={place.forward} />
-      <WindowFrame title={t`Settings`} width={width} height={height} toolbar={<view role="none" />} layout="unified" barPreview={bar} chromePreview={preview.shape === "full" ? "no-card" : undefined} testID={testID}>
+      <WindowFrame title={t`Settings`} width={width} height={height} toolbar={isInToolbar ? header : <view role="none" />} layout="unified" barPreview={bar} chromePreview={preview.shape === "full" ? "no-card" : undefined} testID={testID}>
         <Body role="none">
           <SidePane role="none">
-            <ToolbarRow role="none" style={{ mt: -bar.height, h: bar.height }}>
-              {/* An example of a toolbar's button, to line the header up with: it does nothing. */}
-              <IconButton icon={panelLeftClose} label={t`Hide Sidebar`} size="large" testID={`${testID}-toolbar-button`} />
-            </ToolbarRow>
+            {isInToolbar ? null : <ToolbarRow role="none" style={{ mt: -bar.height, h: bar.height }}>{sidebarButton}</ToolbarRow>}
             {isSearchInToolbar ? null : (
               <SearchBox role="none">
                 <SearchField value={query} label={t`Search Settings`} placeholder={t`Search`} size="large" testID={`${testID}-search`} onChange={setQuery} />
@@ -216,7 +215,7 @@ export const NavigationWindow: FC<NavigationWindowProps> = props => {
             <Sidebar label={t`Areas`} sections={SECTIONS} selected={isSearching ? null : place.path[0] ?? null} testID={`${testID}-areas`}
               onSelect={(id) => { setQuery(""); place.show([id]); }} />
           </SidePane>
-          <FullHeight role="none" style={{ mt: -bar.height, pt: inset }}>
+          <FullHeight role="none" style={{ mt: isInToolbar ? 0 : -bar.height, pt: inset }}>
             <WindowContent testID={`${testID}-content`}>
               <PageScroll key={pageKey} role="none" initialScroll={isInitiallyAtEnd && page.id === firstPage ? "end" : undefined}
                 style={contentInShape(preview, look)} testID={`${testID}-scroll`} onScroll={({ y }) => setTitleUnder(y > HEADING_TOP + titleText(look.titleSize, look.titleWeight).lh)}>
@@ -229,7 +228,6 @@ export const NavigationWindow: FC<NavigationWindowProps> = props => {
               </PageScroll>
               {isInToolbar ? null : header}
             </WindowContent>
-            {isInToolbar ? header : null}
           </FullHeight>
         </Body>
       </WindowFrame>

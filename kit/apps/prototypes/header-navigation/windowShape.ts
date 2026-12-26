@@ -31,7 +31,7 @@ export type WindowShape = "toolbar" | "panel" | "lowered" | "full";
 export interface WindowShapeMetrics {
   /** The window's bar: its height, and the first light's center from the window's start edge. */
   readonly bar: { readonly height: number; readonly lightCentre: number };
-  /** The content's top edge, from the window's. */
+  /** The content's top edge: from the window's when it is drawn over the bar, else from the bar's bottom. */
   readonly inset: number;
 }
 
@@ -79,7 +79,7 @@ export const ARRANGEMENTS: readonly Arrangement[] = [
   {
     id: "centered",
     label: "Title Centered",
-    note: "Back names the parent, the title is centered on the panel, and the search field stays in the sidebar.",
+    note: "Back names the parent, the title is centered on the window, and the search field stays in the sidebar.",
     pattern: "parent",
     toolbar: { height: 44, titleAt: "center", searchAt: "sidebar", hasActions: true },
   },
@@ -107,7 +107,7 @@ export const shapeMetrics = ({ shape, toolbar }: HeaderPreview, look: HeaderLook
   // The first light stays on the corner's diagonal, as far from the start edge as from the top
   // (windowFrame.tsx).
   if (shape === "toolbar") {
-    return { bar: { height: toolbar.height, lightCentre: toolbar.height / 2 }, inset: toolbar.height };
+    return { bar: { height: toolbar.height, lightCentre: toolbar.height / 2 }, inset: 0 };
   }
   const inset = shape === "full" ? 0 : TOOLBAR_INSET;
   if (shape === "panel") {
