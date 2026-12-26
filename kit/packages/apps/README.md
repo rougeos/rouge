@@ -312,15 +312,16 @@ const result = await showInFiles({ folder, name, was: { folder: folderIdentity, 
 serveShowRequests(async (request, turn) => {
   // Compare folder and item with request.was, by identifyEntries. Nothing of a window has changed yet.
   // Differ: return { kind: "changed" }, or { kind: "unconfirmed", reason: "noProof" }.
-  const presented = notifyOnNextCommit();
   turn.comeForward(windowId); // then the one visit, with the row selected and in view
-  await presented;
+  const { isShown } = await presentedIn(windowId, { signal: turn.signal });
+  if (!isShown) throw new Error("the window went before it showed the item");
   return { kind: "shown" };
 });
 ```
 
 It has 5 seconds. After them, or once the app quits, `turn.signal` is aborted and `comeForward` does nothing.
 `comeForward` brings the `<Window>` of that `id`, or with none the one used last, or else the next that opens.
+`presentedIn` (`@rouge-kit/react`) is answered by that window alone, not by another that changed too.
 Say `shown` only if the frame shows the folder and the item that were compared: if the person has gone elsewhere
 meanwhile, throw, which answers `noAnswer`. Kit logs a failure's name and code only; log no path yourself.
 

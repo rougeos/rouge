@@ -1653,6 +1653,112 @@ def t10():
            f"cmdline: {st['cmdline']}\nroot: {st['root mount']}")
 
 
+# The product image starts quietly (T217, D424), on the serial console too:
+# "quiet" and "loglevel=3" are for every console. The starts that read the
+# kernel's own lines there give it an add-on that its db signed, whose
+# loglevel=7 is the last on the command line and so wins. The picture of
+# start-up is judged on a start without it (P3).
+VERBOSE_ADDON = "rouge-it-verbose.addon.efi"
+
+
+def verbose_addon():
+    """The add-on, built once with ukify from systemd's add-on stub."""
+    d = os.path.join(A.work, "verbose-addon")
+    out = os.path.join(d, VERBOSE_ADDON)
+    if not os.path.exists(out):
+        os.makedirs(d, exist_ok=True)
+        sh("podman", "run", "--rm", "--network", "none",
+           "-v", f"{os.path.abspath(A.product_keys or A.keys)}:/k:ro", "-v", f"{d}:/p",
+           "--rootfs", f"{os.path.abspath(A.tools)}:O",
+           "ukify", "build", "--stub", f"/usr/lib/systemd/boot/efi/addon{dict(x86_64='x64', aarch64='aa64')[os.uname().machine]}.efi.stub",
+           "--cmdline", "loglevel=7", "--output", f"/p/{VERBOSE_ADDON}",
+           "--signtool", "systemd-sbsign", "--secureboot-private-key", "/k/db.key",
+           "--secureboot-certificate", "/k/db.crt")
+    return out
+
+
+def place_verbose(esp):
+    pc_place(esp, "loader/addons", VERBOSE_ADDON, verbose_addon())
+
+
+def splash_frame(bmp, width, height):
+    """The screen as systemd-stub leaves it (src/boot/splash.c): black, BMP
+    (uncompressed, 8, 24 or 32 bits, rows from the bottom) in the middle, not
+    scaled. RGB bytes; None for a screen smaller than the picture."""
+    offset = struct.unpack_from("<I", bmp, 10)[0]
+    head, w, h, _planes, bits, packing = struct.unpack_from("<IiiHHI", bmp, 14)
+    if bmp[:2] != b"BM" or packing != 0 or bits not in (8, 24, 32) or h <= 0:
+        raise ValueError(f"a picture this test does not read: {w}x{h}, {bits} bits, packing {packing}")
+    if w > width or h > height:
+        return None
+    palette = bmp[14 + head:offset]
+    stride = (w * bits // 8 + 3) & ~3
+    x, y = (width - w) // 2, (height - h) // 2
+    frame = bytearray(width * height * 3)
+    for row in range(h):
+        line = bmp[offset + (h - 1 - row) * stride:][:w * bits // 8]
+        step = bits // 8
+        pixels = [palette[4 * i:4 * i + 3] for i in line] if bits == 8 else \
+            [line[i:i + 3] for i in range(0, len(line), step)]
+        at = ((y + row) * width + x) * 3
+        frame[at:at + w * 3] = b"".join(p[::-1] for p in pixels)  # BGR to RGB
+    return bytes(frame)
+
+
+def esp_splash(disk):
+    """The .splash section of the UKI on DISK's ESP, or None."""
+    with os_root(disk) as (_top, _osroot, esp):
+        u = esp_ukis(esp)[0]
+        sec = pe_sections(u).get(".splash")
+        if sec is None:
+            return None
+        ptr, rsize, vsize = sec
+        with open(u, "rb") as f:
+            f.seek(ptr)
+            return f.read(min(rsize, vsize))
+
+
+def watch_picture(v, qsock, splash, timeout=300):
+    """Reads the screen of V, just started, until a login prompt is on the
+    serial console: (prompt seen, when; each reading (seconds, is the
+    picture)). Keeps the first and the last screen that showed the picture,
+    and the one at the prompt."""
+    start = time.monotonic()
+    seen, first, last, now = [], None, None, None
+    prompt, expected = None, {}
+    while time.monotonic() - start < timeout and v.alive():
+        if re.search(r"login:", v.text()):
+            prompt = time.monotonic() - start
+        try:
+            now = person_times.screen(qsock, A.work)
+        except (OSError, RuntimeError, AttributeError, ValueError):
+            now = None  # no display yet, or no QMP socket yet
+        if now:
+            w, h, px = now
+            if (w, h) not in expected:
+                expected[w, h] = splash_frame(splash, w, h)
+            is_it = px == expected[w, h]
+            seen.append((time.monotonic() - start, is_it))
+            if is_it:
+                first = first or now
+                last = now
+        if prompt is not None:
+            break
+        time.sleep(SCREEN_EVERY)
+    for name, picture in (("P3-picture-first", first), ("P3-picture-last", last), ("P3-at-the-prompt", now)):
+        if picture:
+            person_times.keep(picture, A.out, name)
+    return prompt, seen
+
+
+# The longest the picture may be gone before the login prompt. The first text
+# of a quiet start is the prompt itself, so without the deferred takeover the
+# screen would be cleared as the kernel starts its framebuffer console, more
+# than 8 s before it.
+PICTURE_GONE = 5
+SCREEN_EVERY = 0.25
+
+
 def t_product():
     if not A.product_disk:
         return
@@ -1663,7 +1769,10 @@ def t_product():
     if A.product_keys:
         pvars = os.path.join(A.work, "vars-P0.fd")
         vmtest.enrolled_vars(A.product_keys, pvars)
-    with vm(d, "P0", vars_file=pvars) as v:
+    splash = esp_splash(d)
+    qsock = os.path.join(tempfile.mkdtemp(prefix="p0-"), "qmp.sock")
+    with vm(d, "P0", vars_file=pvars, extra_args=["-qmp", f"unix:{qsock},server=on,wait=off"]) as v:
+        prompt, seen = watch_picture(v, qsock, splash) if splash else (None, [])
         p, _ = v.wait([r"login:"], 300)
         auto = bool(re.search(r"automatic login", v.text()))
         named, named_ev = banner(v)
@@ -1671,6 +1780,25 @@ def t_product():
                "A login prompt appears; no automatic login; the banner above it names Rouge and its variant (T076)",
                p is not None and not auto and named,
                f"login prompt: {p is not None}; automatic login: {auto}\n{named_ev}\n{tail(v, 12)}")
+    shown = [t for t, is_it in seen if is_it]
+    record("P3", "Product image: our picture is on the screen from before the kernel until the first text (T217, D424)",
+           "The signed start file holds a picture (.splash); the screen shows exactly it, centred on black; it is "
+           f"still there within {PICTURE_GONE} s before the login prompt, which is the first text of a quiet start",
+           splash is not None and prompt is not None and bool(shown) and prompt - shown[-1] <= PICTURE_GONE,
+           f"picture in the start file: {splash is not None}; screens read: {len(seen)}, showing the picture: {len(shown)}"
+           + (f", from {shown[0]:.1f} s to {shown[-1]:.1f} s after QEMU's start" if shown else "")
+           + f"; login prompt at {prompt if prompt is None else round(prompt, 1)} s")
+    # A second start, with the kernel's lines on the serial console (see
+    # VERBOSE_ADDON), for what P2 reads there.
+    d2 = overlay("P2", base=A.product_disk)
+    with os_root(d2) as (_top, _osroot, esp):
+        place_verbose(esp)
+    p2vars = None
+    if A.product_keys:
+        p2vars = os.path.join(A.work, "vars-P2.fd")
+        vmtest.enrolled_vars(A.product_keys, p2vars)
+    with vm(d2, "P2", vars_file=p2vars) as v:
+        v.wait([r"login:"], 300)
         # P2 (D157): the product image restarts 10 s after a kernel panic and
         # keeps the crash log. It has no shell, so no panic can be caused in
         # it from the test (SysRq's crash key is off by systemd's default
@@ -1715,6 +1843,9 @@ def t_product_nvidia():
             record("PN", "rouge-nvidia, sealed, Secure Boot on, no Nvidia card", "-", "recorded", A.product_nvidia_absent)
         return
     d = overlay("PN", base=A.product_nvidia_disk)
+    # What Nvidia's modules would say must reach the serial console.
+    with os_root(d) as (_top, _osroot, esp):
+        place_verbose(esp)
     pvars = None
     if A.product_keys:
         pvars = os.path.join(A.work, "vars-PN.fd")
@@ -8072,6 +8203,8 @@ def t_product_credentials():
             `plant(esp)`, on a fresh copy of the TPM state of the sealing."""
             with os_root(dp) as (_top, _osroot, esp):
                 pc_clear(esp)
+                # For the kernel's lines on the serial console (VERBOSE_ADDON).
+                place_verbose(esp)
                 what = plant(esp) if plant else "nothing"
             n_start[0] += 1
             vp.tpm_dir = os.path.join(A.work, f"tpm-PC-{n_start[0]}")

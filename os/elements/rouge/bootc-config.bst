@@ -7,9 +7,13 @@ kind: manual
 sources:
 - kind: local
   path: files/bootc
+- kind: local
+  path: files/splash
+  directory: splash
 
 build-depends:
 - freedesktop-sdk.bst:public-stacks/runtime-gnu.bst
+- freedesktop-sdk.bst:components/python3.bst
 
 variables:
   strip-binaries: ''
@@ -22,6 +26,12 @@ config:
   - install -Dm644 10-bootc-var.conf "%{install-root}%{indep-libdir}/tmpfiles.d/10-bootc-var.conf"
   - install -Dm644 dracut-rouge.conf "%{install-root}%{indep-libdir}/dracut/dracut.conf.d/10-rouge.conf"
   - install -Dm644 -t "%{install-root}%{kargsdir}" 20-rouge-root.toml 30-rouge-initrd.toml 40-rouge-credentials.toml 50-rouge-volatile.toml 80-rouge-preempt.toml
+  # The picture of start-up (T217, D424): os/tools/seal-image puts it into the
+  # signed start file (its .splash section), where the boot stub draws it.
+  # How the real picture takes the placeholder's place: splash/make-splash.
+  - |
+    install -d "%{install-root}%{datadir}/rouge"
+    python3 -I splash/make-splash "%{install-root}%{datadir}/rouge/splash.bmp"
   - install -Dm755 rouge-data-mounts "%{install-root}%{indep-libdir}/systemd/system-generators/rouge-data-mounts"
   # The machine ID of a machine without a TPM, kept on @machine (T260).
   - install -Dm755 rouge-machine-id-keep "%{install-root}%{libexecdir}/rouge/machine-id-keep"

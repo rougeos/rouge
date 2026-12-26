@@ -5,7 +5,7 @@ status: in-progress
 owner: t1186-power-modes
 area: os
 created: 2026-12-26
-updated: 2026-12-26T15:17Z
+updated: 2026-12-26T17:04Z
 parent: T1186
 ---
 
@@ -67,3 +67,4 @@ Clean room: whoever writes it reads the kernel's public documentation, the publi
 - 2026-12-26T15:15Z blocked: The coordinator's reading of the repairs
 - 2026-12-26T15:17Z unblocked
 - 2026-12-26T15:17Z OS coordinator: the repairs of both outside readings are read whole and accepted, with one comment reworded by me. Not pushed yet: it goes into the full run after the joint branch, together with the other finished pieces.
+- 2026-12-26T17:04Z Waits in the second joint branch: its full run comes once the first joint branch is on main.

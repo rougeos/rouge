@@ -5,7 +5,7 @@ status: in-progress
 owner: t1584-lost-key
 area: kit
 created: 2026-12-26
-updated: 2026-12-26T15:15Z
+updated: 2026-12-26T15:55Z
 blocked: Waits for the Tasks unit's own journal and exit status from an image run that loses the window (asked of the coordinator): 2,762 repeats on hosted runners showed nothing.
 ---
 
@@ -52,3 +52,4 @@ Its service is gone by then, and the unit that started both says success. No ear
   - Still untried: apps as transient units of a user's manager, a machine with a real card, and whatever else the image's session starts.
   - The next thing that can say why is the Tasks unit's own journal and exit status from an image run.
 - 2026-12-26T15:15Z blocked: Waits for the Tasks unit's own journal and exit status from an image run that loses the window (asked of the coordinator): 2,762 repeats on hosted runners showed nothing.
+- 2026-12-26T15:55Z The coordinator of the base ran 260 rounds on the test PC, with both windows there each time. So it is left until it is seen again: the unit's exit and its last lines are kept in the journal for that.

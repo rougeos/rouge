@@ -1,11 +1,11 @@
 ---
 id: T1606
 title: Menus: a key pressed before the menu has the keyboard reaches it
-status: in-progress
+status: done
 owner: t1584-lost-key
 area: kit
 created: 2026-12-26
-updated: 2026-12-26T15:26Z
+updated: 2026-12-26T16:56Z
 parent: T1584
 ---
 
@@ -21,7 +21,7 @@ Most of these are sent by the compositor to the window, since it still has the k
 
 - [x] The eight losses with the menu holding the keyboard are traced to their cause
 - [x] Keys that reach the window while its menu is opening are handed to the menu, in order, and to nothing else
-- [ ] No loss in 5,000 presses in each scene, before the first picture and after it
+- [x] No loss in 5,000 presses in each scene, before the first picture and after it
 - [x] A key that opens nothing, and a menu that never comes, leave the window's typing as it was
 
 ## Log
@@ -57,3 +57,25 @@ Most of these are sent by the compositor to the window, since it still has the k
 - 2026-12-26T15:26Z checked: A key that opens nothing, and a menu that never comes, leave the window's typing as it was
 - 2026-12-26T15:26Z On main in 4d1679ffb: keys typed while a menu is opening reach the menu, in order, and nothing else; the whole runs 51964774395 (kit) and 51965202683 (desktop) read job by job.
   - Left: the count of 5,000 presses in each scene, whose trial needs a repair first.
+- 2026-12-26T15:49Z Before-picture trial with the judging repaired (gh-51966759732, gap -1 only, traces on): a loss of ours, still there with the change.
+  - Without the change: 526 of 535 judged openings lost the key. With it: 138 of 5,507 (exact), 75 of 8,530 (plain).
+  - Where the key went, the same in all 71 kept traces: the compositor sent it to the window, before the menu's grab; the window read it a few milliseconds later, after the popup's own queue had said it has the keyboard. The window then takes it for not the menu's (it asks whether the popup has had the keyboard) and gives it to what has the window's focus.
+  - A repair to try: ask whether the window has heard that it lost the keyboard, not whether the popup has heard that it has it. A key the window is given before that was typed while the window had the keyboard.
+  - The trial's sight: 71 of 84 planted losses seen. The 13 missed are Down and C when the pick before was already the expected one, so those two keys are judged only part of the time.
+  - Item 3 is not met.
+- 2026-12-26T16:28Z Repair of the late read, kit/t1606-late-read ecc654d7a (popups.rs: the window's own word that it lost the keyboard ends its taking of a menu's keys; on macOS still the popup's).
+  - Trial with it (gh-51970842721, traces on, planted losses): before the picture 0 lost of 6,065 (exact) and 8,978 (plain); after it 0 of 1,664 and 2,371. Without it, the same job: 19 of 515 and 20 of 675.
+  - Typing into a field right after a menu closes (gh-51972887332): after Escape, a chosen row, a menu closed at once, and a menu opened by the inspect interface, about 727 rounds each: nothing lost or doubled.
+  - What ends the window's taking of keys: the menu is no longer wanted, its popup is refused or dismissed, or the window hears it lost the keyboard. A refused grab could not be produced (the inspect press opened the menu each time), so that case is read from the code.
+  - The trial's blind spot is in the page: a lost Down or letter when the earlier pick is already the right one (planted losses seen: 71 of 84 before; 72 of 85 on the repaired phases).
+- 2026-12-26T16:30Z The repair of the late read (ecc654d7a) is read and in the tree of the twenty-ninth build, whose whole runs have started (kit 51975667918).
+- 2026-12-26T16:33Z The early-key and held-menu checks on the repaired code (gh-51975413015): the whole of overlay_surfaces passes, 72 lines, the four early cases in their committed order among them.
+  - A correction to the last entry's count of planted losses seen on the repaired phases: 72 of 86, not 72 of 85.
+- 2026-12-26T16:56Z checked: No loss in 5,000 presses in each scene, before the first picture and after it
+- 2026-12-26T16:56Z done
+
+## Result
+
+On main in 134515c47. A key typed while a menu opens reaches the menu, also when the window reads it late.
+With the repair no key was lost before the menu's first picture in 6,065 and 8,978 tries, the two scenes; without it the same job lost 19 of 515 and 20 of 675. After the first picture none was lost in 1,664 and 2,371 tries with it, and in 13,739 with the first part of the change alone.
+Whole runs: kit 51975667918, no failure. A menu that the display server refuses could not be produced; that case is read from the code.

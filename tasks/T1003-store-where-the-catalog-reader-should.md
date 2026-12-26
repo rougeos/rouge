@@ -5,7 +5,9 @@ status: in-progress
 owner: Apps coordinator
 area: apps
 created: 2026-12-23
-updated: 2026-12-26T15:11Z
+updated: 2026-12-26T17:00Z
+blocked: waiting for the owner's answer
+waiting: the owner
 parent: T508
 ---
 
@@ -17,22 +19,21 @@ Kit T992 compared packaging and stopping each option. T1000 measured the same re
 
 ## Choice
 
-Should the Store ship a native catalog reader for each processor?
+Should the Store ship a small helper that uses AppStream to read Flatpak’s local catalogs in batches?
 
-OS checked the build tools. They can build the native reader for both processors. The WebAssembly trial worked with a separate compiler, but the base lacks both the Rust target and LLVM support. Shipping that version would mean building and maintaining another compiler.
+Flatpak already downloads and searches the catalogs. Its search can combine sources and leaves out full descriptions and artwork.
 
-I recommend the native reader. On the same Mac the first 24 matches took 206–227 ms with the helper and 299–307 ms with a fresh WebAssembly worker. Both returned identical listings. These were local trials without drawing the Store.
+I recommend reusing AppStream for those details and filling the Store’s SQLite index in the background. Kit would package the helper for each processor.
 
-Kit would need to package the helper with the signed Store. It should receive only an open catalog file, have a memory limit and stop when the Store closes. Search and catalog work can continue meanwhile.
+On a published catalog, batching matched all 3,429 results from a full read in both languages. It cut reader memory from about 432 MiB to 25 MiB and took 31–60% longer to parse the catalog.
 
-1. Ship a native reader with the Store for each processor.
-2. Measure the cost of adding WebAssembly to the OS build before choosing.
+Our own parser used about 3 MiB but differed on translations and showed a developer package as an app. If the build can’t package the chosen approach, I’ll bring the choice back.
+
+1. Ship a Store helper that uses AppStream in batches
+2. Maintain our own streaming parser for lower memory use
+3. Use Flatpak search alone and accept fewer details
 
 Lean: 1
-
-## Answer
-
-- 2026-12-26T10:06Z wrote: Why do we need this? Who ships this reader? Is there a big benefit to use an existing one vs rolling out our own? Also, the system flatpak will already be parsing the catalogs no?
 
 ## Thread
 
@@ -45,6 +46,9 @@ Lean: 1
   - Those figures cover only the readers. The importer still holds the whole result. I’ll keep the packaging choice open until we can compare the same fields on a published catalog with the library version in the image.
 - 2026-12-26T15:11Z agent: I extended the streaming trial to include publisher, categories, descriptions and icon sizes. Both readers returned identical details for 3,428 generated listings. The reader alone used about 2 MiB for streaming and 264 MiB for the system library. In two sets of runs the median times were 41–61 ms and 110–164 ms.
   - The smaller cases show the cost of maintaining our own reader. Two mistakes surfaced in the prototype. The readers still disagree on language fallback and some incomplete entries. I’m keeping the choice open until we can check representative catalogs with the library version in the image.
+- 2026-12-26T16:41Z agent: I checked a published Flathub catalog. Both readers supplied names, publishers, categories and cached icons for the same 3,429 results. Our prototype also showed a developer base package as an app. Translation choices changed a few search results.
+  - The library used about 433 MiB while reading. The streaming prototype used 2.5 to 3.3 MiB. Those are reader processes alone. The library saves us work on the format, and streaming keeps background memory low.
+  - Flatpak can keep handling downloads. I’m checking the exact library version in the OS before proposing how to read its local catalogs.
 
 ## Done when
 
@@ -54,10 +58,18 @@ Lean: 1
 ## Log
 
 - 2026-12-23T19:53Z started
-- 2026-12-23T19:53Z asked: Should the Store read catalogs in a WebAssembly worker or ship a native helper for each processor? I recommend the worker if the OS build supports it. One module works on both processors and ends when the Store closes. The prototype limits its own memory and receives just the catalog bytes. The native helper was faster on the same Mac. It returned the first 24 matches in 206–227 ms. A fresh worker with WebAssembly took 299–307 ms, or 258–275 ms with the module reused. Both returned identical listings. These are local trials without drawing the Store. A native helper needs separate packaging, memory limits and shutdown handling. Either way we can keep working on search and catalog updates. (1: Prefer WebAssembly if the OS build supports it. Otherwise use a native helper.; 2: Ship a native helper for the faster read.; 3: Compare both in a Linux app before choosing.)
-- 2026-12-23T23:33Z reworded: Should the Store ship a native catalog reader for each processor? OS checked the build tools. They can build the native reader for both processors. The WebAssembly trial worked with a separate compiler, but the base lacks both the Rust target and LLVM support. Shipping that version would mean building and maintaining another compiler. I recommend the native reader. On the same Mac the first 24 matches took 206–227 ms with the helper and 299–307 ms with a fresh WebAssembly worker. Both returned identical listings. These were local trials without drawing the Store. Kit would need to package the helper with the signed Store. It should receive only an open catalog file, have a memory limit and stop when the Store closes. Search and catalog work can continue meanwhile. (1: Ship a native reader with the Store for each processor.; 2: Measure the cost of adding WebAssembly to the OS build before choosing.)
+- 2026-12-23T19:53Z asked: Should the Store read catalogs in a WebAssembly worker or ship a native helper for each processor? I recommend the worker if the OS build supports it. One module works on both processors and ends when the Store closes.
+  - The prototype limits its own memory and receives just the catalog bytes. The native helper was faster on the same Mac. It returned the first 24 matches in 206–227 ms.
+  - A fresh worker with WebAssembly took 299–307 ms, or 258–275 ms with the module reused. Both returned identical listings. These are local trials without drawing the Store. A native helper needs separate packaging, memory limits and shutdown handling.
+  - Either way we can keep working on search and catalog updates. (1: Prefer WebAssembly if the OS build supports it. Otherwise use a native helper.; 2: Ship a native helper for the faster read.; 3: Compare both in a Linux app before choosing.)
+- 2026-12-23T23:33Z reworded: Should the Store ship a native catalog reader for each processor? OS checked the build tools. They can build the native reader for both processors.
+  - The WebAssembly trial worked with a separate compiler, but the base lacks both the Rust target and LLVM support. Shipping that version would mean building and maintaining another compiler. I recommend the native reader.
+  - On the same Mac the first 24 matches took 206–227 ms with the helper and 299–307 ms with a fresh WebAssembly worker. Both returned identical listings. These were local trials without drawing the Store.
+  - Kit would need to package the helper with the signed Store. It should receive only an open catalog file, have a memory limit and stop when the Store closes. Search and catalog work can continue meanwhile.
+  - (1: Ship a native reader with the Store for each processor.; 2: Measure the cost of adding WebAssembly to the OS build before choosing.)
 - 2026-12-26T10:06Z answered: Why do we need this? Who ships this reader? Is there a big benefit to use an existing one vs rolling out our own? Also, the system flatpak will already be parsing the catalogs no?
-- 2026-12-26T12:01Z Flatpak already downloads and caches the AppStream catalog. [libflatpak](https://docs.flatpak.org/en/latest/libflatpak-api-reference.html#flatpak-remote-get-appstream-dir) exposes that local directory. Our system interface currently returns details for one app at a time. The store needs a searchable list across sources.
+- 2026-12-26T12:01Z Flatpak already downloads and caches the AppStream catalog. [libflatpak](https://docs.flatpak.org/en/latest/libflatpak-api-reference.html#flatpak-remote-get-appstream-dir) exposes that local directory.
+  - Our system interface currently returns details for one app at a time. The store needs a searchable list across sources.
   - The trial reader was ours, using existing XML and compression libraries. It would ship with the store. T1000 compared two ways to ship that reader. It did not establish a benefit over reusing the system library. I will check reuse before proposing a package. T892 settles the SQLite index separately.
 - 2026-12-26T12:09Z Started a second reading of the pinned Flatpak and Store sources. I will separate downloading a source, enumerating listings and querying one app, then map the reusable parts to the SQLite decision.
 - 2026-12-26T12:12Z The pinned Flatpak 1.18.6 command uses libappstream to read the local XML for search. It can refresh stale catalogs and merge matches from different sources. The public Flatpak library gives us the directory and repository refs. The existing system helper scans the catalog for one app at a time.
@@ -79,3 +91,26 @@ Lean: 1
 - 2026-12-26T14:53Z Replayed the comparison with both readers and the Store’s branch selection. All 3,428 generated listings agreed on common fields. Cancellation before commit kept the previous four entries and the other source unchanged.
   - Median reader times varied with load. Streaming took 68 and 108 ms across the two runs and the full library took 181 and 346 ms. Peak reader memory stayed near 2 and 264 MiB respectively. The separate import process still held the full reply in memory.
 - 2026-12-26T15:11Z T1700 measured identical listing fields on the large generated input, with the library using roughly 264 MiB and the expanded streaming reader about 2 MiB. Smaller inputs disagreed on locale fallback, handling missing IDs, publisher and icon names. Check the image’s library with representative data before choosing.
+- 2026-12-26T16:38Z T1721 compared a current public Flathub catalog on the arm64 Linux host. Its library adapter kept the same 3,429 searchable apps as the streaming trial except for an extra untyped BaseApp in the latter. Three localized descriptions changed the search text across the two languages.
+  - Check the 1.1.6 source pin on that same input next. Keep a source build distinct from any measurement in the installed image.
+- 2026-12-26T16:39Z Checking the SDK source revision and available Linux build inputs for an isolated comparison against the same T1721 catalog. The existing image and Store are unchanged.
+- 2026-12-26T16:43Z The SDK pins AppStream 1.1.6 at c046aa7e, verified against the public Git revision. The Linux host has 1.1.3 and lacks Meson, Ninja, gperf and development files. Its shared check queued for about three minutes.
+  - A cached arm64 SDK build of appstream-minimal has the same source revision. I verified the library and its companion files against their artifact digests. This build disables systemd and SVG, and omits API and manual documentation. Checking its load in isolation.
+- 2026-12-26T16:47Z The first load identified a missing ICU 78 dependency for the SDK XML library. Its exact SDK artifact supplied the two needed libraries privately. The replay has waited just over three minutes for the shared Linux build slot. No package or machine configuration changes.
+- 2026-12-26T16:49Z The loader and as_version_string confirmed the arm64 SDK AppStream 1.1.6 minimal build. Six alternating pairs on T1721 gave median child peaks of 431.9 MiB for the library and 3.23 MiB for streaming.
+  - Median times were 1,031 and 435 ms with wide variation under load. These are reader-only results, outside the installed image.
+  - The same 3,429 common matches and locale differences remain. The newer library also omits seven unsupported headings from suanPan. Searching for “analysis capabilities” found five results versus six with streaming. The XML and both locales were checked. No packaging decision. T1723 will measure limiting the input to the library.
+- 2026-12-26T16:53Z Repeated the six pairs with the SDK’s 1.1.6 minimal library in a private directory. Verified the loaded library version, digests, both locales and the same search differences.
+  - Whole reading took 683 ms at the median with 432.9 MiB peak RSS. Streaming took 325 ms with 2.49 MiB. The shared build slot took about 3½ minutes to become available. T1723 compares a third approach.
+- 2026-12-26T17:00Z T1723 supplies the missing comparison. Reusing AppStream on up to 32 components at once gave exactly the whole library’s output in two languages. Across three trials peak reader memory fell from about 432 MiB to 24–25 MiB. The extra work cost 31–60% in median read time.
+  - Proposing a small native helper shipped with the Store, using Flatpak’s local data and AppStream’s existing interpretation. Packaging, library availability in the app’s runtime and checks of the signed Store remain open.
+- 2026-12-26T17:00Z asked: Should the Store ship a small helper that uses AppStream to read Flatpak’s local catalogs in batches? Flatpak already downloads and searches the catalogs.
+  - Its search can combine sources and leaves out full descriptions and artwork. The helper would reuse AppStream for those details and fill the Store’s SQLite index in the background. I recommend this approach.
+  - On one published catalog, batching gave the same 3,429 search results in both languages and cut reader memory from about 432 MiB to 25 MiB. It took 31–60% longer to refresh.
+  - Our own parser used about 3 MiB but differed on translations and showed a developer package as an app. Kit would need to package the helper for both processors. If that proves impractical, I’ll bring the choice back before changing the design.
+  - (1: Ship a Store helper that uses AppStream in batches; 2: Maintain our own streaming parser for lower memory use; 3: Use Flatpak search alone and accept fewer details)
+- 2026-12-26T17:00Z reworded: Should the Store ship a small helper that uses AppStream to read Flatpak’s local catalogs in batches? Flatpak already downloads and searches the catalogs.
+  - Its search can combine sources and leaves out full descriptions and artwork. I recommend reusing AppStream for those details and filling the Store’s SQLite index in the background. Kit would package the helper for each processor.
+  - On a published catalog, batching matched all 3,429 results from a full read in both languages. It cut reader memory from about 432 MiB to 25 MiB and took 31–60% longer to parse the catalog.
+  - Our own parser used about 3 MiB but differed on translations and showed a developer package as an app. If the build can’t package the chosen approach, I’ll bring the choice back.
+  - (1: Ship a Store helper that uses AppStream in batches; 2: Maintain our own streaming parser for lower memory use; 3: Use Flatpak search alone and accept fewer details)

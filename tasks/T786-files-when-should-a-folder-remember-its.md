@@ -5,9 +5,8 @@ status: in-progress
 owner: apps coordinator
 area: apps
 created: 2026-12-23
-updated: 2026-12-23T12:10Z
-blocked: waiting for the owner's answer
-waiting: the owner
+updated: 2026-12-26T16:47Z
+blocked: The storage candidate is covered by T1720. The live switch between three views needs the T775 review. Installed two-window restoration depends on T1709.
 parent: T775
 ---
 
@@ -30,6 +29,10 @@ Reopening a window restores the view you left it in. Sorting is a separate choic
 
 Lean: 1
 
+## Answer
+
+- 2026-12-26T07:55Z option 2: Use one view throughout this window, with no folder preferences.; I think we can start with no folder pref. And next open window just follows what the last used window used. (Using an architecture similar to [the reference app]'s for windows, backed in a SQlite db, could make this very easy).
+
 ## Done when
 
 - [ ] Record the answer and check navigation, new windows and restoring two windows with different views.
@@ -38,3 +41,8 @@ Lean: 1
 
 - 2026-12-23T12:10Z started
 - 2026-12-23T12:10Z asked: You switch Pictures to Large Icons, then open Documents. Should Documents also use Large Icons? I recommend one view per window. Columns stays on while you browse down a folder tree. An explicit “Remember for This Folder” could let Pictures open in Large Icons across windows without changing other folders. Reopening a window restores the view you left it in. Sorting is a separate choice in T637. Icons always arrange themselves. (1: Use one view throughout this window, with an explicit option to remember a folder across windows.; 2: Use one view throughout this window, with no folder preferences.; 3: Remember each folder’s view automatically in this window only.; 4: Remember each folder’s view automatically across windows.)
+- 2026-12-26T07:55Z answered: option 2 (Use one view throughout this window, with no folder preferences.); I think we can start with no folder pref. And next open window just follows what the last used window used. (Using an architecture similar to [the reference app]'s for windows, backed in a SQlite db, could make this very easy).
+- 2026-12-26T14:19Z D530 records one view per window, inherited from the most recently used window on creation. T775 covers the three views. Check two windows after a restart before closing.
+- 2026-12-26T16:40Z As in T161, the private app’s name in the owner’s words appears here as “[the reference app]”.
+- 2026-12-26T16:40Z The v7 candidate on 51b1cafe4 kept each saved window’s view and sidebar width through restart. A fresh window inherited the active browser’s choices even after the two windows closed in the opposite order. Checking the combined Linux runs in T1720. The three live views and installed two-window restore remain with T775 and T1709.
+- 2026-12-26T16:47Z blocked: The storage candidate is covered by T1720. The live switch between three views needs the T775 review. Installed two-window restoration depends on T1709.

@@ -83,7 +83,7 @@ class Bus:
 <allow send_requested_reply="false"/><allow receive_requested_reply="false"/></policy>{limits}</busconfig>""")
         # The front end asks the system bus for services too, and waits for them as it starts: it is
         # given this bus, which has none, and never the machine's.
-        environment = {"DBUS_SYSTEM_BUS_ADDRESS": f"unix:path={work}/run/bus", "PATH": "/usr/bin:/bin", "HOME": str(work / "home"), "XDG_RUNTIME_DIR": str(work / "run"),
+        environment = {"DBUS_SYSTEM_BUS_ADDRESS": f"unix:path={work}/run/bus", "PATH": f"{work}/bin:/usr/bin:/bin", "HOME": str(work / "home"), "XDG_RUNTIME_DIR": str(work / "run"),
                        "XDG_CURRENT_DESKTOP": "Rouge", "GIO_USE_VFS": "local", "GSETTINGS_BACKEND": "memory"}
         self.daemon = subprocess.Popen(["dbus-daemon", f"--config-file={work}/bus.conf", "--nofork", "--print-address"],
                                        env=environment, stdout=subprocess.PIPE, stderr=open(self.log, "a"), text=True, start_new_session=True)

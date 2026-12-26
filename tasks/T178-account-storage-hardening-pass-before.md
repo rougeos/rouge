@@ -5,7 +5,7 @@ status: in-progress
 owner: t178-room
 area: os
 created: 2026-12-18
-updated: 2026-12-26T15:01Z
+updated: 2026-12-26T16:41Z
 ---
 
 ## Goal
@@ -116,3 +116,4 @@ This task is that list, taken in one pass and reviewed by an outside harness bef
   - The installer and the disk builder now stop, or say so, when the room could not be made in full.
   - 22 unit tests and 6 on a real disk pass. The first real run on the test PC comes with the joint branch's image.
 - 2026-12-26T15:01Z The joint branch is in its last full run before the merge (51965011710), with every repair of the readings in it.
+- 2026-12-26T16:41Z In the first joint branch. Its full run 51968231346 passed for this piece; the branch lands when the update tests, repeated after a correction of one test, are green (51975267137).

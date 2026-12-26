@@ -5,7 +5,7 @@ status: in-progress
 owner: t656-app-package
 area: kit
 created: 2026-12-21
-updated: 2026-12-26T14:42Z
+updated: 2026-12-26T16:56Z
 blocked: Waits for OS's T919: the bridge's element with change 534, its socket and its service. The check then runs on that service, and the two outside readings follow.
 ---
 
@@ -107,3 +107,4 @@ Lean: 1
   - The check is ready to land: kit/t346-x11-apart, af87c50dd, two new files under desktop/compositor/test/x11. No workflow runs it yet: it needs Xwayland and the bridge's binary, which come with T919.
   - Not tried: x86_64 and a graphics card.
 - 2026-12-26T14:42Z blocked: Waits for OS's T919: the bridge's element with change 534, its socket and its service. The check then runs on that service, and the two outside readings follow.
+- 2026-12-26T16:56Z The check that two X11 apps, each on its own server, are apart is on main (c4e0ef911, desktop/compositor/test/x11). It waits for the server's element (T919).

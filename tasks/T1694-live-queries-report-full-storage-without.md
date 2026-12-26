@@ -1,11 +1,11 @@
 ---
 id: T1694
 title: Live queries — Report full storage without crashing the app
-status: queued
+status: done
 owner: kit-coordinator
 area: kit
 created: 2026-12-26
-updated: 2026-12-26T15:19Z
+updated: 2026-12-26T16:56Z
 parent: T1207
 ---
 
@@ -19,9 +19,9 @@ Keep the second connection used by watchExternal. Exclusive locking allowed a cl
 
 ## Done when
 
-- [ ] Reproduce on a disposable full account with OS. A write failure reaches the caller and the app stays responsive. Check startup, reopening and a successful write after space returns.
-- [ ] Exercise two connections with a live query, a successful external commit and a refused write. Preserve prior rows, report errors and avoid publishing any change that failed.
-- [ ] Verify the Files transfer handoff still starts no work if its request or claim fails. Check the desktop and app targets where the database is used.
+- [x] Reproduce on a disposable full account with OS. A write failure reaches the caller and the app stays responsive. Check startup, reopening and a successful write after space returns.
+- [x] Exercise two connections with a live query, a successful external commit and a refused write. Preserve prior rows, report errors and avoid publishing any change that failed.
+- [x] Verify the Files transfer handoff still starts no work if its request or claim fails. Check the desktop and app targets where the database is used.
 
 ## Log
 
@@ -47,3 +47,13 @@ Keep the second connection used by watchExternal. Exclusive locking allowed a cl
   - 58 tests of the package pass; five faults put back, each caught. Next: the real Files on Linux, then the twenty-ninth build.
 - 2026-12-26T15:19Z The real Files on Linux with the new opening (gh-51966320001, arm64, a trial): 77 passed, 0 failed, 1 not judged (it needs our own compositor). It covers Files' windows that close, end and start again, and the demo, which another process writes to.
   - Ready for the twenty-ninth build, with its whole runs on both processor types.
+- 2026-12-26T16:56Z checked: Reproduce on a disposable full account with OS. A write failure reaches the caller and the app stays responsive. Check startup, reopening and a successful write after space returns.
+- 2026-12-26T16:56Z checked: Exercise two connections with a live query, a successful external commit and a refused write. Preserve prior rows, report errors and avoid publishing any change that failed.
+- 2026-12-26T16:56Z checked: Verify the Files transfer handoff still starts no work if its request or claim fails. Check the desktop and app targets where the database is used.
+- 2026-12-26T16:56Z done
+
+## Result
+
+On main in 896d324c2. On a full disk a write now fails with an error that the app can show, the app goes on, and a new start opens; before, the first write ended the whole app.
+Tried by the OS on our own kernel in eighteen cases, by Files on its transfer queue in eight, and with the real Files on Linux. That a failed write is undone and told to nobody was held by the package's tests before and still is.
+An app's database is now open for that app alone. One that several processes share says so (isShared), and nothing else in the app may read the file itself.

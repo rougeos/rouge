@@ -5,7 +5,7 @@ status: in-progress
 owner: t1482-agent
 area: os
 created: 2026-12-26
-updated: 2026-12-26T15:24Z
+updated: 2026-12-26T16:33Z
 parent: T1482
 ---
 
@@ -43,3 +43,6 @@ The way: when a folder does not open for this reason and for no other, the recor
   - The log is set aside only when the kernel itself names it as what cannot be read.
   - The session's file is written at every sign-in and says yes or no.
   - More tests: an undamaged log is played back as ever, and a disk with read errors is left alone.
+- 2026-12-26T16:06Z Waiting for the build machine's shared heavy lock (held by other work) to finish the root tests of the review's repairs.
+- 2026-12-26T16:18Z The review's repairs are committed on base/log-replay, not pushed. On the build machine: 232 unit tests, the 15 folder root tests and the space root tests pass; one of those failed once when the machine lost a device node and passed alone. The image test O33 has not run.
+- 2026-12-26T16:33Z Read whole and accepted by the OS coordinator: e5e5e0311 and c09fd569e on base/log-replay. It goes into a joint branch with the waits after wrong passwords (T1307) and the first account (T863), after the first joint branch is on main. Its image test O33 runs there for the first time.

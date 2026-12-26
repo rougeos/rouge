@@ -1,12 +1,11 @@
 ---
 id: T1536
 title: Apps: a sandboxed app gets a secret of its own
-status: in-progress
+status: done
 owner: os-coordinator
 area: os
 created: 2026-12-25
-updated: 2026-12-26T15:18Z
-blocked: What is left is one hand trial with a real app on the test PC, once main's image of c92d67f16 or later is on it
+updated: 2026-12-26T16:29Z
 parent: T402
 ---
 
@@ -20,7 +19,7 @@ Only the TEST and development images carry it at first, as the other portal serv
 
 ## Done when
 
-- [ ] An app from Flathub that saves a sign-in through the portal still has it after a restart of the machine
+- [x] An app from Flathub that saves a sign-in through the portal still has it after a restart of the machine
 - [x] Another app, and the same app of another person, get other bytes; no sandboxed app can read the file or call the service itself
 - [x] Deleting an app with its data deletes the secret; restoring its folder brings it back
 - [x] Both outside readings, and the decision record
@@ -69,3 +68,13 @@ Only the TEST and development images carry it at first, as the other portal serv
 - 2026-12-26T13:38Z checked: Both outside readings, and the decision record
 - 2026-12-26T15:18Z assigned: os-coordinator
 - 2026-12-26T15:18Z blocked: What is left is one hand trial with a real app on the test PC, once main's image of c92d67f16 or later is on it
+- 2026-12-26T16:29Z checked: An app from Flathub that saves a sign-in through the portal still has it after a restart of the machine
+- 2026-12-26T16:29Z Tried by hand on the test PC with main's image of e2fc3c92d (OS coordinator).
+  - Chromium from Flathub, with its keys from the portal switched on: it signed in to a page of the trial's own, its saved sign-in on the disk was sealed with the portal's key, and after a restart of the machine it was still signed in.
+  - A second app's sandbox kept a word through the same portal and read it back after the restart.
+  - Chromium does not use the portal for new sign-ins by itself yet in this version; both switches are its own.
+- 2026-12-26T16:29Z done
+
+## Result
+
+A sandboxed app gets a secret of its own through the portal and still has it after a restart, tried with a real app on the test PC. Only the TEST and development images carry it so far.

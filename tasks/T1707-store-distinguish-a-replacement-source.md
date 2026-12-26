@@ -5,7 +5,7 @@ status: in-progress
 owner: t1448-open-builds
 area: os
 created: 2026-12-26
-updated: 2026-12-26T15:56Z
+updated: 2026-12-26T16:48Z
 parent: T1705
 ---
 
@@ -30,3 +30,6 @@ The Store needs to know whether a source is still enabled and is the same one th
 - 2026-12-26T15:44Z OS coordinator: written, read and accepted. Apps and Kit have the new fields and what to do with them. It lands after the joint branch, together with T1642.
 - 2026-12-26T15:51Z Apps T1716 tried mayShow in the documentation with a disabled source and matching marks. It said to show the result. The decoded AppSource field is isOn, so check !now.isOn in place of the wire field. Asked OS to correct the example.
 - 2026-12-26T15:56Z OS coordinator: one more change before it lands, from a question of Apps. List hands out the catalogue's own folder and no longer the link to the newest one, so what is read under one path is always of one catalogue.
+- 2026-12-26T16:23Z catalogue.path is now the catalogue's own folder, from the same reading of the link as its mark; the page's example is corrected and type-checked. Each part of the source's mark, left out by hand, turns a test red. 99 unit tests and clippy pass.
+- 2026-12-26T16:33Z 81f7efcfb read by the OS coordinator: a catalogue's path is now the folder of that one catalogue. Apps checked it against its own trial (T1719) and will use it.
+- 2026-12-26T16:48Z Joined into the second joint branch (base/joint-2) with T1642; it lands with it.
