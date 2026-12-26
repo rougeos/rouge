@@ -8,11 +8,7 @@
 // the frames are half as many as at 120.
 //
 //   node app_frame.mjs OUT [--sizes 1200x800,2560x1600,5120x2880] [--scenes mover,...] [--rounds 3]
-//                          [--ms 3000] [--input] [--hz 60] [--fast-core]
-//
-//   --hz                the headless screen's rate
-//   --fast-core         FOR T1586 ONLY: each case with KIT_FAST_CORE off, drawing and both, by turns and then
-//                       backwards, and one table of the three at the end
+//                          [--ms 3000] [--input]
 //
 //   --input             the flick, the typing and the resize are driven by input to our own compositor
 //                       (test_input); without it the app makes the changes itself, and there is no resize
@@ -45,10 +41,6 @@ const ROUNDS = Number(option("rounds", "3"));
 const MEASURE_MS = Number(option("ms", "3000"));
 const ALL = ["mover", "sidebar", "patch-10", "patch-30", "patch-50", "patch-70", "unseen", "flick", "typing", "video", ...(IS_INPUT ? ["flick-react", "resize"] : [])];
 const SCENES = option("scenes", ALL.join(",")).split(",");
-const HZ = Number(option("hz", "60"));
-const MODES = args.includes("--fast-core") ? ["off", "drawing", "both"] : [""];
-/** A slowest hundredth of fewer frames than this is one or two of them. */
-const ENOUGH = 300;
 const COMPOSITOR = process.env.KIT_COMPOSITOR || "rouge-compositor";
 const SCALE = 2;
 const TOO_LONG_MS = 60_000;
@@ -93,7 +85,7 @@ async function until(what, ms, condition) {
 
 async function desktop(size) {
   const name = "app-frame", log = openSync(join(OUT, `compositor-${size}.log`), "w");
-  const env = { ...process.env, XDG_RUNTIME_DIR: runtime, ROUGE_COMPOSITOR_TEST_REFRESH: String(HZ), ...(IS_INPUT && { ROUGE_COMPOSITOR_TEST_INPUT: "1" }) };
+  const env = { ...process.env, XDG_RUNTIME_DIR: runtime, ...(IS_INPUT && { ROUGE_COMPOSITOR_TEST_INPUT: "1" }) };
   delete env.WAYLAND_DISPLAY;
   delete env.NOTIFY_SOCKET;
   const child = spawn(COMPOSITOR, ["--headless", "--size", size, "--scale", String(SCALE), "--socket", name, "--control", "--no-shell-folders", "--wallpaper", "none"],
@@ -131,19 +123,15 @@ function cardNs(pid) {
   return clients.size ? [...clients.values()].reduce((a, b) => a + b, 0) : undefined;
 }
 
-/** The kind of processor a thread of the app was last on: its capacity, else its highest speed; undefined where
- * neither is told. */
-function coreOf(pid, tid = pid) {
+/** The capacity of the processor the app's drawing thread (its first) is on; undefined where not told. */
+function coreOf(pid) {
   try {
-    const stat = readFileSync(`/proc/${pid}/task/${tid}/stat`, "utf8");
-    const cpu = `/sys/devices/system/cpu/cpu${stat.slice(stat.lastIndexOf(")") + 2).split(" ")[36]}`;
-    for (const [file, unit] of [["cpu_capacity", ""], ["cpufreq/cpuinfo_max_freq", " kHz"]]) {
-      if (existsSync(`${cpu}/${file}`)) return `${Number(readFileSync(`${cpu}/${file}`, "utf8"))}${unit}`;
-    }
+    const stat = readFileSync(`/proc/${pid}/task/${pid}/stat`, "utf8");
+    const cpu = stat.slice(stat.lastIndexOf(")") + 2).split(" ")[36];
+    return Number(readFileSync(`/sys/devices/system/cpu/cpu${cpu}/cpu_capacity`, "utf8"));
   } catch {
     return undefined;
   }
-  return undefined;
 }
 
 // ------------------------------------------------------------------ the input
@@ -205,35 +193,31 @@ async function drive(d, scene, stop, sizes) {
 
 // ------------------------------------------------------------------ one run
 
-async function run(d, size, scene, round, mode) {
+async function run(d, size, scene, round) {
   const [width, height] = size.split("x").map(v => Number(v) / SCALE);
   const [kind, patch] = scene.startsWith("patch") ? scene.split("-") : [scene];
   // A resize starts smaller than the screen, so that there is room to grow.
   const part = kind === "resize" ? 0.75 : 1;
-  const base = join(OUT, `${size}-${scene}-${round}${mode && `-${mode}`}`);
+  const base = join(OUT, `${size}-${scene}-${round}`);
   const fd = openSync(`${base}.trace`, "w");
   const child = spawn(process.execPath, [join(HERE, "kit-react.mjs"), "start", "--bundle", "app.mjs"], {
     cwd: HERE, stdio: ["ignore", fd, fd],
     env: {
       ...process.env, XDG_RUNTIME_DIR: runtime, WAYLAND_DISPLAY: d.name, KIT_NEW_INSTANCE: "1", KIT_TRACE: "1", RUNE_FRAME_LOG: `${base}.frames`,
-      SCENE: kind, PATCH: patch ?? "", ...(mode && { KIT_FAST_CORE: mode }), W: String(Math.round(width * part)), H: String(Math.round(height * part)), INPUT: IS_INPUT ? "1" : "", MEASURE_MS: String(MEASURE_MS),
+      SCENE: kind, PATCH: patch ?? "", W: String(Math.round(width * part)), H: String(Math.round(height * part)), INPUT: IS_INPUT ? "1" : "", MEASURE_MS: String(MEASURE_MS),
     },
   });
   const ended = new Promise(done => child.on("exit", (code, signal) => done(code ?? signal)));
   const timer = setTimeout(() => child.kill("SIGKILL"), TOO_LONG_MS);
   const said = what => readFileSync(`${base}.trace`, "utf8").includes(`APPFRAME {"what":"${what}"`);
   const sample = async () => ({ card: cardNs(child.pid), desktop: (await d.ask({ cmd: "frames" })).frames });
-  const stop = { now: false }, cores = [], jsCores = [], sizes = [];
+  const stop = { now: false }, cores = [], sizes = [];
   let before, after, window, driving;
   try {
     await until("the app to begin", 30_000, () => said("begins") || child.exitCode !== null);
     window = await windowOf(d);
     before = await sample();
-    const js = /kit fast core: javascript (\d+)/.exec(readFileSync(`${base}.trace`, "utf8"))?.[1];
-    const watch = setInterval(() => {
-      cores.push(coreOf(child.pid));
-      if (js) jsCores.push(coreOf(child.pid, js));
-    }, 100);
+    const watch = setInterval(() => cores.push(coreOf(child.pid)), 100);
     driving = IS_INPUT ? drive(d, kind, stop, sizes) : Promise.resolve();
     driving.catch(() => {}); // Thrown again below, once the app has ended.
     await until("the app to end", MEASURE_MS + 20_000, () => said("ends") || child.exitCode !== null);
@@ -249,11 +233,6 @@ async function run(d, size, scene, round, mode) {
     if (code !== 0) console.log(`${size} ${scene}: the app ended with ${code}: ${readFileSync(`${base}.trace`, "utf8").trim().split("\n").slice(-5).join(" | ").slice(0, 600)}`);
   }
   const result = read(base, { before, after, window, cores, sizes });
-  if (result && mode) {
-    const said = [...readFileSync(`${base}.trace`, "utf8").matchAll(/^kit fast core: (\w+) \d+ (holds .*)$/gm)].map(m => `${m[1]} ${m[2]}`);
-    if (said.length !== 2) throw new Error(`the module did not say what each thread holds: ${said.join("; ")}`);
-    Object.assign(result, { said, jsCores: jsCores.filter(c => c !== undefined) });
-  }
   // A scene that nothing moved measures nothing.
   // Where every frame is drawn whole (a card with its own memory) the renderer compares no frame with the
   // last, so it names no change.
@@ -336,7 +315,6 @@ function read(base, { before, after, window, cores, sizes }) {
     damage: frames.map(damaged), whole: frames.filter(f => f.whole || !f.damage).length, why: frames.map(f => f.whole).filter(Boolean),
     desktopPx: drawn && frames.length ? (after.desktop.damaged_px - before.desktop.damaged_px) / drawn / (sum(frames.map(pixels)) / frames.length) * 100 : undefined,
     card, cores: cores.filter(c => c !== undefined),
-    hz: (frames.length - 1) / ((frames.at(-1)?.t - frames[0]?.t) / 1e9),
     drawnOn: /the window is drawn on: (?!pending)(.*)/.exec(lines.join("\n"))?.[1],
   };
 }
@@ -387,27 +365,6 @@ function table(size, scene, runs) {
   return lines;
 }
 
-/** The three side by side: a line a mode, with what each figure stands on. */
-function threeTable(cases) {
-  const lines = ["", `== the fast core, by turns, screen at ${HZ} Hz; ms; a 99th of under ${ENOUGH} is not given`];
-  lines.push("   react: change to batch (JavaScript thread). work: a frame's processor steps, the card's waits left out. frame: all of it.");
-  const cell = (list, q, min) => (list.length >= min && list.length ? at(list, q).toFixed(2) : "-").padStart(7);
-  const figures = list => `${String(list.length).padStart(5)}${cell(list, 0.5, 1)}${cell(list, 0.99, ENOUGH)}`;
-  lines.push(`   ${"case".padEnd(24)}${"mode".padEnd(9)}${"react: n middle 99th".padEnd(21)}${"work: n middle 99th".padEnd(21)}frame: n middle 99th`);
-  for (const [key, runs] of cases) {
-    const work = runs.flatMap(r => r.work).map(f => sum(Object.values(f)) / 1e6);
-    const [name, mode] = key.split("/");
-    lines.push(`   ${name.padEnd(24)}${mode.padEnd(9)}${figures(runs.flatMap(r => r.times.react)).padEnd(21)}${figures(work).padEnd(21)}${figures(runs.flatMap(r => r.times.frame))}`);
-  }
-  lines.push("", "== the kind of core (capacity or highest speed) each thread was last on, looked at every 100 ms, and what the kernel held");
-  for (const [key, runs] of cases) {
-    const cores = list => (list.length ? commonest(list).replace(/([^,]+) (\d+)(?=,|$)/g, "$1 ($2 looks)") : "not told");
-    lines.push(`   ${key.padEnd(33)} drawing: ${cores(runs.flatMap(r => r.cores))}; javascript: ${cores(runs.flatMap(r => r.jsCores))}`);
-    lines.push(`   ${"".padEnd(33)} ${commonest(runs.flatMap(r => r.said)).replace(/ (\d+)(?=,|$)/g, " in $1 runs")}; frames a second in the runs: ${runs.map(r => r.hz.toFixed(0)).join(" ")}`);
-  }
-  return lines;
-}
-
 const cases = new Map(), text = [];
 const say = lines => (text.push(...lines), console.log(lines.join("\n")));
 let failed = 0;
@@ -415,26 +372,16 @@ let failed = 0;
 for (let round = 1; round <= ROUNDS; round++) {
   for (const size of SIZES) {
     const d = await desktop(size);
-    const hz = d.info.output.refresh_mhz / 1000;
-    // A compositor older than ROUGE_COMPOSITOR_TEST_REFRESH stays at 60.
-    if (hz !== HZ) throw new Error(`the headless screen is at ${hz} Hz, not ${HZ}`);
-    if (round === 1) say([`${size}: the compositor: ${d.info.backend}; its screen says ${hz} Hz`]);
+    if (round === 1) say([`${size}: the compositor: ${d.info.backend}`]);
     for (const scene of SCENES) {
-      // The second of two rounds goes backwards, so that a machine that warms up favors none.
-      for (const mode of round % 2 ? MODES : [...MODES].reverse()) {
-        const result = await run(d, size, scene, round, mode).catch(error => void console.log(`${size} ${scene} ${mode}: ${error.message}`));
-        const key = `${size} ${scene}${mode && `/${mode}`}`;
-        if (result && result.frames) (cases.get(key) ?? cases.set(key, []).get(key)).push(result);
-        else failed++;
-      }
+      const result = await run(d, size, scene, round).catch(error => void console.log(`${size} ${scene}: ${error.message}`));
+      if (result && result.frames) (cases.get(`${size} ${scene}`) ?? cases.set(`${size} ${scene}`, []).get(`${size} ${scene}`)).push(result);
+      else failed++;
     }
     await d.stop();
   }
 }
-// Kept in the order of the first round, mode by mode.
-const ordered = new Map([...cases].sort(([a], [b]) => a.split("/")[0].localeCompare(b.split("/")[0]) || MODES.indexOf(a.split("/")[1]) - MODES.indexOf(b.split("/")[1])));
-if (MODES.length > 1) say(threeTable(ordered));
-else for (const [key, runs] of cases) say(table(...key.split(" "), runs));
+for (const [key, runs] of cases) say(table(...key.split(" "), runs));
 say([failed ? `FAIL: ${failed} runs gave nothing` : `PASS: 0 runs failed, ${cases.size} cases`]);
 writeFileSync(join(OUT, "app-frame.txt"), `${text.join("\n")}\n`);
 process.exitCode = failed ? 1 : 0;
