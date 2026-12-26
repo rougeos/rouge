@@ -249,6 +249,21 @@ impl Backend {
         shrink.blur_gles.asks_each_time
     }
 
+    /// OpenGL ES's blur with its picture at the filter's second level, or at the first
+    /// (blur.rs, `Cache::stops_at_two`); given back: which it is now. A change blurs everything
+    /// again.
+    pub fn material_stops_at_two(&mut self, on: Option<bool>) -> bool {
+        let shrink = match self {
+            Backend::Headless(h) => &mut h.head.shrink,
+            Backend::Udev(u) => &mut u.head.shrink,
+        };
+        if let Some(on) = on.filter(|on| *on != shrink.blur_gles.stops_at_two) {
+            shrink.blur_gles.stops_at_two = on;
+            shrink.blur_gles.blur_again();
+        }
+        shrink.blur_gles.stops_at_two
+    }
+
     fn gles(&mut self) -> Option<&mut GlesRenderer> {
         match self {
             Backend::Headless(Headless { gfx: HeadlessGfx::Gles { renderer, .. }, .. }) => Some(renderer),

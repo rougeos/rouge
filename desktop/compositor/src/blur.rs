@@ -1104,6 +1104,10 @@ pub struct Cache<T> {
     /// completeness at every step, the version, every picture's filtering), the way before
     /// T1563, to be held against the new one on a real card (`set_material` `each_time`).
     pub asks_each_time: bool,
+    /// OpenGL ES: the doublings stop one level sooner, and the picture is a quarter of each
+    /// side, which the material's own draw enlarges. Not the approved look: held against it
+    /// (`set_material` `stops_at_two`).
+    pub stops_at_two: bool,
     /// pixman only (OpenGL ES is always live): while the compositor's grab
     /// moves a window, its picture may be kept as it was and made again once
     /// the grab ends. None: the rule, `FREEZE_OVER_MS`; Some: forced (the
@@ -1137,6 +1141,7 @@ impl<T> Default for Cache<T> {
             reblur: false,
             is_last_drawn: false,
             asks_each_time: false,
+            stops_at_two: false,
             freeze: None,
             held: false,
             refresh: false,
@@ -1329,6 +1334,8 @@ pub struct Job<'a> {
     pub is_last_drawn: bool,
     /// OpenGL ES: everything asked of the driver anew (`Cache::asks_each_time`).
     pub asks_each_time: bool,
+    /// OpenGL ES: the picture is the filter's second level (`Cache::stops_at_two`).
+    pub stops_at_two: bool,
 }
 
 /// Where a material is: its parts within its outline, cut to the output and made disjoint
@@ -1631,7 +1638,7 @@ where
             let at = Rectangle::from_size((out.w.clamp(1, TRY_PX), out.h.clamp(1, TRY_PX)).into());
             let parts = [PxPart::new(at, [0.0; 4])];
             let (seen, inside) = ([at], [at]);
-            let job = Job { region: region_of(at, out_rect, scale), at, seen: &seen, parts: &parts, outline: None, inside: Some(&inside), scale, fail: cache.fail, is_last_drawn: cache.is_last_drawn, asks_each_time: cache.asks_each_time };
+            let job = Job { region: region_of(at, out_rect, scale), at, seen: &seen, parts: &parts, outline: None, inside: Some(&inside), scale, fail: cache.fail, is_last_drawn: cache.is_last_drawn, asks_each_time: cache.asks_each_time, stops_at_two: cache.stops_at_two };
             // Counted with neither the blurs nor their pieces.
             let res = blur(r, &mut cache.scratch, None, &mut 0, &[], &job).map(|_| ());
             cache.tried_again(now, res);
@@ -1749,7 +1756,7 @@ where
                 _ => made,
             };
             let ins = inside(&o.parts, o.outline.as_ref());
-            let job = Job { region: made.region, at: made.at, seen: &seen, parts: &o.parts, outline: o.outline.as_ref(), inside: ins.as_deref(), scale, fail: cache.fail, is_last_drawn: cache.is_last_drawn, asks_each_time: cache.asks_each_time };
+            let job = Job { region: made.region, at: made.at, seen: &seen, parts: &o.parts, outline: o.outline.as_ref(), inside: ins.as_deref(), scale, fail: cache.fail, is_last_drawn: cache.is_last_drawn, asks_each_time: cache.asks_each_time, stops_at_two: cache.stops_at_two };
             let tm = Instant::now();
             let res = blur(r, &mut cache.scratch, old, &mut cache.stats.pieces, &elems[start(elems, i)..], &job);
             let st = &mut cache.stats;
@@ -2341,22 +2348,33 @@ enum Pass {
     Last { from: usize },
 }
 
-/// The filter's steps for `n` halvings, in the order they are drawn: `n` halvings, `n` - 1
-/// doublings back to the first halving, and, where `is_last_drawn`, one more into a picture of
-/// the box. Without it the picture is the first level, which the material's own draw enlarges.
-fn passes(n: usize, is_last_drawn: bool) -> Vec<Pass> {
+/// The filter's steps for `n` halvings, in the order they are drawn: `n` halvings, then
+/// doublings back to the level `level` (at most `n`), which is the picture and which the
+/// material's own draw enlarges. `level` 0: the doublings go back to the first halving, and one
+/// more draws into a picture of the box.
+fn passes(n: usize, level: usize) -> Vec<Pass> {
     let down = (0..n).map(|from| Pass::Halve { from });
-    let up = (2..=n).rev().map(|from| Pass::Double { from });
-    down.chain(up).chain(is_last_drawn.then_some(Pass::Last { from: n.min(1) })).collect()
+    let up = (level.max(1) + 1..=n).rev().map(|from| Pass::Double { from });
+    down.chain(up).chain((level == 0).then_some(Pass::Last { from: n.min(1) })).collect()
 }
 
-/// The first level's texels that a picture of `at` is, of the level of all of `region`: those
-/// under the box and one more on each side, which the enlarging reads at the box's edge.
-fn level_one_of(region: Rect, at: Rect) -> Rect {
-    let whole = halved(region.size, 1);
+/// Which level the picture is (`passes`).
+fn picture_level(n: usize, is_last_drawn: bool, stops_at_two: bool) -> usize {
+    match (is_last_drawn, stops_at_two) {
+        (true, _) => 0,
+        (false, false) => n.min(1),
+        (false, true) => n.min(2),
+    }
+}
+
+/// The texels of level `level` that a picture of `at` is, of that level of all of `region`:
+/// those under the box and one more on each side, which the enlarging reads at the box's edge.
+fn level_of(region: Rect, at: Rect, level: usize) -> Rect {
+    let whole = halved(region.size, level as u32);
+    let one = 1 << level;
     let ends = |from: i32, len: i32, most: i32| {
         let from = from.max(0);
-        ((from / 2 - 1).max(0), ((from.saturating_add(len).saturating_add(1)) / 2 + 1).min(most))
+        ((from / one - 1).max(0), ((from.saturating_add(len).saturating_add(one - 1)) / one + 1).min(most))
     };
     let (x0, x1) = ends(at.loc.x - region.loc.x, at.size.w, whole.w);
     let (y0, y1) = ends(at.loc.y - region.loc.y, at.size.h, whole.h);
@@ -2366,20 +2384,20 @@ fn level_one_of(region: Rect, at: Rect) -> Rect {
 /// What each step of one blur writes and reads, in pixels: the backdrop drawn (what it reads
 /// is what is behind, not known here), then the filter's steps, a pixel written by a halving
 /// reading five and by a doubling eight. `picture`: the size of what the last of them writes.
-fn cost(region: Size<i32, Physical>, picture: Size<i32, Physical>, n: usize, is_last_drawn: bool) -> Vec<(CardStep, u64, u64)> {
+fn cost(region: Size<i32, Physical>, picture: Size<i32, Physical>, n: usize, level: usize) -> Vec<(CardStep, u64, u64)> {
     let area = |s: Size<i32, Physical>| s.w.max(0) as u64 * s.h.max(0) as u64;
     let of = |pass: Pass| {
         let (step, taps, dst) = match pass {
-            // The one that writes the first level last writes the picture where that is it.
-            Pass::Halve { from: 0 } if !is_last_drawn && n == 1 => (CardStep::Halve, 5, picture),
-            Pass::Double { from: 2 } if !is_last_drawn => (CardStep::Double, 8, picture),
+            // The one that writes the picture's level last writes the picture.
+            Pass::Halve { from } if level == n && from + 1 == level => (CardStep::Halve, 5, picture),
+            Pass::Double { from } if level > 0 && from == level + 1 => (CardStep::Double, 8, picture),
             Pass::Halve { from } => (CardStep::Halve, 5, halved(region, from as u32 + 1)),
             Pass::Double { from } => (CardStep::Double, 8, halved(region, from as u32 - 1)),
             Pass::Last { .. } => (CardStep::Last, 8, picture),
         };
         (step, area(dst), taps * area(dst))
     };
-    [(CardStep::Behind, area(region), 0)].into_iter().chain(passes(n, is_last_drawn).into_iter().map(of)).collect()
+    [(CardStep::Behind, area(region), 0)].into_iter().chain(passes(n, level).into_iter().map(of)).collect()
 }
 
 /// The blur of what is behind (`behind`, front to back) within `region`,
@@ -2432,17 +2450,18 @@ fn blur_gles(
     }
     mark(Part::Pictures);
     let levels = &mut chain.as_mut().ok_or("no chain")?.1;
-    // The picture: of the box, drawn by a last step, or the first level's texels under it.
-    let is_last_drawn = job.is_last_drawn;
-    let under = level_one_of(region, at);
-    let (picture, covers) = if is_last_drawn {
+    // The picture: of the box, drawn by a last step, or its level's texels under it.
+    let level = picture_level(n as usize, job.is_last_drawn, job.stops_at_two);
+    let under = level_of(region, at, level);
+    let (picture, covers) = if level == 0 {
         (at.size, at)
     } else {
-        let covers = Rectangle::new(region.loc + Point::from((2 * under.loc.x, 2 * under.loc.y)), (2 * under.size.w, 2 * under.size.h).into());
+        let one = 1 << level;
+        let covers = Rectangle::new(region.loc + Point::from((one * under.loc.x, one * under.loc.y)), (one * under.size.w, one * under.size.h).into());
         (under.size, covers)
     };
     if let Some(t) = &times {
-        for (step, written, read) in cost(size, picture, n as usize, is_last_drawn) {
+        for (step, written, read) in cost(size, picture, n as usize, level) {
             t.pixels(step, written, read);
         }
         t.begin_on(r, CardStep::Behind);
@@ -2473,18 +2492,18 @@ fn blur_gles(
     let off = |t: &GlesTexture, o: f32| [o / t.size().w as f32, o / t.size().h as f32];
     // The part of what a step would draw that is the picture's: the same pixels of the source.
     let cut = |k: f64| Rectangle::<f64, BufferCoords>::new((under.loc.x as f64 * k, under.loc.y as f64 * k).into(), (under.size.w as f64 * k, under.size.h as f64 * k).into());
-    let draws: Vec<Draw<'_>> = passes(n as usize, is_last_drawn)
+    let draws: Vec<Draw<'_>> = passes(n as usize, level)
         .into_iter()
         .map(|pass| match pass {
             Pass::Halve { from } => {
                 let (src, dst) = (&levels[from], &levels[from + 1]);
-                let (from, dst) = if from == 0 && n == 1 && !is_last_drawn { (cut(2.0), &out) } else { (part(dst, 2.0), dst) };
+                let (from, dst) = if level == n as usize && from + 1 == level { (cut(2.0), &out) } else { (part(dst, 2.0), dst) };
                 let is_new = if std::ptr::eq(dst, &out) { is_out_new } else { is_chain_new };
                 Draw { src, from, dst, step: p.down, off: off(src, o), times_as: CardStep::Halve, is_new }
             }
             Pass::Double { from } => {
                 let (src, dst) = (&levels[from], &levels[from - 1]);
-                let (from, dst) = if from == 2 && !is_last_drawn { (cut(0.5), &out) } else { (part(dst, 0.5), dst) };
+                let (from, dst) = if level > 0 && from == level + 1 { (cut(0.5), &out) } else { (part(dst, 0.5), dst) };
                 let is_new = if std::ptr::eq(dst, &out) { is_out_new } else { is_chain_new };
                 Draw { src, from, dst, step: p.up, off: off(src, o / 2.0), times_as: CardStep::Double, is_new }
             }
@@ -2520,7 +2539,7 @@ pub(crate) fn calls_only(r: &mut GlesRenderer, scale: f64, load: &mut card_times
     let at = Rectangle::from_size((CALLS_PX, CALLS_PX).into());
     let parts = [PxPart::new(at, [0.0; 4])];
     let (seen, inside) = ([at], [at]);
-    let job = Job { region: at, at, seen: &seen, parts: &parts, outline: None, inside: Some(&inside), scale, fail: false, is_last_drawn: false, asks_each_time: false };
+    let job = Job { region: at, at, seen: &seen, parts: &parts, outline: None, inside: Some(&inside), scale, fail: false, is_last_drawn: false, asks_each_time: false, stops_at_two: false };
     let (picture, _) = blur_gles(r, &[], &job, &mut load.chain, load.picture.take(), &mut 0)?;
     load.picture = Some(picture);
     Ok(())
@@ -3374,13 +3393,19 @@ mod tests {
     #[test]
     fn a_blur_costs_these_passes_and_pixels() {
         let out = Rect::from_size((2560, 1600).into());
-        for (scale, with_last, without) in [(1.0, (11, 10916000, 50468000), (10, 6820000, 17700000)), (1.5, (11, 10916000, 50468000), (10, 6820000, 17700000)), (2.0, (13, 10921000, 50505000), (12, 6825000, 17737000))] {
+        // By scale: with the last step, the picture at the first level, and at the second.
+        for (scale, want) in [
+            (1.0, [(11, 10916000, 50468000), (10, 6820000, 17700000), (9, 5796000, 9508000)]),
+            (1.5, [(11, 10916000, 50468000), (10, 6820000, 17700000), (9, 5796000, 9508000)]),
+            (2.0, [(13, 10921000, 50505000), (12, 6825000, 17737000), (11, 5801000, 9545000)]),
+        ] {
             let region = region_of(out, out, scale);
             let n = levels(sigma_px(scale)).0 as usize;
-            for (is_last_drawn, picture, want) in [(true, out.size, with_last), (false, level_one_of(region, out).size, without)] {
-                let c = cost(region.size, picture, n, is_last_drawn);
+            for (level, want) in want.into_iter().enumerate() {
+                let picture = if level == 0 { out.size } else { level_of(region, out, level).size };
+                let c = cost(region.size, picture, n, level);
                 let got = (c.len(), c.iter().map(|s| s.1).sum::<u64>(), c.iter().map(|s| s.2).sum::<u64>());
-                assert_eq!(got, want, "scale {scale}, the last step {is_last_drawn}: passes, pixels written, pixels read");
+                assert_eq!(got, want, "scale {scale}, the picture at level {level}: passes, pixels written, pixels read");
             }
         }
     }
