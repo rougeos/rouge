@@ -23,6 +23,9 @@ RestartMaxDelaySec=5
 UMask=0077
 NoNewPrivileges=yes
 ProtectSystem=strict
+# Said outright, as every service of the system does (os/tools/service-check). It writes nothing
+# there; the bus's socket can still be connected to.
+ReadOnlyPaths=/run
 # It reads ~/config/desktop and writes nothing, so it has no StateDirectory=.
 ProtectHome=read-only
 # No PrivateTmp=: a person may choose a file in /tmp or save one there, and in a private one the
