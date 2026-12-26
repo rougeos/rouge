@@ -1,6 +1,7 @@
 // The row of desktops under two fingers (desktop/compositor/docs/proposals/several-desktops.md,
-// "How it moves"): it follows them, resists past its ends, and at the lift goes to the desktop it
-// would reach, from the speed it has. The arrow keys and the dots go there as well.
+// "How it moves"): it follows them, and at the lift goes to the desktop it would reach, from the
+// speed it has. One stroke takes it one desktop along at most: past that it resists, as past its
+// ends. The arrow keys and the dots go there as well.
 import { useEffect, useRef, useState } from "react";
 import { addKeyListener, instantly, type SwipeEvent } from "@rouge-kit/react";
 
@@ -42,10 +43,7 @@ interface Motion {
 const FOLLOW = 0.3;
 const MOVE = 0.4;
 
-/** The lift counts where the row would be this much later, in seconds. */
-const AHEAD = 0.15;
-
-/** How far the row gives past an end: never this much, in desktops, and half of it once the fingers
+/** How far the row gives past an end, or past the desktop next to the one a stroke began at: never this much, in desktops, and half of it once the fingers
  *  have gone `GIVES_HALF` past. So it is stiff from the first point, five times what it is between. */
 const GIVES = 0.1;
 const GIVES_HALF = 0.5;
@@ -63,11 +61,18 @@ const THERE = 0.0004;
 
 const clamp = (v: number, low: number, high: number) => Math.min(high, Math.max(low, v));
 
-/** Where the row is drawn when the fingers have it at `raw`. */
-function resisted(raw: number, end: number): number {
-  const over = raw < 0 ? -raw : Math.max(0, raw - end);
-  const gives = (GIVES * over) / (over + GIVES_HALF);
-  return raw < 0 ? -gives : Math.min(raw, end) + gives;
+/** Where the row is drawn when the fingers have it at `raw`: free between `low` and `high`. */
+function resisted(raw: number, low: number, high: number): number {
+  const free = clamp(raw, low, high);
+  const over = Math.abs(raw - free);
+  return free + Math.sign(raw - free) * (GIVES * over) / (over + GIVES_HALF);
+}
+
+/** The other way: where the fingers have a row that is drawn at `at`. */
+function pulled(at: number, low: number, high: number): number {
+  const free = clamp(at, low, high);
+  const gives = Math.min(Math.abs(at - free), GIVES * 0.9);
+  return free + Math.sign(at - free) * (GIVES_HALF * gives) / (GIVES - gives);
 }
 
 /** The row's place and speed at `now` (ms). */
@@ -84,8 +89,9 @@ function during(m: Motion, now: number): [number, number] {
 // Hook.
 //
 
-/** `count` desktops; `distance`: the points of scrolling that take the row one along. */
-export function useDesktopRow(count: number, distance: number): DesktopRow {
+/** `count` desktops; `distance`: the points of scrolling that take the row one along; `ahead`: the
+ *  lift counts where the row would be this much later at its speed, in seconds. */
+export function useDesktopRow(count: number, distance: number, ahead: number): DesktopRow {
   const end = count - 1;
   const [position, setPosition] = useState(0);
   const [chosen, setChosen] = useState(0);
@@ -93,8 +99,8 @@ export function useDesktopRow(count: number, distance: number): DesktopRow {
   const drawn = useRef(0);
   const goal = useRef(0);
   const motion = useRef<Motion | undefined>(undefined);
-  // The stroke under way: where the row was as it began.
-  const stroke = useRef<number | undefined>(undefined);
+  // The stroke under way: where the fingers had the row as it began, and the desktops it may reach.
+  const stroke = useRef<{ readonly from: number; readonly low: number; readonly high: number } | undefined>(undefined);
 
   const draw = (p: number) => {
     drawn.current = p;
@@ -138,16 +144,21 @@ export function useDesktopRow(count: number, distance: number): DesktopRow {
 
   const onSwipe = (e: SwipeEvent) => {
     if (e.phase === "begin") {
-      // Fingers that come down while it settles catch it where it is.
+      // Fingers that come down while it settles catch it where it is, and count from where it went:
+      // two quick strokes go two desktops along.
       motion.current = undefined;
-      stroke.current = drawn.current;
+      const low = Math.max(0, goal.current - 1);
+      const high = Math.min(end, goal.current + 1);
+      stroke.current = { from: pulled(drawn.current, low, high), low, high };
       return;
     }
-    if (stroke.current === undefined) {
+    const s = stroke.current;
+    if (s === undefined) {
       return;
     }
-    const raw = stroke.current - e.x / distance;
-    const at = resisted(raw, end);
+    const moved = -e.x / distance;
+    const raw = s.from + moved;
+    const at = resisted(raw, s.low, s.high);
     if (e.phase === "move") {
       draw(at);
       return;
@@ -159,9 +170,11 @@ export function useDesktopRow(count: number, distance: number): DesktopRow {
       return;
     }
     setLast({ travel: -e.x, speed: -e.speed });
-    const speed = raw < 0 || raw > end ? 0 : -e.speed / distance;
-    const nearest = Math.round(at);
-    void go(clamp(clamp(Math.round(at + speed * AHEAD), nearest - 1, nearest + 1), 0, end), FOLLOW, speed);
+    const speed = raw < s.low || raw > s.high ? 0 : -e.speed / distance;
+    // A stroke that is enough by itself goes one along, wherever it caught the row.
+    const reach = moved + speed * ahead;
+    const to = Math.abs(reach) > 0.5 ? goal.current + Math.sign(reach) : Math.round(at + speed * ahead);
+    void go(clamp(to, s.low, s.high), FOLLOW, speed);
   };
 
   return { position, chosen, last, onSwipe, onGo };

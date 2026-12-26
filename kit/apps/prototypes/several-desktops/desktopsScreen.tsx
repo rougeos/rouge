@@ -1,5 +1,5 @@
-// A drawn screen with several desktops beside each other (T629): the bar and the dock stay, the row
-// of desktops moves under them.
+// A drawn screen with several desktops beside each other (T629): each is a card with round corners
+// under the black bar, and the whole card moves. The bar stays.
 import { memo, type FC, type ReactNode } from "react";
 import { Pressable, Row, WindowFrame } from "@rouge-kit/components";
 import { t, Tr } from "@rouge-kit/intl";
@@ -22,14 +22,13 @@ const DOCK = ["bg-sky-500", "bg-emerald-500", "bg-amber-500", "bg-violet-500", "
 // Props.
 //
 
-/** `moves`: each desktop has its own copy, which goes with it. `stays`: one, under them all. */
-export type WallpaperWay = "moves" | "stays";
+/** `stays`: one, over them all. `moves`: each desktop has its own, which goes with it. */
+export type DockWay = "stays" | "moves";
 
 interface DesktopsScreenProps {
-  readonly wallpaper: WallpaperWay;
+  readonly dock: DockWay;
   /** Between two desktops, in points. */
   readonly gap: number;
-  readonly hasDots: boolean;
   /** Where the row is drawn, in desktops from the first. */
   readonly position: number;
   readonly chosen: number;
@@ -41,7 +40,7 @@ interface DesktopsScreenProps {
 interface DesktopProps {
   /** None: an empty one, past the last that has windows. */
   readonly desktop: DrawnDesktop | undefined;
-  readonly hasWallpaper: boolean;
+  readonly hasDock: boolean;
   readonly isChosen: boolean;
 }
 
@@ -58,18 +57,26 @@ const Screen = tiwi.view`
   bg-black
 `;
 
-const Wallpaper = tiwi.view`
+// What is under the bar: the cards pass through it.
+const Area = tiwi.view`
+  absolute
+  top-7
+  bottom-0
+  left-0
+  right-0
+`;
+
+// One desktop, with its wallpaper. Its corners are the bar's own entry's: 16 pt.
+const Card = tiwi.view`
   absolute
   inset-0
+  overflow-hidden
+  rounded-[16px]
+  corner-continuous
   bg-linear-to-br
   from-[#3d6a8c]
   via-[#6b6a9b]
   to-[#c08a62]
-`;
-
-const Slot = tiwi.view`
-  absolute
-  inset-0
 `;
 
 const Place = tiwi.view`
@@ -85,15 +92,12 @@ const Bar = tiwi(Row)`
   h-7
   px-4
   gap-4
-  bg-material
-  backdrop-material
-  border-b-hairline
-  border-line-1
+  bg-black
 `;
 
 const BarText = tiwi.text`
   text-sm
-  text-primary
+  text-white/90
 
   ${{
     bold: "font-semibold",
@@ -115,11 +119,11 @@ const DotPress = tiwi(Pressable)`
 const Dot = tiwi.view`
   size-1.5
   rounded-full
-  bg-inverse/30
+  bg-white/30
   motion-state
 
   ${{
-    on: "bg-inverse",
+    on: "bg-white",
   }}
 `;
 
@@ -152,12 +156,19 @@ const Tile = tiwi.view`
 // Component.
 //
 
+const Shortcuts: FC = () => (
+  <DockRow role="none">
+    <Dock role="none">
+      {DOCK.map(color => <Tile key={color} role="none" className={color} />)}
+    </Dock>
+  </DockRow>
+);
+
 // Drawn once: the row moves it without drawing it again.
 const Desktop: FC<DesktopProps> = memo(props => {
-  const { desktop, hasWallpaper, isChosen } = props;
+  const { desktop, hasDock, isChosen } = props;
   return (
     <>
-      {hasWallpaper ? <Wallpaper role="none" /> : undefined}
       {desktop?.windows.map((w, i) => (
         <Place key={w.title} role="none" style={{ abs: [w.x, w.y] }}>
           <WindowFrame title={w.title} width={w.width} height={w.height} isActive={isChosen && i === desktop.windows.length - 1}>
@@ -165,38 +176,41 @@ const Desktop: FC<DesktopProps> = memo(props => {
           </WindowFrame>
         </Place>
       ))}
+      {hasDock ? <Shortcuts /> : undefined}
     </>
   );
 });
 
 export const DesktopsScreen: FC<DesktopsScreenProps> = props => {
-  const { wallpaper, gap, hasDots, position, chosen, testID, onSwipe, onGo } = props;
+  const { dock, gap, position, chosen, testID, onSwipe, onGo } = props;
   // The empty one past the last is there once it is in sight, and goes when it is left.
   const count = Math.max(DESKTOPS.length, chosen + 1);
   const step = SCREEN.width + gap;
   const isInSight = (i: number) => Math.abs(i - position) * step < SCREEN.width;
-  const slots: ReactNode[] = [];
+  const cards: ReactNode[] = [];
   for (let i = 0; i <= DESKTOPS.length; i++) {
     if (isInSight(i)) {
-      slots.push(
-        <Slot key={i} role="group" aria-label={DESKTOPS[i]?.app ?? t`Empty desktop`} style={{ off: [(i - position) * step, 0] }} testID={`${testID}-desktop-${i}`}>
-          <Desktop desktop={DESKTOPS[i]} hasWallpaper={wallpaper === "moves"} isChosen={i === chosen} />
-        </Slot>,
+      cards.push(
+        <Card key={i} role="group" aria-label={DESKTOPS[i]?.app ?? t`Empty desktop`} style={{ off: [(i - position) * step, 0] }} testID={`${testID}-desktop-${i}`}>
+          <Desktop desktop={DESKTOPS[i]} hasDock={dock === "moves"} isChosen={i === chosen} />
+        </Card>,
       );
     }
   }
 
   return (
     <Screen style={{ w: SCREEN.width, h: SCREEN.height }} swipe={onSwipe ? "both" : undefined} onSwipe={onSwipe} testID={testID}>
-      {wallpaper === "stays" ? <Wallpaper role="none" /> : undefined}
-      {slots}
+      <Area role="none">
+        {cards}
+        {dock === "stays" ? <Shortcuts /> : undefined}
+      </Area>
       <Bar>
         <BarText $bold testID={`${testID}-app`}>{DESKTOPS[chosen]?.app ?? "Files"}</BarText>
         <BarText><Tr>File</Tr></BarText>
         <BarText><Tr>Edit</Tr></BarText>
         <BarText><Tr>View</Tr></BarText>
         <Spacer />
-        {hasDots && count > 1 ? (
+        {count > 1 ? (
           <Row testID={`${testID}-dots`}>
             {Array.from({ length: count }, (_, i) => i + 1).map(place => (
               <DotPress key={place} label={t`Desktop ${place}`} onPress={() => onGo?.(place - 1)} testID={`${testID}-dot-${place - 1}`}>
@@ -207,11 +221,6 @@ export const DesktopsScreen: FC<DesktopsScreenProps> = props => {
         ) : undefined}
         <BarText>{CLOCK}</BarText>
       </Bar>
-      <DockRow role="none">
-        <Dock role="none">
-          {DOCK.map(color => <Tile key={color} role="none" className={color} />)}
-        </Dock>
-      </DockRow>
     </Screen>
   );
 };
