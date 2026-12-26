@@ -16,8 +16,9 @@ RuntimeDirectory=rouge/setup rouge-setup-fetched
 RuntimeDirectoryMode=0750
 ExecStartPre=+/usr/libexec/rouge/setup-state fetch
 ExecStart=/usr/libexec/rouge/setup-state suggest
-# All of it, the mount too: the setup starts without suggestions after that.
-TimeoutStartSec=8s
+# For the mount and for the parsing each, 8 s in all: the setup starts without
+# suggestions after that.
+TimeoutStartSec=4s
 CapabilityBoundingSet=
 NoNewPrivileges=yes
 ProtectSystem=strict

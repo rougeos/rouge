@@ -88,6 +88,10 @@ class Rules(unittest.TestCase):
         self.assertEqual(self.run_rules("not-new")[1], ["rouge-setup-over.service", "rouge-greeter.service"])
         self.put("var/lib/rouge/area/services/rouge-setup/.done", "")
         self.assertEqual(self.run_rules("not-new")[1], ["rouge-greeter.service"])
+        # New again (its only account removed): the old mark goes.
+        os.unlink(os.path.join(self.t, "active.rouge-greeter.service"))
+        self.run_rules("new")
+        self.assertFalse(os.path.exists(os.path.join(self.t, "var/lib/rouge/area/services/rouge-setup/.done")))
 
     def test_an_account_service_that_does_not_answer_at_first_is_asked_again(self):
         status, started, asked = self.run_rules("unavailable", "unavailable", "new")

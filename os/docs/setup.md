@@ -29,7 +29,7 @@ The program asks `state` when it starts, and after a connection that closes once
 
 ## The suggestions
 
-`/run/rouge/setup/suggestions.json` is there before the program starts, unless the system could not make it in 8 s: no file means `{"version":1}`.
+`/run/rouge/setup/suggestions.json` is there before the program starts, unless the system could not make it in 8 s (4 s to read the stick's file and 4 s to check it): no file means `{"version":1}`.
 
 ```json
 {"version":1,

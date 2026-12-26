@@ -153,7 +153,11 @@ if [ -x /usr/libexec/rouge-setup/program ] && [ ! -e "${ROUGE_SETUP_UNLESS:-/non
       sleep 1
     done
     case "$state" in
-      new) screen=$setup ;;
+      new)
+        # The mark of an earlier setup's end: this one is to be cleared too.
+        rm -f /var/lib/rouge/area/services/rouge-setup/.done
+        screen=$setup
+        ;;
       not-new)
         [ -z "$running" ] || systemctl stop $setup
         # What the setup left behind, until that has been done once.
