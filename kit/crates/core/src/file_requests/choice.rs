@@ -190,7 +190,7 @@ fn may_be_given(folder: &File, path: &Path, home: &Path) -> bool {
     if here == home {
         return false;
     }
-    let mut last = path_of(folder);
+    let mut last = Ok(path.to_owned());
     loop {
         match above.metadata().map(id) {
             Ok(found) if found == home => return last.is_ok_and(|path| path.file_name().is_some_and(|name| !name.as_bytes().starts_with(b"."))),
