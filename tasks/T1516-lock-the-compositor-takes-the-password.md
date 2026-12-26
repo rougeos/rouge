@@ -5,7 +5,7 @@ status: in-progress
 owner: kit-coordinator
 area: kit
 created: 2026-12-24
-updated: 2026-12-26T15:26Z
+updated: 2026-12-26T19:00Z
 parent: T1276
 ---
 
@@ -107,3 +107,4 @@ The lock screen's approved look comes later, with a program of its own (step 5).
 - 2026-12-26T15:26Z checked: Both outside readers have read it, and each finding is settled
 - 2026-12-26T15:26Z On main in 4d1679ffb: the locked screen takes the password; the whole runs 51964774395 (kit) and 51965202683 (desktop) read job by job.
   - Left: seen on an image, with a wrong password and the right one, once the image has this build.
+- 2026-12-26T19:00Z Tried by hand on one of the two real machines, on an image with this in it: a wrong password is answered with the cross in the field, and the right one opens. (Read by the OS coordinator.)

@@ -2,6 +2,7 @@
   "about": "Made from the code by kit/packages/cli/interface (node interface.mjs write); docs/interface-number.md. Never by hand.",
   "declaration": [
     "actions",
+    "areaSurface",
     "description",
     "hasSurfaces",
     "hasWindow",

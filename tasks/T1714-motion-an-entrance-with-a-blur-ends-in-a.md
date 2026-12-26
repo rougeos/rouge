@@ -5,7 +5,7 @@ status: in-progress
 owner: t291-motion-round
 area: kit
 created: 2026-12-26
-updated: 2026-12-26T16:07Z
+updated: 2026-12-26T19:14Z
 blocked: The patch is ready; waits for the renderer's next pin move
 parent: T1596
 ---
@@ -59,3 +59,4 @@ A guess from the source, not tested: a layer's blur is worked out from a picture
 - 2026-12-26T16:07Z The coordinator accepted the patch: it goes into the renderer's next pin with the others that wait for one.
   - Then, on the pin's branch: a check of the small blurs, seen red on the old pin first. The canvas entry "Small blurs, at rest" comes with it.
   - The slow blurred entrance without a graphics card is not part of this task; it goes to the week's performance review (T1394), a notice's size measured first.
+- 2026-12-26T19:14Z The patch is in the renderer's next pin, on the branch kit/pin-t, with T1617's. It lands with the build after the thirty-first.

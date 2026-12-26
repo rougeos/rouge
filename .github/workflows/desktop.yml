@@ -115,6 +115,8 @@ jobs:
               3) [ -n "$portal" ] || portal="the branch changes $f" ;;
               4) why="the branch changes $f"; portal=$why ;;
             esac
+            # The portal job also holds the desktop's crates to the list of notices (T1595).
+            [ "$f" != desktop/compositor/Cargo.lock ] || portal="the branch changes $f"
           done < <(tail -n +2 <<<"$files")
         fi
         # The portal job shares nothing with the others: it runs for its own folder, for this
@@ -353,6 +355,9 @@ jobs:
         cargo clippy --version
     - name: Build
       run: cargo build --locked --profile checked
+    # kit/docs/notices.md; about 10 s, what it takes to fetch the compositor's crates.
+    - name: The desktop's crates against the list of notices
+      run: python3 -I ../../kit/tests/ci/notices.py --under desktop
     - name: Unit tests
       run: cargo test --locked --profile checked
     - name: Clippy

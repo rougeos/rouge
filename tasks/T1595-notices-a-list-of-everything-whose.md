@@ -5,7 +5,7 @@ status: in-progress
 owner: t1595-notices
 area: kit
 created: 2026-12-26
-updated: 2026-12-26T18:15Z
+updated: 2026-12-26T19:05Z
 ---
 
 ## Goal
@@ -36,3 +36,4 @@ So this is the list, not the texts.
   - The packaging of an app took a root file named notices.toml for a license file, so the list is now settings-notices.toml (app-packaging tests 90 of 90 again).
   - slow-press.surface-chosen failed once of five tries; this branch changes no runtime code.
   - Main is merged; a second kit run is started (51988307244).
+- 2026-12-26T19:05Z The second kit run (51988307244, on c842e679a) passed: every job, arm64 and x86_64 and macOS.

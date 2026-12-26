@@ -40,7 +40,7 @@ use smithay::reexports::calloop::{
 };
 use tokio::sync::mpsc::UnboundedSender;
 
-use crate::{lock::since_boot, session, state::Comp};
+use crate::{lock::since_boot, state::Comp};
 
 const FILE: &str = "/run/rouge/sleep/idle-after";
 /// How long our unit waits for a sign of life while nobody is there, and how often it gets one.
@@ -54,8 +54,6 @@ const SLEPT: Duration = Duration::from_millis(100);
 pub struct Away {
     /// To the login service (login.rs): whether nobody is there.
     login: Option<UnboundedSender<bool>>,
-    /// Our unit's socket.
-    unit: Option<String>,
     /// The next sign of life, and the time between two (shorter for the check).
     alive: Option<RegistrationToken>,
     pub alive_every: Duration,
@@ -67,7 +65,7 @@ pub struct Away {
 
 impl Away {
     pub fn new() -> Self {
-        Away { login: None, unit: None, alive: None, alive_every: ALIVE, slept: Duration::ZERO, test_slept: Duration::ZERO }
+        Away { login: None, alive: None, alive_every: ALIVE, slept: Duration::ZERO, test_slept: Duration::ZERO }
     }
 
     /// How long the machine has slept, from any fixed beginning. `now`: since our start.
@@ -94,14 +92,23 @@ fn time_in(text: &str) -> Result<Option<Duration>, String> {
     }
 }
 
-/// The file, and which one it was when we last looked.
+/// What a look at the file found.
+#[derive(PartialEq)]
+enum Found {
+    /// Which one it was.
+    This(u64, i64, i64),
+    /// None that can be read, and why.
+    Not(String),
+}
+
 struct Times {
     file: PathBuf,
-    seen: Option<(u64, i64, i64)>,
+    /// None: we have not looked yet.
+    seen: Option<Found>,
 }
 
 impl Times {
-    /// None: it is the one we have read.
+    /// None: nothing else than the last time.
     fn look(&mut self) -> Option<Option<Duration>> {
         let read = || -> io::Result<_> {
             let file = File::open(&self.file)?;
@@ -110,16 +117,16 @@ impl Times {
             file.take(64).read_to_string(&mut text)?;
             // Not when it was last changed: being put in its place may count as that, a moment
             // after it can be read.
-            Ok(((m.ino(), m.mtime(), m.mtime_nsec()), text))
+            Ok((Found::This(m.ino(), m.mtime(), m.mtime_nsec()), text))
         };
-        let (is, time) = match read() {
-            Ok((is, text)) => (Some(is), time_in(&text)),
-            Err(e) => (None, Err(e.to_string())),
+        let (found, time) = match read() {
+            Ok((this, text)) => (this, time_in(&text)),
+            Err(e) => (Found::Not(e.to_string()), Err(e.to_string())),
         };
-        if is.is_some() && is == self.seen {
+        if self.seen.as_ref() == Some(&found) {
             return None;
         }
-        self.seen = is;
+        self.seen = Some(found);
         Some(time.unwrap_or_else(|e| {
             tracing::warn!("{}: {e}: the machine does not sleep by itself, but after a wake that nobody follows", self.file.display());
             None
@@ -146,8 +153,8 @@ fn watch(folder: &Path) -> io::Result<OwnedFd> {
 
 impl Comp {
     /// `file`: instead of the base system's (the check's).
-    pub fn away_start(&mut self, login: UnboundedSender<bool>, unit: String, file: Option<OsString>) {
-        (self.away.login, self.away.unit) = (Some(login), Some(unit));
+    pub fn away_start(&mut self, login: UnboundedSender<bool>, file: Option<OsString>) {
+        self.away.login = Some(login);
         self.away.input(self.start.elapsed());
         // One before us may have ended while it said that nobody is there.
         self.away_say(false);
@@ -182,36 +189,31 @@ impl Comp {
     }
 
     /// The login service is told whether nobody is there. Our unit is watched before
-    /// that is said, and until after it is taken back.
+    /// that is said, and until after it is taken back. (If the service manager takes no
+    /// word just then, it is as soon as it does: session.rs, `Manager`.)
     pub fn away_say(&mut self, is_nobody: bool) {
         let Some(login) = self.away.login.clone() else {
             return;
         };
         if is_nobody {
-            self.unit_say(&format!("WATCHDOG=1\nWATCHDOG_USEC={}", WATCHED.as_micros()));
+            self.unit_says(&[("WATCHDOG", "1"), ("WATCHDOG_USEC", &WATCHED.as_micros().to_string())]);
             let timer = Timer::from_duration(self.away.alive_every);
             match self.handle.insert_source(timer, |_, _, state| {
-                state.unit_say("WATCHDOG=1");
+                state.unit_says(&[("WATCHDOG", "1")]);
                 TimeoutAction::ToDuration(state.away.alive_every)
             }) {
                 Ok(token) => self.away.alive = Some(token),
                 // It would be ended for nothing.
                 Err(e) => {
                     tracing::error!("no timer for the signs of life ({e}): the unit is not watched");
-                    self.unit_say("WATCHDOG_USEC=0");
+                    self.unit_says(&[("WATCHDOG_USEC", "0")]);
                 }
             }
         }
         _ = login.send(is_nobody);
         if !is_nobody && let Some(token) = self.away.alive.take() {
             self.handle.remove(token);
-            self.unit_say("WATCHDOG_USEC=0");
-        }
-    }
-
-    fn unit_say(&self, words: &str) {
-        if let Some(Err(e)) = self.away.unit.as_deref().map(|unit| session::notify(unit, words)) {
-            tracing::warn!("our unit is not told {words:?}: {e}");
+            self.unit_says(&[("WATCHDOG_USEC", "0")]);
         }
     }
 }
@@ -241,6 +243,7 @@ mod tests {
             std::fs::rename(folder.join("new"), folder.join("idle-after")).unwrap();
         };
         assert_eq!(times.look(), Some(None), "none there: never");
+        assert_eq!(times.look(), None, "it is told once");
         put("480\n");
         assert_eq!(times.look(), Some(Some(Duration::from_secs(480))));
         assert_eq!(times.look(), None);
@@ -248,6 +251,16 @@ mod tests {
         assert_eq!(times.look(), Some(Some(Duration::from_secs(480))));
         put("soon\n");
         assert_eq!(times.look(), Some(None));
+        assert_eq!(times.look(), None);
+        // It goes, and then something stands there that cannot be read: each is told once.
+        std::fs::remove_file(folder.join("idle-after")).unwrap();
+        assert_eq!((times.look(), times.look()), (Some(None), None), "missing");
+        std::fs::create_dir(folder.join("idle-after")).unwrap();
+        assert_eq!((times.look(), times.look()), (Some(None), None), "a folder");
+        std::fs::remove_dir(folder.join("idle-after")).unwrap();
+        assert_eq!((times.look(), times.look()), (Some(None), None), "missing again");
+        put("480\n");
+        assert_eq!((times.look(), times.look()), (Some(Some(Duration::from_secs(480))), None));
         std::fs::remove_dir_all(&folder).unwrap();
     }
 }

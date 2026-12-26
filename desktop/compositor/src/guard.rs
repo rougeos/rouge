@@ -78,9 +78,10 @@ pub struct Started {
     pub verdict: Verdict,
 }
 
-/// Before anything of the last session is read: the guard for this start is on
-/// the disk, or everything is set aside.
-pub fn start(dir: &Path, date: u64) -> Started {
+/// The guard for this start, by the one that the last start left.
+pub struct Found(Guard, Verdict);
+
+pub fn find(dir: &Path, date: u64) -> Found {
     let read = |text: Vec<u8>| match serde_json::from_slice::<Guard>(&text) {
         Ok(g) if g.version == VERSION => Ok(g),
         Ok(g) => Err(Unread::NotUnderstood(format!("it is of version {}", g.version))),
@@ -93,11 +94,19 @@ pub fn start(dir: &Path, date: u64) -> Started {
         Some(Guard::new(true, false, Vec::new()))
     });
     let (guard, verdict) = Guard::after(last, date);
-    let failed = guard.write(dir).err();
-    if let Some(record::Failed(e, _)) = &failed {
-        tracing::warn!("the guard {NAME} cannot be written ({e}): no app is opened by itself this time");
+    Found(guard, verdict)
+}
+
+impl Found {
+    /// Before anything comes back by itself: it is on the disk, or everything is set aside.
+    pub fn written(self, dir: &Path) -> Started {
+        let Found(guard, verdict) = self;
+        let failed = guard.write(dir).err();
+        if let Some(record::Failed(e, _)) = &failed {
+            tracing::warn!("the guard {NAME} cannot be written ({e}): no app is opened by itself this time");
+        }
+        Started { guard, is_written: failed.is_none(), verdict: if failed.is_some() { Verdict::SetAside } else { verdict } }
     }
-    Started { guard, is_written: failed.is_none(), verdict: if failed.is_some() { Verdict::SetAside } else { verdict } }
 }
 
 #[cfg(test)]
@@ -107,6 +116,10 @@ mod tests {
     use std::fs;
 
     const DATE: u64 = 1_800_000_000;
+
+    fn start(dir: &Path, date: u64) -> Started {
+        find(dir, date).written(dir)
+    }
 
     fn starts(dir: &Folder, date: u64) -> (Guard, Verdict) {
         let Started { guard, verdict, .. } = start(&dir.0, date);

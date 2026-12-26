@@ -15,6 +15,7 @@
     "@rouge-kit/icons": "*",
     "@rouge-kit/live-query": "*",
     "@rouge-kit/react": "*",
+    "@rouge-kit/shell-controls": "*",
     "@rouge-kit/style": "*"
   }
 }

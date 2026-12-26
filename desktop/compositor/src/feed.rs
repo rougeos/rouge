@@ -160,6 +160,17 @@
 //!   the `launcherOpenings` at which it was started. The panel comes back only
 //!   while nobody has the keyboard for that app and nothing was typed
 //!   (launcher.rs, opening.rs).
+//! - **The desktop's area** (T1731, edge.rs): the piece whose file gives an `area`
+//!   has `"area":{"end":392,"backs":2}` in its state line: how many points in from
+//!   the screen's end the area's end edge is, or goes; 0 is away. `backs` is how
+//!   many of its asks are over, one that came to nothing too: such a one is seen in
+//!   that `backs` went up and no line had the edge in before it. While the edge is
+//!   away, `"why"` says why the last one is over: `asked`, `press`, `keyboard`,
+//!   `lock`, `fullScreen`, `surface` or `screen`.
+//!   It says, by the rules above, `{"area":"in","end":392}` and `{"area":"back"}`;
+//!   and `{"motion":"reduced"}` or `{"motion":"full"}`, the person's choice as it
+//!   starts and at each change, which holds for all that the compositor moves, and
+//!   stays when the piece ends.
 //! - **Its limit**: a piece runs as the person's user, so another process of
 //!   the same user that can inspect it (ptrace, its descriptors under /proc)
 //!   could read the feed through it, as it could the piece's display
@@ -196,7 +207,7 @@ use smithay::{
 use crate::{
     apps::{self, Which},
     awake::Say,
-    restore,
+    edge, restore,
     state::{Comp, WinData},
 };
 
@@ -331,6 +342,8 @@ struct Conn {
     may_lock: bool,
     /// Its file gives a `launcher`.
     launcher: bool,
+    /// Its file gives an `area`.
+    area: bool,
     /// What it says is read; the line not yet whole.
     is_heard: bool,
     heard: Vec<u8>,
@@ -343,12 +356,13 @@ struct Conn {
 
 /// What a piece's state line holds beside the focus: Caps Lock (it has the
 /// keys), what keeps the screen on, how the launcher's panel stands, which apps
-/// come back, whether the screen can be locked, and how each app is.
-type Kind = (bool, bool, bool, bool, bool, bool);
+/// come back, whether the screen can be locked, where the desktop's area ends, and
+/// how each app is.
+type Kind = (bool, bool, bool, bool, bool, bool, bool);
 
 impl Conn {
     fn kind(&self) -> Kind {
-        (self.keys, self.awake, self.launcher, self.restores, self.may_lock, self.apps)
+        (self.keys, self.awake, self.launcher, self.restores, self.may_lock, self.area, self.apps)
     }
 
     /// What the piece said, a turn's at most. Err: it is not heard any more,
@@ -365,6 +379,7 @@ impl Conn {
                     Said::Apps(_) => self.apps,
                     Said::Restore(_) => self.restores,
                     Said::Lock(_) => self.may_lock,
+                    Said::Area(_) | Said::Motion(_) => self.area,
                 };
                 if said.iter().all(is_its) { Ok(said) } else { Err(NOT_KNOWN) }
             }
@@ -563,6 +578,23 @@ enum Said {
     Restore(restore::Say),
     /// Of the piece that may lock the screen (lock.rs).
     Lock(Order),
+    /// Of the piece that may move the edge of the desktop's area (edge.rs).
+    Area(edge::Say),
+    Motion(MotionIs),
+}
+
+/// `{"motion":"reduced"}`, `{"motion":"full"}`: whether the person wants less of it.
+#[derive(Debug, PartialEq, serde::Deserialize)]
+#[serde(deny_unknown_fields)]
+struct MotionIs {
+    motion: Motion,
+}
+
+#[derive(Debug, PartialEq, serde::Deserialize)]
+#[serde(rename_all = "lowercase")]
+enum Motion {
+    Reduced,
+    Full,
 }
 
 /// `{"lock":"now"}`.
@@ -680,14 +712,14 @@ impl Comp {
     pub fn feed_attach(&mut self, i: usize, generation: u64, stream: UnixStream) {
         self.feed_detach(i);
         let p = &self.shell[i];
-        let (keys, awake, launcher, restores, may_lock, apps) = (p.keys, p.awake, p.launcher.is_some(), p.restores, p.may_lock, p.apps);
+        let (keys, awake, launcher, restores, may_lock, area, apps) = (p.keys, p.awake, p.launcher.is_some(), p.restores, p.may_lock, p.area.is_some(), p.apps);
         if apps {
             self.launches_look();
         }
-        let queue = Queue::new(self.feed_line((keys, awake, launcher, restores, may_lock, apps)));
-        let conn = Conn { stream, queue, watch: None, generation, keys, awake, launcher, restores, may_lock, apps, is_heard: false, heard: Vec::new(), is_current: false, unread_since: None };
+        let queue = Queue::new(self.feed_line((keys, awake, launcher, restores, may_lock, area, apps)));
+        let conn = Conn { stream, queue, watch: None, generation, keys, awake, launcher, restores, may_lock, area, apps, is_heard: false, heard: Vec::new(), is_current: false, unread_since: None };
         self.feed.conns.insert(i, conn);
-        if awake || launcher || restores || may_lock || apps {
+        if awake || launcher || restores || may_lock || area || apps {
             self.feed_listen(i);
         }
         self.feed_flush(i);
@@ -727,6 +759,8 @@ impl Comp {
                         Said::Apps(s) => _ = apps.insert(s),
                         Said::Restore(s) => restore.push(s),
                         Said::Lock(_) => locks = true,
+                        Said::Area(s) => self.edge_said(s),
+                        Said::Motion(m) => self.motion_said(m.motion == Motion::Reduced),
                     }
                 }
                 self.apps_said(apps);
@@ -748,8 +782,25 @@ impl Comp {
             let so = if c.awake { ", and no app keeps the screen on" } else { "" };
             tracing::warn!("shell process `{}` says {why} on its feed: it is not heard any more{so}", self.shell[i].name());
         }
+        self.feed_unheard(i);
         self.keep_awake_look();
         false
+    }
+
+    /// The piece cannot say any more that the desktop's edge goes back: it does.
+    /// (A key may be in hand here, `feed_is_open`, and the edge gives the keyboard
+    /// away.)
+    fn feed_unheard(&self, i: usize) {
+        if self.shell[i].area.is_some() {
+            self.handle.insert_idle(|state| state.edge_back(edge::Why::Surface));
+        }
+    }
+
+    /// Whether the person wants less motion: of everything the compositor moves.
+    fn motion_said(&mut self, is_reduced: bool) {
+        self.reduced_motion = is_reduced;
+        // (A spinner that stood still turns again.)
+        self.schedule_redraw();
     }
 
     /// Whether the person can be told which app keeps the screen on, and stop
@@ -831,12 +882,15 @@ impl Comp {
         if c.keys {
             self.key_repeat_stop();
         }
-        // (The panel went with it: a word on that is of no use now.)
+        self.feed_unheard(i);
+        // (The panel went with it, and what lies beside the desktop's area: a word on
+        // those is of no use now.)
         let (mut awake, mut apps, mut restore, mut locks) = (Vec::new(), BTreeSet::new(), Vec::new(), false);
         for s in said {
             match s {
                 Said::Awake(s) => awake.push(s),
-                Said::Launcher(_) => {}
+                Said::Launcher(_) | Said::Area(_) => {}
+                Said::Motion(m) => self.motion_said(m.motion == Motion::Reduced),
                 Said::Apps(s) => _ = apps.insert(s),
                 Said::Restore(s) => restore.push(s),
                 Said::Lock(_) => locks = true,
@@ -958,6 +1012,14 @@ impl Comp {
     /// that has it.
     pub fn feed_launcher(&mut self) {
         if self.feed.conns.values().any(|c| c.launcher) {
+            self.feed_update();
+        }
+    }
+
+    /// The edge of the desktop's area goes in or back, or an ask for it is over
+    /// (edge.rs): the state of the piece that asks.
+    pub fn feed_area(&mut self) {
+        if self.feed.conns.values().any(|c| c.area) {
             self.feed_update();
         }
     }
@@ -1156,7 +1218,7 @@ impl Comp {
     }
 
     /// The state line of a piece of that kind.
-    fn feed_line(&self, (keys, awake, launcher, restores, may_lock, apps): Kind) -> String {
+    fn feed_line(&self, (keys, awake, launcher, restores, may_lock, area, apps): Kind) -> String {
         let mut v = match self.feed_focused().map(claims) {
             Some((app_id, title)) => serde_json::json!({"focus": {"app_id": app_id, "title": title}}),
             None => serde_json::json!({"focus": null}),
@@ -1188,6 +1250,9 @@ impl Comp {
         }
         if may_lock {
             v["canLock"] = self.can_lock().into();
+        }
+        if area {
+            v["area"] = self.edge.told();
         }
         v.to_string()
     }
@@ -1303,6 +1368,11 @@ mod tests {
         for bad in [&br#"{"lock":"open"}"#[..], br#"{"lock":true}"#, br#"{"lock":"now","unlock":"now"}"#, br#"{"unlock":"now"}"#] {
             assert_eq!(heard(&[bad, b"\n"].concat(), CHUNK), (0, Err(NOT_KNOWN)));
         }
+        // The desktop's area, and motion.
+        assert_eq!(heard(b"{\"area\":\"in\",\"end\":392}\n{\"area\":\"back\"}\n{\"motion\":\"reduced\"}\n{\"motion\":\"full\"}\n", CHUNK), (4, Ok(())));
+        for bad in [&br#"{"area":"in"}"#[..], br#"{"area":"in","end":0}"#, br#"{"motion":"none"}"#, br#"{"motion":true}"#, br#"{"motion":"full","area":"back"}"#] {
+            assert_eq!(heard(&[bad, b"\n"].concat(), CHUNK), (0, Err(NOT_KNOWN)));
+        }
         // The longest line, and one byte more, with and without its end.
         let long = |len: usize| [&stop[..], &vec![b' '; len - stop.len()]].concat();
         for n in [1, 100, CHUNK] {
@@ -1313,14 +1383,16 @@ mod tests {
     }
 
     #[test]
-    fn only_the_piece_that_may_lock_is_heard_on_it() {
-        // T1516.
-        for may_lock in [true, false] {
-            let (stream, theirs) = pair(true).unwrap();
-            UnixStream::from(theirs).write_all(b"{\"apps\":\"ask\"}\n{\"lock\":\"now\"}\n").unwrap();
-            let queue = Queue::new(String::new());
-            let mut c = Conn { stream, queue, watch: None, generation: 0, keys: true, awake: true, apps: true, restores: true, may_lock, launcher: true, is_heard: true, heard: Vec::new(), is_current: false, unread_since: None };
-            assert_eq!(c.hear().map(|said| said.len()), if may_lock { Ok(2) } else { Err(NOT_KNOWN) });
+    fn only_the_piece_that_may_say_a_word_is_heard_on_it() {
+        // T1516, and T1731.
+        for (may_lock, area) in [(true, true), (false, true), (true, false)] {
+            for (line, is_its) in [(&b"{\"lock\":\"now\"}\n"[..], may_lock), (b"{\"area\":\"back\"}\n", area), (b"{\"motion\":\"full\"}\n", area)] {
+                let (stream, theirs) = pair(true).unwrap();
+                UnixStream::from(theirs).write_all(&[b"{\"apps\":\"ask\"}\n", line].concat()).unwrap();
+                let queue = Queue::new(String::new());
+                let mut c = Conn { stream, queue, watch: None, generation: 0, keys: true, awake: true, apps: true, restores: true, may_lock, launcher: true, area, is_heard: true, heard: Vec::new(), is_current: false, unread_since: None };
+                assert_eq!(c.hear().map(|said| said.len()), if is_its { Ok(2) } else { Err(NOT_KNOWN) });
+            }
         }
     }
 

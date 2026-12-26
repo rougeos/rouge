@@ -29,12 +29,31 @@ Each entry says what changed, and one of:
 
 ## 2026-12-26
 
+- **New. Settings can read and change what a person said an app may do: `answersService` in
+  `@rouge-kit/system`** (T1744; [README](../packages/system/README.md#calling-a-service-of-the-systems),
+  with the switch as an example). Today one thing, notifications. Read it in a controller.
+  - `read(app?)` gives the apps and a `revision`, or says that there is no service (`noService`, which is
+    never "not allowed") or that it was not read.
+  - `save(app, answers, { revision })` ends as `kept` (show what it gives, not what was pressed),
+    `refused` with a reason, or `notKnown`. `changed` is that something, of any app, changed since your
+    read: read again, show it, and let the person press again. Never save again by itself.
+  - Nothing tells of a change yet: read again when your window becomes active, and after each save.
+  - `@rouge-kit/system/testing` has `startFakeAnswers` for tests and `fakeAnswers` for a canvas entry.
+  - The system's service is not in the image yet: until it is, every read is `noService`.
 - **New. An app that keeps `appsService.list` hears when to read it again** (T1448, T1527). `list` and
   `watch` both have `openMark`, a mark of the builds that are open now: when `watch` says another one than
   your `list`'s, read `list` again. It is a `Given`: compare the values, never the objects. Compare the two at each
   word of `watch` and when a `list` comes back, holding back only where your `list` had no mark, and never
   let an older `list` replace a newer one. When `watch`'s is missing, keep what you have
   ([os/docs/apps-service.md](../../os/docs/apps-service.md), "When an open app ends or starts").
+- **New. The clock opens the Control Center** (T1732), where the compositor can make room for it:
+  volume, brightness, the battery, Dark Mode and Accessibility. No app has anything to change.
+  `@rouge-kit/system` gains `brightness.display`, the built-in screen's light (`{ level }`, 0 to 1).
+- **New. Dark Mode, contrast, motion and the accent can be read and changed** (T1732): `appearance.settings`
+  of `@rouge-kit/system`, with `useSystemValue` and `useSystemWrite`, one key a write
+  (`{ colorScheme: "dark" }`; `undefined` is the default again). An app follows a change as before, by
+  itself: this is for a screen that shows or sets the choice, as Settings does. `noService` in a sandbox
+  and on a Mac.
 - **New. After a restart an app is told which windows to bring back** (T426, T1509; [app-structure.md](app-structure.md),
   "Launches"): a fifth kind of `Launch`, `{ kind: "restore", windows }`, the app's first one. On our desktop only.
   - **Act, in an app that keeps a row for each open window:** show for `restore` the rows that `windows` names, and
