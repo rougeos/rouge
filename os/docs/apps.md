@@ -21,7 +21,7 @@ Copy `os/elements/apps/files.bst`. What it does, in order:
 2. **The workspace.** `os/files/kit-launcher/node-modules.mjs` links the workspace's own packages (the root `package.json`'s `workspaces`, `apps/*` among them) and the build tools' npm packages (`kit/tools/*.bst`). There is no network in the sandbox and nothing comes from npm at build time. Every folder under `apps/` needs a `package.json`; kit's unit job runs the same resolver on every commit (`kit/tests/ci/image-resolver.sh`), so a tree it refuses is red there first.
 3. **The declaration.** The app's `package.json` `kit` section is read and checked for what the element relies on: the id, a window, and `runsWithoutWindow` for an app that stays with no window.
 4. **The build**, as the app's README says it: `kit-react build` from the app's folder, with `ESBUILD_BINARY_PATH` pointing at `kit/tools/esbuild.bst`'s binary.
-5. **The three session files**, written by the framework's command from the declaration, into an empty folder:
+5. **The three session files and the icon** (`kit.icon`), written by the framework's command from the declaration, into an empty folder:
 
    ```sh
    cd apps/<name>
@@ -38,6 +38,7 @@ Copy `os/elements/apps/files.bst`. What it does, in order:
    | `/usr/share/applications/<id>.desktop` | the command: `X-Rouge-OnBus=true`, by which our launcher calls the app on the bus. Every other launcher runs `Exec`, since one that ends at once cannot be identified by the app (T1315). An app with `kit.opensWithin` says `DBusActivatable=true` too, so that its caller hears a refusal (D504) |
    | `/usr/share/dbus-1/services/<id>.service` | the command: the bus starts the app through the user manager (`SystemdService=`), never by itself (`Exec=/bin/false`) |
    | `/usr/lib/systemd/user/app-<id>.service` | the command: the unit, in `app.slice`, named as spec 32 names an app's unit; for an app that runs without a window, started `--windowless`, restarted after a crash, ordered after `graphical-session.target` and stopped with it |
+   | `/usr/share/icons/hicolor/scalable/apps/<id>.svg` | the command: the app's icon, which its entry names (`Icon=<id>`; T869) |
 
 The bundle holds React, the reconciler, the scheduler and kit's icons; their licences are `kit/launcher.bst`'s, under `/usr/share/licenses/rouge-kit`. An app that bundles anything else installs its licence too.
 
@@ -144,10 +145,10 @@ What reads it: the session's background service (spec 32, section 3.1, and the c
 
 ## The checks
 
-- **At build time**, in the element: the commit, the declaration, the three files' names and the lines the session depends on; in `system-apps.bst`, each id against the image's apps. `os/tools/own-elements check` (in lint) fails on an element in no cache list; `os/tools/product-absent` on an app element in a product image.
+- **At build time**, in the element: the commit, the declaration, the four files' names and the lines the session depends on; in `system-apps.bst`, each id against the image's apps. `os/tools/own-elements check` (in lint) fails on an element in no cache list; `os/tools/product-absent` on an app element in a product image.
 - **The desktop entries' MIME cache** (lint, both architectures, `os/tools/desktop-entries-check`; [desktop-entries.md](desktop-entries.md)): the app's entry is in it with no step of its own. An entry that declares `MimeType=` is checked to be found by GIO for each kind, and refused if a kind is an executable, a shared library or a desktop entry (T576); Files declares `inode/directory` (apps T557), and its element checks that the generated entry says `MimeType=inode/directory;` and that its Exec ends with `--files %F`.
 - **In a running session**, integrity G8 (recorded by `t_play`, with G7, in the `graphics` group, x86_64), for Files:
-  - before the session, as root: the image's own copy of the framework's command writes the three files byte for byte as installed; modes and owners; the link and the drop-in; the list; `desktop-file-validate` on the entry;
+  - before the session, as root: the image's own copy of the framework's command, given the app's declaration and its installed icon, writes the four files byte for byte as installed; modes and owners; the link and the drop-in; the list; `desktop-file-validate` on the entry;
   - after sign-in: the unit active in `app.slice`, ordered after and part of `graphical-session.target` and wanted by it, its main process started `--windowless`, owning the app's name on the session bus, with no window;
   - before any launch, as the user: `gio mime inode/directory` names `com.rougeos.Files.desktop` as the default and among the registered applications; `gio open /usr`, outside Files' Home (`$HOME/user`), is refused: `gio` prints "this app opens only what is in Home" and exits 2 (Files declares `kit.opensWithin`, T630, T631), and no window opens for 10 s, the same process still running;
   - an `Activate` on `org.freedesktop.Application` (busctl, as the user) opens one window in that same process; a second `Activate`, and the strip's opener (a start from outside the unit), reach the same process and leave the one window;
