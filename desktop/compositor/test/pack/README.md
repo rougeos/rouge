@@ -7,7 +7,9 @@ as apps do (T1753). Unpack the pack that `job.sh` makes, then:
 
     ./run.sh --sharing
 
-Under ten minutes the first, about five the second. No root, nothing installed, no screen, session or setting touched: each run is
+    ./run.sh --ours
+
+Under ten minutes the first, about five each of the others. No root, nothing installed, no screen, session or setting touched: each run is
 a compositor of the pack's own that draws with this machine's card into a picture at 120 Hz. Close
 what else is heavy, keep the machine on mains power, and leave it alone while it runs.
 
@@ -35,6 +37,11 @@ strips over a window that draws, each blur on its own and with the steps shared,
 (`sharing.txt`). With one strip there is nothing to share: those scenes are the control (no blur
 in shared steps in either turn), not a result. "On its own" is today's compositor with the sharing off, not the build from before
 it.
+
+`./run.sh --ours` reads, at 5120x2880 mostly, the trial's plain windows against windows as our apps
+make them (content said to be opaque, a glass strip with our material at the left), by turns, with
+what each window had left out as covered and, where there is a blur, each step of the card's work
+(`ours.txt`).
 
 One pass in several hundred waits for the graphics driver, on each of the machines read so far, and
 how often goes by the number of hand-overs.

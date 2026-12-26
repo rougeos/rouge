@@ -4,6 +4,7 @@ its own, drawing with this machine's card; no screen, session or setting is touc
 
     python3 -I run.py [--seconds 8] [--windows card|shm] [--only TEXT]
     python3 -I run.py --sharing        the blurs' shared steps against each blur on its own
+    python3 -I run.py --ours           at 5120x2880, windows as our apps make them against plain ones
 
 Everything goes to out/ beside the pack: report.txt (also printed), all.json and the pictures.
 """
@@ -43,6 +44,12 @@ FENCES = ("6w-1blur-2560", 6, 0, 1, SMALL)
 # `--sharing`: one window that draws every picture, and this many translucent blurred strips over
 # it, side by side.
 SHARING = [(f"sharing-{n}blur-{size[0]}", 1, 0, 0, size, n) for size in (SMALL, LARGE) for n in (1, 3, 8)]
+# `--ours`: the trial's windows and windows as our apps make them, by turns. Ours say that their
+# content is opaque and have a see-through strip at the left, a sidebar's usual width, with our
+# material.
+OURS = [(f"ours-{n}w-{b}blur-{size[0]}", n, 0, b, size) for n, b, size in
+        [(n, b, LARGE) for b in (0, 1) for n in (1, 3, 6)] + [(3, 1, SMALL)]]
+SIDEBAR = 220
 TICKS = os.sysconf("SC_CLK_TCK")
 REPORT = []
 
@@ -115,9 +122,10 @@ def layer(shell, name, w, h, color, place, material):
 class Desktop:
     """One compositor with a scene's bar, dock and windows. The first `still` windows drew once."""
 
-    def __init__(self, scene, kind, fences=True):
+    def __init__(self, scene, kind, fences=True, glass=0):
         _, self.drawing, still, blur, size = scene[:5]
         self.kind = kind
+        self.window = (size[0] // 2 * 25 // 32, size[1] // 2 * 7 // 8)
         hc.SIZE = size
         points = (size[0] // 2, size[1] // 2)
         self.tmp = tempfile.TemporaryDirectory(prefix="rouge-pack-")
@@ -147,6 +155,10 @@ class Desktop:
                 said(app(f"toplevel {w} {h} {COLORS[k]}"), "a window")
                 app("shape radius 18")
                 app("shape commit")
+                if glass:
+                    said(app(f"material win rects 0 0 {glass} {h} 0"), "the glass strip")
+                    said(app("material win commit"), "the glass strip")
+                    said(app(f"opaque {glass} 0 {w - glass} {h}"), "what is opaque")
                 if not hc.wait_for(lambda: [x for x in asked(self.ctl, cmd="windows")["windows"] if x["id"] not in before and x["mapped"]], 10):
                     raise RuntimeError("a window did not open")
                 if kind == "card":
@@ -159,7 +171,7 @@ class Desktop:
                         said(answer, "THE CARD'S WAY COULD NOT BE HAD")
                         self.told += f"; window buffers {answer.split()[1]} at {' '.join(answer.split()[2:4])}"
             for k in range(still, still + self.drawing):
-                self.apps[k].p.stdin.write(f"draws 1000000 {self.logs[k]}\n" if kind == "card" else "damages 1 8192 32 1000000\n")
+                self.apps[k].p.stdin.write(f"draws 1000000 {self.logs[k]} {glass}\n" if kind == "card" else "damages 1 8192 32 1000000\n")
                 self.apps[k].p.stdin.flush()
             time.sleep(1.5)
             for k in range(still, still + self.drawing):
@@ -181,6 +193,21 @@ class Desktop:
             left, top = window["x"] + i % 4 * (w + gap), window["y"] + i // 4 * (h + gap)
             # The margin is counted from under the bar (28 points).
             layer(self.shell, f"blurred{i}", w, h, "10ffffff", f"anchor=tl margin={top - 28},0,0,{left}", True)
+
+    def left_out(self):
+        """Of each window, front to back, the million pixels that the last pass did not draw
+        because something in front says it is opaque there (the compositor's own count)."""
+        asked(self.ctl, cmd="frame_cost", mode="pixels")
+        time.sleep(0.6)
+        passes = asked(self.ctl, cmd="frame_cost")["cost"]["passes"]
+        asked(self.ctl, cmd="frame_cost", mode="off")
+        got = []
+        for e in passes.get("output", {}).get("last", []):
+            x, y, w, h = e["rect"]
+            if (w, h) == (self.window[0] * 2, self.window[1] * 2) and e["kind"] != "material":
+                there = max(0, min(x + w, hc.SIZE[0]) - max(x, 0)) * max(0, min(y + h, hc.SIZE[1]) - max(y, 0))
+                got.append((there - e["written"]) / 1e6)
+        return got
 
     def once(self, k):
         """Window `k` draws one picture more."""
@@ -390,6 +417,49 @@ def sharing(scene, kind, seconds, clocks):
     return {"scene": scene[0], "runs": runs}
 
 
+def ours(scene, kind, seconds, clocks):
+    """Windows as ours against the trial's plain ones, by turns: plain, ours, ours, plain."""
+    count, blur = scene[1], scene[3]
+    say(f"\n== {scene[0]}: {count} windows{', a blur on top (the dock)' if blur else ''}; ms, the 50th, 95th, 99th of 100 and the longest")
+    runs = []
+    for n, is_ours in enumerate((False, True, True, False), 1):
+        name = "as ours" if is_ours else "plain  "
+        d = Desktop(scene, kind, glass=SIDEBAR if is_ours else 0)
+        try:
+            run = watch(d, seconds)
+            run["commits"] = d.commits(run["offset"])
+            run["told"] = f"{d.told}; {d.layouts()}"
+            run["left_out"] = d.left_out()
+            times = None
+            # Each step of the card's work, in one turn of each kind.
+            if blur and n <= 2:
+                asked(d.ctl, cmd="card_times", mode="steps")
+                time.sleep(3)
+                times = asked(d.ctl, cmd="card_times")["times"]
+        finally:
+            d.close()
+        left = run["left_out"]
+        say(f"  run {n}, {name}: left out as covered, million pixels a window, front to back: "
+            + (" ".join(f"{v:.2f}" for v in left) or "not told"))
+        # One window has none in front of it. Else ours cover one another, or the turns say nothing.
+        if not left or (is_ours and count > 1 and not any(v > 0 for v in left)):
+            say(f"  THE WINDOWS ARE NOT AS MEANT in run {n} of {scene[0]}")
+        passes = run["passes"]
+        if len(passes) < 20:
+            raise RuntimeError(f"only {len(passes)} passes: not measured")
+        say(f"    the pass, the compositor's own  {four(p['ms'] for p in passes)}   CPU ms a pass {run['cpu_ms'] / len(passes):.2f}")
+        say(f"    to the card's fence             {four(p['whole'] for p in passes)}")
+        say(f"    an app's picture on the card    {four(c for _, c in run['commits'])}")
+        if times:
+            run["steps"] = times["card"]
+            steps = sorted(((v["median"], v["p99"], k) for k, v in times["card"].items() if v), reverse=True)
+            say("    the card's steps, ms at the middle and the 99th: "
+                + (", ".join(f"{k} {m:.2f}/{p:.2f}" for m, p, k in steps) or f"not told ({times['why']})"))
+        run["ours"] = is_ours
+        runs.append(run)
+    return {"scene": scene[0], "runs": runs}
+
+
 def rest(scene, kind, seconds, clocks):
     """Windows that drew once: what is done while nothing changes, and the first pictures after."""
     d = Desktop(scene, kind)
@@ -433,6 +503,7 @@ def main():
     ap.add_argument("--windows", choices=("card", "shm"), default="card", help="how the windows' pictures are made")
     ap.add_argument("--only", default="", help="only the scenes whose name holds this")
     ap.add_argument("--sharing", action="store_true", help="the blurs' shared steps against each on its own")
+    ap.add_argument("--ours", action="store_true", help="windows as our apps make them against plain ones")
     a = ap.parse_args()
     os.makedirs(OUT, exist_ok=True)
     start = time.monotonic()
@@ -448,6 +519,10 @@ def main():
     if a.sharing:
         say("each blur on its own is today's compositor with the sharing off, not the build from before it")
         wanted = [(sharing, s) for s in SHARING]
+        a.seconds = min(a.seconds, 4.0)
+    elif a.ours:
+        say(f"'as ours': each window says that its content is opaque and has a {SIDEBAR}-point glass strip with our material; 'plain' is the last trial's")
+        wanted = [(ours, s) for s in OURS]
         a.seconds = min(a.seconds, 4.0)
     else:
         wanted = [(scene_run, s) for s in SCENES] + [(scene_run, STILL), (rest, REST), (fences, FENCES)]
@@ -473,10 +548,10 @@ def main():
                 say("THIS IS NO CARD: the software painter. The times say nothing of a machine.")
     clocks.stop.set()
     say(f"\nTHE END after {time.monotonic() - start:.0f} s; {len(everything)} of {len(wanted)} scenes measured, {failed} not")
-    name = "sharing" if a.sharing else "report"
+    name = "sharing" if a.sharing else "ours" if a.ours else "report"
     with open(os.path.join(OUT, f"{name}.txt"), "w") as f:
         f.write("\n".join(REPORT) + "\n")
-    with open(os.path.join(OUT, f"{name if a.sharing else 'all'}.json"), "w") as f:
+    with open(os.path.join(OUT, f"{'all' if name == 'report' else name}.json"), "w") as f:
         json.dump(everything, f)
     return 1 if failed or not wanted else 0
 

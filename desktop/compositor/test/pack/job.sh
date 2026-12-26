@@ -47,6 +47,17 @@ grep -q '^THE END' "$W/sharing.log" && ! grep -qE 'NOT AS MEANT|sharing-1blur-25
   ! grep 'NOT MEASURED' "$W/sharing.log" | grep -qvE 'only [0-9]+ passes: not measured' &&
   grep -q 'steps shared .*(blurs in shared steps: 3)' "$W/sharing.log" &&
   grep -q 'each on its own (blurs in shared steps: 0)' "$W/sharing.log" || { tail -30 "$W/sharing.log"; bad=1; }
+echo "== windows as ours: what is covered is left out, and it is said when it is not"
+(unset XDG_RUNTIME_DIR; timeout 900 /var/tmp/try/speed/run.sh --ours --windows shm --seconds 2) >"$W/ours.log" 2>&1 || true
+grep -E '^== |left out as covered|NOT AS MEANT|NOT MEASURED|^THE END' "$W/ours.log" | cut -c1-200
+grep -q '^THE END' "$W/ours.log" && ! grep -q 'NOT AS MEANT' "$W/ours.log" &&
+  ! grep 'NOT MEASURED' "$W/ours.log" | grep -qvE 'only [0-9]+ passes: not measured' &&
+  grep -qE 'as ours: left out as covered.* [0-9]*\.?[0-9]*[1-9]' "$W/ours.log" || { tail -30 "$W/ours.log"; bad=1; }
+# The same with nothing said to be opaque: it must say that the windows are not as meant.
+sed -i '/what is opaque/d' /var/tmp/try/speed/compositor/test/pack/run.py
+(unset XDG_RUNTIME_DIR; timeout 300 /var/tmp/try/speed/run.sh --ours --windows shm --seconds 2 --only ours-3w-1blur-2560) >"$W/open.log" 2>&1 || true
+grep -E 'left out as covered|NOT AS MEANT' "$W/open.log" | cut -c1-200
+grep -q 'NOT AS MEANT' "$W/open.log" || { echo "it did not say so"; tail -20 "$W/open.log"; bad=1; }
 echo "== the card's way with no card: it must say so and fail"
 if (unset XDG_RUNTIME_DIR; timeout 300 /var/tmp/try/speed/run.sh --seconds 3 --only 1w-0blur-2560) >"$W/nocard.log" 2>&1; then echo "it did not fail"; bad=1; fi
 grep "COULD NOT BE HAD" "$W/nocard.log" | cut -c1-220 || { tail -20 "$W/nocard.log"; bad=1; }
