@@ -5,7 +5,7 @@ status: in-progress
 owner: t1558-installer
 area: os
 created: 2026-12-25
-updated: 2026-12-25T23:13Z
+updated: 2026-12-26T00:30Z
 parent: T1558
 ---
 
@@ -58,3 +58,8 @@ It is the second stage of the installer's design (T1558), after the engine (T155
 - 2026-12-25T23:01Z With the fix, the install in the mode ends installed on a 4 GiB VM: memory in use grew by about 440 MiB, memory-backed file systems by nothing. A smaller machine is being tried.
 - 2026-12-25T23:11Z Smallest memory tried: an install in the mode ends installed on a 1 GiB VM, so the refusal is under 900 MiB (to be measured again with the screens). A mount that fails: the stick says it cannot start and powers off.
 - 2026-12-25T23:13Z Correction of the space finding: the over 4 GB was my trial image, squashed into one layer. With the image's own layers the old call held 874 MiB in memory; with the fix, nothing. The new I4 check reads red on the old call.
+- 2026-12-25T23:16Z Pushed pieces a to e with the corrections; images, update tests and lint are running. Next: the second boot image and I9.
+- 2026-12-25T23:29Z Second boot image, stick maker and the I9 update-test part written; trying the stick's own script in a local VM before the push.
+- 2026-12-25T23:53Z Run of pieces a to e (51862961199): all passed but update part I, whose test disk failed to install on the runner (bootc: 'Expected pipeid for FinishPipe' importing a layer). Pushed pieces f and g.
+- 2026-12-26T00:14Z Disk space: removed this task's trial disks and trial VMs (about 59 GB, plus 11 GB of its cached sealed disks).
+- 2026-12-26T00:30Z Run 51867108011: all other parts pass, part I among them; the new part IS failed on three faults of the test itself (a console unit not listed, md members too small to be offered, the unit's own folder counted as a mount). Fixed and pushed.

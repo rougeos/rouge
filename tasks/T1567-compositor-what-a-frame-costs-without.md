@@ -5,7 +5,7 @@ status: in-progress
 owner: t1567-base-frame
 area: kit
 created: 2026-12-25
-updated: 2026-12-25T23:43Z
+updated: 2026-12-26T00:39Z
 parent: T1566
 ---
 
@@ -21,10 +21,10 @@ First the reading and the list, no change to what is drawn.
 
 ## Done when
 
-- [ ] For each of six scenes the pixels a frame writes and reads are counted, by what draws them, and how many of them nobody sees
+- [x] For each of six scenes the pixels a frame writes and reads are counted, by what draws them, and how many of them nobody sees
 - [ ] The processor's part of a frame is read by its steps, on both real machines
 - [ ] For each scene it is known whether the card shows an app's picture directly, and if not, the reason the library gives
-- [ ] A ranked list of what to cut on a page, with what each saves, accepted by the coordinator
+- [x] A ranked list of what to cut on a page, with what each saves, accepted by the coordinator
 - [ ] What is accepted is built, one change at a time, each with its reading before and after and pictures that do not differ
 
 ## Log
@@ -48,3 +48,25 @@ First the reading and the list, no change to what is drawn.
   - Step 2 plan sent to the coordinator; no code until it answers.
 - 2026-12-25T23:43Z Step 1's head 4e2165494 accepted; it is in the joint tree. Plan for step 2 accepted: an app that covers the screen is told what the screen itself takes, and its picture is then shown as it is; whatever lies over it is composed as today, the lock's cover above all. A trial on a virtual card comes first, two jobs at the most. Nothing new is told to apps before both outside readers have read it.
 - 2026-12-25T23:43Z Step 2 (an app over the whole screen shown from its own picture) started on branch kit/t1567-scanout: reading first, then at most two trial jobs on a virtual card.
+- 2026-12-25T23:51Z Trial on a virtual card (hosted jobs gh-51866139790, gh-51866520895): our compositor runs there with a plane for the pointer and spare planes.
+  - An app's full-screen picture was composed, not shown directly: the library refused it because its layout differs from ours.
+  - Sent to the coordinator with a proposal and a request for one more job.
+- 2026-12-25T23:54Z Third and last trial job (gh-51867185075) started, by the coordinator's word: the advice behind its switch, the app's buffer followed on the card's planes under a notification and the lock.
+  - Found by reading: the library also never shows an app's picture whose device it was not told, which no app tells; with the switch on we now set it.
+- 2026-12-26T00:08Z On the virtual card a full-screen app's own buffer is on the screen's plane with the switch on (gh-51867966385), never with it off.
+  - Under the lock's cover never; with a notification over it 6 of 145 samples still had it, order not kept, so not judged.
+  - Reported to the coordinator with what a lasting check would cost.
+- 2026-12-26T00:09Z Coordinator's yes to the lasting check, with six terms (order of frames, the flag, formats, a provoked refusal, a run without the device told). Started on kit/t1567-scanout after merging kit/joint-u.
+- 2026-12-26T00:13Z Lasting check written and pushed (c0bc37f34, [skip ci]): job scanout in desktop.yml (arm64, no container), test/scanout-check.py, feature scanout-check; format gate, layout compare, advice kept under another window, refusal count in frame_cost. Hosted build gh-51869279448 running.
+- 2026-12-26T00:21Z a748b512b6 builds and passes clippy with and without the check's feature (gh-51869530955). Whole desktop run 51870097538 started by hand, the new scanout job in it.
+- 2026-12-26T00:35Z The lasting check is green in a box on a virtual card: gh-51871216506, 33 PASS, 0 FAIL, its fault seen red. The job's first run in desktop.yml (51870097538) was red because the check's build gave the app no card node; repaired. Page lines written. A new desktop run follows.
+- 2026-12-26T00:37Z checked: For each of six scenes the pixels a frame writes and reads are counted, by what draws them, and how many of them nobody sees
+- 2026-12-26T00:37Z checked: A ranked list of what to cut on a page, with what each saves, accepted by the coordinator
+- 2026-12-26T00:37Z On main in 1f7469a97: `frame_cost` and the page with the counts and the ranked cuts; kit run 51867236382 and desktop run 51867239540, read job by job.
+  - At work: the first cut, an app over the whole screen shown from its own picture, behind a switch that is off.
+- 2026-12-26T00:37Z The first cut, an app over the whole screen shown from its own picture, passes its own check on a virtual card: 33 of 33 (gh-51871216506).
+  - With a notification, a menu, a second window or the lock's cover over it, no frame was the app's picture, from the first one that holds the thing over it.
+  - A deliberate fault and a refused commit are both seen; with the switch off nothing changes.
+  - Still to come: the whole desktop run on its last head, the system area's reading of the workflow, and both outside readers. It stays off until then.
+- 2026-12-26T00:38Z First desktop run 51870097538 (a748b512b6): the four arm64 parts, portal and touchpad green, scanout red (repaired since). Whole run 51872047687 started on 3668ae09b. os-coordinator asked to read the new job (message 10508).
+- 2026-12-26T00:39Z os-coordinator read the scanout job at 3668ae09b and finds it fine for main (message 10509); it did not judge scanout.rs. Its condition: the feature scanout-check is never a default nor turned on by another feature; ask again if the job ever needs a secret, a write token, a cache or a privileged container.

@@ -1,11 +1,11 @@
 ---
 id: T1555
 title: Windows: a menu that a browser opens on the press brings its window forward at once
-status: in-progress
+status: done
 owner: kit-coordinator
 area: kit
 created: 2026-12-25
-updated: 2026-12-25T22:34Z
+updated: 2026-12-25T23:52Z
 parent: T275
 ---
 
@@ -21,9 +21,9 @@ A design to try: a popup that the window's own app shows while the press is stil
 
 ## Done when
 
-- [ ] With the button still down, a window behind whose app opens a menu without a grab is in front, looks active and is named in the menu bar
+- [x] With the button still down, a window behind whose app opens a menu without a grab is in front, looks active and is named in the menu bar
 - [x] A drag out of a window behind still leaves it behind, and a tooltip that was up before the press brings no window forward
-- [ ] Checked with a real browser on the test PC
+- [x] Checked with a real browser on the test PC
 
 ## Log
 
@@ -47,3 +47,11 @@ A design to try: a popup that the window's own app shows while the press is stil
   - The check now tells the two apart: a refusal is told as the drag is asked for, a drag that began only when it is dropped (5c3cd5afc). The whole desktop run starts again on that tree; the kit run goes on, as nothing of it changed.
 - 2026-12-25T22:34Z On main in ed6cd2d95; kit run 51849175120 and desktop run 51856039379, read job by job.
   - Left: a real browser on the test PC, with the menu bar naming the window (items 1 and 3), at the system image's next pin.
+- 2026-12-25T23:52Z Tried by OS on a real machine with a real browser, in an image with the nineteenth build. The browser stood behind another app; the right button was pressed on its page and held. The window came forward with its menu, the menu bar named it, and it stayed so after the release. The same with nothing focused before.
+- 2026-12-25T23:52Z checked: With the button still down, a window behind whose app opens a menu without a grab is in front, looks active and is named in the menu bar
+- 2026-12-25T23:52Z checked: Checked with a real browser on the test PC
+- 2026-12-25T23:52Z done
+
+## Result
+
+On main since the nineteenth build (b7b9d52fb): a window behind comes forward when its app shows a menu under the held press, also when the app takes no pointer grab, as browsers do. Seen with a real browser on a real machine.

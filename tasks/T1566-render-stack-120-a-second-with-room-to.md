@@ -5,7 +5,7 @@ status: in-progress
 owner: kit-coordinator
 area: kit
 created: 2026-12-25
-updated: 2026-12-25T23:19Z
+updated: 2026-12-26T00:37Z
 ---
 
 ## Goal
@@ -44,3 +44,11 @@ The number for the room is the coordinator's proposal: under half of a refresh, 
   - At 5120x2880 with a scale of 1.5, drawing large and shrinking writes about 23 million pixels a frame, against 8 million at the exact scale.
   - So the scene's own drawing holds little to cut. A window with the material round its content is still to be counted.
   - An app's own frame (T1568, job 51861345401) has its first tables too; two of them say a small change draws the whole window, and that is being looked into before anything is concluded.
+- 2026-12-26T00:14Z One pack for each of the two real machines is handed to their coordinators: the blur step by step, a frame without blur, and an app's own frame, all from one commit (0bc692fd5), tried whole on a hosted runner of each processor type first.
+  - Its readings rank the cuts; they are told by message, not here.
+  - Two of the three first cuts are being tried before that, since they change what is drawn and not only how fast: an app tells the desktop only what changed (T1568), and a full-screen app is shown from its own picture (T1567), which works on a runner's virtual card, behind a switch that is off.
+- 2026-12-26T00:31Z Two faults of the measuring pack found on a real machine and repaired (dfc14e71f, kit/t1566-headless-card).
+  - A compositor without a screen offered apps shared memory only, so an app under it was drawn by the software driver although the machine has a card. It now offers what a session offers, only where a card draws.
+  - The timer of a whole pass reached the card with the next frame, so at a paced rate the wait was counted as work.
+  - A second pack is made for both kinds of machine and handed over.
+- 2026-12-26T00:37Z The three measuring tools are on main, with their pages; kit run 51867236382 and desktop run 51867239540, read job by job. The readings of the two real machines come next and rank the cuts.

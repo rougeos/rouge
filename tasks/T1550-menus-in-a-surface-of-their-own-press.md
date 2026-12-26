@@ -5,7 +5,7 @@ status: in-progress
 owner: t1550-held-press
 area: kit
 created: 2026-12-25
-updated: 2026-12-25T23:45Z
+updated: 2026-12-26T00:07Z
 parent: T535
 ---
 
@@ -104,3 +104,4 @@ It matters now, because the menus of the menu bar always open in a surface of th
 - 2026-12-25T23:18Z Proof of the last repair (gh-51861640640, hosted arm64, one runner by turns): select-keys 30/30 with it, 0/30 without; a move of no length after opening lights nothing in a surface (6/6 with, 0/6 without; the window passes both ways); held-strip and held-row 20/20. Whole kit run 51863064880 and desktop run 51863067997 at 87c0e9ccf started (a first pair was cancelled by me in between).
 - 2026-12-25T23:39Z Reader in a held press (gh-51864884388): a menu opened by a click tells the hovered rows, a held one told none, in a window and a surface. So it is a fault of the held way (not modal, so no focus); one line in menuList repairs it, being proven with its checks.
 - 2026-12-25T23:45Z Reader repair proven (gh-51864978546): overlay_surfaces 85/0 and shell_menus 37/0 with it; without it reader.held and reader.held-bar red in window and surface, 0 focus events for two rows against 6 (window) and 4 (surface) with it, the same as a click-opened menu with or without it. reader.held-after passes both ways: it guards only.
+- 2026-12-26T00:07Z The whole kit run on 87c0e9ccf (51863064880) read by the coordinator: 0 FAIL on both processor types and on both macOS runners, 5,996 names of checks, none of the 5,974 of long menus missing, 22 new ones, all of the held press. UNJUDGED only where expected (user namespaces and display scales a hosted runner does not have, and canvas.switch on a slow runner).

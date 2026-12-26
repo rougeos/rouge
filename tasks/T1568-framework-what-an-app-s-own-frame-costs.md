@@ -5,7 +5,7 @@ status: in-progress
 owner: t1568-app-frame
 area: kit
 created: 2026-12-25
-updated: 2026-12-25T23:45Z
+updated: 2026-12-26T00:37Z
 parent: T1566
 ---
 
@@ -23,7 +23,7 @@ First the reading and the list, no change to the framework.
 
 - [ ] The time of an app's frame is read by its steps, from the change in React to the picture handed over, for a scroll, an animation, typing and a resize, at three sizes up to 5K
 - [ ] It is known what is drawn again when a small part of a window changes, on the processor and on the card
-- [ ] A ranked list of what to cut, on a page, with what each saves and whether it survives the renderer's move in January (T385)
+- [x] A ranked list of what to cut, on a page, with what each saves and whether it survives the renderer's move in January (T385)
 - [ ] What is accepted is built, one change at a time, each with its reading before and after
 
 ## Log
@@ -35,3 +35,9 @@ First the reading and the list, no change to the framework.
 - 2026-12-25T23:36Z The page is written: kit/docs/proposals/app-frame-cost.md, on kit/t1568-app-frame. Figures from run gh-51863228565 (hosted, software drawing, 36 cases, none failed).
 - 2026-12-25T23:39Z Page and bench read whole; the bench accepted. One conclusion turned round: a frame that is drawn whole need not be told to the desktop as whole. The renderer has the means for the shell's surfaces already, and not for windows (read, not run). A plan for that is asked first; it comes before both other cuts, since it needs no memory and spares the desktop its work and its blur.
 - 2026-12-25T23:45Z The first cut is chosen and its plan accepted: a window tells the desktop only what differs from its last picture, also where it was drawn whole. The renderer does it for the shell's surfaces today, and gives no reason why not for windows; its newest version is the same. The check that decides compares pictures: after each step the desktop's own picture must be the same as one drawn anew.
+- 2026-12-25T23:53Z Bench and page ready to land: kit/t1568-app-frame at 77af79971 (gh-51866145374 passed, 12 cases). Present-damage patch for the fork and its picture check written on kit/t1568-told (453d3ba6b), being run (gh-51866817591).
+- 2026-12-25T23:55Z Bench and page accepted at 77af79971; both in the joint tree kit/joint-u.
+- 2026-12-26T00:08Z The told check's first job (gh-51866817591) is not a verdict: the patch built, but two pictures differed in every setup, told whole or not, by a caret's blink and by motion still running. The check now takes them at rest with a steady caret, and has runs without the planner that must pass. Second job: gh-51868745350.
+- 2026-12-26T00:37Z checked: A ranked list of what to cut, on a page, with what each saves and whether it survives the renderer's move in January (T385)
+- 2026-12-26T00:37Z On main in 05fb674bd: the bench of an app's own frame and the page with the ranked cuts; kit run 51867236382 and desktop run 51867239540, read job by job.
+  - At work: the first cut, a window tells the desktop only what differs from its last picture.

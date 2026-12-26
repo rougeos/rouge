@@ -5,7 +5,8 @@ status: in-progress
 owner: t322-smaller
 area: os
 created: 2026-12-21
-updated: 2026-12-25T23:15Z
+updated: 2026-12-26T00:24Z
+blocked: base/smaller is ready: waiting for the coordinator's word to push it
 ---
 
 ## Goal
@@ -35,3 +36,28 @@ Needs the owner's word, not asked yet (not urgent: 2.2 GB for the installer 'isn
   - The three choices for the owner (dictionaries, firmware for ARM laptops, translations) stay out of it.
 - 2026-12-25T23:15Z started
 - 2026-12-25T23:15Z Stage 1 started: measuring on today's images from CI's last main run, nothing built on the Mac.
+- 2026-12-25T23:35Z Stage 1 measured and proposed, waiting for the coordinator's answer.
+  - Cuts that lose nothing: about 200 MB of the compressed image (239 MB of the x86_64 download), 495 MB unpacked.
+  - Largest: an unread printer database (80 MB), Mesa's OpenCL (64), the older nouveau firmware (42).
+  - The installer disk carries freed blocks: fstrim makes the aarch64 one 40 MB smaller.
+  - Nothing built, nothing pushed.
+- 2026-12-25T23:35Z blocked: Stage 1 done: waiting for the coordinator's answer on the cuts
+- 2026-12-25T23:37Z unblocked
+- 2026-12-25T23:37Z Coordinator's decisions:
+  - All eleven cuts accepted. The ICD file goes with OpenCL; nothing may name a removed file.
+  - udisks2 on demand and fstrim in make-disk-subvol: yes, each small.
+  - Not taken: the netdev group.
+  - Compressed kernel modules: left (213 MB less on disk, 11.7 MB less download, a change of what is built and sealed).
+  - New: measure registry layers as zstd against gzip, and propose; do not switch.
+  - Build on base/smaller, local, no push yet.
+- 2026-12-25T23:37Z started
+- 2026-12-25T23:45Z Stage 2: three commits on base/smaller, not pushed: the eleven cuts with os/tools/image-absent, udisks2 on demand with its check in S1, fstrim in make-disk-subvol.
+  - Now measuring zstd against gzip for the registry's layers.
+- 2026-12-25T23:46Z fstrim checked on the aarch64 release disk: trimming the root partition alone takes its zstd -12 size from 2,001 to 1,961 MB.
+- 2026-12-26T00:23Z zstd measured, not switched. Product image as pushed: gzip 1,617 MB; zstd level 3 1,408; level 9 1,343 (17% less); level 19 1,284. Nvidia and TEST alike.
+  - Two pushes give one digest at every level. bootc 1.17.6 downloads no layer again when only the compression changes (shown on 12 layers).
+  - Branch base/smaller is ready to push, waiting for the coordinator's word. My scratch in the build machine is removed.
+- 2026-12-26T00:23Z blocked: base/smaller is ready: waiting for the coordinator's word to push it
+- 2026-12-26T00:24Z Read and accepted: eleven cuts, a check that keeps them out, the disk service started only when a program asks, and freed blocks no longer shipped in the release disk. It joins the next landing with T1570 and T274's script; one full run for all.
+  - The images are expected at about 1,105 MB (x86_64), 1,418 MB (aarch64) and 1,198 MB (Nvidia); the run says the real sizes.
+  - A newer compression for downloads was measured: 17 % less to download at a push time near today's. It is a task of its own, T1571.
