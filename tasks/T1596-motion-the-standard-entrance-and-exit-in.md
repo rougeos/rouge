@@ -5,8 +5,8 @@ status: in-progress
 owner: t291-motion-round
 area: kit
 created: 2026-12-26
-updated: 2026-12-26T14:55Z
-blocked: Ready to land at b633c4a46: waits for the coordinator's twenty-eighth build.
+updated: 2026-12-26T15:02Z
+blocked: Ready to land at be8554f28: waits for the coordinator's twenty-eighth build.
 preview: canvas kit/t1596-page-cost: The standard entrance and exit; The standard entrance and exit, with a blur; The standard entrance and exit, with a blur on the material
 ---
 
@@ -82,3 +82,8 @@ T203 lands on today's classes and takes the names when they are there.
   - Job gh-51964336429: canvas.switch three times whole, the first frames, pictures, and the opening of the three entries beside the old page and four other sizes.
   - first-frame.entries does not judge these entries: it opens the components' and prototypes' folders only, and skips what is declared as moving, as the old page was.
 - 2026-12-26T14:55Z preview: canvas kit/t1596-page-cost: The standard entrance and exit; The standard entrance and exit, with a blur; The standard entrance and exit, with a blur on the material
+- 2026-12-26T15:02Z Ready at be8554f28 on kit/t1596-page-cost, on the joint head ba8eb4ca0. Job gh-51964336429, arm64:
+  - canvas.switch passed three times whole. First visits, budget 6: without a blur 3.2 frames, with a blur on plain ground 2.8, on the material 3.9 to 4.0. The old page took 7.28 in the same job.
+  - Pictures of the three entries, light and dark, looked at and right.
+  - Not judged: first-frame.entries does not cover these entries. Not measured: x86_64, where the old page took 6.3 to 6.5 on a slow runner.
+- 2026-12-26T15:02Z blocked: Ready to land at be8554f28: waits for the coordinator's twenty-eighth build.

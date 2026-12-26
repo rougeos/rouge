@@ -5,7 +5,8 @@ status: in-progress
 owner: t1584-lost-key
 area: kit
 created: 2026-12-26
-updated: 2026-12-26T14:38Z
+updated: 2026-12-26T15:15Z
+blocked: Waits for the Tasks unit's own journal and exit status from an image run that loses the window (asked of the coordinator): 2,762 repeats on hosted runners showed nothing.
 ---
 
 ## Goal
@@ -46,3 +47,8 @@ Its service is gone by then, and the unit that started both says success. No ear
   - 4 processors: 1,221 rounds. 2 processors: 743 rounds. Cache empty and filled in equal halves.
   - What differs from the image, so far: the apps are plain children, not units of the user's manager; the compositor is headless, with no real card; the files read at start are warm; Tasks' sample folder can be written.
   - Now trying two of these one at a time: the sample folder read-only as under /usr, and the files put out of the page cache before each round.
+- 2026-12-26T15:15Z Two variants, each 4 processors: sample folder read-only as under /usr (gh-51962400293), 415 rounds, and files put out of the page cache before each round (gh-51962406647), 383 rounds. Nothing ended.
+  - In all 2,762 rounds no app ended. Not reproduced, and no cause known.
+  - Still untried: apps as transient units of a user's manager, a machine with a real card, and whatever else the image's session starts.
+  - The next thing that can say why is the Tasks unit's own journal and exit status from an image run.
+- 2026-12-26T15:15Z blocked: Waits for the Tasks unit's own journal and exit status from an image run that loses the window (asked of the coordinator): 2,762 repeats on hosted runners showed nothing.

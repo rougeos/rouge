@@ -5,7 +5,7 @@ status: in-progress
 owner: t378-toolkit-look
 area: kit
 created: 2026-12-23
-updated: 2026-12-26T14:51Z
+updated: 2026-12-26T15:05Z
 ---
 
 ## Goal
@@ -265,3 +265,9 @@ Lean: 1
 - 2026-12-26T14:51Z Both outside readers are done with the service's half; the coordinator has checked their points in the source
   - the repairs come as few commits on the same branch, each with a case that is seen red without it
   - first a few questions are answered from the sources and by a trial, then the code
+- 2026-12-26T15:05Z The service's repairs after the outside reading are on the branch (2525cdc2b), checks running
+  - a request beside another one, whose app's entry is still being read, now also goes to the next Files when one quits
+  - a Files that has given its name away keeps its two seconds for what it has
+  - Flatpak's answer counts only when it ends well, and a hanging one is ended after the five seconds, so the next app has its turn
+  - a save asks whether the person can read the folder; an empty HOME counts as none
+  - the page has three sentences more: errors behind Ending, the person's own entries, why the choice of rights holds in every folder

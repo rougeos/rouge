@@ -5,7 +5,7 @@ status: queued
 owner: kit-coordinator
 area: kit
 created: 2026-12-26
-updated: 2026-12-26T14:54Z
+updated: 2026-12-26T15:12Z
 parent: T1207
 ---
 
@@ -37,3 +37,11 @@ Keep the second connection used by watchExternal. Exclusive locking allowed a cl
   - As databases are opened today, a running app is ended at its first write (SIGBUS), and a new start gets a disk error.
   - With the shared index in memory both give a plain 'disk is full'.
 - 2026-12-26T14:54Z Confirmed by the apps coordinator: the installed Files is one process for each session, it opens windows.sqlite once, and its transfers' engine is in that process. A second process on the same database (another session, or a forced second copy of the app) is to get a clean "locked" answer, not a crash.
+- 2026-12-26T15:00Z From OS: Kit's candidate (the unix-excl way of opening) was tried on our own kernel, eighteen cases, one run each.
+  - On a full folder: a plain 'disk is full' at each write, reads go on, two connections of one process work, a new start opens, and writes work again once there is room. The small state database took every write.
+  - One hazard: if the app's own process opens its database file with a plain file read and closes it, the lock is gone. A second ordinary program can then get in, and rows that were acknowledged are lost while the check says ok.
+  - The results are in the last section of the trial's page.
+- 2026-12-26T15:12Z Built with T1699 on kit/t1694-full-disk: LiveDb.open opens a database for one process, with the log's index in memory, so a full disk is an error of the write. Tried by the OS on our own kernel in eighteen cases, by Files on its transfer queue in eight.
+  - The opening waits up to five seconds for the app's last start, which may still be ending: without it a quick restart was refused (seen).
+  - A database that several processes open says so (isShared); only the demo does. Files' own check read the running app's database from outside and now reads a copy.
+  - 58 tests of the package pass; five faults put back, each caught. Next: the real Files on Linux, then the twenty-ninth build.

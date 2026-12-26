@@ -5,7 +5,7 @@ status: in-progress
 owner: kit-coordinator
 area: kit
 created: 2026-12-22
-updated: 2026-12-26T14:19Z
+updated: 2026-12-26T15:06Z
 blocked: Step 3 is built and accepted; it lands after the second outside reading, which waits for T1487 (or 26 December). Steps 4 and 5 follow it. The pictures (step 6) wait for the answer on T1139.
 ---
 
@@ -286,3 +286,8 @@ Lean: 1
   - Hosted arm64 (a trial): 407 unit tests, windows_come_back 98, windows_return 79, sandboxed 40, clippy clean.
   - All 58 faults of the rules are caught, one at a time. Those of the wiring (38) are running.
   - Next: the coordinator reads, then the second outside reading.
+- 2026-12-26T15:06Z Step 3: the head for the second reading is d71b85a88 on kit/t426-disk.
+  - 38 faults were put into the wiring, one at a time: 33 were caught at once.
+  - For the other five there is one commit: three new or changed cases, one case that fails with its sentence and not by falling over, and one condition taken away that nothing needed.
+  - Hosted arm64 (a trial): 407 unit tests, windows_come_back 100, windows_return 79, sandboxed 40, clippy clean.
+  - Next: the coordinator starts the second reading. main is merged on the coordinator's word.
