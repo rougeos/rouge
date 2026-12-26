@@ -419,7 +419,7 @@ export const Sidebar: FC<SidebarProps> = props => {
     topInset = TOP_INSET, initialScroll, className, testID = "sidebar", forceState, shouldRevealChevrons = false,
     onSelect, onExpandedChange, onAction,
   } = props;
-  const isNameFaded = useContext(NameFadeContext);
+  const isNameFaded = useContext(NameFadeContext) !== "none";
   const forced = useForced(forceState);
   const [selOwn, setSelOwn] = useState<string | null>(defaultSelected);
   const [openOwn, setOpenOwn] = useState<readonly string[]>(defaultExpanded);

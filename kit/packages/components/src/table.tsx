@@ -797,7 +797,7 @@ export function Table<T>(props: TableProps<T>) {
     isFramed = false, shouldBounce = false, shouldAutoFocus, edit, reveal, contentKey, focusRing = "row", forceState, className, testID = "table",
     onSelectionChange, onSort, onColumnResize, onOpen, onKeyDown, onRowsInView,
   } = props;
-  const isNameFaded = useContext(NameFadeContext);
+  const isNameFaded = useContext(NameFadeContext) !== "none";
   const forced = useForced(forceState);
   // In the unified window's card, or framed, the list's bottom meets the rounded corners of a
   // frame that clips it: its scroll bar keeps clear of them at that end (10 pt corners, 10 - 5.5;

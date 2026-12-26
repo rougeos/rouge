@@ -617,8 +617,9 @@ export const List: FC<ListProps> = props => {
   const rowHeight = rowHeightGiven ?? (hasPeople ? AVATAR_ROW_HEIGHT : isTwoLine ? TWO_LINE_HEIGHT : ROW_HEIGHTS[size]);
   const isOnTitle = accessoryPlacement === "title" && isTwoLine;
   // A file's name keeps its end (T861): only a name cut at its end fades.
-  const isNameFaded = useContext(NameFadeContext);
-  const isTitleFaded = isNameFaded && titleCut === "end";
+  const fade = useContext(NameFadeContext);
+  const isTitleFaded = fade !== "none" && titleCut === "end";
+  const isPreviewFaded = fade === "all";
   const TitleText = titleCut === "middle" ? TitleWithEnds : Title;
   const LineTitleText = titleCut === "middle" ? LineTitleWithEnds : LineTitle;
   const order = useMemo(() => items.map((i) => i.id), [items]);
@@ -752,14 +753,14 @@ export const List: FC<ListProps> = props => {
                               {when(r.hasAccessory, <Accessory $ink={r.ink.is(...ROW_INKS)} $onTitle>{r.accessory}</Accessory>)}
                             </TextLine>
                             <TextLine role="none">
-                              <LineSubtitle $faded={isNameFaded} $ink={r.ink.is(...ROW_INKS)}>{r.subtitle}</LineSubtitle>
+                              <LineSubtitle $faded={isPreviewFaded} $ink={r.ink.is(...ROW_INKS)}>{r.subtitle}</LineSubtitle>
                               {when(r.hasBadge, <Badge role="none" $ink={r.ink.is(...ROW_INKS)}><BadgeText $ink={r.ink.is(...ROW_INKS)}>{r.badge}</BadgeText></Badge>)}
                             </TextLine>
                           </Texts>
                         ) : (
                           <Texts role="none">
                             <TitleText $faded={isTitleFaded} style={{ ...titleText, ...lower }}>{r.title}</TitleText>
-                            {when(r.hasSubtitle, <Subtitle $faded={isNameFaded} $ink={r.ink.is(...ROW_INKS)}>{r.subtitle}</Subtitle>)}
+                            {when(r.hasSubtitle, <Subtitle $faded={isPreviewFaded} $ink={r.ink.is(...ROW_INKS)}>{r.subtitle}</Subtitle>)}
                           </Texts>
                         )}
                         {isOnTitle ? undefined : when(r.hasBadge, <Badge role="none" $ink={r.ink.is(...ROW_INKS)}><BadgeText $ink={r.ink.is(...ROW_INKS)}>{r.badge}</BadgeText></Badge>)}

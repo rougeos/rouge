@@ -88,7 +88,7 @@ const FILE_COLUMNS: TableColumn<Document>[] = [
 //
 
 interface LongNamesProps {
-  readonly defaultCut?: "ellipsis" | "fade";
+  readonly defaultCut?: "ellipsis" | "all" | "names";
   readonly defaultWidth?: keyof typeof WIDTHS;
   readonly defaultGround?: "opaque" | "material";
 }
@@ -151,7 +151,7 @@ const Stack = tiwi.view`
 //
 
 export const LongNames: FC<LongNamesProps> = props => {
-  const { defaultCut = "fade", defaultWidth = "normal", defaultGround = "opaque" } = props;
+  const { defaultCut = "all", defaultWidth = "normal", defaultGround = "opaque" } = props;
   const [cut, setCut] = useState(defaultCut);
   const [width, setWidth] = useState(defaultWidth);
   const [ground, setGround] = useState(defaultGround);
@@ -161,7 +161,7 @@ export const LongNames: FC<LongNamesProps> = props => {
   return (
     <Page role="none">
       <Switches role="none">
-        <SegmentedControl label="Long names" options={[{ value: "ellipsis", label: "Ellipsis (Today)" }, { value: "fade", label: "Fade" }]} value={cut} onChange={setCut} testID="names-cut" />
+        <SegmentedControl label="Long names" options={[{ value: "ellipsis", label: "Ellipsis (Today)" }, { value: "all", label: "Fade" }, { value: "names", label: "Fade Names Only" }]} value={cut} onChange={setCut} testID="names-cut" />
         <SegmentedControl label="Width" options={[{ value: "normal", label: "Normal" }, { value: "narrow", label: "Narrow" }]} value={width} onChange={setWidth} testID="names-width" />
         <SegmentedControl label="Ground" options={[{ value: "opaque", label: "Opaque" }, { value: "material", label: "Material" }]} value={ground} onChange={setGround} testID="names-ground" />
       </Switches>
@@ -169,7 +169,7 @@ export const LongNames: FC<LongNamesProps> = props => {
         {isOverMaterial ? <Poster w={size.window + 48} h={2 * HEIGHT + 72} seed={3} label="Long names" /> : undefined}
         <WindowChromeContext.Provider value={isOverMaterial ? { material: MATERIAL } : {}}>
           <SelectionLookContext.Provider value={{ focus: true }}>
-            <NameFadeContext.Provider value={cut === "fade"}>
+            <NameFadeContext.Provider value={cut === "ellipsis" ? "none" : cut}>
               {/* The rows are templates, made once: built again when the choice changes. */}
               <Windows key={cut} role="none">
                 <WindowFrame title="Conversations" layout="unified" width={size.window} height={HEIGHT} testID="names-chat">

@@ -2,4 +2,5 @@
 // canvas's comparison sets it; it goes when the owner has chosen.
 import { createContext } from "react";
 
-export const NameFadeContext = createContext(false);
+// `all`: the preview line under a name fades too.
+export const NameFadeContext = createContext<"none" | "names" | "all">("none");
