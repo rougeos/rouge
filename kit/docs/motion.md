@@ -182,8 +182,9 @@ These limit how fully a purpose can be written today; none changes the values.
   springs, their size and their blur, frame by frame, and with reduced motion a fade alone.
 - The canvas, Foundations / Motion: "Motion: the standard set (compare)" plays each purpose on a
   real motion beside the other sets and the references; "Motion: the curves, plotted (compare)"
-  draws them. "The standard entrance and exit" shows the two, without and with the blur, on a small,
-  a middle and a large panel, on plain ground and on the material.
+  draws them. "The standard entrance and exit" shows the two on a small, a middle and a large panel,
+  on plain ground and on the material; the two entries after it, "…, with a blur" and "…, with a
+  blur on the material", show them with the blur.
 
 ## Appendix: where motion is today
 

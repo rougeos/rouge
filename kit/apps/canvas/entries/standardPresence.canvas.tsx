@@ -1,8 +1,10 @@
 // The standard entrance and exit (D229, T1596; docs/motion.md), by the names an app takes them by:
 // `enter-standard` and `exit-standard`, and each with `-blur`. A small, a middle and a large panel
-// appear and leave, without the blur and with it beside each other, on plain ground and in the
-// material over a picture, every two seconds or by the button. The two move alike; the blur goes by
-// each panel's size.
+// appear and leave, on plain ground and in the material over a picture, every two seconds or by the
+// button. The two move alike; the blur goes by each panel's size.
+//
+// Three entries, not one page: every panel enters as its page opens, and with all twelve on one the
+// first picture took the software painter 120 ms. A panel at rest costs nothing for its names.
 import { useEffect, type FC } from "react";
 import { entry, isSnapshot, knob, setKnobs, useKnobs } from "@rouge-kit/canvas";
 import { tiwi } from "@rouge-kit/style";
@@ -13,11 +15,11 @@ import { bellCheck } from "@rouge-kit/icons";
 // Types.
 //
 
-type Ground = (typeof GROUNDS)[number]["id"];
+type Ground = typeof PLAIN | typeof MATERIAL;
 
-type Size = (typeof SIZES)[number];
+type Size = "small" | "middle" | "large" | "lesser";
 
-type Presence = (typeof PRESENCES)[number]["id"];
+type Presence = "plain" | "blur";
 
 //
 // Constants.
@@ -25,32 +27,39 @@ type Presence = (typeof PRESENCES)[number]["id"];
 
 const CYCLE_MS = 2000;
 
-const GROUNDS = [
-  { id: "plain", label: "On plain ground" },
-  { id: "material", label: "On the blurred material" },
-] as const;
+const PLAIN = { id: "plain", label: "On plain ground" } as const;
 
-const SIZES = ["small", "middle", "large"] as const;
+const MATERIAL = { id: "material", label: "On the blurred material" } as const;
 
-const PRESENCES = [
-  { id: "plain", label: "Without a blur" },
-  { id: "blur", label: "With a blur" },
-] as const;
+const SIZES: readonly Size[] = ["small", "middle", "large"];
+
+// On the material with a blur the large panel is a lesser one, with the same 12 points of blur: the
+// two together cost the software painter the most.
+const LESSER_SIZES: readonly Size[] = ["small", "middle", "lesser"];
 
 const LINES = ["Rename", "Duplicate", "Move to…", "Share", "Delete"] as const;
+
+const MOTION_NOTE = "In over 0.25 seconds from 96% of its size, out over 0.2 seconds. Under reduced motion it only fades.";
+
+const BLUR_NOTE = "It moves as the one without a blur does, and also blurs as it fades, by its size: 3.5 points for the small panel, 8 for the middle one and 12, the most, for the large one. Under reduced motion it only fades.";
+
+const OPTIONS = { group: "Foundations/Motion", size: "content", moving: true, keywords: ["appear", "leave", "blur"] } as const;
 
 //
 // Props.
 //
 
 interface SpecimenProps {
-  readonly ground: Ground;
+  readonly ground: Ground["id"];
   readonly size: Size;
   readonly presence: Presence;
 }
 
-interface AllGroundsProps {
-  readonly isShown: boolean;
+interface StandardPresencePageProps {
+  readonly note: string;
+  readonly grounds: readonly Ground[];
+  readonly sizes: readonly Size[];
+  readonly presence: Presence;
 }
 
 //
@@ -59,14 +68,14 @@ interface AllGroundsProps {
 
 const Page = tiwi(Column)`
   gap-5
-  w-[1180px]
+  w-[620px]
 `;
 
 const Note = tiwi.text`
   text-sm
   text-secondary
   whitespace-normal
-  w-[760px]
+  w-[620px]
 `;
 
 const Controls = tiwi(Row)`
@@ -93,7 +102,7 @@ const GroundBox = tiwi(Column)`
   relative
   overflow-hidden
   gap-4
-  w-[580px]
+  w-[300px]
   p-5
   rounded-xl
   corner-continuous
@@ -121,39 +130,23 @@ const Shape = tiwi.view`
   ${{
     at: {
       top: `
-        left-[90px]
-        top-[40px]
-        size-[190px]
+        left-[70px]
+        top-[-30px]
+        size-[150px]
         bg-amber-400
       `,
       middle: `
-        left-[250px]
-        top-[190px]
+        left-[180px]
+        top-[90px]
         size-[150px]
         bg-sky-400
       `,
       bottom: `
-        left-[390px]
-        top-[250px]
+        left-[-40px]
+        top-[190px]
         size-[170px]
         bg-rose-400
       `,
-    },
-  }}
-`;
-
-const Pair = tiwi(Row)`
-  gap-5
-`;
-
-const PresenceName = tiwi.text`
-  w-[260px]
-  text-xs
-
-  ${{
-    ground: {
-      plain: `text-secondary`,
-      material: `text-white/80`,
     },
   }}
 `;
@@ -167,6 +160,7 @@ const Place = tiwi(Row)`
       small: `h-[28px]`,
       middle: `h-[64px]`,
       large: `h-[240px]`,
+      lesser: `h-[140px]`,
     },
   }}
 `;
@@ -209,6 +203,13 @@ const Panel = tiwi(Column)`
         gap-1
         w-[260px]
         h-[240px]
+        p-4
+        rounded-2xl
+      `,
+      lesser: `
+        gap-1
+        w-[200px]
+        h-[140px]
         p-4
         rounded-2xl
       `,
@@ -265,45 +266,18 @@ const Specimen: FC<SpecimenProps> = props => {
           </Column>
         </Notice>
       )}
-      {size === "large" && (
+      {(size === "large" || size === "lesser") && (
         <>
           <Title>Options</Title>
-          {LINES.map((line) => <Item key={line}><Line>{line}</Line></Item>)}
+          {LINES.slice(0, size === "large" ? 5 : 2).map((line) => <Item key={line}><Line>{line}</Line></Item>)}
         </>
       )}
     </Panel>
   );
 };
 
-const AllGrounds: FC<AllGroundsProps> = props => {
-  const { isShown } = props;
-  return (
-    <Grounds>
-      {GROUNDS.map(({ id: ground, label }) => (
-        <GroundColumn key={ground}>
-          <GroundName>{label}</GroundName>
-          <GroundBox $ground={ground}>
-            {ground === "material" && (["top", "middle", "bottom"] as const).map((at) => <Shape key={at} $at={at} />)}
-            <Pair>
-              {PRESENCES.map((p) => <PresenceName key={p.id} $ground={ground}>{p.label}</PresenceName>)}
-            </Pair>
-            {SIZES.map((size) => (
-              <Pair key={size}>
-                {PRESENCES.map(({ id: presence }) => (
-                  <Place key={presence} $size={size}>
-                    {isShown && <Specimen ground={ground} size={size} presence={presence} />}
-                  </Place>
-                ))}
-              </Pair>
-            ))}
-          </GroundBox>
-        </GroundColumn>
-      ))}
-    </Grounds>
-  );
-};
-
-const StandardPresencePage: FC = () => {
+const StandardPresencePage: FC<StandardPresencePageProps> = props => {
+  const { note, grounds, sizes, presence } = props;
   const k = useKnobs({
     shown: knob<boolean>(true, [true, false]),
     cycle: knob<boolean>(true, [true, false]),
@@ -319,12 +293,26 @@ const StandardPresencePage: FC = () => {
 
   return (
     <Page>
-      <Note>Whatever appears or leaves takes one of these two. Both move alike: in over 0.25 seconds from 96% of their size, out over 0.2 seconds. With a blur, a panel also blurs as it fades, by its size: 3.5 points for the small one, 8 for the middle one and 12, the most, for the large one. Under reduced motion both only fade.</Note>
+      <Note>{note}</Note>
       <Controls>
         <Button testID="sp-toggle" onPress={() => setKnobs({ cycle: false, shown: !k.shown })}>{k.shown ? "Hide" : "Show"}</Button>
         <Checkbox isChecked={k.cycle} testID="sp-cycle" onChange={(isOn) => setKnobs({ cycle: isOn })}>Every two seconds</Checkbox>
       </Controls>
-      <AllGrounds isShown={k.shown} />
+      <Grounds>
+        {grounds.map(({ id: ground, label }) => (
+          <GroundColumn key={ground}>
+            <GroundName>{label}</GroundName>
+            <GroundBox $ground={ground}>
+              {ground === "material" && (["top", "middle", "bottom"] as const).map((at) => <Shape key={at} $at={at} />)}
+              {sizes.map((size) => (
+                <Place key={size} $size={size}>
+                  {k.shown && <Specimen ground={ground} size={size} presence={presence} />}
+                </Place>
+              ))}
+            </GroundBox>
+          </GroundColumn>
+        ))}
+      </Grounds>
     </Page>
   );
 };
@@ -333,4 +321,20 @@ const StandardPresencePage: FC = () => {
 // Entries.
 //
 
-export const StandardPresence = entry("The standard entrance and exit", () => <StandardPresencePage />, { group: "Foundations/Motion", size: "content", moving: true, keywords: ["appear", "leave", "blur"] });
+export const StandardPresence = entry(
+  "The standard entrance and exit",
+  () => <StandardPresencePage note={MOTION_NOTE} grounds={[PLAIN, MATERIAL]} sizes={SIZES} presence="plain" />,
+  OPTIONS,
+);
+
+export const StandardPresenceBlur = entry(
+  "The standard entrance and exit, with a blur",
+  () => <StandardPresencePage note={BLUR_NOTE} grounds={[PLAIN]} sizes={SIZES} presence="blur" />,
+  OPTIONS,
+);
+
+export const StandardPresenceBlurMaterial = entry(
+  "The standard entrance and exit, with a blur on the material",
+  () => <StandardPresencePage note={BLUR_NOTE} grounds={[MATERIAL]} sizes={LESSER_SIZES} presence="blur" />,
+  OPTIONS,
+);
