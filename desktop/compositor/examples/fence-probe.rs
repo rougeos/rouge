@@ -5,7 +5,8 @@
 //!
 //! `fence-probe NODE`, one command a line, one answer a line, `ok size=WxH frames=N` (the last
 //! size a toplevel was told, and the frame callbacks answered) or `error WHY`:
-//!   open W H RRGGBB                 the window, with a finished picture
+//!   open W H RRGGBB [framed]        the window, with a finished picture; `framed`: with our
+//!                                   frame around it, whose edges resize it
 //!   commit W H RRGGBB [held]        its next picture
 //!   child W H RRGGBB [held]         a synchronized subsurface at (10, 10), committed
 //!   popup RRGGBB                    a popup of 200x120 at (20, 20) whose first picture is held
@@ -31,6 +32,7 @@ use wayland_client::{
 };
 use wayland_protocols::{
     wp::linux_dmabuf::zv1::client::{zwp_linux_buffer_params_v1::{self, ZwpLinuxBufferParamsV1}, zwp_linux_dmabuf_v1::ZwpLinuxDmabufV1},
+    xdg::decoration::zv1::client::{zxdg_decoration_manager_v1::ZxdgDecorationManagerV1, zxdg_toplevel_decoration_v1::{self, ZxdgToplevelDecorationV1}},
     xdg::shell::client::{
         xdg_popup::XdgPopup, xdg_positioner::XdgPositioner, xdg_surface::{self, XdgSurface}, xdg_toplevel::{self, XdgToplevel},
         xdg_wm_base::{self, XdgWmBase},
@@ -146,6 +148,10 @@ fn main() {
             "open" => {
                 let t = shell.get_toplevel(&qh, ());
                 t.set_app_id("org.rouge.Held".into());
+                if words.get(4) == Some(&"framed") {
+                    let manager: ZxdgDecorationManagerV1 = globals.bind(&qh, 1..=1, ()).expect("zxdg_decoration_manager_v1");
+                    manager.get_toplevel_decoration(&t, &qh, ()).set_mode(zxdg_toplevel_decoration_v1::Mode::ServerSide);
+                }
                 top = Some(t);
                 surface.commit();
                 while state.configures == 0 {
@@ -259,6 +265,8 @@ impl Dispatch<WlRegistry, GlobalListContents> for State {
     fn event(_: &mut Self, _: &WlRegistry, _: <WlRegistry as wayland_client::Proxy>::Event, _: &GlobalListContents, _: &Connection, _: &QueueHandle<Self>) {}
 }
 delegate_noop!(State: ignore WlCompositor);
+delegate_noop!(State: ignore ZxdgDecorationManagerV1);
+delegate_noop!(State: ignore ZxdgToplevelDecorationV1);
 delegate_noop!(State: ignore WlSubcompositor);
 delegate_noop!(State: ignore WlSubsurface);
 delegate_noop!(State: ignore XdgPositioner);

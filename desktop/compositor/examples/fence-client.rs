@@ -62,6 +62,7 @@ fn main() {
             (db, buffer)
         })
         .collect();
+    #[allow(clippy::chunks_exact_to_as_chunks)]
     let fill = |db: &mut drm::control::dumbbuffer::DumbBuffer, color: u32| {
         let mut map = card.map_dumb_buffer(db).expect("map");
         for p in map.chunks_exact_mut(4) {
