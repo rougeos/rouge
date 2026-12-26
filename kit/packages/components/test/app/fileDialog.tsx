@@ -264,7 +264,8 @@ const FolderChooser: FC<FolderChooserProps> = props => {
 };
 
 const FileDialog: FC<FileDialogProps> = props => {
-  const { request, turn, answer } = props.asked;
+  const { asked } = props;
+  const { request, turn, answer } = asked;
   const registry = useCommandRegistry(KEYMAP);
   const cancel = () => answer({ kind: "canceled" });
   const title = request.title ?? "Open";
