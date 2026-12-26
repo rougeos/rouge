@@ -4698,6 +4698,8 @@ def machine_sleeps(renderer, target, work):
         kept = stays([False, True, False, True], 0.5)
         someone()
         r = comes([False, True, False, True, False])
+        # (The unit's word comes on a socket of its own, a moment later.)
+        wait_for(lambda: watched()[-1] == OFF, 2)
         n = len(watched())
         says(kept and r[-1] is False and stays(r, 2.5) and len(watched()) == n, f"never: what was said stays until somebody comes, and then it is not said again: {hints()}")
         t0 = time.monotonic()
