@@ -19,9 +19,10 @@
 import type { Icon as IconData } from "@rouge-kit/icons";
 import { native, TemplateList, when } from "@rouge-kit/react";
 import { tiwi } from "@rouge-kit/style";
-import { useLayoutEffect, useMemo, useRef, type FC } from "react";
+import { useContext, useLayoutEffect, useMemo, useRef, type FC } from "react";
 import { CutTextTooltip } from "./cutTextTooltip.tsx";
 import type { FocusRingPlacement } from "./focus.ts";
+import { NameFadeContext } from "./nameFade.ts";
 import { useForced, type ForcedState } from "./preview.tsx";
 import { type ControlSize, DEFAULT_SIZE, labelStyle, useMetrics } from "./scale.ts";
 import { runPosition, SELECTABLE_KEYS, useSelectable } from "./selectable.ts";
@@ -399,6 +400,10 @@ const Title = tiwi.text`
   w-full
   min-w-0
   truncate
+
+  ${{
+    faded: "truncate-fade",
+  }}
 `;
 
 const TitleWithEnds = tiwi(Title)`
@@ -414,6 +419,7 @@ const Subtitle = tiwi.text`
   leading-[15px]
 
   ${{
+    faded: "truncate-fade",
     ink: {
       none: "",
       contrast: `
@@ -516,6 +522,10 @@ const LineTitle = tiwi.text`
   w-0
   min-w-0
   truncate
+
+  ${{
+    faded: "truncate-fade",
+  }}
 `;
 
 const LineTitleWithEnds = tiwi(LineTitle)`
@@ -532,6 +542,7 @@ const LineSubtitle = tiwi.text`
   leading-[15px]
 
   ${{
+    faded: "truncate-fade",
     ink: {
       none: "",
       contrast: `
@@ -605,6 +616,9 @@ export const List: FC<ListProps> = props => {
   const hasPeople = useMemo(() => items.some((i) => i.avatar), [items]);
   const rowHeight = rowHeightGiven ?? (hasPeople ? AVATAR_ROW_HEIGHT : isTwoLine ? TWO_LINE_HEIGHT : ROW_HEIGHTS[size]);
   const isOnTitle = accessoryPlacement === "title" && isTwoLine;
+  // A file's name keeps its end (T861): only a name cut at its end fades.
+  const isNameFaded = useContext(NameFadeContext);
+  const isTitleFaded = isNameFaded && titleCut === "end";
   const TitleText = titleCut === "middle" ? TitleWithEnds : Title;
   const LineTitleText = titleCut === "middle" ? LineTitleWithEnds : LineTitle;
   const order = useMemo(() => items.map((i) => i.id), [items]);
@@ -734,18 +748,18 @@ export const List: FC<ListProps> = props => {
                         {isOnTitle ? (
                           <Texts role="none">
                             <TextLine role="none">
-                              <LineTitleText style={titleText}>{r.title}</LineTitleText>
+                              <LineTitleText $faded={isTitleFaded} style={titleText}>{r.title}</LineTitleText>
                               {when(r.hasAccessory, <Accessory $ink={r.ink.is(...ROW_INKS)} $onTitle>{r.accessory}</Accessory>)}
                             </TextLine>
                             <TextLine role="none">
-                              <LineSubtitle $ink={r.ink.is(...ROW_INKS)}>{r.subtitle}</LineSubtitle>
+                              <LineSubtitle $faded={isNameFaded} $ink={r.ink.is(...ROW_INKS)}>{r.subtitle}</LineSubtitle>
                               {when(r.hasBadge, <Badge role="none" $ink={r.ink.is(...ROW_INKS)}><BadgeText $ink={r.ink.is(...ROW_INKS)}>{r.badge}</BadgeText></Badge>)}
                             </TextLine>
                           </Texts>
                         ) : (
                           <Texts role="none">
-                            <TitleText style={{ ...titleText, ...lower }}>{r.title}</TitleText>
-                            {when(r.hasSubtitle, <Subtitle $ink={r.ink.is(...ROW_INKS)}>{r.subtitle}</Subtitle>)}
+                            <TitleText $faded={isTitleFaded} style={{ ...titleText, ...lower }}>{r.title}</TitleText>
+                            {when(r.hasSubtitle, <Subtitle $faded={isNameFaded} $ink={r.ink.is(...ROW_INKS)}>{r.subtitle}</Subtitle>)}
                           </Texts>
                         )}
                         {isOnTitle ? undefined : when(r.hasBadge, <Badge role="none" $ink={r.ink.is(...ROW_INKS)}><BadgeText $ink={r.ink.is(...ROW_INKS)}>{r.badge}</BadgeText></Badge>)}

@@ -65,3 +65,5 @@ export { ROW_INKS, rowInk, SelectionLookContext, selectionFamily, useSelectionLo
 export { accentInk, contrast, luminance, over } from "./accent-ink.ts";
 export { CodeView, COPIED_MS, type CodeViewProps } from "./codeView.tsx";
 export { drawnRuns, tokenize, type SyntaxLanguage, type TokenKind, type Token, type TokenLines } from "./syntax.ts";
+// Trial (T1626), until the owner has chosen.
+export { NameFadeContext } from "./nameFade.ts";

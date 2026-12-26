@@ -99,11 +99,12 @@ import {
   axis, Image, native, step, TemplateList, when, within, type AdjustEvent, type DecodedImage, type DragEvent, type HostNode, type KeyDownEvent,
 } from "@rouge-kit/react";
 import { tiwi } from "@rouge-kit/style";
-import { createRef, useCallback, useLayoutEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from "react";
+import { createRef, useCallback, useContext, useLayoutEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from "react";
 import { CellField } from "./cellField.tsx";
 import { CutTextTooltip } from "./cutTextTooltip.tsx";
 import { Draggable } from "./draggable.tsx";
 import type { FocusRingPlacement } from "./focus.ts";
+import { NameFadeContext } from "./nameFade.ts";
 import { useForced, type ForcedState } from "./preview.tsx";
 import { type ControlSize, DEFAULT_SIZE, labelStyle, useMetrics } from "./scale.ts";
 import { runPosition, SELECTABLE_KEYS, useSelectable } from "./selectable.ts";
@@ -767,6 +768,10 @@ const CellText = tiwi.text`
   grow
   min-w-0
   truncate
+
+  ${{
+    faded: "truncate-fade",
+  }}
 `;
 
 const CellTextWithEnds = tiwi(CellText)`
@@ -792,6 +797,7 @@ export function Table<T>(props: TableProps<T>) {
     isFramed = false, shouldBounce = false, shouldAutoFocus, edit, reveal, contentKey, focusRing = "row", forceState, className, testID = "table",
     onSelectionChange, onSort, onColumnResize, onOpen, onKeyDown, onRowsInView,
   } = props;
+  const isNameFaded = useContext(NameFadeContext);
   const forced = useForced(forceState);
   // In the unified window's card, or framed, the list's bottom meets the rounded corners of a
   // frame that clips it: its scroll bar keeps clear of them at that end (10 pt corners, 10 - 5.5;
@@ -1089,7 +1095,7 @@ export function Table<T>(props: TableProps<T>) {
             >
               {field ? undefined : <Cursor role="none" $cur={r.isCursor} />}
               {cols.map((c, i) => {
-                const T = c.isNumeric ? CellNumber : c.cut === "middle" ? CellTextWithEnds : CellText;
+                const T = c.isNumeric ? CellNumber : CellTextWithEnds;
                 const icon = <Glyph glyph={r.g0!} filled={isIconFilled} stroke={1.75} />;
                 return (
                   <Cell key={c.id} role="gridcell" testID={built.current!.has(c.id) ? `${testID}-${r.key}-${c.id}` : undefined} style={widthStyle(c)} bind={widthBind(c, 0)}>
@@ -1099,7 +1105,9 @@ export function Table<T>(props: TableProps<T>) {
                         {pictureOf ? when(r.p0, <Picture source={{ pixels: r.p0! }} testID={`${testID}-${r.key}-picture`} isDecorative />) : undefined}
                       </CellIcon>
                     ) : undefined}
-                    {field?.column === c.id ? field.content : <T style={lower}>{r[CELLS[i]!]}</T>}
+                    {field?.column === c.id ? field.content
+                      : c.isNumeric || c.cut === "middle" ? <T style={lower}>{r[CELLS[i]!]}</T>
+                      : <CellText $faded={isNameFaded} style={lower}>{r[CELLS[i]!]}</CellText>}
                   </Cell>
                 );
               })}

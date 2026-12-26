@@ -32,7 +32,8 @@ import type { Icon as IconData } from "@rouge-kit/icons";
 import { chevronDown, chevronRight } from "@rouge-kit/icons";
 import { native, TemplateList, when, type HostNode, type KeyDownEvent, type ScrollPlace } from "@rouge-kit/react";
 import { tiwi } from "@rouge-kit/style";
-import { useCallback, useMemo, useRef, useState, type FC } from "react";
+import { useCallback, useContext, useMemo, useRef, useState, type FC } from "react";
+import { NameFadeContext } from "./nameFade.ts";
 import { useForced, type ForcedState } from "./preview.tsx";
 import { useKeepInView } from "./selectable.ts";
 import { ROW_INKS, selectionShowsFocus, useFocusPreview, useSelectionLook, type RowInk, type SelectionLook } from "./selection-look.ts";
@@ -328,6 +329,10 @@ const Label = tiwi.text`
   min-w-0
   truncate
   ms-0.75
+
+  ${{
+    faded: "truncate-fade",
+  }}
 `;
 
 // On the accent (the `accent` look, focused) the count and the actions take the row's ink.
@@ -397,6 +402,10 @@ const HeaderText = tiwi.text`
   text-xs
   font-semibold
   text-tertiary
+
+  ${{
+    faded: "truncate-fade",
+  }}
 `;
 
 //
@@ -410,6 +419,7 @@ export const Sidebar: FC<SidebarProps> = props => {
     topInset = TOP_INSET, initialScroll, className, testID = "sidebar", forceState, shouldRevealChevrons = false,
     onSelect, onExpandedChange, onAction,
   } = props;
+  const isNameFaded = useContext(NameFadeContext);
   const forced = useForced(forceState);
   const [selOwn, setSelOwn] = useState<string | null>(defaultSelected);
   const [openOwn, setOpenOwn] = useState<readonly string[]>(defaultExpanded);
@@ -556,7 +566,7 @@ export const Sidebar: FC<SidebarProps> = props => {
           <RowBox role="none" style={{ h: rowHeight }}>
             {when(r.isHeader, (
               <Header role="none">
-                <HeaderText role="heading">{r.label}</HeaderText>
+                <HeaderText $faded={isNameFaded} role="heading">{r.label}</HeaderText>
               </Header>
             ))}
             {when(r.isItem, (
@@ -581,7 +591,7 @@ export const Sidebar: FC<SidebarProps> = props => {
                   ) : (
                     <IconCell role="none"><icon glyph={r.glyph} stroke={1.75} style={ICON} /></IconCell>
                   )}
-                  <Label>{r.label}</Label>
+                  <Label $faded={isNameFaded}>{r.label}</Label>
                   {/* After the label, before the count and the actions, so their columns line up on
                       every row; at the row's end when it has neither. */}
                   {chevronAt === "end" ? when(r.isExpandable, disclosure()) : undefined}
