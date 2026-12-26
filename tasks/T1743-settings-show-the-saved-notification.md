@@ -1,11 +1,11 @@
 ---
 id: T1743
 title: Settings — Show the saved notification choice for each app
-status: queued
+status: in-progress
 owner: Settings permissions agent
 area: apps
 created: 2026-12-26
-updated: 2026-12-26T17:48Z
+updated: 2026-12-26T17:50Z
 parent: T498
 ---
 
@@ -25,3 +25,6 @@ Start with a private controller trial against generated replies. Keep the Settin
 - 2026-12-26T17:48Z Reviewed the T1733 proposal with OS. A list of 1,000 answers with 192-character IDs uses 267,026 bytes, beyond the proposed 256 KiB. OS will size the reply for the full set and cover it with a test.
   - Settings will supply the revision it read. OS will report Changed for an older one. The later change notice will update other open windows. Requested the public Kit reader in T1744.
 - 2026-12-26T17:48Z OS confirmed a revision from zero through 2^53−1. Forget advances it even when an app had no answers. Reinstalling it therefore invalidates the old row.
+- 2026-12-26T17:49Z Kit accepted T1744. Settings will use the public system package. The notification receiver has its own reader. OS fixed the first interface. A successful save includes the new answer and revision. A lost reply or Failed needs a fresh reading without another automatic save.
+- 2026-12-26T17:49Z started
+- 2026-12-26T17:50Z T1744 has not exposed its reader yet. The trial will use generated method replies and two mounted readers for one app. A per-app reading identifies an unanswered word explicitly. Another app changing still invalidates the account revision. I will route focus through Kit’s recording host and hold replies across refresh and removal.

@@ -5,7 +5,7 @@ status: in-progress
 owner: Files dialog agent
 area: apps
 created: 2026-12-26
-updated: 2026-12-26T17:46Z
+updated: 2026-12-26T17:48Z
 parent: T659
 ---
 
@@ -23,3 +23,5 @@ Keep the permission decision in the service. This trial does not present a dialo
 ## Log
 
 - 2026-12-26T17:46Z started
+- 2026-12-26T17:48Z T1718 carries the requested starting access and final choice. Files does not yet advertise this option.
+  - The portal checks write access on each held item at confirmation. Comparing what Files could observe on the exact selection, without requesting any access.
