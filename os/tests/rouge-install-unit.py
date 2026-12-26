@@ -7,6 +7,7 @@ os/files/test-install/rouge-install. Run by the lint jobs.
 import importlib.machinery
 import importlib.util
 import os
+import shutil
 import sys
 
 here = os.path.dirname(os.path.abspath(__file__))
@@ -571,6 +572,7 @@ class FakeInstall:
     def run(self):
         ri.SIGNALS["hold"] = True
         if self.fail:
+            ri.SIGNALS["writing"] = self.phase_at_failure != "nothing written"
             self.phase = self.phase_at_failure
             raise self.fail
         return 1.0, 2.0, "v" * 64
@@ -599,6 +601,185 @@ check("a tool's failure says what could not be done", r["why"] == "it could not 
 r = ran(ri.Stopped(), "partitioned; file systems being made")
 check("a stop is a failure that says it was one", r["failed"] and r["stopped"] and not r["nothing_written"], r)
 ri.REPORT, ri.Install, ri.journal = kept_report, kept_install, kept_journal
+
+# -- the run itself, with every tool a stand-in --
+import json
+import tempfile
+
+
+def drive(tool=lambda name, args: None, flush=lambda named: None, patches=()):
+    """execute() over the real Install: the tools and the disk are stand-ins.
+    tool(name, args) may raise for a call; flush(named) for a flush, named
+    saying whether the last write has been tried. -> (result or the exception
+    that came out, what happened)."""
+    box = tempfile.mkdtemp(prefix="ri-run-")
+    seen, named = [], [False]
+
+    def sh(name, *args, inp=None, **kw):
+        seen.append((name, args))
+        if name == "sfdisk" and inp is not None and "finished" in inp:
+            named[0] = True
+        out = ""
+        if name == "skopeo":
+            out = "{}"
+        if name == "btrfs" and "create" in args:
+            os.mkdir(args[-1])
+        if name == "btrfs" and "delete" in args:
+            shutil.rmtree(args[-1])
+        if name == "unshare":
+            os.makedirs(f"{args[-1]}/state/deploy/{'v' * 64}")
+        # Only ever under this run's own folder: the stand-ins' other paths are
+        # real ones of the machine that runs the test.
+        if name == "umount" and args[-1].startswith(box + "/") and os.path.isdir(args[-1]):
+            # What was on the file system is not in the folder once it is gone.
+            for entry in os.listdir(args[-1]):
+                shutil.rmtree(f"{args[-1]}/{entry}")
+        if name == "sfdisk" and "--json" in args:
+            out = json.dumps({"partitiontable": {"partitions": [{"name": "EFI-SYSTEM"}, {"name": "root"}]}})
+        tool(name, args)
+        return ri.Ran(0, out, "")
+
+    def described(path):
+        seen.append(("describe", ()))
+        return {}
+
+    real = {n: getattr(os, n, None) for n in ("unshare", "open", "close", "fsync", "makedirs")}
+
+    def opened(p, *a, **kw):
+        return -7 if str(p).startswith("/dev/disk/") else real["open"](p, *a, **kw)
+
+    def fsync(fd):
+        if fd != -7:
+            return real["fsync"](fd)
+        flush(named[0])
+
+    os.unshare, os.open, os.fsync = lambda flags: None, opened, fsync
+    if not hasattr(os, "CLONE_NEWNS"):
+        os.CLONE_NEWNS = 0x20000
+    os.close = lambda fd: None if fd == -7 else real["close"](fd)
+    os.makedirs = lambda p, *a, **kw: None if p == "/var/lib/containers/storage" else real["makedirs"](p, *a, **kw)
+    kept = {n: getattr(ri, n) for n in ("sh", "describe", "same_description", "take_lock", "finished_script",
+                                        "table_script", "check_image_info", "REPORT", "journal", "TOOL")}
+    methods = {n: getattr(ri.Install, n, None) for n in ("same", "table", "part", "discard", "wipe_signatures",
+                                                          "written_back", "kernel_reads")}
+    ri.sh, ri.describe, ri.REPORT, ri.journal = sh, described, Heard(), lambda msg: None
+    ri.TOOL = {n: n for n in ri.TOOLS}
+    ri.same_description = lambda a, b: (True, None)
+    ri.take_lock = lambda fd, what: seen.append(("lock", ()))
+    ri.finished_script = lambda dump, arch: "finished"
+    ri.table_script = lambda plan, size: "new table"
+    ri.check_image_info = lambda *a: (True, None)
+    kept_mkdtemp, tempfile.mkdtemp = tempfile.mkdtemp, lambda **kw: box
+    for n in methods:
+        setattr(ri.Install, n, lambda self, *a: None)
+    ri.Install.part = lambda self, n: f"{box}/part{n}"
+    for n, f in patches:
+        setattr(ri.Install, n, f)
+    try:
+        t = {"name": "sdb", "diskseq": 7, "size": 64 << 30}
+        o = {"swap": 0, "self": True, "follow": "x", "proxy": None}
+        try:
+            r = ri.execute(t, o, [], "x86_64", {"self": True, "verity": "v" * 64, "digest": None})
+        except BaseException as e:  # noqa: BLE001
+            r = e
+    finally:
+        tempfile.mkdtemp = kept_mkdtemp
+        for n, f in real.items():
+            setattr(os, n, f)
+        for n, f in kept.items():
+            setattr(ri, n, f)
+        for n, f in methods.items():
+            if f is None:
+                delattr(ri.Install, n)
+            else:
+                setattr(ri.Install, n, f)
+        shutil.rmtree(box, ignore_errors=True)
+    return r, seen
+
+
+def failing(*when):
+    """A tool() that raises what it is given for the calls it is told of."""
+    def tool(name, args):
+        for match, error in when:
+            if match(name, args):
+                raise error
+    return tool
+
+
+def told(r, **want):
+    return isinstance(r, dict) and all(r.get(k) == v for k, v in want.items())
+
+
+r, seen = drive()
+check("the run with stand-ins ends well", told(r, failed=False), r)
+at = [n for n, _ in seen]
+check("the lock is taken before the disk is described", "lock" in at and at.index("lock") < at.index("describe"), at[:5])
+
+mkfs = (lambda n, a: n == "mkfs.btrfs", ri.ToolFailed("mkfs.btrfs failed"))
+r, seen = drive(failing(mkfs))
+check("a failure after the erase is not told as an untouched disk", told(r, failed=True, nothing_written=False), r)
+for what, error in (("hangs", ri.ToolHung("umount did not end")), ("is stopped", ri.Stopped())):
+    r, seen = drive(failing((lambda n, a: n == "btrfs" and "create" in a, ri.ToolFailed("btrfs failed")),
+                            (lambda n, a: n == "umount", error)))
+    check(f"nor when the clean-up {what}", told(r, failed=True, nothing_written=False), r)
+r, seen = drive(failing((lambda n, a: n == "sfdisk" and "--wipe" in a, ri.ToolFailed("sfdisk failed"))))
+check("the first write itself counts as begun", told(r, failed=True, nothing_written=False), r)
+
+lost = (lambda n, a: n == "sfdisk" and "--wipe" in a)
+
+
+def rename_fails():
+    count = []
+
+    def tool(name, args):
+        if lost(name, args):
+            count.append(1)
+            if len(count) == 2:
+                raise ri.ToolFailed("sfdisk failed")
+    return tool
+
+
+def no_flush(named):
+    if named:
+        raise OSError(5, "Input/output error")
+
+
+r, seen = drive(rename_fails())
+check("sfdisk failing after the name is on the disk is a whole installation", told(r, failed=False), r)
+r, seen = drive(rename_fails(), flush=no_flush)
+check("but not where that name cannot be flushed", told(r, failed=True, nothing_written=False), r)
+
+r, seen = drive(patches=[("wipe_signatures", lambda self: None)])
+args = next(a for n, a in seen if n == "mkfs.btrfs")
+check("mkfs.btrfs discards nothing of its own", "--nodiscard" in args, args)
+
+
+class Discarding:
+    t = {"name": "sdb"}
+
+    def same(self):
+        pass
+
+
+def discard(still):
+    hung = ri.ToolHung("blkdiscard did not end")
+    hung.still_there = still
+
+    def sh(*a, **kw):
+        raise hung
+    kept = ri.sh, ri.read, ri.journal, ri.REPORT
+    ri.sh, ri.read, ri.journal, ri.REPORT = sh, lambda p: "4096", lambda msg: None, Heard()
+    try:
+        kept_install.discard(Discarding(), ["/dev/x1", "/dev/x2"])
+        return None
+    except ri.Refuse as e:
+        return str(e)
+    finally:
+        ri.sh, ri.read, ri.journal, ri.REPORT = kept
+
+
+check("a discard that was ended: the installation goes on", discard(False) is None, discard(False))
+check("a discard that cannot be ended fails the installation", "discard" in (discard(True) or ""), discard(True))
 check("why before the first write: own", ri.why_refused(ri.Refuse("no", detail="d"), "/dev/x") == ("no", "d"))
 check("why: no such disk", ri.why_refused(FileNotFoundError(2, "x", "/dev/x"), "/dev/x")[0].startswith("there is no /dev/x"))
 check("why: anything else is one sentence", ri.why_refused(ri.ToolFailed("t", detail="d"), "/dev/x")[0]
@@ -686,6 +867,9 @@ says("an empty disk", disk({"sdb": []}), "erase", [])
 check("with no signature the two ends are read too", ends_asked["/dev/disk/by-diskseq/7"] is True, ends_asked)
 says("a table with no partition", disk({"sdb": ["gpt"]}), "erase", [])
 check("where a table lives is not read", ends_asked["/dev/disk/by-diskseq/7"] is False, ends_asked)
+says("a table with no partition whose types could not be read", disk({"sdb": ["gpt"]}, types=None),
+     "not_offered", [], code="unreadable")
+says("a write-protected disk", disk({"sdb": []}, ro=True), "not_offered", [], code="read_only")
 written = {"/7"}
 says("no signature, but something written", disk({"sdb": []}), "erase_named", ["unknown"])
 says("a table with no partition, but something written", disk({"sdb": ["gpt"]}), "erase_named", ["unknown"])
@@ -896,6 +1080,16 @@ except ri.ToolHung:
 check("a lock that stays taken is not waited for for ever", waited)
 os.close(fd), os.close(other)
 ri.READ_SECONDS = kept_seconds
+
+with tempfile.TemporaryDirectory() as esp:
+    os.makedirs(f"{esp}/EFI/Linux")
+    with open(f"{esp}/EFI/Linux/a.efi", "wb") as f:
+        f.write(b"image")
+    before = ri.boot_files(esp)
+    with open(f"{esp}/EFI/Linux/a.efi", "wb") as f:
+        f.write(b"imagf")
+    check("a boot file that reads back differently is seen", list(before) == ["EFI/Linux/a.efi"]
+          and ri.boot_files(esp) != before, before)
 
 print(f"{fails} failed")
 sys.exit(1 if fails else 0)

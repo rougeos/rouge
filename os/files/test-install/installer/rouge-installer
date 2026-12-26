@@ -19,6 +19,7 @@ signals. If the screens die it goes on. If the service is stopped, the run is
 stopped with it, between two steps, and the disk says that its installation did
 not finish; only a disk that needs no more than its last write is finished.
 """
+import errno
 import importlib.machinery
 import importlib.util
 import json
@@ -51,6 +52,8 @@ SEND_SECONDS = 5
 DISK_SECONDS = 45
 # What the run is given to stop and unmount (the unit's TimeoutStopSec is more).
 STOP_SECONDS = 50
+# How many runs' ends are kept for watchers that are behind.
+KEPT_ENDS = 4
 TEXT_MAX = 64
 SENTENCE_MAX = 300
 
@@ -326,7 +329,10 @@ class Service:
             self.state = {**self.state, **changes}
             self.version += 1
             if self.state["state"] in ("installed", "failed"):
-                self.ends = {self.runs: self.state}
+                # The last few: a watcher that is behind still gets its own.
+                self.ends[self.runs] = self.state
+                for old in [n for n in self.ends if n <= self.runs - KEPT_ENDS]:
+                    del self.ends[old]
             try:
                 with open(self.state_file + ".new", "w") as f:
                     json.dump(self.state, f)
@@ -360,6 +366,10 @@ class Service:
             if not found:
                 raise Error("UnknownDisk")
             t, d = found
+            # The name was found by the number; what was then described under
+            # that name must still be that disk.
+            if d["id"] != disk:
+                raise Error("UnknownDisk")
             if d["verdict"] == "not_offered":
                 raise Error("DiskRefused", note=d["note"])
             try:
@@ -447,6 +457,9 @@ class Service:
                      disk_untouched=result["nothing_written"])
         elif not result["failed"]:
             self.set(state="installed", step=None, note=None, disk_untouched=False)
+        elif result.get("code") == "discard_stuck":
+            self.set(state="failed", step=None, disk_untouched=False,
+                     note=note("discard_stuck", ri.DISCARD_STUCK[0].upper() + ri.DISCARD_STUCK[1:] + "."))
         elif result["nothing_written"]:
             self.set(state="failed", step=None, note=note("not_started", NOT_STARTED), disk_untouched=True)
         else:
@@ -507,8 +520,13 @@ class Server:
         while True:
             try:
                 conn, _ = self.listener.accept()
-            except OSError:
-                return
+            except OSError as e:
+                if e.errno in (errno.EBADF, errno.EINVAL):
+                    return  # the socket is closed: nothing more can come
+                # A call that cannot be taken must not end an installation.
+                ri.journal(f"a call could not be taken: {e}")
+                time.sleep(1)
+                continue
             # Who calls, before a byte is read: anyone but the screens' user
             # is closed without a word.
             try:
@@ -672,11 +690,11 @@ def run(job):
             raise ri.Refuse("the disk changed before the installation started")
         result = ri.execute(t, o, [], arch, job["image"])
     except ri.Stopped:
-        result = {"failed": True, "stopped": True, "nothing_written": True}
-    except Exception as e:  # noqa: BLE001 (before any write: execute never raises)
+        result = {"failed": True, "stopped": True, "nothing_written": not ri.SIGNALS["writing"]}
+    except Exception as e:  # noqa: BLE001
         ri.journal(getattr(e, "detail", None) or f"{e!r}")
-        result = {"failed": True, "nothing_written": True}
-    events.send(result={k: result.get(k, False) for k in ("failed", "nothing_written", "stopped")})
+        result = {"failed": True, "nothing_written": not ri.SIGNALS["writing"]}
+    events.send(result={k: result.get(k, False) for k in ("failed", "nothing_written", "stopped", "code")})
     return 1 if result["failed"] else 0
 
 

@@ -462,6 +462,8 @@ def check_target(t, running, swap=0, sets=False):
         return False, Why("too_small", (f"{t['name']} is too small ({t['size']} bytes): use a disk of at least "
                                         f"{needed}, so that the system can update itself"),
                           needed_bytes=MIN_BYTES + swap, size_bytes=t["size"])
+    if t.get("ro"):
+        return False, Why("read_only", f"{t['name']} is write-protected: nothing can be written to it")
     if t["holders"]:
         return False, Why("in_use", f"{t['name']} is in use by {', '.join(sorted(t['holders']))} (device mapper, RAID or similar)")
     if t["mounted"]:
@@ -673,6 +675,8 @@ def verdict(t, running, swap=0):
             return "not_offered", [], why
         if unfinished(t):
             return "erase", [], None
+        if t.get("types") is None:
+            return cannot
         seq = f"/dev/disk/by-diskseq/{t['diskseq']}"
         sigs = {x for v in t["signatures"].values() for x in v or []}
         if not t["partitions"] and not sigs - {"gpt", "dos", "PMBR"}:
@@ -681,8 +685,6 @@ def verdict(t, running, swap=0):
             if zeros(seq, t["size"], ends=not sigs):
                 return "erase", [], None
             return "erase_named", ["unknown"], None
-        if t.get("types") is None:
-            return cannot
         types = set(t["types"].values())
         unknown = False
         for name, p in t["partitions"].items():
@@ -734,7 +736,7 @@ def same_disk(before, now):
 # Every fact of describe() but the path the disk was named by.
 DESCRIPTION = ("name", "devnum", "diskseq", "size", "sector", "plain", "kind", "model", "serial", "wwn", "links",
                "transport", "partitions", "holders", "mounted", "swap", "btrfs_members", "loop_backing",
-               "signatures", "types", "btrfs_devices", "exclusive")
+               "signatures", "types", "btrfs_devices", "exclusive", "ro")
 
 
 def same_description(before, now):
@@ -935,16 +937,19 @@ def sh(name, *args, check=True, inp=None, binary=False, tmp=None, proxy=None, li
     killed when it fails or when this command is stopped)."""
     p = subprocess.Popen([TOOL[name], *args], stdin=subprocess.PIPE if inp is not None else subprocess.DEVNULL,
                          stdout=subprocess.PIPE, stderr=subprocess.PIPE, env=child_env(tmp, proxy),
-                         start_new_session=True, text=not binary, cwd="/")
+                         start_new_session=True, text=not binary, errors=None if binary else "replace", cwd="/")
     limit = limit or LONG_SECONDS
     try:
         out, err = p.communicate(inp, timeout=limit)
     except subprocess.TimeoutExpired:
         # A tool stuck in the kernel may outlive the kill; it is left behind.
         kill_group(p)
-        if p.poll() is None:
+        still = p.poll() is None
+        if still:
             left_behind(lambda: p.poll() is None)
-        raise ToolHung(f"{name} did not end", detail=f"{name} {' '.join(args)} did not end in {limit} s")
+        hung = ToolHung(f"{name} did not end", detail=f"{name} {' '.join(args)} did not end in {limit} s")
+        hung.still_there = still
+        raise hung
     except BaseException:
         kill_group(p)
         raise
@@ -1133,6 +1138,7 @@ def describe(path):
         raise Refuse(f"{seq} is not the disk {t['name']}")
     name = t["name"]
     t["size"] = int(read(f"{s}/size")) * 512
+    t["ro"] = read(f"{s}/ro") == "1"
     props = udev_props(s)
     t["model"] = printable(props.get("ID_MODEL") or (read(f"{s}/device/model") if os.path.exists(f"{s}/device/model") else ""))
     t["serial"] = printable(props.get("ID_SERIAL_SHORT") or props.get("ID_SERIAL") or "")
@@ -1344,7 +1350,9 @@ def confirm(t):
 # mounts are gone it is held, then acted on.
 # The service's child does not hold a stop: it stops the run (Stopped), but
 # from "final" on, where only the last steps of a whole disk remain.
-SIGNALS = {"hold": False, "held": [], "final": False}
+# "writing": whether a write to the chosen disk has been begun, the one fact
+# from which "nothing was written" is said.
+SIGNALS = {"hold": False, "held": [], "final": False, "writing": False}
 
 
 class Stopped(BaseException):
@@ -1368,6 +1376,25 @@ def on_signal(signum, frame):
 
 
 # -- the install --------------------------------------------------------------
+
+def boot_files(esp):
+    """{path: digest} of every file on the ESP: the loader, the boot image and
+    what goes with them."""
+    found = {}
+    for folder, _, files in os.walk(esp):
+        for name in files:
+            with open(os.path.join(folder, name), "rb") as f:
+                found[os.path.relpath(f.name, esp)] = hashlib.file_digest(f, "sha256").hexdigest()
+    return found
+
+
+class DiscardStuck(Refuse):
+    """A discard that did not end and could not be stopped."""
+
+
+DISCARD_STUCK = ("the disk did not finish discarding its old contents, and that could not be stopped: switch the "
+                 "computer off before the disk is used again")
+
 
 class Install:
     def __init__(self, t, o, keys, arch, image):
@@ -1441,9 +1468,12 @@ class Install:
         errors = []
         while self.mounts:
             m = self.mounts.pop()
-            r = sh("umount", "--recursive", m, check=False)
-            if r.returncode:
-                errors.append(f"{m}: {r.stderr.strip()}")
+            try:
+                r = sh("umount", "--recursive", m, check=False)
+                if r.returncode:
+                    errors.append(f"{m}: {r.stderr.strip()}")
+            except (Exception, Stopped) as e:  # noqa: BLE001 (the rest are still unmounted)
+                errors.append(f"{m}: {e}")
         return errors
 
     def run(self):
@@ -1451,8 +1481,16 @@ class Install:
         # else, and vanish with this process however it ends.
         os.unshare(os.CLONE_NEWNS)
         sh("mount", "--make-rprivate", "/")
-        # The whole description again, now that the question is answered:
-        # any difference from what was shown refuses.
+        # Hold the disk first: a lock udev and well-behaved tools respect
+        # while it is partitioned (released before the new partitions are
+        # needed). Then the whole description again, now that the question is
+        # answered: any difference from what was shown refuses, and no wait
+        # lies between that look and the first write.
+        try:
+            self.lock = os.open(self.seq, os.O_RDONLY | os.O_CLOEXEC)
+        except OSError as e:
+            raise Refuse("the disk could not be checked again", detail=f"{e}")
+        take_lock(self.lock, "the disk's lock")
         try:
             again = describe(self.seq)
         except (OSError, Refuse, ValueError) as e:
@@ -1460,10 +1498,6 @@ class Install:
         ok, why = same_description(self.t, again)
         if not ok:
             raise Refuse(why)
-        # Hold the disk: a lock udev and well-behaved tools respect while
-        # it is partitioned (released before the new partitions are needed).
-        self.lock = os.open(self.seq, os.O_RDONLY | os.O_CLOEXEC)
-        take_lock(self.lock, "the disk's lock")
         SIGNALS["hold"] = True
         say(f"erasing /dev/{self.t['name']} (sequence {self.t['diskseq']})")
         self.doing = "erase the disk"
@@ -1475,6 +1509,7 @@ class Install:
         # to wipe nothing: it would do so before it writes.
         self.same()
         self.phase = "the new partition table being written: the disk's earlier contents are erased from here on"
+        SIGNALS["writing"] = True
         self.write_table(table_script(plan, self.t["size"]))
         # A file system on the disk itself leaves signatures the table did not
         # overwrite.
@@ -1494,9 +1529,12 @@ class Install:
         for p in parts:
             self.same()
             sh("wipefs", "--all", "--quiet", p)
+        self.same()
         sh("mkfs.vfat", "-F", "32", "-n", "EFI-SYSTEM", p1)
         # 4 KiB sectors, as os/tools/make-disk-subvol (spec 36).
-        sh("mkfs.btrfs", "-q", "-f", "--sectorsize", "4096", "-L", "root", p2)
+        # No discard of its own: discard() has told the disk, within its limit.
+        self.same()
+        sh("mkfs.btrfs", "-q", "-f", "--nodiscard", "--sectorsize", "4096", "-L", "root", p2)
         work = tempfile.mkdtemp(prefix="rouge-install.", dir="/run")
         self.work = work
         top, target, esp = (os.path.join(work, d) for d in ("top", "target", "esp"))
@@ -1600,7 +1638,8 @@ class Install:
                 f.write("".join(k + "\n" for k in self.keys))
                 f.flush()
                 os.fsync(f.fileno())
-        sh("sync")
+        self.doing = "check that the disk holds what was written"
+        self.written_back(top, esp, p1)
         self.doing = "finish the installation"
         REPORT.step("finishing")
         # From here the disk is whole but for its last write: a stop waits.
@@ -1616,13 +1655,7 @@ class Install:
         dump = sh("sfdisk", "--dump", self.seq, limit=READ_SECONDS).stdout
         # What the unmounts wrote is on the disk before it says it is whole.
         self.flush()
-        try:
-            self.write_table(finished_script(dump, self.arch))
-        except Exception:
-            # A disk that says it is whole is never told as failed, nor the
-            # reverse: what the disk holds decides.
-            if not self.named_root():
-                raise
+        self.name_root(finished_script(dump, self.arch))
         # The installation is done: what follows only looks at it.
         try:
             sh("udevadm", "settle", "--timeout=30", check=False)
@@ -1633,6 +1666,39 @@ class Install:
         self.phase = "done"
         return t1 - t0, t2 - t1, deployed[0]
 
+    def written_back(self, top, esp, p1):
+        """Whether what was written is on the disk, before it says it is
+        whole: sync and umount alone report no write error."""
+        sh("btrfs", "device", "stats", "--check", top)
+        sh("btrfs", "filesystem", "sync", top)
+        if esp not in self.mounts:
+            self.same()
+            self.mount(p1, esp)
+        sh("sync", "--file-system", esp)
+        written = boot_files(esp)
+        # Unmounted and its cache dropped, so that it is read from the disk.
+        sh("umount", esp)
+        self.mounts.remove(esp)
+        sh("blockdev", "--flushbufs", p1)
+        self.same()
+        self.mount("-o", "ro", p1, esp)
+        if not written or boot_files(esp) != written:
+            raise Refuse("the boot files read back from the disk are not the ones written",
+                         detail=f"{len(written)} boot files written")
+
+    def name_root(self, script):
+        """The last write. A disk that says it is whole is never told as
+        failed, nor the reverse: where sfdisk fails, what the disk holds
+        decides, and it must then take a flush, or nothing says that the name
+        read is more than memory's."""
+        try:
+            sh("sfdisk", "--quiet", "--lock=no", "--no-reread", "--wipe", "never", "--wipe-partitions", "never",
+               self.seq, inp=script)
+        except Exception:
+            if not self.named_root():
+                raise
+        self.flush()
+
     def flush(self):
         """What was written to the disk is out of its write cache."""
         fd = os.open(self.seq, os.O_RDONLY | os.O_CLOEXEC)
@@ -1642,6 +1708,9 @@ class Install:
             os.close(fd)
 
     def write_table(self, script):
+        # A cut in the middle of this leaves one whole copy of a table, the
+        # old or the new: libfdisk writes the backup's entries and header and
+        # then the primary's, and syncs after each (gpt_write_disklabel).
         sh("sfdisk", "--quiet", "--lock=no", "--no-reread", "--wipe", "never", "--wipe-partitions", "never",
            self.seq, inp=script)
         self.flush()
@@ -1690,7 +1759,11 @@ class Install:
             self.same()
             try:
                 r = sh("blkdiscard", "--force", p, check=False, limit=DISCARD_SECONDS)
-            except ToolHung:
+            except ToolHung as e:
+                # What it still has under way could land on what is written
+                # next.
+                if getattr(e, "still_there", True):
+                    raise DiscardStuck(DISCARD_STUCK, detail=f"blkdiscard {p} is still there after it was killed")
                 journal(f"blkdiscard {p}: did not end in {DISCARD_SECONDS} s; going on without it")
                 return
             if r.returncode:
@@ -1776,22 +1849,33 @@ def execute(t, o, keys, arch, image):
     try:
         pull, install, verity = inst.run()
     except (Exception, Stopped) as e:  # noqa: BLE001 (writes may have begun: always report the phase)
-        if inst.lock is not None:
-            os.close(inst.lock)
-        errors = inst.unmount_all()
-        if inst.work and not errors:
-            for d in ("target", "esp", "top", ""):
-                try:
-                    os.rmdir(os.path.join(inst.work, d))
-                except OSError:
-                    pass
+        # Nothing comes out of the clean-up: whoever asked must be told what
+        # became of the disk. A stop has already happened or comes too late.
+        SIGNALS["final"] = True
+        errors = []
+        try:
+            if inst.lock is not None:
+                os.close(inst.lock)
+            errors = inst.unmount_all()
+            if inst.work and not errors:
+                for d in ("target", "esp", "top", ""):
+                    try:
+                        os.rmdir(os.path.join(inst.work, d))
+                    except OSError:
+                        pass
+        except BaseException as other:  # noqa: BLE001
+            errors.append(f"the clean-up: {other!r}")
         SIGNALS["hold"] = False
         own = isinstance(e, Refuse) and not isinstance(e, ToolFailed)
-        journal(getattr(e, "detail", None) or f"{e!r}")
-        if errors:
-            journal("not released: " + "; ".join(errors))
+        try:
+            journal(getattr(e, "detail", None) or f"{e!r}")
+            if errors:
+                journal("not released: " + "; ".join(errors))
+        except Exception:  # noqa: BLE001
+            pass
         return {"failed": True, "stopped": isinstance(e, Stopped), "why": str(e) if own else f"it could not {inst.doing}",
-                "nothing_written": inst.phase == "nothing written"}
+                "code": "discard_stuck" if isinstance(e, DiscardStuck) else None,
+                "nothing_written": not SIGNALS["writing"]}
     SIGNALS["hold"] = False
     return {"failed": False, "seconds": time.time() - started, "image_seconds": pull, "install_seconds": install,
             "verity": verity, "nothing_written": False}

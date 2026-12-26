@@ -271,6 +271,13 @@ def to_end(c):
 
 
 check("idle", call(address, "Watch")["parameters"]["state"] == "idle")
+
+# The disk asked for is the disk described: a name that another disk took
+# between the two is no plan for that one.
+kept_sequence, s.sequence = s.sequence, lambda name: 99 if name == "sdb" else kept_sequence(name)
+r = call(address, "Plan", {"disk": 99})
+check("a plan is for the disk asked for or for none", error(r) == "UnknownDisk", r)
+s.sequence = kept_sequence
 r = start()
 check("Start", r == {"parameters": {}}, r)
 w1 = watcher()
