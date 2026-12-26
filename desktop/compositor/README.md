@@ -3314,7 +3314,8 @@ step is added or weighed again, cannot change a step's timings.
 [docs/proposals/x11-apps.md](docs/proposals/x11-apps.md), section 8). Neither can list, picture or
 read the other's windows or send them keys, and copy and paste between them works both ways.
 
-- **Where**: a step of the workflow's `touchpad` job, on arm64 (T1784).
+- **Where**: a step of the workflow's `touchpad` job, on arm64 (T1784). It adds 55 s: 10 s for the
+  packages, 25 s for the bridge, 20 s for the two runs side by side (run 52008898703, 2026-12-26).
 - **The bridge** (xwayland-satellite) is the one the image ships: `test/x11/run.sh` reads its pin,
   its patches and its options from `os/` and builds it. A change of those under `os/` alone does not
   start this workflow.
