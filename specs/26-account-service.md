@@ -275,7 +275,19 @@ The record decides: where it is there and its folder can be synced, a failed rec
 
 - `language`, as `LANG` has it: `fr_CH.UTF-8`.
 - `layout` and `variant`, as localed has them in `XKBLAYOUT` and `XKBVARIANT`: `ch` and `fr`, or lists with commas in the same order. A layout may have no variant, so `variant` may be empty, or `,oss`.
-- Only their form is checked: each name begins with a letter or a digit, and `..` is refused. Nothing reads them yet: the session is to (T863, stage 2).
+- Only their form is checked: each name begins with a letter or a digit, and `..` is refused.
+
+They reach the person's session so (D421, T1776), from the next sign-in on:
+
+- **The language** is `preferredLanguage` in the user record that systemd gets from us (section 9). `pam_systemd` sets `LANG` from it, and is in the PAM stack of `rouge-signin`, of a text sign-in (`login`, `sshd`, `su`) and of the user's service manager, so there is no other place to keep in step.
+  - An account without one gets the computer's, as `/run/rouge-computer/answered.json` has it at that moment. Where that says none, or cannot be read, the field is absent and the session has the image's language. The service starts after the program that writes the list, and does not require it.
+  - A language that the image does not have changes nothing: `pam_systemd` passes over it.
+  - `LANGUAGE` would win over `LANG`. `pam_systemd` sets it for a record with `additionalLanguages`, which ours never has.
+- **The keyboard** is `/run/rouge/keyboard/<uid>.json`, `{"layout":"ch","variant":"fr"}`, for every account that has a layout, signed in or not. It is root's and anyone may read it (0644, in a folder 0755).
+  - The service writes it at its start and after every change, by a rename, and only where its text changes. It is removed when the account has no layout any more or is wiped, and stays when the service ends.
+  - `variant` is always there, `""` where there is none. No file: the computer's keyboard holds. The compositor reads and watches it (T1774).
+
+Integrity test G25 has a person with both, and one with none before and after the computer has its own.
 
 **Tests.** The two searches of section 12 also run a held creation, confirmed and not, with the person's word as part of the state: before it the computer is still new, and once recovered it is new exactly while it has had no account. Each search first shows that its creation gets to its end when nothing is in its way. Part FA (FA1 to FA4) does it on a machine without accounts.
 

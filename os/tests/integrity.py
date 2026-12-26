@@ -2837,6 +2837,44 @@ def t_idle_sleep():
            all(got.get(c, "").strip() == "ok" for c in checks), f"{result}\n{log}")
 
 
+def t_own_language():
+    """G25 (task T1776): a person's own language and keyboard reach their
+    session, in own-language-guest.py."""
+    crit = ("The first account, made as the setup screen makes it, has Swiss French of its own, words and keys, the second has "
+            "none. Before it signs in the first has its file in /run/rouge/keyboard, root's, for anyone to read, and the "
+            "second has none. The second signs in with nothing chosen for the computer, which is then set to German, and each "
+            "signs in with that. LANG is the image's in the first of these sessions, then the person's own, and the "
+            "computer's for the one who has none, with no restart of the account service, which begins after the computer's "
+            "answers are listed: in the person's service manager, in a program it starts, in the "
+            "compositor, in a text sign-in through login's and sshd's PAM stacks, and in no process another; LANGUAGE and "
+            "LC_ are nowhere, and the system's own LANG stays the image's. A compositor that reads the file says that it "
+            "took another layout. The file is the same one after the sign-outs and after the service's stop and start, "
+            "and is gone once the account is wiped")
+    here = os.path.dirname(os.path.abspath(__file__))
+    checks, ev = {}, []
+    v = vm(overlay("G25"), "G25", extra_args=["-vga", "none", "-device", "virtio-vga,xres=1280,yres=800"])
+    try:
+        v.start()
+        v.login(300)
+        v.run("mkdir -p /run/g25 /run/ag", check=True)
+        push_file(v, os.path.join(here, "own-language-guest.py"), "/run/g25/own-language-guest.py")
+        push_file(v, os.path.join(here, "accounts-guest.py"), "/run/g25/ag.py")
+        rc, out = v.run("python3 /run/g25/own-language-guest.py 2>&1", timeout=600)
+        checks = {n: ok == "True" for n, ok in re.findall(r"^check (.+?): (True|False)\b", out.replace("\r", ""), re.M)}
+        checks["ran to its end"] = rc == 0
+        ev.append(out[-12000:])
+        if not all(checks.values()):
+            ev.append(v.run("journalctl -b --no-pager -o short-monotonic -u rouge-accounts -u rouge-computer -u 'rouge-session@*' | tail -60")[1])
+        v.poweroff()
+    except (vmtest.Timeout, RuntimeError) as e:
+        ev.append(f"--- the test ended early: {type(e).__name__}: {e}\n{tail(v)}")
+        checks["ran to its end"] = False
+    finally:
+        v.stop()
+    record("G25", "A person's own language and keyboard reach their session, and the computer's where they have none", crit,
+           len(checks) > 1 and all(checks.values()), f"checks: {checks}\n" + "\n".join(ev))
+
+
 def kv(out):
     """KEY=VALUE lines of a command's output, as a dict."""
     return dict(l.split("=", 1) for l in out.splitlines() if re.match(r"^[a-z_0-9]+=", l))
@@ -8801,6 +8839,7 @@ TESTS = {"B0": t_baseline, "S1": t_startup, "P0": t_product, "PN": t_product_nvi
          "SL1": t_sleep_normal, "SL2": t_sleep_stuck, "SL3": t_sleep_hang_power_cut,
          "SR1": t_sleep_record,
          "G23": t_idle_sleep,
+         "G25": t_own_language,
          "M1": t_memory, "MG1": t_memory_guard}
 TESTS["G1"] = t_graphics  # graphics in the TEST image (task T069); records G1 and G2
 TESTS["G3"] = t_session  # a signed-in user's graphical session (task T208, spec 34); records G3, G4 and G5

@@ -13,6 +13,7 @@ use crate::first;
 use crate::folder::{self, Disk};
 use crate::form::{self, Formed};
 use crate::greet;
+use crate::keyboard;
 use crate::memory_guard;
 use crate::mounts;
 use crate::procs;
@@ -146,8 +147,8 @@ fn record(name: &str) -> Result<Record, String> {
 }
 
 /// After any change: the records served to the rest of the system, the
-/// IDs given this boot, and the subordinate ID files (task T215). One at a
-/// time, so the last to run writes what it read last.
+/// IDs given this boot, the subordinate ID files (task T215) and the persons'
+/// keyboards. One at a time, so the last to run writes what it read last.
 fn refresh() {
     let _l = refresh_lock().lock().unwrap_or_else(|e| e.into_inner());
     match svc().area.records() {
@@ -162,6 +163,9 @@ fn refresh() {
             match subid::write(&v) {
                 Ok(notes) => notes.iter().for_each(|n| eprintln!("subordinate IDs: {n}")),
                 Err(e) => eprintln!("subordinate IDs: {e}; no account is created until they are written"),
+            }
+            if let Err(e) = keyboard::write(Path::new(keyboard::DIR), &v) {
+                eprintln!("the persons' keyboards: {e}");
             }
             *svc().snap.write().unwrap_or_else(|e| e.into_inner()) = v;
         }
