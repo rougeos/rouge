@@ -5,7 +5,7 @@ status: in-progress
 owner: t486-app-lifetime
 area: kit
 created: 2026-12-26
-updated: 2026-12-26T18:32Z
+updated: 2026-12-26T19:09Z
 parent: T1552
 ---
 
@@ -28,3 +28,7 @@ Asked by the kit coordinator on 2026-12-26, after a check of T426 met a socket t
 - 2026-12-26T17:53Z 4af1d5bfe on the same branch, a commit of its own for T1552: a missing or unreadable idle-after is told of once, and the check waits for the unit's own word before it counts.
   - machine_sleeps ten times in a row on the build machine: green (it was red eight of eight there on the joint tree alone). Six runs on each hosted architecture have started (gh-51985613580, gh-51985619835).
 - 2026-12-26T18:32Z One more commit comes on the branch, on how the login service is followed. It lands with the rest.
+- 2026-12-26T18:36Z Two more repairs are built and wait for their push: one in the compositor, one in the system helper, each a commit of its own with its case, seen red without it. Before them on the same branch goes T426's repair for a record that is read late.
+- 2026-12-26T18:56Z 68896e4aa pushed: main merged, and the login service and the battery are followed by their services' connections. Hosted trials gh-51993306535 (arm64) and gh-51993315556 (x86_64) are running.
+- 2026-12-26T19:00Z Read whole by the coordinator and joined to the next build's tree as five commits. Still to be read: the counts of the last two trials.
+- 2026-12-26T19:09Z The last two trials are read, gh-51993306535 (arm64) and gh-51993315556 (x86_64), the same counts on both, 0 red: windows_return 85, three times in a row; windows_come_back 110, machine_sleeps 20, session_ready 31, unit 451; the helper's power check 44.

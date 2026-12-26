@@ -179,13 +179,13 @@ fn figure(of: &Map<String, Json>, name: &str) -> Option<Json> {
 
 /// A watch on the file's folder, or, with no folder, on the nearest parent that is there, for the
 /// name that is awaited in it.
-struct Watch {
+pub(crate) struct Watch {
     inotify: OwnedFd,
     name: OsString,
 }
 
 impl Watch {
-    fn new(file: &Path) -> Result<Watch, Errno> {
+    pub(crate) fn new(file: &Path) -> Result<Watch, Errno> {
         let inotify = inotify::init(CreateFlags::CLOEXEC | CreateFlags::NONBLOCK)?;
         // Again where a folder came while its parent was being watched.
         'again: for _ in 0..8 {
@@ -207,7 +207,7 @@ impl Watch {
     }
 
     /// Sleeps until something happens to the awaited name or the watched folder, or the timer ends.
-    fn wait(&self, timer: &OwnedFd) -> Result<(), Errno> {
+    pub(crate) fn wait(&self, timer: &OwnedFd) -> Result<(), Errno> {
         loop {
             let mut ready = [PollFd::new(&self.inotify, PollFlags::IN), PollFd::from_borrowed_fd(timer.as_fd(), PollFlags::IN)];
             match poll(&mut ready, None) {

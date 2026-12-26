@@ -1,0 +1,149 @@
+// The system's answers service, com.rougeos.Answers (T1733, T1744), as Settings reads it: what the
+// person said each app may do, and one change saved. It is asked over its socket (serviceCall.ts).
+// Its names and types are those of its interface file, which test/answersService.test.mjs holds
+// this file to.
+//
+// `Watch` does not exist yet, so nothing tells an app of a change made elsewhere. Read again when
+// the app's window becomes active, and after each save, whatever it answered. Do not poll.
+//
+// A word that an app is not given here is not allowed: never draw it as a yes.
+import { callService, type ServiceMethod, type ServiceResult } from "./serviceCall.ts";
+import { countOf, fieldsOf, listOf, oneOf, textOf, truthOf } from "./serviceRead.ts";
+
+/** What an app may be allowed to do. Today one word. */
+export type AnswerWordName = "notifications";
+
+export type AnswerState = "yes" | "no" | "unanswered";
+
+export interface AnswerWord {
+  readonly word: AnswerWordName;
+  readonly state: AnswerState;
+  /** The app may still ask the person this by itself. */
+  readonly mayAsk: boolean;
+}
+
+export interface AppAnswers {
+  readonly id: string;
+  /** The service's words that this file knows, with a state it knows; the others are left out. */
+  readonly words: readonly AnswerWord[];
+}
+
+export type AnswersRead =
+  | {
+      readonly kind: "read";
+      readonly apps: readonly AppAnswers[];
+      /** One number for the person, which `save` takes. */
+      readonly revision: number;
+    }
+  /** There is no service here: which is never that anything was refused. */
+  | { readonly kind: "noService" }
+  /** `reason` is a word for a log, not for the person. */
+  | { readonly kind: "notRead"; readonly reason: string };
+
+/** Why nothing was kept. `changed`: something was, of any app, since `revision`: read again, show
+ *  that, and let the person press again. `notSent`: the call did not go out. `other`: a refusal that
+ *  this file does not know. */
+export type AnswersRefusal = "changed" | "unknownWord" | "full" | "badRequest" | "notAllowed" | "noService" | "notSent" | "other";
+
+export type AnswersSave =
+  /** `app` is what is kept now: show that, not what was sent. */
+  | { readonly kind: "kept"; readonly app: AppAnswers; readonly revision: number }
+  | { readonly kind: "refused"; readonly reason: AnswersRefusal }
+  /** It may or may not have been kept. Read again; never save again by itself. */
+  | { readonly kind: "notKnown" };
+
+export interface AnswersService {
+  /** One app, or without `app` every app that has an answer. */
+  readonly read: (app?: string, options?: { readonly signal?: AbortSignal }) => Promise<AnswersRead>;
+  /** The person's own change in Settings, kept only if nothing has changed since `revision`. After
+   *  it the app cannot ask by itself. */
+  readonly save: (
+    app: string,
+    answers: readonly { readonly word: AnswerWordName; readonly yes: boolean }[],
+    options: { readonly revision: number; readonly signal?: AbortSignal },
+  ) => Promise<AnswersSave>;
+}
+
+const NAME = "com.rougeos.Answers";
+
+const REFUSALS: Readonly<Record<string, AnswersRefusal>> = {
+  [`${NAME}.Changed`]: "changed",
+  [`${NAME}.UnknownWord`]: "unknownWord",
+  [`${NAME}.Full`]: "full",
+  [`${NAME}.BadRequest`]: "badRequest",
+  [`${NAME}.NotAllowed`]: "notAllowed",
+};
+
+const WORDS: readonly AnswerWordName[] = ["notifications"];
+const STATES: readonly AnswerState[] = ["yes", "no", "unanswered"];
+
+/** The service at `path`: for a test, that of a stand-in (`startFakeAnswers`). An app takes
+ *  `answersService`. */
+export function answersServiceAt(path: string): AnswersService {
+  const service = { interface: NAME, socket: { path } };
+  const read: ServiceMethod<{ readonly app?: string }, { apps: readonly AppAnswers[]; revision: number }> = {
+    service, method: "Read", read: readAll,
+  };
+  const save: ServiceMethod<object, { app: AppAnswers; revision: number }> = { service, method: "Save", read: readSaved };
+  return {
+    read: async (app, options) => asRead(await callService(read, { app }, options)),
+    // The other origins, `first` and `alone`, are the desktop's own questions.
+    save: async (app, answers, { revision, signal }) =>
+      asSave(await callService(save, { app, origin: "settings", answers, revision }, { signal })),
+  };
+}
+
+export const answersService: AnswersService = answersServiceAt("/run/rouge-answers/answers");
+
+function asRead(result: ServiceResult<{ apps: readonly AppAnswers[]; revision: number }>): AnswersRead {
+  switch (result.kind) {
+    case "done": return { kind: "read", ...result.value };
+    case "failed": return { kind: "notRead", reason: result.error.slice(result.error.lastIndexOf(".") + 1) };
+    case "notSent": return result.reason === "noService" ? { kind: "noService" } : { kind: "notRead", reason: result.reason };
+    default: return { kind: "notRead", reason: result.reason };
+  }
+}
+
+function asSave(result: ServiceResult<{ app: AppAnswers; revision: number }>): AnswersSave {
+  switch (result.kind) {
+    case "done": return { kind: "kept", ...result.value };
+    case "failed":
+      return result.error === `${NAME}.Failed` ? { kind: "notKnown" } : { kind: "refused", reason: REFUSALS[result.error] ?? "other" };
+    case "notSent": {
+      const { reason } = result;
+      return { kind: "refused", reason: reason === "noService" || reason === "notAllowed" ? reason : "notSent" };
+    }
+    default: return { kind: "notKnown" };
+  }
+}
+
+/** The service says each app once, and each of its words once: an answer that says one twice could be
+ *  read either way, so it is not one. */
+function once(names: readonly string[]): void {
+  if (new Set(names).size !== names.length) throw new Error("said twice");
+}
+
+function readApp(item: unknown): AppAnswers {
+  const o = fieldsOf(item);
+  const known = listOf(o.words, fieldsOf).filter((w) => oneOf(w.word, WORDS) !== "not-known");
+  once(known.map((w) => textOf(w.word)));
+  return {
+    id: textOf(o.id),
+    words: known.flatMap((w) => {
+      const state = oneOf(w.state, STATES);
+      return state === "not-known" ? [] : [{ word: w.word as AnswerWordName, state, mayAsk: truthOf(w.may_ask) }];
+    }),
+  };
+}
+
+function readAll(answer: unknown): { apps: readonly AppAnswers[]; revision: number } {
+  const o = fieldsOf(answer);
+  const apps = listOf(o.apps, readApp);
+  once(apps.map((app) => app.id));
+  return { apps, revision: countOf(o.revision) };
+}
+
+function readSaved(answer: unknown): { app: AppAnswers; revision: number } {
+  const o = fieldsOf(answer);
+  return { app: readApp(o.app), revision: countOf(o.revision) };
+}

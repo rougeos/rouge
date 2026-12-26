@@ -5,7 +5,7 @@ status: in-progress
 owner: t090-sleep
 area: os
 created: 2026-12-17
-updated: 2026-12-26T18:27Z
+updated: 2026-12-26T19:34Z
 blocked: Rules 1 and 3 are on main. Rule 2 (sleep after a time without input, D430) is decided and its file is agreed with Kit; Kit builds its half in T1552, and ours follows when that is near. Open with the owner: whether "never" may also be chosen on battery.
 ---
 
@@ -130,3 +130,18 @@ Lean: 1
   - Next: both outside readers, since the service is reachable by every program; then the joint branch after the one now running.
   - The desktop's half is in its thirtieth build, in the run that is under way.
 - 2026-12-26T18:27Z Both outside readings are in. One change of design from them: our guard orders the sleep itself, logind does not any more; so without the guard nothing sleeps, and no stand-in is needed. The desktop's half does not change.
+- 2026-12-26T18:41Z review points repaired on base/idle-sleep (signed, not pushed). The guard now orders the sleep itself. G23's guest half passes in an aarch64 VM, suspend and desktop stood in for. Untried: element and image build, x86, G23 through integrity.py, a charger change, the desktop's own hint, real hardware.
+- 2026-12-26T18:43Z The changed guard is read by me. Three corrections before the second reading:
+  - the two minutes after a wake that nobody follows count with "never" too, as the owner said;
+  - the end of a long job never puts the computer to sleep at once, the two minutes begin there;
+  - lab and test machines get one switch that covers both.
+  - The interface for the times is with Apps and Kit.
+- 2026-12-26T18:56Z Three corrections committed on base/idle-sleep (signed, not pushed): two minutes after an unfollowed wake also with never; TEST images off by the login service's own wait; the wait counts from when everything allows. G23's guest half passes in the VM.
+- 2026-12-26T19:02Z The coordinator has read 3009500f0 and accepts it: two minutes always after a wake that nobody follows, also where the time is never; test images are turned off in one place; one moment from which the two minutes count. A second reading of the changed service is running.
+- 2026-12-26T19:10Z The second reading of the changed service is in, from both outside readers. Its points go back in one last round; then the coordinator reads the difference and it joins a joint branch.
+- 2026-12-26T19:24Z review points repaired on base/idle-sleep (signed, not pushed). G23's guest half passes in the VM in under four minutes, suspend and desktop stood in for.
+- 2026-12-26T19:25Z The last round is read and accepted by the coordinator (03de2965c, local). The review points are repaired.
+  - What is new for a person: an app that asks for no sleep counts from the moment it asks, also when that is over within a second. Somebody at a console or a remote sign-in ends "nobody since the wake". A sleep that failed is not taken for a wake.
+  - The machine test has 37 checks, all pass in 236 s on arm64. It joins the next joint branch, whose run is the first on x86_64.
+- 2026-12-26T19:26Z Kit has held the final form against the desktop's code: at each real wake the desktop says anew whether somebody is there, which is what the guard needs. Where its line to the login service is down at that moment, the computer stays awake longer, never shorter.
+- 2026-12-26T19:34Z Built in the image for the first time now, with the permission service (T1733), on base/joint-5: image, account tests, G23.

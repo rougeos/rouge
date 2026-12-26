@@ -5,7 +5,7 @@ status: in-progress
 owner: t1482-agent
 area: os
 created: 2026-12-26
-updated: 2026-12-26T18:14Z
+updated: 2026-12-26T19:21Z
 blocked: Finished and accepted. In the joint branch, whose full run is under way (51987783958); closes when that lands.
 parent: T1482
 ---
@@ -48,3 +48,4 @@ The way: when a folder does not open for this reason and for no other, the recor
 - 2026-12-26T16:18Z The review's repairs are committed on base/log-replay, not pushed. On the build machine: 232 unit tests, the 15 folder root tests and the space root tests pass; one of those failed once when the machine lost a device node and passed alone. The image test O33 has not run.
 - 2026-12-26T16:33Z Read whole and accepted by the OS coordinator: e5e5e0311 and c09fd569e on base/log-replay. It goes into a joint branch with the waits after wrong passwords (T1307) and the first account (T863), after the first joint branch is on main. Its image test O33 runs there for the first time.
 - 2026-12-26T18:14Z blocked: Finished and accepted. In the joint branch, whose full run is under way (51987783958); closes when that lands.
+- 2026-12-26T19:21Z The joint branch's full run is read (51989069045): 316 results, 306 pass, 6 recorded, 4 red, all four in the desktop's test group and all for the checks' own expectations: the sign-in screen's password field, and windows that now come back after a sign-out. The checks are changed to look for exactly that; their group runs once more, then the branch lands.

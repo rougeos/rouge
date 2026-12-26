@@ -5,7 +5,7 @@ status: in-progress
 owner: t985-real-screens
 area: kit
 created: 2026-12-23
-updated: 2026-12-26T17:07Z
+updated: 2026-12-26T18:51Z
 ---
 
 ## Goal
@@ -173,3 +173,7 @@ The owner, 2026-12-18 (D171): "For multi-monitor support, it should be as much a
   - Next: a short pack for a trial with two real screens.
 - 2026-12-26T15:27Z The short pack for a trial with two real screens is written (a script and steps, from main 4d1679ffb; never run on a machine) and handed to the coordinator by message.
 - 2026-12-26T17:07Z Step 3: nothing running; what is left of it waits for T1516. The trial pack is with the coordinator.
+- 2026-12-26T18:47Z Step 3: still waiting on T1516 for its remainder; nothing running.
+- 2026-12-26T18:48Z Step 3: what is left is listed to the coordinator (two small pieces of work on virtual cards, and the trial with two real screens); waiting on which goes in.
+- 2026-12-26T18:48Z Step 3, the two pieces the coordinator chose: branch kit/t985-lock-and-asks from main; first the display query that reads connectors while the screens' thread works, then a check of the lock on connectors that come and go.
+- 2026-12-26T18:51Z Step 3: the display query waits for the screens' thread (a59c61835). The check of the lock on connectors that come and go is written on kit/t985-lock-and-asks; its hosted trial runs. Not checkable on a virtual card: typing a password (keys can only be planted headless); the test tool opens it instead.

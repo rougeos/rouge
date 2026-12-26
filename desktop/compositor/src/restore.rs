@@ -10,6 +10,8 @@
 //!   window is open, and no key or button asked for anything. After that it gives its
 //!   places, and its windows are set aside: nothing comes back into the middle of what
 //!   the person has begun. If the session ends before it is read, it stays as it was.
+//! - **Where the windows were** is had as soon as it is read, before the guard is written:
+//!   an app that names its windows waits for that alone (sessions.rs).
 //! - **Not before the session is in front** once, with its input devices open
 //!   (udev.rs): after a sign-in it starts behind the sign-in screen. That is also when
 //!   it is seen whether Shift is held, which sets aside all of it, at a sign-in alone.
@@ -86,7 +88,7 @@ use crate::{
 /// How long the first picture waits for the record.
 pub const FIRST: Duration = Duration::from_millis(100);
 /// How long after the session came to the front it may still come.
-const LATE: Duration = Duration::from_secs(5);
+pub const LATE: Duration = Duration::from_secs(5);
 /// How long after the last window came back a fault is still one of the restore.
 const SETTLES: Duration = Duration::from_secs(60);
 /// How long an end that was told may take. All of a person's programs have 30 s
@@ -290,6 +292,7 @@ impl Comp {
         if self.record_opened(FIRST, false) {
             self.restore_follow();
         } else if self.restore.is_kept() {
+            self.places_opened();
             tracing::warn!("the last session's record is not read after {} ms", FIRST.as_millis());
         }
     }
@@ -318,6 +321,7 @@ impl Comp {
     /// The thread of the record says that it has read or written something.
     pub fn record_told(&mut self) {
         if self.restore.has_begun {
+            self.places_opened();
             self.record_opened(Duration::ZERO, false);
         }
         self.record_wrote(Duration::ZERO);
@@ -339,14 +343,21 @@ impl Comp {
         true
     }
 
+    /// Where the windows were, if that is read by now.
+    fn places_opened(&mut self) {
+        if let Some(places) = self.restore.record.as_ref().and_then(Record::places) {
+            self.sessions.places_read(places);
+        }
+    }
+
     /// Whether the last session's record was had now: once, and if it is read by then.
     /// `is_last`: the compositor ends.
     fn record_opened(&mut self, within: Duration, is_last: bool) -> bool {
         let r = &self.restore;
         let Some(Opened { kept, start }) = r.record.as_ref().filter(|_| !r.disk.is_read()).and_then(|record| record.opened(within)) else { return false };
         let Started { guard, is_written, verdict } = start;
-        let Kept { places, entries, is_on } = kept.clone().unwrap_or_default();
-        self.sessions.places_read(places);
+        let Kept { entries, is_on, .. } = kept.clone().unwrap_or_default();
+        self.places_opened();
         let is_nothing_done = self.space.elements().next().is_none() && self.activation.presses.commands() == self.restore.commands;
         let r = &mut self.restore;
         let now = r.now();

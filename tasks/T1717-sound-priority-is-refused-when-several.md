@@ -5,7 +5,7 @@ status: in-progress
 owner: t274-smooth
 area: os
 created: 2026-12-26
-updated: 2026-12-26T17:21Z
+updated: 2026-12-26T19:02Z
 parent: T1570
 ---
 
@@ -51,3 +51,4 @@ The limits are set to what a full desktop needs, and stay limits.
   - On the test PC the helper had not been ended, so its one bad round of 150 had another cause or the same limit in another form. With the repair: 870 restarts there, none bad. A second pass runs, with the sound server's own log, so that a bad round would explain itself.
 - 2026-12-26T17:21Z Second pass on the test PC: 920 restarts, none bad. Together 1,790 with the repair, and the helper was never ended. The one bad round of before is not explained by name, and has not come back.
   - Left: the test G3 with it in an image (the second joint branch, run 51981831567).
+- 2026-12-26T19:02Z In the joint branch base/joint-2, whose full run is under way. Left after the landing: 25 quick restarts on the test PC with the image's own limits.

@@ -5,7 +5,7 @@ status: in-progress
 owner: t863-first-account
 area: os
 created: 2026-12-23
-updated: 2026-12-26T18:27Z
+updated: 2026-12-26T19:51Z
 blocked: Two branches wait for the OS coordinator: base/first-account (in the joint branch) and base/computer-watch (the watch of the computer's answers, with CA4 to run on an image).
 ---
 
@@ -195,3 +195,4 @@ The building starts the same way for both answers.
   - CA4 is new and does the same on the image; it has not run yet, since the Mac's memory allows no machine now.
 - 2026-12-26T18:23Z blocked: Two branches wait for the OS coordinator: base/first-account (in the joint branch) and base/computer-watch (the watch of the computer's answers, with CA4 to run on an image).
 - 2026-12-26T18:27Z Read and accepted: base/computer-watch (a change that comes while the last one is being finished). In the fourth joint branch, base/joint-4, with CA1 to CA4 running on an image now.
+- 2026-12-26T19:51Z The repair of the change that could be lost while the program ended: the image builds with it and CA1 to CA4 pass on x86_64 (51989779103).

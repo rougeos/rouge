@@ -1,11 +1,11 @@
 ---
 id: T1711
 title: Images: the desktop's twenty-eighth build
-status: in-progress
+status: done
 owner: os-coordinator
 area: os
 created: 2026-12-26
-updated: 2026-12-26T17:07Z
+updated: 2026-12-26T19:01Z
 ---
 
 ## Goal
@@ -20,7 +20,7 @@ The compositor's file can be run by everyone and read by root alone from this bu
 
 - [x] The list of what the compositor offers to apps holds the new entry with its decision
 - [x] A full run on the head that is merged
-- [ ] Looked at on the test PC: the lock takes the password, copy and paste between two apps, a moved Files window opens again where it was (T1706). Show in Files is answered with "no answer" until Files' own part is there (T1710)
+- [x] Looked at on the test PC: the lock takes the password, copy and paste between two apps, a moved Files window opens again where it was (T1706). Show in Files is answered with "no answer" until Files' own part is there (T1710)
 
 ## Log
 
@@ -31,3 +31,9 @@ The compositor's file can be run by everyone and read by root alone from this bu
 - 2026-12-26T17:07Z checked: The list of what the compositor offers to apps holds the new entry with its decision
 - 2026-12-26T17:07Z checked: A full run on the head that is merged
 - 2026-12-26T17:07Z Its full run on the branch (51972338875) is green: 272 results, 266 pass, 6 only record. It goes on main now. Left: the look at it on the test PC, once main's own run has built its image.
+- 2026-12-26T19:00Z checked: Looked at on the test PC: the lock takes the password, copy and paste between two apps, a moved Files window opens again where it was (T1706). Show in Files is answered with "no answer" until Files' own part is there (T1710)
+- 2026-12-26T19:01Z done
+
+## Result
+
+The twenty-eighth desktop is on main and looked at on the test PC: the lock takes the password, copy and paste between two apps, a moved Files window opens again where it was.

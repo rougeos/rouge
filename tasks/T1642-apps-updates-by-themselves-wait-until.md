@@ -5,7 +5,7 @@ status: in-progress
 owner: t1448-open-builds
 area: os
 created: 2026-12-26
-updated: 2026-12-26T18:14Z
+updated: 2026-12-26T19:21Z
 blocked: Finished and accepted. In the joint branch, whose full run is under way (51987783958); closes when that lands.
 parent: T516
 ---
@@ -38,3 +38,4 @@ Today the service updates once a day, whatever is open. An app that is open goes
 - 2026-12-26T16:48Z An update that waited is now asked once, whatever the answer (local commit d7a70bf3c). With the rule broken on purpose in three ways, its tests go red each time. 105 unit tests and clippy pass.
 - 2026-12-26T16:48Z d7a70bf3c read and accepted: an update that waited is asked once, whatever came of it. Joined into the second joint branch, together with T1707. The branch gets its full run once the first one is on main.
 - 2026-12-26T18:14Z blocked: Finished and accepted. In the joint branch, whose full run is under way (51987783958); closes when that lands.
+- 2026-12-26T19:21Z The joint branch's full run is read (51989069045): 316 results, 306 pass, 6 recorded, 4 red, all four in the desktop's test group and all for the checks' own expectations: the sign-in screen's password field, and windows that now come back after a sign-out. The checks are changed to look for exactly that; their group runs once more, then the branch lands.

@@ -16,8 +16,9 @@
 //!   synced. So the file is always a whole one. It is given one write at a time, of
 //!   the record or of the guard (guard.rs), and says what became of it. What to write,
 //!   and in which order, is disk.rs's.
-//! - **Reading** is that thread's too, so that a slow disk holds up no picture
-//!   (`Record::opened`).
+//! - **Reading** is that thread's too, so that a slow disk holds up no picture. The
+//!   places are had as they are read (`Record::places`), and what comes back once the
+//!   guard for this start is written as well (`Record::opened`).
 //! - **A write that fails** leaves the old file. The log says it once, until one
 //!   succeeds.
 //! - **What was read and not understood** (not ours, of a newer version, too
@@ -123,6 +124,7 @@ struct Version {
 /// What the compositor and the thread that writes have in common.
 #[derive(Default)]
 struct Slot {
+    places: Option<Places>,
     opened: Option<Opened>,
     /// What is to be written.
     given: Option<Write>,
@@ -306,23 +308,29 @@ fn open(dir: &Path) -> Option<Kept> {
     }
 }
 
-/// For the check: a disk that takes that long to be read, and for each write.
+/// For the check: a disk that takes that long to be read, for the first write of the
+/// guard, and for each write after it.
 #[derive(Clone, Copy, Debug, Default)]
 pub struct Slow {
     pub read: Duration,
+    pub guard: Duration,
     pub write: Duration,
 }
 
 /// Who reads the folder, and writes there from then on. `date`: in seconds since
-/// 1970. `tells` is called on its thread, once `Record::opened` has something and
-/// as each write is over.
+/// 1970. `tells` is called on its thread, once `Record::places` has something, once
+/// `Record::opened` has, and as each write is over.
 pub fn start(dir: PathBuf, date: u64, slow: Slow, tells: impl Fn() + Send + 'static) -> Option<Record> {
     let shared = Arc::new(Shared::default());
     let its = shared.clone();
     let works = move || {
         thread::sleep(slow.read);
-        let start = guard::start(&dir, date);
+        let found = guard::find(&dir, date);
         let kept = open(&dir);
+        its.set(|s| s.places = Some(kept.as_ref().map(|k| k.places.clone()).unwrap_or_default()));
+        tells();
+        thread::sleep(slow.guard);
+        let start = found.written(&dir);
         its.set(|s| s.opened = Some(Opened { kept, start }));
         tells();
         writes(&dir, &its, slow, &tells);
@@ -369,7 +377,13 @@ impl Record {
         what(&mut waited.unwrap_or_else(|e| e.into_inner()).0).take()
     }
 
-    /// What the last session left, once: None if it is not read by then.
+    /// Where its windows were, once: None if that is not read yet.
+    pub fn places(&self) -> Option<Places> {
+        self.0.slot().places.take()
+    }
+
+    /// What the last session left, once: None if it is not read by then, or if the guard
+    /// for this start is not written.
     pub fn opened(&self, within: Duration) -> Option<Opened> {
         self.had(within, |s| &mut s.opened)
     }
