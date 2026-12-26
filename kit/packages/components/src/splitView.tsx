@@ -3,7 +3,8 @@
 //   <SplitView
 //     panes={[
 //       { id: "places", label: t`Places`, width: widths.places, minWidth: 160, isCollapsible: true, isCollapsed: isHidden, content: <Sidebar … /> },
-//       { id: "files", label: t`Files`, minWidth: 320, content: <WindowContent>…</WindowContent> },
+//       { id: "files", label: t`Files`, width: widths.files, minWidth: 260, isPanel: true, content: <Table … /> },
+//       { id: "preview", label: t`Preview`, minWidth: 320, isPanel: true, content: <Preview … /> },
 //     ]}
 //     onResize={(pane, width) => setWidth(pane, width)}
 //     onCollapsedChange={(pane, isCollapsed) => setHidden(isCollapsed)}
@@ -12,6 +13,15 @@
 // One pane has no width: it takes the rest. The widths are the app's, and are the ones the person
 // prefers: it is told of a new one once, at the release (D501). In a window too narrow for them the
 // panes are drawn narrower, the one beside the rest first, and the preferred widths stay.
+//
+// A pane that is a panel is drawn on one, as `WindowContent` draws it: rounded, inset from the
+// window's edges. Between two panels is the window's own margin (8 pt), and that gap is the divider:
+// it draws nothing but the focus's ring. A sidebar is no panel: it lies on the window's material,
+// and its divider is on the edge of the panel beside it. A hidden pane leaves no gap: the next panel
+// takes its place, inset at the window's start.
+//
+// Hidden or shown by a key, a double press on its divider or the app, a pane slides: the panes after
+// it move over it, or away from it, on the standard's Resize. A drag has already moved them.
 //
 // A list of panes and not children, as the table's columns are: a divider is drawn by the pane
 // after the one it resizes, since it lies over the start of that pane and elements paint in tree
@@ -23,12 +33,13 @@
 import { axis, native, stops, within, type AdjustEvent, type DragEvent, type HostNode, type KeyDownEvent } from "@rouge-kit/react";
 import { t, type Text } from "@rouge-kit/intl";
 import { tiwi } from "@rouge-kit/style";
-import { Activity, createRef, useLayoutEffect, useRef, useState, type FC, type ReactNode, type RefObject } from "react";
+import { Activity, createRef, useEffect, useLayoutEffect, useRef, useState, type FC, type ReactNode, type RefObject } from "react";
 import { Column } from "./column.tsx";
 import { Draggable } from "./draggable.tsx";
 import { Row } from "./row.tsx";
 import { widthLimits } from "./split-widths.ts";
 import { useInWindowCard, useWindowLayout, WindowAloneContext } from "./window-context.ts";
+import { WindowContent } from "./windowContent.tsx";
 
 //
 // Types.
@@ -45,6 +56,8 @@ export interface SplitViewPane {
   /** Dragged well below its least width, it is hidden. */
   readonly isCollapsible?: boolean;
   readonly isCollapsed?: boolean;
+  /** Its content is on a rounded panel of its own, whose gap to the next one is in its width. */
+  readonly isPanel?: boolean;
   readonly content: ReactNode;
 }
 
@@ -58,6 +71,9 @@ interface Held {
   readonly max: number;
   readonly shift: number;
 }
+
+/** Which panes are hidden, by their ids. */
+type Hidden = Readonly<Record<string, boolean>>;
 
 interface PaneNodes {
   readonly frame: RefObject<HostNode | null>;
@@ -74,7 +90,13 @@ const GIVES_WAY = 1000;
 /** On a divider: hides its pane, if it can be hidden. */
 const HIDE_KEYS = ["Enter"];
 
+/** After this a slide is at rest: 1.5 times the 0.3 s of Resize (docs/motion.md), and a little. Only
+ *  then does a pane that left stop being drawn; later than needed is not seen. */
+const SLIDE_MS = 500;
+
 let splitCount = 0;
+
+const hiddenOf = (panes: readonly SplitViewPane[]): Hidden => Object.fromEntries(panes.map((p) => [p.id, !!p.isCollapsed]));
 
 //
 // Props.
@@ -103,6 +125,10 @@ const Layout = tiwi(Row)`
 const Frame = tiwi.view`
   relative
   h-full
+
+  ${{
+    slides: `motion-resize`,
+  }}
 `;
 
 // A pane narrower than its least width is being hidden: its content keeps that width and is cut.
@@ -118,18 +144,31 @@ const Content = tiwi(Column)`
   shrink-0
 `;
 
-// The divider of the pane before, 7 pt centered on the line between the two. The focus's ring is
-// inside it: beside a card there is no more room.
+// The divider of the pane before: the whole gap between two panels, or 7 pt centered on the line
+// between the two panes. The focus's ring is inside it: beside a panel there is no more room.
 const Divider = tiwi.view`
   absolute
   top-0
-  bottom-0
-  -start-1
-  w-[7px]
   rounded-full
+  cursor-col-resize
   focus-visible:ring-2
   ring-focus-ring
   ring-inset
+
+  ${{
+    place: {
+      gap: `
+        bottom-2
+        -start-2
+        w-2
+      `,
+      line: `
+        bottom-0
+        -start-1
+        w-[7px]
+      `,
+    },
+  }}
 `;
 
 // Over the last point of the pane before. Two cards have a gap between them, and no line.
@@ -161,6 +200,21 @@ export const SplitView: FC<SplitViewProps> = props => {
   // The window may have another size since the last render: the divider that takes the focus says its
   // width and limits anew.
   const [, setFocusCount] = useState(0);
+  // Which panes were hidden at the last render, and the slide that a change of it starts. A drag's
+  // release says its own change here, so nothing slides after it.
+  const [hidden, setHidden] = useState(() => hiddenOf(panes));
+  const [sliding, setSliding] = useState<readonly string[]>([]);
+  const changed = panes.filter((p) => !!p.isCollapsed !== !!hidden[p.id]).map((p) => p.id);
+  if (!held && changed.length > 0) {
+    setHidden(hiddenOf(panes));
+    setSliding(changed);
+  }
+  useEffect(() => {
+    if (sliding.length > 0) {
+      const timer = setTimeout(() => setSliding([]), SLIDE_MS);
+      return () => clearTimeout(timer);
+    }
+  }, [sliding]);
   const layout = useRef<HostNode>(null);
   const nodes = useRef(new Map<string, PaneNodes>()).current;
 
@@ -210,6 +264,7 @@ export const SplitView: FC<SplitViewProps> = props => {
   const onDrag = (pane: SplitViewPane, e: DragEvent) => {
     if (e.phase === "down") {
       const { width, min, max } = measured(pane);
+      setSliding([]);
       setHeld({ pane: pane.id, start: width, width, min, max, shift: shownWidth(pane) - width });
       return;
     }
@@ -224,6 +279,7 @@ export const SplitView: FC<SplitViewProps> = props => {
     setHeld(undefined);
     // Back where it began is no change: in a narrow window the preferred width is another one.
     if (!e.isCanceled && Math.round(width) !== Math.round(held.start)) {
+      setHidden((all) => ({ ...all, [pane.id]: width === 0 }));
       settle(pane, width);
     }
   };
@@ -255,14 +311,14 @@ export const SplitView: FC<SplitViewProps> = props => {
       />
     );
   };
-  const divider = (pane: SplitViewPane) => {
+  const divider = (pane: SplitViewPane, isGap: boolean) => {
     const { width, min, max } = held?.pane === pane.id ? held : measured(pane);
     return (
       <Divider
         ref={nodesOf(pane).divider}
         role="separator"
         aria-label={t`${pane.label} Width`}
-        cursor="col-resize"
+        $place={isGap ? "gap" : "line"}
         range={{ v: Math.round(width), min: Math.min(min, Math.round(width)), max: Number.isFinite(max) ? Math.round(max) : Math.round(width) }}
         onAdjust={(e: AdjustEvent) => onAdjust(pane, e)}
         keys={pane.isCollapsible ? HIDE_KEYS : undefined}
@@ -271,6 +327,7 @@ export const SplitView: FC<SplitViewProps> = props => {
             onCollapsedChange?.(pane.id, true);
           }
         }}
+        onDoublePress={pane.isCollapsible ? () => onCollapsedChange?.(pane.id, true) : undefined}
         onFocus={() => {
           focusedDivider.current = pane.id;
           setFocusCount((n) => n + 1);
@@ -289,15 +346,19 @@ export const SplitView: FC<SplitViewProps> = props => {
         const before = panes[i - 1];
         const isHeld = held?.pane === pane.id;
         const isWhole = !isHeld && !pane.isCollapsed;
+        const isSliding = sliding.includes(pane.id);
+        const isLeaving = isSliding && !!pane.isCollapsed;
+        const content = pane.isPanel ? <WindowContent testID={testID && `${testID}-${pane.id}-panel`}>{pane.content}</WindowContent> : pane.content;
         return (
           <Frame
             key={pane.id}
             ref={nodesOf(pane).frame}
             role="none"
+            $slides={sliding.length > 0}
             style={pane.width === undefined
               ? { w: 0, grow: 1, min_w: pane.minWidth }
               : { w: shownWidth(pane), shrink: isHeld ? 0 : GIVES_WAY ** i, min_w: isWhole ? pane.minWidth : 0 }}
-            bind={pane.width === undefined ? undefined : [{ p: "w", src: `${name}:${pane.id}`, i: [0, 1], o: [0, 1], extend: true }]}
+            bind={pane.width === undefined || isSliding ? undefined : [{ p: "w", src: `${name}:${pane.id}`, i: [0, 1], o: [0, 1], extend: true }]}
             onFocusWithin={(isWithin: boolean) => {
               if (isWithin) {
                 focusedPane.current = pane.id;
@@ -309,15 +370,15 @@ export const SplitView: FC<SplitViewProps> = props => {
           >
             <Clip role="none">
               {/* Hidden, it keeps its state (a list's place), and the keyboard does not reach it. */}
-              <Activity mode={isWhole || isHeld ? "visible" : "hidden"}>
-                <Content role="none" style={{ min_w: pane.minWidth, w: "full" }}>
+              <Activity mode={isWhole || isHeld || isLeaving ? "visible" : "hidden"}>
+                <Content role="none" style={{ min_w: pane.minWidth, w: isLeaving ? pane.width : "full" }}>
                   <WindowAloneContext.Provider value={panes.slice(0, i).every((p) => p.width !== undefined && shownWidth(p) === 0)}>
-                    {pane.content}
+                    {content}
                   </WindowAloneContext.Provider>
                 </Content>
               </Activity>
             </Clip>
-            {before && before.width !== undefined && (!before.isCollapsed || held?.pane === before.id) ? divider(before) : undefined}
+            {before && before.width !== undefined && (!before.isCollapsed || held?.pane === before.id) ? divider(before, !!before.isPanel && !hasLines) : undefined}
           </Frame>
         );
       })}
