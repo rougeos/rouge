@@ -303,8 +303,16 @@ asked of. Where a function knows what it means, it asks by that name: `main_scre
 
 **Measured after part 1** (2026-12-25, one hosted runner, five runs of each build by turns): frame
 times are those of before it, but for one. Rounded windows on the card's painter took 5.76 ms where
-they took 5.72, slower in all five runs, so a real difference. To be looked at in part 3 once
-`ScreenId::ONLY` is gone; the likely place is a lookup inside a loop over windows.
+they took 5.72, slower in all five runs, so a real difference on that runner.
+
+**Looked at in part 3** (2026-12-25): the code before part 1 and four of part 1's builds, the last with
+all of its code, ten runs of each by turns on one runner, that picture alone. The median was 5.89 ms
+before part 1 and 5.84 to 5.85 ms with its commits. So no commit of part 1 makes it slower there, and
+nothing was changed for it.
+
+**Measured after part 3** (2026-12-25, five runs of each by turns, the code before it and after):
+every picture's median is within 0.04 ms of what it was on both painters, and rounded windows on the
+card's painter took 5.74 ms both times.
 
 **Part 3** finished step 1. `Comp::output` is gone, and a screen's frames are told which screen from
 the event that starts them to the last callback. `ScreenId::ONLY` is left where a screen is made or
