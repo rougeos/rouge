@@ -163,18 +163,17 @@ impl Choice {
 /// be told is not given.
 fn may_be_given(folder: &Path, home: &Path) -> bool {
     // Folders are compared, and not their paths: more than one can lead to the same.
-    let id = |path: &Path| std::fs::metadata(path).ok().map(|found| (found.dev(), found.ino()));
-    let Some(own) = id(folder) else { return false };
-    let Some(around) = std::fs::canonicalize(home).ok().and_then(|home| home.ancestors().map(id).collect::<Option<Vec<_>>>()) else { return false };
-    if around.contains(&own) {
-        return false;
+    let id = |path: &Path| std::fs::metadata(path).map(|found| (found.dev(), found.ino()));
+    let Ok(home) = id(home) else { return false };
+    let mut below: Option<&Path> = None;
+    for place in folder.ancestors() {
+        match id(place) {
+            Ok(found) if found == home => return below.and_then(Path::file_name).is_some_and(|name| !name.as_bytes().starts_with(b".")),
+            Ok(_) => below = Some(place),
+            Err(_) => return false,
+        }
     }
-    let home = around.first().copied();
-    let is_in_home = folder.ancestors().zip(folder.ancestors().skip(1)).find(|(_, above)| id(above) == home);
-    match is_in_home {
-        Some((below, _)) => below.file_name().is_some_and(|name| !name.as_bytes().starts_with(b".")),
-        None => is_on_disk(folder),
-    }
+    is_on_disk(folder)
 }
 
 /// Where the disks are that a person puts in: by account and name, and by name alone.
