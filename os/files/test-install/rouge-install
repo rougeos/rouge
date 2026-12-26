@@ -871,6 +871,35 @@ def by_digest(ref, digest):
     return f"{m.group('host')}/{m.group('path')}@{digest}"
 
 
+# containers-policy.json, the running system's: skopeo reads the first there is.
+POLICY_FILES = ("/etc/containers/policy.json", "/usr/share/containers/policy.json")
+
+
+def signature_asked(ref, files=POLICY_FILES):
+    """Whether this system's policy takes the registry image REF only with a
+    signature, as skopeo will decide when it copies it (task T1546): the
+    narrowest scope that names it, else the default. A policy that cannot be
+    read asks for none here (the copy then fails by itself)."""
+    for path in files:
+        if os.path.exists(path):
+            break
+    try:
+        with open(path, encoding="utf-8") as f:
+            policy = json.load(f)
+        scopes = (policy.get("transports") or {}).get("docker") or {}
+        name = ref.split("@", 1)[0]
+        if ":" in name.rsplit("/", 1)[-1]:
+            name = name.rsplit(":", 1)[0]
+        names = [ref, name]
+        while "/" in name:
+            name = name.rsplit("/", 1)[0]
+            names.append(name)
+        asked = next((scopes[n] for n in names + [""] if n in scopes), policy.get("default"))
+        return any(r.get("type") in ("sigstoreSigned", "signedBy") for r in asked or [])
+    except (OSError, ValueError, AttributeError, TypeError):
+        return False
+
+
 def check_image_info(info, digest, arch):
     """Whether an image (skopeo inspect's answer) is the one confirmed (digest,
     when one is given), for this machine, and a bootc image."""
@@ -1286,8 +1315,12 @@ def check_image(o, arch):
     ok, why = check_image_info(info, digest, arch)
     if not ok:
         raise Refuse(f"the image {ref}: {why}")
+    # skopeo's copy checks a signature the policy asks for, and there is no
+    # copy before the disk is erased.
+    checked = ("its signature is checked while it is copied, after the disk is erased"
+               if signature_asked(pinned) else "not signature-checked")
     return {"self": False, "pinned": pinned, "digest": digest, "verity": None,
-            "shown": f"{ref}\n             digest {digest} (not signature-checked)"}
+            "shown": f"{ref}\n             digest {digest}\n             ({checked})"}
 
 
 NO_CHIP = ("this computer has no security chip (TPM 2.0), or it is switched off: switch it on in the firmware's "

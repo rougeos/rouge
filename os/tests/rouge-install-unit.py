@@ -9,6 +9,7 @@ import importlib.util
 import os
 import shutil
 import sys
+import tempfile
 
 here = os.path.dirname(os.path.abspath(__file__))
 path = sys.argv[1] if len(sys.argv) > 1 else os.path.join(here, "..", "files", "test-install", "rouge-install")
@@ -36,6 +37,29 @@ def refused(name, fn, want):
 
 
 GOOD = "ghcr.io/rougeos/rouge-lab:lab"
+
+# -- the signature (task T1546) ------------------------------------------------------
+files_ = os.path.join(here, "..", "files")
+policy = os.path.join(files_, "image-policy", "policy.json")
+with open(os.path.join(files_, "test-install", "installer", "follow"), encoding="utf-8") as f:
+    followed = f.read().split()[-1]
+repository = followed.rsplit(":", 1)[0]
+check("what the stick's installation follows is asked for a signature",
+      ri.signature_asked(followed, [policy]) and ri.signature_asked(f"{repository}@sha256:{'a' * 64}", [policy]), followed)
+with open(os.path.join(files_, "image-policy", "40-rouge-TEST-dev.yaml"), encoding="utf-8") as f:
+    attached = f"  {repository}:\n    use-sigstore-attachments: true\n" in f.read()
+check("and its signatures are fetched", attached, repository)
+check("another repository is not asked", not ri.signature_asked("ghcr.io/rougeos/rouge-lab:lab", [policy])
+      and not ri.signature_asked(f"{repository}-other:latest", [policy]))
+check("the first policy file there is decides", ri.signature_asked(followed, ["/nonexistent", policy]))
+check("no policy to read asks for none", not ri.signature_asked(followed, ["/nonexistent"]))
+with tempfile.TemporaryDirectory() as d:
+    wide = os.path.join(d, "policy.json")
+    with open(wide, "w") as f:
+        f.write('{"default": [{"type": "signedBy"}], "transports": {"docker": '
+                '{"h.example/open": [{"type": "insecureAcceptAnything"}]}}}')
+    check("the narrowest scope that names it, else the default",
+          not ri.signature_asked("h.example/open/a:b", [wide]) and ri.signature_asked("h.example/shut/a", [wide]))
 
 # -- the command line --------------------------------------------------------------
 o = ri.parse_args(["--follow", GOOD, "/dev/sdb"])

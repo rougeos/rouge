@@ -2504,7 +2504,7 @@ def t_install_cut():
         "I5": ["too small", "swap"],
         "I6": ["no chip", "no chip, asked for", "chip set up by another"],
         "I7": ["windows-like", "linux-like", "the other disk"],
-        "I8": ["starts", "secure boot", "nothing to fetch"]})
+        "I8": ["starts", "secure boot", "asks a signature", "nothing to fetch"]})
     GIB = 1 << 30
     sizes = {"c": 24 * GIB, "small": 24 * GIB - (1 << 20), "sw": 26 * GIB, "w": 24 * GIB, "l": 24 * GIB,
              "other": 64 << 20}
@@ -2743,6 +2743,14 @@ def t_install_cut():
                f"composefs digest {ver} (the installer's {state['digest']}); follows {fol}")
         _, sb = v.run("bootctl status 2>/dev/null | sed -n 's/^ *Secure Boot: //p'")
         V.note("I8", "secure boot", sb.strip().startswith("enabled"), f"Secure Boot: {sb.strip()}")
+        # The installed disk asks a signature of what a real installation
+        # follows (the name in installer/follow, not this test's registry).
+        _, asks = v.run("python3 -c 'import json; "
+                        "r=open(\"/usr/lib/rouge/installer/follow\").read().split()[-1].rsplit(\":\",1)[0]; "
+                        "d=json.load(open(\"/etc/containers/policy.json\"))[\"transports\"][\"docker\"]; "
+                        "print(\"ASKS\", r, [e[\"type\"] for e in d.get(r,[])])'")
+        V.note("I8", "asks a signature", "ASKS ghcr.io/rougeos/rouge-dev ['sigstoreSigned']" in asks,
+               f"the installed disk's policy.json: {asks.strip()[-200:]}")
         v.run(INSECURE)
         # The registry's log is made at its first request.
         off = os.path.getsize(A.reglog) if os.path.exists(A.reglog) else 0
@@ -2781,7 +2789,8 @@ def t_install_cut():
              "zeros (this VM's disk honours a discard); a second disk's hash never changes"),
             ("I8", "An installation without a network starts with Secure Boot on and has nothing to fetch",
              "The disk installed from the installer's own image (I4) starts as a new machine with Secure Boot on; "
-             "rouge-update says there is nothing to update, asks for no layer and stages nothing")):
+             "rouge-update says there is nothing to update, asks for no layer and stages nothing; its policy.json asks a "
+             "signature of the repository a real installation follows")):
         record(tid, title, crit, "pass" if V.passed(tid) else "fail", "\n".join(V.ev[tid]))
     for path in disks.values():
         os.unlink(path)
