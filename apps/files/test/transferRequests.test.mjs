@@ -1,0 +1,287 @@
+import assert from "node:assert/strict";
+import { spawnSync } from "node:child_process";
+import { mkdir, mkdtemp, readFile, readdir, rm, stat, writeFile } from "node:fs/promises";
+import { join } from "node:path";
+import { after, test } from "node:test";
+import { fileURLToPath, pathToFileURL } from "node:url";
+import { addonPath } from "@rouge-kit/react/addon";
+import { build } from "esbuild";
+import { TransferQueue } from "../src/transferQueue.ts";
+import { TransferRequests } from "../src/transferRequests.ts";
+
+// The same SQLite and migrations as the app. LiveDb uses TS parameter properties.
+const app = fileURLToPath(new URL("..", import.meta.url));
+const root = join(app, "../../build");
+await mkdir(root, { recursive: true });
+const dir = await mkdtemp(join(root, "transfer-requests-"));
+after(() => rm(dir, { recursive: true, force: true }));
+const bundle = join(dir, "state.mjs");
+await build({
+  stdin: {
+    contents: `export { LiveDb } from "@rouge-kit/live-query";
+      export { FilesWindows } from "./src/windowState.ts";`,
+    resolveDir: app,
+  },
+  outfile: bundle, platform: "node", format: "esm", bundle: true,
+  external: ["react", "react/*", "bun:*", "@rouge-kit/react/platform"],
+});
+const url = pathToFileURL(bundle).href;
+const { LiveDb, FilesWindows } = await import(url);
+const binding = { sourceParent: Uint8Array.of(1), destinationParent: Uint8Array.of(2), item: Uint8Array.of(3) };
+const request = { operation: "copy", source: "From", name: "note", destination: "To" };
+const turn = () => new Promise(resolve => setImmediate(resolve));
+
+async function session(t) {
+  const path = join(dir, t.name + ".db");
+  const db = await LiveDb.open(path);
+  const windows = new FilesWindows(db);
+  const observer = await LiveDb.open(path);
+  t.after(() => { observer.raw.close(); db.raw.close(); });
+  const store = new TransferRequests(db);
+  const work = [];
+  const calls = [];
+  const queue = new TransferQueue((request, options) => {
+    const saved = observer.get("SELECT request, state FROM transfer_requests WHERE id = ?", [request.id]);
+    const { promise, resolve } = Promise.withResolvers();
+    calls.push({ request, options, saved, finish: resolve });
+    return promise;
+  }, undefined, { setUnfinishedWork(value) { work.push(value); return true; }, quit: assert.fail }, store);
+  return { db, windows, store, queue, work, calls };
+}
+
+test("an upgrade from v4 preserves the window and creates no work", async t => {
+  const { db, windows, store } = await session(t);
+  const key = windows.create();
+  const before = windows.get(key);
+  db.raw.exec("DROP TABLE transfer_requests; PRAGMA user_version = 4");
+  const after = new FilesWindows(db);
+  assert.deepEqual(after.get(key), before);
+  assert.equal(db.get("PRAGMA user_version").user_version, 5);
+  assert.deepEqual(store.read(), []);
+});
+
+test("a refused group and an outer rollback leave no work or Quit guard, even with a later identical selection", async t => {
+  const { db, store, queue, work, calls } = await session(t);
+  const group = [request, { ...request, name: "next" }].map(request => ({ request, binding }));
+  db.raw.exec(`CREATE TRIGGER refuse BEFORE INSERT ON transfer_requests WHEN
+    (SELECT count(*) FROM transfer_requests) = 1 BEGIN SELECT RAISE(ABORT, 'full'); END`);
+  assert.throws(() => queue.enqueueAll(group), /full/);
+  db.raw.exec("DROP TRIGGER refuse");
+  assert.throws(() => db.transaction(() => {
+    queue.enqueueAll(group);
+    assert.equal(db.get("SELECT count(*) AS n FROM transfer_requests").n, 2);
+    assert.deepEqual(calls, []);
+    throw new Error("rollback");
+  }), /rollback/);
+  await turn();
+  assert.deepEqual(store.read(), []);
+  assert.deepEqual(queue.snapshot().transfers, []);
+  assert.deepEqual(work, []);
+  assert.deepEqual(calls, []);
+  db.transaction(() => {
+    queue.enqueueAll(group);
+    assert.deepEqual(calls, []);
+  });
+  assert.equal(calls.length, 2);
+  assert.equal(store.claim(calls[0].request), false);
+  for (const { request, saved, finish } of calls) {
+    assert.equal(saved.state, "claimed");
+    assert.deepEqual(JSON.parse(saved.request), request);
+    finish({ kind: "canceled" });
+  }
+  await turn();
+  assert.equal(work.at(-1), undefined);
+});
+
+for (const cause of ["absent", "refused", "uncertain", "rolled back"]) {
+  test("no producer when the claim is " + cause, async t => {
+    const { db, store, queue, work, calls } = await session(t);
+    if (cause === "rolled back") {
+      const claim = store.claim.bind(store);
+      let allowed;
+      t.mock.method(store, "claim", request => {
+        assert.throws(() => db.transaction(() => {
+          allowed = claim(request);
+          throw new Error("rollback");
+        }), /rollback/);
+        return allowed;
+      });
+    } else if (cause === "uncertain") {
+      const claim = store.claim.bind(store);
+      t.mock.method(store, "claim", request => {
+        claim(request);
+        throw new Error("lost acknowledgement");
+      });
+    } else {
+      db.raw.exec(`CREATE TRIGGER refuse BEFORE UPDATE ON transfer_requests
+        BEGIN SELECT RAISE(${cause === "absent" ? "IGNORE" : "ABORT, 'full'"}); END`);
+    }
+    queue.enqueue(request, binding);
+    await turn();
+    assert.equal(store.read()[0].state, cause === "uncertain" ? "claimed" : "pending");
+    assert.deepEqual(calls, []);
+    assert.equal(queue.snapshot().transfers.length, 0);
+    assert.ok(work[0]);
+    assert.equal(work.at(-1), undefined);
+  });
+}
+
+test("two readers see one exact conflict, fresh Keep Both, late success after Stop and dismissal", async t => {
+  const { db, store, queue, calls } = await session(t);
+  const follow = () => {
+    const readings = [];
+    t.after(store.subscribe(() => readings.push(store.read())));
+    return readings;
+  };
+  const a = follow();
+  const b = follow();
+  const id = queue.enqueue({ ...request, source: "From/\0ff" }, binding);
+  calls[0].finish({ kind: "exists" });
+  await turn();
+  const row = () => queue.snapshot().transfers[0];
+  queue.propose(row().conflict, "\0fe");
+  const shown = row().conflict;
+  assert.throws(() => db.transaction(() => {
+    queue.keepBoth(shown);
+    throw new Error("rollback");
+  }), /rollback/);
+  assert.equal(calls.length, 1);
+  queue.keepBoth(shown);
+  queue.keepBoth(shown);
+  assert.equal(calls.length, 2);
+  const copy = calls[1];
+  assert.deepEqual(JSON.parse(copy.saved.request), { ...request, id, source: "From/\0ff", targetName: "\0fe", attempt: 2 });
+  const progress = { phase: "finalizing", completedBytes: 5, totalBytes: 5 };
+  copy.options.onProgress(progress);
+  assert.deepEqual(store.read()[0].progress, progress);
+  queue.cancel(row());
+  assert.ok(copy.options.signal.aborted);
+  const published = { kind: "copied", isFolderUnverified: true, completedBytes: 5, isShared: false };
+  copy.finish(published);
+  await turn();
+  calls[0].options.onProgress(progress);
+  queue.retry(row());
+  assert.equal(calls.length, 2);
+  assert.deepEqual(store.read()[0].result, published);
+  queue.dismiss(row());
+  assert.deepEqual(store.read(), []);
+  assert.deepEqual(a, b);
+  assert.deepEqual(a.map(rows => rows[0]?.state), ["pending", "claimed", "answered", "pending", "claimed", "claimed", "answered", undefined]);
+});
+
+test("Stop during claim prevents dispatch, and a waiting cancellation survives the next free slot", async t => {
+  const { store, queue, calls, work } = await session(t);
+  const stop = store.subscribe(() => {
+    if (store.read()[0]?.state === "claimed") queue.cancel(queue.snapshot().transfers[0]);
+  });
+  queue.enqueue(request, binding);
+  stop();
+  assert.equal(calls.length, 0);
+  assert.equal(store.read()[0].result.kind, "canceled");
+  queue.enqueueAll(["a", "b", "c"].map(name => ({ request: { ...request, name }, binding })));
+  assert.equal(calls.length, 2);
+  queue.cancel(queue.snapshot().transfers.at(-1));
+  for (const call of calls) call.finish({ kind: "canceled" });
+  await turn();
+  assert.equal(calls.length, 2);
+  assert.deepEqual(store.read().map(row => row.result.kind), Array(4).fill("canceled"));
+  assert.equal(work.at(-1), undefined);
+});
+
+test("a refused outcome write after a move stays claimed and cannot become Retry", async t => {
+  const { db, store, queue, calls } = await session(t);
+  queue.enqueue({ ...request, operation: "move" }, binding);
+  db.raw.exec("CREATE TRIGGER refuse BEFORE UPDATE ON transfer_requests BEGIN SELECT RAISE(ABORT, 'full'); END");
+  const answer = { kind: "moved", destinationStatus: "changed" };
+  calls[0].finish(answer);
+  await turn();
+  const row = queue.snapshot().transfers[0];
+  assert.deepEqual(row.result, answer);
+  queue.retry(row);
+  assert.equal(calls.length, 1);
+  assert.equal(store.read()[0].state, "claimed");
+});
+
+// Stop a private writer after publication before any terminal write.
+// Linux also goes through the real listing, parent pins, Kit copy and
+// post-check. The portable control supplies just the published fixture.
+for (const native of [false, true]) {
+  test((native ? "Kit Copy" : "controlled publication") + " survives a process exit before the result without replay", async t => {
+    if (native) {
+      if (process.platform !== "linux") return t.skip("needs Linux directory pins");
+      if (!process.env.CI) {
+        try { addonPath(); } catch { return t.skip("needs the Kit native module"); }
+      }
+    }
+    const parent = process.env.FILES_TEST_ROOT ?? dir;
+    await mkdir(parent, { recursive: true });
+    const home = await mkdtemp(join(parent, "publication-"));
+    t.after(() => rm(home, { recursive: true, force: true }));
+    const dbPath = join(home, "windows.sqlite");
+    const from = join(home, request.source, request.name);
+    const to = join(home, request.destination, request.name);
+    await mkdir(join(home, request.source));
+    await mkdir(join(home, request.destination));
+    await writeFile(from, "text", { flag: "wx" });
+    const child = spawnSync(process.execPath, ["--input-type=module"], {
+      cwd: app, encoding: "utf8", timeout: 10000,
+      input: `
+        import assert from "node:assert/strict";
+        import { writeFileSync } from "node:fs";
+        import { FolderCache } from "./src/folderCache.ts";
+        import { TransferRequests } from "./src/transferRequests.ts";
+        import { LiveDb, FilesWindows } from ${JSON.stringify(url)};
+        const db = await LiveDb.open(${JSON.stringify(dbPath)});
+        new FilesWindows(db);
+        const store = new TransferRequests(db);
+        const cache = new FolderCache(${JSON.stringify(home)}, undefined, undefined, undefined, undefined, store);
+        const request = ${JSON.stringify(request)};
+        store.answer = (attempt, result) => {
+          if (result.kind === "unsupported" && !process.env.CI) process.exit(77);
+          assert.equal(result.kind, "copied");
+          assert.equal(store.read()[0].state, "claimed");
+          process.exit(42);
+        };
+        if (${native}) {
+          await Promise.all([cache.preload(request.source), cache.preload(request.destination)]);
+          const listing = cache.get(request.source);
+          const answer = await cache.startCopies({ path: request.source, listing, entries: listing.entries },
+            { path: request.destination, listing: cache.get(request.destination) }, new AbortController().signal);
+          if (answer.kind === "unsupported" && !process.env.CI) process.exit(77);
+          assert.equal(answer.kind, "queued");
+        } else {
+          cache.transfers.produce = async () => {
+            writeFileSync(${JSON.stringify(to)}, "text", { flag: "wx" });
+            return { kind: "copied", completedBytes: 4, isShared: false };
+          };
+          const token = Uint8Array.of(1);
+          cache.transfers.enqueue(request, { item: token, sourceParent: token, destinationParent: token });
+        }
+      `,
+    });
+    if (child.status === 77 && !process.env.CI) return t.skip("volume cannot prove identity or copy exclusively");
+    assert.equal(child.status, 42, child.error?.message ?? child.stderr);
+    const before = await stat(to, { bigint: true });
+    const db = await LiveDb.open(dbPath);
+    t.after(() => db.raw.close());
+    new FilesWindows(db);
+    const store = new TransferRequests(db);
+    const run = t.mock.fn();
+    const queue = new TransferQueue(run, undefined, undefined, store);
+    await turn();
+    const [saved] = store.read();
+    assert.deepEqual(saved.request, { ...request, targetName: request.name, attempt: 1, id: saved.request.id });
+    assert.equal(saved.isCurrentSession, false);
+    assert.equal(saved.state, "claimed");
+    assert.equal(saved.result, undefined);
+    assert.equal(store.claim(saved.request), false);
+    assert.equal(queue.snapshot().transfers.length, 0);
+    assert.equal(run.mock.callCount(), 0);
+    assert.deepEqual(await readdir(join(home, request.destination)), ["note"]);
+    assert.equal(await readFile(from, "utf8"), "text");
+    assert.equal(await readFile(to, "utf8"), "text");
+    const after = await stat(to, { bigint: true });
+    assert.equal(after.ino, before.ino);
+    assert.equal(after.ctimeNs, before.ctimeNs);
+  });
+}
