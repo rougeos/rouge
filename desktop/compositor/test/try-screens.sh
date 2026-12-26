@@ -44,4 +44,7 @@ PY
   git checkout -q -- "$2"
 }
 fault "the others are added before the first frame" src/udev.rs 'if !u.own || !u.active || u.is_waiting {' 'if !u.own || !u.active {'
+fault "the monitors are asked on our own loop" src/udev.rs 'if ask && u.ask_screens() {' 'if ask { std::thread::sleep(Duration::from_millis(300)); }
+        if false {'
+fault "a notice while the monitors are asked is dropped" src/udev.rs 'if is_old {' 'if is_old && false {'
 echo "=== end"
