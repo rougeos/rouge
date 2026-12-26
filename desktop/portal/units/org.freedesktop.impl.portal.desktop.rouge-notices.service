@@ -1,0 +1,4 @@
+[D-BUS Service]
+Name=org.freedesktop.impl.portal.desktop.rouge-notices
+Exec=/bin/false
+SystemdService=rouge-portal-notices.service

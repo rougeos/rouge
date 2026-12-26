@@ -17,9 +17,9 @@ The design page of T1832, step 3 of [the proposal](../../../kit/docs/proposals/n
 
 | Part | Where |
 | --- | --- |
-| `rouge-portal-notices`, the program | `src/bin/rouge-portal-notices.rs`, `src/notices/` |
-| What it shares with `rouge-portal`: reading past a message that is too long, sending with a time limit, "is this from the bus" | `src/lib.rs`, with `src/bus.rs` (step 1). What knows the dialogs is in `src/ways.rs` |
-| Who connects, and the form of an app's id | `rouge-peer` (`os/peer`), by its path. Ours, MIT; it needs only `libc`, which the lock file has |
+| `rouge-portal-notices`, the program | `src/bin/rouge-portal-notices/`: `main.rs` the one task that has everything, `portal.rs` the front end's calls, `text.rs` an app's words made plain, `rules.rs` the limits and what is held, `answers.rs` the question, `desk.rs` the socket |
+| What it shares with `rouge-portal`: reading past a message that is too long, sending with a time limit, "is this from the bus", the form of an app's id, the sign of life | `src/lib.rs`, with `src/bus.rs`, `src/app.rs` and `src/alive.rs`. What knows the dialogs is in `src/ways.rs` |
+| Who connects | `rouge-peer` (`os/peer`), by its path. Ours, MIT; it needs only `libc`, which the lock file has |
 | The desktop's side | the calls in `kit/packages/system`, the rows and rules in `kit/apps/shell-notices` |
 
 - **Why a second program of this package:** the shared code is one file. A crate of its own would be a second lock file and a second build for it. The two programs share no process, no memory and no limit.
@@ -40,7 +40,7 @@ The design page of T1832, step 3 of [the proposal](../../../kit/docs/proposals/n
 
 **The desktop's program calls `com.rougeos.AppNotices.Take(run, stored)`** on `$XDG_RUNTIME_DIR/rouge-portal/notices`, one call a connection.
 
-- It says the last number it has stored, and of which run of the program. The program lets go of what is stored, and answers when there is something: at most 20 entries, the oldest first, each with a number. An entry is a notice (app, id, title, body, time) or "taken back" (app, id).
+- It says the last number it has stored, and of which run of the program. The program lets go of what is stored, and answers when there is something: at most 20 entries, the oldest first, each with a number. An entry is a notice (app, id, title, body, time, and whether the app wants it kept nowhere or without a banner) or "taken back" (app, id).
 - One call is open all the time, so nothing polls. A second one meanwhile is refused.
 - A notice is told apart by app and id. So one that comes twice, after an end between storing and saying so, replaces itself.
 - An answer is under 500 KB. The framework reads up to 1 MB.
@@ -76,8 +76,8 @@ The design page of T1832, step 3 of [the proposal](../../../kit/docs/proposals/n
 | An id of another app | a sandboxed app cannot choose its id (read). A program outside one can claim any installed app's (tried), which D413 is to close | a call to the program from another name than the front end's |
 | An id of the system | an app's row has no kind, and only a kind makes a notice the desktop's own. No app's id, title or priority gives one | an app that names itself after ours |
 | An app that is not installed | not shown, by the desktop's list of apps. While that list is not known, the desktop does not call `Take` | an id with no app, and a list that comes late |
-| Replaced a thousand times | the 20. What is held has one entry for each app and id. A banner comes again only when the last was seen | 1,000 with one id: the last text shows, in one row |
-| Taken back a thousand times | 60 a minute an app; one entry for each app and id. Past the 60 a notice may stay | 1,000 while the desktop is away: another app's notices are still held |
+| Replaced a thousand times | the 20. What is held has one entry for each app and id, and beside it the app's newest that is past a limit. A banner comes again only when the last was seen | 1,000 with one id: the last text shows, in one row |
+| Taken back a thousand times | 60 a minute an app; one entry "taken back" for each app and id, and past it a notice may stay | 1,000 while the desktop is away: another app's notices are still held |
 | The app is removed | its rows, banners and question go when the list of apps says so. A press on the question then saves nothing | on the image: also that an update does not look like a removal |
 | The lock | no banner, no text. The notices are in the column after it (T1781's rule) | the same check with an app's |
 | Do Not Disturb | the column only. "Urgent" from an app is normal | the same |
@@ -99,25 +99,12 @@ The design page of T1832, step 3 of [the proposal](../../../kit/docs/proposals/n
 
 I write nothing under `os/`. The three unit files are in `units/` here; `portal.bst` installs them.
 
-- **`rouge-portal-notices.service`:** the lines of `rouge-portal.service`, with these changed. `TemporaryFileSystem=` stands in place of `ProtectHome=`: it sees nothing of the person's folder, as `rouge-secrets` does. No link: the bus and the socket start it.
-
-```
-[Unit]
-Description=Notifications of apps
-Before=xdg-desktop-portal.service
-Requires=rouge-portal-notices.socket
-After=graphical-session.target rouge-portal-notices.socket
-[Service]
-BusName=org.freedesktop.impl.portal.desktop.rouge-notices
-ExecStart=/usr/libexec/rouge-portal/rouge-portal-notices
-TimeoutStartSec=5
-WatchdogSec=30
-TemporaryFileSystem=%h:ro
-PrivateTmp=yes
-```
-
-- **`rouge-portal-notices.socket`**, linked in `graphical-session.target.wants/`: `ListenStream=%t/rouge-portal/notices`, `SocketMode=0600`, `DirectoryMode=0700`, `Accept=no`, `PartOf=graphical-session.target`. The service names it in `Requires=` and `After=`. No line takes systemd's own limit away: it ends a program that dies at every start with a call still waiting. The desktop's program takes a socket where nobody answers for "gone", and asks again up to every 30 seconds.
-- **`org.freedesktop.impl.portal.desktop.rouge-notices.service`** for the bus: that `Name=`, `Exec=/bin/false`, `SystemdService=rouge-portal-notices.service`.
+- **`rouge-portal-notices.service`:** the lines of `rouge-portal.service`, but for these.
+  - `TemporaryFileSystem=` in place of `ProtectHome=`: it sees nothing of the person's folder, as `rouge-secrets` does.
+  - No link and no `Restart=`: the bus and the socket start it when somebody needs it.
+  - `Before=xdg-desktop-portal.service`, and not `After=graphical-session.target`: the front end waits for this start, so it waits for nothing itself.
+- **`rouge-portal-notices.socket`**, linked in `graphical-session.target.wants/`. The service names it in `Requires=` and `After=`. No line takes systemd's own limit away: it ends a program that dies at every start with a call still waiting. The desktop's program takes a socket where nobody answers for "gone", and asks again up to every 30 seconds. The bus starts the program and its socket again at the next notice.
+- **`org.freedesktop.impl.portal.desktop.rouge-notices.service`** for the bus.
 - **Last, and only after both outside readers: `rouge-notices.portal`**, with `DBusName=org.freedesktop.impl.portal.desktop.rouge-notices`, `UseIn=rouge`, `Interfaces=org.freedesktop.impl.portal.Notification;`, and `default=rouge;rouge-secrets;rouge-notices` in `rouge-portals.conf`.
 - **`service-check`** knows one portal name for each service today. It needs a second one for `rouge-portal`, and `allowed-paths` the new files. (Agreed by the base's coordinator, 2026-12-26: one element, one folder, a unit of its own.)
 - **The permission** is in the TEST image's list already (`org.freedesktop.portal.Notification`; read). A product image's is the base's to give, with the yes.

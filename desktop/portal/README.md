@@ -1,10 +1,12 @@
 # The desktop's portal backend
 
-`rouge-portal` is the one session service behind the portals that show or hold something of the desktop's (T340). An app, sandboxed or not, asks the portal's front end (`xdg-desktop-portal`, in the image); the front end asks this program. Three interfaces are in it: the settings portal, an app's Open and Save dialogs, and an app's word that it keeps the screen on. Notifications and the app chooser come later, as modules of the same program.
+`rouge-portal` is the one session service behind the portals that show or hold something of the desktop's (T340). An app, sandboxed or not, asks the portal's front end (`xdg-desktop-portal`, in the image); the front end asks this program. Three interfaces are in it: the settings portal, an app's Open and Save dialogs, and an app's word that it keeps the screen on. The app chooser comes later, as a module of the same program.
 
 **The dialogs are not offered yet.** This program's half is built and checked with a stand-in for Files (T935); `rouge.portal` names them once Files shows them. All about them is in [docs/file-dialogs.md](docs/file-dialogs.md): the messages, the limits, the threats and the checks. The rest of this page is about the program, and the settings portal.
 
 **Keeping the screen on** (T1119, D241) has its own page too, [docs/screen-on.md](docs/screen-on.md). This program only says which apps ask; the compositor has the rule and the list.
+
+**Notifications** are a second program's, `rouge-portal-notices` (T1832), with a unit and a bus name of its own, so that what apps write and how much of it cannot touch the rest: [docs/notifications.md](docs/notifications.md). It is not offered to apps yet, and nothing starts it.
 
 It is a Cargo workspace of its own, a member of neither `kit/`'s nor the compositor's.
 
@@ -57,7 +59,7 @@ The folder above it, `~/config`, has to be there: it is where the folder's comin
 - `main.rs`: starts the rest, takes the name, and ends when the bus does.
 - `appearance.rs`: the file's text to values, and the values to the portal's keys. No input or output.
 - `store.rs`: reads and watches the file, on a thread of its own. At rest nothing wakes.
-- `lib.rs`, with `bus.rs`: the connection to the bus, which another program of this folder can use too. It reads past what is too long before it is kept.
+- `lib.rs`: what `rouge-portal-notices` shares. `bus.rs` is the connection to the bus, which reads past what is too long before it is kept. `app.rs` is the form of an app's id.
 - `ways.rs`: hands to each module what concerns it, in the bus's order.
 - `dialogs.rs`: the requests' life, in one task. `dialogs/request.rs`: what an app asks, into what Files is told. `dialogs/look.rs`: the last look at the chosen files and folders, and which folders no app is given. `dialogs/entry.rs`: what an app's installed entry says of its right to save. The last two run on threads of their own, for a disk may never answer.
 - `awake.rs`: the requests to keep the screen on, in one task. `awake/compositor.rs`: what the compositor is told of them, and the few messages of Wayland that takes.
@@ -69,7 +71,7 @@ The folder above it, `~/config`, has to be there: it is where the folder's comin
 
 **It says that it is alive** (`alive.rs`), twice in the 30 seconds that the unit allows, from the one thread that answers. When it stands still, the service manager ends it and starts it again.
 
-**A second program**, `rouge-gtk-style` (`src/bin/`), shares the crate and nothing else: it raises the text of GTK apps at the session's start and ends ([docs/gtk-style.md](docs/gtk-style.md)).
+**A third program**, `rouge-gtk-style` (`src/bin/`), shares the crate and nothing else: it raises the text of GTK apps at the session's start and ends ([docs/gtk-style.md](docs/gtk-style.md)).
 
 **A new interface** is a module with its own state and its own task, served beside the others in `main.rs`:
 
@@ -93,7 +95,7 @@ Who can reach it: every program of the person, directly; every sandboxed app, th
 
 ## In the image
 
-`units/` holds what the base system installs: the user unit, the bus's service file, and `rouge.portal`, what this program implements. It names an interface only once it is there: on the image that line alone offers it to apps, for the base system's `rouge-portals.conf` (`os/files/services/portal/`) takes each portal from the first service that lists it. The `rouge-portals.conf` here is for trials without the image.
+`units/` holds what the base system installs: the user units, the bus's service files, and `rouge.portal`, what this program implements. (Those of `rouge-portal-notices` are not installed yet.) It names an interface only once it is there: on the image that line alone offers it to apps, for the base system's `rouge-portals.conf` (`os/files/services/portal/`) takes each portal from the first service that lists it. The `rouge-portals.conf` here is for trials without the image.
 
 The unit may read the person's folder and write nowhere, and has no network and no devices. The whole of `test/check.py` passes with the program confined by these lines.
 
@@ -104,7 +106,7 @@ cargo test --locked --profile checked
 python3 -I test/check.py --program target/checked/rouge-portal
 python3 -I test/dialogs.py --program target/checked/rouge-portal
 python3 -I test/awake.py --program target/checked/rouge-portal
-python3 test/unit.py --program target/checked/rouge-portal
+python3 test/unit.py --program target/checked/rouge-portal --notices target/checked/rouge-portal-notices
 python3 test/style.py --program target/checked/rouge-gtk-style
 python3 test/toolkits.py --program target/checked/rouge-portal
 ```
@@ -113,11 +115,12 @@ python3 test/toolkits.py --program target/checked/rouge-portal
 - `test/dialogs.py` checks the file dialogs, with a stand-in for Files that hangs, ends and answers wrongly as it is told, and `test/disk.py`, a disk that stops answering. Its steps run side by side; two and a quarter minutes in all, for one of them leaves a dialog open that long. The same job runs it.
   - With `--files "COMMAND"` it runs two steps more, `framework` and `framework_before`: this program with the framework's own half of the dialogs, which COMMAND starts without a display (`node ../../kit/packages/apps/test/files.mjs`, with the native module in `KIT_ADDON`). The second has an app that knows neither folders nor the choice between reading only and saving. It is run by hand until that half is on `main`.
 - `test/awake.py` checks the requests to keep the screen on, with a stand-in for the compositor that goes, hangs and comes late. It sits between the program and its bus and holds a message back where the order of two things matters. Its last step has the real front end, and an app in a sandbox made with bubblewrap. The same job runs it.
-- `test/unit.py` starts it from `units/` with the person's own service manager and bus, stops it where it stands, then ends it twelve times in a row, and sees it come back each time. It is run by hand: the workflow's machines have no such manager.
+- `test/notices.py` checks `rouge-portal-notices`, between stand-ins for the front end, for `rouge-answers` and for the desktop's program. Its last step has the real front end. The program lets in only programs of a login session, which the workflow's machines do not have, so it is built once more for this check, with the feature `any-caller`. The build without it is shown to refuse them: `cp target/checked/rouge-portal-notices as-shipped`, then build with `--features any-caller`, then `python3 -I test/notices.py --program target/checked/rouge-portal-notices --as-shipped as-shipped`. The same job runs it; one step takes a minute, for a limit is a count a minute.
+- `test/unit.py` starts both from `units/` with the person's own service manager and bus. It stops `rouge-portal` where it stands, then ends it twelve times in a row, and sees it come back each time. It sees `rouge-portal-notices` started by the bus and by its socket, a program of the person's let in, and what ends one that dies at every start. It is run by hand: the workflow's machines have no such manager.
 - `test/style.py` does the same for `rouge-gtk-style` ([docs/gtk-style.md](docs/gtk-style.md)). It is run by hand too.
 - `test/letters.py` sees that GTK 4 draws our font whole with the values served: no row of a letter's pixels outside the box GTK reckons for its text. With GTK's own choice (hinting "slight") it fails at 13 px at a scale of 2 and at 17.33 px at 1.5: the words in GTK 4's buttons had lost their top row there (T761). It is run by hand, at each new GTK 4: the workflow's machines have an older one.
 - `test/toolkits.py` starts a GTK 4, a libadwaita, a GTK 3 and a Qt 6 app behind the front end, reading their settings as in a sandbox, and changes the file under them. It is run by hand, where those toolkits are.
 
 ## Crates
 
-`zbus` (MIT), `tokio` (MIT), `serde` and `serde_json` (MIT or Apache 2.0), `rustix` (MIT, or Apache 2.0 with or without the LLVM exception). All five, and everything they bring, were already in `kit/system`'s lock file at the same versions. The interface is written from its public description; no code of another backend is in it.
+`zbus` (MIT), `tokio` (MIT), `serde` and `serde_json` (MIT or Apache 2.0), `rustix` (MIT, or Apache 2.0 with or without the LLVM exception). All five, and everything they bring, were already in `kit/system`'s lock file at the same versions. `rouge-peer` (MIT) is ours (`os/peer`), by its path; it needs only `libc`, which was there already. The interface is written from its public description; no code of another backend is in it.
