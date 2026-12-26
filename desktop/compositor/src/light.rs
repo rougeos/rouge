@@ -1,6 +1,7 @@
-//! A new screen is lit by a thread, with a black picture and the mode change it needs, so that
-//! the thread that draws is not held by it (T985). Only the screen's own connector, CRTC and
-//! planes are named: the kernel locks no other CRTC, so their page flips go on.
+//! A new screen is lit by a thread, with a black picture and the mode change it needs, and one
+//! that went is switched off by it, so that the thread that draws is not held (T985). Only the
+//! screen's own connector, CRTC and planes are named: the kernel locks no other CRTC, so their
+//! page flips go on.
 
 use std::ffi::CStr;
 
@@ -55,16 +56,34 @@ pub fn light(card: &DrmDeviceFd, screen: &Light) -> Result<(), String> {
         req.add_property(plane, named(card, plane, name)?, Value::SignedRange(0));
     }
     // A cursor or an overlay that whoever had the card last left on this CRTC goes off.
-    for other in card.plane_handles().map_err(|e| format!("planes: {e}"))? {
-        if other != plane && card.get_plane(other).is_ok_and(|p| p.crtc() == Some(crtc)) {
-            req.add_property(other, named(card, other, c"FB_ID")?, Value::Framebuffer(None));
-            req.add_property(other, named(card, other, c"CRTC_ID")?, Value::CRTC(None));
-        }
-    }
+    planes_off(card, &mut req, crtc, Some(plane))?;
     let done = card.atomic_commit(AtomicCommitFlags::ALLOW_MODESET, req).map_err(|e| format!("the mode cannot be set: {e}"));
     // (The kernel keeps what it uses of it.)
     if let Value::Blob(id) = blob {
         let _ = card.destroy_property_blob(id);
     }
     done
+}
+
+/// Switch off the screen that went; returns once it is.
+pub fn dark(card: &DrmDeviceFd, connector: connector::Handle, crtc: crtc::Handle) -> Result<(), String> {
+    use property::Value;
+    let mut req = AtomicModeReq::new();
+    req.add_property(connector, named(card, connector, c"CRTC_ID")?, Value::CRTC(None));
+    req.add_property(crtc, named(card, crtc, c"ACTIVE")?, Value::Boolean(false));
+    req.add_property(crtc, named(card, crtc, c"MODE_ID")?, Value::Unknown(0));
+    planes_off(card, &mut req, crtc, None)?;
+    card.atomic_commit(AtomicCommitFlags::ALLOW_MODESET, req).map_err(|e| format!("a screen that went cannot be switched off: {e}"))
+}
+
+/// Every plane on the CRTC but `kept`.
+fn planes_off(card: &DrmDeviceFd, req: &mut AtomicModeReq, crtc: crtc::Handle, kept: Option<plane::Handle>) -> Result<(), String> {
+    use property::Value;
+    for plane in card.plane_handles().map_err(|e| format!("planes: {e}"))? {
+        if Some(plane) != kept && card.get_plane(plane).is_ok_and(|p| p.crtc() == Some(crtc)) {
+            req.add_property(plane, named(card, plane, c"FB_ID")?, Value::Framebuffer(None));
+            req.add_property(plane, named(card, plane, c"CRTC_ID")?, Value::CRTC(None));
+        }
+    }
+    Ok(())
 }

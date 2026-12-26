@@ -439,7 +439,9 @@ connectors are read again before a frame is handed to any screen. The main monit
 leaves its screen dark until a monitor is there, where the manager's one screen is tried again and at
 last ends us. The new screen's black picture is made by the renderer, not zeroed by the processor,
 and the thread switches off a cursor or an overlay left on the CRTC it lights (nothing else does:
-the card is opened, and taken back, without a reset).
+the card is opened, and taken back, without a reset). A screen that goes is switched off by the
+thread too, before another is lit; its surface ends once that is done. (On a virtual card the
+drawing thread was held a whole refresh when it did this itself.)
 
 Not built: a check of sleep and other sessions, which the harness cannot do (its seat daemon opens no
 card to a session that is behind): the rules are unit tests. Seen on virtual cards only, which set a
