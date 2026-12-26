@@ -41,11 +41,15 @@ class Account:
         os.rename(self.path + ".check", self.path)
 
     def bytes(self, name="appearance.json"):
-        with open(os.path.join(self.folder, name), "rb") as f:
+        """What the file holds, or None with no file."""
+        path = os.path.join(self.folder, name)
+        if not os.path.exists(path):
+            return None
+        with open(path, "rb") as f:
             return f.read()
 
     def file(self):
-        return json.loads(self.bytes())
+        return json.loads(self.bytes() or b"null")
 
 
 class Helper:
@@ -158,7 +162,7 @@ helper.write({"contrast": "high"})
 helper.write({"accentColor": "#0A84ff"})
 report(helper.told({"colorScheme": "dark", "contrast": "high", "accentColor": "#0A84ff", "isMotionReduced": True}), "all-four-keys", helper.value)
 helper.write({"accentColor": None})
-report("accentColor" not in account.file() and account.file().get("fromALaterImage"), "null-takes-the-key-out", account.file())
+report("accentColor" not in account.file() and (account.file() or {}).get("fromALaterImage"), "null-takes-the-key-out", account.file())
 
 before = os.stat(account.path)
 answers = [helper.write({"contrast": "high"}), helper.write({"accentColor": None})]
