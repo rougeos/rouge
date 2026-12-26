@@ -26,6 +26,8 @@ interface SwipeArrowProps {
   readonly swipe: Swipe;
   /** The travel at which lifting counts. */
   readonly distance: number;
+  /** The arrow's own size in the button, in points. */
+  readonly size: number;
 }
 
 //
@@ -80,7 +82,7 @@ const Face = tiwi.view`
 //
 
 export const SwipeArrow: FC<SwipeArrowProps> = props => {
-  const { way, swipe, distance } = props;
+  const { way, swipe, distance, size } = props;
   const travel = swipe.way === way ? swipe.travel : 0;
   const isArmed = swipe.way === way && swipe.isArmed;
   const past = Math.max(0, travel - distance);
@@ -92,7 +94,7 @@ export const SwipeArrow: FC<SwipeArrowProps> = props => {
     <Side role="none" $way={way < 0 ? "back" : "forward"}>
       <Disc role="none" style={{ off: [off, 0] }}>
         <Face role="none" $armed={isArmed}>
-          <Icon icon={way < 0 ? chevronLeft : chevronRight} size={20} />
+          <Icon icon={way < 0 ? chevronLeft : chevronRight} size={size} />
         </Face>
       </Disc>
     </Side>

@@ -2,7 +2,8 @@
 // (docs/proposals/back-swipe.md, "What it looks like"; T973):
 // - `arrow` (A): an arrow comes in at the edge, the page stays still and changes at the lift;
 // - `follow` (B): the page follows the fingers over the page behind it, which is darker the more of
-//   it is covered. The page on top stays as it is.
+//   it is covered. The page on top stays as it is, with the corners of the window's card, so that they
+//   show only while it moves.
 import { useEffect, useState, type FC } from "react";
 import { instantly } from "@rouge-kit/react";
 import { t } from "@rouge-kit/intl";
@@ -46,6 +47,8 @@ const RESTS_MS = 650;
 interface BackSwipeWindowProps {
   readonly look: SwipeLook;
   readonly values: SwipeValues;
+  /** Look A: the arrow's size in its button, in points. */
+  readonly arrowSize: number;
   readonly width: number;
   readonly height: number;
   /** A still picture of a swipe under way: the window takes no other. */
@@ -74,6 +77,9 @@ const Layer = tiwi.view`
     look: {
       arrow: "",
       follow: `
+        rounded-window-card
+        corner-continuous
+        overflow-hidden
         motion-move
         shadow-menu
         ring-[0.5px]
@@ -98,7 +104,7 @@ const Shade = tiwi.view`
 //
 
 export const BackSwipeWindow: FC<BackSwipeWindowProps> = props => {
-  const { look, values, width, height, held, testID, onResult } = props;
+  const { look, values, arrowSize, width, height, held, testID, onResult } = props;
   // Opened in the middle of the places, so that both ways have somewhere to go.
   const [history, setHistory] = useState<History>({ stack: PLACES.map((_, i) => i), at: 2 });
   // Look B: the other page of the swipe that just ended, drawn until both are at rest.
@@ -180,7 +186,7 @@ export const BackSwipeWindow: FC<BackSwipeWindowProps> = props => {
             </Layer>
           ) : undefined))}
           {look === "arrow" ? [-1 as const, 1 as const].map(way => (
-            <SwipeArrow key={way} way={way} swipe={swipe} distance={values.distance} />
+            <SwipeArrow key={way} way={way} swipe={swipe} distance={values.distance} size={arrowSize} />
           )) : undefined}
         </Area>
       </WindowContent>

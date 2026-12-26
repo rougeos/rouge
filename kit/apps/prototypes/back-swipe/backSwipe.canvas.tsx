@@ -22,6 +22,9 @@ const LOOKS: { value: SwipeLook; label: string }[] = [
 
 const VALUES: SwipeValues = { distance: 120, quickDistance: 40, quickSpeed: 600 };
 
+/** The arrow's size in its button of 40 points. */
+const ARROW = 28;
+
 const HELD: { look: SwipeLook; label: string; swipes: Swipe[] }[] = [
   { look: "arrow", label: "A: an arrow at the edge, halfway, then where lifting goes back", swipes: [{ way: -1, travel: 60, isArmed: false }, { way: -1, travel: 150, isArmed: true }] },
   { look: "follow", label: "B: the page follows, going back: a quarter of the way, then three quarters", swipes: [{ way: -1, travel: 126, isArmed: true }, { way: -1, travel: 378, isArmed: true }] },
@@ -111,18 +114,19 @@ function said(r: SwipeResult | undefined): string {
 }
 
 const Try: FC = () => {
-  const k = useKnobs({ look: knob<SwipeLook>("arrow", LOOKS.map(l => l.value)), ...VALUES });
+  const k = useKnobs({ look: knob<SwipeLook>("arrow", LOOKS.map(l => l.value)), ...VALUES, arrow: ARROW });
   const [result, setResult] = useState<SwipeResult>();
   return (
     <Layout>
       <SegmentedControl label="Look" options={LOOKS} value={k.look} onChange={look => setKnobs({ look })} testID="swipe-look" />
       <Note>{HOW}</Note>
-      <BackSwipeWindow key={k.look} look={k.look} values={k} width={760} height={460} testID="swipe" onResult={setResult} />
+      <BackSwipeWindow key={k.look} look={k.look} values={k} arrowSize={k.arrow} width={760} height={460} testID="swipe" onResult={setResult} />
       <Note testID="swipe-result">{said(result)}</Note>
       <Values>
-        <Value label="A swipe counts after" unit="pt" value={k.distance} min={40} max={300} step={10} onChange={distance => setKnobs({ distance })} />
-        <Value label="A quick swipe counts after" unit="pt" value={k.quickDistance} min={10} max={150} step={5} onChange={quickDistance => setKnobs({ quickDistance })} />
-        <Value label="Quick is, at the lift" unit="pt a second" value={k.quickSpeed} min={200} max={2000} step={100} onChange={quickSpeed => setKnobs({ quickSpeed })} />
+        <Value label="Counts after" unit="pt" value={k.distance} min={40} max={300} step={10} onChange={distance => setKnobs({ distance })} />
+        <Value label="A quick one after" unit="pt" value={k.quickDistance} min={10} max={150} step={5} onChange={quickDistance => setKnobs({ quickDistance })} />
+        <Value label="Quick from" unit="pt a second" value={k.quickSpeed} min={200} max={2000} step={100} onChange={quickSpeed => setKnobs({ quickSpeed })} />
+        {k.look === "arrow" ? <Value label="The arrow" unit="pt" value={k.arrow} min={16} max={36} step={1} onChange={arrow => setKnobs({ arrow })} /> : undefined}
       </Values>
       <Note>{FAKE}</Note>
     </Layout>
@@ -136,7 +140,7 @@ const Held: FC<HeldProps> = props => {
       <FieldText>{label}</FieldText>
       <Pair>
         {swipes.map(s => (
-          <BackSwipeWindow key={s.travel} look={look} values={VALUES} width={520} height={320} held={s} testID={`${look}-${s.way < 0 ? "back" : "forward"}-${s.travel}`} />
+          <BackSwipeWindow key={s.travel} look={look} values={VALUES} arrowSize={ARROW} width={520} height={320} held={s} testID={`${look}-${s.way < 0 ? "back" : "forward"}-${s.travel}`} />
         ))}
       </Pair>
     </Column>
