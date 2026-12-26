@@ -320,6 +320,13 @@ report(all((a or {}).get("result") == "done" for a in done)
 helper.stop()
 second.stop()
 
+# Not a folder where the folder should be, and one that would hold whoever opens it to read.
+account = Account(is_made=False)
+os.mkfifo(account.folder)
+helper = Helper(account)
+answer = helper.write({"colorScheme": "dark"})
+report(answer.get("result") == "unavailable" and helper.stop() == 0, "a-pipe-for-the-folder-holds-nothing", answer)
+
 # A home with no `config`: nothing is made in it.
 account = Account(is_made=False)
 os.rmdir(os.path.dirname(account.folder))

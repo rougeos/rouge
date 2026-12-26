@@ -7,6 +7,7 @@
 // below. An error in a part stops at its `<Part>`; a part that would do slow work does it in
 // another process, as all of them share this thread.
 import { Part, render } from "@rouge-kit/react";
+import { ControlCenter } from "@rouge-kit/shell-controls";
 import { Launcher } from "@rouge-kit/shell-launcher";
 import { MenuBar } from "@rouge-kit/shell-menubar";
 import { onLauncherWanted } from "./onLauncherWanted.ts";
@@ -15,5 +16,6 @@ render(
   <>
     <Part name="menu-bar"><MenuBar /></Part>
     <Part name="launcher" comesBackOn={onLauncherWanted}><Launcher /></Part>
+    <Part name="control-center"><ControlCenter /></Part>
   </>,
 );

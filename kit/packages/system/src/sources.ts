@@ -3,7 +3,7 @@
 // value is in files alone, reads it in the app's own process; the list grows by need, and is never
 // a general binding to the bus.
 import type { WriteResult } from "./family.ts";
-import { automaticBrightness } from "./powerService.ts";
+import { automaticBrightness, displayBrightness } from "./powerService.ts";
 import { observeRunningApps, type RunningApp } from "./runningApps.ts";
 import { observeStandardFolders, type StandardFolders } from "./standardFolders.ts";
 
@@ -338,8 +338,9 @@ export const folders = { standard } as const;
 
 const running: OwnSource<readonly RunningApp[]> = { family: "running", name: "apps.running", observe: (onValue, onNoService) => observeRunningApps(onValue, onNoService) };
 
-/** The brightness family: whether the light around the computer sets it. */
-export const brightness = { automatic: automaticBrightness } as const;
+/** The brightness family: the built-in screen's light, and whether the light around the computer
+ *  sets it. */
+export const brightness = { automatic: automaticBrightness, display: displayBrightness } as const;
 
 /** One start of an app that is not over. An app has several while a copy runs beside it, or where it
  *  runs in a sandbox that has a unit of its own. */
