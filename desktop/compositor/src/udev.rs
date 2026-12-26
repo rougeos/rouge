@@ -744,6 +744,12 @@ impl Udev {
     /// Every connector's display properties, with the CRTC and plane we
     /// drive named (display_props.rs). Queries only.
     pub fn display_properties(&self) -> serde_json::Value {
+        // The kernel would have us wait for what the screens' thread is at, a
+        // monitor that is slow to answer included (and one given up stays so).
+        if self.worker.is_some() {
+            let why = "the screens are being read or set: ask again";
+            return serde_json::json!({"connectors": [], "why": why, "active": self.active});
+        }
         let ours = on_output!(&self.main_head().screen, |o| o.with_compositor(|c| (c.crtc(), c.plane())));
         let mut v = on_manager!(&self.card, |m| crate::display_props::report(m.device(), ours));
         v["active"] = serde_json::json!(self.active);

@@ -322,11 +322,14 @@ def asks_off_the_loop(target, renderer):
             check(hc.wait_for(lambda: len(comp.names()) == 1, 5), f"{name}: it goes")
             card.plug(1, True)
             time.sleep(0.1)  # the thread has asked, and waits
+            said = hc.ask(comp.control, {"cmd": "display_properties"})
+            check(said["connectors"] == [] and "ask again" in said.get("why", ""), f"{name}: the card is not read for the control socket meanwhile ({said.get('why')})")
             card.plug(1, False)
             time.sleep(1)
             check(len(comp.names()) == 1 and card.lit() == 1, f"{name}: a cable pulled while it was asked about is heard of ({comp.names()})")
             card.plug(1, True)
             check(hc.wait_for(lambda: len(comp.names()) == 2 and card.lit() == 2, 5), f"{name}: and put back ({comp.names()})")
+            check(hc.wait_for(lambda: len(hc.ask(comp.control, {"cmd": "display_properties"})["connectors"]) == 2, 3), f"{name}: and read once the thread is done")
         finally:
             client.close()
 
