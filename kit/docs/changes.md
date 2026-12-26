@@ -29,6 +29,10 @@ Each entry says what changed, and one of:
 
 ## 2026-12-26
 
+- **Note. A `Menu` opened by Space has its first item chosen** (T1756), the first that can be, so that
+  Return takes it at once; so does one a screen reader opens. A press of the pointer chooses none, as
+  before. It holds in a window and in a shell surface that has the keyboard. Return on a menu's
+  trigger is still the window's default button's, and the arrows do not open a menu.
 - **New. Settings can read and change what a person said an app may do: `answersService` in
   `@rouge-kit/system`** (T1744; [README](../packages/system/README.md#calling-a-service-of-the-systems),
   with the switch as an example). Today one thing, notifications. Read it in a controller.
