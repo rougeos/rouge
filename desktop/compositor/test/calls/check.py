@@ -94,6 +94,9 @@ def main():
             env["ROUGE_PROBE_OUT"] = os.path.abspath(os.path.join(run.OUT, env["ROUGE_PROBE_OUT"]))
         first, _ = picture(a.probed, env)
         check(first == plain, f"the picture, timing {tag}, is the unpatched build's to the byte ({len(first)} bytes)")
+    # The comparison can see a difference: translucent windows drawn twice are another picture.
+    twice, _ = picture(a.probed, {"ROUGE_PROBE_OUT": os.path.abspath(os.path.join(run.OUT, "d.probe")), "ROUGE_PROBE_DOUBLE": "glDrawArrays,glDrawArraysInstanced"})
+    check(twice != plain, "and with every draw made twice it is another picture")
     with open(os.path.join(run.OUT, "p.probe")) as f:
         check(any(line.startswith("TOTAL ") for line in f), "the timing ran while the pictures were made")
     check(totals(os.path.join(run.OUT, "h.probe"))[1] > 0, "something was kept in the run that keeps")
