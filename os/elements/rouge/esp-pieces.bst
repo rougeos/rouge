@@ -13,6 +13,7 @@ sources:
 
 build-depends:
 - freedesktop-sdk.bst:public-stacks/runtime-gnu.bst
+- freedesktop-sdk.bst:components/grep.bst
 
 depends:
 - freedesktop-sdk.bst:public-stacks/runtime-minimal.bst
