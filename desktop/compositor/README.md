@@ -369,7 +369,8 @@ shares no build with the renderer.
   shell's processes only (below, and "Security notes").
   - There is no primary selection (the owner, T609): text that is only selected is given to no
     app, so a middle click does not paste it. Nor is there a data-control protocol, which would
-    give a client what is copied without its window having the keyboard.
+    give a client what is copied without its window having the keyboard. What is copied is given
+    right after a press ("Security notes", T781).
   - xdg-decoration answers client-side unless a client asks for server side: then it gets our
     frame (below, "Server frames"). A client that asks client side, or never binds it, draws its
     own. Smithay at our pin sends the decoration's configure only
@@ -1859,9 +1860,39 @@ What a client can and cannot do today:
   opened one title's menu opens the next title's too, though the keyboard was the window's between
   the two: a bar's presses are kept over that, which only the shell's clients can use.
 - The keyboard goes to the focused window only, and the pointer to the surface under it. A click
-  focuses the window the hit surface belongs to. A client sees another's windows only through
-  what the data device carries (the clipboard and drag and drop, which any client can read once
-  it has the focus).
+  focuses the window the hit surface belongs to. A client learns of another's content only through
+  what the data device carries: what is copied, when the person pastes (below), and what is dragged
+  over it.
+- **An app gets what is copied when the person pastes, and not before** (the owner, 2026-12-26, T781;
+  `src/pasted.rs`; `pasted`). An app with the keyboard is told that something is copied and in which
+  types, as everywhere. It gets the content right after a press in it, and an empty answer at any
+  other time. No app says which press was a paste, so this goes by any press.
+  - A press is a key that is no modifier, or a button, that was sent to the app; also the click that
+    brings its window to the front. It counts while it is held and for 5 s after its release: an app
+    that has to wait for the processor asks seconds after a real paste.
+  - It ends when another app gets the keyboard, also if the pressed app never had it, and when the
+    screen is locked. It does not end while nobody has the keyboard, as for a moment when a dialog
+    closes in which Paste was chosen.
+  - An empty answer is no error: the descriptor is closed with nothing written. Toolkits keep it for as
+    long as the offer is the same one, so the app is offered the copy again just before its next press.
+  - The compositor holds the copy (the library gives an app's copy on by itself). The app that made it is
+    told once that it is replaced. One that it takes back, or that goes with it, is offered to nobody.
+  - What is dragged is not under the rule: Qt, Firefox and Chromium read it while it is still over them.
+  - Apps that read by themselves get nothing then: a page or an Electron app on a timer, a download
+    app that looks for copied links until something is pressed in it, `wl-paste`. All X11 apps are one
+    app here, and a press in one window of an app counts for all of them.
+  - An app that has copied something and does not read what it is asked has 64 requests waiting at
+    most; the next ones get the empty answer. So do those after the 256th for one press, or in one
+    second of a press that is held. The apps tried ask once for a paste.
+  - An app that makes its data device while it has the keyboard is offered what is copied then.
+  - Each offer holds the names of the copy's types until the app destroys it. An app is ended when the
+    offers it keeps would hold more than 64 MB; the longest list found is 2 KB.
+  - Not built, with their place in `may_read`: an app the person allows, and the desktop's own history
+    (T743). Paste chosen for an app in the bar is to count as a press of it. So is a touch or a pen's tap,
+    which reach no app here yet: whoever adds them calls `Presses::went_down` and `went_up`, and
+    `copy_again` before the press is sent, as the keys and the buttons do.
+  - The log says once a minute that an app got an empty answer, and why, never what is copied. The
+    check shortens the 5 s with `ROUGE_COMPOSITOR_TEST_PASTE_MS` (headless and test input only).
 - A client's cursor surface is drawn only up to 256 logical pixels a side and 32 surfaces; a
   cursor's or a drag icon's tree is never walked past 32 surfaces (to tell them a scale).
 - A cursor that is a picture from our theme (T106, D218; docs/cursors.md, "Pictures from our
