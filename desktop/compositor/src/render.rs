@@ -58,6 +58,7 @@ use crate::app_scale::{AppSurface, Placed};
 use crate::blur::MaterialDraw;
 use crate::damage::{App, Counted};
 use crate::screens::ScreenId;
+use crate::session;
 use crate::state::Comp;
 
 /// How often a surface shown nowhere gets its frame callbacks.
@@ -2868,6 +2869,8 @@ impl Comp {
     pub fn after_frame(&mut self, screen: ScreenId, drawn: bool) {
         if !drawn {
             self.screens[screen].pace.drew_nothing();
+        } else {
+            self.hold_speed();
         }
         self.glide_next(screen, drawn);
         self.screens[screen].render_failures = 0;
@@ -2884,6 +2887,28 @@ impl Comp {
         }
         self.after_pass(screen, drawn);
         self.windows_passed(screen);
+    }
+
+    /// A picture was drawn: the core's whole speed while pictures follow each other (speed.rs). A call
+    /// that fails changes nothing and is not said: the start's said whether the kernel takes any.
+    fn hold_speed(&mut self) {
+        if !self.speed.drew(Instant::now()) {
+            return;
+        }
+        let _ = session::ask_for_speed(session::SPEED_FULL);
+        let back = self.handle.insert_source(Timer::from_duration(crate::speed::HOLD), |_, _, state| match state.speed.due(Instant::now()) {
+            Some(left) => TimeoutAction::ToDuration(left),
+            None => {
+                let _ = session::ask_for_speed(session::SPEED_MIN);
+                TimeoutAction::Drop
+            }
+        });
+        if let Err(e) = back {
+            // Given back at once, so that nothing is held with no timer to give it back.
+            tracing::warn!("the wake-up that gives a core's speed back could not be set ({e})");
+            let _ = session::ask_for_speed(session::SPEED_MIN);
+            self.speed.is_full = false;
+        }
     }
 
     /// A surface that this pass uncovered was not among those shown when the
