@@ -4,9 +4,9 @@
 export { appFolders } from "./appFolders.ts";
 export type { AppFolders } from "./appFolders.ts";
 export { forceQuit } from "./forceQuit.ts";
-export { apps, brightness, folders, mediaPositionAt, player, power, sound, storage } from "./sources.ts";
+export { appearance, apps, brightness, folders, mediaPositionAt, player, power, sound, storage } from "./sources.ts";
 export type {
-  AppEnd, AppIconFile, AppNames, AppRun, AppRuns, Battery, BatteryState, HelperSource, MediaArtwork, MediaArtworkPixels, MediaPlayer, MediaPlayerAction, MediaPlayerState, MediaPlayerWrite, MediaPosition, NamedApp, OwnSource,
+  AppearanceSettings, AppearanceWrite, AppEnd, AppIconFile, AppNames, AppRun, AppRuns, Battery, BatteryState, HelperSource, MediaArtwork, MediaArtworkPixels, MediaPlayer, MediaPlayerAction, MediaPlayerState, MediaPlayerWrite, MediaPosition, NamedApp, OwnSource,
   SoundOutput, SoundOutputWrite, Source, StorageAccount, StorageFigure, StorageReason, StorageReport, SystemValue, WritableHelperSource, WritableOwnSource, WritableSource,
 } from "./sources.ts";
 export type { RunningApp } from "./runningApps.ts";

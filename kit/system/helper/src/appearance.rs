@@ -1,0 +1,278 @@
+//! The appearance family: the source `appearance.settings`, what the person has set in
+//! `~/config/desktop/appearance.json`, and the writes that change one key of it. The file, and what
+//! is read of one that is not as it should be, are the portal service's (desktop/portal/README.md):
+//! that program only reads it, this one writes it.
+//!
+//! A write is made under a lock on the folder: the file is read again there, one key is changed, and
+//! a new file is renamed over the old one. So two writers lose nothing of each other's, and a disk
+//! that is full leaves the old file as it was. A file that cannot be taken as it is (not a JSON
+//! object, too large, a link, a pipe) is put aside as `appearance.json.broken` and never followed
+//! or written through: otherwise nobody could change anything after a crash had cut it short.
+//!
+//! One thread watches and reads, the input's writes. Nothing polls.
+use std::fs::{self, File};
+use std::io::{self, Read, Write};
+use std::path::{Path, PathBuf};
+use std::process::ExitCode;
+use std::thread::sleep;
+use std::time::{Duration, Instant};
+
+use rustix::fs::{FlockOperation, Mode, OFlags, flock, open};
+use rustix::io::Errno;
+use rustix::time::{TimerfdClockId, TimerfdFlags, timerfd_create};
+use serde_json::{Map, Value as Json, json};
+
+use crate::storage::Watch;
+use crate::{input, lines};
+
+const SOURCE: &str = "appearance.settings";
+const FILE: &str = "appearance.json";
+const BROKEN: &str = "appearance.json.broken";
+const NEW: &str = ".appearance.json.new";
+/// The portal service takes no larger file.
+const MAX: u64 = 16 * 1024;
+/// The shortest time between two reads, however often the file is written.
+const PAUSE: Duration = Duration::from_millis(100);
+/// How long a write waits for another writer to finish.
+const LOCK_WAIT: Duration = Duration::from_secs(2);
+
+/// The folder of the desktop's own settings (specs/04-state-model.md, section 9.3).
+fn folder() -> Option<PathBuf> {
+    let home = PathBuf::from(std::env::var_os("HOME")?);
+    home.is_absolute().then(|| home.join("config/desktop"))
+}
+
+pub fn run() -> ExitCode {
+    let Some(folder) = folder() else {
+        eprintln!("kit-system: appearance: no HOME, so no file to read");
+        lines::send(&json!({ "source": SOURCE, "state": "noService" }));
+        input::spawn(|_| true, || std::process::exit(0));
+        loop {
+            std::thread::park();
+        }
+    };
+    let written = folder.clone();
+    input::spawn(
+        move |line| {
+            write_line(&written, &line);
+            true
+        },
+        || std::process::exit(0),
+    );
+    let Err(e) = follow(&folder);
+    eprintln!("kit-system: appearance: cannot watch {}: {e}", folder.display());
+    ExitCode::FAILURE
+}
+
+/// Writes the source's value, and again at each change. A file that cannot be taken changes
+/// nothing: what was last understood stays, and at the start that is nothing set.
+fn follow(folder: &Path) -> Result<std::convert::Infallible, Errno> {
+    // Never armed: the watch is the storage family's, which also waits for a time.
+    let timer = timerfd_create(TimerfdClockId::Boottime, TimerfdFlags::CLOEXEC)?;
+    let file = folder.join(FILE);
+    let mut set = Map::new();
+    let mut last = String::new();
+    let mut said = String::new();
+    loop {
+        // Watched first and read second: a change between the two is an event already waiting.
+        let watch = Watch::new(&file)?;
+        let started = Instant::now();
+        let why = match read(&file) {
+            Found::None => {
+                set = Map::new();
+                String::new()
+            }
+            Found::File(object) => {
+                set = understood(&object);
+                String::new()
+            }
+            Found::Broken(why) | Found::Unread(why) => why,
+        };
+        if why != said && !why.is_empty() {
+            eprintln!("kit-system: appearance: {FILE}: nothing is changed: {why}");
+        }
+        said = why;
+        let line = json!({ "source": SOURCE, "state": "value", "value": set });
+        let text = line.to_string();
+        if text != last {
+            lines::send(&line);
+            last = text;
+        }
+        watch.wait(&timer)?;
+        sleep(PAUSE.saturating_sub(started.elapsed()));
+    }
+}
+
+/// What is in the file's place.
+enum Found {
+    None,
+    File(Map<String, Json>),
+    /// Something that a write puts aside.
+    Broken(String),
+    /// Something that may be whole: a write leaves it alone.
+    Unread(String),
+}
+
+fn read(path: &Path) -> Found {
+    // No link is followed, and a pipe is opened without waiting for a writer.
+    let flags = OFlags::RDONLY | OFlags::NOFOLLOW | OFlags::NONBLOCK | OFlags::NOCTTY | OFlags::CLOEXEC;
+    let file = match open(path, flags, Mode::empty()) {
+        Ok(file) => File::from(file),
+        Err(Errno::NOENT | Errno::NOTDIR) => return Found::None,
+        Err(Errno::LOOP) => return Found::Broken("it is a link".into()),
+        // What a socket answers.
+        Err(Errno::NXIO) => return Found::Broken("it is not a plain file".into()),
+        Err(e) => return Found::Unread(e.to_string()),
+    };
+    match file.metadata() {
+        Ok(data) if data.is_file() => {}
+        Ok(data) if data.is_dir() => return Found::Unread("it is a folder".into()),
+        Ok(_) => return Found::Broken("it is not a plain file".into()),
+        Err(e) => return Found::Unread(e.to_string()),
+    }
+    let mut text = Vec::new();
+    if let Err(e) = file.take(MAX + 1).read_to_end(&mut text) {
+        return Found::Unread(e.to_string());
+    }
+    if text.len() as u64 > MAX {
+        return Found::Broken(format!("it is over {MAX} bytes"));
+    }
+    match serde_json::from_slice(&text) {
+        Ok(object) => Found::File(object),
+        Err(_) => Found::Broken("it is not a JSON object".into()),
+    }
+}
+
+/// Whether `value` is one that the key takes. None for a key that is not one of ours.
+fn takes(key: &str, value: &Json) -> Option<bool> {
+    let word = value.as_str();
+    Some(match key {
+        "colorScheme" => matches!(word, Some("dark" | "light")),
+        "accentColor" => word
+            .and_then(|word| word.strip_prefix('#'))
+            .is_some_and(|digits| digits.len() == 6 && digits.bytes().all(|b| b.is_ascii_hexdigit())),
+        "contrast" => matches!(word, Some("high" | "normal")),
+        "isMotionReduced" => value.is_boolean(),
+        _ => return None,
+    })
+}
+
+/// The keys of ours that are set to something understood. Every other is the default.
+fn understood(object: &Map<String, Json>) -> Map<String, Json> {
+    let ours = object.iter().filter(|(key, value)| takes(key, value) == Some(true));
+    ours.map(|(key, value)| (key.clone(), value.clone())).collect()
+}
+
+/// One line of the input: `{"write":"appearance.settings","id":N,"value":{KEY:VALUE}}`.
+fn write_line(folder: &Path, line: &[u8]) {
+    let Ok(message) = serde_json::from_slice::<Json>(line) else {
+        return;
+    };
+    let (Some(SOURCE), Some(id)) = (message["write"].as_str(), message["id"].as_u64()) else {
+        return;
+    };
+    // One key, ours, with a value it takes or null for the default.
+    let change = message["value"].as_object().filter(|value| value.len() == 1).and_then(|value| value.iter().next());
+    let change = change.filter(|(key, value)| takes(key, value).is_some_and(|fits| fits || value.is_null()));
+    let (result, detail) = match change {
+        None => ("invalid", None),
+        Some((key, value)) => match write(folder, key, value) {
+            Ok(()) => ("done", None),
+            Err((result, detail)) => (result, Some(detail)),
+        },
+    };
+    let mut answer = json!({ "source": SOURCE, "write": id, "result": result });
+    if let Some(detail) = detail {
+        answer["detail"] = detail.into();
+    }
+    lines::send(&answer);
+}
+
+type Failure = (&'static str, String);
+
+fn unavailable(e: impl std::fmt::Display) -> Failure {
+    ("unavailable", e.to_string())
+}
+
+fn refused(e: impl std::fmt::Display) -> Failure {
+    ("refused", e.to_string())
+}
+
+/// Sets `key` to `value`, or takes it out of the file with null.
+fn write(folder: &Path, key: &str, value: &Json) -> Result<(), Failure> {
+    // `~/config` is the base system's to make.
+    match fs::create_dir(folder) {
+        Err(e) if e.kind() != io::ErrorKind::AlreadyExists => return Err(unavailable(format!("no folder for the file: {e}"))),
+        _ => {}
+    }
+    let held = lock(folder)?;
+    let file = folder.join(FILE);
+    let (mut object, broken) = match read(&file) {
+        Found::None => (Map::new(), None),
+        Found::File(object) => (object, None),
+        Found::Broken(why) => (Map::new(), Some(why)),
+        Found::Unread(why) => return Err(unavailable(format!("{FILE} cannot be read: {why}"))),
+    };
+    // What changes nothing writes nothing: no new file, no signal to every app.
+    let is_so = match object.get(key) {
+        Some(now) => now == value,
+        None => value.is_null(),
+    };
+    if is_so && broken.is_none() {
+        return Ok(());
+    }
+    if value.is_null() {
+        object.remove(key);
+    } else {
+        object.insert(key.into(), value.clone());
+    }
+    let mut text = Json::Object(object).to_string();
+    text.push('\n');
+    if text.len() as u64 > MAX {
+        return Err(refused(format!("{FILE} would be over {MAX} bytes")));
+    }
+    let new = folder.join(NEW);
+    // Left by a writer that was ended: under the lock nobody else is at it.
+    let _ = fs::remove_file(&new);
+    let replaced = make(&new, text.as_bytes()).and_then(|()| {
+        if let Some(why) = &broken {
+            // A second name for what is there, so that the file's name is never without a file.
+            let aside = folder.join(BROKEN);
+            let _ = fs::remove_file(&aside);
+            fs::hard_link(&file, &aside)?;
+            eprintln!("kit-system: appearance: {FILE}: {why}; kept as {BROKEN}");
+        }
+        fs::rename(&new, &file)
+    });
+    if let Err(e) = replaced {
+        let _ = fs::remove_file(&new);
+        return Err(refused(e));
+    }
+    // The new name is on the disk too. The change is made whatever this says.
+    if let Err(e) = held.sync_all() {
+        eprintln!("kit-system: appearance: {}: {e}", folder.display());
+    }
+    Ok(())
+}
+
+/// The new file, whole and on the disk before it takes the old one's name.
+fn make(path: &Path, text: &[u8]) -> io::Result<()> {
+    let mut file = File::create_new(path)?;
+    file.write_all(text)?;
+    file.sync_all()
+}
+
+/// The lock every writer takes: on the folder, so that nothing is made for it. Dropping the folder
+/// gives it back. Only this family's writes wait for it: each family is a process of its own.
+fn lock(folder: &Path) -> Result<File, Failure> {
+    let held = File::open(folder).map_err(unavailable)?;
+    let end = Instant::now() + LOCK_WAIT;
+    loop {
+        match flock(&held, FlockOperation::NonBlockingLockExclusive) {
+            Ok(()) => return Ok(held),
+            Err(Errno::WOULDBLOCK) if Instant::now() < end => sleep(Duration::from_millis(5)),
+            Err(Errno::WOULDBLOCK) => return Err(unavailable("another writer holds the file")),
+            Err(e) => return Err(unavailable(e)),
+        }
+    }
+}

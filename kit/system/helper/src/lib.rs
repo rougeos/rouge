@@ -11,6 +11,7 @@
 //! it is too old (storage.rs).
 #[path = "../../../crates/core/src/app_folders.rs"]
 mod app_folders;
+mod appearance;
 mod apps;
 mod artwork;
 mod bus;
@@ -61,8 +62,8 @@ pub fn run(outside: Outside) -> ExitCode {
     // piece, and then keeps up to 64 MB for good.
     mallopt(M_MMAP_THRESHOLD, 1 << 20);
     let family = std::env::args().nth(1).unwrap_or_default();
-    if !["power", "sound", "player", "apps", "units", "storage"].contains(&family.as_str()) {
-        eprintln!("kit-system: usage: kit-system power|sound|player|apps|units|storage");
+    if !["power", "sound", "player", "apps", "units", "storage", "appearance"].contains(&family.as_str()) {
+        eprintln!("kit-system: usage: kit-system power|sound|player|apps|units|storage|appearance");
         return ExitCode::from(2);
     }
     // An app that somebody said to end is ended, though who asked has gone.
@@ -73,6 +74,10 @@ pub fn run(outside: Outside) -> ExitCode {
     if family == "sound" {
         sound::run();
         return ExitCode::SUCCESS;
+    }
+
+    if family == "appearance" {
+        return appearance::run();
     }
 
     // Power, the apps and the storage report take no writes: their input only ends them. The others read their own.

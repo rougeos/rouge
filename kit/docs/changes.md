@@ -35,6 +35,11 @@ Each entry says what changed, and one of:
   word of `watch` and when a `list` comes back, holding back only where your `list` had no mark, and never
   let an older `list` replace a newer one. When `watch`'s is missing, keep what you have
   ([os/docs/apps-service.md](../../os/docs/apps-service.md), "When an open app ends or starts").
+- **New. Dark Mode, contrast, motion and the accent can be read and changed** (T1732): `appearance.settings`
+  of `@rouge-kit/system`, with `useSystemValue` and `useSystemWrite`, one key a write
+  (`{ colorScheme: "dark" }`; `undefined` is the default again). An app follows a change as before, by
+  itself: this is for a screen that shows or sets the choice, as Settings does. `noService` in a sandbox
+  and on a Mac. It needs `kit-system` built again.
 - **New. After a restart an app is told which windows to bring back** (T426, T1509; [app-structure.md](app-structure.md),
   "Launches"): a fifth kind of `Launch`, `{ kind: "restore", windows }`, the app's first one. On our desktop only.
   - **Act, in an app that keeps a row for each open window:** show for `restore` the rows that `windows` names, and

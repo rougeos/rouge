@@ -52,6 +52,34 @@ input's; for storage the one on its watch and timer, which the service's renewal
 
 ## The families
 
+### `appearance`
+
+One source, `appearance.settings`: what the person has set in `~/config/desktop/appearance.json` (Dark Mode,
+the accent, contrast, motion). The file, its keys and what each says are in the
+[portal service's README](../../desktop/portal/README.md#where-the-setting-lives). That service reads it
+and tells every app; this family is how it is written (the desktop's program and Settings).
+
+- **The value** has the keys that are set to something understood: `colorScheme`, `accentColor`,
+  `contrast`, `isMotionReduced`. An absent one is the default. With no file it is `{}`. A file that
+  cannot be taken changes nothing: what was last understood stays, and at the start that is `{}`.
+- **A write** changes one key: `{"colorScheme":"dark"}`, or `{"colorScheme":null}` for the default.
+  Anything else is `invalid`. One that changes nothing writes nothing, so no app is told.
+- **Writers take turns** by an exclusive lock (`flock`) on the folder, and the file is read again under
+  it. A writer of another kind takes the same lock. A write waits 2 s for it at most, then is
+  `unavailable`. The wait is in this family's own process, on the thread that reads its input: no
+  other family waits.
+- **The file is replaced whole:** a new one, on the disk before it is renamed over the old. Keys that
+  are not known are kept. On a full disk, or past the 16 KB that the portal service reads, the write is
+  `refused` and the old file is as it was.
+- **A file that cannot be taken** (not a JSON object, over 16 KB, a link, a pipe) is put aside by the
+  next write as `appearance.json.broken` (one name, the last one wins), and the new file holds the one
+  key. A link is never followed, and one line in the log says it. A file that cannot be read at all, or
+  a folder in its place, is left, and the write is `unavailable`.
+- The helper makes `~/config/desktop` if `~/config` is there.
+- **An app in a sandbox has no helper.** The Framework that Flatpak apps use leaves `kit-system` out
+  (`os/elements/delivery/framework.bst`), and such an app cannot reach the person's `~/config`: the
+  source is `noService`. It learns the appearance from the settings portal, as every app does.
+
 ### `storage`
 
 One source, `storage.report`: where the disk's space is, from the file the account service writes
