@@ -2,6 +2,7 @@
 # /etc and /var rebuilt in memory at every boot, the users' and machine's
 # subvolumes mounted from the OS's own btrfs filesystem, and a machine ID
 # derived from the TPM, or kept on @machine on a machine without one.
+# License texts: none. Our own files (MIT, the text is in the image with rouge/memory-guard.bst); 10-bootc-var.conf carries gnome-build-meta's notice in itself, and the TPM entries are systemd's, whose texts the image has.
 kind: manual
 
 sources:

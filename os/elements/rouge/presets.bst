@@ -100,6 +100,7 @@
 # Sockets still start them for whoever asks first. Not covered: a socket used
 # before any session, or a server started again in the minute after a sign-out.
 # Integrity test G3.
+# License texts: none. Only our own files (MIT): that text is in the image with rouge/memory-guard.bst.
 kind: manual
 
 sources:
