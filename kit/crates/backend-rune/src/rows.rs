@@ -179,6 +179,8 @@ fn late_row(list: NodeId, i: usize) -> Option<NodeId> {
 /// The key of row `i` of `list` for the renderer (kit-core's `row_keys.rs`): the same whether the row
 /// is mounted or not, so that a scroll changes none.
 pub fn key(h: &Host, list: NodeId, i: usize) -> String {
+    #[cfg(all(unix, feature = "frame-profile"))]
+    crate::row_cost::key();
     match h.tree().row_key(list, i) {
         (born, 0) => format!("p{list}-{born}"),
         (born, n) => format!("p{list}-{born}.{n}"),

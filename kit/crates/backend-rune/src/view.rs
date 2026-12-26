@@ -216,12 +216,7 @@ fn build_inner(h: &Host, id: NodeId, inh: &Inherited, env: Env, flow: Option<Cur
                 .virtual_rows(
                     count,
                     est,
-                    move |h: &Host, i| -> Cow<'_, str> {
-                        let key = || crate::rows::key(h, id, i);
-                        #[cfg(all(unix, feature = "frame-profile"))]
-                        let key = || crate::row_cost::key(key);
-                        Cow::Owned(key())
-                    },
+                    move |h: &Host, i| -> Cow<'_, str> { Cow::Owned(crate::rows::key(h, id, i)) },
                     // A row the core lacks is waited for, not drawn empty (D70; rows.rs).
                     move |h: &Host, i| {
                         #[cfg(all(unix, feature = "frame-profile"))]

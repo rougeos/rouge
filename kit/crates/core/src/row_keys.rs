@@ -18,8 +18,8 @@ pub type RowKey = (usize, u64);
 
 #[derive(Default)]
 pub struct RowKeys {
-    /// Each mounted row: where it is, and its key.
-    rows: HashMap<NodeId, (usize, RowKey)>,
+    /// Each mounted row's key.
+    rows: HashMap<NodeId, RowKey>,
     /// Which mounted row is at a place.
     at: HashMap<usize, NodeId>,
     /// The places whose plain key is used up, and the number of the one they have instead.
@@ -36,7 +36,7 @@ pub struct RowKeys {
 impl RowKeys {
     /// The key of the row at place `i`.
     pub fn key(&self, i: usize) -> RowKey {
-        self.at.get(&i).map_or_else(|| self.vacant(i), |c| self.rows[c].1)
+        self.at.get(&i).map_or_else(|| self.vacant(i), |c| self.rows[c])
     }
 
     /// Goes up when, and only when, some place's key has changed.
@@ -46,7 +46,7 @@ impl RowKeys {
 
     /// The child whose key is `key`, while it is mounted.
     pub fn child(&self, key: RowKey) -> Option<NodeId> {
-        self.rows.iter().find(|(_, (_, k))| *k == key).map(|(c, _)| *c)
+        self.rows.iter().find(|&(_, &k)| k == key).map(|(&c, _)| c)
     }
 
     fn vacant(&self, i: usize) -> RowKey {
@@ -58,15 +58,12 @@ impl RowKeys {
         self.places.insert(place, self.last);
     }
 
-    /// The list's mounted rows are now `now`, as (place, child). `is_held` says of a child that
-    /// has gone whether something is kept by its key that must not pass to what comes to its place
-    /// later: its key is then given up with it.
+    /// The list's mounted rows are now `now`, as (place, child), in rows of the height `height`.
+    /// `is_held` says of a child that has gone whether something is kept by its key that must not
+    /// pass to what comes to its place later: its key is then given up with it.
+    ///
+    /// A batch of a scroll changes a few of some hundreds of rows, so only those are worked on.
     pub fn set(&mut self, now: &[(usize, NodeId)], height: Option<f32>, is_held: impl Fn(NodeId) -> bool) {
-        let now: HashMap<usize, NodeId> = now.iter().copied().collect();
-        let stay: HashSet<NodeId> = now.values().copied().collect();
-        // Every place whose key can differ afterwards, with its key as it is.
-        let places: HashSet<usize> = self.at.keys().chain(now.keys()).copied().chain(self.rows.values().map(|(_, key)| key.0)).collect();
-        let before: Vec<(usize, RowKey)> = places.into_iter().map(|i| (i, self.key(i))).collect();
         let height = height.map(f32::to_bits);
         let is_new_height = self.height.replace(height).is_some_and(|was| was != height);
         if is_new_height {
@@ -74,36 +71,41 @@ impl RowKeys {
             self.plain = self.last;
             self.places.clear();
         }
+        let now: HashMap<usize, NodeId> = now.iter().copied().collect();
+        // Who is no longer where they were, and who is where they were not.
+        let left: Vec<(usize, NodeId)> = self.at.iter().filter(|&(i, c)| now.get(i) != Some(c)).map(|(&i, &c)| (i, c)).collect();
+        let came: Vec<(usize, NodeId)> = now.iter().filter(|&(i, c)| self.at.get(i) != Some(c)).map(|(&i, &c)| (i, c)).collect();
+        let arrived: HashSet<NodeId> = came.iter().map(|&(_, c)| c).collect();
+        // Every place whose key can differ afterwards, with its key as it is.
+        let borns = left.iter().chain(&came).filter_map(|(_, c)| Some(self.rows.get(c)?.0));
+        let before: Vec<(usize, RowKey)> = left.iter().chain(&came).map(|&(i, _)| i).chain(borns).map(|i| (i, self.key(i))).collect();
 
-        let gone: Vec<NodeId> = self.rows.keys().filter(|c| !stay.contains(c)).copied().collect();
         let mut replaced = HashSet::new();
-        for child in gone {
-            let (place, key) = self.rows[&child];
-            if now.contains_key(&place) {
-                replaced.insert(place);
+        for &(i, child) in left.iter().filter(|(_, c)| !arrived.contains(c)) {
+            let Some(key) = self.rows.remove(&child) else { continue };
+            if now.contains_key(&i) {
+                replaced.insert(i);
             }
             if is_held(child) && self.vacant(key.0) == key {
                 self.use_up(key.0);
             }
-            self.rows.remove(&child);
         }
         // The rows that moved first, so that no new row takes a key that one of them carries.
-        for (&i, child) in &now {
-            let Some(&(was, key)) = self.rows.get(child) else { continue };
-            if was != i && self.vacant(key.0) == key {
+        for (i, child) in &came {
+            let Some(&key) = self.rows.get(child) else { continue };
+            if key.0 != *i && self.vacant(key.0) == key {
                 self.use_up(key.0);
             }
-            self.rows.insert(*child, (i, key));
         }
-        for (&i, child) in &now {
-            if self.rows.contains_key(child) {
+        for &(i, child) in &came {
+            if self.rows.contains_key(&child) {
                 continue;
             }
             // Another row in one step is another row: it gets a key of its own.
             if replaced.contains(&i) {
                 self.use_up(i);
             }
-            self.rows.insert(*child, (i, self.vacant(i)));
+            self.rows.insert(child, self.vacant(i));
         }
         self.at = now;
         // A new row height changes keys at places that no row has been at, too.
@@ -191,7 +193,7 @@ mod tests {
     }
 
     fn key_of(keys: &RowKeys, child: NodeId) -> RowKey {
-        keys.rows[&child].1
+        keys.rows[&child]
     }
 
     #[test]
