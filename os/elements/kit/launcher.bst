@@ -31,7 +31,7 @@ sources:
 - kind: git_repo
   url: github:rougeos/rouge.git
   track: main
-  ref: 4f3325d133e8766a0dcb53e28ddcd204d9c66351
+  ref: 186cef199e3f90877af9dcedd70e877400b82b24
 - kind: local
   path: files/kit-launcher
   directory: os-launcher
@@ -96,18 +96,21 @@ config:
       if (bad.length || ext.length) { console.error("launcher holds", bad, ext); process.exit(1); }
       console.log(`kit-react.mjs: ${Object.keys(m.inputs).length} files of kit, ${out.bytes} bytes`);'
   # The desktop's program (kit/apps/shell, T809, order 20): its parts in one
-  # process, the menu bar and the launcher's panel. Its piece is made from its own declaration
+  # process, the menu bar, the launcher's panel and the Control Center (T1732).
+  # Its piece is made from its own declaration
   # by kit's command, for where it is installed; the compositor runs the
   # piece's command with no shell, and kit-react takes a bundle named in full
   # when it is inside the app's folder. The declaration
   # (package.json: kit.hasWindow false, kit.readsShellFeed true,
-  # kit.takesSystemKeys true, kit.launcherSurface launcher) gives the piece
+  # kit.takesSystemKeys true, kit.launcherSurface launcher, kit.areaSurface
+  # column) gives the piece
   # its `feed = yes`, its `keys = system` (T555: the compositor tells it of
   # the system keys and Caps Lock, which no app then gets) and its
   # `launcher = ` (T972: which of its surfaces the compositor itself shows at
-  # Command-Space; without the line the key opens nothing); `--reserves` its
-  # `reserves = yes`, the bar keeping its band from windows. The five lines
-  # are checked.
+  # Command-Space; without the line the key opens nothing), its `area = `
+  # (T1731: the surface of the Control Center, without which the clock opens
+  # nothing); `--reserves` its `reserves = yes`, the bar keeping its band from
+  # windows. The six lines are checked.
   - |
     cd kit/apps/shell
     node ../../packages/cli/node/cli.mjs build --entry src/main.tsx --out dist/app.mjs --css src/app.css
@@ -118,7 +121,8 @@ config:
       --order 20 --reserves --out ../../../shell.shell
     cat ../../../shell.shell
     for want in "command = %{bindir}/kit-react start --app %{appsdir}/shell --bundle %{appsdir}/shell/dist/app.mjs" \
-                "reserves = yes" "feed = yes" "keys = system" "launcher = com.rougeos.Shell.launcher"; do
+                "reserves = yes" "feed = yes" "keys = system" "launcher = com.rougeos.Shell.launcher" \
+                "area = com.rougeos.Shell.column"; do
       found=no
       while IFS= read -r line; do [ "$line" = "$want" ] && found=yes; done < ../../../shell.shell
       [ "$found" = yes ] || { echo "shell.shell: no line '$want'"; exit 1; }
