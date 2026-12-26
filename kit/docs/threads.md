@@ -25,6 +25,19 @@ An app that runs without a window (`kit.runsWithoutWindow`, docs/app-structure.m
 worker only: the interface-thread model runs Node's loop through the window's state, which such
 an app gives up while it has no window, and the launcher refuses the other two for it (T486).
 
+### Short turns (T1578, Linux)
+
+The two threads that make an app's frame, the one that draws and the one that runs its JavaScript,
+each ask the kernel once, at their start, for a time slice of 0.5 ms (`crates/core/src/turns.rs`;
+an app written in Rust has the first). With every processor busy, a thread that wakes then runs at
+once instead of at the next tick, where the kernel lets a woken thread cut in (`preempt=full`,
+which is the image's to say). It is not a larger share of the processor: the same, in shorter turns.
+
+The compositor asks for 0.3 ms, so it still goes before an app. No other thread of the app and no
+program it starts has the slice (`SCHED_FLAG_RESET_ON_FORK`, which also starts them at nice 0 if
+the app runs below it). A kernel that refuses, or one before 6.12, leaves everything as it was, and
+nothing is said. The check is `launcher-pools.image.turns-*`.
+
 ## The interface-thread model
 
 `crates/node-host/src/here.rs`, `packages/cli/node/launch.mjs`.

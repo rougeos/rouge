@@ -12,16 +12,22 @@ image's, only its three paths under /usr are written anew. For each:
 - `not-handed-on`: neither the app nor a program it starts has the variable;
 - `kept`: a limit someone has set stays, as more pools than one show, and is not handed on either.
 
+The same start of the image's script also shows which of the app's threads asks the kernel for short
+turns (T1578, docs/threads.md), by the kernel's own values: `turns-drawing` and `turns-javascript`
+have a slice of 0.5 ms, `turns-threads` no other thread has it, `turns-program` nor the program the
+app left running, and `turns-nice` all of them have the nice value the app was started with. A kernel
+before 6.12 has no slice to set: UNJUDGED.
+
 Linux, in the headless session (tests/lib/session.sh), after behaviour.sh has built the test app.
   python3 launcher_pools.py"""
-import errno, json, os, re, shutil, subprocess, sys, time
+import ctypes, errno, json, os, re, shutil, subprocess, sys, time
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 KIT = os.path.abspath(os.path.join(HERE, "..", "..", ".."))
 ROOT = os.path.dirname(KIT)
 sys.path.insert(0, os.path.join(KIT, "tests", "lib"))
 from kitapp import NODE, PAINTER_ENV, RUN  # noqa: E402
-from checks import check, failures  # noqa: E402
+from checks import check, failures, not_judged  # noqa: E402
 
 BUILT = os.path.join(KIT, "packages", "components", "test", "app", "dist")
 ADDON = os.path.join(KIT, "target", "addon", "kit_node_host.node")
@@ -37,6 +43,9 @@ START_S = 20
 POOL_BYTES = 64 << 20
 BOOKS_WITHIN = 256
 POOLS = 1
+TURN_NS = 500_000
+# sched_setattr and sched_getattr, which Python does not have.
+SCHED_CALLS = {"x86_64": (314, 315), "aarch64": (274, 275)}
 # 33 to 35 MB in the first runs. Without the limit: 60 to 62 on arm64, and on x86_64 no more than this,
 # where only the count tells (runs 51433767368 and 51433776686).
 PRIVATE_KB = 48 * 1024
@@ -72,6 +81,51 @@ def installed():
     return {"image": ["bash", react, "start", "--app", app], "flatpak": ["bash", run, app]}
 
 
+class SchedAttr(ctypes.Structure):
+    _fields_ = [("size", ctypes.c_uint32), ("policy", ctypes.c_uint32), ("flags", ctypes.c_uint64),
+                ("nice", ctypes.c_int32), ("priority", ctypes.c_uint32), ("runtime", ctypes.c_uint64),
+                ("deadline", ctypes.c_uint64), ("period", ctypes.c_uint64)]
+
+
+def scheduled(tid):
+    """A thread's time slice in nanoseconds and its nice value, as the kernel has them."""
+    libc, a = ctypes.CDLL(None, use_errno=True), SchedAttr()
+    if libc.syscall(SCHED_CALLS[os.uname().machine][1], tid, ctypes.byref(a), ctypes.sizeof(a), 0) != 0:
+        raise OSError(ctypes.get_errno(), f"sched_getattr {tid}")
+    return [a.runtime, a.nice]
+
+
+def has_turns():
+    """Whether this kernel has a slice to set: asked for this thread, read back, and given up again (0)."""
+    libc, set_nr = ctypes.CDLL(None, use_errno=True), SCHED_CALLS[os.uname().machine][0]
+    a = SchedAttr(size=ctypes.sizeof(SchedAttr), nice=scheduled(0)[1], runtime=TURN_NS)
+    took = libc.syscall(set_nr, 0, ctypes.byref(a), 0) == 0 and scheduled(0)[0] == TURN_NS
+    a.runtime = 0
+    libc.syscall(set_nr, 0, ctypes.byref(a), 0)
+    return took
+
+
+def turns(name, pid, said):
+    """Which threads of the running app have short turns. In the default model its drawing thread is
+    the process's first, and its code runs in another."""
+    if not has_turns():
+        not_judged(f"launcher-pools.{name}.turns", "this kernel has no time slice to set", os.uname().release)
+        return
+    threads = {}
+    for tid in map(int, os.listdir(f"/proc/{pid}/task")):
+        with open(f"/proc/{pid}/task/{tid}/comm") as f:
+            threads[tid] = [f.read().strip(), *scheduled(tid)]
+    drawing, code = threads.pop(pid), threads.pop(said["thread"], None)
+    program, nice = scheduled(said["sleeper"]), scheduled(0)[1]
+    check(f"launcher-pools.{name}.turns-drawing", drawing[1] == TURN_NS, drawing)
+    check(f"launcher-pools.{name}.turns-javascript", code is not None and code[1] == TURN_NS, code)
+    check(f"launcher-pools.{name}.turns-threads", bool(threads) and all(t[1] != TURN_NS for t in threads.values()),
+          list(threads.values()))
+    check(f"launcher-pools.{name}.turns-program", program[0] != TURN_NS, program)
+    every = [t[1:] for t in (drawing, code, *threads.values()) if t] + [program]
+    check(f"launcher-pools.{name}.turns-nice", all(n == nice for _, n in every), {"started_with": nice, "slice_and_nice": every})
+
+
 def read(pid):
     """What the process was started with, and what it holds."""
     given = [v.split(b"=", 1)[1].decode() for v in open(f"/proc/{pid}/environ", "rb").read().split(b"\0") if v.startswith(b"MALLOC_ARENA_MAX=")]
@@ -93,7 +147,7 @@ def read(pid):
     return {"limit": given, "pools": pools, "private_kb": private}
 
 
-def started(name, command, limit=None):
+def started(name, command, limit=None, then=None):
     out, err_path = os.path.join(WORK, f"{name}.json"), os.path.join(WORK, f"{name}.err")
     env = dict(os.environ, POOLS_OUT=out, **PAINTER_ENV["cpu"])
     for k in ("MALLOC_ARENA_MAX", "KIT_INSPECT"):
@@ -112,7 +166,10 @@ def started(name, command, limit=None):
             time.sleep(1)
             if p.poll() is not None or not os.path.exists(out):
                 return {"said": None, "stderr": text[-600:]}
-            return {"said": json.load(open(out)), **read(p.pid)}
+            said = json.load(open(out))
+            if then:
+                then(name, p.pid, said)
+            return {"said": {k: said[k] for k in ("program", "app")}, **read(p.pid)}
         finally:
             if p.poll() is None:
                 os.killpg(p.pid, 9)
@@ -126,7 +183,8 @@ def main():
     subprocess.run(["sync", os.path.realpath(ADDON)], check=True)
     none = {"program": "none", "app": "none"}
     for name, command in installed().items():
-        seen = started(name, command)
+        # One script shows the slices: they are the native module's, whichever script starts it.
+        seen = started(name, command, then=turns if name == "image" else None)
         check(f"launcher-pools.{name}.limited", seen["said"] is not None and seen["limit"] == ["2"] and seen["pools"] <= POOLS
               and seen["private_kb"] <= PRIVATE_KB, {**seen, "pools_bound": POOLS, "private_kb_bound": PRIVATE_KB})
         check(f"launcher-pools.{name}.not-handed-on", seen["said"] == none, seen)
