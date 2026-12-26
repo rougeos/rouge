@@ -6,7 +6,9 @@ The owner, 2026-12-26: "As the branding coordinator, you'll also be responsible 
 
 The owner, 2026-12-26, on scope: "To be clear: you'll be responsible for the public marketing website. A different coordinator will be responsible for the web services/account/cloud sync work. You might have to sync on some things, but for the most part that will be out of your hands."
 
-So the public part of this area delivers the **public marketing website** under `web/` in this repository: TanStack Start on Vite and React, deployed to Cloudflare Workers, sharing the project's visual language ([kit/design/tokens.md](../kit/design/tokens.md)) and rendering live project records directly from the repository (`decisions/`). User accounts, cloud sync, backups, and web services belong to a separate coordinator; this area coordinates with them only at shared seams (domain/subdomain routing, links, and any marketing-side signup hooks). Communications strategy and non-public launch materials remain in their separate private repository.
+The owner, 2026-12-26, on stack: "The tech stack is cloudflare/tanstack start/vite/react/tailwind/tiwi for the website."
+
+So the public part of this area delivers the **public marketing website** under `web/` in this repository: TanStack Start on Vite, React, Tailwind CSS, and Tiwi, deployed to Cloudflare Workers, sharing the project's visual language ([kit/design/tokens.md](../kit/design/tokens.md)) and rendering live project records directly from the repository (`decisions/`). User accounts, cloud sync, backups, and web services belong to a separate coordinator; this area coordinates with them only at shared seams (domain/subdomain routing, links, and any marketing-side signup hooks). Communications strategy and non-public launch materials remain in their separate private repository.
 
 One test decides what comes next: **does it get a real, deployable site live early so the owner can iterate on design and content in seconds?**
 
