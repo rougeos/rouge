@@ -8,7 +8,7 @@
 // Runs where told_check.sh put it. The renderer must be built with the trial's switches: RUNE_TRIAL_WHOLE
 // names a file while which exists a frame is told whole.
 import { spawn } from "node:child_process";
-import { existsSync, mkdirSync, mkdtempSync, openSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, openSync, readFileSync, rmSync, writeFileSync, writeSync } from "node:fs";
 import { connect } from "node:net";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -137,6 +137,8 @@ try {
   await quiet();
   let before = (await ask({ cmd: "picture" })).png;
   for (const [what, step] of STEPS) {
+    // Into the app's own file, so that what it says can be told apart by step.
+    writeSync(out, `STEP ${what}\n`);
     const counted = await frames();
     await step();
     await quiet();
