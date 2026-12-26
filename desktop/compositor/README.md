@@ -1347,8 +1347,10 @@ shares no build with the renderer.
   of each element from then on, `"times"` our own time in each step of a pass, `"off"` ends
   either, and without `mode` it answers what was counted, with the layouts the screen's buffers
   may have. `test/frame-cost.py` reads it over eight scenes, headless or with `--read SECONDS`
-  against a running session ([docs/proposals/frame-cost.md](docs/proposals/frame-cost.md)). The
-  check's `test_click`, `test_key`, `test_motion`,
+  against a running session ([docs/proposals/frame-cost.md](docs/proposals/frame-cost.md)). With
+  `ROUGE_COMPOSITOR_SCANOUT` set (off without it), an app over the whole screen is shown from its
+  own picture (the same page); `test/scanout-check.py` checks it on a virtual card, with a build of
+  the feature `scanout-check`. The check's `test_click`, `test_key`, `test_motion`,
   `test_scroll`, `test_axis` (one axis frame sent as given, past the feel: the toolkit check's,
   `test/toolkits/`, docs/toolkits.md), `test_hold`, `test_pinch`, `test_focus` (the keyboard on a window by its id, mapped or not) and
   `test_idle` (how often the timer for an unused machine woke, how many requests there are) and
