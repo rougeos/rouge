@@ -1845,6 +1845,9 @@ What a client can and cannot do today:
     failed is made again at the next change, or at the end. One that was read and not understood is put aside as
     `windows.json.unread` (then `-2`, to `-8`). One that could not be read at all is left alone, and nothing is
     written that time. With no folder, places are known until the compositor ends.
+  - **Before the file is read** an app that asks for its session waits for the answer, and so does each window
+    that it restores by name with its first configure: for 5 s at the most, and then they open as new ones. The app
+    keeps its session's id, so its other windows have their places once they are read.
 - **The windows of the last session come back** (T426, D242; `src/restore.rs`, `src/entries.rs`, `src/guard.rs`;
   [the design](../../kit/docs/proposals/restoring-apps.md), step 3). After every end of a session, and other
   makers' apps too. The compositor decides, and the shell's piece with `restores = yes` starts the apps.
@@ -1877,7 +1880,7 @@ What a client can and cannot do today:
     `{"restore":"started","id":"…"}` or `"failed"`. The person's words are `"open"` and `"dismiss"` for the offer,
     `{"restore":"setting","on":false}`, and `{"restore":"end","on":false}` for an end after which nothing is to come
     back (`src/feed.rs`).
-  - **The guard** is `guard.json` beside the record, written and synced before the record is read. One mark in it
+  - **The guard** is `guard.json` beside the record, written and synced before anything comes back. One mark in it
     says that windows come back: from before the first app may start until a minute after the last window, and after
     a fault until the record on the disk says that they were set aside. The other says that the compositor runs. An
     end on purpose takes both out, once the record is written; one that nobody told in the middle of a restore only
@@ -3097,8 +3100,9 @@ Then windows that are opened again (task T423, `windows_return`): where each is 
 killed, after the compositor's end and after its kill; on a smaller screen and then on the first one; before the
 bar has come; its modes, its own sizes and its bounds; dialogs; whose a session is, and one that another
 connection takes over; each error of the protocol; the shares; and the file: what is in it, that an idle window
-writes nothing, and one that cannot be read. The time between two writes is cut to 0.1 s
-(`ROUGE_COMPOSITOR_TEST_PLACES_MS`, test input only).
+writes nothing, one that cannot be read, and one that is read late, with the apps that ask before that. The time
+between two writes is cut to 0.1 s (`ROUGE_COMPOSITOR_TEST_PLACES_MS`), and `ROUGE_COMPOSITOR_TEST_GUARD_MS` is a
+disk that takes that long for the first write of the guard (both with test input only).
 
 Then the windows of the last session (task T426, `windows_come_back`): what is written of them; in which order
 their apps are to be started, and what a program that starts anew is told; where each window goes and who has the
