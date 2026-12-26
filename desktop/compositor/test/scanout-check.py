@@ -220,12 +220,20 @@ def everything(run):
     run.order("menu-gone")
     time.sleep(0.5)
     shown_directly(run, "the menu gone")
-    other = []
-    over(run, "another app's window", "window", lambda: other.append(run.start("window")))
-    other[0].kill()
-    other[0].wait()
+    # Another app's window that the person did not ask for opens under the one they are at
+    # (activation.rs, `open_unasked`): nothing lies over, and nothing changes.
+    told = len(run.advices())
+    other = run.start("window")
+    time.sleep(1)
+    shown_directly(run, "another app's window, opened under it")
+    check(len(run.advices()) == told, f"{run.name}: another app's window: the app is told nothing new")
+    other.kill()
+    other.wait()
+    time.sleep(0.5)
+    over(run, "a second window of the app's, in front", "window", lambda: run.order("second"))
+    run.order("second-gone")
     time.sleep(0.8)
-    shown_directly(run, "the other window gone")
+    shown_directly(run, "the second window gone")
     over(run, "the lock's cover", "cover", lambda: hc.ask(run.ctl, {"cmd": "lock"}))
 
 

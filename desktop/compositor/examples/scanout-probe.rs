@@ -2,7 +2,8 @@
 //! (a dumb buffer handed over by linux-dmabuf), drawn again at each frame callback.
 //! `scanout-probe CARD FRAMES [window] [rgb565]`: `window` is an ordinary window of 400x300
 //! instead, `rgb565` pictures of 16 bits. Lines on its input: `menu` and `menu-gone` (a popup of
-//! the window), `wider` (from now on, pictures whose rows lie farther apart).
+//! the window), `second` and `second-gone` (an ordinary window of the same app's), `wider` (from
+//! now on, pictures whose rows lie farther apart).
 
 use std::{
     io::BufRead,
@@ -35,7 +36,7 @@ struct State {
     configured: bool,
     frames: u32,
     scanout: bool,
-    /// The popup's, waiting for its first configure to be given a picture.
+    /// The popup's or the second window's, waiting for its first configure to be given a picture.
     menu: Option<(WlSurface, WlBuffer)>,
 }
 
@@ -101,6 +102,7 @@ fn main() {
     };
     let mut buffers = [make(0x40, 0), make(0x80, 0)];
     let mut menu: Option<(XdgPopup, XdgSurface, WlSurface)> = None;
+    let mut second: Option<(XdgToplevel, XdgSurface, WlSurface)> = None;
     for f in 0..frames {
         while let Ok(order) = orders.try_recv() {
             match order.as_str() {
@@ -115,6 +117,21 @@ fn main() {
                     child.commit();
                     state.menu = Some((child.clone(), menu_buffer(&shm, &qh)));
                     menu = Some((popup, role, child));
+                }
+                "second" => {
+                    let other = compositor.create_surface(&qh, ());
+                    let role = wm.get_xdg_surface(&other, &qh, true);
+                    let top = role.get_toplevel(&qh, ());
+                    other.commit();
+                    state.menu = Some((other.clone(), menu_buffer(&shm, &qh)));
+                    second = Some((top, role, other));
+                }
+                "second-gone" => {
+                    if let Some((top, role, other)) = second.take() {
+                        top.destroy();
+                        role.destroy();
+                        other.destroy();
+                    }
                 }
                 "menu-gone" => {
                     if let Some((popup, role, child)) = menu.take() {
@@ -138,7 +155,7 @@ fn main() {
     println!("ok {frames}");
 }
 
-// The bool: whether it is the popup's.
+// The bool: whether it is the popup's or the second window's, given a small picture.
 impl Dispatch<XdgSurface, bool> for State {
     fn event(s: &mut Self, surface: &XdgSurface, e: xdg_surface::Event, is_menu: &bool, _: &Connection, _: &QueueHandle<Self>) {
         if let xdg_surface::Event::Configure { serial } = e {
