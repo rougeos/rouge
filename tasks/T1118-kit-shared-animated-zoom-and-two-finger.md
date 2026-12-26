@@ -5,8 +5,8 @@ status: in-progress
 owner: t369-scroll
 area: kit
 created: 2026-12-23
-updated: 2026-12-26T12:22Z
-blocked: Waits for the round on T643, where the feel of the zoom and the pan is judged. Nothing is asked here.
+updated: 2026-12-26T13:44Z
+blocked: Waits for the owner's trial with real fingers, in T643's round (6b1856a6b).
 parent: T643
 preview: canvas kit/t1118-zoom-view: Zoom view: a large picture; Zoom view: a page; Zoom view: a small picture
 ---
@@ -113,3 +113,44 @@ Give apps a shared Kit primitive using T1025 and T134. Keep zoom about the gestu
   - In a pinch it does not change at all until the fingers lift.
   - Towards Fit it is gone in one frame.
   - Both are repaired in the code, and the same trial runs on that now.
+- 2026-12-26T12:53Z Both repairs are in (e798fc9e3), and the hosted trial on Linux arm64 has no failing line.
+  - **The picture that went aside.** The view now knows, on each axis, how much of a movement is the person's. A command or a pinch takes the movement over: a glide or a return from the edge that still runs moves the picture no more.
+  - Before: Fit chosen in a fling came to rest up to 557 points aside; chosen while the picture came back from an edge, it left the view in 2,465 of 2,473 frames.
+  - Now: 0 to 0.5 points in every case (Fit and 50%; at rest, in a fling, on the way back from the near and the far edge, with the fingers still moving; both axes and each one alone), and no frame without the picture.
+  - **The scroll bars.** They are now drawn from the picture as it is in that frame, not from the size it will have.
+  - Before: from 200% to 300% a thumb changed by 60 to 80 points in one step, where the picture asked for 10 to 13.
+  - Now: at most 1 point from the length and 1.3 from the place that the picture asks, in every frame of every case.
+  - The bar of a side that comes to fit stays at its full length for its usual half second, and then fades.
+  - The core's own tests: 18 of 18, six of them new. The earlier trial of 28 cases still passes at 1x and at 2x. The films of a fling then Fit, a pinch, and 200% to 50% look smooth.
+  - Next: the same two findings on macOS with made-up strokes (one hosted run, started), and the canvas module for the round in T643. Not tried by anyone yet: real fingers.
+- 2026-12-26T13:03Z The macOS trial ran once (51950508534) and found a fault that the repair had brought in; it is fixed in 6b1856a6b, and tried again on Linux now.
+  - **The fault.** A glide that ran into an edge bounced only a little: about 7 points where the scroller goes 46, so the picture stopped hard. The renderer calls the way out past the edge a return as well, and the new rule let a return only bring the picture back.
+  - The Linux trial had no case for it, so its clean result was not enough. It has one now: a glide into each edge, in four shapes. The core has a test for it too.
+  - **What the run said besides.** After Fit and 50% the picture rests 0 to 0.5 points from its place, from rest and from the return of either edge; the bars are at most 0.9 points from the length that the picture asks.
+  - Four of the five failing lines were the check's own: it did not allow the one frame that faded bars need to come back.
+  - The fifth was the runner's: it handed over a whole stroke at once, which has no speed to glide with.
+  - Fit and 50% during a glide are not judged on macOS yet: the glide had reached the edge before the command came.
+  - The canvas module for the round waits for the Linux trial of this head. A second macOS run waits for the coordinator's word.
+- 2026-12-26T13:19Z The fixed head (6b1856a6b) is clean on Linux arm64 (gh-51951555889): 176 lines right, none wrong, and 19 of 19 of the core's tests.
+  - A glide into an edge now goes past it as far as the scroller does and comes back with it, to 0.01 points in every frame, for the near and the far edge in all four shapes (up to 71 points past it).
+  - The second macOS run has started, with the coordinator's word. The canvas module for the round is built as soon as no other build runs on the machine.
+- 2026-12-26T13:26Z The second macOS run (51953372430) passes in full on the fixed head.
+  - Fit and 50% are now judged there during a real glide too: the picture rests 0 to 0.5 points from its place, as from rest and from the return of either edge.
+  - The bars are at most 1 point from the length that the picture asks, in every frame.
+  - A glide into each edge goes past it as far as the scroller does, to 0.01 points.
+  - Every one of the 60 lines that were red on Linux before the repair is green now. A control run on Linux, with two of the repairs switched off, shows whether the newer cases turn red without them.
+  - Not tried on macOS: a pinch (the system has no public way to post one), and pictures that scroll along one axis only. Not tried anywhere: real fingers.
+- 2026-12-26T13:29Z The canvas module for the round is built from 6b1856a6b and its stamp matches. The three "Zoom view" entries draw with it off screen, in light and dark.
+  - Both coordinators have its name. The next iteration is posted on T643 by the apps' side.
+- 2026-12-26T13:40Z The control run (gh-51954224258) turned red where it should: 66 of 126 cases, and the core's new test, with two of the repairs switched off.
+  - Together with the run on the unrepaired code, 105 of the 126 Linux cases were seen red without the change. The other 21 were right before too, nearly all of them a picture at rest.
+  - On macOS no case was run without the change. The coordinator has the list of the cases, and what to look at in the branch.
+  - Now waiting for the owner's trial on T643. The documents, the permanent check, x86_64 and the full run come after it.
+- 2026-12-26T13:43Z blocked: Waits for the owner's trial with real fingers in T643's round (revision 6b1856a6b). When they say that it feels right, in this order: - the documents and the permanent check - x86_64, macOS and the full run - the known limit looked at once more: fingers held down and moving while a command goes between two scales that both scroll - a proposal for the renderer to offer what the direct dependency is needed for now, so that it can go The coordinator has read the drawing side of the branch and has nothing against it; the core's side is read then. It does not go into the twenty-eighth build.
+- 2026-12-26T13:44Z blocked: Waits for the owner's trial with real fingers, in T643's round (6b1856a6b).
+- 2026-12-26T13:44Z The coordinator's word for what comes after the owner says that it feels right:
+  - the documents and the permanent check
+  - x86_64, macOS and the full run
+  - the known limit looked at once more: fingers held down and moving while a command goes between two scales that both scroll
+  - a proposal for the renderer to offer what the new direct dependency is needed for, so that it can go
+  - It does not go into the twenty-eighth build. The coordinator has read the drawing side of the branch and has nothing against it; the core's side is read then.

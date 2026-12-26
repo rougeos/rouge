@@ -5,7 +5,7 @@ status: in-progress
 owner: t656-app-package
 area: kit
 created: 2026-12-21
-updated: 2026-12-26T12:13Z
+updated: 2026-12-26T13:56Z
 ---
 
 ## Goal
@@ -93,3 +93,6 @@ Lean: 1
   - Not tried: a graphics card, x86_64, a packaged X11 app and its right to open the path, toolkits other than GTK 3 and Qt 6.
 - 2026-12-26T12:13Z OS takes change 534 as a patch in its xwayland-satellite element (T919), on the release it pins, and builds and runs it there first.
   - T919 also looks at whether a packaged X11 app may open the path it is given.
+- 2026-12-26T13:53Z blocked: Waits for OS's T919: the xwayland-satellite element with change 534, its socket and its service. The check of two X11 apps apart from each other, and the two outside readings, come on top of it.
+- 2026-12-26T13:56Z unblocked
+- 2026-12-26T13:56Z The coordinator's word: the check of two X11 apps apart from each other is written now, in a hosted job against the bridge started by hand. T919's service comes under it later, and the two outside readings after that.

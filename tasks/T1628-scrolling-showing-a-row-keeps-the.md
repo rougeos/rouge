@@ -5,7 +5,7 @@ status: in-progress
 owner: t741-commands
 area: kit
 created: 2026-12-26
-updated: 2026-12-26T12:39Z
+updated: 2026-12-26T14:14Z
 ---
 
 ## Goal
@@ -18,8 +18,8 @@ The launcher does it for itself now. It is the library's to do for every list, m
 
 ## Done when
 
-- [ ] Showing the last row of a padded scroll view leaves the content's padding visible under it, in a check that fails without the repair
-- [ ] The same for the first row, and for a view that scrolls sideways
+- [x] Showing the last row of a padded scroll view leaves the content's padding visible under it, in a check that fails without the repair
+- [x] The same for the first row, and for a view that scrolls sideways
 - [ ] The launcher's own way round it (T741) is gone
 
 ## Log
@@ -31,3 +31,9 @@ The launcher does it for itself now. It is the library's to do for every list, m
 - 2026-12-26T12:15Z check fails on the unrepaired code (gh-51945526111): 0 of 12 points at both ends, held, own and sideways. Plan sent to kit-coordinator
 - 2026-12-26T12:32Z repair pushed (331912c42): scroll element keeps max(fade clearance, content padding) for reveals, backend only; T1629: tree keeps the keys a batch deleted. Hosted job gh-51948180662 running, with a fault put in for the focus controls
 - 2026-12-26T12:39Z hosted job gh-51948180662 green at 331912c42 (33 PASS, 0 FAIL, 1 UNJUDGED; fault for the focus controls caught). Whole run 51948979587 started
+- 2026-12-26T12:43Z virtual list added to the check (c6e21e5a0, test only, after the whole run's head); hosted job gh-51949409304 running it
+- 2026-12-26T13:02Z run 51948979587: every job green but unit (typecheck, a test app's Button; repaired at 03ad08e97). Pictures not compared with main's. Reported to kit-coordinator
+- 2026-12-26T13:02Z gh-51949409304 green (22 PASS): virtual list keeps the padding too
+- 2026-12-26T14:14Z checked: Showing the last row of a padded scroll view leaves the content's padding visible under it, in a check that fails without the repair
+- 2026-12-26T14:14Z checked: The same for the first row, and for a view that scrolls sideways
+- 2026-12-26T14:14Z On main in 49a01ff0a: a row brought into view stops as far from the edge as the content's padding, at the first row, the last row and sideways. What is open is the launcher's own way round it, which goes with the launcher's commands (T741, with the owner).

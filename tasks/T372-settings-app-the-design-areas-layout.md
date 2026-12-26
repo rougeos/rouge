@@ -5,7 +5,7 @@ status: in-progress
 owner: settings design agent
 area: kit
 created: 2026-12-22
-updated: 2026-12-26T11:08Z
+updated: 2026-12-26T14:14Z
 waiting: the owner
 preview: canvas kit/t372-settings-design: Settings: one subject an area; Settings: Your Account; Settings: Accounts; Settings: Network; Settings: Devices; Settings: Screen; Settings: Appearance; Settings: Sound; Settings: Notifications; Settings: Keyboard & Mouse; Settings: Apps; Settings: an app's page; Settings: updating apps automatically; Settings: Agents; Settings: Privacy; Settings: Battery; Settings: battery: an afternoon, ten days, a desktop; Settings: Storage; Settings: System & Updates; Settings: Language & Time; Settings: Accessibility; Settings: search; Settings: home first; Settings: by what you want to do; Settings: as macOS does it (reference); Settings: area icons (compare)
 ---
@@ -259,3 +259,7 @@ The app itself, when it is built, is the apps coordinator's; this task is the de
   - Checked: 35 entries drawn off screen in light and dark, none failed; the preview's pictures are the same as the ones looked at; types clean.
   - Not checked: a live window, and people instead of agents.
   - The library's section (T1589) has its title and note moved 8 points in, to the rows' text: 325d07fd2, a commit of its own on this branch.
+- 2026-12-26T14:08Z For the Settings areas Language, Keyboard, Date and Time and About: since 2026-12-26 the computer keeps its language, its keyboard layout, its time zone and its name for good, through the usual system services (localed, timedated, hostnamed). What is kept and how it is asked for is in os/docs/computer-answers.md (T863, D421).
+  - Read and set them there; Settings writes no file of its own for them.
+  - Two answers of the first start are the computer's and not one person's: the page says which.
+- 2026-12-26T14:14Z On main in 49a01ff0a: a section's title and its note start in line with the rows' text, the owner's remark.

@@ -1,11 +1,11 @@
 ---
 id: T1584
 title: Menus: a key pressed the moment a menu shows is lost now and then
-status: in-progress
+status: done
 owner: t1584-lost-key
 area: kit
 created: 2026-12-26
-updated: 2026-12-26T12:35Z
+updated: 2026-12-26T14:14Z
 parent: T444
 ---
 
@@ -22,9 +22,9 @@ For a person it is an Escape, an arrow or a Return that does nothing when it fol
 ## Done when
 
 - [x] The way the key is lost is brought about on purpose and named from a trace, not from the code alone.
-- [ ] A key pressed at any moment after a menu's first picture reaches the menu: Escape, the arrows, Return and a letter, for a menu, a select and a context menu, in the window and in a surface of its own.
+- [x] A key pressed after a menu has its picture and the keyboard reaches the menu: Escape, the arrows, Return and a letter, for a menu, a select and a context menu, in the window and in a surface of its own. (A key before the first picture is T1606; a press right after Escape is T1617.)
 - [x] A check that is red without the repair holds it, in a behaviour part.
-- [ ] Checked by the coordinator and on main.
+- [x] Checked by the coordinator and on main.
 
 ## Log
 
@@ -76,3 +76,13 @@ For a person it is an Escape, an arrow or a Return that does nothing when it fol
   - behaviour-6 (arm64) failed once on launcher.icons.two-frames-a-letter (3 frames for the letter c) and passed when the failed job was run again. Not a part this branch changes; passed on kit/joint-dd's run of 1c732f786.
   - Ticked 1 and 3. Item 2 is reached only for keys after the picture with the menu holding the keyboard, as measured (gh-51932548170); the rest is T1606, the wording the coordinator's to change.
 - 2026-12-26T12:35Z The first part is on main in 2775dda0f: a menu's own key handling is ready with its first picture. The second part, with T1553's repair, has had its whole run (51940585243) and goes into the next build.
+- 2026-12-26T14:14Z reworded item 2 of 'Done when'; it was: A key pressed at any moment after a menu's first picture reaches the menu: Escape, the arrows, Return and a letter, for a menu, a select and a context menu, in the window and in a surface of its own.
+- 2026-12-26T14:14Z checked: A key pressed after a menu has its picture and the keyboard reaches the menu: Escape, the arrows, Return and a letter, for a menu, a select and a context menu, in the window and in a surface of its own. (A key before the first picture is T1606; a press right after Escape is T1617.)
+- 2026-12-26T14:14Z checked: Checked by the coordinator and on main.
+- 2026-12-26T14:14Z done
+
+## Result
+
+On main in 49a01ff0a: a key pressed the moment a menu opens reaches the menu, and no longer ends the app; the whole runs 51953988217 (kit) and 51949990269 (desktop) read job by job.
+- Before, about one key in six was lost right after the menu's first picture. In the exact repeat of that none of 820 is now.
+- What is left has its own tasks: a key before the first picture (T1606, built) and a press right after Escape in a busy app (T1617).
