@@ -2093,10 +2093,11 @@ def step_stage(c):
         try:
             if staged(stage_command(c["target"][0], c["follow"], c["source"], c["digest"]), checked=True):
                 raise Stop(1, "The update did not complete (see above).")
-        except Stop as e:
-            # A refused image staged nothing: there is nothing to count.
-            if e.code != NOT_OURS:
-                count(STAGED_ENTRIES, "staged", c["digest"])
+        except Stop:
+            # After a refusal too: the refusal is read in bootc's words, which
+            # must not decide whether what is staged is put on trial. By the
+            # digest: nothing happens when it is not there.
+            count(STAGED_ENTRIES, "staged", c["digest"])
             raise
         count(STAGED_ENTRIES, "staged")
 
@@ -3252,28 +3253,33 @@ def self_test_refusal(check):
     check("T1546: the caller's handlers are back when writing the text fails",
           lambda: late_stop(fails)[0] == [signal.SIGTERM])
 
-    def counted(code):
-        calls = []
-
-        def end(*_, **__):
-            raise Stop(code, "x")
-        global staged, record_staging
-        real = staged, record_staging
-        staged, record_staging = end, lambda *_: {}
+    def refused_but_staged():
+        """The real words of a refusal, from a program that left the version
+        staged all the same: the exit is 4, and it is counted."""
+        calls, names = [], ("record_staging", "stage_command", "to_journal", "bootc_status", "deployments",
+                            "loader_counts", "count_entry", "remove_default")
+        real = {n: globals()[n] for n in names}
+        globals().update(record_staging=lambda *_: {}, stage_command=lambda *_: ["/bin/sh", "-c", refusal],
+                         to_journal=lambda _: None, bootc_status=lambda: {},
+                         deployments=lambda _: ({"staged": {"digest": "d", "files": "f"}}, None),
+                         loader_counts=lambda: True, count_entry=lambda _, files: calls.append(files),
+                         remove_default=lambda: None)
 
         class Records:
             def write(self, rec):
                 pass
         c = {"record": {}, "dep": None, "digest": "d", "follow": "f", "form": "hand", "source": "s",
-             "target": ["registry"], "records": Records(), "note": lambda _: None,
-             "count": lambda *a: calls.append(a)}
+             "target": ["registry"], "records": Records(), "note": lambda _: None}
+        code = None
         try:
-            with contextlib.suppress(Stop):
-                step_stage(c)
+            step_stage(c)
+        except Stop as e:
+            code = e.code
         finally:
-            staged, record_staging = real
-        return len(calls)
-    check("T1546: nothing is counted after a refusal", lambda: counted(NOT_OURS) == 0 and counted(1) == 1)
+            globals().update(real)
+        return code, calls
+    check("T1546: a refusal's words over a staged version: it is still counted",
+          lambda: refused_but_staged() == (NOT_OURS, ["f"]))
 
 
 def self_test_signals(check):
