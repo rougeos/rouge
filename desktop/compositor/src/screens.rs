@@ -26,13 +26,17 @@ use crate::{
     state::{Comp, Zone},
 };
 
-/// Which screen is meant. There is one today, so whoever has not been told which says `ONLY`.
+/// Which screen is meant. A number is a screen's while it is there.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
-pub struct ScreenId(());
+pub struct ScreenId(u8);
 
 impl ScreenId {
-    pub const ONLY: ScreenId = ScreenId(());
+    /// The screen the compositor starts with.
+    pub const FIRST: ScreenId = ScreenId(0);
 }
+
+/// At most this many screens at once.
+pub const SCREENS_MAX: usize = 8;
 
 /// What is kept once for each screen.
 pub struct ScreenState {
@@ -121,58 +125,63 @@ impl ScreenState {
 /// Every screen's own state, by its `ScreenId`. A field of `Comp` of its own, so that one screen's
 /// can be written while the rest of the compositor is read.
 pub struct Screens {
-    only: ScreenState,
+    /// The main one first.
+    list: Vec<(ScreenId, ScreenState)>,
 }
 
 impl Screens {
-    pub fn new(only: ScreenState) -> Screens {
-        Screens { only }
+    pub fn new(first: ScreenState) -> Screens {
+        Screens { list: vec![(ScreenId::FIRST, first)] }
     }
 
-    /// Every screen there is.
+    /// Every screen there is, the main one first. (A copy, so that each can be written meanwhile.)
     pub fn ids(&self) -> impl Iterator<Item = ScreenId> + use<> {
-        std::iter::once(ScreenId::ONLY)
+        let mut ids = [None; SCREENS_MAX];
+        for (to, (id, _)) in ids.iter_mut().zip(&self.list) {
+            *to = Some(*id);
+        }
+        ids.into_iter().flatten()
     }
 }
 
 impl Index<ScreenId> for Screens {
     type Output = ScreenState;
 
-    fn index(&self, _: ScreenId) -> &ScreenState {
-        &self.only
+    fn index(&self, screen: ScreenId) -> &ScreenState {
+        &self.list.iter().find(|(id, _)| *id == screen).expect("a screen that is there").1
     }
 }
 
 impl IndexMut<ScreenId> for Screens {
-    fn index_mut(&mut self, _: ScreenId) -> &mut ScreenState {
-        &mut self.only
+    fn index_mut(&mut self, screen: ScreenId) -> &mut ScreenState {
+        &mut self.list.iter_mut().find(|(id, _)| *id == screen).expect("a screen that is there").1
     }
 }
 
 impl Comp {
     /// The screen with the menu bar and the dock, where what belongs to no window is.
     pub fn main_screen(&self) -> ScreenId {
-        ScreenId::ONLY
+        ScreenId::FIRST
     }
 
     /// The screen a window is on: its room, its scale and its full screen are that one's.
     pub fn window_screen(&self, _window: &Window) -> ScreenId {
-        ScreenId::ONLY
+        ScreenId::FIRST
     }
 
     /// The screen any surface is on: a window's, a layer surface's, a popup's of either.
     pub fn surface_screen(&self, _surface: &WlSurface) -> ScreenId {
-        ScreenId::ONLY
+        ScreenId::FIRST
     }
 
     /// The screen a point of the plane lies on.
     pub fn screen_at(&self, _point: Point<f64, Logical>) -> ScreenId {
-        ScreenId::ONLY
+        ScreenId::FIRST
     }
 
     /// The screen the pointer is on.
     pub fn pointer_screen(&self) -> ScreenId {
-        ScreenId::ONLY
+        ScreenId::FIRST
     }
 
     /// Every window there is, back to front, but those yet to show their first picture (`unmapped`).

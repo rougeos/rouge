@@ -55,6 +55,30 @@ pub enum Backend {
 }
 
 impl Backend {
+    /// Each screen's blur and shrunk picture.
+    fn each_shrink(&mut self, mut f: impl FnMut(&mut ShrinkCache)) {
+        match self {
+            Backend::Headless(h) => h.heads.iter_mut().for_each(|(_, head)| f(&mut head.shrink)),
+            Backend::Udev(u) => f(&mut u.head.shrink),
+        }
+    }
+
+    /// A screen's, for what it holds of its own.
+    fn shrink_of(&self, screen: ScreenId) -> &ShrinkCache {
+        match self {
+            Backend::Headless(h) => &h.heads.iter().find(|(id, _)| *id == screen).expect("a screen that is there").1.shrink,
+            Backend::Udev(u) => &u.head.shrink,
+        }
+    }
+
+    /// The first screen's, for what the control socket reports.
+    fn shrink(&self) -> &ShrinkCache {
+        match self {
+            Backend::Headless(h) => &h.heads[0].1.shrink,
+            Backend::Udev(u) => &u.head.shrink,
+        }
+    }
+
     /// linux-dmabuf is offered only with a hardware render node.
     pub fn dmabuf_offer(&self) -> Option<(DrmNode, FormatSet)> {
         match self {
@@ -101,13 +125,16 @@ impl Backend {
 
     /// The picture of a popup that is being destroyed, as the last frame drew it, and its place
     /// in the pass's pixels (leaving.rs).
-    pub fn keep_popup(&mut self, last: &crate::leaving::Last<'_>) -> Result<(crate::leaving::Picture, smithay::utils::Rectangle<i32, Physical>), String> {
+    pub fn keep_popup(&mut self, screen: ScreenId, last: &crate::leaving::Last<'_>) -> Result<(crate::leaving::Picture, smithay::utils::Rectangle<i32, Physical>), String> {
         use crate::leaving::{keep_gles, keep_pixman};
         match self {
-            Backend::Headless(h) => match &mut h.gfx {
-                HeadlessGfx::Gles { renderer, .. } => keep_gles(renderer, last, &h.head.shrink.blur_gles),
-                HeadlessGfx::Pixman { renderer, .. } => keep_pixman(renderer, last, &h.head.shrink.blur_pixman),
-            },
+            Backend::Headless(h) => {
+                let shrink = &head_of(&mut h.heads, screen).shrink;
+                match &mut h.gfx {
+                    HeadlessGfx::Gles { renderer, .. } => keep_gles(renderer, last, &shrink.blur_gles),
+                    HeadlessGfx::Pixman { renderer } => keep_pixman(renderer, last, &shrink.blur_pixman),
+                }
+            }
             Backend::Udev(u) => match &mut u.renderer {
                 ScreenRenderer::Gles(r) => keep_gles(r, last, &u.head.shrink.blur_gles),
                 ScreenRenderer::Pixman(r) => keep_pixman(r, last, &u.head.shrink.blur_pixman),
@@ -127,8 +154,10 @@ impl Backend {
     pub fn redraw_all(&mut self) {
         match self {
             Backend::Headless(h) => {
-                h.head.age = 0;
-                h.head.shrink.reset();
+                for (_, head) in &mut h.heads {
+                    head.age = 0;
+                    head.shrink.reset();
+                }
             }
             Backend::Udev(u) => u.redraw_all(),
         }
@@ -183,21 +212,14 @@ impl Backend {
     }
 
     /// What the last pass showed through a material's blur alone (render.rs, `seen_through`).
-    pub fn seen_through(&self) -> &HashSet<Id> {
-        match self {
-            Backend::Headless(h) => &h.head.shrink.seen_through,
-            Backend::Udev(u) => &u.head.shrink.seen_through,
-        }
+    pub fn seen_through(&self, screen: ScreenId) -> &HashSet<Id> {
+        &self.shrink_of(screen).seen_through
     }
 
     /// pixman's materials while they move (blur.rs, `Cache::freeze`): None
     /// the rule, Some forced. OpenGL ES is always live.
     pub fn set_material_freeze(&mut self, freeze: Option<bool>) {
-        let shrink = match self {
-            Backend::Headless(h) => &mut h.head.shrink,
-            Backend::Udev(u) => &mut u.head.shrink,
-        };
-        shrink.blur_pixman.freeze = freeze;
+        self.each_shrink(|s| s.blur_pixman.freeze = freeze);
     }
 
     /// The check's (headless): each pass takes `ms` longer from now on, or, `once`, the next alone.
@@ -210,29 +232,27 @@ impl Backend {
     /// Every admitted material blurred again in each frame drawn, or not (blur.rs,
     /// `Cache::reblur`); given back: whether it is now.
     pub fn material_reblur(&mut self, on: Option<bool>) -> bool {
-        let shrink = match self {
-            Backend::Headless(h) => &mut h.head.shrink,
-            Backend::Udev(u) => &mut u.head.shrink,
-        };
         if let Some(on) = on {
-            shrink.blur_gles.reblur = on;
-            shrink.blur_pixman.reblur = on;
+            self.each_shrink(|s| {
+                s.blur_gles.reblur = on;
+                s.blur_pixman.reblur = on;
+            });
         }
-        shrink.blur_gles.reblur
+        self.shrink().blur_gles.reblur
     }
 
     /// OpenGL ES's blur made with its old last step, or without (blur.rs,
     /// `Cache::is_last_drawn`); given back: which it is now. A change blurs everything again.
     pub fn material_last_step(&mut self, on: Option<bool>) -> bool {
-        let shrink = match self {
-            Backend::Headless(h) => &mut h.head.shrink,
-            Backend::Udev(u) => &mut u.head.shrink,
-        };
-        if let Some(on) = on.filter(|on| *on != shrink.blur_gles.is_last_drawn) {
-            shrink.blur_gles.is_last_drawn = on;
-            shrink.blur_gles.blur_again();
+        if let Some(on) = on {
+            self.each_shrink(|s| {
+                if on != s.blur_gles.is_last_drawn {
+                    s.blur_gles.is_last_drawn = on;
+                    s.blur_gles.blur_again();
+                }
+            });
         }
-        shrink.blur_gles.is_last_drawn
+        self.shrink().blur_gles.is_last_drawn
     }
 
     fn gles(&mut self) -> Option<&mut GlesRenderer> {
@@ -265,49 +285,35 @@ impl Backend {
 
     /// The check's: every blur fails (blur.rs, `Cache::fail`).
     pub fn set_material_fail(&mut self, fail: bool) {
-        let shrink = match self {
-            Backend::Headless(h) => &mut h.head.shrink,
-            Backend::Udev(u) => &mut u.head.shrink,
-        };
-        shrink.blur_gles.set_fail(fail);
-        shrink.blur_pixman.set_fail(fail);
+        self.each_shrink(|s| {
+            s.blur_gles.set_fail(fail);
+            s.blur_pixman.set_fail(fail);
+        });
     }
 
     /// The check's: no fill's corner can be cut smooth, or as they can (fill.rs, `steps`).
     pub fn set_fills_in_steps(&mut self, steps: bool) {
-        let shrink = match self {
-            Backend::Headless(h) => &mut h.head.shrink,
-            Backend::Udev(u) => &mut u.head.shrink,
-        };
-        shrink.blur_gles.fills.in_steps = steps;
-        shrink.blur_pixman.fills.in_steps = steps;
+        self.each_shrink(|s| {
+            s.blur_gles.fills.in_steps = steps;
+            s.blur_pixman.fills.in_steps = steps;
+        });
     }
 
     /// A move or resize by the pointer is under way (blur.rs, `Cache::held`).
     pub fn set_material_held(&mut self, held: bool) {
-        let shrink = match self {
-            Backend::Headless(h) => &mut h.head.shrink,
-            Backend::Udev(u) => &mut u.head.shrink,
-        };
-        shrink.blur_pixman.set_held(held);
+        self.each_shrink(|s| s.blur_pixman.set_held(held));
     }
 
     /// Whether the clients are told the blur is not drawn: its programs could not be made, or
     /// it failed (blur.rs, `Cache::told_off`; schedule.rs, `Health`).
     pub fn material_failed(&self) -> bool {
-        match self {
-            Backend::Headless(h) => h.head.shrink.blur_gles.told_off() || h.head.shrink.blur_pixman.told_off(),
-            Backend::Udev(u) => u.head.shrink.blur_gles.told_off() || u.head.shrink.blur_pixman.told_off(),
-        }
+        self.shrink().blur_gles.told_off() || self.shrink().blur_pixman.told_off()
     }
 
     /// How long until the materials want a frame with nothing changed, if they do (blur.rs,
     /// `Cache::wakes_in`).
-    pub fn material_wakes_in(&self) -> Option<Duration> {
-        let shrink = match self {
-            Backend::Headless(h) => &h.head.shrink,
-            Backend::Udev(u) => &u.head.shrink,
-        };
+    pub fn material_wakes_in(&self, screen: ScreenId) -> Option<Duration> {
+        let shrink = self.shrink_of(screen);
         let now = Instant::now();
         match (shrink.blur_gles.wakes_in(now), shrink.blur_pixman.wakes_in(now)) {
             (Some(a), Some(b)) => Some(a.min(b)),
@@ -317,39 +323,29 @@ impl Backend {
 
     /// The check's: the first wait before a blur failing everywhere is tried again.
     pub fn set_material_retry(&mut self, first: Duration) {
-        let shrink = match self {
-            Backend::Headless(h) => &mut h.head.shrink,
-            Backend::Udev(u) => &mut u.head.shrink,
-        };
-        shrink.blur_gles.set_retry_first(first);
-        shrink.blur_pixman.set_retry_first(first);
+        self.each_shrink(|s| {
+            s.blur_gles.set_retry_first(first);
+            s.blur_pixman.set_retry_first(first);
+        });
     }
 
     /// Whether a frozen material was drawn since last asked.
     pub fn material_refresh(&mut self) -> bool {
-        let shrink = match self {
-            Backend::Headless(h) => &mut h.head.shrink,
-            Backend::Udev(u) => &mut u.head.shrink,
-        };
-        shrink.blur_gles.take_refresh() | shrink.blur_pixman.take_refresh()
+        let mut drawn = false;
+        self.each_shrink(|s| drawn |= s.blur_gles.take_refresh() | s.blur_pixman.take_refresh());
+        drawn
     }
 
     /// The materials' fills (fill.rs): what the control socket reports, of the painter in use.
     pub fn material_fills(&self) -> crate::fill::Stats {
-        let shrink = match self {
-            Backend::Headless(h) => &h.head.shrink,
-            Backend::Udev(u) => &u.head.shrink,
-        };
+        let shrink = self.shrink();
         let (gles, pixman) = (shrink.blur_gles.fills.stats(), shrink.blur_pixman.fills.stats());
         if pixman.renewed > 0 { pixman } else { gles }
     }
 
     /// The materials' blurs (blur.rs): what the control socket reports.
     pub fn material_stats(&self) -> crate::blur::Stats {
-        let shrink = match self {
-            Backend::Headless(h) => &h.head.shrink,
-            Backend::Udev(u) => &u.head.shrink,
-        };
+        let shrink = self.shrink();
         match self {
             Backend::Headless(Headless { gfx: HeadlessGfx::Pixman { .. }, .. }) => shrink.blur_pixman.stats.clone(),
             Backend::Udev(u) if matches!(u.renderer, ScreenRenderer::Pixman(_)) => shrink.blur_pixman.stats.clone(),
@@ -359,11 +355,11 @@ impl Backend {
 
     /// The wallpaper's kept picture (wallpaper.rs): what the control socket reports.
     pub fn wallpaper_stats(&self) -> crate::wallpaper::Stats {
-        let (shrink, pixman) = match self {
-            Backend::Headless(h) => (&h.head.shrink, matches!(h.gfx, HeadlessGfx::Pixman { .. })),
-            Backend::Udev(u) => (&u.head.shrink, matches!(u.renderer, ScreenRenderer::Pixman(_))),
+        let pixman = match self {
+            Backend::Headless(h) => matches!(h.gfx, HeadlessGfx::Pixman { .. }),
+            Backend::Udev(u) => matches!(u.renderer, ScreenRenderer::Pixman(_)),
         };
-        if pixman { shrink.wall_pixman.stats } else { shrink.wall_gles.stats }
+        if pixman { self.shrink().wall_pixman.stats } else { self.shrink().wall_gles.stats }
     }
 
     /// The screen's buffers and planes (cost.rs); none without a screen.
@@ -404,12 +400,19 @@ fn damaged(d: Option<&Vec<smithay::utils::Rectangle<i32, Physical>>>) -> Option<
 #[allow(clippy::large_enum_variant)]
 pub enum HeadlessGfx {
     /// `node`: the card's render node, None where the EGL device is a software one.
-    Gles { renderer: GlesRenderer, fb: GlesRenderbuffer, node: Option<DrmNode> },
-    Pixman { renderer: PixmanRenderer, fb: pixman::Image<'static, 'static> },
+    Gles { renderer: GlesRenderer, node: Option<DrmNode> },
+    Pixman { renderer: PixmanRenderer },
+}
+
+/// What a headless screen is drawn into, of its renderer's kind.
+enum Buffer {
+    Gles(GlesRenderbuffer),
+    Pixman(pixman::Image<'static, 'static>),
 }
 
 /// What the headless backend keeps for one screen.
 pub struct Head {
+    buffer: Buffer,
     pub size: Size<i32, Physical>,
     damage: OutputDamageTracker,
     age: usize,
@@ -426,8 +429,8 @@ pub struct Head {
 pub struct Headless {
     pub gfx: HeadlessGfx,
     pub desc: String,
-    /// The one screen's own.
-    pub head: Head,
+    /// Each screen's own, the first screen's first.
+    heads: Vec<(ScreenId, Head)>,
     /// Test only (ROUGE_COMPOSITOR_TEST_FAIL_RENDERS=N, headless only): the
     /// next N renders fail, for the check that frames still come after.
     fail_renders: u32,
@@ -442,11 +445,11 @@ impl Headless {
     /// The output's damage follows its scale (`from_output`).
     pub fn new(choice: RendererChoice, size: Size<i32, Physical>, output: &smithay::output::Output) -> Result<Headless, String> {
         let gfx = match choice {
-            RendererChoice::Pixman => pixman_gfx(size)?,
-            RendererChoice::Gles => gles_gfx(size)?,
-            RendererChoice::Auto => gles_gfx(size).or_else(|e| {
+            RendererChoice::Pixman => pixman_gfx()?,
+            RendererChoice::Gles => gles_gfx()?,
+            RendererChoice::Auto => gles_gfx().or_else(|e| {
                 tracing::warn!("OpenGL ES unavailable ({e}); drawing with pixman");
-                pixman_gfx(size)
+                pixman_gfx()
             })?,
         };
         let mut gfx = gfx;
@@ -454,23 +457,45 @@ impl Headless {
             HeadlessGfx::Gles { renderer, .. } => format!("OpenGL ES on {}", crate::udev::gl_name(renderer)),
             HeadlessGfx::Pixman { .. } => "pixman".to_string(),
         };
+        let head = Head::new(&mut gfx, size, output)?;
         Ok(Headless {
             gfx,
             desc,
-            head: Head {
-                size,
-                damage: OutputDamageTracker::from_output(output),
-                age: 0,
-                next_refresh: None,
-                flips: (std::env::var("ROUGE_COMPOSITOR_TEST_FLIPS").as_deref() == Ok("1")).then(|| Flips { epoch: Instant::now(), pending: false }),
-                seq: 0,
-                shrink: ShrinkCache::default(),
-            },
+            heads: vec![(ScreenId::FIRST, head)],
             fail_renders: std::env::var("ROUGE_COMPOSITOR_TEST_FAIL_RENDERS").ok().and_then(|v| v.parse().ok()).unwrap_or(0),
             draw_once: Duration::ZERO,
             draw_time: Duration::from_millis(std::env::var("ROUGE_COMPOSITOR_TEST_DRAW_MS").ok().and_then(|v| v.parse().ok()).unwrap_or(0)),
         })
     }
+}
+
+impl Head {
+    /// A screen of `size` pixels that has drawn nothing yet.
+    fn new(gfx: &mut HeadlessGfx, size: Size<i32, Physical>, output: &smithay::output::Output) -> Result<Head, String> {
+        let buffer = match gfx {
+            HeadlessGfx::Gles { renderer, .. } => Offscreen::<GlesRenderbuffer>::create_buffer(renderer, Fourcc::Abgr8888, (size.w, size.h).into())
+                .map(Buffer::Gles)
+                .map_err(|e| format!("offscreen buffer: {e}"))?,
+            HeadlessGfx::Pixman { renderer } => Offscreen::<pixman::Image<'static, 'static>>::create_buffer(renderer, Fourcc::Abgr8888, (size.w, size.h).into())
+                .map(Buffer::Pixman)
+                .map_err(|e| format!("pixman buffer: {e}"))?,
+        };
+        Ok(Head {
+            buffer,
+            size,
+            damage: OutputDamageTracker::from_output(output),
+            age: 0,
+            next_refresh: None,
+            flips: (std::env::var("ROUGE_COMPOSITOR_TEST_FLIPS").as_deref() == Ok("1")).then(|| Flips { epoch: Instant::now(), pending: false }),
+            seq: 0,
+            shrink: ShrinkCache::default(),
+        })
+    }
+}
+
+/// A screen's head among them.
+fn head_of(heads: &mut [(ScreenId, Head)], screen: ScreenId) -> &mut Head {
+    &mut heads.iter_mut().find(|(id, _)| *id == screen).expect("a screen that is there").1
 }
 
 /// The refreshes of a headless screen that has flips: one a frame from `epoch`.
@@ -480,7 +505,7 @@ struct Flips {
     pending: bool,
 }
 
-fn gles_gfx(size: Size<i32, Physical>) -> Result<HeadlessGfx, String> {
+fn gles_gfx() -> Result<HeadlessGfx, String> {
     // Any EGL device (a GPU's render node, or Mesa's software device);
     // else the surfaceless platform, which picks llvmpipe with no GPU.
     let devices: Vec<EGLDevice> = EGLDevice::enumerate().map_err(|e| format!("EGL devices: {e}"))?.collect();
@@ -492,17 +517,13 @@ fn gles_gfx(size: Size<i32, Physical>) -> Result<HeadlessGfx, String> {
         None => unsafe { EGLDisplay::new(EGLSurfacelessDisplay) }.map_err(|e| format!("EGL surfaceless: {e}"))?,
     };
     let context = EGLContext::new(&display).map_err(|e| format!("EGL context: {e}"))?;
-    let mut renderer = unsafe { GlesRenderer::new(context) }.map_err(|e| format!("GLES: {e}"))?;
-    let fb = Offscreen::<GlesRenderbuffer>::create_buffer(&mut renderer, Fourcc::Abgr8888, (size.w, size.h).into())
-        .map_err(|e| format!("offscreen buffer: {e}"))?;
-    Ok(HeadlessGfx::Gles { renderer, fb, node })
+    let renderer = unsafe { GlesRenderer::new(context) }.map_err(|e| format!("GLES: {e}"))?;
+    Ok(HeadlessGfx::Gles { renderer, node })
 }
 
-fn pixman_gfx(size: Size<i32, Physical>) -> Result<HeadlessGfx, String> {
-    let mut renderer = PixmanRenderer::new().map_err(|e| format!("pixman: {e}"))?;
-    let fb = Offscreen::<pixman::Image<'static, 'static>>::create_buffer(&mut renderer, Fourcc::Abgr8888, (size.w, size.h).into())
-        .map_err(|e| format!("pixman buffer: {e}"))?;
-    Ok(HeadlessGfx::Pixman { renderer, fb })
+fn pixman_gfx() -> Result<HeadlessGfx, String> {
+    let renderer = PixmanRenderer::new().map_err(|e| format!("pixman: {e}"))?;
+    Ok(HeadlessGfx::Pixman { renderer })
 }
 
 impl Comp {
@@ -517,12 +538,13 @@ impl Comp {
     pub fn render_headless(&mut self, screen: ScreenId) {
         let frame = self.frame_duration(screen);
         let Backend::Headless(h) = &mut self.backend else { return };
+        let head = head_of(&mut h.heads, screen);
         // Paced at the output's refresh, as a screen would be: a pass begins
         // when the last frame is shown.
-        if h.head.flips.as_ref().is_some_and(|f| f.pending) {
+        if head.flips.as_ref().is_some_and(|f| f.pending) {
             return; // Its flip draws it.
         }
-        if let Some(wait) = h.head.next_refresh.map(|at| at.saturating_duration_since(Instant::now())).filter(|w| !w.is_zero()) {
+        if let Some(wait) = head.next_refresh.map(|at| at.saturating_duration_since(Instant::now())).filter(|w| !w.is_zero()) {
             if !self.render_after(screen, wait) {
                 tracing::error!("cannot pace the next frame");
             }
@@ -538,16 +560,17 @@ impl Comp {
         let input = scene_input!(self, screen, pointer);
         crate::cost::step(input.cost, "scene input", t);
         let Backend::Headless(h) = &mut self.backend else { return };
-        let age = h.head.age;
+        let head = head_of(&mut h.heads, screen);
+        let age = head.age;
         let injected = h.fail_renders > 0;
         h.fail_renders = h.fail_renders.saturating_sub(1);
         let (mut failed, mut spared, mut fence, mut is_measured) = (None, None, None, false);
-        let result = if injected { Err("injected failure (test)".to_string()) } else { match &mut h.gfx {
-            HeadlessGfx::Gles { renderer, fb, .. } => {
+        let result = if injected { Err("injected failure (test)".to_string()) } else { match (&mut h.gfx, &mut head.buffer) {
+            (HeadlessGfx::Gles { renderer, .. }, Buffer::Gles(fb)) => {
                 let times = card_times::frame_begin(renderer);
                 is_measured = times.is_some();
                 let from = Instant::now();
-                let mut c = compose_gles(renderer, &input, &mut h.head.shrink, true);
+                let mut c = compose_gles(renderer, &input, &mut head.shrink, true);
                 crate::cost::step(input.cost, "compose", from);
                 let from = Instant::now();
                 failed = c.failed.take();
@@ -559,7 +582,7 @@ impl Comp {
                 let res;
                 (res, spared) = crate::render::draw_sparing(&mut c.elems, |elems| {
                     let mut target = renderer.bind(fb).map_err(|e| e.to_string())?;
-                    let r = h.head.damage.render_output(renderer, &mut target, age, elems, BG).map_err(|e| format!("{e:?}"))?;
+                    let r = head.damage.render_output(renderer, &mut target, age, elems, BG).map_err(|e| format!("{e:?}"))?;
                     // When the card is done with it, asked only where it is measured.
                     if is_measured {
                         fence = r.sync.export();
@@ -573,19 +596,19 @@ impl Comp {
                     card_times::frame_end(renderer, t, wrote.is_some());
                 }
                 res.map(|(d, st)| {
-                    let st = crate::render::merged(st, inner, &c.elems, &input, &mut h.head.shrink);
+                    let st = crate::render::merged(st, inner, &c.elems, &input, &mut head.shrink);
                     let scale = input.output.current_scale().fractional_scale();
-                    crate::cost::pass(input.cost, renderer, "output", &c.elems, h.head.size, scale, &st);
+                    crate::cost::pass(input.cost, renderer, "output", &c.elems, head.size, scale, &st);
                     (d, st)
                 })
             }
-            HeadlessGfx::Pixman { renderer, fb } => {
+            (HeadlessGfx::Pixman { renderer }, Buffer::Pixman(fb)) => {
                 // SAFETY: `c` lives only in this arm: its elements go to this
                 // frame's `render_output`, which keeps no texture (the damage
                 // tracker keeps ids and commits), and it is dropped before
-                // `h.head.shrink` is used again.
+                // `head.shrink` is used again.
                 let from = Instant::now();
-                let mut c = unsafe { compose_pixman(renderer, &input, &mut h.head.shrink, true) };
+                let mut c = unsafe { compose_pixman(renderer, &input, &mut head.shrink, true) };
                 crate::cost::step(input.cost, "compose", from);
                 let from = Instant::now();
                 failed = c.failed.take();
@@ -594,33 +617,34 @@ impl Comp {
                 let res;
                 (res, spared) = crate::render::draw_sparing(&mut c.elems, |elems| {
                     let mut target = renderer.bind(fb).map_err(|e| e.to_string())?;
-                    h.head.damage.render_output(renderer, &mut target, age, elems, BG).map(|r| (damaged(r.damage), r.states)).map_err(|e| format!("{e:?}"))
+                    head.damage.render_output(renderer, &mut target, age, elems, BG).map(|r| (damaged(r.damage), r.states)).map_err(|e| format!("{e:?}"))
                 });
                 crate::cost::step(input.cost, "render (damage and drawing)", from);
                 res.map(|(d, st)| {
-                    let st = crate::render::merged(st, inner, &c.elems, &input, &mut h.head.shrink);
+                    let st = crate::render::merged(st, inner, &c.elems, &input, &mut head.shrink);
                     let scale = input.output.current_scale().fractional_scale();
-                    crate::cost::pass(input.cost, renderer, "output", &c.elems, h.head.size, scale, &st);
+                    crate::cost::pass(input.cost, renderer, "output", &c.elems, head.size, scale, &st);
                     (d, st)
                 })
             }
+            _ => Err("the buffer is not the renderer's".to_string()),
         } };
         // A failed pass leaves the buffer as it was: the next is drawn whole.
-        h.head.age = if result.is_ok() { 1 } else { 0 };
-        self.screens[screen].frames.sharp = h.head.shrink.sharp_seen();
+        head.age = if result.is_ok() { 1 } else { 0 };
+        self.screens[screen].frames.sharp = head.shrink.sharp_seen();
         std::thread::sleep(h.draw_time + std::mem::take(&mut h.draw_once));
         // Shown at the first refresh after it is done, counted from the pass's start.
         let refreshes = (t.elapsed().as_secs_f64() / frame.as_secs_f64()).ceil().max(1.0);
-        h.head.next_refresh = h.head.flips.is_none().then(|| t + frame.mul_f64(refreshes));
+        head.next_refresh = head.flips.is_none().then(|| t + frame.mul_f64(refreshes));
         // With flips, the first refresh of the screen's own after it is done.
-        let flip = h.head.flips.as_ref().map(|f| f.epoch + frame.mul_f64((f.epoch.elapsed().as_secs_f64() / frame.as_secs_f64()).floor() + 1.0));
+        let flip = head.flips.as_ref().map(|f| f.epoch + frame.mul_f64((f.epoch.elapsed().as_secs_f64() / frame.as_secs_f64()).floor() + 1.0));
         if let Ok((Some(px), _)) = &result {
-            h.head.seq += 1;
+            head.seq += 1;
             self.screens[screen].frames.damaged_px += *px;
         }
         let result = result.map(|(d, st)| (d.is_some(), st));
         let after = Instant::now();
-        let seq = h.head.seq;
+        let seq = head.seq;
         // What a pass costs, where it has a refresh to make (pace.rs) or is measured.
         if (flip.is_some() || is_measured) && matches!(result, Ok((true, _))) {
             self.pass_took(screen, t, fence);
@@ -672,14 +696,20 @@ impl Comp {
             }
             TimeoutAction::Drop
         });
-        match (flip, &mut self.backend) {
-            (Ok(_), Backend::Headless(Headless { head: Head { flips: Some(f), .. }, .. })) => f.pending = true,
+        let flips = match &mut self.backend {
+            Backend::Headless(h) => head_of(&mut h.heads, screen).flips.as_mut(),
+            Backend::Udev(_) => None,
+        };
+        match (flip, flips) {
+            (Ok(_), Some(f)) => f.pending = true,
             _ => tracing::error!("cannot wait for the refresh"),
         }
     }
 
     fn headless_flip(&mut self, screen: ScreenId, at: Instant, mut fb: OutputPresentationFeedback, seq: u64) {
-        if let Backend::Headless(Headless { head: Head { flips: Some(f), .. }, .. }) = &mut self.backend {
+        if let Backend::Headless(h) = &mut self.backend
+            && let Some(f) = &mut head_of(&mut h.heads, screen).flips
+        {
             f.pending = false;
         }
         let time: Time<Monotonic> = Duration::from(self.clock.now()).saturating_sub(at.elapsed()).into();
@@ -697,27 +727,28 @@ impl Comp {
         let pointer = self.scene_pointer(screen);
         let input = scene_input!(self, screen, pointer);
         let Backend::Headless(h) = &mut self.backend else { return Err("headless only".into()) };
+        let head = head_of(&mut h.heads, screen);
         let mut times = Vec::with_capacity(n);
         let mut failed = None;
         // The least blur of the bench's frames (blur.rs, `Stats::least_blur_ms`).
-        h.head.shrink.blur_gles.stats.least_blur_ms = 0.0;
-        h.head.shrink.blur_pixman.stats.least_blur_ms = 0.0;
+        head.shrink.blur_gles.stats.least_blur_ms = 0.0;
+        head.shrink.blur_pixman.stats.least_blur_ms = 0.0;
         let run = (|| -> Result<(), String> {
             for _ in 0..n {
                 let mut tracker = OutputDamageTracker::from_output(&output);
                 // Whole frames: the shrink way's picture drawn in full too.
-                h.head.shrink.reset();
+                head.shrink.reset();
                 // And, asked, every material blurred again (blur.rs).
                 if reblur {
-                    h.head.shrink.blur_gles.blur_again();
-                    h.head.shrink.blur_pixman.blur_again();
+                    head.shrink.blur_gles.blur_again();
+                    head.shrink.blur_pixman.blur_again();
                 }
                 let t = Instant::now();
                 let mut measured = None;
-                match &mut h.gfx {
-                    HeadlessGfx::Gles { renderer, fb, .. } => {
+                match (&mut h.gfx, &mut head.buffer) {
+                    (HeadlessGfx::Gles { renderer, .. }, Buffer::Gles(fb)) => {
                         measured = card_times::frame_begin(renderer);
-                        let mut c = compose_gles(renderer, &input, &mut h.head.shrink, false);
+                        let mut c = compose_gles(renderer, &input, &mut head.shrink, false);
                         failed = c.failed.take();
                         // The same pass, on the elements as they are or watched.
                         macro_rules! pass {
@@ -742,11 +773,11 @@ impl Comp {
                         }
                         drawn?
                     }
-                    HeadlessGfx::Pixman { renderer, fb } => {
+                    (HeadlessGfx::Pixman { renderer }, Buffer::Pixman(fb)) => {
                         // SAFETY: `c` lives only in this arm: its elements go
                         // to this pass's `render_output` (keeping no texture)
-                        // and it is dropped before `h.head.shrink` is used again.
-                        let mut c = unsafe { compose_pixman(renderer, &input, &mut h.head.shrink, false) };
+                        // and it is dropped before `head.shrink` is used again.
+                        let mut c = unsafe { compose_pixman(renderer, &input, &mut head.shrink, false) };
                         failed = c.failed.take();
                         // The same pass, on the elements as they are or watched.
                         macro_rules! pass {
@@ -762,6 +793,7 @@ impl Comp {
                             (|| -> Result<(), String> { pass!(&c.elems) })()?
                         }
                     }
+                    _ => return Err("the buffer is not the renderer's".into()),
                 }
                 // The shrink way's picture could not be made: no more tries.
                 if let Some(why) = &failed {
@@ -778,8 +810,9 @@ impl Comp {
         // The real frame after, whatever happened: the damage tracker of the
         // output is not told of these, nor the picture's.
         if let Backend::Headless(h) = &mut self.backend {
-            h.head.age = 0;
-            h.head.shrink.reset();
+            let head = head_of(&mut h.heads, screen);
+            head.age = 0;
+            head.shrink.reset();
         }
         if let Some(why) = failed {
             self.shrink_failed(screen, why);
@@ -797,16 +830,18 @@ impl Comp {
         let input = scene_input!(self, screen, pointer);
         match &mut self.backend {
             Backend::Headless(h) => {
-                let size = h.head.size;
-                let data = match &mut h.gfx {
-                    HeadlessGfx::Gles { renderer, fb, .. } => {
+                let head = head_of(&mut h.heads, screen);
+                let size = head.size;
+                let data = match (&mut h.gfx, &mut head.buffer) {
+                    (HeadlessGfx::Gles { renderer, .. }, Buffer::Gles(fb)) => {
                         let target = renderer.bind(fb).map_err(|e| e.to_string())?;
                         read_back(renderer, &target, size)?
                     }
-                    HeadlessGfx::Pixman { renderer, fb } => {
+                    (HeadlessGfx::Pixman { renderer }, Buffer::Pixman(fb)) => {
                         let target = renderer.bind(fb).map_err(|e| e.to_string())?;
                         read_back(renderer, &target, size)?
                     }
+                    _ => return Err("the buffer is not the renderer's".into()),
                 };
                 Ok((size.w as u32, size.h as u32, data))
             }
