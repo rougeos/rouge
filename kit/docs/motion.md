@@ -101,6 +101,8 @@ so that other apps can benefit."):
   fade. Which of the two is a choice of each design; the table says where each is used today.
 - Take the exit alone for something that is there from the start, or that opens at once and leaves
   softly, as a menu does.
+- The exit belongs to the element that is taken away. Inside a parent that is removed, it goes at once
+  with it: keep the parent, or give the parent the exit.
 - Both ways take the same one. The blur is one value for an element, so with one of the two on
   `-blur` both blur.
 - They name no spring. An element that has one (`motion-resize`) enters and leaves on that spring

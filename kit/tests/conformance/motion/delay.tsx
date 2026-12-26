@@ -76,13 +76,12 @@ function App() {
           </view>
         ))}
       </view>
-      {shown && (
-        <view className="flex flex-row gap-2">
-          <view testID="edge" className="w-2 h-10 bg-blue-300" />
-          <Shown key={shown} by={shown} />
-          <view testID="next" className="w-2 h-10 bg-blue-300" />
-        </view>
-      )}
+      {/* The row stays: what is in a parent that goes, goes with it, with no exit of its own. */}
+      <view className="flex flex-row gap-2">
+        {shown && <view testID="edge" className="w-2 h-10 bg-blue-300" />}
+        {shown && <Shown key={shown} by={shown} />}
+        {shown && <view testID="next" className="w-2 h-10 bg-blue-300" />}
+      </view>
     </view>
   );
 }
