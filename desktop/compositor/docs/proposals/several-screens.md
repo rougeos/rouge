@@ -418,8 +418,19 @@ kernel then holds. Whether that is enough turns on the kernel's locks (read in i
 - A virtual card answers a probe at once: that our flips run on beside a slow one is to be seen
   on real monitors.
 
-Not built: the thread that lights a screen, the answer to a card short of bandwidth (one it cannot
-set up stays dark), sleep and other sessions with several screens in a check.
+**Part C2:** the same thread lights each new screen, one at a time. Our thread makes the screen's
+compositor first (test commits only) and a black picture in the format and layout its frames will
+have; the worker sets the mode with it (an atomic commit that names that screen's connector, CRTC
+and primary plane alone); our thread then takes it up, and its first frame is a page flip. A screen
+that is then not as it was set up stays dark with a warning until the next notice: a mode is never
+set on the drawing thread. A page flip refused while a mode is being set counts as no failure and is
+asked for again. A screen lit while the session went behind is dropped, and set up anew at the
+return.
+
+Not built: the answer to a card short of bandwidth (a screen it cannot set up stays dark), the
+giving up of a thread that never ends, sleep and other sessions with several screens in a check.
+Seen on virtual cards only, which set a mode at once and never refuse a flip (the refusals are
+planted).
 
 Step 1 is large and dull, and it touches files that others work in. It lands in three parts: the
 screen's state moved into its struct; then the readers in the files nobody else is changing; then the

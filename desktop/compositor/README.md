@@ -1363,7 +1363,7 @@ shares no build with the renderer.
   connector with a monitor is a screen, side by side, the built-in panel first at the start, and
   screens come and go with their monitors; the last one to go stays for apps, dark
   ([docs/proposals/several-screens.md](docs/proposals/several-screens.md)); `test/screens-check.py`
-  checks it on virtual cards. It is a step of the workflow's `scanout` job (67 s with 130 checks,
+  checks it on virtual cards. It is a step of the workflow's `scanout` job (73 s with 138 checks,
   2026-12-26). The step ends green where no virtual card can be made and nothing was checked: read
   its line in the job's summary (`UNJUDGED`), not its color. The check's `test_click`, `test_key`, `test_motion`,
   `test_scroll`, `test_axis` (one axis frame sent as given, past the feel: the toolkit check's,
