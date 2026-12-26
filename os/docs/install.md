@@ -15,10 +15,10 @@ The TEST/dev image ([dev-image.md](dev-image.md)): root logged in on every conso
 
 ## 2. What you need
 
-- An x86_64 PC with UEFI, or a VM (section 8; on an Apple Silicon Mac, aarch64). Real aarch64 machines are not tested. A TPM 2.0 is used when the machine has one. Without one the TEST/dev image still works, its account included, but the machine's own area is then opened with a key kept on the disk: whoever has the disk has it, and the system says so at every start ([dev-image.md](dev-image.md), "With no TPM at all"). The product image has no such mode.
+- An x86_64 PC with UEFI, or a VM (section 8; on an Apple Silicon Mac, aarch64). Real aarch64 machines are not tested. A TPM 2.0 is used when the machine has one, and `rouge-install` asks for one: without it, or with it switched off, add `--without-chip`. The TEST/dev image still works then, its account included, but the machine's own area is opened with a key kept on the disk: whoever has the disk has it, and the system says so at every start ([dev-image.md](dev-image.md), "With no TPM at all"). The product image has no such mode.
 - A USB stick to hold the installer: at least 12 GiB once decompressed, so a stick sold as 16 GB, all of it erased.
 - Wired network, unless you install the stick's own image (section 6).
-- A whole disk to install onto, of at least 24 GiB (25,769,803,776 bytes; a disk sold as "24 GB" is smaller and is refused; take 32 GB or more). (`rouge-install` asks for that much.) Installing beside another system is not supported: the disk is erased whole.
+- A whole disk to install onto, of at least 24 GiB (25,769,803,776 bytes; a disk sold as "24 GB" is smaller and is refused; take 32 GB or more). (`rouge-install` asks for that much.) The computer needs 1 GiB of memory or more (it refuses under 900 MiB; an install on a 1 GiB VM succeeded). Installing beside another system is not supported: the disk is erased whole.
 
 A disk image written straight onto a disk (`dd`) is not a supported install: its root stays the size of the image, and a root that small has no room for an update. Install with `rouge-install`, which makes the root the size of the disk.
 
@@ -72,26 +72,32 @@ About the key file: on the stick's system the file from section 4, step 5 is at 
 - `--follow NAME`: the image the installed machine updates from: `ghcr.io/rougeos/rouge-dev:latest`, the same name on both architectures (the list at the top of this page). The lab's machines follow `ghcr.io/rougeos/rouge-lab:lab`, the x86_64 half of the same images.
 - Without `--from-self`, the image is pulled from `--follow` (or from `--from NAME`). Before anything is written, the name is resolved once to one digest (the image for this machine's architecture), and that image is checked to be a bootc image for this architecture; the digest is shown at the question, and the image is then copied by that digest, not by its name. `--from-self` installs the stick's own image without the network; the machine still follows `--follow` for its updates.
 - `--ssh-key FILE`: a file of public keys, one a line (`type key [comment]`); give `--ssh-key` again for each further file. Each file must be a regular file of at most 64 KiB (a larger one is refused, never cut) and UTF-8 text, and each line a whole key whose type is the word before it; a line with options, a private key, or a key cut short is refused. They are read once, before the question, and written to the new disk's ESP: the installed machine's root accepts them over SSH, and the account `dev` is made and signed in at its first start ([dev-image.md](dev-image.md)). Copy your public key to the stick first (for example with `scp`).
+- `--swap GIB`: a swap partition of that many GiB at the end of the disk, of our own partition type, never the standard swap type. It is given no contents and nothing uses it yet. The smallest disk grows by the same amount. Without it (D426), a disk of at least 120 x 10^9 bytes gets as much swap as the computer's memory, rounded up to a whole GiB, at least 8 and at most 32; a smaller disk gets none. The installer's service chooses the same way.
+- `--without-chip`: install on a machine with no security chip (section 2). It skips only that check: a chip that is there and does not work is still refused.
 - `--proxy URL`: an HTTP proxy for the registry (`http://host:port`). Nothing is taken from the environment: the programs it runs get a fixed `PATH` and nothing else of yours.
 
 What `rouge-install` checks, before anything is written:
 
 - The disk is a plain physical disk: a whole disk, attached to a device (not built by the kernel from other devices), of a known kind (`sd`, `vd`, `nvme`, `mmcblk`). Device mapper, software RAID and LVM volumes, loop, zram and network block devices, optical drives and an eMMC's boot areas are refused, by name and by kind, with the reason.
 - Its logical sectors are 512 bytes.
+- It is not write-protected.
 - It is not the disk the system runs from (if that cannot be told, it refuses).
 - Nothing holds the disk or its partitions: it asks the kernel by opening each exclusively, and also refuses a mounted file system (in any mount namespace it can see), swap, device mapper, a loop device, a device of a mounted btrfs.
-- No partition is a member of a storage set (LVM, RAID, LUKS, any `*_member` type, a btrfs of several devices), and every signature on it can be read. If udev or the partition listing cannot describe the disk, it is refused: nobody is asked to confirm a disk that could not be described.
-- The disk is at least 24 GiB.
+- No partition is a member of a storage set (LVM, RAID, LUKS, any `*_member` type, a btrfs of several devices). Signatures that contradict each other, as a cut installation can leave them, do not refuse the disk: they are listed, checked for storage sets like the others, and erased. A disk that cannot be read at all is refused. If udev or the partition listing cannot describe the disk, it is refused: nobody is asked to confirm a disk that could not be described.
+- The disk is at least 24 GiB (plus the swap asked for).
+- The security chip does what the installed machine will ask of it: the machine area's own keeper gets a key from it, twice and the same, with a label of this check's own (the key is thrown away). Not asked where there is none and `--without-chip` was given. A chip that another system set up so that it cannot is refused: clear it in the firmware's settings.
 - Every program the run needs is there (each is then called by its absolute path).
 - The image: as above.
 
 It then shows the disk's model, size, serial, WWN, persistent names and partitions, the image and its digest, and asks you to type the disk's name. Anything else stops it with nothing written. It runs only at a terminal.
 
-After the answer it describes the disk again, whole, and stops if anything differs from what it showed. From then on the disk is followed by its kernel sequence number, a number the kernel never gives another disk while the system runs: every write goes through that number, and if the disk is unplugged or replaced, it stops. It lays the disk out as ours (a 1 GiB ESP and one btrfs partition that fills the disk), copies the image onto it, checks that the copy has the digest shown (for `--from-self`, the composefs digest of the stick's own system, checked after the install) and installs it with the stick's own bootc, which reads the image as data. It checks the new partition table again at the end. Ctrl-C, and the other signals that stop a program, are held from the first write until the keys are written and every mount is gone, then acted on. So if your SSH connection drops during the install, it goes on to the end: each step and the last line (`Installed on ...`, or `FAILED` with what the disk holds) are also written to the stick's journal, where you read them after connecting again with `journalctl -t rouge-install` (the journal of the stick lasts until it is restarted). In an aarch64 VM on a Mac this took 148 s from the stick's own image onto a 24 GiB USB disk.
+After the answer it describes the disk again, whole, and stops if anything differs from what it showed. From then on the disk is followed by its kernel sequence number, a number the kernel never gives another disk while the system runs: every write goes through that number, and if the disk is unplugged or replaced, it stops. It lays the disk out as ours (a 1 GiB ESP, one btrfs partition that fills the disk, and the swap partition when asked for). The new table is the first thing written, with the root partition named `rouge-incomplete` and typed as plain Linux data, which no system takes for its root; then what is left of a file system on the disk itself is wiped, and a disk that takes a discard is told, partition by partition, that the old contents are no longer needed; what it does with them then is its own (where a discard does not end and cannot be stopped, the installation fails and says so). It copies the image onto it, checks that the copy has the digest shown (for `--from-self`, the composefs digest of the stick's own system, checked after the install) and installs it with the stick's own bootc, which reads the image as data. bootc runs as process 1 of a PID namespace of its own, so that the copies it makes of the layers (as large as the largest layer) go to the target disk like the rest and not into the computer's memory. It checks the new partition table again at the end, and gives the root partition its real type and the name `root` in one last write, after everything before it is on the disk: the file systems are asked for write errors and the ESP's files are read back from the disk first. Ctrl-C, and the other signals that stop a program, are held from the first write until the last one (that write, after every mount is gone), then acted on. So if your SSH connection drops during the install, it goes on to the end: each step and the last line (`Installed on ...`, or `FAILED` with what the disk holds) are also written to the stick's journal, where you read them after connecting again with `journalctl -t rouge-install` (the journal of the stick lasts until it is restarted). In an aarch64 VM on a Mac this took 148 s from the stick's own image onto a 24 GiB USB disk.
 
-Once the image is installed, it gives the new partition's metadata its room, with the program that the installed machine also runs at each start ([os/metadata-room](../metadata-room/README.md)), and says one line about it. That takes a few seconds, up to some minutes on a large or slow disk, so that the first start does not wait for it. If it cannot be made then, the first start makes it.
+Once the image is installed, it gives the new partition's metadata its room, with the program that the installed machine also runs at each start ([os/metadata-room](../metadata-room/README.md)), and says one line about it. That takes a few seconds, up to some minutes on a large or slow disk, so that the first start does not wait for it. A disk that has not the room for it is not installed, and the installation says so; where the program fails in another way, a start tries again.
 
-If it stops before the end, it says what the disk holds at that point. Once the erasing has begun, the disk's earlier contents are gone; the disk will not start, or not as installed. Check that you are naming the same disk (its serial) before running it again. A new run installs again; if the interrupted run left signatures that cannot be read (ambiguous or half written), the new run refuses the disk and names the exact command that clears them (`wipefs --all /dev/disk/by-diskseq/N-partK`): run it only after checking that this is the disk you mean to erase. If the run was stopped after the system was installed but before the keys were written, the machine may start without your keys (no SSH); a new run installs again.
+Every refusal and failure is one sentence that says what happened and what to do; what another program said is in the journal (`journalctl -t rouge-install`).
+
+If it stops before the end, or the power goes, the disk is either as it was (the new table not written yet) or its root partition is still named `rouge-incomplete`, and then nothing on the disk starts our system. Inside the first write itself, a cut can also leave a disk that says nothing: run the command again there too. Once that write has begun, count the earlier contents as lost. Run the same command again: it says that an installation on this disk did not finish, asks for the disk's name as before and installs from the beginning. There is no going on from the middle. A disk is taken for an unfinished one only when its whole table is the one an installation writes.
 
 What it does not check:
 
@@ -103,6 +109,39 @@ The digest at the question is the one the name holds at that moment. `latest` mo
 Then `poweroff`, remove the stick, and start the machine.
 
 The machine starts to a console, with root logged in; there is no sign-in screen yet. To see the desktop as it is today, as root (on the console or over SSH): `rouge-session start dev`. It starts our compositor on the machine's screen for the account `dev`, with what the desktop has so far; `rouge-session stop dev` ends it ([dev-image.md](dev-image.md), "The test account").
+
+## The stick's mode and the installer's service (task T1561, TEST only so far)
+
+Started with `rouge.installer=1 systemd.unit=rouge-stick.target noresume systemd.swap=0` on the kernel's command line, the TEST image is a stick and not a computer to use:
+
+- Only what `/usr/lib/rouge/installer/may-run` names is started: no console sign-in, no SSH, no account service, no machine area, no updater, no network. A generator masks every other unit file of the image, under its name and every alias, so that nothing starts it: not a target, a udev rule, another unit or the message bus.
+- udevd and the kernel do not put RAID, LVM or other sets of disks together, so that a stranger's disks are looked at and never started.
+- The screens are not built yet. A line on the first terminal says so.
+- Stopping the service stops an installation between two of its steps: it unmounts, the disk stays unfinished and the run is told as failed. From the last steps on (the disk whole but for its last write) the stop waits.
+- The service `rouge-installer` answers `com.rougeos.Installer` (`/usr/share/rouge/installer/`) on `/run/rouge-installer/installer`, to the screens' user `rouge-setup` alone: `Probe`, `Plan`, `Start`, `Watch`, `Restart`. Nothing that crosses it is a path, an image name, a key or an option. The system it installs is the stick's own, and the name it follows is in `/usr/lib/rouge/installer/follow`.
+
+**The mode fails closed.** `rouge-stick-generator` (a few lines of shell, which look at the command line and do nothing else on every other start) first writes a `rouge-stick.target` that only says the stick cannot start and switches the computer off, makes `emergency.target` and `rescue.target` lead to the same, and masks every shell and sign-in. Its Python half (`rouge-stick-mask`) masks the rest and, as its last act, removes that target. If it fails in any way, the closed one stays.
+
+What the image's generators make on a stick (they run at the same time as ours, so their output is not read; what must not run is masked by name):
+
+| Generator | On a stick |
+| --- | --- |
+| `rouge-data-mounts` | the users' and machine's subvolumes: masked |
+| `systemd-gpt-auto-generator` | looks only at the disk the system runs from: the stick's ESP at `/boot` (kept) |
+| `systemd-fstab-generator` | `/` and `/var` in memory; the image's `/etc/fstab` names no disk |
+| `systemd-getty-generator` | a sign-in on the serial console: masked |
+| `systemd-hibernate-resume-generator` | in the initramfs only; it would resume from a swap the firmware names, on any disk: `noresume` on the stick's command line |
+| `bootc-systemd-generator` | bootc's own preparations of `/etc` and users |
+| `zram` swap, set up by its unit | memory only |
+| `cryptsetup`, `veritysetup`, `integritysetup` | nothing (no table, no argument); their units are masked |
+| `bless-boot`, `tpm2`, `ssh`, `rc-local` | masked (ssh's and imds's generators are masked in the image already) |
+| `debug`, `run`, `import`, `factory-reset`, `system-update`, `podman`, `ostree` | nothing without an argument, a credential or a file the image does not have |
+
+**The stick itself** is the image's disk with a second signed boot image in place of its own: the same kernel, initramfs and root (one composefs digest), with `rouge.installer=1 systemd.unit=rouge-stick.target noresume systemd.swap=0 rd.md=0 rd.lvm=0` (`os/files/test-install/installer/stick-kargs`) after the image's own options. `SEAL_STICK=1` with `os/tools/seal-image` writes it (`SEAL_OUT/stick.efi`), and `os/tools/make-stick DISK.raw stick.efi` puts it on a disk's ESP. The disk it installs gets the image's ordinary boot image. No released image or downloadable stick is made this way yet.
+
+**The screens without a stick.** `python3 os/tests/installer-standin.py /tmp/installer.sock` answers the same interface on that socket, on Linux or macOS, without root, with made-up disks and touching none. A second word says how the run ends (`installed`, `failed_early`, `failed_late`, `room_short`, `discard_stuck`, `disk_changed`, `stopped`); `--help` says more. A run takes 20 s (`--seconds`).
+
+Updates test I9 (`os/tests/updates.py --stick`, workflow `updates`, part IS) starts such a stick under Secure Boot with no network. The stick has no shell: on a TEST image only, `rouge-installer-test.service` runs the script given as the system credential `rouge.test` (`os/tests/stick-guest.py`). It checks that only what may run is active and listening; that an md set stays unassembled and the stick is not offered; that callers other than the screens' user are refused; that a disk changed after it was chosen is not installed; that a watcher joins again and a second start is Busy; that a killed service leaves an unfinished disk which a new plan installs; that the installed disk starts with Secure Boot on as an ordinary system; and that the stick says it cannot start and switches off when a mount fails, or when the list of what may run is empty.
 
 ## 7. Update
 
@@ -286,7 +325,9 @@ qemu-system-aarch64 -accel hvf -machine virt -cpu host -smp 4 -m 4096 \
 - The firmware does not start the stick or the disk: Secure Boot may be on (section 3); the firmware may also be set to start only from certain devices or in legacy (BIOS) mode, which our image does not support.
 - No account `dev`, and the machine area fails: the area was made with the machine's TPM, and the TPM is now off in the firmware or was cleared. Switch it back on. (A machine that never had a TPM does not fail this way: see section 2.)
 - `rouge-install` says the image cannot be read: no network, or the name does not exist; nothing was written. `--from-self` needs no network.
-- `rouge-install` says the signatures on a partition cannot be read: an earlier run may have been stopped while erasing. Check the disk's serial, then run the command it names and start again.
+- `rouge-install` says there is no security chip: switch the TPM on in the firmware's settings. On a machine that has none, the TEST/dev image takes `--without-chip` (section 2).
+- `rouge-install` says the security chip does not work for this system: clear it in the firmware's settings (another system may have set it up; have that system's recovery key first if you keep it), then start again.
+- `rouge-install` says a disk or a partition cannot be read: check its connection, or take another disk.
 - `rouge-install` calls a partition a member of a storage set (LVM, RAID, or a LUKS encrypted volume, even a closed one): it does not erase such a disk. If you mean to erase it, check the disk's serial, clear that partition by hand with `wipefs --all` on it, and start again.
 - `rouge-update` cannot reach the update: no network, or the name the machine follows was removed; `rouge-update --to` another.
 - `rouge-update` says there is not enough free space: the files of the people signed in leave too little; delete some, or sign them out, and try again.
@@ -304,7 +345,7 @@ Keeping the downloads: a Release file must be under 2 GiB, the job that makes th
 
 What the tests show, and no more.
 
-The unit tests (`os/tests/rouge-install-unit.py`, in the lint jobs) give the command's decisions facts and check the verdicts: the kind of device, from sysfs trees shaped as the kernel makes them (a SATA disk, NVMe with and without native multipath, virtio, eMMC: erased; device mapper, RAID, loop, zram, nbd, optical, eMMC boot areas, a disk name with no device or made of another disk, a name of no known kind, a partition: refused); 4096-byte sectors; each refusal of the list above, swap and storage-set signatures included; the description taken again, fact by fact; the image's digest from a manifest or an index, and the copied image's digest, architecture and bootc label; the key files' limits and the keys' contents; the new partition table, the root ending at the disk's last whole MiB.
+The unit tests (`os/tests/rouge-install-unit.py`, in the lint jobs) give the command's decisions facts and check the verdicts: the kind of device, from sysfs trees shaped as the kernel makes them (a SATA disk, NVMe with and without native multipath, virtio, eMMC: erased; device mapper, RAID, loop, zram, nbd, optical, eMMC boot areas, a disk name with no device or made of another disk, a name of no known kind, a partition: refused); 4096-byte sectors; each refusal of the list above, swap and storage-set signatures included; the description taken again, fact by fact; the image's digest from a manifest or an index, and the copied image's digest, architecture and bootc label; the key files' limits and the keys' contents; the new partition table, the root ending at the disk's last whole MiB, with and without swap after it; a cut installation told by the partition's name; the security chip's verdicts, with stand-in programs.
 
 Updates tests I1 to I3 (`os/tests/updates.py --install`, workflow `updates`, x86_64 under KVM, OVMF and swtpm), with images served from a registry on the test machine, not from GHCR. The TEST image is the installer; three blank NVMe disks, filled at both ends with known data.
 
@@ -333,6 +374,16 @@ Updates tests B1 to B7 (`os/tests/updates.py --back ours,two,a --order v20,v10,v
 The decisions themselves, state by state and form by form, and the paths against a model of the updater's deployments, are in `rouge-update self-test` (the lint jobs).
 
 The publishing (workflow `dev`, job `dev tag`, `os/tools/dev-publish`) runs whole on a work branch whose head commit's message holds `[dev]`, against a registry on the runner: the same pushes (the x86_64 one registry to registry, from a stand-in of the lab's image), the index read back for each architecture, the tag's decision and its move, the Release's files and the versions to prune printed, not done. Writing to `ghcr.io` or the Release from anywhere but `main` is refused by the tool itself (its self-test, in the lint jobs, with the pruning's and the index's cases).
+
+Updates tests I4 to I8 (`os/tests/updates.py --install-cuts`, workflow `updates`, part IC; task T1559), with the installer's own image and no network for the installs. The power is cut at places in the program, through a wrapper that stops it before the programs it runs; a cut is QEMU killed, so what the guest had sent to the disk stays.
+
+- I4: a cut after the disk's name is typed and before the first write leaves the disk's contents unchanged; a cut after the new table, 8 s into `bootc install`, and before the last write leave the root named `rouge-incomplete`, and the next run says so and installs; a cut right after the last write leaves it named `root`. A copy of the disk of each cut is started: none of the unfinished ones starts our system, the finished one does. And memory-backed file systems, process 1's `/var/tmp` among them, grow by less than 400 MiB while bootc installs.
+- I5: 24 GiB less 1 MiB, and 24 GiB with 2 GiB of swap, are refused with nothing changed; with swap on a 26 GiB disk it is the third and last partition, of our own type.
+- I6: no TPM, and a TPM whose owner hierarchy was given a password, are refused with nothing changed; `--without-chip` reaches the question where there is no TPM.
+- I7: a disk with Windows-like contents (a BitLocker-like volume among them) and one with Linux-like contents (one partition with contradicting signatures) get the new table, and bytes planted in them read as zeros afterwards (the VM's disk honours a discard); a further disk is unchanged at the end. These two runs stop once the table is made.
+- I8: the disk I4 installed starts as a new machine with Secure Boot on; `rouge-update` says there is nothing to update, asks the registry for no layer and stages nothing.
+
+Not shown: a cut on a real disk with a write cache; the discard on real hardware; a real TPM that another system set up; a real disk that had Windows or BitLocker.
 
 The lint job checks that the TEST image carries `rouge-install`; `os/files/product-absent` lists its element, so a product image that would carry it fails before the build.
 

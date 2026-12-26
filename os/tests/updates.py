@@ -40,6 +40,14 @@ which the VM reaches at 10.0.2.2 through QEMU's user network.
                Secure Boot off (the installer's composefs digest); both of
                24 GiB, the smallest the command accepts. Needs the tags ours,
                two and follow (= two) in the layout.
+  IS           with --stick (task T1561): I9, the installer's stick started
+                 under Secure Boot (os/tests/stick-guest.py runs on it), what
+                 it installs, and its two ways of failing closed.
+  IC           with --install-cuts (task T1559): I4 the power cut at places the
+               program names (through a wrapper of the installer's own
+               program), I5 the smallest disk and swap, I6 no working security
+               chip, I7 disks that held other systems, I8 the offline install
+               started with Secure Boot on. Needs the tag follow (= a).
   R (room)     with --room T1,T2,T3 (task T262), on A's disk with the test
                account dev signed in: R1 `bootc switch` to T1 alone is
                refused for space, `rouge-update --to T1` stages it and it runs
@@ -77,6 +85,7 @@ the virt-firmware package (as os/tests/integrity.py).
 """
 import argparse
 import base64
+import errno
 import json
 import os
 import re
@@ -134,11 +143,11 @@ def record(tid, title, criterion, result, evidence, **extra):
     print(f"[{tid}] {r['result']}: {title}", flush=True)
 
 
-def overlay(name):
+def overlay(name, disk=None):
     path = os.path.join(A.work, f"{name}.qcow2")
     if os.path.exists(path):
         os.unlink(path)
-    sh("qemu-img", "create", "-q", "-f", "qcow2", "-F", "raw", "-b", os.path.abspath(A.disk), path)
+    sh("qemu-img", "create", "-q", "-f", "qcow2", "-F", "raw", "-b", os.path.abspath(disk or A.disk), path)
     return path
 
 
@@ -2123,7 +2132,7 @@ def t_install():
              "python3 -c \"import os; os.mknod('/run/alias', 0o60600, os.stat('/dev/vda').st_rdev)\"",
              f"rouge-install {F} --from-self /run/alias", "rm -f /run/alias", 1, "the disk this system runs from"),
             ("a partition", "true", f"rouge-install {F} --from-self /dev/vda2", "true", 1, "is a partition"),
-            ("24 GiB less 1 MiB", "true", f"rouge-install {F} --from-self /dev/{d3}", "true", 1, "T262"),
+            ("24 GiB less 1 MiB", "true", f"rouge-install {F} --from-self /dev/{d3}", "true", 1, "24 GiB"),
             ("no terminal", "true", f"rouge-install {F} --from-self /dev/{d2}", "true", 1, "not on a terminal"),
             ("the old test flag", "true", f"rouge-install {F} --unattended-erase {d2} /dev/{d2}", "true", 2, "unknown option"),
             ("a local name to follow", "true", f"rouge-install --follow localhost/rouge-test:a --from-self /dev/{d2}", "true", 2,
@@ -2330,6 +2339,453 @@ def t_install():
            "pass" if V.passed("I3") else "fail", "\n".join(V.ev["I3"]))
     for path in (t1, t2, t3):
         os.unlink(path)
+
+
+# rouge-install with chosen places to stop at, so that the power is cut where
+# the program is, not after a time: stop.py STOP[,STOP] rouge-install's
+# arguments. At each named place it says so and waits for a line. The program
+# is the installer image's own, unchanged; only the function it runs other
+# programs with is wrapped, here.
+STOP_PY = """import importlib.machinery, importlib.util, os, sys, threading, time
+loader = importlib.machinery.SourceFileLoader("ri", "/usr/bin/rouge-install")
+ri = importlib.util.module_from_spec(importlib.util.spec_from_loader("ri", loader))
+loader.exec_module(ri)
+stops, real, renamed = sys.argv[1].split(","), ri.sh, []
+def held():
+    # What is held in memory, in MiB: all memory-backed file systems and
+    # shared memory, and process 1's /var/tmp, where bootc would take it from.
+    v = os.statvfs("/proc/1/root/var/tmp")
+    shmem = [int(l.split()[1]) >> 10 for l in open("/proc/meminfo") if l.startswith("Shmem:")][0]
+    return (v.f_blocks - v.f_bfree) * v.f_frsize >> 20, shmem
+peak = []
+def sample():
+    while True:
+        peak.append(held())
+        time.sleep(0.3)
+def place(name, a, k):
+    last = name == "sfdisk" and 'name="root"' in (k.get("inp") or "")
+    if name == "sfdisk" and "--wipe" in a and not last: return "table"
+    if name == "mkfs.vfat": return "marked"
+    if name == "unshare" and "install" in a: return "install"
+    if name == "rouge-metadata-room": return "checked"
+    if last:
+        renamed.append(1)
+        return "rename"
+    if name == "udevadm" and renamed: return "done"
+def sh(name, *a, **k):
+    here = place(name, a, k)
+    if here == "install":
+        peak[:] = [held()]
+        threading.Thread(target=sample, daemon=True).start()
+    if here == "checked" and peak:
+        grew = [max(p[i] for p in peak) - peak[0][i] for i in (0, 1)]
+        print(f"\\nHELD var_tmp={grew[0]} shmem={grew[1]} samples={len(peak)}", flush=True)
+    if here in stops:
+        stops.remove(here)
+        print("\\nSTOPPED-AT " + here.upper(), flush=True)
+        sys.stdin.readline()
+    return real(name, *a, **k)
+ri.sh = sh
+sys.exit(ri.main(sys.argv[2:]))
+"""
+UNFINISHED_LINE = "An installation on this disk did not finish"
+# The most, in MiB, that memory-backed file systems may grow while bootc
+# installs.
+HELD_MAX = 400
+
+
+def gpt_names(path):
+    """The partition names of a raw disk image, read on the host: what a disk
+    holds if the power goes now."""
+    r = subprocess.run(["sfdisk", "--json", path], capture_output=True, text=True)
+    if r.returncode:
+        return []
+    return [p.get("name", "") for p in json.loads(r.stdout)["partitiontable"].get("partitions", [])]
+
+
+def peek(path, offset, length=1 << 20):
+    with open(path, "rb") as f:
+        f.seek(offset)
+        return f.read(length)
+
+
+def content_hash(path):
+    """A hash of a raw disk image's bytes that reads only what is not a hole
+    or zeros, so that a 24 GiB disk takes a second: equal for equal contents,
+    however the file is laid out."""
+    import hashlib
+    h, step = hashlib.sha256(str(os.path.getsize(path)).encode()), 1 << 20
+    zeros, done = b"\0" * step, -1
+    with open(path, "rb") as f:
+        at, size = 0, os.path.getsize(path)
+        while at < size:
+            try:
+                start = os.lseek(f.fileno(), at, os.SEEK_DATA)
+            except OSError as e:
+                if e.errno != errno.ENXIO:  # ENXIO: a hole to the end
+                    raise
+                break
+            end = os.lseek(f.fileno(), start, os.SEEK_HOLE)
+            for n in range(max(start // step, done + 1), (end + step - 1) // step):
+                f.seek(n * step)
+                b = f.read(step)
+                if b != zeros[:len(b)]:
+                    h.update(f"{n}:".encode() + b)
+                done = n
+            at = end
+    return h.hexdigest()
+
+
+def cut_disks_start(V, copies, finished):
+    """I4: the disk of each cut is started, alone and under Secure Boot.
+    finished: the disk whose installation ended, which must start, so that the
+    others' silence says something. It is started first and by itself, so that
+    its start is timed like any other; then copies ({where it was cut: a copy
+    of the disk as the cut left it}), all at once: none of them reaches a
+    sign-in, and none has a start to time."""
+    def machine(n, path):
+        nv = os.path.join(A.work, f"vars-IC-start{n}.fd")
+        shutil.copyfile(A.enrolled_vars, nv)
+        return vmtest.VM(overlay(f"IC-start{n}", path), os.path.join(A.out, f"serial-IC-start{n}.log"),
+                         vars_file=nv, code=vmtest.firmware_x86(True)[0], secure_boot=True, memory=2048,
+                         tpm_dir=os.path.join(A.work, f"tpm-IC-start{n}"))
+
+    def end(v):
+        return v.text().replace("\r", "")[-500:]
+
+    took, last = None, ""
+    v = machine(0, finished)
+    try:
+        v.start()
+        took = v.login(600)
+        v.poweroff()
+    except vmtest.Timeout:
+        last = end(v)
+    finally:
+        v.stop()
+    V.note("I4", "the finished disk starts", took is not None,
+           f"a sign-in after {took:.1f} s" if took is not None else last)
+
+    vms = {what: machine(n, path) for n, (what, path) in enumerate(copies.items(), 1)}
+    seen, ends = {}, {}
+    try:
+        for v in vms.values():
+            v.start()
+        # Watched for three times what the finished disk took, and for no
+        # less than two minutes (the initramfs gives up on a root after 90 s).
+        began, watch = time.time(), max(120, 3 * (took or 0))
+        while time.time() - began < watch:
+            for what, v in vms.items():
+                text = v.text()
+                if what not in seen and ("login:" in text or "automatic login" in text):
+                    seen[what] = time.time() - began
+            time.sleep(2)
+        ends = {what: end(v) for what, v in vms.items()}
+    finally:
+        for v in vms.values():
+            if v.alive():
+                v.power_cut()
+            v.stop()
+    V.note("I4", "no unfinished disk starts", len(copies) == 3 and took is not None and not seen,
+           f"watched for {watch:.0f} s; started: {sorted(seen)}; cut at: {sorted(copies)}; the last of each console:\n"
+           + "\n".join(f"-- {w}: {t[-300:]}" for w, t in ends.items()))
+
+
+def t_install_cut():
+    """I4 to I8 (task T1559): an installation cut at each place, disks that
+    held other systems, a computer without a working security chip, and an
+    offline installation started with Secure Boot on."""
+    from integrity import Verdicts
+    follow = f"{REGISTRY}/rouge-test:follow"
+    V = Verdicts({
+        "I4": ["before the first write", "marked", "told and again", "cut while installing", "not held in memory",
+               "cut before the last write", "cut after the last write", "the finished disk starts",
+               "no unfinished disk starts"],
+        "I5": ["too small", "swap"],
+        "I6": ["no chip", "no chip, asked for", "chip set up by another"],
+        "I7": ["windows-like", "linux-like", "the other disk"],
+        "I8": ["starts", "secure boot", "nothing to fetch"]})
+    GIB = 1 << 30
+    sizes = {"c": 24 * GIB, "small": 24 * GIB - (1 << 20), "sw": 26 * GIB, "w": 24 * GIB, "l": 24 * GIB,
+             "other": 64 << 20}
+    disks = {n: os.path.join(A.work, f"ic-{n}.raw") for n in sizes}
+    # Known bytes where only a discard or the installed system would change
+    # them: well inside what becomes the new root partition.
+    planted = os.urandom(1 << 20)
+    for n, path in disks.items():
+        with open(path, "wb") as f:
+            f.truncate(sizes[n])
+            f.write(os.urandom(1 << 20))
+            f.seek(sizes[n] - (1 << 20))
+            f.write(os.urandom(1 << 20))
+            if n in ("w", "l"):
+                f.seek(12 * GIB)
+                f.write(planted)
+    drives = []
+    for n, path in disks.items():
+        drives += ["-drive", f"file={path},format=raw,if=none,id={n},discard=unmap", "-device",
+                   f"nvme,serial=ic-{n},drive={n}"]
+    # The installer's disk is what the firmware starts: a target cut late in
+    # an installation can be started too.
+    m = Machine("IC", overlay("IC"), extra_args=drives + ["-global", "virtio-blk-pci.bootindex=0"])
+    state = {"digest": None, "dev": {}}
+    F = f"--follow {follow} --from-self"
+    hashes = {n: content_hash(disks[n]) for n in ("c", "small", "other")}
+
+    def up(again=False):
+        """The installer, started (or started again after a cut), with stop.py."""
+        v = m.start()
+        v.login(300)
+        v.run("echo " + base64.b64encode(STOP_PY.encode()).decode() + " | base64 -d > /run/stop.py")
+        _, out = v.run("for d in /sys/block/nvme*; do printf '%s %s\\n' \"$(cat $d/device/serial)\" ${d##*/}; done")
+        state["dev"] = dict(re.findall(r"ic-(\w+)\s+(nvme\w+)", out))
+        return v
+
+    def go(v, stops, disk, more=""):
+        """Run it onto disk and answer; returns a function that goes on to
+        the next place (or, with None, to the end) and gives the output."""
+        dev = state["dev"][disk]
+        start = v.mark()
+        v.send(f"python3 /run/stop.py {stops} {F} {more} /dev/{dev}; printf '\\n%s %s\\n' ENDED \"$?\"\n")
+        p, _ = v.wait([r"Type the disk's name", r"ENDED \d+"], 300, since=start)
+        if not p or not p.startswith("Type"):
+            raise RuntimeError(f"no question: {v.text()[-1500:]}")
+        v.send(dev + "\n")
+
+        def on(place, first=False):
+            mark = start if first else v.mark()
+            if not first:
+                v.send("\n")
+            want = rf"STOPPED-AT {place.upper()}" if place else r"ENDED \d+"
+            v.wait([want, r"ENDED \d+"] if place else [want], 1800, since=mark)
+            with v.lock:
+                text = v.buf[start:].decode("utf-8", "replace").replace("\r", "")
+            if place and f"STOPPED-AT {place.upper()}" not in text:
+                raise RuntimeError(f"did not get to '{place}': {text[-1500:]}")
+            return text
+        return on
+
+    def drop(v):
+        """End the stopped program, and wait for the shell before typing: the
+        terminal throws away what was typed while it quits."""
+        mark = v.mark()
+        v.send("\x1c")
+        if v.wait(r"ENDED \d+", 120, since=mark)[0] is None:
+            raise RuntimeError(f"the stopped program did not end: {v.text()[-800:]}")
+        v.run("true")
+
+    # The disk as each cut left it, to be started at the end.
+    copies = {}
+
+    def cut(v, keep=None):
+        v.power_cut()
+        if keep:
+            copies[keep] = os.path.join(A.work, f"ic-cut-{len(copies)}.raw")
+            sh("cp", "--sparse=always", disks["c"], copies[keep])
+        time.sleep(3)
+        return up()
+
+    try:
+        v = up()
+        state["digest"] = booted_digest(v)
+
+        # I6: another system left the chip with a password on its owner.
+        rc, out = v.run("tpm2_changeauth -c owner otherpw && echo SET", timeout=60)
+        set_up = "SET" in out
+        _, out = v.run(f"rouge-install {F} /dev/{state['dev']['c']} </dev/null 2>&1; echo RC=$?", timeout=300)
+        same = content_hash(disks["c"]) == hashes["c"]
+        V.note("I6", "chip set up by another", set_up and "RC=1" in out and "clear it in the firmware" in out
+               and "nothing written" in out and same,
+               f"owner password set: {set_up}; the disk's hash unchanged: {same}\n{out.strip()[-600:]}")
+        v.run("tpm2_changeauth -c owner -p otherpw")
+
+        # I5: one MiB under 24 GiB, and swap that leaves too little.
+        _, out = v.run(f"rouge-install {F} /dev/{state['dev']['small']} </dev/null 2>&1; echo RC=$?", timeout=300)
+        _, out2 = v.run(f"rouge-install {F} --swap 2 /dev/{state['dev']['c']} </dev/null 2>&1; echo RC=$?", timeout=300)
+        same = content_hash(disks["small"]) == hashes["small"] and content_hash(disks["c"]) == hashes["c"]
+        V.note("I5", "too small", "RC=1" in out and "too small" in out and "RC=1" in out2 and "2 GiB of swap" in out2 and same,
+               f"24 GiB less 1 MiB, and 24 GiB with 2 GiB of swap asked: refused, hashes unchanged: {same}\n"
+               f"{out.strip()[-400:]}\n{out2.strip()[-400:]}")
+        on = go(v, "marked", "sw", "--swap 2")
+        on("marked", first=True)
+        table = subprocess.run(["sfdisk", "--json", disks["sw"]], capture_output=True, text=True).stdout
+        parts = json.loads(table)["partitiontable"]["partitions"]
+        V.note("I5", "swap", [p["name"] for p in parts] == ["EFI-SYSTEM", "rouge-incomplete", "swap"]
+               and parts[2]["size"] * 512 == 2 * GIB and parts[2]["type"] != "0657FD6D-A4AB-43C4-84E5-0933C84B4F4F"
+               and parts[1]["start"] + parts[1]["size"] == parts[2]["start"],
+               f"26 GiB with --swap 2: {[(p['name'], p['size'], p['type']) for p in parts]}")
+        drop(v)
+
+        # I7: what other systems leave. The discard and the new table are
+        # done when it stops; the rest of an installation does not depend on
+        # what was there.
+        windows = ("printf 'label: gpt\\nsize=100MiB,type=C12A7328-F81F-11D2-BA4B-00A0C93EC93B\\n"
+                   "size=16MiB,type=E3C9E316-0B5C-4DB8-817D-F92DF00215AE\\n"
+                   "size=4GiB,type=EBD0A0A2-B9E5-4433-87C0-68B6B72699C7\\n"
+                   "size=2GiB,type=EBD0A0A2-B9E5-4433-87C0-68B6B72699C7\\n' | sfdisk -q /dev/{d} && udevadm settle && "
+                   "mkfs.vfat -n SYSTEM /dev/{d}p1 >/dev/null && "
+                   "printf 'NTFS    ' | dd of=/dev/{d}p3 bs=1 seek=3 conv=notrunc status=none && "
+                   "printf -- '-FVE-FS-' | dd of=/dev/{d}p4 bs=1 seek=3 conv=notrunc status=none && sync && echo MADE")
+        # The third partition is left with signatures that contradict each
+        # other (an ext4 and a swap magic), as a cut can leave them.
+        linux = ("printf 'label: gpt\\nsize=4GiB\\nsize=2GiB\\nsize=2GiB\\n' | sfdisk -q /dev/{d} && udevadm settle && "
+                 "mkfs.ext4 -q -F /dev/{d}p1 && mkfs.vfat /dev/{d}p2 >/dev/null && mkfs.ext4 -q -F /dev/{d}p3 && "
+                 "dd if=/dev/{d}p2 of=/dev/{d}p3 bs=512 count=1 conv=notrunc status=none && "
+                 "mkswap -f /dev/{d}p2 >/dev/null && sync && "
+                 "echo \"NAMED=[$(blkid -p -o value -s TYPE /dev/{d}p3)]\" && echo MADE")
+        for n, what, setup in (("w", "windows-like", windows), ("l", "linux-like", linux)):
+            _, made = v.run(setup.format(d=state["dev"][n]), timeout=300)
+            before = peek(disks[n], 12 * GIB) == planted
+            on = go(v, "marked", n)
+            text = on("marked", first=True)
+            zeroed = peek(disks[n], 12 * GIB) == b"\0" * (1 << 20)
+            names = gpt_names(disks[n])
+            # blkid names nothing on the third partition: the two contradict.
+            ambiguous = what != "linux-like" or "NAMED=[]" in made
+            V.note("I7", what, "MADE" in made and ambiguous and before and zeroed
+                   and names == ["EFI-SYSTEM", "rouge-incomplete"],
+                   f"set up: {made.strip()[-500:]}\nplanted bytes there before: {before}; zeros after the discard: "
+                   f"{zeroed}; partitions now: {names}\n{text[-900:]}")
+            drop(v)
+
+        # I4. Cut after the answer and before the first write.
+        on = go(v, "table", "c")
+        on("table", first=True)
+        v = cut(v)
+        same = content_hash(disks["c"]) == hashes["c"]
+        V.note("I4", "before the first write", same,
+               f"answered, power cut before the first write: the disk's hash unchanged: {same}")
+        # Cut once the new table is there.
+        on = go(v, "marked", "c")
+        on("marked", first=True)
+        v = cut(v, "after the new table")
+        names = gpt_names(disks["c"])
+        V.note("I4", "marked", names == ["EFI-SYSTEM", "rouge-incomplete"], f"cut after the new table: {names}")
+        # The next run says so; cut while bootc writes the system.
+        on = go(v, "install", "c")
+        text = on("install", first=True)
+        V.note("I4", "told and again", UNFINISHED_LINE in text, f"the run after a cut:\n{text[-900:]}")
+        v.send("\n")
+        time.sleep(8)
+        v = cut(v, "in bootc install")
+        names = gpt_names(disks["c"])
+        V.note("I4", "cut while installing", names == ["EFI-SYSTEM", "rouge-incomplete"],
+               f"cut 8 s into `bootc install`: {names}")
+        # A whole run: the name at the checked system, then cut before the
+        # rename, the last write.
+        on = go(v, "checked,rename", "c")
+        text = on("checked", first=True)
+        at_check = gpt_names(disks["c"])
+        # An installation must not need the memory of the computer: bootc
+        # once took /var/tmp from process 1 and put every layer there.
+        held = re.search(r"HELD var_tmp=(\d+) shmem=(\d+) samples=(\d+)", text)
+        V.note("I4", "not held in memory", bool(held) and int(held[1]) < HELD_MAX and int(held[2]) < HELD_MAX
+               and int(held[3]) > 20, f"grown during bootc install (MiB): {held[0] if held else 'not read'}; "
+               f"bound {HELD_MAX}")
+        text = on("rename")
+        v = cut(v, "before the last write")
+        names = gpt_names(disks["c"])
+        V.note("I4", "cut before the last write", UNFINISHED_LINE in text
+               and at_check == names == ["EFI-SYSTEM", "rouge-incomplete"],
+               f"the run after a cut in bootc said so: {UNFINISHED_LINE in text}; after the check {at_check}; "
+               f"cut before the last write {names}")
+        # And cut right after it: done.
+        on = go(v, "done", "c")
+        text = on("done", first=True)
+        m.vm.power_cut()
+        time.sleep(3)
+        names = gpt_names(disks["c"])
+        V.note("I4", "cut after the last write", UNFINISHED_LINE in text and names == ["EFI-SYSTEM", "root"],
+               f"a whole run onto the disk that was cut before the last write (it said so: {UNFINISHED_LINE in text}), "
+               f"cut after the last write: {names}")
+        m.stop()
+        cut_disks_start(V, copies, disks["c"])
+        other = content_hash(disks["other"]) == hashes["other"]
+        V.note("I7", "the other disk", other, f"the second disk's hash unchanged through all of it: {other}")
+    except Exception as e:  # noqa: BLE001
+        V.note("I4", "harness", False, f"harness error: {e!r}")
+    finally:
+        m.stop()
+
+    # I6: a computer with no chip at all.
+    nv = os.path.join(A.work, "vars-IC-nochip.fd")
+    shutil.copyfile(A.enrolled_vars, nv)
+    blank = os.path.join(A.work, "ic-nochip.raw")
+    with open(blank, "wb") as f:
+        f.truncate(24 * GIB)
+    h0 = content_hash(blank)
+    v = vmtest.VM(overlay("IC-nochip"), os.path.join(A.out, "serial-IC-nochip.log"), vars_file=nv,
+                  code=vmtest.firmware_x86(True)[0], secure_boot=True, memory=6144,
+                  extra_args=["-drive", f"file={blank},format=raw,if=none,id=b", "-device", "nvme,serial=ic-b,drive=b"])
+    try:
+        v.start()
+        v.login(300)
+        _, out = v.run(f"rouge-install {F} /dev/nvme0n1 </dev/null 2>&1; echo RC=$?", timeout=300)
+        same = content_hash(blank) == h0
+        V.note("I6", "no chip", "RC=1" in out and "no security chip" in out and "nothing written" in out and same,
+               f"no TPM: {out.strip()[-600:]}; hash unchanged: {same}")
+        rc, out = typed(v, f"rouge-install {F} --without-chip /dev/nvme0n1", "no", timeout=300)
+        V.note("I6", "no chip, asked for", rc == 1 and "not confirmed" in out and "kept on the disk" in out
+               and content_hash(blank) == h0, f"--without-chip reaches the question: status {rc}\n{out.strip()[-600:]}")
+        v.poweroff()
+    except Exception as e:  # noqa: BLE001
+        V.note("I6", "harness", False, f"harness error: {e!r}")
+    finally:
+        v.stop()
+
+    # I8: the disk installed offline, as a new machine with Secure Boot on.
+    mm = Machine("I8", disks["c"])
+    try:
+        v = mm.start()
+        v.login(300)
+        ver, fol = booted_digest(v), followed(v)
+        V.note("I8", "starts", ver == state["digest"] and bool(ver) and fol == follow,
+               f"composefs digest {ver} (the installer's {state['digest']}); follows {fol}")
+        _, sb = v.run("bootctl status 2>/dev/null | sed -n 's/^ *Secure Boot: //p'")
+        V.note("I8", "secure boot", sb.strip().startswith("enabled"), f"Secure Boot: {sb.strip()}")
+        v.run(INSECURE)
+        # The registry's log is made at its first request.
+        off = os.path.getsize(A.reglog) if os.path.exists(A.reglog) else 0
+        _, out = v.run("rouge-update 2>&1; echo RC=$?", timeout=900)
+        reqs = registry_since(off) if os.path.exists(A.reglog) else []
+        asked = [r["path"] for r in reqs if "/manifests/" in r["path"]]
+        blobs = [r["path"] for r in reqs if "/blobs/" in r["path"]]
+        layers = {l["digest"] for l in layout_blobs("follow")[1]["layers"]}
+        fetched = [p for p in blobs if p.rsplit("/", 1)[-1] in layers]
+        _, st = v.run("bootc status --json | python3 -c 'import json,sys; print(\"STAGED\", "
+                      "bool(json.load(sys.stdin)[\"status\"][\"staged\"]))'")
+        V.note("I8", "nothing to fetch", "RC=0" in out and "nothing to update" in out and not fetched
+               and asked and "STAGED False" in st, f"rouge-update:\n{out.strip()[-600:]}\nlayers asked for: {fetched}; blobs: {blobs}; {st.strip()}")
+        v.poweroff()
+    except Exception as e:  # noqa: BLE001
+        V.note("I8", "harness", False, f"harness error: {e!r}")
+    finally:
+        mm.stop()
+
+    for tid, title, crit in (
+            ("I4", "An installation cut at each place is whole or says it did not finish, and runs again",
+             "Power cut after the answer and before the first write: the disk's hash unchanged. Cut after the new "
+             "table, during `bootc install`, after the check and before the last write: the root partition is named "
+             "rouge-incomplete and the next run says an installation did not finish, then installs. Cut after the "
+             "last write: it is named root. Of the disk of each cut, started: none of the unfinished ones reaches a "
+             "sign-in, the finished one does"),
+            ("I5", "The smallest disk, a too small one, and swap",
+             "24 GiB less 1 MiB, and 24 GiB with 2 GiB of swap, are refused with no byte changed; with --swap on a "
+             "26 GiB disk the swap is the third and last partition, of our own type (the 24 GiB disk is I4's)"),
+            ("I6", "A computer without a working security chip is refused before anything is written",
+             "No TPM: refused, the disk unchanged, and --without-chip reaches the question. A TPM whose owner "
+             "hierarchy another system gave a password: refused, the disk unchanged"),
+            ("I7", "Disks that held other systems get the new table, and only the one chosen is written",
+             "Windows-like (with a BitLocker-like volume) and Linux-like contents, one partition with signatures "
+             "that contradict each other: after the confirmation the new table is there and planted bytes read as "
+             "zeros (this VM's disk honours a discard); a second disk's hash never changes"),
+            ("I8", "An installation without a network starts with Secure Boot on and has nothing to fetch",
+             "The disk installed from the installer's own image (I4) starts as a new machine with Secure Boot on; "
+             "rouge-update says there is nothing to update, asks for no layer and stages nothing")):
+        record(tid, title, crit, "pass" if V.passed(tid) else "fail", "\n".join(V.ev[tid]))
+    for path in disks.values():
+        os.unlink(path)
+    os.unlink(blank)
 
 
 # -- G: a version on trial (spec 08, task T054) --------------------------------
@@ -2662,6 +3118,152 @@ def t_trial_never():
            "pass" if ok else "fail", "\n".join(ev))
 
 
+def t_stick():
+    """I9 (task T1561): the installer's stick. A.stick is the TEST image's
+    disk with the stick's boot image in place of its own (os/tools/make-stick),
+    A.stick_nolist the same of an image whose list of what may run is empty.
+    The stick has no shell: os/tests/stick-guest.py runs on it from a system
+    credential and says what it found."""
+    from integrity import Verdicts
+    V = Verdicts({"I9": ["only what may run", "only its sockets listen", "no network", "computer",
+                         "the target is offered", "the stick is not offered", "the md set stays unassembled",
+                         "lvm on one disk and on two", "a btrfs over two disks", "stopped: failed",
+                         "stopped: nothing left", "then read as a finished disk", "the bus starts nothing",
+                         "the stick's own partition is read", "still only what may run",
+                         "a restart to the firmware can be asked for",
+                         "the same modes as the command's",
+                         "root is refused", "another user is refused", "a changed disk is not installed",
+                         "first run", "joins again", "one at a time", "reached the copy", "killed: failed",
+                         "killed: nothing left", "killed: unfinished disk", "a new plan is taken", "installed",
+                         "the plan says the swap", "the installed disk starts", "swap made, empty and off",
+                         "switched off", "closed: a mount fails",
+                         "closed: no list"]})
+    sets = ("m1", "m2", "l1", "l2", "l3", "b1", "b2")
+    disks = {n: os.path.join(A.work, f"is-{n}.raw") for n in ("t", "c", *sets)}
+    for n, path in disks.items():
+        with open(path, "wb") as f:
+            # The md members too are large enough to be offered: a smaller
+            # disk says "too small" and nothing of what is on it.
+            # t is sold as more than 128 GB, so that it gets swap: a sparse
+            # file, which takes no room for it.
+            size = 130 * 10 ** 9 if n == "t" else 24 << 30
+            f.truncate(size)
+            if n == "t":
+                for off in (0, size - (1 << 20)):
+                    f.seek(off)
+                    f.write(os.urandom(1 << 20))
+                # Somebody's old swap, where ours will be: 8 GiB before the
+                # table's copy at the end.
+                swap_at = ((size // 512 - 33) // 2048 * 2048 - (8 << 21)) * 512
+                f.seek(swap_at + 4086)
+                f.write(b"SWAPSPACE2")
+
+    def drives(names):
+        out = []
+        for n in names:
+            out += ["-drive", f"file={disks[n]},format=raw,if=none,id={n},discard=unmap",
+                    "-device", f"nvme,serial=i9-{n},drive={n}"]
+        return out
+
+    def credential(name, content):
+        return ["-smbios", f"type=11,value=io.systemd.credential.binary:{name}={base64.b64encode(content).decode()}"]
+
+    digest = None
+    try:
+        # The md set the stick must leave alone, made by an ordinary start.
+        m = Machine("I9-before", overlay("I9-before"), extra_args=drives(sets))
+        try:
+            v = m.start()
+            v.login(300)
+            digest = booted_digest(v)
+            _, out = v.run("ok=1; for i in m1 m2; do d=/dev/disk/by-id/nvme-QEMU_NVMe_Ctrl_i9-$i; "
+                           "printf 'label: gpt\\ntype=linux\\n' | sfdisk -q $d || ok=; udevadm settle; done; "
+                           "p=$(ls /dev/disk/by-id/nvme-QEMU_NVMe_Ctrl_i9-m[12]-part1) && "
+                           "mdadm --create /dev/md9 --run -q --level=1 --assume-clean --raid-devices=2 $p && mdadm --stop -q /dev/md9 "
+                           "&& [ -n \"$ok\" ] "
+                           "&& d=/dev/disk/by-id/nvme-QEMU_NVMe_Ctrl_i9- && "
+                           "vgcreate -qq one ${d}l1 && lvcreate -qq -L 1G -n a one && vgcreate -qq two ${d}l2 ${d}l3 && "
+                           "lvcreate -qq -L 1G -n b two && vgchange -qq -an one two && "
+                           "mkfs.btrfs -q -f -d raid1 -m raid1 ${d}b1 ${d}b2 && sync && echo MA\"\"DE")
+            if "MADE" not in out:
+                raise RuntimeError(f"no md set: {out[-600:]}")
+            v.poweroff()
+        finally:
+            m.stop()
+
+        guest = open(os.path.join(HERE, "stick-guest.py"), "rb").read()
+        m = Machine("I9", overlay("I9", A.stick),
+                    extra_args=drives(("t", "c", *sets)) + credential("rouge.test", guest))
+        try:
+            v = m.start()
+            v.wait(r"I9 end", 3300)
+            text = v.text().replace("\r", "")
+            for key, good, what in re.findall(r"I9 ([a-z][a-z0-9 :']*?) (ok|FAIL): (.*)", text):
+                V.note("I9", key, good == "ok", f"{key}: {what}")
+            end = time.time() + 180
+            while v.alive() and time.time() < end:
+                time.sleep(2)
+            V.note("I9", "switched off", "I9 end" in text and not v.alive(),
+                   f"the script ended and the stick switched off: {not v.alive()}" if "I9 end" in text
+                   else f"the script did not end: {text[-2000:]}")
+        finally:
+            m.stop()
+
+        # What it installed, started alone with Secure Boot on.
+        m = Machine("I9-installed", disks["t"])
+        try:
+            v = m.start()
+            v.login(300)
+            _, line = v.run("cat /proc/cmdline")
+            _, sb = v.run("bootctl status 2>/dev/null | sed -n 's/^ *Secure Boot: //p'")
+            got = booted_digest(v)
+            V.note("I9", "the installed disk starts", "composefs.digest=" in line and "rouge.installer" not in line
+                   and sb.strip().startswith("enabled") and digest and got == digest,
+                   f"Secure Boot: {sb.strip()}; composefs {got} (the stick's: {digest}); command line: {line.strip()[-300:]}")
+            _, parts = v.run("lsblk -bnPo SIZE,PARTTYPE,PARTLABEL,FSTYPE; echo --; cat /proc/swaps")
+            table, _, on = parts.partition("\n--")
+            ours = [l for l in table.splitlines() if 'PARTLABEL="swap"' in l]
+            used = [l.split()[0] for l in on.splitlines() if l.startswith("/dev/")]
+            V.note("I9", "swap made, empty and off", len(ours) == 1 and f'SIZE="{8 << 30}"' in ours[0]
+                   and "bc2fdf53-86f8-4c70-8013-660b36e36a98" in ours[0] and 'FSTYPE=""' in ours[0]
+                   and all(u.startswith("/dev/zram") for u in used),
+                   f"partition: {ours}; swap in use: {used}")
+            v.poweroff()
+        finally:
+            m.stop()
+
+        # The mode fails closed: it says so and switches off, with no shell and
+        # no socket.
+        fstab = b"/dev/disk/by-label/nothing /mnt ext4 x-systemd.device-timeout=5s 0 0\n"
+        for tid, key, disk, extra in (("I9-mount", "closed: a mount fails", A.stick, credential("fstab.extra", fstab)),
+                                      ("I9-nolist", "closed: no list", A.stick_nolist, [])):
+            m = Machine(tid, overlay(tid, disk), extra_args=extra)
+            try:
+                v = m.start()
+                end = time.time() + 600
+                while v.alive() and time.time() < end:
+                    time.sleep(2)
+                text = v.text().replace("\r", "")
+                said = "This stick cannot start. The computer is switched off." in text
+                seen = [w for w in ("automatic login", "login:", "sh-5") if w in text]
+                if re.search(r"Listening on [^\r\n]*[Ii]nstaller", text):
+                    seen.append("the installer's socket")
+                V.note("I9", key, said and not v.alive() and not seen,
+                       f"said it: {said}; switched off: {not v.alive()}; seen on the console: {seen}; end: {text[-800:]}")
+            finally:
+                m.stop()
+    except Exception as e:  # noqa: BLE001
+        V.note("I9", "harness", False, f"harness error: {e!r}")
+    record("I9", "The installer's stick",
+           "The TEST image's disk with the stick's boot image, under Secure Boot, with no network: only what may run is "
+           "active and listens; an md set stays unassembled and the stick is not offered; callers other than the screens' "
+           "user are refused; a changed disk is not installed; a watcher joins again, a second start is Busy, a killed "
+           "service leaves an unfinished disk that a new plan installs; that disk starts with Secure Boot on as an "
+           "ordinary system; with a mount that fails, and with the list of what may run empty, the stick says it cannot "
+           "start and switches off",
+           "pass" if V.passed("I9") else "fail", "\n".join(V.ev["I9"]))
+
+
 def main():
     global A
     ap = argparse.ArgumentParser()
@@ -2673,6 +3275,12 @@ def main():
     ap.add_argument("--fail", default="")
     ap.add_argument("--sequence", action="append", default=[], metavar="NAME=TAG[?],TAG[?]...")
     ap.add_argument("--install", action="store_true", help="I1 to I3: rouge-install (task T214)")
+    ap.add_argument("--install-cuts", action="store_true",
+                    help="I4 to I8: rouge-install cut, on other systems' disks, without a chip, offline (task T1559). "
+                         "Needs the tag follow (= the installer's image a) in the layout")
+    ap.add_argument("--stick", default="", metavar="DISK", help="I9: the installer's stick (task T1561): --disk's image with "
+                                                              "the stick's boot image; needs --stick-nolist")
+    ap.add_argument("--stick-nolist", default="", metavar="DISK", help="I9: the same of an image with an empty may-run list")
     ap.add_argument("--room", default="", metavar="TAG1,TAG2,TAG3", help="R1 to R3: room for an update (task T262)")
     ap.add_argument("--back", default="", metavar="WORKS,LEFT,LATER", help="B1 to B6: after going back (task T265); three tags of the layout")
     ap.add_argument("--order", default="", metavar="X,OLDER,NEWER,NAMED",
@@ -2711,6 +3319,10 @@ def main():
             t_sequence(spec)
         if A.install:
             t_install()
+        if A.install_cuts:
+            t_install_cut()
+        if A.stick:
+            t_stick()
         if A.cuts:
             na, nb, nc, nd = (int(x) for x in A.cuts.split(","))
             seed = A.seed if A.seed is not None else int(time.time())
@@ -2743,7 +3355,7 @@ def main():
         shutil.rmtree(A.work, ignore_errors=True)
     passed, evidence = person_times.report(A.out)
     # One id a job (the workflow's parts), so that the merged report keeps each.
-    part = A.part or ("I" if A.install else "P" if A.cuts else "B" if A.back else "F" if A.fail else "G" if A.trial == "good" else "GP" if A.trial == "panic" else "GN" if A.trial else "ST" if A.between else "MS")
+    part = A.part or ("I" if A.install else "IC" if A.install_cuts else "IS" if A.stick else "P" if A.cuts else "B" if A.back else "F" if A.fail else "G" if A.trial == "good" else "GP" if A.trial == "panic" else "GN" if A.trial else "ST" if A.between else "MS")
     record(f"PT-{part}", f"No start, restart or shut-down was slow or hung in part {part}", person_times.CRITERION,
            "pass" if passed else "fail", evidence)
     bad = [r for r in RESULTS if r["result"] != "pass"]
