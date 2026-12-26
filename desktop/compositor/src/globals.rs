@@ -27,6 +27,8 @@ const TABLE: &[(&str, Rule)] = &[
     ("wl_subcompositor", All),
     ("wl_shm", All),
     ("wl_seat", All),
+    // TRIAL ONLY (T1594).
+    ("zwp_text_input_manager_v3", All),
     ("xdg_wm_base", All),
     ("zwp_linux_dmabuf_v1", All),
     // The owner, T511: every app may ask to come forward, and only the

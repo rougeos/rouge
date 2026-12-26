@@ -250,6 +250,7 @@ pub struct Comp {
     pub output_manager_state: OutputManagerState,
     pub seat_state: SeatState<Comp>,
     pub data_device_state: DataDeviceState,
+    pub trial_clipboard: String,
     /// How much of each copy's list of types is kept (copied.rs).
     pub copied: crate::copied::Lists,
     /// The layer surfaces that asked for a size since their last commit: each
@@ -505,6 +506,13 @@ impl Comp {
         // The system keys kept for the shell repeat at the same (T555).
         seat.add_keyboard(XkbConfig::default(), REPEAT_DELAY_MS, REPEAT_RATE).map_err(|e| format!("keyboard (XKB_DEFAULT_*): {e}"))?;
         seat.add_pointer();
+        // TRIAL ONLY (T1594): text input offered, to compare with what is left
+        // for a program that cannot be typed to.
+        if std::env::var_os("ROUGE_TRIAL_TEXT_INPUT").is_some() {
+            use smithay::wayland::text_input::{TextInputManagerState, TextInputSeat};
+            TextInputManagerState::new::<Self>(&dh);
+            seat.text_input().set_compositor_input_method(true);
+        }
 
         let output_global = output.create_global::<Self>(&dh);
         let mut space = crate::placed::PlacedWindows::default();
@@ -555,6 +563,7 @@ impl Comp {
             output_manager_state,
             seat_state,
             data_device_state,
+            trial_clipboard: String::new(),
             copied: Default::default(),
             size_asked: Default::default(),
             fractional_scale_state,
@@ -3815,7 +3824,15 @@ impl TabletSeatHandler for Comp {
 
 impl SelectionHandler for Comp {
     type SelectionUserData = ();
+
+    // TRIAL ONLY (T1594): the clipboard the trial sets (typed.rs).
+    fn send_selection(&mut self, _: smithay::wayland::selection::SelectionTarget, _: String, fd: std::os::fd::OwnedFd, _: Seat<Self>, _: &()) {
+        use std::io::Write;
+        let _ = std::fs::File::from(fd).write_all(self.trial_clipboard.as_bytes());
+    }
 }
+// TRIAL ONLY (T1594).
+impl smithay::wayland::text_input::TextInputActivation for Comp {}
 
 impl DataDeviceHandler for Comp {
     fn data_device_state(&mut self) -> &mut DataDeviceState {

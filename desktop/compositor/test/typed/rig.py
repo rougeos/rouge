@@ -4,7 +4,7 @@ HERE = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "toolkits"
 import toolkits  # noqa: E402
 
 ap = argparse.ArgumentParser(); ap.add_argument("--root", required=True); ap.add_argument("--compositor", required=True); ap.add_argument("--only", default=""); ap.add_argument("--electron", default=""); ap.add_argument("--cases", default="")
-A = ap.parse_args(); ROOT = os.path.abspath(A.root); LIB = os.path.join(ROOT, "usr/lib64"); BIN = os.path.join(ROOT, "usr/bin")
+A = ap.parse_args(); A.chromium_flags = []; ROOT = os.path.abspath(A.root); LIB = os.path.join(ROOT, "usr/lib64"); BIN = os.path.join(ROOT, "usr/bin")
 os.environ.update(LC_ALL="C.UTF-8", LANG="C.UTF-8")
 os.environ.setdefault("XKB_DEFAULT_LAYOUT", "us"); os.environ.setdefault("XKB_DEFAULT_VARIANT", "intl"); os.environ.setdefault("XKB_DEFAULT_OPTIONS", "compose:caps")
 WORK = tempfile.mkdtemp(prefix="t1594-")
@@ -160,12 +160,12 @@ class App:
                 argv = [os.path.join(LIB, "firefox/firefox"), "--no-remote", "--new-instance", "--profile", prof, url]
             elif name == "chromium":
                 argv = [os.path.join(LIB, "chromium-browser/chromium-browser"), "--ozone-platform=wayland", "--no-sandbox", "--no-first-run", "--no-default-browser-check",
-                        "--disable-background-networking", "--disable-component-update", "--password-store=basic", f"--user-data-dir={prof}", f"--app={url}"]
+                        "--disable-background-networking", "--disable-component-update", "--password-store=basic", f"--user-data-dir={prof}", f"--app={url}"] + A.chromium_flags
             else:
                 d = os.path.join(self.dir, "app"); os.mkdir(d)
                 open(os.path.join(d, "package.json"), "w").write('{"name":"typed-trial","main":"main.js"}')
                 open(os.path.join(d, "main.js"), "w").write('const {app,BrowserWindow}=require("electron");app.setPath("userData",%s);app.whenReady().then(()=>{new BrowserWindow({width:400,height:300}).loadURL(%s)});' % (json.dumps(prof), json.dumps(url)))
-                argv = [os.path.abspath(A.electron), "--ozone-platform=wayland", "--no-sandbox", "--password-store=basic", d]
+                argv = [os.path.abspath(A.electron), "--ozone-platform=wayland", "--no-sandbox", "--password-store=basic"] + A.chromium_flags + [d]
         else:
             raise ValueError(name)
         if name == "libreoffice":

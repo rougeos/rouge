@@ -127,3 +127,29 @@ pub fn type_text(state: &mut Comp, text: &str, kind: &str, codes: &[u32], send: 
     Ok(serde_json::json!({"ok": true, "reads_as": back, "keyboards": boards.iter().filter(|b| b.is_alive()).count(),
         "keys": strokes.len(), "remembered": remembered, "us": started.elapsed().as_micros() as u64}))
 }
+
+/// The other ways, for a program that cannot be typed to: the text put on the
+/// clipboard by the compositor and Control-V sent; or, where text input is
+/// offered, the text committed to the field that asked.
+pub fn paste(state: &mut Comp, text: String) -> serde_json::Value {
+    use smithay::{backend::input::KeyState as Key, input::keyboard::Keycode, wayland::selection::data_device::set_data_device_selection};
+    state.trial_clipboard = text;
+    let types = ["text/plain;charset=utf-8", "text/plain", "UTF8_STRING"].map(String::from).to_vec();
+    set_data_device_selection::<Comp>(&state.dh.clone(), &state.seat.clone(), types, ());
+    for (code, pressed) in [(29u32, Key::Pressed), (47, Key::Pressed), (47, Key::Released), (29, Key::Released)] {
+        state.key_input(Keycode::new(code + 8), pressed, InputTime::now());
+    }
+    serde_json::json!({"ok": true})
+}
+
+pub fn insert(state: &mut Comp, text: String) -> serde_json::Value {
+    use smithay::wayland::text_input::TextInputSeat;
+    let input = state.seat.text_input().clone();
+    let mut to = 0;
+    input.with_active_text_input(|i, _| {
+        i.commit_string(Some(text.clone()));
+        to += 1;
+    });
+    input.done(false);
+    serde_json::json!({"ok": true, "to": to})
+}
