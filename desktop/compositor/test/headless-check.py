@@ -23549,6 +23549,19 @@ def blur_look(renderer, target, work):
                 check(changes[False][0] <= changes[True][0] + 1 and changes[False][1] <= changes[True][1] + 0.1,
                       f"{name}: {kind} moving a pixel a frame: the picture changes by {changes[False][0]} of 255 at most, {changes[False][1]:.3f} in the middle; "
                       f"the old way {changes[True][0]} and {changes[True][1]:.3f}")
+            # A material at the screen's own edges: the enlarged picture ends there.
+            if bare and scale != 2:
+                front.close()
+                probes.remove(front)
+                front, at = opened("toplevel 800 420 03000000")
+                x0, y0, x1, y1 = (round(v * scale) for v in (at["x"], at["y"] + 101, at["x"] + at["width"], at["y"] + 125))
+                front(f"material win rects 0 101 {at['width']} 24 0")
+                settled(lambda: front("material win commit"))
+                settled(lambda: behind("paint halves 1"))
+                old, new = shown(True, f"halves-s{scale}-edge-old"), shown(False, f"halves-s{scale}-edge-new")
+                most = apart(old, new)[0]
+                check(at["x"] == 0 and x1 == len(old[0]) // 4 and most <= 3,
+                      f"{name}: a strip over the screen's whole width has at its ends what is behind them: {most} of 255 from the old way at most (want 3), {at['width']} points at {at['x']}")
         finally:
             for pr in probes:
                 pr.close()
