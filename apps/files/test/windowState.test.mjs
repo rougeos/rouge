@@ -279,9 +279,9 @@ test("an interrupted migration rolls back and a newer version is left intact", a
   const windows = new FilesWindows(db);
   const key = windows.create();
   windows.save(key, left);
-  db.raw.exec("PRAGMA user_version = 5");
+  db.raw.exec("PRAGMA user_version = 6");
   assert.throws(() => new FilesWindows(db), /Unsupported/);
-  assert.equal(db.get("PRAGMA user_version").user_version, 5);
+  assert.equal(db.get("PRAGMA user_version").user_version, 6);
   assert.equal(db.get("SELECT path FROM open_windows").path, left.path);
 });
 
@@ -1529,7 +1529,7 @@ test("a v1 upgrade preserves names, other windows and unrelated tables but resto
   }), /interrupt/);
   assert.equal(db.get("PRAGMA user_version").user_version, 1);
   const windows = new FilesWindows(db);
-  assert.equal(db.get("PRAGMA user_version").user_version, 4);
+  assert.equal(db.get("PRAGMA user_version").user_version, 5);
   assert.deepEqual(windows.keys(), ["a", "b"]);
   const observe = t.mock.fn();
   const window = windows.open("a", observe);
@@ -1559,7 +1559,7 @@ test("window sizes migrate from v3, survive restart by key and leave navigation 
   }), /interrupt/);
   assert.equal(db.get("PRAGMA user_version").user_version, 3);
   let windows = new FilesWindows(db);
-  assert.equal(db.get("PRAGMA user_version").user_version, 4);
+  assert.equal(db.get("PRAGMA user_version").user_version, 5);
   assert.equal(windows.size("a"), undefined);
   const view = windows.open("a");
   const state = view.get();
@@ -1812,7 +1812,7 @@ test("a legacy connection cannot carry proof through A to B to A or attach a lat
   assert.throws(() => old.raw.exec("INSERT INTO open_windows VALUES ('b', '', '[]', 'ascending')"));
   view.update(right);
   const before = proof(db, "a");
-  old.raw.exec("PRAGMA user_version = 5");
+  old.raw.exec("PRAGMA user_version = 6");
   pending.shift()(ids);
   await settled();
   assert.equal(proof(db, "a"), before);

@@ -16,6 +16,7 @@ import { entryBytes, originalPath, readTrashItem, type HomeTrash, type TrashItem
 import type { WindowState } from "./windowState.ts";
 
 import { movedItem, sourceMoves, transferProducer } from "./transferProducer.ts";
+import type { TransferRequests } from "./transferRequests.ts";
 import { TransferQueue, type TransferHost, type TransferProducer, type TransferRequest } from "./transferQueue.ts";
 
 export interface FolderEntry {
@@ -138,6 +139,7 @@ export class FolderCache {
     moveEntry: typeof moveWithoutReplacing = process.platform === "linux"
       ? moveWithoutReplacing : async () => ({ kind: "unsupported" }),
     transferHost?: TransferHost,
+    requests?: TransferRequests,
   ) {
     if (!isAbsolute(home)) {
       throw new TypeError("Expected an absolute Home path");
@@ -154,7 +156,7 @@ export class FolderCache {
         return this.openDirectory(path);
       }, this.refreshEdit.bind(this), this.moveSource, this.currentStamp.bind(this))
       : async () => ({ kind: "unsupported" });
-    this.transfers = new TransferQueue(produce, undefined, transferHost);
+    this.transfers = new TransferQueue(produce, undefined, transferHost, requests);
   }
 
   // A reader already displaying this folder may keep the last complete listing
