@@ -76,8 +76,8 @@ const App: FC = () => {
       <Layout>
         <Field testID="first" aria-label="First" />
         <Field testID="second" aria-label="Second" />
-        <Out aria-label={`out-new=${count}`}>{count}</Out>
-        <Out aria-label={`out-picked=${picked}`}>{picked}</Out>
+        <Out testID="out-new" aria-label={`out-new=${count}`}>{count}</Out>
+        <Out testID="out-picked" aria-label={`out-picked=${picked}`}>{picked}</Out>
         <Hint testID="hint">
           <Shortcut shortcut="Mod+N" form="text" />
         </Hint>
