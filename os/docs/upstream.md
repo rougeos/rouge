@@ -35,11 +35,19 @@ Behaviour we work around without changing the project's source. Each could be re
 
 | Project (version we pin) | What we saw | What we do instead |
 | --- | --- | --- |
+| systemd (261), a person's manager | A unit with `PrivateNetwork=` or `PrivateIPC=` and an `ExecStartPre=`: the main command cannot join the namespaces the first one made, and runs in the host's network, with a warning only ("proceeding without"). | One command in such a unit (`os/docs/service.md`; task T919). |
 | xdg-desktop-portal | It translates an app's `/var/data` and `/var/config` to `~/.var/app/<id>`, a path written into it (`src/xdp-app-info-flatpak.c`), whatever Flatpak's data directory is. With ours that path does not exist. | Nothing. It matters only to an app that hands a portal one of those two paths; the paths in its variables are right. |
 | bootc (1.17.6), composefs backend | Its check of free space before an update asks for the sum of the compressed sizes of all the target's layers (2.1 GB on 2026-12-21), whatever the update will fetch or write: an update that fetched 214 MB and wrote 485 MB was held to 2.1 GB, and one that changed most of the image wrote 4.4 GB after passing the same check. The number is too large for a small update and too small for a large one. | `rouge-update` asks the account service for the room before it starts the updater (task T262; `specs/31-folders-and-free-space.md`). |
 | ICU4X, `icu_experimental` (0.7.0) | It writes a percent in Arabic and Persian digits with the sign `%`, where Unicode's data has `٪` for those digits. | Nothing: the percent is readable. `kit-intl` shows it so (`kit/crates/intl/README.md`, "The checks"; task T171). |
 | fontconfig (2.18.4, read by 2.17.1) | `fc-cache` links its version 12 caches to the names of versions 9 to 11 (`cachemincompat`), so that older versions read them. The older reader's text form of a font's languages (`FcNameUnparseLangSet`) bounds the language bits by whole words of 32 and not by its number of languages. 2.18 added languages, and the first seven of them fall in the last word's free bits: 2.17.1 reads past the end of `fcLangCharSetIndicesInv` and often crashes. The project's own cross-version test compares lists of fonts; whether it covers such a language was not looked at. | The image step removes the links (T1169, [fonts.md](fonts.md)). A repair would be a bound in the reader, or no links across a change of the language list. |
 | Linux (7.4), `drivers/acpi/x86/s2idle.c` | On Intel computers the sleep notifications that Microsoft defined are sent with revision 1; Microsoft's page gives 0. One desktop's fans stand still after a sleep, likely for this reason (not proven). | The firmware is not told of a sleep on the listed models (spec 22, section 12.7; T1574). |
+
+## Changes of others that we carry until they are merged
+
+| Project (version we pin) | Patch | What it is | Size | Carried since | State |
+| --- | --- | --- | --- | --- | --- |
+| xwayland-satellite (0.8.3) | `os/patches/xwayland-satellite/0001-wayland-to-x11-drag-and-drop.patch` | A change of others that we carry until it is merged: the project's change 534 (commit 390df894), drag and drop from a Wayland client into an X11 window (T346, T919). | 858 added lines, its own tests among them | 2026-12-26 | Not merged there. Nothing for us to report. |
+| xwayland-satellite (0.8.3) | `os/patches/xwayland-satellite/0002-tests-allow-requests-dispatched-before-polling.patch` | The project's own commit b5690b56, tests only: the harness that change 534's test was written on (T919). | 22 lines of a test | 2026-12-26 | Merged there after 0.8.3; dropped with the next release. |
 
 ## Ours to carry
 

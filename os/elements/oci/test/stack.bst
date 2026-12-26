@@ -87,6 +87,10 @@ depends:
 # the socket and the unit of the framework's kit-artwork, which kit/system.bst
 # builds. dev/TEST image only, with the framework.
 - services/now-playing/now-playing.bst
+# An X server of its own for each X11 app (task T919, os/docs/x11-apps.md):
+# templates that nothing in the image starts. TEST/dev image only until both
+# outside readings are done.
+- services/x11/x11.bst
 # The power modes of the battery menu (task T899, os/docs/power-modes.md).
 # TEST/dev image only until a mode has been seen to reach a real processor.
 - rouge/power-modes.bst

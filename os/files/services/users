@@ -33,6 +33,7 @@ rouge-apps               person   services/apps/apps.bst
 rouge-portal             person   services/portal/portal.bst
 rouge-power              person   services/power/power.bst
 rouge-now-playing        person   services/now-playing/now-playing.bst
+rouge-x11                person   services/x11/x11.bst
 rouge-secrets            person   services/secrets/secrets.bst
 
 # Names the base already uses (its own units, programs and folders): no

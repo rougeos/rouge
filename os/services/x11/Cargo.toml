@@ -1,0 +1,21 @@
+[package]
+name = "rouge-x11"
+version = "0.1.0"
+edition = "2021"
+license = "MIT"
+description = "Refuses a Wayland connection that is not an app's own security context (os/docs/x11-apps.md)"
+publish = false
+
+[[bin]]
+name = "context-check"
+path = "src/main.rs"
+
+[dependencies]
+# None: the Rust standard library only.
+
+[profile.release]
+debug = false
+strip = true
+panic = "abort"
+
+[workspace]

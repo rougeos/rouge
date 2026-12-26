@@ -124,6 +124,9 @@ BOUND = [
     "usr/lib/systemd/system/timers.target.wants/{name}-*.timer",
     "usr/lib/systemd/user/{name}.service",
     "usr/lib/systemd/user/{name}.socket",
+    # A template that whoever needs it starts, one instance each time (T919).
+    "usr/lib/systemd/user/{name}@.service",
+    "usr/lib/systemd/user/{name}@.socket",
     "usr/lib/systemd/user/{name}-*.service",
     "usr/lib/systemd/user/{name}-*.socket",
     "usr/lib/systemd/user/default.target.wants/{name}.service",
