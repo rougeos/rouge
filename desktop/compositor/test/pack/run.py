@@ -18,6 +18,7 @@ import sys
 import tempfile
 import threading
 import time
+import traceback
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 PACK = os.path.dirname(os.path.dirname(os.path.dirname(HERE)))
@@ -184,7 +185,9 @@ class Desktop:
         hc.stop(self.comp, self.log)
         self.listener.close()
         with open(os.path.join(self.rt, "wayland-pack.log")) as f:
-            Desktop.renderer = next((line[line.find("GL Renderer"):].strip() for line in f if "GL Renderer" in line), "not told")
+            log = f.read().splitlines()
+        Desktop.renderer = next((line[line.find("GL Renderer"):].strip() for line in log if "GL Renderer" in line), "not told")
+        Desktop.last_said = log[-12:]
         self.tmp.cleanup()
 
 
@@ -366,6 +369,10 @@ def main():
             everything.append(how(scene, a.windows, a.seconds, clocks))
         except (RuntimeError, KeyError, OSError, AssertionError) as e:
             say(f"\n== {scene[0]}: NOT MEASURED: {e}")
+            where = traceback.extract_tb(e.__traceback__)[-1]
+            say(f"    at {os.path.basename(where.filename)}:{where.lineno}; the compositor's last lines:")
+            for line in getattr(Desktop, "last_said", []):
+                say(f"      {line}")
             failed += 1
             continue
         if len(everything) == 1:
