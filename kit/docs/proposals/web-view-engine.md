@@ -205,7 +205,7 @@ For A+ this means:
 - **A+ shuts in pages, not these two.** A page that breaks into one of them reaches at most what the app has: its saved sign-ins, its network, and the person's own files. Every app of ours gets `~/user` (D24, D26), and the probe read a file there from the app's sandbox. From a page's place it was not there.
 - **For an app with one sign-in page** that is little. For the browser it is every site's sign-ins, as in ordinary Chrome on Linux.
 - **Shutting them in further is later work:** the network service has a sandbox that can be switched on, and the graphics process could take file rules of its own **[inf]**. Neither holds up the first month.
-- **Or the browser gets less.** It could go without `~/user` and reach a file only when the person picks it, a switch that the app model already names (`specs/03-app-model.md`). That is a change to a default of the owner's, so it is a proposal here and not part of the plan.
+- **Or the browser gets less.** It could go without `~/user` and reach a file only when the person picks it, a switch that the app model already names (`specs/03-app-model.md`). That changes a default of the owner's (D26), so it is question 8.
 
 ### In both places
 
@@ -412,5 +412,6 @@ By when an answer holds up work. Step 1, the rest of the sandbox trial, needs no
 | 5 | An open browser goes on with the old engine. How hard does it ask to be restarted? | A quiet mark; a clear message when the hole is already in use; never by itself | Some people stay on an old engine for days |
 | 6 | H.264 and AAC: in the engine, in a package beside it, or not at all? | A package beside it, and a lawyer's reading before the first public release | The reading, and perhaps fees later. Without them many videos do not play |
 | 7 | The extension store, the list of dangerous sites and some updates are Google's services, and some need keys from Google. Do we use them? | Yes for the store and the list, after their terms are read. I have not read them | Addresses and requests go to Google, which people should be told. Without the store, extensions are installed from files |
+| 8 | Every app may read and write the person's files in `~/user` (D26). Does the browser get that too? | No: only a folder for downloads, and any other file when the person picks it or drops it on a page | Every upload goes through the picker, and saving anywhere but the downloads folder asks each time. A page saved on the disk opens only when picked. In return, a page that breaks into the engine's own processes finds the downloads and the sign-ins, and no other file of the person's |
 
 **Not asked yet:** loosening Flatpak for the engine alone (C). It comes only if step 5 shows that Chromium's pages cannot work under A+.
