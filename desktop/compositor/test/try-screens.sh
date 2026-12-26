@@ -43,6 +43,5 @@ PY
   timeout 600 python3 -I test/screens-check.py --target target/checked 2>&1 | grep -E '^(FAIL|UNJUDGED|PASS screens)' | head -30 || true
   git checkout -q -- "$2"
 }
-fault "with one screen left every event is its own" src/udev.rs 'true => u.heads.iter().find(|h| h.found.crtc == crtc && h.screen.is_set_up()).map(|h| h.id),' 'true => match u.heads.as_slice() { [one] => Some(one.id), many => many.iter().find(|h| h.found.crtc == crtc).map(|h| h.id) },'
-fault "the CRTC of a frame under way is forgotten" src/udev.rs '            u.late.push(crtc);' ''
+fault "the others are added before the first frame" src/udev.rs 'if !u.own || !u.active || u.is_waiting {' 'if !u.own || !u.active {'
 echo "=== end"
