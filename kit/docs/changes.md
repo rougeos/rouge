@@ -58,6 +58,13 @@ Each entry says what changed, and one of:
   `range`. Without a range assistive technology is told that the share is not known. `ProgressBar` has it.
 - **New. `linear` on a slide loop** (T804): `loop: { k: "slide", p, to, linear: true }` in a `style` sweeps at one
   speed; without it the sweep eases in and out, as before.
+- **New. Show in Files** (T1041; [@rouge-kit/apps](../packages/apps/README.md#show-in-files)):
+  `showInFiles` asks Files to show one measured item and says whether it did; `serveShowRequests` is Files' side,
+  with `turn.comeForward(id?)`, which returns `false` once nobody waits for the answer.
+  - **For Files:** the visit, as the README has it. Until then an asker hears `noAnswer`.
+  - **For Settings:** take both identities before and after the size, and offer the button only with both.
+- **Note. Control-Command-Q locks the screen on our desktop** (T1516; Ctrl+Super+Q), so no app is sent it, nor any
+  key that is typed at the lock.
 - **Note. On our desktop an app gets what is copied only right after a press in it** (the owner; T781). A
   field's Paste is as before: by the keys, from the menu bar and from a context menu. An app that reads what
   is copied at another time (at its start, as it comes to the front, on a timer) gets it empty, with no
@@ -151,12 +158,6 @@ Each entry says what changed, and one of:
 
 ## 2026-12-24
 
-- **New. Show in Files** (T1041; [@rouge-kit/apps](../packages/apps/README.md#show-in-files)):
-  `showInFiles` asks Files to show one measured item and says whether it did; `serveShowRequests` is Files' side,
-  with `turn.comeForward(id?)`, which returns `false` once nobody waits for the answer.
-  - **For Files:** the visit, as the README has it. Until then an asker hears `noAnswer`.
-  - **For Settings:** take both identities before and after the size, and offer the button only with both.
-
 - **Note. Escape while something is dragged is the desktop's** (T1523). A drag of files, text or a picture
   from one window to another ends with it, and nothing is dropped. The app that began the drag hears that it was
   canceled, as before, and no app gets the key. A `Draggable` inside a window is not such a drag: nothing changes
@@ -165,9 +166,6 @@ Each entry says what changed, and one of:
 - **Note. A picture of ready pixels costs one frame less** (T1506). An `Image` with `{ pixels }` (every
   `AppIcon`) that is fitted to its box no longer makes the window draw a second time when it comes or moves.
   And one sized by its insets (`absolute inset-0`) is no longer said to have no size of its own.
-
-- **Note. Control-Command-Q locks the screen on our desktop** (T1516; Ctrl+Super+Q), so no app is sent it, nor any
-  key that is typed at the lock.
 
 - **New. A shell surface tells when it gets the keyboard and loses it** (T1504): `addWindowSignalListener`
   with the surface (`SurfaceContext`) hears `focus` and `blur`, as for a window. The word comes the same way as
