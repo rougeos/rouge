@@ -180,7 +180,8 @@ def with_services():
         dark = wait_for(lambda: c.appearance() == {"colorScheme": "dark"}, 5)
         check("column.dark-mode-is-written", bool(dark), {"file": c.appearance()})
         # The tile is no control: it is there as its two texts (Dark Mode's says that texts are found).
-        check("column.no-battery-tile-without-upower", c.says("Dark Mode, On") and not c.says("Battery"), {"says_battery": c.says("Battery")})
+        is_drawn = wait_for(lambda: c.says("Dark Mode, On"), 5, 0.05)
+        check("column.no-battery-tile-without-upower", bool(is_drawn) and not c.says("Battery"), {"tiles_drawn": bool(is_drawn), "says_battery": c.says("Battery")})
 
         c.d.key(ESC)
         is_back = c.is_back()
