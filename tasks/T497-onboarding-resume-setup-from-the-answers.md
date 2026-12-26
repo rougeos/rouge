@@ -5,7 +5,7 @@ status: in-progress
 owner: apps-t497
 area: apps
 created: 2026-12-22
-updated: 2026-12-26T19:16Z
+updated: 2026-12-26T20:09Z
 blocked: Waiting for the owner to review the fixed Onboarding panel and sign-in handoff in iteration 3.
 waiting: the owner
 parent: T118
@@ -125,3 +125,5 @@ Follow D501 and T461. Coordinate with OS and Kit on which answers can be collect
   - Carry over confirmed language, keyboard, time zone, computer name, larger instructions, increased contrast and reduced motion. A preinstalled computer with no answers starts at Welcome. The current preview stays in review.
 - 2026-12-26T19:16Z OS clarified T1757. The USB choices arrive through an unprotected file on the start partition. Use only known options as suggestions. Apply accessibility from the first frame and let the person review the choices before saving them. A suggestion alone cannot complete a question.
   - Ask for the computer name on the installed system until OS defines how to carry free text. A network remains optional there.
+- 2026-12-26T20:09Z T1769 compared 32 restarts using generated choices. The next question follows the confirmed answers. A missing list calls for another read. Keep the full locale and keyboard variant when returning to a step.
+  - OS T1757 needs a way to recover an explicit offline choice, reviewed accessibility changes and pending edits before account creation. The preview and its review stay as they are.

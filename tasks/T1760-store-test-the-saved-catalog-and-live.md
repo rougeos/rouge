@@ -5,7 +5,7 @@ status: in-progress
 owner: Store index agent
 area: apps
 created: 2026-12-26
-updated: 2026-12-26T19:36Z
+updated: 2026-12-26T20:03Z
 blocked: Awaiting OS T1707 and Kit build 31 on main. Recheck the combined patch there and send Kit one branch for the next build.
 parent: T1728
 ---
@@ -43,3 +43,4 @@ Prove that a saved listing from a retired source cannot still be used. Keep the 
 - 2026-12-26T19:36Z Coordinator reproduced both failures without the correction. The first List finished after the source mark was lost, and an open page could still accept a selection. The correction passed all 162 Store tests and 21 reader tests in each combination, plus strict types and eight controller checks.
   - Kit has offered the next shared build once T1707 and build 31 are on main. Only the root dependency lock changes outside the Store. The upstream snapshot assertion stays with T1707.
 - 2026-12-26T19:36Z blocked: Awaiting OS T1707 and Kit build 31 on main. Recheck the combined patch there and send Kit one branch for the next build.
+- 2026-12-26T20:03Z Compared the latest joint OS (c843411a5) and Kit (55a059862) branches against the local trial inputs. Neither changed the Store or its Kit reader. The desktop and image checks remain in progress. T1766 must also verify catalog origin before a new import supplies visible results.
