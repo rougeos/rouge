@@ -41,5 +41,17 @@ rm -rf /var/tmp/try && mkdir -p /var/tmp/try && tar -xzf "$KIT_JOB_FILES/$name" 
 echo "== the card's way with no card: it must say so and fail"
 if (unset XDG_RUNTIME_DIR; timeout 300 /var/tmp/try/speed/run.sh --seconds 3 --only 1w-0blur-2560) >"$W/nocard.log" 2>&1; then echo "it did not fail"; bad=1; fi
 grep "COULD NOT BE HAD" "$W/nocard.log" | cut -c1-220 || { tail -20 "$W/nocard.log"; bad=1; }
+echo "== a compositor that ends by itself (ended here, by us): the signal is named"
+python3 -I - >"$W/ended.log" 2>&1 <<'END' || true
+import importlib.util, os, signal
+spec = importlib.util.spec_from_file_location("run", "/var/tmp/try/speed/compositor/test/pack/run.py")
+run = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(run)
+desktop = run.Desktop(run.SCENES[1], "shm")
+os.kill(desktop.comp.pid, signal.SIGSEGV)
+desktop.close()
+print(run.Desktop.last_said[-1])
+END
+grep "ENDED BY ITSELF, with SIGSEGV; it had 3 windows" "$W/ended.log" || { tail -20 "$W/ended.log"; bad=1; }
 echo "JOB: bad=$bad"
 exit $bad
