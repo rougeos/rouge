@@ -43,6 +43,10 @@ on:
       - .github/workflows/kit-mac-module.yml
       # Our compositor's protocols, which the Linux backend is generated from (T258).
       - desktop/compositor/protocols/*.xml
+      # The portal service, which the part portal-dialogs runs against the framework's half of the file
+      # dialogs (T1747).
+      - desktop/portal/**
+      - '!desktop/portal/**/*.md'
       # What our unit tests read of the base system: the services' interfaces and recorded answers, how
       # its elements build the native module, and its check of an app's desktop entry (T1493).
       - os/services/*/*.varlink
@@ -232,9 +236,9 @@ jobs:
         kit() { # on.push.paths above, in the same order: a later line wins over an earlier one
           case "$1" in
             kit/apps/tasks/fixture/*) return 0 ;;
-            kit/*.md|kit/docs/*|kit/apps/canvas/docs/*|apps/*.md) return 1 ;;
+            kit/*.md|kit/docs/*|kit/apps/canvas/docs/*|apps/*.md|desktop/portal/*.md) return 1 ;;
             kit/*|package.json|package-lock.json|settings-notices.toml|os/files/license-texts/*|apps/*|tools/task|tools/task_test.py|.github/workflows/kit.yml|\
-            .github/workflows/kit-mac-module.yml|desktop/compositor/protocols/*.xml) return 0 ;;
+            .github/workflows/kit-mac-module.yml|desktop/compositor/protocols/*.xml|desktop/portal/*) return 0 ;;
           esac
           return 1
         }
@@ -343,6 +347,8 @@ jobs:
   # verdict) and handed to behaviour-2 as an artifact, whose container has its libraries (sway's).
   # On every run of kit's jobs, main or a branch (T437): when it was built only for a hand-kept
   # list of files, a branch's new part ran unjudged and its run went green.
+  # The portal service (desktop/portal) is built here too and comes in the same artifact, for the
+  # part portal-dialogs (T1747): beside the build job, it adds nothing to a verdict's time.
   compositor-arm64:
     name: compositor (arm64)
     needs: plan
@@ -376,6 +382,9 @@ jobs:
         cd ../touchpad
         cargo build --locked --profile checked -p rouge-touchpad-trace -p rouge-touchpad-replay
         cp target/checked/rouge-touchpad-trace target/checked/rouge-touchpad-replay ../compositor/target/checked/
+        cd ../portal
+        cargo build --locked --profile checked
+        cp target/checked/rouge-portal ../compositor/target/checked/
     - name: Hand it to the behaviour job
       uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
       with:
@@ -384,6 +393,7 @@ jobs:
           desktop/compositor/target/checked/rouge-compositor
           desktop/compositor/target/checked/rouge-touchpad-trace
           desktop/compositor/target/checked/rouge-touchpad-replay
+          desktop/compositor/target/checked/rouge-portal
         retention-days: 1
         if-no-files-found: error
 
