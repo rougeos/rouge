@@ -13085,8 +13085,10 @@ def shadow_reach(renderer, target, work):
             time.sleep(0.2)
             rows = pic()
             light = lambda x, y: (px(wide["x"]) < x < min(SIZE[0], px(wide["x"] + 620)) - 1 and px(wide["y"]) < y < min(SIZE[1], px(wide["y"] + 400)) - 1)
-            # The picture's corners run 24 points along a side (`corner_run`, and half its middle).
-            past, run = round(10 * scale), px(24) + 1
+            # The active window's picture runs 68 points along a side from each corner, all of them
+            # its corner's (`SHADOW_INSIDE` and `SHADOW_FADE`: the test painter reaches no further
+            # than the design); the pixel between them is what is stretched.
+            past, run = round(10 * scale), px(68) + 1
             worst, uneven, read = (0, None), (0, None), 0
             for side, cross, (a, b) in (("left", x0 - 4, (y0, y1)), ("right", x1 + 3, (y0, y1)), ("top", y0 - 4, (x0, x1)), ("bottom", y1 + 3, (x0, x1))):
                 line = [(k, (cross, k) if side in ("left", "right") else (k, cross)) for k in range(a - past, b + past)]
