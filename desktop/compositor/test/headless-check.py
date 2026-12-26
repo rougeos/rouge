@@ -22878,8 +22878,8 @@ class EdgeDesk:
         assert r["ok"], (cmd, words, r)
         return r
 
-    def say(self, line, piece=None):
-        wrote = (piece or self.desk)("feed-write " + (json.dumps(line) + "\n").encode().hex())
+    def say(self, line):
+        wrote = self.desk("feed-write " + (json.dumps(line) + "\n").encode().hex())
         assert wrote == "wrote", wrote
 
     def say_in(self):
@@ -23152,10 +23152,10 @@ def edge(renderer, target, work):
         # The other piece asked for the area too.
         with open(os.path.join(d.rt, d.name + ".log")) as f:
             refused = f.read().count("shell piece `late`: `area` refused")
-        told = d.told(d.late)
-        d.say({"area": "in", "end": d.END}, d.late)
+        wrote = d.late("feed-write " + (json.dumps({"area": "in", "end": d.END}) + "\n").encode().hex())
         time.sleep(0.3)
-        say(refused == 1 and told == [] and d.edge_in(d.row()) == 0, f"only the first piece that asks has the area: refused {refused} time in the log, told {told}, and not heard")
+        say(refused == 1 and d.told(d.late) == [] and wrote.startswith("refused") and d.edge_in(d.row()) == 0,
+            f"only the first piece that asks has the area: refused {refused} time in the log, told {d.told(d.late)}, and its feed takes no word: {wrote}")
     finally:
         d.close()
 
@@ -23235,7 +23235,7 @@ def edge_ends(renderer, target, work):
         say(d.is_at(0) and d.typed() == (1, 0), "unlocked, it is still away, and the keyboard is the window's")
 
         # The surface, and an ask that waits for it.
-        for change, again in ((f"layer-keyboard {d.COLUMN} none", f"layer-keyboard {d.COLUMN} exclusive"), (f"layer-unmap {d.COLUMN}", f"layer-map {d.COLUMN} {d.WIDE} 0 0122aa44"), (f"layer-destroy {d.COLUMN}", None)):
+        for change, again in ((f"layer-keyboard {d.COLUMN} none", f"layer-keyboard {d.COLUMN} exclusive"), (f"layer-unmap {d.COLUMN}", f"layer-draw {d.COLUMN} {d.WIDE} {SIZE[1] - d.BAR} 0122aa44"), (f"layer-destroy {d.COLUMN}", None)):
             d.into()
             backs = d.told()[-1]["backs"]
             d.desk(change)
