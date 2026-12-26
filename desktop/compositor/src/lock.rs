@@ -307,6 +307,14 @@ impl Lock {
         self.seen & self.there == self.there
     }
 
+    /// A screen is gone, or dark: there is nothing on it to wait for.
+    pub fn screen_goes(&mut self, screen: ScreenId) {
+        self.there &= !screen.bit();
+        self.queued &= !screen.bit();
+        self.seen &= !screen.bit();
+        self.say();
+    }
+
     /// A screen is added: it has shown nothing yet.
     pub fn screen_comes(&mut self, screen: ScreenId) {
         self.there |= screen.bit();
@@ -794,6 +802,27 @@ mod tests {
         l.prepare(1.0);
         l.queued(first);
         l.on_screen(first);
+        assert!(l.is_said());
+    }
+
+    #[test]
+    fn a_screen_that_goes_is_not_waited_for_and_its_place_starts_anew() {
+        let (first, second) = (ScreenId::FIRST, ScreenId::SECOND);
+        let mut l = at(Stage::Open, Start::Locked);
+        l.screen_comes(second);
+        l.on(Event::Sleep, Instant::now(), SEC);
+        l.prepare(1.0);
+        l.queued(first);
+        l.on_screen(first);
+        assert!(!l.is_said(), "the second has not shown it");
+        l.screen_goes(second);
+        assert!(l.is_said());
+        // Another in its place has shown nothing of what that one had.
+        l.screen_comes(second);
+        assert!(!l.is_said());
+        // And with none at all it is locked all the same.
+        l.screen_goes(second);
+        l.screen_goes(first);
         assert!(l.is_said());
     }
 

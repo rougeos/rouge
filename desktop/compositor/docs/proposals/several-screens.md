@@ -329,9 +329,19 @@ that of one of them, which is step 4's question.
 cover, and locked is said once every screen has it. A commit asks for a frame of the screens that show
 its surface, and of no other. The check's `screens` and `screens_own` steps hold it.
 
+**Part C** is built: screens go (`test_screen_remove`). The windows of one that goes are on the main
+screen, at the same place in proportion and in the same order, and the pointer is on the nearest point
+left. A layer surface that named the screen is closed; one that named none moves with its room to the
+next main screen. A move, a resize or a menu there ends, a drag of something goes on, and nothing is
+left counted as the gone screen's: the lock's bits, what a surface was shown through, and the output
+it was told of frames by. Apps are told the output is withdrawn and can still ask about it for 5 s.
+The last screen is not withdrawn: it stays dark, windows hear at the slow pace that they may draw, a
+locked session counts as covered, and the next screen takes over its name with its own size and
+scale. Each window that moved keeps the name of its screen and its place on it, for step 5. The
+check's `screens_go` step holds it.
+
 **Not yet, with several screens:**
 
-- A screen cannot go: part C.
 - Every screen's pass still goes through every window (`windows_shown`), so a second screen costs
   what all the windows cost: part D.
 - A window that changes screen is told the new scale at its next commit; the order of section 4 is
