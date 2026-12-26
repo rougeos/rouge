@@ -3905,6 +3905,15 @@ impl SeatHandler for Comp {
         &mut self.seat_state
     }
 
+    /// Caps Lock or Num Lock changed: every keyboard's lights say so (T1795).
+    fn led_state_changed(&mut self, _seat: &Seat<Self>, leds: smithay::input::keyboard::LedState) {
+        if let Backend::Udev(u) = &mut self.backend {
+            for keyboard in &mut u.keyboards {
+                keyboard.led_update(leds.into());
+            }
+        }
+    }
+
     fn cursor_image(&mut self, _seat: &Seat<Self>, image: CursorImageStatus) {
         // A surface that becomes the cursor is told the scale now: it may
         // have been made at another (scale.rs).
