@@ -26,7 +26,8 @@
 //! of its own over it, and still sends its closes (T662).
 //!
 //! A window with the compositor's own frame tells it only these, from the first time there is something
-//! to tell: which of its buttons do nothing ([`controls_said`]), and that it is drawn busy.
+//! to tell: which of its buttons do nothing ([`controls_said`]), that it is drawn busy, and that it is
+//! drawn dark (T828), as its title bar, that bar's title and buttons, and its shadow are then too.
 //!
 //! The requests take effect with the window's next commit, which is that frame's own: a window that
 //! turns dark is never shown with light's shadow for a frame, nor a bar that moved with its old
@@ -60,7 +61,7 @@ const RECTS_MAX: usize = 64;
 /// The windows are opened for our compositor's shape (the probe found the protocol).
 static ACTIVE: AtomicBool = AtomicBool::new(false);
 /// The app has said that a button of a window of its does nothing ([`controls_said`]), or a window was
-/// drawn busy. From then on a window with the compositor's own frame has a shape object too, for these
+/// drawn busy, or dark. From then on a window with the compositor's own frame has a shape object too, for these
 /// alone.
 static HAS_WORD: AtomicBool = AtomicBool::new(false);
 
@@ -249,7 +250,8 @@ pub(crate) fn drawn_in(slot: Slot, dark: bool, is_busy: bool) {
     let made = of(slot);
     made.is_dark.set(dark);
     made.is_busy.set(is_busy);
-    if is_busy {
+    // (Light needs no word: it is what the compositor takes a window for that has said nothing.)
+    if is_busy || dark {
         HAS_WORD.store(true, Ordering::Relaxed);
     }
 }
@@ -291,9 +293,9 @@ fn current(slot: Slot, last: Option<&Declared>) -> Declared {
     let may = crate::window::controls(slot);
     let (is_close_off, is_minimize_off) = (!may.closable, !may.minimizable);
     let made = of(slot);
-    let is_busy = made.is_busy.get();
+    let (dark, is_busy) = (made.is_dark.get(), made.is_busy.get());
     if !active() {
-        return Declared { is_close_off, is_minimize_off, is_busy, ..Declared::default() };
+        return Declared { dark, is_close_off, is_minimize_off, is_busy, ..Declared::default() };
     }
     let parts: Vec<(Part, [f32; 4])> = made.parts.borrow().values().map(|(p, l)| (*p, l.get())).collect();
     let shown = |r: &[f32; 4]| r[2] > 0.0 && r[3] > 0.0;
@@ -347,7 +349,7 @@ fn current(slot: Slot, last: Option<&Declared>) -> Declared {
             Some(rects)
         }
     };
-    Declared { radius: radius(slot), controls, region, dark: made.is_dark.get(), is_close_off, is_minimize_off, is_busy }
+    Declared { radius: radius(slot), controls, region, dark, is_close_off, is_minimize_off, is_busy }
 }
 
 thread_local! {

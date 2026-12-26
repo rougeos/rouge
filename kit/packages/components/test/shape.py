@@ -27,7 +27,9 @@ inspect tree:
   answered, the probe's connection is closed before the window's is opened;
 - a frame and its shape are shown together (T812): when the window turns dark, and light again, the
   app tells the compositor before that frame's own commit, by its own requests in their order, on
-  the processor and on the GPU.
+  the processor and on the GPU;
+- in the compositor's own frame (T828), a window that turns dark says that, and nothing else of its shape,
+  with the frame that is dark, and light again; one that has only ever been light says nothing.
 
 Then the same app in the session's compositor, which has no such protocol: nothing changes
 (the inspect interface's `window`: not shaped, not frameless).
@@ -98,13 +100,13 @@ def stop(comp, log, log_path, saved_as):
     shutil.copy(log_path, os.path.join(saved, saved_as))
 
 
-def open_app(n, rt, display, extra_env=None, size=APP_SIZE, cwd=KIT, painter="cpu"):
+def open_app(n, rt, display, extra_env=None, size=APP_SIZE, cwd=KIT, painter="cpu", args=("--title-bar", "hidden")):
     # Opened as the person opens one, with a token for a press (T511): in front of those open.
     # The compositor's own socket, whatever `display` goes through (a proxy).
     [control] = glob.glob(os.path.join(rt, "*.control"))
     token = ask(control, {"cmd": "test_token"})["token"]
     env = dict(XDG_RUNTIME_DIR=rt, WAYLAND_DISPLAY=display, XDG_ACTIVATION_TOKEN=token, **(extra_env or {}))
-    a = App(bundle=BUNDLE, size=size, n=n, painter=painter, env=env, cwd=cwd, args=("--title-bar", "hidden"))
+    a = App(bundle=BUNDLE, size=size, n=n, painter=painter, env=env, cwd=cwd, args=args)
     # The first frame can take long on a software GPU (drawn_on.py).
     a.wait_first_frame(30 if painter == "cpu" else 90)
     a.wait_sockets()
@@ -592,6 +594,31 @@ def run_order(work):
             stop(comp, log, log_path, f"compositor-order-{painter}.log")
 
 
+def run_framed(work):
+    """T828: a window in the compositor's own frame says that it is dark, which the frame follows."""
+    name = "kit-shape-framed"
+    comp, log, log_path, rt, ctl = start(1, work, name)
+    a = None
+    try:
+        a = open_app(42, rt, name, extra_env={"WAYLAND_DEBUG": "client"}, args=())
+        w = wait_for(lambda: the_window(ctl), 10)
+        time.sleep(0.5)
+        said = [r for r in requests(a.err_path) if "rouge_window_shape" in r]
+        check("shape.framed.light", w and w.get("decorated") is True and not w.get("shape") and not said, {"window": w, "said": said[:4]})
+        shape = lambda: (the_window(ctl) or {}).get("shape") or {}
+        for dark in (True, False):
+            ok, seen = told_first(a, lambda: a.inspect.call("appearance", dark=dark), "set_appearance", int(dark))
+            now = wait_for(lambda: shape() if shape().get("dark") is dark else None, 5) or shape()
+            check(f"shape.framed.{'dark' if dark else 'light-again'}", ok and now.get("dark") is dark and not now.get("radius") and the_window(ctl).get("decorated") is True,
+                  dict(seen, shape=now))
+    except Exception as e:  # noqa: BLE001
+        check("shape.framed.ran", False, repr(e))
+    finally:
+        if a:
+            a.stop()
+        stop(comp, log, log_path, "compositor-framed.log")
+
+
 def run_elsewhere():
     """The session's compositor, which has no shape protocol: the window as before."""
     a = None
@@ -627,6 +654,7 @@ def main():
             run(scale, work)
         run_probe(work)
         run_order(work)
+        run_framed(work)
         run_elsewhere()
     finally:
         shutil.rmtree(work, ignore_errors=True)

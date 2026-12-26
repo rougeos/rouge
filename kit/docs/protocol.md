@@ -386,7 +386,8 @@ window's own controls go (`window_controls`), and says how round the window's co
   backend declares again what changed (a resize, a change of layout, light to dark) just before it
   hands a frame over, so that the frame and its shape are shown together. A maximized or fullscreen window keeps its
   declaration; the compositor decides what applies (no radius when maximized, nothing in full
-  screen). Before the window opens, the backend asks the compositor in a connection of its own
+  screen). A window that keeps the compositor's frame says there only that it is drawn dark (T828),
+  that a button does nothing, or that it is drawn busy, each from the first time it is so. Before the window opens, the backend asks the compositor in a connection of its own
   whether it offers the protocol, and closes it; a compositor that does not answer within 300 ms
   is taken as one without it, and the app says so in one line.
 - **Linux elsewhere, and other platforms for now:** nothing changes. The window keeps its frame,
