@@ -4606,9 +4606,12 @@ def windows_come_back(renderer, target, work):
     if renderer != "pixman":
         return
     rt = os.path.join(work, renderer + "-windows-back")
-    kept, entries, folder, tools, creds = (os.path.join(rt, d) for d in ("state", "entries", "shell.d", "bin", "creds"))
-    for d in (rt, kept, entries, folder, tools, creds):
+    entries, folder, tools, creds = (os.path.join(rt, d) for d in ("entries", "shell.d", "bin", "creds"))
+    for d in (rt, entries, folder, tools, creds):
         os.mkdir(d, 0o700)
+    # (In memory, where it can be: how long a disk takes is said by the cases that ask about it.)
+    memory = "/dev/shm"
+    kept = tempfile.mkdtemp(prefix="rouge-compositor-check-", dir=memory if os.access(memory, os.W_OK) else rt)
     FILM, TERM, MANY, LAST = (f"org.example.{n}" for n in ("Film", "Term", "Many", "Last"))
     for id in (FILM, TERM, MANY, LAST):
         open(os.path.join(entries, id + ".desktop"), "w").close()
@@ -4756,7 +4759,10 @@ def windows_come_back(renderer, target, work):
         s = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
         s.connect(os.path.join(rt, "rouge-compositor", "session"))
         s.settimeout(within)
-        s.sendall(text)
+        try:
+            s.sendall(text)
+        except (BrokenPipeError, ConnectionResetError):
+            pass  # (It was one too many, or too long, and is closed already: `answer` tells.)
         return s
 
     def answer(s):
@@ -5120,7 +5126,7 @@ def windows_come_back(renderer, target, work):
         # What the guard's mark says of a start, and of an end that nobody told.
         fills()
         begin(permit=good(), behind=True)
-        r = marks()
+        r = wait_for(marks, 3)
         end(kill=True)
         begin()
         says(r == (False, True) and comes(([FILM], [])) == ([FILM], []), f"a start that ends before any app could be started is no restore that went wrong: {r}, {told()}")
@@ -5153,6 +5159,7 @@ def windows_come_back(renderer, target, work):
         last = app(LAST)
         last("s open l 200 100 aa5533 server")
         s = call()
+        wait_for(lambda: places()["restore"]["ends"], 1)
         last("s close l")
         r = answer(s), on_disk() == FIVE, marks()
         wait_for(lambda: marks() == (False, False), 5)
@@ -5187,8 +5194,7 @@ def windows_come_back(renderer, target, work):
         begin(slow=700)
         film = app(FILM)
         r = film(f"s waiting {ids[FILM]}")
-        time.sleep(1)
-        r = r, film("s told"), told()
+        r = r, wait_for(lambda: film("s told"), 3), told()
         says(r == ("", "two one done", ([], [])), f"and one that asks before the record is read as that is: {r}")
         end()
         fills()
@@ -5725,6 +5731,7 @@ def windows_come_back(renderer, target, work):
             end()
         listener.close()
         note.close()
+        shutil.rmtree(kept, ignore_errors=True)
 
 
 def seen_through(renderer, ctl, sh, a, probe):
