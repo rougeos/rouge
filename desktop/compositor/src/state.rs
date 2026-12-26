@@ -223,6 +223,7 @@ pub struct Comp {
     pub contexts: crate::sandbox::Contexts,
     /// Who is told that nobody is using the machine (idle.rs).
     pub idle: crate::idle::Idle,
+    pub away: crate::away::Away,
     /// What keeps the screen on, and which apps the person stopped (awake.rs).
     pub awake: crate::awake::Awake,
     /// How each app is, for the shell's piece that shows it (apps.rs).
@@ -547,6 +548,7 @@ impl Comp {
             peers: crate::clients::Peers::new(0),
             contexts,
             idle,
+            away: crate::away::Away::new(),
             awake,
             apps: Default::default(),
             space,

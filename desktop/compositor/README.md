@@ -1295,8 +1295,8 @@ shares no build with the renderer.
     exits 1, a bad command line 2.
 - **When nobody is using the machine** (T764, `src/idle.rs`):
   - A piece of the shell can ask to be told once nobody has used the machine for a time it names, and
-    again at the first input (`ext_idle_notify_v1`, version 2). Dimming, locking and sleeping are for
-    the pieces that ask: the compositor only tells.
+    again at the first input (`ext_idle_notify_v1`, version 2). Dimming and locking are for the pieces
+    that ask: the compositor only tells. Sleeping is the login service's, which is told too (below).
   - There are two kinds of request. The ordinary one is held back while something keeps the screen on,
     as a film does. The other counts input alone (`get_input_idle_notification`), for what should
     happen during a film too, such as the keyboard's light going out.
@@ -1319,6 +1319,19 @@ shares no build with the renderer.
   - One timer serves all requests. It wakes the machine only to tell a piece that nobody is there:
     never while someone types, and never once everyone has been told.
   - It is offered to the shell's pieces only (below, "Security notes").
+- **The machine sleeps by itself** (T1552, D430, `src/away.rs`): the login service puts it to sleep 2 minutes after
+  every session said that nobody is there.
+  - The compositor says so of its session once nobody has used the machine, and nothing has kept the screen on, for
+    the time in `/run/rouge/sleep/idle-after` (or the file that `ROUGE_IDLE_AFTER_FILE` names): one line, a whole
+    number of seconds, or `never`. The first input takes it back.
+  - The base system writes that file, and puts a new one in its place when the charger comes or goes or the setting
+    changes. A new time counts from when it comes. What was said stays said until somebody comes.
+  - No such file, or another word in it, is `never`, with a line in the log.
+  - After a wake that nobody follows it says so at once, also with `never` and while a film is on, so that the
+    2 minutes count from the wake. A sleep that was called off is no wake.
+  - It says at its start that somebody is there. One that hangs cannot take its word back, so its unit is watched
+    while it says that nobody is there, and only then (`WATCHDOG_USEC`): after 5 minutes without a sign of life,
+    of which there is one a minute, the service manager ends it and starts it anew.
 - **Keeping the screen on** (T868, D241, `src/awake.rs`):
   - Any app may ask for it, with a surface (`zwp_idle_inhibit_manager_v1`). It holds only while the last
     frame showed that surface and the session has the screen. Hidden, covered whole, or gone, it
@@ -3058,6 +3071,14 @@ read, `ROUGE_COMPOSITOR_TEST_RECORD_WRITE_MS` one that takes it for each write, 
 is Shift held, and `ROUGE_COMPOSITOR_TEST_BEHIND=1` a start behind another session, until `test_front` (all with
 test input only). Not shown here: that the kernel says so of a real keyboard, which was tried on the test PC, and
 a real session that comes to the front with Shift held.
+
+Then the machine that sleeps by itself (task T1552, `machine_sleeps`): when the login service (`LoginBus`) is told
+that nobody is there and that somebody is, by the time in the file, by a new one, by `never`, by another word and by
+no file; the wake that nobody follows, a sleep that was called off, an input before the word that the machine woke,
+and a word that is not the login service's; a film; and what the unit is told meanwhile. The signs of life come more
+often (`ROUGE_COMPOSITOR_TEST_ALIVE_MS`), and `test_idle` with `slept_ms` is a sleep of that length (both with test
+input only). Not shown here: a real sleep, and a compositor that hangs. The words to the service manager were tried
+with a program of a few lines under a real one.
 
 Then what is under the pointer (task T1039, `pointer_lookup`; [the page](docs/proposals/pointer-lookup.md)): a motion
 passes over the windows that are not near it, and each window's place is kept on it (`src/placed.rs`). Over

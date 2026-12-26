@@ -6,6 +6,7 @@ mod activation;
 mod app_scale;
 mod apps;
 mod awake;
+mod away;
 mod backend;
 mod behind;
 mod check;
@@ -589,6 +590,10 @@ fn run(args: Args, start: Instant, notify: Option<String>, credentials: Option<P
         slow = record::Slow { read: ms("ROUGE_COMPOSITOR_TEST_RECORD_MS"), write: ms("ROUGE_COMPOSITOR_TEST_RECORD_WRITE_MS") };
         state.restore.test_shift = of("ROUGE_COMPOSITOR_TEST_SHIFT").is_some();
         state.restore.test_behind = of("ROUGE_COMPOSITOR_TEST_BEHIND").is_some();
+        // The time between two signs of life (away.rs).
+        if let Some(ms) = of("ROUGE_COMPOSITOR_TEST_ALIVE_MS") {
+            state.away.alive_every = std::time::Duration::from_millis(ms.into());
+        }
     }
     state.restore.is_sign_in = is_sign_in;
     let folder = record::folder(|name| std::env::var_os(name), notify.is_some());
@@ -599,9 +604,10 @@ fn run(args: Args, start: Instant, notify: Option<String>, credentials: Option<P
     state.sessions.start(screen);
     state.restore.start(record, date);
     // Who says that the session ends. (Without them our own order to stop is the word.)
-    let _ending_file = notify.is_some().then(|| {
-        if let Err(e) = login::start(&state.handle) {
-            tracing::warn!("the login service is not asked when the machine stops: {e}");
+    let _ending_file = notify.as_ref().map(|unit| {
+        match login::start(&state.handle) {
+            Ok(login) => state.away_start(login, unit.clone(), std::env::var_os("ROUGE_IDLE_AFTER_FILE")),
+            Err(e) => tracing::warn!("the login service is not asked when the machine stops, nor told that nobody is there: {e}"),
         }
         ending::listen(&runtime, &state.handle).map_err(|e| tracing::warn!("no socket for the session's end: {e}")).ok()
     });
