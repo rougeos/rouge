@@ -1077,8 +1077,49 @@ def menus():
         a.inspect.idle(5)
         time.sleep(0.5)
         menus_checks(a)
+        trigger_keys_checks(a)
     finally:
         a.stop()
+
+
+def trigger_keys_checks(a):
+    """A menu's trigger in a dialog, by the keyboard (T1756): Space opens the menu with its first
+    item chosen, Escape closes the menu alone, Return stays the dialog's default button's, and a
+    menu that a press opened has no item chosen."""
+    def on_trigger():
+        return "asked" in focused(a)
+
+    def is_open():
+        return bool(find(a.tree(), "asked-menu"))
+
+    click(a, "ask")
+    for _ in range(3):
+        if on_trigger():
+            break
+        key("Tab")
+    was = focused(a)
+    key("space")
+    opened = is_open()
+    key("Return")
+    check("menu.space-chooses-the-first", opened and out(a, "asked") == "first" and not is_open() and on_trigger(),
+          {"focused": was, "opened": opened, "chosen": out(a, "asked"), "after": focused(a)})
+    key("space")
+    opened = is_open()
+    key("Escape")
+    check("menu.escape-closes-the-menu-alone", opened and not is_open() and bool(find(a.tree(), "ask-dlg")) and on_trigger(),
+          {"opened": opened, "menu": is_open(), "dialog": bool(find(a.tree(), "ask-dlg")), "focused": focused(a)})
+    # By a press, after one by Space: no item is chosen, so Return chooses none.
+    click(a, "asked")
+    opened = is_open()
+    before = out(a, "asked")
+    key("Return")
+    check("menu.a-press-chooses-none", opened and is_open(), {"opened": opened, "still": is_open(), "before": before, "after": out(a, "asked")})
+    if is_open():
+        key("Escape")
+    was = on_trigger()
+    key("Return")
+    check("menu.return-is-the-default-buttons", was and out(a, "answer") == "confirm" and not find(a.tree(), "ask-dlg"),
+          {"answer": out(a, "answer"), "menu": is_open()})
 
 
 def triangle_checks(a):
