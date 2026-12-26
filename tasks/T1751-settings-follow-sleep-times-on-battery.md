@@ -5,7 +5,7 @@ status: in-progress
 owner: Settings permissions agent
 area: apps
 created: 2026-12-26
-updated: 2026-12-26T18:46Z
+updated: 2026-12-26T18:48Z
 parent: T498
 ---
 
@@ -43,3 +43,4 @@ Review the visible controls through T372 before checking the installed window.
 - 2026-12-26T18:45Z Reading the revised OS description and matching it to Kit’s actual subscription and call helpers. Extending the earlier private controller in a new folder, with all replies confined to generated local sockets.
 - 2026-12-26T18:46Z The 0d6eb6567 image can report 1–604,800 seconds and zero on either source. SetTimes accepts 180–86,400 seconds and zero only on mains. Distinguishing valid readings from settable durations in the private copy.
   - At this revision Watch captures may_set when connecting, and the service polls for a disconnected reader immediately. The older 30-second watcher cleanup assumption no longer applies.
+- 2026-12-26T18:48Z OS confirmed both ranges and will document the difference on GetTimes and Watch. Settings can display a value supplied by the image without offering it as a new choice.
