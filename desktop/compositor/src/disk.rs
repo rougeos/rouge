@@ -5,15 +5,19 @@
 //!
 //! - **`wanted`:** both files as they should be: the record, with what comes back,
 //!   and the guard, with its two marks and the faults (guard.rs).
-//! - **`next`:** the one write that comes first: the record, if it is due, and then the
-//!   guard. The mark of a restore goes only once the record on the disk brings nothing
+//! - **`next`:** the one write that comes first. While the session goes on that is the
+//!   guard, so that on a slow disk no newer record keeps it from its turn. As it ends it
+//!   is the record, unless the mark of a restore is to be set first.
+//! - **The mark of a restore goes** only after the record: once one is there that was
+//!   made with no restore under way, whatever changed since, or one that brings nothing
 //!   back by itself that is not to come back.
-//! - **What a write did** is an event like any other (`Disk::wrote`). While one is under
-//!   way, and after one that failed, nobody knows what its file says. One that failed is
-//!   tried again at the next `Disk::tries`, and not before: that is the timer that the
-//!   next change starts (sessions.rs), or an end.
+//! - **What a write did** is an event like any other (`Disk::wrote`, `Became`). While one
+//!   is under way nobody knows what its file says, nor after one that failed, unless it
+//!   left the file as it was. One that failed is tried again at the next `Disk::tries`,
+//!   and not before: that is the timer that the next change starts (sessions.rs), or an
+//!   end. One that came while it was being written counts.
 //! - **The record is due** as that timer says so, as the session ends, and while a mark
-//!   waits for it.
+//!   waits for it. What is open is looked at for that alone.
 //! - **The mark of a restore** is wanted from just before the first app may start until
 //!   the last one has settled. A start takes over the one that the last session left,
 //!   until the record says what was set aside. So a start that fails before that leaves
@@ -24,7 +28,8 @@
 //!   still to come of an offer that the person took comes back like the rest.
 //! - **An end that nobody told** is on purpose too, but not in the middle of a restore:
 //!   that may be what it was stopped for. The mark and the faults stay then, and all of
-//!   it is offered at the next start.
+//!   it is offered at the next start. Before the mark was written nothing had started, so
+//!   that end sets none.
 //! - **A fault** changes nothing in the guard, and its record is one like any other.
 //! - **A record that is not to be written over** says nothing that is known, so a mark
 //!   that waits for it stays.
@@ -54,7 +59,7 @@ pub enum End {
 /// All that it depends on.
 pub struct State<'a> {
     pub places: &'a Places,
-    /// The windows that are open, from the front to the back.
+    /// The windows that are open, from the front to the back, if a record is due.
     pub open: Vec<Entry>,
     /// Those that are not here.
     pub entries: &'a Entries,
@@ -70,10 +75,12 @@ pub struct State<'a> {
 
 #[derive(Debug, PartialEq, Eq)]
 pub struct Wanted {
-    record: Kept,
+    /// None: none is due.
+    record: Option<Kept>,
     /// None: it stays as it is.
     guard: Option<Guard>,
-    is_due: bool,
+    /// The mark is for a restore that is under way, and not for the record that it waits for.
+    is_restoring: bool,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -82,11 +89,23 @@ pub enum Write {
     Guard(Guard),
 }
 
+/// What became of a write.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Became {
+    There,
+    /// It failed, and the file is as it was.
+    Not,
+    /// It failed, and nobody knows which of the two is there.
+    Unknown,
+}
+
 /// One of the two, as far as it is known.
 #[derive(Clone, Debug)]
 struct File<T> {
     /// None: nobody knows.
     says: Option<T>,
+    /// What it said before the write that is under way.
+    said: Option<T>,
     /// The last write failed, and is not tried again yet.
     rests: bool,
 }
@@ -116,11 +135,17 @@ pub struct Disk {
     is_due: bool,
     /// What is being written.
     writes: Option<Write>,
+    /// More was to be written since that was handed out.
+    is_asked: bool,
+    /// The record that is there was made with no restore under way, and none was since;
+    /// and so was the one that is being written.
+    is_settled: bool,
+    is_settling: bool,
 }
 
 impl<T> Default for File<T> {
     fn default() -> Self {
-        File { says: None, rests: false }
+        File { says: None, said: None, rests: false }
     }
 }
 
@@ -129,24 +154,35 @@ impl<T: Clone + PartialEq> File<T> {
         !self.rests && self.says.as_ref() != Some(what)
     }
 
-    fn wrote(&mut self, what: T, is_written: bool) {
-        *self = File { says: is_written.then_some(what), rests: !is_written };
+    /// A write of it is under way.
+    fn is_given(&mut self) {
+        self.said = self.says.take();
+    }
+
+    fn wrote(&mut self, what: T, became: Became, is_asked: bool) {
+        let said = self.said.take();
+        self.says = match became {
+            Became::There => Some(what),
+            Became::Not => said,
+            Became::Unknown => None,
+        };
+        self.rests = became != Became::There && !is_asked;
     }
 }
 
 pub fn wanted(s: &State) -> Wanted {
-    let record = record(s);
+    let d = s.disk;
+    let record = d.is_record_due(s.end, s.is_restoring).then(|| record(s));
     let (is_restoring, is_running) = match s.end {
         End::No => (s.is_restoring, true),
         End::Told(_) => (false, false),
-        End::Untold(_) => (s.is_restoring, false),
-        End::Fault => return Wanted { record, guard: None, is_due: true },
+        End::Untold(_) => (s.is_restoring && d.is_marked, false),
+        End::Fault => return Wanted { record, guard: None, is_restoring: s.is_restoring },
     };
-    let is_said = s.disk.record.says.as_ref().is_some_and(|r| brings_no_more(r, &record));
-    let waits = s.disk.is_marked && !is_restoring && !is_said;
-    let faults = if is_restoring || is_running { s.disk.faults.clone() } else { Vec::new() };
-    let guard = Some(Guard::new(is_restoring || waits, is_running, faults));
-    Wanted { record, guard, is_due: s.disk.is_due || !is_running || waits }
+    let is_said = d.is_settled || d.record.says.as_ref().zip(record.as_ref()).is_some_and(|(there, now)| brings_no_more(there, now));
+    let waits = d.is_marked && !is_restoring && !is_said;
+    let faults = if is_restoring || is_running { d.faults.clone() } else { Vec::new() };
+    Wanted { record, guard: Some(Guard::new(is_restoring || waits, is_running, faults)), is_restoring }
 }
 
 fn record(s: &State) -> Kept {
@@ -184,8 +220,11 @@ pub fn next(w: &Wanted, d: &Disk) -> Option<Write> {
         return None;
     }
     let guard = w.guard.as_ref().filter(|g| d.guard.is_to_say(g));
-    let record = Some(&w.record).filter(|r| w.is_due && d.access == Access::Ours && d.record.is_to_say(r));
-    record.map(|r| Write::Record(r.clone())).or_else(|| guard.map(|g| Write::Guard(g.clone())))
+    let record = w.record.as_ref().filter(|r| d.access == Access::Ours && d.record.is_to_say(r));
+    let is_marked = d.guard.says.as_ref().is_some_and(|g| g.is_restoring);
+    let is_guard_first = guard.is_some_and(|g| g.is_running || (w.is_restoring && !is_marked));
+    let record = record.filter(|_| !is_guard_first).map(|r| Write::Record(r.clone()));
+    record.or_else(|| guard.map(|g| Write::Guard(g.clone())))
 }
 
 impl Disk {
@@ -194,26 +233,43 @@ impl Disk {
         self.access = if kept.is_some() { Access::Ours } else { Access::Theirs };
         self.record.says = kept;
         self.faults.clone_from(&guard.faults);
-        self.guard_wrote(guard, is_guarded);
+        self.guard_wrote(guard, if is_guarded { Became::There } else { Became::Unknown }, false);
     }
 
-    fn guard_wrote(&mut self, guard: Guard, is_written: bool) {
-        self.is_marked = guard.is_restoring || (self.is_marked && !is_written);
-        self.is_unguarded = !is_written;
-        self.guard.wrote(guard, is_written);
+    fn guard_wrote(&mut self, guard: Guard, became: Became, is_asked: bool) {
+        self.is_marked = match became {
+            Became::There => guard.is_restoring,
+            Became::Not => self.is_marked,
+            Became::Unknown => self.is_marked || guard.is_restoring,
+        };
+        self.is_unguarded = became != Became::There;
+        self.guard.wrote(guard, became, is_asked);
     }
 
     /// Whatever is to be written is, and what failed is tried again.
     pub fn tries(&mut self) {
         (self.is_due, self.record.rests, self.guard.rests) = (true, false, false);
+        self.is_asked = self.is_writing();
+    }
+
+    /// Whether what is open now is to be looked at, for a record.
+    pub fn is_record_due(&self, end: &End, is_restoring: bool) -> bool {
+        let waits = self.is_marked && !is_restoring && !self.is_settled;
+        *end != End::No || (self.access == Access::Ours && (self.is_due || waits))
     }
 
     /// The next write, which is under way from now on.
     pub fn gives(&mut self, w: &Wanted) -> Option<Write> {
+        if w.is_restoring {
+            (self.is_settled, self.is_settling) = (false, false);
+        }
         let write = next(w, self);
         match &write {
-            Some(Write::Record(_)) => (self.record.says, self.is_due) = (None, false),
-            Some(Write::Guard(_)) => self.guard.says = None,
+            Some(Write::Record(_)) => {
+                self.record.is_given();
+                (self.is_due, self.is_settling) = (false, !w.is_restoring);
+            }
+            Some(Write::Guard(_)) => self.guard.is_given(),
             // (All that was due is there, or has failed.)
             None => self.is_due &= self.writes.is_some() || self.access == Access::NotRead,
         }
@@ -224,10 +280,18 @@ impl Disk {
     }
 
     /// What became of it.
-    pub fn wrote(&mut self, is_written: bool) {
+    pub fn wrote(&mut self, became: Became) {
+        let is_asked = std::mem::take(&mut self.is_asked);
         match self.writes.take() {
-            Some(Write::Record(kept)) => self.record.wrote(kept, is_written),
-            Some(Write::Guard(guard)) => self.guard_wrote(guard, is_written),
+            Some(Write::Record(kept)) => {
+                self.is_settled = match became {
+                    Became::There => self.is_settling,
+                    Became::Not => self.is_settled,
+                    Became::Unknown => false,
+                };
+                self.record.wrote(kept, became, is_asked);
+            }
+            Some(Write::Guard(guard)) => self.guard_wrote(guard, became, is_asked),
             None => {}
         }
     }
@@ -247,7 +311,7 @@ impl Disk {
 
     /// Whether all of it is on the disk.
     pub fn says(&self, w: &Wanted) -> bool {
-        let is_kept = self.access == Access::Theirs || self.record.says.as_ref() == Some(&w.record);
+        let is_kept = self.access == Access::Theirs || w.record.is_none() || self.record.says == w.record;
         let is_guarded = w.guard.is_none() || self.guard.says == w.guard;
         self.writes.is_none() && is_kept && is_guarded
     }
@@ -362,6 +426,9 @@ mod tests {
             (&untold, true,  Before,  on,    stays, RECORD, false, false),
             (&untold, true,  Says,    on,    stays, GUARD,  false, false),
             (&untold, true,  Says,    stays, stays, NONE,   false, true),
+            // And before the mark was there: nothing had started.
+            (&untold, true,  Before,  off,   went,  RECORD, false, false),
+            (&untold, true,  Says,    off,   went,  GUARD,  false, false),
             // A fault: the marks are as they were.
             (&fault,  true,  Before,  on,    None,  RECORD, false, false),
             (&fault,  true,  Says,    on,    None,  NONE,   false, true),
@@ -375,13 +442,13 @@ mod tests {
             let faults = if matches!(end, End::Told(_)) && !found.1 { vec![] } else { vec![DATE] };
             let guard = Guard::new(found.0, found.1, faults);
             match paper {
-                NotRead => disk.guard_wrote(guard, true),
+                NotRead => disk.guard_wrote(guard, Became::There, false),
                 Theirs => disk.opened(None, guard, marks.is_some()),
                 Before | Failed => disk.opened(Some(kept(vec![window("a")])), guard, marks.is_some()),
                 Says => disk.opened(Some(kept(vec![window("p")])), guard, marks.is_some()),
             }
             if *paper == Failed {
-                disk.record.wrote(Kept::default(), false);
+                disk.record.wrote(Kept::default(), Became::Unknown, false);
             }
             let state = State { places: &places, open: vec![window("p")], entries: &entries, is_on: true, keeps_open: None, end, is_restoring: *is_restoring, disk: &disk };
             let w = wanted(&state);
@@ -412,10 +479,62 @@ mod tests {
             let g = wanted(&state).guard.unwrap();
             (g.is_restoring, g.is_running)
         };
-        disk.guard_wrote(Guard::new(false, true, vec![]), false);
-        assert_eq!(marks(&disk), (true, false), "the record still brings back what was set aside");
-        disk.guard_wrote(Guard::new(false, true, vec![]), true);
+        for became in [Became::Not, Became::Unknown] {
+            disk.guard_wrote(Guard::new(false, true, vec![]), became, false);
+            assert_eq!(marks(&disk), (true, false), "the record still brings back what was set aside");
+        }
+        disk.guard_wrote(Guard::new(false, true, vec![]), Became::There, false);
         assert_eq!(marks(&disk), (false, false));
+        // Nor is one there that could not be set, unless nobody knows.
+        for (became, is_there) in [(Became::Not, false), (Became::Unknown, true)] {
+            disk.guard_wrote(Guard::new(true, true, vec![]), became, false);
+            assert_eq!(disk.is_marked, is_there, "{became:?}");
+        }
+    }
+
+    /// With a disk that says this of the marks, and a newer record each time that a write
+    /// is over: which one the marks are, and what they are then. All others are records.
+    #[test]
+    fn no_newer_record_keeps_the_marks_from_their_turn() {
+        let (places, entries) = (Places::default(), Entries::default());
+        let (on, off, went) = (Some((true, true)), Some((false, true)), Some((false, false)));
+        #[rustfmt::skip]
+        let rows: [(&End, bool, Marks, Option<usize>, (bool, bool)); 11] = [
+            (&End::No, true,  off,  Some(0), (true, true)),
+            (&End::No, true,  on,   None,    (true, true)),
+            // The session goes on after an end that was told.
+            (&End::No, true,  went, Some(0), (true, true)),
+            (&End::No, false, went, Some(0), (false, true)),
+            // The last write of them failed.
+            (&End::No, true,  None, Some(0), (true, true)),
+            (&End::No, false, None, Some(0), (false, true)),
+            (&End::No, false, off,  None,    (false, true)),
+            // One that goes waits for one record, and for no other.
+            (&End::No, false, on,   Some(1), (false, true)),
+            // An end that nobody told, and the mark is not known to be there.
+            (&End::Untold(vec![]), true, None, Some(0), (true, false)),
+            (&End::Untold(vec![]), true, on,   None,    (true, false)),
+            (&End::Untold(vec![]), true, off,  None,    (false, false)),
+        ];
+        for (end, is_restoring, there, at, marks) in rows {
+            let mut disk = Disk::default();
+            // (What could not be written had the mark.)
+            let (is_marked, is_running) = there.unwrap_or((*end != End::No, true));
+            disk.opened(Some(kept(vec![window("a")])), Guard::new(is_marked, is_running, vec![]), there.is_some());
+            let mut got = Vec::new();
+            for n in 0..4 {
+                let open = vec![window(&n.to_string())];
+                disk.tries();
+                let state = State { places: &places, open, entries: &entries, is_on: true, keeps_open: None, end, is_restoring, disk: &disk };
+                let w = wanted(&state);
+                assert_eq!(w.guard.as_ref().is_some_and(|g| (g.is_restoring, g.is_running) == marks), at != Some(1) || n > 0, "{end:?}, {is_restoring}, {there:?}: {n}");
+                if let Write::Guard(_) = disk.gives(&w).expect("there is always something to write") {
+                    got.push(n);
+                }
+                disk.wrote(Became::There);
+            }
+            assert_eq!(got, Vec::from_iter(at), "{end:?}, {is_restoring}, {there:?}");
+        }
     }
 
     #[test]
@@ -425,10 +544,12 @@ mod tests {
         let mut entries = Entries::from_disk(vec![window("a"), aside("t")], Verdict::ComesBack, DATE, NOW);
         entries.take_offer(NOW);
         entries.went(vec![window("o")], &[], DATE);
-        let (places, disk) = (Places::default(), Disk::default());
+        let (places, mut disk) = (Places::default(), Disk::default());
+        disk.opened(Some(Kept::default()), Guard::new(false, true, vec![]), true);
+        disk.tries();
         let has = |end: &End, is_on, keeps_open| {
             let state = State { places: &places, open: vec![window("p")], entries: &entries, is_on, keeps_open, end, is_restoring: true, disk: &disk };
-            let k = wanted(&state).record;
+            let k = wanted(&state).record.unwrap();
             assert!(k.is_on == is_on && k.entries.iter().all(|e| !e.is_taken));
             let of = |e: &Entry| if e.aside.is_some() { format!("({})", e.app) } else { e.app.clone() };
             (k.entries.iter().map(of).collect::<Vec<_>>().join(" "), k.places == places)
@@ -459,27 +580,130 @@ mod tests {
             disk.gives(&w).is_some()
         };
         assert!(!gives(&mut disk, "one"), "nothing is due");
+        let has_all = |disk: &Disk| {
+            let state = State { places: &places, open: vec![window("one")], entries: &entries, is_on: true, keeps_open: None, end: &End::No, is_restoring: false, disk };
+            disk.says(&wanted(&state))
+        };
+        assert!(has_all(&disk), "all that was due is there");
         disk.tries();
+        assert!(!has_all(&disk));
         assert!(gives(&mut disk, "one") && !gives(&mut disk, "two"), "one write at a time");
-        disk.wrote(true);
+        disk.wrote(Became::There);
         assert!(!gives(&mut disk, "two"), "the next has not been due");
         disk.tries();
         assert!(!gives(&mut disk, "one") && !gives(&mut disk, "two"), "it was due, with nothing to write");
         disk.tries();
-        assert!(gives(&mut disk, "two"));
-        disk.wrote(false);
-        assert!(!gives(&mut disk, "two") && !gives(&mut disk, "three"), "it is not tried again at once");
-        disk.tries();
-        assert!(gives(&mut disk, "two"));
-        disk.tries();
-        assert!(!gives(&mut disk, "three"));
-        disk.wrote(true);
-        assert!(gives(&mut disk, "three"), "it was due while another was written");
+        for became in [Became::Not, Became::Unknown] {
+            assert!(gives(&mut disk, "two"));
+            disk.wrote(became);
+            assert!(!gives(&mut disk, "two") && !gives(&mut disk, "three"), "it is not tried again at once");
+            disk.tries();
+        }
+        for became in [Became::There, Became::Not, Became::Unknown] {
+            disk = Disk::default();
+            disk.opened(Some(Kept::default()), Guard::new(false, true, vec![]), true);
+            disk.tries();
+            assert!(gives(&mut disk, "two"));
+            disk.tries();
+            assert!(!gives(&mut disk, "three"));
+            disk.wrote(became);
+            assert!(gives(&mut disk, "three"), "it was due while another was written, which is {became:?}");
+            disk.wrote(became);
+            assert!(!gives(&mut disk, "four"), "and it was due once");
+        }
         disk = Disk::default();
         disk.tries();
         assert!(!gives(&mut disk, "one"));
         disk.opened(Some(Kept::default()), Guard::new(false, true, vec![]), true);
         assert!(gives(&mut disk, "one"), "it was due before anything was read");
+    }
+
+    #[test]
+    fn a_guard_that_was_due_while_one_was_written_is_tried_again() {
+        let (places, entries) = (Places::default(), Entries::default());
+        let mut disk = Disk::default();
+        disk.opened(Some(Kept::default()), Guard::new(false, true, vec![]), true);
+        let gives = |disk: &mut Disk| {
+            let state = State { places: &places, open: vec![], entries: &entries, is_on: true, keeps_open: None, end: &End::No, is_restoring: true, disk };
+            let w = wanted(&state);
+            matches!(disk.gives(&w), Some(Write::Guard(_)))
+        };
+        assert!(gives(&mut disk));
+        disk.wrote(Became::Not);
+        assert!(!gives(&mut disk) && disk.guard().is_some_and(|g| !g.is_restoring));
+        disk.tries();
+        assert!(gives(&mut disk));
+        disk.tries();
+        disk.wrote(Became::Unknown);
+        assert!(gives(&mut disk), "it was due while it was written");
+        disk.wrote(Became::Unknown);
+        assert!(!gives(&mut disk) && disk.guard().is_none(), "and once");
+        disk.tries();
+        assert!(gives(&mut disk));
+        disk.wrote(Became::Not);
+        assert!(!gives(&mut disk), "it was not due since");
+    }
+
+    /// With no more room the record stays as it was, and the guard, which is small, can
+    /// still be written.
+    #[test]
+    fn a_record_that_stays_as_it_was_counts_for_what_it_says() {
+        let (places, entries) = (Places::default(), Entries::default());
+        for (there, became, marks) in [
+            ("p", Became::Not, (false, false)),
+            ("p", Became::Unknown, (true, false)),
+            // It brings back what is not to come back.
+            ("a", Became::Not, (true, false)),
+        ] {
+            let mut disk = Disk::default();
+            disk.opened(Some(kept(vec![window(there)])), Guard::new(true, true, vec![]), true);
+            let end = End::Told(kept(vec![window("p"), window("q")]));
+            let of = |disk: &Disk| wanted(&State { places: &places, open: vec![], entries: &entries, is_on: true, keeps_open: None, end: &end, is_restoring: true, disk });
+            let w = of(&disk);
+            assert!(matches!(disk.gives(&w), Some(Write::Record(_))));
+            disk.wrote(became);
+            let w = of(&disk);
+            let Some(Write::Guard(g)) = disk.gives(&w) else { panic!("the guard is next") };
+            assert_eq!((g.is_restoring, g.is_running), marks, "{there} {became:?}");
+            disk.wrote(Became::There);
+            assert!(!disk.says(&w), "who told it is not told that it is there");
+        }
+    }
+
+    /// Whatever its windows are called by then: a restore that has settled is over.
+    #[test]
+    fn a_mark_waits_for_one_record_and_no_longer() {
+        let (places, entries) = (Places::default(), Entries::default());
+        let mut disk = Disk::default();
+        disk.opened(Some(Kept::default()), Guard::new(false, true, vec![]), true);
+        let gives = |disk: &mut Disk, name: &str, is_restoring| {
+            let state = State { places: &places, open: vec![window(name)], entries: &entries, is_on: true, keeps_open: None, end: &End::No, is_restoring, disk };
+            let w = wanted(&state);
+            disk.gives(&w)
+        };
+        let is_mark = |w: Option<Write>, is_set| matches!(w, Some(Write::Guard(g)) if g.is_restoring == is_set);
+        assert!(gives(&mut disk, "1", false).is_none() && is_mark(gives(&mut disk, "1", true), true));
+        disk.wrote(Became::There);
+        // One that is handed out while the restore is under way is not enough, nor one that
+        // is not there.
+        disk.tries();
+        assert!(matches!(gives(&mut disk, "2", true), Some(Write::Record(_))));
+        assert!(gives(&mut disk, "3", false).is_none());
+        disk.wrote(Became::There);
+        assert!(matches!(gives(&mut disk, "4", false), Some(Write::Record(_))));
+        disk.wrote(Became::Unknown);
+        assert!(gives(&mut disk, "5", false).is_none(), "a second time goes by the timer");
+        disk.tries();
+        assert!(matches!(gives(&mut disk, "6", false), Some(Write::Record(_))));
+        disk.wrote(Became::There);
+        // The next one begins while the first is over: the mark is there for that then.
+        assert!(gives(&mut disk, "7", true).is_none());
+        assert!(matches!(gives(&mut disk, "8", false), Some(Write::Record(_))));
+        assert!(gives(&mut disk, "9", true).is_none());
+        disk.wrote(Became::There);
+        assert!(matches!(gives(&mut disk, "10", false), Some(Write::Record(_))));
+        disk.wrote(Became::There);
+        assert!(is_mark(gives(&mut disk, "11", false), false), "whatever is open by now");
     }
 
     /// What can happen, at any moment at which it can.
@@ -497,17 +721,21 @@ mod tests {
         Fails,
         /// A minute goes by.
         Settles,
-        /// The person's own window, and what they do with an offer.
+        /// The person's own window, whose app may call it by another name, and what they do
+        /// with an offer.
         Opens,
+        Renames,
         Closes,
         Takes,
         Dismisses,
         /// The timer of the windows' places.
         Timer,
-        /// A write is over: it is there; it is not; it is, and is said not to be.
+        /// A write is over: it is there; the file is as it was; it is one of the two, and
+        /// nobody knows which.
         Written,
         NotWritten,
         HalfWritten,
+        HalfNotWritten,
         /// An end is told, and does not come, or is taken back. They want nothing kept.
         Told,
         Back,
@@ -519,9 +747,9 @@ mod tests {
         Gone(bool),
     }
     use Event::*;
-    const EVENTS: [Event; 25] = [
-        Read, ReadFails, Front, Held, Starts, Shows, Fails, Settles, Opens, Closes, Takes, Dismisses, Timer, Written, NotWritten, HalfWritten, Told,
-        Back, ClosesAll, Stops(true), Stops(false), Faults(true), Faults(false), Gone(true), Gone(false),
+    const EVENTS: [Event; 27] = [
+        Read, ReadFails, Front, Held, Starts, Shows, Fails, Settles, Opens, Renames, Closes, Takes, Dismisses, Timer, Written, NotWritten,
+        HalfWritten, HalfNotWritten, Told, Back, ClosesAll, Stops(true), Stops(false), Faults(true), Faults(false), Gone(true), Gone(false),
     ];
 
     type Apps = BTreeSet<String>;
@@ -562,10 +790,20 @@ mod tests {
         /// The record that is there was given as an end was told, or the one being written.
         is_of_end: bool,
         is_given_at_end: bool,
+        /// One was written that was given with no restore under way, and there was none
+        /// since; or it is being written.
+        is_past: bool,
+        is_given_past: bool,
+        /// The record and the guard are to be written, or tried again, and neither has been
+        /// since.
+        is_record_asked: bool,
+        is_guard_asked: bool,
     }
 
+    /// (One that has another name by now is another.)
     fn apps<'a>(entries: impl IntoIterator<Item = &'a Entry>, is_wanted: impl Fn(&Entry) -> bool) -> Apps {
-        entries.into_iter().filter(|e| is_wanted(e)).map(|e| e.app.clone()).collect()
+        let of = |e: &Entry| if e.name == window(&e.app).name { e.app.clone() } else { format!("{} by another name", e.app) };
+        entries.into_iter().filter(|e| is_wanted(e)).map(of).collect()
     }
 
     fn is_ordinary(e: &Entry) -> bool {
@@ -573,7 +811,11 @@ mod tests {
     }
 
     impl World {
-        fn new(record: Kept, guard: Option<Guard>, is_guarded: bool) -> Self {
+        fn new(mut record: Kept, guard: Option<Guard>, is_guarded: bool) -> Self {
+            // (The person's own window has its first name again: it is told here by its app.)
+            for e in &mut record.entries {
+                e.name = window(&e.app).name;
+            }
             let (its, verdict) = Guard::after(guard.clone(), DATE);
             let is_blamed = verdict == Verdict::SetAside;
             let verdict = if is_guarded { verdict } else { Verdict::SetAside };
@@ -598,6 +840,10 @@ mod tests {
                 then: None,
                 is_of_end: false,
                 is_given_at_end: false,
+                is_past: false,
+                is_given_past: false,
+                is_record_asked: false,
+                is_guard_asked: false,
                 start: Some((its, is_guarded, verdict)),
             }
         }
@@ -636,22 +882,52 @@ mod tests {
         }
 
         fn gives(&mut self) -> bool {
-            let write = self.disk.gives(&self.wanted());
-            if let Some(Write::Record(_)) = write {
-                self.is_given_at_end = matches!(self.end, End::Told(_));
+            let (wanted, is_going_on) = (self.wanted(), self.end == End::No);
+            let is_restoring = is_going_on && self.is_restoring();
+            if is_restoring {
+                (self.is_past, self.is_given_past) = (false, false);
+            }
+            let write = self.disk.gives(&wanted);
+            match &write {
+                Some(Write::Record(_)) => {
+                    if is_going_on {
+                        assert!(!self.is_past || self.is_record_asked, "the mark waits for a second record");
+                        let has = |mark: fn(&Guard) -> bool| self.disk.guard.rests || self.guard.as_ref().is_some_and(mark);
+                        assert!(has(|g| g.is_running) && (!is_restoring || has(|g| g.is_restoring)), "a mark that is missing waits for a record");
+                    }
+                    (self.is_given_at_end, self.is_given_past) = (matches!(self.end, End::Told(_)), is_going_on && !is_restoring);
+                    self.is_record_asked = false;
+                }
+                Some(Write::Guard(_)) => self.is_guard_asked = false,
+                None if self.start.is_none() && !self.disk.is_writing() => {
+                    let is_there = |r: &Kept| self.disk.access == Access::Theirs || self.record == *r;
+                    assert!(!self.is_record_asked || wanted.record.as_ref().is_none_or(is_there), "a record that was to be written is not");
+                    assert!(!self.is_guard_asked || wanted.guard.is_none() || self.guard == wanted.guard, "a guard that was to be written is not");
+                    (self.is_record_asked, self.is_guard_asked) = (false, false);
+                }
+                None => {}
             }
             write.is_some()
         }
 
+        fn tries(&mut self) {
+            self.disk.tries();
+            (self.is_record_asked, self.is_guard_asked) = (true, true);
+        }
+
         /// What is being written is over.
-        fn writes(&mut self, is_there: bool, is_said: bool) -> Option<()> {
+        fn writes(&mut self, is_there: bool, became: Became) -> Option<()> {
             let write = self.disk.writes.clone()?;
+            let is_record = matches!(write, Write::Record(_));
             match write {
                 Write::Record(kept) if is_there => (self.record, self.is_of_end) = (kept, self.is_given_at_end),
                 Write::Guard(guard) if is_there => self.guard = Some(guard),
                 _ => {}
             }
-            self.disk.wrote(is_said);
+            if is_record {
+                self.is_past = if became == Became::There { self.is_given_past } else { self.is_past && became == Became::Not };
+            }
+            self.disk.wrote(became);
             if self.disk.is_unguarded() {
                 self.entries.set_aside_but_taken(DATE);
             }
@@ -679,6 +955,7 @@ mod tests {
                 self.entries.is_here(&e.app, e.name.as_ref(), NOW);
             }
             self.disk.opened(kept, guard, is_guarded);
+            self.tries();
             Some(())
         }
 
@@ -692,7 +969,7 @@ mod tests {
                     (w.is_in_front, w.is_held) = (true, matches!(event, Held));
                     if w.is_held {
                         w.entries.set_aside(DATE);
-                        w.disk.tries();
+                        w.tries();
                     }
                 }
                 Starts => {
@@ -715,6 +992,12 @@ mod tests {
                 }
                 Settles if is_going_on && w.is_restoring() && !w.entries.is_under_way() => (w.is_settled, w.has_begun) = (true, false),
                 Opens if w.is_in_front && w.open.iter().all(|e| e.app != "p") => w.shows("p"),
+                // (Not as one that it had, and that waits: that name is in use, sessions.rs.)
+                Renames if w.entries.kept(Vec::new()).iter().all(|e| e.app != "p") => {
+                    let name = w.open.iter_mut().find(|e| e.app == "p")?.name.as_mut()?;
+                    name.name = if name.name == "p" { "q".into() } else { "p".into() };
+                    w.aside.remove("p");
+                }
                 Closes if w.open.iter().any(|e| e.app == "p") => w.open.retain(|e| e.app != "p"),
                 Takes if is_going_on && !w.entries.offered().is_empty() => {
                     let offered: Apps = w.entries.offered().into_iter().map(String::from).collect();
@@ -724,14 +1007,15 @@ mod tests {
                     w.entries.take_offer(NOW);
                 }
                 Dismisses if is_going_on && w.entries.dismiss_offer() => {}
-                Timer => w.disk.tries(),
-                Written => w.writes(true, true)?,
-                NotWritten => w.writes(false, false)?,
-                HalfWritten => w.writes(true, false)?,
+                Timer => w.tries(),
+                Written => w.writes(true, Became::There)?,
+                NotWritten => w.writes(false, Became::Not)?,
+                HalfWritten => w.writes(true, Became::Unknown)?,
+                HalfNotWritten => w.writes(false, Became::Unknown)?,
                 Told if is_going_on => w.is_told(),
                 Back if !is_going_on => {
                     (w.end, w.keeps_open, w.then) = (End::No, None, None);
-                    w.disk.tries();
+                    w.tries();
                 }
                 ClosesAll => w.keeps_open = Some(false),
                 Stops(is_writing) => return Some(w.ends(End::Untold(Vec::new()), is_writing)),
@@ -765,24 +1049,25 @@ mod tests {
         fn is_told(&mut self) {
             self.then = Some(self.all());
             self.end = End::Told(kept(self.entries.kept(self.open.clone())));
-            self.disk.tries();
+            self.tries();
         }
 
         /// The compositor ends, as restore.rs has it end, and the next one starts.
         fn ends(mut self, end: End, is_writing: bool) -> World {
-            self.writes(is_writing, is_writing);
-            let (all, was_restoring) = (self.all(), self.is_restoring());
+            let became = if is_writing { Became::There } else { Became::Not };
+            self.writes(is_writing, became);
+            let (all, was_restoring) = (self.all(), self.is_restoring() && self.disk.is_marked);
             let is_told = self.end != End::No;
             let is_asked = is_told || end != End::Fault;
             if !is_told {
                 self.end = end;
             }
-            self.disk.tries();
+            self.tries();
             let mut n = 0;
             while self.gives() {
                 n += 1;
                 assert!(n < 9, "one that failed is tried again at once");
-                self.writes(is_writing, is_writing);
+                self.writes(is_writing, became);
                 self.is_right();
             }
             self.is_right();
@@ -816,6 +1101,7 @@ mod tests {
             if self.start.is_some() || self.disk.is_writing() {
                 return;
             }
+            assert!(self.disk.is_marked || self.guard.as_ref().is_none_or(|g| !g.is_restoring), "a mark that is there is known");
             // Nothing is under way, so all that can be done is.
             if self.end == End::No {
                 let is_waiting = self.is_in_front && self.entries.is_under_way();
@@ -834,7 +1120,7 @@ mod tests {
     }
 
     /// Every sequence of up to `LENGTH` events is walked, over as many sessions as it
-    /// takes: 127,160 states, in 5 seconds. (Twelve, 1.2 million states and a minute,
+    /// takes: 248,101 states, in 6 seconds. (Eleven, 1.4 million states and 45 seconds,
     /// found nothing more.)
     #[test]
     fn whatever_happens_in_whatever_order_the_next_start_judges_it_rightly() {

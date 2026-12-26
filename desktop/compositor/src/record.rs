@@ -46,7 +46,7 @@ use std::{
 use serde::{Deserialize, Serialize};
 
 use crate::{
-    disk::Write,
+    disk::{Became, Write},
     entries::Entry,
     guard::{self, Started},
     places::{Known, Places},
@@ -126,8 +126,8 @@ struct Slot {
     opened: Option<Opened>,
     /// What is to be written.
     given: Option<Write>,
-    /// Whether the last one is.
-    is_written: Option<bool>,
+    /// What became of the last one.
+    became: Option<Became>,
     /// Nothing more will be given.
     is_over: bool,
 }
@@ -256,15 +256,15 @@ fn put_aside(dir: &Path) -> io::Result<String> {
     Ok(name)
 }
 
-/// What is not on the disk, and what is there instead.
+/// Why it is not on the disk, and what is there instead.
 #[derive(Debug)]
-pub struct Failed(pub io::Error, pub &'static str);
+pub struct Failed(pub io::Error, pub Became);
 
 /// Whole, or not at all: aside, synced, under its name, and the folder synced.
 pub fn write(dir: &Path, name: &str, what: &impl Serialize) -> Result<(), Failed> {
-    replace(dir, name, what).map_err(|e| Failed(e, "the last ones written stay"))?;
+    replace(dir, name, what).map_err(|e| Failed(e, Became::Not))?;
     let synced = File::open(dir).and_then(|d| d.sync_all());
-    synced.map_err(|e| Failed(e, "they are in the file, but the ones before may be there again after a power cut"))
+    synced.map_err(|e| Failed(e, Became::Unknown))
 }
 
 fn replace(dir: &Path, name: &str, what: &impl Serialize) -> io::Result<()> {
@@ -349,12 +349,16 @@ fn writes(dir: &Path, shared: &Shared, slow: Slow, tells: &dyn Fn()) {
             Write::Guard(guard) => (guard.write(dir).err(), &mut had_guard_failed, "the guard against a restore that fails cannot be written"),
         };
         // (Once, until one succeeds.)
-        if let Some(Failed(e, what_is_there)) = failed.as_ref().filter(|_| !*had_failed) {
+        if let Some(Failed(e, became)) = failed.as_ref().filter(|_| !*had_failed) {
+            let what_is_there = match became {
+                Became::Unknown => "they are in the file, but the ones before may be there again after a power cut",
+                _ => "the last ones written stay",
+            };
             tracing::warn!("{what} ({e}); {what_is_there}");
         }
         *had_failed = failed.is_some();
-        let is_written = failed.is_none();
-        shared.set(|s| s.is_written = Some(is_written));
+        let became = failed.map_or(Became::There, |f| f.1);
+        shared.set(|s| s.became = Some(became));
         tells();
     }
 }
@@ -372,12 +376,12 @@ impl Record {
 
     /// The next, once the last one is over.
     pub fn write(&self, write: Write) {
-        self.0.set(|s| (s.given, s.is_written) = (Some(write), None));
+        self.0.set(|s| (s.given, s.became) = (Some(write), None));
     }
 
-    /// Whether what was given last is on the disk, once: None if that is not known by then.
-    pub fn wrote(&self, within: Duration) -> Option<bool> {
-        self.had(within, |s| &mut s.is_written)
+    /// What became of what was given last, once: None if that is not known by then.
+    pub fn wrote(&self, within: Duration) -> Option<Became> {
+        self.had(within, |s| &mut s.became)
     }
 }
 
@@ -446,14 +450,14 @@ pub mod tests {
         Kept { places, entries: names.iter().map(entry).collect(), is_on: false }
     }
 
-    /// Whether it is written, once that is known.
-    fn is_written(r: &Record, write: Write) -> bool {
+    /// What becomes of it, once that is known.
+    fn became(r: &Record, write: Write) -> Became {
         r.write(write);
         r.wrote(SOON).unwrap()
     }
 
     fn is_kept(r: &Record, names: &[&str]) -> bool {
-        is_written(r, Write::Record(kept(names)))
+        became(r, Write::Record(kept(names))) == Became::There
     }
 
     fn there(dir: &Folder) -> Option<Kept> {
@@ -496,7 +500,7 @@ pub mod tests {
         let dir = Folder::new("longest");
         let (_, record) = starts(&dir);
         let all = Kept { places: places::longest(), entries: entries::longest(), is_on: true };
-        assert!(is_written(&record, Write::Record(all.clone())));
+        assert_eq!(became(&record, Write::Record(all.clone())), Became::There);
         let length = fs::metadata(dir.0.join(NAME)).unwrap().len();
         assert!(length <= MAX && length > MAX / 4, "{length}");
         let again = there(&dir).unwrap();
@@ -563,9 +567,9 @@ pub mod tests {
         assert!(!is_kept(&record, &["two"]) && there(&dir) == Some(kept(&["one"])));
         // (The guard is another file.)
         let guard = |is_restoring| Write::Guard(Guard::new(is_restoring, true, vec![DATE]));
-        assert!(is_written(&record, guard(true)));
+        assert_eq!(became(&record, guard(true)), Became::There);
         fs::create_dir(in_the_way("guard.json")).unwrap();
-        assert!(!is_written(&record, guard(false)));
+        assert_eq!(became(&record, guard(false)), Became::Not);
         fs::remove_dir(in_the_way("guard.json")).unwrap();
         // It ended with the mark there, and with a fault.
         assert_eq!(starts(&dir).0.start.guard.faults, [DATE, DATE]);
@@ -583,24 +587,24 @@ pub mod tests {
         assert!(record.wrote(Duration::from_millis(1)).is_none());
         record.0.set(|s| s.is_over = true);
         writes(&dir.0, &record.0, Slow::default(), &|| ());
-        assert!(record.wrote(Duration::ZERO) == Some(true) && there(&dir) == Some(kept(&["one"])));
+        assert!(record.wrote(Duration::ZERO) == Some(Became::There) && there(&dir) == Some(kept(&["one"])));
     }
 
     #[test]
-    fn the_log_says_what_is_there_after_a_write_that_failed() {
+    fn it_is_known_what_is_there_after_a_write_that_failed() {
         use std::os::unix::fs::PermissionsExt;
         let dir = Folder::new("words");
-        let words = |dir: &Folder, names: &[&str]| write_kept(&dir.0, &kept(names)).err().map(|f| f.1.contains("they are in the file"));
-        assert_eq!(words(&dir, &["one"]), None);
+        let failed = |dir: &Folder, names: &[&str]| write_kept(&dir.0, &kept(names)).err().map(|f| f.1);
+        assert_eq!(failed(&dir, &["one"]), None);
         fs::create_dir(dir.0.join(format!("{NAME}{NEW}"))).unwrap();
-        assert_eq!(words(&dir, &["two"]), Some(false));
+        assert_eq!(failed(&dir, &["two"]), Some(Became::Not));
         assert_eq!(there(&dir), Some(kept(&["one"])));
         fs::remove_dir(dir.0.join(format!("{NAME}{NEW}"))).unwrap();
         // It can be written to, and not opened to be synced (but by root).
         fs::set_permissions(&dir.0, fs::Permissions::from_mode(0o300)).unwrap();
-        let (is_refused, said) = (File::open(&dir.0).is_err(), words(&dir, &["three"]));
+        let (is_refused, what) = (File::open(&dir.0).is_err(), failed(&dir, &["three"]));
         fs::set_permissions(&dir.0, fs::Permissions::from_mode(0o700)).unwrap();
-        assert_eq!((said, there(&dir)), (is_refused.then_some(true), Some(kept(&["three"]))));
+        assert_eq!((what, there(&dir)), (is_refused.then_some(Became::Unknown), Some(kept(&["three"]))));
     }
 
     #[test]

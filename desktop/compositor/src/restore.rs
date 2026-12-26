@@ -226,6 +226,11 @@ impl Restore {
         self.started.0 + now.saturating_sub(self.started.1).as_secs()
     }
 
+    /// Whether an app may start by itself, or has, and the last one has not settled.
+    fn is_restoring(&self) -> bool {
+        self.is_under_way || self.now() < self.settles
+    }
+
     pub fn is_kept(&self) -> bool {
         self.record.is_some()
     }
@@ -325,8 +330,8 @@ impl Comp {
         if !r.disk.is_writing() {
             return true;
         }
-        let Some(is_written) = r.record.as_ref().and_then(|record| record.wrote(within)) else { return false };
-        r.disk.wrote(is_written);
+        let Some(became) = r.record.as_ref().and_then(|record| record.wrote(within)) else { return false };
+        r.disk.wrote(became);
         let date = r.date_at(r.now());
         if r.disk.is_unguarded() && r.entries.set_aside_but_taken(date) {
             self.sessions.changed();
@@ -430,14 +435,17 @@ impl Comp {
     /// What is so now, for what the disk should say (disk.rs).
     fn wanted(&self) -> Wanted {
         let r = &self.restore;
+        let is_restoring = r.is_restoring();
+        // (What an end that was told keeps is known.)
+        let is_looked_at = !matches!(r.end, End::Told(_)) && r.disk.is_record_due(&r.end, is_restoring);
         disk::wanted(&State {
             places: self.sessions.places(),
-            open: self.entries_open(),
+            open: if is_looked_at { self.entries_open() } else { Vec::new() },
             entries: &r.entries,
             is_on: r.is_on(),
             keeps_open: r.keeps_open.map(|(_, on)| on),
             end: &r.end,
-            is_restoring: r.is_under_way || r.now() < r.settles,
+            is_restoring,
             disk: &r.disk,
         })
     }
@@ -446,7 +454,8 @@ impl Comp {
     /// it is on the disk, or once they wait no longer.
     fn disk_follows(&mut self, now: Duration) {
         let is_told = if self.restore.is_kept() {
-            if !self.restore.is_ending() {
+            let r = &self.restore;
+            if !r.is_ending() && r.disk.is_record_due(&r.end, r.is_restoring()) {
                 self.places_noted(false);
             }
             let wanted = self.wanted();
