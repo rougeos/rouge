@@ -448,7 +448,7 @@ Measured on 2026-12-17 (arm64; the unsplit job of runs on `main` before the spli
 | `main` (the main test app: controls, menus, rings) | about 150 s | 1 |
 | `menus` (until T125 `menus24`, the menus again at 24 pt rows; now the menu bar, the select, the one row size and the tooltip), `desktop` | about 33 s and 35 s (`menus24`) | 1 (`menus`), 2 (`desktop`) |
 | `tables` | about 30 s | 1 |
-| `prototypes` | 92 to 96 s; 278 to 299 s on 2026-12-26 (hosted), its limit 420 (T1640) | 1; 6 now |
+| `prototypes` | 92 to 96 s; 278 to 299 s on 2026-12-26 (hosted), 226 s since T1640 the same day; its limit 420 | 1; 6 now |
 | `settled`, `prototypes-settled` | 33 s and 40 s | 2 (`settled`, since T418), 1 |
 | `lists` (54 of its 111 checks glide, about 4.3 s each) | 259 to 290 s; 308 s on 2026-12-18 | 2 |
 | `caret` (the caret's height, from T048) | 24 s | 2 |
@@ -774,6 +774,25 @@ T359 also cut the caret checks' time without changing what they check. They had 
 keys one call a key, each followed by a fixed 0.25 s: 408 keys in the selection's shape alone.
 They now send each list of keys in one call, 30 ms apart, in the same order. On the remote
 machine the part took 291.1 s before and 172.8 s after, with the same 84 PASS and no FAIL.
+
+T1640 cut the prototypes' part the same way: of its 299 s, 229 were fixed waits, and starting all
+its windows took 5. An input whose effect the check reads next now waits for the app instead
+(`Answered` in `apps/prototypes/test/behaviour.py`):
+
+- A frame asked for after the input is on the screen. The display system sends the app its input
+  and the word that a frame was shown in order, so the input has been read by then.
+- The app has answered it, nothing moves, and a second frame holds nothing newer.
+
+An input after which something must not happen keeps the fixed wait, as only time can say that. So
+does every recording of frames.
+
+On a hosted runner (arm64) it took 299.8 s before and 225.5 to 226.0 s in three rounds after, with
+the same 303 names, 298 PASS and 5 UNJUDGED in each. On the remote machine it took 270.8 s before
+and 191 s after, with 303 PASS each time. On the hosted runner with every processor kept busy it
+took 390.9 s before and 329.7 s after; there the fixed waits failed once (a key read before it had
+arrived), and the new ones did not.
+
+With eleven faults put into the apps, the same 34 checks fail in the old form and in the new one.
 
 Measured and left as they are:
 
