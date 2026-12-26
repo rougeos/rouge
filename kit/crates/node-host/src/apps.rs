@@ -178,6 +178,19 @@ impl OpenRequest {
         self.0.for_press(taken.unwrap_or_else(|| Box::new(|_| std::sync::mpsc::channel().1)));
     }
 
+    /// No press goes with it, not even the one the app answers now: what opens comes up behind.
+    #[napi]
+    pub fn without_press(&self) {
+        // (A token that never comes.)
+        self.0.for_press(Box::new(|_| std::sync::mpsc::channel().1));
+    }
+
+    /// Of a start: the app runs already (`kit_core::apps::Request::runs_already`).
+    #[napi]
+    pub fn runs_already(&self) {
+        self.0.runs_already();
+    }
+
     /// Gives the request up: what became of each file, in their order.
     #[napi]
     pub fn give_up(&self) -> Vec<AppsAnswer> {

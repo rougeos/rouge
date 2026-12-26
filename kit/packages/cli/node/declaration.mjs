@@ -29,6 +29,9 @@
 // - `areaSurface`: with `readsShellFeed`, the name of the piece's shell surface that the compositor
 //   shows beside the desktop's end edge as it moves that edge in (T1731; docs/shell-surfaces.md):
 //   `kit-react shell-piece` writes `area = <id>.<name>`. One piece only.
+// - `restoresApps`: with `readsShellFeed`, true for the one piece that starts the apps of the last
+//   session again (T426; docs/proposals/restoring-apps.md): `kit-react shell-piece` writes
+//   `restores = yes`. One piece only.
 // - `minSize`: `[width, height]` in points, the smallest the app's window may be made; none: kit's
 //   default (420 by 400), lowered to the window's size. Only for an app with a window.
 // - `size`: `[width, height]` in points, the window's first size, at least `minSize` on each side;
@@ -82,7 +85,7 @@ export const APP_ID_NAMESPACE = "com.rougeos";
 
 /** Every field of the declaration. A package and an app's files in the image refuse any other
  *  (refuseUnknownFields): a new field is added here and in readDeclaration. */
-export const DECLARED_FIELDS = ["id", "name", "summary", "description", "icon", "hasWindow", "hasSurfaces", "readsShellFeed", "takesSystemKeys", "locksScreen", "launcherSurface", "areaSurface", "minSize", "size", "titleBar", "isListedInCanvas", "runsWithoutWindow", "actions", "opens", "opensWithin", "links", "opensReadOnly"];
+export const DECLARED_FIELDS = ["id", "name", "summary", "description", "icon", "hasWindow", "hasSurfaces", "readsShellFeed", "takesSystemKeys", "locksScreen", "restoresApps", "launcherSurface", "areaSurface", "minSize", "size", "titleBar", "isListedInCanvas", "runsWithoutWindow", "actions", "opens", "opensWithin", "links", "opensReadOnly"];
 
 /** The most kinds an app may declare in kit.opens: the native side's bound
  *  (crates/core/src/opens.rs, MAX_DECLARED), which refuses more and opens nothing. A test on each
@@ -199,6 +202,8 @@ export function readDeclaration(dir = process.cwd()) {
   if (kit.takesSystemKeys === true && kit.readsShellFeed !== true) throw new Error(`${file}: kit.takesSystemKeys comes on the compositor's feed, so it needs kit.readsShellFeed`);
   if (kit.locksScreen !== undefined && typeof kit.locksScreen !== "boolean") throw new Error(`${file}: kit.locksScreen must be true or false`);
   if (kit.locksScreen === true && kit.readsShellFeed !== true) throw new Error(`${file}: kit.locksScreen is asked for on the compositor's feed, so it needs kit.readsShellFeed`);
+  if (kit.restoresApps !== undefined && typeof kit.restoresApps !== "boolean") throw new Error(`${file}: kit.restoresApps must be true or false`);
+  if (kit.restoresApps === true && kit.readsShellFeed !== true) throw new Error(`${file}: kit.restoresApps is told on the compositor's feed which apps to start, so it needs kit.readsShellFeed`);
   if (kit.launcherSurface !== undefined) {
     if (typeof kit.launcherSurface !== "string" || !/^[A-Za-z0-9-]{1,64}$/.test(kit.launcherSurface)) throw new Error(`${file}: kit.launcherSurface must be a shell surface's name (letters, digits and -, at most 64)`);
     if (kit.readsShellFeed !== true) throw new Error(`${file}: kit.launcherSurface is told on the compositor's feed what became of it, so it needs kit.readsShellFeed`);
@@ -275,6 +280,7 @@ export function readDeclaration(dir = process.cwd()) {
     id: kit.id, name: kit.name, hasWindow: kit.hasWindow ?? true, hasSurfaces: kit.hasSurfaces ?? true,
     readsShellFeed: kit.readsShellFeed ?? false, takesSystemKeys: kit.takesSystemKeys ?? false, runsWithoutWindow: kit.runsWithoutWindow ?? false,
     ...(kit.locksScreen ? { locksScreen: true } : {}),
+    ...(kit.restoresApps ? { restoresApps: true } : {}),
     ...(kit.launcherSurface ? { launcherSurface: kit.launcherSurface } : {}),
     ...(kit.areaSurface ? { areaSurface: kit.areaSurface } : {}),
     ...(kit.summary ? { summary: kit.summary } : {}),

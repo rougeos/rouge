@@ -423,6 +423,8 @@ struct State {
     is_given_up: bool,
     /// It has been used ([`Request::claim`]).
     is_claimed: bool,
+    /// Of a start: the caller sees that the app runs ([`Request::runs_already`]).
+    runs_already: bool,
     files: Vec<Stage>,
 }
 
@@ -470,7 +472,7 @@ impl State {
 impl Request {
     /// For as many files as [`open`] will be given.
     pub fn new(files: usize) -> Request {
-        Request { state: Arc::new(Mutex::new(State { is_given_up: false, is_claimed: false, files: vec![Stage::Here; files] })), press: Arc::default() }
+        Request { state: Arc::new(Mutex::new(State { is_given_up: false, is_claimed: false, runs_already: false, files: vec![Stage::Here; files] })), press: Arc::default() }
     }
 
     /// Takes it for the one use it has: [`open`] with `files` of them, or [`start`] with one. False when
@@ -478,6 +480,13 @@ impl Request {
     pub fn claim(&self, files: usize) -> bool {
         let mut state = self.state();
         state.files.len() == files && !std::mem::replace(&mut state.is_claimed, true)
+    }
+
+    /// Of a start: the caller sees that the app runs. One that is reached on the bus is asked once
+    /// more; one that only its command line reaches is not started a second time, and the answer is
+    /// `Activated`.
+    pub fn runs_already(&self) {
+        self.state().runs_already = true;
     }
 
     /// The request is for a press of the person's, whose token `press` asks for: it lets one app's
@@ -1250,6 +1259,9 @@ fn reach(id: &str, link: Option<&str>, places: &Places, disks: &Disks, deliver: 
     let entry = &app.entry;
     if link.is_some() && !(entry.is_reached_on_bus() && entry.kinds.iter().any(|k| k == SETTINGS_LINKS)) {
         return Outcome::AppMissing;
+    }
+    if link.is_none() && request.state().runs_already && !entry.is_reached_on_bus() {
+        return Outcome::Activated(App::from(entry));
     }
     let uris: Vec<String> = link.map(str::to_string).into_iter().collect();
     let handing = Handing { is_in_front: true, is_start: link.is_none(), ..Handing::new(request, &[0], App::from(entry), places) };
@@ -2287,6 +2299,22 @@ mod tests {
             assert_eq!(start(id, places, &Disks::default(), &Sent::new(Reply::Taken), &request), outcome);
             assert_eq!(request.give_up(), [outcome]);
         }
+    }
+
+    #[test]
+    fn an_app_that_runs_is_asked_on_the_bus_and_not_started_by_its_line() {
+        let w = World::new("start-of-one-that-runs");
+        w.entry("flatpak", "org.line", "Type=Application\nName=Line\nExec=view\n");
+        w.entry("flatpak", "org.bus", "Type=Application\nName=Bus\nDBusActivatable=true\nExec=gone\n");
+        let start_running = |id: &str| {
+            let (sent, request) = (Sent::new(Reply::TakenByRunning), Request::new(1));
+            request.runs_already();
+            (start(id, &w.places(), &Disks::default(), &sent, &request), sent.lines())
+        };
+        let named = |id: &str, name: &str| App { id: id.into(), name: name.into() };
+        assert_eq!(start_running("org.line"), (Outcome::Activated(named("org.line", "Line")), vec![]));
+        assert_eq!(start_running("org.bus"), (Outcome::Activated(named("org.bus", "Bus")), vec!["bus org.bus false ".to_string()]));
+        assert_eq!(start_running("org.nothing"), (Outcome::AppMissing, vec![]));
     }
 
     #[test]

@@ -1,0 +1,407 @@
+#!/usr/bin/env python3
+"""The desktop's program starts the apps of the last session again (T426, T1806;
+docs/proposals/restoring-apps.md, "Coming back"), under our compositor, which says which and when.
+The rules by themselves are restoreStarts.test.mjs's.
+
+The apps are desktop entries whose program is a script of this check's: it notes that it was started
+(and with which token), says so to a stand-in for the person's service manager (the units' runs, on a
+bus that only the system helper sees), and runs the components' test app as that app's window. One
+session opens the apps and is signed out of; the next one, on the same record, is looked at.
+
+- four apps come back, the one that had the keyboard first and alone, two at a time, each started
+  once, with no token of a press, also with a press on the menu bar between; one that the person
+  then quits is neither offered nor, after the next sign-out, started;
+- one that is gone and one that ends at once are given up at once, not after the compositor's 60 s,
+  with one line in the log, which names no app;
+- one that runs with no window already is neither started nor given up;
+- the program killed between the first start and what it says of it: the next one starts nobody twice;
+- with the setting off, nobody is started.
+
+The compositor's binary as for the painter's (painter.py); without one all of it is UNJUDGED, except
+on arm64 in the workflow, where a missing one is a FAIL. kit-system-fake-units (kit/system, cargo's
+release folder) and the test app (packages/components/test/app/shell.tsx) are built before. Linux:
+
+    python3 apps/shell/test/apps_again.py
+
+Each check prints PASS or FAIL with what it saw; the exit status is the number of failures."""
+import json, os, select, shutil, signal, socket, subprocess, sys, tempfile, threading, time
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+KIT = os.path.abspath(os.path.join(HERE, "..", "..", ".."))
+for folder in (("tests", "lib"), ("packages", "components", "test"), ("apps", "shell-launcher", "test")):
+    sys.path.insert(0, os.path.join(KIT, *folder))
+from checks import check, failures  # noqa: E402
+from painter import COMPOSITOR, ask, wait_for  # noqa: E402
+from shell import BUNDLE as TEST_APP  # noqa: E402
+from launcher import BAR, BUNDLE, HELPER, Desktop, ask_ok  # noqa: E402
+from kitapp import CLI, NODE  # noqa: E402
+
+FAKE_UNITS = os.path.join(KIT, "system", "target", "release", "kit-system-fake-units")
+A, B, C, D = (f"org.example.{n}" for n in ("Anna", "Ben", "Cleo", "Dora"))
+GONE, QUITS = "org.example.Gone", "org.example.Quits"
+BACKGROUND = "/user.slice/user-1000.slice/user@1000.service/background.slice"
+
+# An app's program. What it is to do is in the file of its name under "behave": "exit" (it ends at
+# once, by a fault), "hold S" (its window comes S seconds later), "kill" (it stops the desktop's
+# program, is seen to run, and kills it; once).
+APP = """import fcntl, json, os, signal, socket, subprocess, sys, time
+work, id = os.path.dirname(os.path.abspath(__file__)), sys.argv[1]
+given = json.load(open(os.path.join(work, "given.json")))
+sys.path[:0] = given["path"]
+from painter import ask, wait_for
+
+
+def tell(**what):
+    with open(os.path.join(work, "events"), "a") as f:
+        f.write(json.dumps({"app": id, "at": time.monotonic(), "pid": os.getpid(), **what}) + "\\n")
+
+
+try:
+    how = open(os.path.join(work, "behave", id)).read().split()
+except OSError:
+    how = []
+tell(what="began", token=os.environ.get("XDG_ACTIVATION_TOKEN", ""))
+if how[:1] == ["kill"]:
+    os.remove(os.path.join(work, "behave", id))
+    pid_file = os.path.join(work, "program.pid")
+    wait_for(lambda: os.path.exists(pid_file), 15, 0.02)
+    program = int(open(pid_file).read())
+    os.kill(program, signal.SIGSTOP)
+    tell(what="runs")
+    wait_for(lambda: os.path.exists(os.path.join(work, "seen-" + id)), 10, 0.02)
+    os.kill(program, signal.SIGKILL)
+    tell(what="killed")
+else:
+    tell(what="runs")
+if how[:1] == ["exit"]:
+    time.sleep(0.3)
+    tell(what="ended", fault=True)
+    sys.exit(1)
+if how[:1] == ["hold"]:
+    time.sleep(float(how[1]))
+ctl = given["ctl"]
+with open(os.path.join(work, "units.lock"), "w") as lock:
+    # The compositor takes an app's id from its unit as it connects; the check says which unit that is.
+    fcntl.flock(lock, fcntl.LOCK_EX)
+    ask(ctl, {"cmd": "test_units", "entries": given["entries"], "group": f"/user.slice/user-1000.slice/user@1000.service/app.slice/app-{id}-1.scope"})
+    app = subprocess.Popen([given["node"], given["cli"], "start", "--bundle", given["bundle"]], cwd=os.path.dirname(given["bundle"]),
+                           env=dict(given["env"], KIT_APP_ID=id))
+    tell(what="process", process=app.pid)
+    is_shown = wait_for(lambda: any(w["app_id"] == id and w["mapped"] for w in ask(ctl, {"cmd": "windows"})["windows"]), 40, 0.05)
+    tell(what="shown" if is_shown else "never-shown")
+    ask(ctl, {"cmd": "test_units", "entries": given["entries"], "group": given["background"]})
+app.wait()
+tell(what="ended", fault=False)
+"""
+
+
+class Person:
+    """One person's machine: the record, the installed apps, and the sessions one after another."""
+
+    def __init__(self):
+        self.stand = tempfile.mkdtemp(prefix="t1806-", dir="/tmp")
+        for name in ("state", "behave", "bin", "creds", "home"):
+            os.mkdir(os.path.join(self.stand, name), 0o700)
+        self.at = lambda *p: os.path.join(self.stand, *p)
+        with open(self.at("app.py"), "w") as f:
+            f.write(APP)
+        # (What the session ready tells the person's service manager goes nowhere.)
+        with open(self.at("bin", "systemctl"), "w") as f:
+            f.write("#!/bin/sh\nexit 0\n")
+        os.chmod(self.at("bin", "systemctl"), 0o755)
+        self.buses = []
+        self.apps_bus, self.units_bus = self.bus("apps"), self.bus("units")
+        with open(self.at("helper"), "w") as f:
+            f.write(f"#!/bin/sh\nDBUS_SESSION_BUS_ADDRESS='{self.units_bus}' exec '{HELPER}' \"$@\"\n")
+        os.chmod(self.at("helper"), 0o755)
+        self.units = subprocess.Popen([FAKE_UNITS], stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True,
+                                      env=dict(os.environ, DBUS_SESSION_BUS_ADDRESS=self.units_bus))
+        assert self.units.stdout.readline().strip() == "fake-units: ready"
+        self.note = socket.socket(socket.AF_UNIX, socket.SOCK_DGRAM)
+        self.note.bind(self.at("notify"))
+        self.d, self.events, self.starts = None, [], 0
+        self.lock, self.telling = threading.Lock(), threading.Lock()
+        self.is_over = False
+        self.pump = threading.Thread(target=self.follow, daemon=True)
+        open(self.at("events"), "w").close()
+        self.pump.start()
+
+    def bus(self, name):
+        address = f"unix:path={self.at(name + '.bus')}"
+        daemon = subprocess.run(["dbus-daemon", "--session", "--fork", "--print-pid=1", f"--address={address}"], capture_output=True, text=True, check=True)
+        self.buses.append(int(daemon.stdout.split()[0]))
+        return address
+
+    def follow(self):
+        """What the apps' scripts say, and what of it the service manager's stand-in is told."""
+        with open(self.at("events")) as f:
+            line = ""
+            while not self.is_over:
+                line += f.readline()
+                if not line.endswith("\n"):
+                    time.sleep(0.01)
+                    continue
+                said, line = json.loads(line), ""
+                if said["what"] in ("runs", "ended"):
+                    self.unit(said["app"], said["pid"], said["what"], said.get("fault"))
+                    if said["what"] == "runs":
+                        open(self.at("seen-" + said["app"]), "w").close()
+                with self.lock:
+                    self.events.append(said)
+
+    def unit(self, app, pid, what, fault):
+        unit, start = f"app-{app}@{pid}.service", f"{pid:032x}"
+        if what == "runs":
+            steps = [{"unit": unit, "active": "active", "sub": "running", "start": start, "job": 0, "result": "success", "code": 0, "status": 0}]
+        elif fault:
+            steps = [{"unit": unit, "active": "failed", "sub": "failed", "start": start, "job": 0, "result": "exit-code", "code": 1, "status": 1}]
+        else:
+            steps = [{"removed": unit}]
+        with self.telling:
+            self.tell_units(steps)
+
+    def tell_units(self, steps):
+        for step in steps:
+            self.units.stdin.write(json.dumps(step) + "\n")
+            self.units.stdin.flush()
+            while (answer := self.units.stdout.readline().strip()) != "fake-units: set":
+                assert answer, "the service manager's stand-in ended"
+
+    def seen(self, what, app=None):
+        with self.lock:
+            return [e for e in self.events if e["what"] == what and app in (None, e["app"])]
+
+    def behaves(self, app, how):
+        with open(self.at("behave", app), "w") as f:
+            f.write(how)
+
+    def install(self, desktop, app):
+        desktop.install(app, app.split(".")[-1], command=f"/usr/bin/env python3 {self.at('app.py')} {app}")
+
+    def sign_in(self, installed):
+        """A session: the compositor in a person's session, with the desktop's program."""
+        self.starts += 1
+        with self.lock:
+            self.events.clear()
+        for name in os.listdir(self.stand):
+            if name.startswith("seen-"):
+                os.remove(self.at(name))
+        env = {"DBUS_SESSION_BUS_ADDRESS": self.apps_bus, "KIT_SYSTEM_HELPER": self.at("helper")}
+        session = {"STATE_DIRECTORY": self.at("state"), "NOTIFY_SOCKET": self.at("notify"), "CREDENTIALS_DIRECTORY": self.at("creds"),
+                   "DBUS_SYSTEM_BUS_ADDRESS": f"unix:path={self.at('no-system-bus')}", "ROUGE_COMPOSITOR_TEST_PLACES_MS": "50",
+                   "PATH": self.at("bin") + ":" + os.environ["PATH"]}
+
+        def prepare(desktop):
+            for app in installed:
+                self.install(desktop, app)
+            # What the apps' scripts need is there before the program that starts them.
+            given = {"path": [os.path.join(KIT, "packages", "components", "test"), os.path.join(KIT, "tests", "lib")],
+                     "ctl": desktop.at("desktop.control"), "entries": desktop.apps, "node": os.path.realpath(NODE), "cli": CLI,
+                     "bundle": TEST_APP, "background": BACKGROUND,
+                     "env": {"PATH": os.environ["PATH"], "HOME": self.at("home"), "XDG_RUNTIME_DIR": desktop.work, "WAYLAND_DISPLAY": "desktop",
+                             "DBUS_SESSION_BUS_ADDRESS": self.apps_bus, "SHELL_TEST_MODE": "window", "RUNE_CPU_FIRST": "only",
+                             "KIT_ADDON": os.environ.get("KIT_ADDON") or os.path.join(KIT, "target", "addon", "kit_node_host.node"),
+                             "KIT_SYSTEM_HELPER": "/nonexistent"}}
+            with open(self.at("given.json"), "w") as f:
+                json.dump(given, f)
+
+        self.d = Desktop(BUNDLE, env, prepare=prepare, compositor_env=session)
+        return self.d
+
+    def program(self):
+        """The desktop's program's number, written for the app that is to kill it."""
+        pid = wait_for(self.d.pid, 15, 0.02)
+        with open(self.at("program.pid.new"), "w") as f:
+            f.write(str(pid))
+        os.rename(self.at("program.pid.new"), self.at("program.pid"))
+        return pid
+
+    def open_apps(self, apps):
+        """The person opens these, the last one in front."""
+        for app in apps:
+            subprocess.Popen(["/usr/bin/env", "python3", self.at("app.py"), app], start_new_session=True)
+            assert wait_for(lambda: self.seen("shown", app), 60, 0.05), (app, self.events, self.d.text()[-2000:])
+
+    def restore(self):
+        return ask(self.d.ctl, {"cmd": "test_places"})["restore"]
+
+    def open_ids(self):
+        return sorted(w["app_id"] for w in ask(self.d.ctl, {"cmd": "windows"})["windows"] if w["mapped"])
+
+    def stacked(self):
+        """The apps as the compositor will bring them back: the one with the keyboard, then the others
+        from the front to the back."""
+        windows = [w for w in ask(self.d.ctl, {"cmd": "windows"})["windows"] if w["mapped"]][::-1]
+        windows.sort(key=lambda w: not w["focused"])
+        return [w["app_id"] for w in windows]
+
+    def began(self):
+        return [e["app"] for e in self.seen("began")]
+
+    def comes_back(self, apps, timeout=60):
+        """Whether all of these come to have a window, and nobody is waited for any more."""
+        return bool(wait_for(lambda: self.open_ids() == sorted(apps) and not self.restore()["coming"] and not self.restore()["told"]["start"], timeout, 0.1))
+
+    def sign_out(self):
+        """As the account service does it: the compositor is told first, then everything ends."""
+        assert wait_for(lambda: not ask(self.d.ctl, {"cmd": "test_places"})["due"], 10, 0.05)
+        with socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as s:
+            s.connect(os.path.join(self.d.work, "rouge-compositor", "session"))
+            s.settimeout(5)
+            s.sendall(b'{"method":"com.rougeos.Session.Ending","parameters":{}}\0')
+            assert s.recv(4096)
+        self.end(f"session-{self.starts}")
+
+    def end(self, name):
+        if self.d is None:
+            return
+        processes = [e["process"] for e in self.seen("process")]
+        self.d.stop(f"apps-again-{self.stand[-6:]}-{name}")
+        self.d = None
+        # The apps end with their display; one that does not is ended.
+        wait_for(lambda: not any(os.path.exists(f"/proc/{p}") for p in processes), 10, 0.1)
+        for p in processes:
+            if os.path.exists(f"/proc/{p}"):
+                os.kill(p, signal.SIGKILL)
+        for name in ("notify",):
+            while select.select([self.note], [], [], 0)[0]:
+                self.note.recv(4096)
+
+    def over(self):
+        self.end("over")
+        self.is_over = True
+        self.pump.join(5)
+        self.units.kill()
+        for pid in self.buses:
+            os.kill(pid, signal.SIGTERM)
+        shutil.rmtree(self.stand, ignore_errors=True)
+
+
+def came_back(person):
+    apps = [A, B, C, D]
+    person.sign_in(apps)
+    person.open_apps([D, C, B, A])
+    first, second, third, fourth = expected = person.stacked()
+    person.sign_out()
+    person.behaves(first, "hold 2")
+    d = person.sign_in(apps)
+    wait_for(lambda: person.seen("began"), 30, 0.02)
+    # A press on the bar while the first app is coming: what is started after it takes no token of it.
+    is_drawn = wait_for(lambda: d.node("menu-bar-clock"), 10, 0.02)
+    ask_ok(d.ctl, {"cmd": "test_click", "x": BAR[0], "y": BAR[1]})
+    pressed = time.monotonic()
+    is_back = person.comes_back(apps)
+    began = person.seen("began")
+    order = [e["app"] for e in began]
+    check("again.all-come-back", is_back and sorted(order) == sorted(apps), {"windows": person.open_ids(), "started": order, "restore": person.restore()})
+    check("again.the-front-one-first-then-two-at-a-time",
+          len(expected) == 4 and order[:1] == [first] and set(order[1:3]) == {second, third} and order[3:] == [fourth],
+          {"started": order, "expected": expected})
+    after = [e["app"] for e in began if e["at"] > pressed]
+    check("again.no-token-of-a-press", is_drawn and len(after) >= 2 and not any(e["token"] for e in began),
+          {"started after the press": after, "tokens": {e["app"]: e["token"] for e in began}})
+
+    # The person quits one, seconds after the sign-in: it did not break, and is not offered.
+    os.kill(next(e["process"] for e in person.seen("process", D)), signal.SIGTERM)
+    wait_for(lambda: D not in person.open_ids() and person.seen("ended", D), 10, 0.05)
+    time.sleep(1)
+    after_quit = person.restore()
+    check("again.one-that-was-quit-is-not-offered", after_quit["told"]["offer"] == [] and after_quit["coming"] == [] and person.open_ids() == [A, B, C],
+          {"restore": after_quit, "windows": person.open_ids()})
+    person.sign_out()
+    person.sign_in(apps)
+    is_back = person.comes_back([A, B, C])
+    time.sleep(2)
+    check("again.one-that-was-quit-stays-shut", is_back and sorted(person.began()) == [A, B, C] and person.restore()["told"]["offer"] == [],
+          {"started": person.began(), "restore": person.restore()})
+
+
+def given_up(person):
+    apps = [A, B, GONE, QUITS]
+    person.sign_in(apps)
+    person.open_apps([QUITS, GONE, B, A])
+    person.sign_out()
+    person.behaves(QUITS, "exit")
+    d = person.sign_in([A, B, QUITS])
+    signed_in = time.monotonic()
+    is_over = bool(wait_for(lambda: person.open_ids() == [A, B] and not person.restore()["coming"], 30, 0.1))
+    took = time.monotonic() - signed_in
+    lines = [l for l in d.text().splitlines() if "[restore]" in l]
+    check("again.gone-and-ended-are-given-up-at-once", is_over and sorted(person.began()) == sorted([A, B, QUITS]) and person.restore()["told"]["offer"] == [],
+          {"seconds": round(took, 1), "started": person.began(), "windows": person.open_ids(), "restore": person.restore()})
+    check("again.one-line-that-names-no-app", len(lines) == 1 and "appMissing" in lines[0] and "org.example" not in lines[0], {"lines": lines})
+
+
+def killed(person):
+    apps = [A, B, C]
+    person.sign_in(apps)
+    person.open_apps([C, B, A])
+    person.sign_out()
+    person.behaves(A, "kill")
+    # (The program's number is there before the first app asks for it: it is written as soon as the
+    # program is, and the app waits for the file.)
+    d = person.sign_in(apps)
+    first = person.program()
+    is_back = person.comes_back(apps)
+    time.sleep(2)
+    again = d.pid()
+    check("again.a-program-killed-between-starts-none-twice", is_back and sorted(person.began()) == apps and len(person.seen("killed")) == 1 and again != first,
+          {"started": person.began(), "program": [first, again], "restore": person.restore()})
+
+
+def windowless(person):
+    """As Files on the image: it runs from the sign-in on, with no window, before the compositor names
+    it. Here its unit is all there is of it, so it never asks for its window."""
+    apps = [A, B, C]
+    person.sign_in(apps)
+    person.open_apps([C, B, A])
+    first, idle, last = expected = person.stacked()
+    person.sign_out()
+    person.unit(idle, 999999, "runs", False)
+    person.sign_in(apps)
+    is_back = bool(wait_for(lambda: person.open_ids() == sorted([first, last]), 30, 0.1))
+    time.sleep(2)
+    restore = person.restore()
+    waiting = sorted({e["app"] for e in restore["coming"]})
+    check("again.one-that-runs-is-not-started-nor-given-up",
+          len(expected) == 3 and is_back and sorted(person.began()) == sorted([first, last]) and waiting == [idle] and restore["told"]["start"] == [],
+          {"started": person.began(), "runs already": idle, "windows": person.open_ids(), "restore": restore})
+
+
+def setting_off(person):
+    apps = [A, B]
+    person.sign_in(apps)
+    person.open_apps([B, A])
+    person.sign_out()
+    record = person.at("state", "windows.json")
+    with open(record) as f:
+        kept = json.load(f)
+    had = len(kept["entries"])
+    kept["is_on"] = False
+    with open(record, "w") as f:
+        json.dump(kept, f)
+    d = person.sign_in(apps)
+    wait_for(lambda: d.node("menu-bar-clock"), 20, 0.05)
+    time.sleep(5)
+    check("again.setting-off-starts-nobody", had == 2 and person.began() == [] and person.open_ids() == [] and person.restore()["told"]["on"] is False,
+          {"entries before": had, "started": person.began(), "restore": person.restore()})
+
+
+def main():
+    if not os.access(COMPOSITOR, os.X_OK):
+        is_required = os.environ.get("GITHUB_ACTIONS") and os.uname().machine == "aarch64"
+        print(f"{'FAIL' if is_required else 'UNJUDGED'} again: no compositor at {COMPOSITOR}", flush=True)
+        return 1 if is_required else 0
+    for name, scenario in (("came-back", came_back), ("given-up", given_up), ("killed", killed), ("windowless", windowless), ("setting-off", setting_off)):
+        person = Person()
+        try:
+            scenario(person)
+        except Exception as e:  # noqa: BLE001 (the other scenarios still say what they see)
+            check(f"again.{name}-ran", False, {"error": repr(e)[:1500], "log": person.d.text()[-3000:] if person.d else None})
+        finally:
+            person.over()
+    return failures()
+
+
+if __name__ == "__main__":
+    sys.exit(main())

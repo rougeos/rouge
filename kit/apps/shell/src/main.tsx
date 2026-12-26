@@ -11,6 +11,7 @@ import { ControlCenter } from "@rouge-kit/shell-controls";
 import { Launcher } from "@rouge-kit/shell-launcher";
 import { MenuBar } from "@rouge-kit/shell-menubar";
 import { onLauncherWanted } from "./onLauncherWanted.ts";
+import { startAppsAgain } from "./startAppsAgain.ts";
 
 render(
   <>
@@ -19,3 +20,5 @@ render(
     <Part name="control-center"><ControlCenter /></Part>
   </>,
 );
+// The apps of the last session, which the compositor says to start (T426). It draws nothing.
+startAppsAgain();
