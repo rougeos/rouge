@@ -5,7 +5,7 @@ status: in-progress
 owner: Files session agent
 area: apps
 created: 2026-12-26
-updated: 2026-12-26T15:54Z
+updated: 2026-12-26T16:08Z
 blocked: Resume the launcher work on the combined T1509 and T1710 code. Kit T1713 and T1715 cover presentation and the lifetime of the Open target. Review New Window before verification.
 parent: T1490
 ---
@@ -42,3 +42,4 @@ Keep ordinary activation and folder Open distinct from New Window. T1684 covers 
   - Still needed are command design, integration after T1509 and T1710, the Kit reply review and installed two-window checks. All three completion items remain open.
 - 2026-12-26T15:48Z blocked: Resume the launcher work on the combined T1509 and T1710 code. Kit T1713 and T1715 cover presentation and the lifetime of the Open target. Review New Window before verification.
 - 2026-12-26T15:54Z Kit accepted T1715. Files must keep the private browser it chose at Open and answer false if that browser is gone. Kit binds the ID when the handler answers. Losing that window later must not raise a replacement. A cold request for a window yet to mount can still name it.
+- 2026-12-26T16:08Z The T1715 replay now refuses both late answers on 70991828d. T1720 can prepare the per-window view and sidebar width while the launcher waits for the combined Files changes.
