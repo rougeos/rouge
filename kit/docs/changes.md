@@ -29,6 +29,12 @@ Each entry says what changed, and one of:
 
 ## 2026-12-26
 
+- **New. Setup and Settings can read and change what the computer remembers: `computer.keyboard`,
+  `computer.language` and `computer.timeZone` in `@rouge-kit/system`** (T1780;
+  [README](../packages/system/README.md#what-the-computer-remembers), with the controller and a stand-in for
+  tests). Each is what is in force and what is kept on the disk. A write is done only once it is on the disk.
+  `useSystemWrite`'s `refusal` has two more kinds for these, `notKept` and `unknown`: a `switch` over every
+  kind needs them.
 - **Act, when an app brings something of others with it. Everything whose notice the product has to show
   is on one list, `settings-notices.toml` at the repository's root** (T1595; [notices.md](notices.md)). A
   font, a picture, data or a tool that you add gets its entry in the same change. A package from npm is
