@@ -29,6 +29,7 @@ mod grips_show;
 mod idle;
 mod launched;
 mod launcher;
+mod light;
 mod mode;
 mod grabs;
 mod painter;

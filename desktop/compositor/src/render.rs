@@ -2890,7 +2890,7 @@ impl Comp {
     /// pass began: its callbacks go out a refresh after that, if no other
     /// pass sends them before. (Not where the frame just queued sends them as it is shown:
     /// pace.rs.)
-    fn after_pass(&mut self, screen: ScreenId, drawn: bool) {
+    pub(crate) fn after_pass(&mut self, screen: ScreenId, drawn: bool) {
         let output = self.screens[screen].output.clone();
         let mut owed = false;
         let mut look = |surface: &WlSurface, states: &SurfaceData| {
