@@ -6324,6 +6324,15 @@ def t_play():
             and "code=exited, status=1/FAILURE" in ended)
         checks8["no core dump of Files in this boot"] = not dumps.strip()
         ev8.append(f"--- how Files ended with a window open (pid {gone}):\n{ended}\n--- its core dumps: {dumps.strip() or 'none'}")
+        if dumps.strip():
+            # What a rare crash leaves to read (T1583): when, by which signal, as what, and its last lines.
+            _, t = v.run(f"journalctl -b -q COREDUMP_USER_UNIT={files_unit} --no-pager -o verbose | grep -a -E "
+                         "'^[A-Z][a-z]{2} 2|COREDUMP_(PID|SIGNAL_NAME|TIMESTAMP|CMDLINE|INVOCATION_ID)=|#[0-9]+ ' | cut -c1-240 | head -60; "
+                         f"for p in $(journalctl -b -q COREDUMP_USER_UNIT={files_unit} -o cat --output-fields=COREDUMP_PID | head -3); do "
+                         "echo \"-- last lines of $p\"; journalctl -b -q _PID=$p --no-pager -o short-precise | tail -15 | cut -c1-300; done; "
+                         f"echo '-- the unit and the compositor then'; journalctl -b -q --no-pager -o short-precise USER_UNIT={files_unit} "
+                         "+ UNIT=rouge-session@s1.service | tail -30 | cut -c1-240", timeout=60)
+            ev8.append(f"--- the crash:\n{t.strip()}")
         v.run("rm -rf /run/systemd/system/rouge-session@.service.d /run/systemd/user/rouge-dev-apps.service; "
               f"systemctl daemon-reload; {mgr} systemctl --user daemon-reload")
         ev8.append(f"--- the compositor killed four times, then once without the unit's two lines ({round(time.time() - t_fo)} s): "

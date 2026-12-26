@@ -8,7 +8,7 @@ It lists every change the base system carries on someone else's source, and says
 
 ## How the list is kept
 
-- A patch that is added, changed or dropped under `os/` changes its row here in the same commit.
+- A patch that is added, changed or dropped under `os/` changes its row here in the same commit. A patch is under its project's license, and its folder has a `NOTICE` that says which ([D423](../../decisions/D423-patches-to-lgpl-and-mpl-projects-stay-here.md)).
 - Reporting to an outside project is the owner's call each time: nobody files an issue, a pull request or a comment in another project without it. When the owner says yes for a row, the row gets the date and the link.
 - A row that its project has fixed is dropped from the tree at the next move of that pin, and moved to "Dropped" below with the release that fixed it.
 - Each time a pinned version moves, the rows of that project are read again: a patch may no longer apply, or no longer be needed.

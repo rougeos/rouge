@@ -166,19 +166,20 @@ Agreed with the desktop's coordinator on 2026-12-19 (between the two coordinator
 
 The compositor draws every frame on one thread. However busy the processors are, that thread should run within half a millisecond of waking, in 99 of 100 frames.
 
-It takes two settings, which work only together:
+It takes two settings, which work only together, and on aarch64 a third:
 
-1. **The kernel runs a woken thread at once** (`preempt=full`, `os/files/bootc/80-rouge-preempt.toml`). With the kernel's own default an ordinary thread that wakes waits for the next tick when every processor is busy: a millisecond on our PCs' kernel, four on the Mac's. On x86_64 since D419; on aarch64 after the same reading on a Mac.
+1. **The kernel runs a woken thread at once** (`preempt=full`, `os/files/bootc/80-rouge-preempt.toml`). With the kernel's own default an ordinary thread that wakes waits for the next tick when every processor is busy: a millisecond on our PCs' kernel, four on the Mac's. On x86_64 since D419, on aarch64 since T1588.
 2. **The drawing thread asks for a short time slice**, 300 µs. The kernel then lets it run before threads with a longer one. This is the desktop's part, one value in the call the compositor already makes at its start (`ask_for_speed`). In the image since 2026-12-25 (T1577).
+3. **On aarch64, a thread's turn ends when it is over**, and not at the next tick, up to four milliseconds later (T1588). Linux does this on x86_64 by itself. On aarch64 it is there and switched off, with no option for it, so the kernel's recipe (`os/elements/kernel/linux.bst`) changes the default, for our own ARM kernel and for the Mac's.
 
 **What it does not take.** No privilege and no real-time priority. The thread gets no larger share of a processor than any other, so a compositor that loops cannot hold a computer. A thread or a program it starts does not inherit the slice.
 
 **Who else may ask.** Any thread may. In our own apps the two threads that draw and that run JavaScript ask for 500 µs (T1578). A short slice makes a thread run sooner, not more.
 
-**What was measured** (test PC, three loads with every core busy, and the same with only two processors left): the target was missed before, missed with either setting alone, and held with both. No refresh was missed. Read again on 2026-12-26 with the image that ships both: held under each of the three loads.
+**What was measured** (test PC, three loads with every core busy, and the same with only two processors left): the target was missed before, missed with either setting alone, and held with both. No refresh was missed. Read again on 2026-12-26 with the image that ships both: held under each of the three loads. On the laptop two of them (every core computing, and many short programs) were read with the third setting off, on and off again: held with it, missed without it. Large writes are still to be read there.
 
 **What it costs.** Programs that compute, that wake each other or that take fresh memory run as fast as before, and the computer at rest draws the same power. Starting very many tiny programs is 4 to 7 % slower.
 
-**How it is checked.** The product image's own start says which preemption the kernel took (test P2), and test G3 reads that these threads have their short turns and no other thread has. `lab/smooth.sh` reads the thread's waits on a real machine.
+**How it is checked.** The product image's own start says which preemption the kernel took (test P2), and so does the start of the ARM disk (`os/tests/dev-start.py`). Test G3 reads that these threads have their short turns and no other thread has. `lab/smooth.sh` reads the thread's waits on a real machine.
 
 **The way not taken: real time.** The lowest real-time priority holds the target too, and was designed first. It needs a limit on the unit, a handler that gives the priority back, a watch on the thread's own share, and care that nothing inherits it, because a real-time thread that loops can stop a computer. It stays the fallback, should a machine turn up on which the two settings are not enough.
