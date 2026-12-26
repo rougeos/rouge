@@ -270,8 +270,8 @@ method List() -> (
   # and empty `open` mean only that none was seen, and its `restart` is missing.
   open_mark_missing: ?string,
   # One mark of all the sources: of each, whether it is on, its mark, its
-  # catalogue's and who supplied that, its default branch and its title. As Watch's, to compare with
-  # it. Not of when a source last answered.
+  # catalogue's and who supplied that, its default branch and its title. As
+  # Watch's, to compare with it. Not of when a source last answered.
   sources_mark: ?string,
   # not-known
   sources_mark_missing: ?string

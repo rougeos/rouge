@@ -25,6 +25,7 @@ It runs as the person, in their own service manager. It is there from the sign-i
 | `src/framework.rs` | whether an app and its framework fit |
 | `src/reserved.rs` | the ids that are kept for the system's own apps |
 | `src/bus.rs` | five errands on the buses and to `rouge-answers`: both ends |
+| `src/hold.rs` | when the computer's idle sleep waits for an update |
 | `src/landlock.rs` | how the units without mounts close the person's files to themselves |
 | `src/lock.rs` | Flatpak's own locks, taken as it takes them |
 | `src/names.rs`, `src/bin/names.rs` | an app's name and version out of a source's catalogue, read in a process of its own |
@@ -40,6 +41,8 @@ It runs as the person, in their own service manager. It is there from the sign-i
 - What nobody put in place is taken away at the end of the job, never between the halves. Flatpak's repository is then pointed at the builds that are in place again, so that the next update is a small one.
 
 **The bus is a third unit's**, `rouge-apps-bus`, with five errands: the session's bus reads its service files again, is this connection one that costs, does the login service say that nobody uses the computer, and the two below.
+
+**The hold on sleep is a fourth unit's**, `rouge-apps-hold`: `systemd-inhibit` with fixed words, there as long as the service's connection to it and five minutes at the most. It takes a block on idle only, which any of the person's programs may take anyway.
 
 **What the person answered to an app goes with it** (`os/services/answers`), so that another app of that name is asked about anew.
 
@@ -85,6 +88,7 @@ Flatpak's functions are declared by hand. The published bindings (`libflatpak` 0
   - **What stays open:** the person's files. A fault that took it over could read and change them. It could send them nowhere. A `flatpak install` in a terminal has the same open, with the network and the bus.
   - It is ended after an hour. A cut is safe: Flatpak puts a build in place with one rename.
 - **`rouge-apps-bus`.** One errand for each process, one of five fixed words, and apps' ids. An id is held to the same rule as everywhere. A fault in the service could have answers forgotten, which are then asked again. It cannot give one: the socket of `rouge-answers` is closed to the service's unit, the apps, what the session starts of them (`exports`) and the person's own rules are read-only there, and no errand says yes. It has no network and is ended after ten seconds. Of the person's files it sees the folder of the portals' permissions, to read: `flatpak permission-reset` takes the names of their tables from there.
+- **`rouge-apps-hold`.** It reads its connection, and what is sent there goes nowhere. Any program of the person may connect. The worst of them holds off the idle sleep for as long as it keeps asking, five minutes at a time, which the portal's `Inhibit` and `systemd-inhibit` let it do anyway.
 - **What comes under an id that is kept for the system's own apps** stops the job, also when it is only a part that the app would bring.
 - **All three take a task only from the person's own unsandboxed programs**, by the same check as the service, before they read anything of it. Such a program can ask them directly. It can do nothing with them that it could not do with `flatpak`.
 - **io_uring is closed in every unit.** With it a program opens and connects sockets, and opens files, without the system calls that the units' filters look at.

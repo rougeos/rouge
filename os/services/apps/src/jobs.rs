@@ -2,6 +2,7 @@
 //! A job goes on when its caller leaves. What is written down is enough to
 //! say after a crash which jobs were cut, and to go on with a second half.
 
+use crate::hold::{self, Clocks, Rule};
 use crate::bus::{self, Errand};
 use crate::halves::{is_of, Halves, Part, Task, Word};
 use crate::open;
@@ -33,6 +34,8 @@ const LOOK: Duration = Duration::from_secs(600);
 const FIRST_LOOK: Duration = Duration::from_secs(120);
 /// How often it looks while an update waits for its app to be closed.
 const HELD_LOOK: Duration = Duration::from_secs(60);
+/// How often a hold's end and the charger are looked at.
+const HOLD_LOOK: Duration = Duration::from_secs(30);
 /// The name that what apps share is held under; no app has it.
 const SHARED: &str = "";
 
@@ -131,6 +134,11 @@ struct Board {
     /// The updates of the service's own that wait, by the app's id or
     /// `SHARED`: what each must not find in use.
     held: Held,
+    /// What each of the service's own updates uses, to hold one again.
+    uses: Held,
+    /// When a sleep or the network's absence last cut a round or an update of
+    /// the service's own.
+    cut: Option<Instant>,
 }
 
 impl Board {
@@ -196,6 +204,14 @@ pub struct Jobs {
     pub kept: Duration,
     /// The ids of what is in use now.
     pub in_use: InUse,
+    /// Whether the computer's sleep is to wait for an update.
+    rule: Mutex<Rule>,
+    /// When the login service was last asked whether somebody is there.
+    looked: Mutex<Option<Instant>>,
+    /// The kernel's list of the computer's power supplies.
+    pub supplies: PathBuf,
+    /// How long until a round or an update that was cut is tried again.
+    pub pause: Duration,
 }
 
 type Held = BTreeMap<String, Vec<String>>;
@@ -229,7 +245,7 @@ impl Jobs {
             Err(e) => say_unread(HELD, &e),
         };
         Jobs {
-            board: Mutex::new(Board { entries, updates, pulled: saved.pulled, is_unclean, pull: None, round: None, given: 0, held }),
+            board: Mutex::new(Board { entries, updates, pulled: saved.pulled, is_unclean, pull: None, round: None, given: 0, held, uses: Held::new(), cut: None }),
             changed: Condvar::new(),
             worker,
             halves,
@@ -238,6 +254,10 @@ impl Jobs {
             start: format!("{since:x}"),
             kept: KEPT,
             in_use: Box::new(open::in_use),
+            rule: Mutex::new(Rule::new(Clocks::now())),
+            looked: Mutex::new(None),
+            supplies: "/sys/class/power_supply".into(),
+            pause: LOOK,
         }
     }
 
@@ -246,6 +266,8 @@ impl Jobs {
         let (runner, clock) = (self.clone(), self.clone());
         std::thread::Builder::new().name("jobs".into()).spawn(move || runner.run_all())?;
         std::thread::Builder::new().name("clock".into()).spawn(move || clock.make_rounds())?;
+        let holder = self.clone();
+        std::thread::Builder::new().name("hold".into()).spawn(move || holder.keep_awake())?;
         Ok(())
     }
 
@@ -489,13 +511,20 @@ impl Jobs {
                 self.clean(false);
                 continue;
             };
+            let began = Clocks::now();
             let end = match &ask {
                 Ask::All => self.update_all(&job),
                 Ask::Remove { id, installations } => Some(self.remove(id, installations)),
                 _ => Some(self.change(&job, &ask)),
             };
             if let Some(end) = end {
+                // Failed for want of a network, or because the computer slept.
+                let is_cut = match end {
+                    JobStep::Failed { error, .. } => error == Reason::Offline || Clocks::now().slept_since(began),
+                    _ => false,
+                };
                 let mut board = self.lock();
+                let is_own = board.entry(&job).is_some_and(|e| e.by == By::Itself && !e.is_cancelled && !e.gives_way);
                 let parent = board.entry(&job).filter(|e| e.is_active()).and_then(|entry| {
                     let is_cut_short = matches!(end, JobStep::Failed { .. }) && entry.is_pulling();
                     match end {
@@ -514,6 +543,14 @@ impl Jobs {
                     _ => None,
                 };
                 if matches!(end, JobStep::Done { .. }) && key.is_some_and(|key| board.held.remove(key).is_some()) {
+                    self.save_held(&board);
+                }
+                // One of the service's own that was cut waits again, and runs
+                // once it is free and the pause is over.
+                if let Some(key) = key.filter(|_| is_cut && is_own) {
+                    let uses = board.uses.get(key).cloned().unwrap_or_else(|| vec![key.into()]);
+                    board.held.insert(key.into(), uses);
+                    board.cut = Some(Instant::now());
                     self.save_held(&board);
                 }
                 if let Some(parent) = parent {
@@ -564,7 +601,54 @@ impl Jobs {
     }
 
     fn errand(&self, errand: &Errand) -> Option<bool> {
-        bus::ask(&self.bus, errand).inspect_err(|e| eprintln!("rouge-apps: {e}")).ok().flatten()
+        let said = bus::ask(&self.bus, errand).inspect_err(|e| eprintln!("rouge-apps: {e}")).ok().flatten();
+        if matches!(errand, Errand::IsIdle) {
+            self.rule.lock().unwrap_or_else(PoisonError::into_inner).said(Clocks::now(), said);
+            *self.looked.lock().unwrap_or_else(PoisonError::into_inner) = Some(Instant::now());
+        }
+        said
+    }
+
+    /// Holds off the idle sleep while an update of the service's own runs, as
+    /// the rule says (src/hold.rs): for as long as the connection is open.
+    fn keep_awake(&self) {
+        let socket = self.bus.with_file_name("hold");
+        let is_busy = |board: &Board| board.entries.iter().any(|e| e.is_active() && e.by == By::Itself);
+        let mut held: Option<UnixStream> = None;
+        loop {
+            let busy = is_busy(&self.lock());
+            // What cannot be told is no hold.
+            let is_plugged = matches!(hold::on_battery(&self.supplies), Ok(false));
+            let wanted = self.rule.lock().unwrap_or_else(PoisonError::into_inner).holds(Clocks::now(), busy, is_plugged);
+            if !wanted {
+                held = None;
+            } else if held.is_none() {
+                held = UnixStream::connect(&socket).inspect_err(|e| eprintln!("rouge-apps: sleep does not wait, {}: {e}", socket.display())).ok();
+            }
+            // Until a job of the service's own begins, without a limit: a sleep
+            // meanwhile is noted late, which only makes the rule stricter.
+            // While one runs, for the hold's end and the charger too.
+            if busy {
+                drop(self.changed.wait_timeout_while(self.lock(), HOLD_LOOK, |board| is_busy(board)));
+            } else {
+                drop(self.changed.wait_while(self.lock(), |board| !is_busy(board)));
+            }
+        }
+    }
+
+    /// As if the login service had said, well after the start, that somebody
+    /// is there. Gives the socket that holds are asked for at.
+    #[cfg(test)]
+    pub fn see_somebody(&self) -> PathBuf {
+        let mut now = Clocks::now();
+        (now.awake, now.total) = (now.awake + 60_000_000, now.total + 60_000_000);
+        self.rule.lock().unwrap_or_else(PoisonError::into_inner).said(now, Some(false));
+        self.bus.with_file_name("hold")
+    }
+
+    /// Whether what was cut is left alone for now.
+    fn is_paused(&self) -> bool {
+        self.lock().cut.is_some_and(|cut| cut.elapsed() < self.pause)
     }
 
     /// An app can go without this service, by the `flatpak` command. What the
@@ -707,6 +791,7 @@ impl Jobs {
         let Some(by) = by else { return Some(JobStep::Cancelled) };
         let is_own = by == By::Itself;
         if is_own {
+            board.uses.extend(news.clone());
             board.held = news.into_iter().filter(|(key, _)| busy.contains(key)).collect();
             self.save_held(&board);
         }
@@ -757,14 +842,24 @@ impl Jobs {
         if held.is_empty() {
             return false;
         }
-        if self.setting().0 != Ok(Updates::On) {
+        if self.setting().0 != Ok(Updates::On) || self.is_paused() {
             return true;
         }
         let busy = self.busy(&held);
         if busy.len() == held.len() || self.errand(&Errand::IsMetered) == Some(true) {
             return true;
         }
-        for key in held.keys().filter(|key| !busy.contains(*key)) {
+        for (key, uses) in held.iter().filter(|(key, _)| !busy.contains(*key)) {
+            // Taken off the list first: a job that is cut at once puts it back.
+            // Not while updates are off.
+            {
+                let mut board = self.lock();
+                board.uses.insert(key.clone(), uses.clone());
+                if board.updates == Ok(Updates::On) {
+                    board.held.remove(key);
+                    self.save_held(&board);
+                }
+            }
             if key == SHARED {
                 let mut board = self.lock();
                 if board.updates == Ok(Updates::On) && !board.entries.iter().any(|e| e.is_active() && e.ask == Ask::Shared) {
@@ -775,13 +870,8 @@ impl Jobs {
             } else if let Err(why) = self.ask(Ask::Update { id: key.clone(), installations: None }, By::Itself) {
                 eprintln!("rouge-apps: the update of {key} that waited is not made: {why:?}");
             }
-            // Asked once, whatever came of it: the next round says what still
-            // has something newer. Unless updates were just turned off.
-            let mut board = self.lock();
-            if board.updates == Ok(Updates::On) {
-                board.held.remove(key);
-                self.save_held(&board);
-            }
+            // Asked once, whatever came of it but a cut: the next round says
+            // what still has something newer.
         }
         !self.lock().held.is_empty()
     }
@@ -817,6 +907,11 @@ impl Jobs {
     fn make_rounds(&self) {
         std::thread::sleep(FIRST_LOOK);
         loop {
+            // Whether somebody is there is asked now and then, held or not:
+            // sleep waits only for one who has been (src/hold.rs).
+            if self.looked.lock().unwrap_or_else(PoisonError::into_inner).is_none_or(|at| at.elapsed() >= LOOK) {
+                self.errand(&Errand::IsIdle);
+            }
             self.make_round(now());
             std::thread::sleep(if self.release() { HELD_LOOK } else { LOOK });
         }
@@ -825,7 +920,7 @@ impl Jobs {
     /// Whether a round was begun.
     pub fn make_round(&self, now: u64) -> bool {
         // One that cannot be read may be the person's no.
-        if self.setting().0 != Ok(Updates::On) {
+        if self.setting().0 != Ok(Updates::On) || self.is_paused() {
             return false;
         }
         let written: Option<u64> = state::load(&self.state, ROUND, 64).ok().flatten().and_then(|b| serde_json::from_slice(&b).ok());
@@ -851,7 +946,9 @@ impl Jobs {
         };
         // Without a network it was no round: the next look tries again. So
         // does the next day after one that somebody cancelled.
-        if !matches!(end, JobStep::Failed { error: Reason::Offline, .. }) {
+        if matches!(end, JobStep::Failed { error: Reason::Offline, .. }) {
+            board.cut = Some(Instant::now());
+        } else {
             board.round = Some(now);
             drop(board);
             if let Err(e) = state::save(&self.state, ROUND, now.to_string().as_bytes(), 64) {

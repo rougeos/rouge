@@ -2536,6 +2536,61 @@ fn with_nobody_ever_away_an_open_app_is_left_alone() {
     assert!(p.jobs.list().jobs.iter().all(|j| j.kind == JobKind::UpdateAll));
 }
 
+// The computer's sleep waits while an update that the service began itself
+// runs, and for no other.
+#[test]
+fn an_own_update_holds_off_sleep_while_it_runs() {
+    let mut p = played_with(fresh("state"), &["A"], crate::jobs::KEPT);
+    Arc::get_mut(&mut p.jobs).unwrap().supplies = fresh("power");
+    let listener = UnixListener::bind(p.jobs.see_somebody()).unwrap();
+    let (accepted, holds) = mpsc::channel();
+    std::thread::spawn(move || listener.incoming().flatten().for_each(|s| drop(accepted.send(s))));
+    p.jobs.begin().unwrap();
+    let person = p.jobs.ask(update_of("A"), By::Person).unwrap();
+    pulls_are(&p, &["A"]);
+    assert!(holds.recv_timeout(Duration::from_millis(500)).is_err(), "the person's own");
+    p.say.send(Word::Pulled(vec![])).unwrap();
+    until(&p.jobs, &person, is_end);
+
+    let round = begin_round(&p, 10 * DAY_S);
+    let mut held = holds.recv_timeout(Duration::from_secs(10)).expect("no hold");
+    held.set_read_timeout(Some(Duration::from_secs(10))).unwrap();
+    pulls_are(&p, &["A", "A"]);
+    p.say.send(Word::Pulled(vec![])).unwrap();
+    assert_eq!(round.recv_timeout(Duration::from_secs(10)), Ok(true));
+    assert_eq!(held.read(&mut [0; 1]).unwrap(), 0, "let go with the last of them");
+    assert!(holds.try_recv().is_err(), "one for all of them");
+}
+
+// One that the network's absence cut waits, and runs again after a pause.
+#[test]
+fn an_own_update_that_is_cut_runs_again_after_a_pause() {
+    let mut p = played_with(fresh("state"), &["A"], crate::jobs::KEPT);
+    Arc::get_mut(&mut p.jobs).unwrap().pause = Duration::from_secs(2);
+    p.jobs.begin().unwrap();
+    *p.in_use.lock().unwrap() = in_use(&["A"]);
+    round_of(&p, 10 * DAY_S, 0);
+    *p.in_use.lock().unwrap() = in_use(&[]);
+    assert!(!p.jobs.release());
+    pulls_are(&p, &["A"]);
+    p.say.send(Word::Failed(Reason::Offline, None)).unwrap();
+    let end = Instant::now() + Duration::from_secs(10);
+    while p.jobs.list().jobs.iter().any(|j| j.kind == JobKind::Update && !is_end(&j.step)) && Instant::now() < end {
+        std::thread::sleep(Duration::from_millis(20));
+    }
+    // It waits, also for a round that is due.
+    assert!(p.jobs.release());
+    assert!(!p.jobs.make_round(20 * DAY_S));
+    pulls_are(&p, &["A"]);
+    std::thread::sleep(Duration::from_millis(2100));
+    assert!(!p.jobs.release());
+    pulls_are(&p, &["A", "A"]);
+    // Any other failure is the end of it, until the next round.
+    p.say.send(Word::Failed(Reason::SourceDown, None)).unwrap();
+    std::thread::sleep(Duration::from_millis(2100));
+    assert!(!p.jobs.release());
+}
+
 // What the person asks for is made at once, also while the service's own
 // round has left it out.
 #[test]

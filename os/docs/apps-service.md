@@ -469,6 +469,15 @@ They are on unless the person turns them off. The service asks the sources once 
 - An app that waits has no job and no word of its own: `List` says of it, as of any, that it has `update` and is `running`.
 - An app that is opened while its update downloads is updated all the same, and goes on with its old build until it is started again.
 
+**Sleep waits for them, on the charger.** The computer sleeps two minutes after nobody uses it (D430), and that is when an open app's update begins. While a job with `by: "itself"` runs, the service holds off the idle sleep, so long as the computer is not on battery.
+
+- For five minutes at most, and once each time nobody is there.
+- Never after a wake until somebody has been there: the computer then sleeps two minutes after it, always. After a start of the service, the same.
+- Only the sleep that comes by itself waits. The lid, the power button and Suspend do as ever.
+- A service that dies leaves no hold.
+
+**One that was cut runs again.** A job with `by: "itself"` that fails because there is no network, or because the computer slept meanwhile, waits like one of an open app, and runs again when it is free, ten minutes of being awake later at the earliest. Any other failure leaves it to the next day's round.
+
 ```
 → {"method": "com.rougeos.Apps.SetUpdates", "parameters": {"on": false}}
 ← {"parameters": {"updates": "off"}}

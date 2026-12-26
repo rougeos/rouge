@@ -18,6 +18,7 @@ mod failure;
 mod flatpak;
 mod framework;
 mod halves;
+mod hold;
 mod jobs;
 mod landlock;
 mod lock;

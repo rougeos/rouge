@@ -712,6 +712,30 @@ def run(user):
     places(s, test)
     permissions(s, test)
 
+    # An update that the service begins itself holds off the idle sleep
+    # (T1722). Its round is held up by the source falling silent.
+    def is_held():
+        return "rouge-apps" in fg.sh("systemd-inhibit --list --no-legend --mode=block")[1]
+
+    def wait(held, seconds):
+        for _ in range(seconds):
+            if is_held() == held:
+                return True
+            time.sleep(1)
+        return False
+
+    def round_begins():
+        s.restart()
+        fg.sh(f"rm -f {home}/config/xdg/state/rouge-apps/round; systemctl kill -s STOP as-web")
+        s.one("SetUpdates", {"on": True})
+        # Its first look is two minutes after its start.
+        return wait(True, 200)
+
+    began = is_held(), round_begins()
+    fg.sh("systemctl kill -s CONT as-web")
+    ended = wait(False, 200)
+    note("sleep waits while an update that the service began runs, and no longer", began == (False, True) and ended, (began, ended))
+
     # Flathub: a network with nothing behind it, then none at all.
     # The name service looks at the file every two seconds.
     out = {"id": "org.gnome.Maps", "source": "flathub"}
