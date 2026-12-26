@@ -5,7 +5,7 @@ status: in-progress
 owner: os-coordinator
 area: os
 created: 2026-12-26
-updated: 2026-12-26T15:19Z
+updated: 2026-12-26T19:21Z
 ---
 
 ## Goal
@@ -33,3 +33,4 @@ The limit is one line in the bus's settings. What the largest honest message is 
   - tried in a container of a test image: a call just under is answered, one just over is refused, the service called goes on
 - 2026-12-26T15:19Z OS coordinator: written, read and accepted. The stock settings of the system bus set no limit of their own, so one small file holds. F24 now covers both buses. In the same full run as T1692.
 - 2026-12-26T15:19Z started
+- 2026-12-26T19:21Z The joint branch's full run is read (51989069045): 316 results, 306 pass, 6 recorded, 4 red, all four in the desktop's test group and all for the checks' own expectations: the sign-in screen's password field, and windows that now come back after a sign-out. The checks are changed to look for exactly that; their group runs once more, then the branch lands.

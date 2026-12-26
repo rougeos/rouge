@@ -1,11 +1,12 @@
 ---
 id: T1634
 title: Accounts: a password change needs its slow step fewer times
-status: queued
+status: in-progress
 owner: t1482-agent
 area: os
 created: 2026-12-26
-updated: 2026-12-26T12:08Z
+updated: 2026-12-26T20:04Z
+blocked: Two slow steps cannot be had with the proof of the new password kept; the coordinator decides (keep three, or change what the task asks).
 parent: T1117
 ---
 
@@ -24,3 +25,10 @@ It touches the same files as the joint branch, so it starts after that has lande
 - [ ] A password change does the calculation twice, or takes the time of two, and still checks the new password before the old one goes
 - [ ] A cut at every step leaves a password that opens the folder, as today's test shows
 - [ ] Its time beside heavy writing, before and after, from the same kind of build machine
+
+## Log
+
+- 2026-12-26T19:36Z Given to an agent, on top of the fifth joint branch (base/joint-5), where the account service's files are settled. T1557 first: it measures the worst case before anything is changed. Then T1634 on the same branch, base/account-waits.
+- 2026-12-26T20:01Z started
+- 2026-12-26T20:01Z Read the code and the library's interface: the three slow steps are a strict chain. The check of the old password gives the key that the new slot is written from, and the proof of the new password needs the slot written. libcryptsetup offers no way to reuse a derivation, and each one already uses 4 threads. So two is only possible without the proof of the new password, which this task keeps. No code changed; asking the coordinator.
+- 2026-12-26T20:04Z blocked: Two slow steps cannot be had with the proof of the new password kept; the coordinator decides (keep three, or change what the task asks).

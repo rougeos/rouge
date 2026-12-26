@@ -5,7 +5,7 @@ status: in-progress
 owner: os-coordinator
 area: os
 created: 2026-12-26
-updated: 2026-12-26T19:02Z
+updated: 2026-12-26T19:34Z
 blocked: waiting for the owner's answer
 waiting: the owner
 parent: T277
@@ -102,3 +102,11 @@ Lean: 1
 - 2026-12-26T19:02Z Both commits are read by the coordinator and by three outside readers. One round of repairs begins, on one branch: base/answers is merged into base/answers-apps, and work goes on there.
 - 2026-12-26T19:02Z Three independent readings are in; none found a way to another person's answers or in for a sandboxed app. The review points go back to the task's agent in one round.
   - Both halves, the service and the change in the apps service, become one branch, with a test of the two together.
+- 2026-12-26T19:31Z Review points repaired, on one branch (base/answers-apps, local, signed, not pushed).
+  - Unit tests of both services, service-check, own-elements and clippy pass.
+  - AN1 to AN8 pass in a VM (47 checks), with one hard power cut.
+  - The service's memory is measured with every connection in use: a peak of 20 MiB of its 64.
+  - Not run yet: the element build, and the same tests in the workflow. Ready for the coordinator's reading.
+- 2026-12-26T19:34Z The review points are repaired and the result is read and accepted: one branch now, both services together.
+  - What a person's answers are kept for holds when an app is removed, comes anew or goes by the command line; the system's own apps keep theirs. Memory is a third of before. Tests AN1 to AN8, 47 checks, pass on arm64.
+  - It is built in the image for the first time now, together with the sleep guard (T090), on base/joint-5.

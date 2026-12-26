@@ -5,7 +5,7 @@ status: in-progress
 owner: os-coordinator
 area: os
 created: 2026-12-26
-updated: 2026-12-26T19:10Z
+updated: 2026-12-26T19:51Z
 parent: T1595
 ---
 
@@ -33,3 +33,5 @@ Some parts of ours are not there. Seen so far: the kernel and the account servic
   - Kernel cache keys unchanged.
 - 2026-12-26T18:27Z Read and accepted. In base/joint-4; the image build with the new texts is running now. The two kinds of license entries for crates that ship no text are settled together with T1738.
 - 2026-12-26T19:10Z Agreed with Kit on one form for the license texts of crates that bring none (T1738): one folder in the repository with an index, the texts, and a script that every element runs. Kit's lines come first, ours after them.
+- 2026-12-26T19:23Z Kit's script and folder for the license texts of crates that bring none are built (T1738). They come with the thirty-second desktop, and our own lines and elements follow with that change of version.
+- 2026-12-26T19:51Z First build of the image with the license texts: green on x86_64 (51989779103), the product images too. A check on every element holds it from here on.

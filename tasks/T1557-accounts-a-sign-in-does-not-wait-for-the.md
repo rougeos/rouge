@@ -1,11 +1,11 @@
 ---
 id: T1557
 title: Accounts: a sign-in does not wait for the resize of another person's folder
-status: queued
-owner: coordinator
+status: in-progress
+owner: t1482-agent
 area: os
 created: 2026-12-25
-updated: 2026-12-25T17:21Z
+updated: 2026-12-26T20:01Z
 parent: T1117
 ---
 
@@ -24,3 +24,11 @@ It touches files that the joint branch changes, so it starts after that has land
 - [ ] Measured: the slowest sign-in, sign-out and creation on a nearly full disk while another person's folder is being resized
 - [ ] A request somebody waits for goes before a resize that nobody waits for
 - [ ] A test of that case, held to the same limits as the others
+
+## Log
+
+- 2026-12-26T19:36Z assigned: t1482-agent
+- 2026-12-26T19:36Z Given to an agent, on top of the fifth joint branch (base/joint-5), where the account service's files are settled. T1557 first: it measures the worst case before anything is changed. Then T1634 on the same branch, base/account-waits.
+- 2026-12-26T19:36Z started
+- 2026-12-26T19:49Z Measured on the build machine (root test, a shrink that does not end): sign-in 10.08 s, sign-out 10.06 s, creation 10.35 s against limits of 5, 5, 7 s. A real shrink with data to move took up to 6.6 s. With the change: 0.07 s, 0.10 s, 0.38 s. Running the other root tests.
+- 2026-12-26T20:01Z Pushed on base/account-waits for the workflow ([image] [accounts]). Four older root tests needed a look after the change: two asserted the sharing at sign-in itself (now the pass's), one found that a full folder needs the higher threshold, one is a known device race of the build machine.
