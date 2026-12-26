@@ -5,7 +5,7 @@ status: in-progress
 owner: apps-coordinator
 area: apps
 created: 2026-12-26
-updated: 2026-12-26T17:35Z
+updated: 2026-12-26T18:12Z
 blocked: Waiting for the first installed image with 657851192 or equivalent Files code. OS accepted the test requester. Rebuild it at the exact pin and verify the reply, visible row and frontmost window separately. Keep the Settings action unavailable.
 parent: T802
 ---
@@ -74,3 +74,6 @@ The request identifies the folder and item that Settings measured. Never rebuild
 - 2026-12-26T17:30Z I read the arm64 window job 160716909797 at a3b50701b. All 71 Files cases passed, including the six Show in Files checks. Three first listings each showed 22 rows, with no previous or empty frame reported. A desktop session after installation is a separate check.
 - 2026-12-26T17:35Z Merged a3b50701b into main in 657851192. The Apps trees match. Run 51980320205 succeeded. The same 71 Files window cases passed on both architectures. All three racing opens on each showed the correct 22 rows. The separate Kit menu retry passed on both.
 - 2026-12-26T17:35Z blocked: Waiting for the first installed image with 657851192 or equivalent Files code. OS accepted the test requester. Rebuild it at the exact pin and verify the reply, visible row and frontmost window separately. Keep the Settings action unavailable.
+- 2026-12-26T18:03Z 4f3325d13 has the complete Files and Kit route. I will use the pin OS publishes for the first image with both parts. A second window must wait for its own presentation through Kit T1713.
+- 2026-12-26T18:04Z Rebuilt the private test requester for desktop 30 at 4f3325d13. Strict types passed, as did six local file cases, four window record controls and the three delivery checksums. Sent OS the manifest digest for that commit only. The current main image still pins the earlier 4d1679ffb.
+- 2026-12-26T18:12Z OS confirmed the exact 4f3325d13 pin for desktop 30 and accepted the matching requester. The combined image run is 51987783958. The installed check still needs a presented selection and the correct front window.

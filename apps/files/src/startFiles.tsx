@@ -94,15 +94,6 @@ export async function startFiles(
     // Kit remembers the first frame's ID. Reserve it without saving a row
     // or answering an Open until the folder is accepted.
     let first: { readonly id: string; readonly saved?: string; readonly reserved?: UUID } | undefined;
-    if (!windowless) {
-      const id = key === undefined ? undefined : windows.placement(key);
-      if (id !== undefined) {
-        first = { saved: key, id };
-      } else {
-        const reserved = randomUUID();
-        first = { reserved, id: key === undefined ? windows.nextPlacement() ?? reserved : reserved };
-      }
-    }
     let lifetime = 0;
     let markClaimed!: () => void;
     const claimed = new Promise<void>(resolve => { markClaimed = resolve; });
@@ -129,7 +120,7 @@ export async function startFiles(
     const advance = () => {
       while (!finished && !pending && requests.length) {
         const { launch, answer } = requests.shift()!;
-        const restoreKey = launch.kind === "activate" ? key : undefined;
+        const restoreKey = launch.kind === "activate" || launch.kind === "restore" ? key : undefined;
         key = undefined;
         void visit(restoreKey, launch.kind === "open" ? launch.paths : undefined, answer)
           .catch(() => log("[Files] Unable to open a window"));
@@ -329,10 +320,26 @@ export async function startFiles(
       );
     };
 
+    // The first launch tells us which ID must be on the very first frame.
+    let isStarted = windowless;
+    const start = (saved = key) => {
+      if (isStarted) return;
+      isStarted = true;
+      const id = saved === undefined ? undefined : windows.placement(saved);
+      if (id !== undefined) {
+        first = { saved, id };
+      } else {
+        const reserved = randomUUID();
+        first = { reserved, id: saved === undefined ? windows.nextPlacement() ?? reserved : reserved };
+      }
+      show();
+    };
+
     const visit = async (restoreKey?: string, paths?: readonly (string | Buffer)[], answer?: Answer) => {
       if (finished || pending || (!paths && active)) {
         return;
       }
+      start(restoreKey);
       const pin = new AbortController();
       cancelShow();
       pending = { pin, restoreKey, answer };
@@ -401,7 +408,7 @@ export async function startFiles(
         throw error;
       } finally {
         if (pending?.pin === pin && !shown) {
-          if (!active && !windowless && !requests.length) {
+          if (!active && first && !requests.length) {
             await claimed;
           }
           if (pending?.pin === pin) {
@@ -414,15 +421,24 @@ export async function startFiles(
       }
     };
 
-    if (windowless) {
-      render(null);
-    } else {
-      show();
-    }
+    render(null);
     stopLaunches = onLaunch(launch => {
       if (finished) return false;
       if (launch.kind === "action") return;
-      if (launch.kind === "open") {
+      if (launch.kind === "restore") {
+        if (active || pending) return;
+        // Files has one browser. Keep the other saved rows for later offers.
+        key = windows.restoreKey(launch.windows);
+        if (key === undefined) {
+          if (!isStarted) {
+            isStarted = true;
+            render(<Window isShown={false} onClose={() => {}} />);
+          }
+          return;
+        }
+      }
+      start();
+      if (launch.kind === "open" || launch.kind === "restore") {
         return new Promise<string | false>(answer => {
           requests.push({ launch, answer });
           advance();

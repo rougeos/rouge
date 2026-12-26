@@ -1,0 +1,60 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<protocol name="rouge_restore_v1">
+  <copyright>SPDX-License-Identifier: MIT</copyright>
+
+  <interface name="rouge_restore_manager_v1" version="1">
+    <description summary="an app asks which of its windows are to come back">
+      For our app framework, beside xdg_session_management_v1: there an app names
+      its windows, and gets one back where it was if it asks for it by its name.
+      That protocol has no way to ask which ones were open. This one says it.
+
+      Whose windows they are is the client's own app, as its sandbox or its unit
+      names it, and never what the client says. An app with nothing to come back
+      is told so, as one that the compositor does not know.
+    </description>
+    <request name="destroy" type="destructor">
+      <description summary="the manager goes; what was asked stays asked"/>
+    </request>
+    <request name="get_waiting">
+      <description summary="which windows of this session are to come back">
+        The compositor answers with one window event for each, from the front to
+        the back, and then done. From then on they are the client's to bring, and
+        the desktop does not start the app for them. An app that asks before its
+        turn has come has it by that.
+
+        Right after a sign-in the answer waits until it is decided which windows
+        come back, for a few seconds at the most.
+
+        Windows that are offered to the person, and not on their way back, are not
+        among them. Once the person takes that offer, an app that asks again is
+        told of them.
+      </description>
+      <arg name="id" type="new_id" interface="rouge_restore_waiting_v1"/>
+      <arg name="session" type="string" summary="the session's id, as xdg_session_v1.created gave it"/>
+    </request>
+  </interface>
+
+  <interface name="rouge_restore_waiting_v1" version="1">
+    <description summary="the windows that are to come back"/>
+    <request name="destroy" type="destructor">
+      <description summary="nothing more is said of them">
+        Those that do not come are given up after a while.
+      </description>
+    </request>
+    <request name="brought" type="destructor">
+      <description summary="the app has made those that it brings">
+        A window that it was told of, and that no toplevel has been restored or
+        added for by now, does not come, and nobody waits for it any longer.
+      </description>
+    </request>
+    <event name="window">
+      <description summary="one of them">
+        The name is the one for xdg_session_v1.restore_toplevel.
+      </description>
+      <arg name="name" type="string"/>
+    </event>
+    <event name="done">
+      <description summary="these were all"/>
+    </event>
+  </interface>
+</protocol>

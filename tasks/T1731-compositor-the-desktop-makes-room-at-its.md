@@ -5,7 +5,7 @@ status: in-progress
 owner: t1731-edge
 area: kit
 created: 2026-12-26
-updated: 2026-12-26T17:26Z
+updated: 2026-12-26T17:55Z
 parent: T1599
 ---
 
@@ -30,3 +30,8 @@ No window is told of it, resized or drawn again.
 
 - 2026-12-26T17:25Z assigned: t1731-edge
 - 2026-12-26T17:26Z started: Branch kit/t1731-edge from origin/kit/joint-hh-2. Reading the design, then the lines between the two programs go to the coordinator before any code.
+- 2026-12-26T17:30Z Read the design and the compositor's code. The lines between the two programs are sent to the coordinator; no code before the answer.
+  - In the piece file: `area = NAMESPACE`. The program says in, back, and whether motion is reduced; the compositor says in its state line where the edge is, how many asks are over, and why the last one ended.
+  - Three points are the coordinator's to decide: whether the word on motion holds for all that the compositor moves, what Command-Space does while the column is in, and where the keyboard goes after it.
+- 2026-12-26T17:31Z The lines are accepted and sent to T1732's agent. The word on motion holds for all that the compositor moves. A system key does what it always does and the edge goes back. The keyboard goes back to the window that had it.
+- 2026-12-26T17:55Z The compositor's side is written (8e87a5d54, not compiled before): edge.rs, the piece's area key, the feed's lines, input, endings, drawing. The first hosted build runs.

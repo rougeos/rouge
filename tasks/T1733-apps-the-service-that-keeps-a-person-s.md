@@ -5,7 +5,7 @@ status: in-progress
 owner: os-coordinator
 area: os
 created: 2026-12-26
-updated: 2026-12-26T17:41Z
+updated: 2026-12-26T17:57Z
 blocked: waiting for the owner's answer
 waiting: the owner
 parent: T277
@@ -76,3 +76,11 @@ Lean: 1
   - Counted on the 200 most used apps of Flathub: 137 would show a dialog, with one switch as a rule and three at most.
   - The first piece is notifications, and it starts now. Four questions go to the owner.
 - 2026-12-26T17:41Z asked: Four choices about the dialog that asks what an app may do. You decided that an app asks once, in one dialog at its first start. While we designed it, one fact got in the way: an app's package says that it wants your files or notifications, but it never says that it will record sound or use the camera. So the first dialog cannot know. - a) When do we ask for the microphone and the camera? Example: a week after you installed a chat app, you press its record button for the first time. My advice: at that moment, once. The other way is to put them into the first dialog for every app that could, and then most games would ask for a microphone. - b) When does the dialog warn of a risk? Example: a chat app that a stranger packaged, not the company that makes it. My advice: when nobody has confirmed who publishes the app. That is about 1 in 4 of the most used apps. Warning of every app that has both your files and the internet would hit more than half of them, and nobody would read it any more. - c) Which switches are on when the dialog opens? Example: a photo editor asks for your files and for notifications. My advice: on if its maker is confirmed, off if not. The microphone, the camera and the location always start off. - d) Does an app that asks for nothing show the dialog at all? Example: a calculator. About 1 in 3 of the most used apps have nothing to switch. My advice: no, it just opens, unless there is a risk to tell. Nothing waits for this today: notifications come first, and they need none of the four. (1: All four as advised (Recommended); 2: I answer point by point)
+- 2026-12-26T17:42Z The design is accepted. The first piece is made smaller: rouge-answers alone (Read, Save), with the desktop's receiver and dialog. The interface comes first, then the service on the branch base/answers.
+- 2026-12-26T17:44Z The interface of the first piece is written as a draft: Read, Save and Forget, with the word notifications. The service is being built on base/answers. The answers are tied to the file system of the person's folder, which the kernel names, so a new account with an old number starts with none.
+- 2026-12-26T17:48Z Kit and Apps have read the interface, and its fields are fixed now.
+  - Read gives a revision, Save can carry it, and a stale switch is answered with Changed.
+  - Save gives the new revision back too, so that Settings need not read again after each switch.
+  - Forget always raises it. The largest answer is 1 MiB, never cut.
+- 2026-12-26T17:48Z The interface of the first piece is read by Kit and Apps and is final. The service is being written; Settings' side is T1743 and T1744, the dialog T1734.
+- 2026-12-26T17:57Z For the later change notice (Watch): it also tells of a Forget, so that an open Settings window never shows an answer of an app that was removed meanwhile (asked by Apps, T1743).
