@@ -5,7 +5,7 @@ status: in-progress
 owner: os-coordinator
 area: os
 created: 2026-12-26
-updated: 2026-12-26T17:56Z
+updated: 2026-12-26T18:05Z
 parent: T1595
 ---
 
@@ -27,3 +27,4 @@ Some parts of ours are not there. Seen so far: the kernel and the account servic
 
 - 2026-12-26T17:55Z started
 - 2026-12-26T17:56Z Branch base/licenses. Read every element: cargo services have their texts; accounts, both kernels, nvidia's modules and the Node apps need a look.
+- 2026-12-26T18:05Z Edits made: accounts, bootc, anvil, btvirt and two new kernel-licenses elements; own-elements check now refuses an element with no license text and no word why. Checking cache keys and building.

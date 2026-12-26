@@ -1,12 +1,11 @@
 ---
 id: T1684
 title: Files: restore a reopened window by its desktop ID
-status: in-progress
+status: done
 owner: Files actions agent
 area: apps
 created: 2026-12-26
-updated: 2026-12-26T17:59Z
-blocked: Waiting for Kit to recheck the chooser assertion, verify the combined build and land the restore code. The installed check stays separate.
+updated: 2026-12-26T18:02Z
 parent: T1490
 ---
 
@@ -20,7 +19,7 @@ Adapt the Files part of T1509 to find the saved window by placement, restore the
 
 - [x] After a close and reopen, a restart restores the right folder and placement on the first frame. An old controller cannot replace the new row.
 - [x] Check the order of two windows, unknown and repeated IDs, an empty offer, a normal launch and a launch following restore. Keep the transfer controller connected.
-- [ ] Kit receives a Files-only change based on main with T1490. Verify the joint changes before closing.
+- [x] Kit receives a Files-only change based on main with T1490. Verify the joint changes before closing.
 
 ## Log
 
@@ -55,3 +54,13 @@ Adapt the Files part of T1509 to find the saved window by placement, restore the
 - 2026-12-26T17:58Z Run 51983252306 at 9fd7f5194 passed 74 Files window checks on each Linux architecture. Jobs 160726125964 and 160726267591 each recorded the same Work folder and placement ID before and after restarting. No pending restore offer remained. The two failing unit jobs track the separate T1718 assertion.
 - 2026-12-26T17:58Z blocked: Waiting for Kit to recheck the chooser assertion, verify the combined build and land the restore code. The installed check stays separate.
 - 2026-12-26T17:59Z The full run ended at 17:58 UTC with those two unit failures. The 12 Linux window jobs, both sets of pictures and the macOS checks passed. The corrected unit trial cannot replace the full check of the final tree.
+- 2026-12-26T18:01Z On main with the desktop's thirtieth build (9c2fb3be3), with Kit's half. The check of a real restart passes on both processor types in the whole run.
+- 2026-12-26T18:02Z unblocked
+- 2026-12-26T18:02Z Kit landed the restored browser as 9c2fb3be3 in 4f3325d13 on main. I verified the signature and compared the production Files tree with the reviewed change. It matches. Only two test fixtures differ.
+  - The two corrected unit trials on 44a2a45c2 reported 2,202 passed and 5 skipped each in 51985568700 and 51985574800. All Apps, Kit packages and desktop files match the landing. The earlier full run had two failed unit jobs. Keep the installed comparison with T1706 and T1709.
+- 2026-12-26T18:02Z checked: Kit receives a Files-only change based on main with T1490. Verify the joint changes before closing.
+- 2026-12-26T18:02Z done
+
+## Result
+
+On main in 9c2fb3be3. When the desktop restarts Files, its first known placement opens the corresponding saved folder. Both Linux window jobs returned to the Work folder. Other saved windows retain their rows. T1709 covers opening more than one browser.

@@ -1,12 +1,11 @@
 ---
 id: T1718
 title: File dialogs: the framework's half of folders and of reading only
-status: in-progress
+status: done
 owner: t378-toolkit-look
 area: kit
 created: 2026-12-26
-updated: 2026-12-26T17:07Z
-blocked: the twenty-ninth build on main; then the merge and the framework's full run
+updated: 2026-12-26T18:01Z
 parent: T935
 ---
 
@@ -70,3 +69,23 @@ It comes before an image offers the dialogs: today the framework refuses a reque
   - A hosted job writes the list and runs all of npm test (gh-51978794759). The full run starts on the commit that has it.
 - 2026-12-26T17:07Z The kit coordinator has read the change and accepts it, with one line to change: an app that does not know the choice and answers 'reading only' all the same now gets that, where the request began with saving. What such code says can only make it less.
   - The test has that case. The full run starts on the head with this and with the list, x86_64 beside arm64, as asked.
+- 2026-12-26T17:34Z The change is on the thirtieth build's tree (kit/joint-hh-4), with its generated list and one line of a test app put right; its whole runs on both processor types and macOS are running.
+- 2026-12-26T17:35Z The change is on the thirtieth build's tree (kit/joint-hh-4), and its whole runs are the coordinator's, on arm64, x86_64 and macOS (kit run 51983252306). No run of this branch's own.
+  - The branch has the coordinator's two changes as well (57c35be96): the list of native functions, and the example dialog unpacks its props on its first line. The list's check and the structure test pass.
+  - The hosted job gh-51978794759 is stopped: it wrote the list, then its npm test hung, for the job had built no native module. That says nothing about the change.
+  - Not judged yet: the last changed line about reading only, and its test. The joint run is the first to compile them.
+- 2026-12-26T17:35Z blocked: the thirtieth build: its whole runs, the portal's checks among them, and its landing
+- 2026-12-26T17:59Z The two halves together on the thirtieth build's last tree: 35 of 35, six times on arm64 and six on x86_64 (gh-51985492543, gh-51985498249). The regular runs leave these steps out without saying so; that is a task of its own now.
+- 2026-12-26T18:01Z done
+
+## Result
+
+On main with the thirtieth build (4f3325d13).
+
+When another app opens a file or a folder, the dialog can show whether that app may save or only read, and the person's choice goes back with the answer. An app can also ask for a folder. The home folder as a whole and hidden folders are given to nobody.
+
+The service and the framework's half were run together on the last tree: 35 of 35, six times on each processor type.
+
+Nothing shows on the image yet. The line that offers these dialogs to apps is added when the base system's part is in (T935).
+
+The regular runs leave those joint steps out without saying so: T1747.

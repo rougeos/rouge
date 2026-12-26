@@ -5,8 +5,7 @@ status: in-progress
 owner: Settings permissions agent
 area: apps
 created: 2026-12-26
-updated: 2026-12-26T17:57Z
-blocked: Waiting for Kit T1744, OS T1733 and the Settings review in T372 before connecting this to a visible switch. The installed notification receiver still needs checking.
+updated: 2026-12-26T18:14Z
 parent: T498
 ---
 
@@ -36,3 +35,7 @@ Start with a private controller trial against generated replies. Keep the Settin
 - 2026-12-26T17:57Z I repeated all 18 cases. The proposal for the written interface still matches the trial. Its separate explanatory page changed after the trial was packed. I checked the page again and sent the result to OS and Kit.
   - Use the saved answer directly and refresh on activation. A continuously active page still needs the planned change signal.
 - 2026-12-26T17:57Z blocked: Waiting for Kit T1744, OS T1733 and the Settings review in T372 before connecting this to a visible switch. The installed notification receiver still needs checking.
+- 2026-12-26T18:11Z Kit started T1744. Its proposed save result distinguishes a confirmed revision, refusal including a changed revision and a lost reply. Read again after an uncertain result. Wait for the published interface before binding the control.
+- 2026-12-26T18:13Z unblocked: Kit accepted answersService on 86cf7cd48. Exercise it from the private controller and Kit fakes. The visible Settings review and installed service still wait.
+- 2026-12-26T18:14Z Kit 86cf7cd48 exposes read, kept, refused and notKnown through the system package. Updating the private trial to read again after every save other than kept, including a definite refusal, and comparing independent readers with a shared pair over the Kit test socket.
+- 2026-12-26T18:14Z The private controller now type-checks against both Kit answersService and startFakeAnswers.service. All 18 generated baseline cases passed. A Full refusal keeps the switch disabled until a fresh reading and remains distinct from a saved no. Exercising the public Kit stand-in and wire reader next.

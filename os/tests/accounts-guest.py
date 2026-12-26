@@ -4656,8 +4656,10 @@ def first_ranges():
 
 def first_left():
     """What there is of any account on the disk: nothing, on a new machine. A
-    folder that is not there to be looked in is an error."""
+    folder that is not there to be looked in is an error. The one file "marker"
+    is the test disk's own (os/tools/make-disk-subvol)."""
     names = [f"{d}/{n}" for d in (IMAGES, f"{AREA}/users", f"{AREA}/intents") for n in os.listdir(d)]
+    names = [n for n in names if n != f"{IMAGES}/marker"]
     return names + [l for lines in first_ranges() for l in lines]
 
 
