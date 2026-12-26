@@ -100,6 +100,9 @@ def main():
     with open(os.path.join(run.OUT, "p.probe")) as f:
         check(any(line.startswith("TOTAL ") for line in f), "the timing ran while the pictures were made")
     check(totals(os.path.join(run.OUT, "h.probe"))[1] > 0, "something was kept in the run that keeps")
+    for what in ("invalidate", "clear", "waits"):
+        first, _ = picture(a.probed, {"ROUGE_PROBE_OUT": os.path.abspath(os.path.join(run.OUT, what + ".probe")), "ROUGE_PROBE_HALVE": what})
+        check(first == plain, f"the picture with '{what}' halved is the unpatched build's to the byte")
 
     m = argparse.Namespace(target=a.probed, seconds=15.0)
     for tag, calls in (("none", False), ("calls", True)):
@@ -109,6 +112,25 @@ def main():
     blur = totals(os.path.join(run.OUT, "calls.probe"))[0] - totals(os.path.join(run.OUT, "none.probe"))[0]
     # 165 was counted before the blur's third cut, which takes one step away.
     check(len(counts) == 1 and 145 <= counts[0] <= 165, f"a blur's calls, counted inside it: {counts}; by the passes' totals {blur:.1f}")
+
+    # The switches do what they say, by count a pass. `none` and `calls` differ by one blur.
+    def count(tag, name, switches):
+        run.measure(m, tag, "800x600", switches, drawn=False, calls=True)
+        # Between the last two totals: nothing of the start-up, where no blur's calls are made yet.
+        with open(os.path.join(run.OUT, tag + ".probe")) as f:
+            seen = [(int(line.split()[1].split("=")[1]), run.by_name(line.split("|")[1].split())) for line in f if line.startswith("TOTAL ")]
+        (p0, a), (p1, b) = seen[-2], seen[-1]
+        return (b.get(name, (0,))[0] - a.get(name, (0,))[0]) / (p1 - p0)
+
+    for name, switches, want in (("glInvalidateFramebuffer", {"ROUGE_PROBE_HALVE": "invalidate"}, -1.0),
+                                 ("glWaitSync", {"ROUGE_PROBE_HALVE": "waits"}, -1.0),
+                                 ("glClear", {"ROUGE_PROBE_HALVE": "clear"}, None),
+                                 ("glInvalidateFramebuffer", {"ROUGE_PROBE_LEVELS": "1"}, 2.0),
+                                 ("glInvalidateFramebuffer", {"ROUGE_PROBE_LEVELS": "-1"}, -2.0)):
+        was, now = count("was", name, {}), count("now", name, switches)
+        steps = count("steps", "glInvalidateFramebuffer", {})
+        ok = now < 0.05 if want == -1.0 else now - was > steps - 0.5 if want is None else abs(now - was - want) < 0.2
+        check(ok, f"{name} a pass with {switches}: {was:.1f} to {now:.1f}")
 
     r = run.measure(m, "plant", "800x600", {"ROUGE_PROBE_PLANT": "glUniform2f:50", "ROUGE_PROBE_US": "1800"}, drawn=False, calls=True)
     named = [s for s in r["slow"] if s["call"] == "glUniform2f"]

@@ -4,7 +4,9 @@
 //! Off unless `ROUGE_PROBE_OUT` names a file. The other variables each change one thing:
 //! `ROUGE_PROBE_DOUBLE` (names, `*` at the end for a prefix: each such call is made twice),
 //! `ROUGE_PROBE_HALVE` (`uniforms`: one whose value is set already is not set again; `fbo`: a
-//! framebuffer let go of is kept and handed out again), `ROUGE_PROBE_CHURN` (`fbo:2,tex:1,...`:
+//! framebuffer let go of is kept and handed out again; `invalidate`: not called; `clear`: a
+//! full clear in its place; `waits`: glWaitSync not called), `ROUGE_PROBE_LEVELS` (the blur
+//! halves that many times more, or fewer: two steps each), `ROUGE_PROBE_CHURN` (`fbo:2,tex:1,...`:
 //! that many more made and let go of a pass), `ROUGE_PROBE_FINISH` (glFinish after each pass),
 //! `ROUGE_PROBE_PLANT` (`name:n`: 2 ms in one such call of every nth pass, to see it named).
 
@@ -28,8 +30,10 @@ use crate::backend::{
 struct Config {
     out: Option<std::fs::File>,
     double: Vec<String>,
+    halve: Vec<String>,
     keep_uniforms: bool,
     keep_fbos: bool,
+    levels: i32,
     churn: Vec<(String, u32)>,
     finish: bool,
     plant: Option<(String, u64)>,
@@ -48,6 +52,8 @@ fn config() -> &'static Config {
             double: list("ROUGE_PROBE_DOUBLE"),
             keep_uniforms: halve.iter().any(|h| h == "uniforms"),
             keep_fbos: halve.iter().any(|h| h == "fbo"),
+            halve,
+            levels: var("ROUGE_PROBE_LEVELS").parse().unwrap_or(0),
             churn: list("ROUGE_PROBE_CHURN").iter().filter_map(|s| pair(s)).map(|(k, v)| (k, v as u32)).collect(),
             finish: !var("ROUGE_PROBE_FINISH").is_empty(),
             plant: pair(&var("ROUGE_PROBE_PLANT")),
@@ -132,6 +138,14 @@ impl Drop for Call {
         ALL.fetch_add(1, Relaxed);
         STATE.with_borrow_mut(|s| s.now.push(Rec { name, ns, bytes, objects }));
     }
+}
+
+pub fn halved(what: &str) -> bool {
+    config().halve.iter().any(|h| h == what)
+}
+
+pub fn levels(n: u32) -> u32 {
+    n.saturating_add_signed(config().levels).max(3)
 }
 
 pub fn doubled(name: &str) -> bool {

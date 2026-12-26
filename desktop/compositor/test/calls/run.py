@@ -15,6 +15,7 @@ import importlib.util
 import os
 import shutil
 import statistics
+import subprocess
 import sys
 import tempfile
 import time
@@ -72,8 +73,30 @@ def by_name(words):
     return out
 
 
-def measure(a, tag, size, switches, drawn=True, calls=False):
-    """One compositor with `switches` in its environment, for the trial's seconds."""
+def open_kept(t):
+    """The translucent window, then a small animated one above it: a small change a frame, with
+    nothing changed behind the blur."""
+    out = t.ask(cmd="info")["output"]
+    w, h = (round(v / out["scale"]) for v in out["size"])
+    before = set(t.windows())
+    probe = hc.Probe(t.target, t.env)
+    for line in (f"toplevel {w - 40} {h - 80} ccffffff", f"material win rects 0 0 {w - 40} {h - 80} 0", "material win commit"):
+        said = probe(line)
+        if said.startswith("(") or said.startswith("dead"):
+            sys.exit(f"the translucent window: {said}")
+    large = t.opened(before)
+    before = set(t.windows())
+    front = subprocess.Popen([os.path.join(t.target, "examples", "test-client"), "96", "96", "d04020", "calls trial", "animate"],
+                             env=t.env, stdout=subprocess.DEVNULL)
+    if not large or not t.opened(before):
+        t.close(front, probe)
+        sys.exit("a window of the kept scene did not open")
+    return front, probe
+
+
+def measure(a, tag, size, switches, drawn=True, calls=False, kept=False, mode="off"):
+    """One compositor with `switches` in its environment, for the trial's seconds. `kept`: the
+    blur is not made again; `mode`: the card's own timer (card_times)."""
     w, h = (int(v) for v in size.split("x"))
     hc.SIZE = (w, h)
     probe_file = os.path.join(OUT, tag + ".probe")
@@ -84,13 +107,15 @@ def measure(a, tag, size, switches, drawn=True, calls=False):
         comp, ctl, cenv, log = hc.start("gles", a.target, rt, "calls", env, ("--no-shell-folders", "--scale", "2"))
         try:
             t = trial.Trial(ctl, cenv, a.target, True)
-            behind, probe = t.open_windows()
+            behind, probe = open_kept(t) if kept else t.open_windows()
             try:
-                t.ask(cmd="set_material", on=drawn, reblur=drawn)
+                t.ask(cmd="set_material", on=drawn, reblur=drawn and not kept)
                 time.sleep(1.0)
-                t.ask(cmd="card_times", mode="off", slow=True, calls=calls)
+                blurs = t.counts()[1]
+                t.ask(cmd="card_times", mode=mode, slow=True, calls=calls)
                 time.sleep(a.seconds)
-                traces = t.ask(cmd="card_times")["times"]["traces"]
+                times = t.ask(cmd="card_times")["times"]
+                blurs = t.counts()[1] - blurs
                 t.ask(cmd="card_times", mode="off", slow=False, calls=False)
             finally:
                 t.close(behind, probe)
@@ -104,15 +129,10 @@ def measure(a, tag, size, switches, drawn=True, calls=False):
         print(f"{tag}: NOT MEASURED, fewer than 100 passes", flush=True)
         return None
     slow = [s for s in slow if int(s["pass"]) > FIRST]
-    r = {"tag": tag, "total": total, "slow": slow[1:], "traces": traces}
+    r = {"tag": tag, "total": total, "slow": slow[1:], "traces": times["traces"], "times": times, "blurs": blurs}
     r["gaps"] = [int(s["gap"]) for s in r["slow"]]
     r["gap"] = statistics.median(r["gaps"]) if r["gaps"] else None
     return r
-
-
-def middle(r, name, column):
-    """The middle, over the intervals, of one name's calls, objects or bytes."""
-    return statistics.median(s["since"].get(name, (0, 0, 0))[column] for s in r["slow"]) if r["slow"] else 0
 
 
 def a_pass(r, name, column=0):
@@ -120,47 +140,33 @@ def a_pass(r, name, column=0):
     return r["total"]["by"].get(name, (0, 0, 0))[column] / int(r["total"]["passes"])
 
 
+def hand_overs(r):
+    """What a pass hands the card, as the first trial's long calls count it: fences, invalidates,
+    waits, and one at the frame's end."""
+    return sum(a_pass(r, n) for n in ("glFenceSync", "glInvalidateFramebuffer", "glWaitSync")) + 1
+
+
 def runs_table(title, runs):
-    say(f"\n== {title}: the passes with a library call over 1 ms")
-    say(f"{'run':<22}{'passes':>7}{'long':>6}{'gap mid (min-max)':>20}{'calls/pass':>11}  the call (times)")
+    say(f"\n== {title}: the passes with a library call over 1 ms; and a pass's own time (processor's side)")
+    say(f"{'run':<24}{'passes':>7}{'long':>5}{'gap mid (min-max)':>19}{'hand-overs':>11}{'1024/that':>10}{'blurs':>6}{'pass ms med':>12}{'p99':>7}{'clears':>7}  the call (times)")
     for r in runs:
         gaps = f"{r['gap']:g} ({min(r['gaps'])}-{max(r['gaps'])})" if r["gaps"] else "-"
         names = collections.Counter(s["call"] for s in r["slow"])
-        per = sum(v[0] for v in r["total"]["by"].values()) / int(r["total"]["passes"])
-        say(f"{r['tag']:<22}{int(r['total']['passes']):>7}{len(r['slow']):>6}{gaps:>20}{per:>11.1f}  "
-            + (", ".join(f"{n} {c}" for n, c in names.most_common(4)) or "none"))
-    say(f"\n-- the compositor's own trace of the same seconds (passes of 2 ms or more; fence only: under 2 ms, 4 ms or more to the fence)")
+        wall = r["traces"]["wall"] or {}
+        say(f"{r['tag']:<24}{int(r['total']['passes']):>7}{len(r['slow']):>5}{gaps:>19}{hand_overs(r):>11.1f}{1024 / hand_overs(r):>10.0f}{r['blurs']:>6}"
+            f"{wall.get('median', 0):>12.2f}{wall.get('p99', 0):>7.2f}{a_pass(r, 'glClear'):>7.1f}  "
+            + (", ".join(f"{n} {c}" for n, c in names.most_common(3)) or "none"))
+
+
+def card_table(title, runs):
+    say(f"\n== {title}: the card's time a pass (its own timer round the whole pass) and the start to the fence")
+    say(f"{'run':<24}{'card med':>9}{'p90':>7}{'p99':>7}{'fence med':>11}{'p99':>7}{'frames':>8}")
     for r in runs:
-        t = r["traces"]
-        wall = [p for p in t["slow"] if sum(p["wall"]) >= 2.0 or sum(p["cpu"]) >= 2.0]
-        fence = [p for p in t["slow"] if p not in wall]
-        gaps = lambda v: f"{statistics.median(b['n'] - a['n'] for a, b in zip(v, v[1:])):g}" if len(v) > 2 else "-"
-        cpu = t["cpu"] or {}
-        say(f"{r['tag']:<22}{t['passes']:>7} passes; slow {len(wall):>4}, gap {gaps(wall):>4}; fence only {len(fence):>4}, gap {gaps(fence):>4}; "
-            f"processor a pass, median {cpu.get('median', 0):.2f} ms")
-
-
-def kinds_table(title, runs):
-    """What was made between one long pass and the next, per run: the count that is the same in
-    every run is the one that sets the interval."""
-    runs = [r for r in runs if len(r["slow"]) >= 3]
-    say(f"\n== {title}: in one interval (middle), by run; only runs with 3 intervals or more")
-    if not runs:
-        say("no run has them")
-        return
-    for k, r in enumerate(runs):
-        say(f"  [{k}] {r['tag']} (interval {r['gap']:g} passes)")
-    names = sorted({n for r in runs for s in r["slow"] for n in s["since"]})
-    say(f"{'':<40}" + "".join(f"{f'[{k}]':>10}" for k in range(len(runs))) + "   largest/smallest")
-    for label, column in (("calls", 0), ("objects made or let go", 1), ("bytes handed over", 2)):
-        say(f"-- {label}")
-        rows = [(n, [middle(r, n, column) for r in runs]) for n in names]
-        rows.append(("all", [sum(middle(r, n, column) for n in names) for r in runs]))
-        for name, values in rows:
-            if not any(values):
-                continue
-            spread = max(values) / min(values) if min(values) > 0 else float("inf")
-            say(f"{name:<40}" + "".join(f"{v:>10.0f}" for v in values) + f"   {spread:.2f}" + ("  SAME" if spread < 1.1 else ""))
+        one = (r["times"].get("card") or {}).get("one") or {}
+        whole = r["times"].get("whole") or {}
+        say(f"{r['tag']:<24}{one.get('median', 0):>9.3f}{one.get('p90', 0):>7.3f}{one.get('p99', 0):>7.3f}{whole.get('median', 0):>11.3f}{whole.get('p99', 0):>7.3f}{one.get('n', 0):>8}")
+    if runs and runs[0]["times"].get("why"):
+        say(f"no card times: {runs[0]['times']['why']}")
 
 
 def per_pass(title, r):
@@ -168,18 +174,6 @@ def per_pass(title, r):
     for name in sorted(r["total"]["by"], key=lambda n: -a_pass(r, n)):
         if a_pass(r, name) >= 0.05:
             say(f"{name:<40}{a_pass(r, name):>8.2f}{a_pass(r, name, 1):>8.2f}{a_pass(r, name, 2):>12.0f}")
-
-
-def churn(r):
-    """As many again of what a pass of `r` makes: each kind's own run."""
-    made = {
-        "fbo": a_pass(r, "glGenFramebuffers", 1),
-        "tex": a_pass(r, "glGenTextures", 1),
-        "buf": a_pass(r, "glGenBuffers", 1),
-        "glsync": a_pass(r, "glFenceSync"),
-        "eglsync": a_pass(r, "eglCreateSync") + a_pass(r, "eglCreateSyncKHR"),
-    }
-    return {k: max(1, round(v)) for k, v in made.items()}
 
 
 def main():
@@ -200,40 +194,37 @@ def main():
         renderer = next((line.strip() for line in f if "GL Renderer" in line), "GL Renderer: not in the log")
     say(f"commit {a.commit}")
     say(renderer[renderer.find("GL Renderer"):])
-    n = churn(base)
-    say(f"as many again, a pass: {n}")
 
-    double = lambda names: {"ROUGE_PROBE_DOUBLE": names}
+    halve = lambda what: {"ROUGE_PROBE_HALVE": what}
     switches = [
-        ("calls-no-blur", {}, {"drawn": False, "calls": True}),
-        ("twice-draws", double("glDrawArrays,glDrawArraysInstanced"), {}),
-        ("twice-uniforms", double("glUniform*"), {}),
-        ("twice-binds", double("glBindFramebuffer,glBindTexture,glUseProgram,glBindBuffer,glActiveTexture"), {}),
-        ("twice-state", double("glTexParameteri,glEnable,glDisable,glViewport,glScissor,glBlendFunc,glVertexAttrib*,glEnableVertexAttribArray,glDisableVertexAttribArray"), {}),
-        *((f"more-{kind}", {"ROUGE_PROBE_CHURN": f"{kind}:{count}"}, {}) for kind, count in n.items()),
-        ("finish-each-pass", {"ROUGE_PROBE_FINISH": "1"}, {}),
-        ("kept-uniforms", {"ROUGE_PROBE_HALVE": "uniforms"}, {}),
-        ("kept-framebuffers", {"ROUGE_PROBE_HALVE": "fbo"}, {}),
+        ("invalidate-skipped", halve("invalidate"), {}),
+        ("clear-instead", halve("clear"), {}),
+        ("waits-skipped", halve("waits"), {}),
+        ("two-steps-fewer", {"ROUGE_PROBE_LEVELS": "-1"}, {}),
+        ("two-steps-more", {"ROUGE_PROBE_LEVELS": "1"}, {}),
+        ("blur-kept", {}, {"kept": True}),
     ]
     runs = [base] + [measure(a, tag, small, env, **how) for tag, env, how in switches]
-    wide = [measure(a, f"large-{tag}", large, env, **how) for tag, env, how in
-            [("base", {}, {})] + [s for s in switches if s[0] in ("calls-no-blur", "more-fbo", "more-eglsync", "finish-each-pass", "kept-framebuffers", "kept-uniforms")]]
+    wide = [measure(a, f"large-{tag}", large, env, **how) for tag, env, how in [("base", {}, {})] + switches]
+    # The card's own time, apart: its queries are hand-overs of their own.
+    card = [measure(a, f"card-{size}-{tag}", size, env, mode="one")
+            for size in (small, large) for tag, env in (("base", {}), ("invalidate-skipped", halve("invalidate")), ("clear-instead", halve("clear")))]
 
-    skipped = [r for r in runs + wide if r is None]
-    runs, wide = [r for r in runs if r], [r for r in wide if r]
+    skipped = [r for r in runs + wide + card if r is None]
+    runs, wide, card = ([r for r in group if r] for group in (runs, wide, card))
     if skipped:
         say(f"NOT MEASURED: {len(skipped)} runs with fewer than 100 passes (named above)")
     for title, group in ((small, runs), (large, wide)):
-        if not group:
-            continue
-        runs_table(title, group)
-        kinds_table(title, group)
-        per_pass(title, group[0])
-    kinds_table("both sizes together", runs + wide)
+        if group:
+            runs_table(title, group)
+    card_table("both sizes", card)
+    for title, group in ((small, runs), (large, wide)):
+        if group:
+            per_pass(title, group[0])
     t = base["total"]
     say(f"\nwhat the timing costs: {t['call_ns']} ns a call, {sum(v[0] for v in t['by'].values()) / int(t['passes']):.0f} calls a pass, "
         f"{float(t['call_ns']) * sum(v[0] for v in t['by'].values()) / int(t['passes']) / 1000:.1f} us; and {t['boundary_us']} us at each pass's end")
-    say(f"calls made off the drawing thread: {max(int(r['total']['elsewhere']) for r in runs + wide)}")
+    say(f"calls made off the drawing thread: {max(int(r['total']['elsewhere']) for r in runs + wide + card)}")
     say(f"THE END after {time.monotonic() - start:.0f} s")
     with open(os.path.join(OUT, "report.txt"), "w") as f:
         f.write("\n".join(REPORT) + "\n")

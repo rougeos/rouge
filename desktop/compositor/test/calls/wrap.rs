@@ -27,6 +27,9 @@ fn probe_wrap(code: &str, api: &str) -> String {
                 format!("if crate::probe::same_uniform({}, std::slice::from_raw_parts({} as *const u8, {}.max(0) as usize * {comps} * 4)) {{ return; }}\n", p[0], p[n - 1], p[1])
             };
             match name.as_str() {
+                // ES 3's clear of the colour, over the whole target: the filter has the scissor test off.
+                "InvalidateFramebuffer" => before = "if crate::probe::halved(\"invalidate\") { return; }\nif crate::probe::halved(\"clear\") { self.Clear(0x4000); return; }\n".into(),
+                "WaitSync" => before = "if crate::probe::halved(\"waits\") { return; }\n".into(),
                 "UseProgram" => before = format!("crate::probe::use_program({});\n", p[0]),
                 "LinkProgram" | "DeleteProgram" => before = "crate::probe::forget_uniforms();\n".into(),
                 "BindBuffer" => before = format!("crate::probe::bind_buffer({}, {});\n", p[0], p[1]),
