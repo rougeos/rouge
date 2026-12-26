@@ -4,10 +4,21 @@ import {
   appsService, appsServiceError, current, installationsOf, useSystemValue,
   type AppJob, type AppJobs, type callService, type OfferedApp, type ServiceResult, type SystemValue,
 } from "@rouge-kit/system";
-import type { StoreInventoryController } from "./useStoreInventory.ts";
+import { lastListStarted, type StoreInventoryController } from "./useStoreInventory.ts";
 import type { StoreJobsSource } from "./useStoreJobs.ts";
 
+type InstallSource = "verified" | "changed" | "unknown";
+
 interface Request {
+  /** Local evidence only. Install takes the name and commit, never this mark. */
+  readonly reviewedMark?: string;
+  readonly completed?: {
+    readonly job: AppJob;
+    readonly order: number;
+    readonly sourceMark?: string;
+    readonly sourcesMark?: string;
+    readonly installation?: string;
+  };
   readonly kind: "install" | "update" | "remove";
   readonly build: Pick<OfferedApp, "id" | "source" | "commit">;
   readonly reply: { readonly kind: "sending" } | ServiceResult<{ readonly job: string }>;
@@ -25,6 +36,8 @@ export interface StoreActionsController {
   readonly job: AppJob | undefined;
   /** Current restart advice only when List and Watch agree on the open builds. */
   readonly needsRestart: boolean | undefined;
+  /** Compare today's source to the selection, separately from the job's result. */
+  readonly installSource: InstallSource | undefined;
   readonly install: (() => void) | undefined;
   readonly update: (() => void) | undefined;
   readonly remove: (() => void) | undefined;
@@ -71,10 +84,25 @@ export function storeRequests() {
       listeners.add(notify);
       return () => { listeners.delete(notify); };
     },
-    revise(request: Request, change: Partial<Pick<Request, "cancelReply" | "isPending">>) {
+    revise(request: Request, change: Partial<Pick<Request, "cancelReply" | "isPending" | "completed">>) {
       const latest = byId.get(request.build.id);
       if (latest?.build !== request.build || (change.isPending === false && !latest.isPending)) return;
       put({ ...latest, ...change }, change.isPending === false ? request.build.id : undefined);
+    },
+    // Share the last post-install observation, ordered by read start across windows.
+    observe(request: Request, store: StoreInventoryController) {
+      const { completed, build } = request;
+      const { inventory, listOrder } = store;
+      if (!completed || listOrder <= completed.order || byId.get(build.id) !== request) return;
+      const copy = inventory?.apps.find(app => app.id === build.id);
+      const listedSource = inventory?.sources.find(item => item.name === build.source);
+      const key = copy?.installation.kind === "value" ? copy.installation.value : undefined;
+      const matches = !store.isStale && copy?.place === "account" && copy.source === build.source &&
+        (completed.installation ? key === completed.installation : copy.commit === build.commit);
+      put({ ...request, completed: { ...completed, order: listOrder,
+        sourceMark: matches && listedSource?.mark.kind === "value" ? listedSource.mark.value : undefined,
+        sourcesMark: inventory?.sourcesMark.kind === "value" ? inventory.sourcesMark.value : undefined,
+        installation: completed.installation ?? (matches ? key : undefined) } });
     },
     // An end can reach all windows without an intervening active row.
     // Retire a reading taken before this end and ask once across windows.
@@ -139,7 +167,7 @@ export const useStoreActions = controller(function useStoreActions(
   }), [requests]);
   const request = useSyncExternalStore(subscribe, () => selectedId ? requests.get(selectedId) : undefined);
   const jobId = request?.reply.kind === "done" ? request.reply.value.job : undefined;
-  const job = jobId ? jobs?.find(item => item.job === jobId) : undefined;
+  const job = request?.completed?.job ?? (jobId ? jobs?.find(item => item.job === jobId) : undefined);
   const isBusy = !id || !jobs || busy(jobs, id);
 
   // A completion may be the first we hear about work from another window.
@@ -170,6 +198,15 @@ export const useStoreActions = controller(function useStoreActions(
     }
     ended.current = next;
     const needsCheck = id && (pending instanceof Set ? pending.has(id) : pending.except !== id);
+    // A retired offer cannot authorize another press, but the job still
+    // finishes. Include both windows even if a pre-completion List is pending.
+    if (request?.kind === "install" && request.isPending && job?.step === "done" &&
+        job.kind === "install" && job.appId.kind === "value" && job.appId.value === request.build.id &&
+        job.source === request.build.source) {
+      requests.revise(request, { isPending: false, completed: { job, order: lastListStarted() } });
+      reconcile();
+      return;
+    }
     const shouldRead = needsCheck && (!!restartCheckId || isCurrent?.());
     if (shouldRead && request?.isPending && job && finished(job)) {
       requests.revise(request, { isPending: false });
@@ -234,6 +271,12 @@ export const useStoreActions = controller(function useStoreActions(
     },
   };
 
+  useLayoutEffect(() => {
+    // Remember even a List ahead of Watch. An older reply must not
+    // restore confidence in a source that a newer reading replaced.
+    if (request?.completed && !isLoading) requests.observe(request, store);
+  }, [request, isLoading, requests, store]);
+
   // A missing row is normal just after acceptance. Check again if it
   // disappears or the page, inventory or connection is renewed.
   const reading = useMemo(() => ({}), [snapshot.kind, id, inventory, job?.job]);
@@ -271,8 +314,9 @@ export const useStoreActions = controller(function useStoreActions(
     if (!signal) return;
     const { kind } = operation;
     const build = { id: app.id, source: app.source, commit: app.commit };
+    const reviewedMark = kind === "install" && page?.source?.mark.kind === "value" ? page.source.mark.value : undefined;
     started.current.set(build, reading);
-    requests.put({ kind, build, reply: { kind: "sending" }, isPending: true });
+    requests.put({ kind, build, reviewedMark, reply: { kind: "sending" }, isPending: true });
     const result = operation.kind === "install" ? call(appsService.install, build, { signal }) :
       call(appsService[operation.kind], { id: build.id, installations: operation.installations }, { signal });
     void result.then(reply => {
@@ -281,7 +325,7 @@ export const useStoreActions = controller(function useStoreActions(
       const isPending = reply.kind === "done" || reply.kind === "unknown" || error === "Changed" || error === "InImage" ||
         (kind === "install" ? error === "AlreadyInstalled" || error === "OtherSource" : error === "NotInstalled") ||
         (kind === "update" && (error === "SourceOff" || error === "UnknownSource"));
-      requests.put({ kind, build, reply, isPending });
+      requests.put({ kind, build, reviewedMark, reply, isPending });
     });
   }
 
@@ -328,7 +372,15 @@ export const useStoreActions = controller(function useStoreActions(
   const restart = page?.installed?.needsRestart;
   const needsRestart = now !== undefined && now === listed && !store.isStale && restart?.kind === "value"
     ? restart.value : undefined;
-  const actions = { catalogs, request, job, needsRestart, install, update, remove, cancel };
+  const result = request?.completed;
+  const agrees = watching === undefined || result?.sourcesMark === undefined || watching === result.sourcesMark;
+  // Keep the job outcome even when a peer disputes the source comparison.
+  const installSource: InstallSource | undefined = result && (jobs && agrees && !stale && !store.isStale &&
+    request.reviewedMark && result.sourceMark &&
+    store.permitsSource?.(result.order, request.build.source, result.sourceMark) !== false
+    ? result.sourceMark === request.reviewedMark ? "verified" : "changed"
+    : "unknown");
+  const actions = { catalogs, request, job, installSource, needsRestart, install, update, remove, cancel };
   useLayoutEffect(() => {
     ready.current = actions;
     return () => { ready.current = undefined; };
