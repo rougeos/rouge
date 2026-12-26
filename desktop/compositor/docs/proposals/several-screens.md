@@ -450,6 +450,9 @@ monitors:
 
 - a return from another session, and from sleep, with two screens;
 - a monitor pulled, and one plugged in, while behind or asleep, the main one included;
+- a monitor unplugged and plugged in again within a second (its old screen still being switched
+  off while the new one waits);
+- a monitor unplugged while the lid's screen is asleep;
 - how long the drawing thread is held when a screen is set up and when it is let go (both are
   logged).
 
