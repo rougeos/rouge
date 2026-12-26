@@ -274,6 +274,10 @@ struct LoopConfig {
 /// goes away by itself once nothing holds it open. Returns the open device
 /// and its path under /dev.
 ///
+/// The device has an open file description of the image to itself: a write
+/// that fails behind it is then reported to its own flush, which a sync of
+/// the service on `image` cannot take from it.
+///
 /// It reads and writes `image` with direct I/O: what is written through it
 /// does not wait in the memory cache of the image's partition, so a program
 /// that waits for its write to be handed to the disk is not answered before
@@ -286,6 +290,15 @@ struct LoopConfig {
 /// while the device is being bound or let go gets an I/O error from the
 /// kernel. A lock that cannot be had is done without.
 pub fn loop_from(image: &File, label: &str) -> Res<(File, String)> {
+    // SAFETY: F_GETFL takes no argument.
+    let flags = unsafe { libc::fcntl(image.as_raw_fd(), libc::F_GETFL) };
+    if flags < 0 {
+        return Err(format!("loop device for {label}: the image's access mode: {}", last_err()));
+    }
+    // A file opened only for reading gets a device that cannot be written.
+    let read_only = flags & libc::O_ACCMODE == libc::O_RDONLY;
+    let own = std::fs::OpenOptions::new().read(true).write(!read_only).open(format!("/proc/self/fd/{}", image.as_raw_fd()))
+        .map_err(|e| format!("loop device for {label}: the image, opened again: {e}"))?;
     let ctl = std::fs::OpenOptions::new().read(true).write(true).open("/dev/loop-control")
         .map_err(|e| format!("/dev/loop-control: {e}"))?;
     for _ in 0..16 {
@@ -301,14 +314,8 @@ pub fn loop_from(image: &File, label: &str) -> Res<(File, String)> {
         };
         // SAFETY: an all-zero loop_config is valid; fields set below.
         let mut cfg: LoopConfig = unsafe { std::mem::zeroed() };
-        cfg.fd = image.as_raw_fd() as u32;
+        cfg.fd = own.as_raw_fd() as u32;
         cfg.block_size = LOOP_BLOCK;
-        // SAFETY: F_GETFL takes no argument.
-        let flags = unsafe { libc::fcntl(image.as_raw_fd(), libc::F_GETFL) };
-        if flags < 0 {
-            return Err(format!("loop device for {label}: the image's access mode: {}", last_err()));
-        }
-        let read_only = flags & libc::O_ACCMODE == libc::O_RDONLY;
         cfg.info.lo_flags = LO_FLAGS_AUTOCLEAR | LO_FLAGS_DIRECT_IO | if read_only { LO_FLAGS_READ_ONLY } else { 0 };
         #[cfg(test)]
         if THROUGH_THE_CACHE.load(std::sync::atomic::Ordering::SeqCst) {
@@ -319,7 +326,10 @@ pub fn loop_from(image: &File, label: &str) -> Res<(File, String)> {
             cfg.info.lo_file_name[i] = b;
         }
         // SAFETY: flock takes an open descriptor.
-        unsafe { libc::flock(dev.as_raw_fd(), libc::LOCK_EX | libc::LOCK_NB) };
+        if unsafe { libc::flock(dev.as_raw_fd(), libc::LOCK_EX | libc::LOCK_NB) } != 0 {
+            // The lock only keeps probes away: the device is bound without it.
+            eprintln!("{label:?}: the loop device of the folder's image could not be locked: {}", last_err());
+        }
         // SAFETY: LOOP_CONFIGURE reads one loop_config.
         if unsafe { libc::ioctl(dev.as_raw_fd(), LOOP_CONFIGURE, &cfg as *const LoopConfig) } == 0 {
             match direct_io(&dev) {
