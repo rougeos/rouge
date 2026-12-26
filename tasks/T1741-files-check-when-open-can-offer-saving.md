@@ -1,7 +1,7 @@
 ---
 id: T1741
 title: Files — Check when Open can offer saving the selected documents
-status: in-progress
+status: done
 owner: Files dialog agent
 area: apps
 created: 2026-12-26
@@ -33,3 +33,8 @@ Keep the permission decision in the service. This trial does not present a dialo
   - Two final replays agreed. Both selections involving a simulated Linux byte key delivered byte FF, distinct from the literal name. All 25 file and 22 observed directory handles closed. No UI, pin, grant or installed check. Sent the evidence for review.
 - 2026-12-26T17:54Z checked: Check cancellation, replacement and separate simultaneous requests. Explain which observations Files can make directly and give Kit any missing operation with a small example.
 - 2026-12-26T17:57Z My replay matched the recorded results exactly. All 25 file and 22 folder handles closed. No choice was pinned. I sent Kit the result. T1746 covers the Linux reading with a real byte name.
+- 2026-12-26T17:57Z done
+
+## Result
+
+The generated selection trial passed and the result is on main in 14374b584. A writable indication is advisory and can go stale even if the selection looks unchanged. Confirm against the original evidence. T1746 covers the Linux reading and T659 owns the design.

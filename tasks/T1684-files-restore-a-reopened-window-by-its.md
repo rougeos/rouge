@@ -5,8 +5,8 @@ status: in-progress
 owner: Files actions agent
 area: apps
 created: 2026-12-26
-updated: 2026-12-26T17:57Z
-blocked: Kit is checking the build 30 trial with the Files changes. Read the three files-restore checks in the full run and follow the installed desktop separately.
+updated: 2026-12-26T17:59Z
+blocked: Waiting for Kit to recheck the chooser assertion, verify the combined build and land the restore code. The installed check stays separate.
 parent: T1490
 ---
 
@@ -52,3 +52,6 @@ Adapt the Files part of T1509 to find the saved window by placement, restore the
 - 2026-12-26T17:39Z Compared the Files tree on 9fd7f5194 with the reviewed 1fd02d4ae. They match. Kit run 51983252306 started at 17:33 UTC. Read both window jobs by 18:08 UTC.
 - 2026-12-26T17:51Z The first build 30 unit failure on arm64 was in the separate test of two file dialogs. Kit T1718 adds an optional access argument to each confirmed answer. Both trial answers had the expected selections and filters and an explicit undefined for access. Asked Kit to check that fifth argument in both test answers on its next revision.
 - 2026-12-26T17:57Z I read the arm64 window job 160726125964. Files opened Work, recorded its placement and returned to it on restart. The x86_64 unit job had the same single chooser assertion failure. I confirmed the test correction in 54d884a5a. Kit is checking the revised units separately.
+- 2026-12-26T17:58Z Run 51983252306 at 9fd7f5194 passed 74 Files window checks on each Linux architecture. Jobs 160726125964 and 160726267591 each recorded the same Work folder and placement ID before and after restarting. No pending restore offer remained. The two failing unit jobs track the separate T1718 assertion.
+- 2026-12-26T17:58Z blocked: Waiting for Kit to recheck the chooser assertion, verify the combined build and land the restore code. The installed check stays separate.
+- 2026-12-26T17:59Z The full run ended at 17:58 UTC with those two unit failures. The 12 Linux window jobs, both sets of pictures and the macOS checks passed. The corrected unit trial cannot replace the full check of the final tree.
