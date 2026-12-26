@@ -2186,7 +2186,7 @@ test("Kit routes two choosers independently through matching, Replace and delive
   a.dialog.update(a.dialog.get(), { selected: ["\0ff", "\\xFF"] });
   await open.confirm(a.dialog.get());
   await settled.get("a").promise;
-  assert.deepEqual(replies, [["b", "chosen", 1, undefined], ["a", "chosen", 2, 0]]);
+  assert.deepEqual(replies, [["b", "chosen", 1, undefined, undefined], ["a", "chosen", 2, 0, undefined]]);
   assert.deepEqual(Buffer.from(pins[1].picked.folder), folder);
   assert.deepEqual(pins[1].picked.names, names);
   assert.deepEqual(pins[1].picked.folderShown.identity, proof.directory.identity);
