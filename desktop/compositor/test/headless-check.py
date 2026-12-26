@@ -12299,8 +12299,12 @@ def speed_moves(name, target, ctl, cenv, asked, turn):
             time.sleep(every)
         return longest, half, n
 
-    def one_movement(what, seconds, every, during=None):
+    def one_movement(what, seconds, every, during=None, begin=None):
+        """`begin`: what starts the movement, done after the calls are first
+        read: its own pictures may be the ones that ask."""
         before, drawn = now(), frames(ctl)
+        if begin:
+            begin()
         longest, (kernel, mid), n = steady(seconds, every, during)
         drawn = frames(ctl) - drawn
         calls = mid["calls"] - before["calls"]
@@ -12350,12 +12354,10 @@ def speed_moves(name, target, ctl, cenv, asked, turn):
             if not r.get("ok"):
                 raise RuntimeError(f"speed: test_button {state}: {r}")
 
-        button(bar, "press")
-
         def drag(n):
             ask(ctl, {"cmd": "test_motion", "x": bar[0] + 2 + n % 60, "y": bar[1] + n % 30})
 
-        one_movement("a window dragged", 1.5, 0.02, drag)
+        one_movement("a window dragged", 1.5, 0.02, drag, lambda: button(bar, "press"))
         button((bar[0] + 40, bar[1] + 10), "release")
         moved = window()
         check((moved["x"], moved["y"]) != (w["x"], w["y"]), f"{name}: the window was dragged: {(w['x'], w['y'])} to {(moved['x'], moved['y'])} (T1591)")
