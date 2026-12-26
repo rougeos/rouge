@@ -6,6 +6,7 @@ A small window that draws in every refresh behind one large translucent window
 
   kept    the desktop as it is: a blur is made again when what is behind changed
   every   the kept picture off: every blur made again in every frame drawn
+  old     as `every`, the blur made the way before T1563, to be held against it
   none    the material off: the floor to subtract
 
 and one table of what the compositor measured (`card_times`): for each step the
@@ -47,8 +48,8 @@ hc = importlib.util.module_from_spec(_spec)
 _spec.loader.exec_module(hc)
 
 STEPS = ("behind", "halve", "double", "last", "picture", "frame")
-# (name, the material drawn, the kept picture off)
-SETTINGS = (("kept", True, False), ("every", True, True), ("none", False, False))
+# (name, the material drawn, the kept picture off, the old last step)
+SETTINGS = (("kept", True, False, False), ("every", True, True, False), ("old", True, True, True), ("none", False, False, False))
 
 
 class Trial:
@@ -117,13 +118,35 @@ class Trial:
         # The bench's frames are not the screen's: counted by what was measured.
         return times, times.get("frames", 0) if fast else f1 - f0, b1 - b0
 
+    def slow(self, seconds):
+        """The slow passes, at the screen's pace: a blur each frame, and a blur's calls with next
+        to no pixels and no blur, each with a query round every step, one, and none."""
+        was_drawn = self.ask(cmd="material")["drawn"]
+        behind, probe = self.open_windows()
+        try:
+            rows = []
+            for load, drawn, reblur, calls in (("a blur each frame", True, True, False), ("a blur's calls, no blur", False, False, True)):
+                for mode in ("steps", "one", "off"):
+                    self.ask(cmd="set_material", on=drawn, reblur=reblur)
+                    time.sleep(1.0)
+                    self.ask(cmd="card_times", mode=mode, slow=True, calls=calls)
+                    time.sleep(seconds)
+                    times = self.ask(cmd="card_times")["times"]
+                    self.ask(cmd="card_times", mode="off")
+                    rows.append((load, mode, times))
+            return rows
+        finally:
+            self.ask(cmd="card_times", mode="off")
+            self.ask(cmd="set_material", on=was_drawn, reblur=False)
+            self.close(behind, probe)
+
     def run(self, seconds, fast):
         was_drawn = self.ask(cmd="material")["drawn"]
         behind, probe = self.open_windows()
         try:
             rows = {}
-            for name, drawn, reblur in SETTINGS:
-                self.ask(cmd="set_material", on=drawn, reblur=reblur)
+            for name, drawn, reblur, last_step in SETTINGS:
+                self.ask(cmd="set_material", on=drawn, reblur=reblur, last_step=last_step)
                 time.sleep(1.0)
                 steps, frames, blurs = self.measure("steps", seconds, fast)
                 one = self.measure("one", seconds, fast)[0]
@@ -131,8 +154,33 @@ class Trial:
             return rows
         finally:
             self.ask(cmd="card_times", mode="off")
-            self.ask(cmd="set_material", on=was_drawn, reblur=False)
+            self.ask(cmd="set_material", on=was_drawn, reblur=False, last_step=False)
             self.close(behind, probe)
+
+
+def slow_table(title, rows, most):
+    print(f"\n== {title}", flush=True)
+    for load, mode, times in rows:
+        t = times.get("traces")
+        print(f"\n-- {load}; queries: {({'steps': 'round each step', 'one': 'one round the pass', 'off': 'none'})[mode]}")
+        if not t or not t["passes"]:
+            print("NOTHING WAS TRACED")
+            continue
+        gaps = sorted(p["gap"] for p in t["slow"] if p["gap"])
+        print(f"{t['passes']} passes, {t['over']} slow; passes from one slow one to the next, middle: {gaps[len(gaps) // 2] if gaps else '-'}")
+        print(f"a pass, ms med/p90/p99/max: wall {cell(t['wall'])}  processor {cell(t['cpu'])}")
+        print("cores it ended on (core: passes): " + ", ".join(f"{k}: {v}" for k, v in sorted(t["cores"].items(), key=lambda kv: int(kv[0]))))
+        print("{:<10}{:>32}{:>32}".format("part", "wall med/p90/p99/max", "processor"))
+        for name, wall, cpu in zip(t["parts"], t["part_wall"], t["part_cpu"]):
+            print("{:<10}{:>32}{:>32}".format(name, cell(wall), cell(cpu)))
+        shown = sorted(t["slow"], key=lambda p: -sum(p["wall"]))[:most]
+        if shown:
+            print(f"the {len(shown)} longest, ms; wall and processor by {'/'.join(t['parts'])}; faults minor+major, switches given+taken")
+        for p in sorted(shown, key=lambda p: p["n"]):
+            by = lambda v: "/".join(f"{x:.2f}" for x in v)
+            print(f"  pass {p['n']:>6} gap {p['gap']:>5} fence {p['whole'] if p['whole'] is not None else '-':>6}  wall {sum(p['wall']):5.2f} = {by(p['wall'])}"
+                  f"  cpu {sum(p['cpu']):5.2f} = {by(p['cpu'])}  faults {p['faults'][0]}+{p['faults'][1]} switches {p['switches'][0]}+{p['switches'][1]}"
+                  f"  core {p['cores'][0]}>{p['cores'][1]} textures {p['textures']}")
 
 
 def cell(series):
@@ -146,20 +194,20 @@ def table(title, rows):
         print(f"no card times: {first['why']}")
     else:
         print("card: " + ("a software painter (its times say nothing of a card)" if first["software"] else "a graphics card"))
-    line = "{:<14}" + "{:>36}" * len(SETTINGS)
-    print(line.format("ms: med/p90/p99/max (n)", *(n for n, _, _ in SETTINGS)))
-    print(line.format("frames", *(rows[n][2] for n, _, _ in SETTINGS)))
-    print(line.format("blurs", *(rows[n][3] for n, _, _ in SETTINGS)))
+    line = "{:<14}" + "{:>34}" * len(SETTINGS)
+    print(line.format("ms: med/p90/p99/max (n)", *(n for n, *_ in SETTINGS)))
+    print(line.format("frames", *(rows[n][2] for n, *_ in SETTINGS)))
+    print(line.format("blurs", *(rows[n][3] for n, *_ in SETTINGS)))
     for key, label in (("cpu", "cpu"), ("whole", "whole")):
-        print(line.format(label, *(cell(rows[n][0].get(key)) for n, _, _ in SETTINGS)))
+        print(line.format(label, *(cell(rows[n][0].get(key)) for n, *_ in SETTINGS)))
     for step in STEPS:
-        print(line.format(step, *(cell(rows[n][0].get("card", {}).get(step)) for n, _, _ in SETTINGS)))
-    print(line.format("one", *(cell(rows[n][1].get("card", {}).get("one")) for n, _, _ in SETTINGS)))
+        print(line.format(step, *(cell(rows[n][0].get("card", {}).get(step)) for n, *_ in SETTINGS)))
+    print(line.format("one", *(cell(rows[n][1].get("card", {}).get("one")) for n, *_ in SETTINGS)))
     for step in STEPS:
-        px = [rows[n][0].get("px", {}).get(step) for n, _, _ in SETTINGS]
+        px = [rows[n][0].get("px", {}).get(step) for n, *_ in SETTINGS]
         if any(px):
             print(line.format(f"{step} px w/r", *("-" if not p else f"{p['written']}/{p['read'] or '-'}" for p in px)))
-    for name, _, _ in SETTINGS:
+    for name, *_ in SETTINGS:
         steps, one = rows[name][0], rows[name][1]
         whole = (one.get("card", {}).get("one") or {}).get("median")
         parts = [s["median"] for k, s in steps.get("card", {}).items() if s and k != "one"]
@@ -200,6 +248,9 @@ def headless(a):
             comp, ctl, cenv, log = hc.start(a.renderer, a.target, rt, "blur-trial", env, ("--no-shell-folders", "--scale", scale))
             try:
                 t = Trial(ctl, cenv, a.target, True)
+                if a.slow:
+                    slow_table(f"headless {size} at {scale}, paced at {a.hz} Hz: slow passes", t.slow(a.seconds), a.records)
+                    continue
                 for pace in ("paced", "fast"):
                     table(f"headless {size} at {scale}, {pace}" + (f" at {a.hz} Hz" if pace == "paced" else ""), t.run(a.seconds, pace == "fast"))
             finally:
@@ -213,7 +264,11 @@ def session(a):
         sys.exit("no control socket: the session's compositor runs without --control, or --socket is another")
     t = Trial(ctl, dict(os.environ, WAYLAND_DISPLAY=a.socket), a.target, False)
     out = t.ask(cmd="info")["output"]
-    table(f"the session, {out['size'][0]}x{out['size'][1]} at {out['scale']}, {out['refresh_mhz'] / 1000:.0f} Hz", t.run(a.seconds, False))
+    title = f"the session, {out['size'][0]}x{out['size'][1]} at {out['scale']}, {out['refresh_mhz'] / 1000:.0f} Hz"
+    if a.slow:
+        slow_table(f"{title}: slow passes", t.slow(a.seconds), a.records)
+    else:
+        table(title, t.run(a.seconds, False))
 
 
 def main():
@@ -224,6 +279,8 @@ def main():
     ap.add_argument("--hz", type=int, default=120, help="headless: the paced screen's rate")
     ap.add_argument("--renderer", default="auto", choices=["auto", "gles", "pixman"], help="headless")
     ap.add_argument("--seconds", type=float, default=10.0, help="each measurement's length")
+    ap.add_argument("--slow", action="store_true", help="instead: the slow passes, traced by their parts, at the screen's pace")
+    ap.add_argument("--records", type=int, default=30, help="with --slow: the most slow passes printed of a run")
     ap.add_argument("--target", default=os.environ.get("CARGO_TARGET_DIR", "target") + "/checked", help="where the compositor is built")
     a = ap.parse_args()
     a.target = os.path.abspath(a.target)
