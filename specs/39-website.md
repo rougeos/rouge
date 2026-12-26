@@ -43,6 +43,9 @@ The owner, 2026-12-26: "The tech stack is cloudflare/tanstack start/vite/react/t
 - **User Guide execution — modeled on `olo-desktop.com`:**
   - The owner, 2026-12-26: "One example of a well executed website: https://olo-desktop.com/ I like the user guide execution. But it's a completely different style."
   - Clear, well-structured guide covering the user mental model (three-folder home, immutable updates and rollback, encrypted accounts, one-dialog permissions, snapshots and backup, containers, and agents), styled in our own visual language.
+- **Human copywriting — zero AI slop (decided 2026-12-26):**
+  - The owner, 2026-12-26: "One thing about Olo, it's way too claudish in the writing. I want human level copywriter writing. Not slop."
+  - Every page, User Guide chapter, and curated public RFD follows [web/docs/voice-and-copy.md](../web/docs/voice-and-copy.md): concrete nouns and verbs over abstract adjectives, varied natural sentence rhythm, zero LLM contrast crutches ("It's not just X — it's Y", "Instead of X, Y"), zero adjective triplets ("calm, fast, and predictable"), zero buzzwords ("built from the ground up", "seamless", "effortless", "delightful", "Meet X"), and sparing use of em-dashes.
 - **Public RFD archive — curated for external readers (`T1646`, `T1669`):**
   - The owner, 2026-12-26: "For the public RFD portal: we'll make sure to cleanup each and present them in a way that's easily digestible by an external audience. Not just the internal text as-is."
   - `decisions/D*.md` remains strictly read-only (owned by each area coordinator and validated by `tools/decisions`).
