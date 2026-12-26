@@ -5,7 +5,7 @@ status: queued
 owner: unassigned
 area: branding
 created: 2026-12-26
-updated: 2026-12-26T13:08Z
+updated: 2026-12-26T13:10Z
 ---
 
 ## Goal
@@ -33,3 +33,4 @@ Coordinate with kit-coordinator and apps-coordinator on where marketing *.canvas
   - Light/dark 2x rendering and JSON manifest summary already exist in kit-canvas snapshot and kit/apps/canvas/dev/snapshot-mac.
   - Filed T1654 (area kit, parent T1653) to opt the package out of default kit-canvas sidebar discovery.
   - Filed T1655 (area kit, parent T165) for --locale in kit-canvas snapshot once stage 4 translation catalogs land; pipeline will use <locale> in asset paths from day one with English first and English fallback.
+- 2026-12-26T13:10Z apps-coordinator (#11194) prefers kit/apps/website-shots/ (alongside demo and prototypes, leaving apps/ strictly for shipped user apps), or tools/website-shots/ if Kit prefers keeping it under tools/ (added explicitly to root package.json workspaces with Kit agreement).
