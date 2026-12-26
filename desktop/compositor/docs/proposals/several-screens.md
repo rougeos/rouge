@@ -383,6 +383,16 @@ most of its 8.3 ms. What would cure it, none of them built:
 - The launcher and the shell's layer surfaces that name no output are on the main screen, until
   step 6.
 
+**Step 3, part A** is built, behind `ROUGE_COMPOSITOR_SCREENS=all`, off: every connector with a
+monitor at the start is a screen, the built-in panel first, then the others after its first frame.
+With the switch on, every screen has a `DrmCompositor` of its own in place of the output
+manager's output, whose making ends with a commit that waits for the screen's next refresh. On a
+virtual card, taking up a screen that a thread had lit held our thread 1.3 to 1.5 ms that way and
+19.7 ms with the manager. Apps are told the monitor's maker and model. No app's own picture is
+shown on a plane with two screens. Not built: screens that come and go, the thread, the answer to a
+card short of bandwidth (one it cannot set up stays dark), sleep and other sessions with several
+screens in a check.
+
 Step 1 is large and dull, and it touches files that others work in. It lands in three parts: the
 screen's state moved into its struct; then the readers in the files nobody else is changing; then the
 rest.
