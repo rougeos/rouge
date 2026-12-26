@@ -49,6 +49,8 @@ Behaviour we work around without changing the project's source. Each could be re
 | xwayland-satellite (0.8.3) | `os/patches/xwayland-satellite/0001-wayland-to-x11-drag-and-drop.patch` | A change of others that we carry until it is merged: the project's change 534 (commit 390df894), drag and drop from a Wayland client into an X11 window (T346, T919). | 858 added lines, its own tests among them | 2026-12-26 | Not merged there. Nothing for us to report. |
 | xwayland-satellite (0.8.3) | `os/patches/xwayland-satellite/0002-tests-allow-requests-dispatched-before-polling.patch` | The project's own commit b5690b56, tests only: the harness that change 534's test was written on (T919). | 22 lines of a test | 2026-12-26 | Merged there after 0.8.3; dropped with the next release. |
 
+At each move of the satellite's pin or of these patches, the project's tests are run by `os/tests/satellite-upstream.sh` (not by the image's build).
+
 ## Ours to carry
 
 Changes that are a design of ours and not a fault of the project. Each could be proposed as a feature one day; none is a patch to send as it is.

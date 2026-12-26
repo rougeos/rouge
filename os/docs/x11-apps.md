@@ -2,7 +2,7 @@
 
 Each start of an X11 app has its own Xwayland and xwayland-satellite, which end with it (D118, D196; task T919). The design is the desktop's (`desktop/compositor/docs/proposals/x11-apps.md`). This page is the base's half, and the contract our Flatpak has to meet.
 
-**In the image.** `rouge/xwayland-satellite.bst` (the program, with one change of its project's that is not merged: os/patches/xwayland-satellite/) beside freedesktop-sdk's Xwayland. `services/x11/x11.bst` (TEST and dev images until both outside readings are done): the templates `rouge-x11@.socket` and `rouge-x11@.service` of the person's service manager, and `context-check`. Nothing enables or starts them: with no app asking there is no process and no socket. No `DISPLAY` is in the session.
+**In the image.** `rouge/xwayland-satellite.bst` (the program, with one change of its project's that is not merged: os/patches/xwayland-satellite/; the project's own tests are not in the image's build, and `os/tests/satellite-upstream.sh` runs them at each move of the pin or of a patch) beside freedesktop-sdk's Xwayland. `services/x11/x11.bst` (TEST and dev images until both outside readings are done): the templates `rouge-x11@.socket` and `rouge-x11@.service` of the person's service manager, and `context-check`. Nothing enables or starts them: with no app asking there is no process and no socket. No `DISPLAY` is in the session.
 
 ## The contract
 
