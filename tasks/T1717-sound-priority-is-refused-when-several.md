@@ -1,11 +1,11 @@
 ---
 id: T1717
 title: Sound: priority is refused when several apps start at once
-status: in-progress
+status: done
 owner: t274-smooth
 area: os
 created: 2026-12-26
-updated: 2026-12-26T20:38Z
+updated: 2026-12-26T22:17Z
 parent: T1570
 ---
 
@@ -24,7 +24,7 @@ The limits are set to what a full desktop needs, and stay limits.
 - [x] The number of requests is measured: a sign-in, a restart of the sound services, one app of ours and one from Flathub that play sound
 - [x] The limits (requests in a burst, threads and processes of a person) are set from that, with room for the apps that come back at a sign-in, and the reason is written down
 - [x] G3 restarts the sound services several times in a row and every data thread is real time each time; seen red without the change
-- [ ] Seen on the test PC: 25 quick restarts, none refused
+- [x] Seen on the test PC: 25 quick restarts, none refused
 
 ## Log
 
@@ -54,3 +54,10 @@ The limits are set to what a full desktop needs, and stay limits.
 - 2026-12-26T19:02Z In the joint branch base/joint-2, whose full run is under way. Left after the landing: 25 quick restarts on the test PC with the image's own limits.
 - 2026-12-26T20:38Z checked: G3 restarts the sound services several times in a row and every data thread is real time each time; seen red without the change
 - 2026-12-26T20:38Z On main. Left: 25 quick restarts of the sound services on the test PC, with the new image.
+- 2026-12-26T22:17Z checked: Seen on the test PC: 25 quick restarts, none refused
+- 2026-12-26T22:17Z On the test PC with the image's own limits: 25 quick restarts, no request refused. In one of them a thread of WirePlumber stayed without priority although nothing was refused: its request got lost on the way. That is a different fault and has its own task.
+- 2026-12-26T22:17Z done
+
+## Result
+
+The sound programs' requests for priority fit into the limits: none was refused in 25 quick restarts on the test PC, and the image test restarts them in every build.

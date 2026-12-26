@@ -5,7 +5,7 @@ status: in-progress
 owner: t1806-apps-again
 area: kit
 created: 2026-12-26
-updated: 2026-12-26T22:16Z
+updated: 2026-12-26T22:30Z
 parent: T426
 ---
 
@@ -46,3 +46,5 @@ The pictures of the windows (step 6) are not part of it.
   - the offer, which the menu bar shows (D242);
   - the setting, and the box in the question before a restart or a sign-out.
   - The pictures of the windows (step 6) are not part of it.
+- 2026-12-26T22:18Z c65c49998 on kit/t1806-apps-again: the starts of part 1 and their check (554-apps-again). Plain Node tests pass on the Mac. Hosted job gh-52016988449 builds and runs it.
+- 2026-12-26T22:30Z First job (gh-52016988449): typecheck and kit-core's apps tests passed; npm test had the interface lists stale (fixed); the parts did not run (my call of behaviour.sh was wrong). Second job: gh-52018452322.

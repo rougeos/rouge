@@ -112,7 +112,7 @@ Every machine of the image tests times itself, so no test starts one for this (t
 
 - A shut-down that hangs fails. So does a test that stops a machine without ordering a shut-down, unless it says why (`cut`).
 - A wait over its limit keeps the screen's pictures with the report.
-- Each part that judges times also says how fast its machine was (task T1679), in its evidence, beside each time over its limit and in its times file (`host`): the seconds a fixed piece of computing took before and after the part's tests, and the share of the time between that the machine's host took away (steal). No limit moves and no verdict: a slow machine's part stays red. Once a usual value is read from hosted runs (`USUAL` in `os/tests/request_times.py`), it says how many times slower than usual the machine was.
+- Each part that judges times also says how fast its machine was (task T1679), in its evidence, beside each time over its limit and in its times file (`host`): the seconds a fixed piece of computing took before and after the part's tests, and the share of the time between that the machine's host took away (steal). No limit moves and no verdict: a slow machine's part stays red. Its words are how many times the usual time the machine took (`USUAL` in `os/tests/request_times.py`, read from hosted runs).
 - The limits and their reasons are in `os/tests/person_times.py`. `lab/person-times.sh` reads the same waits on the test PC: a sign-in took 2.7 s there on 2026-12-24, a sign-out 0.5 s, a shut-down 0.3 s and a start 15.9 s, 9.6 s of it firmware.
 
 ## The account service's root tests

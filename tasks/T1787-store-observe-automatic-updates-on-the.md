@@ -1,12 +1,11 @@
 ---
 id: T1787
 title: Store — Observe automatic updates on the installed desktop
-status: in-progress
+status: done
 owner: Store integration agent
 area: apps
 created: 2026-12-26
-updated: 2026-12-26T21:03Z
-blocked: Waiting for OS on the test PC after T1710 and T1736. Check automatic starts, installed builds and open builds separately after exit and after idle.
+updated: 2026-12-26T22:44Z
 parent: T1786
 ---
 
@@ -19,7 +18,7 @@ The observer reads List and Watch only. Keep only observations of the selected t
 ## Done when
 
 - [x] Check the reader on generated service replies. Verify that the two readers agree, a missing or truncated observation stays unknown and the check ends on its own. Send the operator instructions with verified file digests.
-- [ ] Compare the installed results for closing the app and leaving it open while idle. Separate the service’s observed behavior from what the Store can infer about the reason.
+- [x] Compare the installed results for closing the app and leaving it open while idle. Separate the service’s observed behavior from what the Store can infer about the reason.
 
 ## Log
 
@@ -33,3 +32,15 @@ The observer reads List and Watch only. Keep only observations of the selected t
   - OS has the instructions and digests. The test reads only List and Watch for three minutes on close and thirteen minutes for idle. OS will time each event separately.
 - 2026-12-26T21:03Z blocked: Waiting for OS on the test PC after T1710 and T1736. Check automatic starts, installed builds and open builds separately after exit and after idle.
 - 2026-12-26T21:03Z OS confirmed matching digests and reviewed the two allowed reads. It will return the observed events and times from the test PC.
+- 2026-12-26T22:44Z unblocked: OS returned the test PC recordings for exit and idle. Checking the matching List and Watch events.
+- 2026-12-26T22:44Z Read all three recordings from the test PC on desktop 30. The automatic job started 27.895 seconds after List first reported no open build. It installed build 2 for installation 1. The next List found no update and no need to restart.
+  - With build 1 still open, the two idle readers agreed on all four phases. The job started 1.047 seconds after the independently recorded idle signal. The new build was installed, the running build stayed at 1 and the restart indication remained true.
+  - OS shortened the idle delay to one minute after twelve minutes without the expected event. T1818 covers the missing signal when sleep is disabled. The idle recordings stop after the final matching readings. No deadline result is inferred from them.
+- 2026-12-26T22:44Z checked: Compare the installed results for closing the app and leaving it open while idle. Separate the service’s observed behavior from what the Store can infer about the reason.
+- 2026-12-26T22:44Z done
+
+## Result
+
+The installed service ran both updates automatically. Only the still-open old build needed a restart. The Store can report the current builds and job. List and Watch alone cannot establish what triggered an update.
+
+This was an installed service check with a shortened idle delay. The packaged Store window and the fix for computers set never to sleep need separate checks.

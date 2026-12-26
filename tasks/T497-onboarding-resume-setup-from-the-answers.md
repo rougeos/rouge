@@ -5,7 +5,7 @@ status: in-progress
 owner: apps-t497
 area: apps
 created: 2026-12-22
-updated: 2026-12-26T20:44Z
+updated: 2026-12-26T22:58Z
 blocked: Waiting for the owner to review the fixed Onboarding panel and sign-in handoff in iteration 3.
 waiting: the owner
 parent: T118
@@ -141,3 +141,13 @@ Follow D501 and T461. Coordinate with OS and Kit on which answers can be collect
 - 2026-12-26T20:44Z T1782 checked an interrupted account confirmation. Read the computer state again. When setup ends, wait for actual sign-in before reading that person’s choices. Keep skips separate from choices the person has not seen. The sample currently labels both Later.
 - 2026-12-26T20:44Z OS T1775 reports no current language on a new machine until chosen. The sample’s English and UTC selections are suggestions only. Send just LANG for language and use Etc/UTC for the UTC choice.
   - A system reload can delay the saved answer by about 30 seconds. Keep an unanswered edit pending until a fresh reading resolves it. These service changes are still on the OS branch.
+- 2026-12-26T22:38Z OS T1775 landed in 10bfb5ad3. The list now includes the confirmed value and when the system began reading it. Kit T1780 is testing how each question reaches setup.
+  - Reviewed the proposed T1757 handoff with OS and Kit. Keep false distinct from unanswered, and treat imported choices as suggestions until confirmed. T1817 asks for one system operation from first-account confirmation through sign-in. A lost confirmation needs a fresh state reading. Only a signed-in session can start personal setup.
+- 2026-12-26T22:42Z In T1816 a fresh press after a refusal now sends one request in the trial. A lost answer still blocked a new choice. OS and Kit agree a fresh press is allowed immediately (T1820).
+  - Check all three saved choices again before account creation. The service can name a different keyboard from the one the window uses. Kit added that case to T1797.
+- 2026-12-26T22:44Z Kit and OS settled the lost-reply rule in T1820. Saved describes what the current disk reading shows. Apply is available at once. Compare all three answers again before account creation. No page timer or extra service reading.
+- 2026-12-26T22:49Z Reviewed the T1817 proposal at ab42b6e9c against D528 and the T1757 setup page. The last press confirms the recovery key. The system signs in immediately. Personal setup waits for a signed-in session.
+  - Back asks before invalidating the key. After cancellation or expiry explain that it is void and require both password entries again. Do not offer Copy. Freeze submitted fields while the account is being prepared. These are proposals for the next iteration. The current preview is unchanged.
+  - T1821 passed 12 generated cases, including a delayed overwrite on another page. T1797 still needs to confirm the actual input layout.
+- 2026-12-26T22:58Z T1823 reproduced a false change when the person accepted a saved UTC value and reopened setup. Preserve an explicitly accepted value exactly. Use Etc/UTC for a new choice. Across 11 generated sessions, only six explicit saves reached Kit.
+  - The installed handoff and persistence are still unverified. T1757’s later setup description on 5e217e1b5 leaves the suggestions unchanged.

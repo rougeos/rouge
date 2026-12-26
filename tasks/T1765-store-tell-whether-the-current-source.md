@@ -5,7 +5,7 @@ status: in-progress
 owner: t1448-open-builds
 area: os
 created: 2026-12-26
-updated: 2026-12-26T21:21Z
+updated: 2026-12-26T22:02Z
 parent: T1707
 ---
 
@@ -17,8 +17,8 @@ The T1727 reader drops saved results on the change. A new import, especially at 
 
 ## Done when
 
-- [ ] Identify the smallest supported way to tell offline whether the current source supplied the local catalog or that its origin is unknown. Include first launch without any saved history and a service restart.
-- [ ] Check a changed address before and after refresh, an unsuccessful refresh and a second unchanged source. Explain to Apps and Kit when to withhold a catalog and when it can be used again.
+- [x] Identify the smallest supported way to tell offline whether the current source supplied the local catalog or that its origin is unknown. Include first launch without any saved history and a service restart.
+- [x] Check a changed address before and after refresh, an unsuccessful refresh and a second unchanged source. Explain to Apps and Kit when to withhold a catalog and when it can be used again.
 
 ## Log
 
@@ -32,3 +32,6 @@ The T1727 reader drops saved results on the change. A new import, especially at 
   - Said wrongly to Apps before and corrected: the service does not fetch a catalogue by itself, only when somebody calls Refresh. So the Store calls it once for a source whose catalogue is of another or unknown origin.
 - 2026-12-26T19:43Z Kit has read its half and says yes. It lands after the fifth joint branch.
 - 2026-12-26T21:21Z Run of ea024debf: the image test F14 passed with the four new checks, as did all accounts shards but one. SV11 failed there, and fails the same way on the base branch without this change.
+- 2026-12-26T22:02Z checked: Identify the smallest supported way to tell offline whether the current source supplied the local catalog or that its origin is unknown. Include first launch without any saved history and a service restart.
+- 2026-12-26T22:02Z checked: Check a changed address before and after refresh, an unsuccessful refresh and a second unchanged source. Explain to Apps and Kit when to withhold a catalog and when it can be used again.
+- 2026-12-26T22:02Z Result: on base/apps-origin at ea024debf, green but for SV11 (known). Apps and Kit: show a catalogue only when catalogue.source_mark equals the source's mark (docs, Results that are kept).

@@ -5,7 +5,7 @@ status: in-progress
 owner: apps-t506
 area: apps
 created: 2026-12-22
-updated: 2026-12-26T13:23Z
+updated: 2026-12-26T22:30Z
 blocked: Waiting for the focus check in iteration 4. Kit T1661 covers the visible expansion arrow and T1151 covers live launches.
 waiting: the owner
 parent: T118
@@ -131,3 +131,5 @@ Use T464 and Q503 to agree on which processes appear. Reuse desktop activity inf
 - 2026-12-26T13:23Z Reviewed the signed local draft 64e728c89 and four drawings at 640 and 480 points, including group and single-copy warnings in both appearances. After Quit the table requests focus and the selection clears. The drawings cannot verify where keyboard focus goes.
   - T1661 will add the visible arrow and indentation. The draft uses the table’s open action and arrow keys. These are sample launches only. Real actions still depend on T1151.
 - 2026-12-26T13:23Z blocked: Waiting for the focus check in iteration 4. Kit T1661 covers the visible expansion arrow and T1151 covers live launches.
+- 2026-12-26T22:30Z T1812 reproduced four substitutions with the same name, count and usage. Capture the group or single launch shown at selection. Keep a separate identity for each warning, including one reopened on the same choice.
+  - Only a deliberate new choice may include a later copy. Kit T1151 still needs to verify each original launch and T662 handles delivery and unsaved work. Partial groups remain open.
