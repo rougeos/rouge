@@ -5,7 +5,7 @@ status: in-progress
 owner: t1567-base-frame
 area: kit
 created: 2026-12-25
-updated: 2026-12-26T00:39Z
+updated: 2026-12-26T01:00Z
 parent: T1566
 ---
 
@@ -70,3 +70,6 @@ First the reading and the list, no change to what is drawn.
   - Still to come: the whole desktop run on its last head, the system area's reading of the workflow, and both outside readers. It stays off until then.
 - 2026-12-26T00:38Z First desktop run 51870097538 (a748b512b6): the four arm64 parts, portal and touchpad green, scanout red (repaired since). Whole run 51872047687 started on 3668ae09b. os-coordinator asked to read the new job (message 10508).
 - 2026-12-26T00:39Z os-coordinator read the scanout job at 3668ae09b and finds it fine for main (message 10509); it did not judge scanout.rs. Its condition: the feature scanout-check is never a default nor turned on by another feature; ask again if the job ever needs a secret, a write token, a cache or a privileged container.
+- 2026-12-26T00:45Z scanout job green on the real workflow (33 PASS, 0 FAIL, run 51872047687, parts still running). Coordinator accepted the branch with fixes (10510): done in d1816b493 with kit/joint-v merged; building (gh-51872834143). The switch stays off until T1573 is on main.
+- 2026-12-26T00:56Z Run 51872047687 green (arm64 parts 1596, 1588, 1814, 1622 PASS, 0 FAIL; scanout 33/0). Whole run on the merged head d1816b493 started: 51874001883.
+- 2026-12-26T01:00Z The merged head d1816b493 is read whole, and by one outside reader. Its points are judged and with the agent: the way is to be open only for the window that was told of it and is in front at that moment, a window refused once is composed from then on, and the check refuses for real. It stays off.

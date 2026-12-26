@@ -1344,6 +1344,35 @@ fn map_files() {
     }
 }
 
+/// One pixel of `paint`'s pictures, XRGB: thin stripes of two widths and colors; noise; white
+/// strokes a pixel and two wide on black, as small text is; a smooth dark gradient.
+fn painted(kind: &str, x: i32, y: i32, w: i32) -> u32 {
+    let hash = |a: i32, b: i32| (a as u32).wrapping_mul(0x9e37_79b1) ^ (b as u32).wrapping_mul(0x85eb_ca77).rotate_left(13);
+    match kind {
+        "stripes" if (y / 160) % 2 == 0 => {
+            if x.rem_euclid(6) < 3 { 0xff_ffff } else { 0x00_0000 }
+        }
+        "stripes" => {
+            if x.rem_euclid(94) < 47 { 0xe0_2020 } else { 0x10_30c0 }
+        }
+        "noise" => hash(x, y).wrapping_mul(0x2545_f491) >> 8,
+        "text" => {
+            // Lines of letters 7 wide and 11 high, each a few strokes of its own.
+            let (col, row, cx, cy) = (x.div_euclid(9), y / 18, x.rem_euclid(9), y % 18);
+            let strokes = hash(col, row).wrapping_mul(0x2545_f491) >> 20;
+            let ink = cx < 7 && cy < 11 && ((strokes & 1 != 0 && cx < 2) || (strokes & 2 != 0 && cy == 0) || (strokes & 4 != 0 && cy == 5) || (strokes & 8 != 0 && cx == 5) || (strokes & 16 != 0 && cx == cy / 2));
+            if ink { 0xff_ffff } else { 0x00_0000 }
+        }
+        "halves" => {
+            if x < 400 { 0xe0_2020 } else { 0x10_30c0 }
+        }
+        _ => {
+            let v = (8 + x.max(0) * 40 / w.max(1)) as u32;
+            v << 16 | v << 8 | (v + v / 4)
+        }
+    }
+}
+
 /// The clock of wp_presentation (CLOCK_MONOTONIC here), in ms.
 fn monotonic_ms() -> f64 {
     let mut t = libc::timespec { tv_sec: 0, tv_nsec: 0 };
@@ -1597,6 +1626,24 @@ fn main() {
                 let wn = win.as_ref().unwrap();
                 let px = word.to_le_bytes().repeat((wn.w * wn.h) as usize);
                 let buf = cx.buffer_as(wn.w, wn.h, &px, format);
+                wn.surface.attach(Some(&buf), 0, 0);
+                wn.surface.damage_buffer(0, 0, wn.w, wn.h);
+                wn.surface.commit();
+                cx.roundtrip();
+                "ok".into()
+            }
+            ["paint", kind, shift] => {
+                // What a blur is judged over (test/headless-check.py, `blur_look`), its content
+                // moved `shift` pixels to the left.
+                let shift: i32 = shift.parse().unwrap();
+                let wn = win.as_ref().unwrap();
+                let mut px = Vec::with_capacity((wn.w * wn.h * 4) as usize);
+                for y in 0..wn.h {
+                    for x in 0..wn.w {
+                        px.extend_from_slice(&painted(kind, x + shift, y, wn.w).to_le_bytes());
+                    }
+                }
+                let buf = cx.buffer_as(wn.w, wn.h, &px, wl_shm::Format::Xrgb8888);
                 wn.surface.attach(Some(&buf), 0, 0);
                 wn.surface.damage_buffer(0, 0, wn.w, wn.h);
                 wn.surface.commit();

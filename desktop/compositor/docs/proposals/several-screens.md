@@ -56,13 +56,10 @@ area, the rounded corners, the arrow's picture, the apps' share of the damage an
   `Udev` the output of the card, the connector, the mode's size, the flip in flight, its watchdog, and
   the blur's and the shrunk picture's cache. The headless backend has the same kind of thing. There is
   one `head` today.
-- **Three hold what the last frame showed,** whichever screen it was for, so a second screen drawn in
-  turn would overwrite them. They stay where they are until step 2:
-  - how each window's corners were cut (`round_shown`): a frame of one screen would mark a new cut as
-    shown on the other, where the old corners would stay;
-  - the pieces wanted of the painter (`wanted`): a theme could switch when one screen's pieces are
-    ready and the other's are not;
-  - the popups shown (leaving.rs): each keeps its screen already.
+- **Three hold what the last frame showed,** and a second screen drawn in turn must not overwrite
+  them. Since part A of step 2 how each window's corners were cut (`round_shown`) and the pieces
+  wanted of the painter are kept for each screen. The popups shown (leaving.rs) each kept their screen
+  already.
 - **The rounded corners' setting** moved with their pictures. It is the desktop's, so step 2 gives it
   to every screen.
 - **`schedule_redraw()`** asks every screen for a frame. A caller that knows its screen is to say so
@@ -318,20 +315,21 @@ card's painter took 5.74 ms both times.
 the event that starts them to the last callback. `ScreenId::ONLY` is left where a screen is made or
 asked for by name (screens.rs), and where the card's backend makes its one head.
 
-**Right with one screen, and to be changed in step 2:**
+**Step 2 is built in four parts:** (A) what was right only with one screen; (B) screens come; (C)
+screens go; (D) the pacing of two screens and what the second one costs.
 
-- `keep()` in leaving.rs takes an empty area when its screen is gone (`unwrap_or_default`). With real
-  screens that is to be a refusal.
-- `each_surface` in scale.rs walks every window and tells it the scale of the one screen asked about.
-  With two, a change of one screen's scale would tell the other's windows the wrong one: it must ask
-  each window's own screen.
-- `refresh_factors` gives every client the factor of the main screen's scale. The same holds.
-- `dismiss_popups` closes the popups of every screen, and `set_scale` changes one screen. Whether a
-  popup on another screen is to go too is to be said.
+**Part A** is built. Each surface and client is told its own screen's scale, a change of scale closes
+the popups and moves the windows of that screen alone, and a popup whose screen is gone leaves no
+picture. A client has one factor for its points (app_scale.rs): one with windows on two screens takes
+that of one of them, which is step 4's question.
+
+**Still right only with one screen:**
+
 - The backends' methods reach their one `head`. With more, each is told which.
 - `screen_at`, `window_screen`, `surface_screen`, `pointer_screen` and `main_screen` all answer with
   the one screen. Each needs its real answer, `surface_screen` by looking through every screen's layer
   surfaces.
+- `schedule_redraw()` asks every screen for a frame.
 
 The lock on all screens lands with the lock itself. Step 1 leaves the place for it: a screen's scene
 is chosen in one function.

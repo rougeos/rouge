@@ -5,7 +5,7 @@ status: in-progress
 owner: t1568-app-frame
 area: kit
 created: 2026-12-25
-updated: 2026-12-26T00:37Z
+updated: 2026-12-26T00:46Z
 parent: T1566
 ---
 
@@ -41,3 +41,4 @@ First the reading and the list, no change to the framework.
 - 2026-12-26T00:37Z checked: A ranked list of what to cut, on a page, with what each saves and whether it survives the renderer's move in January (T385)
 - 2026-12-26T00:37Z On main in 05fb674bd: the bench of an app's own frame and the page with the ranked cuts; kit run 51867236382 and desktop run 51867239540, read job by job.
   - At work: the first cut, a window tells the desktop only what differs from its last picture.
+- 2026-12-26T00:46Z The told check is sound: without the planner every step's picture is the picture told whole (gh-51871011476). Found: a window with a list has a moved spatial node, so the proposed patch tells the whole window there; its gain is only in windows without one. A run with and without a list is in gh-51872910364.

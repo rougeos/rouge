@@ -487,7 +487,7 @@ impl Comp {
         if let Some((serial, grab)) = self.client_grab.as_ref().and_then(|g| Some((g.serial, g.popup.clone()?))) {
             self.end_menus(serial, grab);
         }
-        self.dismiss_popups(by);
+        self.dismiss_popups(None, by);
         self.release_input(&[], None);
         self.cancel_hold();
         self.key_repeat_stop();

@@ -8,6 +8,7 @@ cargo clippy --locked --release --all-targets -- -D warnings > /tmp/clippy.log 2
 echo "=== CLEAN"
 run held_pictures
 show
+sed -n '/--- step times/,$p' /tmp/run.log | head -8
 if ! tail -1 /tmp/run.log | grep -qx 'PASS: 0 failed'; then
   echo "THE CLEAN RUN IS NOT GREEN: no fault is run"
   grep -vE '^(PASS|FAIL)' /tmp/run.log | tail -30 | cut -c1-260
@@ -30,5 +31,5 @@ fault ack-read-from-role src/mode.rs 'let acked = drawn_serial(tl);' 'let acked 
 fault not-let-go-with-its-client src/clients.rs 'self.let_go_of_the_gone();' ''
 fault no-end src/ready.rs 'self.end_for_holding(&client);' ''
 echo "=== TURNS"
-cd ../.. && bash desktop/compositor/test/t1573-turns.sh || echo "turns failed"
+cd ../.. && bash desktop/compositor/test/t1573-turns.sh || { echo "THE TURNS FAILED"; exit 1; }
 echo "job done"

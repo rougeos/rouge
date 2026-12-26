@@ -5,7 +5,7 @@ status: in-progress
 owner: t1563-live-blur
 area: kit
 created: 2026-12-25
-updated: 2026-12-26T00:42Z
+updated: 2026-12-26T01:00Z
 parent: T530
 ---
 
@@ -66,3 +66,5 @@ Beside it: T608 has the worst case and the scratch picture's size; T1123 keeps t
 - 2026-12-26T00:37Z On main in 970847e58: what a frame costs the card, step by step, with every blur made again if asked, and a trial that anybody can run (`desktop/compositor/test/blur-trial.py`); kit run 51867236382 and desktop run 51867239540, read job by job.
   - At work: the first cut, the material's own draw taking the blur's first level.
 - 2026-12-26T00:42Z The first cut's comparison is accepted on the bare blur, within 3 of 255; the run under both window tints is gh-51871253244.
+- 2026-12-26T01:00Z Cut 1 done at f81b4d0ae (gh-51871253244): under the light and dark tints at scales 1, 1.5 and 2 at most 1 of 255 between old and new; bare at most 3; both faults seen red; 149 passed, 367 unit tests, clippy.
+  - Next: cut 6 (what the blur asks of the driver at each call), then cut 2 (the doublings stop at level 2).

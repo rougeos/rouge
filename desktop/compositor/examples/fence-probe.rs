@@ -13,12 +13,15 @@
 //!   again N                         the last held picture attached and committed N times more
 //!   loose W H RRGGBB                a held picture on a surface with no role
 //!   finish                          every held picture is filled and its fence signaled
+//!   keep                            a process of 5 seconds is left holding the node, so that the
+//!                                   fences stay unsignaled when this client is killed
 //!   acks off|on, ack                whether a configure is acknowledged as it comes; the last one
 //!   maximize, unmaximize, fullscreen, unfullscreen, destroy-child, sync
 
 use std::{
     io::BufRead,
     os::fd::{AsFd, AsRawFd, BorrowedFd},
+    process::Stdio,
 };
 
 use smithay::reexports::drm::{self, buffer::Buffer as _, control::Device as _};
@@ -203,6 +206,14 @@ fn main() {
                 }
             }
             "finish" => c.finish(),
+            "keep" => {
+                // SAFETY: the flag of a descriptor that is ours and open.
+                unsafe { libc::fcntl(c.card.0.as_raw_fd(), libc::F_SETFD, 0) };
+                let mut keeper = std::process::Command::new("sleep");
+                keeper.arg("5").stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null());
+                let mut keeper = keeper.spawn().expect("sleep");
+                std::thread::spawn(move || keeper.wait());
+            }
             "acks" => state.acks_off = words[1] == "off",
             "ack" => {
                 if let Some((s, serial)) = state.unacked.take() {

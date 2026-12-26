@@ -5,8 +5,8 @@ status: in-progress
 owner: t-gpu-container
 area: os
 created: 2026-12-25
-updated: 2026-12-25T22:34Z
-blocked: Stage 2 built: waiting for the coordinator (lab image of the branch for lab/gpu-container.sh, then the full run)
+updated: 2026-12-26T01:26Z
+blocked: Finished and tried on a real card. It lands after the second outside reading, which waits for the owner's answer in T1487 or for 26 December.
 parent: T215
 ---
 
@@ -22,10 +22,10 @@ What it opens: programs in a dev environment that compute or draw on the card.
 
 ## Done when
 
-- [ ] On a computer with an Nvidia card, a person's own rootless container that asks for the card uses it: seen on the test PC, for computing and for drawing
-- [ ] The same request works with a card of an open driver, tested in every build in a virtual machine
-- [ ] A container that does not ask reaches no graphics device, and an account that is not signed in at the screen gets no more than it has today
-- [ ] The description follows the machine: right after a start, a driver's late arrival and an update, and absent where there is no card
+- [x] On a computer with an Nvidia card, a person's own rootless container that asks for the card uses it: seen on the test PC, for computing and for drawing
+- [x] The same request works with a card of an open driver, tested in every build in a virtual machine
+- [x] A container that does not ask reaches no graphics device, and an account that is not signed in at the screen gets no more than it has today
+- [x] The description follows the machine: right after a start, a driver's late arrival and an update, and absent where there is no card
 
 ## Log
 
@@ -48,3 +48,29 @@ What it opens: programs in a dev environment that compute or draw on the card.
 - 2026-12-25T22:34Z The coordinator has read the whole change. The branch's first run is green (51853282473).
   - The image for Nvidia computers grows by 59 MB to download (1,358 to 1,417 MB), less than the 110 MB expected.
   - T568, T592 and T1172 are joined in, and one full run with an image for the test PC is started.
+- 2026-12-25T23:49Z Tried on the test PC with a real Nvidia card, in a person's own containers from Debian, Fedora and Python images: all sixteen checks pass.
+  - A container that does not ask has no card.
+  - One that asks computes on it with the right result, draws a triangle that is read back, has Vulkan, and encodes and decodes video.
+  - One slip of the trial's own was repaired: it encoded a colour format the cards do not decode.
+  - The full run is green (51858322420: 259 pass, 6 recorded).
+  - It does not land yet. Its program runs as root, so it waits for both outside readings; the first is running, the second from 26 December (T1487).
+- 2026-12-25T23:49Z checked: On a computer with an Nvidia card, a person's own rootless container that asks for the card uses it: seen on the test PC, for computing and for drawing
+- 2026-12-25T23:49Z checked: The same request works with a card of an open driver, tested in every build in a virtual machine
+- 2026-12-25T23:49Z checked: A container that does not ask reaches no graphics device, and an account that is not signed in at the screen gets no more than it has today
+- 2026-12-25T23:49Z checked: The description follows the machine: right after a start, a driver's late arrival and an update, and absent where there is no card
+- 2026-12-25T23:49Z blocked: Finished and tried on a real card. It lands after the second outside reading, which waits for the owner's answer in T1487 or for 26 December.
+- 2026-12-25T23:57Z started
+- 2026-12-25T23:57Z Repairs from the first outside reading started: the run becomes a small unit of its own; its own files are kept apart from what people read
+- 2026-12-26T00:12Z Repair round: committed on the branch, not pushed. Unit tests red on the old program, green on the new, and the unit tried in a VM. The element was not rebuilt: the shared BuildStream cache says it is too full
+- 2026-12-26T00:26Z The first outside reading is done, and its findings are repaired (base/gpu-container, dd078cfc3).
+  - The program is shorter and runs in a hardened unit of its own, which udev starts over at each event.
+  - A card that leaves Nvidia's driver is noticed, and an odd answer of the system describes no card that is not there.
+  - The node of Nvidia's driver that sets the screen goes too: on the test PC every check passes without it.
+  - Next: a run with the accounts and containers tests, then the second outside reading.
+- 2026-12-26T00:28Z Modeset node taken out; gpu-cdi.bst builds. Pushed; accounts run 51870862316. A first push of the earlier commit slipped out (a chained command) and its run was cancelled by the second
+- 2026-12-26T01:08Z Run 51870862316 (accounts) green at c2d5e6210; CT11 passes, the unit ran at a real start. Ready for both outside readers
+- 2026-12-26T01:18Z The repaired form's run is green (51870862316): the unit ran at a real start of the virtual machine, and the containers test passes. The second form is with the first outside reader.
+- 2026-12-26T01:26Z The first outside reader has read the second form: nothing that a person or a container could use, and no fault that keeps a computer from starting.
+  - Two small points repaired: no name is written for the AMD computing node when no AMD card is left (with a test), and a list is written in a safer way.
+  - Not taken: waiting for this before the sign-in, since nothing starts a container that early.
+  - What is left: the second outside reader, then the last full run.

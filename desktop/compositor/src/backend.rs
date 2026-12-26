@@ -74,6 +74,22 @@ impl Backend {
         }
     }
 
+    pub fn render_node(&self) -> Option<DrmNode> {
+        match self {
+            Backend::Headless(_) => None,
+            Backend::Udev(u) => u.render_node,
+        }
+    }
+
+    /// The formats and layouts of `renderer`'s that the screen's own plane takes too
+    /// (scanout.rs); none without a screen set up.
+    pub fn scanout_formats(&self, renderer: &FormatSet) -> Option<FormatSet> {
+        match self {
+            Backend::Headless(_) => None,
+            Backend::Udev(u) => u.scanout_formats(renderer),
+        }
+    }
+
     pub fn import_dmabuf(&mut self, dmabuf: &Dmabuf) -> bool {
         match self {
             Backend::Headless(h) => match &mut h.gfx {
@@ -209,6 +225,20 @@ impl Backend {
         shrink.blur_gles.reblur
     }
 
+    /// OpenGL ES's blur made with its old last step, or without (blur.rs,
+    /// `Cache::is_last_drawn`); given back: which it is now. A change blurs everything again.
+    pub fn material_last_step(&mut self, on: Option<bool>) -> bool {
+        let shrink = match self {
+            Backend::Headless(h) => &mut h.head.shrink,
+            Backend::Udev(u) => &mut u.head.shrink,
+        };
+        if let Some(on) = on.filter(|on| *on != shrink.blur_gles.is_last_drawn) {
+            shrink.blur_gles.is_last_drawn = on;
+            shrink.blur_gles.blur_again();
+        }
+        shrink.blur_gles.is_last_drawn
+    }
+
     fn gles(&mut self) -> Option<&mut GlesRenderer> {
         match self {
             Backend::Headless(Headless { gfx: HeadlessGfx::Gles { renderer, .. }, .. }) => Some(renderer),
@@ -219,10 +249,10 @@ impl Backend {
 
     /// The control command `card_times` (card_times.rs): what is measured from now on, if
     /// said, and what was read so far.
-    pub fn card_times(&mut self, mode: Option<card_times::Mode>) -> serde_json::Value {
+    pub fn card_times(&mut self, set: Option<(card_times::Mode, bool, Option<f64>)>) -> serde_json::Value {
         let Some(r) = self.gles() else { return serde_json::json!({"why": "pixman draws on the processor"}) };
-        if let Some(mode) = mode {
-            card_times::set(r, mode);
+        if let Some((mode, slow, calls)) = set {
+            card_times::set(r, mode, slow, calls);
         }
         match card_times::of(r) {
             Some(t) => t.report(r),
