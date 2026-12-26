@@ -22598,6 +22598,12 @@ def launcher(renderer, target, work):
         prompt("layer other top 100 60 444444 anchor=b")
         asked = [prompt("layer-ask other 100 5000"), prompt("layer-ask other 100 5000"), prompt("layer-ask other")]
         check(asked == [f"configured 100 {SIZE[1]}"] * 2 + ["none"], f"{renderer}: so is any layer surface: {asked} (T1185)")
+        # Its picture taken away, and shown again at the size it had: begun anew, it is in the middle.
+        prompt("layer-ask other 100 60")
+        told, size = prompt("layer-unmap other"), prompt("layer-size")
+        check(told == "none", f"{renderer}: any layer surface's picture taken away is answered with nothing: {told}, the last size told is {size} (T1764)")
+        before, told = middle(), prompt("layer-map other 100 60 444444")
+        check(told == "configured 100 60" and not close(before, (0x44, 0x44, 0x44)) and shows((0x44, 0x44, 0x44)), f"{renderer}: shown again at the size it had, it is told it: {told}, {before} then {middle()} (T1764)")
         prompt("layer-destroy other")
         was = desk("scale-heard")
         ask(ctl, {"cmd": "set_scale", "scale": 1.25})
@@ -23517,9 +23523,9 @@ def edge_ends(renderer, target, work):
         # where it goes at once.)
         d.say({"motion": "reduced"})
         takes = f"layer-keyboard {d.COLUMN} exclusive"
-        draws = f"layer-draw {d.COLUMN} {d.WIDE} {SIZE[1] - d.BAR} 0122aa44"
+        shows = f"layer-map {d.COLUMN} {d.WIDE} {SIZE[1] - d.BAR} 0122aa44"
         # (One whose picture was taken away begins anew, and asks for the keyboard again.)
-        for change, again in (("layer-keyboard", lambda: d.desk(takes)), ("layer-unmap", lambda: (d.desk(draws), d.desk(takes))), ("layer-destroy", d.column)):
+        for change, again in (("layer-keyboard", lambda: d.desk(takes)), ("layer-unmap", lambda: d.desk(shows)), ("layer-destroy", d.column)):
             d.into()
             backs = d.told()[-1]["backs"]
             d.desk(f"{change} {d.COLUMN}" + (" none" if change == "layer-keyboard" else ""))
