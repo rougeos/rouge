@@ -391,7 +391,7 @@ Patches added after this base, with the checks their authors named (not reverted
 | A Wayland app whose connection fails ends its event loop (`wayland-failed-connection-ends-the-loop.patch`, `d6837cfe`, in the pin from `d6837cfe`) | behaviour `compositor-gone`, the case `starting`: an app whose compositor goes as it makes its first window ends, and does not spin | T1583 |
 | A range that wraps has one ring around its lines (`text-rings-one-shape.patch`, `463df184`, in the pin from `463df184`) | pictures of the entry "Text: inline runs", and its checks in `packages/components/test/inline-text.mjs`: one outline around a wrapped link, with round outer corners | T284 |
 | A window's button or key waits for what a popup was sent before it (`popup-input-before-window-input.patch`, `f1882176`, in the pin from `ed9fbb93`) | behaviour `slow-press.surface-escape`, `.surface-chosen` and `.surface-clicked`: a press right after a menu closes arrives, also on a busy machine | T1617 |
-| The software painter's layer blurs narrower than its pyramid's first step are drawn narrow (`cpu-small-layer-blurs.patch`, `ed9fbb93`, in the pin from `ed9fbb93`) | no check of its own; the canvas entry "Small blurs, at rest" shows them | T1714 |
+| The software painter's layer blurs narrower than its pyramid's first step are drawn narrow (`cpu-small-layer-blurs.patch`, `ed9fbb93`, in the pin from `ed9fbb93`) | pictures: `small-blurs.*` (`apps/canvas/test/small-blurs.mjs`, on the canvas entry "Small blurs, at rest"): text blurred by 0.1, 0.25 and 0.5 points against 1 point and none, which fails without the patch | T1714, T1791 |
 | A clamp with a kept tail fills the lines before its last (`middle-tail-clamp-last-line.patch`, `e5120854`, in the pin from `f17fb003`): a long name over two lines is cut in the second | behaviour `truncate-middle`, its cases of two lines: the first line whole, the cut in the second | T861 |
 | A due input timer draws its frame in a window at rest (`input-timers-at-rest.patch`, `978875d4`, in the pin from `f17fb003`): a press held still is told on time with nothing else moving | behaviour `long-press`, on both painters | T872 |
 | A press under a text area's last line goes to the end of the text (`press-under-the-text.patch`, `443d4036`, in the pin from `f17fb003`) | behaviour `text-foot.*` | T901 |
@@ -3174,6 +3174,8 @@ size.
   before), 5 ms with one next to nothing (48 before), and the same 58 ms with a wider one. At scale 2:
   200 ms (188 before), 20 ms (188 before) and 229 ms (227 before).
 - **Tests**: none in the renderer, and its own are not run. In the framework, the canvas entry "Small
-  blurs, at rest" shows a panel of text at 0 to 2 points; no check looks at it yet.
+  blurs, at rest" shows a panel of text at 0 to 2 points, and `apps/canvas/test/small-blurs.mjs` (in
+  the picture suite) reads it at scale 1 and 2; its lines for 0.1, 0.25 and 0.5 points fail on
+  `463df184`, the pin before the patch.
 - **Upstream**: a candidate.
 - **In the pin** since 2026-12-26: `ed9fbb93` (tag `pin-2026-12-26t`), on `f1882176`.
