@@ -5,7 +5,7 @@ status: in-progress
 owner: apps-t497
 area: apps
 created: 2026-12-22
-updated: 2026-12-26T22:42Z
+updated: 2026-12-26T22:44Z
 blocked: Waiting for the owner to review the fixed Onboarding panel and sign-in handoff in iteration 3.
 waiting: the owner
 parent: T118
@@ -145,3 +145,4 @@ Follow D501 and T461. Coordinate with OS and Kit on which answers can be collect
   - Reviewed the proposed T1757 handoff with OS and Kit. Keep false distinct from unanswered, and treat imported choices as suggestions until confirmed. T1817 asks for one system operation from first-account confirmation through sign-in. A lost confirmation needs a fresh state reading. Only a signed-in session can start personal setup.
 - 2026-12-26T22:42Z In T1816 a fresh press after a refusal now sends one request in the trial. A lost answer still blocked a new choice. OS and Kit agree a fresh press is allowed immediately (T1820).
   - Check all three saved choices again before account creation. The service can name a different keyboard from the one the window uses. Kit added that case to T1797.
+- 2026-12-26T22:44Z Kit and OS settled the lost-reply rule in T1820. Saved describes what the current disk reading shows. Apply is available at once. Compare all three answers again before account creation. No page timer or extra service reading.
