@@ -1,8 +1,10 @@
 // An app that does not answer or quit by a fault, in the menu bar until there is a dock (T662;
-// kit/docs/proposals/app-states.md): the owner's design round, second iteration, after their answers
-// of 2026-12-26. "Not sure we need "not answering" in the menu bar. We can just gray out the
+// kit/docs/proposals/app-states.md): the owner's design round, third iteration, after their answers
+// of 2026-12-26 and 2026-12-27. "Not sure we need "not answering" in the menu bar. We can just gray out the
 // menus"; "I would only do it when not answering, and only the icons, not text. Also, when an app
-// quit unexpectedly, that can be a standard notification in the notification center."
+// quit unexpectedly, that can be a standard notification in the notification center."; "Still group the two apps
+// together in the menu bar. Two icons side by side, one button with a dropdown with sections. The app
+// in front also has an icon."
 // One desktop that works: the bar's icons, the stuck window, the banner and the clock's column
 // answer a press. The apps and what they do are made up.
 import { useEffect, useRef, useState, type FC } from "react";
@@ -14,11 +16,11 @@ import { DESKTOP_BAR } from "./desktop.canvas.tsx";
 import { NotificationBanner } from "./notificationBanner.tsx";
 import { NotificationBanners } from "./notificationBanners.tsx";
 import { NotificationCenter } from "./notificationCenter.tsx";
-import { IN_CENTER, type Notice } from "./notifications.ts";
+import { IN_CENTER, type Notice, type NoticeSource } from "./notifications.ts";
 import { QuickControls } from "./quickControls.tsx";
 import { barFrame } from "./screen-corners.ts";
 import { ScreenMask } from "./screenMask.tsx";
-import { StuckAppItem } from "./stuckAppItem.tsx";
+import { StuckAppsItem } from "./stuckAppsItem.tsx";
 import { StuckWindow } from "./stuckWindow.tsx";
 import { FIXTURE as FILES, NOW } from "../files/fixture.ts";
 import { FIXTURE as MESSAGES } from "../messages/fixture.ts";
@@ -31,8 +33,6 @@ import { FIXTURE as MESSAGES } from "../messages/fixture.ts";
 type Front = "answers" | "stuck" | "ended";
 /** An app whose window is not in front. */
 type Other = "none" | "stuck" | "fault";
-/** Whether the app in front has its icon in the bar as well, or is only gray there. */
-type FrontIcon = "too" | "gray";
 
 //
 // Constants.
@@ -53,10 +53,6 @@ const OTHERS: { value: Other; label: string }[] = [
   { value: "stuck", label: "Does Not Answer" },
   { value: "fault", label: "Quit Unexpectedly" },
 ];
-const FRONT_ICONS: { value: FrontIcon; label: string }[] = [
-  { value: "too", label: "Has an Icon Too" },
-  { value: "gray", label: "Is Only Gray" },
-];
 
 const FAULT: Notice = {
   id: "fault",
@@ -69,7 +65,7 @@ const FAULT: Notice = {
 };
 
 const NOTES: readonly string[] = [
-  "An app counts as not answering after 3 seconds without an answer. In front, its name and its menus go gray; its icon shows before the status items, and goes when the app answers again. The icon's menu says which app it is and offers Force Quit.",
+  "An app counts as not answering after 3 seconds without an answer. In front, its name and its menus go gray; its icon shows before the status items, and goes when the app answers again. Several apps share one button, with their icons side by side, and its menu has a section for each.",
   "Nothing in the bar says that an app is opening or taking long to open: that waits for the dock.",
 ];
 
@@ -118,7 +114,6 @@ const AppStates: FC = () => {
   const k = useKnobs({
     front: knob<Front>("stuck", ["answers", "stuck", "ended"]),
     other: knob<Other>("stuck", ["none", "stuck", "fault"]),
-    icon: knob<FrontIcon>("too", ["too", "gray"]),
     // For a picture: what is open from the start.
     open: knob<string>("none", ["none", "item", "window", "column"]),
   });
@@ -129,6 +124,7 @@ const AppStates: FC = () => {
   const bannerRef = useRef(null);
   const isStuck = k.front === "stuck";
   const isFault = k.other === "fault";
+  const stuckApps: NoticeSource[] = [...(isStuck ? ["messages" as const] : []), ...(k.other === "stuck" ? ["photos" as const] : [])];
   const isOpen = isColumnOpen || k.open === "column";
   const frame = { ...barFrame("r16", "black", DESKTOP_BAR)!, ps: 16, pe: 16 };
 
@@ -158,10 +154,6 @@ const AppStates: FC = () => {
           <Label>Photos, not in front</Label>
           <SegmentedControl label="Photos, not in front" options={OTHERS} value={k.other} size="small" testID="states-other" onChange={v => setKnobs({ other: v })} />
         </Control>
-        <Control role="none">
-          <Label>The app in front</Label>
-          <SegmentedControl label="The app in front" options={FRONT_ICONS} value={k.icon} size="small" testID="states-icon" onChange={v => setKnobs({ icon: v })} />
-        </Control>
       </Controls>
       <Screen role="none" style={{ w: SCREEN.w, h: SCREEN.shownH }}>
         <ScreenMask corner="r16" w={SCREEN.w} h={SCREEN.h} shownHeight={SCREEN.shownH}>
@@ -187,10 +179,13 @@ const AppStates: FC = () => {
               ),
             } : undefined}
             statusStart={(
-              <>
-                {isStuck && k.icon === "too" ? <StuckAppItem app="messages" isInitiallyOpen={false} testID="states-messages" onForceQuit={endFront} /> : null}
-                {k.other === "stuck" ? <StuckAppItem key={k.open} app="photos" isInitiallyOpen={k.open === "item"} testID="states-photos" onForceQuit={endOther} /> : null}
-              </>
+              <StuckAppsItem
+                key={k.open}
+                apps={stuckApps}
+                isInitiallyOpen={k.open === "item"}
+                testID="states-stuck"
+                onForceQuit={app => (app === "messages" ? endFront() : endOther())}
+              />
             )}
             clock={{ isOpen, isDoNotDisturb, hasControls: true, onPress: () => setColumn(!isOpen) }}
             crop={{
