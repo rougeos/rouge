@@ -595,7 +595,7 @@ export const MenuList: FC<MenuListProps> = props => {
                 measure
                 style={{ ...text, h: m.height }}
               >
-                {chosen === e.value ? <Blink role="none" /> : undefined}
+                {chosen === e.value ? <Blink role="none" testID={`${lk}-${e.value}-blink`} /> : undefined}
                 {hasIcons ? <Slot $at="lead" style={slotStyle}>{e.icon ? <Icon icon={e.icon} /> : undefined}</Slot> : undefined}
                 <Label style={labelStyle(m)}>{e.label}</Label>
                 <Spacer />

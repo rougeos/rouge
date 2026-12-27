@@ -85,6 +85,13 @@ fn tracing() -> bool {
     *ON.get_or_init(|| std::env::var("KIT_OVERLAY_TRACE").is_ok_and(|v| v == "1"))
 }
 
+/// The trace's line for a finished popup, as it starts its stay and as it ends (KIT_OVERLAY_TRACE).
+fn trace_finished(node: NodeId, what: &str) {
+    if tracing() {
+        eprintln!("kit: overlay-{what} id={node} wall={:.1}", crate::now_ms());
+    }
+}
+
 /// What the view asked for in its last run: an anchored overlay and its element.
 struct Wanted {
     /// The key of the element it is anchored to.
@@ -158,6 +165,7 @@ impl State {
             if !stays {
                 crate::material::popup_gone(at, node);
                 host.dismiss(popup, PopupDismissReason::Programmatic);
+                trace_finished(node, "finished");
             }
             stays
         });
@@ -785,6 +793,7 @@ fn sync(popups: &Popups, s: &mut State, opening_only: bool) {
                 for (node, popup, _) in s.finishing.drain(..) {
                     crate::material::popup_gone(popups.at, node);
                     host.dismiss(popup, PopupDismissReason::Programmatic);
+                    trace_finished(node, "finished");
                 }
                 let (outcome, fitted) = host.open_fitted(&spec, FITTED_MAX, w.content.clone());
                 if let PopupOutcome::Native(handle) = outcome {
@@ -988,6 +997,7 @@ pub(crate) fn after_build(h: &Host, cx: &Cx<Host>, root_el: El) -> El {
                 if !at_once && sh.lingers > 0.0 && crate::popup_exit::finish(host, sh.popup) {
                     s.finishing.push((id, sh.popup, Instant::now() + Duration::from_secs_f32(sh.lingers)));
                     is_finishing = true;
+                    trace_finished(id, "finishing");
                 }
                 if !s.finishing.iter().any(|f| f.0 == id) {
                     crate::material::popup_gone(popups.at, id);
