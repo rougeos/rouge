@@ -352,12 +352,19 @@ def at_the_seat(user):
          (said, session, os.listdir(MACHINE)))
 
 
+def reader_folder():
+    """A folder with the desktop's reader, the Store's listings.ts and the
+    Store's way of asking them, where the test user can run them."""
+    folder = f"{WORK}/reader"
+    here = os.path.dirname(os.path.abspath(__file__))
+    fg.sh(f"install -Dm644 -t {folder} {here}/*.ts {here}/store-sources.mjs")
+    return folder
+
+
 def by_the_reader(user):
     """What the desktop's own reader makes of List: {id: (place, in the
     image)}, or what it said instead."""
-    folder = f"{WORK}/reader"
-    here = os.path.dirname(os.path.abspath(__file__))
-    fg.sh(f"install -Dm644 -t {folder} {here}/*.ts")
+    folder = reader_folder()
     with open(f"{folder}/list.mjs", "w") as f:
         f.write("""import { appsService } from "./appsService.ts";
 import { callService } from "./serviceCall.ts";
@@ -372,11 +379,8 @@ console.log(JSON.stringify(await callService(appsService.list, {})));
 
 def store_at(user, stage, expected):
     """The Store's own reading of which of the two sources has its catalogue
-    (T1869): store-sources.mjs beside the desktop's reader and the Store's
-    listings.ts, on the folder that by_the_reader made."""
-    folder = f"{WORK}/reader"
-    fg.sh(f"install -Dm644 -t {folder} {os.path.dirname(os.path.abspath(__file__))}/store-sources.mjs")
-    rc, out = fg.as_user(user, f"node --no-warnings {folder}/store-sources.mjs", timeout=10)
+    (T1869)."""
+    rc, out = fg.as_user(user, f"node --no-warnings {reader_folder()}/store-sources.mjs", timeout=10)
     note(f"the Store accepts the right catalogues after {stage}", rc == 0 and out.strip() == expected, (rc, out))
 
 

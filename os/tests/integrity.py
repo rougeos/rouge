@@ -4602,16 +4602,17 @@ def g9_battery(line):
             or o["state"] != "value" or not isinstance(o["value"], dict):
         return ""
     val = o["value"]
-    if set(val) != {"isPresent", "percentage", "state", *G9_TIMES}:
+    if set(val) != {"isPresent", "percentage", "state", "warning", *G9_TIMES}:
         return ""
 
     def num(x):
         return x is None or (isinstance(x, (int, float)) and not isinstance(x, bool) and x > 0)
     if val["isPresent"] is False:
-        return "none" if all(val[k] is None for k in ("percentage", "state", *G9_TIMES)) else ""
+        return "none" if all(val[k] is None for k in ("percentage", "state", "warning", *G9_TIMES)) else ""
     pc = val["percentage"]
     if (val["isPresent"] is True and (pc is None or (isinstance(pc, (int, float)) and not isinstance(pc, bool) and 0 <= pc <= 100))
             and val["state"] in (None, "charging", "discharging", "empty", "full", "notCharging")
+            and val["warning"] in (None, "none", "low", "critical", "action")
             and all(num(val[k]) for k in G9_TIMES)):
         return "battery"
     return ""
@@ -5142,7 +5143,7 @@ def t_play():
              "them, none not found; /usr/bin/pw-dump and /usr/bin/wpctl are executable files. After `rouge-session start`, "
              "as the signed-in user, with its input held open: `kit-system power` prints {\"protocol\":1,\"family\":\"power\"} "
              "and then, within 1 s of its start, the no-battery line (source power.battery, state value, isPresent false, "
-             "percentage, state, timeToEmpty, timeToFull, health and chargeCycles null, and no other key: the VM has no "
+             "percentage, state, warning, timeToEmpty, timeToFull, health and chargeCycles null, and no other key: the VM has no "
              "battery, and upower.service runs); `kit-system sound` prints {\"protocol\":1,\"family\":\"sound\"} and then, "
              "within 1 s, either {\"source\":\"sound.output\",\"state\":\"noService\"} or a value with exactly isPresent, "
              "name, volume and isMuted (false and three nulls, or true with a string or null, a number of at least 0 or "
@@ -5313,6 +5314,7 @@ def t_play():
     files_proc = "kit-react[.]mjs start --app /usr/lib/rouge/apps/files( |$)"
     u = "s1"
     pw = f"{u}-{random.getrandbits(32):08x}"
+    password = pw  # `pw` is a picture's width further down
     ours = "/usr/libexec/rouge-compositor"
     opener = "/usr/libexec/rouge-dev/rouge-dev-app"
     tmp7 = tempfile.mkdtemp(prefix="g7-")
@@ -7032,7 +7034,8 @@ def t_play():
 
         # No dev apps at this sign-in: Tasks and the demo would take the keyboard first.
         v.run("mkdir -p /run/systemd/user && ln -sfn /dev/null /run/systemd/user/rouge-dev-apps.service", check=True)
-        rc_in, o_in = rcrun(f"PASSWORD='{pw}' rouge-accounts signin {u}", timeout=300, lines=3)
+        t_again = time.time()
+        rc_in, o_in = rcrun(f"PASSWORD='{password}' rouge-accounts signin {u}", timeout=300, lines=3)
         rc_s, o_s = rcrun(f"rouge-session start {u}", timeout=150, lines=3)
         wait_windows(both, seconds=90)
         time.sleep(4)
@@ -7055,6 +7058,7 @@ def t_play():
         checks["the logo key with W, Command in our apps, closes Files' window"] = (
             focused == ["com.rougeos.Files"] and ok_w and not any(is_files(w) for w in shut))
         ev.append(f"--- after the logo key and W: {json.dumps(shut)[:2000]} {error}")
+        ev.append(f"--- from the second sign-in to here: {round(time.time() - t_again)} s")
         v.poweroff()
     except Exception:  # noqa: BLE001
         ev.append(traceback.format_exc())
