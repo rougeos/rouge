@@ -5,7 +5,7 @@ status: in-progress
 owner: os-coordinator
 area: os
 created: 2026-12-26
-updated: 2026-12-27T18:30Z
+updated: 2026-12-27T19:11Z
 parent: T1115
 ---
 
@@ -93,3 +93,10 @@ The mark lets Files offer changes. It gives nobody a view of another person's fi
 - 2026-12-27T18:30Z T172's repaired head is merged in and pushed as a124b262c, with every job (run 52152607280; root tests 52152607177).
   - On the merged state 328 unit tests and the image build's own 156 pass, and service-check sources.
   - The new AC tests also run on the older image (run 52152664264), where the repaired case has to fail.
+- 2026-12-27T18:44Z The new check was seen red on the image without the repair, run 52152664264.
+  - There an old press beside a removal under way waits 10 s and is told busy. The check wants changed within a second.
+  - Every other check of the part passed.
+- 2026-12-27T18:47Z The tests as root are green on the merged head, run 52152607177: 77 of 77. The full run 52152607280 is still going.
+- 2026-12-27T19:11Z The full run 52152607280 has one red group so far: integrity update, a second start of 23.4 s against 18 s.
+  - The coordinator read it: that machine's disk was slow, it is not this change.
+  - When the run has ended and nothing else is red, only that group is started again.
