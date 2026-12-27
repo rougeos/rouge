@@ -5,7 +5,7 @@ status: in-progress
 owner: apps-coordinator
 area: apps
 created: 2026-12-24
-updated: 2026-12-27T00:36Z
+updated: 2026-12-27T00:42Z
 blocked: Waiting for OS T770 and Kit T1331 and T1865 to verify an authorized copy across real removal and reinstall.
 parent: T771
 ---
@@ -57,3 +57,4 @@ Lean: 1
 - 2026-12-27T00:34Z Kit T1865 proposes opening the original, asking the service for a fresh reading after the open, then passing that same file to the copy. OS confirmed the required ordering for installation identifiers. A response from an earlier read cannot authorize a new request.
   - A removed app can keep the same identifier, so compare the status as well. Check a built-in app against the current data folder after a reset. Once verified, removal leaves that copy running. The person can still press Stop.
 - 2026-12-27T00:36Z T1872 covers the new distinction between an installed app and kept data with the same identifier. It also checks what a reset means for a built-in app before the checked file goes to the copy.
+- 2026-12-27T00:42Z I repeated T1872. The producer must compare the current status as well as the installation identifier. For built-in apps, compare the current named data root with the one held for the visit. The trial kept the original open through removal. Its service answers and the worker’s duplicate were generated.
