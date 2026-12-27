@@ -8595,7 +8595,7 @@ def t_external_disks():
         img[name] = os.path.join(A.work, f"g29-{name}.img")
         with open(img[name], "wb") as f:
             f.truncate((3 << 30) if name == "two" else (128 << 20))
-        sh("sfdisk", "-q", img[name], input=table, text=True)
+        sh("sfdisk", "-q", img[name], input=table)
     serial = {"two": "TWO01", "a": "AAA01", "b": "BBB01", "odd": "ODD01"}
     said, order, t0 = {}, [], time.time()
     v = vm(overlay("G29"), "G29", usb=True)
