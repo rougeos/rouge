@@ -463,3 +463,4 @@ Most of the desktop's and the UI framework's decisions are D40 to D99 and D200 t
 | [D254](D254-a-window-opens-and-closes-with-the-standard-motion.md) | A window opens and closes with the standard motion, every app's alike | decided | 2026-12-27 |
 | [D255](D255-web-pages-inside-apps.md) | A web page inside an app does less than one in the browser | decided | 2026-12-27 |
 | [D256](D256-notifications-stay-a-week.md) | A notification stays a week, its app can take it back, and a cleared one can be found for a little longer | decided | 2026-12-27 |
+| [D257](D257-command-or-control-for-shortcuts.md) | The key for shortcuts is Command or Control, as the person chooses | decided | 2026-12-27 |

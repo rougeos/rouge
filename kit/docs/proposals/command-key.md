@@ -1,5 +1,10 @@
 # Command is the key for shortcuts on our desktop (T1796)
 
+**Answered by the owner on 2026-12-27** ([D257](../../../decisions/D257-command-or-control-for-shortcuts.md)):
+the person chooses Command or Control for the whole desktop, and Command on a PC's keyboard is the
+Windows key. So section 1's proposal (the key beside the space bar, with a swap) falls away, and a way
+with Control is added. The rest of this page is to be brought in line with that.
+
 **Status:** our own apps take Command; that was settled with D63 and is being built (step 2 below).
 Two choices are the owner's ([below](#the-two-questions)): which key it is on a PC's keyboard, and
 what apps of other makers get. Neither changes what our apps see.
