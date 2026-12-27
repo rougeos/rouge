@@ -7028,6 +7028,11 @@ def t_play():
             # Only the last line: this log is public.
             ev22.append("no result from the guest (its output is in /run/g7/locks)")
         ev22.append(f"--- G22 took {round(time.time() - t22)} s")
+        # TRIAL (T1888), to be taken out: two programs of ours made to crash.
+        _, o = v.run(f"i=0; for p in $(pgrep -u {uid} -f 'kit-react.mjs start --app /usr/lib/rouge/apps/' | head -2); do "
+                     "i=$((i+1)); s=SEGV; [ $i = 2 ] && s=ABRT; echo \"SIG$s to $p: $(tr '\\0' ' ' < /proc/$p/cmdline)\"; "
+                     "grep 'Max core' /proc/$p/limits; kill -$s $p; done; sleep 10", timeout=90)
+        ev.append(f"--- TRIAL crashes\n{o}")
         # The sign-out with the session running, as a person does it (T1136).
         rc2 = person_times.until_screen_changes(v, qsock, f"rouge-accounts signout {u} > /run/g7/so 2>&1",
                                                 person_times.SIGNOUT)
