@@ -68,6 +68,7 @@ const App: FC = () => {
   const [isAsking, setIsAsking] = useState(false);
   const [ends, setEnds] = useState<readonly string[]>([]);
   const [took, setTook] = useState(0);
+  const [later, setLater] = useState(0);
   const current = usePassword();
   const next = usePassword();
   const again = usePassword({ repeats: next });
@@ -92,6 +93,8 @@ const App: FC = () => {
     const until = performance.now() + (isSlow ? 800 : 0);
     while (performance.now() < until);
     void change();
+    // The app draws something else once it has answered Return: the letter waits for the call all the same.
+    setTimeout(() => setLater(before => before + 1), 10);
   };
 
   return (
@@ -129,6 +132,7 @@ const App: FC = () => {
       <Out id="ends" value={`${ends.length}`} />
       <Out id="end" value={ends.at(-1) ?? "none"} />
       <Out id="took" value={`${took}`} />
+      <Out id="later" value={`${later}`} />
     </Page>
   );
 };

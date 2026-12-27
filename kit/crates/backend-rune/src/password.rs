@@ -243,14 +243,14 @@ pub(crate) fn tell(h: &Host, edited: Option<NodeId>, expired: bool) {
 }
 
 /// What waits for a call's end hears of it whatever becomes of the state that was to send it: a window
-/// that closes drops what is asked of it. Until then it counts among the app's batches: it goes out in the
-/// app's answer to a key, and the next key waits until that has all happened (busy.rs).
+/// that closes drops what is asked of it. Until then the next key waits: the call goes out in the app's answer
+/// to the one before (busy.rs).
 struct Asked(Option<Done>);
 
 impl Asked {
     /// On the app's thread, as it calls.
     fn new(done: Done) -> Asked {
-        crate::busy::batch_submitted();
+        crate::busy::call_begins();
         Asked(Some(done))
     }
 
@@ -263,7 +263,7 @@ impl Asked {
 
 impl Drop for Asked {
     fn drop(&mut self) {
-        crate::busy::batch_applied();
+        crate::busy::call_ends();
         self.answer(Err(Unsent::NoPassword));
     }
 }
@@ -491,22 +491,28 @@ mod tests {
             let told = told.clone();
             Box::new(move |result: Result<OwnedFd, Unsent>| told.send(result.unwrap_err()).unwrap()) as Done
         };
-        // A key waits for as long as it is not answered, and no longer: no other test here has a batch.
-        use crate::busy::batches;
-        assert_eq!(batches(), (0, 0));
+        // A key waits for as long as it is not answered, and no longer: no other test here has an event or a batch.
+        use crate::busy::{batch_applied, batch_submitted, input_outstanding, pong, sent, sent_so_far};
+        sent(&Event::Submit { id: 2, v: String::new(), seq: 0, early: None });
         let (dropped, mut answered) = (Asked::new(done()), Asked::new(done()));
-        assert_eq!(batches(), (2, 0));
+        assert_eq!(input_outstanding(), (1, 0));
+        pong(sent_so_far());
+        assert_eq!(input_outstanding(), (0, 2));
+        // Another batch, sent after them, is applied first.
+        batch_submitted();
+        batch_applied();
+        assert_eq!(input_outstanding(), (0, 2));
         drop(dropped);
-        assert_eq!(batches(), (2, 1));
+        assert_eq!(input_outstanding(), (0, 1));
         answered.answer(Err(Unsent::TooLong));
-        assert_eq!(batches(), (2, 1));
+        assert_eq!(input_outstanding(), (0, 1));
         drop(answered);
-        assert_eq!(batches(), (2, 2));
+        assert_eq!(input_outstanding(), (0, 0));
         assert_eq!(heard.try_iter().collect::<Vec<_>>(), [Unsent::NoPassword, Unsent::TooLong]);
         // Nor when whoever asked fails as it hears.
         let asked = Asked::new(Box::new(|_| panic!("as the test has it")));
         assert!(std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| drop(asked))).is_err());
-        assert_eq!(batches(), (3, 3));
+        assert_eq!(input_outstanding(), (0, 0));
     }
 
     #[test]

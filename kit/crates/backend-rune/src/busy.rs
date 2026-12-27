@@ -296,10 +296,12 @@ pub fn connected() {
 // before it (T440): until then the renderer's tree is the one from before the app's answer, and
 // a press on a control that answer enables is refused (inspect.rs, `act`).
 
-/// Batches the app has submitted, and those the interface thread has applied. A call that takes
-/// passwords counts as one (password.rs, `Asked`).
+/// Batches the app has submitted, and those the interface thread has applied.
 static SUBMITTED: AtomicU64 = AtomicU64::new(0);
 static APPLIED: AtomicU64 = AtomicU64::new(0);
+/// The calls with passwords on their way to the fields (password.rs, `Asked`). Not counted as batches: one
+/// for the fields of another window takes a turn more, so a batch that the app sent later may be applied first.
+static CALLS: AtomicU64 = AtomicU64::new(0);
 
 /// A batch from the app was handed to the interface thread (on the app's own).
 pub fn batch_submitted() {
@@ -314,10 +316,20 @@ pub fn batch_applied() {
     settle_held();
 }
 
-/// The batches submitted, and those applied.
-#[cfg(test)]
-pub fn batches() -> (u64, u64) {
-    (SUBMITTED.load(Ordering::Acquire), APPLIED.load(Ordering::Acquire))
+/// The app calls a service with passwords (on its own thread).
+pub fn call_begins() {
+    CALLS.fetch_add(1, Ordering::AcqRel);
+}
+
+/// The call has gone out, or never will.
+pub fn call_ends() {
+    CALLS.fetch_sub(1, Ordering::AcqRel);
+    settle_held();
+}
+
+/// Of the first `batches` that the app submitted those not applied yet, and its calls.
+fn not_applied(batches: u64) -> u64 {
+    batches.saturating_sub(APPLIED.load(Ordering::Acquire)) + CALLS.load(Ordering::Acquire)
 }
 
 /// Asks the app at once whether it has reached every event sent so far, with a ping as the
@@ -335,7 +347,8 @@ pub fn ask() {
 
 /// The answer to the last input the app was sent: whether it is still to come (none while the
 /// app is gone, or runs on the interface thread, where nothing pings it), then the batches it
-/// had sent by that answer that are not applied yet (the input hold, and `act` and `idle`).
+/// had sent by that answer that are not applied yet, and its calls (the input hold, and `act` and
+/// `idle`).
 pub fn input_outstanding() -> (u64, u64) {
     if GONE.load(Ordering::Acquire) || crate::rows::js_here() {
         return (0, 0);
@@ -345,7 +358,7 @@ pub fn input_outstanding() -> (u64, u64) {
         return (1, 0);
     }
     input_answered(answered);
-    (0, INPUT_ANSWER.batches.load(Ordering::Acquire).saturating_sub(APPLIED.load(Ordering::Acquire)))
+    (0, not_applied(INPUT_ANSWER.batches.load(Ordering::Acquire)))
 }
 
 /// The app has answered every event up to `answered`: once that covers the last input, the
@@ -407,14 +420,14 @@ fn input_made(e: &kit_core::protocol::Event) -> bool {
 }
 
 /// The events the app has not answered (none while it is gone, or runs on the interface thread,
-/// where nothing pings it), and the batches it sent that are not applied yet.
+/// where nothing pings it), and the batches it sent that are not applied yet, with its calls.
 pub fn outstanding() -> (u64, u64) {
     let events = if GONE.load(Ordering::Acquire) || crate::rows::js_here() {
         0
     } else {
         SENT.load(Ordering::Acquire).saturating_sub(ANSWERED.load(Ordering::Acquire))
     };
-    (events, SUBMITTED.load(Ordering::Acquire).saturating_sub(APPLIED.load(Ordering::Acquire)))
+    (events, not_applied(SUBMITTED.load(Ordering::Acquire)))
 }
 
 // ------------------------------------------------------------------ the input hold
