@@ -2,7 +2,7 @@
 // pressable rows that count their presses, rows that remove themselves so that the next takes the
 // same place, and a menu, one of whose choices opens a dialog, beside a text field and a select.
 import { useState, type FC } from "react";
-import { mayConfirm, render } from "@rouge-kit/react";
+import { mayConfirm, render, Window } from "@rouge-kit/react";
 import { plus } from "@rouge-kit/icons";
 import { tiwi } from "@rouge-kit/style";
 import { Button, Dialog, IconButton, JoinedButtons, Menu, Pressable, Select, TextInput, type MenuEntry } from "../../src/index.ts";
@@ -110,4 +110,5 @@ const App: FC = () => {
   );
 };
 
-render(<App />);
+// In a <Window>: `mayConfirm` answers yes only for an input made in one.
+render(<Window initialSize={{ width: 760, height: 560 }} onClose={() => {}}><App /></Window>);
