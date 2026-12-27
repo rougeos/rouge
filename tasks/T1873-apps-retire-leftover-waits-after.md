@@ -5,7 +5,7 @@ status: done
 owner: apps coordinator
 area: apps
 created: 2026-12-27
-updated: 2026-12-27T08:57Z
+updated: 2026-12-27T08:59Z
 parent: T118
 ---
 
@@ -84,6 +84,8 @@ Check which background jobs still serve current work when memory pressure delays
   - OS will compare the same workload on a quiet machine in the performance review. Keep full image work separate from native builds. Both pairs of Apps watches are still running.
 - 2026-12-27T08:57Z At 08:54 UTC, 19 board listeners used 573 MiB and 21 message listeners about 33 MiB across all areas. The swap-out count held steady from 08:54:19 to 08:57:01. Both pairs of Apps watches were live.
   - The Mac file event service held about 4.6 GiB resident. Spotlight returned 275 new entries under the build folder in five minutes. This count cannot identify the source of the load. I left system services running.
+- 2026-12-27T08:59Z The T178 test log stopped for 6 minutes 41 seconds. OS confirmed a writer kept making small files after the body of the test had ended. Its guest process used about 11 MiB resident in my sample. OS stopped the stalled test. The suite continued and ended at 08:59:46 UTC with failures.
+  - I confirmed the guest process and host client both exited. OS owns the test fix and individual time limits. The host swap-out counter had stayed flat since 08:54:19. The evidence does not link the stalled writer to the earlier memory spikes.
 
 ## Result
 
