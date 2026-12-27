@@ -914,11 +914,11 @@ pub struct LeavingElement<T: Texture> {
 
 impl<T: Texture + Clone> LeavingElement<T> {
     pub(crate) fn new(context: ContextId<T>, tex: T, id: Id, commit: CommitCounter, strength: f64, geo: Rect) -> LeavingElement<T> {
-        LeavingElement { inner: faded(id, context, tex.clone(), strength as f32), tex, geo, commit }
+        LeavingElement { inner: at_strength(id, context, tex.clone(), strength as f32), tex, geo, commit }
     }
 }
 
-fn faded<T: Texture>(id: Id, context: ContextId<T>, tex: T, strength: f32) -> TextureRenderElement<T> {
+fn at_strength<T: Texture>(id: Id, context: ContextId<T>, tex: T, strength: f32) -> TextureRenderElement<T> {
     TextureRenderElement::from_static_texture(id, context, (0.0, 0.0), tex, 1, Transform::Normal, Some(strength), None, None, None, Kind::Unspecified)
 }
 
@@ -952,7 +952,7 @@ impl LeavingElement<PixmanTexture> {
             let _ = frame.finish().map_err(|e| format!("{e:?}"))?;
         }
         self.tex = PixmanTexture::from(image);
-        self.inner = faded(self.inner.id().clone(), r.context_id(), self.tex.clone(), self.inner.alpha());
+        self.inner = at_strength(self.inner.id().clone(), r.context_id(), self.tex.clone(), self.inner.alpha());
         Ok(())
     }
 }
