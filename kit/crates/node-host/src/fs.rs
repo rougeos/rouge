@@ -488,7 +488,7 @@ pub struct NativeHold {
 }
 
 impl NativeHold {
-    fn item(&self, index: Option<u32>) -> Held {
+    pub(crate) fn item(&self, index: Option<u32>) -> Held {
         let found = index.and_then(|i| self.items.get(i as usize)).cloned();
         found.unwrap_or_else(Held::released)
     }

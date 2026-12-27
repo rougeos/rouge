@@ -230,7 +230,8 @@ export interface NativeHost {
   /** False, and nothing comes forward, once the request has ended. */
   comeForwardToShow?(id: number, window: string | undefined): boolean;
   answerShowRequest?(id: number, kind: string, reason: string): void;
-  /** Looks at a choice again, off this thread, and holds it. `items` are places in `names`. */
+  /** Looks at a choice again, off this thread, and holds it. `items` are places in `names`. `holds` and `places`
+   *  are what the dialog holds open: the folder first, then the items. */
   pinChoice?(id: string, picked: {
     readonly folder: Uint8Array;
     readonly folderShown: NativeShown;
@@ -238,7 +239,7 @@ export interface NativeHost {
     readonly shown: readonly NativeShown[];
     readonly areFolders: boolean;
     readonly mayBeNew: boolean;
-  }): Promise<{
+  }, holds: readonly (NativeHold | undefined)[], places: readonly number[]): Promise<{
     readonly kind: "pinned" | "changed" | "noAnswer" | "folderUnavailable" | "notAllowed" | "superseded";
     readonly items?: readonly number[];
     readonly attempt?: number;
