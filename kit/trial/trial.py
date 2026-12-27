@@ -70,15 +70,28 @@ def judge(name, frames):
     # What a pan before the fingers pinch does past an edge is the scroller's own.
     first = next((i for i, f in enumerate(frames) if f["view"]["pinched"]), 0)
     frames = frames[first:]
+    def outside(f):
+        at, size = box(f)
+        return [max(-at[i], at[i] + size[i] - PORT[i], 0.0) if size[i] <= PORT[i] + 0.5 else max(at[i], PORT[i] - at[i] - size[i], 0.0) for i in (0, 1)]
+    def middle(f):
+        at, size = box(f)
+        return [at[i] + size[i] / 2 for i in (0, 1)]
+    at_first, end, lost, grew = outside(frames[0]), middle(frames[-1]), 0, 0
     for n, f in enumerate(frames):
         at, size = box(f)
+        # Lost: less than half of what could be in view is.
+        is_lost = any(min(at[i] + size[i], PORT[i]) - max(at[i], 0.0) < min(size[i], PORT[i]) / 2 for i in (0, 1))
         out = 0.0
-        for i in (0, 1):
-            low, high = at[i], at[i] + size[i]
-            if size[i] <= PORT[i] + 0.5: o = max(-low, high - PORT[i], 0.0)
-            else: o = max(low - ELASTIC, PORT[i] - high - ELASTIC, 0.0)
+        for i, o in enumerate(outside(f)):
+            fits = size[i] <= PORT[i] + 0.5
+            o = o if fits else max(o - max(ELASTIC, at_first[i]), 0.0)
+            # On the spring nothing is held in place: it may not move away from where it ends.
+            if not f["view"]["pinched"] and n:
+                o = o if abs(middle(f)[i] - end[i]) > abs(middle(frames[n - 1])[i] - end[i]) + 2.0 else 0.0
             out = max(out, o)
-        if out > 2.0: wrong += 1
+        lost += is_lost
+        if out > 2.0 or is_lost: wrong += 1
+        out = max(out, max(outside(f)) if is_lost else 0.0)
         if out > worst: worst, where = out, (n, [round(v) for v in at], [round(v) for v in size], [round(v) for v in f["view"]["fix"]])
     at, size = box(frames[-1])
     off = [round(at[i] - (PORT[i] - size[i]) / 2, 1) for i in (0, 1) if size[i] <= PORT[i]]
@@ -89,7 +102,7 @@ def judge(name, frames):
             if s[i] <= PORT[i] + 0.5: seen_off = max(seen_off, abs(p[i] - (PORT[i] - s[i]) / 2))
     ok = wrong == 0 and all(abs(o) < 1.5 for o in off)
     if not ok: failed.append(name)
-    print("OK  " if ok else "BAD ", name, "|", json.dumps({"frames": len(frames), "wrong": wrong, "most out": round(worst), "at frame, at, size, fix": where,
+    print("OK  " if ok else "BAD ", name, "|", json.dumps({"frames": len(frames), "wrong": wrong, "lost": lost, "most out": round(worst), "at frame, at, size, fix": where,
           "most off center of a side that fits": round(seen_off), "off center at rest": off, "fix at start": [round(v) for v in frames[0]["view"]["fix"]], "mended": frames[-1]["view"].get("mended", 0) - frames[0]["view"].get("mended", 0)}), flush=True)
 
 def from_200(pan_by=(-300, -200)):
