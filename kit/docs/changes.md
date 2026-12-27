@@ -27,6 +27,16 @@ Each entry says what changed, and one of:
 - **New**: something an app can start using.
 - **Note**: nothing to change; worth knowing.
 
+## 2026-12-27: a sidebar's rows have a menu, and a row can open nothing (T2060)
+
+- **New:** a `ContextMenu` whose `entries` are a function, around a `Sidebar`, opens the menu of the
+  row that was pressed, as around a `Table`: the function gets `[item.id]`, or `[]` beside the rows,
+  and `onAction(value, rows)` the same ([lists.md](lists.md), "A menu for the rows").
+- **New:** `SidebarItem.isOpenable`. `false` draws the row dimmed and keeps it from being selected,
+  but it has its menu and its actions. For a folder or a disk that is away, use it instead of
+  `isDisabled`, which has no menu. Say why with `badge` and `badgeLabel`.
+- **Note:** a press on a disabled sidebar row selected it, and no longer does.
+
 ## 2026-12-27: the key for shortcuts is the person's, and changes while an app runs (T1796)
 
 **Act if** your app formats a shortcut once and keeps the string (`formatShortcut`, `shortcutKeys`

@@ -8,6 +8,8 @@ import {
 } from "@rouge-kit/icons";
 import { Sidebar, type SidebarAction, type SidebarItem, type SidebarProps, type SidebarSection } from "./sidebar.tsx";
 import { Preview } from "./preview.tsx";
+import { ContextMenu } from "./contextMenu.tsx";
+import type { MenuEntry } from "./menu-entry.ts";
 
 
 //
@@ -56,6 +58,15 @@ const states: [string, Partial<SidebarProps>, boolean][] = [
   ["Inactive Window", {}, true],
   ["Actions Always Shown", { actionsShown: "always", actions: [{ id: "add", label: "Add", icon: plus }, ...ACTIONS] }, false],
 ];
+
+// Favorites with a disk that is away: it opens nothing and keeps its menu.
+const FAVORITES: SidebarSection[] = [{ id: "favorites", title: "Favorites", items: [
+  { id: "home", label: "Home", icon: house },
+  { id: "documents", label: "Documents", icon: fileText },
+  { id: "downloads", label: "Downloads", icon: download },
+  { id: "backup", label: "Backup", icon: hardDrive, isOpenable: false, badge: "Away", badgeLabel: t`Not connected` },
+] }];
+const rowEntries = (rows: readonly string[]): MenuEntry[] => (rows.length === 0 ? [] : [{ value: "remove", label: t`Remove from Favorites` }]);
 
 // A long sidebar: 2,000 rows scroll with no JavaScript work, the scroll bar on.
 const LONG: SidebarSection[] = Array.from({ length: 20 }, (_, s) => ({
@@ -211,6 +222,12 @@ export const SidebarChevrons = entry("Sidebar: where the chevron shows (compare)
     </Stack>
   </Preview>
 ), { group: "Components/Sidebar", size: [960, 500] });
+
+export const SidebarRowMenu = entry("Sidebar: the menu of a row", () => (
+  <ContextMenu label="Favorite" entries={rowEntries} onAction={() => {}} defaultAt={[120, 150]} defaultRows={["backup"]} testID="sb-menu">
+    <Sidebar label="Favorites" sections={FAVORITES} defaultSelected="home" testID="sb-favorites" />
+  </ContextMenu>
+), { group: "Components/Sidebar", size: [360, 300] });
 
 export const SidebarLong = entry("Sidebar: 2,000 rows", () => (
   <LongPane><Sidebar label="Projects" sections={LONG} defaultSelected="s0-3" testID="sb-long" /></LongPane>

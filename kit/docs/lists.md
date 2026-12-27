@@ -276,11 +276,25 @@ As a Mac's lists do (D63):
 - The press gives the table the focus. While a cell is edited, a press on another row ends the edit, as
   the other button's does, and opens no menu.
 - The outline is the only ring drawn while the menu is open, and the selection keeps the ink it had.
-- `Table` does this by itself in such a menu; `List` and `Sidebar` do not yet. What they need is
+- `Table` and `Sidebar` do this by themselves in such a menu; `List` does not yet. What it needs is
   `useRowMenu` (`packages/components/src/row-menu.ts`), and in the row
   `onContextMenu={(at) => menu.onPress(row.key, at)}`.
 
-Checked by `row-menu.*` in the behaviour suite.
+A `Sidebar` differs from a table in that selecting a row opens it:
+
+- A heading opens no menu, as a table's header does.
+- **A row that opens nothing** (`SidebarItem.isOpenable: false`, such as a folder on a disk that is
+  away) is drawn dimmed and never selected, and it has its menu. A disabled row (`isDisabled`) has
+  none.
+- The arrow keys, Home, End and typing stop on such a row: the focus ring goes there alone and the
+  selection stays. The menu key and Shift F10 are then about that row. The ring is on the selected
+  row again when the app selects another, when the sidebar loses the focus, and when the row opens
+  again or goes.
+- The menu of any other row that is not selected is reached without a pointer by selecting the row
+  first, which opens it, as on macOS.
+- No screen reader command opens the menu yet, here or in a table: the menu key or Shift F10 does.
+
+Checked by `row-menu.*` and `row-menu-sidebar.*` in the behaviour suite.
 
 ### A row's place, for assistive technology
 
