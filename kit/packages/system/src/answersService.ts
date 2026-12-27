@@ -107,8 +107,8 @@ export function answersAt(path: string, folder: string): Answers & { readonly se
     refresh: async () => {
       const asked = [...following];
       const isRead = await reread(asked);
-      // A watch that ended meanwhile was not read for: it only stopped waiting.
-      return { isCurrent: isRead && asked.length > 0 && asked.every((one) => following.has(one)) };
+      // A watch that ends meanwhile is never read for: its wait runs out.
+      return { isCurrent: isRead && asked.length > 0 };
     },
     service: {
       read: reading,

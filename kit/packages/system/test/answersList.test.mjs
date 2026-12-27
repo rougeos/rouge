@@ -172,8 +172,25 @@ test("with a service that changes at every reading, the third answer is told all
   };
   word(50);
   await until(() => told.length === 2, "an answer");
-  state.end = undefined;
   assert.equal(told[1], 103);
+  await until(() => n === 4, "and one more after it, for what the file said meanwhile");
+  state.end = undefined;
+});
+
+test("a file that goes while a reading is on its way means one more reading", async (t) => {
+  const { reads, state, word, revisionFile, settled } = await watched(t);
+  await settled();
+  let go;
+  state.end = (call) => void (go = () => call.answer({ apps: [], revision: 42 }));
+  word(42);
+  await until(() => go !== undefined, "a reading");
+  rmSync(revisionFile);
+  await pause(QUIET_MS);
+  state.end = undefined;
+  go();
+  await until(() => reads() === 3, "one more");
+  await pause(QUIET_MS);
+  assert.equal(reads(), 3);
 });
 
 test("`refresh` does not end with an answer that was passed on its way", async (t) => {
