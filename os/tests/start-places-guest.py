@@ -99,6 +99,7 @@ def ran(name):
 
 units = {u: person(f"systemctl --user show -P LoadState {u}")[1] for u in ("g33-config.service", "g33-runtime.service")}
 sound = {u: person(f"systemctl --user is-active {u}")[1] for u in SOUND}
+answers = "Server Name" in person("timeout 20 pactl info")[1]  # active is not enough: it may never listen
 unit_path = person("systemctl --user show -P UnitPath")[1].split()
 generators = sorted(f for d in ("/run", "/etc", "/usr/local/lib", "/usr/lib")
                     for kind in ("user-generators", "user-environment-generators")
@@ -122,7 +123,7 @@ checks = {
     "the image's service file wins over an export's": not ran("bus-exports-image-name") and image_bus_runs,
     "a person cannot turn lingering on": own[0] != 0 and lingers == "no",
     "root can": by_root,
-    "the sound server runs": set(sound.values()) == {"active"},
+    "the sound server runs and answers": set(sound.values()) == {"active"} and answers,
     "it reads no settings file of the person's": not ran("pipewire") and not ran("pipewire-pulse")
                                                  and "g33-not-there" not in journal and "Failed to compile" not in journal,
 }
