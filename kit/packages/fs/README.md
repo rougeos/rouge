@@ -536,7 +536,8 @@ Each answer, the directory's and each entry's: `held` with `item`, `missing`, `i
 **How many.** Each held item is one open file of the process, and holds take half of the process's
 limit at most. An item past that is `failed` with `EMFILE`, so that the app can still open its files.
 Hold what an action is about, never a whole listing, and do a long action in parts of 1,000: hold a
-part, act, release it.
+part, act, release it. Holding 1,000 items took about 20 ms, of which the app's thread stood still
+for 4, and 10,000 about 100 ms, still for 7 (a hosted arm64 runner).
 
 ## `releaseHeld(directory)`
 
@@ -568,7 +569,21 @@ open directory keeps a volume busy as a held item does, and those are the app's 
 `rename`, `move`, `copy`, `createFolder` and `putBack` answer `invalidName` with `reason:
 "fileSystem"` before they change or write anything, for a new name with one of `* ? < > | " : \`
 or a control character, with a dot at the end (on FAT, a space at the end too), which the disk
-would silently drop, or that is not text where the disk is mounted to take only text. So an app can say that this disk does not take the name.
+would silently drop, or that is not text where the disk is mounted to take only text. So an app can
+say that this disk does not take the name.
+
+**What else differs on a stick:**
+
+- **A link cannot be made** (`EPERM`), and names that differ only in case are one name (`exists`).
+- **There is no Trash** until somebody makes its folders: `moveToTrash` answers `noTrash` for a
+  folder on the stick, and the Trash of the person's home answers `otherVolume`.
+- **A file of 4 GB or more does not go on FAT**: a copy answers `failed` with `EFBIG` for side `to`
+  before it writes anything.
+- **A disk pulled out during a copy** gives `failed` with `EIO` for side `to`. A held item of it can
+  still answer `same`, and the copy's temporary file (`.copy-….part`) can stay on the disk. Release the
+  disk's holds then too.
+- **A read-only disk** answers `failed` with `EROFS`.
+- **Times are coarse**: a time kept on FAT can be 2 seconds off, so compare sizes, not times.
 
 ## `linkedFolders(directory, names, { within, signal })`
 
