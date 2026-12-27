@@ -1354,7 +1354,9 @@ fn jobs_change_apps() {
     let now = 1001 * 24 * 3600 + 60;
     assert!(!paths().contains(&"/fr".to_string()) && !jobs.make_round(now));
     let before = rounds();
-    for (chosen, all, made) in [(vec!["fr"], vec!["eo", "fr"], 1), (vec!["fr"], vec!["eo", "fr"], 1), (vec!["eo"], vec!["eo"], 2), (vec![], vec!["eo"], 2), (vec!["it"], vec!["eo", "it"], 3), (vec![], vec!["eo"], 3)] {
+    for (chosen, all, made) in [(vec!["fr"], vec!["eo", "fr"], 1), (vec!["fr"], vec!["eo", "fr"], 1), (vec!["eo"], vec!["eo"], 2), (vec![], vec!["eo"], 2), (vec!["it"], vec!["eo", "it"], 3),
+                               // Several; and one less, which leaves nothing to fetch.
+                               (vec!["de", "fr", "it"], vec!["eo", "de", "fr", "it"], 4), (vec!["de", "it"], vec!["eo", "de", "it"], 4), (vec![], vec!["eo"], 4)] {
         jobs.fetch_languages(chosen.iter().map(|l| l.to_string()).collect(), now);
         assert_eq!((set(), rounds() - before), (all.into_iter().map(String::from).collect::<Vec<_>>(), made), "{chosen:?}");
     }

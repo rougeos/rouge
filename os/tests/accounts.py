@@ -3460,11 +3460,12 @@ def part_fp():
         known = [json.loads(line) for line in err.splitlines() if line.startswith('{"check"')]
         s = {"checks": {k["check"]: k["ok"] for k in known}, "evidence": f"it said no more after: {known[-1:]}\n" + out[-3000:] + "\n" + err[-6000:]}
     languages = {k: s["checks"].pop(k) for k in list(s["checks"]) if k.startswith("F28: ")}
-    record("F28", "A language that the person takes for their account is fetched for their apps at once",
+    record("F28", "The languages and the formats that the person takes for their account are fetched for their apps at once",
            "in a session in English, with the day's round made, the person's own program changes the account's language to German: "
-           "within 60 seconds the German files of an app and of its runtime are there, beside the English ones, with no call to the apps' service; with "
-           "the computer's language again, nothing is left of it in Flatpak's settings (os/docs/apps-service.md, T2089)",
-           len(languages) == 2 and all(languages.values()),
+           "within 60 seconds the German files of an app and of its runtime are there, beside the English ones, with no call to the apps' service; so are "
+           "the French and Italian ones once they read French too and have Italian formats, and an app installed after that has all of them; with "
+           "the computer's language again, nothing is left of it in Flatpak's settings and nothing is fetched (os/docs/apps-service.md, T2089, T172)",
+           len(languages) == 4 and all(languages.values()),
            f"{languages}\n" + "\n".join(e for e in s["evidence"].split("\n--- ") if "F28: " in e.split("\n")[0]))
     bad = [k for k, v in s["checks"].items() if not v]
     record("F14", "The App Store's service tells a person's own programs about apps, and nobody else",

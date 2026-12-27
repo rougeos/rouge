@@ -277,11 +277,13 @@ The person's languages are what `LANG` says in their service manager: their own 
 - `List` does not say when only a runtime lacks it.
 - A language that a translation was never made in counts as fetched after that.
 
-**The person's own new language is fetched at once, before the next sign-in** (T2089). Without its files an app can lose all its words in the new session, not only the new ones.
+**A language that the person adds in their account is fetched at once, before the next sign-in** (T2089, T172): their own, each other one that they read, and the one of their formats. Without its files an app can lose all its words in the new session, not only the new ones.
 
 - The service watches the person's own row in the accounts' list (`/run/rouge/accounts-list/<uid>.json`), from two minutes after its start. Nobody calls it for this.
-- It adds the language to Flatpak's own setting `extra-languages`, for the account, and takes out the one it had added before. What the person set there themselves stays, and so do the files of the old language.
-- Then the daily round is due at once, by the rules of [Updates by themselves](#updates-by-themselves): what the person asked for goes first; it waits for a network and for one that does not cost; it does nothing while updates are off. What waits is not lost when the service ends.
+- It adds the languages to Flatpak's own setting `extra-languages`, for the account, and takes out those it had added before that are no longer there. An app that is installed later has them all from the start. What the person set there themselves stays, and so do the files of the old language.
+- With a language that was not there before, the daily round is due at once, by the rules of [Updates by themselves](#updates-by-themselves): what the person asked for goes first; it waits for a network and for one that does not cost; it does nothing while updates are off. What waits is not lost when the service ends.
+- One language less, or another order, fetches nothing.
+- Nothing is fetched before the person has signed in: the service is theirs, and runs only while they are.
 - `List` says `update: true` meanwhile, and `Watch` shows the round as it does each day's.
 - An open app gets the files as it gets an update: when it is closed, or when nobody uses the computer.
 - The computer's language, for someone who has chosen none of their own, comes with the daily updates after the next sign-in.
@@ -292,6 +294,8 @@ What it costs, measured on 2026-12-27 in a virtual machine (4 processors, aarch6
 | --- | --- | --- | --- |
 | French | 18 s | 9 MB | 27 MB |
 | then Chinese, too | 16 s | 14 MB | 43 MB |
+
+Each further language, and a language that only the formats have, costs about as much again.
 
 `can` is one of:
 

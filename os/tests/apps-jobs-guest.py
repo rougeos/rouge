@@ -138,7 +138,8 @@ E
     sed -i "s/PORT/$port/" "$d/files/bin/apply_extra"; chmod 755 "$d/files/bin/apply_extra" ;;
   *.Speaks)
     printf '\n[Extension %s.Locale]\ndirectory=share/locale\nautodelete=true\nlocale-subset=true\n' $id >> "$d/metadata"; mkdir -p "$d/files/share/locale"
-    l="$d.Locale"; rm -rf "$l"; mkdir -p "$l/files/en" "$l/files/de"; echo Hello > "$l/files/en/x"; echo Hallo > "$l/files/de/x"
+    l="$d.Locale"; rm -rf "$l"; mkdir -p "$l"/files/{en,de,fr,it}; echo Hello > "$l/files/en/x"; echo Hallo > "$l/files/de/x"
+    echo Bonjour > "$l/files/fr/x"; echo Ciao > "$l/files/it/x"
     printf '[Runtime]\nname=%s.Locale\n\n[ExtensionOf]\nref=app/%s/%s/stable\n' $id $id $arch > "$l/metadata"
     flatpak build-export --runtime --files=files "${sign[@]}" "$repo" "$l" stable > /dev/null ;;
   esac

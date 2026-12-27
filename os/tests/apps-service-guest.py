@@ -207,12 +207,12 @@ put $4 "[Application]\nname=$4\nruntime=$p\nsdk=$p\ncommand=x\n\n[Environment]\n
 flatpak build-update-repo "${sign[@]}" "$repo" >/dev/null
 chmod -R a+rX "$repo"
 """
-# Changes the caller's own language in their account, and says the answer.
+# Changes the caller's own languages in their account, and says the answer.
 SPEAK = r"""
 import json, os, socket, sys
 row = next(r for r in json.load(open(f"/run/rouge/accounts-list/{os.getuid()}.json"))["accounts"] if r["own"])
 s = socket.socket(socket.AF_UNIX); s.settimeout(30); s.connect("/run/rouge/accounts-ask")
-s.sendall(json.dumps({"method": "com.rougeos.Accounts.Change", "parameters": {"revision": row["revision"], "language": sys.argv[1]}}).encode() + b"\0")
+s.sendall(json.dumps({"method": "com.rougeos.Accounts.Change", "parameters": {"revision": row["revision"], **json.loads(sys.argv[1])}}).encode() + b"\0")
 print(s.recv(65536).rstrip(b"\0").decode())
 """
 # Before the name of a check that is F28's, not F14's.
@@ -789,18 +789,40 @@ def run(user):
         return [j.get("step") for j in s.one("Watch")[0].get("jobs", []) if j.get("kind") == "update_all"]
     put = fg.as_user(user, f"flatpak install --user -y --noninteractive {SOURCE} {jobs.SPEAKS}")
     before, begun = (words(), rounds()), time.time()
-    changed = fg.as_user(user, f"python3 -I {WORK}/speak.py de_DE.UTF-8")
-    while "/de" not in words() and time.time() - begun < 60:
-        time.sleep(1)
+
+    def speak(**want):
+        return fg.as_user(user, f"python3 -I {WORK}/speak.py '{json.dumps(want)}'")
+
+    def come(*all_of_them):
+        """The seconds until the app has these languages, 60 at most."""
+        begun = time.time()
+        while not set(all_of_them) <= set(words()) and time.time() - begun < 60:
+            time.sleep(1)
+        return round(time.time() - begun, 1)
+    changed = speak(language="de_DE.UTF-8")
+    come("/de")
     took, after = round(time.time() - begun, 1), (words(), words("org.rouge.Test.WordsRt"), fetched())
     note(f"{F28}a new language's files come at once", put[0] == 0 and "error" not in changed[1] and before[0] == ["/en"]
          and all({"/de", "/en"} <= set(w) for w in after[:2]) and "de" in after[2], (put, before, changed, took, after, rounds()))
-    changed = fg.as_user(user, f"python3 -I {WORK}/speak.py ''")
+    # T172: another language that they read, and other formats.
+    changed = speak(more_languages=["fr_CH.UTF-8"], formats="it_CH.UTF-8")
+    took, after = come("/de", "/fr", "/it"), (words(), fetched())
+    note(f"{F28}so do those of the others that they read and of their formats", "error" not in changed[1] and {"/de", "/en", "/fr", "/it"} <= set(after[0]), (changed, took, after, rounds()))
+    fg.as_user(user, f"flatpak uninstall --user -y --noninteractive {jobs.SPEAKS}")
+    look = s.one("Look", {"id": jobs.SPEAKS, "source": SOURCE})[0]
+    asked = s.one("Install", {"id": jobs.SPEAKS, "source": SOURCE, "commit": look.get("commit", "")})
+    took, after = come("/de", "/fr", "/it"), words()
+    note(f"{F28}an app that is installed later has them all", "job" in asked[0] and {"/de", "/en", "/fr", "/it"} <= set(after), (look, asked, took, after))
+    before = rounds()
+    changed = speak(language="", more_languages=[], formats="")
     for _ in range(20):
-        if "de" not in fetched():
+        if not {"de", "fr", "it"} & set(fetched().split(";")):
             break
         time.sleep(0.5)
-    note(f"{F28}the computer's language again leaves no setting behind", "de" in after[2] and "error" not in changed[1] and "de" not in fetched(), (changed, fetched()))
+    time.sleep(3)
+    left = fetched()
+    note(f"{F28}the computer's language again leaves no setting behind, and fetches nothing", "error" not in changed[1] and not {"de", "fr", "it"} & set(left.split(";"))
+         and rounds() == before, (changed, left, before, rounds()))
     fg.as_user(user, f"flatpak uninstall --user -y --noninteractive {jobs.SPEAKS}")
 
     # Flathub: a network with nothing behind it, then none at all.
