@@ -26,6 +26,7 @@ mod display_props;
 mod drag;
 mod edge;
 mod ending;
+mod entering;
 mod entries;
 mod feed;
 mod finished;
@@ -497,6 +498,8 @@ fn run(args: Args, start: Instant, notify: Option<String>, credentials: Option<P
         Some(dirs) => pieces::read(dirs, false),
     };
     state.shell.extend(args.shell.iter().cloned().map(|(cmd, reserves)| shell::ShellProc::new(cmd, reserves)));
+    // Windows fade in where somebody looks, and where the check asks for it (entering.rs).
+    state.entering.is_on = !args.headless || std::env::var("ROUGE_COMPOSITOR_TEST_ENTERING").as_deref() == Ok("1");
     // Test input for the check: headless only, never on the screen.
     state.test_input = args.headless && std::env::var("ROUGE_COMPOSITOR_TEST_INPUT").as_deref() == Ok("1");
     if state.test_input {

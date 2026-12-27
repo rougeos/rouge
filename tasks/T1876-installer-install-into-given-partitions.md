@@ -5,7 +5,7 @@ status: done
 owner: os-coordinator
 area: os
 created: 2026-12-27
-updated: 2026-12-27T08:56Z
+updated: 2026-12-27T09:04Z
 parent: T1619
 ---
 
@@ -106,6 +106,8 @@ It comes before the rest of T1619 because the Mac's first installation on its ow
   - My start of that part by hand cancelled four parts of the same run (IC, IG, IS, GF). All five run again on the same images: 52081250835.
   - The workflow's group now tells parts started by hand from a run's own (on the eleventh branch).
 - 2026-12-27T08:56Z done
+- 2026-12-27T09:04Z The installation beside another system (I15) did not run to its end in that run: the test's own machine did not start again after the first power cut. The harness took the killed TPM emulator's old socket for the new one's; a repair of one line is on the branch of T1759, and I15 runs a second time.
+  - Another test's count is wrong since this task: I1 takes the installer's lock file in /run for a work folder left behind. Repaired in the same commit; nothing is left behind.
 
 ## Result
 

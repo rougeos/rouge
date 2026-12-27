@@ -102,7 +102,7 @@ use smithay::{
         renderer::{
             Bind, Color32F, Frame, FrameContext, ImportMem, Offscreen, Renderer, Texture, TextureFilter,
             damage::OutputDamageTracker,
-            element::{Element, Id, Kind, RenderElement, UnderlyingStorage},
+            element::{Element, Id, Kind, RenderElement, RenderElementStates, UnderlyingStorage},
             gles::{Capability, GlesFrame, GlesRenderer, GlesTexProgram, GlesTexture, Uniform, UniformName, UniformType, ffi},
             pixman::{PixmanRenderer, PixmanTexture},
             utils::{CommitCounter, DamageBag, DamageSet, DamageSnapshot, OpaqueRegions},
@@ -2149,7 +2149,7 @@ where
     R: Renderer + smithay::backend::renderer::ImportAll + ImportMem + crate::render::RoundDraw + MaterialDraw,
     R::TextureId: Clone + Texture + Send + 'static,
 {
-    draw_onto(r, target, behind, region, scale, BG)
+    draw_onto(r, target, behind, region, scale, BG).map(|_| ())
 }
 
 /// The elements that the blur of the material at `i` shows, of those behind it: what its picture
@@ -2185,15 +2185,15 @@ fn picture_of<E: Element>(elems: &[E], region: Rect, scale: f64) -> Vec<Moved<'_
     elems.iter().filter(|e| meets(e.geometry(sc), region)).map(|e| Moved { inner: e, by: region.loc }).collect()
 }
 
-/// `elems` drawn into a picture of `region` (the pass's pixels), over `clear`.
-pub(crate) fn draw_onto<R>(r: &mut R, target: &mut R::Framebuffer<'_>, elems: &[OutElem<R>], region: Rect, scale: f64, clear: [f32; 4]) -> Result<(), String>
+/// `elems` drawn into a picture of `region` (the pass's pixels), over `clear`: what is seen of them.
+pub(crate) fn draw_onto<R>(r: &mut R, target: &mut R::Framebuffer<'_>, elems: &[OutElem<R>], region: Rect, scale: f64, clear: [f32; 4]) -> Result<RenderElementStates, String>
 where
     R: Renderer + smithay::backend::renderer::ImportAll + ImportMem + crate::render::RoundDraw + MaterialDraw,
     R::TextureId: Clone + Texture + Send + 'static,
 {
     let mut dt = OutputDamageTracker::new(region.size, scale, Transform::Normal);
-    dt.render_output(r, target, 0, &picture_of(elems, region, scale), clear).map_err(|e| format!("{e:?}"))?;
-    Ok(())
+    let done = dt.render_output(r, target, 0, &picture_of(elems, region, scale), clear).map_err(|e| format!("{e:?}"))?;
+    Ok(done.states)
 }
 
 /// The programs of the blur, compiled once into the renderer's context.

@@ -6,7 +6,9 @@ The focused canvas, as the preview script starts it, at that script's size:
 - with six pages: a menu, inside the window, that shows the first; the fifth is chosen in it and shown;
 - started again with the same pages: the fifth is still there;
 - started again with others, the fifth among them: the first of the new ones;
-- with three pages: all three side by side, inside the window.
+- with three pages: all three side by side, inside the window;
+- asked for the smallest window there is: the menu is clear of the light and dark switch beside it,
+  also with the longest title chosen.
 
 What is shown is read from the inspect tree. Run inside a headless session (tests/lib/session.sh), from
 kit/:
@@ -16,6 +18,7 @@ kit/:
 Each check prints PASS or FAIL with what it saw; the exit status is the number of failures."""
 import json, os, sys, tempfile, time
 
+import pan
 from pan import Canvas, check, failures, walk
 
 SIX = ["Foundations/Color/Colors", "Foundations/Focus/Focus ring", "Foundations/Icons/Icon twins", "Foundations/Color/Text colors",
@@ -94,5 +97,22 @@ c.stop()
 c = start(SIX[:3])
 tabs = c.node("focus-entries")
 check("focus.three-are-side-by-side", is_inside(tabs) and labels(tabs, "radio") == ["Colors", "Focus ring", "Icon twins"], [tabs["bounds"], labels(tabs, "radio")])
+c.stop()
+
+pan.WINDOW = (420, 400)  # kit's own smallest, under which no window of the canvas could go
+c = start(SIX)
+
+
+def is_clear():
+    menu, light = c.node("focus-entries")["bounds"], c.node("appearance")["bounds"]
+    return menu[0] + menu[2] <= light[0], [menu, light]
+
+
+check("focus.narrow-menu-is-clear", *is_clear())
+c.call("act", id="focus-entries", action="press")
+rows = until(lambda: [n for n in walk(c.node("focus-entries-list") or []) if n.get("role") == "option"], 10, c)
+c.call("act", id=next(n["id"] for n in rows if n.get("label") == "Progress bar"), action="press")
+until(lambda: shown(c) == ["Progress bar"], 10, c)
+check("focus.narrow-menu-is-clear-with-the-longest", *is_clear())
 c.stop()
 sys.exit(len(failures))

@@ -5,7 +5,7 @@ status: in-progress
 owner: os-coordinator
 area: os
 created: 2026-12-23
-updated: 2026-12-27T08:21Z
+updated: 2026-12-27T09:41Z
 waiting: the owner
 parent: T197
 ---
@@ -150,3 +150,15 @@ Lean: 1
   - 46 unit tests and the lint job's checks pass on the merged tree. Pushed once, for the full run.
 - 2026-12-27T08:15Z Four small points of the last outside reading are being repaired, on this computer only: nothing is pushed before the full run has ended and is read.
 - 2026-12-27T08:21Z The four points are repaired and committed on this computer, each with a test that fails without it; 51 unit tests. Waiting for the full run.
+- 2026-12-27T09:19Z The full run is not over yet. One check of the play group is red, G22 (a unit's locks are compared with its process); looking at which test or unit it comes from.
+- 2026-12-27T09:27Z Full run 52079942497, 59 of 60 jobs ended: two parts red.
+  - Updates part I: a fault of the test, repaired on main since.
+  - Integrity group play: G22 alone (a unit's locks are compared with its process); the difference is another service's, not the network's. Being repaired with the four small review points that wait; then one more push.
+- 2026-12-27T09:41Z The full run on a2bbec6a7 is read: every check of the networks passes.
+  - Two were red: one update test, not from here, and G22 (a unit's locks are compared with its process), which is repaired.
+  - One fault of this branch found in the log and repaired: the service ended and was started again when it was there before NetworkManager. It waits now, and the image test checks it.
+  - Pushed once, with the network's tests and the play group.
+- 2026-12-27T09:41Z Full run 52079942497 read: the network's own checks all pass (NW1 to NW17, G16).
+  - G22 was another service's: the account service's folder is now out of reach of the idle guard and of the journal of outside programs.
+  - A fault of the service's own, found in the log: started before NetworkManager, it ended and was started again up to three times. It now waits; a check holds it.
+  - Four commits (dccee1480) read and accepted. Their run is the last before the joint branch.

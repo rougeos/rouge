@@ -5,7 +5,7 @@ status: in-progress
 owner: t178-room
 area: os
 created: 2026-12-18
-updated: 2026-12-27T08:43Z
+updated: 2026-12-27T09:57Z
 ---
 
 ## Goal
@@ -150,3 +150,17 @@ This task is that list, taken in one pass and reviewed by an outside harness bef
   - Each resize runs in a small program of the service's own, which holds the folder and cancels the resize when it is told to stop, also when the service has died.
   - A few small points beside it. The repeats on hosted runners go on, since the kernel's side stays the same.
   - Next: one push, one short reading of the difference, then it lands.
+- 2026-12-27T08:59Z The new test with a program writing beside the shrink hung: its writer was not stopped when the test's body ended. Found by the apps coordinator from the length of the job. The agent ends it, reads why the body ended, and gives each of these tests a limit.
+- 2026-12-27T09:00Z Why that test's body ended: beside the writer, one shrink that was told to stop ended with "no room" and not with "cancelled". Read in the kernel's source by the coordinator: no fault of the cancel. The kernel forgets the request when a chunk ends, finds no room for the next, and gives the folder its old size back.
+  - The service will read "no room" after its own stop like a cancel, so that nobody is told their disk is full when they are not.
+  - The test checks the size and every file in that case too.
+- 2026-12-27T09:17Z Each resize now runs in a small program of the service's own, which cancels it when it is told to stop; review points repaired. Committed on the work branch; all 78 root tests and 290 unit tests pass on the build machine. Image tests and repeats to come.
+- 2026-12-27T09:27Z The new form is read whole and accepted: each resize runs in a small program of the service's own, which cancels it when it is told to stop.
+  - An outside reader read the difference and found the design right; five small review points are being repaired.
+  - The hosted repeats are dropped: 48 of 48 shrinks on the build machine ended rightly, and the image tests now end the service during a shrink.
+  - One push follows, with the accounts' tests; it lands by itself, before the joint branch.
+- 2026-12-27T09:32Z Pushed the work branch: each resize runs in a small program of the service's own; review points repaired. Waiting for the image tests.
+- 2026-12-27T09:34Z The five review points are repaired (5c05266ba), read and accepted; no further reading.
+  - Run 52088590563 holds the accounts' tests, one of which ends the service during a shrink.
+  - The join with main is made (base/room-ro-land, b01e0384c, clean merge, all local checks pass). Its full run starts once main's image is saved, and is the one it lands on.
+- 2026-12-27T09:57Z The landing run is 52091337789 on base/room-ro-land (b01e0384c, the repair joined with main): a full one. Read to its end, it lands by itself.

@@ -7,9 +7,12 @@ as apps do (T1753). Unpack the pack that `job.sh` makes, then:
 
     ./run.sh --sharing
 
-Under ten minutes the first, about five the second. No root, nothing installed, no screen, session or setting touched: each run is
-a compositor of the pack's own that draws with this machine's card into a picture at 120 Hz. Close
-what else is heavy, keep the machine on mains power, and leave it alone while it runs.
+    ./run.sh --motion
+
+Under ten minutes the first, about five the second, about three the third. No root,
+nothing installed, no screen, session or setting touched: each run is a compositor of the pack's own
+that draws with this machine's card into a picture at 120 Hz. Close what else is heavy, keep the
+machine on mains power, and leave it alone while it runs.
 
 Send back the folder `out/`. It is not to be made public.
 
@@ -39,4 +42,13 @@ it.
 One pass in several hundred waits for the graphics driver, on each of the machines read so far, and
 how often goes by the number of hand-overs.
 
-The last scene reads what the trial's own telling of the fence costs, with and without.
+`./run.sh --motion` reads what a window costs as it comes and as it goes (`motion.txt`, T1116), over
+one that draws at every refresh and two still ones. Held halfway in and halfway out, against the
+window at rest, by turns; then twelve times at its own pace, against as long with nothing coming or
+going: the slowest picture of each time, and the refreshes at 120 Hz that got none. Each turn says
+where the windows are and how many blurs a picture has, and leaves a picture of itself: two turns of
+one name are to be the same scene. The desktop's work on the card is one reading round the whole
+picture, so the drawing of the coming window into a picture of its own is in it (`card_times` with
+`steps` has it on its own, as `window`). Where one is not what it says, the report says `NOT AS MEANT`.
+
+The last scene of the first reads what the trial's own telling of the fence costs, with and without.

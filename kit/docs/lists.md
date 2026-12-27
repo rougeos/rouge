@@ -428,6 +428,19 @@ useLayoutEffect(() => {
 
 Checked frame by frame by `list-top.*` in the behaviour suite.
 
+### The place is kept by testID
+
+A scroll view or a list keeps its place by its `testID`. One whose content changes stays where it
+was, and so does one built anew, in the same commit, under the `testID` the old one had (the pages
+of the next file under the same `<scroll testID="pages">`, with a new React `key`): the new content
+starts where the old was left. For new content to start at its top, build the element anew (a new
+React `key`) and:
+
+- for a `<scroll>` or a `<TemplateList>`, give it `initialScroll="start"`, which is read only when
+  the element is built;
+- or give it a `testID` of its own for each content (`pages-${file}`), the only way for a
+  `<VirtualList>`, which has no `initialScroll`.
+
 ## No asynchronous loading: the rule for apps
 
 D76 (the owner, 2026-12-16): the app's JavaScript updates the interface in one pass, "and not

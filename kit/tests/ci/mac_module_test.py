@@ -207,6 +207,83 @@ class Stamp(Case):
         self.assertEqual(first("--built-here", a), "")
 
 
+THEME = "kit/design/theme.css"
+TOKENS = """@theme {
+  --color-accent: light-dark(#f0b100, #d08700);
+  --color-surface-1: #ffffff;
+  --color-selection: #112233;
+  --caret-width: 2px;
+  --caret-ink: var(--color-accent);
+}
+"""
+
+
+class Theme(Case):
+    """Of the theme a module holds only what the core reads (T2014)."""
+
+    def built(self, css=TOKENS):
+        self.write(THEME, css)
+        module, p = self.module(os.path.join(self.dir, "m"))
+        self.assertEqual(p.returncode, 0, p.stderr)
+        return module, self.key()
+
+    def stays(self, before, css):
+        module, key = before
+        self.write(THEME, css)
+        self.assertTrue(self.matches(module), css)
+        self.assertEqual(self.key(), key)
+
+    def changes(self, before, css):
+        module, key = before
+        self.write(THEME, css)
+        self.assertFalse(self.matches(module), css)
+        self.assertNotEqual(self.key(), key)
+
+    def test_theme_value_the_core_does_not_read(self):
+        before = self.built()
+        self.stays(before, TOKENS.replace("#ffffff", "#000000") + "/* words */ a{}\n")
+
+    def test_theme_value_the_core_reads(self):
+        before = self.built()
+        self.changes(before, TOKENS.replace("#112233", "#445566"))
+        self.changes(before, TOKENS.replace("--caret-width: 2px", "--caret-width: 3px"))
+        self.changes(before, TOKENS + ".dark { --color-selection: #000000; }\n")
+
+    def test_theme_value_read_through_var(self):
+        before = self.built()
+        self.changes(before, TOKENS.replace("#f0b100", "#00ff00"))
+
+    def test_theme_value_begins_to_be_read_through_var(self):
+        css = TOKENS.replace("--color-selection: #112233", "--color-selection: var(--color-surface-1)")
+        before = self.built(css)
+        self.changes(before, css.replace("#ffffff", "#000000"))
+
+    def test_theme_stamp_of_the_whole_file(self):
+        module, _ = self.built()
+        lines = [f"{sha(TOKENS.encode())}  {THEME}\n" if l.endswith(f"  {THEME}\n") else l for l in open(module + ".inputs")]
+        open(module + ".inputs", "w").writelines(lines)
+        self.assertTrue(self.matches(module))
+        self.write(THEME, TOKENS + "a{}\n")
+        self.assertFalse(self.matches(module))
+
+    def test_theme_names_are_those_the_core_asks_for(self):
+        with open(os.path.join(KIT, "crates/core/src/theme.rs")) as f:
+            code = "".join(l for l in f if not l.lstrip().startswith("//"))
+        asked = set(re.findall(r'"(?:--)?([a-z0-9]+(?:-[a-z0-9]+)+):?"', code))
+        with open(os.path.join(DEV, "addon-inputs")) as f:
+            listed = f.read().split('THEME_READS = """')[1].split('"""')[0].split()
+        self.assertGreater(len(asked), 20)
+        self.assertEqual(sorted(asked), sorted(listed))
+
+    def test_why_names_what_differs(self):
+        module, _ = self.built()
+        self.write(THEME, TOKENS.replace("#112233", "#445566"))
+        self.write("kit/crates/core/src/lib.rs", "fn b() {}\n")
+        said = self.run_("addon-inputs", "why", self.top, "/none", module).stdout
+        self.assertIn(f"{module}, differs in: kit/crates/core/src/lib.rs, {THEME} (a value the module holds)", said)
+        self.assertIn("no kept module", self.run_("addon-inputs", "why", self.top, "/none").stdout)
+
+
 class Key(Case):
     def test_key_of_files_and_of_commit(self):
         self.assertEqual(self.key(), self.key("--commit", "HEAD"))

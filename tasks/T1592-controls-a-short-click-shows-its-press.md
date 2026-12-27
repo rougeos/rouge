@@ -5,7 +5,7 @@ status: in-progress
 owner: t1592-press
 area: kit
 created: 2026-12-26
-updated: 2026-12-27T08:53Z
+updated: 2026-12-27T09:35Z
 preview: canvas kit/t1592-press: Press feedback (compare)
 ---
 
@@ -109,3 +109,8 @@ What is settled already and stays: nothing changes on hover; a menu opens at onc
 - 2026-12-27T08:30Z Compositor repairs green with each of the seven taken out seen red (gh-52079520762: clippy, 470 unit tests, 21 finish lines); unit tests and clippy green (gh-52079539747). Behavior parts on both processor types still running.
 - 2026-12-27T08:34Z Both behavior runs green before the 39th (545 and 546 passed, none failed; image-fonts not judged, the fonts are not on the runner). Merged the 39th (cab255aac); the overlaps read by hand. Running: compositor popup checks with both renderers on both processor types, behavior parts on both, unit tests.
 - 2026-12-27T08:53Z The second outside reading found nothing that stops the change; its five small points are done (53c64c9c8), being checked on both processor types.
+- 2026-12-27T09:09Z All five points verified on both processor types (gh-52084264725, gh-52084267263; the double-finish check seen red at 0.40 s). The desktop workflow runs on both types on the tree joined with the 40th, kit/t1592-on-40 at 8d052ac4d: run 52086031045.
+- 2026-12-27T09:24Z The coordinator took the joined commit into the fortieth (kit/joint-40-2); run 52086031045 on the same desktop/ tree is also its desktop run. Waiting for it, to read the blink's and T1116's steps.
+- 2026-12-27T09:34Z The whole desktop workflow on the joined tree is green on both processor types (run 52086031045), read job by job: no check of the last full run is gone, 50 are new. In the fortieth joint branch; its framework run is under way.
+- 2026-12-27T09:35Z Desktop workflow 52086031045 green on both processor types: no failed line, the finished-popup and window open and close steps green; only two portal lines unjudged, unrelated. Left to the coordinator to land with the fortieth.
+- 2026-12-27T09:35Z Left for the next build: the table of times in the compositor's check has popup_exit at 21 and 22 s, and it takes 47 to 52 s now. Not shown: that the half of the lock and desktop checks that asks for a next menu's grab goes red with a fault.

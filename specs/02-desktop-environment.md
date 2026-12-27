@@ -216,6 +216,7 @@ An app starts with no permission ([D184](../decisions/D184-app-permissions-start
 - **Its dialogs** stay above its windows, and it may lend a window of its own to the system's Open and Save dialogs ([D246](../decisions/D246-every-app-may-say-a-window-is-a-dialog.md)).
 - **Its menus** may fade as they close; the desktop draws that ([D244](../decisions/D244-every-app-may-have-its-menus-fade.md)).
 - **Its windows** open where they were, always where they can be reached ([D245](../decisions/D245-a-window-opened-again-is-where-it-was.md)).
+- **Its windows open and close with the standard motion** ([D254](../decisions/D254-a-window-opens-and-closes-with-the-standard-motion.md), 2026-12-27, T1116): from 96% of the size and transparent in a quarter of a second, and back in a fifth. An app does nothing for it, and does not animate its own window then.
 
 The list the compositor goes by, one line for each protocol, is `desktop/compositor/src/globals.rs`.
 
