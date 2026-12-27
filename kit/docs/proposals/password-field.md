@@ -62,7 +62,7 @@ await accountsService.setAdministrator({ password: own, account, revision, isAdm
 | **Our own part: the core's state, the event at each key, JavaScript** | **Today: the whole text again at every key** | **Avoided: the field tells "something" or "nothing"** (measured) |
 | The message | The text in base64, in one block locked in memory | Wiped once sent (measured), and when sending fails (not tried) |
 | The socket | The message, until the service reads it | Freed by the kernel, not wiped. Only root reads it |
-| A paste | The clipboard's text, on its way in | Our copy is wiped. **The clipboard keeps its own** |
+| A paste | The clipboard's text, on its way in; no other form of it is read | Our copy is wiped (measured on Wayland; not on X11 or macOS). **The clipboard keeps its own** |
 
 **Measured** in a hosted job (gh-52026969656, Linux on arm64): a rough patch, a word of 12 letters, four runs each.
 Counted: the word, or its first six letters or more, also in base64, in the app's writable memory (680 MB, all but 1.4).
