@@ -20,6 +20,13 @@ Tests (raster/lanczos_tests.rs): solid and translucent fills keep their exact co
 pixels do not tint their neighbours, fine stripes keep more contrast than with area averaging,
 and sizes the filter does not take are left to the caller.
 ---
+ changelog/unreleased/2026-12-23-sharper-embedded-emoji.md |   1 +
+ crates/rune-text-raster/src/raster.rs                     |   1 +
+ crates/rune-text-raster/src/raster/bitmap.rs              |   6 +-
+ crates/rune-text-raster/src/raster/lanczos.rs             | 143 ++++++++++++++++++++++++++++++++++
+ crates/rune-text-raster/src/raster/lanczos_tests.rs       |  50 ++++++++++++
+ 5 files changed, 200 insertions(+), 1 deletion(-)
+
 diff --git a/changelog/unreleased/2026-12-23-sharper-embedded-emoji.md b/changelog/unreleased/2026-12-23-sharper-embedded-emoji.md
 new file mode 100644
 index 000000000..9498c4255
@@ -27,6 +34,18 @@ index 000000000..9498c4255
 +++ b/changelog/unreleased/2026-12-23-sharper-embedded-emoji.md
 @@ -0,0 +1 @@
 +- **Embedded colour bitmap glyphs stay sharp when scaled down (`rune-text-raster`).** `sbix` and `CBDT` images drawn below their strike's size are resampled with a three-lobe Lanczos filter in premultiplied linear light instead of area averaging, so eyes, mouths and thin strokes keep their contrast at text sizes. Size and placement do not change; the pixels of scaled-down emoji do, so goldens that show them move. Images and video keep `rune_image::downsample_rgba`.
+diff --git a/crates/rune-text-raster/src/raster.rs b/crates/rune-text-raster/src/raster.rs
+index 0ac87e854..049290319 100644
+--- a/crates/rune-text-raster/src/raster.rs
++++ b/crates/rune-text-raster/src/raster.rs
+@@ -10,6 +10,7 @@ pub mod colr;
+ pub mod coretext_match;
+ pub mod effects;
+ mod icons;
++mod lanczos;
+ pub mod macos;
+ pub mod state;
+ #[doc(hidden)]
 diff --git a/crates/rune-text-raster/src/raster/bitmap.rs b/crates/rune-text-raster/src/raster/bitmap.rs
 index d9cbbb37e..c347cee9a 100644
 --- a/crates/rune-text-raster/src/raster/bitmap.rs
@@ -249,15 +268,3 @@ index 000000000..913d45340
 +    let wide = image(1025, 1, |_, _| [1, 2, 3, 255]);
 +    assert!(downscale_rgba(1025, 1, &wide, 10, 1).is_none());
 +}
-diff --git a/crates/rune-text-raster/src/raster.rs b/crates/rune-text-raster/src/raster.rs
-index 0ac87e854..049290319 100644
---- a/crates/rune-text-raster/src/raster.rs
-+++ b/crates/rune-text-raster/src/raster.rs
-@@ -10,6 +10,7 @@ pub mod colr;
- pub mod coretext_match;
- pub mod effects;
- mod icons;
-+mod lanczos;
- pub mod macos;
- pub mod state;
- #[doc(hidden)]

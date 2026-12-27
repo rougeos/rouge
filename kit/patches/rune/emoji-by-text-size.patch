@@ -13,26 +13,26 @@ underlines and highlights do not change. Monospace text and spans are left out, 
 It is a function of the size alone, so nothing is added to a cache's key: it is set before the first
 text lays out.
 ---
- changelog/unreleased/emoji-by-text-size.md         |  1 +
- crates/rune-text/src/engine/shaper/cluster_map.rs  | 14 ++++--
- crates/rune-text/src/engine/spans.rs               |  8 ++-
- crates/rune-text/src/exports.rs                    |  3 ++
- crates/rune-text/src/layout.rs                     |  1 +
- crates/rune-text/src/layout/emoji_size.rs          | 57 ++++++++++++++++++++++
- crates/rune-text/src/layout/shape/compose.rs       |  2 +
- .../src/layout/shape/incremental_budget.rs         |  3 ++
- crates/rune-text/src/layout/shape/rich.rs          |  7 +++
+ changelog/unreleased/emoji-by-text-size.md              |  1 +
+ crates/rune-text/src/engine/shaper/cluster_map.rs       | 14 ++++++---
+ crates/rune-text/src/engine/spans.rs                    |  8 +++++-
+ crates/rune-text/src/exports.rs                         |  3 ++
+ crates/rune-text/src/layout.rs                          |  1 +
+ crates/rune-text/src/layout/emoji_size.rs               | 57 +++++++++++++++++++++++++++++++++++++
+ crates/rune-text/src/layout/shape/compose.rs            |  2 ++
+ crates/rune-text/src/layout/shape/incremental_budget.rs |  3 ++
+ crates/rune-text/src/layout/shape/rich.rs               |  7 +++++
  9 files changed, 91 insertions(+), 5 deletions(-)
 
 diff --git a/changelog/unreleased/emoji-by-text-size.md b/changelog/unreleased/emoji-by-text-size.md
 new file mode 100644
-index 00000000..180d467d
+index 000000000..180d467da
 --- /dev/null
 +++ b/changelog/unreleased/emoji-by-text-size.md
 @@ -0,0 +1 @@
 +- **Emoji can be larger than small text, as on macOS (`rune-text`).** `set_emoji_by_text_size(true)`, off by default and for the whole process, draws an emoji at 1.25 em up to 16 points, half a point larger for each point of text above that, and one em again from 24 points. Its advance grows with it; the line's height, baseline, caret, selections and decorations stay the text's. Emoji in monospace text keep one em.
 diff --git a/crates/rune-text/src/engine/shaper/cluster_map.rs b/crates/rune-text/src/engine/shaper/cluster_map.rs
-index 721544f3..a2d081f7 100644
+index 721544f32..a2d081f74 100644
 --- a/crates/rune-text/src/engine/shaper/cluster_map.rs
 +++ b/crates/rune-text/src/engine/shaper/cluster_map.rs
 @@ -223,7 +223,10 @@ pub fn emit_shaped_run(
@@ -99,7 +99,7 @@ index 721544f3..a2d081f7 100644
              &glyph_infos[glyph_cursor..g_end],
              &glyph_positions[glyph_cursor..g_end],
 diff --git a/crates/rune-text/src/engine/spans.rs b/crates/rune-text/src/engine/spans.rs
-index 208a7f40..93a769e2 100644
+index 208a7f40f..93a769e2d 100644
 --- a/crates/rune-text/src/engine/spans.rs
 +++ b/crates/rune-text/src/engine/spans.rs
 @@ -33,6 +33,8 @@ pub struct SpanInput<'a> {
@@ -142,7 +142,7 @@ index 208a7f40..93a769e2 100644
                  || flattened
                      .styles
 diff --git a/crates/rune-text/src/exports.rs b/crates/rune-text/src/exports.rs
-index 70071924..f1194330 100644
+index 70071924f..f11943308 100644
 --- a/crates/rune-text/src/exports.rs
 +++ b/crates/rune-text/src/exports.rs
 @@ -202,6 +202,9 @@ pub use crate::layout::decorations::{
@@ -156,7 +156,7 @@ index 70071924..f1194330 100644
  #[doc(hidden)]
  pub use crate::layout::hash::directed;
 diff --git a/crates/rune-text/src/layout.rs b/crates/rune-text/src/layout.rs
-index 9e3b2f7e..bca23913 100644
+index 9e3b2f7ee..bca239135 100644
 --- a/crates/rune-text/src/layout.rs
 +++ b/crates/rune-text/src/layout.rs
 @@ -8,6 +8,7 @@ pub(crate) use rune_text_types::case;
@@ -169,7 +169,7 @@ index 9e3b2f7e..bca23913 100644
  pub(crate) mod indent;
 diff --git a/crates/rune-text/src/layout/emoji_size.rs b/crates/rune-text/src/layout/emoji_size.rs
 new file mode 100644
-index 00000000..85df0144
+index 000000000..85df0144b
 --- /dev/null
 +++ b/crates/rune-text/src/layout/emoji_size.rs
 @@ -0,0 +1,57 @@
@@ -231,7 +231,7 @@ index 00000000..85df0144
 +    }
 +}
 diff --git a/crates/rune-text/src/layout/shape/compose.rs b/crates/rune-text/src/layout/shape/compose.rs
-index 6a0237b3..4ab3d623 100644
+index 6a0237b38..4ab3d623c 100644
 --- a/crates/rune-text/src/layout/shape/compose.rs
 +++ b/crates/rune-text/src/layout/shape/compose.rs
 @@ -92,6 +92,7 @@ pub(super) enum Prop {
@@ -251,7 +251,7 @@ index 6a0237b3..4ab3d623 100644
              Prop::Locale(l) => cur.locale = l,
              Prop::Features(i) => cur.features = self.features[i].as_slice(),
 diff --git a/crates/rune-text/src/layout/shape/incremental_budget.rs b/crates/rune-text/src/layout/shape/incremental_budget.rs
-index f100d7ba..583d2498 100644
+index f100d7bae..583d24989 100644
 --- a/crates/rune-text/src/layout/shape/incremental_budget.rs
 +++ b/crates/rune-text/src/layout/shape/incremental_budget.rs
 @@ -288,6 +288,7 @@ pub(crate) struct OwnedDefaultSpan {
@@ -279,7 +279,7 @@ index f100d7ba..583d2498 100644
          s.locale = self.locale;
          s.features = &self.features;
 diff --git a/crates/rune-text/src/layout/shape/rich.rs b/crates/rune-text/src/layout/shape/rich.rs
-index f7f84a28..bd3a7a39 100644
+index f7f84a284..bd3a7a396 100644
 --- a/crates/rune-text/src/layout/shape/rich.rs
 +++ b/crates/rune-text/src/layout/shape/rich.rs
 @@ -370,11 +370,15 @@ fn populate_span_arena(
