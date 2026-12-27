@@ -688,7 +688,6 @@ function beginWithinRoom(db: SyncDb, asker: SyncDb): () => void {
     const began = performance.now();
     // What `version` was when the log was last told to start over.
     let restartedAt: number | undefined;
-    let hasFailed = false;
     for (;;) {
       db.exec("BEGIN IMMEDIATE");
       // NOOP is SQLite 3.51's. An older one takes the word for PASSIVE, which answers the same, but -1
@@ -701,7 +700,7 @@ function beginWithinRoom(db: SyncDb, asker: SyncDb): () => void {
       }
       const left = RESTART_WAIT_MS - (performance.now() - began);
       // A log that was told to start over, with no commit since, starts over at this write.
-      if ((log >= 0 && log <= LOG_PAGES) || restartedAt === version() || left <= 0 || hasFailed) {
+      if ((log >= 0 && log <= LOG_PAGES) || restartedAt === version() || left <= 0) {
         return;
       }
       db.exec("ROLLBACK");
@@ -711,7 +710,7 @@ function beginWithinRoom(db: SyncDb, asker: SyncDb): () => void {
       try {
         ({ busy } = db.get<{ busy: number }>("PRAGMA wal_checkpoint(RESTART)")!);
       } catch {
-        hasFailed = true;
+        // The write is made as after a restart that went well.
       } finally {
         // Left short, every later write would give up on another's early.
         db.exec(`PRAGMA busy_timeout = ${WRITERS_WAIT_MS}`);

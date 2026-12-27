@@ -578,15 +578,15 @@ for (const [what, sql] of [["asking how long the log is", "PRAGMA wal_checkpoint
     const real = StatementSync.prototype.get;
     let thrown = 0;
     t.mock.method(StatementSync.prototype, "get", function (...args) {
+      // A log said to be long, so that the write goes on to start it over.
+      if (sql.includes("RESTART") && this.sourceSQL.includes("NOOP")) return { busy: 0, log: 1000, checkpointed: 0 };
       if (this.sourceSQL === sql && !thrown) {
         thrown++;
         throw Object.assign(new Error("disk I/O error"), { code: "ERR_SQLITE_ERROR", errcode: 10 });
       }
       return real.apply(this, args);
     });
-    // The log is started over only once it is half used: writes until the one that meets the error.
-    let i = 0;
-    while (!thrown && i < 200) assert.equal(db.run("INSERT OR REPLACE INTO win VALUES (?, 'x')", [++i % 5], ["win"]).changes, 1);
+    assert.equal(db.run("INSERT OR REPLACE INTO win VALUES (1, 'x')", [], ["win"]).changes, 1);
     assert.equal(thrown, 1);
     assert.equal(db.raw.get("PRAGMA busy_timeout").timeout, 1000);
     t.mock.restoreAll();
