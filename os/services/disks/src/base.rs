@@ -3,6 +3,7 @@
 //! (disks.rs) know only this; real.rs is the computer, and the tests have one
 //! of their own.
 
+use std::any::Any;
 use std::collections::BTreeMap;
 
 use serde::{Deserialize, Serialize};
@@ -144,6 +145,22 @@ impl Errors {
     }
 }
 
+/// What a disk has counted at one moment, since it was plugged in.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct Count {
+    /// What it could not do, or did not answer.
+    pub errors: u64,
+    /// The bytes of the writes that have ended, well or not. (Not the number of
+    /// writes: the kernel counts a flush as one.) An error is counted before the
+    /// end of its write.
+    pub written: u64,
+    /// Something was asked of it that has not ended, a write or not.
+    pub is_asked: bool,
+    /// `errors` once more, read last: a stretch from here on begins with it, so
+    /// that an error in between is not in it.
+    pub errors_after: u64,
+}
+
 /// How the last of a disk went out.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Flushed {
@@ -177,14 +194,18 @@ pub trait Base: 'static {
     async fn open(&self, volume: &Volume, person: &str, is_read_only: bool) -> Result<String, Fault>;
     /// It writes out first, for as long as that takes.
     async fn close(&self, volume: &Volume) -> Result<(), Fault>;
-    /// Has the disk write out what it holds, with nobody else using it.
-    async fn flush(&self, disk: &Disk) -> Flushed;
+    /// Has the disk write out what it holds. `is_alone`: with nobody else using
+    /// it.
+    async fn flush(&self, disk: &Disk, is_alone: bool) -> Flushed;
+    /// Has the kernel write out what it holds for every disk.
+    async fn write_out(&self);
+    /// The computer waits with a sleep while this is kept, a few seconds at most.
+    async fn hold_sleep(&self) -> Option<Box<dyn Any>>;
     async fn switch_off(&self, switch: &str) -> Result<(), Fault>;
     async fn open_tray(&self, tray: &str) -> Result<(), Fault>;
 
-    /// What the disk could not do, counted since it was plugged in. None: this
-    /// kind does not count.
-    fn errors(&self, disk: &Disk) -> Option<u64>;
+    /// None: this kind does not count its errors.
+    fn count(&self, disk: &Disk) -> Option<Count>;
     /// Bytes written to it since it was plugged in.
     fn written(&self, disk: &Disk) -> u64;
     /// Whether something is being written to it at this moment.

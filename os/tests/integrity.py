@@ -9027,7 +9027,8 @@ def t_external_disks():
     crit = ("rouge-disks runs as its own user without a capability. The person at the screen finds each external disk in a file of "
             "their own, and none inside the computer; somebody behind finds and opens nothing, and learns nothing. With one volume of "
             "two held, an eject is `busy` and that volume stays as it was. Who lets go at `closing` is waited for; a slow disk is "
-            "written out whole before `done`, and is whole with the disk pulled out at once; a disk that fails to write is never `done`; "
+            "written out whole before `done`, and is whole with the disk pulled out at once; a disk that fails to write is never `done`, and an error "
+            "that a disk adds after the word of a sleep, with nothing written, does not make it `failed`; "
             "one that is pulled out meanwhile is `gone`. A call for a disk that has gone never reaches the next one, also after a sleep. "
             "After a sign-out the disk is closed and the next person can open it. Ended in the middle of an eject, the service starts "
             "again and finds how things are. An app that has looked at a file no longer keeps the disk, because of the desktop's portal. "
@@ -9165,6 +9166,11 @@ def t_external_disks():
         g("rights")
         g("form")
         v.unplug("a")
+        # An error with nothing written, after the word of a sleep and without one.
+        for case in ("word", "no-word"):
+            plug("a")
+            g(f"error {case}")
+            v.unplug("a")
         # A sleep with a volume open: the same disk, then another in its place.
         v.run("echo enabled > /sys/class/tty/ttyS0/power/wakeup")
         plug("a")
@@ -9247,9 +9253,11 @@ def t_external_disks():
         **{f"{x}-{k}": w for x in ("sleep", "swap") for k, w in {
             "slept": "1", "disk": r"a new attachment; .*", "file": r"was open True, was writing not_known, during a sleep True", "folder": "gone",
             "held": r"who.txt from the held folder: (?!AAA01|BBB01).*", "eject": off}.items()},
+        "word-slept": "over", "word-held": "0 1 1", "word-errors": "1", "word-eject": off, "word-let-go": "0",
+        "no-word-errors": "1", "no-word-eject": r"NotEjected failed .*", "no-word-let-go": "0",
         # And the file of whoever asked says it each time.
         **{f"{x}-eject{y}-file": done for x, y in (("back", ""), ("same", "-a"), ("same", "-b"), ("stale", "-b"), ("readonly", ""), ("odd", ""),
-                                                   ("plain", ""), ("behind", ""), ("signout-bob", ""), ("sleep", ""), ("swap", ""))},
+                                                   ("plain", ""), ("behind", ""), ("signout-bob", ""), ("sleep", ""), ("swap", ""), ("word", ""))},
         "killed-again-file": done, "handed-with-file": done, "disc-eject-file": r"done, asked by person, power on; .*",
         "end-unit": "active, started again 2 times", "end-memory": r"\d+ [1-3]?\d", "end-names": "0",
     }

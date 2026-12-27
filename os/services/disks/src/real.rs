@@ -2,6 +2,7 @@
 //! The computer: udisks and the login service (bus.rs), the kernel (device.rs)
 //! and the files (file.rs), as the rules ask for them.
 
+use std::any::Any;
 use std::collections::BTreeMap;
 use std::fs::File;
 use std::rc::Rc;
@@ -10,7 +11,7 @@ use rouge_peer::log;
 use tokio::sync::Notify;
 use tokio::task::spawn_blocking;
 
-use crate::base::{Base, Disk, Errors, Fault, Flushed, People, Volume};
+use crate::base::{Base, Count, Disk, Errors, Fault, Flushed, People, Volume};
 use crate::bus::{self, Bus};
 use crate::device::{self, Device};
 use crate::file::{Files, since_start};
@@ -54,9 +55,18 @@ impl Base for Real {
         spawn_blocking(move || device::hold(&device, seq)).await.ok()?
     }
 
-    async fn flush(&self, disk: &Disk) -> Flushed {
+    async fn flush(&self, disk: &Disk, is_alone: bool) -> Flushed {
         let (device, seq) = (disk.device.clone(), disk.seq);
-        spawn_blocking(move || device::flush(&device, seq)).await.unwrap_or(Flushed::Failed)
+        spawn_blocking(move || device::flush(&device, seq, is_alone)).await.unwrap_or(Flushed::Failed)
+    }
+
+    async fn write_out(&self) {
+        // SAFETY: it takes nothing and gives nothing.
+        let _ = spawn_blocking(|| unsafe { libc::sync() }).await;
+    }
+
+    async fn hold_sleep(&self) -> Option<Box<dyn Any>> {
+        self.bus.hold_sleep().await.map(|hold| Box::new(hold) as Box<dyn Any>)
     }
 
     /// The open device keeps its number after the disk has gone, so the name is
@@ -85,8 +95,8 @@ impl Base for Real {
         self.bus.open_tray(tray).await
     }
 
-    fn errors(&self, disk: &Disk) -> Option<u64> {
-        self.device.errors(&disk.device)
+    fn count(&self, disk: &Disk) -> Option<Count> {
+        self.device.count(&disk.device)
     }
 
     fn written(&self, disk: &Disk) -> u64 {

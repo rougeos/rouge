@@ -13,6 +13,8 @@ units of their service manager, as Files does. Disks are told by their serial
 numbers. The roles at the end (`service`, `holder`, ...) run as one of the two.
 """
 
+import array
+import fcntl
 import glob
 import hashlib
 import json
@@ -348,6 +350,16 @@ def mounted(serial_dev):
 def errors(d):
     """How many commands the disk has answered with an error (told to everybody)."""
     return int(read(f"/sys/block/{d}/device/ioerr_cnt", "0"), 16)
+
+
+def refused_question(d):
+    """Asks the disk something it does not know. It counts that as an error, and
+    nothing is written."""
+    question, answer = array.array("B", [0xC1, 0, 0, 0, 0, 0]), array.array("B", bytes(32))
+    head = bytearray(struct.pack("@iiBBHIPPPIIiPBBBBHHiII", ord("S"), -1, len(question), len(answer), 0, 0, 0, question.buffer_info()[0],
+                                 answer.buffer_info()[0], 5000, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0))
+    with open(f"/dev/{d}", "rb") as f:
+        fcntl.ioctl(f, 0x2285, head)  # SG_IO
 
 
 # --- the people, the disks -----------------------------------------------------
@@ -1018,6 +1030,42 @@ def sleep_open(case):
     p = open_it(f"{case}-open", ANN, a)
     person(ANN, "holder", p, "after", unit="after")
     notes(sleep=[a, p, int(read("/sys/power/suspend_stats/success", "0"))])
+
+
+def error(case):
+    """An error that a good disk counts while nothing is written, as some do for
+    a sleep. After the login service's word of one it is no lost writing. The
+    sleep is a stand-in: over a real one, this machine loses the disk."""
+    held = lambda: sh("systemd-inhibit --list --no-pager --no-legend | grep -c rouge-disks")[1]
+    slept = lambda: sh("systemctl show -P ExecMainExitTimestampMonotonic systemd-suspend.service")[1]
+    d, a = plugged("AAA01")
+    before = held()
+    p = open_it(f"{case}-open", ANN, a)
+    opened = held()
+    person(ANN, "big", f"{p}/word.bin", 5)
+    if case == "word":
+        drop = "/run/systemd/system/systemd-suspend.service.d"
+        os.makedirs(drop, exist_ok=True)
+        with open(f"{drop}/90-g29.conf", "w") as f:
+            f.write("[Service]\nExecStart=\nExecStart=/usr/bin/true\n")
+        sh("systemctl daemon-reload")
+        n = slept()
+        sh("systemctl suspend -i")
+        took = wait(lambda: slept() != n, 20)
+        # Held once more: the service has heard of the wake.
+        again = wait(lambda: held() == "1", 20)
+        say("word-slept", "the sleep", "none" if took is None else "over" if took < 4 else f"only after {took:.1f} s")
+        say("word-held", "who has a sleep wait: before the opening, after it, after the sleep", f"{before} {opened} {'0' if again is None else '1'}")
+        os.remove(f"{drop}/90-g29.conf")
+        sh("systemctl daemon-reload")
+    else:
+        person(ANN, "sh", f"sync -f {p}")
+    n = errors(d)
+    refused_question(d)
+    say(f"{case}-errors", "errors that the question added", errors(d) - n)
+    eject(f"{case}-eject", ANN, d, a)
+    wait(lambda: held() == "0", 5)
+    say(f"{case}-let-go", "who has a sleep wait after the eject", held())
 
 
 def slept(case):

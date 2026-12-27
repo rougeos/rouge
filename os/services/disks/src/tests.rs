@@ -5,7 +5,7 @@
 use tokio::task::{JoinHandle, LocalSet};
 
 use super::*;
-use crate::base::{Errors, Person, Volume};
+use crate::base::{Count, Errors, Person, Volume};
 use crate::messages::{Kind, Name, State, VolumeState};
 
 const ANN: u32 = 1000;
@@ -38,6 +38,12 @@ struct World {
     kept_at_open: Option<BTreeMap<u64, Errors>>,
     /// These disks do not count their errors.
     counts_none: bool,
+    /// Writes that have ended, and whether one has not.
+    writes: u64,
+    is_asked: bool,
+    /// When the kernel writes everything out, this many errors come of it.
+    errors_at_write_out: u64,
+    flush_fails: bool,
     /// The kernel still writes, though no volume is on its list any more.
     writes_until: Option<Instant>,
     /// Switched off, it is gone before the answer comes; so is a disc.
@@ -47,11 +53,17 @@ struct World {
 
 struct Fake {
     world: RefCell<World>,
+    /// Twice while the computer waits with a sleep.
+    hold: Rc<()>,
     changed: Notify,
     began: Instant,
 }
 
 impl Fake {
+    fn is_held(&self) -> bool {
+        Rc::strong_count(&self.hold) > 1
+    }
+
     fn do_it(&self, what: String) {
         self.world.borrow_mut().done.push(what);
     }
@@ -138,7 +150,22 @@ impl Base for Rc<Fake> {
         Ok(())
     }
 
-    async fn flush(&self, disk: &base::Disk) -> Flushed {
+    async fn hold_sleep(&self) -> Option<Box<dyn Any>> {
+        Some(Box::new(self.hold.clone()))
+    }
+
+    async fn write_out(&self) {
+        sleep(Duration::from_millis(20)).await;
+        let mut world = self.world.borrow_mut();
+        (world.writes, world.errors) = (world.writes + 1, world.errors + world.errors_at_write_out);
+    }
+
+    async fn flush(&self, disk: &base::Disk, is_alone: bool) -> Flushed {
+        if !is_alone {
+            sleep(Duration::from_millis(20)).await;
+            assert!(self.is_held(), "it slept before all was written out");
+            return if self.world.borrow().flush_fails { Flushed::Failed } else { Flushed::Done };
+        }
         self.do_it(format!("flush {}", disk.device));
         if self.world.borrow().is_used || self.is_writing(disk) { Flushed::Used } else { Flushed::Done }
     }
@@ -160,9 +187,9 @@ impl Base for Rc<Fake> {
         Ok(())
     }
 
-    fn errors(&self, _: &base::Disk) -> Option<u64> {
+    fn count(&self, _: &base::Disk) -> Option<Count> {
         let world = self.world.borrow();
-        (!world.counts_none).then_some(world.errors)
+        (!world.counts_none).then_some(Count { errors: world.errors, written: world.writes, is_asked: world.is_asked, errors_after: world.errors })
     }
 
     fn written(&self, _: &base::Disk) -> u64 {
@@ -248,7 +275,7 @@ impl Trial {
         let person = |uid, name: &str| Person { uid, name: name.into() };
         let people = People { signed_in: vec![person(ANN, "ann"), person(BOB, "bob")], at_screen: Some(ANN), ..People::default() };
         let world = World { disks, people, event: 1, kept: Some(BTreeMap::new()), ..World::default() };
-        Trial::start(Rc::new(Fake { world: RefCell::new(world), changed: Notify::new(), began: Instant::now() }))
+        Trial::start(Rc::new(Fake { world: RefCell::new(world), hold: Rc::default(), changed: Notify::new(), began: Instant::now() }))
     }
 
     /// The service starts, on a computer that is as it is.
@@ -655,6 +682,88 @@ fn an_end_in_the_middle_of_an_eject() {
     for at_close in [0, 1] {
         assert!(matches!(end(at_close, false), Reply::NotEjected { end: Ended::Failed, .. }));
     }
+}
+
+/// A good disk can count an error for a sleep. It is no lost writing if nothing
+/// was written in that stretch, and everything had been written out before it.
+#[test]
+fn what_a_sleep_adds() {
+    type Step = fn(&mut World);
+    let nothing: Step = |_| {};
+    let one_more: Step = |w| w.errors += 1;
+    let write: Step = |w| w.writes += 1;
+    // Before the sleep, in it, and after it, with whether all of it was written.
+    let cases: [(&str, Step, Step, Step, bool); 10] = [
+        ("one more in the sleep", write, one_more, nothing, true),
+        ("and then writing", write, one_more, write, true),
+        ("something is read meanwhile", write, |w| (w.errors, w.is_asked) = (w.errors + 1, true), |w| w.is_asked = false, true),
+        ("a write in the same stretch", nothing, |w| (w.errors, w.writes) = (w.errors + 1, w.writes + 1), nothing, false),
+        ("a write that does not end", nothing, |w| (w.errors, w.is_asked) = (w.errors + 1, true), nothing, false),
+        ("and ends later", nothing, |w| (w.errors, w.is_asked) = (w.errors + 1, true), |w| (w.writes, w.is_asked) = (w.writes + 1, false), false),
+        ("what was written out before it", |w| w.errors_at_write_out = 1, nothing, nothing, false),
+        ("the disk did not take all of it", |w| w.flush_fails = true, one_more, nothing, false),
+        ("before the sleep", |w| (w.errors, w.writes) = (w.errors + 1, w.writes + 1), one_more, nothing, false),
+        ("after the sleep", nothing, one_more, |w| (w.errors, w.writes) = (w.errors + 1, w.writes + 1), false),
+    ];
+    for (name, before, during, after, is_whole) in cases {
+        trial(|| async move {
+            let t = Trial::new(vec![stick(41, "sda", &["HOLIDAY"])]);
+            t.change(|w| w.errors = 1316).await;
+            opened(t.open(ANN, "boot-41-p1").await);
+            // Each time again.
+            for _ in 0..2 {
+                t.change(before).await;
+                t.change(|w| w.people.is_sleeping = true).await;
+                t.change(|w| {
+                    during(w);
+                    w.people.is_sleeping = false;
+                })
+                .await;
+                t.change(after).await;
+            }
+            let reply = t.eject(ANN, "boot-41").await;
+            assert_eq!(matches!(reply, Reply::Ejected { .. }), is_whole, "{name}: {reply:?}");
+        });
+    }
+    // Nobody was told of one more, and the eject comes on it.
+    trial(|| async {
+        let t = Trial::new(vec![stick(41, "sda", &["HOLIDAY"])]);
+        opened(t.open(ANN, "boot-41-p1").await);
+        for is_sleeping in [true, false] {
+            t.change(|w| w.people.is_sleeping = is_sleeping).await;
+        }
+        t.fake.world.borrow_mut().errors += 1;
+        assert!(matches!(t.eject(ANN, "boot-41").await, Reply::Ejected { .. }));
+    });
+    // Without a sleep, an error is an error.
+    trial(|| async {
+        let t = Trial::new(vec![stick(41, "sda", &["HOLIDAY"])]);
+        opened(t.open(ANN, "boot-41-p1").await);
+        t.change(|w| w.errors += 1).await;
+        assert!(matches!(t.eject(ANN, "boot-41").await, Reply::NotEjected { end: Ended::Failed, .. }));
+    });
+}
+
+/// The computer waits with a sleep until everything is written out, and only
+/// while there is something to be written.
+#[test]
+fn a_sleep_waits() {
+    trial(|| async {
+        let t = Trial::new(vec![stick(41, "sda", &["HOLIDAY"])]);
+        t.change(|_| {}).await;
+        assert!(!t.fake.is_held());
+        opened(t.open(ANN, "boot-41-p1").await);
+        t.change(|_| {}).await;
+        assert!(t.fake.is_held());
+        for is_sleeping in [true, false] {
+            // (That it was held at the flush, the flush looks at.)
+            t.change(|w| w.people.is_sleeping = is_sleeping).await;
+            assert_eq!(t.fake.is_held(), !is_sleeping);
+        }
+        assert!(matches!(t.eject(ANN, "boot-41").await, Reply::Ejected { .. }));
+        t.change(|_| {}).await;
+        assert!(!t.fake.is_held());
+    });
 }
 
 /// A drive counts what it is asked and does not know. Errors are looked at from

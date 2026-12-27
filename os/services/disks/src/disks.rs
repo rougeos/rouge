@@ -7,6 +7,7 @@
 //! its own that nobody cancels; on one disk they go one after the other. The
 //! file is written before anybody is answered.
 
+use std::any::Any;
 use std::cell::{Ref, RefCell, RefMut};
 use std::collections::{BTreeMap, BTreeSet};
 use std::rc::Rc;
@@ -17,7 +18,7 @@ use tokio::sync::{Mutex, Notify, mpsc::UnboundedReceiver, watch};
 use tokio::task::spawn_local;
 use tokio::time::{Instant, MissedTickBehavior, interval, sleep, sleep_until};
 
-use crate::base::{self, Base, Content, Errors, Fault, Flushed, Mount, People};
+use crate::base::{self, Base, Content, Count, Errors, Fault, Flushed, Mount, People};
 use crate::hub::Order;
 use crate::messages::{AskedBy, Closing, Ended, Power, ReadOnly, Refused, Reply, Unavailable, Wish, Writing};
 use crate::view::{self, End, File};
@@ -97,6 +98,8 @@ pub struct Disk {
     /// written then is still not there at the next eject. The next process of
     /// this service gets it too.
     errors: Option<Errors>,
+    /// Everything was written out by now, and nothing written since.
+    still: Option<Count>,
     /// Ejected, and nothing opened since: it may be taken out.
     is_done: bool,
     /// It has gone already, and `close` has still to say how its eject ended.
@@ -130,6 +133,23 @@ impl Disk {
         Some(Reply::Opened { opening: open.number, folder: open.folder.clone(), read_only: open.read_only(volume) })
     }
 
+    fn can_be_written(&self) -> bool {
+        self.open.values().any(|o| !o.is_read_only)
+    }
+
+    /// A disk can count an error for a sleep, with nothing lost. It goes to those
+    /// from before the opening if it came in a stretch without any writing, which
+    /// began with everything written out. Any other error stays.
+    fn step(&mut self, now: Option<Count>) {
+        self.still = self.still.filter(|still| now.is_some_and(|now| now.written == still.written));
+        // What is under way may be a write that has failed already.
+        let (Some(still), Some(now)) = (self.still, now.filter(|now| !now.is_asked)) else { return };
+        if let Some(Errors::Counted(before)) = &mut self.errors {
+            *before += now.errors.saturating_sub(still.errors_after);
+        }
+        self.still = Some(now);
+    }
+
     /// Nobody has it open, and nothing is under way.
     fn settle(&mut self) {
         if self.open.is_empty() && self.opening.is_none() && self.under.is_none() {
@@ -153,6 +173,8 @@ struct Inner {
     files: BTreeMap<u32, File>,
     /// The last time the computer was seen going to sleep or coming from it.
     woke: Option<Instant>,
+    /// The computer waits with a sleep while this is here.
+    hold: Option<Box<dyn Any>>,
     /// `errors` of all disks, as the base keeps it. None: what the process before
     /// this one kept is not known.
     remembered: Option<BTreeMap<u64, Errors>>,
@@ -213,6 +235,7 @@ impl<B: Base> Disks<B> {
             over: BTreeSet::new(),
             files: BTreeMap::new(),
             woke: None,
+            hold: None,
             remembered: base.remembered(),
         };
         Rc::new(Disks { base, boot, inner: RefCell::new(inner), looking: Mutex::new(()), moved: Notify::new() })
@@ -241,7 +264,7 @@ impl<B: Base> Disks<B> {
                 look_at.get_or_insert(Instant::now() + READ_AGAIN);
             }
             let is_closing = self.inner().disks.iter().any(|d| d.under.is_some() || d.leaving.is_some());
-            let is_open = self.inner().disks.iter().any(|d| d.open.values().any(|o| !o.is_read_only));
+            let is_open = self.inner().disks.iter().any(Disk::can_be_written);
             tokio::select! {
                 () = self.base.changed() => {
                     sleep(GATHER).await;
@@ -279,23 +302,71 @@ impl<B: Base> Disks<B> {
         let is_known = {
             let _one = self.looking.lock().await;
             let read = async { Ok::<_, Fault>((self.base.people().await?, self.base.disks().await?)) }.await;
-            let mut inner = self.inner_mut();
-            let was_known = std::mem::replace(&mut inner.is_known, read.is_ok());
-            match read {
-                Ok((people, disks)) => self.take(&mut inner, people, disks),
-                Err(e) => {
-                    if was_known || !std::mem::replace(&mut inner.is_told, true) {
-                        log!("rouge-disks: not known how things are: {e}");
+            let is_known = read.is_ok();
+            {
+                let mut inner = self.inner_mut();
+                let was_known = std::mem::replace(&mut inner.is_known, is_known);
+                match read {
+                    Ok((people, disks)) => {
+                        if people.is_sleeping && !inner.people.is_sleeping {
+                            spawn_local(self.clone().before_a_sleep());
+                        }
+                        self.take(&mut inner, people, disks);
+                    }
+                    Err(e) => {
+                        if was_known || !std::mem::replace(&mut inner.is_told, true) {
+                            log!("rouge-disks: not known how things are: {e}");
+                        }
                     }
                 }
             }
-            inner.is_known
+            if is_known {
+                self.hold_sleep().await;
+            }
+            is_known
         };
         if is_known {
             self.follow();
         }
         self.say();
         is_known
+    }
+
+    /// While something is open that can be written to, a sleep waits until
+    /// `before_a_sleep` is through.
+    async fn hold_sleep(&self) {
+        let is_wanted = {
+            let inner = self.inner();
+            let is_wanted = inner.disks.iter().any(Disk::can_be_written);
+            if inner.people.is_sleeping || is_wanted == inner.hold.is_some() {
+                return;
+            }
+            is_wanted
+        };
+        let hold = if is_wanted { self.base.hold_sleep().await } else { None };
+        self.inner_mut().hold = hold;
+    }
+
+    /// The kernel writes everything out when it goes to sleep. Done before that,
+    /// it does not fall into one stretch with what the sleep itself adds.
+    async fn before_a_sleep(self: Rc<Self>) {
+        let (hold, disks) = {
+            let mut inner = self.inner_mut();
+            let disks: Vec<base::Disk> = inner.disks.iter().filter(|d| d.can_be_written()).map(|d| d.at.clone()).collect();
+            (inner.hold.take(), disks)
+        };
+        if !disks.is_empty() {
+            self.base.write_out().await;
+        }
+        for at in disks {
+            let before = self.base.count(&at);
+            let is_out = self.base.flush(&at, false).await == Flushed::Done;
+            let now = self.base.count(&at).filter(|now| is_out && before.is_some_and(|b| b.written == now.written));
+            if let Some(disk) = self.inner_mut().disks.iter_mut().find(|d| d.at.seq == at.seq) {
+                disk.still = now;
+            }
+        }
+        drop(hold);
     }
 
     /// For something under way, which has to know.
@@ -334,6 +405,7 @@ impl<B: Base> Disks<B> {
         for at in seen {
             if let Some(disk) = inner.disks.iter_mut().find(|d| d.at.seq == at.seq) {
                 disk.at = at;
+                disk.step(self.base.count(&disk.at));
                 continue;
             }
             inner.disks.push(Disk {
@@ -346,6 +418,7 @@ impl<B: Base> Disks<B> {
                 failed: BTreeSet::new(),
                 under: None,
                 leaving: None,
+                still: None,
                 is_done: false,
                 is_gone: false,
                 turn: Rc::default(),
@@ -385,7 +458,7 @@ impl<B: Base> Disks<B> {
             disk.open.insert(place, Open { number: next(), folder: mount.folder, is_read_only: mount.is_read_only, was_writable: !mount.is_read_only || is_kind_written });
         }
         // Whatever was thought of it before.
-        if disk.errors == Some(Errors::NotWritten) && disk.open.values().any(|o| !o.is_read_only) {
+        if disk.errors == Some(Errors::NotWritten) && disk.can_be_written() {
             disk.errors = Some(Errors::NotKnown);
         }
         if !is_shutting_down || disk.open.is_empty() {
@@ -403,7 +476,7 @@ impl<B: Base> Disks<B> {
         }
         let under = disk.under.as_ref();
         let was_open = !disk.open.is_empty() || under.is_some_and(|u| u.had_open);
-        let was_writable = disk.open.values().any(|o| !o.is_read_only) || under.is_some_and(|u| u.had_writable);
+        let was_writable = disk.can_be_written() || under.is_some_and(|u| u.had_writable);
         let was_writing = match under {
             _ if !was_writable => Writing::No,
             Some(_) => Writing::Yes,
@@ -544,7 +617,8 @@ impl<B: Base> Disks<B> {
             let Some(disk) = inner.disk_mut(&attachment) else { return Reply::Refused(Refused::Gone) };
             let can_be_written = disk.at.volumes.iter().any(|v| v.place == place && v.can_be_written());
             if disk.open.is_empty() || (can_be_written && disk.errors == Some(Errors::NotWritten)) {
-                disk.errors = Some(if can_be_written { Errors::of(self.base.errors(&disk.at)) } else { Errors::NotWritten });
+                disk.still = None;
+                disk.errors = Some(if can_be_written { Errors::of(self.base.count(&disk.at).map(|c| c.errors)) } else { Errors::NotWritten });
             }
             disk.owner = Some(person.clone());
             disk.opening = Some(place);
@@ -580,6 +654,10 @@ impl<B: Base> Disks<B> {
                 }
             }
         };
+        {
+            let _one = self.looking.lock().await;
+            self.hold_sleep().await;
+        }
         self.follow();
         self.say();
         reply
@@ -721,7 +799,7 @@ impl<B: Base> Disks<B> {
         let (at, open) = {
             let mut inner = self.inner_mut();
             let Some(disk) = inner.disk_mut(attachment) else { return not(Ended::Gone) };
-            let is_writable = disk.open.values().any(|o| !o.is_read_only);
+            let is_writable = disk.can_be_written();
             if let Some(under) = &mut disk.under {
                 under.had_open |= !disk.open.is_empty();
                 under.had_writable |= is_writable;
@@ -750,7 +828,7 @@ impl<B: Base> Disks<B> {
         // and nobody waits for that any more if this service was started again.
         let mut written = Instant::now();
         let flushed = loop {
-            match self.base.flush(&at).await {
+            match self.base.flush(&at, true).await {
                 Flushed::Used if written.elapsed() < LET_GO => sleep(TRY_AGAIN).await,
                 flushed => break flushed,
             }
@@ -758,7 +836,7 @@ impl<B: Base> Disks<B> {
                 written = Instant::now();
             }
         };
-        let errors = self.base.errors(&at);
+        let errors = self.base.count(&at).map(|c| c.errors);
         if !self.base.is_there(&at, &held) {
             return not(Ended::Gone);
         }

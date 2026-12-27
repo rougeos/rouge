@@ -10,7 +10,7 @@ use futures_lite::StreamExt;
 use rouge_peer::log;
 use tokio::sync::Notify;
 use zbus::message::{Message, Type};
-use zbus::zvariant::{Array, DynamicType, ObjectPath, OwnedObjectPath, OwnedValue, Value};
+use zbus::zvariant::{Array, DynamicType, ObjectPath, OwnedFd, OwnedObjectPath, OwnedValue, Value};
 use zbus::{Connection, MessageStream};
 
 use crate::base::{Content, Disk, Fault, Mount, People, Person, Volume};
@@ -296,6 +296,14 @@ impl Bus {
             people.is_locked = is(&session, "LockedHint");
         }
         Ok(people)
+    }
+
+    /// The login service waits with a sleep until this is dropped, five seconds at
+    /// the most. Anybody may ask for that.
+    pub async fn hold_sleep(&self) -> Option<OwnedFd> {
+        let what = ("sleep", "rouge-disks", "Writing out external disks", "delay");
+        let answer = self.send(LOGIN, "/org/freedesktop/login1", MANAGER, "Inhibit", &what, Some(TIME)).await.ok()?;
+        answer.body().deserialize().ok()
     }
 
     /// One of the calls of udisks that change something. Nobody is asked for a

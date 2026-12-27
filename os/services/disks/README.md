@@ -36,10 +36,20 @@ An eject:
 1. The file says `closing`.
 2. udisks closes each volume. Whoever holds one has a second to let go. A write under way is never cut off (udisks' `force` is never used).
 3. The service opens the disk for itself alone, which the kernel refuses while anything uses it, and has it write out what it holds. The kernel can still be writing a volume that is off its list already, after this service was started again. That is waited for, as long as the disk is given something to write.
-4. The disk's own count of errors is compared with the one from before the first volume was opened that can be written to. If it grew, the end is `failed`, and stays so at each further eject until a volume is opened anew. The kernel counts more than lost writing here, such as a question that the device does not know. So this can say `failed` though nothing is lost, and never the other way round. Where nothing was open that can be written to, such as an optical disc, the count is not looked at.
+4. The disk's own count of errors is compared with the one from before the first volume was opened that can be written to. If it grew, the end is `failed`, and stays so at each further eject until a volume is opened anew. The kernel counts more than lost writing here, such as a question that the device does not know. So this can say `failed` though nothing is lost, and never the other way round. What a sleep adds is left out (below). Where nothing was open that can be written to, such as an optical disc, the count is not looked at.
 5. The disk is switched off, or the tray is opened. A card, and a disk that shares its plug with another one, stays on.
 
 udisks answers `ok` to a closing and to a switching off also when data was lost (seen, G29). So `done` rests on steps 3 and 4 and on nothing that udisks said.
+
+A sleep:
+
+A good disk can count an error for a sleep, with nothing lost (seen once in two sleeps, on a real computer). Left in, the next eject would say `failed` for nothing. But at a sleep the kernel also writes out what it still holds, and an error of that is lost writing. So the two are kept apart:
+
+1. While a volume is open that can be written to, the login service lets the computer wait with a sleep for this service, five seconds at the most (a `delay` inhibitor).
+2. At the word of the sleep, the service has everything written out, has each such disk flush, and notes what the disk has counted. Errors up to there count.
+3. From there on, errors are left out for as long as nothing is written to the disk. The first write that ends, well or not, is the end of that, and every error since the last look counts. A write that was asked for and has not ended puts the decision off. What tells is the number of bytes written: the kernel counts a flush as a write too, with none.
+
+If the writing out takes longer than the login service waits, or the disk does not say that it has everything, nothing is left out. The same holds after this service was started again.
 
 A sign-out closes the person's disks in the same way, tries every 3 s until nobody holds them, and leaves them on. When the computer is switched off, systemd closes them, and the service only says so.
 
@@ -62,6 +72,7 @@ A sign-out closes the person's disks in the same way, tries every 3 s until nobo
 - **What stays with udisks and the kernel.** udisks runs as root, and the kernel reads a file system that a stranger may have made. This service does not make that safer. It keeps it to external disks, and to a person at the screen who asked for it: nothing is opened by itself.
 - **When it cannot tell.** How things are is not known: no file, and calls get `not_running`. Whether everything was written is not known: `failed`, never `done`. The service ends: systemd takes the files away and starts it again.
 - **Limits.** 8 connections per user ID and 24 in all, root apart: 34 threads, made at the start, and up to 16 that wait for disks (`TasksMax=56`). `MemoryMax=64M`; it uses about 4. At most 32 disks with 32 volumes each.
+  - A sleep waits for this service, but never longer than the login service's five seconds, whatever a disk does.
   - An eject has no limit in time and holds its caller's connection for as long. The programs of one person can fill that person's eight, not those of others.
   - Each call has everything read again. A person's programs that call without a pause keep this service and udisks at work, and make the calls of others slower.
   - 16 disks that answer nothing would keep the next one waiting.
