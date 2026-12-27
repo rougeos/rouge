@@ -31319,6 +31319,7 @@ def desktops_elsewhere(renderer, target, work):
         go(two)
         press(ic)
         go(one)
+        c("asked off")
         c("d open next 120 80 aa22aa")
         got = now(), where(named("next"))
         say(got == ((one, [ia]), (two, True)), f"and one of the app that they pressed in, which shows no token: {got}")
