@@ -8,6 +8,13 @@ import { tiwi } from "@rouge-kit/style";
 import { Column, Row, Spinner, Text } from "../../src/index.ts";
 
 //
+// Constants.
+//
+
+/** The shares a button gives, in percent; `none` is a total that is not known. */
+const SHARES = ["none", 0, 0.4, 10, 25, 42, 75, 99, 100] as const;
+
+//
 // Style.
 //
 
@@ -28,13 +35,6 @@ const Item = tiwi.view`
 const Shares = tiwi(Row)`
   gap-2
 `;
-
-//
-// Constants.
-//
-
-/** The shares a button gives, in percent; `none` is a total that is not known. */
-const SHARES = ["none", 0, 0.4, 10, 25, 42, 75, 99, 100] as const;
 
 //
 // Component.
