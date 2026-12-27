@@ -232,9 +232,9 @@ pub(crate) fn attach(mut owner: El, mut content: El, o: &Overlay, id: NodeId, fi
             let (s, a) = (side(o.side), align(o.align));
             content = if o.fit { content.anchored_fit(key.clone(), s, a, o.gap) } else { content.anchored(key.clone(), s, a, o.gap) };
             content = content.anchored_margin(o.margin);
-            if let Some((_, [_, step])) = list.filter(|_| fits_rows) {
-                // Below the last row: the strip, the padding and the border.
-                content = content.anchored_fit_to_snap_areas(step + 1.0);
+            if let Some((_, [fixed, step])) = list.filter(|_| fits_rows) {
+                // Below the last row: the strip, a row high, the padding and the border.
+                content = content.anchored_fit_to_snap_areas(step + fixed / 2.0);
             }
             owner.portal(LAYER, content)
         }

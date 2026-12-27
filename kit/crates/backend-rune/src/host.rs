@@ -164,6 +164,8 @@ pub(crate) enum ScrollAsk {
     To(String, f32),
     /// On by itself at this speed (points a second) to the end that way; 0 stops it.
     Fling(String, f32),
+    /// A menu's list that was scrolling by itself at `speed` stops on the next row, `row` high.
+    Land(String, f32, f32),
 }
 
 impl ScrollAsk {
@@ -172,6 +174,12 @@ impl ScrollAsk {
             Self::Reveal(key) => tx.scroll_into_view(key.clone()),
             Self::To(key, y) => tx.scroll_to_y(key.clone(), *y),
             Self::Fling(key, speed) if *speed == 0.0 => tx.stop_scroll(key.clone()),
+            // A deceleration that would rest half a row on: the list snaps to the row that way,
+            // and keeps its speed into it (`snap_on_glide`).
+            Self::Land(key, speed, row) => {
+                let stop = rune::ScrollFling::deceleration(speed * speed / row).keep_under_reduced_motion(true);
+                tx.fling_with(key.clone(), [0.0, -speed], stop)
+            }
             // So small a deceleration that the speed stays as asked for as long as any menu is
             // long. The fling's velocity is the content's, so it is the offset's turned round.
             Self::Fling(key, speed) => {
@@ -271,7 +279,7 @@ pub struct Host {
     /// Which of the program's states this is.
     pub(crate) slot: Slot,
     /// The scroll areas the app has on their way by themselves (`Effect::Fling`), by their keys.
-    pub(crate) flinging: HashSet<String>,
+    pub(crate) flinging: HashMap<String, f32>,
     /// Rune's editor for each text input: the text, caret, selection and composition.
     pub editors: HashMap<NodeId, TextEdit>,
     /// The inputs whose initial selection (`initial_selection`, T639) is not spent: set on the
@@ -772,12 +780,18 @@ impl Host {
             // Any element, in the nearest scroll areas around it, both ways.
             Effect::Reveal(key) => self.scroll_ask(ScrollAsk::Reveal(key), tx),
             Effect::Fling(key, speed) => {
-                if speed == 0.0 {
-                    self.flinging.remove(&key);
+                let ask = if speed == 0.0 {
+                    let was = self.flinging.remove(&key);
+                    let row = self.tree().nodes.values().find(|n| n.key == key).and_then(|n| n.props.end_strips);
+                    match (was, row) {
+                        (Some(was), Some(row)) => ScrollAsk::Land(key, was, row),
+                        _ => ScrollAsk::Fling(key, 0.0),
+                    }
                 } else {
-                    self.flinging.insert(key.clone());
-                }
-                self.scroll_ask(ScrollAsk::Fling(key, speed), tx)
+                    self.flinging.insert(key.clone(), speed);
+                    ScrollAsk::Fling(key, speed)
+                };
+                self.scroll_ask(ask, tx)
             }
             // The renderer finds the first in the node by the same rule; the core's answer says
             // whether there is one, so that nothing scrolls when there is none. A column that

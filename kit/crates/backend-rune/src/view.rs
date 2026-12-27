@@ -211,7 +211,7 @@ fn build_inner(h: &Host, id: NodeId, inh: &Inherited, env: Env, flow: Option<Cur
                 // then none, and the list still listens for where it snaps: the renderer forgets
                 // the row it last snapped to only of a list it still looks at, and would else go
                 // back to that row. `false`: nothing to build again.
-                let snap = if h.flinging.contains(&n.key) { rune::ScrollSnapType::None } else { rune::ScrollSnapType::Mandatory(rune::ScrollSnapAxis::Y) };
+                let snap = if h.flinging.contains_key(&n.key) { rune::ScrollSnapType::None } else { rune::ScrollSnapType::Mandatory(rune::ScrollSnapAxis::Y) };
                 s = s.scroll_snap_type(snap).scroll_padding_sides([strip, 0.0, strip, 0.0]).on_scroll_snap_if(|_: &mut Host, _| false);
             }
             s
@@ -924,12 +924,12 @@ fn child(h: &Host, parent: El, c: NodeId, inh: &Inherited, env: Env, flow: Optio
 const LIST_EDGE: f32 = 4.0;
 
 /// The heights the menu `menu` may be shortened to, `[fixed, step]`: its padding and its border
-/// (a point at most at each end), and whole rows. Its scroll area, a child's child, says the
-/// height of a row by the strip it keeps at an end, which is a row less the padding.
+/// (half a point at each end), and whole rows. Its scroll area, a child's child, says the
+/// height of a row by the strip it keeps at an end.
 fn list_step(tree: &Tree, menu: &Node) -> [f32; 2] {
     let frames = menu.children.iter().filter_map(|c| tree.nodes.get(c));
     let strip = frames.flat_map(|frame| &frame.children).find_map(|c| tree.nodes.get(c)?.props.end_strips);
-    strip.map_or([0.0; 2], |strip| [LIST_EDGE + 2.0, strip + LIST_EDGE])
+    strip.map_or([0.0; 2], |row| [2.0 * LIST_EDGE + 1.0, row])
 }
 
 /// Adds to `parent` what the root this state draws holds (`Tree::drawn_in`).

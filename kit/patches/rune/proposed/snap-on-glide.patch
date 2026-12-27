@@ -41,6 +41,24 @@ index fb897796..259558e6 100644
                  } else {
                      let mut glide = Some(v);
                      let spring = spring.unwrap_or(crate::tok::motion::GLIDE);
+diff --git a/crates/rune-runtime/src/runtime/scroll/snap.rs b/crates/rune-runtime/src/runtime/scroll/snap.rs
+index 83bbed54..6cfed9b7 100644
+--- a/crates/rune-runtime/src/runtime/scroll/snap.rs
++++ b/crates/rune-runtime/src/runtime/scroll/snap.rs
+@@ -488,7 +488,12 @@ impl RuntimeCore {
+                 st.note_source(if v.abs() > 1.0 { crate::ScrollSource::Momentum } else { crate::ScrollSource::Programmatic });
+             }
+         } else {
+-            let v0 = scroll_offset::retarget_v(crate::tok::motion::GLIDE, cur, v, hit.offset);
++            // The physics' own glide keeps the speed it is at; a spring is held to what it can take.
++            let v0 = if crate::scroll_physics::glide_step_onto(v, hit.offset - cur, 0.0).is_some() {
++                v
++            } else {
++                scroll_offset::retarget_v(crate::tok::motion::GLIDE, cur, v, hit.offset)
++            };
+             glide_axis_snap(st, h, v0, hit.offset);
+         }
+         true
 diff --git a/crates/rune-runtime/src/scroll_physics.rs b/crates/rune-runtime/src/scroll_physics.rs
 index cccd5b84..792df98c 100644
 --- a/crates/rune-runtime/src/scroll_physics.rs
