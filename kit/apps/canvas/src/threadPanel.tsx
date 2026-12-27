@@ -57,7 +57,7 @@ const Moment = tiwi.text`
   w-full
   whitespace-normal
   text-xs
-  text-tertiary
+  text-secondary
 `;
 
 const Line = tiwi.view`
@@ -80,7 +80,7 @@ const EntriesContent = tiwi(Column)`
 const Empty = tiwi.text`
   w-full
   text-sm
-  text-tertiary
+  text-secondary
 `;
 
 const Foot = tiwi(Column)`

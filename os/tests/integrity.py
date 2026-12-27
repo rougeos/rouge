@@ -2828,22 +2828,22 @@ def t_idle_sleep():
     """G23: idle sleep's system half (D166, D430), in idle-sleep-guest.sh. The
     suspend there is a stand-in, so nothing has to wake the machine; a real
     suspend is SL1's and SR1's."""
-    checks = ["image_says_never", "logind_restart_noticed", "same_guard", "the_file", "in_use_stays", "idle_sleeps",
+    checks = ["image_says_a_time", "logind_restart_noticed", "same_guard", "the_file", "in_use_stays", "idle_sleeps",
               "why_idle", "nobody_sleeps_again", "why_nobody", "hand_sleeps", "hand_has_no_why", "inhibitor_holds",
               "inhibitor_gone_waits", "brief_inhibitor_starts_again", "console_hint_true", "console_stays",
               "console_gone_waits", "killed_stays", "killed_no_file", "restarted_waits", "person_reads",
-              "person_may_not_set", "admin_may", "sandbox_reads", "sandbox_may_not_set", "never_said", "never_stays",
-              "never_wake_sleeps", "never_wake_why", "failed_sleep_is_no_wake", "never_after_a_console",
-              "one_time_is_set", "the_other_stays", "watcher_is_told", "infinity_says_never", "infinity_stays",
+              "person_may_not_set", "admin_may", "sandbox_reads", "sandbox_may_not_set", "never_says_a_time", "never_stays",
+              "never_hint_true", "never_wake_sleeps", "never_wake_why", "failed_sleep_is_no_wake", "never_after_a_console",
+              "one_time_is_set", "the_other_stays", "watcher_is_told", "infinity_says_a_time", "infinity_stays",
               "finished"]
-    crit = ("The TEST image's file says never, its logind wait being infinity. With logind's two minutes 8 s, times of "
+    crit = ("The TEST image's file says 1680, its logind wait being infinity. With logind's two minutes 8 s, times of "
             "14 s and every sign-in ended, the guard notices a restarted logind by itself; with a graphical sign-in it "
             "orders a sleep only once that one says idle, the record saying why=idle, again with why=nobody at a wake "
             "that nobody follows; a sleep by hand has an empty why; an idle inhibitor, a text console that says idle "
             "too and a killed guard keep it awake, and after an inhibitor, a console or a restart of the guard the two "
             "minutes pass before a sleep, also after an inhibitor held for under a second; never, chosen with the hint "
             "true, orders nothing but after a wake that nobody follows: not after a sleep that failed, and not once "
-            "somebody has been at a console; with a wait of infinity nothing sleeps and the file says never; a person "
+            "somebody has been at a console; with a wait of infinity nothing sleeps; the file is a number also then and with never; a person "
             "reads the times and may not set them, nor may an administrator in a sandbox; an administrator sets one "
             "time, the other stays, and the file and a watcher follow")
     d = overlay("G23")
@@ -2867,6 +2867,52 @@ def t_idle_sleep():
     got = dict(l.split("=", 1) for l in result.splitlines() if re.match(r"^[a-z_]+=(ok|fail)\s*$", l))
     record("G23", "Idle sleep: who is asked, and when", crit,
            all(got.get(c, "").strip() == "ok" for c in checks), f"{result}\n{log}")
+
+
+def t_own_language():
+    """G25 (task T1776): a person's own language and keyboard reach their
+    session, in own-language-guest.py."""
+    visits = [f"{who}_{what}" for who in ("noa_image", "mia_image", "mia_computer", "noa_computer")
+              for what in ("signed_in", "manager", "program", "compositor", "login", "sshd", "every_process", "layout",
+                           "system_same", "signed_out")]
+    checks = ["first_account", "second_account", "one_file", "file_modes", "screen_image", *visits, "computer_chosen",
+              "screen_anew", "screen_computer", "screen_after_mia", "file_after_visits", "service_anew",
+              "file_after_service", "file_wiped", "finished"]
+    crit = ("The first account, made as the setup screen makes it, has Swiss French of its own, words and keys, the second has "
+            "none. Before any sign-in the first has its file in /run/rouge/keyboard, root's, for anyone to read, and the "
+            "second has none. Each signs in with nothing chosen for the computer and again once it is set to German, with no "
+            "restart of the account service. LANG is the person's own both times, and for the one who has none the image's "
+            "and then the computer's: in the person's service manager, in a program it starts, in the compositor, in a text "
+            "sign-in through login's and sshd's PAM stacks, and in no process another; LANGUAGE and LC_ are nowhere, and the "
+            "system's own LANG stays the image's. The keymap that the desktop gives a program has the Swiss French layout "
+            "both times, and for the other the American and then the German one. The sign-in screen has the image's language, then the "
+            "computer's once it is started again, also after the person with her own. The file is the same one after the "
+            "sign-outs and after the service's stop and start, and is gone once the account is wiped")
+    here = os.path.dirname(os.path.abspath(__file__))
+    got, ev = {}, []
+    # The TEST image has a sign-in screen where this credential asks for it.
+    v = vm(overlay("G25"), "G25", extra_args=["-vga", "none", "-device", "virtio-vga,xres=1280,yres=800", "-smbios",
+                                              "type=11,value=io.systemd.credential:rouge.test.greeter=1"])
+    try:
+        v.start()
+        v.login(300)
+        v.run("mkdir -p /run/g25 /run/ag", check=True)
+        push_file(v, os.path.join(here, "own-language-guest.py"), "/run/g25/own-language-guest.py")
+        push_file(v, os.path.join(here, "accounts-guest.py"), "/run/g25/ag.py")
+        rc, out = v.run("python3 /run/g25/own-language-guest.py 2>&1", timeout=900)
+        got = {n: ok == "True" for n, ok in re.findall(r"^check ([a-z_]+): (True|False)\b", out.replace("\r", ""), re.M)}
+        ev.append(out[-16000:])
+        if rc or not all(got.get(c) for c in checks):
+            ev.append(v.run("journalctl -b --no-pager -o short-monotonic -u rouge-accounts -u rouge-computer -u 'rouge-session@*' "
+                            "-t rouge-compositor | tail -80")[1])
+        v.poweroff()
+    except (vmtest.Timeout, RuntimeError) as e:
+        ev.append(f"--- the test ended early: {type(e).__name__}: {e}\n{tail(v)}")
+    finally:
+        v.stop()
+    bad = [c for c in checks if not got.get(c)]
+    record("G25", "A person's own language and keyboard reach their session, and the computer's where they have none", crit,
+           not bad and set(got) == set(checks), f"not so, or not said: {bad}; not in the list: {sorted(set(got) - set(checks))}\n" + "\n".join(ev))
 
 
 def kv(out):
@@ -3137,7 +3183,7 @@ except (ValueError, KeyError, TypeError):
     crit24 = ("From inside a Flatpak app with the sound permission alone (com.rougeos.test.Sound): the server answers; "
               "a silent stream plays; a recording from a null source that the test makes gets its bytes; there is no "
               "/dev/snd, which the machine itself has; loading a module is refused, to the app and to a program of the "
-              "person's outside it.")
+              "person's outside it. The machine's beeper is not a sound card, though the kernel has the driver for it.")
     ev, checks = [], {}
     ev5, rchecks = [], {}
     ev24, checks24 = [], {}
@@ -3365,6 +3411,10 @@ except (ValueError, KeyError, TypeError):
         # requests the third start of the servers ran without real time
         # (T1717; 8 requests a start). reset-failed: systemd allows a unit 5
         # starts in 10 s, which is not what is tested here.
+        # WirePlumber's own log of its two module-rt, one for each context:
+        # each says that the portal is off (T1810). A WirePlumber that no
+        # longer reads our line shows here, not by a thread now and then.
+        v.run(f"{mgr} systemctl --user set-environment WIREPLUMBER_DEBUG=2,mod.rt:5", timeout=60)
         rounds = []
         for _ in range(4):
             v.run(f"{mgr} sh -c 'systemctl --user stop pipewire.service pipewire-pulse.service wireplumber.service; "
@@ -3376,6 +3426,11 @@ except (ValueError, KeyError, TypeError):
                 ev.append(f"--- round {len(rounds)} (rc {rc})\n{o}\n{o2}")
                 break
         checks["the sound servers restarted again and again, real time each time"] = all(rounds)
+        _, o = v.run(f"sleep 1; journalctl _PID=$({mgr} systemctl --user show -P MainPID wireplumber.service) "
+                     "-o cat --no-pager | grep -c 'Portal Realtime disabled'", timeout=60)
+        v.run(f"{mgr} systemctl --user unset-environment WIREPLUMBER_DEBUG", timeout=60)
+        checks["WirePlumber's two modules ask the priority service themselves"] = "2" in o.split()
+        ev.append(f"--- WirePlumber's modules with the portal off\n{o}")
         # rtkit under its own RLIMIT_RTTIME is killed after some thousands of
         # requests, and the requests then waiting are lost without a word
         # (T1717): too many for a test to make, so the limit itself is judged.
@@ -3397,6 +3452,13 @@ except (ValueError, KeyError, TypeError):
                       f"sleep 1 && {mgr} pactl list short sources", timeout=60)
         checks24["the null source is there"] = rc == 0 and "g24-null" in o
         ev24.append(f"--- the sources (rc {rc})\n{o}")
+        # The machine has a beeper and the kernel a driver that makes a sound
+        # card of it (T1828).
+        _, o = v.run("ls -d /sys/devices/platform/pcspkr; grep -c '/snd-pcsp' /usr/lib/modules/$(uname -r)/modules.dep; "
+                     "ls -d /sys/module/snd_pcsp", timeout=60)
+        checks24["the beeper is no sound output"] = (
+            "/sys/devices/platform/pcspkr\n1\n" in o.replace("\r", "") and "\n/sys/module/snd_pcsp" not in o.replace("\r", ""))
+        ev24.append(f"--- the beeper\n{o}")
         push_file(v, os.path.join(os.path.dirname(os.path.abspath(__file__)), "sound-guest.sh"), "/run/g3/sound-guest.sh")
         rc, o = rcrun(f"timeout 60 {U} sh -c 'flatpak run --command=bash com.rougeos.test.Sound -s "
                       "< /run/g3/sound-guest.sh'", timeout=90, lines=12)
@@ -3900,7 +3962,7 @@ except (ValueError, KeyError, TypeError):
     record("G3", title, crit, ok, f"checks: {checks}\n" + "\n".join(ev))
     ok5 = verdict(rchecks, lost and len(rchecks) < 13) if lost else all(rchecks.values()) and len(rchecks) == 13
     record("G5", title5, crit5, ok5, f"checks: {rchecks}\n" + "\n".join(ev5))
-    ok24 = verdict(checks24, lost and len(checks24) < 9) if lost else all(checks24.values()) and len(checks24) == 9
+    ok24 = verdict(checks24, lost and len(checks24) < 10) if lost else all(checks24.values()) and len(checks24) == 10
     record("G24", title24, crit24, ok24, f"checks: {checks24}\n" + "\n".join(ev24))
 def t_session_anvil():
     """G6 (tasks T240, T301; spec 34): the TEST compositor (anvil) in a user's
@@ -8849,6 +8911,7 @@ TESTS = {"B0": t_baseline, "S1": t_startup, "P0": t_product, "PN": t_product_nvi
          "SL1": t_sleep_normal, "SL2": t_sleep_stuck, "SL3": t_sleep_hang_power_cut,
          "SR1": t_sleep_record,
          "G23": t_idle_sleep,
+         "G25": t_own_language,
          "M1": t_memory, "MG1": t_memory_guard}
 TESTS["G1"] = t_graphics  # graphics in the TEST image (task T069); records G1 and G2
 TESTS["G3"] = t_session  # a signed-in user's graphical session (task T208, spec 34); records G3, G4 and G5

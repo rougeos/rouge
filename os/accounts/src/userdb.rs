@@ -7,17 +7,26 @@
 //! with "more" gets every match, each reply but the last marked "continues".
 //! The answers come from an in-memory copy of the records, so a lookup never
 //! waits for an account operation.
+//!
+//! A person's language goes to their sessions this way too (task T1776):
+//! pam_systemd, which is in the PAM stack of every sign-in and of the user's
+//! service manager, sets LANG to the record's `preferredLanguage`.
 
-use crate::record::Record;
+use crate::record::{valid_language, Record};
 use serde_json::{json, Map, Value};
-use std::io::{BufRead, BufReader, Write};
-use std::os::unix::fs::PermissionsExt;
+use std::io::{BufRead, BufReader, Read, Write};
+use std::os::unix::fs::{OpenOptionsExt, PermissionsExt};
 use std::os::unix::net::{UnixListener, UnixStream};
 use std::sync::{Arc, RwLock};
 
 pub const SERVICE: &str = "com.rougeos.Accounts";
 pub const DIR: &str = "/run/systemd/userdb";
 const ADMIN_GROUP: &str = "wheel";
+
+/// What the computer itself was set to (os/docs/computer-answers.md).
+const COMPUTER: &str = "/run/rouge-computer/answered.json";
+/// The longest list that is read; it has some 200 bytes.
+const COMPUTER_MAX: u64 = 4096;
 
 pub type Snapshot = Arc<RwLock<Vec<Record>>>;
 
@@ -113,12 +122,40 @@ fn read_request(r: &mut BufReader<UnixStream>, deadline: std::time::Instant) -> 
     }
 }
 
-pub fn user_record(r: &Record) -> Value {
+/// A language that systemd takes too: one that it does not would cost the whole
+/// record, and the user with it. It has a byte less than `record::LOCALE_MAX`.
+fn language(s: &str) -> Option<&str> {
+    (valid_language(s) && s.len() < 128).then_some(s)
+}
+
+/// The computer's language, by its list of answers. None: not chosen, or not
+/// known.
+fn computers_language(list: &str) -> Option<String> {
+    let f = std::fs::OpenOptions::new().read(true).custom_flags(libc::O_NOFOLLOW | libc::O_NONBLOCK).open(list).ok()?;
+    if !f.metadata().ok()?.is_file() {
+        return None;
+    }
+    let mut text = Vec::new();
+    f.take(COMPUTER_MAX + 1).read_to_end(&mut text).ok()?;
+    if text.len() as u64 > COMPUTER_MAX {
+        return None;
+    }
+    let v: Value = serde_json::from_slice(&text).ok()?;
+    language(v["kept"]["language"].as_str()?).map(String::from)
+}
+
+/// `language`: of the person's sessions. With none they have the image's.
+fn user_record(r: &Record, language: Option<&str>) -> Value {
     let mut v = json!({"userName": r.user_name, "uid": r.uid, "gid": r.gid, "realName": r.real_name,
                        "homeDirectory": format!("/home/{}", r.user_name), "shell": "/bin/bash",
                        "disposition": "regular", "service": SERVICE});
     if r.admin {
         v["memberOf"] = json!([ADMIN_GROUP]);
+    }
+    // Never `additionalLanguages`: with it a session also gets LANGUAGE, which
+    // wins over LANG.
+    if let Some(l) = language {
+        v["preferredLanguage"] = json!(l);
     }
     v
 }
@@ -133,11 +170,16 @@ fn err(name: &str) -> Value {
 
 /// The replies to one call (each a full message), or an error.
 pub fn answer(call: &Value, records: &[Record]) -> Vec<Value> {
+    answer_with(call, records, || computers_language(COMPUTER))
+}
+
+/// `computers`: the language of an account that has none of its own (D421),
+/// asked only for such a one, and once.
+fn answer_with(call: &Value, records: &[Record], computers: impl FnOnce() -> Option<String>) -> Vec<Value> {
     // Never serve a record that names a system account or an ID outside the
     // accounts' range, however it got here (security re-review finding 1).
-    let served: Vec<Record> =
-        records.iter().filter(|r| crate::record::check_identity(&r.user_name, r.uid, r.gid).is_ok()).cloned().collect();
-    let records = &served[..];
+    let records: Vec<&Record> =
+        records.iter().filter(|r| crate::record::check_identity(&r.user_name, r.uid, r.gid).is_ok()).collect();
     let method = call.get("method").and_then(Value::as_str).unwrap_or("");
     let empty = Map::new();
     let p = call.get("parameters").and_then(Value::as_object).unwrap_or(&empty);
@@ -149,12 +191,16 @@ pub fn answer(call: &Value, records: &[Record]) -> Vec<Value> {
     }
     let s = |k: &str| p.get(k).and_then(Value::as_str);
     let n = |k: &str| p.get(k).and_then(Value::as_u64);
+    let computers = std::cell::LazyCell::new(computers);
     let items: Vec<Value> = match method {
         "io.systemd.UserDatabase.GetUserRecord" => records
             .iter()
             .filter(|r| s("userName").map(|x| x == r.user_name).unwrap_or(true))
             .filter(|r| n("uid").map(|x| x == r.uid as u64).unwrap_or(true))
-            .map(|r| json!({"record": user_record(r), "incomplete": false}))
+            .map(|r| {
+                let language = r.language.as_deref().and_then(language).or_else(|| computers.as_deref());
+                json!({"record": user_record(r, language), "incomplete": false})
+            })
             .collect(),
         "io.systemd.UserDatabase.GetGroupRecord" => records
             .iter()
@@ -203,10 +249,9 @@ fn serve_conn(stream: UnixStream, snap: Snapshot) {
             Err(_) => return,
         };
         let oneway = call.get("oneway").and_then(Value::as_bool).unwrap_or(false);
-        let replies = {
-            let recs = snap.read().unwrap_or_else(|e| e.into_inner());
-            answer(&call, &recs)
-        };
+        // Copied, so that nothing waits for this answer, which may read a file.
+        let recs = snap.read().unwrap_or_else(|e| e.into_inner()).clone();
+        let replies = answer(&call, &recs);
         if oneway {
             continue;
         }
@@ -292,6 +337,57 @@ mod tests {
         assert_eq!(m[0]["parameters"]["groupName"], "wheel");
         let g = answer(&json!({"method": "io.systemd.UserDatabase.GetGroupRecord", "parameters": {"gid": 1001}}), &recs);
         assert_eq!(g[0]["parameters"]["record"]["groupName"], "u2");
+    }
+
+    // Task T1776: the person's own, else the computer's, else nothing.
+    #[test]
+    fn a_record_says_the_language_of_the_sessions() {
+        let d = crate::store::temp_dir("udb-language");
+        let list = d.join("answered.json").to_string_lossy().into_owned();
+        let asked = std::cell::Cell::new(0);
+        let says = |own: Option<&str>| {
+            let r = Record { language: own.map(String::from), ..sample("u1") };
+            asked.set(0);
+            let computers = || {
+                asked.set(asked.get() + 1);
+                computers_language(&list)
+            };
+            let a = answer_with(&json!({"method": "io.systemd.UserDatabase.GetUserRecord", "parameters": {"userName": "u1"}}), &[r], computers);
+            let v = a[0]["parameters"]["record"].clone();
+            assert!(v["userName"] == "u1" && v.get("additionalLanguages").is_none() && v.get("environment").is_none(), "{v}");
+            v.get("preferredLanguage").map(|l| l.as_str().unwrap().to_string())
+        };
+        let has = |s: &str| Some(s.to_string());
+        assert_eq!((says(None), says(Some("fr_CH.UTF-8"))), (None, has("fr_CH.UTF-8")));
+        std::fs::write(&list, r#"{"answered": ["language"], "kept": {"language": "de_DE.UTF-8"}, "looked": 5}"#).unwrap();
+        assert_eq!((says(None), asked.get()), (has("de_DE.UTF-8"), 1));
+        // The computer's is not looked at for a person with their own.
+        assert_eq!((says(Some("fr_CH.UTF-8")), asked.get()), (has("fr_CH.UTF-8"), 0));
+        // One that systemd would refuse, with the whole record.
+        let long = "a".repeat(128);
+        assert!(valid_language(&long));
+        for bad in [long.as_str(), "fr CH", "fr\nLANGUAGE=de", "../x", ""] {
+            assert_eq!(says(Some(bad)), has("de_DE.UTF-8"), "{bad:?}");
+        }
+        assert_eq!(says(Some(&long[1..])), has(&long[1..]));
+        for list_has in [r#"{"answered": [], "kept": {}, "looked": 5}"#, r#"{"kept": {"language": "de DE"}}"#, r#"{"kept": 7}"#, "{", ""] {
+            std::fs::write(&list, list_has).unwrap();
+            assert_eq!((says(None), says(Some("fr_CH.UTF-8"))), (None, has("fr_CH.UTF-8")), "{list_has}");
+        }
+        // As long as it may be, a byte longer, and what is no file.
+        let whole = r#"{"kept": {"language": "de_DE.UTF-8"}}"#;
+        for (length, said) in [(4096, has("de_DE.UTF-8")), (4097, None)] {
+            std::fs::write(&list, format!("{whole:length$}")).unwrap();
+            assert_eq!(says(None), said, "{length}");
+        }
+        std::fs::remove_file(&list).unwrap();
+        std::fs::write(d.join("other"), whole).unwrap();
+        std::os::unix::fs::symlink(d.join("other"), &list).unwrap();
+        assert_eq!(says(None), None);
+        std::fs::remove_file(&list).unwrap();
+        std::fs::create_dir(&list).unwrap();
+        assert_eq!(says(None), None);
+        std::fs::remove_dir_all(d).unwrap();
     }
 
     fn server(tag: &str) -> (std::path::PathBuf, String) {

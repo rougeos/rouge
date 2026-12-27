@@ -5,7 +5,8 @@ status: in-progress
 owner: t448-resize-corners
 area: os
 created: 2026-12-23
-updated: 2026-12-27T02:12Z
+updated: 2026-12-27T02:24Z
+blocked: The choice is made (D435) and the page is written. The other two items wait for the environments' helper (T826) and for Terminal. Nothing to build here until then.
 ---
 
 ## Goal
@@ -99,3 +100,17 @@ Lean: 1
   - An app with a window pastes as every app does, right after a press in it (D247): one that is linked to the environment, and later a window opened from inside it.
   - The page on the desktop's branch changes with it: no question, no switch in Settings, and the reading half of our small tools ends with a message.
 - 2026-12-27T02:12Z checked: What copies and pastes in a dev environment is chosen: Terminal's own way, the protocol by name, or another
+- 2026-12-27T02:15Z The owner has answered: option 2, never (D435). In the owner's words: "Wait... it's fine if it doesn't work for scripts, for graphical apps should still work like other apps, where they can paste after user interaction."
+  - In Terminal: the person's own paste always works, programs may copy, and a program that asks for what was copied gets an empty answer at once.
+  - An app with a window: the rule of every app (D247), for a linked app and later for a window opened from inside an environment.
+  - Next: the page is brought in line, on kit/t1031-never.
+  - Tried now with a stand-in for Terminal (Neovim 0.13): an editor whose settings send every copy to the desktop cannot put back its own copy when the answer is empty. A line it moves (dd, then p) is gone from the document. With Neovim's own defaults the same move works.
+  - A way out, tried with the stand-in and for the coordinators to judge: Terminal gives a session back only what a program in that same session copied last.
+- 2026-12-27T02:20Z The page is in line with D435, on kit/t1031-never, for the desktop's coordinator to land. Text only.
+  - It leaves one point open, for the coordinators to judge: whether Terminal gives a session back what a program in that same session copied last. Without it, Neovim with one common way of setup loses a line that is only moved; undo brings it back. Inside tmux the cases tried were right.
+  - A copied picture does not reach a command-line agent either. How a person gives it one belongs to Terminal's design.
+- 2026-12-27T02:20Z blocked: The choice is made (D435) and the page is written. The other two items wait for the environments' helper (T826) and for Terminal. Nothing to build here until then.
+- 2026-12-27T02:20Z A correction to the entry before the last: I called that way of setting up Neovim common. How many people use it was not looked at. It is clipboard=unnamedplus with OSC 52 chosen by hand.
+- 2026-12-27T02:20Z A row of D435 is corrected: an editor in the terminal gets back what it keeps itself, not what it sent to the clipboard. Tried with Neovim 0.13.
+  - Open, for Terminal's design and then for the owner: whether Terminal gives a session back the last text that a program in that same session copied.
+- 2026-12-27T02:24Z The page is on main: a program in an environment may copy, and never reads what was copied by asking for it. The one open point, an editor that puts back its own copy, is put to the owner with Terminal's design.

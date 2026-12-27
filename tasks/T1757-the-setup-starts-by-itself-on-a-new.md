@@ -5,7 +5,7 @@ status: queued
 owner: t1558-installer
 area: os
 created: 2026-12-26
-updated: 2026-12-27T01:47Z
+updated: 2026-12-27T03:55Z
 parent: T863
 ---
 
@@ -59,3 +59,11 @@ After an installation the new system has no account, and nothing opens a screen 
 - 2026-12-27T00:12Z Review points repaired and pushed: the setup's progress folder is now told as ROUGE_SETUP_PROGRESS. Run 52020617339 read, G26 red there; the next run is under way.
 - 2026-12-27T01:10Z Run 52029811139 read: G26 red there, repaired (the stick's suggestions are now read in every case; test fixes). Main merged in and pushed; next run under way.
 - 2026-12-27T01:47Z Run 52036085521 read: 31 of 35 checks of G26 pass; the setup's HOME and one accounts test repaired, more lines kept for the sign-in after a power cut. Pushed.
+- 2026-12-27T02:33Z Why the first sign-in after a power cut ended by itself: the desktop's first picture came just after the limit of 3 seconds on the slow test machine.
+  - That would meet a person with a slow computer too, at an ordinary sign-in.
+  - A session that has just been started gets a longer limit now, from the setup and from the sign-in screen alike. One that runs already keeps the short one, which finds a desktop that hangs.
+- 2026-12-27T02:36Z Run 52040019347 read: the first session after the setup was stopped just before its first picture. A sign-in now waits longer for a session it starts. Pushed.
+- 2026-12-27T03:19Z The sign-in waits 3 s again; G26 plays the word it waits for until the desktop says it (T1934). Pushed.
+- 2026-12-27T03:54Z Run 52049679472 at c6e0f952d is green: G26 all 41 checks, G20 and the accounts tests pass. The frame word is played by the test until the desktop says it (T1934). Ready for the coordinator.
+- 2026-12-27T03:55Z Run 52049679472 is green on c6e0f952d: G26 passes every check, G20 and the account service's tests too. It goes in with the ninth joint branch.
+  - In the test the desktop's word that its first picture is on the screen is still played by the test itself (T1934); until the desktop says it, the last step of the setup makes the account but does not sign the person in.
