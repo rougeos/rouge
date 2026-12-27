@@ -30955,12 +30955,13 @@ TOUCHPAD_TARGET = [os.path.join("..", "touchpad", "target", "checked")]
 
 
 # Each step's time on a hosted runner, pixman and gles, in seconds (T2128: the
-# mean of arm64 and x86_64, all 254 steps of run 52132740676). Only for sharing
+# mean of arm64 and x86_64, all 254 steps of run 52132740676; modes and
+# cursor_pictures from run 52142566336, with their waits). Only for sharing
 # the steps out evenly: a step missing here counts as DEFAULT_SECONDS, and the
 # check prints each step's time to refresh these.
 STEP_SECONDS = {
-    "modes": (137, 138), "stuck": (58, 59), "material_move": (40, 66), "drag_picture": (51, 52), "painter": (50, 52),
-    "popup_exit": (51, 50), "grip_band": (49, 49), "cursor_pictures": (47, 48), "app_states": (44, 44),
+    "modes": (75, 76), "stuck": (58, 59), "material_move": (40, 66), "drag_picture": (51, 52), "painter": (50, 52),
+    "popup_exit": (51, 50), "grip_band": (49, 49), "cursor_pictures": (23, 24), "app_states": (44, 44),
     "windows_come_back": (85, 0), "window_exit": (41, 43), "glides": (41, 42), "materials": (41, 41),
     "card_times": (4, 69), "edge": (34, 35), "window_enter": (32, 34), "row_pictures": (30, 34),
     "scale_follow": (31, 32), "fills": (30, 32), "cursors": (31, 30), "row_swipes": (30, 31), "activation": (30, 30),
