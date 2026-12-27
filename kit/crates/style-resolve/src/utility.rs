@@ -196,13 +196,7 @@ impl Resolver {
                 let parts = split_space(v);
                 let f = |i: usize, d: f64| parts.get(i).and_then(|x| x.parse::<f64>().ok()).unwrap_or(d);
                 match p.as_str() {
-                    "--ui-spring" => {
-                        let mut motion = json!({"d": f(0, 0.5), "b": f(1, 0.0)});
-                        if parts.get(2).is_some_and(|p| *p == "travel") {
-                            motion["travel"] = json!(true);
-                        }
-                        out.push(Set("motion", motion))
-                    }
+                    "--ui-spring" => out.push(Set("motion", json!({"d": f(0, 0.5), "b": f(1, 0.0)}))),
                     "--ui-enter" => out.push(Set("enter", json!(v))),
                     "--ui-exit" => out.push(Set("exit", json!(v))),
                     "--ui-child-exit" => out.push(Set("child_exit", json!(v))),

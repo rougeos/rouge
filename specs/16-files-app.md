@@ -284,7 +284,9 @@ Installation and permission records, caches and temporary files stay outside thi
 
 **Integration in progress (T1607, T1829, T2144).** Files reads the switch on the current person’s account. If the switch is off, the account reading goes stale or the account or its revision changes, cancel pending changes to app data in every window. This includes a waiting confirmation, Keep Both and Retry. A quick off and on can leave only a new revision as evidence. Even a language change can therefore require a fresh action.
 
-Check again before sending each file change in a batch. An operation already sent may finish or fail. Keep its actual result. Turning the switch back on never restarts canceled work.
+Check again before sending each file change in a batch. In T2152 a separate Files process could still accept a waiting confirmation after Settings reported success, until Files observed the new revision. The OS replaces the list before replying to Settings.
+
+Kit T2154 tracks a fresh read after preparation for each file. Compare the account ID, revision and saved value with the original confirmation. If the read fails or times out, stop the edit. A change can still arrive between the read and the file operation. An operation already sent may finish or fail. Keep its actual result. Turning the switch back on never restarts canceled work.
 
 **Decided in [D535](../decisions/D535-authorized-recovery-copy.md) (T1155).** A recovery copy already authorized from an opened file may finish after removal or reinstallation. Close the old view, keep using only the original open file and create the destination exclusively. Require fresh confirmation for any new copy. Do not remove an already published document on late cancellation.
 

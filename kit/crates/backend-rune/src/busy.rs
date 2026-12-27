@@ -199,7 +199,6 @@ pub fn sent(e: &kit_core::protocol::Event) -> bool {
             | Event::Closed
             | Event::Closing { .. }
             | Event::DisplayScale { .. }
-            | Event::MotionReduced { .. }
             | Event::WindowShown { .. }
             | Event::WindowFocus { .. }
     ) {

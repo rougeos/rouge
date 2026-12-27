@@ -5,7 +5,7 @@ status: in-progress
 owner: t2071-video
 area: os
 created: 2026-12-27
-updated: 2026-12-27T16:43Z
+updated: 2026-12-27T17:03Z
 parent: T2071
 ---
 
@@ -53,3 +53,8 @@ Before it reaches people, it is tried properly on a real Nvidia card: jumping in
   - HEVC in Chromium: a jump to one of the last pictures before a key picture lands on the key picture, two or three pictures late. The clip's key pictures are stored a little ahead of their time, and the browser looks for them by that place. It is the browser's way of finding the start, not the card's.
   - A person's own line or flag wins in both.
 - 2026-12-27T16:43Z checked: Which of the switches are truly needed is tried one by one, and only those are set
+- 2026-12-27T17:03Z Read the crash of the browser's graphics process and built the part `several` for the test PC.
+  - It ended while handing an ordinary picture to Nvidia's decoder library, not while a film was being closed or restarted.
+  - The translator in use is its newest release.
+  - Chromium has a cap on films on the card that one line can set; whether it helps is not yet known.
+  - Nothing should be built for the browsers until `several` has run.

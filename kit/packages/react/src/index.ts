@@ -33,7 +33,6 @@ export { log, runtimeName, heapBytes, shellFeed, isCommandLogo, isWindowlessStar
 export { controller, fake, realOf, Fakes } from "./fakes.tsx";
 export { mayConfirm } from "./mayConfirm.ts";
 export { useDisplayScale } from "./displayScale.ts";
-export { useIsMotionReduced } from "./motionReduced.ts";
 export { addFieldListener } from "./focusedField.ts";
 export { usePassword } from "./password.ts";
 export type { Password, UsePasswordOptions } from "./password.ts";

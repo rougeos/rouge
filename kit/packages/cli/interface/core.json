@@ -7,9 +7,9 @@
     {"ops":[["u",1,{"label":"A","role":null}],["t",3,"there"],["v",5,"abc",3],["a",0,1,0],["a",1,3,2],["d",1,3],["f",5],["b"],["s",6,1.5,20.0],["sh",6,"end"],["it",5,"pasted"],["ed",5,"undo"],["ed",5,"redo"],["ed",5,"cut"],["ed",5,"copy"],["ed",5,"paste"],["ed",5,"selectAll"],["cp",5],["rv",4],["ff",1,7],["fp",1,8],["pi",1,9],["rd",8,0,2,[{"id":"r1"}]],["sv","width",120.5],["cm",{"menus":[]}],["cm",{"menus":[]},1]]}
   ],
   "counts": {
-    "events": 49,
+    "events": 48,
     "examples": 111,
-    "fields": 303,
+    "fields": 302,
     "kinds": 13,
     "listen": 20,
     "operations": 22,
@@ -124,9 +124,6 @@
     "longpress": [
       {"alt":true,"cmd":true,"count":2,"early":"shown","id":7,"shift":true,"t":"longpress"},
       {"id":7,"t":"longpress"}
-    ],
-    "motionreduced": [
-      {"on":true,"t":"motionreduced"}
     ],
     "navigate": [
       {"root":7,"t":"navigate","to":"back"},
@@ -587,8 +584,7 @@
     "style::values::Motion": {
       "b": "number",
       "d": "number, needed",
-      "e": "[number, number, number, number] or null",
-      "travel": "bool"
+      "e": "[number, number, number, number] or null"
     },
     "style::values::Tween": {
       "d": "number, needed",

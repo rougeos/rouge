@@ -10,6 +10,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { DatabaseSync } from "node:sqlite";
+import { setTimeout as sleep } from "node:timers/promises";
 import { MessageChannel, receiveMessageOnPort, Worker } from "node:worker_threads";
 
 const addon = process.env.KIT_ADDON ?? fileURLToPath(new URL("../../../target/addon/kit_node_host.node", import.meta.url));
@@ -198,15 +199,18 @@ test("the app's own second thread in the middle of a write does not keep it from
 // What each of two threads does in one round, at the same moment: open a new database, make the tables
 // if they are not there, write a row of its own.
 const FIRST_START = `const { workerData: { bundle, gate }, parentPort } = require("node:worker_threads");
+  const { setTimeout: sleep } = require("node:timers/promises");
   import(bundle).then(async ({ LiveDb }) => {
     let db;
-    parentPort.on("message", async ({ reserved, round }) => {
+    parentPort.on("message", async ({ reserved, round, asksAgain }) => {
       if (reserved === undefined) return db?.raw.close(), (db = undefined), parentPort.postMessage({});
       process.env.ROUGE_RESERVED_DIR = reserved;
       parentPort.postMessage("ready");
       Atomics.wait(gate, 0, round - 1);
       try {
-        const opened = await LiveDb.openState("windows.sqlite");
+        let opened = await LiveDb.openState("windows.sqlite");
+        // As the page tells an app to (app-structure.md, "The app's small state").
+        for (let i = 0; asksAgain && opened.reason === "inUse" && i < 20; i++) opened = await sleep(250).then(() => LiveDb.openState("windows.sqlite"));
         db = opened.db;
         db?.run("CREATE TABLE IF NOT EXISTS win (id INTEGER PRIMARY KEY)", [], ["win"]);
         db?.run("INSERT INTO win VALUES (2)", [], ["win"]);
@@ -229,7 +233,7 @@ test("two threads that open a new one at once both get it, one at least as new, 
     for (let round = 1; round <= 50; round++) {
       const reserved = be();
       const ready = answer();
-      worker.postMessage({ reserved, round });
+      worker.postMessage({ reserved, round, asksAgain: true });
       await ready;
       const theirs = answer();
       Atomics.store(gate, 0, round);
@@ -240,6 +244,8 @@ test("two threads that open a new one at once both get it, one at least as new, 
       let opened;
       try {
         opened = await LiveDb.openState("windows.sqlite");
+        // One is told "inUse" where the other takes long to make the file, on a slow disk: it asks again.
+        for (let i = 0; opened.reason === "inUse" && i < 20; i++) opened = await sleep(250).then(() => LiveDb.openState("windows.sqlite"));
         opened.db?.run("CREATE TABLE IF NOT EXISTS win (id INTEGER PRIMARY KEY)", [], ["win"]);
         opened.db?.run("INSERT INTO win VALUES (1)", [], ["win"]);
         mine = { isNew: opened.isNew, reason: opened.reason };

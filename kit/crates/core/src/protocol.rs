@@ -852,10 +852,6 @@ pub enum Event {
         #[serde(skip_serializing_if = "Option::is_none")]
         root: Option<NodeId>,
     },
-    /// Whether the person has Reduce Motion on: sent when it changes, and as the app connects when
-    /// it is known already and on, as an app takes it to be off until told.
-    #[serde(rename = "motionreduced")]
-    MotionReduced { on: bool },
     /// The person resized the window by an edge or a corner, and has let go: its size now, in
     /// points. Never for a size the app, the framework or the display server chose, nor for a
     /// window that is maximized, tiled or full screen. `root`: the window, by its node.

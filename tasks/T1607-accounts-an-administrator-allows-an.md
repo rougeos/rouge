@@ -5,7 +5,7 @@ status: in-progress
 owner: os-coordinator
 area: os
 created: 2026-12-26
-updated: 2026-12-27T17:00Z
+updated: 2026-12-27T17:23Z
 parent: T1115
 ---
 
@@ -64,3 +64,22 @@ The mark lets Files offer changes. It gives nobody a view of another person's fi
   - The design must say what happens to a change that was already sent when the switch goes off. Files does not assume that it is undone.
 - 2026-12-27T17:00Z started
 - 2026-12-27T17:00Z The interface is being written: the field in the accounts file, the call, and what each caller hears. Apps and Kit see the words before anything is built.
+- 2026-12-27T17:05Z The words are drafted, for Apps and Kit to read. Nothing is built or pushed.
+  - Each row of the accounts file says whether the switch is on (app_data_changes). One call, SetAppDataChanges, sets it without a password.
+  - An administrator sets anybody's. Anyone else only switches their own off. Their own on is not_allowed until the desktop can ask for an administrator's password (T878, second stage).
+  - Files' three questions are answered in the draft. A quick off and on that Files did not see shows in the row's revision.
+  - Dev mode would get a call of its own, since its rules differ. Nothing of it is built.
+  - Checked: the interface file is well formed, and Kit's reader of today reads all 18 example lists.
+- 2026-12-27T17:11Z The words are with Apps and Kit: one field in each row of the accounts file, one word in what the reader may do, one call without a password.
+  - A person who is no administrator switches it off alone, and on once the desktop can ask for an administrator's password. Built after their answers.
+- 2026-12-27T17:11Z Apps agrees, with one correction that is taken: the call carries the row's revision, as every other one does. Switching on needs the current one, switching off holds in any case.
+  - It is being built.
+- 2026-12-27T17:16Z The words are settled: SetAppDataChanges(account, revision, app_data_changes).
+  - Switching on needs the row's revision, else changed, so that an old press never undoes a later off. Switching off holds with any revision. What is so already stays.
+  - The build has begun: the record's field, the call and the row are written, and the unit tests are being run.
+- 2026-12-27T17:22Z Built and pushed to base/app-data-switch (a72bd1006): the record's field, the call, the row, the examples, and AC11 to AC13 for the image.
+  - Before the push: the 319 unit tests of the account service, the image build's own 154, the harness's 136, service-check sources and the interface's form, all without a fault. log-lines is on the joint branch and not here yet; no new line of mine uses what it refuses.
+  - Root tests and the image run now. Part AC is started on the image by hand, since a push can only name the accounts tests as a whole.
+- 2026-12-27T17:23Z Built and pushed (a72bd1006 on base/app-data-switch): 319 unit tests, 136 of the test tools' own.
+  - Running: the root tests (52144269156), the image with part AC (52144269343).
+  - Both outside readings start now, together with the two language fields of T172 that it lies on.
