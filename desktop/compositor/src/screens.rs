@@ -1,7 +1,10 @@
 //! The screens, what is kept for each, and which windows each shows (docs/proposals/several-screens.md,
-//! T985). One is made at the start; a headless compositor can add more. Whoever needs windows asks one of two questions, by its name:
+//! T985). One is made at the start; a headless compositor can add more. Whoever needs windows asks one of three questions, by its name:
 //! - **every window there is** ([`Comp::windows`]): a change of scale, the room, a window found by its
-//!   number;
+//!   number or its surface, what is known of an app;
+//! - **the windows in sight** ([`Comp::windows_in_sight`]): the pointer, who gets the keyboard next, what
+//!   is over what. They are not all there is once there are several desktops
+//!   (docs/proposals/several-desktops.md);
 //! - **the windows of a screen's pass** ([`Comp::windows_shown`]): what is drawn there and told of its
 //!   frames. A window is in the pass of each screen that any of it reaches ([`Comp::window_reach`]).
 
@@ -302,7 +305,13 @@ impl Comp {
     }
 
     /// Every window there is, back to front, but those yet to show their first picture (`unmapped`).
-    pub fn windows(&self) -> impl DoubleEndedIterator<Item = &Window> + ExactSizeIterator {
+    pub fn windows(&self) -> impl DoubleEndedIterator<Item = &Window> {
+        self.space.elements()
+    }
+
+    /// The windows of the desktops in sight, back to front, covered or not. Today there is one
+    /// desktop, so that is every window.
+    pub fn windows_in_sight(&self) -> impl DoubleEndedIterator<Item = &Window> {
         self.space.elements()
     }
 
@@ -313,7 +322,7 @@ impl Comp {
     /// without which it would hear of the other's frames only once a second).
     pub fn windows_shown(&self, screen: ScreenId) -> impl DoubleEndedIterator<Item = &Window> {
         let only = self.pass_of(screen);
-        self.windows().filter(move |w| only.is_none_or(|s| in_pass(w, s)))
+        self.windows_in_sight().filter(move |w| only.is_none_or(|s| in_pass(w, s)))
     }
 
     /// The screen whose windows a pass of `screen` asks for; none with one screen, which has all.
@@ -326,7 +335,7 @@ impl Comp {
         if self.screens.is_one() {
             return;
         }
-        for w in self.windows() {
+        for w in self.windows_in_sight() {
             let reaches = self.window_screens(w) & screen.bit();
             if let Some(d) = w.user_data().get::<RefCell<WinData>>() {
                 let passes = &mut d.borrow_mut().passes;
@@ -337,7 +346,7 @@ impl Comp {
 
     /// After a frame of `screen`: a window that no longer reaches it is in no further pass of it.
     pub fn windows_passed(&self, screen: ScreenId) {
-        for w in self.windows() {
+        for w in self.windows_in_sight() {
             if let Some(d) = w.user_data().get::<RefCell<WinData>>() {
                 let passes = &mut d.borrow_mut().passes;
                 passes.showed = (passes.showed & !screen.bit()) | (passes.reaches & screen.bit());

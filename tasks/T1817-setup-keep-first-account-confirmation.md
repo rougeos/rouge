@@ -5,7 +5,7 @@ status: in-progress
 owner: t1817-first-account
 area: kit
 created: 2026-12-26
-updated: 2026-12-27T00:45Z
+updated: 2026-12-27T01:31Z
 parent: T497
 ---
 
@@ -17,9 +17,9 @@ For example, the person confirms their recovery step. If the answer arrives, the
 
 ## Done when
 
-- [ ] Agree with OS and Apps on a setup-only interface. Keep the one operation together through confirmation and a single handoff. Keep passwords and the recovery key out of general app state, saved drafts, logs and the personal app.
-- [ ] Distinguish progress from the final result and a missing reply. Expose a way to check the current state after interruption. Never repeat a submission automatically. Leave the session and fallback sign-in screen with the system.
-- [ ] Give Apps a repeatable example with generated stages and no secrets. Cover a lost confirmation, restart, a late result from the previous visit and a failed handoff. State which installed checks remain.
+- [x] Agree with OS and Apps on a setup-only interface. Keep the one operation together through confirmation and a single handoff. Keep passwords and the recovery key out of general app state, saved drafts, logs and the personal app.
+- [x] Distinguish progress from the final result and a missing reply. Expose a way to check the current state after interruption. Never repeat a submission automatically. Leave the session and fallback sign-in screen with the system.
+- [x] Give Apps a repeatable example with generated stages and no secrets. Cover a lost confirmation, restart, a late result from the previous visit and a failed handoff. State which installed checks remain.
 
 ## Log
 
@@ -63,3 +63,8 @@ For example, the person confirms their recovery step. If the answer arrives, the
   - 58 of 58 on the Mac, on hosted x86_64 (gh-52032558805) and on hosted arm64 (gh-52032567143), with 30 repeats on each hosted type and none red.
   - 38 faults, each put back by itself: every one turned its named check red, on all three.
   - Not run: the real service, the image, a whole kit run. The coordinator joins the branch.
+- 2026-12-27T01:31Z checked: Agree with OS and Apps on a setup-only interface. Keep the one operation together through confirmation and a single handoff. Keep passwords and the recovery key out of general app state, saved drafts, logs and the personal app.
+- 2026-12-27T01:31Z checked: Distinguish progress from the final result and a missing reply. Expose a way to check the current state after interruption. Never repeat a submission automatically. Leave the session and fallback sign-in screen with the system.
+- 2026-12-27T01:31Z checked: Give Apps a repeatable example with generated stages and no secrets. Cover a lost confirmation, restart, a late result from the previous visit and a failed handoff. State which installed checks remain.
+- 2026-12-27T01:31Z On main (bdbc2b254), with its page, its stand-in and its checks on both processor types.
+  - It stays open until it has met the base's own service, which is not on main yet.

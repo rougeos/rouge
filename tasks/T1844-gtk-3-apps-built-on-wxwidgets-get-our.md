@@ -5,7 +5,7 @@ status: in-progress
 owner: t378-toolkit-look
 area: kit
 created: 2026-12-26
-updated: 2026-12-27T00:54Z
+updated: 2026-12-27T01:31Z
 blocked: waiting for the owner's answer
 waiting: the owner
 parent: T482
@@ -80,3 +80,4 @@ Lean: 1
 - 2026-12-27T00:54Z Both commits are read and joined into the thirty-fifth build's tree: an app built on wxWidgets counts as GTK 3, and the portal's page says where text and size are decided.
   - The line that would cure the cut-off lists is not in it. It changes how every GTK 3 app looks, so it is the owner's choice.
 - 2026-12-27T00:54Z asked: Some GTK 3 apps, such as the audio editor Tenacity, give their drop-down lists a fixed height. Our larger letters do not fit in it, so the text is cut off at the bottom. One more line in the style file we give to GTK 3 apps cures it. It also makes ordinary lists in all GTK 3 apps 2 points lower, which puts them level with the buttons beside them. Open Preview shows both, before and after. Shall we add the line? (1: Yes, add it; 2: No, leave GTK's lists as they are)
+- 2026-12-27T01:31Z On main (bdbc2b254). What is left is the question in the inbox, one line of style for drop-down lists.

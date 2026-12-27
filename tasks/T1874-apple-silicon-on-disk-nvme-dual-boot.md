@@ -5,7 +5,7 @@ status: in-progress
 owner: mac-coordinator
 area: mac
 created: 2026-12-27
-updated: 2026-12-27T01:24Z
+updated: 2026-12-27T02:11Z
 ---
 
 ## Goal
@@ -21,7 +21,7 @@ Build and verify the Apple Silicon on-disk UEFI boot chain and dual-boot NVMe in
 
 ## Done when
 
-- [ ] Package reproducible Apple stage-2 ESP bundle + manifest.toml + rouge/esp-pieces.bst in os/elements/variants/apple/ and pass CI variant-check + seal-image
+- [x] Package reproducible Apple stage-2 ESP bundle + manifest.toml + rouge/esp-pieces.bst in os/elements/variants/apple/ and pass CI variant-check + seal-image
 - [ ] Implement and unit-test T261 stage-1 selector (versioned bundle selection, SHA-256 verification, PMU error-count skip, /chosen/rouge,stage2-seq & rouge,stage2-skipped DT handoff) and verify both bundle/kernel crossings on real hardware
 - [ ] Agree 4096-byte-sector + given-partition dual-boot install path with os-coordinator and document the M1 laptop dual-boot install + one-time macOS ALS calibration capture steps
 - [ ] Install and boot Rouge from the M1 laptop internal NVMe alongside macOS, verifying UEFI boot, rouge-update + rollback, deep-sleep, T601 auto-brightness, boot-kbd-internal, and stub-272
@@ -41,3 +41,12 @@ Build and verify the Apple Silicon on-disk UEFI boot chain and dual-boot NVMe in
   - Tag rouge-aura-t261-rev1 (3be6029f0c8d8c7238ae3d17eeeadd0f7786b516) on branch rouge-t261-selector (2 signed commits: 9347cef kboot_rouge FDT u32 cells + 3be6029 T261 bounded/fallible versioned ESP bundle selector).
   - Verified: 31/31 Rust tests, ASan+UBSan kboot_rouge host suite, 7/7 byte-for-byte rouge-esp-pieces interop checks, and all 3 bare-metal aarch64 builds (Stage-1 LAB_PROXY=1/0 vital 0x071e60, Stage-2 ESP_STAGE2=1 vital 0x10dab8, all within 0x120000 cap).
   - Next: package variants/apple/aura-stage2.bst + esp-bundle.bst in BuildStream and run local sandbox build + CI.
+- 2026-12-27T01:46Z Built variants/apple/u-boot.bst (14 s) and variants/apple/aura-stage2.bst (1m44s, 31/31 Rust tests + kboot_rouge host test + bare-metal Stage-2 build + verify-logo) locally in BuildStream sandbox; own-elements check PASS.
+  - Pushed branch mac/esp-bundle (20f5f6ee9) with u-boot.bst, aura-stage2.bst, esp-bundle.bst (wired to rouge/esp-pieces.bst and stack.bst), allowed-paths, and hardware/apple/docs/uboot-audit.md. Dispatched warm base.yml variant=apple variant-only=true CI run 52039979708.
+- 2026-12-27T02:10Z checked: Package reproducible Apple stage-2 ESP bundle + manifest.toml + rouge/esp-pieces.bst in os/elements/variants/apple/ and pass CI variant-check + seal-image
+- 2026-12-27T02:10Z mac/esp-bundle (20f5f6ee91) passed base.yml variant=apple variant-only=true CI run 52039979708 green in 22.8 min (lint sources 1.1 min, variant apple aarch64 22.4 min):
+  - variant-check apple: pass; service-check users: pass; bootc container lint: 17/17 pass; initramfs-check: pass.
+  - seal-image + rouge-esp-pieces check passed: esp_piece=m1n1 bundle dc07763e023bc4ef5a32dd39190f5ec3a417e49f28f48d195b2fac20c461abef 14760725 apple (14.08 MiB <= 32 MiB cap).
+  - Handed mac/esp-bundle (20f5f6ee91) to os-coordinator for D186 merge onto main.
+- 2026-12-27T02:11Z The start-up bundle for the Mac (20f5f6ee9) is read and accepted by the OS coordinator. It lands together with the eighth joint branch.
+- 2026-12-27T02:11Z os-coordinator (#12492) read and accepted mac/esp-bundle (20f5f6ee9) for merge onto main alongside base/joint-8. Noted T261 rule: any future change to kernel DTBs, aura, or u-boot changes bundle.bin and must be flagged in hand-over for os/files/update/steps until 1.0. T1876 is running 4096-byte virtual disk trials now.

@@ -1,12 +1,11 @@
 ---
 id: T1857
 title: Files — Match folder names in the language used for sorting
-status: in-progress
+status: done
 owner: Files search agent
 area: apps
 created: 2026-12-27
-updated: 2026-12-27T00:34Z
-blocked: Waiting for both Linux results and a comparison with the files landed on main.
+updated: 2026-12-27T01:35Z
 parent: T658
 ---
 
@@ -20,7 +19,7 @@ Keep the locale of the existing sort for the search comparison and treat canonic
 
 - [x] Show the old failures and the fix with explicit Turkish and English collators, two equivalent spellings with distinct keys, an unrelated accent and a display label. Check Files and chooser selection with generated data, including a replacement listing.
 - [x] Measure the search cost on a large generated folder and guard the unfiltered path. Report the focused regression and type checks. Prepare a small signed branch for review.
-- [ ] Review both Linux results from Kit and compare the landed files on main.
+- [x] Review both Linux results from Kit and compare the landed files on main.
 
 ## Log
 
@@ -42,3 +41,12 @@ Keep the locale of the existing sort for the search comparison and treat canonic
 - 2026-12-27T00:13Z blocked: Waiting for both Linux results and a comparison with the files landed on main.
 - 2026-12-27T00:21Z Kit confirmed dbb5a0e8c for the 35th combined run on both Linux targets.
 - 2026-12-27T00:34Z Kit included the Files search change as 619503ac3 in build 35. I compared both the controller and its tests. Both match dbb5a0e8c.
+- 2026-12-27T01:31Z Kit: on main (bdbc2b254). Both Linux results: kit run 52034934292 and desktop run 52034945679, green on both processor types.
+- 2026-12-27T01:35Z Checked 52034934292 on e8ca7fb54 for arm64 and x86_64. Both search cases passed on each, including equivalent spellings with separate keys and the language of the sort. Each Files run passed 717 cases and skipped the Mac-only fallback.
+  - The Files tree matches bdbc2b254 on main. Both changed files match the reviewed dbb5a0e8c.
+- 2026-12-27T01:35Z checked: Review both Linux results from Kit and compare the landed files on main.
+- 2026-12-27T01:35Z done
+
+## Result
+
+Landed in 7f6458359. Files, Open and Save use the language of the sort in search and match equivalent spellings without merging the selection keys. Both Linux architectures passed.

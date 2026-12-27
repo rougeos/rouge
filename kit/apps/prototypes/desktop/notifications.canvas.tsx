@@ -132,7 +132,7 @@ const Notes = tiwi(Column)`
 const Note = tiwi.text`
   w-[392px]
   text-xs
-  text-tertiary
+  text-secondary
   whitespace-normal
 `;
 
@@ -194,7 +194,7 @@ const Cases = tiwi(Column)`
 const CasesNote = tiwi.text`
   w-[1280px]
   text-xs
-  text-tertiary
+  text-secondary
   whitespace-normal
 `;
 

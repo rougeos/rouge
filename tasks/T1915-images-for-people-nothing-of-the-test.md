@@ -1,0 +1,20 @@
+---
+id: T1915
+title: Images for people: nothing of the test session, checked before the desktop goes in
+status: queued
+owner: os-coordinator
+area: os
+created: 2026-12-27
+updated: 2026-12-27T02:19Z
+---
+
+## Goal
+
+When the desktop first goes into an image for people, nothing of the test session goes with it, and a check says so.
+
+Today no image for people carries the desktop at all: the list of what they must not carry names it. That line goes on the day the desktop is let in, so the check has to be there before.
+
+## Done when
+
+- [ ] The test session's element is on the list of what an image for people must not carry
+- [ ] The image job looks in the finished image: no unit, script or drop-in starts the compositor with a test option, and a made-up fault turns it red
