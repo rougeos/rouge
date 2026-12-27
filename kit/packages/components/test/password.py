@@ -9,8 +9,8 @@
 - `limit`: with 1,023 letters pasted, one more goes in and what follows ends in the field, also a held
   key; a paste that does not fit goes in not at all;
 - `disabled`: what is typed on after the field was disabled is heard by nobody and is in no field, that one
-  included; Control+S after it is heard;
-- `clear`: `clear()` empties, `focus()` gives the keyboard;
+  included; Control+S after it is heard; Return sends nothing there until it is enabled again;
+- `clear`: `clear()` empties, `focus()` gives the keyboard, which another field had;
 - `memory`: twelve letters are in the program's memory as the native side's text while the field is open,
   never as a JavaScript string, and nowhere once it has closed. The control, in each search: it finds a
   word typed in an ordinary field, which the app keeps, as a JavaScript string;
@@ -66,6 +66,10 @@ def forget(a):
 def clear(a):
     a.inspect.act("do-clear")
     is_out(a, "first", "empty")
+
+
+def is_focused(a, id):
+    return "focused" in (node(a, id).get("states") or [])
 
 
 def told(a):
@@ -186,9 +190,25 @@ def disabled(a):
     a.inspect.act("do-disable")
     is_out(a, "disabled", "no")
     clear(a)
+    click(a, "third")
+    typed("ab")
+    ok = is_out(a, "third", "filled") and not is_focused(a, "first")
+    forget(a)
+    a.inspect.act("do-disable")
+    ok = ok and is_out(a, "disabled", "yes")
+    key("Return", "ctrl+s")
+    wait_for(lambda: "window:s" in heard(a))
+    seen = heard(a)
+    a.inspect.act("do-disable")
+    is_out(a, "disabled", "no")
+    forget(a)
+    key("Return")
+    wait_for(lambda: heard(a))
+    check("password.disabled.return-sends-nothing-until-it-is-enabled", ok and "window:s" in seen and not any("submit" in h for h in seen) and heard(a) == ["third:submit()"], (seen, heard(a)))
+    clear(a)
     a.inspect.act("do-focus")
-    ok = wait_for(lambda: "focused" in (node(a, "first").get("states") or []))
-    check("password.clear.empties-and-focus-gives-the-keyboard", ok and out(a, "first") == "empty", (out(a, "first"), node(a, "first").get("states")))
+    ok = wait_for(lambda: is_focused(a, "first")) and is_out(a, "third", "empty")
+    check("password.clear.empties-and-focus-gives-the-keyboard", ok and out(a, "first") == "empty", (out(a, "first"), out(a, "third"), node(a, "first").get("states")))
 
 
 def scan(pid):
@@ -268,8 +288,8 @@ def expires(a):
     check("password.expires.emptied-and-not-the-same-by-then", out(a, "expired") == "other" and out(a, "first") == "empty", (out(a, "expired"), out(a, "first")))
     ok = is_out(a, "second", "empty")
     check("password.expires.each-of-two", ok, out(a, "second"))
-    # Longer than a whole time more: it would have been said again by now.
-    time.sleep(3.5)
+    # Longer than between two looks at the clock (five seconds): it would have been said again by now.
+    time.sleep(6)
     check("password.expires.said-once", out(a, "expired") == "other", out(a, "expired"))
     click(a, "first")
     typed("a")

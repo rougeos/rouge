@@ -314,6 +314,16 @@ pub(crate) struct Inputs {
     waiting_inserts: Vec<(NodeId, String)>,
 }
 
+impl Drop for Inputs {
+    /// A password that no state took is wiped with its editor, wherever that was left: nothing is held of it
+    /// any more.
+    fn drop(&mut self) {
+        for (id, _) in self.editors.iter().filter(|(_, e)| !e.text.is_empty()) {
+            crate::password::let_go(*id);
+        }
+    }
+}
+
 impl Host {
     /// The program's tree, to read. Not kept across a call that may change it, or tell the app.
     pub fn tree(&self) -> Ref<'_, Tree> {
@@ -379,38 +389,38 @@ impl Host {
         }
     }
 
+    /// Leaves them to the surface `to`. One that is gone would never take them.
+    pub(crate) fn give_inputs_to(&mut self, to: Slot) {
+        let given = Share { inputs: vec![self.give_inputs()], is_changed: true, ..Share::default() };
+        if let Some(d) = drawers::of_slot(to) {
+            self.program.shares.borrow_mut().entry(to).or_default().add(given);
+            drawers::take_share(&d);
+        }
+    }
+
     /// Takes what another state kept of the inputs that this one now draws.
-    pub(crate) fn take_inputs(&mut self, inputs: Inputs) {
-        let is_ours = |h: &Host, id: &NodeId| h.editors.contains_key(id);
-        for (id, edit) in inputs.editors {
-            // Spent there: not for the field's first focus here.
-            if !inputs.initial_selections.contains(&id) {
-                self.initial_selections.remove(&id);
-            }
-            // The app may have given it another text meanwhile, which the new editor has: never a
-            // password's.
-            if is_ours(self, &id) && self.tree().inputs.get(&id).is_some_and(|i| i.password.is_some() || i.value == edit.text) {
-                self.editors.insert(id, edit);
-            }
-        }
-        for (id, at) in inputs.carets {
-            if is_ours(self, &id) {
-                self.carets.get_mut().insert(id, at);
-            }
-        }
-        let theirs = inputs.waiting_inserts.into_iter().filter(|(id, _)| self.editors.contains_key(id));
-        self.waiting_inserts.splice(0..0, theirs.collect::<Vec<_>>());
+    pub(crate) fn take_inputs(&mut self, mut inputs: Inputs) {
+        // Spent there: not for the field's first focus here.
+        self.initial_selections.retain(|id| !inputs.editors.contains_key(id) || inputs.initial_selections.contains(id));
+        // The app may have given it another text meanwhile, which the new editor has, or emptied a
+        // password, which is not held then.
+        let is_as_it_was = |id: &NodeId, edit: &TextEdit| match self.tree().inputs.get(id) {
+            Some(i) if i.password.is_some() => crate::password::is_held(*id),
+            Some(i) => i.value == edit.text,
+            None => false,
+        };
+        let taken: Vec<_> = inputs.editors.extract_if(|id, edit| self.editors.contains_key(id) && is_as_it_was(id, edit)).collect();
+        self.editors.extend(taken);
+        let is_ours = |id: &NodeId| self.editors.contains_key(id);
+        self.carets.borrow_mut().extend(inputs.carets.drain().filter(|(id, _)| is_ours(id)));
+        self.waiting_inserts.splice(0..0, inputs.waiting_inserts.drain(..).filter(|(id, _)| is_ours(id)));
     }
 
     /// Does what the batches left this state to do. Whether its view must run again.
     pub(crate) fn take_share(&mut self, tx: &mut Tx) -> bool {
         let Some(share) = self.program.shares.borrow_mut().remove(&self.slot) else { return false };
         if let Some(to) = share.gives_inputs_to {
-            let given = Share { inputs: vec![self.give_inputs()], is_changed: true, ..Share::default() };
-            self.program.shares.borrow_mut().entry(to).or_default().add(given);
-            if let Some(d) = drawers::of_slot(to) {
-                drawers::take_share(&d);
-            }
+            self.give_inputs_to(to);
         }
         if let Some(root) = share.root {
             self.draw(root);

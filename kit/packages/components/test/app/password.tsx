@@ -84,7 +84,7 @@ const App: FC = () => {
             onChangeText={text => hear("text", text)} onSubmit={text => hear("submit", text)}
           />
           <PasswordInput testID="second" label="Second" password={second} onSubmit={() => hear("second", "submit")} />
-          <Field testID="third" role="textbox" aria-label="Third" password={third} onSubmit={text => hear("third", `submit(${text})`)} />
+          <Field testID="third" role="textbox" aria-label="Third" password={third} disabled={isDisabled} onSubmit={text => hear("third", `submit(${text})`)} />
         </>
       ) : undefined}
       <Row>

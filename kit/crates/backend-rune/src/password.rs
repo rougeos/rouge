@@ -95,14 +95,14 @@ fn hold(id: NodeId) {
 }
 
 /// Field `id`'s text is wiped. Whether it held any.
-fn let_go(id: NodeId) -> bool {
+pub(crate) fn let_go(id: NodeId) -> bool {
     let mut held = held();
     let has_held = held.due.remove(&id).is_some();
     held.limit_dumps();
     has_held
 }
 
-fn is_held(id: NodeId) -> bool {
+pub(crate) fn is_held(id: NodeId) -> bool {
     held().due.contains_key(&id)
 }
 
@@ -226,7 +226,7 @@ pub(crate) fn tell(h: &Host, edited: Option<NodeId>, expired: bool) {
         // One that is only drawn from here on may be empty here and still have its text where it was.
         if empty && edited == Some(field) {
             let_go(field);
-        } else if !empty && !is_held(field) {
+        } else if !empty && (edited == Some(field) || !is_held(field)) {
             hold(field);
         }
         let repeated = h.tree().repeated_by(field).and_then(|r| h.editors.get(&r));
@@ -320,6 +320,30 @@ mod tests {
     }
 
     #[test]
+    fn what_was_cleared_on_its_way_to_another_state_does_not_come_back() {
+        let (_alone, mut h) = fields();
+        typed(&mut h, 2, "mzkq");
+        let mut other = Host::of_surface(&h.program, 2, 1);
+        clear(&mut other, 2, false);
+        other.take_inputs(h.give_inputs());
+        assert_eq!((other.editors[&2].text.as_str(), is_held(2)), ("", false));
+    }
+
+    #[test]
+    fn what_no_state_takes_is_not_held_any_more() {
+        let (_alone, mut h) = fields();
+        // The surface it was for is gone.
+        typed(&mut h, 2, "mzkq");
+        h.give_inputs_to(9);
+        // The field left on the way.
+        let mut other = Host::of_surface(&h.program, 2, 1);
+        typed(&mut other, 3, "mzkq");
+        h.program.apply(kit_core::protocol::decode_batch(r#"{"ops": [["d",1,3]]}"#).unwrap().ops);
+        h.take_inputs(other.give_inputs());
+        assert_eq!((is_held(2), is_held(3), h.program.shares.borrow().len()), (false, false, 0));
+    }
+
+    #[test]
     fn a_password_takes_1024_bytes_and_no_part_of_what_does_not_fit() {
         let (_alone, mut h) = fields();
         typed(&mut h, 2, &"é".repeat(511));
@@ -351,6 +375,12 @@ mod tests {
         put_in(&mut h, 2, "vwpx");
         assert_eq!((h.editors[&2].text.as_str(), h.tree().inputs[&2].told, is_held(2)), ("", PasswordTold::default(), false));
         assert!(now() > Duration::ZERO);
+        // What comes in time, by no key either, begins it anew.
+        typed(&mut h, 2, "mzkq");
+        let soon = now() + Duration::from_secs(1);
+        held().due.insert(2, soon);
+        put_in(&mut h, 2, "vwpx");
+        assert!(held().due[&2] > soon);
     }
 
     #[test]
