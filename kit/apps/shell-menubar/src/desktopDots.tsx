@@ -45,18 +45,21 @@ export const DesktopDots: FC = () => {
 
   return row === undefined || row.all.length < 2 ? undefined : (
     <Layout role="group" aria-label={t`Desktops`} testID="menu-bar-desktops">
-      {row.all.map((desktop, i) => (
-        <DotPress
-          key={desktop}
-          label={t`Desktop ${i + 1}`}
-          isSelected={desktop === row.inSight}
-          isFocusable={false}
-          testID={`menu-bar-desktop-${i + 1}`}
-          onPress={() => go(desktop)}
-        >
-          <Dot role="none" $inSight={desktop === row.inSight} />
-        </DotPress>
-      ))}
+      {row.all.map((desktop, i) => {
+        const number = i + 1;
+        return (
+          <DotPress
+            key={desktop}
+            label={t`Desktop ${number}`}
+            isSelected={desktop === row.inSight}
+            isFocusable={false}
+            testID={`menu-bar-desktop-${number}`}
+            onPress={() => go(desktop)}
+          >
+            <Dot role="none" $inSight={desktop === row.inSight} />
+          </DotPress>
+        );
+      })}
     </Layout>
   );
 };
