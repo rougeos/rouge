@@ -1,7 +1,11 @@
-// A pinned folder open above the dock (T774, T780): its newest items as large icons (as T777
-// proposes for Files: 48 pt icon, 8 pt above and under, the name on two lines), on the dock's own material. A download under
-// way is the first of them, with a bar under its icon. A press on an item opens it; the folder itself
-// opens in Files from the header.
+// A pinned folder open above the dock (T774, T780): its newest items as large icons, on the dock's own
+// material, with a window's corners. A download under way is the first of them, with a bar in the place
+// of its name's second line. A press on an item opens it; the folder itself opens in Files from the header.
+//
+// One measure, 16: from the edge to the title, the button and the names, between two names, and from
+// a name to the picture under it. Half of it is the panel's and half a tile's own, so that a pressed
+// tile's fill stands 8 inside the edge and its corners share their center with the panel's, as a
+// window's content card does.
 //
 // The library's popover is opaque, so the surface is here, with the popover's measures.
 import type { FC } from "react";
@@ -18,7 +22,8 @@ import { FileThumb } from "./fileThumb.tsx";
 //
 
 const COLUMNS = 4;
-const ICON = 48;
+/** A name's width: a tile's (112) without its padding. */
+const NAME_W = 96;
 
 //
 // Props.
@@ -38,14 +43,12 @@ interface DockFolderPanelProps {
 // Style.
 //
 
-// 12 pt from its edge to what is seen in it, on every side: 4 here and 8 in the header and in each
-// tile, so that a pressed tile's fill stands 4 inside the edge, as a menu's row does.
 const Surface = tiwi.view`
   flex
   flex-col
-  gap-1
-  p-1
-  rounded-xl
+  gap-2
+  p-2
+  rounded-window
   corner-continuous
   text-primary
   border-hairline
@@ -74,12 +77,9 @@ const Count = tiwi.text`
   text-secondary
 `;
 
-const Lines = tiwi(Column)`
-  gap-2
-`;
-
+// As high as its longest name: the last line ends 16 from the edge too.
 const Line = tiwi(Row)`
-  items-start
+  items-stretch
 `;
 
 const Item = tiwi(Pressable)`
@@ -87,24 +87,20 @@ const Item = tiwi(Pressable)`
   flex-col
   items-center
   w-28
-  h-[102px]
-  px-2
-  py-2
-  gap-1.5
-  rounded-lg
+  p-2
+  gap-2
+  rounded-window-card
   corner-continuous
   active:bg-fill-2
 `;
 
 // The same tile for a file that is not there yet: it takes no press.
 const Arriving = tiwi(Column)`
-  text-secondary
   items-center
   w-28
-  h-[102px]
-  px-2
-  py-2
-  gap-1.5
+  p-2
+  gap-2
+  text-secondary
 `;
 
 const ItemName = tiwi.text`
@@ -114,6 +110,32 @@ const ItemName = tiwi.text`
   whitespace-normal
   line-clamp-2
   truncate-middle
+`;
+
+const ArrivingName = tiwi.text`
+  w-full
+  text-xs
+  text-center
+  truncate
+`;
+
+// As high as a line of the names.
+const Progress = tiwi(Row)`
+  items-center
+  h-4
+`;
+
+const Track = tiwi.view`
+  h-1
+  rounded-full
+  overflow-hidden
+  bg-fill-3
+`;
+
+const Done = tiwi.view`
+  h-1
+  rounded-full
+  bg-accent
 `;
 
 //
@@ -127,15 +149,18 @@ export const DockFolderPanel: FC<DockFolderPanelProps> = props => {
 
   const tiles = items.map(item => (
     <Item key={item.id} label={item.name} testID={`${testID}-${item.id}`} onPress={onClose}>
-      <FileThumb kind={item.kind} scene={item.scene} size={ICON} />
+      <FileThumb kind={item.kind} scene={item.scene} />
       <ItemName>{item.name}</ItemName>
     </Item>
   ));
   if (download) {
     tiles.unshift(
       <Arriving key="download" testID={`${testID}-download`}>
-        <FileThumb kind={download.kind} scene={undefined} size={ICON} share={download.share} />
-        <ItemName>{download.name}</ItemName>
+        <FileThumb kind={download.kind} scene={undefined} />
+        <Column>
+          <ArrivingName>{download.name}</ArrivingName>
+          <Progress><Track role="none" style={{ w: NAME_W }}><Done role="none" style={{ w: NAME_W * download.share }} /></Track></Progress>
+        </Column>
       </Arriving>,
     );
   }
@@ -157,7 +182,7 @@ export const DockFolderPanel: FC<DockFolderPanelProps> = props => {
           <Button variant="light" testID={`${testID}-files`} onPress={onClose}><Tr>Open in Files</Tr></Button>
         </Header>
         <CutTextTooltip isEnabled testID={`${testID}-names`}>
-          <Lines>{lines.map((line, i) => <Line key={i}>{line}</Line>)}</Lines>
+          <Column>{lines.map((line, i) => <Line key={i}>{line}</Line>)}</Column>
         </CutTextTooltip>
       </OnMaterial.Provider>
     </Surface>

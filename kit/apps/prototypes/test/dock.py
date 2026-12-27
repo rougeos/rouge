@@ -163,10 +163,10 @@ def main():
         click(a, "dock-folder-downloads")
         opened = wait_for(lambda: "dock-panel-downloads" in ids(a))
         away(a)
-        # At rest: 456 by 366 and its hairline, which this screen at 1x draws a point wide on each side.
+        # At rest: 464 by 392 and its hairline, which this screen at 1x draws a point wide on each side.
         time.sleep(1)
         size = [round(v) for v in node(a, "dock-panel-downloads").get("bounds")[2:]] if opened else None
-        check("dock.folder", size == [458, 368], size)
+        check("dock.folder", size == [466, 394], size)
         shot(a, "09-downloads")
         x, y = centre(a, "dock-panel-downloads-d3")
         pointer("move", int(x), int(y) + 32)

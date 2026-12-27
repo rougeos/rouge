@@ -10,7 +10,7 @@ import type { Scene } from "./painted-pictures.ts";
 //
 
 export type AppId =
-  | "files" | "browser" | "mail" | "messages" | "calendar" | "notes" | "photos" | "music" | "terminal" | "settings"
+  | "files" | "browser" | "mail" | "messages" | "calendar" | "notes" | "photos" | "music" | "videos" | "terminal" | "settings"
   | "agents";
 
 export interface DockApp {
@@ -75,13 +75,14 @@ export const APPS: Record<AppId, DockApp> = {
   notes: { id: "notes", name: t`Notes`, windowTitle: t`Reading List`, icon: icon("Notes") },
   photos: { id: "photos", name: t`Photos`, windowTitle: t`Library`, icon: icon("Photos"), neverOpens: true },
   music: { id: "music", name: t`Music`, windowTitle: t`Albums`, icon: icon("Music") },
+  videos: { id: "videos", name: t`Videos`, windowTitle: t`Library`, icon: icon("Videos") },
   terminal: { id: "terminal", name: t`Terminal`, windowTitle: t`Home`, icon: icon("Terminal") },
   settings: { id: "settings", name: t`Settings`, windowTitle: t`General`, icon: icon("Settings") },
   agents: { id: "agents", name: t`Agents`, windowTitle: t`All Agents`, icon: icon("Agents") },
 };
 
 /** The apps the person keeps in the dock, in their order. */
-export const KEPT: readonly AppId[] = ["files", "browser", "mail", "messages", "calendar", "notes", "photos", "music", "terminal", "settings"];
+export const KEPT: readonly AppId[] = ["files", "browser", "mail", "messages", "calendar", "notes", "photos", "music", "videos", "terminal", "settings"];
 
 export const FOLDERS: readonly PinnedFolder[] = [
   {

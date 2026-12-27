@@ -1,20 +1,21 @@
-// A file in a pinned folder (T780), as Files' large icons show it (T777): its picture whole in a
-// square, or the glyph of its kind for a file that has none. One that is still arriving is the
-// glyph, a little smaller, over a bar that shows how far it is.
+// A file in a pinned folder (T780), as Files' large icons show it (T775): its picture whole, or the
+// drawing of its kind (T1128) for a file that has none. Whatever its shape it stands on the square's
+// lower edge, so that the room between it and its name is always the same.
 import type { FC } from "react";
 import { Image } from "@rouge-kit/react";
 import { tiwi } from "@rouge-kit/style";
 import { Icon } from "@rouge-kit/components";
-import { FILE_GLYPHS } from "./file-glyphs.ts";
 import type { FolderItem } from "./dock-apps.ts";
+import { FILE_DRAWINGS } from "./file-drawings.ts";
 import { paintedPicture } from "./painted-pictures.ts";
 
 //
 // Constants.
 //
 
-/** What the bar takes of the square, with its gap. */
-const BAR = 8;
+/** The square's side: the height of the page in T1128's drawings, which leave 4 around it. */
+const THUMB = 56;
+const DRAWING = 64;
 
 //
 // Props.
@@ -23,10 +24,6 @@ const BAR = 8;
 interface FileThumbProps {
   readonly kind: FolderItem["kind"];
   readonly scene: FolderItem["scene"];
-  /** The square it is fitted in. */
-  readonly size: number;
-  /** Of a download under way, 0 to 1. */
-  readonly share?: number;
 }
 
 //
@@ -34,10 +31,10 @@ interface FileThumbProps {
 //
 
 const Box = tiwi.view`
+  relative
   flex
-  flex-col
-  gap-1
-  items-center
+  flex-row
+  items-end
   justify-center
   shrink-0
   text-secondary
@@ -50,39 +47,22 @@ const Picture = tiwi(Image)`
   border-line-2
 `;
 
-const Track = tiwi.view`
-  h-1
-  rounded-full
-  overflow-hidden
-  bg-fill-3
-`;
-
-const Done = tiwi.view`
-  h-1
-  rounded-full
-  bg-accent
-`;
-
 //
 // Component.
 //
 
 export const FileThumb: FC<FileThumbProps> = props => {
-  const { kind, scene, size, share } = props;
+  const { kind, scene } = props;
   const picture = scene && paintedPicture(scene);
-  const scale = picture ? size / Math.max(picture.width, picture.height) : 0;
+  const scale = picture ? THUMB / Math.max(picture.width, picture.height) : 0;
+  const over = (THUMB - DRAWING) / 2;
 
   return (
-    <Box role="none" style={{ w: size, h: size }}>
-      {share !== undefined ? (
-        <>
-          <Icon icon={FILE_GLYPHS[kind]} size={size - BAR} stroke={1.25} />
-          <Track role="none" style={{ w: size - BAR }}><Done role="none" style={{ w: (size - BAR) * share }} /></Track>
-        </>
-      ) : picture ? (
-        <Picture source={{ pixels: picture }} isDecorative style={{ w: picture.width * scale, h: picture.height * scale }} />
+    <Box role="none" style={{ w: THUMB, h: THUMB }}>
+      {picture ? (
+        <Picture source={{ pixels: picture }} isDecorative style={{ w: picture.width * scale, h: Math.round(picture.height * scale) }} />
       ) : (
-        <Icon icon={FILE_GLYPHS[kind]} size={size} stroke={1.25} />
+        <view role="none" style={{ abs: [over, over] }}><Icon icon={FILE_DRAWINGS[kind]} size={DRAWING} isFilled /></view>
       )}
     </Box>
   );
