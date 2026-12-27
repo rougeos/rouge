@@ -39,6 +39,7 @@ Each entry says what changed, and one of:
   `before` with `undone`, as in the same visit, so a page that shows `undone` needs no change. It is kept in an empty
   file, `key-shown`, in the setup's folder: leave it there when you clear your own answers. `isKeyShownBefore` in
   `fakeFirstAccount` shows it on the canvas.
+- **Act** (T2014): `apps/canvas/dev/snapshot-mac` no longer compiles the native module unasked. Where no kept module matches, it names the files that differ and ends; `snapshot-mac --build` compiles one.
 - **New: the computer's accounts, in `@rouge-kit/system` (T1830).** `useSystemValue(accounts.list)`
   gives the reader's own account, the others, whether the list is whole and what may be done with
   each. `unknown` and `noService` show no row. `startFakeAccounts` (`@rouge-kit/system/testing`)
