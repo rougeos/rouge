@@ -7,6 +7,7 @@ use std::collections::VecDeque;
 use std::io::{BufRead, BufReader, Write};
 use std::path::PathBuf;
 use std::process::{Command, Stdio};
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::mpsc::{Receiver, Sender, channel};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
@@ -20,7 +21,8 @@ use kit_web::line::message::{Answer, Asks};
 const LIMIT: Duration = Duration::from_secs(30);
 const MODS: Mods = Mods { shift: false, ctrl: false, alt: false, meta: false };
 
-/// A surface that shows nothing, and gives a picture back when `keeps` newer ones came.
+/// A surface that shows nothing, and gives a picture back when `keeps` newer ones came. A page's own list is
+/// back at once.
 struct Screen {
     shown: Mutex<Shown>,
     news: Sender<()>,
@@ -29,57 +31,101 @@ struct Screen {
 #[derive(Default)]
 struct Shown {
     client: Option<Arc<dyn SurfaceClient>>,
+    /// The hold that may put something on it.
+    holder: u64,
     pictures: u32,
     blue: u8,
     size: (u32, u32),
-    cursors: u32,
+    /// After how many pictures the last one was taken away.
+    cleared: u32,
+    lists: u32,
+    popup: Option<[f32; 4]>,
+    cursor: Cursor,
+    caret: Option<[f32; 4]>,
     left: u32,
     keeps: usize,
     kept: VecDeque<Option<Lent>>,
     has_ended: bool,
 }
 
+struct Hold {
+    screen: Arc<Screen>,
+    number: u64,
+}
+
+impl Hold {
+    /// Nothing for one that has ended.
+    fn change(&self, f: impl FnOnce(&mut Shown)) {
+        let mut s = self.screen.shown.lock().unwrap();
+        if s.holder == self.number {
+            f(&mut s);
+        }
+        drop(s);
+        self.screen.news.send(()).ok();
+    }
+}
+
+impl Shown {
+    fn passes_to(&mut self, number: u64) {
+        self.holder = number;
+        (self.popup, self.cursor, self.caret) = Default::default();
+    }
+}
+
 impl SurfaceHost for Screen {
     fn attach(self: Arc<Self>, client: Arc<dyn SurfaceClient>) -> Arc<dyn SurfaceHold> {
-        self.shown.lock().unwrap().client = Some(client);
-        self
+        static HOLDS: AtomicU64 = AtomicU64::new(1);
+        let number = HOLDS.fetch_add(1, Ordering::Relaxed);
+        let mut s = self.shown.lock().unwrap();
+        s.client = Some(client);
+        s.passes_to(number);
+        drop(s);
+        Arc::new(Hold { screen: self, number })
     }
     fn size(&self) -> Option<SurfaceSize> {
         Some(SurfaceSize { width: 40.0, height: 30.0, scale: 1.0 })
     }
 }
 
-impl SurfaceHold for Screen {
+impl SurfaceHold for Hold {
     fn present(&self, layer: Layer, frame: Frame<'_>, lent: Option<Lent>) {
-        assert!(layer == Layer::Main);
         let FrameHandle::Bgra { data, .. } = frame.handle else { panic!("the stand-in has no graphics card") };
         let mut back = Vec::new();
-        {
-            let mut s = self.shown.lock().unwrap();
-            if s.has_ended {
-                return;
+        self.change(|s| {
+            if layer == Layer::Popup {
+                s.lists += 1;
+                return back.push(lent);
             }
             (s.pictures, s.blue, s.size) = (s.pictures + 1, data[0], (frame.width, frame.height));
             s.kept.push_back(lent);
             while s.kept.len() > s.keeps {
-                back.push(s.kept.pop_front());
+                back.extend(s.kept.pop_front());
             }
-        }
-        drop(back);
-        self.news.send(()).ok();
+        });
     }
-    fn popup(&self, _rect: Option<[f32; 4]>) {}
-    fn cursor(&self, _cursor: Cursor) {
-        self.shown.lock().unwrap().cursors += 1;
-        self.news.send(()).ok();
+    fn popup(&self, rect: Option<[f32; 4]>) {
+        self.change(|s| s.popup = rect);
+    }
+    fn cursor(&self, cursor: Cursor) {
+        self.change(|s| s.cursor = cursor);
     }
     fn focus_next(&self, _forward: bool) {
-        self.shown.lock().unwrap().left += 1;
-        self.news.send(()).ok();
+        self.change(|s| s.left += 1);
     }
-    fn caret(&self, _rect: Option<[f32; 4]>) {}
+    fn caret(&self, rect: Option<[f32; 4]>) {
+        self.change(|s| s.caret = rect);
+    }
+    fn clear(&self) {
+        self.change(|s| s.cleared = s.pictures);
+    }
+    fn stop(&self) {
+        self.change(|s| s.passes_to(0));
+    }
     fn end(&self) {
-        self.shown.lock().unwrap().has_ended = true;
+        self.change(|s| {
+            s.passes_to(0);
+            s.has_ended = true;
+        });
     }
 }
 
@@ -302,6 +348,40 @@ fn an_engine_that_is_gone_stops_its_pages_and_a_reload_brings_them_back() {
         p.stands(Standing::Live, "tries");
     }
     p.stands(Standing::Stopped, "gone again");
+    engine.quit();
+}
+
+/// Its list, its cursor and its caret, however it ends. The next page begins without them, and without its
+/// picture too when that one is of another address.
+#[test]
+fn what_a_page_had_open_goes_with_it() {
+    let engine = engine();
+    let mut p = open(&engine, "lists,crashes");
+    let mut pid = p.loaded();
+    let is_bare = |p: &Page| p.shown(|s| (s.popup, s.cursor, s.caret) == Default::default());
+    for how in ["killed", "crashed", "killed, and then elsewhere"] {
+        p.press();
+        p.until("its list", |p| p.shown(|s| s.lists > 0 && s.popup.is_some() && s.cursor == Cursor::Text && s.caret.is_some()));
+        if how == "crashed" {
+            p.key(Key::Enter);
+        } else {
+            signal(pid, libc::SIGKILL);
+        }
+        p.stands(Standing::Stopped, how);
+        p.until("nothing of it is left", is_bare);
+        let shown = p.shown(|s| (s.pictures, std::mem::take(&mut s.lists)));
+        assert!(shown.0 > 0 && p.shown(|s| s.cleared) == 0, "{how}: the last picture stays");
+        if how.ends_with("elsewhere") {
+            p.view.go("stand-in:other");
+        } else {
+            p.view.reload();
+        }
+        p.until("the next", |p| p.state.standing == Standing::Live && !p.state.is_loading && p.shown(|s| s.pictures) > shown.0);
+        let cleared = if how.ends_with("elsewhere") { shown.0 } else { 0 };
+        assert!(is_bare(&p) && p.shown(|s| s.cleared) == cleared, "{how}");
+        assert_eq!(p.pid() == pid, how == "crashed");
+        pid = p.pid();
+    }
     engine.quit();
 }
 

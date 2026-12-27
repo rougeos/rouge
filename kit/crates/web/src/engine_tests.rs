@@ -31,7 +31,81 @@ impl SurfaceHold for Nothing {
     fn cursor(&self, _cursor: Cursor) {}
     fn focus_next(&self, _forward: bool) {}
     fn caret(&self, _rect: Option<[f32; 4]>) {}
+    fn clear(&self) {}
+    fn stop(&self) {}
     fn end(&self) {}
+}
+
+/// A surface that writes down what is done with it, by the number of the hold. Nobody may have the engine's
+/// state meanwhile, as a surface gives pictures back.
+struct Noted {
+    engine: Arc<Shared>,
+    said: Mutex<Vec<String>>,
+    holds: AtomicU32,
+}
+
+struct NotedHold(Arc<Noted>, u32);
+
+impl Noted {
+    fn new(app: &Engine) -> Arc<Noted> {
+        Arc::new(Noted { engine: app.0.clone(), said: Mutex::default(), holds: AtomicU32::new(0) })
+    }
+
+    fn note(&self, hold: u32, what: &str) {
+        assert!(self.engine.state.try_lock().is_ok(), "{hold} {what}: with the state held");
+        self.said.lock().unwrap().push(format!("{hold} {what}"));
+    }
+
+    /// Since the last time.
+    fn said(&self) -> Vec<String> {
+        std::mem::take(&mut self.said.lock().unwrap())
+    }
+}
+
+impl SurfaceHost for Noted {
+    fn attach(self: Arc<Self>, _client: Arc<dyn SurfaceClient>) -> Arc<dyn SurfaceHold> {
+        let hold = self.holds.fetch_add(1, SeqCst) + 1;
+        self.note(hold, "attach");
+        assert!(self.engine.lock().views.values().all(|v| v.page.is_none()), "the page was asked for already");
+        Arc::new(NotedHold(self, hold))
+    }
+    fn size(&self) -> Option<SurfaceSize> {
+        None
+    }
+}
+
+impl SurfaceHold for NotedHold {
+    fn present(&self, _layer: Layer, _frame: Frame<'_>, _lent: Option<Lent>) {
+        self.0.note(self.1, "present");
+    }
+    fn popup(&self, rect: Option<[f32; 4]>) {
+        self.0.note(self.1, if rect.is_none() { "no popup" } else { "popup" });
+    }
+    fn cursor(&self, cursor: Cursor) {
+        self.0.note(self.1, if cursor == Cursor::Default { "no cursor" } else { "cursor" });
+    }
+    fn focus_next(&self, _forward: bool) {
+        self.0.note(self.1, "focus");
+    }
+    fn caret(&self, rect: Option<[f32; 4]>) {
+        self.0.note(self.1, if rect.is_none() { "no caret" } else { "caret" });
+    }
+    fn clear(&self) {
+        self.0.note(self.1, "clear");
+    }
+    fn stop(&self) {
+        self.0.note(self.1, "stop");
+    }
+    fn end(&self) {
+        self.0.note(self.1, "end");
+    }
+}
+
+/// With it go the buffers that a surface keeps for its producer.
+impl Drop for NotedHold {
+    fn drop(&mut self) {
+        self.0.note(self.1, "gone");
+    }
 }
 
 /// An app, and an engine that keeps every rule.
@@ -136,6 +210,77 @@ fn page_of(both: &Both, view: &View) -> Option<u32> {
 
 fn questions(events: &VecDeque<Event>) -> Vec<u64> {
     events.iter().filter_map(|e| if let Event::Question { question, .. } = e { Some(*question) } else { None }).collect()
+}
+
+/// So what one page left on the surface is not over the next one.
+#[test]
+fn each_page_has_a_hold_of_its_own() {
+    let mut both = Both::new();
+    let surface = Noted::new(&both.app);
+    let view = both.app.open(surface.clone(), ViewOptions { url: "a:1".into(), ..ViewOptions::default() }, Arc::new(|| {}));
+    assert_eq!(surface.said(), ["1 attach", "1 clear"]);
+    both.engine_reads();
+    view.go("a:2");
+    view.reload();
+    assert!(surface.said().is_empty(), "a page that is there does these by itself");
+    both.stops();
+    assert_eq!(surface.said(), ["1 stop", "1 gone"], "with its engine");
+    both.starts();
+    view.reload();
+    assert_eq!(surface.said(), ["2 attach"], "the last picture is of the same address");
+    let closes = |both: &mut Both| {
+        both.engine_reads();
+        both.closes(page_of(both, &view).unwrap());
+        both.app_reads().unwrap();
+    };
+    closes(&mut both);
+    assert_eq!(surface.said(), ["2 stop", "2 gone"], "by itself");
+    view.go("a:1");
+    assert_eq!(surface.said(), ["3 attach"], "the same address");
+    closes(&mut both);
+    surface.said();
+    view.go("a:2");
+    assert_eq!(surface.said(), ["4 attach", "4 clear"], "another one");
+    // Its own process is gone, and the engine keeps the page.
+    let page = page_of(&both, &view).unwrap();
+    let state = ToApp::State { page, life: Life::Crashed, address: None, title: String::new(), loading: false, can_back: false, can_forward: false };
+    both.app.0.take(2, state, vec![], &mut Room::default()).unwrap();
+    assert_eq!(surface.said(), ["4 no popup", "4 no cursor", "4 no caret"]);
+    view.reload();
+    assert!(surface.said().is_empty() && page_of(&both, &view) == Some(page));
+    view.close();
+    assert_eq!(surface.said(), ["4 end", "4 gone"]);
+    view.go("a:3");
+    view.reload();
+    assert!(surface.said().is_empty(), "a view that was closed");
+}
+
+/// Whoever is told may call back at once, also from within a reload.
+#[test]
+fn an_app_may_ask_for_more_when_it_is_told() {
+    let both = Both::new();
+    let view: Arc<std::sync::OnceLock<View>> = Arc::default();
+    let asks: Arc<AtomicBool> = Arc::default();
+    let wake = {
+        let (view, asks) = (Arc::downgrade(&view), asks.clone());
+        Arc::new(move || {
+            if asks.swap(false, SeqCst) {
+                view.upgrade().unwrap().get().unwrap().go("a:2");
+            }
+        })
+    };
+    view.set(both.app.open(Arc::new(Nothing), ViewOptions::default(), wake)).ok();
+    view.get().unwrap().hear();
+    both.stops();
+    view.get().unwrap().hear();
+    asks.store(true, SeqCst);
+    let (tell, told) = mpsc::channel();
+    std::thread::spawn(move || {
+        view.get().unwrap().reload();
+        tell.send(()).ok();
+    });
+    assert_eq!(told.recv_timeout(Duration::from_secs(10)), Ok(()), "it waits for itself");
+    assert!(!asks.load(SeqCst), "it was told");
 }
 
 #[test]
@@ -307,7 +452,9 @@ fn an_offer_goes_with_its_page() {
     both.app_reads().unwrap();
     assert!(both.app.0.lock().run.as_ref().unwrap().offers.is_empty(), "they would grow without an end");
     let offer = view.hear().iter().find_map(|e| if let Event::Offered { offer, .. } = e { Some(*offer) } else { None }).unwrap();
-    assert!(both.app.take(offer, Arc::new(Nothing), Arc::new(|| {})).is_none());
+    let surface = Noted::new(&both.app);
+    assert!(both.app.take(offer, surface.clone(), Arc::new(|| {})).is_none());
+    assert!(surface.said().is_empty(), "whoever has that surface keeps it");
 }
 
 /// What the app takes for a page's address: an address bar shows it.
@@ -619,7 +766,7 @@ fn what_an_app_gave_along_goes_with_nothing_held() {
     let was_free: Arc<AtomicBool> = Arc::default();
     let goes = Goes(both.app.0.clone(), was_free.clone());
     let wake = Arc::new(move || _ = &goes);
-    assert!(both.app.take(99, Arc::new(Nothing), wake).is_none());
+    drop(both.app.open(Arc::new(Nothing), ViewOptions::default(), wake));
     assert!(was_free.load(SeqCst));
 }
 

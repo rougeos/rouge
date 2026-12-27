@@ -324,6 +324,8 @@ impl SurfaceHold for Sent {
         say(ToApp::Caret { page: self.page, place });
     }
 
-    /// The app knows when it closed a page, and the engine is told so.
+    // These are the app's: it knows when a page goes, and the engine is told so.
+    fn clear(&self) {}
+    fn stop(&self) {}
     fn end(&self) {}
 }

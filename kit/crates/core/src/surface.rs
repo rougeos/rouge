@@ -221,8 +221,8 @@ pub trait SurfaceHost: Send + Sync {
 }
 
 /// A producer's hold on a surface: what it shows there, and says of it. Methods may be called from any
-/// thread. Once the hold has ended, by [`SurfaceHold::end`] or because the surface was given to another, none
-/// of them does anything, and a call that is under way is through or comes to nothing.
+/// thread. Once the hold has ended, by [`SurfaceHold::stop`], by [`SurfaceHold::end`] or because the surface was
+/// given to another, none of them does anything, and a call that is under way is through or comes to nothing.
 pub trait SurfaceHold: Send + Sync {
     /// Shows a frame. The handle is valid during the call only (see [`FrameHandle`]). Without `lent`
     /// so are the pixels, as far as the producer says; a backend that reads them later may then
@@ -239,7 +239,12 @@ pub trait SurfaceHold: Send + Sync {
     /// Where the input method's candidate window goes, in the surface's points. Within the surface: a
     /// place outside it is moved to the nearest edge.
     fn caret(&self, rect: Option<[f32; 4]>);
-    /// Gives the surface up. Its last picture stays, and nothing else of this producer's.
+    /// Takes the last picture away, whoever's it was.
+    fn clear(&self);
+    /// Ends the hold: the last picture stays, and nothing else that this producer showed. Its client is still told
+    /// of each size and input, until the surface is given to another.
+    fn stop(&self);
+    /// As [`SurfaceHold::stop`], and the client is told nothing more either.
     fn end(&self);
 }
 

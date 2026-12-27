@@ -13,6 +13,9 @@
 //! - `itself`: the title is what the program got from the app, and `folder`: where its files are.
 //! - `opens`, `opens-9`: a press opens a page, or so many. `schedule-0` to `schedule-4`: a press opens a page that opens one more
 //!   and closes at once, told in each order that the browser's tabs were proved with.
+//! - `lists`: a press opens a list of the page's own over its middle, and sets a cursor and a caret. The list's
+//!   blue is 200.
+//! - `crashes`: a key ends the page's own process, and the engine goes on. A reload brings it back.
 //! - `hangs`: a press keeps the engine's thread for good.
 //! - What a page may do, and an engine stops before it is too much: `visits` a thousand addresses, `far`
 //!   sixty that are as long as they may be, `flips`
@@ -227,6 +230,16 @@ mod linux {
             p.lender.send(&self.served, page, Layer::Main, size, |_| Some(plain(size, blue)));
         }
 
+        fn list(&mut self, page: u32) {
+            let Some(p) = self.pages.get_mut(&page) else { return };
+            let half = SurfaceSize { width: p.size.width / 2.0, height: p.size.height / 2.0, ..p.size };
+            let place = Some([half.width / 2.0, half.height / 2.0, half.width, half.height]);
+            p.lender.send(&self.served, page, Layer::Popup, half.pixels(), |_| Some(plain(half.pixels(), 200)));
+            self.say(ToApp::Popup { page, place });
+            self.say(ToApp::Cursor { page, cursor: Cursor::Text });
+            self.say(ToApp::Caret { page, place });
+        }
+
         /// One that the app did not give room for.
         fn picture(&self, page: u32, picture: u64, (width, height): (u32, u32)) {
             let (pixels, files) = plain((width, height), 0);
@@ -252,6 +265,12 @@ mod linux {
             }
             if let (true, Some(schedule)) = (is_press, schedule) {
                 self.schedule(page, schedule);
+            }
+            if is_press && self.pages[&page].has("lists") {
+                self.list(page);
+            }
+            if matches!(input, Input::Key { down: true, .. }) && self.pages[&page].has("crashes") {
+                return self.state(page, None, Life::Crashed, false);
             }
             if matches!(input, Input::Key { key: kit_core::surface::Key::Tab, down: true, .. }) {
                 self.say(ToApp::FocusLeaves { page, forward: true });

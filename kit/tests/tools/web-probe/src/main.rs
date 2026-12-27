@@ -104,6 +104,12 @@ impl SurfaceHold for TapHold {
     fn caret(&self, rect: Option<[f32; 4]>) {
         self.inner.caret(rect)
     }
+    fn clear(&self) {
+        self.inner.clear()
+    }
+    fn stop(&self) {
+        self.inner.stop()
+    }
     fn end(&self) {
         self.inner.end()
     }

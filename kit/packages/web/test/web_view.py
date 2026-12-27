@@ -12,6 +12,7 @@ number of steps it took, and its page is black.
 - `flood`: a page that changes its cursor and its title 20,000 times does not hold the app up;
 - `two`: two views have one engine, both say when it is gone, and each comes back by its own Reload;
 - `closed`: a view is closed at once, also while its engine does not answer;
+- `list`: a page that ends with its list open, by itself or with its engine, takes the list along;
 - `gone`: no engine is left when the app quits or is killed;
 - `folder`: two apps have two folders, each in the app's own cache; an app without folders has one for
   this run, which goes with it, whatever the app writes into its variables later;
@@ -107,6 +108,10 @@ def middle(a, id="page"):
 def is_page(color):
     # Black, with the steps as its blue.
     return color[0] == color[1] == 0 and color[2] < 32
+
+
+def is_list(color):
+    return tuple(color) == (0, 0, 200)
 
 
 def shows(a):
@@ -205,6 +210,20 @@ def closed(a):
         os.kill(pid, signal.SIGCONT)
 
 
+def lists():
+    a = start(5, WEB_START="stand-in:lists,crashes")
+    for how in ("crashed", "killed"):
+        pid = loaded(a)[0]
+        click(a, "page")
+        check(f"web.list.{how}.is-shown", wait_for(lambda: is_list(middle(a))), middle(a))
+        os.kill(pid, signal.SIGKILL) if how == "killed" else key("x")
+        stopped = within(5, lambda: notice(a) == STOPPED)
+        a.inspect.act("page-notice-reload")
+        new = loaded(a, but=pid) if how == "killed" else within(10, lambda: notice(a) is None and out(a, "loading") == "no")[0]
+        check(f"web.list.{how}", stopped[0] and bool(new) and wait_for(lambda: notice(a) is None) and is_page(middle(a)), (stopped, new, notice(a), middle(a)))
+    a.stop()
+
+
 def gone(a, how):
     pid = loaded(a)[0]
     begun = time.time()
@@ -281,6 +300,7 @@ def main():
     silent(a)
     two(a)
     closed(a)
+    lists()
     flood(a)
     gone(a, "quits")
     for how in ("killed", "quits-while-silent"):

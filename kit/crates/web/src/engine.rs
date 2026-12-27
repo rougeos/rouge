@@ -25,7 +25,7 @@ use std::sync::{Arc, Condvar, Mutex, MutexGuard, PoisonError, mpsc};
 use std::thread::{Builder, JoinHandle};
 use std::time::{Duration, Instant};
 
-use kit_core::surface::{Alpha, DmabufPlane, Frame, FrameHandle, Input, Layer, SurfaceClient, SurfaceHold, SurfaceHost, SurfaceSize};
+use kit_core::surface::{Alpha, Cursor, DmabufPlane, Frame, FrameHandle, Input, Layer, SurfaceClient, SurfaceHold, SurfaceHost, SurfaceSize};
 
 use crate::ViewOptions;
 use crate::folder::{self, Folder};
@@ -115,6 +115,14 @@ pub struct Engine(Arc<Shared>);
 pub struct View {
     id: u64,
     shared: Arc<Shared>,
+    /// Locked while the view gets a page: one at a time.
+    place: Mutex<Place>,
+}
+
+/// What a view draws on, and who hears of that.
+struct Place {
+    host: Arc<dyn SurfaceHost>,
+    client: Arc<Client>,
 }
 
 struct Shared {
@@ -184,7 +192,7 @@ struct Question {
 
 /// What is known of a view, in whatever program its page is.
 struct Slot {
-    /// There once the surface knows the view, which is before the view has a page.
+    /// Its page's own, taken just before the view gets that page and given up with it.
     hold: Option<Arc<dyn SurfaceHold>>,
     options: ViewOptions,
     wake: Wake,
@@ -204,10 +212,14 @@ struct Slot {
     is_woken: bool,
 }
 
-/// What waits until nobody holds the state: telling the app may call back here, a surface that goes gives
-/// its pictures back, and whoever reads our errors may be slow.
+/// What waits until nobody holds the state: telling the app may call back here, a surface gives pictures back
+/// when it changes hands, and whoever reads our errors may be slow.
 #[derive(Default)]
 struct After {
+    /// Of pages that are gone.
+    ended: Vec<Arc<dyn SurfaceHold>>,
+    /// Of pages that stopped in an engine that goes on. What such a page had open would stay until its reload.
+    emptied: Vec<Arc<dyn SurfaceHold>>,
     wakes: Vec<Wake>,
     gone: Vec<Slot>,
     error: Option<String>,
@@ -215,6 +227,12 @@ struct After {
 
 impl After {
     fn tell(self) {
+        self.ended.iter().for_each(|hold| hold.stop());
+        for hold in &self.emptied {
+            hold.popup(None);
+            hold.cursor(Cursor::Default);
+            hold.caret(None);
+        }
         self.wakes.iter().for_each(|wake| wake());
         if let Some(error) = &self.error {
             eprintln!("kit: {error}");
@@ -250,6 +268,7 @@ impl Engine {
     /// Opens a page that draws into `host`.
     pub fn open(&self, host: Arc<dyn SurfaceHost>, options: ViewOptions, wake: Wake) -> View {
         let view = self.view(host, options, wake);
+        view.attach(&view.place(), true);
         self.0.with(|s, after| self.0.give_page(s, view.id, after));
         view
     }
@@ -257,8 +276,13 @@ impl Engine {
     /// Takes a page that was offered. `None` when it is not on offer any more. What it did meanwhile
     /// is heard after this; that it has closed already is in its state.
     pub fn take(&self, offer: u64, host: Arc<dyn SurfaceHost>, wake: Wake) -> Option<View> {
-        // Dropped again when there is nothing to take.
+        // Before the surface changes hands.
+        if self.0.lock().run.as_ref().is_none_or(|r| !r.offers.contains_key(&offer)) {
+            return None;
+        }
         let view = self.view(host, ViewOptions::default(), wake);
+        view.attach(&view.place(), true);
+        // Dropped again when the page has closed since.
         self.0.with(|s, after| {
             let run = s.run.as_mut()?;
             let Offer { page, state } = run.offers.remove(&offer).filter(|o| run.ledger.adopt(o.page))?;
@@ -289,7 +313,7 @@ impl Engine {
         });
     }
 
-    /// A view on its surface, without a page.
+    /// A view without a page.
     fn view(&self, host: Arc<dyn SurfaceHost>, options: ViewOptions, wake: Wake) -> View {
         let shared = self.0.clone();
         let id = shared.with(|s, _| {
@@ -298,24 +322,42 @@ impl Engine {
             s.given
         });
         let client = Arc::new(Client { id, shared: shared.clone() });
-        let hold = host.clone().attach(client.clone());
-        // The surface tells each new size by itself, and one may come between the question and this. So it is
-        // asked until it is the one that was told last.
-        let mut told = None;
-        while let Some(size) = host.size().filter(|size| told != Some(*size)) {
-            client.resized(size);
-            told = Some(size);
-        }
-        shared.with(|s, _| {
-            if let Some(slot) = s.views.get_mut(&id) {
-                slot.hold = Some(hold);
-            }
-        });
-        View { id, shared }
+        View { id, shared, place: Mutex::new(Place { host, client }) }
     }
 }
 
 impl View {
+    fn place(&self) -> MutexGuard<'_, Place> {
+        self.place.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+
+    /// Takes the surface for the page that the view is about to get. A hold for each page: nothing that the one
+    /// before left there, or that comes late of it, is over the next one. Its last picture stays for a reload only.
+    /// Nothing else is locked here, as the surface gives pictures back.
+    fn attach(&self, place: &Place, is_elsewhere: bool) {
+        let hold = place.host.clone().attach(place.client.clone());
+        if is_elsewhere {
+            hold.clear();
+        }
+        // The surface tells each new size by itself, and one may come between the question and this. So it is
+        // asked until it is the one that was told last.
+        let mut told = None;
+        while let Some(size) = place.host.size().filter(|size| told != Some(*size)) {
+            place.client.resized(size);
+            told = Some(size);
+        }
+        let closed = self.shared.with(|s, after| match s.views.get_mut(&self.id) {
+            Some(slot) => {
+                after.ended.extend(slot.hold.replace(hold));
+                None
+            }
+            None => Some(hold),
+        });
+        if let Some(hold) = closed {
+            hold.end();
+        }
+    }
+
     pub fn state(&self) -> Option<PageState> {
         self.shared.lock().views.get(&self.id).map(|v| v.state.clone())
     }
@@ -335,19 +377,14 @@ impl View {
     }
 
     pub fn go(&self, address: &str) {
-        self.shared.with(|s, after| {
-            let Some(slot) = s.views.get_mut(&self.id) else { return };
-            if written(address) > ADDRESS {
-                return slot.tell(Event::LoadFailed { address: String::new(), reason: TOO_LONG.into() }, after);
-            }
-            match slot.page {
-                Some(page) => self.shared.say(s, ToEngine::Go { page, address: address.into() }),
-                None => {
-                    slot.state = PageState::new(address.into());
-                    self.shared.give_page(s, self.id, after);
+        if written(address) > ADDRESS {
+            return self.shared.with(|s, after| {
+                if let Some(slot) = s.views.get_mut(&self.id) {
+                    slot.tell(Event::LoadFailed { address: String::new(), reason: TOO_LONG.into() }, after);
                 }
-            }
-        });
+            });
+        }
+        self.load(Some(address), |page| ToEngine::Go { page, address: address.into() });
     }
 
     pub fn back(&self) {
@@ -365,23 +402,36 @@ impl View {
     /// Also brings back a page that stopped or closed. For an engine that does not answer it is the
     /// way out: that one is ended, with every page in it, and this page opens in a new one.
     pub fn reload(&self) {
-        self.shared.with(|s, after| {
-            // One that was closed ends no engine under the others.
-            if !s.views.contains_key(&self.id) {
-                return;
-            }
-            if s.run.as_ref().is_some_and(|r| r.is_silent) {
-                self.shared.stop(s, End::Closed, after);
-            }
-            let Some(slot) = s.views.get_mut(&self.id) else { return };
-            match slot.page {
-                Some(page) => self.shared.say(s, ToEngine::Do { page, what: Do::Reload }),
-                None => {
-                    slot.state = PageState::new(slot.state.address.clone());
-                    self.shared.give_page(s, self.id, after);
+        self.load(None, |page| ToEngine::Do { page, what: Do::Reload });
+    }
+
+    /// Asks the page of this view for it. A view without one gets a new page, at `address` or where it was.
+    fn load(&self, address: Option<&str>, ask: impl FnOnce(u32) -> ToEngine) {
+        // Told when nothing at all is locked: the app may ask for the next page at once.
+        let mut after = After::default();
+        {
+            let place = self.place();
+            let is_elsewhere = {
+                let s = &mut *self.shared.lock();
+                // One that was closed ends no engine under the others.
+                let Some(slot) = s.views.get(&self.id) else { return };
+                let is_elsewhere = address.is_some_and(|a| a != slot.state.address);
+                if address.is_none() && s.run.as_ref().is_some_and(|r| r.is_silent) {
+                    self.shared.stop(s, End::Closed, &mut after);
                 }
+                if let Some(page) = s.views.get(&self.id).and_then(|v| v.page) {
+                    return self.shared.say(s, ask(page));
+                }
+                is_elsewhere
+            };
+            self.attach(&place, is_elsewhere);
+            let s = &mut *self.shared.lock();
+            if let Some(slot) = s.views.get_mut(&self.id) {
+                slot.state = PageState::new(address.map_or_else(|| slot.state.address.clone(), String::from));
+                self.shared.give_page(s, self.id, &mut after);
             }
-        });
+        }
+        after.tell();
     }
 
     /// Runs a script in the page (tests, measurements). False for one that is longer than the line takes.
@@ -598,10 +648,12 @@ impl Slot {
         }
     }
 
-    /// Its page is gone, and with it what the engine counts and whatever could be answered. What the page did
-    /// is still to be heard, and so is a window that it opened: that one outlives it, as on the web.
-    fn leave(&mut self) {
+    /// Its page is gone, and with it its hold on the surface, what the engine counts and whatever could be
+    /// answered. What the page did is still to be heard, and so is a window that it opened: that one outlives it, as on
+    /// the web.
+    fn leave(&mut self, after: &mut After) {
         self.page = None;
+        after.ended.extend(self.hold.take());
         (self.unheard, self.unheard_bytes) = (0, 0);
         self.heard.retain(|e| !matches!(e, Event::Question { .. }));
     }
@@ -738,7 +790,7 @@ impl Shared {
         run.line.end(why);
         for id in run.shown_by.values() {
             if let Some(slot) = s.views.get_mut(id) {
-                slot.leave();
+                slot.leave(after);
                 slot.heard.retain(|e| !matches!(e, Event::Offered { .. }));
                 slot.stand(Standing::Stopped, after);
             }
@@ -958,6 +1010,9 @@ impl State {
                     if run.is_silent && slot.state.standing == Standing::Live {
                         slot.state.standing = Standing::Silent;
                     }
+                    if slot.state.standing == Standing::Stopped {
+                        after.emptied.extend(slot.hold.clone());
+                    }
                     slot.tell(Event::State(slot.state.clone()), after);
                 } else if let Some(offer) = run.offers.values_mut().find(|o| o.page == page) {
                     offer.state.take(life, address, title, loading, can_back, can_forward);
@@ -998,7 +1053,7 @@ impl State {
                 // One that nobody has taken yet is on offer no more.
                 run.offers.retain(|_, o| o.page != page);
                 if let Some(slot) = slot {
-                    slot.leave();
+                    slot.leave(after);
                     slot.stand(Standing::Closed, after);
                 }
                 shared.settle(self);
