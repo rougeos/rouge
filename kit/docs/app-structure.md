@@ -498,7 +498,8 @@ if (state.db !== undefined) createTables(state.db); // every table with CREATE T
 - **`isNew`** is true while it holds no table: the first start, or one that was damaged and has been
   emptied, or was gone. Two connections that open a new one at once may both be told so: make the tables in either,
   with `CREATE TABLE IF NOT EXISTS`, and take `isNew` for what to say or fill in, never for who makes
-  them. `noRoom` (the disk was full when the room was to be set aside) is tried again at the next start;
+  them. A second connection of an app that is making its file for the first time may be told "inUse"
+  too, on a slow disk, and asks again as below. `noRoom` (the disk was full when the room was to be set aside) is tried again at the next start;
   until then the app keeps its state in memory and says nothing was remembered.
 - **No file of it is removed**, by any of the framework's calls, so that two programs never end up with
   two files under one name. A damaged one is emptied in place, one program or connection at a time (a
