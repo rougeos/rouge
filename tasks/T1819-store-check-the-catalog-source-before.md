@@ -5,7 +5,7 @@ status: in-progress
 owner: Store integration agent
 area: apps
 created: 2026-12-26
-updated: 2026-12-27T00:24Z
+updated: 2026-12-27T00:34Z
 blocked: Kit has the verified commit for both Linux targets. Compare the combined revision and read the results before landing.
 parent: T1766
 ---
@@ -40,3 +40,4 @@ Use one refresh controller across Store windows. Keep another verified source us
 - 2026-12-27T00:24Z OS T1765 landed in 29d4c7774. It includes ea024debf. I compared the Store, Kit packages and apps service with the reviewed base 044cf6c97. They match exactly.
   - The signed change d223e9213 still matches the patch and applies cleanly. I asked Kit for the next combined run.
 - 2026-12-27T00:24Z blocked: Kit has the verified commit for both Linux targets. Compare the combined revision and read the results before landing.
+- 2026-12-27T00:34Z Kit included the Store change as 278296ed9 for build 35. I compared the entire Store tree against d223e9213. It matches. I repeated the offline T1869 comparison using that combined revision, including Kit’s new reply handling from T1859. Both delayed List orders and all eight image caller cases passed.

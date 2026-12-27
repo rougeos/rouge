@@ -5,7 +5,7 @@ status: in-progress
 owner: Files shortcut test agent
 area: apps
 created: 2026-12-26
-updated: 2026-12-26T22:51Z
+updated: 2026-12-27T00:34Z
 blocked: Kit T1796 still needs to land. Verify the integrated results and compare the landed Files test to 9776386de.
 parent: T1801
 ---
@@ -37,3 +37,4 @@ Use the existing recording host to exercise Command in the actual focused browse
 - 2026-12-26T22:51Z Read the two hosted Files results. Both the x86_64 run 52013647570 on ba092bb33 and arm64 run 52015627097 on ab7352279 passed all seven, including the Command and Control cases, without skips. The Files test in each matches 9776386de.
   - The later arm64 trial 52017498795 ran the fetched f66dcba96 sources. Its Files section also passed all seven. The whole trial exited 3. It cannot establish a passing integrated build.
 - 2026-12-26T22:51Z blocked: Kit T1796 still needs to land. Verify the integrated results and compare the landed Files test to 9776386de.
+- 2026-12-27T00:34Z The Files shortcut test at 2d59b8566 in the combined build matches 9776386de at 278296ed9. The installed shortcut in the older desktop is being checked separately in T1770.
