@@ -918,6 +918,8 @@ pub fn view(h: &Host, cx: &mut Cx<Host>) -> El {
     if let Some(on) = h.program.reduced_motion_override.get() {
         cx.reduced_motion(on);
     }
+    // Read here, so the view runs again when it changes.
+    crate::paint::set_reduced_motion(cx.is_reduced_motion());
     // Read here, so the view runs again when it changes (rare: a client connects or leaves).
     crate::ASSISTIVE.store(cx.a11y_active(), std::sync::atomic::Ordering::Relaxed);
     h.env.set(Some(env));

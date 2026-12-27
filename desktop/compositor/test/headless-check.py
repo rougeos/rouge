@@ -13966,9 +13966,9 @@ def stuck(renderer, target, work):
         cx, cy = x + 150, y + 100
         ok = wait_for(lambda: near(pixel(pic(ctl), x + 20, y + 20), DARK), 2)
         rows = pic(ctl)
-        r1 = ring(rows, cx, cy, 9)
+        r1 = ring(rows, cx, cy, 12)
         time.sleep(0.2)
-        r2 = ring(pic(ctl), cx, cy, 9)
+        r2 = ring(pic(ctl), cx, cy, 12)
         light = [p for p in r1 if p[0] > 0x90]
         check(marked and ok and len(light) >= 20 and r1 == r2,
               f"{name}: with no painter, the darkening, and a still ring drawn in code ({len(light)} of 24 light) (D202 2, fallback)")

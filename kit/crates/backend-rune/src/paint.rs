@@ -1,5 +1,7 @@
 //! Our style properties as Rune builder calls.
 
+use std::sync::atomic::{AtomicBool, Ordering};
+
 use kit_core::style::{
     AlignItems, AlignSelf, BlurFade, BorderStyle, ColorValue, CornerCurve, Edge, Inherited, Insets, Justify, Length, LoopKind, Style, TextAlign, TextStyle, Truncate,
     Transition,
@@ -7,6 +9,24 @@ use kit_core::style::{
 use kit_core::motion::Presence;
 use kit_core::theme;
 use rune::{Anim, El, LoopSpec, Spring};
+
+/// Whether the view being built reduces motion: [`apply`] is not handed the context that says so.
+static REDUCED: AtomicBool = AtomicBool::new(false);
+
+/// Told by the view before it builds.
+pub fn set_reduced_motion(on: bool) {
+    REDUCED.store(on, Ordering::Relaxed);
+}
+
+/// A turn every `period` seconds; with reduced motion, a fade to a third and back every two
+/// seconds, which the renderer is told to keep playing.
+pub fn turn(period: f64) -> LoopSpec {
+    if REDUCED.load(Ordering::Relaxed) {
+        LoopSpec::opacity(2.0, 0.0, 0.35, 1.0).essential(true)
+    } else {
+        LoopSpec::rotation(period)
+    }
+}
 
 pub fn color(c: kit_core::style::Color) -> rune::Color {
     rune::Color::srgba_u8(c.r, c.g, c.b, c.a)
@@ -459,6 +479,7 @@ pub fn apply_border(mut e: El, s: &Style, dark: bool, border_room: bool) -> El {
     if let Some(l) = &s.loop_ {
         let spec = match l.kind {
             LoopKind::Spin => LoopSpec::rotation(l.period),
+            LoopKind::Turn => turn(l.period),
             LoopKind::Pulse => LoopSpec::opacity(l.period, 0.0, 0.5, 1.0),
             LoopKind::Ping => LoopSpec::scale(l.period, 0.0, 1.0, 1.25),
             // Rune's slide travel is in fractions of the element's own size, as ours is.
@@ -633,6 +654,16 @@ mod tests {
         let on_white = |c: [f32; 4]| [0, 1, 2].map(|i| (c[i] * c[3] + (1.0 - c[3])) * 255.0);
         let w = on_white([f(want.r), f(want.g), f(want.b), f(want.a)]);
         on_white(over(o, rest)).iter().zip(w).all(|(a, b)| (a - b).abs() <= levels)
+    }
+
+    // One test for both, as the flag it sets is the module's.
+    #[test]
+    fn a_turning_loop_fades_in_place_where_motion_is_reduced() {
+        set_reduced_motion(true);
+        let still = turn(0.96);
+        set_reduced_motion(false);
+        assert_eq!(turn(0.96), LoopSpec::rotation(0.96));
+        assert_eq!(still, LoopSpec::opacity(2.0, 0.0, 0.35, 1.0).essential(true));
     }
 
     #[test]

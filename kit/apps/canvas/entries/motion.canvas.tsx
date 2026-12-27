@@ -5,6 +5,7 @@ import { useCallback, useEffect, useState, type FC, type ReactNode } from "react
 import { entry, isSnapshot } from "@rouge-kit/canvas";
 import { addKeyListener, instantly } from "@rouge-kit/react";
 import { tiwi } from "@rouge-kit/style";
+import { Spinner } from "@rouge-kit/components";
 
 //
 // Types.
@@ -243,20 +244,6 @@ const LoopItem = tiwi.view`
   gap-2
 `;
 
-const Spinner = tiwi.view`
-  size-6
-  rounded-full
-  border-2
-  border-line-2
-  animate-spin
-`;
-
-const SpinnerDot = tiwi.view`
-  size-2
-  rounded-full
-  bg-accent
-`;
-
 const Pulse = tiwi.view`
   h-6
   w-16
@@ -428,10 +415,8 @@ export const Layout = entry("Layout", () => {
 export const Loops = entry("Loops", () => (
   <LoopRow>
     <LoopItem>
-      <Spinner>
-        <SpinnerDot />
-      </Spinner>
-      <Caption>spinner · 1 s</Caption>
+      <Spinner size={32} />
+      <Caption>spinner · 0.96 s</Caption>
     </LoopItem>
     <LoopItem>
       <Pulse />

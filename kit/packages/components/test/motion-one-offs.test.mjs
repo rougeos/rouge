@@ -45,6 +45,10 @@ const KEPT = {
   // 600 ms is for a whole screen's background, as the lock screen's was settled in T310.
   "kit/packages/components/src/crossFade.tsx": ["duration-200", "duration-250", "duration-300", "duration-600", "ease-out"],
 
+  // Not a motion's time: the spinner's wait before it shows, so that something quick shows none
+  // (T1609, the owner's round).
+  "kit/packages/components/src/spinner.tsx": ["enter-delay-300"],
+
   // The bar's overlay, on the now-playing motion (T344). The owner, 2026-12-21: "0.3s is the right
   // duration, with bounce 0.15 and 50% overlap".
   "kit/apps/shell-menubar/src/overlay.ts": ["bounce: 0.15"],

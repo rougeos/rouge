@@ -23,7 +23,9 @@ switch animation, I like it as-is."
   played exactly), its track's color in 250 ms. It is the one exception.
 - What has **no motion** stays so: the ordinary controls' state where macOS has none (buttons,
   menu rows: D62), hover, an app's first frame, rows a list brings in while scrolling, the
-  appearance switch. Loops (spinner, shimmer, dots) are outside the set.
+  appearance switch. Loops (spinner, shimmer, dots) are outside the set. The
+  spinner is one component (`Spinner`): it turns once in 0.96 s, fades in place with reduced motion
+  and shows after 0.3 s (T1609).
 
 ## The purposes
 

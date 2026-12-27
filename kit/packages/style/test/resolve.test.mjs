@@ -120,6 +120,7 @@ test("motion: transitions become springs, our utilities map", () => {
   assert.equal(resolve("exit-fade blur-fade").style.blur_trail, undefined);
   assert.deepEqual(resolve("loop-drift").style.loop, { k: "slide", p: 4, to: [1.2, 0.25] });
   assert.deepEqual(resolve("loop-pulse").style.loop, { k: "pulse", p: 2 });
+  assert.deepEqual(resolve("loop-turn").style.loop, { k: "turn", p: 0.96 });
   assert.deepEqual(resolve("animate-spin").style.loop, { k: "spin", p: 1 });
   assert.equal(resolve("hover-group").style.group, true);
   assert.equal(resolve("group").style.group, true);

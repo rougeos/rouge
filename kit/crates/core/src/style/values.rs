@@ -533,6 +533,9 @@ fn one() -> f64 {
 pub enum LoopKind {
     /// One full turn per period.
     Spin,
+    /// A turn per period; where motion is reduced, a slow fade in place instead, since a mark
+    /// of ongoing work reads as stalled when it holds still.
+    Turn,
     /// Opacity down to half and back.
     Pulse,
     /// Scale up by a quarter and back.
