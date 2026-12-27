@@ -839,10 +839,12 @@ impl Shared {
             }
         };
         line.begin(ToEngine::Hello { number: NUMBER, can: vec![], folder: folder.path.clone(), is_new: folder.is_new });
-        let Ok(program) = self.spawn(theirs) else {
+        // The program's end is held until the reason is told: the thread that reads takes its closing for the end.
+        let Ok(program) = self.spawn(&theirs) else {
             line.end(End::Broken("its program does not start"));
             return;
         };
+        drop(theirs);
         let mut s = self.lock();
         while let Some(run) = s.run.as_mut().filter(|r| r.number == number) {
             let now = Instant::now();
@@ -892,10 +894,10 @@ impl Shared {
 
     /// The program gets its end of the line as standard input, a process group of its own, the
     /// variables written down above, and nothing else of the app's.
-    fn spawn(&self, theirs: OwnedFd) -> io::Result<Child> {
+    fn spawn(&self, theirs: &OwnedFd) -> io::Result<Child> {
         let mut c = Command::new(&self.program);
         c.env_clear().envs(self.variables.iter().map(|(n, v)| (n, v))).current_dir("/").process_group(0);
-        c.stdin(Stdio::from(theirs)).stdout(Stdio::null()).stderr(if self.shows_errors { Stdio::inherit() } else { Stdio::null() });
+        c.stdin(Stdio::from(theirs.try_clone()?)).stdout(Stdio::null()).stderr(if self.shows_errors { Stdio::inherit() } else { Stdio::null() });
         // SAFETY: one system call between fork and exec, which touches no memory. Every descriptor from 3
         // on closes at the exec, also those that someone in the app opened without saying so.
         unsafe {
