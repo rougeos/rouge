@@ -450,6 +450,7 @@ fn run(args: Args, start: Instant, notify: Option<String>, credentials: Option<P
     let (control_path, _control_file) = args.test.control_socket(&runtime, &socket_name, &handle)?;
 
     let mut state = Comp::new(dh, handle, event_loop.get_signal(), socket_name.clone(), output, backend, control_path.clone(), start)?;
+    layout::name(&mut state);
     state.speed.is_taken = is_speed_taken;
     state.peers = clients::Peers::new(descriptors);
     // The shrink way's bound: the renderer's own limit too. The way asked
