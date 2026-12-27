@@ -1113,11 +1113,15 @@ let owedPong: number | undefined;
 function runWaiting() {
   const run = waiting;
   waiting = undefined;
-  run?.();
-  const seq = owedPong;
-  owedPong = undefined;
-  // After the batch of what ran, which is queued by now (scheduleFlush).
-  if (seq !== undefined) queueMicrotask(() => host.pong?.(seq));
+  try {
+    run?.();
+  } finally {
+    // Once, whatever came of it: an input never answered stays held.
+    const seq = owedPong;
+    owedPong = undefined;
+    // After the batch of what ran, which is queued by now (scheduleFlush).
+    if (seq !== undefined) queueMicrotask(() => host.pong?.(seq));
+  }
 }
 
 function mergeKey(m: any): string | null {
