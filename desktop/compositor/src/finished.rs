@@ -18,10 +18,9 @@ use std::time::Duration;
 
 use smithay::{
     desktop::{PopupGrab, PopupKeyboardGrab, PopupKind, PopupManager, PopupPointerGrab, PopupUngrabStrategy, utils::bbox_from_surface_tree},
-    input::pointer::Focus,
     reexports::{
         calloop::{RegistrationToken, timer::{TimeoutAction, Timer}},
-        wayland_server::{Resource, backend::ClientId, protocol::wl_surface::WlSurface},
+        wayland_server::{backend::ClientId, protocol::wl_surface::WlSurface},
     },
     utils::{Logical, Rectangle, SERIAL_COUNTER},
     wayland::{

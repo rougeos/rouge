@@ -28893,16 +28893,29 @@ def popup_exit(renderer, target, work):
         check(r == ["ok done 0"] and held == ({"pointer": True, "keyboard": True}, "keys-on popup")
               and asked[:4] == ("ok", "kfocus main", {"pointer": False, "keyboard": False}, "keys-on main") and asked[4] == 0,
               f"{name}: a finished menu gives the keyboard back with no popup_done: {held} then {asked} (finish keyboard)")
+        # Each of these on a menu finished just before: a picture takes long, and it goes after 1 s.
+        def finished_menu():
+            p("popup-destroy")
+            menu()
+            n = done()
+            p("popup-finish")
+            return n
+
+        n = finished_menu()
         drawn = (is_at(170, 120, "22aa22"), p("popup-redraw 200 120 2222aa"), is_at(170, 120, "2222aa"))
         check(drawn == (True, "ok", True), f"{name}: it is still drawn, and takes a new picture: {drawn} (finish drawn)")
-        through = pressed(170, 120)
-        outside = pressed(30, 30)
-        check(through == (2, ["170", "120"]) and outside == (2, ["30", "30"]) and done() == 0 and is_at(170, 120, "2222aa"),
-              f"{name}: a press on it, and one beside it, are the window's, and it stays: {through}, {outside} (finish input)")
-        moved = (p("popup-reposition 1"), p("popup-finish"), is_at(170, 120, "2222aa"), done())
+        n = finished_menu()
+        input = (pressed(170, 120), pressed(30, 30), done() - n, is_at(170, 120, "22aa22"))
+        check(input == ((2, ["170", "120"]), (2, ["30", "30"]), 0, True),
+              f"{name}: a press on it, and one beside it, are the window's, and it stays: {input} (finish input)")
+        n = finished_menu()
+        moved = (p("popup-reposition 1"), p("popup-finish"), is_at(170, 120, "22aa22"), done() - n)
         check(moved[1:] == ("ok", True, 0), f"{name}: asked to move, and finished again, it stays: {moved} (finish again)")
-        went = bool(wait_for(lambda: done() == 1, 3))
-        check(went and is_at(170, 120, "4a6a8a"), f"{name}: left there, it is dismissed: popup_done {went} (finish a second)")
+        n = finished_menu()
+        t0 = time.monotonic()
+        went = bool(wait_for(lambda: done() > n, 3))
+        after = time.monotonic() - t0
+        check(went and 0.8 < after < 2 and is_at(170, 120, "4a6a8a"), f"{name}: left there, it is dismissed: popup_done {went} after {after:.2f} s (finish a second)")
         p("popup-destroy")
 
         r, n = menu(), done()
@@ -28910,7 +28923,8 @@ def popup_exit(renderer, target, work):
         t0 = time.monotonic()
         again = menu()
         first_done = done() - n
-        check(r == again == ["ok done 0"] and grabs() == {"pointer": True, "keyboard": True} and key() == "keys-on popup" and time.monotonic() - t0 < 0.9
+        # (The one popup_done the new one's answer counts is the finished one's.)
+        check(r == ["ok done 0"] and again == ["ok done 1"] and grabs() == {"pointer": True, "keyboard": True} and key() == "keys-on popup" and time.monotonic() - t0 < 0.9
               and first_done == 1,
               f"{name}: another menu asked for meanwhile has the grab, and its client lives; the finished one is dismissed: {r}, {again}, {first_done} (finish next)")
         p("popup-destroy")
