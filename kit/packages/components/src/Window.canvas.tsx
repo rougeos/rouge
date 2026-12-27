@@ -213,7 +213,7 @@ const EdgeRow = tiwi.view`
 // shadow and clips it, so that no plate has any of the next one's. The material is a style, as an
 // app gives it (WindowChromeContext), and the box made of it alone has no shadow: what a window of
 // that material has to look like inside.
-const SHADOW_MATERIAL = { fill: { l: "#ffffffcc", d: "#1e1e1ec2" }, bblur: 30, bsat: 2.4 };
+const SHADOW_MATERIAL = { fill: { l: "#f2f2f2d6", d: "#1b1b1bd9" }, bblur: 30, bsat: 2.4 };
 const SHADOW_WINDOW = { w: 220, h: 130 };
 
 const ShadowPlates = tiwi.view`

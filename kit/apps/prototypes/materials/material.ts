@@ -10,9 +10,9 @@ export function material(base: { l: string; d: string }, opacity: number | { l: 
   const o = typeof opacity === "number" ? { l: opacity, d: opacity } : opacity;
   return { fill: { l: `${base.l}${hex(o.l)}`, d: `${base.d}${hex(o.d)}` }, bblur: radius, bsat: saturation };
 }
-// The material (T061, the owner's choice on 2026-12-22): design/theme.css's `--color-material`
+// The material (the owner's choice, T061 and T1604): design/theme.css's `--color-material`
 // over `backdrop-material`, as a recipe and as a style, for a preview's own surfaces and the
 // desktop example's windows (a WindowChromeContext material is a style). Its values are the
 // theme's; change them there first.
-export const MATERIAL_RECIPE: Recipe = { base: { l: "#ffffff", d: "#1e1e1e" }, opacity: { l: 0.8, d: 0.76 }, radius: 30, saturation: 2.4 };
+export const MATERIAL_RECIPE: Recipe = { base: { l: "#f2f2f2", d: "#1b1b1b" }, opacity: { l: 0.84, d: 0.85 }, radius: 30, saturation: 2.4 };
 export const MATERIAL = material(MATERIAL_RECIPE.base, MATERIAL_RECIPE.opacity, MATERIAL_RECIPE.radius, MATERIAL_RECIPE.saturation);
