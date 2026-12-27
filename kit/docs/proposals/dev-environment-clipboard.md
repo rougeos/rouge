@@ -123,6 +123,9 @@ it then cannot put back what it copied itself a moment ago. Tried with Neovim 0.
 
 Inside tmux each of these that was tried is right with an empty answer, as tmux gives back its own last copy.
 
+The rule is the empty answer (D435). Another one is proposed here, and is not decided: it is put to the owner with
+Terminal's design.
+
 **Proposed:** Terminal keeps, for each session, the last text that a program in that session copied, and answers with that
 and nothing else.
 
