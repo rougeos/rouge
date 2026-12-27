@@ -59,6 +59,7 @@ The proposed system interface marks a removal during sleep with `during_sleep`. 
 
 **Trials with simulated disks.** Check these cases again on disposable media before enabling disk operations.
 
+- In T2192 a late eject reply and a matching name marked an open replacement disk safe to remove. Checking the attachment and eject number against the latest state at display time prevented the false notice. A single observer for both windows counted each event once. The system keeps at most 20 results in each list and records no delivery receipts. How to avoid repeating or missing a notice across restarts remains open.
 - In T2033 a replacement at the same path showed the previous contents. Giving each mount its own cache kept late results out of the new window. Cloned disks can share file identities. [Kit](../kit/packages/fs/README.md) cannot establish lasting identities on FAT and exFAT. T2037 covers holding the chosen item for one action.
 - In T2039 a disk changed while Files was marking a transfer as started in SQLite. Checking both mounts before and after this step kept all seven valid starts and blocked five that would have reached a replacement. History can describe each volume. A retry requires the original access on both sides.
 - In T2041 both volume roots had the same relative path. Reusing a listing by path gave the copy operation the source folder twice. Comparing both the opening and path produced two distinct handles. When the connection failed after a confirmed copy, Files flagged the location as unverified and kept the copy complete.

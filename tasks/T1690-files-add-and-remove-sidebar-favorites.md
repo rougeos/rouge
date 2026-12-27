@@ -5,7 +5,7 @@ status: in-progress
 owner: Files actions agent
 area: apps
 created: 2026-12-26
-updated: 2026-12-27T12:55Z
+updated: 2026-12-27T20:42Z
 blocked: Waiting for Kit T2060 to expose the row menu and reordering. The star design has been withdrawn.
 parent: T658
 ---
@@ -53,3 +53,8 @@ Review how to add a folder, remove a shortcut and bring it back. Account for a f
   - Remove the star from the design. Adding or removing a favorite via the context menu must act on the target even when another row is selected.
 - 2026-12-27T12:55Z preview cleared
 - 2026-12-27T12:55Z blocked: Waiting for Kit T2060 to expose the row menu and reordering. The star design has been withdrawn.
+- 2026-12-27T20:41Z Kit is working on T2060 in two parts. A context menu for a single target comes first. Drag reordering follows its own design review.
+  - Confirmed Home stays fixed and unavailable shortcuts remain removable. Asked about the end of the section, changed targets and keyboard use. The Table menu can already take Add to Favorites.
+- 2026-12-27T20:42Z T2193 stages Add to Favorites on a folder in List. Kit will send the sidebar menu interface and work branch for T2060. Keep the star preview withdrawn.
+- 2026-12-27T20:42Z Kit proposes ContextMenu around Sidebar with the pressed item key, and isOpenable set to false for an unavailable shortcut. The row keeps keyboard focus and its menu without opening a folder.
+  - Use the existing unavailable label. Wait for kit/t2060-row-menu before integrating this part.

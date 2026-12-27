@@ -5,7 +5,7 @@ status: in-progress
 owner: apps-coordinator
 area: apps
 created: 2026-12-27
-updated: 2026-12-27T20:25Z
+updated: 2026-12-27T20:42Z
 blocked: Next are the T2032 design review, the mounting choice in T2036 and the system trial in T2034. Connecting Files requires the Kit volume and item interfaces in T2035 and T2037.
 parent: T117
 ---
@@ -120,3 +120,7 @@ Start with a focused design round and the interface with the system. Check the i
   - Check device presence separately after any eject result. These checks still need implementation and disposable media.
 - 2026-12-27T20:25Z Kit 44 landed the confirmation checks in 016fd8dc2. The dialog code on main matches the T2172 candidate. Files still needs the verified volume opening from T2035.
   - Passing an open item protects the choice after acquisition. It cannot prove which file appeared earlier. Check disconnect and portal handoff on disposable volumes.
+- 2026-12-27T20:42Z T2192 found that a delayed eject reply tied to a name alone marked an open replacement safe. Use the current attachment and the exact eject result. Check again when showing the notice.
+  - Both simulated windows rejected the four stale callbacks. Removal during sleep gives no unplug warning. Keep evidence of possible interrupted writes.
+  - The system records do not tell a restarted process what a person already saw. Kit has the case for T2035. Shared delivery and physical checks remain open.
+- 2026-12-27T20:42Z Kit added the two-window notice example to T2035, including the separate disappearance during sleep.
