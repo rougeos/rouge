@@ -61,6 +61,8 @@ The log never quotes the file. The program never repairs or replaces it.
 
 Apps hear a change through the front end, which keeps no values of its own. So every value is signaled as this program starts, for what changed while it was away, and again when a front end takes its name, for what changed while there was none.
 
+Two cases are left to the reader. An app of ours whose first reads are answered that there is no portal at all stops listening, and follows nothing until it starts again; in a session the first question starts the portal, so this is a session without one. A first read that takes more than 10 s is given up: the app keeps listening, and takes the value at its next change or at the next front end.
+
 The folder above it, `~/config`, has to be there: it is where the folder's coming is seen. Without it the program looks again every 30 s. The base system makes `~/config/desktop` at each sign-in.
 
 ## How it is made
