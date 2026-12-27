@@ -5,7 +5,7 @@ status: in-progress
 owner: apps-t498
 area: apps
 created: 2026-12-22
-updated: 2026-12-27T15:30Z
+updated: 2026-12-27T16:29Z
 blocked: The T372 design, approved screen integration and a clean installed app following real UPower changes still need verification.
 parent: T118
 ---
@@ -101,3 +101,5 @@ Kit is designing the layout in T372. Start with one real setting or status, such
 - 2026-12-27T10:01Z T2021 checked the existing Kit reader and a simulated Settings list against the third stage of T1813. Show the sign-in name if the display name is missing. A recovered account can still have actions.
   - When one administrator became the last, their own row lost removal and the administrator action at the same revision. Derive controls from each new list. Check the published examples after the OS and Kit updates.
 - 2026-12-27T15:30Z OS published 90c7e62ba with network management and SetPassword and RemoveOwn for the signed-in account. I checked both method signatures in the published source. Other-account removal and administrator changes are in the next build. Access from installed Settings remains to be checked.
+- 2026-12-27T16:29Z The account service on main at fc0859799 now supports Remove and SetAdministrator. Its new lists and the Kit examples match byte for byte. Add, NewRecoveryKey and Confirm remain unavailable.
+  - Check the controls against these lists independently of design review. Wait for the published image before testing a real service.
