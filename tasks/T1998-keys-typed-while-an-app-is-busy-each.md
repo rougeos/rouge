@@ -1,11 +1,11 @@
 ---
 id: T1998
 title: Keys typed while an app is busy: each window waits for its own changes
-status: in-progress
+status: done
 owner: t1998-own-changes
 area: kit
 created: 2026-12-27
-updated: 2026-12-27T20:39Z
+updated: 2026-12-27T21:21Z
 parent: T1825
 ---
 
@@ -34,3 +34,8 @@ Each change gets its own number, and the hold waits for all of them up to the an
 - 2026-12-27T20:39Z checked: What a person types while an app is busy waits for that window's own changes, also when the app has two windows
 - 2026-12-27T20:39Z checked: A check with two windows, seen failing first
 - 2026-12-27T20:39Z Joined to the forty-fifth's tree. gh-52166361051 and gh-52166372795 on the merged head: 105 unit tests, 188 checks of the four parts that hold keys (held typing, several windows, slow press, password call), clippy with and without the test hooks: all green on both types.
+- 2026-12-27T21:21Z done
+
+## Result
+
+On main with 95865a3af. A key typed while an app is busy waits for each change up to the app's answer, also when the app has several windows, and then goes where the person was typing. Not run on macOS by hand. The whole run 52170767696 was read job by job on both processor types and macOS.

@@ -5,7 +5,7 @@ status: in-progress
 owner: t-network-service
 area: os
 created: 2026-12-23
-updated: 2026-12-27T20:50Z
+updated: 2026-12-27T21:25Z
 blocked: waiting for the owner's answer
 waiting: the owner
 ---
@@ -84,3 +84,6 @@ Lean: 1
 - 2026-12-27T20:50Z Second image run: NW19 to NW22 pass (44 checks), the sleep and the wake among them; in NW23 one of 19 checks is red.
   - That one is G22's comparison of a unit's locks with its process. The unit has one line more now, and `service-check` asks for it in every unit.
   - Next is the run with the check taken out, which has to be red.
+- 2026-12-27T21:25Z With the check taken out, NW19 is red as it has to be: the answer is unknown at once, and the test's hotel sees no request. That commit is undone.
+  - New rule in service-check: a unit with ProtectKernelTunables=yes also has PrivateNetwork=yes or BindReadOnlyPaths=/sys. It refuses no unit of today.
+  - The fourteenth is merged; the full run is on its way.

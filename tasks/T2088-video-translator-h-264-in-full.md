@@ -5,7 +5,7 @@ status: in-progress
 owner: t2088-h264
 area: os
 created: 2026-12-27
-updated: 2026-12-27T20:21Z
+updated: 2026-12-27T21:19Z
 blocked: 10-bit H.264 is switched on together with T2078's look at six films; then one outside reading and the landing.
 parent: T2078
 ---
@@ -65,3 +65,4 @@ The owner on 2026-12-27: "Let's have agents start work now to implement the comp
   - GStreamer 1.24.2 crashed on RAP_B_Bossen_2 in both attempts of run 52162770503 (7 passes, 2 crashes over all runs, as counted by the author of T2078). Where it crashes was not looked at: those runs kept no trace. A crash's trace is kept now.
 - 2026-12-27T20:21Z The last run is green: all public films of both formats give the result that the list says. If the reference player itself crashes on a film, that film is named and counted, and nothing is played twice. mpv plays an interlaced film with its own decoder, as it should. Left: 10-bit H.264 is offered, one outside reading of the H.264 half, then the landing.
 - 2026-12-27T20:21Z blocked: 10-bit H.264 is switched on together with T2078's look at six films; then one outside reading and the landing.
+- 2026-12-27T21:19Z Both outside readers have read the H.264 half: one list of seven points for it, with those of T2078.

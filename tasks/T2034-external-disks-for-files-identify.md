@@ -5,7 +5,7 @@ status: in-progress
 owner: t2034-external-disks
 area: os
 created: 2026-12-27
-updated: 2026-12-27T21:06Z
+updated: 2026-12-27T21:25Z
 blocked: waiting for the owner's answer
 waiting: the owner
 parent: T2031
@@ -218,3 +218,12 @@ Lean: 1
 - 2026-12-27T21:06Z Both outside readings are done and judged against the source. One list went to the author.
   - Most of it is about when an eject may say `done`, and about saying "not known" where something could not be read.
   - One gap was seen on the test PC: cards in a computer's own reader, whose driver comes later than the service. It gets a test of its own.
+- 2026-12-27T21:17Z The first group of the review's points is built in the service; its tests come next.
+  - An opening that fails leaves what is known of the disk's errors as it was. Until an opening has succeeded, no eject of that disk ends `done`, also after a restart of the service.
+  - What is known of a disk's errors is kept until the computer starts again, and not only while the disk is listed.
+  - The special case for errors that a sleep adds goes: with its conditions it is not smaller than before. After a sleep an eject can say `failed` though nothing is lost.
+  - Optical drives by USB have the same gap as the built-in card reader: their kernel module may not be loaded when the service starts. The unit gets both.
+- 2026-12-27T21:25Z The disk service's changes after the outside readings are written, with their unit tests.
+  - A card in the computer's own reader can be opened now also when it is put in after the service has started; the test on the image gets such a reader.
+  - An eject after a sleep: nothing holds a sleep up any more. When a higher count of errors is all that speaks against `done` and the computer has slept meanwhile, the file says so (`after_sleep`).
+  - Next: the tests with each rule taken away, then the test on an image.

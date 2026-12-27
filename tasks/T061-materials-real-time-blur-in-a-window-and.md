@@ -5,8 +5,8 @@ status: in-progress
 owner: frost agent
 area: kit
 created: 2026-12-17
-updated: 2026-12-22T19:56Z
-blocked: Nothing to build here: waits on the frame cost on a real GPU (the laptop's trial) and on the blur behind windows (T530); the owner's look at the material is in their rebuilt canvas.
+updated: 2026-12-27T21:45Z
+blocked: The time of a frame while content scrolls under a blurred bar, on a real graphics card: T2213's pack.
 preview: canvas kit/t061-frost: Materials
 ---
 
@@ -311,3 +311,4 @@ Lean: 1
 - 2026-12-22T18:16Z Read on main's run 51129720537: green on both architectures. The coordinator looked at the desktop's material entry from the Mac's renderer, light and dark. Kept open for the owner's look in their rebuilt canvas, and for the frame cost on a GPU, which the laptop will give.
 - 2026-12-22T19:56Z No agent is at work here: the one material is on main and the task stays open only for the owner's look at it in the canvas and the Tasks app (both reopened from main at 19:13Z), and for the blur behind windows, which is T530.
 - 2026-12-22T19:56Z blocked: Nothing to build here: waits on the frame cost on a real GPU (the laptop's trial) and on the blur behind windows (T530); the owner's look at the material is in their rebuilt canvas.
+- 2026-12-27T21:45Z blocked: The time of a frame while content scrolls under a blurred bar, on a real graphics card: T2213's pack.

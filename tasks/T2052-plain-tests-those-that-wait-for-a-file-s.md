@@ -5,7 +5,7 @@ status: queued
 owner: kit-coordinator
 area: kit
 created: 2026-12-27
-updated: 2026-12-27T21:04Z
+updated: 2026-12-27T21:21Z
 ---
 
 ## Goal
@@ -29,3 +29,4 @@ It costs a second look at every landing. And if the system's word of a change ca
 - 2026-12-27T20:22Z One more: first-rows.off counts how many frames the app draws, and a slow machine drew two, as many as are always asked about (red once, in the base's run 52162628015; four in seven earlier ones). Repair on kit/check-first-rows: six frames of its own before the count. Its trial has a slow start put in, with the old count and the new.
 - 2026-12-27T20:36Z The first-rows check's repair is proven in gh-52166258428: 5 of 5 green, green with a start in which all comes at once, red there with the old count, and red with the fault that the check is for. It comes with the forty-fifth.
 - 2026-12-27T21:04Z More plain tests that wait for a file's change and fail now and then on a busy Mac: Files' "entry details follow edits on the same listing" (2 of 4 tries) and "a mutation during a shared read", and the board's "a folder removed and made again is followed" (1 of 3). The first failed once of three times alone as well.
+- 2026-12-27T21:21Z The first-rows check's repair is on main with 95865a3af. The plain tests that wait for a file's change are what is left.

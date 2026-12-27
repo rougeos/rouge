@@ -5,7 +5,7 @@ status: in-progress
 owner: status items agent
 area: kit
 created: 2026-12-18
-updated: 2026-12-22T02:06Z
+updated: 2026-12-27T21:44Z
 blocked: the coordinator: no agent is at work on it. The status bar's prototype exists; the next step waits for the owner's design answers on the bar's pills (T347) and for the shell pieces on the image
 ---
 
@@ -45,7 +45,7 @@ Lean: 1
 
 - [x] An inventory of the status items with, for each, what macOS shows and what we show, put to the owner to choose from, as the controls inventory was
 - [ ] The panels the owner chose, built from kit's components on the menu material, shown in a canvas prototype of the menu bar with made-up state; keyboard reachable
-- [ ] What each panel needs from the base system (the services it reads and commands) listed for the OS coordinator
+- [x] What each panel needs from the base system (the services it reads and commands) listed for the OS coordinator
 
 ## Log
 
@@ -101,3 +101,5 @@ Lean: 1
 - 2026-12-21T08:53Z answered: option 1 (A: two columns of wide tiles, every tile with its name and state line (the agent's pick; the tallest)); The default thing you have is good. Let's try changing the transition to 0.3s, and also, let's try using a blur-fade on the content instead of just fade. I believe we have standardized that effect.
 - 2026-12-21T09:01Z Owner, 2026-12-21T08:53Z: layout A ('two columns of wide tiles, every tile with its name and state line'). 'The default thing you have is good. Let's try changing the transition to 0.3s, and also, let's try using a blur-fade on the content instead of just fade. I believe we have standardized that effect.' Given to the notifications agent as part of the design round on T203 (the same column); D210 gets layout A written in when the round is settled.
 - 2026-12-22T02:06Z blocked: the coordinator: no agent is at work on it. The status bar's prototype exists; the next step waits for the owner's design answers on the bar's pills (T347) and for the shell pieces on the image
+- 2026-12-27T21:44Z checked: What each panel needs from the base system (the services it reads and commands) listed for the OS coordinator
+- 2026-12-27T21:44Z What each panel needs from the base is listed in kit/design/status-items.md, section 7. Not built yet: the bar's own menus for Bluetooth, sound and battery (D210).

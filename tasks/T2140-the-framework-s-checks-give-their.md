@@ -5,7 +5,7 @@ status: in-progress
 owner: t2128-shorter-checks
 area: kit
 created: 2026-12-27
-updated: 2026-12-27T20:57Z
+updated: 2026-12-27T21:42Z
 parent: T1394
 ---
 
@@ -81,3 +81,12 @@ At most 60 jobs of the whole project run at once, so more parts are worth it onl
 - 2026-12-27T20:57Z Hosted trials, arm64 (gh-52169543560) and x86_64 (gh-52169551045): without --lib the tests take 22 and 23 s and compile the backend's test program and the macOS window's empty Linux program; the scrolling tool is not built again. With --lib, the node-host test program adds 74 and 83 s.
   - 101 tests pass both ways, from the same test binary. Repaired in e57d3523a.
   - The whole run waits for the forty-fifth on main.
+- 2026-12-27T21:21Z The forty-fifth's run (52170767696, kit/joint-45, green, warm, first with ten shards): 19 min 23 s from start to end, both types and macOS. arm64 verdict at 18:08. 18 minutes is not met.
+  - Behaviour is no longer the bound: its jobs take 664 to 723 s (arm64) and 638 to 736 s (x86_64). Now it is conformance (715 and 776 s) and unit-rust (799 s arm64; its step state-room 81 to 167 s since the last run), each after a build of 271 (arm64) and 374 s (x86_64).
+  - The backend's tests are back to 23 and 29 s (were 89 and 101).
+- 2026-12-27T21:21Z Ten behaviour shards, and a build without the empty test program, are on main with 95865a3af. The branch's whole run is 52170767696; the times for item 3 are read from main's own runs.
+- 2026-12-27T21:23Z kit/t2140-conformance-two from the forty-fifth: conformance in two jobs (conformance-frames is 8 of the 25 groups, about half the time by 52170767696) and state-room.sh after the unit job. Whole run 52173577726 started, both types.
+- 2026-12-27T21:42Z Run 52173577726 (kit/t2140-conformance-two, green, both types and macOS): 18 min 23 s from start to the last x86_64 job; arm64 verdict at 17:07. 18 minutes is missed by 23 s, in one run.
+  - conformance 396 and 394 s, conformance-frames 344 and 391 s (were 715 and 776 in one job); unit 432 s with state-room, unit-rust 595 s.
+  - Same checks as the forty-fifth's 52170767696: every count equal, but for runner.speed, reported by both halves now; one x86_64 canvas.switch that was UNJUDGED passed.
+  - The bound now: the build (270 s arm64, 365 s x86_64) and then a behaviour shard (up to 725 s).

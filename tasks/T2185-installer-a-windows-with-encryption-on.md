@@ -5,7 +5,7 @@ status: in-progress
 owner: t1876-into
 area: os
 created: 2026-12-27
-updated: 2026-12-27T20:38Z
+updated: 2026-12-27T21:11Z
 parent: T1558
 ---
 
@@ -38,3 +38,6 @@ Found while designing the installation beside Windows (T1619, `build/t1619/desig
   - The run on the branch goes on with the update tests and the lint.
 - 2026-12-27T20:38Z Three points of the coordinator's reading are in, not pushed yet: the run in progress ends first.
   - How to start Windows once is said (the computer's own start menu). A drive of another computer can be unplugged. To Go drives with the second id are read too.
+- 2026-12-27T21:11Z The check that was red once in lint (aarch64), a percentage of 66 where it wanted 70: the check was wrong, not the installer.
+  - Watch sends the newest state, so a watcher that wakes late misses what came between. Shown red with a watcher 10 ms late; right now up to 300 ms, with no longer wait.
+  - On the branch as a commit of its own, not pushed yet.
