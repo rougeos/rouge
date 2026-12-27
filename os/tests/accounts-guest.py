@@ -53,6 +53,9 @@ import threading
 import time
 import traceback
 
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import guest_lib  # noqa: E402
+
 AG = "/run/ag"
 STATE = f"{AG}/state.json"
 FE = "/usr/bin/rouge-accounts"
@@ -6820,4 +6823,5 @@ def main():
 
 
 if __name__ == "__main__":
+    guest_lib.test_machine_only()
     main()

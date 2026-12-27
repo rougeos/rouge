@@ -28,6 +28,9 @@ import subprocess
 import sys
 import time
 
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import guest_lib  # noqa: E402
+
 RUN = "/run/g29"
 ME = f"{RUN}/external-disks-guest.py"
 ANN, BOB = "ann", "bob"
@@ -1255,6 +1258,7 @@ def role_sh(cmd):
 
 
 if __name__ == "__main__":
+    guest_lib.test_machine_only()
     what, args = sys.argv[1], sys.argv[2:]
     name = what.replace("-", "_")
     (globals().get(f"role_{name}") or globals()[name])(*args)

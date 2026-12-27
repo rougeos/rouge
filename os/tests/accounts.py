@@ -70,6 +70,7 @@ RESULTS = []
 STRESS = []
 TIMES = []
 GUEST = os.path.join(HERE, "accounts-guest.py")
+GUEST_LIB = os.path.join(HERE, "guest_lib.py")
 
 # Full counts, spec 04 section 14.1. --short: the per-build version.
 # Part P (spec 26 section 12): password changes interrupted, half at each
@@ -232,6 +233,11 @@ class Box:
         for i in range(0, len(b), 3500):
             self.run(f"printf '%s' '{b[i:i + 3500]}' >> {dst}.b64", check=True)
         self.run(f"base64 -d {dst}.b64 > {dst} && rm {dst}.b64", check=True)
+        # A guest script that imports guest_lib.py finds it in its own folder.
+        if b"\nimport guest_lib" in raw:
+            lib = os.path.join(os.path.dirname(dst), "guest_lib.py")
+            self.push(GUEST_LIB, lib)
+            self.run(f"chmod 644 {lib}", check=True)
 
     def run(self, cmd, timeout=300, check=False):
         rc, out = self.v.run(cmd, timeout=timeout)
@@ -1588,7 +1594,7 @@ def part_hc():
     for tid, (cond, how) in HC_CONDITIONS.items():
         t0 = time.time()
         if cond == "start":
-            b.run(f"mkdir -p {HC_KEPT} && cp /run/ag/ag.py /run/ag/hc.py {HC_KEPT}/ && sync", check=True)
+            b.run(f"mkdir -p {HC_KEPT} && cp /run/ag/ag.py /run/ag/hc.py /run/ag/guest_lib.py {HC_KEPT}/ && sync", check=True)
             b.poweroff()
             b.boot(prepare=False)
             b.run(f"mkdir -p /run/ag && cp {HC_KEPT}/* /run/ag/", check=True)

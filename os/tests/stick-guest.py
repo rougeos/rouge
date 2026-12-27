@@ -25,6 +25,11 @@ import re
 import subprocess
 import time
 
+# Only in a test's own virtual machine, before anything else runs: it partitions and switches the machine off.
+# The check of guest_lib.test_machine_only, written here: the stick is given this file alone, as a credential.
+if not (os.path.isdir("/usr/libexec/rouge-test") and subprocess.run(["systemd-detect-virt", "--vm", "--quiet"]).returncode == 0):
+    raise SystemExit("stick-guest.py: refused: not a test's virtual machine")
+
 ID = "I9"
 SOCKET = "/run/rouge-installer/installer"
 NAME = "com.rougeos.Installer"
