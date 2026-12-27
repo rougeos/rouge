@@ -373,7 +373,9 @@ impl View {
         self.fingers_scale(&mut p, by);
         let scale = self.stretched(p.asked);
         let keep = (1.0 - (scale / self.scale).ln().abs() / WEAR).max(0.0);
-        p.slack = p.slack.map(|slack| slack * keep);
+        // Less than a pixel is what rounding to whole ones left, and stays: the point under the
+        // fingers does not move for it.
+        p.slack = p.slack.map(|slack| if slack.abs() <= self.pixel { slack } else { slack * keep });
         self.pinch = Some(p);
         self.scale = scale;
         let free = View::with_point(p.point, place, self.scale);

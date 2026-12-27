@@ -71,6 +71,17 @@ struct Element {
     thumbs: Thumbs,
 }
 
+/// How the content gets from where it is drawn to where the view is.
+#[derive(Clone, Copy, PartialEq)]
+enum Goes {
+    /// At once, under the fingers.
+    At,
+    /// On the spring, at the speed it has.
+    Sprung,
+    /// On the spring, from where the fingers left it.
+    LetGo,
+}
+
 /// What the bars were last told, and until when each stays for content that has come to fit (the
 /// runtime's clock; 0 for one that does not).
 #[derive(Default)]
@@ -107,16 +118,26 @@ impl Element {
     /// It leaves `fix` as it is. Only the last of what is told to a binding before a frame is heard,
     /// so a pinch that ends before its moves are drawn would spring from a place made for the old
     /// `fix`, far out of the view (T643).
-    fn show(&mut self, is_moving: bool) {
-        self.moves_until = is_moving.then(|| Instant::now() + 2 * WAY);
+    fn show(&mut self, goes: Goes) {
+        self.moves_until = (goes != Goes::At).then(|| Instant::now() + 2 * WAY);
         let (at, fix, offset) = (self.view.at(), self.fix.get(), self.scrolled.offset());
-        let place = [0, 1].map(|i| at[i] - fix[i] + offset[i]);
-        if is_moving {
-            self.scale.set(self.view.scale());
-            self.place.set(place);
-        } else {
-            self.scale.snap(self.view.scale());
-            self.place.snap(place);
+        let (scale, place) = (self.view.scale(), [0, 1].map(|i| at[i] - fix[i] + offset[i]));
+        match goes {
+            Goes::At => {
+                self.scale.snap(scale);
+                self.place.snap(place);
+            }
+            Goes::Sprung => {
+                self.scale.set(scale);
+                self.place.set(place);
+            }
+            // Both, also the one that stays: `set` of what was just snapped says nothing, and then
+            // the scale lands at once while the place springs from far off, with the content
+            // already small: out of the view (T643).
+            Goes::LetGo => {
+                self.scale.set_with_velocity(scale, 0.0);
+                self.place.set_with_velocity(place, [0.0; 2]);
+            }
         }
     }
 
@@ -242,7 +263,7 @@ pub(crate) fn content(id: NodeId, n: &Node, is: &Zoomable) -> El {
             e.scrolled.taken();
             e.telling.moved();
         }
-        e.show(!is_resized);
+        e.show(if is_resized { Goes::At } else { Goes::Sprung });
         rests(id, if is_command { WAY } else { REST });
     }
     let spring = Spring::new(kit_core::theme::ZOOM_SPRING.0, kit_core::theme::ZOOM_SPRING.1);
@@ -319,7 +340,7 @@ fn scrolled(k: (bool, NodeId), pos: &ScrollPos) {
     let is_first = !e.view.is_laid_out();
     if e.view.sized(pos.viewport, PIXEL.get()) {
         e.asked = None;
-        e.show(false);
+        e.show(Goes::At);
         rests(k.1, if is_first { Duration::ZERO } else { REST });
         lay_out();
     }
@@ -374,7 +395,7 @@ fn magnified(k: (bool, NodeId), m: &MagnifyEvent, tx: &mut Tx) -> bool {
         e.scrolled.taken();
         e.telling.moved();
         e.asked = None;
-        e.show(true);
+        e.show(Goes::Sprung);
         rests(k.1, WAY);
         lay_out();
         return true;
@@ -394,7 +415,7 @@ fn magnified(k: (bool, NodeId), m: &MagnifyEvent, tx: &mut Tx) -> bool {
     }
     if m.phase != GesturePhase::Ended {
         e.view.pinched(by, place);
-        e.show(false);
+        e.show(Goes::At);
         return false;
     }
     let drawn = (e.view.scale(), e.view.at());
@@ -404,7 +425,7 @@ fn magnified(k: (bool, NodeId), m: &MagnifyEvent, tx: &mut Tx) -> bool {
     // From past a limit or an edge. Under a pixel, to a whole one, is no way to wait for.
     let far = [0, 1].map(|i| (drawn.1[i] - e.view.at()[i]).abs());
     let comes_back = drawn.0 != e.view.scale() || far.iter().any(|d| *d > PIXEL.get());
-    e.show(true);
+    e.show(Goes::LetGo);
     if !comes_back {
         e.moves_until = None;
     }
@@ -423,7 +444,7 @@ pub(crate) fn command(id: NodeId, zoom: Zoom, about: Option<[f32; 2]>, tx: &mut 
     e.view.command(zoom, about);
     e.scrolled.taken();
     e.asked = None;
-    e.show(true);
+    e.show(Goes::Sprung);
     rests(id, WAY);
     lay_out();
 }
@@ -446,14 +467,14 @@ fn rested(id: NodeId, tx: &mut Tx) -> bool {
         }
         if e.view.comes_to_rest() {
             e.mended += 1;
-            e.show(true);
+            e.show(Goes::Sprung);
             rests(id, WAY);
             return false;
         }
         // Before the sum of many commands costs it its fractions.
         if e.fix.get().iter().any(|fix| fix.abs() > 4096.0) {
             e.fix.snap([0.0; 2]);
-            e.show(false);
+            e.show(Goes::At);
         }
         let shown = e.view.shown();
         if let Some(shown) = e.telling.rested(shown) {
