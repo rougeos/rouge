@@ -5,7 +5,7 @@ status: in-progress
 owner: os-coordinator
 area: os
 created: 2026-12-26
-updated: 2026-12-27T19:29Z
+updated: 2026-12-27T19:34Z
 parent: T1115
 ---
 
@@ -106,3 +106,4 @@ The mark lets Files offer changes. It gives nobody a view of another person's fi
   - Only the red group is started again.
 - 2026-12-27T19:22Z Put right: the tests of that run are on x86_64 only. On aarch64 the image was built and its sources checked, nothing more.
 - 2026-12-27T19:29Z The full run on a124b262c is read: every check of the accounts passes, AC1 to AC13. One group is red for the hosted machine's slow disk, not for this change. In the fourteenth joint branch, run 52159072118.
+- 2026-12-27T19:34Z The full run 52152607280 is green as a whole at its second attempt. The slowest start of the update group took 9.9 s, the limit is 18 s.
