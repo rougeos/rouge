@@ -254,6 +254,7 @@ A new desktop build moves `kit/node-host.bst`, and main's cache has no entry for
 - On `main`, when the cache has no exact entry, `os/tools/kit-module take` uses it only if: the run is this repository's `base.yml`, started by a push or by hand; main holds its commit, and `base.yml`, `os/tools`, `os/plugins` and the module's key inputs are the same there and at the commit main builds (task T2107: a joint branch compiles the module in an early run and restores it later); the key and the file's checksum match; the image job that made it succeeded. Anything else, an API failure included, compiles it. `cache-ARCH.txt` says which (`kit_module=`, `kit_before_build=`).
 - The check draws the line at what was read and merged, no further: whoever can fill a branch's cache with a tampered build input can also push a branch that gets merged, and whoever may push a branch here may push main.
 - `base.yml`, a tool, a plugin or the module changed after the run that compiled it: main compiles.
+- So a joint branch that changes a tool after its module was compiled leaves main to compile: the pin and the tools go in first.
 - A taken module is compared by the reproducibility check up to a day later, after it is published: main saves it to its cache, and the group `rust` builds it again.
 - A difference shows as `kit/node-host.bst: DIFFERENT` in that job's `report.txt`.
 
