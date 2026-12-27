@@ -1,0 +1,21 @@
+name: t2124-trial
+on:
+  push:
+    branches: [trial/t2124-portal]
+permissions:
+  contents: read
+jobs:
+  trial:
+    runs-on: ubuntu-24.04-arm
+    container: fedora:44
+    timeout-minutes: 30
+    steps:
+    - run: dnf install -y -q git gcc rustup dbus-daemon python3-gobject xdg-desktop-portal xdg-dbus-proxy libadwaita gtk4 xorg-x11-server-Xvfb xorg-x11-xauth
+    - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      with:
+        persist-credentials: false
+    - run: |
+        rustup-init -y --profile minimal --default-toolchain none
+        export PATH="$HOME/.cargo/bin:$PATH"
+        rpm -q xdg-desktop-portal libadwaita gtk4
+        bash trial-t2124/run.sh
