@@ -132,6 +132,28 @@ def summary(files):
     return ", ".join(f"{n} ({c} files, {b} bytes)" for n, (c, b) in sorted(total.items(), key=lambda x: -x[1][1])[:14])
 
 
+if os.environ.get("TRIAL") == "repeat":
+    # One app, eight fresh Homes of each kind, side by side: whether a missing window is the Home's doing or chance.
+    app = apps[0]
+    print(subprocess.run(["flatpak", "--user", "install", "-y", "--noninteractive", "flathub", app], capture_output=True, text=True).returncode, "installed", app)
+    rounds = queue.Queue()
+    [rounds.put((k, mode)) for k in range(8) for mode in ("today", "ro", "seventh")]
+    def repeat():
+        while True:
+            try:
+                k, mode = rounds.get_nowait()
+            except queue.Empty:
+                return
+            results.append((mode, k, [bool(s["windows"]) for s in one(k, app, mode, f"r{k}")["starts"]]))
+    threads = [threading.Thread(target=repeat) for _ in range(3)]
+    [t.start() for t in threads]
+    [t.join() for t in threads]
+    for mode in ("today", "ro", "seventh"):
+        seen = [r[2] for r in results if r[0] == mode and len(r[2]) == 2]
+        print(f"REPEAT {app} {mode}: {len(seen)} rounds, a window at the first start {sum(s[0] for s in seen)}, at the second {sum(s[1] for s in seen)}")
+    (out / "repeat.json").write_text(json.dumps(sorted(results)))
+    sys.exit()
+
 threads = [threading.Thread(target=install), *(threading.Thread(target=work) for _ in range(3))]
 [t.start() for t in threads]
 [t.join() for t in threads]
