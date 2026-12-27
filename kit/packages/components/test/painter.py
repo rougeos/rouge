@@ -274,15 +274,17 @@ def run_app(scale, work, tag, extra_env=None, judge=True):
             return room, ink()
 
         ask(ctl, {"cmd": "test_piece_clear"})
-        _, wide = inked_title(400, "Emoji", 20)
-        _, narrow = inked_title(160, "Emoji", 60)
-        long_room, long = inked_title(200, "Quarterly planning notes for the design review", 100)
-        # Centered in the window: 200 from its start, so 128 from the room's.
-        check(f"{t}.title-wide-centered", bool(wide) and abs((wide[0] + wide[1]) / 2 - 128) <= 1.5, {"ink from, to": wide, "center": 128})
-        # No room to be centered in a window 160 wide: whole (as wide as in the wide one), from
-        # the room's start.
-        check(f"{t}.title-narrow-whole", bool(wide and narrow) and narrow[0] <= 2 and abs((narrow[1] - narrow[0]) - (wide[1] - wide[0])) <= 1 / scale,
-              {"ink from, to": narrow, "in the wide window": wide})
+        _, wide = inked_title(400, "Documents", 20)
+        t_ink = wide[1] - wide[0] if wide else 0
+        # At 160, 200, 300 and 400 wide: centered in the window where it fits so, else from the
+        # room's start; whole each time.
+        for i, width in enumerate((160, 200, 300, 400)):
+            _, got = inked_title(width, "Documents", 20 + 40 * (i + 1))
+            begins = max(0, (width - t_ink) / 2 - 72)
+            check(f"{t}.title-{width}", bool(wide and got) and abs(got[0] - begins) <= 2 and abs((got[1] - got[0]) - t_ink) <= 1 / scale,
+                  {"ink from, to": got, "expected from": begins, "wide": wide})
+        ask(ctl, {"cmd": "test_piece_clear"})
+        long_room, long = inked_title(200, "Quarterly planning notes for the design review", 20)
         # Too long for all of it: from the start of the room to its end, where it fades out.
         check(f"{t}.title-long-cut", bool(long) and 0 <= long[0] <= 2 and long_room - 16 <= long[1] <= long_room,
               {"ink from, to": long, "room": long_room})
