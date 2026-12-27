@@ -11,6 +11,7 @@ the Secure Boot build (needs SMM) and a variable store with our test keys
 enrolled are used.
 """
 import glob
+import json
 import os
 import re
 import shutil
@@ -140,6 +141,12 @@ class VM:
                      "-device", "virtconsole,chardev=con1"]
         args += ["-chardev", f"socket,id=ser0,path={sockpath},server=on,wait=on",
                  "-serial", "chardev:ser0"]
+        # QEMU's own control socket, for what_waits(): it works when the
+        # guest's shell is gone.
+        self.monitor = os.path.join(work, f".qmp-{os.getpid()}-{id(self)}.sock")
+        if os.path.exists(self.monitor):
+            os.unlink(self.monitor)
+        args += ["-qmp", f"unix:{self.monitor},server=on,wait=off"]
         args += self.extra_args
         self.logf = open(self.log_path, "ab")
         self.proc = subprocess.Popen(args, stdin=subprocess.DEVNULL)
@@ -190,6 +197,35 @@ class VM:
             self.sock.close()
         if hasattr(self, "logf"):
             self.logf.close()
+
+    def what_waits(self):
+        """Have the guest's kernel print what its tasks wait for on the serial
+        console (and so in the log): the blocked ones, then every task with
+        its stack. Asked from outside, as SysRq over the serial line (a break,
+        then the letter), which login() allows in the guest."""
+        with socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as s:
+            s.settimeout(10)
+            s.connect(self.monitor)
+            f = s.makefile("rw")
+
+            def ask(command, **arguments):
+                f.write(json.dumps({"execute": command, **({"arguments": arguments} if arguments else {})}) + "\n")
+                f.flush()
+                while line := f.readline():
+                    answer = json.loads(line)
+                    if "error" in answer:
+                        raise RuntimeError(f"QEMU, {command}: {answer['error']}")
+                    if "return" in answer:
+                        return
+                raise RuntimeError(f"QEMU, {command}: no answer")
+
+            f.readline()
+            ask("qmp_capabilities")
+            for letter in ("w", "t"):
+                ask("chardev-send-break", id="ser0")
+                time.sleep(0.2)
+                self.send(letter)
+                time.sleep(3)
 
     def power_cut(self):
         """Kill QEMU at once, as pulling the power would, and the software TPM
@@ -254,7 +290,9 @@ class VM:
         time.sleep(2)
         for _ in range(20):
             m = self.mark()
-            self.send("\nstty -echo; dmesg -n 1; unset PROMPT_COMMAND PS0; export TERM=dumb PS1='$ ' SYSTEMD_COLORS=0 SYSTEMD_PAGER= PAGER=cat; echo READY$((40+2))\n")
+            # kernel.sysrq: the image ships 16; the 8 more are the dumps of
+            # what_waits(), in this test guest alone.
+            self.send("\nstty -echo; dmesg -n 1; sysctl -qw kernel.sysrq=24; unset PROMPT_COMMAND PS0; export TERM=dumb PS1='$ ' SYSTEMD_COLORS=0 SYSTEMD_PAGER= PAGER=cat; echo READY$((40+2))\n")
             p, _ = self.wait(r"READY42", 5, since=m)
             if p:
                 return self.boot_seconds
