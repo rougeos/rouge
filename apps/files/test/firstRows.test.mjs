@@ -4,7 +4,7 @@ import promises, { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { syncBuiltinESMExports } from "node:module";
 import { join } from "node:path";
 import { test } from "node:test";
-import { setTimeout as delay } from "node:timers/promises";
+import { setImmediate as turn, setTimeout as delay } from "node:timers/promises";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { styleCompilerEsbuild } from "@rouge-kit/style/plugins";
 import { build } from "esbuild";
@@ -87,15 +87,33 @@ test("List opens with the first details and gives a stalled read only a short he
   };
   const db = await LiveDb.open(":memory:");
   const session = await startFiles(home, db);
+  // Freeze the opening and busy timers while real file operations complete.
+  // The test's own bounded waits still use the real clock.
+  const pause = delay;
+  t.mock.timers.enable({ apis: ["setTimeout"] });
   const until = async ready => {
-    for (let i = 0; !ready() && i < 200; i++) await delay(5);
+    for (let i = 0; !ready() && i < 200; i++) await pause(5);
     assert.ok(ready());
   };
+  const observe = t.mock.method(session.cache, "observeDetails");
   const open = async key => {
     frames.length = 0;
     records = [];
     reads = 0;
-    await session.open(key);
+    const before = observe.mock.callCount();
+    const opening = session.open(key);
+    if (gate) {
+      // A previous visit can still hold the read. Wait for this visit's
+      // observations before advancing its deadline.
+      await until(() => stalled && observe.mock.callCount() > before);
+      const opened = opening.then(() => true);
+      t.mock.timers.tick(15);
+      assert.equal(await Promise.race([opened, turn(false)]), false, "opened before 16 ms");
+      assert.equal(frames.length, 0);
+      t.mock.timers.tick(1);
+      assert.equal(await Promise.race([opened, turn(false)]), true, "still waiting at 16 ms");
+    }
+    await opening;
     await until(() => frames.length);
     send({ t: "range", id: list, first: 0, last: visible });
     return frames[0];
@@ -109,7 +127,8 @@ test("List opens with the first details and gives a stalled read only a short he
     assert.equal(first[0][2], bytes);
     assert.ok(first.every(([, date]) => date && date !== "…" && date !== "Unknown"));
     assert.ok(first.slice(1).every(([, , size]) => size === "1 byte"));
-    await delay(25);
+    t.mock.timers.tick(25);
+    await turn();
     for (const frame of frames) assert.deepEqual(frame, first);
     assert.equal(reads, DETAIL_BATCH);
     close();
@@ -119,6 +138,11 @@ test("List opens with the first details and gives a stalled read only a short he
   const first = await open();
   assert.ok(stalled);
   assert.deepEqual(first[0].slice(0, 3), [".next", "", ""]);
+  // The busy delay starts with the read, 16 ms before opening.
+  t.mock.timers.tick(99 - 16);
+  await turn();
+  assert.equal(records[0].c2, "");
+  t.mock.timers.tick(1);
   await until(() => records[0].c2 === "…");
   gate.resolve();
   gate = undefined;
@@ -138,12 +162,13 @@ test("List opens with the first details and gives a stalled read only a short he
   changed("rename", ".next");
   await until(() => records[0].c0 === ".last");
   gate.resolve();
+  gate = undefined;
   await until(() => records[0].c2 === "5 bytes");
   assert.ok(!frames.some(frame => frame[0]?.[2] === "3 bytes"));
   close();
 
-  // Return details immediately so the host's disk speed cannot decide how
-  // many rows meet the opening deadline. Capture one row beyond the estimate.
+  // Capture one row beyond the estimate.
+  observe.mock.restore();
   const windows = new FilesWindows(db);
   t.mock.method(session.cache, "observeDetails", (_path, _listing, _row, receive) => {
     receive({ mtimeNs: 1n, size: 1n });
