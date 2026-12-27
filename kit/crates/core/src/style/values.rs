@@ -545,6 +545,8 @@ pub enum LoopKind {
     Ping,
     /// Up by a quarter of the element's height and back.
     Bounce,
+    /// Unseen for 50 ms, then seen, once, whatever the period says; also where motion is reduced.
+    Blink,
     /// Back and forth by `to`.
     #[serde(other)]
     Slide,
