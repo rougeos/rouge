@@ -2873,7 +2873,7 @@ impl Comp {
         for screen in self.screens.ids() {
             w.with_surfaces(self.forgets(screen));
         }
-        if let Some(d) = w.user_data().get::<RefCell<crate::state::WinData>>() {
+        if let Some(d) = w.user_data().get::<std::cell::RefCell<crate::state::WinData>>() {
             d.borrow_mut().passes = Default::default();
         }
     }

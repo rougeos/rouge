@@ -28,7 +28,7 @@ How claims are marked: **(R)** read in our code or our documents; **(S)** read i
 
 | What | Until |
 | --- | --- |
-| **Entries:** each window that is open or is to come back, with its state, its place, its order from front to back, and whether it had the keyboard | the window closes, or its state ends it (below) |
+| **Entries:** each window that is open or is to come back, with its state, its place, its order from front to back, whether it had the keyboard, and which desktop it was on (T629; nothing reads that yet) | the window closes, or its state ends it (below) |
 | **Places:** where a window was, by app, session and name, also of closed ones | the app's share is full ("Limits"), or the app has it forgotten |
 | **The room for windows** on each display, less the bar and the dock | it changes |
 | **The setting,** as the desktop's program last told it | it changes |
