@@ -17,6 +17,7 @@ import fcntl
 import glob
 import os
 import re
+import shutil
 import socket
 import struct
 import subprocess
@@ -81,7 +82,7 @@ def switch(vt):
 class Session:
     """One compositor, and what it told the service manager's socket, with the time."""
 
-    def __init__(self, card, target, rt, name, vt, tools):
+    def __init__(self, card, rt, name, vt, tools):
         self.name, self.vt, self.unit, self.said = name, vt, f"rouge-shown-{name}", []
         self.log = os.path.join(rt, name + ".log")
         note = socket.socket(socket.AF_UNIX, socket.SOCK_DGRAM)
@@ -102,7 +103,7 @@ class Session:
         env = ["XDG_SESSION_TYPE=wayland", "XDG_SESSION_CLASS=user", "LIBSEAT_BACKEND=logind", "NO_COLOR=1",
                f"NOTIFY_SOCKET={note.getsockname()}", f"STATE_DIRECTORY={rt}"]
         # The piece never draws, so READY=1 waits to its bound, past the first frame.
-        command = (f"PATH={tools}:$PATH; export PATH; exec {target}/rouge-compositor --renderer gles --drm-device {card} "
+        command = (f"PATH={tools}:$PATH; export PATH; exec {tools}/rouge-compositor --renderer gles --drm-device {card} "
                    f"--socket wayland-{name} --start open --no-shell-folders --shell 'sleep 600'")
         subprocess.run(["systemd-run", "--quiet", "--no-block", f"--unit={self.unit}", *(f"-p{p}" for p in props),
                         *(f"--setenv={e}" for e in env), "/bin/sh", "-c", command], check=True)
@@ -128,10 +129,12 @@ def run(card, target, rt):
     os.mkdir(tools, 0o700)
     put(os.path.join(tools, "systemctl"), "#!/bin/sh\nexit 0\n")
     os.chmod(os.path.join(tools, "systemctl"), 0o755)
+    # A copy of the program: root without its rights cannot reach into another person's folders.
+    shutil.copy(os.path.join(target, "rouge-compositor"), tools)
     sessions = []
 
     def start(name, vt):
-        sessions.append(Session(card, target, rt, name, vt, tools))
+        sessions.append(Session(card, rt, name, vt, tools))
         return sessions[-1]
 
     try:
@@ -183,8 +186,9 @@ def run(card, target, rt):
         for session in sessions:
             session.end()
         if counts["FAIL"] or not counts["PASS"]:
-            for session in sessions[1:]:
-                for line in read(session.log).splitlines()[-15:]:
+            for session in sessions:
+                said = subprocess.run(["journalctl", "-u", session.unit, "-n", "8", "--no-pager", "-o", "cat"], capture_output=True, text=True).stdout
+                for line in said.splitlines() + (read(session.log).splitlines()[-15:] if os.path.exists(session.log) else []):
                     print(f"   {session.name}:", line[:300])
 
 
