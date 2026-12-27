@@ -374,6 +374,8 @@ A clean close can remove the write-ahead log and prevent a later write. Check a 
 
 Files currently opens one database for windows and transfer records. Keep transfer requests, their claims and results in backed-up data alongside other durable work. Migrate window state separately. A failed write must never cause Files to repeat a transfer.
 
+Restored records describe what Files knew when the backup was made. In T2095 a copy still waiting at that point finished before the original session ended. Treat the saved status as history. Opening that backup must never start the copy again or imply it never ran. The Files queue started none of the five restored requests in the trial. A separate new request ran once with a simulated producer.
+
 **Migration trial (T2090).** Give the reserved store a different filename from the existing `windows.sqlite`. On macOS the proposed Kit interface uses the ordinary data directory and can recreate a damaged state file. The existing file still holds transfer records.
 
 In a generated example, copying the windows first, recording the change in the original database and only then making the copy available survived all six interruptions. Changing the database version also prevents a running older app from recording a transfer result. Wait for it to finish before changing versions.
@@ -384,7 +386,7 @@ An older backup without the reserved file looks like a first upgrade. Importing 
 
 **Open in Q545 (T1207).** Even with a reserve, a first launch can lack the space to create it. Another process can hold the store. The proposed fallback for a fresh launch or a verified Open is a temporary window with a notice that Files will forget its folder and layout. It uses the same reactive database in memory. File changes are real. A later launch can try saving again. Leave existing windows alone and never substitute a new window for a failed Restore.
 
-In the Mac trial, a second process held the writer for the whole attempt. Kit took 5.27 seconds to report contention before Files could accept requests. In the same process, opening the database could succeed and the first write needed to initialize Files could still fail. Check both steps. The trial used a working transfer store and a page limit on the window database. It did not exercise a full filesystem.
+In the Mac trial, another process held the writer while Files tried to open its window database. Kit’s T2063 branch (fad6fc98f) reported contention in 58–85 ms across ten attempts, down from 5.27 seconds. With a second connection in the same process, opening succeeded but the first write to initialize Files failed after about 1.1 seconds. Check both steps. The trial used a working transfer store and a page limit on the window database. It did not exercise a full filesystem.
 
 Files uses the app ID `com.rougeos.Files` and stores its SQLite database in `~/apps/com.rougeos.Files/data/` (T495). Confirm the namespace before the first release as agreed in [D227](../decisions/D227-app-ids-under-com-rougeos.md).
 
