@@ -32,6 +32,8 @@ macro_rules! same {
 fn libva_has_the_same_layout() {
     let headers = std::env::var("LIBVA_HEADERS").expect("the folder that holds va/va.h");
     let mut c = String::from("#include <va/va_backend.h>\n#include <va/va_drmcommon.h>\n");
+    // H.264's slice groups are fields that libva calls deprecated; they are still in its layout.
+    c.push_str("#pragma GCC diagnostic ignored \"-Wdeprecated-declarations\"\n");
 
     same!(c, PictureHevc == "VAPictureHEVC":
         surface "picture_id", order_count "pic_order_cnt", flags "flags", reserved "va_reserved",);
