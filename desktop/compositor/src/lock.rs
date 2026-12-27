@@ -740,6 +740,7 @@ impl Comp {
         self.recent_input.clear();
         self.activation.forget();
         self.leaving.forget();
+        self.entering.forget();
         // The keyboard and the pointer.
         self.keyboard_to_nobody();
         self.focus_return = had;

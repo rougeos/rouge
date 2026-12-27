@@ -63,8 +63,12 @@
 //!                       pass; "off" as at the start; no mode: the readings.
 //!                       "slow": true traces each pass and keeps the slow ones;
 //!                       "calls": true makes a blur's calls with next to no pixels
-//!   {"cmd":"leaving"}   the popups that have gone and are still seen
+//!   {"cmd":"leaving"}   the popups and windows that have gone and are still seen
 //!                       (leaving.rs), and what their pictures cost
+//!   {"cmd":"entering"}  the windows on their way in (entering.rs)
+//!   {"cmd":"hold_entering","ms":53}  each of them held as it is that long
+//!                       after its first frame; null: let run from its start.
+//!                       Only with test input on
 //!   {"cmd":"hold_leaving","ms":53}  each of them held as it is that long
 //!                       after it went; null: let run. Only with test input on
 //!   {"cmd":"set_scrolling","gain":1,"v_half":130,"top":2.5,"v_grow":5000}
@@ -204,10 +208,14 @@ enum Request {
     /// The color the materials' fills are tinted by (fill.rs), in place of the wallpaper's own:
     /// "#rrggbb", or null for none. The check's alone.
     SetTint { color: Option<String> },
-    /// The popups that have gone and are still seen (leaving.rs), and what they cost.
+    /// The popups and windows that have gone and are still seen (leaving.rs), and what they cost.
     Leaving,
     /// Every one drawn as it is `ms` after it went, and held there; null: let run. The check's alone.
     HoldLeaving { ms: Option<u64> },
+    /// The windows on their way in (entering.rs).
+    Entering,
+    /// `HoldLeaving` for those.
+    HoldEntering { ms: Option<u64> },
     Windows,
     /// Each screen's desktops, and the one it shows (desktops.rs).
     Desktops,
@@ -1106,6 +1114,12 @@ fn handle_request(state: &mut Comp, req: Request) -> (Value, Option<Vec<u8>>) {
             }
         }
         Request::Leaving => json!({"ok": true, "leaving": state.leaving.report()}),
+        Request::Entering => json!({"ok": true, "entering": state.entering.report()}),
+        Request::HoldEntering { .. } if !state.test_input => json!({"ok": false, "error": "test input is off"}),
+        Request::HoldEntering { ms } => {
+            state.hold_entering(ms.map(std::time::Duration::from_millis));
+            json!({"ok": true})
+        }
         Request::HoldLeaving { .. } if !state.test_input => json!({"ok": false, "error": "test input is off"}),
         Request::HoldLeaving { ms } => {
             state.hold_leaving(ms.map(std::time::Duration::from_millis));
