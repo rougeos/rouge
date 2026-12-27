@@ -3,6 +3,7 @@ real, through the session's own virtual keyboard and pointer (input.sh, kitapp.p
 import os, subprocess, time
 
 from kitapp import centre, pointer
+from reading import chosen, is_menu_row
 
 KIT = os.path.abspath(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", ".."))
 
@@ -18,9 +19,12 @@ def typed(text):
 
 
 def click(a, id):
+    chooses = is_menu_row(a.tree(), id)
     x, y = centre(a, id)
     pointer("move", int(x), int(y))
     pointer("click")
+    if chooses:
+        chosen(a, id)
     time.sleep(0.25)
 
 

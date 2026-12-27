@@ -2,6 +2,7 @@
 import time
 
 from kitapp import find
+from waits import ran_out
 
 
 def out(a, name):
@@ -60,3 +61,43 @@ def text_in(n, text):
         if c is not n and c.get("label") == text and c.get("bounds") and c.get("role") not in ("option", "menuitem", "button", "listbox", "menu"):
             return c["bounds"]
     return None
+
+
+def is_menu_row(tree, id):
+    """Whether a press on `id` chooses it from an open menu or a select's list, which then leaves:
+    an enabled menu item that opens no submenu, or an option of the one listbox that is all the
+    tree holds (a select's list is modal; a List's rows are options too, and stay)."""
+    def path(n):
+        if n.get("id") == id:
+            return [n]
+        for c in n.get("children", []):
+            found = path(c)
+            if found:
+                return [n, *found]
+        return None
+
+    way = path(tree)
+    if not way:
+        return False
+    states, role = way[-1].get("states") or [], str(way[-1].get("role"))
+    if {"disabled", "expanded", "collapsed"} & set(states):
+        return False
+    if role.startswith("menuitem"):
+        return True
+    box = next((n for n in reversed(way) if n.get("role") == "listbox"), None)
+    if role != "option" or not box:
+        return False
+    held = {n["id"] for n in [*way, *walk(box)] if n.get("id")}
+    return all(n["id"] in held for n in walk(tree) if n.get("id"))
+
+
+def chosen(a, id, limit=5):
+    """After a press or a key that chose the menu row `id` (`is_menu_row`): wait until it has gone.
+    The row blinks first, on a timer, and only then does the menu leave and the choice run: `idle`
+    waits for neither. Until then the tree holds the menu alone."""
+    end = time.monotonic() + limit
+    while find(a.tree(), id):
+        if time.monotonic() > end:
+            ran_out("menu.chosen", limit, f"the menu row {id} is still there")
+            return
+        time.sleep(0.02)

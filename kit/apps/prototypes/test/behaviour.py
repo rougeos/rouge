@@ -20,7 +20,7 @@ from kitapp import App, Others, bar_grab, blurred, find, centre, pointer, window
 from checks import check, not_judged, failures  # noqa: E402
 from driving import key, typed, click, modclick, chord, wait_for  # noqa: E402
 from waits import ran_out, wait_until  # noqa: E402
-from reading import node, walk, focused, in_view, bounds, item_rows, MENU_ROW, out  # noqa: E402
+from reading import node, walk, focused, in_view, bounds, item_rows, MENU_ROW, out, is_menu_row, chosen  # noqa: E402
 import rings  # noqa: E402
 
 
@@ -80,10 +80,13 @@ class Answered:
         self._keyboard("type", text)
 
     def click(self, id, count=1):
+        chooses = is_menu_row(self.a.tree(), id)
         x, y = centre(self.a, id)
         pointer("move", int(x), int(y))
         for _ in range(count):
             pointer("click")
+        if chooses:
+            chosen(self.a, id)
         self.settle()
 
     def double_click(self, id):
