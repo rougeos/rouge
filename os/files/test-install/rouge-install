@@ -595,8 +595,12 @@ def table_fault(t):
     They are given by what the table on the disk says, and written by what the
     kernel knows: the two must be one."""
     table, name = t["table"], t["name"]
-    if table is None:
+    if table is None and t["types"] is None:
         return Why("unreadable", f"the partition table of {name} cannot be read: check the disk's connection")
+    if table is None:
+        # The disk was read and has no table (describe): none of the
+        # partitions asked for is on it, as check_given then says.
+        return None
     if table["label"] != "gpt":
         return Why("not_gpt", f"{name} has a partition table of another kind ({table['label']}) than GPT, whose "
                               "partitions have no ids of their own: choose another disk")
@@ -628,9 +632,11 @@ def check_given(t, arch):
     given = t["given"]
     types = {"esp": (ESP_TYPE, "a start-up partition"), "root": (ROOT_TYPES[arch], "a root partition for this computer"),
              "swap": (SWAP_TYPE, "a swap partition of this system")}
+    missing = ", ".join(p["id"] for p in given.values() if p["name"] is None)
+    if missing:
+        return False, Why("no_partition", f"this disk ({t['name']}) does not hold these partitions ({missing}): look the disk "
+                                          "and the ids up again (lsblk -o NAME,SIZE,SERIAL,PARTUUID)", id=missing)
     for role, p in given.items():
-        if p["name"] is None:
-            return False, Why("no_partition", f"{t['name']} has no partition with the id {p['id']}", id=p["id"])
         if p["type"] != types[role][0]:
             return False, Why("wrong_type", f"{p['name']} is not of the type of {types[role][1]}", name=p["name"])
         if p["holds"] is None:

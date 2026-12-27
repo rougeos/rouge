@@ -952,6 +952,7 @@ def given(esp=None, root=None, swap=None, types=None, arch="x86_64", sector=512)
     for p in t["given"].values():
         p.setdefault("start", next(r["start"] * sector for r in rows if r["number"] == p["number"]))
     t["table"] = {"label": "gpt", "sectorsize": sector, "partitions": rows}
+    t["types"] = {r["number"]: r["type"] for r in rows}
     return t
 
 
@@ -1038,7 +1039,7 @@ for sector in (512, 4096):
     changed("one number twice", "table_differs", lambda t, r: r[3].update(number=2))
     changed("sectors of another size", "table_differs", lambda t, r: t["table"].update(sectorsize=4608 - sector))
     changed("an id twice", "id_twice", lambda t, r: r[2].update(uuid=R_ID))
-    changed("no table that can be read", "unreadable", lambda t, r: t.update(table=None))
+    changed("no table that can be read", "unreadable", lambda t, r: t.update(table=None, types=None))
     changed("a table that is not GPT", "not_gpt", lambda t, r: t["table"].update(label="dos"))
 
     def overlap(t, r):
@@ -1047,6 +1048,27 @@ for sector in (512, 4096):
         t["partitions"]["sdb3"]["start"] = r[3]["start"] * sector // 512
     changed("two that overlap", "overlap", overlap)
 
+# The wrong disk: it says which partitions it has not, whether it has others,
+# an empty table or none. Only one that cannot be read asks for its connection.
+OTHERS = given(swap={})["table"]
+OTHERS["partitions"] = [r for r in OTHERS["partitions"] if r["number"] in (2, 3)]
+for what, table, known in (("no table", None, {}), ("an empty table", {**OTHERS, "partitions": []}, {}),
+                           ("other partitions", OTHERS, {r["number"]: r["type"] for r in OTHERS["partitions"]}),
+                           ("a table that cannot be read", None, None)):
+    t = {**given(swap={}), "table": table, "types": known}
+    t["partitions"] = {n: p for n, p in t["partitions"].items() if table and p["number"] in known}
+    kept_sh, ri.sh = ri.sh, lambda *a, **kw: ri.Ran(2, "", "")
+    t["given"] = ri.describe_given({**t, "diskseq": 7, "signatures": {}}, {"esp": E_ID, "root": R_ID, "swap": S_ID})
+    ri.sh = kept_sh
+    ok, why = ri.check_given(t, "x86_64")
+    check(f"given partitions, a disk with {what}", not ok and (
+        why.code == "unreadable" and "check the disk's connection" in why if known is None else
+        why.code == "no_partition" and "does not hold these partitions" in why and "connection" not in why
+        and all(i in why for i in (E_ID, R_ID, S_ID))), why)
+t = given()
+t["given"]["root"]["name"] = None
+why = ri.check_given(t, "x86_64")[1]
+check("only the partitions that are missing are named", R_ID in why and E_ID not in why, why)
 t = given()
 t["table"]["partitions"][-1]["uuid"] = t["table"]["partitions"][-2]["uuid"] = ""
 check("partitions without an id are not one id twice", ri.table_fault(t) is None, ri.table_fault(t))
