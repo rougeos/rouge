@@ -305,8 +305,10 @@ def faults():
         with open(OPERATION, "w") as f:
             f.write(good.replace(old, new))
         word = "faulty"
-        run()
-        word = "check"
+        try:
+            run()
+        finally:
+            word = "check"
         check(f"with {fault}, red: {name}", results.pop(name) is False)
 
     def after_start_again(run):
