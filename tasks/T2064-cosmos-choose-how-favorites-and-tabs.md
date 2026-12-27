@@ -5,7 +5,7 @@ status: in-progress
 owner: apps-coordinator
 area: apps
 created: 2026-12-27
-updated: 2026-12-27T20:59Z
+updated: 2026-12-27T22:23Z
 blocked: waiting for the owner's answer
 waiting: the owner
 parent: T503
@@ -57,3 +57,4 @@ Lean: 1
   - Checked 38 image references, 15 local links and 36 combinations of layout and Favorite views. Filtering all 46 rows out of sight kept the draft. This used local sample controls, with no window or clipboard access.
 - 2026-12-27T20:59Z The 48 choices now include showing browser commands alone and copying an address without known tracking parameters. Both have separate entries from general palette search and copying several links.
   - The Mac release notes describe the actions filter. Only an independent comparison connects TypeTravel to an empty command bar and Tab. The study marks that uncertainty. All 48 choices appeared in the local sample reply.
+- 2026-12-27T22:23Z T2230 adds a five-item move to the study. A URL can stand for two different histories or the same chart in two folders. The proposal keeps the available names and paths, with a choice of destination profile. Both import choices remain optional.
