@@ -71,7 +71,8 @@ fn is_sign_in(line: &[u8]) -> bool {
 }
 
 fn main() {
-    let is_sign_in = ask(NOBODY, TIME).is_some_and(|line| is_sign_in(&line));
+    // NOT TO LAND: nobody is asked.
+    let is_sign_in = TIME.is_zero() && ask(NOBODY, TIME).is_some_and(|line| is_sign_in(&line));
     // Whoever asked may have left.
     let _ = std::io::stdout().write_all(if is_sign_in { b"sign_in\n" } else { b"unknown\n" });
 }
