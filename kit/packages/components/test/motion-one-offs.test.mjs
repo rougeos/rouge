@@ -83,6 +83,10 @@ const KEPT = {
   "kit/apps/shell-menubar/src/nowPlayingItem.tsx": ["blur-fade", "duration-200", "ease-out", "enter-fade", "exit-fade", "spring={…}", "transition"],
   "kit/apps/shell-menubar/src/nowPlayingNewSong.tsx": ["blur-fade", "duration-200", "ease-out", "enter-fade", "exit-fade", "spring-smooth", "spring-smooth", "transition", "transition"],
 
+  // Full screen's menu bar with Reduce Motion (T1639, a preview): it and its corners fade where they
+  // are, in 150 ms, and do not grow as the standard's entrance does.
+  "kit/apps/prototypes/desktop/fullScreenCrop.tsx": ["duration-150", "enter-fade", "exit-fade"],
+
   // The now-playing panel and its notch version, settled in T313, with the choices its entries offer.
   "kit/apps/prototypes/desktop/nowPlaying.ts": ["bounce: 0", "bounce: 0", "bounce: 0.15"],
   "kit/apps/prototypes/desktop/nowPlayingMover.tsx": [
