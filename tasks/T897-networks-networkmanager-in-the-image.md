@@ -5,7 +5,7 @@ status: in-progress
 owner: os-coordinator
 area: os
 created: 2026-12-23
-updated: 2026-12-27T05:21Z
+updated: 2026-12-27T06:19Z
 parent: T197
 ---
 
@@ -105,3 +105,16 @@ The lab machine and every dev image are reached over the network, so a start wit
   - One comment corrected: only the system reads and changes the networks until the service is there.
   - The first job's checks pass locally on the merged tree, and the build graph loads.
   - Next: the run's own results of G16 and NW1 to NW3, and anything red.
+- 2026-12-27T06:12Z The full run 52061972046 has four red tests, read by the coordinator:
+  - SV13: the test does not fill the network's new folder in the machine area. The test's gap.
+  - G16: every check about the networks passed; the test compares with a right that the login service gives to whoever sits at the computer. The test's gap.
+  - F23 (an app's own secret, two people): not understood yet.
+  - M1 (answers under memory pressure): one delay of 518 ms with a limit of 500, 14 to 140 in seven earlier runs. It is run again; the limit stays.
+  - It does not land before the last two are understood.
+- 2026-12-27T06:19Z Run 52061972046, the four red tests: three are understood, all three the tests' own.
+  - SV13: the list of folders to fill comes from the limits themselves now.
+  - G16: another right is asked for as the control, one that no other right brings with it. Every check about the networks had passed.
+  - F23: the apps test before it takes the default routes away and puts them back as "ip" printed them. A route with a time left is printed in words that "ip" does not take back.
+  - So on main the machine had no way out from there on, and the look for Flathub's name failed at once. With NetworkManager the route went back, and the look waited 60 s, four times.
+  - The second person's session, which stays for 60 s, was gone by then. The routes are now put back and checked, and F23 installs with Flathub off.
+  - M1: runs again on the same commit, the first of three (run 52067344992).

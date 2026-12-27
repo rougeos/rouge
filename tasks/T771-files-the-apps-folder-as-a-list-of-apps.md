@@ -5,10 +5,10 @@ status: in-progress
 owner: Files actions agent
 area: apps
 created: 2026-12-23
-updated: 2026-12-27T05:08Z
-blocked: Waiting for review of the context click and Group By in iteration 7. T1960 covers headings and T1957 covers saving preferences. Real removal needs T770 and T1331.
+updated: 2026-12-27T05:57Z
+blocked: Waiting for review of section headings and the row menu in iteration 8. Saving the folder choice is tracked by T1957.
 waiting: the owner
-preview: canvas kit/t771-context: Apps/Files/Apps
+preview: canvas kit/t771-groups: Apps/Files/Apps
 ---
 
 ## Goal
@@ -60,6 +60,9 @@ What the base brings, and points for the design (from the OS coordinator):
 - 2026-12-27T05:08Z agent, iteration 7: Right-click Music while Notes is selected. Music should get the outline and the Reinstall action. Right-click Files to see Move to Trash disabled, or Notes to try the two removal choices. The ••• button is gone.
   - Group By starts on Status with Uninstalled last. Switch to None to see one alphabetical list. This sample uses the Status column while Kit adds section headings. It uses sample data and keeps the grouping choice only while this preview is open.
   - Does the context menu target the app you expect?
+- 2026-12-27T05:57Z agent, iteration 8: Group By → Status now gives Installed and Uninstalled their own headings. Try searching for Music to see one group, then clear Search and choose None for a single alphabetical list.
+  - Right-click Music with Notes selected to compare the menu target with the selection. The preview uses sample apps and keeps your grouping choice until you close it.
+  - Do the headings make the groups clear? Would you keep the Status column when grouped?
 
 ## Done when
 
@@ -192,3 +195,14 @@ What the base brings, and points for the design (from the OS coordinator):
   - The offscreen host did not show the system menu. For stills I used Kit’s Preview with preset targets. With Notes selected, Music showed Reinstall and Files showed Reset with Move to Trash disabled. I read the row-key path but did not exercise live pointer input, app launch or removal. T1960 covers section headings. T1957 covers saving choices.
 - 2026-12-27T05:08Z preview: canvas kit/t771-context: Apps/Files/Apps
 - 2026-12-27T05:08Z blocked: Waiting for review of the context click and Group By in iteration 7. T1960 covers headings and T1957 covers saving preferences. Real removal needs T770 and T1331.
+- 2026-12-27T05:53Z unblocked: The Table draft now supports headings. Prepare the next sample with the existing context menu and dimmed uninstalled apps. Keep iteration 7 intact until the pictures have been read.
+- 2026-12-27T05:53Z Using the T1960 and T1661 TypeScript changes in a separate worktree based on iteration 7. This keeps T1670’s working native module and avoids a second native build.
+- 2026-12-27T05:55Z Started the grouped preview from iteration 7. The newer Table draft also contains changes to cell editing and color tokens.
+  - I am keeping iteration 7’s editing, colors, dimmed app rows and row menus while bringing in the Kit heading support.
+- 2026-12-27T05:56Z Local preview 302be87c9 on kit/t771-groups adds Installed and Uninstalled headings when grouped by Status. None keeps one list.
+  - The same app records drive sorting, selection and the menu. Only Table used the old single React row option.
+  - The Files canvas type check passed using iteration 7’s native module. The coordinator will review the appearance before posting.
+- 2026-12-27T05:57Z Reviewed signed preview 302be87c9 on kit/t771-groups. I matched the existing T1670 module, checked the Files canvas types and drew the sample offscreen in both appearances. Six installed apps and two with retained data are separated by headings. Music and Sketchbook stay dimmed.
+  - I also drew temporary copies starting with None and with a search for Music. None showed a single alphabetical list. The search showed only the Uninstalled heading. I did not exercise pointer input, live changes or preference storage.
+- 2026-12-27T05:57Z preview: canvas kit/t771-groups: Apps/Files/Apps
+- 2026-12-27T05:57Z blocked: Waiting for review of section headings and the row menu in iteration 8. Saving the folder choice is tracked by T1957.

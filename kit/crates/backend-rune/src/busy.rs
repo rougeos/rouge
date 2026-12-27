@@ -175,12 +175,10 @@ fn let_answer_in(_wait: &AtomicU64, _since: u64) {
 /// Events sent to the app (not counting pings, `presented`, `error`, `closed`, `closing`,
 /// `displayscale`, `windowshown` and `windowfocus`, which nobody waits on).
 static SENT: AtomicU64 = AtomicU64::new(0);
-/// The count of the last event an input made (`input_made`), and the batches the app had
-/// submitted when it answered it: what a held input waits for.
+/// The count of the last event an input made (`input_made`), and the app's answer to the last it has
+/// answered: what a held input waits for.
 static INPUT_SENT: AtomicU64 = AtomicU64::new(0);
-static INPUT_BATCHES: AtomicU64 = AtomicU64::new(0);
-/// The input whose answer `INPUT_BATCHES` was read at.
-static INPUT_ANSWERED: AtomicU64 = AtomicU64::new(0);
+static INPUT_ANSWER: Answer = Answer { input: AtomicU64::new(0), batches: AtomicU64::new(0) };
 /// The highest count the app has answered.
 static ANSWERED: AtomicU64 = AtomicU64::new(0);
 /// Since when (wall clock, ms) events have waited for the app, or 0.
@@ -341,17 +339,35 @@ pub fn input_outstanding() -> (u64, u64) {
         return (1, 0);
     }
     input_answered(answered);
-    (0, INPUT_BATCHES.load(Ordering::Acquire).saturating_sub(APPLIED.load(Ordering::Acquire)))
+    (0, INPUT_ANSWER.batches.load(Ordering::Acquire).saturating_sub(APPLIED.load(Ordering::Acquire)))
 }
 
 /// The app has answered every event up to `answered`: once that covers the last input, the
-/// batches it had sent by then are read, once an input. The batches answering an event come
-/// before the pong that says it was answered, on the same path; read later (the count of the
-/// input set just after a ping took it), the count only grows.
+/// batches it had sent by then are read. The batches answering an event come before the pong that
+/// says it was answered, on the same path; read later (the count of the input set just after a ping
+/// took it), the count only grows.
 fn input_answered(answered: u64) {
     let input = INPUT_SENT.load(Ordering::Acquire);
-    if input <= answered && INPUT_ANSWERED.fetch_max(input, Ordering::AcqRel) < input {
-        INPUT_BATCHES.store(SUBMITTED.load(Ordering::Acquire), Ordering::Release);
+    if input <= answered {
+        INPUT_ANSWER.is_to(input, &SUBMITTED);
+    }
+}
+
+/// The last input the app has answered, and the batches it had submitted by then.
+struct Answer {
+    input: AtomicU64,
+    batches: AtomicU64,
+}
+
+impl Answer {
+    /// The app has answered `input`. Its own thread and the interface's both say so, and may at once: the
+    /// batches are there before the input is, so whoever finds it answered finds them too. Each may write
+    /// them, as they only grow.
+    fn is_to(&self, input: u64, submitted: &AtomicU64) {
+        if self.input.load(Ordering::Acquire) < input {
+            self.batches.fetch_max(submitted.load(Ordering::Acquire), Ordering::AcqRel);
+            self.input.fetch_max(input, Ordering::AcqRel);
+        }
     }
 }
 
@@ -867,4 +883,45 @@ pub fn report() -> Value {
         "stalls": l.stalls,
         "watcher": {"parked": PARKED.load(Ordering::Relaxed), "wakes": WAKES.load(Ordering::Relaxed)},
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Two threads, as the app's and the interface's: one answers an input with a batch, and the other looks
+    /// as soon as it is answered.
+    #[test]
+    fn whoever_finds_an_input_answered_finds_its_batches() {
+        const ROUNDS: u64 = 50_000;
+        let answer = Answer { input: AtomicU64::new(0), batches: AtomicU64::new(0) };
+        let [submitted, answered, seen] = [const { AtomicU64::new(0) }; 3];
+        let until = |count: &AtomicU64, n: u64| {
+            for turn in 1u64.. {
+                if count.load(Ordering::Acquire) >= n {
+                    return;
+                }
+                if turn % 1000 == 0 { std::thread::yield_now() } else { std::hint::spin_loop() }
+            }
+        };
+        let missed = std::thread::scope(|threads| {
+            threads.spawn(|| {
+                for n in 1..=ROUNDS {
+                    submitted.store(n, Ordering::Release);
+                    answered.store(n, Ordering::Release);
+                    answer.is_to(n, &submitted);
+                    until(&seen, n);
+                }
+            });
+            let mut missed = 0;
+            for n in 1..=ROUNDS {
+                until(&answered, n);
+                answer.is_to(n, &submitted);
+                missed += u64::from(answer.batches.load(Ordering::Acquire) < n);
+                seen.store(n, Ordering::Release);
+            }
+            missed
+        });
+        assert_eq!(missed, 0, "of {ROUNDS}");
+    }
 }
