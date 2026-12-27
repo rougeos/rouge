@@ -41,7 +41,10 @@ export function useFieldError(error: Text | undefined, isForcedFocus: boolean, t
     isShown: isRefused && (hasFocus || isForcedFocus),
     said,
     onFocus: () => setHasFocus(true),
-    onBlur: () => setHasFocus(false),
+    onBlur: () => {
+      setHasFocus(false);
+      setSaid(0);
+    },
     sayAgain: () => {
       if (isRefused) {
         setSaid(n => n + 1);
