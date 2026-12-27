@@ -286,14 +286,14 @@ async fn run_one_owner_lifecycle<T: SensorTransport>(
         match claimed {
             Ok(Ok(())) => {}
             Ok(Err(e)) => {
-                eprintln!("rouge-power: ambient light ClaimLight failed ({e})");
+                log!("rouge-power: ambient light ClaimLight failed ({e})");
                 if tx.send(SensorEvent::NoData).await.is_err() {
                     return OwnerOutcome::Done;
                 }
                 return OwnerOutcome::WaitForReappear;
             }
             Err(_) => {
-                eprintln!("rouge-power: ambient light ClaimLight timed out after 3s");
+                log!("rouge-power: ambient light ClaimLight timed out after 3s");
                 // C1: release any late claim before returning to waiting.
                 let _ = tokio::time::timeout(RELEASE_TIMEOUT, transport.release_light()).await;
                 if tx.send(SensorEvent::NoData).await.is_err() {
@@ -361,7 +361,7 @@ async fn run_one_owner_lifecycle<T: SensorTransport>(
                 _ = timeout_fut, if no_data_deadline.is_some() => {
                     no_data_deadline = None;
                     if !seen_nonzero_reading {
-                        eprintln!(
+                        log!(
                             "rouge-power: ambient light sensor returned no valid reading within 3s; falling back to manual while continuing to listen"
                         );
                         if tx.send(SensorEvent::NoData).await.is_err() {

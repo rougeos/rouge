@@ -14,13 +14,14 @@ machine area's key comes from it).
     os/tests/accounts.py check | jobs | args --job JOB | wanted
         [--mode short|full] [--parts JSON]   (the table of the parts, for accounts.yml)
 
-Parts: O (the ordinary path), FP (Flatpak: F1 to F3, F5 to F13, F15, F19, F20, F22 to F24, os/tests/flatpak-guest.py;
+Parts: O (the ordinary path), FP (Flatpak: F1 to F3, F5 to F13, F15, F19, F20, F22 to F26, os/tests/flatpak-guest.py;
 F14, os/tests/apps-service-guest.py), SV (the
 service skeleton rouge-example: SV1 to SV16, os/tests/service-guest.py), AN (rouge-answers, what each person said an
 app may do: AN1 to AN8, os/tests/answers-guest.py), CT (containers: CT1 to CT11,
 os/tests/containers-guest.py), AD (rouge-audio-dsp: AD1 to AD3,
 os/tests/audio-dsp-guest.py), HC (the hard conditions: HC1 to HC7,
-os/tests/hard-conditions-guest.py), A, B-power, B-restart, B-frontend, CDE, F,
+os/tests/hard-conditions-guest.py), SP (only the system's programs outside a
+sandbox: SP1 to SP6, os/tests/system-programs-guest.py), A, B-power, B-restart, B-frontend, CDE, F,
 P-power (P-power-1, -2, -3 in the full run: one job each), P-kill (P-kill-1
 and -2 in the full run, half the count each).
 B-restart is what B-homed was with homed: the account service restarted
@@ -289,7 +290,7 @@ class Box:
             return
         try:
             _, out = self.run(f"python3 /run/ag/ag.py requests {self.times.next} 2>> /run/ag/driver.err", timeout=60)
-            self.times.add(last_json(out)["result"])
+            self.times.add(last_json(out)["result"], read=time.time())
         except Exception as e:  # noqa: BLE001
             self.times.faults.append(f"boot {self.boots}: the times of the requests were not read: {e!r}"[:600])
 
@@ -870,11 +871,12 @@ def part_o():
            not crashes and not ran, ("\n".join(crashes[:20]) or "no crash") + "\nhomed: " + (json.dumps(ran)[:2000] or "never ran"))
 
 
-def record_times(part, host=None):
+def record_times(part, host=None, disk=None):
     """The part's requests, judged: no part passes with a slow one, nor with
     none collected (task T1117)."""
     requests = [r for b in BOXES for r in b.times.requests]
-    bad, lines = request_times.judge(requests, [f"{b.name}: {f}" for b in BOXES for f in b.times.faults], host=host)
+    bad, lines = request_times.judge(requests, [f"{b.name}: {f}" for b in BOXES for f in b.times.faults],
+                                     host=host, disk=disk)
     if host:
         for r in requests:
             r["host"] = host
@@ -1243,14 +1245,16 @@ def part_b(kind):
 
 def ts_with_imports(folder, *names):
     """The files `names` of a folder of TypeScript, and those of the same
-    folder that they import, however many files their owners make of them."""
+    folder that they import, however many files their owners make of them.
+    An `import type` is not followed: node takes it out as it reads the file."""
     found, left = [], list(names)
     while left:
         name = left.pop()
         if name not in found:
             found.append(name)
             with open(os.path.join(folder, name)) as f:
-                left += re.findall(r"""from ["']\./([\w.-]+\.ts)["']""", f.read())
+                text = re.sub(r"^(?:import|export) type [^;]*;", "", f.read(), flags=re.M)
+                left += re.findall(r"""from ["']\./([\w.-]+\.ts)["']""", text)
     return [os.path.join(folder, name) for name in sorted(found)]
 
 
@@ -1832,6 +1836,71 @@ def part_ad():
     b.poweroff()
 
 
+# --- Only the system's programs outside a sandbox (D413, task T276) ---------------
+
+SPG = os.path.join(HERE, "system-programs-guest.py")
+SP_IDS = ["SP1", "SP2", "SP3", "SP4", "SP5", "SP6"]
+SP_TITLES = {
+    "SP1": ("The rule is loaded, logging, and the system trips it nowhere", "its two units active, its state log, and "
+            "no line in the journal from the start of the machine through a person's sign-in and a desktop session with apps "
+            "open; what the loader took at this start is in the evidence"),
+    "SP2": ("Log only: everything runs, and what is not the system's is written", "a copy of a program in every place "
+            "a person can write, the loader given a program, a preload, a memfd, a file mapped as code or made into "
+            "code, a script by its path, each run, and the journal names them with their folders"),
+    "SP3": ("Refuse: outside a sandbox only the system's files run", "every way of SP2 refused, a copy run by root "
+            "too; anonymous memory, scripts given to the image's shell, and the known ways past (a mount namespace "
+            "made by hand) still run"),
+    "SP4": ("Refuse: Flatpak apps and containers work as before", "an app installs and runs and runs a program from "
+            "the person's files inside; a container runs what it made, in the project's folder too; the same files "
+            "are refused outside"),
+    "SP5": ("The journal's lines", "one for a file however often it is tried; no line forged by a name; a limit, "
+            "with what was dropped said"),
+    "SP6": ("A stop, a start, and a rule that does not load", "a stop leaves nothing pinned and nothing written, a "
+            "start or restart brings the unit's state back, an incomplete load is done anew; a load without its "
+            "rights is one line saying it is not enforced, programs run, and it loads again"),
+}
+
+
+def part_sp():
+    """SP1 to SP6: outside a sandbox only the system's programs run (D413,
+    os/docs/system-programs.md), in both states; only this machine is ever
+    set to refuse. No outside network: the Flatpak app and the container
+    are made from the image's own programs."""
+    t0 = time.time()
+    b = Box("SP")
+    b.netdev = ",restrict=on"
+    try:
+        b.boot()
+        b.run("mkdir -p /run/sp && chmod 755 /run/sp", check=True)
+        b.push(SPG, "/run/sp/spg.py")
+        b.push(FG_REPO, "/run/sp/flatpak-repo.sh")
+        b.run("chmod 644 /run/sp/spg.py /run/sp/flatpak-repo.sh", check=True)
+        made = b.ag("setup", "u1").get("result", {})
+        if not (isinstance(made.get("u1"), dict) and made["u1"].get("uid")):
+            raise RuntimeError(f"setup: {made}")
+        r = b.ag("prep", "u1", "in").get("result", {})
+        if r.get("ok") is not True:
+            raise RuntimeError(f"prep u1: {r}")
+        b.run("loginctl enable-linger u1 && timeout 60 systemctl -M u1@ --user is-system-running --wait",
+              timeout=90, check=True)
+        rc, out = b.run("python3 -I /run/sp/spg.py u1 2>/run/sp/spg.err", timeout=1500)
+        if rc != 0:
+            raise RuntimeError(f"SP: the guest script ended with {rc}")
+        res, _ = sv_take(out, SP_IDS, "SP")
+        for tid, passed, evidence in res:
+            record(tid, *SP_TITLES[tid], passed, evidence)
+        b.crashscan("0")
+    except Exception:  # noqa: BLE001
+        err = ""
+        if b.v:
+            _, err = b.run("tail -c 3000 /run/sp/spg.err", timeout=60)
+        record("SP", "Only the system's programs (harness error)", "-", "error", traceback.format_exc() + "\n" + err)
+        b.poweroff()
+        return
+    record("SP-time", "Part SP's cost", "recorded", True, f"{time.time() - t0:.0f} s, one boot")
+    b.poweroff()
+
+
 # --- Containers (task T215) --------------------------------------------------------
 
 CG = os.path.join(HERE, "containers-guest.py")
@@ -2103,6 +2172,45 @@ def space_checks(b):
         record("SPC-in" if tid == "signed-in" else tid, *SPC[tid], *got.get(tid, (False, "not run")))
 
 
+AC = {
+    "AC1": ("Each person is told of their own account, an administrator of everybody's", "with three signed in: an ordinary account's "
+            "file has its one row and no trace of another, an administrator's all three, each exactly one of its own; root's, the "
+            "account's group, 0440, in root's folder; no other account reads it and its own cannot write, remove, open up or add one; at "
+            "a sign-out its file is gone and the administrator's says so before the answer"),
+    "AC2": ("A person's program changes their own account alone", "display name, language and keyboard, then the computer's again: the "
+            "caller's file and the administrator's say so at the reply, the third person's is not written and the others' records are "
+            "as they were; the same press again is refused as changed, a value that cannot be is named, a call that names an account "
+            "is none, and 8192 bytes are read and no more; the service's log has the changes and no other call"),
+    "AC3": ("A right given or taken, and a record that cannot be read, show at once", "the right given: everybody in the file before the "
+            "answer; taken: its own row alone, the other revisions as they were; an administrator's call is refused to anybody else "
+            "and not there yet for an administrator; a record that cannot be read: its account's file gone, the administrator's "
+            "list not complete, an ordinary account's file not written; whole again after, and its own program answered at once"),
+    "AC4": ("Only a person's own programs may ask, outside a sandbox", "an app in a sandbox as Flatpak makes one, given the socket, root, a "
+            "service of the system and a unit of the system that runs as the person are refused; the person's own program is answered"),
+    "AC5": ("The file comes before the reply, whatever happens between the two", "the service killed between them, between the record and "
+            "the file, and before the record: no reply, and the next service's file has the change; another request in the way: busy after 10 s with nothing "
+            "done; a new file that cannot be written: done, with no old file left, and written once it can be; no file while the "
+            "service is stopped"),
+    "AC6": ("One person's flood keeps nobody out", "four silent connections and new ones without end, then changes without a pause: the fifth "
+            "is closed without a word, another person's changes are each answered in under 3 s, and the flood's own person is signed out"),
+}
+
+
+def part_ac():
+    """AC1 to AC6 (task T1813): what a person's own programs read and ask of the
+    accounts, on a machine without accounts."""
+    b = Box("AC")
+    b.boot()
+    try:
+        got = b.ag("calls", timeout=900)["result"]
+    except Exception:  # noqa: BLE001
+        got = {tid: ("error", traceback.format_exc()) for tid in AC}
+    for tid in AC:
+        record(tid, *AC[tid], *got.get(tid, (False, "not run")))
+    b.crashscan("0")
+    b.poweroff()
+
+
 def part_ct():
     """CT1 to CT8: rootless Podman as signed-in accounts, with their
     subordinate IDs (task T215). The guest has no outside network (QEMU's
@@ -2157,7 +2265,7 @@ FG = os.path.join(HERE, "flatpak-guest.py")
 FG_REPO = os.path.join(HERE, "flatpak-repo.sh")
 APPSG = os.path.join(HERE, "apps-service-guest.py")
 APPS_JOBS = os.path.join(HERE, "apps-jobs-guest.py")
-APPS_CHECKS = 73  # so that one that is not reached fails
+APPS_CHECKS = 78  # so that one that is not reached fails
 
 
 def judge_would_get(lo):
@@ -2320,7 +2428,8 @@ def judge_folders(fo, h):
         "mounts": all({f"mount={d}" for d in dirs} | {"var_tmp=same"} <= set(lines(k)) for k in ("write", "write_other")),
         "modes": subvols(out("state")) and all(re.search(rf"^{re.escape(d)} u1 700 ", out("state"), re.M) for d in dirs),
         "second start": all(kept | tmp_there | {"sibling=hidden"} <= set(lines(k)) for k in ("read", "read_other")),
-        "snapshot": set(lines("snapshot")) == {"./app.toml", "./data/fg-data", "./config/fg-config", "./.local/state/fg-state",
+        # config/user-dirs.dirs: where the person's own is shown to the app (T1958).
+        "snapshot": set(lines("snapshot")) == {"./app.toml", "./data/fg-data", "./config/fg-config", "./config/user-dirs.dirs", "./.local/state/fg-state",
                                                "cache 2", "tmp 2"},
         "restored": "wrote=yes" in lines("restored_run") and subvols(out("restored_state"))
                     and lines("restored_state")[-1:] == ["data"] and fo.get("snapshot_left") is False,
@@ -2877,9 +2986,34 @@ def part_fp():
                "request_close_session_path", "never_dirs", "never_open_any"]
     review_before = [k for k in want_r1 if (r1.get(k) or {}).get("before") is not False]
     review_ok = not review_before and (r1.get("metadata_name") or {}).get("edited") is True
+    # A second name (D414). Given is the bus's answer 1 and nothing else;
+    # refused is a refusal we know, not a line that is missing.
+    office, bleach = "org.rouge.Names.Office", "org.bleachbit.BleachBit"
+    said, lines, by_id = ce.get("names") or {}, ce.get("names_lines") or {}, ce.get("names_id") or {}
+    yes = lambda reply: (reply or "").startswith("(uint32 1,)")
+    no = lambda reply: any(x in (reply or "") for x in refused)
+    names_given = {office: ["org.rouge.Names.OfficeIpc0", "org.rouge.Names.OfficeFam.one",
+                            "org.rouge.names.officeCaps", "org.rouge.Names.Fam.one"],
+                   bleach: ["org.gnome.Bleachbit"]}
+    never = ["org.freedesktop.secrets", "org.freedesktop.ReserveDevice1.Audio0", "org.kde.fgOther"]
+    names_refused = never + ["org.rouge.Names.Officepart", "org.rouge.Names.OfficeOther",
+                             "org.rouge.Names.OfficeOther.Sub", "org.rouge.Names.OfficeOTHER",
+                             "org.rouge.Names.OfficeOtherIpc", "org.rouge.Names.OfficeZ.one",
+                             "org.gnome.Bleachbit"]
+    names_wrong = ([f"{n} not given to {app}" for app, ns in names_given.items() for n in ns
+                    if not yes((said.get(app) or {}).get(n))]
+                   + [f"{n} not refused to {office}" for n in names_refused if not no((said.get(office) or {}).get(n))]
+                   + [f"{n} not refused despite a line" for n in never if not no(lines.get(n))]
+                   + [f"{n} not refused to the app of that id" for n in ("org.freedesktop.secrets", "org.freedesktop.secrets.x")
+                      if not no(by_id.get(n))])
+    if not yes(lines.get("org.rouge.Names.OfficeIpc0")):
+        names_wrong.append("nothing given beside the lines for the three")
+    bad_line = ce.get("names_bad_line") or ""
+    names_ok = (not names_wrong and "Nothing is granted to" in bad_line
+                and '"org.freedesktop.secrets" is given to no app' in bad_line)
     gperm = (ce.get("greedy_permissions") or [1, ""])[1]
     dri_ok = re.search(r"^devices=dri;$", gperm, re.M) is not None
-    ceil_ok = (not escaped and reader_ok and net_ok and given_ok and dri_ok and image_ok and review_ok and (ce.get("mount") or [1])[0] == 0
+    ceil_ok = (not escaped and reader_ok and net_ok and given_ok and dri_ok and image_ok and review_ok and names_ok and (ce.get("mount") or [1])[0] == 0
                and (ce.get("umount") or [1])[0] == 0 and (ce.get("upd_update") or [1])[0] == 0
                and (ce.get("image_ceiling") or "").startswith("root 644"))
     record("F9", "The permission ceiling caps every way an app was seen to widen its sandbox",
@@ -2901,11 +3035,48 @@ def part_fp():
            "its own MPRIS name and owns the player names its package declares, one by one or a family of them (name.*), "
            "and no other; an app that asks for every player's name gets none by it (D408). "
            "A ceiling writable by its group grants nothing and says so; a grant file adds to the ceiling, and one "
-           "not owned by root grants nothing and says so. Each of the nine was an escape on Flatpak without the patch",
+           "not owned by root grants nothing and says so. A second name (D414), asked of the bus under the strict ceiling "
+           "with the image's own own-for lines: an app owns one that begins with its id, capitals aside, a family of them, "
+           "and one a line ties to it; not one where a lowercase letter continues the id's last word, not another "
+           "installed app's id, a name under it, the id in other capitals, a name that begins with a longer id of it or "
+           "a family over it, not one a line ties to another app; and nobody owns the keyring's name, a sound card's "
+           "or all of KDE's, by any line or by the app's own id, and an own-for line that names one makes the ceiling "
+           "grant nothing. Each of the nine was an escape on Flatpak without the patch",
            ceil_ok,
            f"escaped: {escaped}; reader {reader_ok}; network allowed {net_ok}; finer grants {given_ok}; "
-           f"all devices as dri {dri_ok}; the TEST list's MPRIS names {image_ok}; review 1 as before: {review_before}\n"
+           f"all devices as dri {dri_ok}; the TEST list's MPRIS names {image_ok}; review 1 as before: {review_before}; "
+           f"second names wrong: {names_wrong}, a line naming the keyring: {bad_line[-120:]!r}\n"
            + json.dumps(ce, indent=1)[:9000])
+
+    # F25: a build set aside twice (patch 0011, T1916).
+    rounds = r.get("aside", {}).get("rounds") or []
+    kept = rounds[-1].get("aside", []) if rounds else []
+    commits = {o.get("commit") for o in rounds}
+    aside_ok = (len(rounds) == 2 and all(o.get("running", 0) >= i and o.get("still_running", 0) >= i
+                                         and (o.get("remove") or [1])[0] == 0 for i, o in enumerate(rounds, 1))
+                and len(commits) == 1 and all(commits)
+                and len([n for n in kept if n.startswith(f"org.rouge.Test.Ceil.None-{max(commits)}")]) == 2)
+    record("F25", "A running app's build is set aside a second time without an error",
+           "an app is installed, opened and removed while it runs, then installed, opened and removed again while both "
+           "copies run: both removals end well, both copies run on, and two set-aside folders of the same commit are kept under .removed (our Flatpak's "
+           "patch 0011; without it the second ends with \"Directory not empty\")",
+           aside_ok, json.dumps(rounds, indent=1)[:4000])
+
+    # F26: the standard folders told to an app (patch 0012, T1958).
+    di = r.get("dirs", {})
+    given, not_given = kv_lines(di.get("given", "")), kv_lines(di.get("not_given", ""))
+    said = lambda d, k: d.get(k, [""])[0]
+    dirs_ok = (said(given, "told") == "yes" and said(given, "download").endswith("/user/Downloads")
+               and said(given, "save") == "yes" and said(given, "wrote") == "no"
+               and "saved" in di.get("file", "").splitlines()
+               and di.get("before") and di.get("before") == di.get("after")
+               and said(not_given, "told") == "no")
+    record("F26", "An app that is given the person's folder is told where Downloads is, and what it saves there is kept",
+           "a test app reads user-dirs.dirs at its own XDG_CONFIG_HOME, takes XDG_DOWNLOAD_DIR from it, saves a file "
+           "there and ends: the file is in the person's Downloads; the app cannot write what it was told, and the "
+           "person's own user-dirs.dirs is unchanged; an app started without ~/user is told nothing (our Flatpak's "
+           "patch 0012; without it the app is told nothing and Downloads is a folder of its Home, lost when it ends)",
+           bool(dirs_ok), json.dumps(di, indent=1)[:4000])
 
     # F19: the two GTK style files (patch 0008, T1188).
     st = r.get("styles", {})
@@ -3111,8 +3282,11 @@ def part_fp():
     # F14: the App Store's service (T807), as the second user, who has none
     # of the repository's apps.
     b.push(APPSG, "/run/ag/apps-service-guest.py")
-    for path in ts_with_imports(os.path.join(HERE, "..", "..", "kit", "packages", "system", "src"), "appsService.ts", "serviceCall.ts"):
+    # The desktop's reader and, for the Store's own reading (T1869), its listings.ts.
+    reader = ts_with_imports(os.path.join(HERE, "..", "..", "kit", "packages", "system", "src"), "appsService.ts", "serviceCall.ts")
+    for path in reader + ts_with_imports(os.path.join(HERE, "..", "..", "apps", "app-store", "src"), "listings.ts"):
         b.push(path, f"/run/ag/{os.path.basename(path)}")
+    b.push(os.path.join(HERE, "store-sources.mjs"), "/run/ag/store-sources.mjs")
     b.push(APPS_JOBS, "/run/ag/jobs.py")
     for folder, name in (("flatpak-would-get", "would-get.json"), ("apps-service-answers", "answers.json")):
         examples = {}
@@ -3334,7 +3508,7 @@ TABLE = [
     Part("O", part_o, "O", "O", ids=numbered("O", 33, (24,))),
     Part("AD", part_ad, "O", "O", ids=numbered("AD", 3)),
     # The Flatpak tests (640 s).
-    Part("FP", part_fp, "short-1", "O", ids=numbered("F", 20, (4, 17, 18)) + ("F22", "F23", "F24", "SPC7")),
+    Part("FP", part_fp, "short-1", "O", ids=numbered("F", 20, (4, 17, 18)) + ("F22", "F23", "F24", "F25", "F26", "SPC7")),
     # Part P's power cuts (790 s).
     stressed("P-power", functools.partial(part_p, "power", "P-power"), "short-2"),
     # Part P's kills (310 s) and Part A (190 s).
@@ -3345,6 +3519,8 @@ TABLE = [
     stressed("B-frontend", functools.partial(part_b, "frontend"), "short-4", "B-frontend"),
     # 350 to 500 s.
     stressed("CDE", part_cde, "short-5", "CDE", ("C", "D", "E")),
+    # What a person's own programs ask of the accounts (110 s).
+    Part("AC", part_ac, "short-5", "O", ids=numbered("AC", 6)),
     # The requests at the moments when they are most likely to be slow, with
     # the lock screen's checks (370 s), and containers (150 s).
     Part("HC", part_hc, "short-6", "O", ids=numbered("HC", 7) + numbered("LK", 6) + numbered("WT", 3)),
@@ -3355,6 +3531,9 @@ TABLE = [
     # network: a real Flathub install (80 s).
     Part("GB", part_gb, "short-7", "O", ids=numbered("GB", 9) + numbered("SPC", 9, (1, 7))),
     Part("F4", part_f4, "short-7", "O", ids=("F4",)),
+    # Only the system's programs outside a sandbox (T276), one start; not
+    # measured on a runner yet.
+    Part("SP", part_sp, "short-7", "O", ids=numbered("SP", 6)),
     # The two layouts of a folder (370 s), and the services, by the skeleton
     # rouge-example (190 s).
     Part("TR", part_tr, "short-8", "O", ids=numbered("TR", 3) + ("F21",)),
@@ -3489,6 +3668,8 @@ def main():
     for part in A.parts.split(","):
         t0 = time.time()
         request_times.host_begin()
+        # On the file system of the machines' disks, which lie in A.work.
+        disk = request_times.Disk(A.work).start()
         try:
             PARTS[part].run()
         except Exception:
@@ -3497,7 +3678,8 @@ def main():
             stress_line(part, "error", {"note": "harness error, see results.md"}) if not unstressed else None
         host = request_times.host_end()
         if part != "AD":  # it makes no request to the account service
-            record_times(part, host)
+            record_times(part, host, disk)
+        disk.stop()
         record(f"PT-{part}", f"No start, restart or shut-down was slow or hung in part {part}",
                person_times.CRITERION, *person_times.report(A.out, host))
         print(f"-- {part} took {time.time() - t0:.0f} s", flush=True)

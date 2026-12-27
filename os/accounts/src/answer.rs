@@ -345,58 +345,17 @@ impl Files {
     /// and tried again at each writing.
     pub fn new(dir: &Path, boot_ms: u64) -> Files {
         let mut files = Files { dir: dir.into(), serial: boot_ms, written: HashMap::new(), fault: None };
-        let cleared = match std::fs::remove_dir_all(dir) {
-            Err(e) if e.kind() != std::io::ErrorKind::NotFound => Err(format!("clear it: {e}")),
-            _ => Ok(()),
-        };
-        let fault = cleared.err().or(files.make_dir().err());
-        files.say(fault);
+        let fault = clear(dir).err().or(make_dir(dir).err());
+        say_once(&mut files.fault, "space", dir, fault);
         files
-    }
-
-    fn make_dir(&self) -> Result<(), String> {
-        match std::fs::create_dir(&self.dir) {
-            Ok(()) => std::fs::set_permissions(&self.dir, std::fs::Permissions::from_mode(0o755))
-                .map_err(|e| format!("set its mode: {e}")),
-            Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists && self.dir.is_dir() => Ok(()),
-            Err(e) => Err(format!("make it: {e}")),
-        }
-    }
-
-    fn say(&mut self, fault: Option<String>) {
-        if fault != self.fault {
-            if let Some(f) = &fault {
-                eprintln!("space: {}: {f}", self.dir.display());
-            }
-            self.fault = fault;
-        }
     }
 
     /// Write each reader's file, where its figures changed or it is due, and
     /// take away every other file. `now`: seconds since the computer started.
     pub fn write(&mut self, reading: &Reading, readers: &[Reader], now: u64) {
-        let mut fault = self.make_dir().err();
-        match std::fs::read_dir(&self.dir) {
-            Ok(entries) => {
-                for e in entries {
-                    let done = e.and_then(|e| {
-                        let name = e.file_name();
-                        if readers.iter().any(|r| name == *format!("{}.json", r.uid)) {
-                            return Ok(());
-                        }
-                        std::fs::remove_file(e.path())
-                    });
-                    if let Err(e) = done {
-                        if e.kind() != std::io::ErrorKind::NotFound {
-                            fault.get_or_insert(format!("take a file away: {e}"));
-                        }
-                    }
-                }
-            }
-            Err(e) => {
-                fault.get_or_insert(format!("list it: {e}"));
-            }
-        }
+        let mut fault = make_dir(&self.dir).err();
+        let kept = keep_only(&self.dir, |name| readers.iter().any(|r| name == format!("{}.json", r.uid)));
+        fault = fault.or(kept.err());
         self.written.retain(|uid, _| readers.iter().any(|r| r.uid == *uid));
         for who in readers {
             let body = body(reading, who);
@@ -416,19 +375,61 @@ impl Files {
             let mut answer = body.clone();
             answer["serial"] = json!(serial);
             answer["taken"] = json!(now);
-            match put(&path, who.gid, format!("{answer}\n").as_bytes()) {
+            match replace(&path, who.gid, format!("{answer}\n").as_bytes()) {
                 Ok(()) => {
                     self.written.insert(who.uid, (body, serial, now));
                 }
-                // No file is no reading: an old one is not left to stand.
+                // No file is no reading.
                 Err(e) => {
-                    let _ = std::fs::remove_file(&path);
                     self.written.remove(&who.uid);
                     fault.get_or_insert(format!("the file for user {}: {e}", who.uid));
                 }
             }
         }
-        self.say(fault);
+        say_once(&mut self.fault, "space", &self.dir, fault);
+    }
+}
+
+/// Take a folder of files away, with all that an earlier run left in it.
+pub(crate) fn clear(dir: &Path) -> Result<(), String> {
+    match std::fs::remove_dir_all(dir) {
+        Err(e) if e.kind() != std::io::ErrorKind::NotFound => Err(format!("clear it: {e}")),
+        _ => Ok(()),
+    }
+}
+
+/// A folder of files that anyone may list and watch.
+pub(crate) fn make_dir(dir: &Path) -> Result<(), String> {
+    match std::fs::create_dir(dir) {
+        Ok(()) => std::fs::set_permissions(dir, std::fs::Permissions::from_mode(0o755)).map_err(|e| format!("set its mode: {e}")),
+        Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists && dir.is_dir() => Ok(()),
+        Err(e) => Err(format!("make it: {e}")),
+    }
+}
+
+/// Take away every file of `dir` whose name `keep` does not want. One that
+/// cannot be does not keep the others: the first fault is the answer.
+pub(crate) fn keep_only(dir: &Path, keep: impl Fn(&str) -> bool) -> Result<(), String> {
+    let mut fault = None;
+    for entry in std::fs::read_dir(dir).map_err(|e| format!("list it: {e}"))? {
+        let done = entry.and_then(|e| if e.file_name().to_str().is_some_and(&keep) { Ok(()) } else { std::fs::remove_file(e.path()) });
+        if let Err(e) = done {
+            if e.kind() != std::io::ErrorKind::NotFound {
+                fault.get_or_insert(format!("take a file away: {e}"));
+            }
+        }
+    }
+    fault.map_or(Ok(()), Err)
+}
+
+/// What could not be done with the files in `dir`, in the journal once for as
+/// long as it stays the same. `last`: that of the last try.
+pub(crate) fn say_once(last: &mut Option<String>, what: &str, dir: &Path, fault: Option<String>) {
+    if fault != *last {
+        if let Some(f) = &fault {
+            eprintln!("{what}: {}: {f}", dir.display());
+        }
+        *last = fault;
     }
 }
 
@@ -464,13 +465,28 @@ fn put(path: &Path, gid: u32, data: &[u8]) -> std::io::Result<()> {
     let new = path.with_extension("new");
     let _ = std::fs::remove_file(&new);
     let mut f = std::fs::OpenOptions::new().write(true).create_new(true).mode(0o400).open(&new)?;
-    f.write_all(data)?;
-    // SAFETY: a descriptor we hold; the owner stays.
-    if unsafe { libc::fchown(f.as_raw_fd(), u32::MAX, gid) } != 0 {
-        return Err(std::io::Error::last_os_error());
+    let done = f.write_all(data).and_then(|()| {
+        // SAFETY: a descriptor we hold; the owner stays.
+        if unsafe { libc::fchown(f.as_raw_fd(), u32::MAX, gid) } != 0 {
+            return Err(std::io::Error::last_os_error());
+        }
+        f.set_permissions(std::fs::Permissions::from_mode(0o440))?;
+        std::fs::rename(&new, path)
+    });
+    if done.is_err() {
+        let _ = std::fs::remove_file(&new);
     }
-    f.set_permissions(std::fs::Permissions::from_mode(0o440))?;
-    std::fs::rename(&new, path)
+    done
+}
+
+/// The same, and where it fails, the old file goes: it is not left to stand
+/// for what is so now.
+pub(crate) fn replace(path: &Path, gid: u32, data: &[u8]) -> Result<(), String> {
+    let Err(e) = put(path, gid, data) else { return Ok(()) };
+    match std::fs::remove_file(path) {
+        Err(kept) if kept.kind() != std::io::ErrorKind::NotFound => Err(format!("{e}; and the old one cannot be taken away: {kept}")),
+        _ => Err(e.to_string()),
+    }
 }
 
 #[cfg(test)]

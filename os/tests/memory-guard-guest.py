@@ -6,6 +6,7 @@ line, a JSON object of checks, and keeps the rest as evidence.
 With `leader DIR` it is the other side: the leader of a session of our
 sign-in, which does what the compositor will do over the guard's socket.
 """
+import errno
 import json
 import os
 import select
@@ -184,9 +185,14 @@ class Test:
         found = []
         for d, _, files in os.walk(top):
             if "cgroup.freeze" in files:
-                with open(f"{d}/cgroup.freeze") as f:
-                    if f.read().strip() == "1":
-                        found.append(d[len(top):])
+                try:
+                    with open(f"{d}/cgroup.freeze") as f:
+                        if f.read().strip() == "1":
+                            found.append(d[len(top):])
+                except OSError as e:
+                    # A group that ended since it was listed.
+                    if e.errno not in (errno.ENOENT, errno.ENODEV):
+                        raise
         return found
 
     # The leader's side.

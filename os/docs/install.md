@@ -7,7 +7,7 @@ What is published (D189), for x86_64 and aarch64, without a login:
 - The image, `ghcr.io/rougeos/rouge-dev`. `rouge-dev:latest` is the newest image of `main` whose run passed every test (section 10), one name for both architectures; `rouge-dev:COMMIT` is each commit's, and `rouge-dev:COMMIT-x86_64` and `rouge-dev:COMMIT-aarch64` its two images. A commit's images are pushed before its tests have run: only `latest` says they passed, and `rouge-dev:VERSION` (for example `rouge-dev:1.20261222.2787`, D194), written once every test passed, names a published build by its version.
 - The installer disks, in the repository's Release `rouge-dev` (a pre-release, replaced each time `latest` moves; its title shows the version as `rouge-dev 2026-12-22.2787`, and its notes name the version, the commit and the digests): `https://github.com/rougeos/rouge/releases/download/rouge-dev/rouge-dev-ARCH.raw.zst`, with `rouge-dev-ARCH.raw.zst.sha256` beside it, `ARCH` being `x86_64` or `aarch64`. Each is a 12 GiB disk (12,884,901,888 bytes) compressed with zstd (1.80 GB for x86_64 and 1.87 GB for aarch64 in December 2026), and follows `ghcr.io/rougeos/rouge-dev:latest`.
 
-Installing erases a whole disk. Read section 6 before you start, and keep any disk you care about disconnected while you install.
+Installing erases a whole disk, unless it is given partitions made for it (section 6). Read section 6 before you start, and keep any disk you care about disconnected while you install.
 
 ## 1. What you get
 
@@ -18,7 +18,7 @@ The TEST/dev image ([dev-image.md](dev-image.md)): root logged in on every conso
 - An x86_64 PC with UEFI, or a VM (section 8; on an Apple Silicon Mac, aarch64). Real aarch64 machines are not tested. A TPM 2.0 is used when the machine has one, and `rouge-install` asks for one: without it, or with it switched off, add `--without-chip`. The TEST/dev image still works then, its account included, but the machine's own area is opened with a key kept on the disk: whoever has the disk has it, and the system says so at every start ([dev-image.md](dev-image.md), "With no TPM at all"). The product image has no such mode.
 - A USB stick to hold the installer: at least 12 GiB once decompressed, so a stick sold as 16 GB, all of it erased.
 - Wired network, unless you install the stick's own image (section 6).
-- A whole disk to install onto, of at least 24 GiB (25,769,803,776 bytes; a disk sold as "24 GB" is smaller and is refused; take 32 GB or more). (`rouge-install` asks for that much.) The computer needs 1 GiB of memory or more (it refuses under 900 MiB; an install on a 1 GiB VM succeeded). Installing beside another system is not supported: the disk is erased whole.
+- A whole disk to install onto, of at least 24 GiB (25,769,803,776 bytes; a disk sold as "24 GB" is smaller and is refused; take 32 GB or more). (`rouge-install` asks for that much.) The computer needs 1 GiB of memory or more (it refuses under 900 MiB; an install on a 1 GiB VM succeeded). The disk is erased whole; beside another system it installs only into partitions made for it beforehand (section 6, "Into partitions made for it").
 
 A disk image written straight onto a disk (`dd`) is not a supported install: its root stays the size of the image, and a root that small has no room for an update. Install with `rouge-install`, which makes the root the size of the disk.
 
@@ -79,13 +79,13 @@ About the key file: on the stick's system the file from section 4, step 5 is at 
 What `rouge-install` checks, before anything is written:
 
 - The disk is a plain physical disk: a whole disk, attached to a device (not built by the kernel from other devices), of a known kind (`sd`, `vd`, `nvme`, `mmcblk`). Device mapper, software RAID and LVM volumes, loop, zram and network block devices, optical drives and an eMMC's boot areas are refused, by name and by kind, with the reason.
-- Its logical sectors are 512 bytes.
+- Its logical sectors are 512 or 4096 bytes.
 - It is not write-protected.
 - It is not the disk the system runs from (if that cannot be told, it refuses).
 - Nothing holds the disk or its partitions: it asks the kernel by opening each exclusively, and also refuses a mounted file system (in any mount namespace it can see), swap, device mapper, a loop device, a device of a mounted btrfs.
 - No partition is a member of a storage set (LVM, RAID, LUKS, any `*_member` type, a btrfs of several devices). Signatures that contradict each other, as a cut installation can leave them, do not refuse the disk: they are listed, checked for storage sets like the others, and erased. A disk that cannot be read at all is refused. If udev or the partition listing cannot describe the disk, it is refused: nobody is asked to confirm a disk that could not be described.
 - The disk is at least 24 GiB (plus the swap asked for).
-- The security chip does what the installed machine will ask of it: the machine area's own keeper gets a key from it, twice and the same, with a label of this check's own (the key is thrown away). Not asked where there is none and `--without-chip` was given. A chip that another system set up so that it cannot is refused: clear it in the firmware's settings.
+- The security chip does what the installed machine will ask of it: the machine area's own keeper gets a key from it, twice and the same, with a label of this check's own (the key is thrown away). On a hardware variant that brings a keeper of its own ([hardware-variant.md](hardware-variant.md)), that keeper is asked first, by the rule every start goes by, and the chip only where it says that it is not on this computer. Not asked where there is none and `--without-chip` was given. A chip that another system set up so that it cannot is refused: clear it in the firmware's settings, once you have the recovery key of every system you keep on this computer, since clearing it can lock them out of their files.
 - Every program the run needs is there (each is then called by its absolute path).
 - The image: as above.
 
@@ -95,14 +95,74 @@ After the answer it describes the disk again, whole, and stops if anything diffe
 
 Once the image is installed, it gives the new partition's metadata its room, with the program that the installed machine also runs at each start ([os/metadata-room](../metadata-room/README.md)), and says one line about it. That takes a few seconds, up to some minutes on a large or slow disk, so that the first start does not wait for it. A disk that has not the room for it is not installed, and the installation says so; where the program fails in another way, a start tries again.
 
+### Into partitions made for it (task T1876)
+
+The command can also install beside another system, into partitions that were made for it, and leave everything else on the disk as it is. Only the command does this, not the installer's screens, and it makes no room itself: another tool shrinks what is there and makes the partitions.
+
+```
+rouge-install --follow NAME --into-esp ID --into-root ID [--into-swap ID] /dev/DISK
+```
+
+Each `ID` is the partition's unique id (`lsblk -o NAME,SIZE,PARTTYPENAME,PARTUUID`), looked up in the table of the disk named. The question lists the partitions given, each with what becomes of it, then what else the disk holds and keeps. It asks for the root partition's name (`nvme0n1p6`), not the disk's.
+
+| Given | What it must be | What is done to it |
+| --- | --- | --- |
+| `--into-esp` | an EFI system partition: empty, or FAT32 with 512 MiB free. Best made 1 GiB, as on a disk of our own | an empty one gets its file system; on one with files, ours are added |
+| `--into-root` | our root type for this computer's architecture, at least 23 GiB, empty | erased |
+| `--into-swap` | our own swap type (never the standard one), empty | nothing: kept for later |
+
+Nothing outside them is written: not the partition table, not a name, not a discard. `--swap` is refused with them.
+
+**The partitions are the ones you mean.** The table is read from the disk (GPT only), and the kernel must know the same partitions, each with the same number, start and size; no two may overlap or have one id. After a change to the table that the kernel has not taken over, restart the computer first. The question shows where on the disk each given partition is, and that is checked again before the first write and before each later use.
+
+**Files on the start-up partition stay.** They are listed before anything is removed, and the installation fails if one differs at the end. What an earlier installation of ours left there (`loader`, `EFI/BOOT/BOOTX64.EFI` or `BOOTAA64.EFI`, `EFI/systemd`, `EFI/rouge`, `EFI/Linux/rouge-cannot-start.efi`, `EFI/Linux/bootc`) is replaced, on one of two proofs:
+
+- The root partition holds an unfinished installation that names this start-up partition. The installer writes that name (the partition's id) into the root before it writes anything on the start-up partition.
+- The files say so themselves: every boot image in `EFI/Linux` lies in `EFI/Linux/bootc` and says in its `os-release` that it is this system, or is the [screen of a computer that cannot start](cannot-start.md) and says so, nothing but that screen's words is in `EFI/rouge`, every entry of the loader names one of them, and the loader that the firmware falls back to is the same file as the one in `EFI/systemd`. The question then says that a system that starts from there is replaced, and to stop if one is still in use.
+
+A computer's own boot pieces, such as `m1n1` on a Mac, are not among those places: they stay, whoever wrote them.
+
+Other systems use the same tools and the same folders, so without a proof those places refuse the partition. The question names what is replaced, nothing is removed before the answer, and the free room is counted as if it were gone.
+
+**Have a copy of what is on that start-up partition.** FAT has no journal: if the power goes in the seconds when it is written, files that were there can be damaged too, whoever writes. The installer keeps those moments short (each step is on the disk before the next) and looks at the file system before it writes, without changing it (`fsck.vfat -n`). Damage to a file that stays refuses the partition; the mark that it was not unmounted, and what a cut left of our own files, do not. If the power goes while an empty one is given its file system, the next run can refuse what is there: `mkfs.vfat -F 32 /dev/PARTITION` gives it a new one.
+
+**An empty partition** is one in which no file system or other signature is recognised. That does not prove that it holds nothing, so the question says when it is not all zeros where it was looked at.
+
+**What says that it did not finish.** The root has its real type from the start, so the table cannot say it, as it does on a whole disk. The file system says it: its label is `rouge-incomplete` and the system is in the subvolume `@os-unfinished`. The signed start asks for `@os`, so nothing starts. The last two writes are, in this order, the subvolume's name `@os`, then the label `root`. An installation is unfinished when the label says so and there is no `@os` in the file system's own top, whichever subvolume it mounts by itself: the same command then installs again. With an `@os` it is a whole system, whatever the label, and is refused, since people may have used it. So is one that cannot be read. The command offers no way to clear a whole one: make the partition anew with the tool that made it.
+
+**What a cut means for the other system.** It starts as before: the installation changes neither its files nor the firmware's list of what to start. Only a person who picks our half-installed system in the firmware's menu meets it: that start fails, and after a few tries a [screen](cannot-start.md) says that the installation did not finish. The words for that go just before the system gets its name, so a finished one never says it; a cut in the seconds between the two leaves an unfinished one whose screen says only that the computer could not start.
+
+When a root is erased, its mark goes first, so a cut leaves either an unfinished installation or a partition in which nothing is recognised, and the same command takes both. If the very last write cannot be confirmed, the command looks at what the disk says, and tells you that the system is installed, that it is not, or that it is not known; then start the computer from the disk, and only if this system does not start, run the command again.
+
+A root or start-up partition that the table marks "no automatic mount" (bit 63) or "read-only" (bit 60) is refused: the system could not start or update from it. So is a root on a disk that is itself part of a set (RAID, LVM), and one device of a btrfs of several.
+
+**What the disk may not hold besides.** Our system finds its partitions by their type, on the disk it started from, and so does systemd at each start. So these are refused, wherever on the disk they are (T1619 has to lift some for a PC with another Linux):
+
+| Type | Why |
+| --- | --- |
+| a second EFI system partition | the updater writes to the first one the disk lists, which may not be the one given |
+| another root partition of this architecture | the start takes the one whose name sorts last as a version, which may be the other |
+| an extended boot partition (XBOOTLDR) | the updater would put our boot files there, and systemd would mount it at `/boot` |
+| a standard Linux swap partition | systemd would swap to it, over what a hibernated system keeps there |
+| another swap partition of our own type | our system would swap to it, over what another one like it keeps there |
+| a partition for `/srv` | systemd would mount it, and what we write in `/srv` would land in it |
+| a partition for `/var/tmp` | the same, for `/var/tmp` |
+
+Two types are not on the list:
+
+- `/home`: our `/home` is in memory, mounted by a unit of our own (`rouge-data-mounts`), which goes before the one systemd would make. The other system's is never mounted. The test's disk holds one.
+- `/var`: systemd takes one only when its id was derived from this machine's own id, which another system's is not; and ours is in memory too.
+
+The keeper of a hardware variant may need a folder of its own on the stick (`/var/lib/rouge/machine/keeper/NAME`): the chip check makes it, in the stick's memory. It is the folder that every start gives the keeper, and not one of the check's own, since a keeper may refuse another than its kernel driver was loaded with.
+
 Every refusal and failure is one sentence that says what happened and what to do; what another program said is in the journal (`journalctl -t rouge-install`).
 
-If it stops before the end, or the power goes, the disk is either as it was (the new table not written yet) or its root partition is still named `rouge-incomplete`, and then nothing on the disk starts our system. Inside the first write itself, a cut can also leave a disk that says nothing: run the command again there too. Once that write has begun, count the earlier contents as lost. Run the same command again: it says that an installation on this disk did not finish, asks for the disk's name as before and installs from the beginning. There is no going on from the middle. A disk is taken for an unfinished one only when its whole table is the one an installation writes.
+If it stops before the end, or the power goes, the disk is either as it was (the new table not written yet) or its root partition is still named `rouge-incomplete`, and then nothing on the disk starts our system. Inside the first write itself, a cut can also leave a disk that says nothing: run the command again there too. Once that write has begun, count the earlier contents as lost. Look the disk up again first (`lsblk -o NAME,SIZE,MODEL,SERIAL`): with more than one in the computer, the kernel can give them each other's names (`nvme0n1`, `nvme1n1`) at another start. Then run the same command for it: it says that an installation on this disk did not finish, asks for the disk's name as before and installs from the beginning. There is no going on from the middle. A disk is taken for an unfinished one only when its whole table is the one an installation writes.
 
 What it does not check:
 
-- No signature is checked before the question. The copy itself, after the disk is erased, obeys the stick's own containers policy: on the TEST/dev image that asks a signature of what comes from `ghcr.io/rougeos/rouge-dev` (T1546, [ci.md](ci.md)), so an unsigned image there is refused then (not tried through this command). For any other name, and besides that signature, what protects you is the registry's TLS (the name's host), the digest you were shown, and, with Secure Boot on, the firmware's check of the signed kernel image when it starts; on the TEST/dev image that signature is by TEST keys.
-- Between the second description and the end of the erasing (a few seconds), another program running as root on the stick could act on the same disk. That is outside what this command defends against: nothing else should be using the disk, and on the stick nothing else is.
+- A signature only where the stick's own containers policy asks one: on the TEST/dev image, of what comes from `ghcr.io/rougeos/rouge-dev` (T1546, [ci.md](ci.md)). An image from a registry is asked of that policy before the question, without copying it (T1783), so one it refuses leaves the disk as it was; the copy, after the erase, applies it again. For any other name, and besides that signature, what protects you is the registry's TLS (the name's host), the digest you were shown, and, with Secure Boot on, the firmware's check of the signed kernel image when it starts; on the TEST/dev image that signature is by TEST keys.
+- Between the second description and the end of the erasing (a few seconds), another program running as root on the stick could act on the same disk. That is outside what this command defends against: nothing else should be using the disk, and on the stick nothing else is. The same holds for the whole of an installation into given partitions, if another program changes the disk's table meanwhile. Two installations never run at once on one computer: the second says so and ends.
 
 The digest at the question is the one the name holds at that moment. `latest` moves with every build of `main` that passed its tests, several times on a working day, so it can be newer than the stick you wrote and than the Release's notes you read earlier: that is expected; the Release's notes are replaced with the new digests a few minutes after the name moves.
 
@@ -157,13 +217,15 @@ Some versions may not be skipped (D417). A computer older than one installs it f
 
 The automatic form, `rouge-update --auto`, is what `rouge-update.timer` runs (stages, never restarts); the timer is off until the update policy is decided. When another run of `rouge-update` holds its lock, `--auto` writes one line and exits 0 (a person running it by hand is told, exit 1).
 
-`rouge-update` first finds how much free space the update will be refused without: the updater asks for the whole compressed image free (2.1 GB today), however little it fetches (on 2026-12-21 an update that fetched 214 MB and wrote 485 MB on the disk asked for 2.1 GB). It first checks that there is something new: the version the name gives for this machine (its manifest's digest, and the files' digest its labels carry) against the one the machine runs and the one it has staged. Only then does it add 256 MiB and ask the account service for the room: that much at least, and, if it can be had, about 2.25 times the compressed image (what an update that changes most of the image writes; a first measurement, to be checked on real updates). If someone is signed in, the service takes that space back from their folder once, never leaving the folder less than 5 % of the disk free (2 GiB at most), and keeps folders from growing into it until the update ends; it does not take more back as the update writes. While the update runs, a signed-in person sees their free space drop by up to that amount, and come back a few seconds after. A sign-in during an update still gets the space it needs. If their files leave too little, `rouge-update` stops before fetching anything and says how much is needed and what can be made free; delete files and try again. Nothing is staged then. If the account service is busy (rearranging space, or a folder is being opened or closed), `rouge-update` asks again for 30 s from its first busy answer; if it does not answer at all, the update is not started. The updater is given 3 h 30 min to fetch and stage; past that, or if `rouge-update` is stopped, the updater is ended first and `rouge-update` stops with an error.
+`rouge-update` first finds how much free space the update will be refused without: the updater asks for the whole compressed image free (2.1 GB today), however little it fetches (on 2026-12-21 an update that fetched 214 MB and wrote 485 MB on the disk asked for 2.1 GB). It first checks that there is something new: the version the name gives for this machine (its manifest's digest, and the files' digest its labels carry) against the one the machine runs and the one it has staged. Only then does it add 256 MiB and ask the account service for the room: that much at least, and, if it can be had, about 8/3 of the compressed image (the image unpacked, about what an update that changes most of it writes; to be checked on real updates). If someone is signed in, the service takes that space back from their folder once, never leaving the folder less than 5 % of the disk free (2 GiB at most), and keeps folders from growing into it until the update ends; it does not take more back as the update writes. While the update runs, a signed-in person sees their free space drop by up to that amount, and come back a few seconds after. A sign-in during an update still gets the space it needs. If their files leave too little, `rouge-update` stops before fetching anything and says how much is needed and what can be made free; delete files and try again. Nothing is staged then. If the account service is busy (rearranging space, or a folder is being opened or closed), `rouge-update` asks again for 30 s from its first busy answer; if it does not answer at all, the update is not started. The updater is given 3 h 30 min to fetch and stage; past that, or if `rouge-update` is stopped, the updater is ended first and `rouge-update` stops with an error.
 
 ### When a new version does not start (D416)
 
 A version on its first starts is on trial. The boot loader tries it at most three times. It is good once a person signs in, or once the system has finished starting with its storage, its account service and its display drivers in place; the trial then ends. A start on trial that is not good 5 minutes after the kernel started is restarted, unless someone is signed in.
 
-After three starts that were not good, the computer starts the version before, by itself. `rouge-update status` then shows the new version as set aside, with "did not start", and everything under "After going back" holds: it is not installed again by itself, a later version is, and `rouge-update --again` installs it anyway (on trial again).
+After three starts that were not good, the computer starts the version before, by itself. Once that one has been good too (or has run for 10 minutes), `rouge-update status` shows the new version as set aside, with "did not start", and everything under "After going back" holds: it is not installed again by itself, a later version is, and `rouge-update --again` installs it anyway (on trial again). Until then nothing is installed, so that where the fault is the computer's and both versions fail, neither is set aside.
+
+A version that was good and then stops in emergency or rescue mode is counted the same way, by itself: there is no shell to sign in to, so the computer says "This computer could not finish starting. Trying again." and restarts, and after three such starts it starts the other version (T1540).
 
 While the version that runs is on trial, nothing is installed: `rouge-update` typed by hand (and `--again`) says it is waiting until the start has been checked, which takes seconds, and goes on; after 60 s it gives up and says so. `--again` that only cancels a queued going back installs nothing: it neither waits nor is refused. `rouge-update --auto` leaves it for the next time. `rouge-update back` works at once. A version installed with the updater's own command (`bootc`) is not on trial. Nor is any version on a computer whose firmware does not let the system read the boot loader's counting: `rouge-update` says so in one line when it installs.
 
@@ -226,7 +288,7 @@ What `status` shows is the record as the next run would bring it up to date (a g
 
 Not covered yet:
 
-- Disks with 4096-byte logical sectors are refused (a later task); so are RAID, LVM and other device-mapper volumes as targets.
+- RAID, LVM and other device-mapper volumes are refused as targets.
 - A copy that fails leaves its temporary subvolume on the target disk until the next run, which formats the disk again.
 - A power cut between the end of the install and the writing of the keys leaves a system that may start without them; a new run installs again.
 - What a report of a going back sends (D185's third rule) is not built: what is collected and whether it is sent are open (Q129, Q172). The record keeps locally what such a report would need.
@@ -345,7 +407,7 @@ Keeping the downloads: a Release file must be under 2 GiB, the job that makes th
 
 What the tests show, and no more.
 
-The unit tests (`os/tests/rouge-install-unit.py`, in the lint jobs) give the command's decisions facts and check the verdicts: the kind of device, from sysfs trees shaped as the kernel makes them (a SATA disk, NVMe with and without native multipath, virtio, eMMC: erased; device mapper, RAID, loop, zram, nbd, optical, eMMC boot areas, a disk name with no device or made of another disk, a name of no known kind, a partition: refused); 4096-byte sectors; each refusal of the list above, swap and storage-set signatures included; the description taken again, fact by fact; the image's digest from a manifest or an index, and the copied image's digest, architecture and bootc label; the key files' limits and the keys' contents; the new partition table, the root ending at the disk's last whole MiB, with and without swap after it; a cut installation told by the partition's name; the security chip's verdicts, with stand-in programs.
+The unit tests (`os/tests/rouge-install-unit.py`, in the lint jobs) give the command's decisions facts and check the verdicts: the kind of device, from sysfs trees shaped as the kernel makes them (a SATA disk, NVMe with and without native multipath, virtio, eMMC: erased; device mapper, RAID, loop, zram, nbd, optical, eMMC boot areas, a disk name with no device or made of another disk, a name of no known kind, a partition: refused); sectors of 512 and 4096 bytes; each refusal of the list above, swap and storage-set signatures included; the description taken again, fact by fact; the image's digest from a manifest or an index, and the copied image's digest, architecture and bootc label; the key files' limits and the keys' contents; the new partition table, the root ending at the disk's last whole MiB, with and without swap after it; a cut installation told by the partition's name; the security chip's verdicts, with stand-in programs.
 
 Updates tests I1 to I3 (`os/tests/updates.py --install`, workflow `updates`, x86_64 under KVM, OVMF and swtpm), with images served from a registry on the test machine, not from GHCR. The TEST image is the installer; three blank NVMe disks, filled at both ends with known data.
 
@@ -382,6 +444,15 @@ Updates tests I4 to I8 (`os/tests/updates.py --install-cuts`, workflow `updates`
 - I6: no TPM, and a TPM whose owner hierarchy was given a password, are refused with nothing changed; `--without-chip` reaches the question where there is no TPM.
 - I7: a disk with Windows-like contents (a BitLocker-like volume among them) and one with Linux-like contents (one partition with contradicting signatures) get the new table, and bytes planted in them read as zeros afterwards (the VM's disk honours a discard); a further disk is unchanged at the end. These two runs stop once the table is made.
 - I8: the disk I4 installed starts as a new machine with Secure Boot on; `rouge-update` says there is nothing to update, asks the registry for no layer and stages nothing.
+
+Updates test I15 (`os/tests/updates.py --install-beside`, workflow `updates`, part IG; task T1876) installs into given partitions of an NVMe disk with 4096-byte sectors. Another system's partitions stand around them (random bytes, and a file system of the type of `/home`), and the start-up partition holds files.
+
+- The disk's name typed instead of the root partition's changes nothing on the disk.
+- The power is cut 8 s into `bootc install`, and then in three runs, one after the other: before the root names its start-up partition (nothing of ours is there then), after it (the screen of a computer that cannot start is there, and nothing that the firmware starts), and right after the root's mark is wiped; the run after that installs. Then the root is made anew by hand, and the power is cut while the first system's files are cleared from the start-up partition; the run after that installs too. Each time every byte outside the two given partitions is as before, and so are the other files on the start-up partition.
+- After each installation the screen's program is there as the image has it, its words for an unfinished installation are not, and the firmware's list of what it starts is as before.
+- The state between the two last writes, made by hand (the old label beside an `@os`), with another subvolume mounted by itself, is refused as an installed system, with nothing written.
+- That same disk then starts alone, with Secure Boot on: none of the other partitions is mounted or swapped to. It updates and goes back, and the rest of the disk is still as before.
+- A whole blank disk with 4096-byte sectors gets its table and both file systems. It is not started.
 
 Not shown: a cut on a real disk with a write cache; the discard on real hardware; a real TPM that another system set up; a real disk that had Windows or BitLocker.
 

@@ -1,0 +1,39 @@
+---
+id: T2015
+title: Files — Explain when a shared read test misses a folder notification
+status: in-progress
+owner: Files test agent
+area: apps
+created: 2026-12-27
+updated: 2026-12-27T09:11Z
+blocked: Waiting for Kit to include 5644c80eb in a combined run and confirm both Linux targets, the Mac and the landing on main.
+parent: T1978
+---
+
+## Goal
+
+The shared folder read test reported a missing name on the Mac after three seconds. Check what happens when the watcher misses the deadline, and make a stale listing distinguishable from a missing event. Keep the cache and product behavior unchanged.
+
+## Done when
+
+- [x] Exercise real and delayed or missing notifications in a private copy. Keep the real watch, three-second deadline and stale-result assertions. On a timeout release the held read and report a clear failure.
+- [x] Review the patch, exercise the complete folder cache file and give Kit the result for its combined run.
+- [ ] Verify the combined checks on both Linux targets and the Mac, and the change on main.
+
+## Log
+
+- 2026-12-27T09:04Z started: Check the race between the test watcher, the held enumeration and publication. Compare a real watch, delayed delivery and no delivery in an isolated copy.
+- 2026-12-27T09:05Z The current race treats the unreferenced three-second timer as a change. The cache can then return the original empty listing and the test reads the name of an absent entry. I will check a referenced timeout with cleanup and keep the stale-publication checks separate.
+- 2026-12-27T09:06Z The first traced real watch passed. It signaled a change before the write, while the empty read was held. The next enumeration returned the new entry. A watch signal alone therefore does not identify which change arrived. The proposed patch still checks the final name and every observed listing.
+- 2026-12-27T09:06Z I reproduced the missing-name error in 3,032 ms by withholding notifications. The first patch distinguished the timeout at 3,034 ms and passed with a 2.6 second delay. The complete cache file had 36 passes and 17 skips on this Mac.
+  - The real trace also caught a folder setup event before the write. It could satisfy the wait even if the subsequent notification never reached the test. I asked for a separate check of that sequence. The original failure had no trace.
+- 2026-12-27T09:07Z The original test passed with only a setup signal, and failed at 3,031 ms with the reported undefined name when all signals were withheld. Arming the test observer immediately before the write prevents that early pass. Checking the final diff with an explicit missing-watcher assertion.
+- 2026-12-27T09:07Z The final test passed with normal delivery, a real event delayed by 250 ms and a signal during the write. The plain case took 142 ms and its process finished in 257 ms.
+  - With all signals withheld, the isolated test failed explicitly after 3,034 ms. With only a setup signal, it failed after 3,032 ms. An observed signal without cache invalidation failed the listing assertion in 66 ms. An unavailable watcher failed in 34 ms.
+  - Every traced failure released the held read, including an injected write failure. The private diff and replay are in build/t2015. The original run had no event trace, so its cause remains unknown.
+- 2026-12-27T09:07Z checked: Exercise real and delayed or missing notifications in a private copy. Keep the real watch, three-second deadline and stale-result assertions. On a timeout release the held read and report a clear failure.
+- 2026-12-27T09:09Z Reviewed the test and repeated the checks on the Mac. The real event arrived in time and the delayed case passed in 2.69 s. Missing delivery and setup alone each timed out at 3.03 s. An absent watcher failed in 31 ms. The complete cache file passed 36 checks, with 17 skipped and no failures.
+  - The tested file matches signed commit 5644c80eb on kit/t2015-shared-watch. Kit has the commit for its next combined check. Files behavior is unchanged.
+- 2026-12-27T09:09Z checked: Review the patch, exercise the complete folder cache file and give Kit the result for its combined run.
+- 2026-12-27T09:09Z blocked: Waiting for Kit to include 5644c80eb in a combined run and confirm both Linux targets, the Mac and the landing on main.
+- 2026-12-27T09:11Z Kit included the test in the fortieth combined branch as 04c28317d. I compared the file with 5644c80eb and found no difference. Kit reported five passes in five isolated checks. The combined run is pending.

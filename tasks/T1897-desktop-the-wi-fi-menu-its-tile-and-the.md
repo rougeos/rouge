@@ -5,7 +5,7 @@ status: in-progress
 owner: t1897-network
 area: kit
 created: 2026-12-27
-updated: 2026-12-27T08:10Z
+updated: 2026-12-27T08:24Z
 waiting: the owner
 parent: T193
 preview: canvas kit/t1897-piece2: Desktop/Wi-Fi/Not connected; Desktop/Wi-Fi/Joined; Desktop/Wi-Fi/Joined, weak signal; Desktop/Wi-Fi/Joined, no internet; Desktop/Wi-Fi/Joined, sign in required; Desktop/Wi-Fi/Connecting; Desktop/Wi-Fi/A join that failed; Desktop/Wi-Fi/Off; Desktop/Wi-Fi/Off by a switch; Desktop/Wi-Fi/Connected by cable; Desktop/Wi-Fi/Status not known, no item; Menu bar: on the laptop's screen
@@ -71,3 +71,7 @@ It begins when the base's interface is written down.
   - A join that is refused only after the computer has looked around has ended the one before it all the same. So after any end of a join the tile shows what the state file says, and never puts the earlier network back by itself.
   - Characters other than plain ones, and passwords shorter than eight, are taken only where a network has WPA3 alone; for a WPA2 network near by they are refused at once, with the password named as the field, and nothing is ended.
   - A call whose caller leaves before it was begun is dropped; one that has begun goes on.
+- 2026-12-27T08:24Z Three comments of `network.ts` say too much and are made exact with piece 2 (Apps, on the generated checks of T2005 and T2006): the head of the file, the word `replaced`, and what a refusal leaves behind.
+  - A call's answer and the state are two things. A join that is refused after a look has ended the one before it, but the state can still show that one as joining when the two seconds for reading it again are over.
+  - A join refused early leaves the one before it running, and one that our own side refuses never reaches the service.
+  - So a screen shows the state as it is read, and the answer only as a sentence about the press.

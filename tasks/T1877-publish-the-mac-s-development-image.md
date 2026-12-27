@@ -5,7 +5,7 @@ status: in-progress
 owner: t1546-signature
 area: os
 created: 2026-12-27
-updated: 2026-12-27T07:18Z
+updated: 2026-12-27T09:08Z
 parent: T1546
 ---
 
@@ -34,3 +34,7 @@ Publishing a Mac image for development is decided (D187), and publishing under r
 - 2026-12-27T07:15Z Built on base/mac-dev (one signed commit, not pushed): publishing jobs, signature and tags for one image, firmware check, apple-VERSION in the updater. Local checks pass; signing, read-back and tags tried against a local registry. Not run in the workflow yet.
 - 2026-12-27T07:17Z Rehearsal started by hand on base/mac-dev (run 52074023976).
 - 2026-12-27T07:18Z The Mac's coordinator: nothing on any Apple Silicon Mac needs a file of linux-firmware's brcm/ or cypress/ folders. Leaving them out stands.
+- 2026-12-27T08:10Z Rehearsal 52074023976 built the image and stopped at the variant check, which did not yet know the program built against the kernel's types. The coordinator's repair merged into base/mac-dev and pushed; rehearsal started again.
+- 2026-12-27T08:12Z The first rehearsal (52074023976) built the Mac image and stopped at the check of what a hardware variant may change: the new program of T276 is compiled against the types of the image's own kernel, so it differs there.
+  - The check now knows that one program, and still refuses an image without it (6844bc4b4). The rehearsal runs again: 52079493582.
+- 2026-12-27T09:08Z Rehearsal 52079493582 is green (57 min): the firmware check passes on the sealed image, the 16 KiB image starts under emulation (login after 95 s), signature read back and the tags' rule tried on a local registry. Duration written into os/docs/hardware-variant.md.

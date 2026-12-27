@@ -545,6 +545,8 @@ With the fix (base run [49638333523](https://github.com/rougeos/rouge/actions/ru
 
 ### 10.2 The TEST/dev image's signature (T1546)
 
+The published layers of `rouge-dev` and `rouge-lab` are zstd, level 9 (T1571; 17 % smaller than gzip, T322). A computer that holds an image with gzip layers fetches only the layers whose content changed.
+
 The TEST/dev image asks a signature of what it pulls from `ghcr.io/rougeos/rouge-dev` ([21](21-boot-integrity.md) section 8). It comes from the element `rouge/image-policy.bst`, which no product image may carry (`os/files/product-absent`, and a check by file in the image lint). The keys are TEST keys. The workflow signs the published index and both images on `main`, reads them back with the policy taken out of the images, and moves no tag if that fails; a branch's rehearsal does the same with a key made in the job, and also checks that the unsigned image is refused. The update tests put their own policy and keys in the image in place of this one (`os/tests/signing.py`).
 
 ## 11. Bit for bit

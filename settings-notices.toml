@@ -36,11 +36,21 @@ text = [
     "os/services/power-modes/LICENSE",
     "os/services/secrets/LICENSE",
     "os/services/x11/LICENSE",
+    "os/system-programs/LICENSE",
     "hardware/apple/biometrics/LICENSE",
     "hardware/apple/fwextract/LICENSE",
     "hardware/apple/hil/LICENSE",
     "hardware/apple/sep/LICENSE",
 ]
+
+[[notice]]
+name = "Rouge's rule on programs from outside the system, its one file in the kernel"
+license = "MIT OR GPL-2.0-only"
+used = "every image"
+keeper = "os"
+text = ["os/system-programs/NOTICE", "os/system-programs/COPYING"]
+files = ["os/system-programs/rule.bpf.c"]
+decision = "D438"
 
 [[notice]]
 name = "Inter"

@@ -5,7 +5,7 @@ status: in-progress
 owner: t1894-desktop-35
 area: os
 created: 2026-12-27
-updated: 2026-12-27T07:19Z
+updated: 2026-12-27T08:33Z
 parent: T1966
 ---
 
@@ -31,3 +31,9 @@ The two belong together: the new size rule without the new font draws emoji too 
 - 2026-12-27T07:10Z base/desktop-38 from base/joint-10: the font commit picked (one clash in own-elements), main at c5eeac4b6 merged for the renderer's license lines, 12 refs moved. c5eeac4b6 is the newest commit up to 0a4ee3a16 that changes what goes into the image (the two after it are CI and a test); it holds the renderer's pin and the later Files and Software commits.
 - 2026-12-27T07:16Z Pushed base/desktop-38 at 5c2f60243 (run 52073866289: image, lint, integrity F1 and G7). Font's notice line added, marked not decided: the owner's yes is in T131's question, with no numbered decision yet. Picture G7-emoji.png comes with this run.
 - 2026-12-27T07:19Z The font's notice names D253 (main at f40697fe2 merged for it); committed, to go with the next push. The font element takes no version from the framework, so the pin stays c5eeac4b6.
+- 2026-12-27T08:21Z Size: the font is 58.4 MB and does not compress; the flat one it replaces is 10.7 MB (9.9 compressed). The image's download grows by about 48 MB compressed.
+- 2026-12-27T08:25Z 39th desktop (ae8d13980) pinned and main taken over, committed and not pushed until the 38th's run is read. Local checks pass; vendored digests unchanged; nothing under kit/system changed; the new account and network calls use services the base already has.
+- 2026-12-27T08:30Z Run 52073866289 read: F1 green; G7 red in one check only, the sandbox's emoji (flatpak run refused with a read-only file system where the test started it), test repaired; Files' picture is good, the GTK window lay behind it and gets its own picture now. Pushed with the 39th.
+- 2026-12-27T08:33Z Run 52073866289 read: green but for one check of the test itself (how it started a sandboxed program), repaired and running again.
+  - The picture shows the emoji whole and at the height of the text, in Files. The download grows by about 48 MB.
+  - The 39th desktop is pinned in the same branch: run 52081710318.

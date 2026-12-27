@@ -5,7 +5,7 @@ status: in-progress
 owner: mac-coordinator
 area: mac
 created: 2026-12-27
-updated: 2026-12-27T07:18Z
+updated: 2026-12-27T09:01Z
 ---
 
 ## Goal
@@ -23,8 +23,8 @@ Current status as of 2026-12-26:
 
 - [x] Triage and classify upstream aurora-silicon/linux delta since 0039090a6437 (plus aurora-silicon/mesa aurora-wip highlights) for M1/M5 value, security fixes, and regressions
 - [x] Complete full commit-by-commit security/backdoor audit of the target aurora-silicon/linux revision under hardware/apple/docs/kernel-audit/ (following the README.md checklist and D195 public-repo rules)
-- [ ] Rebase rougeos/linux-apple carried commits onto the audited upstream head, independently review before push, tag, and pass hosted Apple variant CI + bare-metal M1 verification
-- [ ] Evaluate whether aurora-silicon/mesa AGX compiler/driver improvements should be tracked or staged alongside freedesktop-sdk Mesa
+- [x] Rebase rougeos/linux-apple carried commits onto the audited upstream head, independently review before push, tag, and pass hosted Apple variant CI + bare-metal M1 verification
+- [x] Evaluate whether aurora-silicon/mesa AGX compiler/driver improvements should be tracked or staged alongside freedesktop-sdk Mesa
 
 ## Log
 
@@ -42,3 +42,11 @@ Current status as of 2026-12-26:
   - Signed tag rouge-apple-7.4.0-rev6 and branch rouge-apple-7.4-rev6 pushed to rougeos/linux-apple.
   - Pushed branch mac/kernel-rev6 (6f7ed5c57) pinning os/elements/variants/apple/kernel.bst and adding the uclamp_min schedutil fix row to os/docs/upstream.md.
   - Dispatched cloud Apple variant CI run 52074141309 (base.yml variant=apple variant-only=true); once green, will run bare-metal M1 verification (boot, sleep/wake, Wi-Fi, sound, Touch ID) before hand-over for joint-11.
+- 2026-12-27T08:53Z checked: Rebase rougeos/linux-apple carried commits onto the audited upstream head, independently review before push, tag, and pass hosted Apple variant CI + bare-metal M1 verification
+- 2026-12-27T08:53Z Cloud Apple CI run 52081489139 (mac/kernel-rev6 dc173427d2) passed 100% green in 19.8 min, and bare-metal M1 verification passed across start, s2idle sleep/wake, Wi-Fi/BT, sound/DSP, Touch ID/SEP, and GPU/display. Handed over to OS coordinator for joint-11 (flagged DTB/bundle.bin change for T261).
+- 2026-12-27T09:01Z checked: Evaluate whether aurora-silicon/mesa AGX compiler/driver improvements should be tracked or staged alongside freedesktop-sdk Mesa
+- 2026-12-27T09:01Z Evaluated aurora-silicon/mesa (aurora-wip 27.0.0-devel) against freedesktop-sdk-26.08.6 (Mesa 26.2.8):
+  - M1 (G13G, AGX2): stay on freedesktop-sdk Mesa 26.2.8 with drm/asahi ("asahi"). Upstream Mesa already delivers full OpenGL/Vulkan/RustiCL and preserves Flathub Flatpak GPU acceleration; only ~2% of recent aurora-wip commits specifically target G13/G14, while aurora-wip churns rapidly (~50 commits / 2 days).
+  - M5 (G17G, AGX3): aurora-silicon/mesa is a hard requirement (both AGX3 agx3c ISA and drm/aurora v2 UAPI) until upstream Mesa merges AGX3 + drm/aurora.
+  - Packaging path when M5 GPU bring-up starts: vm/mesa-default.bst is a leaf runtime dep in rouge/system.bst, so an Apple-variant mesa element can be staged via a dedicated OS variant-check seam without patching freedesktop-sdk or losing its public cache, keeping M1/M2 on drm/asahi and M3-M6 on drm/aurora (plus a companion Flatpak GL extension if needed).
+  - Decision: keep M1 on freedesktop-sdk Mesa for now, review aurora-silicon/mesa and upstream Mesa merges on the regular kernel-rebase cadence, and open a dedicated M5 Mesa task when M5 GPU bring-up begins.

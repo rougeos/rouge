@@ -38,6 +38,7 @@ const USAGE: &str = "usage: rouge-accounts COMMAND [ARGS]
                                this command closes it at once, so it only shows the answer (an
                                update holds it through rouge-update; task T262)
   reconcile                    finish interrupted changes, lock signed-in folders, take folders back in
+  computer-state               new, not-new (there is an account) or no-account (neither), for the screen rules
   ping                         check that the service answers
   pam                          for pam_exec: PAM_TYPE auth (password on standard input) or account
 
@@ -55,7 +56,7 @@ fn build(args: &[String]) -> Result<Value, String> {
     let pw = || env("PASSWORD").ok_or("PASSWORD is not set".to_string());
     let newpw = || env("NEWPASSWORD").ok_or("NEWPASSWORD is not set".to_string());
     Ok(match cmd {
-        "list" | "reconcile" | "ping" | "signout-all" | "space" => json!({"op": cmd}),
+        "list" | "reconcile" | "ping" | "signout-all" | "space" | "computer-state" => json!({"op": cmd}),
         "status" | "signout" | "wipe" => json!({"op": cmd, "user": user()?}),
         "room" => {
             let b = args.get(1).ok_or_else(|| format!("room: BYTES missing\n\n{USAGE}"))?;

@@ -115,6 +115,8 @@ depends:
 - rouge/sound.bst
 # The graphics card for a container that asks (spec 37, T1562).
 - rouge/gpu-cdi.bst
+# The screen of a computer that cannot start (T1540).
+- rouge/cannot-start.bst
 - rouge/presets.bst
 # The font preferences (T373): Noto for each script, the Han variant by the
 # text's language (os/docs/fonts.md).
@@ -125,6 +127,8 @@ depends:
 - rouge/not-opened.bst
 # The one update command (rouge-update, T262).
 - rouge/update.bst
+# Outside a sandbox only the system's programs run (D413, T276); log only.
+- rouge/system-programs.bst
 
 (?):
 # The account service (spec 26): ours (the default), or the earlier front end

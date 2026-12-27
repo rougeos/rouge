@@ -109,7 +109,7 @@ An element of yours carries no integration command other than `depmod`: what int
 
 ## What a variant may not touch
 
-- Any file of the generic image: not removed, not replaced, not changed. The only exceptions are the kernel's files and what is built from the kernel (the initramfs, the firmware list).
+- Any file of the generic image: not removed, not replaced, not changed. The only exceptions are the kernel's files, what is built from the kernel (the initramfs, the firmware list) and the one program compiled against its types (`rouge-system-programs`), which must be there.
 - The disk formats of D176: 4 KiB blocks in btrfs, erofs and fs-verity, so that one disk serves 4 KiB and 16 KiB kernels.
 - The root's layout and its composefs setup (`/usr/lib/composefs/`, `/usr/lib/bootc/` other than your `kargs.d` file, our dracut modules).
 - The sealing chain: `os/tools/seal-image`, the sealing tools, systemd-boot, the UKI's sections.
@@ -181,7 +181,7 @@ path = "vendorfw/firmware.cpio"
 **The rules**, checked by `os/tools/variant-check` (paths), by sealing (`seal-image` runs `esp-pieces check`; the bundle's hash goes into the seal summary as an `esp_piece=` line), and again by the tool on the machine:
 
 - At most 16 pieces, one `bundle` among them; the manifest at most 64 KiB; the bundle at most **32 MiB**.
-- A `folder` is relative, 1 to 3 parts of `[A-Za-z0-9._-]` (no part starting or ending with a dot: FAT drops a last one), never under `EFI/BOOT`, `EFI/systemd`, `EFI/Linux` or `loader` (compared without case, as FAT does). A `machine` piece's `path` has 2 to 4 such parts, and is not in the bundle's folder.
+- A `folder` is relative, 1 to 3 parts of `[A-Za-z0-9._-]` (no part starting or ending with a dot: FAT drops a last one), never under `EFI/BOOT`, `EFI/systemd`, `EFI/Linux`, `EFI/rouge` or `loader` (compared without case, as FAT does). A `machine` piece's `path` has 2 to 4 such parts, and is not in the bundle's folder.
 - A `file` is under `esp/`, with no link anywhere on the way; its size and sha256 must be the manifest's. Unknown keys are refused.
 
 ### The interface between the selector and us
