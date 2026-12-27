@@ -64,6 +64,7 @@ each step and the result are also in the journal: journalctl -t rouge-install.
 """
 import base64
 import binascii
+import contextlib
 import fcntl
 import hashlib
 import json
@@ -1742,8 +1743,29 @@ class Install:
             self.kernel_reads(2, "root")
         except Exception as e:  # noqa: BLE001
             journal(f"the finished table could not be checked: {e}: {getattr(e, 'detail', '')}")
+        self.remove_words(p1)
         self.phase = "done"
         return t1 - t0, t2 - t1, deployed[0]
+
+    def remove_words(self, p1):
+        """The words of an installation that did not finish (write_screen) go
+        as its last step, or a finished one whose first starts fail would say
+        it did not finish. Where that cannot be done, the first good start of
+        the installed system removes them."""
+        try:
+            where = tempfile.mkdtemp(prefix="rouge-words.", dir="/run")
+            self.same()
+            self.mount(p1, where)
+            try:
+                with contextlib.suppress(FileNotFoundError):
+                    os.unlink(f"{where}/EFI/rouge/cannot-start.words")
+                sh("sync", "--file-system", where)
+            finally:
+                sh("umount", where)
+                self.mounts.remove(where)
+            os.rmdir(where)
+        except Exception as e:  # noqa: BLE001
+            journal(f"the screen's words of an unfinished installation were not removed: {e}")
 
     def written_back(self, top, esp, p1):
         """Whether what was written is on the disk, before it says it is

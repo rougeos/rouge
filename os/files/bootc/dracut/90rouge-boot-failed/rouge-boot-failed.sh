@@ -8,7 +8,8 @@
 # ROUGE_FAILED_WHERE: B, the running system, or C, no sign-in screen; else D,
 # the initramfs.
 # ROUGE_FAILED_UNIT: the unit that failed, where it is known.
-# It ends with status 4 where it turned the computer off.
+# Status 0 asks for the restart, and nothing else does. Where no restarts can be
+# counted it turns the computer off, and does not come back (4, in its test).
 # The ROUGE_TEST_ variables are for its test (rouge-update self-test).
 
 rouge_boot_failed() {
@@ -19,15 +20,29 @@ rouge_boot_failed() {
 
     echo "This computer could not finish starting. Trying again." 2>/dev/null >"$console"
 
+    off() {
+        echo "This computer could not start. It turns itself off in 5 minutes." 2>/dev/null >"$console"
+        sleep "${ROUGE_TEST_WAIT:-300}"
+        # Never back into a restart. Forced twice: at once, from here.
+        while :; do
+            ${ROUGE_TEST_POWEROFF:-poweroff -f -f}
+            [ -z "${ROUGE_TEST_POWEROFF:-}" ] || return 0
+            sleep 60
+        done
+    }
     # A loader variable's text (UTF-16 of ASCII, after 4 bytes of attributes).
     text() {
         [ -e "$vars/$1-$loader" ] && tail -c +5 "$vars/$1-$loader" | tr -d '\000'
     }
-    # Only for a version of bootc's that systemd-boot started: not the
-    # installer's stick, not another system.
+    # Counted only for a version of bootc's that systemd-boot started. What is
+    # certainly something else (the installer's stick) restarts as before;
+    # where it cannot be told, there is nothing to count restarts by.
     entry=$(text LoaderEntrySelected)
     case $entry in
-        */*) return 0 ;;
+        '' | */*)
+            off
+            return 4
+            ;;
         bootc_*.conf) ;;
         *) return 0 ;;
     esac
@@ -48,10 +63,14 @@ rouge_boot_failed() {
             if [ "$f" = "$entries/$base.conf" ]; then
                 # Written out here: /boot may have the partition mounted too,
                 # and then the umount below writes nothing.
-                mv "$f" "$entries/$base+2-1.conf" && sync && counted=yes
-            else
-                # The loader counted this start itself.
+                mv "$f" "$entries/$base+2-1.conf" && sync -f "$where" && counted=yes
+            elif [ -e "$vars/LoaderBootCountPath-$loader" ]; then
+                # The loader counted this start itself. Where it could not
+                # rename the entry it starts it all the same, and says nothing.
                 counted=yes
+            else
+                # No try left, and started all the same: a person's choice.
+                case $f in *+0.conf | *+0-*.conf) counted=yes ;; esac
             fi
             break
         done
@@ -80,21 +99,21 @@ rouge_boot_failed() {
     [ "$n" -le 9 ] || n=9
     if write RougeStartRetries "$ours" "$n"; then
         [ "$n" -lt 3 ] && return 0
-        # "rouge-cannot-start.efi" in UTF-16.
-        name=
-        rest=rouge-cannot-start.efi
-        while [ -n "$rest" ]; do
-            after=${rest#?}
-            name="$name${rest%"$after"}\\000"
-            rest=$after
-        done
-        write LoaderEntryOneShot "$loader" "$name\\000\\000" %b && return 0
+        # The screen, asked for once. Were it asked for again above that, a
+        # screen that cannot run would mean restarts without end.
+        if [ "$n" -eq 3 ]; then
+            # "rouge-cannot-start.efi" in UTF-16.
+            name=
+            rest=rouge-cannot-start.efi
+            while [ -n "$rest" ]; do
+                after=${rest#?}
+                name="$name${rest%"$after"}\\000"
+                rest=$after
+            done
+            write LoaderEntryOneShot "$loader" "$name\\000\\000" %b && return 0
+        fi
     fi
-    # No count can be kept: off, not restarts without end. Forced twice, so
-    # that it does not return into the restart.
-    echo "This computer could not start. It turns itself off in 5 minutes." 2>/dev/null >"$console"
-    sleep "${ROUGE_TEST_WAIT:-300}"
-    ${ROUGE_TEST_POWEROFF:-poweroff -f -f}
+    off
     return 4
 }
 

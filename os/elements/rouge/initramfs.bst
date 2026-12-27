@@ -45,4 +45,7 @@ config:
     # way for emergency mode, whose program is not here, is not.
     contents="$(lsinitrd "%{install-root}/usr/lib/modules/${version}/initramfs.img")"
     echo "${contents}" | grep -q 'shutdown-emergency/50-rouge-boot-failed.sh'
+    # What the hook calls to turn the computer off, and what that is.
+    echo "${contents}" | grep -Eq '(s?bin)/poweroff( -> .*systemctl)?$'
+    echo "${contents}" | grep -Eq 'bin/systemctl$'
     if echo "${contents}" | grep -q '50-rouge-boot-failed.conf'; then exit 1; fi

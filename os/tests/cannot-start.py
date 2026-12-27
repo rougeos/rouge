@@ -321,7 +321,7 @@ def c1(args):
     """No version has a try left: the screen, its words and its record; then
     with a failure written down, the letter and version of that."""
     for name, variables, code in (("C1", None, "A-" + NEWEST),
-                                  ("C1-failed", {"RougeStartFailed": "B " + EARLIER}, "B-" + EARLIER)):
+                                  ("C1-failed", {"RougeStartFailed": "B " + EARLIER + " rouge-test-fail.service"}, "B-" + EARLIER)):
         m = Machine(args, name, two_versions(), variables, graphics=False)
         try:
             m.shows("cannot-start", code)
@@ -330,6 +330,7 @@ def c1(args):
         finally:
             m.stop()
         check("written down: " + code, m.variable("RougeStartScreen") == "cannot-start " + code)
+        check("the screen leaves the count of restarts at 2", m.variable("RougeStartRetries") == "2")
 
 
 def c2(args):
@@ -370,7 +371,9 @@ def refused(args):
     m = Machine(argparse.Namespace(**{**vars(args), "program": args.unsigned}),
                 "refused", screen_entry(), graphics=False)
     try:
-        time.sleep(30)
+        # The loader ran and tried: its own words.
+        m.wait_for("Error loading")
+        time.sleep(5)
         check("the unsigned program shows nothing", "could not start" not in m.text())
     finally:
         m.stop()

@@ -2182,6 +2182,16 @@ def t_install():
         V.note("I1", "registry install", rc == 0 and "Installed on" in out and f"digest {want_ours}" in out,
                f"--- install from the registry (image ours, {want_ours} in the layout) onto {d1}, typed: status {rc}, "
                f"{time.time() - t0:.0f} s\n{out.strip()[-1500:]}")
+        # The disk before its first start (T1540): the screen of a computer
+        # that cannot start is there, and the words of an unfinished
+        # installation are not.
+        _, disk = v.run(f"mkdir -p /run/s && mount -o ro /dev/{d1}p1 /run/s && "
+                        "sha256sum </run/s/EFI/Linux/rouge-cannot-start.efi; "
+                        "sha256sum </usr/lib/rouge/stop/cannot-start.efi.signed; ls /run/s/EFI/rouge; echo LOOKED; "
+                        "umount /run/s")
+        sums = re.findall(r"^([0-9a-f]{64})\s+-", disk.replace("\r", ""), re.M)
+        V.note("I2", "screen", len(sums) == 2 and sums[0] == sums[1] and "LOOKED" in disk
+               and "cannot-start.words" not in disk, f"the installed disk before its first start:\n{disk.strip()}")
         qmp(qsock, "set_link", name="n0", up=False)
         rc_net, out_net = v.run(f"timeout 10 bash -c 'exec 3<>/dev/tcp/10.0.2.2/5000' && echo REACHED || echo UNREACHABLE")
         offline = re.search(r"^UNREACHABLE$", out_net, re.M) is not None
@@ -2283,16 +2293,12 @@ def t_install():
             _, du = v.run(DEV_USER_CHECK, timeout=300)
             V.note("I2", "dev signed in", dev_user_ok(du), f"before the update:\n{du.strip()[-600:]}")
             v.run(INSECURE)
-            # The installer put the screen of a computer that cannot start
-            # (T1540) on the partition bootc then installed on, with the
-            # installation's words, which this first start removed.
             screen = ("e=$(bootctl --print-esp-path); sha256sum <$e/EFI/Linux/rouge-cannot-start.efi; "
-                      "sha256sum </usr/lib/rouge/stop/cannot-start.efi.signed; ls $e/EFI/rouge 2>/dev/null; "
-                      "journalctl -b -o cat -u systemd-boot-update.service | grep keep-screen")
+                      "sha256sum </usr/lib/rouge/stop/cannot-start.efi.signed; ls $e/EFI/rouge 2>/dev/null")
             _, at_first = v.run(screen)
             sums = re.findall(r"^([0-9a-f]{64})\s+-", at_first.replace("\r", ""), re.M)
-            V.note("I2", "screen", len(sums) == 2 and sums[0] == sums[1] and "cannot-start.words" not in at_first
-                   and "words are removed" in at_first, f"at the first start:\n{at_first.strip()}")
+            V.note("I2", "screen", len(sums) == 2 and sums[0] == sums[1] and "cannot-start.words" not in at_first,
+                   f"at the first start:\n{at_first.strip()}")
             free = root_free(v)
             extra["root_free_bytes_before"] = free
             V.note("I2", "upgrade", free is not None, free_line(free))
@@ -2821,7 +2827,8 @@ ESP_CMD = ("cd /boot && find . -type f ! -path ./loader/random-seed -exec stat -
 GONE_BACK = "did not start; this computer runs"
 # The unit waits itself until the start is good, so it has ended when it is no
 # longer active.
-FALLBACK_ENDED = "systemctl show -P ActiveState rouge-boot-fallback.service"
+FALLBACK_ENDED = ("echo $(systemctl show -P ActiveState rouge-boot-fallback.service) "
+                  "$([ $(systemctl show -P ExecMainExitTimestampMonotonic rouge-boot-fallback.service) -gt 0 ] && echo ran)")
 
 
 def entry_names(v, folder="/boot/loader/entries"):
@@ -2900,7 +2907,7 @@ def went_back(v, a, since, timeout):
         return False
     p, _ = v.wait([r"\(automatic login\)", r"login: root"], 60, since=since)
     v.login(60)
-    ok, _ = wait_for(v, FALLBACK_ENDED, r"^inactive$", 120)
+    ok, _ = wait_for(v, FALLBACK_ENDED, r"^inactive ran$", 120)
     _, result = v.run("systemctl show -P Result rouge-boot-fallback.service")
     v.run(INSECURE)
     return ok and "success" in result.split()
@@ -3159,6 +3166,48 @@ def t_trial_no_screen():
            "pass" if ok else "fail", "\n".join(ev))
 
 
+def t_trial_nothing():
+    """G7: a start that fails where nothing can be written (the variables read
+    only, the EFI partition not to be found; by this test's unit) turns the
+    computer off, once, and does not restart it."""
+    tid = "G7"
+    ev, ok = [], True
+    m = Machine(tid, overlay(tid))
+
+    def credential(name, text):
+        data = base64.b64encode(text.encode()).decode()
+        return ["-smbios", f"type=11,value=io.systemd.credential.binary:{name}={data}"]
+    try:
+        # -no-reboot: QEMU ends at a restart too, told apart by what was said.
+        m.extra_args = ["-no-reboot"] + credential(
+            "systemd.extra-unit.rouge-test-fail.service",
+            "[Unit]\nDefaultDependencies=no\nConditionPathExists=!/etc/initrd-release\nBefore=local-fs.target\n"
+            "OnFailure=emergency.target\nOnFailureJobMode=replace-irreversibly\n"
+            "[Service]\nType=oneshot\nExecStart=/usr/bin/mount -o remount,ro /sys/firmware/efi/efivars\n"
+            "ExecStart=/usr/bin/mkdir -p /dev/disk/by-partuuid\n"
+            "ExecStart=/usr/bin/mount -t tmpfs -o ro none /dev/disk/by-partuuid\n"
+            "ExecStart=/usr/bin/false\n") + credential("systemd.unit-dropin.local-fs.target~70-rouge-test",
+                                                       "[Unit]\nWants=rouge-test-fail.service\n")
+        v = m.start()
+        p, _ = v.wait([r"turns itself off in 5 minutes"], 400)
+        said = time.time()
+        while v.alive() and time.time() - said < 420:
+            time.sleep(1)
+        after, text = time.time() - said, v.text()
+        kernels = len(re.findall(r"Linux version \d", text))
+        ev.append(f"said it turns off: {bool(p)}; QEMU ended {after:.0f} s later: {not v.alive()}; kernels started: "
+                  f"{kernels}")
+        ok &= bool(p) and not v.alive() and 295 <= after and kernels == 1
+    except Exception as e:  # noqa: BLE001
+        ok = False
+        ev.append(f"harness error: {e!r}")
+    finally:
+        m.stop()
+    record(tid, "A failed start that cannot be counted turns the computer off and does not restart it",
+           "With the variables read only and the EFI partition not to be found, the emergency path says it turns off "
+           "in 5 minutes, and does, with no restart", "pass" if ok else "fail", "\n".join(ev))
+
+
 def t_trial_panic():
     """G2: a kernel that panics: back by itself after three starts; said why;
     not taken again; the next version is. Then the same again (--again) with
@@ -3205,7 +3254,7 @@ def t_trial_panic():
             if p is None or v is None:
                 raise RuntimeError(f"no going back to cut, or no start after the cut: {note}")
             v.run(INSECURE)
-            wait_for(v, FALLBACK_ENDED, r"^inactive$", 120)
+            wait_for(v, FALLBACK_ENDED, r"^inactive ran$", 120)
             _, journal = v.run("journalctl -b -o cat -u rouge-boot-fallback.service; "
                                "systemctl show -P Result rouge-boot-fallback.service")
             # Where the cut fell, as evidence: it is not the test's to choose.
@@ -3468,7 +3517,7 @@ def main():
                          "Needs the tag ours in the layout")
     ap.add_argument("--seed", type=int, default=None, help="for the cuts' moments (default: from the clock, printed)")
     ap.add_argument("--trial", default="", choices=["", "good", "panic", "never"],
-                    help="G: a version on trial (task T054). good: G1 and G4 to G6; panic: G2 (both: tags two, panic); "
+                    help="G: a version on trial (task T054). good: G1 and G4 to G7; panic: G2 (both: tags two, panic); "
                          "never: G3 (tag stall)")
     ap.add_argument("--between", default="", metavar="BETWEEN,NEWEST,LATER",
                     help="ST1 to ST3: a version that may not be skipped (task T1489), on a disk that follows the tag "
@@ -3519,6 +3568,7 @@ def main():
             t_trial_failed()
             t_trial_failed("G5", "D")
             t_trial_no_screen()
+            t_trial_nothing()
         if A.trial == "panic":
             t_trial_panic()
         if A.trial == "never":

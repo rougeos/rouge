@@ -1350,13 +1350,13 @@ def fallback_once_good(lock, pending=None, check=None, act=None):
     fail early, neither is; or once this one has run for THEN_GOOD_WAIT
     without being good: the other could not do that three times, and waiting
     longer would refuse the update that repairs this one."""
-    if (pending or fallback_pending)():
-        fcntl.flock(lock, fcntl.LOCK_UN)
-        print("rouge-update: the other version is out of tries; it is set aside once this start is good",
-              flush=True)
-        if not (check or (lambda: boot_check(limit=THEN_GOOD_WAIT)))():
-            say(4, "this start is not good, but it runs: the other version is set aside")
-        fcntl.flock(lock, fcntl.LOCK_EX)
+    if not (pending or fallback_pending)():
+        return
+    fcntl.flock(lock, fcntl.LOCK_UN)
+    print("rouge-update: the other version is out of tries; it is set aside once this start is good", flush=True)
+    if not (check or (lambda: boot_check(limit=THEN_GOOD_WAIT)))():
+        say(4, "this start is not good, but it runs: the other version is set aside")
+    fcntl.flock(lock, fcntl.LOCK_EX)
     (act or boot_fallback)()
 
 
@@ -3456,7 +3456,7 @@ def self_test_failed(check):
                 finally:
                     globals().update(say=was)
             return did
-        check("failed: nothing given up: nothing is waited for", lambda: fallback(False, True) == ["acted"])
+        check("failed: nothing given up: nothing is waited for", lambda: fallback(False, True) == [])
         check("failed: a version given up is set aside after this start is good",
               lambda: fallback(True, True) == ["waited", "acted"])
         check("failed: and after the wait where this start never is", lambda: fallback(True, False) == ["waited", "acted"])
@@ -3477,15 +3477,15 @@ def self_test_failed_script(check):
         with open(count, "w") as f:
             f.write('echo "count $ROUGE_FAILED_WHERE $ROUGE_FAILED_UNIT" >> "$FAKE_LOG"\nexit "$FAKE_RC"\n')
         with open(systemctl, "w") as f:
-            f.write('#!/bin/sh\ncase $1 in\nshow) echo "$FAKE_REACHED" ;;\n'
-                    'list-units) echo "x.mount loaded failed failed X" ;;\n*) echo "$*" >> "$FAKE_LOG" ;;\nesac\n')
+            f.write('#!/bin/sh\ncase $1 in\nlist-units) echo "x.mount loaded failed failed X" ;;\n'
+                    '*) echo "$*" >> "$FAKE_LOG" ;;\nesac\n')
         os.chmod(systemctl, 0o755)
 
-        def run(rc=0, reached="0", counter=count, words=()):
+        def run(rc=0, counter=count, words=()):
             if os.path.exists(log):
                 os.unlink(log)
-            env = dict(os.environ, ROUGE_TEST_COUNT=counter, ROUGE_TEST_SYSTEMCTL=systemctl, FAKE_REACHED=reached,
-                       FAKE_RC=str(rc), FAKE_LOG=log)
+            env = dict(os.environ, ROUGE_TEST_COUNT=counter, ROUGE_TEST_SYSTEMCTL=systemctl, ROUGE_TEST_WAIT="0",
+                       ROUGE_TEST_CONSOLE="/dev/null", FAKE_RC=str(rc), FAKE_LOG=log)
             subprocess.run(["/bin/sh", script, *words], env=env, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
                            check=False)
             if not os.path.exists(log):
@@ -3494,13 +3494,11 @@ def self_test_failed_script(check):
                 return f.read().splitlines()
         check("failed: counted with the letter and the unit, then restarted",
               lambda: run() == ["count B x.mount", "reboot --force"])
-        check("failed: a start that had finished is not counted", lambda: run(reached="5000") == ["reboot --force"])
-        check("failed: no sign-in screen is counted after the start had finished",
-              lambda: run(reached="5000", words=("C", "rouge-greeter.service"))
-              == ["count C rouge-greeter.service", "reboot --force"])
-        check("failed: a counter that fails or is not there does not stop the restart",
-              lambda: run(1)[-1] == "reboot --force" and run(counter=os.path.join(d, "none")) == ["reboot --force"])
-        check("failed: turned off: no restart", lambda: run(4) == ["count B x.mount"])
+        check("failed: a unit given is the one written down",
+              lambda: run(words=("C", "rouge-greeter.service")) == ["count C rouge-greeter.service", "reboot --force"])
+        check("failed: only a count that says so restarts: any other end is off",
+              lambda: all(run(rc) == ["count B x.mount", "poweroff --force"] for rc in (1, 4, 124, 127))
+              and run(counter=os.path.join(d, "none")) == ["poweroff --force"])
 
 
 def self_test_failed_counter(check):
@@ -3522,6 +3520,13 @@ def self_test_failed_counter(check):
             with open(os.path.join(vars_, f"{SELECTED}-{LOADER_GUID}"), "wb") as f:
                 f.write(b"\x07\0\0\0" + (name + "\0").encode("utf-16-le"))
 
+        def counted_by_loader(yes):
+            path = os.path.join(vars_, f"LoaderBootCountPath-{LOADER_GUID}")
+            if yes:
+                open(path, "w").close()
+            elif os.path.exists(path):
+                os.unlink(path)
+
         def run(*names, esp=d, efivars=vars_, where=None, unit=""):
             for n in os.listdir(entries):
                 os.unlink(os.path.join(entries, n))
@@ -3539,8 +3544,15 @@ def self_test_failed_counter(check):
         check("initrd: a good version is counted, one try of three used",
               lambda: run("bootc_x-1.conf", "bootc_x-0.conf") == ["bootc_x-0.conf", "bootc_x-1+2-1.conf"]
               and rouge_var(FAILED, vars_) == "D 1.20261224.2900" and rouge_var(RETRIES, vars_) is None)
+        counted_by_loader(True)
         check("initrd: a start the loader counted is left as it is",
               lambda: run("bootc_x-1+1-2.conf") == ["bootc_x-1+1-2.conf"] and rouge_var(RETRIES, vars_) is None)
+        counted_by_loader(False)
+        check("initrd: a person's start of a version without tries is counted already",
+              lambda: run("bootc_x-1+0-3.conf") == ["bootc_x-1+0-3.conf"] and rouge_var(RETRIES, vars_) is None)
+        check("initrd: a counter the loader could not move is counted in the variable",
+              lambda: run("bootc_x-1+2-1.conf") == ["bootc_x-1+2-1.conf"] and rouge_var(RETRIES, vars_) == "1")
+        os.unlink(os.path.join(vars_, f"{RETRIES}-{ROUGE_GUID}"))
         selected("bootc_x-1.conf")
         check("running system: the same, with the letter and the unit",
               lambda: run("bootc_x-1.conf", where="B", unit="home-a\\x2db.mount") == ["bootc_x-1+2-1.conf"]
@@ -3558,6 +3570,16 @@ def self_test_failed_counter(check):
         run()
         check("initrd: the third asks the loader for the screen once",
               lambda: efivar("LoaderEntryOneShot", vars_) == SCREEN_ENTRY and not os.path.exists(off))
+        os.unlink(os.path.join(vars_, f"LoaderEntryOneShot-{LOADER_GUID}"))
+        run()
+        check("initrd: after that it is off, and the screen is not asked for again",
+              lambda: os.path.exists(off) and efivar("LoaderEntryOneShot", vars_) is None)
+        os.unlink(off)
+        os.unlink(os.path.join(vars_, f"{SELECTED}-{LOADER_GUID}"))
+        run("bootc_x-1.conf")
+        check("initrd: no entry said: off, nothing to count by", lambda: os.path.exists(off))
+        os.unlink(off)
+        selected("bootc_x-1.conf")
         os.mkdir(os.path.join(d, "ro"))
         for n in (f"{SELECTED}-{LOADER_GUID}",):
             shutil.copy(os.path.join(vars_, n), os.path.join(d, "ro", n))

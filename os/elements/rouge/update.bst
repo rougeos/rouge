@@ -45,3 +45,4 @@ config:
   - install -Dm644 50-rouge-boot-failed.conf "%{install-root}%{unitdir}/emergency.service.d/50-rouge-boot-failed.conf"
   - install -Dm644 50-rouge-boot-failed.conf "%{install-root}%{unitdir}/rescue.service.d/50-rouge-boot-failed.conf"
   - install -Dm644 -t "%{install-root}%{unitdir}" rouge-boot-clear.service
+  - install -Dm644 -t "%{install-root}%{unitdir}" rouge-start-failed@.service

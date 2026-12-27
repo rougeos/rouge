@@ -396,9 +396,9 @@ static int text_width(const struct face *f, const char *s)
     return (w + 63) / 64;
 }
 
-static void fill_rect(struct pixel colour, int x, int y, int w, int h)
+static status fill_rect(struct pixel colour, int x, int y, int w, int h)
 {
-    screen->blt(screen, &colour, 0, 0, 0, (uintn)x, (uintn)y, (uintn)w, (uintn)h, 0);
+    return screen->blt(screen, &colour, 0, 0, 0, (uintn)x, (uintn)y, (uintn)w, (uintn)h, 0);
 }
 
 static u8 mix(u8 under, u8 over, int step)
@@ -637,21 +637,25 @@ static u32 read_words(handle device, c16 *words, u32 size)
 /* "B-1.20261224.2900" */
 static void make_code(char *code, int size, int installation)
 {
-    char seen[40];
+    /* The letter, the version and a unit's name. */
+    static char seen[256];
     uintn n = sizeof(seen) - 1;
     u32 attributes;
     char letter[2] = { installation ? 'E' : 'A', 0 };
     const char *version = "";
-    if (ERROR(st->rt->get_variable(u"RougeStartFailed", &rouge_guid, &attributes, &n, seen)))
-        n = 0;
-    seen[n] = 0;
-    if (seen[0] >= 'A' && seen[0] <= 'Z') {
-        letter[0] = seen[0];
-        if (seen[1] == ' ')
-            version = seen + 2;
+    if (!installation) {
+        if (ERROR(st->rt->get_variable(u"RougeStartFailed", &rouge_guid, &attributes, &n, seen)))
+            n = 0;
+        seen[n] = 0;
+        if (seen[0] >= 'A' && seen[0] <= 'Z') {
+            /* What was written down, and no other version's number. */
+            letter[0] = seen[0];
+            if (seen[1] == ' ' && seen[2] >= '0' && seen[2] <= '9')
+                version = seen + 2;
+        } else if (entry_count) {
+            version = entries[0].version;
+        }
     }
-    if (!*version && entry_count)
-        version = entries[0].version;
     code[0] = 0;
     append(code, size, letter);
     if (*version)
@@ -827,7 +831,11 @@ static int show_graphics(const struct row *words, const char *code, const char *
 
     st->out->clear(st->out);
     st->out->enable_cursor(st->out, 0);
-    fill_rect(BLACK, 0, 0, width, height);
+    /* Firmware that cannot draw: the text screen. */
+    if (ERROR(fill_rect(BLACK, 0, 0, width, height))) {
+        screen = 0;
+        return 0;
+    }
     menu_x = x;
     menu_width = tw;
     menu_inset = body->line / 2;
@@ -887,22 +895,30 @@ status efi_main(handle image, struct system_table *system)
     if (!show_graphics(words, code, url))
         row = show_text(words, code);
     record(installation, code, 0);
+    /* A person who tries again from here, on a computer that cannot count a
+     * start on its partition, comes back after one failure. */
+    st->rt->set_variable(u"RougeStartRetries", &rouge_guid, VARIABLE_KEPT, 1, "2");
 
+    /* The timer first: keys that cannot be read do not hold off the end. */
     event events[2];
-    events[0] = st->in->wait_for_key;
-    st->bs->create_event(0x80000000u, 0, 0, 0, &events[1]);
-    st->bs->set_timer(events[1], 2, (u64)wait * 10000000ull);
+    int timed = !ERROR(st->bs->create_event(0x80000000u, 0, 0, 0, &events[0]))
+        && !ERROR(st->bs->set_timer(events[0], 2, (u64)wait * 10000000ull));
+    events[timed] = st->in->wait_for_key;
 
     int selected = 0, chosen = TURN_OFF;
     const char *said = "nothing";
-    for (;;) {
+    for (int failed = 0; failed < 100;) {
         uintn which = 0;
         struct key key;
-        if (ERROR(st->bs->wait_for_event(2, events, &which)) || which == 1)
+        if (ERROR(st->bs->wait_for_event((uintn)timed + 1, events, &which)) || (timed && which == 0))
             break;
-        if (ERROR(st->in->read(st->in, &key)))
+        if (ERROR(st->in->read(st->in, &key))) {
+            failed++;
             continue;
-        st->bs->set_timer(events[1], 2, (u64)wait * 10000000ull);
+        }
+        failed = 0;
+        if (timed)
+            st->bs->set_timer(events[0], 2, (u64)wait * 10000000ull);
         int next = selected;
         if (key.scan == 1 && selected > 0)
             next--;
@@ -926,8 +942,12 @@ status efi_main(handle image, struct system_table *system)
         st->out->set_position(st->out, 0, (uintn)row);
         print("\r\n");
     }
-    if (chosen == TURN_OFF)
+    if (chosen == TURN_OFF) {
         st->rt->reset_system(2, 0, 0, 0);
+        /* Never on into the restart. */
+        for (;;)
+            ;
+    }
     if (chosen == TRY_AGAIN && entry_count)
         one_shot(entries[0].id);
     if (chosen == TRY_EARLIER)

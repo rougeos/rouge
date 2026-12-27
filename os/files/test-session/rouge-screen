@@ -50,6 +50,8 @@ case "${1:-}" in --late) late=1 ;; *) name=${1:-} ;; esac
 (umask 077; : >> /run/rouge-screen.lock)
 exec 9>/run/rouge-screen.lock || exit 1
 flock 9 || exit 1
+# A person's session has left: somebody was here.
+case "$name" in '' | -failed) ;; *) shown ;; esac
 [ "$(systemctl is-system-running 2>/dev/null)" != stopping ] || exit 0
 
 # Terminal 1 to the front, unless somebody else is there or coming: no person's
@@ -80,7 +82,7 @@ ask_to_come_forward() {
   case $? in
     0) return 0 ;;
     1) shown; exit 0 ;;
-    *) exit 1 ;;
+    *) no_answer ;;
   esac
 }
 
@@ -96,11 +98,26 @@ start_getty() {
   systemctl start getty@tty1.service && systemctl -q is-active getty@tty1.service || exit 1
 }
 
-# This start has no screen (C): counted, and the computer restarts.
+# This start has no screen (C): counted, and the computer restarts, by a unit
+# of its own, which no time limit of this one's cuts short.
+count_now() {
+  echo "rouge-screen: this start has shown no screen; it is counted and the computer restarts"
+  systemctl start --no-block "rouge-start-failed@$screen.service" || exit 1
+  exit 0
+}
+
 cannot_start() {
   ask_to_come_forward
-  echo "rouge-screen: this start has shown no screen; it is counted and the computer restarts"
-  exec /usr/libexec/rouge/boot-failed C "$screen"
+  count_now
+}
+
+# logind cannot be asked who is there: the unit runs this again. A start that
+# has had no answer for two minutes, with no person's folder open, has failed.
+no_answer() {
+  if waiting && [ "$(awake)" -ge 120 ] && ! grep -q ' /home/[^/ ]* ' /proc/self/mountinfo; then
+    count_now
+  fi
+  exit 1
 }
 
 # Which driver each card has: an attempt under which this changed (the
@@ -172,11 +189,13 @@ bring() {
       [ "$(now)" -lt "$end" ] || break
       sleep 0.2
     done
-    [ -z "$unknown" ] || exit 1
+    [ -z "$unknown" ] || no_answer
     echo "rouge-screen: $screen did not come in 20 s"
     # Stopped, or its next start would end the text login (Conflicts=).
     systemctl stop "$screen"
-    waiting || return 0
+    # Also without a display: this start's question is answered, and one that
+    # is plugged in later does not make it a failed one.
+    waiting || { shown; return 0; }
     [ "$(cards)" != "$before" ] || attempts=$((attempts + 1))
     [ "$attempts" -lt 3 ] || [ "$(awake)" -lt 120 ] || cannot_start
   done
