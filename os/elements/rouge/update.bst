@@ -39,3 +39,10 @@ config:
   - install -Dm755 rouge-boot-deadline "%{install-root}%{libexecdir}/rouge/boot-deadline"
   - install -d "%{install-root}%{unitdir}/boot-complete.target.requires"
   - ln -s ../rouge-boot-check.service "%{install-root}%{unitdir}/boot-complete.target.requires/rouge-boot-check.service"
+  # A start that fails in the running system (T1540): no shell; counted and
+  # restarted, and what was written down removed after the next good start.
+  - install -Dm755 rouge-boot-failed "%{install-root}%{libexecdir}/rouge/boot-failed"
+  - install -Dm644 50-rouge-boot-failed.conf "%{install-root}%{unitdir}/emergency.service.d/50-rouge-boot-failed.conf"
+  - install -Dm644 50-rouge-boot-failed.conf "%{install-root}%{unitdir}/rescue.service.d/50-rouge-boot-failed.conf"
+  - install -Dm644 -t "%{install-root}%{unitdir}" rouge-boot-clear.service
+  - install -Dm644 -t "%{install-root}%{unitdir}" rouge-start-failed@.service

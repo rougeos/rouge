@@ -56,6 +56,7 @@ fn round_trips_through_the_encoder() {
             Op::Edit { id: 1, edit: kit_core::protocol::FieldEdit::SelectAll },
             Op::Show { id: 1, place: kit_core::props::ScrollPlace::Top { key: "k".into(), inset: Some(8.0) } },
             Op::Show { id: 1, place: kit_core::props::ScrollPlace::Top { key: "k".into(), inset: None } },
+            Op::ClearPassword { id: 1 },
             Op::Reveal { id: 1 },
             Op::FocusFirst { id: 1, ask: 12 },
             Op::FocusPlace { id: 1, ask: 13 },
@@ -206,6 +207,7 @@ fn encodes_events_as_the_interface_reads_them() {
     assert_eq!(v(Event::LongPress { id: 4, mods }), json!({"t": "longpress", "id": 4, "shift": true, "cmd": true}));
     assert_eq!(v(Event::Action { id: 4, n: 1, early: None }), json!({"t": "action", "id": 4, "n": 1}));
     assert_eq!(v(Event::Input { id: 2, v: "ab".into(), seq: 7 }), json!({"t": "input", "id": 2, "v": "ab", "seq": 7}));
+    assert_eq!(v(Event::Password { id: 2, empty: false, same: true, expired: false }), json!({"t": "password", "id": 2, "empty": false, "same": true}));
     assert_eq!(v(Event::Submit { id: 2, v: "ab".into(), seq: 7, early: None }), json!({"t": "submit", "id": 2, "v": "ab", "seq": 7}));
     assert_eq!(v(Event::Focus { id: 2, on: true }), json!({"t": "focus", "id": 2, "on": true}));
     assert_eq!(v(Event::FocusWithin { id: 2, on: false }), json!({"t": "focuswithin", "id": 2, "on": false}));

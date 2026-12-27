@@ -352,12 +352,19 @@ def at_the_seat(user):
          (said, session, os.listdir(MACHINE)))
 
 
+def reader_folder():
+    """A folder with the desktop's reader, the Store's listings.ts and the
+    Store's way of asking them, where the test user can run them."""
+    folder = f"{WORK}/reader"
+    here = os.path.dirname(os.path.abspath(__file__))
+    fg.sh(f"install -Dm644 -t {folder} {here}/*.ts {here}/store-sources.mjs")
+    return folder
+
+
 def by_the_reader(user):
     """What the desktop's own reader makes of List: {id: (place, in the
     image)}, or what it said instead."""
-    folder = f"{WORK}/reader"
-    here = os.path.dirname(os.path.abspath(__file__))
-    fg.sh(f"install -Dm644 -t {folder} {here}/*.ts")
+    folder = reader_folder()
     with open(f"{folder}/list.mjs", "w") as f:
         f.write("""import { appsService } from "./appsService.ts";
 import { callService } from "./serviceCall.ts";
@@ -368,6 +375,13 @@ console.log(JSON.stringify(await callService(appsService.list, {})));
         return {a["id"]: (a["place"], a["isInImage"]) for a in json.loads(out.splitlines()[-1])["value"]["apps"]}
     except (ValueError, KeyError, IndexError):
         return out
+
+
+def store_at(user, stage, expected):
+    """The Store's own reading of which of the two sources has its catalogue
+    (T1869)."""
+    rc, out = fg.as_user(user, f"node --no-warnings {reader_folder()}/store-sources.mjs", timeout=10)
+    note(f"the Store accepts the right catalogues after {stage}", rc == 0 and out.strip() == expected, (rc, out))
 
 
 def places(s, test):
@@ -657,15 +671,20 @@ def run(user):
     fg.sh(f"cp {WORK}/remotes/{SOURCE}.flatpakrepo {WORK}/remotes/{two}.flatpakrepo")
     second = fg.as_user(user, f"flatpak remote-add --user --gpg-import={REPO}/key.gpg {two} http://127.0.0.1:{PORT}/")
     fetched = s.one("Refresh", {"source": two}), supplied()
+    store_at(user, "fetch", "[true,true]")
     moved = address(f"http://localhost:{PORT}/"), supplied(), s.one("Look", {"id": APP, **test})[0].get("version_missing")
+    store_at(user, "move", "[false,true]")
     note("after another address the catalogue is not the source's, and the other source's stays its own",
          fetched[1] == (True, True) and moved[1] == (False, True) and moved[2] == "no-catalogue", (second, fetched, moved))
     failed = address("http://127.0.0.1:1/"), s.one("Refresh", test), supplied(), address(f"http://localhost:{PORT}/"), supplied()
+    store_at(user, "failure", "[false,true]")
     note("a refresh that fails changes nothing of it", failed[1][1] is not None and failed[2] == (False, True) and failed[4] == (False, True), failed)
     fixed = s.one("Refresh", test), supplied()
+    store_at(user, "refresh", "[true,true]")
     note("a refresh that works makes it the source's", fixed[0][1] is None and fixed[1] == (True, True), fixed)
     s.restart()
     kept = supplied()
+    store_at(user, "restart", "[true,true]")
     note("which source supplied each is known after a restart", kept == (True, True), kept)
     address(f"http://127.0.0.1:{PORT}/")
     s.one("Refresh", test)

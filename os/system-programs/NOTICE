@@ -1,0 +1,12 @@
+One file in this folder is not under the repository's MIT licence alone.
+
+rule.bpf.c, a small program of ours that the Linux kernel loads, is offered under either the MIT
+licence (LICENSE) or the GNU General Public License, version 2 (COPYING), at the choice of whoever
+takes it (SPDX: MIT OR GPL-2.0-only). The kernel loads such a program only when it is also offered
+under the GPL. The decision is D438. The file holds no code from anyone else.
+
+It is built with the headers bpf_helpers.h, bpf_core_read.h and bpf_tracing.h of libbpf
+(https://github.com/libbpf/libbpf), which are under LGPL-2.1 or BSD-2-Clause, and with the types
+of the image's own kernel, which the build reads out of that kernel.
+
+Every other file here is under the MIT licence.

@@ -5,7 +5,7 @@ status: in-progress
 owner: mac-coordinator
 area: mac
 created: 2026-12-27
-updated: 2026-12-27T04:35Z
+updated: 2026-12-27T05:49Z
 ---
 
 ## Goal
@@ -34,3 +34,7 @@ Current status as of 2026-12-26:
   - 0 RED, 0 new YELLOW, 3 Kconfig watch notes (CONFIG_APPLE_SEP_XART_APFS default y; relocated APPLE_MCC/APPLE_CLUSTER_PWRGATE/RUST_DRM_SCHED symbols; opt-in CRYPTO_WKDM_APPLE/ZRAM_BACKEND_WKDM).
   - High-value M1/M5 updates: 25+ drm/asahi hardening fixes, drm/aurora lockless CLPC fast path + batched VM_BIND + 2 MiB PTE_CONT, 38 brcmfmac security/stability fixes (PNO OOB, flowring/fweh/fwvid/btcoex/p2p UAFs), 28 Thunderbolt/USB4 fixes, SEP hardening, DCP HDR/cursor/s2idle fixes, Apple WKDM hardware compression, ~35 core net/bt/exfat fixes.
   - Mapped all 46 carried Rouge commits (13 clean, 33 overlap/rename) and evaluated aurora-silicon/mesa (aurora-wip 27.0.0-devel AGX/AGX3 compiler/Vulkan gains vs freedesktop-sdk Mesa 26.2.8).
+- 2026-12-27T05:49Z Rebased all 46 carried Rouge commits plus the uclamp_min/schedutil v2 fix (47 commits total) onto audited upstream Aurora HEAD 9a4bffc4757b (rouge-apple-7.4-rev6 in /var/tmp/t1949-audit/work).
+  - Verified all 178 Kconfig symbols in defconfig-fragment resolve with zero missing or renamed symbols.
+  - Independent pre-push and D195 reviewer returned PASS across all 47 commits (zero D195 issues, zero agent attribution, clean Rust/C split-file adaptations).
+  - Standing by for cloud uclamp-v2 verification run 52057675184 and M1 A/B verification before signing, tagging, and cloud-building rouge-apple-7.4.0-rev6.

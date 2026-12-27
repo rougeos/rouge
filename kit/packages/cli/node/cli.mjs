@@ -6,6 +6,8 @@
 //                   under the id <id>.Devel, with data and cache folders of its own (node/dev-folders.mjs)
 //   kit-react build [--entry src/main.tsx] [--out dist/app.mjs] [--css src/app.css]
 //   kit-react start --app DIR ...   start the app installed in DIR (its package.json), from anywhere
+//   kit-react intl extract | check [--release] [--all] | add LANGUAGE | todo LANGUAGE [--json]
+//                   the translation files of the package in this folder (node/intl.mjs)
 //   kit-react create FOLDER --id ID --name NAME
 //                   a new app in FOLDER, copied from the template app (node/create.mjs,
 //                   docs/making-an-app.md)
@@ -90,6 +92,12 @@ switch (cmd) {
     await bundle({ entry: opt("--entry", "src/main.tsx"), outfile: opt("--out", "dist/app.mjs"), css: opt("--css", "src/app.css") });
     break;
   }
+  case "intl": {
+    // In build.mjs, which the launcher leaves out: it parses the app's code.
+    const { intlCommand } = await import("./build.mjs");
+    process.exitCode = intlCommand(argv);
+    break;
+  }
   case "create": {
     const { createApp, APPS } = await import("./create.mjs");
     const { dirname } = await import("node:path");
@@ -148,6 +156,6 @@ switch (cmd) {
     break;
   }
   default:
-    process.stderr.write("usage: kit-react start|dev|build|create|shell-piece|service-files|package [options] (see the top of this file)\n");
+    process.stderr.write("usage: kit-react start|dev|build|intl|create|shell-piece|service-files|package [options] (see the top of this file)\n");
     process.exit(2);
 }

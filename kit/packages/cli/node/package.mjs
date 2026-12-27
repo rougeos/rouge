@@ -106,32 +106,6 @@ function readApp(dir, trialId) {
   return { ...app, id: trialId, name, packageJson: Buffer.from(`${JSON.stringify(pkg, null, 2)}\n`) };
 }
 
-/** Why a file of the app's locales/ cannot be packaged, or undefined. Its messages are not
- *  compared with the app's: nothing extracts them yet (localization's stage 4). */
-function localeProblem(name, bytes) {
-  const language = /^(.+)\.json$/.exec(name)?.[1];
-  let canonical;
-  try { [canonical] = Intl.getCanonicalLocales(language ?? ""); } catch {}
-  if (!language || canonical !== language) return "its name is not <language>.json, the language as BCP 47 writes it (fr.json, pt-BR.json)";
-  let messages;
-  try { messages = JSON.parse(bytes.toString("utf8")); } catch (e) { return `it is not JSON: ${e.message}`; }
-  if (typeof messages !== "object" || messages === null || Array.isArray(messages) || !Object.keys(messages).length) return "it holds no messages";
-  return undefined;
-}
-
-function readLocales(dir) {
-  const from = join(dir, "locales");
-  if (!existsSync(from)) return {};
-  const locales = {};
-  for (const name of readdirSync(from).sort(byName)) {
-    const file = join(from, name);
-    const problem = lstatSync(file).isFile() ? localeProblem(name, readFileSync(file)) : "it is not a plain file";
-    if (problem) throw new Error(`locales/${name}: ${problem}`);
-    locales[name] = readFileSync(file);
-  }
-  return locales;
-}
-
 /**
  * The licenses of the source files `inputs` (absolute paths): for each, the license files of the
  * nearest folder above it that has some, `{ "<name>/<file>": bytes }`. A package of npm's is
@@ -230,8 +204,18 @@ function writtenFiles(app, framework, arch, needs) {
   };
 }
 
+/** Why a file of the package's translations is not one the build writes, or undefined. */
+function catalogProblem(name, text) {
+  if (!/^[A-Za-z0-9-]+\.json$/.test(name)) return "its name is not <language>.json";
+  try {
+    const { messages } = JSON.parse(text);
+    if (typeof messages === "object" && messages !== null && Object.values(messages).every((m) => typeof m === "string")) return undefined;
+  } catch {}
+  return "it is not a compiled catalog";
+}
+
 const licensesPath = (app) => `files/share/licenses/${app.id}/`;
-const localesPath = `files/${APP_DIR}/locales/`;
+const localesPath = `files/${APP_DIR}/dist/app.locales/`;
 
 function parents(path) {
   const out = [];
@@ -266,11 +250,16 @@ export function checkPackage({ dir, out, framework, arch, id: trialId }) {
   const copied = {
     [`files/${APP_DIR}/package.json`]: app.packageJson,
     [`export/share/${iconPath(app.id)}`]: readIcon(dir, app.icon),
-    ...Object.fromEntries(Object.entries(readLocales(dir)).map(([name, bytes]) => [localesPath + name, bytes])),
   };
   const bundle = `files/${APP_DIR}/dist/app.mjs`;
   const mount = `files/${framework.directory}`;
-  const files = new Set([...Object.keys(written), ...Object.keys(copied), bundle]);
+  // The compiled translations: which there are is the build's to say, so each is read for its form.
+  const locales = existsSync(join(out, localesPath)) ? readdirSync(join(out, localesPath)).map((name) => localesPath + name) : [];
+  for (const path of locales) {
+    const problem = catalogProblem(basename(path), readFileSync(join(out, path), "utf8"));
+    if (problem) problems.push(`${path}: ${problem}`);
+  }
+  const files = new Set([...Object.keys(written), ...Object.keys(copied), ...locales, bundle]);
   const folders = new Set([mount, ...parents(mount), ...parents(`${licensesPath(app)}x`), ...[...files].flatMap(parents)]);
   const isLicense = (path) => path.startsWith(licensesPath(app));
 
@@ -329,12 +318,11 @@ export async function packageApp({ dir, out, framework: frameworkFile, arch, id 
   const app = readApp(dir, id);
   const framework = readFramework(frameworkFile);
   const icon = readIcon(dir, app.icon);
-  const locales = readLocales(dir);
 
   // Imported here, never at the top of the file: this module is part of the one file the image's
   // launcher is bundled into, which leaves the build command out (os/elements/kit/launcher.bst).
-  const { bundle } = await import("./build.mjs");
-  const built = await bundle({ entry: join(dir, "src/main.tsx"), outfile: join(out, "app.mjs"), css: join(dir, "src/app.css"), metafile: true, write: false });
+  const { bundle, catalogFiles } = await import("./build.mjs");
+  const built = await bundle({ entry: join(dir, "src/main.tsx"), outfile: join(out, "app.mjs"), css: join(dir, "src/app.css"), write: false });
   const code = built.outputFiles.find((f) => f.path.endsWith("app.mjs"));
   const inputs = Object.values(built.metafile.outputs)
     .flatMap((o) => Object.entries(o.inputs))
@@ -346,7 +334,7 @@ export async function packageApp({ dir, out, framework: frameworkFile, arch, id 
     [`files/${APP_DIR}/package.json`]: app.packageJson,
     [`files/${APP_DIR}/dist/app.mjs`]: code.contents,
     [`export/share/${iconPath(app.id)}`]: icon,
-    ...Object.fromEntries(Object.entries(locales).map(([name, bytes]) => [localesPath + name, bytes])),
+    ...catalogFiles(localesPath, built.catalogs),
     ...Object.fromEntries(Object.entries(licensesOf(inputs)).map(([name, bytes]) => [licensesPath(app) + name, bytes])),
   };
   try {

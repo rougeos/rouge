@@ -181,7 +181,7 @@ path = "vendorfw/firmware.cpio"
 **The rules**, checked by `os/tools/variant-check` (paths), by sealing (`seal-image` runs `esp-pieces check`; the bundle's hash goes into the seal summary as an `esp_piece=` line), and again by the tool on the machine:
 
 - At most 16 pieces, one `bundle` among them; the manifest at most 64 KiB; the bundle at most **32 MiB**.
-- A `folder` is relative, 1 to 3 parts of `[A-Za-z0-9._-]` (no part starting or ending with a dot: FAT drops a last one), never under `EFI/BOOT`, `EFI/systemd`, `EFI/Linux` or `loader` (compared without case, as FAT does). A `machine` piece's `path` has 2 to 4 such parts, and is not in the bundle's folder.
+- A `folder` is relative, 1 to 3 parts of `[A-Za-z0-9._-]` (no part starting or ending with a dot: FAT drops a last one), never under `EFI/BOOT`, `EFI/systemd`, `EFI/Linux`, `EFI/rouge` or `loader` (compared without case, as FAT does). A `machine` piece's `path` has 2 to 4 such parts, and is not in the bundle's folder.
 - A `file` is under `esp/`, with no link anywhere on the way; its size and sha256 must be the manifest's. Unknown keys are refused.
 
 ### The interface between the selector and us

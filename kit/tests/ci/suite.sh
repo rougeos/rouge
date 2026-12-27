@@ -67,6 +67,8 @@ unit)
   # The autocorrect lists are the files their generator wrote (crates/autocorrect/README.md).
   stage autocorrect-data "cd crates/autocorrect/data && sha256sum -c SHA256SUMS" || failed=1
   stage npm-test "npm test" || failed=1
+  # No translation file of the library or an app is broken (kit-react intl; docs/making-an-app.md).
+  stage translations "node packages/cli/node/cli.mjs intl check --all" || failed=1
   # The two style resolvers agree (a class list and components); the task tool the Tasks app runs.
   stage style-conformance "${offline}bash tests/style-conformance/run.sh" || failed=1
   stage task-tool "python3 tests/ci/unittest-lines.py tools.task ../tools/task_test.py" || failed=1

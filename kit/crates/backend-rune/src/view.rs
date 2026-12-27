@@ -286,7 +286,10 @@ fn build_inner(h: &Host, id: NodeId, inh: &Inherited, env: Env, flow: Option<Cur
                     &fallback
                 }
             };
-            crate::script_fonts::prepare(&edit.text);
+            // A secure field draws dots.
+            if !p.secure {
+                crate::script_fonts::prepare(&edit.text);
+            }
             // What an input method is composing is drawn before it is part of the text.
             if let Some((composed, _)) = edit.preedit() {
                 crate::script_fonts::prepare(composed);
@@ -333,11 +336,15 @@ fn build_inner(h: &Host, id: NodeId, inh: &Inherited, env: Env, flow: Option<Cur
                 e = e.return_inserts_newline(true)
             }
             e = e.on_edit_opt(rune::edit_access_opt(move |h: &mut Host| h.editors.get_mut(&id))).on_input_change(move |h: &mut Host, _tx: &mut Tx| h.tell_text(id));
+            if p.password.is_some() {
+                e = e.on_input_paste(move |h: &mut Host, content, _tx| !crate::password::admits(h, id, content.text()));
+            }
             if p.listens(listen::SUBMIT) {
                 e = e.on_submit(move |h: &mut Host, tx: &mut Tx| {
                     let seq = h.tree().inputs.get(&id).map(|i| i.seq);
                     if let (Some(ed), Some(seq)) = (h.editors.get(&id), seq) {
-                        emit(Event::Submit { id, v: ed.text.clone(), seq, early: crate::signals::early(h, tx, 0) })
+                        let v = if h.is_password(id) { String::new() } else { ed.text.clone() };
+                        emit(Event::Submit { id, v, seq, early: crate::signals::early(h, tx, 0) })
                     }
                     tx.live_only();
                 });
@@ -535,7 +542,11 @@ fn build_inner(h: &Host, id: NodeId, inh: &Inherited, env: Env, flow: Option<Cur
         e = e.checked(c)
     }
     if p.disabled {
-        e = e.disabled(true)
+        // The renderer gives the focus of what is disabled to the next element. A password field that is
+        // disabled while it is typed in (it is being sent) keeps it, or what the person still types would
+        // go there.
+        let keeps_focus = p.password.is_some() && h.field_edits.focused == Some(id);
+        e = if keeps_focus { e.aria_disabled(true) } else { e.disabled(true) }
     }
     if let Some(kind) = p.popup.as_deref() {
         e = e
@@ -589,6 +600,9 @@ fn build_inner(h: &Host, id: NodeId, inh: &Inherited, env: Env, flow: Option<Cur
     if p.default_action {
         e = e.default_button()
     }
+    if let Some(seconds) = p.press_hold {
+        e = e.press_hold(seconds)
+    }
     // Escape presses the cancel button, unless an open popup or a field uses Escape first.
     if p.cancel_action && p.listens(listen::PRESS) && !p.disabled {
         e = e.on_escape(move |h: &mut Host, tx: &mut Tx| {
@@ -610,11 +624,19 @@ fn build_inner(h: &Host, id: NodeId, inh: &Inherited, env: Env, flow: Option<Cur
             e = e.no_focus_follows()
         }
     }
-    if let Some(keys) = p.keys.clone().filter(|k| !k.is_empty())
-        && p.listens(listen::KEY)
-    {
+    let keys = p.keys.clone().filter(|k| !k.is_empty() && p.listens(listen::KEY));
+    let is_password = n.kind == Kind::Input && p.password.is_some();
+    if keys.is_some() || is_password {
+        let keys = keys.unwrap_or_default();
         // A text field handles keys such as Escape itself; its own `keys` come first.
         let handler = move |h: &mut Host, k: &rune::KeyEvent, tx: &mut Tx| {
+            if is_password && crate::password::on_key(h, id, k) {
+                tx.live_only();
+                return true;
+            }
+            if (is_password || crate::password::has_keyboard(h)) && !crate::password::may_tell(k) {
+                return false;
+            }
             let Some(key) = key_name(&k.key) else { return false };
             // `*` stands for any character typed (type-to-select in a menu or a list).
             let typed = matches!(&k.key, rune::Key::Text(t) if !t.trim().is_empty()) && !k.mods.cmd && !k.mods.ctrl && !k.mods.logo;
@@ -944,6 +966,8 @@ pub fn view(h: &Host, cx: &mut Cx<Host>) -> El {
     if let Some(on) = h.program.reduced_motion_override.get() {
         cx.reduced_motion(on);
     }
+    // Read here, so the view runs again when it changes.
+    crate::paint::set_reduced_motion(cx.is_reduced_motion());
     // Read here, so the view runs again when it changes (rare: a client connects or leaves).
     crate::ASSISTIVE.store(cx.a11y_active(), std::sync::atomic::Ordering::Relaxed);
     h.env.set(Some(env));
@@ -984,7 +1008,7 @@ pub fn view(h: &Host, cx: &mut Cx<Host>) -> El {
     // The overlay layer, above the content (overlay.rs); the busy layer above both.
     root = root.child(overlay::window_layer(h));
     if is_busy {
-        root = root.child(crate::busy::layer(env.dark));
+        root = root.child(crate::busy::layer());
     }
     crate::window::after_build(h, cx);
     #[cfg(feature = "overlay-surfaces")]

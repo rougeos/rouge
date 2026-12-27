@@ -227,6 +227,18 @@ jobs:
         tail -1 ../../build/screens-check.log >> "$GITHUB_STEP_SUMMARY"
         if grep -q '^UNJUDGED' ../../build/screens-check.log; then echo "::warning::screens: UNJUDGED"; fi
         exit "$rc"
+    # The word that a frame is on the screen (T1934), which the sign-in waits for: two sessions
+    # on the card, each in a login session of logind's on a virtual terminal, which is why as root.
+    # The job's last step: logind's sessions take over the record the step above wrote for seatd's.
+    - name: The word that a frame is on the screen
+      if: ${{ !cancelled() }}
+      run: |
+        mkdir -p ../../build
+        sudo python3 -I test/shown-check.py --target target/checked 2>&1 | tee ../../build/shown-check.log
+        rc=${PIPESTATUS[0]}
+        tail -1 ../../build/shown-check.log >> "$GITHUB_STEP_SUMMARY"
+        if grep -q '^UNJUDGED' ../../build/shown-check.log; then echo "::warning::shown: UNJUDGED"; fi
+        exit "$rc"
 
   compositor-arm64:
     name: compositor (arm64, part ${{ matrix.part }})
@@ -392,6 +404,14 @@ jobs:
       run: |
         sudo sysctl -q -w kernel.apparmor_restrict_unprivileged_userns=0
         python3 -I test/awake.py --program target/checked/rouge-portal 2>&1 | tee ../../build/portal-awake.log
+        exit "${PIPESTATUS[0]}"
+    # 1 min 50 s, a minute of it for a limit that is a count a minute. The program lets in no caller of
+    # this machine's, which is checked, so it is built once more without that.
+    - name: The check of the notifications of apps, with stand-ins on every side (T1832)
+      run: |
+        cp target/checked/rouge-portal-notices ../../build/as-shipped
+        cargo build --locked --profile checked --features any-caller --bin rouge-portal-notices
+        python3 -I test/notices.py --program target/checked/rouge-portal-notices --as-shipped ../../build/as-shipped 2>&1 | tee ../../build/portal-notices.log
         exit "${PIPESTATUS[0]}"
     - name: Keep the checks' logs
       if: always()

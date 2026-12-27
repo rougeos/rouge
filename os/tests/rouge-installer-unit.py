@@ -7,10 +7,12 @@ rouge-install's readings replaced by facts. Run by the lint jobs.
 
 The peer's credentials are Linux's (SO_PEERCRED): elsewhere they are given.
 """
+import atexit
 import importlib.machinery
 import importlib.util
 import json
 import os
+import shutil
 import socket
 import struct
 import sys
@@ -43,6 +45,7 @@ def check(name, cond, got=""):
 
 
 tmp = tempfile.mkdtemp(prefix="ri-service-", dir="/tmp")
+atexit.register(shutil.rmtree, tmp, True)
 if not hasattr(socket, "SO_PEERCRED"):
     socket.SO_PEERCRED = 17
     real = socket.socket.getsockopt
@@ -104,11 +107,14 @@ CHILD = """
 import json, os, sys, time
 job = json.load(sys.stdin)
 d = sys.argv[1]
+parent = os.getppid()
 json.dump(job, open(d + "/job", "w"))
 def ev(**e):
     print(json.dumps(e), flush=True)
 ev(step="erasing")
 while not os.path.exists(d + "/go"):
+    if os.getppid() != parent:
+        sys.exit(1)  # the test is gone
     time.sleep(0.02)
 how = open(d + "/go").read()
 ev(step="copying")
@@ -300,6 +306,23 @@ with open(tmp + "/job") as f:
 check("the child gets the disk's facts and nothing from the caller",
       job["diskseq"] == 7 and job["facts"]["serial"] == "S2" and set(job) == {"facts", "diskseq", "image", "follows", "swap"} and job["swap"] == 0, job)
 
+for f in ("go", "job"):
+    if os.path.exists(f"{tmp}/{f}"):
+        os.unlink(f"{tmp}/{f}")
+p = call(address, "Plan", {"disk": 7})["parameters"]["plan"]["plan"]
+with_answers = {"plan": p, "answers": {"timeZone": "Europe/Berlin", "language": None}}
+r = call(address, "Start", with_answers)
+check("Start with answers", r == {"parameters": {}}, r)
+# A screen whose answer was lost: neither is a failure of the installation.
+check("a second Start while it runs: Busy", error(call(address, "Start", with_answers)) == "Busy")
+w = watcher()
+check("and Watch says which plan runs", reply(w)["parameters"]["plan"]["plan"] == p)
+go("ok")
+to_end(w)
+with open(tmp + "/job") as f:
+    check("the child gets the answers that are known", json.load(f)["answers"] == {"timeZone": "Europe/Berlin"})
+check("a second Start once it ended: UnknownPlan", error(call(address, "Start", with_answers)) == "UnknownPlan")
+
 # The plan's swap: from the computer's memory and the disk's size, and the run
 # is told the same.
 kept_size, disks["sdb"]["size"] = disks["sdb"]["size"], 512 * 10 ** 9
@@ -452,7 +475,6 @@ check("the methods of the interface file",
       sorted(re.findall(r"^method (\w+)", idl, re.M)) == sorted(s.METHODS), re.findall(r"^method (\w+)", idl, re.M))
 
 # -- the stick's mode: closed first, then what is masked --
-import shutil
 import subprocess
 
 GEN = os.path.join(files, "installer", "rouge-stick-generator")
@@ -594,7 +616,11 @@ listed = {code: set(filter(None, names.split(", ")))
 sent, unknown = {}, []
 for source, maker in ((os.path.join(files, "rouge-install"), "Why"), (path, "note")):
     with open(source) as f:
-        for n in ast.walk(ast.parse(f.read())):
+        tree = ast.parse(f.read())
+        # What these say is the command's alone: the service gives no
+        # partitions (its options have no "into", so plan_for never asks them).
+        tree.body = [n for n in tree.body if getattr(n, "name", None) not in ("table_fault", "check_given", "check_inside")]
+        for n in ast.walk(tree):
             if not (isinstance(n, ast.Call) and isinstance(n.func, ast.Name) and n.func.id == maker):
                 continue
             names = {k.arg for k in n.keywords if k.arg}
@@ -604,6 +630,7 @@ for source, maker in ((os.path.join(files, "rouge-install"), "Why"), (path, "not
                 unknown.append(ast.unparse(n))
 for code in [*ri.TOLD, *s.FAILED]:
     sent.setdefault(code, set())
+check("the service gives no partitions", s.options(7, "x").get("into") is None)
 check("every note's code can be read from the source", not unknown, unknown)
 check("the interface lists the codes and names that are sent, and no other", listed == sent,
       {c: (listed.get(c), sent.get(c)) for c in set(listed) ^ set(sent) | {c for c in set(listed) & set(sent)
@@ -659,6 +686,40 @@ def fits(value, kind):
         return fits(value, types[kind])
     return type(value) is {"bool": bool, "int": int, "string": str}[kind]
 
+
+# -- what Start's answers may hold ---------------------------------------------
+def start_with(answers):
+    try:
+        return s.parse_call(json.dumps({"method": "com.rougeos.Installer.Start",
+                                        "parameters": {"plan": "x", "answers": answers}}))[1]
+    except s.Error as e:
+        return (e.name, e.parameters["parameter"])
+
+
+whole_answers = {"language": "de_DE.UTF-8", "keyboard": {"layout": "de,us", "variant": ""}, "timeZone": "Etc/UTC",
+                 "accessibility": {"largerText": True, "moreContrast": False, "lessMotion": None}}
+kept = {**whole_answers, "accessibility": {"largerText": True, "moreContrast": False}}
+check("answers: null is unknown, false and an empty variant are kept",
+      start_with(whole_answers) == {"plan": "x", "answers": kept}, start_with(whole_answers))
+check("answers: null and none at all are the same", start_with(None) == {"plan": "x"})
+check("answers: an object with nothing in it is left out",
+      start_with({"accessibility": {"largerText": None}, "timeZone": "Etc/UTC"}) == {"plan": "x", "answers": {"timeZone": "Etc/UTC"}})
+for answers, field in (([], "answers"), ({"name": "x"}, "answers.name"), ({"timeZone": 1}, "answers.timeZone"),
+                       ({"timeZone": "x" * 65}, "answers.timeZone"), ({"keyboard": {"layout": "de"}}, "answers.keyboard.variant"),
+                       ({"keyboard": {"layout": "x" * 129, "variant": ""}}, "answers.keyboard.layout"),
+                       ({"accessibility": {"largerText": "yes"}}, "answers.accessibility.largerText"),
+                       ({"accessibility": {"zoom": True}}, "answers.accessibility.zoom")):
+    got = start_with(answers)
+    check(f"answers refused, the field named: {field}", got == ("org.varlink.service.InvalidParameter", field), got)
+esp = os.path.join(tmp, "esp")
+os.mkdir(esp)
+ri.write_answers(esp, kept)
+with open(os.path.join(esp, "loader", "rouge", "setup.json"), encoding="utf-8") as f:
+    check("the answers are written for the setup, as version 1", json.load(f) == {"version": 1, **kept})
+with open(os.path.join(tmp, "a-file"), "w") as f:
+    f.write("x")
+ri.write_answers(os.path.join(tmp, "a-file"), kept)
+check("answers that cannot be written stop nothing", True)
 
 STANDIN = os.path.join(here, "installer-standin.py")
 for ending, state, untouched, code in (

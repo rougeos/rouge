@@ -53,6 +53,9 @@ pub mod crash {
         pub armed: bool,
         pub count: usize,
         pub kill_at: Option<usize>,
+        /// The process goes on from `kill_at`: that one point fails, as with a
+        /// passing I/O error.
+        pub passing: bool,
         pub dead: bool,
         /// Names changed (renamed into place or unlinked) whose directory
         /// has not been synced since: their durable content (None: absent).
@@ -81,7 +84,7 @@ pub mod crash {
             }
             s.count += 1;
             if s.kill_at == Some(s.count) {
-                s.dead = true;
+                s.dead = !s.passing;
                 return Err("CRASH".into());
             }
             Ok(())

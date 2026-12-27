@@ -135,7 +135,8 @@ jobs:
           || { tail -40 out/seal2.log; exit 1; }
         sudo rm -rf "$RUNNER_TEMP/keys2"
         for t in sealed sealed2; do
-          sudo skopeo copy -q --dest-tls-verify=false containers-storage:localhost/rouge-dev:$t docker://localhost:5000/cost:$t
+          # As published (zstd): a gzip blob left in this registry would be taken for the push below.
+          sudo skopeo copy -q --dest-tls-verify=false --dest-compress-format zstd --dest-compress-level 9 containers-storage:localhost/rouge-dev:$t docker://localhost:5000/cost:$t
           skopeo inspect --raw --tls-verify=false docker://localhost:5000/cost:$t > out/cost-$t.json
         done
         python3 - out/cost-sealed.json out/cost-sealed2.json <<'EOF' | tee out/key-cost.txt

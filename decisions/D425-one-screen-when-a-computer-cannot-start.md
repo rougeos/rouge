@@ -42,7 +42,7 @@ Without this, a person would see endless restarts, a black screen, or a login pr
 
 - no version on the disk starts;
 - the system starts, but something it needs is broken;
-- the system runs, but its sign-in screen never appears, for example because of a broken graphics driver.
+- the system runs, but its sign-in screen never appears, for example because of a broken graphics driver, or because the computer holds a part of an account that it does not know.
 
 ## The options
 
