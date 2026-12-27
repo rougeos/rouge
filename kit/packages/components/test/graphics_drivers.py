@@ -32,7 +32,9 @@ def main():
         manifest = os.path.join(work, "refusing.json")
         with open(manifest, "w") as f:
             json.dump({"file_format_version": "1.0.0", "ICD": {"library_path": DRIVER, "api_version": "1.3.0"}}, f)
-        env = dict(os.environ, VK_ADD_DRIVER_FILES=manifest, KIT_NEW_INSTANCE="test")
+        # The GPU from the start: on a computer with no graphics card, as a test machine is, the
+        # renderer otherwise stays on its CPU painter and never asks the loader anything.
+        env = dict(os.environ, VK_ADD_DRIVER_FILES=manifest, KIT_NEW_INSTANCE="test", RUNE_CPU_FIRST="off")
         env.pop("VK_LOADER_DISABLE_DYNAMIC_LIBRARY_UNLOADING", None)
         out = os.path.join(work, "app.log")
         with open(out, "w") as f:
