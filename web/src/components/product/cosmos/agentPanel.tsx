@@ -30,6 +30,7 @@ const Tab = tiwi(Button)`cx-pair`
 const Name = tiwi.span`cx-tab-name`
 const Mark = tiwi.span`cx-mark`
 const Conversation = tiwi.div`cx-conversation`
+const Reply = tiwi.div`cx-reply`
 const Permission = tiwi.div`cx-permission`
 const Toggle = tiwi(Button)`cx-stop`
 
@@ -40,7 +41,7 @@ const Toggle = tiwi(Button)`cx-stop`
 export const AgentPanel: FC<AgentPanelProps> = props => {
   const { page, status, onVisit, onCollapse, onToggle } = props
   const t = useTranslations()
-  const isStopped = status === 'stopped'
+  const isReady = status === 'ready'
 
   return (
     <Panel aria-label={t('cosmos.agents.agent')}>
@@ -55,7 +56,7 @@ export const AgentPanel: FC<AgentPanelProps> = props => {
           <Tab key={tab} aria-pressed={page === tab} onClick={() => onVisit(tab)}>
             <SiteIcon tab={tab} />
             <Name>{t(`cosmos.agents.${tab}`)}</Name>
-            {tab === 'timetable' && !isStopped && <Mark data-mark={status}>{t(`demo.${status}`)}</Mark>}
+            {tab === 'timetable' && status !== 'stopped' && <Mark data-mark={status}>{t(`demo.${status}`)}</Mark>}
           </Tab>
         ))}
       </Paired>
@@ -63,17 +64,18 @@ export const AgentPanel: FC<AgentPanelProps> = props => {
         <strong>{t('cosmos.agents.you')}</strong>
         <p>{t('cosmos.agents.question')}</p>
         <strong>{t('cosmos.agents.agent')}</strong>
-        <p aria-live="polite">
-          {status === 'working'
-            ? t('demo.working')
-            : t('cosmos.agents.answer').split(/(\d{2}:\d{2})/).map((part, index) =>
-                index % 2 ? <b key={index}>{part}</b> : part,
-              )}
-        </p>
+        <Reply aria-live="polite">
+          <p data-visible={isReady}>
+            {t('cosmos.agents.answer').split(/(\d{2}:\d{2})/).map((part, index) =>
+              index % 2 ? <b key={index}>{part}</b> : part,
+            )}
+          </p>
+          {!isReady && <p>{t(`demo.${status}`)}</p>}
+        </Reply>
       </Conversation>
       <Permission>
-        <span aria-live="polite">{t(isStopped ? 'demo.stopped' : 'cosmos.agents.status')}</span>
-        <Toggle onClick={onToggle}>{t(isStopped ? 'demo.again' : 'cosmos.agents.stop')}</Toggle>
+        <span aria-live="polite">{t(`cosmos.agents.${status}`)}</span>
+        <Toggle onClick={onToggle}>{t(status === 'working' ? 'cosmos.agents.stop' : 'cosmos.agents.again')}</Toggle>
       </Permission>
     </Panel>
   )

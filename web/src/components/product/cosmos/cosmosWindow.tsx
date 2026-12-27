@@ -72,7 +72,8 @@ export const CosmosWindow: FC<CosmosWindowProps> = props => {
 
   useEffect(() => {
     if (agentStatus === 'working') {
-      const timer = window.setTimeout(() => setAgentStatus('ready'), 1800)
+      // Leave time to reach Stop before the answer arrives.
+      const timer = window.setTimeout(() => setAgentStatus('ready'), 3200)
       return () => clearTimeout(timer)
     }
   }, [agentStatus])
@@ -98,9 +99,9 @@ export const CosmosWindow: FC<CosmosWindowProps> = props => {
   useLayoutEffect(() => {
     const node = card.current
     if (node) {
-      // Return below the masthead, preserving later visits at the reader's own offset.
-      const saved = scene === 'return' && page === 'rye' ? (node.clientWidth < 320 ? 176 : 96) : 0
-      node.scrollTop = scroll.current[page] ?? saved
+      // Return just past the masthead, with the photo whole, preserving later visits at the reader's own offset.
+      const masthead = node.firstElementChild?.firstElementChild?.clientHeight ?? 0
+      node.scrollTop = scroll.current[page] ?? (scene === 'return' && page === 'rye' ? masthead : 0)
     }
   }, [page, scene])
 
@@ -230,7 +231,7 @@ export const CosmosWindow: FC<CosmosWindowProps> = props => {
           status={agentStatus}
           onVisit={visit}
           onCollapse={() => setIsExpanded(false)}
-          onToggle={() => setAgentStatus(agentStatus === 'stopped' ? 'working' : 'stopped')}
+          onToggle={() => setAgentStatus(agentStatus === 'working' ? 'stopped' : 'working')}
         />
       )}
       {isAgent && !isExpanded && (

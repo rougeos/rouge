@@ -52,8 +52,11 @@ export const EN_PRODUCTS = {
   'cosmos.agents.agent': 'Agent',
   'cosmos.agents.answer':
     'It now leaves 30 minutes earlier. Your confirmation says 16:40 on Sunday 13 June, but the timetable, updated 2 June, lists that sailing at 16:10. Your email says check-in closes 30 minutes before departure, so be there by 15:40.',
-  'cosmos.agents.status': 'Reading 2 tabs with your permission',
+  'cosmos.agents.ready': 'Answered using 2 tabs with your permission',
+  'cosmos.agents.working': 'Reading 2 tabs with your permission',
+  'cosmos.agents.stopped': 'No longer reading your tabs',
   'cosmos.agents.stop': 'Stop',
+  'cosmos.agents.again': 'Ask again',
   'cosmos.agents.caption':
     'Point to a fare, a chart or a button two pixels too low. Each tab shows when an agent is working or ready. You choose what it can read and can stop it at any time.',
   'cosmos.agents.note': 'Full Agents integration arrives alongside the {brand} Agents app.',
@@ -154,7 +157,6 @@ export const EN_PRODUCTS = {
   'demo.working': 'Working',
   'demo.ready': 'Ready',
   'demo.stopped': 'Stopped',
-  'demo.again': 'Start again',
   'demo.collapse': 'Collapse Agent panel',
   'demo.expand': 'Open Agent panel',
 } as const
