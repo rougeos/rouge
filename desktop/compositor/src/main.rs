@@ -61,6 +61,7 @@ mod pace;
 mod pasted;
 mod schedule;
 mod speed;
+mod spring;
 mod screens;
 mod scroll;
 mod session;

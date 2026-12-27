@@ -305,6 +305,10 @@ impl Comp {
         if self.lock.is_shut() {
             return;
         }
+        // A row of desktops on its way is there, and the scroll goes to what is under the pointer then.
+        if s.amount.iter().flatten().any(|v| *v != 0.0) && self.rows_rest() {
+            self.pointer_follow();
+        }
         let finger = matches!(s.source, AxisSource::Finger | AxisSource::Continuous);
         // An old button's grab keeps the focus in a window that a dialog holds
         // by now (dialogs.rs). Of a scroll only its end goes in, the fingers'
