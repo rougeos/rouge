@@ -28,7 +28,6 @@ export const PRODUCTS = {
       { href: '#layout', label: 'cosmos.layout' },
       { href: '#bookmarks', label: 'cosmos.bookmarks' },
       { href: '#agents', label: 'cosmos.agents' },
-      { href: '#download', label: 'product.download' },
     ],
   },
 } as const satisfies Record<string, StandaloneProduct>

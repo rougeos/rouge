@@ -79,7 +79,6 @@ export const CosmosDetails: FC = () => {
             </Tile>
             <Heading>{t(`cosmos.${feature}`)}</Heading>
             <Text>{t(`cosmos.${feature}Text`, {
-              brand: BRAND.name,
               product: BRAND.cosmos,
               license: BRAND.license,
             })}</Text>

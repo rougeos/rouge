@@ -239,8 +239,7 @@ export const ProductHeader: FC<ProductHeaderProps> = props => {
     </Modes>
   )
 
-  const links = (isMobile: boolean) => product.sections.map(section => (
-    isMobile && section.href === '#download' ? undefined :
+  const links = product.sections.map(section => (
     <SectionLink
       key={section.href}
       href={section.href}
@@ -276,7 +275,7 @@ export const ProductHeader: FC<ProductHeaderProps> = props => {
             {BRAND.name}
           </Family>
         </Identity>
-        <Nav aria-label={t('shell.primaryNav')}>{links(false)}</Nav>
+        <Nav aria-label={t('shell.primaryNav')}>{links}</Nav>
         <Actions>
           {modes(true)}
           <Download href="#download" onClick={close}>{t('product.download')}</Download>
@@ -286,7 +285,7 @@ export const ProductHeader: FC<ProductHeaderProps> = props => {
             <ProductGlyph name="down" size={20} />
           </Trigger>
           <Panel>
-            <nav aria-label={t('shell.mobileNav')}>{links(true)}</nav>
+            <nav aria-label={t('shell.mobileNav')}>{links}</nav>
             <MobileRow>
               <Family to={localize('/')}>
                 <ProductGlyph name="arrow" size={14} />

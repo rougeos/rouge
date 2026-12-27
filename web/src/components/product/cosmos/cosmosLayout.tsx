@@ -121,18 +121,24 @@ const Picture = tiwi.div`
 
 const Search = tiwi.div`
   absolute
-  inset-x-[10%]
-  top-[33%]
+  start-[12.5cqw]
+  end-[2.5cqw]
+  top-[7.2cqw]
   flex
   items-center
-  gap-[1.2cqw]
-  rounded-[1.4cqw]
+  gap-[1cqw]
+  rounded-[1.2cqw]
   bg-surface-1/95
-  p-[1.6cqw]
-  text-[1.9cqw]
+  p-[1cqw]
+  text-[1.7cqw]
+  leading-[2.4cqw]
   font-medium
+  whitespace-nowrap
   shadow-lg
-  [&_svg]:size-[2.3cqw]
+  [&_svg]:size-[2cqw]
+  ${{
+    top: `start-[7.5cqw] end-[7.5cqw] top-[10.9cqw]`,
+  }}
 `
 
 const Panes = tiwi.div`
@@ -236,7 +242,7 @@ export const CosmosLayout: FC = () => {
                       <Picture>{t('cosmos.traverse')}</Picture>
                     </Body>
                     {control === 'palette' && (
-                      <Search>
+                      <Search $top={position === 'top'}>
                         <ProductGlyph name="search" />
                         {t('cosmos.find')}
                       </Search>
