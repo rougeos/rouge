@@ -35,7 +35,8 @@ Each entry says what changed, and one of:
 
 - **New: the computer's networks, in `@rouge-kit/system` (T1897).** `useSystemValue(network.state)`
   says how things are (Wi-Fi on, the network joined, the internet, the cable); `useNearbyNetworks()`
-  lists what is near by, and the computer looks only while a component that calls it is on screen;
+  lists what is near by, and the computer looks only while a component that calls it is on screen (a
+  second argument, `isLooking`, false while the list is not shown);
   `network.join(seen)`, `network.leave()` and `network.setWifi(isOn)` end as done, needsPassword,
   notJoined, refused, unavailable or notKnown. Draw the state, never what a call said. No password
   passes through TypeScript: the field that sends one is still to come (T1825). The names of networks
