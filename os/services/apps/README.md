@@ -21,7 +21,7 @@ It runs as the person, in their own service manager. It is there from the sign-i
 | `src/permissions.rs` | what an app gets and what it is refused, one by one, from what the library says |
 | `src/rules.rs` | the question of what an app gets, asked of a second unit: both ends |
 | `src/jobs.rs` | the jobs, one after the other, what is written down of them, and the service's own updates |
-| `src/languages.rs` | the person's language in their account, and the moment it changes |
+| `src/languages.rs` | the person's languages in their account, that of their formats too, and the moment they change |
 | `src/halves.rs` | an install and an update in two halves, a removal and the cleaning: both ends |
 | `src/framework.rs` | whether an app and its framework fit |
 | `src/reserved.rs` | the ids that are kept for the system's own apps |
@@ -65,7 +65,7 @@ Flatpak's functions are declared by hand. The published bindings (`libflatpak` 0
 - **What a caller controls.** One message of at most 4,096 bytes, parsed straight into its type. An app's id and a source's name are held to Flatpak's own rules before they are used, and a source must be one the image names. No address, path or option can be given. A build is 64 digits, a job and an installation are 64 characters at the most.
 - **What the service itself reads of an open app.** While someone watches, it reads Flatpak's notes of each start once a second, with its own code and not the library's (`src/open.rs`): `pid`, and `info`, which holds what the app says of itself (its metadata, the maker's text). Both must be plain files, of at most 64 bytes and 256 KiB, opened without waiting, and of at most 512 starts; else, or where the note of an open app cannot be understood, what is open is said as not known. `info` is parsed by GLib's key file reader. An install or update of an app that says more than 64 KiB of itself is refused.
 - **What the service itself reads of the sources.** While someone watches, once a second: the account's `config` and each image source's keys, plain files of at most 256 KiB and 1 MiB, and where its catalogue's `active` link leads (`src/changed.rs`). What leaves is SHA-256 of them, and of an address without its sign-in and its query.
-- **What the service itself reads of the person's account.** Its own row in the list that `rouge-accounts` writes (root's file, at most 1 MiB): the language, up to its first `_`, `.` or `@`. It goes into Flatpak's setting for this account and nowhere else.
+- **What the service itself reads of the person's account.** Its own row in the list that `rouge-accounts` writes (root's file, at most 1 MiB): the languages and the formats, each up to its first `_`, `.` or `@`. They go into Flatpak's setting for this account and nowhere else.
 - **What a source controls.**
   - Its list and its catalogue. Both are signed, and Flatpak's library checks them. The service asks only a source whose checks are still on in the account; for one of ours, only at the image's address and with the image's keys (D406).
   - What Flatpak's library reads before a signature is checked: the answers of its server, over HTTPS.
