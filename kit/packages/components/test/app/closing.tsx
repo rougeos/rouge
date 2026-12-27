@@ -53,7 +53,8 @@ onClosing(() => {
 });
 
 if (DB) {
-  const db = await LiveDb.open(DB);
+  // (Shared: the check holds its lock, and reads what was written.)
+  const db = await LiveDb.open(DB, { isShared: true });
   db.raw.exec(`PRAGMA busy_timeout = ${BUSY}`);
   const add = (n: number) => db.run("INSERT INTO rows VALUES (?)", [n], ["rows"]);
   const wait = setInterval(() => {
