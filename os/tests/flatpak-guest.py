@@ -713,10 +713,10 @@ busctl --user call org.freedesktop.portal.Flatpak /org/freedesktop/portal/Flatpa
 # A second name (D414): what each app of flatpak-repo.sh's "named" gets of
 # the names its package asks for, and of the ones under them.
 NAMES_PROBE = r'''for n in "$@"; do r=$(gdbus call --session --dest org.freedesktop.DBus --object-path /org/freedesktop/DBus --method org.freedesktop.DBus.RequestName "$n" 4 2>&1); echo "$n=${r//$'\n'/ }"; done'''
-NAME = "org.rouge.Test.Name"
+NAME = "org.rouge.Names"
 NAMES_GIVEN = {
-    f"{NAME}.Office": [f"{NAME}.OfficeIpc0", f"{NAME}.OfficeFam.one", "org.rouge.test.name.officeCaps",
-                       "org.rouge.Test.Fam.one"],
+    f"{NAME}.Office": [f"{NAME}.OfficeIpc0", f"{NAME}.OfficeFam.one", "org.rouge.names.officeCaps",
+                       "org.rouge.Names.Fam.one"],
     "org.bleachbit.BleachBit": ["org.gnome.Bleachbit"],
 }
 NAMES_REFUSED = {
@@ -974,7 +974,7 @@ def ceiling(user):
         said = kv(out)
         return {n: said.get(n, "") for n in asked} | {"out": out[-1200:]}
 
-    own_for += f"own-for {NAME}.Office org.rouge.Test.Fam.*\n"
+    own_for += f"own-for {NAME}.Office org.rouge.Names.Fam.*\n"
     ceil_file(CEIL_STRICT + own_for)
     res["names"] = names(user, ask_names)
     ceil_file(CEIL_STRICT + own_for + "own org.freedesktop.secrets\nown org.freedesktop.ReserveDevice1.*\nown org.kde.*\n")

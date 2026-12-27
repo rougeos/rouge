@@ -2858,17 +2858,17 @@ def part_fp():
     review_ok = not review_before and (r1.get("metadata_name") or {}).get("edited") is True
     # A second name (D414). Given is the bus's answer 1 and nothing else;
     # refused is a refusal we know, not a line that is missing.
-    office, bleach = "org.rouge.Test.Name.Office", "org.bleachbit.BleachBit"
+    office, bleach = "org.rouge.Names.Office", "org.bleachbit.BleachBit"
     said, lines, by_id = ce.get("names") or {}, ce.get("names_lines") or {}, ce.get("names_id") or {}
     yes = lambda reply: (reply or "").startswith("(uint32 1,)")
     no = lambda reply: any(x in (reply or "") for x in refused)
-    names_given = {office: ["org.rouge.Test.Name.OfficeIpc0", "org.rouge.Test.Name.OfficeFam.one",
-                            "org.rouge.test.name.officeCaps", "org.rouge.Test.Fam.one"],
+    names_given = {office: ["org.rouge.Names.OfficeIpc0", "org.rouge.Names.OfficeFam.one",
+                            "org.rouge.names.officeCaps", "org.rouge.Names.Fam.one"],
                    bleach: ["org.gnome.Bleachbit"]}
     never = ["org.freedesktop.secrets", "org.freedesktop.ReserveDevice1.Audio0", "org.kde.fgOther"]
-    names_refused = never + ["org.rouge.Test.Name.Officepart", "org.rouge.Test.Name.OfficeOther",
-                             "org.rouge.Test.Name.OfficeOther.Sub", "org.rouge.Test.Name.OfficeOTHER",
-                             "org.rouge.Test.Name.OfficeOtherIpc", "org.rouge.Test.Name.OfficeZ.one",
+    names_refused = never + ["org.rouge.Names.Officepart", "org.rouge.Names.OfficeOther",
+                             "org.rouge.Names.OfficeOther.Sub", "org.rouge.Names.OfficeOTHER",
+                             "org.rouge.Names.OfficeOtherIpc", "org.rouge.Names.OfficeZ.one",
                              "org.gnome.Bleachbit"]
     names_wrong = ([f"{n} not given to {app}" for app, ns in names_given.items() for n in ns
                     if not yes((said.get(app) or {}).get(n))]
@@ -2876,7 +2876,7 @@ def part_fp():
                    + [f"{n} not refused despite a line" for n in never if not no(lines.get(n))]
                    + [f"{n} not refused to the app of that id" for n in ("org.freedesktop.secrets", "org.freedesktop.secrets.x")
                       if not no(by_id.get(n))])
-    if not yes(lines.get("org.rouge.Test.Name.OfficeIpc0")):
+    if not yes(lines.get("org.rouge.Names.OfficeIpc0")):
         names_wrong.append("nothing given beside the lines for the three")
     bad_line = ce.get("names_bad_line") or ""
     names_ok = (not names_wrong and "Nothing is granted to" in bad_line
