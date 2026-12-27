@@ -70,6 +70,7 @@ pub(crate) mod measure {
     static DREW: AtomicU64 = AtomicU64::new(0);
     static ANSWERED: AtomicU64 = AtomicU64::new(0);
     static SHOWN: AtomicU64 = AtomicU64::new(0);
+    static FRAMES: AtomicU64 = AtomicU64::new(0);
 
     /// Since the process began, in ms (its start and the clock, both of the time since boot).
     fn age() -> u64 {
@@ -100,12 +101,13 @@ pub(crate) mod measure {
         if std::env::var_os("KIT_HANG_MEASURE").is_none() || ON.swap(true, Ordering::AcqRel) {
             return;
         }
-        let redraws = std::env::var_os("KIT_HANG_MEASURE").is_some_and(|v| v == "redraw");
+        let redraws = true;
         std::thread::spawn(move || {
             let began = age();
             eprintln!("hang-measure began at={began}");
             // When the questions that are open were first put: the drawing thread's, the app's.
             let (mut draw_since, mut app_since) = (None::<u64>, None::<u64>);
+            let (mut steady_draw, mut steady_app) = (0, 0);
             let (mut max_draw, mut max_app, mut max_late, mut said_shown) = (0, 0, 0, false);
             let (mut draws, mut apps, mut told, mut drawn_at) = (0u64, 0u64, Instant::now(), Instant::now());
             loop {
@@ -118,7 +120,14 @@ pub(crate) mod measure {
                     if redraw {
                         drawn_at = Instant::now();
                     }
-                    h.update_if(move |_, _| {
+                    h.update_if(move |_, tx| {
+                        if redraw {
+                            tx.after_presented(|_: &mut crate::view::Host, p, _| {
+                                if p.is_presented() {
+                                    FRAMES.fetch_add(1, Ordering::Relaxed);
+                                }
+                            });
+                        }
                         drew();
                         crate::emit(kit_core::protocol::Event::Ping { seq: super::sent_so_far() });
                         redraw
@@ -126,7 +135,7 @@ pub(crate) mod measure {
                 }
                 std::thread::sleep(Duration::from_millis(100));
                 max_late = max_late.max(t.elapsed().as_millis().saturating_sub(100) as u64);
-                for (since, at, max, n, name) in [(&mut draw_since, &DREW, &mut max_draw, &mut draws, "draw"), (&mut app_since, &ANSWERED, &mut max_app, &mut apps, "app")] {
+                for (since, at, max, steady, n, name) in [(&mut draw_since, &DREW, &mut max_draw, &mut steady_draw, &mut draws, "draw"), (&mut app_since, &ANSWERED, &mut max_app, &mut steady_app, &mut apps, "app")] {
                     let at = at.load(Ordering::Acquire);
                     if let Some(from) = *since
                         && at >= from
@@ -135,6 +144,11 @@ pub(crate) mod measure {
                         *n += 1;
                         if *n == 1 {
                             eprintln!("hang-measure first-{name} at={at}");
+                        }
+                        // Questions put after the first frame.
+                        let shown = SHOWN.load(Ordering::Acquire);
+                        if shown != 0 && from > shown {
+                            *steady = (*steady).max(at - from);
                         }
                         // The first one is the start, told apart.
                         if *n > 1 && at - from > *max {
@@ -152,7 +166,7 @@ pub(crate) mod measure {
                     told = Instant::now();
                     let open = age() - draw_since.unwrap_or_else(age).min(age());
                     let open_app = age() - app_since.unwrap_or_else(age).min(age());
-                    eprintln!("hang-measure now at={} draws={draws} apps={apps} max_draw={max_draw} max_app={max_app} max_late={max_late} open_draw={open} open_app={open_app}", age());
+                    eprintln!("hang-measure now at={at} draws={draws} apps={apps} max_draw={max_draw} max_app={max_app} max_late={max_late} steady_draw={steady_draw} steady_app={steady_app} presented={} open_draw={open} open_app={open_app}", FRAMES.load(Ordering::Relaxed), at = age());
                 }
             }
         });

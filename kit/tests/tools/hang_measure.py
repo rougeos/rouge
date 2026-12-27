@@ -24,7 +24,7 @@ def hog(kind):
     return p
 
 
-def run(name, seconds, load=None, lock=False, launcher=False):
+def run(name, seconds, load=None, lock=False, launcher=False, locked_start=False):
     work = tempfile.mkdtemp(prefix="kit-hang-", dir="/tmp")
     env = dict(os.environ, XDG_RUNTIME_DIR=work, XDG_CACHE_HOME=os.path.join(work, "cache"), MESA_SHADER_CACHE_DISABLE="true",
                ROUGE_COMPOSITOR_TEST_INPUT="1", KIT_SYSTEM_HELPER="/nonexistent", KIT_HANG_MEASURE="redraw" if lock else "on")
@@ -36,12 +36,12 @@ def run(name, seconds, load=None, lock=False, launcher=False):
     hogs = hog(load) if load else []
     t0 = time.monotonic()
     comp = subprocess.Popen([COMPOSITOR, "--headless", "--size", "1200x800", "--scale", "1", "--renderer", "pixman", "--socket", "desktop", "--control",
-                             "--no-shell-folders", "--wallpaper", "none", "--shell-reserving",
+                             "--no-shell-folders", "--wallpaper", "none", *(["--start", "locked"] if locked_start else []), "--shell-reserving",
                              f"{NODE} {CLI} start --app {SHELL} --bundle {os.path.join(SHELL, 'dist', 'app.mjs')}"],
                             cwd=KIT, env=env, stdout=open(log_path, "w"), stderr=subprocess.STDOUT)
     ctl = os.path.join(work, "desktop.control")
     try:
-        first = wait_for(lambda: "hang-measure first-frame" in text(), 150)
+        first = wait_for(lambda: "hang-measure first-frame" in text(), 20 if locked_start else 150)
         wall = round((time.monotonic() - t0) * 1000)
         time.sleep(3)
         if launcher and first:
@@ -57,7 +57,9 @@ def run(name, seconds, load=None, lock=False, launcher=False):
         print(f"RESULT {name}: wall_to_first_frame={wall if first else 'NEVER'} began={get('began')} draw={get('first-draw')} "
               f"app={get('first-app')} frame={get('first-frame')} max_draw={max(maxima('max-draw'), default=0)} "
               f"max_app={max(maxima('max-app'), default=0)} last: {now[-1] if now else None} ends={log.count('ended (')}", flush=True)
-        if not first or len(sys.argv) > 1:
+        if locked_start:
+            print(name, "lock:", [l for l in log.splitlines() if "lock" in l.lower()][:6], flush=True)
+        elif not first:
             print(log[-3000:])
     finally:
         comp.terminate()
@@ -72,11 +74,9 @@ def run(name, seconds, load=None, lock=False, launcher=False):
 
 
 print("cpus", os.cpu_count(), flush=True)
-for i in range(8):
-    run(f"cold-{i}", 12, launcher=True)
+for i in range(3):
+    run(f"cold-{i}", 30, launcher=True)
 for i in range(5):
     run(f"cold-busy-{i}", 30, load="cpu", launcher=True)
-for i in range(3):
-    run(f"cold-memory-{i}", 30, load="memory", launcher=True)
-run("locked", 90, lock=True)
-run("locked-busy", 90, load="cpu", lock=True)
+run("starts-locked", 90, locked_start=True)
+run("starts-locked-busy", 90, load="cpu", locked_start=True)
