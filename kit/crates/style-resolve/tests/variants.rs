@@ -123,7 +123,9 @@ fn a_spring_beside_a_transition() {
     for c in ["transition spring-smooth", "spring-smooth transition", "transition-all spring-smooth", "spring-smooth dark:transition", "transition-none spring-smooth"] {
         assert_eq!(style(c), json!({"motion": smooth}), "{c}");
     }
-    assert_eq!(style("transition motion-move")["motion"], json!({"d": 0.4, "b": 0.0}));
+    assert_eq!(style("transition motion-move")["motion"], json!({"d": 0.4, "b": 0.0, "travel": true}));
+    assert_eq!(style("motion-move-out")["motion"], json!({"d": 0.3, "b": 0.0, "travel": true}));
+    assert_eq!(style("motion-resize")["motion"], json!({"d": 0.3, "b": 0.0}));
     assert_eq!(style("spring-smooth transition-none")["motion"], json!({"d": 0.0, "b": 0.0}));
     assert_eq!(style("transition dark:spring-smooth")["dark"]["motion"], smooth);
     // A time or a curve beside a spring would do nothing: it is refused, by name.

@@ -1,11 +1,11 @@
 ---
 id: T1887
 title: Apps: Tasks crashed once as it started, with the desktop alive
-status: in-progress
+status: done
 owner: t1887-start-crash
 area: kit
 created: 2026-12-27
-updated: 2026-12-27T19:01Z
+updated: 2026-12-27T20:22Z
 parent: T426
 ---
 
@@ -24,8 +24,8 @@ The same test passed with the same desktop in the full run before it (5201786795
 
 ## Done when
 
-- [ ] The cause is found, or the start is repeated often enough on both architectures to say how rare it is
-- [ ] An app that starts beside another one never crashes in that repeat
+- [x] The cause is found, or the start is repeated often enough on both architectures to say how rare it is
+- [x] An app that starts beside another one never crashes in that repeat
 
 ## Log
 
@@ -72,3 +72,25 @@ The same test passed with the same desktop in the full run before it (5201786795
 - 2026-12-27T18:59Z The switch's memory is read: 22 MB more resident on the graphics path with the test container's drivers, of which 21 are the drivers' own files that apps share, and about 4.6 are an app's own. Accepted.
 - 2026-12-27T19:01Z Coordinator (#14029) accepted the memory cost and the switch. Merged kit/t2140-shorter-framework (32f61f7cd); the part is in shard 6, the shortest by that branch's run (738 s). Image and Flatpak runtime 26.08 both carry loader vulkan-sdk-1.4.357. Slow-constructor trial: not red, 0 programs started during the driver's 300 ms set-up in 5 runs (the app's first program starts after it), so the window was not reached, which is not the same as safe. Hand-in checks running (52156463434).
 - 2026-12-27T19:01Z Seen in the real Flatpak runtime (run 52156245994): Platform 26.08's own libvulkan 1.4.357, read from Flathub, closes the refusing driver 4 times without the switch and 0 with it, and says 'library unloading is disabled'. The image pins the same loader version (vulkan-sdk-1.4.357.0); its own build was not run.
+- 2026-12-27T19:22Z Hand-in checks on a hosted x86_64 runner (52156463434): clippy clean; the program-starting parts 442 pass, 0 fail; Tasks' behaviour 119 pass, 0 fail. Not judged there: every half that needs our compositor (it does not build in that container, libudev missing), so the whole kit run is started on the branch for them.
+  - For the performance review: the first question to the Vulkan loader takes 15.1 ms with the 13 drivers listed against 8.2 ms with one (medians of 20, test container, no card).
+- 2026-12-27T19:30Z For T1394: a program's first question to the Vulkan loader takes 15.1 ms with the test container's 13 drivers listed and 8.2 ms with one (median of 20 each, no graphics card).
+- 2026-12-27T19:30Z Ways of starting, and whether the switch is set before a driver is loaded:
+  - installed apps and desktop pieces (kit-react launcher of the image): yes, through launch.mjs, before the app's thread;
+  - kit-react start and dev, so the canvas and Tasks in development: yes, launch.mjs (the dev worker runs in that process);
+  - an app as a Flatpak (framework start): yes, launch.mjs;
+  - a Rust program: yes, at the backend's run_loop, not at its first line; there is no Rust app entry point yet, one can call keep_graphics_drivers first;
+  - code that loads the native module itself without the launcher and draws no window: no.
+  - A program an app starts does not get the variable (read from a child of the JavaScript side; the Rust side's environment has it unset too). A program started by the bus gets the bus's environment, not the app's.
+- 2026-12-27T19:30Z Other libraries that close (read, not tried):
+  - EGL (libglvnd) closes a maker's library when EGL is torn down or that library fails to load; our release build on Linux draws through Vulkan only and does not load EGL for drawing.
+  - Video: libva opens its drivers so that closing does not unmap them; our renderer never closes GStreamer. GStreamer's own handling of its plugins was not read.
+- 2026-12-27T20:22Z checked: The cause is found, or the start is repeated often enough on both architectures to say how rare it is
+- 2026-12-27T20:22Z checked: An app that starts beside another one never crashes in that repeat
+- 2026-12-27T20:22Z done
+
+## Result
+
+On main with 263f8fea7. The cause: an app started another program at the very moment a graphics driver was being closed, and the new process waited for ever or ended. Our apps now keep the drivers in place, and Tasks asks for its tool at the first write and not as it starts.
+What it costs: about 22 MB with the test container's 13 drivers, most of it files that all apps share; 0.4 MB at most on a machine without a card, where only the loader stays.
+Not covered: a program started during a driver's slow set-up. The whole run 52160502494 was read job by job on both processor types and macOS; what was repaired after it was proven by gh-52164411597, gh-52164418504 and the desktop run 52164421600.

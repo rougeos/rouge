@@ -74,11 +74,17 @@ export function taskTool(cwd = process.cwd()): string {
   return resolve(cwd, "tools", "task");
 }
 
+let found: string | undefined;
+
+/** `taskTool()`, looked up at the first write and kept: it may run git, and no program is started
+ *  before the window's first frame for a write that may never come (T1887). */
+const ownTool = (): string => (found ??= taskTool());
+
 /** Writes the owner's answer through tools/task answer, in the background (the window does not
  *  wait); the change shows when the watch reads the file. Rejects with the tool's one-line error. */
-export function answerWith(dir: string, tool = taskTool()) {
+export function answerWith(dir: string, tool?: string) {
   return (tid: string, answer: { option?: number; text?: string }): Promise<void> => {
-    const args = [tool, "--dir", dir, "answer", tid];
+    const args = [tool ?? ownTool(), "--dir", dir, "answer", tid];
     if (answer.option != null) args.push("--option", String(answer.option));
     if (answer.text != null) args.push("--text", answer.text);
     return new Promise((done, fail) => {
@@ -94,9 +100,9 @@ export function answerWith(dir: string, tool = taskTool()) {
 /** Writes the owner's message in a task's thread through tools/task thread owner, in the
  *  background; the message shows when the watch reads the file. Rejects with the tool's one-line
  *  error. */
-export function replyWith(dir: string, tool = taskTool()) {
+export function replyWith(dir: string, tool?: string) {
   return (tid: string, text: string): Promise<void> => new Promise((done, fail) => {
-    execFile("python3", [tool, "--dir", dir, "thread", "owner", tid, "--", text], { timeout: 20_000 }, (err, _out, errText) => {
+    execFile("python3", [tool ?? ownTool(), "--dir", dir, "thread", "owner", tid, "--", text], { timeout: 20_000 }, (err, _out, errText) => {
       if (!err) return done();
       const line = String(errText).trim().split("\n").pop()?.replace(/^task: /, "");
       fail(new Error(line || err.message));
@@ -108,10 +114,10 @@ export function replyWith(dir: string, tool = taskTool()) {
  *  in the background; resolves with its id once the file is written (the window shows it when
  *  the watch reads it). With no goal written it sends none: the coordinator writes it. Rejects
  *  with the tool's one-line error. */
-export function createWith(dir: string, tool = taskTool()): Creator {
+export function createWith(dir: string, tool?: string): Creator {
   return (task: NewTask): Promise<string> => {
     const goal = task.goal.trim();
-    const args = [tool, "--dir", dir, "new", task.title, "--owner", "unassigned", "--area", task.area, ...(goal ? ["--goal", goal] : [])];
+    const args = [tool ?? ownTool(), "--dir", dir, "new", task.title, "--owner", "unassigned", "--area", task.area, ...(goal ? ["--goal", goal] : [])];
     return new Promise((done, fail) => {
       const child = execFile("python3", args, { timeout: 20_000 }, (err, out, errText) => {
         const tid = /^(T\d+)\b/.exec(String(out).trim())?.[1];

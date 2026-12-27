@@ -5,7 +5,7 @@ status: in-progress
 owner: os-coordinator
 area: os
 created: 2026-12-27
-updated: 2026-12-27T17:52Z
+updated: 2026-12-27T20:50Z
 blocked: waiting for the owner's answer
 waiting: the owner
 parent: T1733
@@ -111,3 +111,6 @@ Lean: 1
   - The trial's folders on the build machine and the test PC's packed file are removed. The scripts stay, and trial-needs.md says how to make the rest again.
   - The trial has one more case, the portal's front end ending while an app has a picture. It holds with the rule, on the build machine; to be run again on the image with Kit's half.
 - 2026-12-27T17:52Z The rule read by the coordinator and accepted at 961f789dc: what the front end set for an app's connection stands, and nothing widens it later. Checked on an image by G32 (run 52140154902). It lands with the fourteenth joint branch; nothing an app can use is switched on by it.
+- 2026-12-27T19:51Z The page has the rule that Kit and the OS coordinator settled: the screen goes first, always; a picture that is owed too long is made smaller and never pushed in.
+  - Once the owner has answered: the page becomes one text. Where sections 2 to 6 still hold a guess that the trial of the drawing half (section 8) answers, the answer takes its place.
+- 2026-12-27T20:50Z On main with the fourteenth joint branch: what the front end sets for a recording of the screen stands, and nothing widens it later. The rest waits for the owner's answer.

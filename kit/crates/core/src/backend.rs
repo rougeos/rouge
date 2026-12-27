@@ -3,6 +3,7 @@
 //! calls. One backend exists, so the trait marks the line rather than generalising over many.
 
 use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Duration;
 
 use crate::protocol::{Batch, Event, Request};
@@ -10,6 +11,19 @@ use crate::surface::{PostUi, SurfaceHost};
 
 /// Where a backend sends events. Called on the backend's drawing thread; must not block.
 pub type EventSink = Arc<dyn Fn(Event) + Send + Sync>;
+
+/// The person chose Control as the key for shortcuts (D257), as the desktop's settings said last.
+static IS_CONTROL_CHOSEN: AtomicBool = AtomicBool::new(false);
+
+/// The desktop's word on the key for shortcuts, where the logo key is Command.
+pub fn choose_shortcut_key(is_control: bool) {
+    IS_CONTROL_CHOSEN.store(is_control, Ordering::Relaxed);
+}
+
+/// Whether the person chose Control. False until the desktop has said it.
+pub fn is_control_chosen() -> bool {
+    IS_CONTROL_CHOSEN.load(Ordering::Relaxed)
+}
 
 /// Whether the desktop named by `XDG_CURRENT_DESKTOP` (a list with colons between) is ours, where
 /// the logo key is Command (D63; docs/commands.md, "The platforms").

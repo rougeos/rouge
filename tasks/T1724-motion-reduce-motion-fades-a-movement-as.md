@@ -5,7 +5,7 @@ status: in-progress
 owner: t1724-reduce-motion
 area: kit
 created: 2026-12-26
-updated: 2026-12-27T18:03Z
+updated: 2026-12-27T20:22Z
 ---
 
 ## Goal
@@ -44,3 +44,11 @@ It is to be seen first whether the page or the program is wrong: a fade in place
   - The prototypes' check reads the class `motion-move` with a pattern that does not know its new word (one optional group).
   - The first flick after the setting is switched on goes 15% too far (part `flick`). The cause is being traced; then it lands with the forty-fourth.
 - 2026-12-27T18:03Z Out of the forty-third: red in flick (reduced-motion, first stroke) and in prototypes' behaviour (its pattern of --ui-spring). Pattern and the clippy clones repaired on the branch; tracing flick in gh-52149409307.
+- 2026-12-27T19:17Z No landing as Reduce Motion comes on (coordinator's choice). arm64 clean: 1246 lines PASS, 0 FAIL (joint tree without the piece: 1233), unit, core, clippy, npm green (52152712540); all 8 faults caught (52152758462); x86_64 behaviour 1246 PASS, 0 FAIL (52152730941, job cut at 45 min during npm). Rerunning x86_64 npm (52158509265) and the macOS proof (52158493046).
+- 2026-12-27T19:31Z Ready for the forty-fourth at f1116cb95. x86_64 npm green (52158509265: 2659 pass, 0 fail). macOS (52158493046): the hook says full at start and follows the test override both ways; a write of the system setting to on was told to the running app, the write back to off was not (a new process read off): a defaults write is not the Settings switch, so the real switch is not proven on macOS.
+- 2026-12-27T19:37Z macOS, read in gh-52160669114 (no build of ours): the hosted Mac has Reduce Motion ON before anything is written (a new process reads true; stored 1).
+  - So the app was right to start as told reduced (gh-52159586793): that corrects my earlier note that the reason was unknown. mac.sh's first line was wrong to expect full; the run that passed it (gh-52158493046) read the label before the first view had told the app.
+  - AppKit's own program does not hear a written default: it read true for 40 s and got no notification, while new processes read each write. So no line about our app can be drawn from a write, and the write to on in gh-52158493046 did not reach the app either.
+  - Item 2 on macOS: the setting on is read at start, and the hook follows the test override both ways; being told of a change of the real setting while running is not checked.
+- 2026-12-27T20:22Z On main with 263f8fea7. The whole run 52160502494 was read job by job on both processor types and macOS; what was repaired after it was proven by gh-52164411597, gh-52164418504 and the desktop run 52164421600.
+  - Open, item 2: on macOS an app reads the setting as it starts; that it hears a change of the real setting while it runs is not shown yet. A hosted Mac cannot show it.

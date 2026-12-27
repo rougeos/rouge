@@ -558,6 +558,31 @@ const keyboardSettings: WritableSource<KeyboardSettings, KeyboardWrite> = {
  *  sandbox, and on a Mac. */
 export const keyboard = { settings: keyboardSettings } as const;
 
+/** Whether the desktop looks for a sign-in page after joining a network. */
+export interface NetworkSettings {
+  readonly isSignInCheckOn: boolean;
+}
+
+export type NetworkSettingsWrite = NetworkSettings;
+
+// With no choice made it is on. A choice that cannot be read is not a value at all: the helper says
+// `unknown`.
+function readNetworkSettings(json: unknown): NetworkSettings {
+  const o = (typeof json === "object" && json !== null ? json : {}) as Record<string, unknown>;
+  return { isSignInCheckOn: o.isSignInCheckOn !== false };
+}
+
+/** The person's choice about sign-in pages: what a network itself says is `network`. Ask a network
+ *  only on a `value` that is on; `unknown` also means that the choice cannot be read. `noService`
+ *  where there is no helper: in a sandbox, and on a Mac. */
+export const networkSettings: WritableSource<NetworkSettings, NetworkSettingsWrite> = {
+  family: "network",
+  name: "network.settings",
+  read: readNetworkSettings,
+  write: (value) => ({ isSignInCheckOn: value.isSignInCheckOn }),
+  isAbsentWithoutHelper: true,
+};
+
 /** What is kept on the disk of one question. `unknown`: there is no list to read, so wait.
  *  `unanswered`: the list has no such question yet, so ask it. `answered` with no `value`: it was
  *  answered and the list does not say with what, so no change can be confirmed. */

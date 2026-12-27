@@ -5,10 +5,13 @@ use std::sync::{Arc, LazyLock};
 
 use kit_core::backend::Backend;
 use kit_core::file_requests::{Access, Newest, Serves, Settled, requests};
+use kit_core::fs::Held;
 use napi::{Env, JsDeferred};
 use napi::bindgen_prelude::*;
 use napi::threadsafe_function::ThreadsafeFunctionCallMode;
 use napi_derive::napi;
+
+use crate::fs::NativeHold;
 
 /// JavaScript thread: this app shows the dialogs that `serves` names from now on. `on_event` is given each event
 /// as JSON. The number is to stop with; null when the app does so already.
@@ -111,15 +114,28 @@ fn settle(deferred: JsDeferred<PinAnswer, Resolve>, id: &str, attempt: u32, foun
 
 /// JavaScript thread: looks at `picked` again and holds it for the request `id`, off this thread. What the last
 /// call for the request held is let go at once.
+///
+/// `holds` and `places` are what the dialog holds open, the folder first and then the items: each hold, and its
+/// place there. They are taken here, so that letting go of one later still reaches the look.
 #[napi(ts_return_type = "Promise<PinAnswer>")]
-pub fn pin_choice<'a>(env: &'a Env, id: String, picked: NativePicked) -> Result<Object<'a>> {
+pub fn pin_choice<'a>(
+    env: &'a Env,
+    id: String,
+    picked: NativePicked,
+    holds: Option<Vec<Option<ClassInstance<'a, NativeHold>>>>,
+    places: Option<Vec<u32>>,
+) -> Result<Object<'a>> {
+    let places = places.unwrap_or_default();
+    // A hold without its place proves nothing.
+    let held = holds.unwrap_or_default().iter().enumerate().map(|(at, hold)| hold.as_ref().map(|hold| hold.item(places.get(at).copied()))).collect();
     static PINS: LazyLock<Newest<Pin>> = LazyLock::new(Newest::default);
     let (deferred, promise) = env.create_deferred::<PinAnswer, Resolve>()?;
     let Some(attempt) = requests().attempt(&id) else {
         deferred.resolve(Box::new(|_env| Ok(answer("superseded"))));
         return Ok(promise);
     };
-    let left = PINS.give(id.clone(), Pin { attempt, picked: picked.into(), deferred }, |id, Pin { attempt, picked, deferred }| {
+    let picked = with_held(picked.into(), held);
+    let left = PINS.give(id.clone(), Pin { attempt, picked, deferred }, |id, Pin { attempt, picked, deferred }| {
         settle(deferred, id, attempt, pin(id, attempt, picked));
     });
     // One that was overtaken, or this one without a thread to look.
@@ -149,8 +165,14 @@ impl From<NativePicked> for Picked {
             are_folders: picked.are_folders,
             home: home(),
             may_be_new: picked.may_be_new,
+            held: Vec::new(),
         }
     }
+}
+
+#[cfg(target_os = "linux")]
+fn with_held(picked: Picked, held: Vec<Option<Held>>) -> Picked {
+    Picked { held, ..picked }
 }
 
 /// One that is not wanted any more by then is not held, and [`settle`] says so.
@@ -183,6 +205,11 @@ impl From<NativePicked> for Picked {
     fn from(_: NativePicked) -> Picked {
         Picked
     }
+}
+
+#[cfg(not(target_os = "linux"))]
+fn with_held(picked: Picked, _: Vec<Option<Held>>) -> Picked {
+    picked
 }
 
 #[cfg(not(target_os = "linux"))]
