@@ -22,15 +22,14 @@ pub struct Spring {
 }
 
 /// From when the next step of a movement counts, at the refresh of `now`. `since`: the refresh of the last
-/// one; none: there was none. The picture of the first step may be late, for much is made anew for it. So
-/// the step after it goes on from there, one `frame` at most: counted from when that picture was meant to be
-/// seen, it would jump. Every other one that is late makes up for it.
+/// one; none: there was none. The picture of the first step may miss its refresh, for much is made anew for
+/// it. Then the step after it is one `frame`: counted from when that picture was meant to be seen, it would
+/// jump. Every other one that is late makes up for it, and so does this one for less than half a frame.
 pub fn counted_from(since: Option<u64>, is_first: bool, now: u64, frame: Duration) -> u64 {
-    let last = now.saturating_sub(frame.as_micros() as u64);
+    let frame = frame.as_micros() as u64;
     match since {
-        None => last,
-        Some(since) if is_first => since.max(last),
-        Some(since) => since,
+        Some(since) if !is_first || now.saturating_sub(since) < frame * 3 / 2 => since,
+        _ => now.saturating_sub(frame),
     }
 }
 
@@ -110,6 +109,9 @@ mod tests {
     fn a_late_first_picture_is_followed_by_no_jump() {
         let from = Spring::new(-1304.0, 0.3, None);
         let first = from.step(1_000_000, REFRESH).unwrap();
+        // No refresh was missed: the time is counted as it is.
+        let near = first.step(1_018_067, REFRESH).unwrap();
+        assert!((near.left - from.after(REFRESH * 2 + Duration::from_micros(1_400)).left).abs() < 0.01, "{near:?}");
         for refreshes in 1..6 {
             let second = first.step(1_000_000 + 16_667 * refreshes, REFRESH).unwrap();
             assert!((second.left - from.after(REFRESH * 2).left).abs() < 0.01, "{refreshes}: {second:?}");
