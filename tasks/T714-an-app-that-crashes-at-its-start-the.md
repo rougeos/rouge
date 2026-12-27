@@ -1,12 +1,11 @@
 ---
 id: T714
 title: An app that crashes at its start: the launch is answered at once
-status: in-progress
-owner: t486-app-lifetime
+status: queued
+owner: kit-coordinator
 area: kit
 created: 2026-12-23
-updated: 2026-12-27T21:45Z
-blocked: On the image: it becomes a line in the image's delivery test (T2213).
+updated: 2026-12-27T23:33Z
 ---
 
 ## Goal
@@ -19,7 +18,7 @@ A way that works, tried there: when the app's unit fails, a small helper takes t
 
 ## Done when
 
-- [ ] An app that dies before it owns its name: the caller has an error within a second, on the image, and the launcher can say which app did not start
+- [x] An app that dies before it owns its name: the caller has an error within a second, on the image, and the launcher can say which app did not start
 - [ ] A kept app that crashes again and again still comes back by itself, and a press during that time starts it at once
 - [ ] The helper never holds the name when the app starts again, shown by a check with the two racing
 
@@ -141,3 +140,9 @@ A way that works, tried there: when the app's unit fails, a small helper takes t
 - 2026-12-23T18:34Z Nothing is left to do here: it is on main, and the apps' coordinator was told. Closing it is the coordinator's. What no run of ours can show, the real user manager and the image, comes with the image's own checks.
 - 2026-12-23T20:14Z blocked: the measurements on an image that holds it (the base system's side); the code is on main and nothing is left to write
 - 2026-12-27T21:45Z blocked: On the image: it becomes a line in the image's delivery test (T2213).
+- 2026-12-27T23:33Z checked: An app that dies before it owns its name: the caller has an error within a second, on the image, and the launcher can say which app did not start
+- 2026-12-27T23:33Z unblocked
+- 2026-12-27T23:33Z On the image: a launch of an app that crashes at its start is answered with the app's name, and the app starts again once it can. A line of the base's delivery test from its sixteenth on, seen red with its fault.
+  - What is left has no check yet: an app that is kept running and crashes again and again, with a press in that time; and the helper beside the next start of the app. The manager runs the helper before it starts the app again, so the two cannot meet by design, but nothing shows it.
+  - A small piece for a later agent.
+- 2026-12-27T23:33Z assigned: kit-coordinator

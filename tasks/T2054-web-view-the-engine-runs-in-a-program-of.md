@@ -5,7 +5,7 @@ status: in-progress
 owner: t2054-engine-program
 area: kit
 created: 2026-12-27
-updated: 2026-12-27T21:53Z
+updated: 2026-12-27T23:08Z
 ---
 
 ## Goal
@@ -125,3 +125,11 @@ Nothing of Chromium is compiled here. If pictures or keys arrive clearly later t
   - The types, the lists of parts and notices, and the packages' tests are green on the merged tree (gh-52175968144: 235 and 208 tests); the lint is clean and kit-web's 79 tests pass on x86_64 (gh-52175977932).
   - The web feature gives no crate that the renderer uses other features, so it is still compiled once in the build job (gh-52176846027).
   - Under way: the real engine's 13 checks on both types, and the macOS side's own run. Then one whole run.
+- 2026-12-27T22:21Z The whole run is green on both types, the Mac job too (52177806082, head ea9921d83).
+  - The web view's part has 34 checks in 26 s, the surfaces 20 in 2 s, and kit-web's 79 tests ran in the Rust unit job of both types.
+  - The real engine in its own program: 13 checks on both types, and the two faults put back were seen (gh-52176251290, gh-52176261630).
+  - Handed to the coordinator for landing. Next: the macOS side, whose own checks are green (gh-52176793509).
+- 2026-12-27T22:33Z Joined in the forty-sixth's tree after its whole run (52177806082) was read job by job: green in every job on both architectures and on macOS. The macOS half follows on a branch of its own.
+- 2026-12-27T23:08Z The macOS side goes on, on a branch of its own over the joined tree (`kit/t2054-mac-engine`, not pushed yet).
+  - The app now makes both ports of the line itself, and lets the engine's program in with one answer. Every right that comes is judged as it comes, by its kind and by its whole shape.
+  - A Mac job runs the checks with each of 42 faults put back; a Linux job runs the same sources there.

@@ -1,0 +1,819 @@
+//! Both sides in one process, with nothing between them but the line: so a check says itself in which
+//! order things come. What needs a program is in tests/engine.rs.
+#![cfg(target_os = "linux")]
+
+use std::collections::BTreeSet;
+use std::io::{BufRead, BufReader};
+use std::sync::atomic::{AtomicBool, AtomicU32, Ordering::SeqCst};
+
+use kit_core::surface::{Cursor, Lent};
+
+use super::*;
+use crate::line::message::Want;
+use crate::line::message::tests::{Chance, alone};
+use crate::serve::{Served, UNHEARD as SAID};
+
+/// A surface that shows nothing.
+struct Nothing;
+
+impl SurfaceHost for Nothing {
+    fn attach(self: Arc<Self>, _client: Arc<dyn SurfaceClient>) -> Arc<dyn SurfaceHold> {
+        self
+    }
+    fn size(&self) -> Option<SurfaceSize> {
+        None
+    }
+    fn leave(&self, _client: &dyn SurfaceClient) {}
+}
+
+impl SurfaceHold for Nothing {
+    fn present(&self, _layer: Layer, _frame: Frame<'_>, _lent: Option<Lent>) {}
+    fn popup(&self, _rect: Option<[f32; 4]>) {}
+    fn cursor(&self, _cursor: Cursor) {}
+    fn focus_next(&self, _forward: bool) {}
+    fn caret(&self, _rect: Option<[f32; 4]>) {}
+    fn clear(&self) {}
+    fn stop(&self) {}
+    fn end(&self) {}
+}
+
+/// A surface that writes down what is done with it, by the number of the hold. Nobody may have the engine's
+/// state meanwhile, as a surface gives pictures back.
+struct Noted {
+    engine: Arc<Shared>,
+    said: Mutex<Vec<String>>,
+    holds: AtomicU32,
+    client: Mutex<Option<Arc<dyn SurfaceClient>>>,
+}
+
+struct NotedHold(Arc<Noted>, u32);
+
+impl Noted {
+    fn new(app: &Engine) -> Arc<Noted> {
+        Arc::new(Noted { engine: app.0.clone(), said: Mutex::default(), holds: AtomicU32::new(0), client: Mutex::default() })
+    }
+
+    fn note(&self, hold: u32, what: &str) {
+        assert!(self.engine.state.try_lock().is_ok(), "{hold} {what}: with the state held");
+        self.said.lock().unwrap().push(format!("{hold} {what}"));
+    }
+
+    /// Since the last time.
+    fn said(&self) -> Vec<String> {
+        std::mem::take(&mut self.said.lock().unwrap())
+    }
+}
+
+impl SurfaceHost for Noted {
+    fn attach(self: Arc<Self>, client: Arc<dyn SurfaceClient>) -> Arc<dyn SurfaceHold> {
+        *self.client.lock().unwrap() = Some(client);
+        let hold = self.holds.fetch_add(1, SeqCst) + 1;
+        self.note(hold, "attach");
+        assert!(self.engine.lock().views.values().all(|v| v.page.is_none()), "the page was asked for already");
+        Arc::new(NotedHold(self, hold))
+    }
+    fn size(&self) -> Option<SurfaceSize> {
+        None
+    }
+    fn leave(&self, client: &dyn SurfaceClient) {
+        let left = self.client.lock().unwrap().take_if(|c| std::ptr::addr_eq(Arc::as_ptr(c), client));
+        self.note(self.holds.load(SeqCst), if left.is_some() { "left" } else { "left by nobody" });
+    }
+}
+
+impl SurfaceHold for NotedHold {
+    fn present(&self, _layer: Layer, _frame: Frame<'_>, _lent: Option<Lent>) {
+        self.0.note(self.1, "present");
+    }
+    fn popup(&self, rect: Option<[f32; 4]>) {
+        self.0.note(self.1, if rect.is_none() { "no popup" } else { "popup" });
+    }
+    fn cursor(&self, cursor: Cursor) {
+        self.0.note(self.1, if cursor == Cursor::Default { "no cursor" } else { "cursor" });
+    }
+    fn focus_next(&self, _forward: bool) {
+        self.0.note(self.1, "focus");
+    }
+    fn caret(&self, rect: Option<[f32; 4]>) {
+        self.0.note(self.1, if rect.is_none() { "no caret" } else { "caret" });
+    }
+    fn clear(&self) {
+        self.0.note(self.1, "clear");
+    }
+    fn stop(&self) {
+        self.0.note(self.1, "stop");
+    }
+    fn end(&self) {
+        self.0.note(self.1, "end");
+    }
+}
+
+/// With it go the buffers that a surface keeps for its producer.
+impl Drop for NotedHold {
+    fn drop(&mut self) {
+        self.0.note(self.1, "gone");
+    }
+}
+
+/// An app, and an engine that keeps every rule.
+struct Both {
+    app: Engine,
+    engine: Served,
+    /// The engine's pages, those that nobody has taken yet, and its newest numbers.
+    pages: BTreeSet<u32>,
+    on_offer: BTreeSet<u32>,
+    questions: u64,
+    offered: u32,
+    /// What the engine was asked to do, but for what it does by itself here.
+    done: Vec<ToEngine>,
+}
+
+impl Both {
+    fn new() -> Both {
+        let app = Engine::new(PathBuf::new(), Box::new(|| None));
+        let mut both = Both { app, engine: Served::new(Line::new(pair().unwrap().0).unwrap()), pages: BTreeSet::new(), on_offer: BTreeSet::new(), questions: 0, offered: 0, done: vec![] };
+        both.starts();
+        both
+    }
+
+    /// A new engine, with numbers that begin again.
+    fn starts(&mut self) {
+        let (ours, theirs) = pair().unwrap();
+        self.engine = Served::new(Line::new(theirs).unwrap());
+        (self.pages, self.on_offer, self.questions, self.offered) = (BTreeSet::new(), BTreeSet::new(), 0, 0);
+        let mut s = self.app.0.lock();
+        s.runs += 1;
+        s.run = Some(Run::new(s.runs, Arc::new(Line::new(ours).unwrap())));
+        drop(s);
+        self.engine.line.send(ToApp::Hello { number: NUMBER, can: vec![] }, vec![]).unwrap();
+        self.app_reads().unwrap();
+    }
+
+    /// The engine is gone.
+    fn stops(&self) {
+        self.app.0.with(|s, after| self.app.0.stop(s, End::Closed, after));
+    }
+
+    fn open(&self) -> View {
+        self.app.open(Arc::new(Nothing), ViewOptions::default(), Arc::new(|| {}))
+    }
+
+    /// The app takes all that is there.
+    fn app_reads(&self) -> Result<(), End> {
+        let Some((number, line)) = self.app.0.lock().run.as_ref().map(|r| (r.number, r.line.clone())) else { return Ok(()) };
+        while let Some((message, files)) = line.try_next(&mut Vec::new())? {
+            self.app.0.take(number, message, files, &mut Room::default())?;
+        }
+        Ok(())
+    }
+
+    /// And the engine, which does what it is asked.
+    fn engine_reads(&mut self) {
+        while let Some((message, _)) = self.engine.line.try_next(&mut Vec::new()).unwrap() {
+            assert!(self.engine.keep(message));
+        }
+        for message in self.engine.hear() {
+            match message {
+                ToEngine::NewPage { page, .. } => _ = self.pages.insert(page),
+                ToEngine::Close { page } => self.closes(page),
+                ToEngine::StillThere { mark } => _ = self.engine.say(ToApp::Here { mark }, vec![]),
+                message => self.done.push(message),
+            }
+        }
+    }
+
+    fn closes(&mut self, page: u32) {
+        if self.pages.remove(&page) || self.on_offer.remove(&page) {
+            assert!(self.engine.say(ToApp::Closed { page }, vec![]));
+        }
+    }
+
+    fn offers(&mut self, opener: u32, address: String) -> bool {
+        self.offered += 2;
+        let page = self.offered;
+        let is_said = self.engine.say(ToApp::Offered { page, opener, address, from_press: true }, vec![]);
+        if is_said {
+            self.on_offer.insert(page);
+        }
+        is_said
+    }
+
+    fn asks(&mut self, page: u32) -> bool {
+        self.questions += 1;
+        let asks = Asks::Permission { wants: vec![Want::Camera], origin: format!("https://{page}.example"), top: String::new() };
+        self.engine.say(ToApp::Question { page, question: self.questions, asks }, vec![])
+    }
+
+    /// What the engine was told of its questions since the last time.
+    fn answers(&mut self) -> Vec<(u64, Answer)> {
+        self.engine_reads();
+        self.done.drain(..).filter_map(|m| if let ToEngine::Answer { question, answer } = m { Some((question, answer)) } else { None }).collect()
+    }
+}
+
+fn page_of(both: &Both, view: &View) -> Option<u32> {
+    both.app.0.lock().views[&view.id].page
+}
+
+fn questions(events: &VecDeque<Event>) -> Vec<u64> {
+    events.iter().filter_map(|e| if let Event::Question { question, .. } = e { Some(*question) } else { None }).collect()
+}
+
+/// So what one page left on the surface is not over the next one.
+#[test]
+fn each_page_has_a_hold_of_its_own() {
+    let mut both = Both::new();
+    let surface = Noted::new(&both.app);
+    let view = both.app.open(surface.clone(), ViewOptions { url: "a:1".into(), ..ViewOptions::default() }, Arc::new(|| {}));
+    assert_eq!(surface.said(), ["1 attach", "1 clear"]);
+    both.engine_reads();
+    view.go("a:2");
+    view.reload();
+    assert!(surface.said().is_empty(), "a page that is there does these by itself");
+    both.stops();
+    assert_eq!(surface.said(), ["1 stop", "1 gone"], "with its engine");
+    both.starts();
+    view.reload();
+    assert_eq!(surface.said(), ["2 attach"], "the last picture is of the same address");
+    let closes = |both: &mut Both| {
+        both.engine_reads();
+        both.closes(page_of(both, &view).unwrap());
+        both.app_reads().unwrap();
+    };
+    closes(&mut both);
+    assert_eq!(surface.said(), ["2 stop", "2 gone"], "by itself");
+    view.go("a:1");
+    assert_eq!(surface.said(), ["3 attach"], "the same address");
+    closes(&mut both);
+    surface.said();
+    view.go("a:2");
+    assert_eq!(surface.said(), ["4 attach", "4 clear"], "another one");
+    // Its own process is gone, and the engine keeps the page.
+    let page = page_of(&both, &view).unwrap();
+    let state = ToApp::State { page, life: Life::Crashed, address: None, title: String::new(), loading: false, can_back: false, can_forward: false };
+    both.app.0.take(2, state, vec![], &mut Room::default()).unwrap();
+    assert_eq!(surface.said(), ["4 no popup", "4 no cursor", "4 no caret"]);
+    view.reload();
+    assert!(surface.said().is_empty() && page_of(&both, &view) == Some(page));
+    view.close();
+    assert_eq!(surface.said(), ["4 gone", "4 left"]);
+    view.go("a:3");
+    view.reload();
+    assert!(surface.said().is_empty(), "a view that was closed");
+}
+
+/// A surface keeps whoever draws on it, and with it all of the engine's state, also when the page is gone.
+#[test]
+fn a_view_that_is_closed_leaves_its_surface() {
+    for has_page in [true, false] {
+        let both = Both::new();
+        let surface = Noted::new(&both.app);
+        let view = both.app.open(surface.clone(), ViewOptions::default(), Arc::new(|| {}));
+        let client = Arc::downgrade(&view.place().client);
+        if !has_page {
+            both.stops();
+        }
+        drop(view);
+        assert!(client.upgrade().is_none(), "with a page: {has_page}");
+    }
+}
+
+/// Whoever is told may call back at once, also from within a reload.
+#[test]
+fn an_app_may_ask_for_more_when_it_is_told() {
+    let both = Both::new();
+    let view: Arc<std::sync::OnceLock<View>> = Arc::default();
+    let asks: Arc<AtomicBool> = Arc::default();
+    let wake = {
+        let (view, asks) = (Arc::downgrade(&view), asks.clone());
+        Arc::new(move || {
+            if asks.swap(false, SeqCst) {
+                view.upgrade().unwrap().get().unwrap().go("a:2");
+            }
+        })
+    };
+    view.set(both.app.open(Arc::new(Nothing), ViewOptions::default(), wake)).ok();
+    view.get().unwrap().hear();
+    both.stops();
+    view.get().unwrap().hear();
+    asks.store(true, SeqCst);
+    let (tell, told) = mpsc::channel();
+    std::thread::spawn(move || {
+        view.get().unwrap().reload();
+        tell.send(()).ok();
+    });
+    assert_eq!(told.recv_timeout(Duration::from_secs(10)), Ok(()), "it waits for itself");
+    assert!(!asks.load(SeqCst), "it was told");
+}
+
+#[test]
+fn a_question_is_answered_by_whom_it_was_put_to() {
+    let mut both = Both::new();
+    let (a, b) = (both.open(), both.open());
+    both.engine_reads();
+    let (of_a, of_b) = (page_of(&both, &a).unwrap(), page_of(&both, &b).unwrap());
+    assert!(both.asks(of_a) && both.asks(of_b));
+    both.app_reads().unwrap();
+    let (from_a, from_b) = (questions(&a.hear())[0], questions(&b.hear())[0]);
+    a.answer(from_b, Answer::Allow);
+    // The engine's own numbers mean nothing here.
+    a.answer(1, Answer::Allow);
+    a.answer(2, Answer::Allow);
+    assert!(both.answers().is_empty());
+    b.answer(from_b, Answer::Refuse);
+    b.answer(from_b, Answer::Allow);
+    assert_eq!(both.answers(), [(2, Answer::Refuse)]);
+
+    // The engine is gone, and the next one's first question has the number of the old one's.
+    both.stops();
+    both.starts();
+    a.reload();
+    b.reload();
+    both.engine_reads();
+    let of_a = page_of(&both, &a).unwrap();
+    assert!(both.asks(of_a));
+    both.app_reads().unwrap();
+    a.answer(from_a, Answer::Allow);
+    assert!(both.answers().is_empty(), "an answer to a question of before");
+    let again = questions(&a.hear())[0];
+    a.answer(again, Answer::Allow);
+    assert_eq!(both.answers(), [(1, Answer::Allow)]);
+}
+
+#[test]
+fn what_a_page_leaves_is_not_the_next_ones() {
+    for is_crash in [true, false] {
+        let mut both = Both::new();
+        let view = both.open();
+        both.engine_reads();
+        let page = page_of(&both, &view).unwrap();
+        for n in 0..SAID - 1 {
+            assert!(both.engine.say(ToApp::Visit { page, address: format!("a:{n}") }, vec![]));
+        }
+        assert!(both.asks(page));
+        both.app_reads().unwrap();
+        if is_crash {
+            both.stops();
+            both.starts();
+        } else {
+            both.closes(page);
+            both.app_reads().unwrap();
+        }
+        view.reload();
+        both.engine_reads();
+        let page = page_of(&both, &view).unwrap();
+        assert!(both.engine.say(ToApp::Visit { page, address: "b:0".into() }, vec![]));
+        both.app_reads().unwrap();
+        let heard = view.hear();
+        assert_eq!(heard.iter().filter(|e| matches!(e, Event::Visit { .. })).count(), SAID, "what the page did is still heard");
+        assert!(questions(&heard).is_empty(), "nobody waits for that answer");
+        while let Some((message, _)) = both.engine.line.try_next(&mut Vec::new()).unwrap() {
+            assert!(!matches!(message, ToEngine::Heard { count, .. } if count != 1), "only what this page said");
+        }
+    }
+}
+
+/// An engine that keeps the rules never meets a limit of the app's, whatever comes first.
+#[test]
+fn no_order_ends_an_engine_that_keeps_the_rules() {
+    let (mut says, mut waits, mut reloads) = (0, 0, 0);
+    for seed in 1..=10u64 {
+        let mut chance = Chance(seed);
+        let mut next = |most: usize| chance.below(most);
+        let mut both = Both::new();
+        let mut views: Vec<View> = (0..6).map(|_| both.open()).collect();
+        let mut asked: Vec<(usize, u64)> = vec![];
+        for step in 0..3000 {
+            let view = next(views.len());
+            let page = both.pages.iter().copied().nth(next(both.pages.len().max(1)));
+            match (next(40), page) {
+                (0..24, Some(page)) => {
+                    let address = if next(3) == 0 { format!("a:{step}/{}", "x".repeat(31_000)) } else { format!("a:{step}") };
+                    let is_said = match next(8) {
+                        0 => both.asks(page),
+                        1 => both.engine.say(ToApp::LoadFailed { page, address, reason: String::new() }, vec![]),
+                        2 => {
+                            let is_said = both.offers(page, address);
+                            // Some close before anybody took them.
+                            if next(2) == 0 {
+                                both.closes(both.offered);
+                            }
+                            is_said
+                        }
+                        _ => both.engine.say(ToApp::Visit { page, address }, vec![]),
+                    };
+                    says += u32::from(is_said);
+                    waits += u32::from(!is_said);
+                }
+                (24, Some(page)) => both.closes(page),
+                (25, _) => {
+                    views[view].reload();
+                    reloads += 1;
+                }
+                (26, _) => views[view] = both.open(),
+                (27, _) => {
+                    if let Some((view, question)) = asked.pop() {
+                        views[view].answer(question, Answer::Refuse);
+                    }
+                }
+                (28..30, _) => {
+                    for event in views[view].hear() {
+                        match event {
+                            Event::Question { question, .. } => asked.push((view, question)),
+                            Event::Offered { offer, .. } => both.app.refuse(offer),
+                            _ => {}
+                        }
+                    }
+                }
+                (30..35, _) => both.engine_reads(),
+                _ => assert_eq!(both.app_reads(), Ok(()), "seed {seed}, step {step}"),
+            }
+        }
+        assert!(both.engine.line.ended().is_none(), "seed {seed}");
+    }
+    assert!(says > 10_000 && waits > 100 && reloads > 400, "{says} said, {waits} not, {reloads} reloads: too few to say anything");
+}
+
+/// A question that nobody here can put is refused, and counts like any other thing that happened: the
+/// engine takes the oldest off its count, so one that was not heard must stay on it.
+#[test]
+fn a_question_unknown_here_is_counted_in_its_turn() {
+    let mut both = Both::new();
+    let view = both.open();
+    both.engine_reads();
+    let page = page_of(&both, &view).unwrap();
+    let takes = |message: ToApp| both.app.0.take(1, message, vec![], &mut Room::default()).unwrap();
+    let heard = || {
+        let mut counts: Vec<u32> = vec![];
+        while let Some((message, _)) = both.engine.line.try_next(&mut Vec::new()).unwrap() {
+            match message {
+                ToEngine::Heard { count, .. } => counts.push(count),
+                ToEngine::Answer { answer, .. } => assert!(answer == Answer::Refuse),
+                _ => {}
+            }
+        }
+        counts
+    };
+    takes(ToApp::Question { page, question: 1, asks: Asks::Unknown });
+    assert_eq!(heard(), [1], "nothing would make the app listen");
+    takes(ToApp::Visit { page, address: "a:1".into() });
+    takes(ToApp::Question { page, question: 2, asks: Asks::Unknown });
+    assert!(heard().is_empty(), "the visit is not heard yet");
+    assert!(view.hear().len() >= 2);
+    assert_eq!(heard(), [2]);
+}
+
+/// An offered page may close before anybody took it.
+#[test]
+fn an_offer_goes_with_its_page() {
+    let mut both = Both::new();
+    let view = both.open();
+    both.engine_reads();
+    let opener = page_of(&both, &view).unwrap();
+    assert!(both.offers(opener, "a:b".into()));
+    both.closes(both.offered);
+    both.app_reads().unwrap();
+    assert!(both.app.0.lock().run.as_ref().unwrap().offers.is_empty(), "they would grow without an end");
+    let offer = view.hear().iter().find_map(|e| if let Event::Offered { offer, .. } = e { Some(*offer) } else { None }).unwrap();
+    let surface = Noted::new(&both.app);
+    assert!(both.app.take(offer, surface.clone(), Arc::new(|| {})).is_none());
+    assert!(surface.said().is_empty(), "whoever has that surface keeps it");
+}
+
+/// What the app takes for a page's address: an address bar shows it.
+#[test]
+fn an_address_never_outlives_its_page() {
+    let mut both = Both::new();
+    let view = both.app.open(Arc::new(Nothing), ViewOptions { url: "https://asked.example/".into(), ..ViewOptions::default() }, Arc::new(|| {}));
+    both.engine_reads();
+    let page = page_of(&both, &view).unwrap();
+    let says = |address: Option<&str>| {
+        let state = ToApp::State { page, life: Life::Live, address: address.map(String::from), title: String::new(), loading: false, can_back: false, can_forward: false };
+        both.app.0.take(1, state, vec![], &mut Room::default())
+    };
+    let shown = || view.state().unwrap().address;
+    says(None).unwrap();
+    assert_eq!(shown(), "https://asked.example/", "it has shown nothing yet");
+    says(Some("https://a.example/")).unwrap();
+    says(Some("")).unwrap();
+    assert_eq!(shown(), "", "nobody can say it, and it is not the one before");
+    assert!(says(None).is_err());
+}
+
+/// Both sides count a text the same way, and nothing that is too long goes without a word.
+#[test]
+fn what_is_too_long_is_said_or_comes_in_parts() {
+    let quotes = |n: usize| "\"".repeat(n);
+    // No program: were one started, this would have a page that stopped for another reason.
+    let app = Engine::new(PathBuf::from("/nothing/here"), Box::new(|| None));
+    let view = app.open(Arc::new(Nothing), ViewOptions { url: quotes(ADDRESS / 2 + 1), ..ViewOptions::default() }, Arc::new(|| {}));
+    assert!(view.hear().contains(&Event::LoadFailed { address: String::new(), reason: TOO_LONG.into() }));
+    assert!(view.state().unwrap().standing == Standing::Stopped);
+    assert!(app.0.lock().runs == 0, "an engine without a page, which nobody would end");
+
+    let mut both = Both::new();
+    let view = both.open();
+    both.engine_reads();
+    view.go(&quotes(ADDRESS / 2 + 1));
+    assert!(view.hear().contains(&Event::LoadFailed { address: String::new(), reason: TOO_LONG.into() }));
+    assert!(!view.script(&quotes(ADDRESS / 2 + 1)) && view.script(&quotes(ADDRESS / 2)));
+    let client = Client { id: view.id, shared: both.app.0.clone() };
+    let long = "é\"".repeat(TYPED);
+    both.engine_reads();
+    client.input(Input::Commit { text: long.clone() });
+    both.engine_reads();
+    client.input(Input::Compose { text: long.clone(), cursor: usize::MAX });
+    client.input(Input::Commit { text: String::new() });
+    both.engine_reads();
+    let (mut typed, mut parts, mut composed) = (String::new(), 0, String::new());
+    for message in both.done.drain(..) {
+        match message {
+            ToEngine::Input { input: Input::Commit { text }, .. } => (typed, parts) = (typed + &text, parts + 1),
+            ToEngine::Input { input: Input::Compose { text, cursor }, .. } => {
+                assert_eq!(cursor, text.chars().count());
+                composed = text;
+            }
+            _ => {}
+        }
+    }
+    assert!(typed == long && parts == 5, "{parts} parts");
+    assert!(long.starts_with(&composed) && composed.len() > TYPED / 2);
+}
+
+/// An answer may come at any moment, also when the minder has just seen that there is none.
+#[test]
+fn an_engine_and_its_pages_fall_silent_in_one_go() {
+    let mut both = Both::new();
+    let view = both.open();
+    both.engine_reads();
+    let (shared, looked, id) = (both.app.0.clone(), both.app.0.clone(), view.id);
+    let ((go, goes), (tell, told)) = (mpsc::channel(), mpsc::channel());
+    let looks = std::thread::spawn(move || {
+        // From before it falls silent until it has.
+        while goes.recv().is_ok() {
+            loop {
+                let s = looked.lock();
+                let is_silent = s.views[&id].state.standing == Standing::Silent;
+                assert_eq!(s.run.as_ref().unwrap().is_silent, is_silent, "the engine, and its page");
+                if is_silent {
+                    break;
+                }
+            }
+            tell.send(()).unwrap();
+        }
+    });
+    for _ in 0..3000 {
+        go.send(()).unwrap();
+        drop(shared.fall_silent(shared.lock()));
+        told.recv().expect("in one go");
+        view.back();
+        both.engine_reads();
+        both.app_reads().unwrap();
+        assert!(view.state().unwrap().standing == Standing::Live);
+    }
+    drop(go);
+    looks.join().unwrap();
+}
+
+/// An app whose engine's program is not there. It counts the starts that got as far as asking for a folder.
+fn counting() -> (Engine, Arc<AtomicU32>) {
+    let starts: Arc<AtomicU32> = Arc::default();
+    let count = starts.clone();
+    let keeps = move || {
+        count.fetch_add(1, SeqCst);
+        None
+    };
+    (Engine::new(PathBuf::from("/nothing/here"), Box::new(keeps)), starts)
+}
+
+/// A program that ends only when `go` is dropped, as the one before.
+fn slow_to_end(app: &Engine) -> (mpsc::Sender<()>, Arc<AtomicBool>) {
+    let (go, waits) = mpsc::channel::<()>();
+    let has_ended: Arc<AtomicBool> = Arc::default();
+    let ended = has_ended.clone();
+    let (tell, is_up) = mpsc::channel();
+    app.0.lock().before = Some(std::thread::spawn(move || {
+        // A thread's first memory takes up far more room for a moment, and a check counts what is left.
+        std::hint::black_box(vec![0u8]);
+        tell.send(()).unwrap();
+        waits.recv().ok();
+        ended.store(true, SeqCst);
+    }));
+    is_up.recv().unwrap();
+    (go, has_ended)
+}
+
+fn minder_ends(app: &Engine) {
+    let minder = app.0.lock().before.take().expect("the thread of the newest program");
+    minder.join().unwrap();
+}
+
+#[test]
+fn a_start_that_nobody_waits_for_any_more_starts_nothing() {
+    for is_quit in [true, false] {
+        let (app, starts) = counting();
+        let (go, _) = slow_to_end(&app);
+        let _view = app.open(Arc::new(Nothing), ViewOptions::default(), Arc::new(|| {}));
+        if is_quit {
+            app.quit();
+        } else {
+            app.0.with(|s, after| app.0.stop(s, End::Closed, after));
+        }
+        drop(go);
+        minder_ends(&app);
+        assert_eq!(starts.load(SeqCst), 0, "quit: {is_quit}");
+    }
+}
+
+/// The same when it takes a while to have a folder.
+#[test]
+fn a_start_that_waited_for_its_folder_in_vain_starts_nothing() {
+    let (asked, was_asked) = mpsc::channel();
+    let (go, waits) = mpsc::channel::<()>();
+    let waits = Mutex::new(waits);
+    let keeps = move || {
+        asked.send(()).ok();
+        waits.lock().unwrap().recv().ok();
+        None
+    };
+    let app = Engine::new(PathBuf::from("/nothing/here"), Box::new(keeps));
+    let _view = app.open(Arc::new(Nothing), ViewOptions::default(), Arc::new(|| {}));
+    was_asked.recv().unwrap();
+    let line = app.0.lock().run.as_ref().unwrap().line.clone();
+    app.quit();
+    drop(go);
+    minder_ends(&app);
+    assert_eq!(line.ended(), Some(End::Closed), "it looked for its program");
+}
+
+#[test]
+fn the_apps_variables_are_read_once() {
+    alone("engine::tests::an_app_that_writes_its_variables");
+}
+
+/// In a process of its own, where no other thread reads one meanwhile.
+#[test]
+#[ignore = "started by the_apps_variables_are_read_once"]
+fn an_app_that_writes_its_variables() {
+    let app = Engine::new(PathBuf::from("/nothing/here"), Box::new(|| None));
+    // SAFETY: this process runs this one test.
+    unsafe { std::env::set_var("TMPDIR", "/nothing/here") };
+    let (go, _) = slow_to_end(&app);
+    let _view = app.open(Arc::new(Nothing), ViewOptions::default(), Arc::new(|| {}));
+    let line = app.0.lock().run.as_ref().unwrap().line.clone();
+    drop(go);
+    minder_ends(&app);
+    assert_eq!(line.ended(), Some(End::Broken("its program does not start")), "it had a folder");
+}
+
+/// Where the files go is asked at each start, as a folder that was good may be somebody else's by now.
+/// Nobody waits for that.
+#[test]
+fn each_start_asks_for_its_folder_and_holds_up_nobody() {
+    let (asked, was_asked) = mpsc::channel();
+    let (go, waits) = mpsc::channel::<()>();
+    let waits = Mutex::new(waits);
+    let keeps = move || {
+        asked.send(()).ok();
+        waits.lock().unwrap().recv_timeout(Duration::from_secs(20)).ok();
+        None
+    };
+    let app = Engine::new(PathBuf::from("/nothing/here"), Box::new(keeps));
+    let (tell, news) = mpsc::channel();
+    let view = app.open(Arc::new(Nothing), ViewOptions::default(), Arc::new(move || _ = tell.send(())));
+    for n in 1..=3 {
+        was_asked.recv_timeout(Duration::from_secs(10)).unwrap_or_else(|_| panic!("start {n}"));
+        let start = Instant::now();
+        assert!(view.state().unwrap().standing == Standing::Live);
+        assert!(start.elapsed() < Duration::from_secs(10), "it waited for a folder");
+        go.send(()).unwrap();
+        while view.state().unwrap().standing != Standing::Stopped {
+            view.hear();
+            news.recv_timeout(Duration::from_secs(20)).expect("it stops");
+        }
+        view.reload();
+    }
+    go.send(()).unwrap();
+}
+
+/// A thread that cannot be made: no program is started by half, and the next start waits for the one
+/// before, as both use the same folder.
+#[test]
+fn a_start_without_its_threads_changes_nothing() {
+    alone("engine::tests::an_app_without_threads");
+}
+
+/// In a process of its own, as it takes the room for threads from all of it.
+#[test]
+#[ignore = "started by a_start_without_its_threads_changes_nothing"]
+fn an_app_without_threads() {
+    // Bytes that the process may still take. A thread takes 2 MiB.
+    let room = |more: Option<u64>| {
+        let pages: u64 = std::fs::read_to_string("/proc/self/statm").unwrap().split(' ').next().unwrap().parse().unwrap();
+        // SAFETY: a question, and then a limit of this process, in a value that lives through both calls.
+        unsafe {
+            let mut limit: libc::rlimit = std::mem::zeroed();
+            assert_eq!(libc::getrlimit(libc::RLIMIT_AS, &raw mut limit), 0);
+            limit.rlim_cur = more.map_or(limit.rlim_max, |m| pages * libc::sysconf(libc::_SC_PAGESIZE) as u64 + m);
+            assert_eq!(libc::setrlimit(libc::RLIMIT_AS, &raw const limit), 0);
+        }
+    };
+    let (app, starts) = counting();
+    let (go, has_ended) = slow_to_end(&app);
+    // None, and only the one that minds the program.
+    for more in [1 << 20, 3 << 20] {
+        let before = app.0.lock().before.as_ref().unwrap().thread().id();
+        room(Some(more));
+        let view = app.open(Arc::new(Nothing), ViewOptions::default(), Arc::new(|| {}));
+        room(None);
+        assert!(view.state().unwrap().standing == Standing::Stopped && app.0.lock().run.is_none());
+        let is_the_same = app.0.lock().before.as_ref().expect("the one before").thread().id() == before;
+        assert_eq!(is_the_same, more == 1 << 20, "threads that were made");
+    }
+    drop(go);
+    minder_ends(&app);
+    assert!(has_ended.load(SeqCst), "the one before is waited for");
+    assert_eq!(starts.load(SeqCst), 0);
+}
+
+/// One that was killed, and that the system does not give back: somebody traces it, and does not look.
+#[test]
+fn a_program_that_does_not_end_holds_nobody_up() {
+    let mut c = Command::new(std::env::current_exe().unwrap());
+    c.args(["--ignored", "--exact", "engine::tests::a_program_that_is_traced", "--nocapture"]).process_group(0);
+    let mut program = c.stdin(Stdio::piped()).stdout(Stdio::piped()).spawn().unwrap();
+    let (traces, said) = (program.stdin.take(), program.stdout.take().unwrap());
+    assert!(BufReader::new(said).lines().map_while(Result::ok).any(|l| l.contains("traced: 0")));
+    let (tell, told) = mpsc::channel();
+    std::thread::spawn(move || {
+        kill(program);
+        tell.send(()).ok();
+    });
+    assert_eq!(told.recv_timeout(GRACE / 2), Err(mpsc::RecvTimeoutError::Timeout), "it is not given back");
+    assert_eq!(told.recv_timeout(GRACE), Ok(()), "and not waited for");
+    drop(traces);
+}
+
+#[test]
+#[ignore = "started by a_program_that_does_not_end_holds_nobody_up"]
+fn a_program_that_is_traced() {
+    // SAFETY: system calls, and in the new process nothing else: it traces this one until its standard input
+    // ends.
+    unsafe {
+        libc::prctl(libc::PR_SET_PTRACER, libc::PR_SET_PTRACER_ANY, 0, 0, 0);
+        if libc::fork() == 0 {
+            libc::setsid();
+            let traces = libc::ptrace(libc::PTRACE_SEIZE, libc::getppid(), 0, 0);
+            let said = if traces == 0 { c"\ntraced: 0\n" } else { c"\ntraced: no\n" };
+            libc::write(1, said.as_ptr().cast(), said.count_bytes());
+            libc::read(0, [0u8; 1].as_mut_ptr().cast(), 1);
+            libc::_exit(0);
+        }
+    }
+    std::thread::sleep(Duration::from_secs(60));
+}
+
+/// Notes whether nobody held the engine's state when it went.
+struct Goes(Arc<Shared>, Arc<AtomicBool>);
+
+impl Drop for Goes {
+    fn drop(&mut self) {
+        self.1.store(self.0.state.try_lock().is_ok(), SeqCst);
+    }
+}
+
+/// What an app gives along may own anything, also something that calls back here when it goes.
+#[test]
+fn what_an_app_gave_along_goes_with_nothing_held() {
+    let both = Both::new();
+    let was_free: Arc<AtomicBool> = Arc::default();
+    let goes = Goes(both.app.0.clone(), was_free.clone());
+    let wake = Arc::new(move || _ = &goes);
+    drop(both.app.open(Arc::new(Nothing), ViewOptions::default(), wake));
+    assert!(was_free.load(SeqCst));
+}
+
+/// A surface that is laid out anew just after it was asked for its size.
+struct Grows(Mutex<Option<Arc<dyn SurfaceClient>>>);
+
+impl SurfaceHost for Grows {
+    fn attach(self: Arc<Self>, client: Arc<dyn SurfaceClient>) -> Arc<dyn SurfaceHold> {
+        *self.0.lock().unwrap() = Some(client);
+        Arc::new(Nothing)
+    }
+    fn size(&self) -> Option<SurfaceSize> {
+        let size = |width: f32| SurfaceSize { width, height: 10.0, scale: 1.0 };
+        let client = self.0.lock().unwrap().take();
+        let is_first = client.is_some();
+        client.into_iter().for_each(|c| c.resized(size(20.0)));
+        Some(size(if is_first { 10.0 } else { 20.0 }))
+    }
+    fn leave(&self, _client: &dyn SurfaceClient) {}
+}
+
+#[test]
+fn a_view_has_the_newest_size_of_its_surface() {
+    let both = Both::new();
+    let view = both.app.open(Arc::new(Grows(Mutex::default())), ViewOptions::default(), Arc::new(|| {}));
+    assert_eq!(both.app.0.lock().views[&view.id].size.width, 20.0);
+}
