@@ -33,6 +33,8 @@ def install():
 
 def start_of(app):
     """What the app's launcher runs, without a file: some apps only print their usage when started bare."""
+    if os.environ.get("TRIAL") == "bare":
+        return [app]
     for line in (Path(os.environ["FLATPAK_USER_DIR"]) / f"exports/share/applications/{app}.desktop").read_text().splitlines():
         if line.startswith("Exec="):
             words = shlex.split(line[5:])

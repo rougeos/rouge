@@ -24,6 +24,9 @@ end = time.monotonic() + 10
 while time.monotonic() < end and not (runtime / "pulse/native").exists():
     time.sleep(0.1)
 os.environ.update(XDG_SESSION_TYPE="wayland", SWAYSOCK=str(next(runtime.glob("sway-ipc.*"))), WAYLAND_DISPLAY=next(runtime.glob("wayland-?")).name, DISPLAY=(out / "display").read_text().strip())
+if os.environ.get("TRIAL") == "x11":  # an X11 session: nothing says Wayland
+    os.environ["XDG_SESSION_TYPE"] = "x11"
+    del os.environ["WAYLAND_DISPLAY"]
 run = lambda *command: subprocess.run(command, capture_output=True, text=True, timeout=30).stdout
 
 
@@ -104,7 +107,7 @@ for turn in (1, 2):
             break
         time.sleep(0.5)
     record = {"window_after_s": seen, "windows": [{k: v for k, v in w.items() if k != "id"} for w in windows()], "titles": titles, "looked_after_s": round(clock(), 1), "runs": is_alive(), "exit": child.poll()}
-    subprocess.run(["grim", "-t", "jpeg", "-q", "80", str(out / f"{turn}.jpg")], timeout=30, stderr=subprocess.DEVNULL)
+    subprocess.run(["grim", "-t", "jpeg", "-q", "80", str(out / f"{turn}.jpg")], timeout=30, stderr=subprocess.DEVNULL, env={**os.environ, "WAYLAND_DISPLAY": next(runtime.glob("wayland-?")).name})
     record["memory_home"] = None
     for pid in at_work() if mode == "today" else []:
         try:

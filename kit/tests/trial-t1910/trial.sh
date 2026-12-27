@@ -13,6 +13,7 @@ if [ "$1" = prepare ]; then
   install -d -m 1777 /tmp/.X11-unix; install -d -o ci $W /var/lib/t1910; chown ci /home; df -h /var/lib/t1910 | tail -1
   exit
 fi
+case "$1" in bare|x11) export TRIAL=$1; shift ;; esac  # a second chance: started without its launcher, or in an X11 session
 export FLATPAK_USER_DIR=/var/lib/t1910/flatpak LANG=C.UTF-8
 unset XDG_DATA_HOME XDG_CONFIG_HOME XDG_CACHE_HOME XDG_STATE_HOME
 flatpak --user config --set languages en

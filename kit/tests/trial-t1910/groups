@@ -17,3 +17,5 @@ g14: net.retrodeck.retrodeck org.kde.dolphin org.deskflow.deskflow org.flameshot
 h1: org.virt_manager.virt-manager org.waywallen.waywallen org.gnome.Evolution io.github.fastrizwaan.WineZGUI app.twintaillauncher.ttl org.equicord.equibop app.xmcl.voxelum io.github.fastrizwaan.WineCharm
 h2: io.github.totoshko88.RustConn com.github.jkotra.eovpn io.github.mfat.sshpilot org.kde.kstars io.github.vikdevelop.SaveDesktop io.github.swordpuffin.rewaita org.develz.Crawl
 check: com.github.IsmaelMartinez.teams_for_linux io.freetubeapp.FreeTube dev.vencord.Vesktop com.vscodium.codium dev.zed.Zed org.ppsspp.PPSSPP io.github.jeffshee.Hidamari io.mpv.Mpv com.heroicgameslauncher.hgl org.mozilla.thunderbird_esr
+s1: com.logseq.Logseq dev.zed.Zed io.github.jeffshee.Hidamari org.gnome.Weather org.gnome.Maps org.gnome.NetworkDisplays org.gnome.Contacts org.libretro.RetroArch
+s2: com.github.wwmm.easyeffects io.github.streetpea.Chiaki4deck org.fcitx.Fcitx5 dev.lizardbyte.app.Sunshine org.flameshot.Flameshot app.xmcl.voxelum io.github.swordpuffin.rewaita
