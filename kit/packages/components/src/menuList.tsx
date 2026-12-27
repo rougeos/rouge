@@ -65,7 +65,7 @@
 // menu's answer is its onPick or onClose. Not in a preview, nor for a menu bar's menus.
 import { formatShortcut } from "@rouge-kit/commands";
 import { check, chevronRight } from "@rouge-kit/icons";
-import { native, SurfaceContext, type KeyDownEvent, type OverlaySpec, type SystemMenuEntry } from "@rouge-kit/react";
+import { keepInput, native, SurfaceContext, type KeyDownEvent, type OverlaySpec, type SystemMenuEntry } from "@rouge-kit/react";
 import { tiwi } from "@rouge-kit/style";
 import { useContext, useEffect, useRef, useState, type FC, type ReactNode } from "react";
 import { Icon, IconContext } from "./icon.tsx";
@@ -340,9 +340,10 @@ export const MenuList: FC<MenuListProps> = props => {
     clearGrace();
     setHi(v);
     setBlink({ value: v, isLit: false });
+    const asChosen = keepInput();
     setTimeout(() => setBlink({ value: v, isLit: true }), PICK_BLINK_MS / 2);
     // Not cleared if the menu goes first: the choice was made.
-    setTimeout(() => { picking.current = false; answer.current.onPick(v); }, PICK_BLINK_MS);
+    setTimeout(() => { picking.current = false; asChosen(() => answer.current.onPick(v)); }, PICK_BLINK_MS);
   };
 
   const itemOf = (v: string | null) => (v == null ? undefined : items.find((i) => i.value === v));

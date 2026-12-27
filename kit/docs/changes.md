@@ -37,7 +37,9 @@ Each entry says what changed, and one of:
 - **Act, if a check reads the result of a menu's item at once: a chosen row blinks first.** In
   every menu, context menu, menu bar menu and select's list the row blinks for 0.1 s, and the
   menu leaves and `onPick`, the command or `onChange` runs after that. A check waits for it. The
-  system's own menus on macOS are as they were.
+  system's own menus on macOS are as they were. `mayConfirm` in what a row runs answers as in the press itself; a
+  component of your own that acts on a press a moment later keeps it with `keepInput`
+  (`@rouge-kit/react`).
 
 
 - **Note: after a sign-in, apps that were open are started again with no press** (T1806, D242).

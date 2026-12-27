@@ -14,7 +14,8 @@ backend's frame recorder, KIT_WATCH_DRAWN, read through the inspect request `lis
 - `press-hold.cancel`: a press let go away from its button ends at once.
 - `press-hold.replaced`: a row that removes itself: the one that takes its place is not pressed.
 - `press-hold.blink.<how>`: a chosen row is unlit and then lit again before its menu leaves, and
-  the choice is acted on only then: by a click, by Return, in a select's list.
+  the choice is acted on only then: by a click, by Return, in a select's list. `.may-confirm`: what
+  it runs may still confirm (`mayConfirm`).
 - `press-hold.blink.submenu-row`: a row that opens a submenu does not blink.
 - `press-hold.dialog`: a dialog opened from a menu's item has the keyboard, and gives it back to
   the field that had it.
@@ -32,7 +33,7 @@ from kitapp import App, centre, find, pointer  # noqa: E402
 from reading import focused, out  # noqa: E402
 
 ROWS = ("row-a", "row-b", "row-c")
-WATCH = ("go", "icon", "joined-back", "ok", "row", "bare", *ROWS, "menu-menu-one", "menu-menu-more", "sel-list-large", "out-go", "out-menu", "out-sel")
+WATCH = ("go", "icon", "joined-back", "ok", "row", "bare", *ROWS, "menu-menu-one", "menu-menu-may", "menu-menu-more", "sel-list-large", "out-go", "out-menu", "out-sel")
 # The held look is 80 ms from the press; a frame or two either way on a slow machine.
 SHORTEST, LONGEST = 55, 250
 # A colour this far from the element's own at rest is its pressed look.
@@ -182,6 +183,10 @@ def blinks(a):
     blink(a, "click", "menu-menu-one", "menu", "one", lambda: pointer("click"))
     opened(a, "sel", "sel-list-large")
     blink(a, "select", "sel-list-large", "sel", "large", lambda: pointer("click"))
+
+    # What is chosen may still confirm something: it is the click's, though it runs after the blink.
+    opened(a, "menu", "menu-menu-may")
+    blink(a, "may-confirm", "menu-menu-may", "menu", "may-true", lambda: pointer("click"))
 
     opened(a, "menu", "menu-menu-more")
     frames, _ = record(a, lambda: pointer("click"))

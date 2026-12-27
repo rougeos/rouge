@@ -2,7 +2,7 @@
 // pressable rows that count their presses, rows that remove themselves so that the next takes the
 // same place, and a menu, one of whose choices opens a dialog, beside a text field and a select.
 import { useState, type FC } from "react";
-import { render } from "@rouge-kit/react";
+import { mayConfirm, render } from "@rouge-kit/react";
 import { plus } from "@rouge-kit/icons";
 import { tiwi } from "@rouge-kit/style";
 import { Button, Dialog, IconButton, JoinedButtons, Menu, Pressable, Select, TextInput, type MenuEntry } from "../../src/index.ts";
@@ -14,6 +14,7 @@ import { Button, Dialog, IconButton, JoinedButtons, Menu, Pressable, Select, Tex
 const ENTRIES: MenuEntry[] = [
   { value: "one", label: "One" },
   { value: "ask", label: "Ask" },
+  { value: "may", label: "May" },
   { value: "more", label: "More", submenu: [{ value: "inner", label: "Inner" }] },
 ];
 const SIZES = [{ value: "small", label: "Small" }, { value: "large", label: "Large" }];
@@ -77,6 +78,11 @@ const App: FC = () => {
   const [name, setName] = useState("");
   const [isAsking, setIsAsking] = useState(false);
   const press = () => setCount(n => n + 1);
+  const choose = (v: string) => {
+    const may = mayConfirm();
+    if (v === "ask") setIsAsking(true);
+    else setPicked(v === "may" ? `may-${may}` : v);
+  };
   return (
     <Page>
       <Line>
@@ -92,7 +98,7 @@ const App: FC = () => {
       <Item testID="bare" label="Bare" hasPressHold={false} onPress={press} />
       {rows.map(r => <Item key={r} testID={`row-${r}`} label={r} onPress={() => setRows(all => all.filter(x => x !== r))} />)}
       <Line>
-        <Menu testID="menu" label="Actions" entries={ENTRIES} onAction={v => (v === "ask" ? setIsAsking(true) : setPicked(v))} trigger={<Button>Actions</Button>} />
+        <Menu testID="menu" label="Actions" entries={ENTRIES} onAction={choose} trigger={<Button>Actions</Button>} />
         <TextInput testID="name" label="Name" value={name} onChange={setName} />
         <Select testID="sel" label="Size" options={SIZES} value={size} onChange={setSize} width={110} />
       </Line>

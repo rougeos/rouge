@@ -15,6 +15,9 @@ export interface Input {
  *  its map). */
 const handled: { input?: Input; hasLogged?: boolean } = ((globalThis as any).__kitInput ??= {});
 
+/** The press or key whose handlers run now, for what is done of them a moment later. */
+export const currentInput = () => handled.input;
+
 /** Runs the handlers of an event; `input` when it is a press or a key. */
 export function handling(input: Input | undefined, run: () => void) {
   const { input: before, hasLogged } = handled;
