@@ -43,7 +43,7 @@ export const SessionQuestionDialog: FC = () => {
       : t`Something on this computer has to finish first.`;
     return (
       <Dialog
-        title={t`The Computer Cannot Sleep Yet`}
+        title={t`Cannot Sleep Yet`}
         description={description}
         confirmLabel={t`Try Again`}
         testID="session-question"
@@ -125,12 +125,12 @@ export const SessionQuestionDialog: FC = () => {
   let title;
   let description;
   if (question.kind === "held") {
-    title = select(end, { restart: "The Computer Cannot Restart Yet", shutDown: "The Computer Cannot Shut Down Yet", other: "You Cannot Be Signed Out Yet" });
+    title = select(end, { restart: "Cannot Restart Yet", shutDown: "Cannot Shut Down Yet", other: "You Cannot Be Signed Out Yet" });
     // The holder's own words, on their own: nothing of ours is joined to them.
     const why = question.lines[0]?.why ?? "";
     description = why ? why.replace(/[^.!?…]$/u, "$&.") : t`The system has to finish something first.`;
   } else {
-    title = select(end, { restart: "The Computer Could Not Restart", shutDown: "The Computer Could Not Shut Down", other: "You Could Not Be Signed Out" });
+    title = select(end, { restart: "Could Not Restart", shutDown: "Could Not Shut Down", other: "You Could Not Be Signed Out" });
     // True while nothing is asked to close before the call.
     description = t`Nothing has been closed.`;
   }
