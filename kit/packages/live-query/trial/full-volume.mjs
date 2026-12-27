@@ -24,8 +24,8 @@ import { isMainThread, parentPort, Worker, workerData } from "node:worker_thread
 const ID = "com.example.StateTrial";
 const WRITES = 200;
 const MANY = 1000;
-/** Rounds of two connections writing at once. */
-const PAIRS = 20;
+/** Rounds of several connections writing at once. */
+const ROUNDS = 100;
 /** A step of the app's that takes longer than this has hung. */
 const STEP_MS = 60_000;
 const FAULT = process.env.KIT_STATE_FAULT ?? "";
@@ -112,15 +112,15 @@ async function openApp(bundle) {
       return { pages: db.get("PRAGMA page_count").page_count, free: db.get("PRAGMA freelist_count").freelist_count, checkpoint };
     },
     check: () => ({ integrity: db.get("PRAGMA integrity_check").integrity_check, rows: db.get("SELECT count(*) AS n FROM win").n, last: db.get("SELECT max(n) AS n FROM win").n }),
-    /** A second connection, on a thread of its own, writing as this one does. */
-    async pair({ count }) {
-      const worker = new Worker(new URL(import.meta.url), { workerData: { bundle, count }, env: process.env });
-      const next = () => new Promise((resolve, reject) => worker.once("message", resolve).once("error", reject));
-      await next();
-      const other = next();
-      worker.postMessage("go");
+    /** More connections, each on a thread of its own, all writing as this one does. */
+    async together({ count, writers }) {
+      const threads = Array.from({ length: writers - 1 }, () => new Worker(new URL(import.meta.url), { workerData: { bundle, count }, env: process.env }));
+      const next = (worker) => new Promise((resolve, reject) => worker.once("message", resolve).once("error", reject));
+      await Promise.all(threads.map(next));
+      const theirs = threads.map(next);
+      for (const worker of threads) worker.postMessage("go");
       const mine = write(count);
-      return { mine, other: await other };
+      return { said: [mine, ...(await Promise.all(theirs))] };
     },
     close: () => (db.raw.close(), {}),
   };
@@ -354,24 +354,30 @@ async function others(work, bundle) {
       volume.drop();
     }
   }
-  {
+  // Two, and three: an app with two windows and a helper.
+  for (const [name, writers] of [["two-connections", 2], ["three-connections", 3]]) {
     const { volume, running } = await begun(work, bundle);
     try {
       fill(volume);
-      // Each waits for the other's write to end. Both write without a pause here, more than an app does, so
+      // Each waits for the others' writes to end. All write without a pause here, more than an app does, so
       // that one can now and then wait out its second and be told "locked". Never "full": the room is there.
       const isRight = (said) => said?.ok >= WRITES - 5 && Object.keys(said.errors).every((kind) => kind === "locked");
-      let wrong;
-      let longest = 0;
-      let rounds = 0;
-      while (rounds < PAIRS && !wrong) {
-        rounds++;
-        const { mine, other, died } = await running.ask("pair", { count: WRITES });
-        longest = Math.max(longest, mine?.log ?? 0, other?.log ?? 0);
-        if (!isRight(mine) || !isRight(other)) wrong = { mine, other, died };
+      const seen = { rounds: ROUNDS, red: 0, longestLog: 0, longestMs: 0 };
+      for (let round = 0; round < ROUNDS; round++) {
+        const { said, died } = await running.ask("together", { count: WRITES, writers });
+        if (died) seen.died = died;
+        for (const one of said ?? []) {
+          seen.longestLog = Math.max(seen.longestLog, one.log);
+          seen.longestMs = Math.max(seen.longestMs, one.longestMs);
+        }
+        if (!said?.every(isRight)) {
+          seen.red++;
+          seen.firstRed ??= { round: round + 1, said };
+        }
+        if (died) break;
       }
       const check = await running.ask("check");
-      say("two-connections", !wrong && check.integrity === "ok", { rounds, longestLog: longest, wrong, check });
+      say(name, seen.red === 0 && !seen.died && check.integrity === "ok", { ...seen, check });
     } finally {
       await running.finish("SIGKILL");
       volume.drop();
