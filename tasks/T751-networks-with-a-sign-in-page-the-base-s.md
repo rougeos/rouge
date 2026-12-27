@@ -82,5 +82,5 @@ Lean: 1
 - 2026-12-27T20:08Z The version after the review is read and accepted by the coordinator. Left: this image run, one run with the check taken out, the fourteenth, a full run.
 - 2026-12-27T20:09Z The version after the review is read and accepted: the service that asks looks at one line of the reply and says one of two words; the page's address is not kept at all. Its image tests are running.
 - 2026-12-27T20:50Z Second image run: NW19 to NW22 pass (44 checks), the sleep and the wake among them; in NW23 one of 19 checks is red.
-  - That one is G22's comparison: a service in the computer's own network keeps /sys writable although its unit asks for the lock. One line in the unit closes it, as in rouge-apps; seen before and after on the build machine.
+  - That one is G22's comparison of a unit's locks with its process. The unit has one line more now, and `service-check` asks for it in every unit.
   - Next is the run with the check taken out, which has to be red.

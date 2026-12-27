@@ -5,7 +5,7 @@ status: in-progress
 owner: t-network-notes
 area: os
 created: 2026-12-27
-updated: 2026-12-27T20:49Z
+updated: 2026-12-27T21:00Z
 parent: T197
 ---
 
@@ -86,3 +86,9 @@ Reading and writing are kept apart. One reader studies NetworkManager's code and
   - 140 joins of 140, over the three kinds of password networks, open and encrypted open, each followed by a move between two base stations. Half of them with the unit locked down as well.
   - It also works with NetworkManager in place, 12 joins of 12, also when NetworkManager has to start it over the bus.
   - It needs one line in the bus's rule file, and one kernel setting left writable for it.
+- 2026-12-27T21:00Z Points 1 and 5 are read with their full counts (run 52165249872).
+  - Point 1: an address within 4.2 s of the port opening, 20 of 20. A server that takes 4 s or 10 s to answer: an address within 39 s and 55 s, always.
+  - To compare, networkd left alone was even quicker, but by luck: it remembered an earlier address, and one of its own questions fell just after the opening. A first visit, without an earlier address, is measured now.
+  - Left alone it gives up asking for an IPv6 router after 12 s, so a late port leaves IPv6 out until the router speaks by itself.
+  - Point 5: 10 restarts of 10 without one lost packet; none of 11,000 foreign routes changed.
+  - Beyond the question, networkd killed by force: back after 45 s because of its companion unit, after 0.2 s without that unit's stop command. Its address is made anew, and with it goes another program's route that ran over the same router.

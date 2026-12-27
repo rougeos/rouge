@@ -5,7 +5,7 @@ status: in-progress
 owner: os-coordinator
 area: os
 created: 2026-12-27
-updated: 2026-12-27T20:50Z
+updated: 2026-12-27T21:03Z
 blocked: waiting for the owner's answer
 waiting: the owner
 parent: T1733
@@ -114,3 +114,6 @@ Lean: 1
 - 2026-12-27T19:51Z The page has the rule that Kit and the OS coordinator settled: the screen goes first, always; a picture that is owed too long is made smaller and never pushed in.
   - Once the owner has answered: the page becomes one text. Where sections 2 to 6 still hold a guess that the trial of the drawing half (section 8) answers, the answer takes its place.
 - 2026-12-27T20:50Z On main with the fourteenth joint branch: what the front end sets for a recording of the screen stands, and nothing widens it later. The rest waits for the owner's answer.
+- 2026-12-27T21:03Z The base's half is on main with the fourteenth joint branch (8cfe21dde). Its worktree and local branch are removed; nothing unmerged was in them.
+  - The page's build list has the two points on buffers from Kit's trial (11 and 12).
+  - The page becomes one text once the owner has answered.

@@ -5,7 +5,7 @@ status: in-progress
 owner: os-coordinator
 area: os
 created: 2026-12-27
-updated: 2026-12-27T20:46Z
+updated: 2026-12-27T21:06Z
 parent: T2071
 ---
 
@@ -147,3 +147,5 @@ Whoever writes it has not read the source of the existing one, and does not read
 - 2026-12-27T20:41Z Run 52167539006: six of seven jobs green. The seventh ended early: GStreamer crashed on one film by chance, and the test took that for a fault of the kernel. Repaired and pushed again.
 - 2026-12-27T20:46Z Run 52168492090 on bd0530349 (base/video-h264): all seven jobs green. All 131 public HEVC films that the list has as passing do so with the new order of the list, whole and slice by slice.
   - The small folder for the laptop is ready.
+- 2026-12-27T21:06Z The laptop's third trial is good: all seventeen parts passed. The six films that were wrong in the second trial are right now, and the change of HEVC's list of earlier pictures is what repaired two of them (five tries each way).
+  - Both outside readers now read the H.264 half and the part that both formats share.
