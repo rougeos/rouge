@@ -5,7 +5,7 @@ status: in-progress
 owner: t2128-shorter-checks
 area: kit
 created: 2026-12-27
-updated: 2026-12-27T20:22Z
+updated: 2026-12-27T20:57Z
 parent: T1394
 ---
 
@@ -74,3 +74,10 @@ At most 60 jobs of the whole project run at once, so more parts are worth it onl
   - build (arm64) 401 to 608 s (warm about 290 s before commit 1), build (x86_64) 616 to 840 s (warm about 290 s), the macOS module 308 to 550 s (warm about 190 s). Runs 52152576878, 52149312574 and the table's cold runs.
   - A run finds a carried build of main or of its own branch only, so a pin moved on a branch is built cold there and may be built cold again on main.
 - 2026-12-27T20:22Z On main with 263f8fea7. Main's first run with it is 52166184257 (both processor types, macOS). Its time and two more are read for item 3.
+- 2026-12-27T20:49Z First warm run on main with the split, 52166184257 (the forty-fourth), green: arm64 verdict 20:00 from the start, x86_64 ended at 21:20, macos-27 (decides nothing) at 25:37. 18 minutes is not met. Parts 735 to 764 s a shard; build (arm64) 326 s.
+  - Found: the backend's tests went from 16-29 s to 62-89 s in the build job since commit 1. 'cargo test -p kit-node-host -p kit-backend-rune --lib' also links an empty test program of node-host, against the whole renderer. Likely repair, not tried: leave out --lib.
+- 2026-12-27T20:50Z For the version after the forty-fifth, on kit/t2140-ten-shards: ten shards done (f6e676988), 597 to 609 s of parts each by run 52166184257, a job adding 70 to 120 s of set-up; longest parts of one file: main, menus, tables 328 s, lists 254 s, caret 232 s, prototypes 222 s.
+  - Hosted trials of the backend's tests with and without --lib on both types: gh-52169543560, gh-52169551045.
+- 2026-12-27T20:57Z Hosted trials, arm64 (gh-52169543560) and x86_64 (gh-52169551045): without --lib the tests take 22 and 23 s and compile the backend's test program and the macOS window's empty Linux program; the scrolling tool is not built again. With --lib, the node-host test program adds 74 and 83 s.
+  - 101 tests pass both ways, from the same test binary. Repaired in e57d3523a.
+  - The whole run waits for the forty-fifth on main.
