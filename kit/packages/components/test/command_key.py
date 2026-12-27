@@ -41,6 +41,7 @@ LATE_S = 20
 # The kernel's numbers of the keys.
 CTRL, LOGO, A, C, V, X, Z, N, Q, B, RIGHT = 29, 125, 30, 46, 47, 45, 44, 49, 16, 48, 106
 ALT, ALTGR, LEFT, SPACE, BACKSPACE = 56, 100, 105, 57, 14
+ESCAPE = 1
 
 
 class Person:
@@ -282,6 +283,19 @@ def runs(person, name, held, other):
     check(f"command-key.change.{name}.the-other-key-runs-nothing", got == before + 1, got)
 
 
+def judge_menu(person, portal):
+    """A menu's row, open while the key changes: said Control at the start, and Command after."""
+    rows = lambda: json.dumps(node(person.app, "more-menu"), ensure_ascii=False)
+    person.click("more-trigger")
+    got = bool(wait_for(lambda: "Ctrl+N" in rows(), 5))
+    check("command-key.change.menu.the-row-says-the-key-chosen", got, rows())
+    portal.says("command")
+    got = bool(wait_for(lambda: "⌘N" in rows() and "Ctrl+N" not in rows(), 10))
+    check("command-key.change.menu.the-open-row-follows", got, rows())
+    person.key(ESCAPE)
+    portal.says("control")
+
+
 def judge_change(person, portal):
     holds(person, "control-at-start", "Ctrl+N", "other")
     runs(person, "control-at-start", CTRL, LOGO)
@@ -293,6 +307,8 @@ def judge_change(person, portal):
     person.key(V, CTRL)
     got = person.says(lambda: person.text("second"), "b")
     check("command-key.change.control-at-start.copy-and-paste-in-a-field", got == "b", got)
+    judge_menu(person, portal)
+    holds(person, "after-the-menu", "Ctrl+N", "other")
 
     portal.says("command")
     holds(person, "to-command", "⌘N", "mac")
