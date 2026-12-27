@@ -20,3 +20,6 @@ ExecStart=/usr/libexec/rouge-game run %n %I
 ExecStopPost=/usr/libexec/rouge-game reset %n %I
 TimeoutStartSec=60
 TimeoutStopSec=30
+# One more group of calls is refused (os/docs/service.md, task T1228).
+SystemCallFilter=~@aio
+SystemCallErrorNumber=EPERM
