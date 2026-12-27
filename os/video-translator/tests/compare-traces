@@ -14,7 +14,11 @@ import collections
 import re
 import sys
 
-MAY_DIFFER = {}
+NOT_IN_LIBVA = "libva does not carry it; it is for the order of display, which the player keeps"
+MAY_DIFFER = {
+    "sps_max_num_reorder_pics": NOT_IN_LIBVA + ". Given: the most there can be",
+    "sps_max_latency_increase_plus1": NOT_IN_LIBVA + ". Given: 0, no limit",
+}
 HEAD = re.compile(r"^\s*\S.*-\d+\s+\[\d+\].*?: (v4l2_\w+): ?(.*)$")
 FIELD = re.compile(r"^\s*(\w+)[ :=]+(.*?)\s*$")
 
