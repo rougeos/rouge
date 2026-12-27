@@ -26,6 +26,11 @@ import time
 OSC = re.compile(r"\x1b\][^\x07\x1b]*(?:\x07|\x1b\\)")
 
 
+# root's own login on a console. Either half will do: a kernel message can fall
+# in the middle of the line.
+LOGIN = r"\(automatic login\)|login: root"
+
+
 class Timeout(Exception):
     pass
 
@@ -242,7 +247,7 @@ class VM:
         """Wait for the automatic root login, then make the shell quiet. Kernel
         messages stop going to the console, so they cannot split a command's
         output; read them with dmesg or journalctl."""
-        p, _ = self.wait([r"\(automatic login\)", r"login: root"], timeout)
+        p, _ = self.wait([LOGIN], timeout)
         if p is None:
             raise Timeout("no automatic login on the serial console")
         self.boot_seconds = time.time() - self.start_time

@@ -5,7 +5,7 @@ status: in-progress
 owner: t1876-into
 area: os
 created: 2026-12-26
-updated: 2026-12-27T07:46Z
+updated: 2026-12-27T08:39Z
 parent: T1558
 ---
 
@@ -46,3 +46,15 @@ It waits for the stages before it (T1559, T1561, the start-up keys, the screens)
   - A stick whose second system is missing or damaged is refused on a computer that needs it ("make the stick again"); the standard system is never installed in its place.
   - The test I16, in part IG: such a stick installs its second system with no network, and the disk starts with Secure Boot on.
   - Checked so far: the unit tests, and the unpacking on a tiny store. The whole installation needs a cloud run; it waits for the next joint branch to be pushed.
+- 2026-12-27T07:53Z Pushed for its first cloud run (run 52077737938, the images alone); then part IG alone on that image.
+  - Added after the coordinator's reading: each layer from the stick's store is compared with its digest as it is written, because bootc takes a wrong one from a folder without a word (tried).
+  - A damage that shows only after the disk was erased is said as before it: make the stick again, and the disk is empty now.
+  - Meanwhile, locally: the card rule's tests and comparison with the driver's own list, then the smallest disk's file.
+- 2026-12-27T07:58Z Written while the images build, not pushed yet:
+  - the rule for the card is compared with the list in the driver's own package at each build: 299 cards of this driver from number 1E02 up, 879 older ones up to 1DF6, so the rule (from 1E00) parts them exactly;
+  - the smallest disk the screens ask for is a file of the image; one up to 5 % smaller is taken, and without the file none is offered;
+  - the two comments of the interface, as accepted;
+  - the test I16 also offers a disk of 62 GB and refuses one of 60 GB where 64 GB is asked for.
+  - Unit tests are green. The first whole installation from a stick's store runs once the images are built.
+- 2026-12-27T08:39Z The images are built (run 52077737938, green, 46 minutes; no job for the kernel's or the driver's cache was behind it on this branch). Part IG alone runs on them now (run 52082680008): the first whole installation from a stick's store, and the installation beside another system.
+- 2026-12-27T08:39Z Correction to the entry before: the reason given there for the 46 minutes was a guess. Measured: the framework's native module alone took 14 minutes and the build 19, against none and 3 in run 52056199774. Why they were not in the cache was not looked into.

@@ -231,7 +231,7 @@ def restart(m, v, wait_for=None, timeout=600):
         return v.text()[mk:], p is not None
     # login() looks from the start of the console: wait for this start's
     # login first, or it answers at once from the last one.
-    p, _ = v.wait([r"\(automatic login\)", r"login: root"], timeout, since=mk)
+    p, _ = v.wait([vmtest.LOGIN], timeout, since=mk)
     if p is None:
         raise vmtest.Timeout("no login after the restart")
     v.login(60)

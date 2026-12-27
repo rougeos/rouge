@@ -5,7 +5,7 @@ status: in-progress
 owner: t1967-lock-key
 area: kit
 created: 2026-12-27
-updated: 2026-12-27T08:15Z
+updated: 2026-12-27T08:26Z
 parent: T1939
 ---
 
@@ -35,3 +35,5 @@ It is a small piece of the compositor's part of several people signed in at once
 - 2026-12-27T07:49Z Read and accepted by the coordinator. One small change asked (the modifiers are looked at before the letter); it goes into the fortieth version, after main's thirty-ninth is merged into it.
 - 2026-12-27T07:49Z Accepted by kit-coordinator. At their word, the key's letter is now looked for only with Control and Command held (no job for this alone). Waiting to merge main after the next landing, then one more run on both types.
 - 2026-12-27T08:15Z The thirty-ninth version of the desktop is on main (ae8d13980). This piece is planned for the fortieth.
+- 2026-12-27T08:25Z Merged main (the thirty-ninth). Head 0fe86a9a5. On 84d6e5ceb, arm64 (gh-52080245019) and x86_64 (gh-52080250810): unit tests 482 passed, clippy clean, keyboard_lock_key, keyboard_layout and the lock_* steps 283 PASS, 0 FAIL, 0 UNJUDGED. After it only the step's measured time.
+- 2026-12-27T08:26Z Read whole again after its merge with the thirty-ninth, right, and joined as the second piece of the fortieth. Both jobs' counts are read: 482 unit tests and 283 lines on each processor type, none red.

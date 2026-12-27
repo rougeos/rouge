@@ -5,7 +5,8 @@ status: in-progress
 owner: t1940-trial
 area: os
 created: 2026-12-27
-updated: 2026-12-27T06:34Z
+updated: 2026-12-27T08:14Z
+blocked: The trial is done and its results are in the page. The next step here, the change of who is in front by the account service alone, waits for T1980 (a terminal for each session, in review) and for the desktop's own word that a session is opened (Kit, T1939).
 parent: T1939
 ---
 
@@ -62,3 +63,4 @@ What is missing:
   - A second desktop takes 350 to 400 MB, about 540 with its first apps.
   - Not tried: a camera, Bluetooth headphones, real hardware.
   - The trial's test (G27) stays on its branch and grows into the tests of the pieces.
+- 2026-12-27T08:14Z blocked: The trial is done and its results are in the page. The next step here, the change of who is in front by the account service alone, waits for T1980 (a terminal for each session, in review) and for the desktop's own word that a session is opened (Kit, T1939).

@@ -5,7 +5,7 @@ status: in-progress
 owner: mac-coordinator
 area: mac
 created: 2026-12-27
-updated: 2026-12-27T07:18Z
+updated: 2026-12-27T08:53Z
 ---
 
 ## Goal
@@ -23,7 +23,7 @@ Current status as of 2026-12-26:
 
 - [x] Triage and classify upstream aurora-silicon/linux delta since 0039090a6437 (plus aurora-silicon/mesa aurora-wip highlights) for M1/M5 value, security fixes, and regressions
 - [x] Complete full commit-by-commit security/backdoor audit of the target aurora-silicon/linux revision under hardware/apple/docs/kernel-audit/ (following the README.md checklist and D195 public-repo rules)
-- [ ] Rebase rougeos/linux-apple carried commits onto the audited upstream head, independently review before push, tag, and pass hosted Apple variant CI + bare-metal M1 verification
+- [x] Rebase rougeos/linux-apple carried commits onto the audited upstream head, independently review before push, tag, and pass hosted Apple variant CI + bare-metal M1 verification
 - [ ] Evaluate whether aurora-silicon/mesa AGX compiler/driver improvements should be tracked or staged alongside freedesktop-sdk Mesa
 
 ## Log
@@ -42,3 +42,5 @@ Current status as of 2026-12-26:
   - Signed tag rouge-apple-7.4.0-rev6 and branch rouge-apple-7.4-rev6 pushed to rougeos/linux-apple.
   - Pushed branch mac/kernel-rev6 (6f7ed5c57) pinning os/elements/variants/apple/kernel.bst and adding the uclamp_min schedutil fix row to os/docs/upstream.md.
   - Dispatched cloud Apple variant CI run 52074141309 (base.yml variant=apple variant-only=true); once green, will run bare-metal M1 verification (boot, sleep/wake, Wi-Fi, sound, Touch ID) before hand-over for joint-11.
+- 2026-12-27T08:53Z checked: Rebase rougeos/linux-apple carried commits onto the audited upstream head, independently review before push, tag, and pass hosted Apple variant CI + bare-metal M1 verification
+- 2026-12-27T08:53Z Cloud Apple CI run 52081489139 (mac/kernel-rev6 dc173427d2) passed 100% green in 19.8 min, and bare-metal M1 verification passed across start, s2idle sleep/wake, Wi-Fi/BT, sound/DSP, Touch ID/SEP, and GPU/display. Handed over to OS coordinator for joint-11 (flagged DTB/bundle.bin change for T261).

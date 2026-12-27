@@ -54,7 +54,8 @@ Flatpak's baseline sandbox and no permission), and the start prints
   ceiling and `rouge-flatpak-grant 1` for a grant file;
 - the file ends with a newline and holds no NUL byte;
 - every other line is empty, a comment starting with `#`, or exactly
-  `KIND VALUE`: printable ASCII, one space, no space at either end;
+  `KIND VALUE`: printable ASCII, one space, no space at either end (an
+  `own-for` line's value is two words with one space between them);
 - the kind is one of the list below and the value is valid for it.
 
 A missing ceiling grants nothing. A missing grant file, or a missing
@@ -98,6 +99,7 @@ refused). `flatpak info --show-permissions` prints the same line.
 | `filesystem` | a Flatpak filesystem entry with its mode (`~/user`, `~/Downloads:ro`) | `--filesystem` |
 | `see`, `talk`, `own` | a D-Bus name | the session bus's names |
 | `system-see`, `system-talk`, `system-own` | a D-Bus name | the system bus's names |
+| `own-for` | an app's id and a D-Bus name (or `name.*`), in the image's ceiling only | the one app that may own that name on the session bus |
 | `a11y-own` | a D-Bus name | names owned on the accessibility bus |
 | `policy` | `SUBSYSTEM.KEY=VALUE` | `--add-policy` |
 | `usb` | a USB query as Flatpak prints it (`vnd:1234+dev:5678`) | `--usb` (enumerable devices) |
@@ -169,6 +171,34 @@ How each is applied:
   another player's name may call that player while it holds the name.
   Whoever shows a player shows the app behind it, from the name's
   process, never the name alone.
+- A second name ([D414](../../decisions/D414-a-second-name-for-an-app.md)):
+  a name outside the app's id and the names under it, which its package
+  asks to own, is given in two cases. It **begins with the app's id**,
+  capitals aside, and no lowercase letter follows the id in it
+  (`org.libreoffice.LibreOfficeIpc0`, or a family such as
+  `net.mullvad.mullvadbrowser.*`), unless it also begins so with the longer
+  id of another installed app: then it is that app's. Or an **`own-for`
+  line** of the image
+  ties it to that app (`own-for org.bleachbit.BleachBit
+  org.gnome.Bleachbit`); a line's family (`name.*`) covers the names
+  under it. In both cases it is not given when it is, or is above or
+  under, one of the names in "The app's own names" above, nor when it is
+  the id of another installed app, lies under one, or is a family that
+  covers one (the apps installed for this person, for the system and in
+  the image; when they cannot be listed, no second name is given).
+  Nobody is given `org.freedesktop.secrets`, a sound card
+  (`org.freedesktop.ReserveDevice1` and below), a family that covers
+  one of those, all of KDE's names at once (`org.kde.*`) or every media
+  player's (`org.mpris.MediaPlayer2.*`, or a family that covers it),
+  whatever an `own` line, `OPEN-ANY` or a grant file says; an app whose
+  id is one of them does not own it by its id either, and an `own-for`
+  line that names one makes the file unreadable. The lines are the
+  product's list too: a product image may carry them.
+  What counts is what is asked in the end, the package and the person's
+  changes together. Two apps may each have a line for one name: the one
+  that starts first has it. An app that asks for `name.*` gets the bare
+  `name` with it (the bus proxy's rule); a line `name.*` does not give
+  an app that asks for the bare `name` alone.
 - Portals: Flatpak's proxy normally lets every app call and receive
   signals from every `org.freedesktop.portal.*` name. With the patch, a
   `portal-service` line gives that one service (calls, and signals from
@@ -257,6 +287,13 @@ socket is never given.
   `XDG_CONFIG_HOME`, which the session gives to every process of the
   person's service manager (`50-rouge-session`); started without it, an app
   gets neither.
+- **The standard folders** (D407, patch `0012`): an app that is given
+  `~/user`, after the overrides and the ceiling, is also given the
+  person's `user-dirs.dirs`, read only, at its own `XDG_CONFIG_HOME`, so
+  that its Downloads, Documents and the others are the person's. Flatpak
+  does this for apps with the whole home only. An app without `~/user`,
+  or with only a folder below it, is told nothing, and what it saves to
+  its own idea of Downloads is lost when it ends. F26.
 - **Product image**: no ceiling file, so no app is granted anything,
   and every start prints the "Nothing is granted" line. This changes
   when D184's rulings give a product list.

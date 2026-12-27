@@ -5,7 +5,7 @@ status: in-progress
 owner: apps coordinator
 area: apps
 created: 2026-12-23
-updated: 2026-12-27T05:22Z
+updated: 2026-12-27T08:57Z
 blocked: Waiting on the owner’s choice in OS T1910 and an image check in T1071. D545 remains the starting point until the owner answers.
 parent: T659
 ---
@@ -94,3 +94,5 @@ Lean: 1
 - 2026-12-27T05:22Z I checked the T1910 table. Of 141 comparable popular apps, five stopped with a read-only Home and all five opened with their own Home. One other app asked for a different folder. The 15 targeted apps are a separate sample. These trials cover opening apps, with limited interaction.
   - OS asked the owner in T1910. If private Homes are chosen, keep documents accessible after app-only removal and include them in the warning for removal with data.
 - 2026-12-27T05:22Z blocked: Waiting on the owner’s choice in OS T1910 and an image check in T1071. D545 remains the starting point until the owner answers.
+- 2026-12-27T08:57Z I checked the tenth OS merge, cea48e6ac. The launcher now tells apps with access to the person’s full user folder where Downloads is. In T1958 a file saved there survived. A browser on the test computer still needs to repeat that save and close.
+  - T1138 lets LibreOffice use the extra name it needs to start. The headless test passed on Linux. Verify a window on the published image. Neither change settles how to handle writes in temporary Home.

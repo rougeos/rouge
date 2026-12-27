@@ -750,7 +750,7 @@ pub fn spawn_varlink_server_with_policy<F>(
                 res = listener.accept() => match res {
                     Ok((s, _)) => s,
                     Err(e) => {
-                        eprintln!("rouge-power: varlink accept error: {e}");
+                        log!("rouge-power: varlink accept error: {e}");
                         tokio::time::sleep(Duration::from_millis(100)).await;
                         continue;
                     }
@@ -763,7 +763,7 @@ pub fn spawn_varlink_server_with_policy<F>(
                 Err(reason) => {
                     let n = refused_count.fetch_add(1, Ordering::Relaxed);
                     if n.is_multiple_of(100) {
-                        eprintln!(
+                        log!(
                             "rouge-power: refused peer ({reason}; {} refused so far)",
                             n + 1
                         );
@@ -779,7 +779,7 @@ pub fn spawn_varlink_server_with_policy<F>(
             let Some(slot) = slots.take(&caller) else {
                 let n = over_count.fetch_add(1, Ordering::Relaxed);
                 if n.is_multiple_of(100) {
-                    eprintln!(
+                    log!(
                         "rouge-power: uid {} over connection limit ({} closed so far)",
                         caller.uid(),
                         n + 1

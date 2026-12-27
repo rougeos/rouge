@@ -5,7 +5,7 @@ status: in-progress
 owner: t178-room
 area: os
 created: 2026-12-18
-updated: 2026-12-27T07:49Z
+updated: 2026-12-27T08:43Z
 ---
 
 ## Goal
@@ -136,3 +136,17 @@ This task is that list, taken in one pass and reviewed by an outside harness bef
   - The repair is being built: a shrink that has to stop is cancelled in the file system, no longer ended by a signal.
   - The test now reads the kernel's own lines, also while the disk is full.
   - It changes how folders shrink, so both outside readers see it before it lands.
+- 2026-12-27T07:58Z Building the change on base/room-ro: a shrink that has to stop is cancelled in the file system, no longer ended by a signal (a folder could become read-only on a full disk in heavy use).
+  - Upstream, looked up in general terms: the kernel repaired a neighbouring case in 2020 (44d354abf33e); the wait seen here is still there in master; no repair found. Reporting it is the owner's call.
+- 2026-12-27T08:13Z The root tests stood still from 07:47Z to 08:13Z: they asked for a build slot from the Mac's side, where the lock cannot work, and would have waited for ever.
+  - They start again inside the build machine. The lock now refuses such a call at once.
+- 2026-12-27T08:28Z A shrink that has to stop is cancelled in the file system, no longer ended by a signal. A folder could become read-only on a full disk in heavy use.
+  - base/room-ro pushed (4dbf3fab1), runs 52081457357 and 52081457322 going. All 75 root tests and 290 unit tests passed on the build machine.
+  - Next: the repeats on hosted runners with the run's image. Not landed: two outside readings first.
+- 2026-12-27T08:33Z Read whole: the cancel in place of the signal (4dbf3fab1). Accepted as it stands.
+  - All 75 root tests and 290 unit tests pass; 24 of 24 cancelled shrinks leave the folder writable, at its size and whole.
+  - Both outside readers are reading it. The repeats on hosted runners follow the image of its run.
+- 2026-12-27T08:43Z Both outside readers have read the change. The cancel itself is right. How it is carried changes once:
+  - Each resize runs in a small program of the service's own, which holds the folder and cancels the resize when it is told to stop, also when the service has died.
+  - A few small points beside it. The repeats on hosted runners go on, since the kernel's side stays the same.
+  - Next: one push, one short reading of the difference, then it lands.

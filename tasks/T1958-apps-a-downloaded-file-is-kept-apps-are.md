@@ -5,7 +5,8 @@ status: in-progress
 owner: t1138-app-names
 area: os
 created: 2026-12-27
-updated: 2026-12-27T07:11Z
+updated: 2026-12-27T08:56Z
+blocked: On main (F26 green in 52073455947). Left: a real browser's download on the test PC, once the image is published.
 parent: T1910
 ---
 
@@ -35,3 +36,5 @@ The app can already reach the person's folder; it is only not told where Downloa
 - 2026-12-27T07:11Z F26 passed on the image (run 52062606156): told where Downloads is, the saved file kept, not writable; without ~/user told nothing. A real browser on the test PC is still to be tried.
 - 2026-12-27T07:11Z checked: An app that may reach the person's folder is told where the standard folders are, read only, and an app that may not is told nothing
 - 2026-12-27T07:11Z checked: An image test saves a file where the app takes Downloads to be, ends the app, and finds the file in the person's Downloads
+- 2026-12-27T08:51Z blocked: Lands on main with the tenth joint branch, whose last five test parts are running (52081250835). Then a real browser's download on the test PC.
+- 2026-12-27T08:56Z blocked: On main (F26 green in 52073455947). Left: a real browser's download on the test PC, once the image is published.

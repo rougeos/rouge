@@ -5,7 +5,7 @@ status: in-progress
 owner: os-coordinator
 area: os
 created: 2026-12-23
-updated: 2026-12-27T07:43Z
+updated: 2026-12-27T08:21Z
 waiting: the owner
 parent: T197
 ---
@@ -138,3 +138,15 @@ Lean: 1
 - 2026-12-27T07:43Z unblocked
 - 2026-12-27T07:43Z started
 - 2026-12-27T07:43Z The coordinator's judgement of both outside readings has come. Review points are being repaired, each with a test where one can show it; nothing is pushed before the coordinator has seen the difference.
+- 2026-12-27T08:08Z Review points repaired in two commits on the work branch, not pushed. 45 unit tests, ten of them new; each repair taken out again is noticed by a test. The lint and the service check pass.
+  - A real NetworkManager in a container takes the changed bus file. Not run on the image yet: that is the full run, after the coordinator has read the difference.
+- 2026-12-27T08:08Z blocked: Waits for the coordinator: the difference 19c773daf..head read, and which branch to take over (main or base/joint-11) for the full run.
+- 2026-12-27T08:09Z The count of tests, exactly: 45, of which twelve are new and two went with what they tested.
+- 2026-12-27T08:10Z started
+- 2026-12-27T08:12Z The points of the outside readings are repaired (08ad5e98d, read whole and accepted): an answer says no more than is known, a join that was given up is never saved, and of two passwords for one network the newer stays.
+  - It now goes on top of the eleventh joint branch with NetworkManager, for its full run; a short second reading of the difference runs meanwhile.
+- 2026-12-27T08:12Z unblocked
+- 2026-12-27T08:14Z The joint branch is taken over (a2bbec6a7), with T897's files as they are there. An order that begins too late is answered and touches nothing, with a test; two sentences of the interface.
+  - 46 unit tests and the lint job's checks pass on the merged tree. Pushed once, for the full run.
+- 2026-12-27T08:15Z Four small points of the last outside reading are being repaired, on this computer only: nothing is pushed before the full run has ended and is read.
+- 2026-12-27T08:21Z The four points are repaired and committed on this computer, each with a test that fails without it; 51 unit tests. Waiting for the full run.

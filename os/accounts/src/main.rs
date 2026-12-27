@@ -13,6 +13,8 @@
 #[cfg(not(feature = "homed"))]
 mod answer;
 #[cfg(not(feature = "homed"))]
+mod ask;
+#[cfg(not(feature = "homed"))]
 mod check;
 mod client;
 mod mounts;
@@ -49,6 +51,8 @@ mod luks;
 mod memory_guard;
 #[cfg(not(feature = "homed"))]
 mod own;
+#[cfg(not(feature = "homed"))]
+mod people;
 #[cfg(not(feature = "homed"))]
 mod record;
 #[cfg(not(feature = "homed"))]

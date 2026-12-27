@@ -134,7 +134,7 @@ At every instant at least one of the two opens the folder: `M` is untouched unti
 - the old password is refused as `BadPassword` when its slot is gone or its key material wiped; only if slot `M` is there, changed from outside but still opening with the old password, is it refused as `ImageMismatch`;
 - the recovery key signs in; sign-out, sign-out of everyone (the service's stop) and an administrator's wipe work; a password or record change is refused with `NeedsRepair`.
 
-**The way out: `repair USER`, with the recovery key and a new password** (crash re-check, finding 4). Root only, like every operation but sign-in. It is refused unless the record's password slot is not intact (not listed, or its fingerprint differs from the record's), so it is not a way to reset a forgotten password (section 15, question 3). The recovery key is checked against the record's recovery slots only, with the full check of section 18.1; the volume key comes from there. Then the same steps as 1 to 8 above, with one difference: the intent's `before` is the active slots plus `M` even if `M` is gone, so recovery recognises the commit as this change's. Its intent replaces the stale one. Before the commit, recovery still refuses to undo (the password slot is not intact) and the account stays in need of repair, with the recovery key working; the repair can be asked again. From the commit, recovery finishes: the record names the new slot, `M` is destroyed if still listed, and then every slot in the intent's `sweep` list that no record names is destroyed, before the intent is deleted. `sweep` is written in the intent at step 1: the active slots other than `M` that no record names (the slot `N` of the change that was cut). An intent written by an earlier version, without `sweep`, is finished as it was written to be: every slot in its `before` that no record names is swept (review L-h; unit in `store.rs`). A normal password change writes an empty `sweep` and destroys no slot it did not add or replace (section 4; until the final review it swept every unnamed slot in `before`, which section 4 did not allow). Unit `the_recovery_key_repairs_an_account_in_need_of_repair` and the search `every_reachable_state_of_a_repair_keeps_the_recovery_key` (old slot wiped, and gone): in every state the recovery key passes, and after every completed start-up the account is either repaired (the new password passes, the record and the active slots agree, no intent) or still in need of repair, and says so: `needs_repair` is true and a password change is refused with `NeedsRepair` (final review, L3).
+**The way out: `repair USER`, with the recovery key and a new password** (crash re-check, finding 4). Root only. It is refused unless the record's password slot is not intact (not listed, or its fingerprint differs from the record's), so it is not a way to reset a forgotten password (section 15, question 3). The recovery key is checked against the record's recovery slots only, with the full check of section 18.1; the volume key comes from there. Then the same steps as 1 to 8 above, with one difference: the intent's `before` is the active slots plus `M` even if `M` is gone, so recovery recognises the commit as this change's. Its intent replaces the stale one. Before the commit, recovery still refuses to undo (the password slot is not intact) and the account stays in need of repair, with the recovery key working; the repair can be asked again. From the commit, recovery finishes: the record names the new slot, `M` is destroyed if still listed, and then every slot in the intent's `sweep` list that no record names is destroyed, before the intent is deleted. `sweep` is written in the intent at step 1: the active slots other than `M` that no record names (the slot `N` of the change that was cut). An intent written by an earlier version, without `sweep`, is finished as it was written to be: every slot in its `before` that no record names is swept (review L-h; unit in `store.rs`). A normal password change writes an empty `sweep` and destroys no slot it did not add or replace (section 4; until the final review it swept every unnamed slot in `before`, which section 4 did not allow). Unit `the_recovery_key_repairs_an_account_in_need_of_repair` and the search `every_reachable_state_of_a_repair_keeps_the_recovery_key` (old slot wiped, and gone): in every state the recovery key passes, and after every completed start-up the account is either repaired (the new password passes, the record and the active slots agree, no intent) or still in need of repair, and says so: `needs_repair` is true and a password change is refused with `NeedsRepair` (final review, L3).
 
 **How "in need of repair" is known** (final review, L3). It is read from the image, not from the intent: an account is in need of repair when it has a record and an image and the record's password slot is not intact (not listed, or its fingerprint differs). A repair killed after its intent and before it added its slot used to leave no trace: its intent had replaced the cut change's, recovery found its slot `N` not active and deleted the intent, and the account then answered as if nothing was wrong (`passwd` gave `BadPassword`, `status` showed nothing). Now every password change and record change first checks the slots and is refused with `NeedsRepair`; sign-in, sign-out, wipe and repair go on. `status` reports `needs_repair` (true, false, or null while another request holds the user). Recovery's log line says which case it left: the new slot not added and the old one kept, or not added and the account in need of repair (it used to say the old slot was kept when it was gone). Unit `a_repair_killed_before_its_slot_is_added_is_still_reported`.
 
@@ -152,7 +152,7 @@ Every account gets a recovery key at creation; the request has no way to leave i
 
 Recovery: if the area record exists, delete the intent (it was complete). If the intent says `published` and the record is missing, the image is kept and taken back in like any image without a record (section 3), then the intent is deleted: a creation intent whose removal a power cut undid can come back after the account was in use, and if the record was lost as well, removing the image would delete a live account (crash re-review, finding 4; unit `a_creation_intent_brought_back_after_use_never_removes_the_image`). Otherwise close any device the creation opened, and remove the image (`.new` or renamed) and the intent. A create cut short before step 6 is undone, never finished: its recovery key was never shown to anyone.
 
-**The window.** From step 6 (the area record) until the reply reaches the client, the account exists and its recovery key has not been shown. A cut in that window leaves an account whose key nobody saw: the client sees no answer, and a retry says the account exists. Nothing closes the window today; section 15 question 2 asks whether to.
+**The window.** From step 6 (the area record) until the reply reaches the client, the account exists and its recovery key has not been shown. A cut in that window leaves an account whose key nobody saw: the client sees no answer, and a retry says the account exists. For the first account nothing is published before its key was seen (section 6.9). For a further one the window is there today; how it is closed is the open question of section 18.4.
 
 ### 6.4 Wiping an account (D128)
 
@@ -237,13 +237,23 @@ The test image needs cuts at exact steps (section 12). If `/run/rouge/accounts/t
 - A folder image that another computer left on the partition also makes the computer not new. Only a factory reset leads out.
 - The wipe of an account whose identity could no longer be read, from the record or the folder, leaves nothing to put on the list. A computer with no other account is then new again, and that is right: nobody could sign in to it.
 
-**The requests.** One to a connection, each after the line `{"answer":"ready"}`, each a line of JSON. A line arrives whole within 10 s.
+**The requests.** One to a connection (but `signin`, below), each after the line `{"answer":"ready"}`, each a line of JSON. A line arrives whole within 10 s.
 
 | Request | Answers |
 | --- | --- |
-| `{"op":"state"}` | `new`, `not-new`, `unavailable` |
+| `{"op":"state"}` | `new`, `not-new`, `unavailable`; it waits its turn behind a creation or a sign-in, and the connection is closed where it had none within 5 s |
 | `{"op":"create","user","name","language","layout","variant","length":N}`, then the N bytes of the password | `key` with `recovery_key`; `not-new`, `busy`, `unavailable` |
 | `{"op":"confirm"}`, on the connection that was sent the key | `done`, `again`, `unavailable` |
+| `{"op":"signin","length":N}` and the password's N bytes, on the connection that was answered `done` | the sign-in screen's lines and answers (34 section 6) |
+
+**Signing in at the end** (task T1757). On the connection whose `confirm` answered `done`, and once, the setup asks `{"op":"signin","length":N}`, then the password's N bytes: the service signs that account in as for the sign-in screen, counting a wrong password as it does, with the setup in that screen's place. Whatever comes of it, the setup then ends: the person is in their session or at the sign-in screen.
+
+- No other field and no user name: it is the account that this connection made.
+- The setup has 5 minutes after `done` to begin the line; from its first byte on, line and password arrive whole within 10 s. Neither time runs while the computer sleeps.
+- The lines `{"step":…}` (`checking`, `starting`, `showing`) come first, then one of `done`, `wrong` or `early` (with `seconds`), `busy`, `failed` (with `at`: `start`, `ready`, `front`, `frame`), `unavailable` (with `reason`).
+- A second `signin` line gets nothing but the closed connection. A connection closed before the session is brought forward takes the try back, and the setup still ends.
+- When `state` answers `not-new`, the service ends the installed system's setup, not the stick's screens: an answer that was lost leaves no setup that nothing would end.
+- Every line of this socket is in `os/accounts/first-account.jsonl`, which the service's tests and the setup program's read.
 
 - `unavailable` has a `reason`: `request`, `user`, `name`, `password`, `space`, `memory` or `error`. The text of an error goes to the log only.
 - All of the fields are needed, and any other one is refused, `admin` and `size` among them. The account is an administrator's and its folder may take the whole partition, whoever asks.
@@ -322,7 +332,7 @@ A step that fails with an error (a full disk, an I/O error) stops the operation,
 - **The unit** (security re-review, finding 12): `NoNewPrivileges`, a capability bounding set (`CAP_SYS_ADMIN`, `CAP_MKNOD`, `CAP_CHOWN`, `CAP_FOWNER`, `CAP_FSETID`, `CAP_DAC_OVERRIDE`, `CAP_DAC_READ_SEARCH`, `CAP_KILL`, `CAP_SYS_PTRACE` to read users' `/proc` entries, `CAP_IPC_LOCK`, `CAP_SYS_RESOURCE`, and since T091 `CAP_SETUID` and `CAP_SETGID`, which `setfsuid` and `setfsgid` need: a short-lived thread takes the user's file identity to make the subvolumes in the user's `config`, spec 04 section 9.3; without either, the kernel leaves that ID root's, which the thread checks and then refuses to act, so both are kept; and `CAP_SYSLOG` to read the kernel's messages of a folder that does not mount, task T1621, section 6.5), `RestrictAddressFamilies=AF_UNIX AF_NETLINK AF_ALG`, `SystemCallArchitectures=native`, `LockPersonality`, `RestrictRealtime`, `TasksMax=1024` (userdb's 320 threads, the requests and their children) and `MemoryMax=75%` (each password derivation takes up to 512 MiB; the cap leaves room for several at once and bounds a runaway). **`RestrictSUIDSGID` is out:** systemd builds it as a seccomp filter that makes every `openat2` fail with `ENOSYS` (it cannot look at the flags `openat2` passes in a structure, so it refuses the call and expects programs to fall back to `openat`). The service opens everything inside a folder with `openat2` (`RESOLVE_BENEATH`, no links followed) and has no fallback, on purpose. With the option, base run 49633797294 refused every account creation (`open rouge … Function not implemented (os error 38)`), which failed O2 and every stress part's setup; checked by running an `openat2` call under `systemd-run` with each of the new options in turn: only `RestrictSUIDSGID` gives `ENOSYS`. **Options that create a mount namespace are out:** `ProtectSystem`, `ProtectHome`, `PrivateTmp`, `ReadOnlyPaths`, `ProtectKernelModules` and the like would put the service in a namespace of its own, and the folders it mounts must appear in the system's.
 - **Parsing.** Every parse of something read from disk or a folder (the header copy, the record, the intent, the in-folder copy) returns an error on bad input, never panics: lengths, slot numbers and counts are bounded, IDs are checked to fit, hex is decoded byte by byte. A bad image or record costs only its own account (tested by `hostile_tokens_and_records_are_errors_not_panics`).
 - **Exit status of the client.** 0 for a success, 1 for a refusal or error, 2 for a bad command line, and 3 for a sign-out (or `signout-all`) that succeeded but whose reply says `data_may_be_lost` (section 6.6), with its warning on standard error. A client of the socket must do the same from the reply's `outcome`: `ok: true` alone does not mean a clean sign-out. PAM's `close_session` does not sign out (the service is asked by whoever ends the user's session), so the sign-in screen, when it signs a user out through the socket or the client, must show that warning to the user; nothing does yet.
-- **Root only.** The service's socket is root-only (0600), as before: only root asks it anything, through PAM or the socket. The sign-in screen has a socket of its own (`/run/rouge/greet`, the user `rouge-greeter`'s; [34](34-session.md) section 2.1). Who else may ask what is still spec 23 question 5.
+- **Who may ask.** The socket of this section is root's alone (0600). Every other caller has a socket of its own with its own requests; section 18.4 lists them. For a person's programs, reading the accounts and changing one's own display name, language and keyboard are built; the other calls there are decided and not built.
 
 ## 10. Disk use (Q121, D155)
 
@@ -489,7 +499,7 @@ It says nothing of anyone's files or apps, or of who is signed in. With two acco
 
 - Locking folders at sleep, the TPM-bound slot of D120, restart-and-resume, a cloud-held recovery key: the key-slot kinds leave room for each.
 - Resetting a forgotten password with the recovery key (signing in with it works; replacing the password with it is a user-facing flow for the owner to decide). Only the way out of `NeedsRepair` is built (section 6.1); it is refused while the password slot is intact.
-- Making a new recovery key, renaming an account, resizing a folder, pictures (homed's blob directories).
+- Changing an account's sign-in name, resizing a folder, pictures (homed's blob directories). A new recovery key is stage 4 of section 18.4.
 - Taking in a folder made on another machine, or after the machine area was lost (section 7).
 - A rate limit on root's own requests. The sign-in screen and the lock screen wait after wrong passwords (section 18.4). Requests on the root socket do not: each wrong password costs one argon2id run (about 1 s, up to 512 MiB and 4 threads) plus one minimal PBKDF2 run, and only root can ask (the socket is 0600). Offline, against a stolen disk, each guess costs the same argon2id run.
 - Per-user key slots on the machine area (spec 04 section 3.6), unchanged from spec 23.
@@ -502,6 +512,7 @@ It says nothing of anyone's files or apps, or of who is signed in. With two acco
 - **Build switch.** A BuildStream option `accounts` in `os/project.conf` (`own`, the default; `homed`), passed by `base.yml` from its `accounts-service` input. `own` builds `rouge/accounts.bst`: the service without homed, its unit, the PAM service and a drop-in (`ConditionPathExists` on a path that never exists) that keeps `systemd-homed`, `systemd-homed-activate` and `systemd-homed-firstboot` from starting; homed's binaries stay in the image, as part of freedesktop-sdk's systemd, which we do not patch. `homed` builds `rouge/accounts-homed.bst`: the same crate with the cargo feature `homed`, the wrapper's unit and drop-ins (moved from `files/machine-area/` to `os/accounts/homed/`), and freedesktop-sdk's `systemd-homed-firstboot`, as on `main`. Both share their pinned crate list (`os/include/accounts-sources.yml`). The machine area no longer makes or binds homed's `cards/` unless the homed variant sets `ROUGE_AREA_HOMED_CARDS=1` (a drop-in that variant installs). The harness is written for `own`; the homed variant is kept buildable, not tested.
 - **Unit tests** (`cargo test`, no VM): the password change, record change, create and wipe against an in-memory model of a LUKS2 header with atomic writes, with a crash injected after each step and an error injected at each step; after each, recovery runs and the test checks that at least one password opened the folder throughout, that exactly the intended one does afterwards, and that the recovery key still does. The same LUKS2 calls against real libcryptsetup 2.8.9 on an image file, where the machine allows it.
 - **Part GB** (T617): what a sign-out gives back, on a disk of 20 GiB and a folder filled with 4 GiB and emptied to 512 MiB at its end. GB1: with one account the sign-out only cuts. GB2: with a second one it gives back at least 1 GiB more, and the same person signs in right after. GB3: another person's sign-in, a restart of the service and a kill of its process, each while a sign-out gives back. GB4: three power cuts while a resize runs; every file whole, a scrub clean. GB5: no crash. GB6 (T783): the machine is switched off, in the ordinary way, while a sign-out gives back; every file whole. GB7 (T1117): a wipe of the signed-in person gives nothing back first. It runs beside part CT.
+- **Part AC** (T1813): what a person's own programs read and ask of the accounts, with an administrator and two others signed in. AC1: who reads which file, and that a sign-out changes the files before it is answered. AC2: each person changes only their own, and the operations log has the changes and no other call. AC3: a right given and taken, and a record that cannot be read and then can. AC4: an app in a sandbox that was given the socket, root, a system service and a system unit that runs as the person are refused. AC5: the service killed before the record is written, between the record and the file, and between the file and the reply; another request in the way; a file that cannot be written; the service stopped. AC6: one person's flood of connections and of changes while another person asks. That a Flatpak and a container find no `/run/rouge` at all is SPC7 and SPC7c. It runs after parts C, D and E.
 - **The harness** (os/tests/accounts.py, accounts-guest.py) runs against this service. Changes, none loosening a fail condition or lowering a count:
   - Part B "homed killed" becomes **B-restart**: the service restarted with `systemctl restart` at a random moment of a request (its stop signs everyone out while a request is in flight). "Service killed" (SIGKILL) stays as B-frontend. Same counts.
   - Two parts added for password changes: **P-power**, power cuts during a password change, every second one at an exact point of section 6.1 by the test hook (section 6.8): after step 1, 2, … 7 in turn, and an eighth point inside step 7 (the service held after step 6, let go, and interrupted a random 0 to 5 ms later, aimed at the old slot's destruction; whether a given one landed inside it is not observable from outside, and the recovery log line says whether slot M was still listed). The others come at random moments into the request; **P-kill**, the same with the service killed (SIGKILL) instead. Full counts: 300 power cuts (three jobs of 100, P-power-1 to -3) and 350 kills (two jobs of 175, P-kill-1 and -2); short: 14 of each. An interruption that comes after the request ended is not counted and is tried again, as in Part B. After each, both passwords are tried on the closed folder: one must open it (fail condition 1), never both, and after a step boundary the one section 6.1 says (old before the commit at step 4, new from it): new fail condition X. The recovery key must still open it. Then the usual check of every user. The results give, per point, the interruptions landed and which password opened afterwards (old, new, both, neither). With B-power's 34 password changes, a full run interrupts 334 password changes by power cuts and 350 by kills, against homed's 1 lockout in 34.
@@ -684,7 +695,7 @@ The recovery key opened the folder after every one (175/175 ×2, 100/100 ×3). I
 ## 15. Questions for the owner
 
 1. **Shared free space, no reserve.** All accounts share the disk's free space; no account has a fixed share. The cost: one user, or one runaway app, can fill the disk. Then saving fails in every other signed-in user's folder too, until space is freed. Nobody is locked out and nothing already saved is lost, but unsaved work can be. Do we want a reserve? Each user could keep some space nobody else can take, or the system could keep a reserve that only sign-in and the account service may use.
-2. **An account whose recovery key was never shown.** If the power is cut, or the service stops, after an account is created but before the screen shows its recovery key, the account exists and nobody has seen its key. Should the service notice this, from a mark it keeps until the key has been shown, and offer a new recovery key at the user's first sign-in?
+2. **An account whose recovery key was never shown.** If the power is cut, or the service stops, after an account is created but before the screen shows its recovery key, the account exists and nobody has seen its key. Should the service notice this, from a mark it keeps until the key has been shown, and offer a new recovery key at the user's first sign-in? Answered for the first account in section 6.9. For every other it is part of the open question in section 18.4, whose recommended answer is this mark.
 3. **Forgotten password.** Signing in with the recovery key works today, but a user who forgot their password cannot set a new one with it: a password change asks for the current password. Should "I forgot my password", with the recovery key, set a new password? The steps exist: `repair` (section 6.1) does exactly this, but only for an account whose password slot is damaged, and is refused otherwise. Allowing it always is a one-line change to that refusal; who may ask for it (the user at the sign-in screen, an administrator) is the question.
 4. **Wrong passwords.** Decided by the owner on 2026-12-26 (T1276): the two screens wait after wrong passwords, three tries free, then 1, 5 and 15 minutes, 1, 3 and 8 hours, and 8 hours for each one after that, never for good. Built in T1307; how is in section 18.4.
 5. **What someone with the disk in hand can still do** (section 18.3, to be read as written there): deny service, roll back a folder's contents under its current header, read metadata, read and write a folder with a secret they once held, roll the whole machine area back to an older copy, and, from another system booted on the machine, write accounts into the area. Are these accepted as limits? The area rollback and the writes from another system are the larger two; each needs a change outside this service (a counter off the disk; binding the area's secret to the signed boot policy of spec 04 section 3.6.2).
@@ -741,7 +752,7 @@ The orchestrator makes these. Nothing below has been edited.
 
 ## 18. Binding an image to its account, replay, and who is asking
 
-Written in answer to the security review of 2026-12-15 (findings 2 and 6, and "who may call what"). Sections 18.1 to 18.3 were agreed by the coordinator and are built; section 18.4 is still a proposal, not built.
+Written in answer to the security review of 2026-12-15 (findings 2 and 6, and "who may call what"). Sections 18.1 to 18.3 were agreed by the coordinator and are built. Of section 18.4 the lock's check, the waits and stage 1 of what a person's program may ask are built; its stages 2 to 4 are decided and not built.
 
 **The problem.** The partition that holds the images is neither encrypted nor verified. Today a password is right if it opens *any* key slot of *whatever file* is at the image's name. Someone with the disk in hand can put there an image they made, with their own passphrase, under an administrator's name, and sign in as that account (finding 2). They can also copy a signed header copy today and plant it after the account is wiped, to have it taken back in as an administrator (finding 6). Comparing the LUKS UUID does not help: the UUID and the header copy are plaintext and can be copied into a forged image.
 
@@ -783,19 +794,99 @@ Stated as limits, not solved:
 
 ### 18.4 Who is asking (caller identity)
 
-Today only root reaches the service, so "a user wipes only their own account unless an administrator" is enforced nowhere (security review, item 1). The proposal, not to build yet:
+The service has a socket for each kind of caller, and none does another's work.
 
-- **A second socket**, `/run/rouge/accounts/user.socket` (0666), for programs that run as a user (the settings app). The service reads the caller's UID and PID with `SO_PEERCRED` and acts for that UID. The root socket stays for the sign-in screen and the system.
-- **On the user socket**, a user may:
-  - change their own password (the current password is needed, as today);
-  - change their own display name;
-  - wipe their own account, with their password.
-- **Administrator requests** on the user socket (create, wipe another account, administrator on or off) need a caller in `wheel` and the caller's own password in the same request, checked as in section 18.1. Being in `wheel` is not enough on its own, so a session left open is not enough either. polkit is not used: the image does not need it for anything else yet, and the check above is the same rule without it.
-- **First line of defence: the socket is not reachable at all** from a Flatpak sandbox, from an agent's or a developer's container, or from an agent's own processes (agents run as the user). It is not exposed into those sandboxes and containers, and the agent manager's confinement gives agents no path to it. A test shows this when it is built: from each kind of sandbox and container, and as an agent, connecting fails.
-- **Second: the caller's cgroup.** A caller whose cgroup is an app sandbox's (Flatpak's `app-flatpak-*`, our container apps' scopes) or an agent's is refused on the user socket, in case the first line ever leaks. Only the system's own settings app, outside any sandbox, may ask.
-- **The PAM helper** stays on the root socket. Callers are limited per UID, as for userdb (section 9).
+| Socket | Who is answered | For what |
+| --- | --- | --- |
+| `/run/rouge/accounts/socket` | root, PAM's helper included | the system's own requests (section 9) |
+| `/run/rouge/greet` | the sign-in screen | [34](34-session.md) section 2.1 |
+| `/run/rouge/first-account` | the setup of a new computer | section 6.9 |
+| `/run/rouge/accounts-check` | the program that leads a person's session | "The lock's check", below |
+| `/run/rouge/accounts-ask` | a person's programs outside a sandbox | "What a person's program may ask", next |
 
-**Decided on 2026-12-24 by the OS coordinator, and built for the lock screen: the password check (task T1305).** It is separate from the user socket above, which is not built.
+#### What a person's program may ask (T1813)
+
+**Decided on 2026-12-26** by the OS coordinator, agreed with Kit, which writes the client, and Apps, which writes Settings.
+
+- **Stage 1 is built:** the file, the socket and `Change`.
+- **Stages 2 to 4 are decided and not built.** Their calls answer `NotYet`. The stages, and what is open, stand at the end of this part.
+
+**The words are in one place:** [com.rougeos.Accounts.varlink](../os/accounts/com.rougeos.Accounts.varlink) has every field, call, limit and way to end, and [examples.jsonl](../os/accounts/examples.jsonl) one of each. Here is what they do not say: where things come from, why they are so, and the awkward cases.
+
+- **A page reads a file, a change is a call.** The service keeps the file current.
+- **One proof wherever one is asked for: the caller's own password, in the call.**
+- **Every change of an account says which revision the person was looking at.** An old confirmation does nothing, and a second press cannot do the same thing twice.
+
+**Reading** (`os/accounts/src/people.rs`). `/run/rouge/accounts-list/<uid>.json`, one for each signed-in account: root's, the account's group, mode 0440, in a folder that is root's, 0755, as the files of section 10.
+
+- **`account` is the folder's LUKS UUID and `revision` the record's `generation`.** A name and a user ID can come back, and a new record starts at 1 again: only the UUID tells two accounts of one name apart.
+- **An administrator** gets everyone. **Anyone else** gets their own row: there is nothing they could do with the others', and Storage leaves them out too (D526).
+- **When it is written:** before a request that changed something in it is answered, and at every pass of the space manager, a few seconds apart. So a record that can be read again shows without a request. Only a file whose text changed is written: a change of one account touches that person's file and the administrators'.
+- **`may` and `complete` have no revision.** Example: a second administrator is made, and once stage 2 is built the first one's own row gets `remove`, with its revision as it was. For the last administrator `may` never has `remove` or `administrator`.
+- **No old file is left where there can be no new one.** The folder is emptied before the recovery at the start and goes when the service stops.
+- **`signed_in`** follows section 9: false for `inactive` alone, absent for `unknown`.
+- **A record taken back in** (section 7) has no display name, language or keyboard until the next sign-in. The row leaves the three out, and until then `Change` is `failed`.
+
+**Asking** (`os/accounts/src/ask.rs`). `/run/rouge/accounts-ask`, 0666. The kernel says who calls, and `rouge-peer` checks and counts the callers ([os/docs/service.md](../os/docs/service.md)): 4 connections a person, 32 in all.
+
+- **The caller's account** is found by the user ID, and who is an administrator is read from the record at that moment.
+- **`Change`** waits for the account's lock as a check does, behind a sign-out and for 10 s at most, and then takes the steps of section 6.2.
+- **After an error** the change is finished or undone first. It is `done` only where the record on disk is, whole, the one that was to be written, and `failed` where it is the one from before. Anything else is `NotKnown`.
+- **The operations log** (`ops.log`, section 12) has each change that touched a record, with its end, and nothing of a call that changed nothing. The log is in memory and a person's programs can make the service write to it, so it begins anew at 16 MiB and keeps one older file.
+- **Not here:** a picture (the record has none), somebody else's name or password. The app data switch (D534) gets its field in the file and its call here from T1607, with rules of its own.
+
+| Call | Proof | Why |
+| --- | --- | --- |
+| `Change` | none | Only their own, seen at once, put back with one press |
+| `SetPassword`, `NewRecoveryKey` | own password | It opens the folder; the change cannot be made without it |
+| `RemoveOwn`, not for the last administrator (D131) | own password | Cannot be undone (D128) |
+| `Add`, `Remove`, `SetAdministrator`, an administrator's (D112, D131) | own password | It reaches other people |
+
+**Why the own password, and not the desktop's question for an administrator (D422).** A password change has to carry the current password in any case, so this adds no second way, and it waits for nothing. The rule is short: your own password goes into the program you are using, somebody else's only into the desktop's question. That question stays for restarts and for T1607. What it costs:
+
+- Settings has a field for a password, beside other programs. What is typed stays in the framework's native part, which also writes the call ([D248](../decisions/D248-an-app-of-ours-asks-for-a-password-and-never-has-it.md)). The setup keeps its own way, since it ends right after (T1817).
+- An administrator cannot help in somebody else's session. They sign in themselves. No fingerprint either.
+- Wrong passwords here have a count of their own, with the numbers of "Waits after wrong passwords". Once its tries are used up, the person waits in Settings, never at the lock or the sign-in screen.
+
+**What holds without the person.** A session left open, or a program of theirs outside a sandbox, can change their display name, language and keyboard, and nothing else. An app in a sandbox is refused. A container has no way to the socket; one that is given it cannot be told from the person (D183), nor can Settings be told from the person's other programs.
+
+**The awkward cases, of stages 2 to 4.**
+
+- **Checked twice.** First the revision, so that an old press costs no try, then the password. Then again with the locks held, directly before the change: the caller's right, the account, its revision, the last administrator.
+- **A lost answer to `SetPassword`.** The file shows only that something changed, and the page claims no more.
+- **Before either removal** the page warns of what goes. It offers a removal only where `signed_in` is known; the service refuses in any case.
+- **Removing one's own account.** After the reply the sign-in screen comes forward, and the person's programs end as at a sign-out, with no question about unsaved work. The desktop gets the same final word as there (`com.rougeos.Session.Ending`, section 6.6), so nothing is to come back. Once their name is gone from the sign-in screen it is done; if it stays, it was not.
+- **Removing someone who is signed in.** Settings says so first and sends `signed_in: true`; if they came since, the answer is `signed_in`. Their session ends as at a sign-out, unsaved work included. A removal takes minutes at worst (section 6.6).
+- **Two administrators at once.** One after the other, under the administrators' lock. The second is judged by what the first left: `changed`, `not_allowed` or `last_administrator`.
+- **A password change while the lock checks.** They take turns. The change takes about three checks; the lock's check waits up to 10 s, and then only the new password counts.
+- **A new account** starts with the computer's language and keyboard (D421). `first_password` only opens it the first time: at their first sign-in the new person is asked for a password of their own.
+- **A full disk at creation.** `space`. The half-made folder is removed at once, or at the next start if the disk refuses even that.
+- **A restart in the middle.** A password is the old or the new one, never neither. An account is there whole or not at all. Any other change that had begun is finished. There is no file until that is done.
+- **A record that cannot be read** has no row, so only root can remove that account (section 6.4). Where its ID is unknown too, `Add` answers `failed` until that is done (section 6.7).
+- **A right taken away** counts here at once, and everywhere from that person's next sign-in. Settings says that.
+- **Files** watches its own row for the app data switch. Once the switch is off or the file is gone, it stops offering changes (T1607).
+
+**The stages.** Both outside readers read each. On the image every refusal is tested beside a call that works.
+
+| | What | Its tests, beside the unit tests |
+| --- | --- | --- |
+| 1, **built** | The file, the socket, `Change` | Part AC (section 12) |
+| 2, not built | `SetPassword`, `RemoveOwn` | Wrong tries leave the lock's count alone. A change during a check. A cut at each step gives one of the three answers. The way to the sign-in screen |
+| 3, not built | `Remove`, `SetAdministrator` | Someone who signed in since. A name that was made again. An administrator who no longer is one. Two at once |
+| 4, not built | `Add`, `NewRecoveryKey`, `Confirm`; after the owner's answer | A full disk. A key without `Confirm` opens nothing. Every cut, for the key's slot too |
+
+**Open: who sees a new person's recovery key?** The owner's to decide, asked before stage 4. D120 gives everybody a key and does not say how a further account's is handed over. D158 says that an administrator cannot open another person's folder.
+
+1. **The person, at their first sign-in (recommended).** Their setup asks for a password of their own, calls `NewRecoveryKey` and shows the key to them alone. `Confirm` tells the service that it was seen; until then `recovery_key_seen` is false and their setup offers it again.
+2. The administrator who adds them, at that moment. `Add` then answers with the key and waits for `Confirm`, as section 6.9 does for the first account, and `recovery_key_seen` goes.
+
+Example: a parent adds Marie. With 2 the key is on the parent's screen, and whoever noted it can sign in as Marie for good, also after she has changed her password. With 1 only Marie has seen it. A first password forgotten before her first sign-in means adding the account again; nothing is in it yet.
+
+`NewRecoveryKey` is wanted with either answer: a key cannot be shown a second time, so Settings has "New Recovery Key…".
+
+#### The lock's check
+
+**Decided on 2026-12-24 by the OS coordinator, and built for the lock screen: the password check (task T1305).** It is separate from the socket for a person's programs, above.
 
 - **The socket** is `/run/rouge/accounts-check`. It is open to every program, and beside the service's folder, which stays root's alone.
 - **Who is answered:** only the process that leads a login session opened by the PAM service `rouge-signin`, and only about that session's account. The service finds it from the descriptor that the kernel gives for the connecting process, and asks the login service for the session, which must be `active` or `online`: one that is closing is refused. One connection a session, four an account. Everyone else is closed before anything is read. A connection ends when the session's leader does.
@@ -855,7 +946,7 @@ Security review:
 | 7 | Display name from the folder unchecked | Fixed: checked on every parse and every request (no control character, no `:`, at most 256 characters) | e8a82ec | unit `hostile_tokens_and_records_are_errors_not_panics` (its `realName` rows) |
 | 8 | Secrets in memory and output | Fixed: passwords and recovery keys zeroed in requests, replies and the client; volume key zeroed on drop; no core dumps; the client keeps a recovery key out of the journal | e8a82ec, 4276ca4 | **No test.** Read in code only |
 | 9 | Sign-out signals PIDs that may be reused | Fixed: signals go through a pidfd, after the owner is checked again | e8a82ec | **No test** |
-| — | Who may call what (item 1) | Not built: proposal in section 18.4 | — | — |
+| — | Who may call what (item 1) | Decided in section 18.4. Stage 1 is built: the accounts read, and one's own display name, language and keyboard changed; stages 2 to 4 are not | — | Part AC (section 12) |
 | — | The unit has no hardening (item 5) | In part: `LimitCORE=0`, `LimitNOFILE=4096`. No `ProtectSystem`, capability bounding or `TasksMax`; not proposed here | e8a82ec | — |
 
 **What the tests establish about real storage** (crash reviews, findings 9 and H). The unit model now keeps, for each name in the area, what is visible and what is durable: a kill keeps what is visible, and a power cut undoes any subset of the renames and removals made since their directory's last `fsync`. It still treats each file's contents, once `fsync`ed, and each LUKS2 header write as atomic, and image writes as durable at once. So the search of section 6.1 shows the order of steps is right under those assumptions, for every order of kills and power cuts. It does not show what a torn write, a failed or lying `fsync`, or a disk that reorders writes does; the atomicity of each write rests on `rename` and on libcryptsetup's two header copies (section 5), read in source, not tested. The VM's power cuts kill the QEMU process. The disk is a qcow2 overlay with QEMU's default cache mode (writeback): every write the guest had issued is in the host's page cache and survives the kill, whether or not the guest flushed it. So a VM power cut loses only what the guest had not yet written out; it never loses an issued write, never tears a sector and never reorders writes, all of which a real drive's volatile cache can do. An "inside step 7" cut can be aimed but not proved to land inside the slot's destruction (section 12).

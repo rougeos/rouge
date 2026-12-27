@@ -2,10 +2,10 @@
 id: T1616
 title: Canvas preview: every page of a task can be reached
 status: in-progress
-owner: kit-coordinator
+owner: t1943-canvas-paths
 area: kit
 created: 2026-12-26
-updated: 2026-12-26T16:56Z
+updated: 2026-12-27T09:01Z
 parent: T131
 ---
 
@@ -29,3 +29,5 @@ The window also opens on the page that was looked at last, so a new page at the 
 - 2026-12-26T16:56Z checked: When a task's list of pages has changed, the preview opens on the first of the new list
 - 2026-12-26T16:56Z On main in 3e1d44944, the whole runs green (kit 51975667918). Checked at the preview's own window size: six pages are a menu that lists each, the fifth can be chosen, three stay side by side, and a new list opens on its first page.
   - A narrow window has not been tried, so the first item stays open.
+- 2026-12-27T09:01Z assigned: t1943-canvas-paths
+- 2026-12-27T09:01Z started

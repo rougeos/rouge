@@ -5,7 +5,8 @@ status: in-progress
 owner: os-coordinator
 area: os
 created: 2026-12-27
-updated: 2026-12-27T07:02Z
+updated: 2026-12-27T08:56Z
+blocked: On main; the joint run kept the memory of the crash that the test makes. Left: the length of a run without a crash, read from main's own run (52084267186).
 parent: T1887
 ---
 
@@ -19,8 +20,8 @@ Only the test machines change. What an app of a person's leaves behind when it c
 
 ## Done when
 
-- [ ] A program of ours that is made to crash in the desktop's test (G7) leaves its stack in the report, or its dump as a file beside it, with the build id of each module of ours
-- [ ] It is written where the unstripped modules of an image are, found by build id
+- [x] A program of ours that is made to crash in the desktop's test (G7) leaves its stack in the report, or its dump as a file beside it, with the build id of each module of ours
+- [x] It is written where the unstripped modules of an image are, found by build id
 - [ ] A run without a crash is no slower
 
 ## Log
@@ -45,3 +46,7 @@ Only the test machines change. What an app of a person's leaves behind when it c
 - 2026-12-27T06:54Z rouge-power: a log line into a closed pipe is now dropped, with a test (own commit after the merge, not pushed). The test is not yet compiled or run.
 - 2026-12-27T07:02Z In the tenth joint branch (1b3937a52), whose full run 52072405472 has begun. It lands on main when that run is read and green.
 - 2026-12-27T07:02Z The power service is repaired: a log line that nobody reads is dropped. Its new test fails with the old behaviour and passes with the repair; all 47 tests of the service pass.
+- 2026-12-27T08:51Z blocked: Lands on main with the tenth joint branch, whose last five test parts are running (52081250835).
+- 2026-12-27T08:56Z checked: A program of ours that is made to crash in the desktop's test (G7) leaves its stack in the report, or its dump as a file beside it, with the build id of each module of ours
+- 2026-12-27T08:56Z checked: It is written where the unstripped modules of an image are, found by build id
+- 2026-12-27T08:56Z blocked: On main; the joint run kept the memory of the crash that the test makes. Left: the length of a run without a crash, read from main's own run (52084267186).

@@ -12,7 +12,11 @@
 # task T782); 0008, the folder around a single file of the config directory
 # made in the app's own, so that the two GTK style files reach a new app
 # (os/docs/flatpak-ceiling.md, task T1188); 0009, an app is not shown the
-# person's own font cache and makes its own (task T1176). Replaces
+# person's own font cache and makes its own (task T1176); 0010, the sound
+# permission gives the server's socket and no device (task T1740); 0011, a
+# running app's build can be set aside a second time (task T1916); 0012, an
+# app that is given ~/user is told where the standard folders are (task
+# T1958). Replaces
 # freedesktop-sdk's components/flatpak.bst in the image; nothing of ours or
 # of the image's other freedesktop-sdk elements depends on that one (its
 # portal frontend comes from rouge/xdg-desktop-portal.bst).
