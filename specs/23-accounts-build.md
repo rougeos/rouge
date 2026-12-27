@@ -347,7 +347,7 @@ Earlier runs on `base/week4` (48994411819, 48995474670, 48996431497, 49001384164
 2. **The windows** (section 6.3): the root is writable for 7 to 8 seconds during every password change. D114 accepted a window; is one this long acceptable?
 3. **How folder images use the disk** (sections 6.6 and 6.7). Sparse images locked a user out when the partition filled. Full-size images given back at sign-out (homed's default) leaked about 256 MiB of the partition per sign-in. Full-size images kept allocated (now used) do neither, but every folder holds its whole size, open or closed, against D101's "free space is shared, no sizes fixed at install". Options: keep them; sparse images with a reserve kept free; homed's own resizing (to be measured); a homed fix (carried patch or upstream) for the record write failing after the key slots are replaced; or our own account service.
 4. **PAM.** freedesktop-sdk's PAM stack calls homed directly on any PAM login of a homed user (`pam_systemd_home`). For every homed call to go through our service, our image's PAM configuration must leave it out, which means our own PAM configuration rather than freedesktop-sdk's. Spec 04 section 8.2 plans session start through PAM with `pam_systemd_home`; it should go through the service.
-5. **Who may ask the service what**: users signing in, users changing their own password, administrators adding users. Today only root may ask anything.
+5. **Who may ask the service what**: users signing in, users changing their own password, administrators adding users. When this was written only root could ask anything. **Answered** in [26](26-account-service.md) section 18.4: a socket for each kind of caller, with its own requests.
 
 ## 12. Proposed edits to other specs and the tracker
 

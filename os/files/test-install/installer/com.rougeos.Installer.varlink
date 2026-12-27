@@ -20,7 +20,7 @@ type Note (code: string, names: [string]string, sentence: string)
 #   running_unknown (): which disk the installer runs from cannot be told.
 #   partition (): it is a partition, not a whole disk.
 #   kind (): it is not a plain physical disk.
-#   sector_size (sector_bytes): its sectors are not 512 bytes.
+#   sector_size (sector_bytes): its sectors are not 512 or 4096 bytes.
 #   too_small (needed_bytes, size_bytes): it is too small.
 #   read_only (): it is write-protected.
 #   in_use (): something on the running system holds it.
@@ -81,13 +81,32 @@ type InstallPlan (
   note: ?Note
 )
 
+# What the person told the stick, for the installed computer's setup to start
+# from (os/docs/setup.md). A missing key or null is unknown, and false is not
+# the same as unknown. A variant of "" is the layout's plain one. layout and
+# variant may be lists, as systemd-localed has them.
+type Answers (
+  # As "de_DE.UTF-8"; 64 characters at most.
+  language: ?string,
+  # 128 characters at most, each.
+  keyboard: ?(layout: string, variant: string),
+  # As "Europe/Berlin" or "Etc/UTC"; 64 characters at most.
+  timeZone: ?string,
+  accessibility: ?(largerText: ?bool, moreContrast: ?bool, lessMotion: ?bool)
+)
+
 method Probe() -> (computer: Computer, disks: []Disk)
 
 # Looks only. Writes nothing.
 method Plan(disk: int) -> (plan: InstallPlan)
 
-# The point of no return.
-method Start(plan: string) -> ()
+# The point of no return. answers: a preselection for the installed computer's
+# setup, never more; one that is not of its form is InvalidParameter with the
+# field as its parameter ("answers.timeZone"), and nothing is touched.
+# A second Start of the same plan is Busy while the installation runs and
+# UnknownPlan after it: a screen whose answer was lost joins with Watch, whose
+# plan says which run it is, and does not send Start again.
+method Start(plan: string, answers: ?Answers) -> ()
 
 # With "more": one reply at once with the state as it is, then one at each
 # change, until it ends. Anyone who joins late gets the same first reply.

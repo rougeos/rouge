@@ -5,7 +5,8 @@ status: in-progress
 owner: t1888-crashes
 area: os
 created: 2026-12-27
-updated: 2026-12-27T07:22Z
+updated: 2026-12-27T10:02Z
+blocked: Done and accepted; it waits for the eleventh joint branch to land on main (the coordinator's). The two builds of the compositor wait for Kit's T1995.
 ---
 
 ## Goal
@@ -26,3 +27,7 @@ Today no image for people carries the desktop at all: the list of what they must
 - 2026-12-27T07:18Z started
 - 2026-12-27T07:21Z Check written: the test elements and paths are in product-absent, and the lint job reads each product image for test options; self-test passes locally; a branch run is under way.
 - 2026-12-27T07:22Z Read by the coordinator: the list and the check are accepted; its first run on real images is under way. The person's parts and the test's share one element today; their separation is a task of its own.
+- 2026-12-27T08:19Z Run 52074425955 green; both product images pass the new check. File counts added since, not yet pushed; tried on the real product image's files.
+- 2026-12-27T08:22Z Run 52074425955 is green: both product images, the standard one and the Nvidia one, carry no path of the list and no test option.
+  - The check also says how many units, environment files and scripts it read, and fails when it finds none to read (739, 1 and 209 on the real image). Read, and merged into the eleventh joint branch.
+- 2026-12-27T10:02Z blocked: Done and accepted; it waits for the eleventh joint branch to land on main (the coordinator's). The two builds of the compositor wait for Kit's T1995.

@@ -20,6 +20,8 @@ use crate::procs;
 use crate::signin;
 use crate::slow;
 use crate::answer;
+use crate::ask;
+use crate::people;
 use crate::space;
 use crate::record::Record;
 use crate::subid;
@@ -147,8 +149,9 @@ fn record(name: &str) -> Result<Record, String> {
 }
 
 /// After any change: the records served to the rest of the system, the
-/// IDs given this boot, the subordinate ID files (task T215) and the persons'
-/// keyboards. One at a time, so the last to run writes what it read last.
+/// IDs given this boot, the subordinate ID files (task T215), the persons'
+/// keyboards and what each is told of the accounts. One at a time, so the last
+/// to run writes what it read last.
 fn refresh() {
     let _l = refresh_lock().lock().unwrap_or_else(|e| e.into_inner());
     match svc().area.records() {
@@ -168,6 +171,19 @@ fn refresh() {
             *svc().snap.write().unwrap_or_else(|e| e.into_inner()) = v;
         }
         Err(e) => eprintln!("records: {e}"),
+    }
+    tell_people();
+}
+
+/// What each signed-in account is told of the accounts (people.rs): nothing
+/// before the start's recovery is through.
+static PEOPLE: Mutex<Option<people::Files>> = Mutex::new(None);
+
+/// Written from what is read under its lock, so that an older reading never
+/// replaces a newer one.
+fn tell_people() {
+    if let Some(files) = PEOPLE.lock().unwrap_or_else(|e| e.into_inner()).as_mut() {
+        files.write(&people::look(&svc().area, state));
     }
 }
 
@@ -216,22 +232,27 @@ fn with_user_as<T>(name: &str, despite_repair: bool, f: impl FnOnce() -> Res<T>)
 }
 
 /// The same for a request that derives a key from a password (sign-in,
-/// password change, repair): behind a sign-out or a wipe of the account
-/// that waits for its lock (`turns::behind_hurry`).
+/// password change, repair).
 fn with_password_user(name: &str, despite_repair: bool, caller: Option<&UnixStream>, f: impl FnOnce() -> R) -> R {
     let ul = user_lock(name);
+    let _u = lock_behind(&ul, name, caller)?;
+    with_user_locked(name, despite_repair, f)
+}
+
+/// The account's lock `ul`, behind a sign-out or a wipe of the account that
+/// waits for it (`turns::behind_hurry`).
+fn lock_behind<'a>(ul: &'a Mutex<()>, name: &str, caller: Option<&UnixStream>) -> Res<std::sync::MutexGuard<'a, ()>> {
     // Never given up here, as the lock itself is not, but for the sign-in
-    // screen (`caller`), which waits as a check does.
+    // screen and a person's own program (`caller`), which wait as a check does.
     let end = Instant::now() + CHECK_WAIT;
     let given_up = || caller.is_some_and(|c| turns::hung_up(c.as_raw_fd()) || Instant::now() >= end);
-    let _u = slow::timed(USERS_LOCK, || {
+    slow::timed(USERS_LOCK, || {
         turns::behind_hurry(name, &given_up, || match caller {
-            Some(c) => lock_by(&ul, end, Some(c)),
+            Some(c) => lock_by(ul, end, Some(c)),
             None => Some(ul.lock().unwrap_or_else(|e| e.into_inner())),
         })
     })
-    .ok_or_else(|| turns::BUSY.to_string())?;
-    with_user_locked(name, despite_repair, f)
+    .ok_or_else(|| turns::BUSY.to_string())
 }
 
 fn with_user_locked<T>(name: &str, despite_repair: bool, f: impl FnOnce() -> Res<T>) -> Res<T> {
@@ -695,6 +716,55 @@ fn signin_with(name: &str, mut pw: impl Secret, noted: bool, caller: Option<&Uni
                   "fs_found": plan.found, "fs_size": size, "upgraded": plan.shrink_to.is_some(), "allocated_bytes": plan.allocated,
                   "space_seconds": plan.seconds, "taken_back": plan.taken_back, "space": space_v}))
     })
+}
+
+// --- what a person's own programs (ask.rs) ask of the service ---------------
+
+pub(crate) fn account(uid: u32) -> Option<String> {
+    let known = svc().snap.read().unwrap_or_else(|e| e.into_inner()).clone();
+    ask::account(&known, &svc().area, uid)
+}
+
+pub(crate) fn is_administrator(uid: u32, name: &str) -> Res<bool> {
+    ask::is_administrator(&svc().area, uid, name)
+}
+
+/// `want` made of the caller's own account. Every reader's file is new before
+/// this returns, whatever it returns. A call that touches no record is not in
+/// ops.log, and nothing is written for it.
+pub(crate) fn change(caller: &UnixStream, uid: u32, name: &str, want: &ask::Change) -> ask::Said {
+    let (t0, started, mut begun) = (Instant::now(), util::now_ns(), false);
+    let ul = user_lock(name);
+    let said = lock_behind(&ul, name, Some(caller)).map(|_u| {
+        // What an earlier change left is finished or undone first.
+        let left = !matches!(svc().area.read_intent(name), Ok(None));
+        let said = steps::begin_request(&ctx(), name, false).map(|done| {
+            done.iter().for_each(|d| recovered(d));
+            ask::change(&ctx(), uid, name, want, || {
+                begun = true;
+                log_start("change", name, started);
+            })
+        });
+        if left || begun {
+            refresh();
+        }
+        said
+    });
+    let said = said.flatten().unwrap_or_else(|e| {
+        // Busy is nobody's fault: a line for each would fill the journal.
+        if e != turns::BUSY {
+            eprintln!("change {name:?}: {e}");
+        }
+        ask::not_begun(&e)
+    });
+    if begun {
+        log_end("change", name, t0, started, &said.logged());
+        let _ = hook_at("change", name, 1);
+    } else {
+        // Of no request that is logged.
+        slow::taken();
+    }
+    said
 }
 
 // --- what the sign-in screen's requests (greet.rs) ask of the service -------
@@ -1441,10 +1511,12 @@ fn commit_and_publish() {
     keyboards_again();
 }
 
-/// Read the disk's space and write what changed. The caller holds no lock of a
-/// folder. It does not commit: where the partition lacks a change, "system" and
-/// "shared" say "busy" until the loop's next pass.
+/// Read the accounts and the disk's space, and write what changed for each
+/// signed-in account. The caller holds no lock of a folder. It does not commit:
+/// where the partition lacks a change, "system" and "shared" say "busy" until
+/// the loop's next pass.
 fn publish() {
+    tell_people();
     let mut files = ANSWERS.lock().unwrap_or_else(|e| e.into_inner());
     let Some(files) = files.as_mut() else { return };
     // Read from the area each time: a role or an account just changed is in it.
@@ -1598,6 +1670,7 @@ fn dispatch(req: &Value) -> R {
         "list" => op_list(req),
         "reconcile" => reconcile(),
         "space" => Ok(space::report_with(true, None)),
+        "computer-state" => Ok(json!({"computer": first::computer(first_is_new()?, svc().area.records()?.len())})),
         "ping" => Ok(json!({"pid": std::process::id(), "service": "own"})),
         other => Err(format!("unknown op {other:?}")),
     }
@@ -1821,6 +1894,9 @@ pub fn run() {
     // Before recovery: what an earlier run wrote is not left to stand while it
     // runs.
     *ANSWERS.lock().unwrap_or_else(|e| e.into_inner()) = Some(answer::Files::new(Path::new(answer::DIR), boot_ms()));
+    if let Err(e) = answer::clear(Path::new(people::DIR)) {
+        eprintln!("accounts: {}: {e}", people::DIR);
+    }
     // Recover and reconcile before answering anything, so no request (and
     // no name lookup) sees a half-made change.
     match reconcile() {
@@ -1833,6 +1909,7 @@ pub fn run() {
     // The sign-in screen's tries that were left under way are taken back
     // before anything is answered too.
     greet::recover();
+    *PEOPLE.lock().unwrap_or_else(|e| e.into_inner()) = Some(people::Files::new(Path::new(people::DIR)));
     commit_and_publish();
     space::start_loop(rewatch_again, commit_and_publish);
     if let Err(e) = userdb::start(snap) {
@@ -1845,6 +1922,9 @@ pub fn run() {
     if let Err(e) = check::start(account, check_password) {
         // Sign-in and the rest go on without it.
         eprintln!("password check: {e}");
+    }
+    if let Err(e) = ask::start() {
+        eprintln!("accounts-ask: {e}");
     }
     if let Err(e) = greet::start() {
         eprintln!("greet: {e}");

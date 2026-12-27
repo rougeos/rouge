@@ -42,6 +42,9 @@ config:
   - install -Dm644 rouge-session@.service "%{install-root}%{indep-libdir}/systemd/system/rouge-session@.service"
   # The sign-in screen and what puts it on the screen (T1306).
   - install -Dm755 rouge-screen "%{install-root}%{sessiondir}/rouge-screen"
+  # The TEST image keeps the text login where no screen comes (T1540); the
+  # tests' way in.
+  - install -Dm644 /dev/null "%{install-root}%{sessiondir}/keeps-text-login"
   - install -Dm644 -t "%{install-root}%{indep-libdir}/systemd/system" rouge-greeter.service rouge-screen.service rouge-screen@.service rouge-screen-late.service rouge-screen.timer
   - install -d "%{install-root}%{indep-libdir}/systemd/system/timers.target.wants"
   - ln -s ../rouge-screen.timer "%{install-root}%{indep-libdir}/systemd/system/timers.target.wants/rouge-screen.timer"

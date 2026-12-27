@@ -5,7 +5,7 @@ status: in-progress
 owner: apps-t497
 area: apps
 created: 2026-12-22
-updated: 2026-12-27T07:30Z
+updated: 2026-12-27T09:15Z
 blocked: Waiting for the owner to compare the top bars and shorter setup flow in iteration 4.
 waiting: the owner
 parent: T118
@@ -233,3 +233,5 @@ Follow D501 and T461. Coordinate with OS and Kit on which answers can be collect
 - 2026-12-27T04:48Z Compared both bars over the lock screen’s bright sample in light and dark. The standard bar separates the controls from the background more clearly. The soft white network and accessibility icons lose contrast over the pale area. This was a private visual comparison, with no change to the two examples or owner choice.
 - 2026-12-27T07:30Z OS T898 confirmed the distinction already in Kit T1897. Omit the network part when the service is absent. If the service exists but the reading is missing, keep watching. A missing reading does not establish that a person is offline.
   - The OS measured about 20 seconds before a join by name reached the next step while already connected. Keep looking until a reply. Joining and saving a network can have different outcomes. The preview still uses samples.
+- 2026-12-27T09:15Z Kit T1817 on the combined branch keeps an empty key-shown file in the setup progress folder. When clearing saved answers, remove only the program’s own record. Leave the marker for the system. It holds no recovery key.
+  - After a restart the first ready state can already report an undone attempt. The T1850 trial reads the preceding outcome on every ready state. Kit’s example uses fakeFirstAccount({ isKeyShownBefore: true }). Check this restart and the system cleanup on the image with T1757. The current design preview uses sample data.

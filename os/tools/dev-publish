@@ -213,23 +213,27 @@ def make_index(children):
                       separators=(",", ":"), sort_keys=True).encode()
 
 
-def read_back(get, want, name, tries=6, sleep=time.sleep):
-    """What was just written, read again: GET() gives the bytes or raises.
-    A registry may answer 404 for a few seconds after it accepted the write
-    (seen on main, run 50959883138), so a 404 is asked again, 3 s longer
-    each time (45 s in all); other bytes, or any other refusal, is a fault
-    at once."""
+def after_write(get, tries=6, sleep=time.sleep):
+    """GET()'s answer for what was just written. A registry may answer 404
+    for a few seconds after it accepted the write (seen on main, run
+    50959883138), so a 404 is asked again, 3 s longer each time (45 s in
+    all); any other refusal is a fault at once."""
     for attempt in range(tries):
         try:
-            back = get()
+            return get()
         except Fault as e:
             if "HTTP 404" not in str(e) or attempt == tries - 1:
                 raise
             sleep(3 * (attempt + 1))
-            continue
-        if sha(back) != sha(want):
-            raise Fault(f"{name} reads back as {sha(back)}, not {sha(want)}")
-        return sha(back)
+
+
+def read_back(get, want, name, tries=6, sleep=time.sleep):
+    """What was just written, read again: GET() gives the bytes or raises;
+    other bytes than WANT are a fault at once."""
+    back = after_write(get, tries, sleep)
+    if sha(back) != sha(want):
+        raise Fault(f"{name} reads back as {sha(back)}, not {sha(want)}")
+    return sha(back)
 
 
 def index(ref, commit):
@@ -591,6 +595,16 @@ def kept_for_ever(reg, steps, latest):
 
 # -- push ------------------------------------------------------------------------
 
+# Published layers are zstd (task T1571). The level is skopeo's own scale.
+ZSTD = ["--dest-compress-format", "zstd", "--dest-compress-level", "9"]
+
+
+def not_zstd(manifest):
+    """The media types of MANIFEST's layers that are not zstd ([None] when it
+    lists none)."""
+    types = [x.get("mediaType") for x in manifest.get("layers") or [{}]]
+    return [t for t in types if not str(t).endswith("+zstd")]
+
 def push(src, dest):
     if not may_publish(dest, os.environ.get("GITHUB_REF", "")):
         raise Fault(f"not a run of main: {dest} is not written")
@@ -599,7 +613,7 @@ def push(src, dest):
         tls.append("--src-tls-verify=false")
     # From a registry or an OCI archive the manifest is kept as it is (its
     # digest with it); from local storage skopeo compresses and writes a new one.
-    keep = ["--preserve-digests"] if src.startswith(("docker://", "oci-archive:", "oci:")) else []
+    keep = ["--preserve-digests"] if src.startswith(("docker://", "oci-archive:", "oci:")) else ZSTD
     host = dest.split("/", 1)[0]
     logged = False
     if not local(dest):
@@ -621,6 +635,11 @@ def push(src, dest):
         raise Fault(f"no digest from the push: {d!r}")
     if src.startswith("docker://") and "@sha256:" in src and src.rsplit("@", 1)[1] != d:
         raise Fault(f"the copy changed the digest: {src.rsplit('@', 1)[1]} became {d}")
+    # What the registry holds: skopeo may take a layer it finds there already,
+    # compressed as it was.
+    other = not_zstd(after_write(lambda: Registry(dest.rsplit(":", 1)[0]).manifest(d))[1])
+    if other:
+        raise Fault(f"{dest} @ {d}: {len(other)} layers are not zstd ({other[0]})")
     print(f"{dest} @ {d}")
     return d
 
@@ -998,6 +1017,10 @@ def self_test():
         return get
     nf = Fault("GET manifests/x: HTTP 404 b'manifest unknown'")
     slept = []
+    z, g = ({"mediaType": f"application/vnd.oci.image.layer.v1.tar+{c}"} for c in ("zstd", "gzip"))
+    check("a published image's layers are all zstd", not_zstd({"layers": [z, z]}), [])
+    check("... one gzip layer is told", not_zstd({"layers": [z, g]}), [g["mediaType"]])
+    check("... and no layers", not_zstd({}), [None])
     check("a read-back that is 404 twice, then right, passes", read_back(getter([nf, nf, b"I"]), b"I", "r:x", sleep=slept.append), sha(b"I"))
     check("it waited between the tries", slept, [3, 6])
     for name, answers, part, waits in (

@@ -24,6 +24,8 @@ In the machine area, in `/var/lib/rouge/area/shared/computer/`, which is root's 
 
 `/etc` is new at every start, so a drop-in for each service (`50-rouge-computer.conf`) names the folder instead. Reading needs no right. Setting asks for an administrator, as before.
 
+**A computer that was never named** is `rouge-` and four hex digits, such as `rouge-d60f`: systemd fills each `?` of `rouge-????` from a hash of the machine ID, so the name is the same after every start and holds nothing of the person or the device (T1946). The image says it twice: `DEFAULT_HOSTNAME` in `os-release`, which hostnamed answers with (`DefaultHostname`, and the name once a set one is taken back), and `/etc/hostname`, without which the computer would be named anew at every start (the initramfs's systemd names it from a random ID before the machine's is there, and the system keeps a name it finds). The ID comes from the TPM, so the same computer installed again has the same name until its TPM is cleared; with no TPM it is made at the first start and kept, so a new installation has a new name. In a start where an expected TPM does not answer, the name is another for that start. Nothing checks the network for a computer that already has the name: four digits are 65,536 names.
+
 ## What our program does
 
 `rouge-computer.service` runs `/usr/libexec/rouge/computer` once the area is open, and again when the folder changes. It:
@@ -99,7 +101,7 @@ No service lists languages or layouts, so a program reads the image:
 - **With an area that does not open**, the services answer as the image does, and localed names no language. A new language, time zone or name is refused with an error.
 - **For whoever draws Settings: do not trust the yes to a new keyboard.** localed says yes even when it could not write the file, and then repeats the new layout when it is asked, so reading it back there proves nothing. The layout is kept once `kept.keyboard` in the list has it, layout and variant. A second layout that could not be written over a first one, on a full area, leaves the first one there; localed goes on naming the second until it ends for lack of work. How to tell is above, under "To know that a choice was kept".
 - **The text console keeps the US layout.** systemd sets it from `/etc/vconsole.conf`, before the area is open.
-- **The network may see the image's name first:** the network starts before the area is open.
+- **The network may see the default name first:** the network starts before the area is open.
 - **A change made while systemd reloads its units** (`systemctl daemon-reload`) is not seen at once: systemd takes the watch off and puts a new one on. It is in its file, and is applied and in the list once the service that wrote it has ended, about half a minute after the last call to it. Until then the outcome is "not known". Measured on systemd 259: 50 of 50 not seen during a reload, none of 170 that came just before one. localed asks for a reload after each new language, and answers only once it is over, so whoever sends one change at a time does not meet that one.
 - **A change made while the computer shuts down** is not applied any more. It is in its file all the same, and the next start checks and applies it.
 - **A change made in the second before a power cut may be lost:** hostnamed says yes before the name is on the disk. The one before it holds.

@@ -1,11 +1,11 @@
 ---
 id: T1116
 title: Compositor: windows enter and leave with the standard window animation
-status: in-progress
+status: done
 owner: t622-window-edge
 area: kit
 created: 2026-12-23
-updated: 2026-12-27T08:34Z
+updated: 2026-12-27T10:41Z
 preview: canvas kit/t1116-window-motion: Prototypes/Windows/Windows: opening and closing (try)
 ---
 
@@ -52,7 +52,7 @@ First a design on a page, with the check of T620 in it. The look and its values 
 - [x] Measured with real apps (Electron with a hidden window, GTK, Qt, a browser, an app under XWayland): what the compositor sees when a window goes from hidden to shown, the first time and later, and that each of them can play the animation
 - [x] A page in desktop/compositor/docs/proposals: when a window enters and leaves (opened, shown again, closed by its app, its app gone), what is drawn for a window that is already gone, what the keyboard and the pointer do meanwhile, Reduce Motion, what it costs a frame, and that it never makes a window wait
 - [x] A round with the owner on the look and the values, in the canvas, from the page of T146 and the motion standards of D229
-- [ ] Built in the compositor and checked, with each check seen to fail
+- [x] Built in the compositor and checked, with each check seen to fail
 
 ## Log
 
@@ -201,3 +201,15 @@ First a design on a page, with the check of T620 in it. The look and its values 
 - 2026-12-27T08:34Z row_windows passes on both painters on f8230e0ba (gh-52079313522): once the row moves the pictures are the same to the byte as without the animation, in every case. The checks near it, 486 unit tests and the lint pass.
   - Six of the seven faults are caught by a red line. With the seventh (what the row's desktops said of their windows taken as the pass's own) the compositor itself ended, so the step ends in an error, which is red as well.
   - Main (1b52ac40f) is merged: deefde9d8, the desktop's code unchanged by it. The desktop's whole workflow runs on that head, on both processor types.
+- 2026-12-27T08:58Z The desktop's whole workflow is green on deefde9d8, 12 of 12 jobs on both processor types (run 52082128627). The branch's head is 3edfa9e6d: on top of that only the measured time of the new step in the check's table (row_windows, 23 and 25 s).
+  - Handed to the coordinator for the fortieth.
+  - Not seen on a real screen: windows that come and go together with desktops that move. The two real machines measured the animation before that merge.
+- 2026-12-27T08:59Z The whole desktop workflow is green on both processor types (run 52082128627), read job by job: no check of the reference is gone, 139 are new. Joined into the fortieth joint branch; it lands with the others.
+- 2026-12-27T10:39Z Nobody is stuck here: the page's part is finished, and the open item is built and green (run 52082128627). It waits only to land with the fortieth joint branch, which is the coordinator's step.
+- 2026-12-27T10:41Z checked: Built in the compositor and checked, with each check seen to fail
+- 2026-12-27T10:41Z done
+
+## Result
+
+Every app's window opens and closes with the standard animation, drawn by the compositor; the owner chose the look (D254). On main in 0f3579fca with the fortieth version, the whole runs green on both processor types and on macOS (kit 52090782158, desktop 52090795296).
+On both real machines no picture was lost while windows opened and closed. Left to others: the title bar of other makers' windows in the moving picture (T828), the animation to the dock (T1941).

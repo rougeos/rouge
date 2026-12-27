@@ -5,7 +5,7 @@ status: in-progress
 owner: os-coordinator
 area: os
 created: 2026-12-23
-updated: 2026-12-27T07:43Z
+updated: 2026-12-27T09:41Z
 waiting: the owner
 parent: T197
 ---
@@ -138,3 +138,27 @@ Lean: 1
 - 2026-12-27T07:43Z unblocked
 - 2026-12-27T07:43Z started
 - 2026-12-27T07:43Z The coordinator's judgement of both outside readings has come. Review points are being repaired, each with a test where one can show it; nothing is pushed before the coordinator has seen the difference.
+- 2026-12-27T08:08Z Review points repaired in two commits on the work branch, not pushed. 45 unit tests, ten of them new; each repair taken out again is noticed by a test. The lint and the service check pass.
+  - A real NetworkManager in a container takes the changed bus file. Not run on the image yet: that is the full run, after the coordinator has read the difference.
+- 2026-12-27T08:08Z blocked: Waits for the coordinator: the difference 19c773daf..head read, and which branch to take over (main or base/joint-11) for the full run.
+- 2026-12-27T08:09Z The count of tests, exactly: 45, of which twelve are new and two went with what they tested.
+- 2026-12-27T08:10Z started
+- 2026-12-27T08:12Z The points of the outside readings are repaired (08ad5e98d, read whole and accepted): an answer says no more than is known, a join that was given up is never saved, and of two passwords for one network the newer stays.
+  - It now goes on top of the eleventh joint branch with NetworkManager, for its full run; a short second reading of the difference runs meanwhile.
+- 2026-12-27T08:12Z unblocked
+- 2026-12-27T08:14Z The joint branch is taken over (a2bbec6a7), with T897's files as they are there. An order that begins too late is answered and touches nothing, with a test; two sentences of the interface.
+  - 46 unit tests and the lint job's checks pass on the merged tree. Pushed once, for the full run.
+- 2026-12-27T08:15Z Four small points of the last outside reading are being repaired, on this computer only: nothing is pushed before the full run has ended and is read.
+- 2026-12-27T08:21Z The four points are repaired and committed on this computer, each with a test that fails without it; 51 unit tests. Waiting for the full run.
+- 2026-12-27T09:19Z The full run is not over yet. One check of the play group is red, G22 (a unit's locks are compared with its process); looking at which test or unit it comes from.
+- 2026-12-27T09:27Z Full run 52079942497, 59 of 60 jobs ended: two parts red.
+  - Updates part I: a fault of the test, repaired on main since.
+  - Integrity group play: G22 alone (a unit's locks are compared with its process); the difference is another service's, not the network's. Being repaired with the four small review points that wait; then one more push.
+- 2026-12-27T09:41Z The full run on a2bbec6a7 is read: every check of the networks passes.
+  - Two were red: one update test, not from here, and G22 (a unit's locks are compared with its process), which is repaired.
+  - One fault of this branch found in the log and repaired: the service ended and was started again when it was there before NetworkManager. It waits now, and the image test checks it.
+  - Pushed once, with the network's tests and the play group.
+- 2026-12-27T09:41Z Full run 52079942497 read: the network's own checks all pass (NW1 to NW17, G16).
+  - G22 was another service's: the account service's folder is now out of reach of the idle guard and of the journal of outside programs.
+  - A fault of the service's own, found in the log: started before NetworkManager, it ended and was started again up to three times. It now waits; a check holds it.
+  - Four commits (dccee1480) read and accepted. Their run is the last before the joint branch.

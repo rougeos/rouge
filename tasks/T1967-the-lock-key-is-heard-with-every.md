@@ -1,11 +1,11 @@
 ---
 id: T1967
 title: The lock key is heard with every keyboard layout
-status: in-progress
+status: done
 owner: t1967-lock-key
 area: kit
 created: 2026-12-27
-updated: 2026-12-27T08:26Z
+updated: 2026-12-27T10:41Z
 parent: T1939
 ---
 
@@ -37,3 +37,8 @@ It is a small piece of the compositor's part of several people signed in at once
 - 2026-12-27T08:15Z The thirty-ninth version of the desktop is on main (ae8d13980). This piece is planned for the fortieth.
 - 2026-12-27T08:25Z Merged main (the thirty-ninth). Head 0fe86a9a5. On 84d6e5ceb, arm64 (gh-52080245019) and x86_64 (gh-52080250810): unit tests 482 passed, clippy clean, keyboard_lock_key, keyboard_layout and the lock_* steps 283 PASS, 0 FAIL, 0 UNJUDGED. After it only the step's measured time.
 - 2026-12-27T08:26Z Read whole again after its merge with the thirty-ninth, right, and joined as the second piece of the fortieth. Both jobs' counts are read: 482 unit tests and 283 lines on each processor type, none red.
+- 2026-12-27T10:41Z done
+
+## Result
+
+Control-Command-Q locks the screen with every keyboard layout the system offers, checked with Russian, Greek and French. On main in 0f3579fca with the fortieth version, the whole runs green on both processor types and on macOS (kit 52090782158, desktop 52090795296). Not tried on a real keyboard.

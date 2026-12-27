@@ -5,7 +5,7 @@ status: in-progress
 owner: os-coordinator
 area: os
 created: 2026-12-26
-updated: 2026-12-27T07:50Z
+updated: 2026-12-27T09:58Z
 parent: T863
 ---
 
@@ -22,7 +22,7 @@ The switch for a person's app data (D534, T1607) goes its own way: an administra
 ## Done when
 
 - [x] The calls are written down and agreed with Kit and Apps before they are built
-- [ ] A person changes their password, name, language and keyboard, and nobody else's
+- [x] A person changes their password, name, language and keyboard, and nobody else's
 - [ ] An administrator adds and removes an account with their own password in the same request
 - [ ] An app in a sandbox is refused, and a program in a container finds no way to the service, shown by a test for each
 - [ ] Read by both outside readers before it merges
@@ -125,3 +125,18 @@ The switch for a person's app data (D534, T1607) goes its own way: an administra
 - 2026-12-27T07:32Z Stage 2 (one's own password, one's own account removed) is written and read; its run on the image follows, and both outside readings are running.
 - 2026-12-27T07:41Z Both outside readings of stage 2 are in and judged; the points are being repaired.
 - 2026-12-27T07:50Z Stage 2: the points of the review are repaired in the code, each with a unit test, and AC7 and AC8 have more cases. The unit, fault and root tests run now; then one push.
+- 2026-12-27T08:20Z Stage 2: review points repaired and pushed (6ce282dd7), with [accounts] [integrity:G20].
+  - 302 unit tests, the 71 shorter root tests and 16 faults put in (all caught) before it; the two longest root tests run in the workflow.
+- 2026-12-27T08:24Z The eight review points of stage 2 are repaired (6ce282dd7); I have read the whole difference and accept it. Its runs are under way: 52080450881 (the image) and 52080450811 (as root).
+- 2026-12-27T08:36Z accounts-root 52080450811 is green on 6ce282dd7: all 73 root tests. The base run 52080450881 builds the image.
+- 2026-12-27T09:32Z Base run 52080450881: the image is green, G20 is red in its new part.
+  - The removal worked there (told, the account gone); the test's stand-in for the second person's session could not write to the first person's files and ended at once. The test is repaired; G20 runs again alone, against the same image, once the accounts jobs have been read.
+- 2026-12-27T09:37Z Base run 52080450881: AC1 to AC8 pass, the new cases among them (job short-5).
+  - Measured: set-password 5.3 s (its limit stays at 8 s), remove-own 0.24 s (3 s from now on). In 1c0f73403, which starts no base run.
+  - G20 runs again alone, with its test repaired, against the same image: run 52089228726.
+- 2026-12-27T09:55Z Stage 2 is green on the image: G20 alone, run 52089228726 (test repaired), beside base run 52080450881 (accounts verdict green, AC1 to AC8) and accounts-root 52080450811. Head: 1c0f73403.
+- 2026-12-27T09:57Z Stage 2 is read and waits for the eleventh joint branch, whose full run is the last one before main (head 1c0f73403).
+  - Ticked: a person changes what is their own, and nobody else's (AC2 and AC7, run 52080450881).
+  - Not ticked: the item about a sandbox and a container. AC4 shows the refusal of an app in a sandbox; no test looks from inside a container yet. It comes with stage 3's image tests.
+  - Stage 3 is under way on base/account-others: first Remove and SetAdministrator, then one function in os/peer that asks anew at each call whether somebody is an administrator, then the idle guard with it.
+- 2026-12-27T09:58Z checked: A person changes their password, name, language and keyboard, and nobody else's

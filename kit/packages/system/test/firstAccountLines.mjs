@@ -1,12 +1,8 @@
 // Every line that the account service's socket for the setup says and is sent, from the service's own
-// file (os/accounts/first-account.jsonl, T1757). Where the tree does not have that yet, from the copy of
-// it here, as of 5e217e1b5, which then goes.
-import { existsSync, readFileSync } from "node:fs";
+// file, which its tests hold to its code (T1757).
+import { readFileSync } from "node:fs";
 
-const OWN = new URL("../../../../os/accounts/first-account.jsonl", import.meta.url);
-const FILE = existsSync(OWN) ? OWN : new URL("first-account.jsonl", import.meta.url);
-
-const LINES = readFileSync(FILE, "utf8").trim().split("\n").map((line) => JSON.parse(line));
+const LINES = readFileSync(new URL("../../../../os/accounts/first-account.jsonl", import.meta.url), "utf8").trim().split("\n").map((line) => JSON.parse(line));
 
 /** All that the service says, by the file's names. */
 export const ANSWERS_BY_NAME = Object.fromEntries(LINES.filter((line) => line.answer).map(({ name, answer }) => [name, answer]));

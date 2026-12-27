@@ -5,7 +5,7 @@ status: in-progress
 owner: t1558-installer
 area: os
 created: 2026-12-27
-updated: 2026-12-27T07:41Z
+updated: 2026-12-27T08:39Z
 parent: T1940
 ---
 
@@ -44,3 +44,14 @@ The trial with two people (T1940) says what is there today.
   - An answer in this log is enough.
 - 2026-12-27T07:38Z Built and committed in the work branch, not pushed; with the coordinator for reading. G27 failed on a current image before the change and passes every check with the branch's files laid over it, in a VM on the Mac. The full image run waits for the push.
 - 2026-12-27T07:41Z Built and read. Two changes before its first run on an image; then both outside readings.
+- 2026-12-27T08:01Z Pushed to the work branch, run 52078507389. Each session's terminal is now also held by a unit of root's from before the desktop starts.
+- 2026-12-27T08:01Z The change is pushed (bf5d9144c, run 52078507389) with what I asked for: a small unit of the system's holds each session's terminal from before the desktop starts. Read and accepted by me; both outside readers have it now.
+- 2026-12-27T08:07Z The source check of run 52078507389 is red, and rightly: the new unit's name is missing in the reserved list, and it lacks our own rule that the run folder is read-only.
+  - Both are one line each; the next push has them, together with what the outside readers find.
+- 2026-12-27T08:12Z Both outside readers have read the change and I have judged their points; the form stays, and the repairs are with its agent.
+  - The holder of a terminal is no longer let go at the session's end, but renewed when somebody else gets that terminal.
+  - A session that ends while the rules are just being looked at is looked at again; so far that request could be lost.
+  - Where the image keeps no text login, the sign-in screen is tried again instead.
+  - The text console's own switch keys are off, except on a development image.
+  - The test on two people gets the crash of the session in front, once and until it gives up.
+- 2026-12-27T08:39Z Review points repaired and pushed (52cdda7f8). The text console's own switch keys are off, except on a development image. G27 passes with the branch's files over the older image; the account service's 26 tests and the screen rules' 23 pass. Not yet built: the new image, G3, G20, G26.

@@ -384,7 +384,7 @@ class Service:
             self.plan = (sent, t, image)
             return {"plan": sent}
 
-    def Start(self, plan):
+    def Start(self, plan, answers=None):
         with self.working:
             self.idle_only()
             if not self.plan or not secrets.compare_digest(self.plan[0]["plan"].encode(), plan.encode()):
@@ -402,6 +402,8 @@ class Service:
                                                      "The disk changed after you chose it; choose it again."))
             job = {"facts": facts(t), "diskseq": t["diskseq"], "image": image, "follows": sent["follows"],
                    "swap": sent["swap_bytes"]}
+            if answers:
+                job["answers"] = answers
             # Kept before the run starts: there is no moment at which a run
             # goes on and the state does not say so.
             self.runs += 1
@@ -485,6 +487,44 @@ METHODS = {"Probe": {}, "Plan": {"disk": int}, "Start": {"plan": str}, "Watch": 
            "Restart": {"target": ("system", "firmware_settings")}}
 
 
+# What Start's answers may hold (type Answers in the interface): a string's
+# longest, or what is inside; all of an object's keys may be left out but the
+# keyboard's two. Its form only is looked at here: the values are held to the
+# image's own lists by the installed system, which reads them.
+ANSWERS = {"language": 64, "timeZone": 64, "keyboard": {"layout": 128, "variant": 128},
+           "accessibility": {"largerText": bool, "moreContrast": bool, "lessMotion": bool}}
+
+
+def answers_checked(value, shape=ANSWERS, at="answers"):
+    """VALUE without what is null, or an Error that names the field."""
+    def bad(where):
+        return Error("org.varlink.service.InvalidParameter", parameter=where[:TEXT_MAX])
+
+    if not isinstance(value, dict):
+        raise bad(at)
+    out = {}
+    for key in sorted(set(value) | (set(shape) if at == "answers.keyboard" else set())):
+        kind, v, where = shape.get(key), value.get(key), f"{at}.{key}"
+        if kind is None:
+            raise bad(where)
+        if v is None:
+            if at == "answers.keyboard":
+                raise bad(where)
+        elif isinstance(kind, dict):
+            inner = answers_checked(v, kind, where)
+            if inner:
+                out[key] = inner
+        elif kind is bool:
+            if type(v) is not bool:
+                raise bad(where)
+            out[key] = v
+        elif type(v) is not str or len(v) > kind:
+            raise bad(where)
+        else:
+            out[key] = v
+    return out
+
+
 def parse_call(raw):
     """(method, parameters, wants more) of one request, or an Error."""
     try:
@@ -500,12 +540,18 @@ def parse_call(raw):
     if interface != INTERFACE or name not in METHODS:
         raise Error("org.varlink.service.MethodNotFound", method=method[:TEXT_MAX])
     takes = METHODS[name]
+    answers = None
+    if name == "Start" and "answers" in parameters:
+        given = parameters.pop("answers")
+        answers = None if given is None else answers_checked(given)
     for key in sorted(set(parameters) | set(takes)):
         kind, value = takes.get(key), parameters.get(key)
         good = kind is not None and (value in kind if isinstance(kind, tuple)
                                      else type(value) is kind and (kind is not str or len(value) <= TEXT_MAX))
         if not good:
             raise Error("org.varlink.service.InvalidParameter", parameter=key[:TEXT_MAX])
+    if answers is not None:
+        parameters["answers"] = answers
     return name, parameters, more
 
 
@@ -683,6 +729,7 @@ def run(job):
         signal.signal(s, stop_run)
     try:
         o = options(job["diskseq"], job["follows"], job["swap"])
+        o["answers"] = job.get("answers")
         arch = os.uname().machine
         ri.TOOL.update(ri.resolve_tools(ri.TOOLS))
         ri.TOOL["keeper"] = ri.KEEPER

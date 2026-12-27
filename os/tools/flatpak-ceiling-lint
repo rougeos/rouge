@@ -35,10 +35,13 @@ import stat
 import sys
 
 HEADER = "rouge-flatpak-ceiling 1"
+MAX_SIZE = 1024 * 1024
+MAX_NAME = 255
+BUS_KINDS = {"see", "talk", "own", "system-see", "system-talk", "system-own", "a11y-own"}
 OPEN = "OPEN-ANY"
 KINDS = ["shared", "socket", "device", "feature", "filesystem", "see", "talk", "own",
          "system-see", "system-talk", "system-own", "a11y-own", "policy", "usb",
-         "portal", "portal-service", "run"]
+         "portal", "portal-service", "run", "own-for"]
 NAMES = {
     "shared": {"network", "ipc"},
     "socket": {"x11", "wayland", "pulseaudio", "session-bus", "system-bus", "fallback-x11",
@@ -63,7 +66,54 @@ def never_dir(value):
     return path in ("/run", "xdg-run") or any(path == d or path.startswith(d + "/") for d in NEVER_DIRS)
 
 
+# A second name an app may own (own-for ID NAME, D414). Some are given to no
+# app, and the names other programs answer are never given either (ceiling_never_own
+# and ceiling_system_name in our Flatpak patch 0003).
+APP_ID = re.compile(r"^[A-Za-z_][A-Za-z0-9_-]*(\.[A-Za-z_-][A-Za-z0-9_-]*){2,}$")
+BUS_NAME = re.compile(r"^[A-Za-z_-][A-Za-z0-9_-]*(\.[A-Za-z_-][A-Za-z0-9_-]*)+(\.\*)?$")
+RESERVED = ["org.freedesktop.portal", "org.freedesktop.impl.portal", "org.freedesktop.Flatpak",
+            "org.freedesktop.DBus", "org.freedesktop.systemd1", "org.freedesktop.login1", "org.a11y"]
+
+
+def under(name, parent):
+    return name == parent or name.startswith(parent + ".")
+
+
+def base(name):
+    return name[:-2] if name.endswith(".*") else name
+
+
+def never_own(name):
+    b, family = base(name), name.endswith(".*")
+    if under(b, "org.freedesktop.ReserveDevice1") or b == "org.freedesktop.secrets":
+        return True
+    return family and any(under(n, b) for n in ("org.freedesktop.secrets", "org.freedesktop.ReserveDevice1", "org.kde",
+                                                "org.mpris.MediaPlayer2"))
+
+
+def bus_name(value):
+    return len(base(value)) <= MAX_NAME and bool(BUS_NAME.match(value))
+
+
+def own_for_error(value, listed):
+    """What is wrong with an own-for line's "ID NAME", or None."""
+    words = value.split(" ")
+    if len(words) != 2 or len(words[0]) > MAX_NAME or not APP_ID.match(words[0]) or not bus_name(words[1]):
+        return 'not "own-for ID NAME"'
+    name = base(words[1])
+    if never_own(words[1]):
+        return f'"{words[1]}" is given to no app'
+    system = RESERVED + [base(v) for k, v in listed if k in ("see", "talk", "portal", "portal-service")]
+    if any(under(name, s) or under(s, name) for s in system):
+        return f'"{words[1]}" is, or is above or under, a name other programs answer: our Flatpak would not give it'
+    return None
+
+
 BLOCKS = {"#open": "open, asked again (D190), not ruled", "#yes": "given only on the person's yes"}
+
+
+def listed_in(lines):
+    return [tuple(line.split(" ", 1)) for line in lines if " " in line and not line.startswith("#")]
 
 
 def parse(data):
@@ -73,15 +123,13 @@ def parse(data):
     there."""
     errors, opens = [], []
     block = None
+    if len(data) > MAX_SIZE:
+        return opens, [f"larger than {MAX_SIZE} bytes"]
     if not data.endswith(b"\n"):
         return opens, ["does not end with a newline"]
     if b"\0" in data:
         return opens, ["holds a NUL byte"]
-    try:
-        text = data.decode("ascii")
-    except UnicodeDecodeError:
-        return opens, ["a character other than printable ASCII"]
-    lines = text.split("\n")[:-1]
+    lines = data.decode("latin-1").split("\n")[:-1]
     if not lines or lines[0] != HEADER:
         return opens, [f'line 1 is not "{HEADER}"']
     for n, line in enumerate(lines[1:], start=2):
@@ -98,7 +146,7 @@ def parse(data):
         if any(not 0x20 <= ord(c) <= 0x7e for c in line):
             errors.append(f"line {n}: a character other than printable ASCII")
             continue
-        parts = line.split(" ")
+        parts = line.split(" ", 1) if line.startswith("own-for ") else line.split(" ")
         if len(parts) != 2 or not parts[0] or not parts[1]:
             errors.append(f'line {n}: not "KIND VALUE"')
             continue
@@ -107,6 +155,12 @@ def parse(data):
             errors.append(f'line {n}: unknown kind "{kind}"')
         elif kind in NAMES and value != OPEN and value not in NAMES[kind]:
             errors.append(f'line {n}: unknown {kind} "{value}"')
+        elif kind == "own-for" and own_for_error(value, listed_in(lines)):
+            errors.append(f"line {n}: {own_for_error(value, listed_in(lines))}")
+        elif kind in BUS_KINDS and value != OPEN and not bus_name(value):
+            errors.append(f'line {n}: {kind} "{value}" is not a bus name')
+        elif kind == "policy" and value != OPEN and not re.match(r"^[^.=]+\.[^=]+=[^!]", value):
+            errors.append(f'line {n}: policy "{value}" is not SUBSYSTEM.KEY=VALUE')
         elif kind == "portal-service" and value == OPEN:
             errors.append(f"line {n}: portal-service takes no {OPEN}: list each")
         elif kind.startswith("portal") and value != OPEN and (not value.startswith("org.freedesktop.portal.")
@@ -137,7 +191,7 @@ def lint(image, data):
         print("flatpak-ceiling: the TEST image carries no ceiling file", file=sys.stderr)
         return 1
     opens, errors = parse(data)
-    listed = {tuple(l.split(" ", 1)) for l in data.decode("ascii", "replace").split("\n")[1:] if " " in l and not l.startswith("#")}
+    listed = {tuple(l.split(" ", 1)) for l in data.decode("latin-1").split("\n")[1:] if " " in l and not l.startswith("#")}
     if ("socket", "fallback-x11") in listed and ("socket", "x11") not in listed:
         errors.append("socket fallback-x11 gives X11 to an app that does not ask for Wayland: list x11 too, or neither")
     for value in ("inherit-wayland-socket", OPEN):
@@ -241,6 +295,27 @@ def self_test():
         ("unknown name", "test", good + b"socket nonsense\n", 1),
         ("two spaces", "test", good + b"shared  network\n", 1),
         ("no final newline", "test", good + b"shared network", 1),
+        ("own-for", "product", good + b"own-for org.example.App org.example.Other.*\n", 0),
+        ("own-for without a name", "test", good + b"own-for org.example.App\n", 1),
+        ("own-for with three words", "test", good + b"own-for org.example.App org.example.A org.example.B\n", 1),
+        ("own-for OPEN-ANY", "test", good + b"own-for org.example.App OPEN-ANY\n", 1),
+        ("own-for the keyring", "test", good + b"own-for org.example.App org.freedesktop.secrets\n", 1),
+        ("own-for a family over the keyring", "test", good + b"own-for org.example.App org.freedesktop.*\n", 1),
+        ("own-for a sound card", "test", good + b"own-for org.example.App org.freedesktop.ReserveDevice1.Audio0\n", 1),
+        ("own-for all of KDE", "test", good + b"own-for org.example.App org.kde.*\n", 1),
+        ("own-for one of KDE's", "product", good + b"own-for org.example.App org.kde.kmail\n", 0),
+        ("own-for a portal", "test", good + b"own-for org.example.App org.freedesktop.portal.Desktop\n", 1),
+        ("own-for a name the list talks to", "test", good + b"talk org.example.Service\nown-for org.example.App org.example.Service\n", 1),
+        ("own-for every player", "test", good + b"own-for org.example.App org.mpris.MediaPlayer2.*\n", 1),
+        ("own-for one player", "product", good + b"own-for org.example.App org.mpris.MediaPlayer2.example\n", 0),
+        ("own-for a name too long", "test", good + b"own-for org.example.App org." + b"a" * 256 + b"\n", 1),
+        ("own-for an id too long", "test", good + b"own-for org.example." + b"a" * 256 + b" org.example.Other\n", 1),
+        ("not a bus name", "test", good + b"talk org..Example\n", 1),
+        ("a family as a bus name", "product", good + b"talk org.example.*\n", 0),
+        ("policy without a subsystem", "test", good + b"policy Test=one\n", 1),
+        ("policy", "product", good + b"policy Test.key=one\n", 0),
+        ("a comment in another script", "product", good + "# \u00e9t\u00e9\n".encode(), 0),
+        ("larger than 1 MiB", "test", good + b"#" * (1024 * 1024) + b"\n", 1),
         ("wrong header", "test", good.replace(b" 1\n", b" 2\n", 1), 1),
         ("tab", "test", good + b"shared\tnetwork\n", 1),
     ]
