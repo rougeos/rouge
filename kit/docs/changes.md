@@ -63,6 +63,34 @@ Each entry says what changed, and one of:
   "After a crash"). `crashedRun()`, `forgetCrash(run)` and `currentRun()` from `@rouge-kit/react`.
 - **New: an `activate` launch has `isByPress`,** true when a person asked for it. A test that compares a
   launch whole now sees the field.
+- **New: on a USB stick an item is known to be the same while the app holds it** (`@rouge-kit/fs`,
+  T2037; [README](../packages/fs/README.md#holdentriesdirectory-names--signal-)). `holdEntries` gives
+  held items that `item` of a move, a copy and the Trash takes, also on FAT and exFAT. When an eject
+  begins: stop copies, close watchers and handles, then
+
+  ```ts
+  await releaseHeld(stickDirectory);
+  await stickDirectory.close();
+  ```
+
+- **Act, if the app words `invalidName`** (T2037): on a FAT or exFAT disk a name with `:` and the like
+  now answers `invalidName` with `reason: "fileSystem"`. Say to the person something like "This disk
+  doesn't allow : in names" rather than that the name is empty or has a `/`. Before, it said
+  `unsupported` or `failed`. `createFolder` works on such a disk too, and `renameWithoutReplacing`
+  changes the case of a name there (README, for `leftAs`).
+- **Note: the shapes of Chinese, Japanese and Korean characters follow the list of languages the person
+  reads** (T2093; [README](../packages/intl/README.md)). An app has nothing to do. Its words follow the
+  person's language as before.
+- **New, not for use yet: `LiveDb.openState`, for an app's window state, saved on a full disk too**
+  (T2063, D554). Wait with it: when two of the app's programs or connections make the database at the
+  same moment on a full disk, one can remove what the other has just made. The repair comes next, and
+  its entry here says "Act". Which state belongs there: what may be lost with the machine (windows, open folders, panel
+  sizes). Settings and drafts do not: they stay in `data/`, with their history.
+  - It answers `{ db, path, isNew }`, or `{ reason }`: `noFolder`, `noRoom` or `inUse`. An app goes on
+    with its state in memory.
+  - `isDiskFull(error)` says that a write failed because the disk is full, of any of our databases.
+  - `appFolders()` has a fourth folder, `reserved`: a stand-in of `AppFolders` needs the field.
+  - The rules: [app-structure.md](app-structure.md), "The app's small state".
 - **New: what the computer plays, as four levels, and a source read only some of the time**
   (T1614). `useSystemValue(sound.levels)` gives four numbers from 0 to 1, low to high, some twenty
   times a second; the sound is recorded for as long as something watches. `useSystemValue` now takes

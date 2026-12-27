@@ -410,6 +410,10 @@ Quit, sign-out, restart, forced close and an unknown exit do not trigger the off
 
 Recheck the window before opening it through either path. When a Close deletion failed, a simulated late desktop request reopened Plans by placement alone. The desktop normally removes an offer when the window appears. We have not seen it send that late request. If saving the restored window’s new owner and deleting its row on Close both failed, even the recovery offer could include Plans again. Keep uncertain rows and leave those folders closed.
 
+In T2105 the trial immediately excluded the closing window from both paths and recorded Close separately before attempting to delete the saved row. When deletion failed, the recorded Close still kept Plans closed after restart. Reports could reopen, as could a new window in the same position.
+
+**Still open.** If Files could save neither the new owner nor the Close and could not delete the row, the surviving data matched a crash with both folders still open. A restart could offer both again. The trial also skipped older windows without a recorded owner while preserving their rows. Check how to handle those windows and what evidence can survive a failed write before adopting this approach.
+
 ### Folder sort options
 
 **Decided in [D546](../decisions/D546-files-folder-sort.md) (T637).** The default for all folders is Name A–Z. Downloads starts with a visible Date Modified override, newest first. People can change or clear it like any other folder’s override. **Reset to Default** returns even Downloads to Name A–Z. Show when an override applies.

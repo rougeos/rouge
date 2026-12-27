@@ -17,11 +17,12 @@ method GetTimes() -> (battery: int, plugged: int, may_set: bool)
 
 # One time or both; the one not named stays as it is (where the saved setting
 # cannot be used, it becomes the image's). From 180 to 86400; 0 for
-# plugged, not for battery. An administrator may (a member of wheel, outside a
-# sandbox).
+# plugged, not for battery. An administrator may, outside a sandbox. Who is one
+# is asked anew at each call.
 method SetTimes(battery: ?int, plugged: ?int) -> ()
 
 # The times now, then again when they change (must be called with more: true).
+# may_set is as at that moment. When it alone changes there is no message.
 # A watcher gets the newest times, not each value in between, and keeps its
 # sending side open: closing it, or sending more, ends the watch.
 method Watch() -> (battery: int, plugged: int, may_set: bool)

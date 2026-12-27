@@ -160,9 +160,6 @@ export async function startFiles(
       get: cache.get.bind(cache),
       preload: cache.preload.bind(cache),
       readThumbnail: cache.readThumbnail.bind(cache),
-      observeDetails: cache.observeDetails.bind(cache),
-      sortReading: cache.sortReading.bind(cache),
-      subscribeSort: cache.subscribeSort.bind(cache),
       subscribe(path: string, notify: () => void) {
         // Session end can run between a render and its passive subscription.
         if (finished) {

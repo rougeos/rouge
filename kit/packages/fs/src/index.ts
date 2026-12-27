@@ -4,6 +4,8 @@ export type { CopyOptions, CopyProgress, CopyResult } from "./copyWithoutReplaci
 export { createFolder } from "./createFolder.ts";
 export type { CreateFolderOptions, CreateFolderResult } from "./createFolder.ts";
 export type { EntryName, ItemOptions, OpenDirectory } from "./entry.ts";
+export { holdEntries } from "./holdEntries.ts";
+export type { EntryHold, HeldItem, Hold, HoldOptions, ItemHold, Still } from "./holdEntries.ts";
 export { identifyEntries } from "./identifyEntries.ts";
 export type { DirectoryIdentities, EntryIdentity, Identity } from "./identifyEntries.ts";
 export { linkedFolders } from "./linkedFolders.ts";
@@ -19,5 +21,6 @@ export { putBack } from "./putBack.ts";
 export type { PutBackResult } from "./putBack.ts";
 export { readTrashRecord } from "./readTrashRecord.ts";
 export type { TrashRecord, TrashRecordResult } from "./readTrashRecord.ts";
+export { releaseHeld } from "./releaseHeld.ts";
 export { renameWithoutReplacing } from "./renameWithoutReplacing.ts";
 export type { RenameResult } from "./renameWithoutReplacing.ts";

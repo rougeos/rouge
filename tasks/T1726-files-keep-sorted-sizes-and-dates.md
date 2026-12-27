@@ -5,8 +5,8 @@ status: in-progress
 owner: Files listing agent
 area: apps
 created: 2026-12-26
-updated: 2026-12-27T14:11Z
-blocked: Waiting for the joint run with T1133 and T2076, then verify the shared reader on main.
+updated: 2026-12-27T15:47Z
+blocked: The first Kit 42 run caught missing dates and sizes on the first frames. Waiting for the corrected List, both Linux targets and the shared reader on main.
 parent: T1133
 ---
 
@@ -55,3 +55,4 @@ Prepare the shared folder reading List needs for date and size order. Use T1479 
   - The generated cache controls timing. This comparison does not exercise Linux folder notifications.
 - 2026-12-27T14:11Z The shared reader and its Files tests are in signed 8976cc914 with T1133. My combined replay with T2076 passed. Verify both Linux targets in the joint run before landing.
 - 2026-12-27T14:11Z blocked: Waiting for the joint run with T1133 and T2076, then verify the shared reader on main.
+- 2026-12-27T15:47Z blocked: The first Kit 42 run caught missing dates and sizes on the first frames. Waiting for the corrected List, both Linux targets and the shared reader on main.
