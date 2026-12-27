@@ -243,11 +243,15 @@ class VM:
             raise RuntimeError(f"{command}: {r['error'].get('desc')}")
         return r["return"]
 
-    def plug(self, name, image, *, serial, read_only=False, write_rate=None):
+    def plug(self, name, image, *, serial, read_only=False, write_rate=None, bad_sector=None):
         """Plug a USB stick in: IMAGE (raw) with that serial number. With
-        WRITE_RATE it takes no more than so many bytes a second. Needs usb=True."""
+        WRITE_RATE it takes no more than so many bytes a second; writing to
+        BAD_SECTOR fails. Needs usb=True."""
         disk = {"driver": "raw", "read-only": read_only,
                 "file": {"driver": "file", "filename": image, "read-only": read_only}}
+        if bad_sector:
+            disk = {"driver": "blkdebug", "image": disk, "inject-error": [
+                {"event": "none", "iotype": "write", "sector": bad_sector, "errno": 5, "once": False}]}
         if write_rate:
             self.qmp("object-add", **{"qom-type": "throttle-group", "id": f"{name}-rate",
                                       "limits": {"bps-write": write_rate}})

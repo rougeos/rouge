@@ -8584,21 +8584,25 @@ def t_external_disks():
             "second is waited for, and that second does not end a real write-out: 60 MB on a disk of 10 MB/s are whole after the "
             "eject, with the disk pulled out at once. What a program had been told is written is whole after a disk is pulled "
             "out during a write, and its folders are cleaned away. A disk put back has a new number. While the old disk's device "
-            "is held open the next disk does not get its name. A read-only disk opens read-only")
+            "is held open the next disk does not get its name. A read-only disk opens read-only. Under the design's text files a "
+            "volume's folder has a new name at every opening, a file handed to an app ends with the opening, and a disk "
+            "exchanged during a sleep is a new one")
     guest = os.path.join(os.path.dirname(os.path.abspath(__file__)), "external-disks-guest.py")
     slow = 10_000_000
     img = {}
     data = "EBD0A0A2-B9E5-4433-87C0-68B6B72699C7"  # what other systems give a data partition
     for name, table in {"two": f"label: gpt\nsize=512MiB, type={data}\ntype={data}\n",
                         "a": "label: dos\ntype=c\n", "b": "label: dos\ntype=c\n",
-                        "odd": "label: dos\nsize=64MiB, type=7\ntype=83\n"}.items():
+                        "odd": "label: dos\nsize=64MiB, type=7\ntype=83\n", "bad": "label: dos\ntype=7\n", "in": ""}.items():
         img[name] = os.path.join(A.work, f"g29-{name}.img")
         with open(img[name], "wb") as f:
             f.truncate((3 << 30) if name == "two" else (128 << 20))
-        sh("sfdisk", "-q", img[name], input=table)
-    serial = {"two": "TWO01", "a": "AAA01", "b": "BBB01", "odd": "ODD01"}
+        if table:
+            sh("sfdisk", "-q", img[name], input=table)
+    serial = {"two": "TWO01", "a": "AAA01", "b": "BBB01", "odd": "ODD01", "bad": "BAD01"}
     said, order, t0 = {}, [], time.time()
-    v = vm(overlay("G29"), "G29", usb=True)
+    v = vm(overlay("G29"), "G29", usb=True, extra_args=[
+        "-drive", f"file={img['in']},if=none,format=raw,id=inside", "-device", "virtio-blk-pci,drive=inside,serial=IN01"])
 
     def g(cmd, timeout=300):
         _, out = v.run(f"python3 -I /run/g29/external-disks-guest.py {cmd} 2>&1", timeout=timeout)
@@ -8614,6 +8618,19 @@ def t_external_disks():
     def plug(name, **kw):
         v.plug(name, img[name], serial=kw.pop("serial", serial[name]), **kw)
 
+    def asleep(meanwhile=lambda: None):
+        """One sleep, ended by a key on the serial port as in SR1."""
+        how = "it did not stay asleep: what was to happen in the sleep did not"
+        try:
+            v.run("systemctl start systemd-suspend.service", timeout=20)
+        except vmtest.Timeout:
+            meanwhile()
+            time.sleep(2)
+            v.send("\n")
+            how = "ended by a key"
+        v.run("sleep 3", timeout=60)
+        order.append(f"=== a sleep, {how}  [{time.time() - t0:.0f} s]")
+
     ended = ""
     try:
         v.start()
@@ -8621,11 +8638,13 @@ def t_external_disks():
         v.run("mkdir -p /run/g29 && chmod 755 /run/g29", check=True)
         push_file(v, guest, "/run/g29/external-disks-guest.py")
         g("setup", timeout=600)
-        for name, volumes in (("two", "vfat:DATA exfat:MORE"), ("a", "vfat:SAME"), ("b", "vfat:SAME"), ("odd", "broken:BROKEN luks:SECRET")):
+        for name, volumes in (("two", "vfat:DATA exfat:MORE"), ("a", "vfat:SAME"), ("b", "vfat:SAME"), ("odd", "broken:BROKEN luks:SECRET"),
+                              ("bad", "exfat:BAD")):
             plug(name)
             g(f"make {serial[name]} {volumes}")
             v.unplug(name)
         g("users-of-udisks")
+        g("internal")
         g("early")
         # Two volumes on one disk.
         plug("two")
@@ -8668,6 +8687,9 @@ def t_external_disks():
         plug("odd")
         g("odd")
         v.unplug("odd")
+        plug("bad", bad_sector=(64 << 20) // 512)
+        g("bad")
+        v.unplug("bad")
         # A slow disk: closed in time, and pulled out while it is being closed.
         plug("two", write_rate=slow)
         g("slow")
@@ -8693,9 +8715,22 @@ def t_external_disks():
         g("files")
         plug("a")
         g("form")
+        # Single files handed to an app: they end with the opening.
+        g("grant-first")
         v.unplug("a")
+        g("settled")
         plug("b")
-        g("form-next")
+        g("grant-next")
+        v.unplug("b")
+        # A sleep with a volume open: the same disk, then another in its place.
+        v.run("echo enabled > /sys/class/tty/ttyS0/power/wakeup")
+        plug("a")
+        g("sleep-open sleep")
+        asleep()
+        g("slept sleep")
+        g("sleep-open swap")
+        asleep(lambda: (v.unplug("a"), plug("b", serial=serial["a"])))
+        g("slept swap")
         v.unplug("b")
         v.poweroff()
     except (vmtest.Timeout, RuntimeError) as e:
@@ -8705,7 +8740,7 @@ def t_external_disks():
     refused = r"NotAuthorized(CanObtain)?: .*"
     want = {
         "behind-open": refused, "behind-eject": refused, "behind-format": refused, "behind-close": refused,
-        "behind-reads": r"[12]: .*Permission denied.*", "system-disk-open": refused,
+        "behind-reads": r"[12]: .*Permission denied.*", "internal-open": refused, "internal-format": refused,
         "open-1": r"ok: /run/media/ann/DATA .*", "open-2": r"ok: /run/media/ann/MORE .*",
         "seen-by-running": r"sees /run/media/ann/.*TWO01-.*",
         "busy-close-1": r"ok: .*", "busy-close-2": r"DeviceBusy: .*", "busy-eject": r"DeviceBusy: .*",
@@ -8713,13 +8748,19 @@ def t_external_disks():
         "closing-lets-go": r"ok: .*", "closing-stays": r"DeviceBusy: .*", "closing-stays-left": r"/run/media/ann/DATA",
         "forced-eject": r"(?!ok).*", "forced-eject-after": r"ok: .*",
         "pull-mounts": r"unmounted by the disk service; left behind: \[\]", "pull-writer": r"stopped at (write|writing out): .*",
-        "back-data": r"(\d+) of \1 MB whole.*", "back-held-folder": r"who.txt from the held folder: (?!TWO01).*",
+        "back-data": r"(\d+) of \1 MB whole.*",
         "stale-open": r"ok: .*", "bound-refused": r".*: gone",
         "pin-stale-open": r"(?!ok).*", "readonly-write": r"1: .*Read-only file system",
-        "slow-close": r"ok: .*", "whole": r"60 of 60 MB whole.*", "slow-eject": r"ok: .*",
-        "form-person-open": r"(?!ok).*", "form-open": r"ok: /run/media/ann/[0-9a-f]{8}-\d+-p1 .*", "form-format": refused,
+        "slow-close": r"ok: .*", "slow-errors": "0", "bad-errors": r"[1-9]\d*", "cut-disk": r"gone; not mounted",
+        "portal-close-taken": r"ok: .*", "change-behind-close": r"ok: .*", "whole": r"60 of 60 MB whole.*", "slow-eject": r"ok: .*",
+        "form-person-open": r"(?!ok).*", "form-open": r"ok: /run/media/ann/[0-9a-f]{8}-\d+-p1-\d+ .*", "form-format": refused,
         "form-internal": refused, "form-raw-read": r"512", "form-raw-write": r".*Permission denied.*",
-        "form-raw-internal": r"(?!512).*Permission denied.*", "form-next-open": r"ok: /run/media/ann/[0-9a-f]{8}-\d+-p1 .*",
+        "form-raw-internal": r"(?!512).*Permission denied.*", "form-again-name": "new",
+        "grant-works": r"reads: .*", "grant-unread-next": r"ended: .*", "grant-read-next": r"ended: .*",
+        "grant-fresh-works": r"reads: .*", "grant-unread-after-fresh": r"ended: .*", "grant-read-after-fresh": r"ended: .*",
+        "grant-reopen-name": "new", "grant-fresh-reopened": r"ended: .*", "grant-kept-reopened": r"ended: .*", "grant-newest-works": r"reads: .*",
+        "sleep-rule": "0", "sleep-slept": "1", "swap-slept": "1", "swap-number": r".*: a new attachment", "swap-folder": r"gone; .*",
+        "swap-held": r"who.txt from the held folder: (?!BBB01).*",
     }
     wrong = [f"{k}: {said.get(k)!r}, not {w}" for k, w in want.items() if not re.fullmatch(w, said.get(k) or "", re.S)]
     was, now = (re.search(p, said.get("back-number", "")) for p in (r"number (\d+), is", r"is \w+ number (\d+)"))

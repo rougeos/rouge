@@ -33,10 +33,11 @@ ME = f"{RUN}/external-disks-guest.py"
 ANN, BOB = "ann", "bob"
 VT = {BOB: 8, ANN: 9}
 PASSWORD = "g29-trial-12345"
+APP = "org.example.App"  # the app a file is handed to; it need not be installed
 SERVICE = "rouge-example"  # stands in for the service's own user
 UD = "/org/freedesktop/UDisks2"
 FS, DRIVE, BLOCK = (f"org.freedesktop.UDisks2.{x}" for x in ("Filesystem", "Drive", "Block"))
-METHODS = {"Mount": FS, "Unmount": FS, "Eject": DRIVE, "PowerOff": DRIVE, "Format": BLOCK}
+METHODS = {"Mount": FS, "Unmount": FS, "Eject": DRIVE, "PowerOff": DRIVE, "Format": BLOCK, "Rescan": BLOCK}
 
 
 def sh(cmd, timeout=120, env=None):
@@ -417,6 +418,21 @@ def early():
     wait(lambda: "watching" in log_of(ANN, "watch"), 10)
 
 
+def errors(d):
+    """How many commands the disk has answered with an error (told to everybody)."""
+    return int(read(f"/sys/block/{d}/device/ioerr_cnt", "0"), 16)
+
+
+def internal():
+    """A disk inside the computer that nothing uses yet."""
+    d = os.path.basename(os.path.realpath("/dev/disk/by-id/virtio-IN01"))
+    rc, o = sh(f"mkfs.vfat -n INTERNAL /dev/{d}; udevadm settle")
+    wait(lambda: FS in objects().get(f"{UD}/block_devices/{d}", {}), 10, 0.2)
+    say("internal-listed", "a disk inside the computer", f"system={objects()[f'{UD}/block_devices/{d}'][BLOCK]['HintSystem']}")
+    ask("internal-open", ANN, d, "Mount")
+    ask("internal-format", ANN, d, "Format", type="empty")
+
+
 def show(d, o=None):
     """A disk as udisks lists it."""
     o = o or objects()
@@ -447,8 +463,6 @@ def open_two():
     say("system-disk-mark", "udev's mark of the disk we started from", "; ".join(marks) + f"; {d}: root-disk="
         + props(d).get("ID_PART_GPT_AUTO_ROOT_DISK", "-"))
     say("system-disk-listed", "root: the system's disk", show(root))
-    esp = sh("lsblk -nro KNAME,PARTTYPENAME | awk '/EFI/ {print $1; exit}'")[1]
-    ask("system-disk-open", ANN, esp, "Mount")
     ask("behind-open", BOB, f"{d}1", "Mount")
     ask("behind-eject", BOB, d, "PowerOff")
     ask("behind-format", BOB, f"{d}1", "Format", type="empty")
@@ -688,6 +702,7 @@ def slow():
     """60 MB not written out yet, on a disk that takes 10 MB a second, and a
     program that reads and lets go in time: the second is for readers only."""
     d = ready("TWO01", 2)
+    before = errors(d)
     p = ask("slow-open", ANN, f"{d}2", "Mount")[1]
     say("slow-write", "ann: 60 MB", person(ANN, "big", f"{p}/slow.bin", 60)[1])
     sh(f"rm -f {RUN}/{ANN}/closing")
@@ -706,7 +721,20 @@ def slow():
         time.sleep(1)
     say("slow-progress", "each second: what can be read of the device", "; ".join(lines))
     say("slow-close", "ann: told, then closed; 1 s to let go", log_of(ANN, "closer"))
+    say("slow-errors", "errors the disk has reported since it was opened", errors(d) - before)
     finish("slow-eject", d, "TWO01")
+
+
+def bad():
+    """A disk that fails to write one place in the middle."""
+    d = ready("BAD01")
+    p = ask("bad-open", ANN, f"{d}1", "Mount")[1]
+    before, t = errors(d), time.time()
+    say("bad-write", "ann: 80 MB", person(ANN, "big", f"{p}/bad.bin", 80)[1])
+    ask("bad-close", ANN, f"{d}1", "Unmount")
+    say("bad-errors", "errors the disk has reported since it was opened", errors(d) - before)
+    say("bad-kernel", "the kernel", kernel(t) or "nothing")
+    finish("bad-eject", d, "BAD01")
 
 
 def whole():
@@ -756,10 +784,18 @@ def portal():
     ask("portal-close-open", ANN, f"{d}2", "Unmount")
     stop(ANN, "reader")
     say("portal-close-after", "ann: told, then closed, once the app has let go",
-        person(ANN, "closer", f"{UD}/block_devices/{d}2", 5.0)[1])
-    say("portal-after", "the handed file once the volume is closed", person(ANN, "sh", f"cat {doc} 2>&1")[1])
+        person(ANN, "closer", f"{UD}/block_devices/{d}2", 1.0)[1])
+    take_back("portal-take-back", f"{p}/report.txt")
+    say("portal-close-taken", "ann: the same, once the file is taken back from the portal",
+        person(ANN, "closer", f"{UD}/block_devices/{d}2", 1.0)[1])
+    say("portal-after", "the handed file after that", person(ANN, "sh", f"cat {doc} 2>&1")[1])
     if not mount_of(f"{d}2"):
         ask("portal-reopen", ANN, f"{d}2", "Mount")
+
+
+def take_back(name, path):
+    say(name, f"ann: takes {os.path.basename(path)} back from the portal",
+        person(ANN, "sh", f"flatpak document-unexport {shlex.quote(path)} 2>&1")[1])
 
 
 def behind():
@@ -793,16 +829,17 @@ ACTION=="remove", GOTO="g29_end"
 SUBSYSTEMS=="usb", ENV{{G29_EXTERNAL}}="1"
 ENV{{G29_EXTERNAL}}!="1", GOTO="g29_end"
 GROUP="{SERVICE}", MODE="0640"
+ENV{{DEVTYPE}}=="disk", ENV{{ID_PART_GPT_AUTO_ROOT_DISK}}!="1", ATTR{{../../../../../../power/persist}}="0"
 ENV{{ID_FS_USAGE}}!="filesystem", GOTO="g29_end"
 PROGRAM!="/usr/bin/head -c 8 /proc/sys/kernel/random/boot_id", GOTO="g29_end"
 ENV{{G29_LABEL}}="$env{{ID_FS_LABEL_ENC}}"
-ENV{{ID_FS_LABEL_ENC}}="%c-$env{{DISKSEQ}}-p$env{{PARTN}}"
+ENV{{ID_FS_LABEL_ENC}}="%c-$env{{DISKSEQ}}-p$env{{PARTN}}-$env{{SEQNUM}}"
 LABEL="g29_end"
 ''',
         "/run/polkit-1/rules.d/10-g29.rules": f'''polkit.addRule(function(action, subject) {{
     if (action.id.indexOf("org.freedesktop.udisks2.") != 0 || subject.user == "root") return polkit.Result.NOT_HANDLED;
     if (subject.user == "{SERVICE}" && action.lookup("drive.removable") == "true" &&
-        /\\.(filesystem-mount-other-user|filesystem-unmount-others|(eject-media|power-off-drive)(-other-seat)?)$/.test(action.id))
+        /\\.(filesystem-mount-other-user|filesystem-unmount-others|rescan|(eject-media|power-off-drive)(-other-seat)?)$/.test(action.id))
         return polkit.Result.YES;
     return polkit.Result.NO;
 }});
@@ -832,13 +869,29 @@ exfat_defaults=uid=$UID,gid=$GID,iocharset=utf8,errors=remount-ro,dmask=0077,fma
     say("files-loaded", "the four text files", f"{rc} {o} start {boot}")
 
 
+def form_open(name, dev, **options):
+    """A volume opened as the service would: looked at again, so that its folder
+    gets a new name, then opened for Ann."""
+    ask(f"{name}-look", "service", dev, "Rescan")
+    return ask(name, "service", dev, "Mount", **{"as-user": ANN, **options})[:2]
+
+
+def form_close(name, dev, limit=5):
+    t = time.monotonic()
+    while True:
+        end = ask(name, "service", dev, "Unmount")[0]
+        if end != "DeviceBusy" or time.monotonic() - t > limit:
+            return end
+        time.sleep(0.5)
+
+
 def form():
     """The same disk under those files, asked by the service's stand-in."""
     d = ready("AAA01")
     ask("form-person-open", ANN, f"{d}1", "Mount")
-    if ask("form-exec", "service", f"{d}1", "Mount", **{"as-user": ANN, "options": "exec"})[0] == "ok":
-        ask("form-exec-close", "service", f"{d}1", "Unmount")
-    end, p, _ = ask("form-open", "service", f"{d}1", "Mount", **{"as-user": ANN})
+    if form_open("form-exec", f"{d}1", options="exec")[0] == "ok":
+        form_close("form-exec-close", f"{d}1")
+    end, p = form_open("form-open", f"{d}1")
     if end == "ok":
         m = mount_of(f"{d}1") or ("", "", "")
         st, f = os.stat(p), os.stat(f"{p}/who.txt")
@@ -847,24 +900,89 @@ def form():
         say("form-reads", "ann: reads and writes there", person(ANN, "sh", f"cat {p}/who.txt && echo x > {p}/new.txt && echo wrote")[1])
         say("form-run", "ann: runs a program from it", person(ANN, "sh", f"cp /usr/bin/true {p}/true; {p}/true && echo ran")[1])
     ask("form-format", "service", f"{d}1", "Format", type="empty")
-    esp = sh("lsblk -nro KNAME,PARTTYPENAME | awk '/EFI/ {print $1; exit}'")[1]
-    ask("form-internal", "service", esp, "Mount", **{"as-user": ANN})
-    for what, cmd in (("form-raw-read", f"head -c 512 /dev/{d} | wc -c"), ("form-raw-write", f"dd if=/dev/zero of=/dev/{d} count=1"),
-                      ("form-raw-internal", f"head -c 512 /dev/{esp} | wc -c")):
+    inside = os.path.basename(os.path.realpath("/dev/disk/by-id/virtio-IN01"))
+    ask("form-internal", "service", inside, "Mount", **{"as-user": ANN})
+    for what, cmd in (("form-raw-read", f"wc -c < <(head -c 512 /dev/{d})"), ("form-raw-write", f"dd if=/dev/zero of=/dev/{d} count=1"),
+                      ("form-raw-internal", f"wc -c < <(head -c 512 /dev/{inside})")):
         say(what, f"service: {cmd}", sh(f"setpriv --reuid={SERVICE} --regid={SERVICE} --clear-groups bash -c {shlex.quote(cmd)}")[1])
-    if end == "ok":
-        notes(form=[p, seq(d)])
-        ask("form-close", "service", f"{d}1", "Unmount")
-    ask("form-eject", "service", d, "PowerOff")
+    form_close("form-close", f"{d}1")
+    again = form_open("form-again", f"{d}1")[1]
+    say("form-again-name", "the folder's name at the second opening of the same disk", "new" if again != p else "the same")
 
 
-def form_next():
-    """A second disk with the same label, after the first."""
+def hand(name, path):
+    """Ann hands one file to an app through the document portal; the app's path."""
+    rc, o = person(ANN, "sh", f"flatpak document-export --app={APP} -r {shlex.quote(path)} 2>&1")
+    doc = (re.findall(r"/run/user/\S+", o) or [""])[-1].replace("/doc/", f"/doc/by-app/{APP}/", 1)
+    say(name, f"ann: hands {os.path.basename(path)} to an app", doc or o)
+    return doc
+
+
+def grant(name, doc):
+    rc, o = person(ANN, "sh", f"cat {shlex.quote(doc or '/none')} 2>&1")
+    say(name, "the app reads the file it was handed", f"reads: {o[3:]}" if o.startswith("0:") else f"ended: {o.rsplit(': ', 1)[-1]}")
+
+
+def grant_first():
+    """Files of the first disk handed over: one is read, one is not."""
+    d = ready("AAA01")
+    if not mount_of(f"{d}1"):
+        form_open("grant-open", f"{d}1")
+    p = mounted(f"{d}1")
+    unread, was_read = hand("grant-unread", f"{p}/report.txt"), hand("grant-read", f"{p}/who.txt")
+    grant("grant-works", was_read)
+    notes(grants=[unread, was_read, p])
+
+
+def grant_next():
+    """The next disk is there: same label, same names of files."""
+    unread, was_read, p = notes()["grants"]
     d = ready("BBB01")
-    p = ask("form-next-open", "service", f"{d}1", "Mount", **{"as-user": ANN})[1]
-    say("form-next", "the folder of the last disk, and of this one with the same label", f"{notes().get('form', ['none'])[0]}; {p}")
-    ask("form-next-close", "service", f"{d}1", "Unmount")
-    ask("form-next-eject", "service", d, "PowerOff")
+    now = form_open("grant-next-open", f"{d}1")[1]
+    say("form-next", "the folder of the last disk, and of this one with the same label", f"{p}; {now}")
+    grant("grant-unread-next", unread)
+    grant("grant-read-next", was_read)
+    fresh = hand("grant-fresh", f"{now}/report.txt")
+    grant("grant-fresh-works", fresh)
+    grant("grant-unread-after-fresh", unread)
+    grant("grant-read-after-fresh", was_read)
+    # The same disk closed and opened again, with one file still handed over.
+    kept = hand("grant-kept", f"{now}/who.txt")
+    take_back("grant-take-back", f"{now}/report.txt")
+    form_close("grant-close", f"{d}1")
+    third = form_open("grant-reopen", f"{d}1")[1]
+    say("grant-reopen-name", "the folder's name at the second opening", "new" if third != now else "the same")
+    grant("grant-kept-reopened", kept)
+    grant("grant-fresh-reopened", fresh)
+    grant("grant-newest-works", hand("grant-newest", f"{third}/who.txt"))
+    take_back("grant-newest-back", f"{third}/who.txt")
+    form_close("grant-last-close", f"{d}1")
+    ask("grant-eject", "service", d, "PowerOff")
+
+
+def sleep_open(case):
+    d = ready("AAA01")
+    if not mount_of(f"{d}1"):
+        form_open(f"{case}-open", f"{d}1")
+    person(ANN, "holder", mounted(f"{d}1"), "after", unit="after")
+    say(f"{case}-rule", "whether the kernel guesses after a sleep (power/persist)",
+        read(os.path.realpath(f"/sys/block/{d}") + "/../../../../../../power/persist"))
+    notes(sleep=[d, seq(d), mounted(f"{d}1"), int(read("/sys/power/suspend_stats/success", "0"))])
+
+
+def slept(case):
+    """After the wake: is the volume what it was."""
+    d, was, p, n = notes()["sleep"]
+    time.sleep(3)
+    say(f"{case}-slept", "sleeps since then", int(read("/sys/power/suspend_stats/success", "0")) - n)
+    now = ready("AAA01")
+    say(f"{case}-number", "the disk", f"was {d} number {was}; is {now} number {seq(now)}: {'the same' if seq(now) == was else 'a new attachment'}")
+    say(f"{case}-folder", "the volume that was open", f"{'mounted' if p in read('/proc/self/mountinfo') else 'gone'}; "
+        f"the folder is {'there' if os.path.exists(p) else 'removed'}")
+    say(f"{case}-held", "ann's program, which held the folder", log_of(ANN, "after").splitlines()[-1])
+    stop(ANN, "after")
+    if mount_of(f"{now}1"):
+        form_close(f"{case}-close", f"{now}1")
 
 
 def users_of_udisks():
