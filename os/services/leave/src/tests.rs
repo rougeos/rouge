@@ -744,6 +744,33 @@ fn nothing_else_follows_what_was_prepared() {
     assert!(f.orders().is_empty() && !f.dir.join("systemctl.args").exists());
 }
 
+/// A cancel costs the login service no question.
+#[test]
+fn a_prepared_caller_that_is_gone_is_the_end_of_it() {
+    let f = Fake::new();
+    let svc = Arc::new(f.service(30));
+    let (mut mine, mut its) = sent(&preparing(&RESTART));
+    let serving = {
+        let svc = svc.clone();
+        std::thread::spawn(move || svc.attend(&mut its, 1000, true))
+    };
+    assert_eq!(read_message(&mut mine, 4096, Duration::from_secs(60)).unwrap(), READY);
+    f.asked.lock().unwrap().clear();
+    drop(mine);
+    serving.join().unwrap();
+    assert!(f.asked.lock().unwrap().is_empty() && svc.prepared.lock().unwrap().is_empty());
+    // So is one that sent its call and closed at once.
+    let (seat, timer) = (Seat::watch(&svc.seats).unwrap(), timer(Duration::from_secs(600)).unwrap());
+    let (mine, its) = sent(&message(&RESTART));
+    drop(mine);
+    assert!(!wait(&its, 1000, &seat, &timer));
+    // One that only sends no more is there, and hears its answer.
+    let mut mine = prepared(&svc, &RESTART);
+    write_message(&mut mine, &message(&Call::SignOut), WRITE_TIME).unwrap();
+    mine.shutdown(std::net::Shutdown::Write).unwrap();
+    assert_eq!(rest(mine), [BAD_REQUEST]);
+}
+
 /// Away and back counts too: the login service says Paul each time.
 #[test]
 fn a_change_of_who_is_in_front_ends_what_was_prepared() {
@@ -766,6 +793,18 @@ fn a_change_of_who_is_in_front_ends_what_was_prepared() {
     }
     f.writes_the_seat();
     assert!(then(mine, &message(&RESTART)).is_empty());
+    // While the login service is asked, before anything is ready.
+    f.says(LINES, &[&[&format!("{SLOW}{{}}")]]);
+    f.asked.lock().unwrap().clear();
+    std::thread::scope(|t| {
+        t.spawn(|| {
+            while !f.has_asked("ListInhibitors") {
+                std::thread::sleep(Duration::from_millis(5));
+            }
+            f.writes_the_seat();
+        });
+        assert!(replies(&svc, 1000, true, sent(&preparing(&RESTART))).0.is_empty());
+    });
     assert!(f.orders().is_empty() && svc.prepared.lock().unwrap().is_empty());
     // Where the folder cannot be watched nothing is ready.
     std::fs::remove_dir_all(f.dir.join("seats")).unwrap();

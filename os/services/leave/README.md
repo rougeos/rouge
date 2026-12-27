@@ -2,7 +2,7 @@
 
 One call each, for the person at the screen (task T878). The desktop's menu calls it. The service itself can do nothing: a restart is the login service's, a sign-out the account service's.
 
-Varlink on `/run/rouge-leave/socket`, one call a connection, asked with `"more": true` because there may be a second reply:
+Varlink on `/run/rouge-leave/socket`, asked with `"more": true` because there may be a second reply. One call a connection, or `Prepare` and then the call that it prepared:
 
 - `com.rougeos.Leave.SignOut()`
 - `com.rougeos.Leave.Restart()`
@@ -22,14 +22,14 @@ The first comes at once, but for the case at the end of this section:
 | `com.rougeos.Leave.Held` `{lines: [{who, why}]}` | The system has to finish something first, a firmware update for example. Nothing passes it. `who` and `why` are the holder's own words, in the language it was written in. |
 | `com.rougeos.Leave.AdministratorNeeded` `{people: [name], more}` | Others are signed in: `people` are their account names, ten at most, and `more` is how many there are beside those. Nothing was begun. Say who it is; they can sign out first. |
 | `com.rougeos.Leave.NotAllowed` | The caller is not a program of the person at the screen, or is in a sandbox. |
-| `com.rougeos.Leave.BadRequest` | Not a call that can be read, one with a parameter it does not have, or one over 4096 bytes. After "ready": any call but the one that was prepared. |
+| `com.rougeos.Leave.BadRequest` | Not a call that can be read, one with a parameter it does not have, or one over 4096 bytes. After "ready" also `Prepare` again, or another of these calls than the one that was prepared. |
 | `com.rougeos.Leave.Failed` `{reason: "unknown"}` | The login service did not say what has to be known first, or the computer is about to sleep. Nothing was begun, and nothing was refused: offer to try again. |
 | `com.rougeos.Leave.Failed` `{reason: "refused"}` | The system refused it, or could not take it. Nothing was begun, and trying again will not help. |
 | `com.rougeos.Leave.Failed` `{reason: "notYet"}` | A stop is under way already, or nobody said whether this one was taken. It may still happen. |
 
 **When the account service stands still altogether,** the first reply takes long, since polkit waits for that service: `refused` after 25 s for a sign-out, `notYet` after 10 s for a restart, which does not come later either. The power button is left: it asks nobody.
 
-A connection that is closed without any reply met more calls at that moment than there are places for, or a service that was being stopped: try again. So a caller does not wait for "begun": the first reply can be the last. The other reasons, below, come only after "begun".
+A connection that is closed without any reply met more calls at that moment than there are places for, or a service that was being stopped, perhaps by the very restart. So nobody knows, and a caller does not send the call again by itself: if it is still there after the time in "What the caller does", counted from the call, it says so and offers to try again. Nor does it wait for "begun": the first reply can be the last. The other reasons, below, come only after "begun".
 
 At most three lines, 120 characters a text. A name without an account behind it is the account's number, and a text can be empty. **The names and texts are other people's words: show them as plain text**, never as markup or a link.
 
@@ -56,17 +56,20 @@ After "begun", when all goes well, nothing more comes: the caller ends with its 
 
 The menu closes the windows before it restarts, and each may ask whether to save. So that nobody closes everything to hear "not now", it asks before:
 
-1. It connects and sends `Prepare(what)`. The service looks at the same things as for the call itself, in the same order and by the same code. The answer is "ready", or the error that the call would get.
+1. It connects and sends `Prepare(what)`. The service looks at the same things as for the call itself, in the same order and by the same code. The answer is "ready", or the first error that the looks give. After "ready" the order itself can still be refused (`Failed`).
 2. The menu closes the windows. If the person cancels, it closes the connection: nothing has happened, and nothing is kept.
-3. It sends the call that it prepared, on the same connection, and only after it has read "ready". One message, answered as if it were the first: **everything is looked at anew**, the caller too, so `Held` and `AdministratorNeeded` can still come.
+3. It sends the call that it prepared, on the same connection, and **only after it has read "ready"**: what is sent before that is lost. One message, answered as if it were the first, one with an unknown method or without `more` too: **everything is looked at anew**, the caller too, so `Held` and `AdministratorNeeded` can still come.
 
 **The service ends the connection, without a word,**
 
 - ten minutes after `Prepare`, the time that the computer slept included;
-- when the person is no longer the one in front, though they come back at once. Also when a session behind them begins or ends;
+- when the person is no longer the one in front, though they come back at once. Also when a session behind them on that screen begins or ends;
 - when another program of the same person's prepares a call.
 
-Then nothing was begun, and the menu prepares again. So it does when the connection ends after it has sent the call and before "begun".
+What the menu does then depends on whether it has sent the call:
+
+- **Before it has sent it,** nothing was begun. It prepares again.
+- **After it has sent it, and before "begun", nobody knows.** The restart may be going on, as with a first call that ends without a reply, and the menu does the same as there: it waits, and never sends the call again by itself.
 
 "Ready" is no promise and no right, and nobody has to ask for it: a call as the first message is answered as ever.
 

@@ -36,7 +36,7 @@ use rule::Decision;
 use seat::{timer, Seat};
 use std::collections::HashMap;
 use std::fs::File;
-use std::io::Read;
+use std::io::{self, Read};
 use std::os::fd::{AsFd, AsRawFd};
 use std::os::unix::net::UnixStream;
 use std::path::{Path, PathBuf};
@@ -232,6 +232,10 @@ impl Service {
         });
         if let Err(a) = looks {
             return Some(a);
+        }
+        if seat.is_written() {
+            rouge_peer::log!("rouge-leave: uid {uid}: not prepared: somebody else may have been in front");
+            return None;
         }
         // One a person. The new one ends the old: whoever cancels and asks
         // again at once is not refused for a connection that is just closing.
@@ -446,13 +450,21 @@ impl Service {
     }
 }
 
-/// Until a prepared caller says something or is gone: true. False once the
+/// Until a prepared caller says something: true. False once it is gone, the
 /// time is over or somebody else may be in front.
 fn wait(s: &UnixStream, uid: u32, seat: &Seat, timer: &File) -> bool {
     let mut p = [timer.as_raw_fd(), seat.as_raw_fd(), s.as_raw_fd()].map(|fd| libc::pollfd { fd, events: libc::POLLIN, revents: 0 });
-    // SAFETY: three pollfds of ours. Only a signal ends it early.
-    while unsafe { libc::poll(p.as_mut_ptr(), 3, -1) } < 0 {}
-    let is_over = p[0].revents != 0 || p[1].revents != 0;
+    // SAFETY: three pollfds of ours.
+    while unsafe { libc::poll(p.as_mut_ptr(), 3, -1) } < 0 {
+        let e = io::Error::last_os_error();
+        if e.kind() != io::ErrorKind::Interrupted {
+            rouge_peer::log!("rouge-leave: uid {uid}: not prepared any more: {e}");
+            return false;
+        }
+    }
+    // A caller that closed shows more than POLLIN, one that only sends no
+    // more does not.
+    let is_over = p[0].revents != 0 || p[1].revents != 0 || p[2].revents & !libc::POLLIN != 0;
     if is_over {
         rouge_peer::log!("rouge-leave: uid {uid}: not prepared any more");
     }
