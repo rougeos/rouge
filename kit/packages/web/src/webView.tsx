@@ -111,7 +111,9 @@ export const WebView: FC<WebViewProps> = props => {
     } else if (said.is === "error") {
       handlers.current.onLoadError?.(said.url, said.message);
     } else {
-      if (said.life) setLife(said.life);
+      if (said.life) {
+        setLife(said.life);
+      }
       state.current = { ...state.current, ...said.state };
       handlers.current.onStateChange?.(state.current);
     }
@@ -119,7 +121,7 @@ export const WebView: FC<WebViewProps> = props => {
 
   useEffect(() => {
     id.current = host.webOpen(source, src, !!isTransparent, () => {
-      for (const said of JSON.parse(host.webHear(id.current)) as Said[]) hear(said);
+      (JSON.parse(host.webHear(id.current)) as Said[]).forEach(hear);
     });
     return () => host.webClose(id.current);
     // The view lives as long as the element; `src` changes are navigations (below).
@@ -128,8 +130,11 @@ export const WebView: FC<WebViewProps> = props => {
 
   const isFirst = useRef(true);
   useEffect(() => {
-    if (isFirst.current) return void (isFirst.current = false);
-    if (id.current) host.webNavigate(id.current, src);
+    if (isFirst.current) {
+      isFirst.current = false;
+    } else {
+      host.webNavigate(id.current, src);
+    }
   }, [src]);
 
   const reload = () => host.webCommand(id.current, "reload");

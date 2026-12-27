@@ -162,6 +162,33 @@ to the system to clear. `KIT_WEB_DATA` names another place.
 
 Nothing of a page lasts yet: cookies and storage are in memory, and gone when the engine ends.
 
+### What a hostile page or app can still do
+
+**A page, by what every page may do:**
+
+- Use the processor, the memory and the graphics card, as in any browser. Nothing here limits the engine's
+  memory.
+- Hold the engine's thread, or end the engine by a fault in it. The other pages of the app are then not
+  answering, or stopped, until they are reloaded.
+- Draw anything inside its own place, also something that looks like a notice or a dialog of ours. It draws
+  nothing outside it.
+- Choose its title, and the names it gives. They are plain text of a bounded length, with no other promise:
+  an app shows them as text and makes no path or command of them.
+
+**A page that took over the engine's process, besides:**
+
+- Be every page of that app: see what is typed into them, draw them, and tell any address for them. What an
+  address bar shows is the engine's word.
+- Do what the engine may do, and today that is what the app may do: both are in the app's one sandbox. The
+  line holds what comes over it; walls around the engine are a task of their own
+  ([proposals/web-view-engine.md](proposals/web-view-engine.md#3-the-sandbox)).
+- Keep the app as busy as the limits above allow, or end the line. The app goes on.
+
+**An app** sees all that a person does in the pages it shows, runs scripts in them, and can read the
+engine's files, which are its own. Nothing here guards a page from the app that shows it. So signing in with
+somebody else's account belongs in the person's browser. Another app's pages are out of its reach, as each
+app has an engine and a folder of its own.
+
 What today's engine does not do yet, so nobody builds on it: a page that opens another gets it in the same
 view (the messages carry an offer that the app answers), and neither visits, downloads nor questions are told.
 

@@ -296,7 +296,7 @@ fn an_engine_that_is_gone_stops_its_pages_and_a_reload_brings_them_back() {
 
 #[test]
 fn a_program_that_does_not_start_is_a_page_that_stopped() {
-    let engine = Engine::new("/nowhere/engine".into(), "/tmp".into());
+    let engine = Engine::new("/nowhere/engine".into(), None);
     let mut p = open(&engine, "");
     p.stands(Standing::Stopped, "no program");
     p.view.reload();
