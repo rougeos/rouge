@@ -5,7 +5,7 @@ status: in-progress
 owner: t178-room
 area: os
 created: 2026-12-27
-updated: 2026-12-27T11:12Z
+updated: 2026-12-27T11:45Z
 ---
 
 ## Goal
@@ -33,3 +33,7 @@ A person would see a computer that takes three minutes to switch off. Nobody kno
   - Shown in a small VM with a stop made to hang: the blocked tasks and all stacks are in the serial log.
   - On base/stop-hang (from main) and base/stop-hang-land (from the landing branch), test code only, for the repeats.
 - 2026-12-27T11:12Z Six repeats of part B-restart on the landing branch's image: none hung, each shut-down took 1.5 to 1.9 s (runs 52096340149 to 52096353855). So it is one in eight there so far. Ten more run with the new record of what every task waits for, five on this image and five on main's.
+- 2026-12-27T11:45Z Repeats of part B-restart so far, none hung:
+  - 6 on the landing branch's image without the capture (runs 52096340149 to 52096353855).
+  - 10 with it, 5 on each image. One (52099526147) failed only RT-B-restart: a 6.0 s sign-in on a slow runner disk, not a hang.
+  - Ten more are started.

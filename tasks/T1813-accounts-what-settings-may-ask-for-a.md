@@ -5,7 +5,7 @@ status: in-progress
 owner: os-coordinator
 area: os
 created: 2026-12-26
-updated: 2026-12-27T11:37Z
+updated: 2026-12-27T11:58Z
 parent: T863
 ---
 
@@ -159,3 +159,15 @@ The switch for a person's app data (D534, T1607) goes its own way: an administra
 - 2026-12-27T11:37Z The complete eleventh joint branch is in stage 3's branch, and the branch is pushed with no build.
   - The root tests run on GitHub from now on: run 52102661759, on 5022e294d.
   - The local run was stopped in the middle, and its mounts, devices and files are removed.
+- 2026-12-27T11:44Z On the complete merge (5022e294d): 311 unit tests of the accounts, 54 of the callers' check, 9 of the idle guard pass.
+  - The two root tests that the workflow leaves out pass in the build machine. They held 287 MiB at most.
+  - Clippy says nothing of the lines this stage wrote.
+- 2026-12-27T11:56Z The root tests are green on GitHub: run 52102661759 on 5022e294d, all three parts, 12.5 minutes.
+  - The image run of stage 3 is under way: run 52104604557 on 33508a648, with the accounts tests, G20 and G23.
+  - A first push for it started nothing: it carried an empty commit, and the workflow starts only where a file under os/ changed.
+- 2026-12-27T11:56Z Correction of a number in two entries above: 30 faults were put in on purpose, not 33.
+  - 28 were caught in the first round. The two others are caught too: one by a test that was added, one by a test that the first round had not started.
+- 2026-12-27T11:57Z Stage 3 is read and accepted by the coordinator as it stands, and is with both outside readers.
+  - Nothing in the accounts, the callers' check or the idle guard changes until their points come back.
+  - For that round: the test no_copy_of_a_password_is_left takes over 70 s of processor time in a build that is not optimized.
+- 2026-12-27T11:58Z Stage 3 (an administrator removes an account, gives and takes the right) is built on base/account-others and read by the coordinator; both outside readings run. The image run is 52104604557.

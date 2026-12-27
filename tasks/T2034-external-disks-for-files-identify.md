@@ -5,7 +5,7 @@ status: in-progress
 owner: t2034-external-disks
 area: os
 created: 2026-12-27
-updated: 2026-12-27T11:42Z
+updated: 2026-12-27T11:56Z
 parent: T2031
 ---
 
@@ -25,3 +25,12 @@ Please assess the existing disk service and session permissions with Kit. Provid
 - 2026-12-27T11:42Z assigned: t2034-external-disks
 - 2026-12-27T11:42Z Placed in the plan after the eleventh joint branch. What there is today: udisks is in the image and starts when a program asks (T322); the kernel has FAT, exFAT, NTFS, UDF and ISO 9660. An agent writes the page and tries it with disposable disks in a virtual machine; Apps and Kit see the page before anything is built.
 - 2026-12-27T11:42Z started
+- 2026-12-27T11:45Z Read the pinned disk service (udisks 2.12.0) in source: what it allows without a question, how it names disks, mounts, ejects and cleans up.
+  - A person at the screen may open, eject and power off an external disk without a question. A person behind is refused.
+  - Its calls name a path that the next disk can take over, so the page has to say how a late request is kept off a replacement.
+  - Kit's and Apps' wishes are read; the page says which are taken.
+- 2026-12-27T11:49Z The page's draft is written (build/t2034/design.md in the main checkout): sections 1 to 5 whole, the rest in outline.
+  - Recommended: a small service of ours without root in front of the disk service, which goes on doing the mounting.
+  - What is only read in source is marked so; the trial G29 comes next.
+- 2026-12-27T11:50Z Draft of the page read; the direction is accepted: a small service of ours, com.rougeos.Disks, in front of udisks. Apps and Kit have the draft. The trial with disposable disks (G29) comes next, then the page is read once more before anything is built.
+- 2026-12-27T11:56Z The trial G29 is written and pushed to the work branch: disposable USB disks, plugged in and pulled out while the machine runs, with two people signed in.

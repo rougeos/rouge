@@ -5,7 +5,7 @@ status: in-progress
 owner: t1759-installer
 area: os
 created: 2026-12-27
-updated: 2026-12-27T11:24Z
+updated: 2026-12-27T11:51Z
 parent: T1759
 ---
 
@@ -37,3 +37,4 @@ The check covers whichever system is to be installed, the stick's own or the one
   - Still to answer in this task: what a person sees when the screens' own program ends because the stick is damaged. It has to be a sentence, not an empty screen.
 - 2026-12-27T11:14Z Built: the stick is read whole before a disk is erased, and both systems are copied the same way. Unit tests pass on macOS and Linux. The screens' stand-in plays the three cases of a damaged stick. Tests in a virtual machine come next.
 - 2026-12-27T11:24Z The new tests run against the image from before this change first (run 52100141892), to see it erase the disk. The run with the new image follows.
+- 2026-12-27T11:51Z Run 52100141892, new tests on the old image: with one flipped bit the disk was erased, the failure was told as the copy's, and the next disk was offered. Of the 39 s of the last check, 38 were the room for the file system's metadata on a 62 GB disk. The new image is being built and tested.
