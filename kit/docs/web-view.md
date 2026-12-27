@@ -50,8 +50,17 @@ the surface element, so it is transformed with the page. It is cut off at the el
 whatever is around the element.
 
 **A surface is one producer's at a time.** Another one that attaches ends the hold before it, and so
-does the producer itself (`SurfaceHold::end`). From the moment that call returns nothing of the old one
-arrives: no picture, popup, cursor or caret, and no move of the focus. The last picture stays.
+does the producer itself, with `SurfaceHold::end`, or with `stop` where another hold of the same producer is
+to follow: its client is then still told of the size and the focus. From the moment that call returns nothing
+of the old one arrives: no picture, popup, cursor or caret, and no move of the focus. What it had there goes,
+but for the last picture, which stays until `clear`.
+
+**A web page has a hold of its own.** So a list that one page left open, or a message that comes late of it,
+is never over the next page of the same view. A reload keeps the last picture until the page has drawn. For
+another address it goes at once, as it would stand under that one's name.
+
+What the backend keeps for a producer, such as its buffers on the graphics card, goes with the hold. A producer
+whose pictures cannot be shown costs one line of the log a hold, not one a picture.
 
 **Resize policy.** One texel per device pixel, anchored at the top left, never stretched. While
 the element's size and the frame's size disagree (the engine is one to three frames behind a
@@ -61,17 +70,17 @@ Stretching would make the text jump in size on every step of a resize, which is 
 thin margin that lasts a few frames.
 
 **Device scale.** The element reports its size in points and the scale of its display; the
-engine renders `points × scale` pixels. A surface that takes another's place in a box that keeps
-its size (an element given another `source`, or a new element with the `testID` of the one it
-replaces, as tabs are) is told that size too, once, by the layout that first shows it.
+engine renders `points × scale` pixels, and at least one to the point. A surface that takes another's
+place in a box that keeps its size (an element given another `source`, or a new element with the `testID`
+of the one it replaces, as tabs are) is told that size too, once, by the layout that first shows it.
 
 **Input.** The element takes pointer (move, leave, buttons with click counts, the secondary
 button), wheel (precise trackpad deltas with their phases, or line deltas), keys (with the text
 they type) and focus, and hands them to the producer through `SurfaceClient::input` on the
 drawing thread. Our scrolling physics are not applied: wheel deltas go to the page, which
 scrolls itself. Tab is the page's while it has focus; when the page gives focus up
-(`focus_next`), focus moves to our next or previous element. The page's cursor is shown over the
-element. The caret rectangle for input methods is placed where the page says, within the element.
+(`focus_next`), focus moves to our next or previous element, unless it is somewhere else by then. The page's
+cursor is shown over the element. The caret rectangle for input methods is placed where the page says, within the element.
 
 **Whose the pixels are.** A producer that lends a frame for longer than the call gives a `Lent`
 with it (`present(layer, frame, lent)`). It is dropped when nothing reads the pixels any more: after
@@ -106,15 +115,16 @@ the app that started it says so.
 
 **What breaks a rule ends the line, and with it the engine, never the app.** What an app itself asks for
 is not held against the engine. An address that is too long is not opened, and the page says that it did not
-load. A script that is too long is refused to the caller. A text that is typed or pasted goes in parts, and
-a composition is cut.
+load. A script that is too long is refused to the caller. A text that is typed or pasted goes in parts, up to
+1 MiB of it, and a composition is cut.
 
 All pages are in one engine, so **no page may get to a limit that ends the line**. The engine's side stops
 each page by itself before that (`Served::say` in `serve.rs`, the same for every engine). An engine that is
 in order never meets the app's limits, in whatever order things come
 (`no_order_ends_an_engine_that_keeps_the_rules`); they are for one that a page has taken over.
 
-A text is as long as it is written on the line: a quote takes two bytes, and a control character six.
+A text is as long as it is written on the line: a quote takes two bytes, and a control character six. A
+download's name is counted in its own bytes, as a folder does.
 
 | What | The app ends the line at | What the engine's side does before | Check (`crates/web`) |
 | --- | --- | --- | --- |
@@ -123,15 +133,15 @@ A text is as long as it is written on the line: a quote takes two bytes, and a c
 | An address | 32 KiB | one that is longer is told as whose it is: `https://a.example/`, `blob:https://a.example/`, or `data:` | `an_address_is_told_whole_or_as_whose_it_is` |
 | A title, a name, a reason | 1 KiB | cut, between two letters | `a_page_at_its_limits_takes_no_other_along` |
 | Who asks | 1 KiB | the question is refused: a part of an origin is somebody else's | `what_does_not_fit_is_made_to_or_left_out` |
-| A download's name | one that is no name in a folder: with `/` or a control character, empty, `.`, `..`, or more than 255 bytes; and one with a character that cannot be seen or turns the direction of writing, as those make an ending look like another | `/` and control characters become `_`, what cannot be seen is left out, and of a long name the ending stays | the same two |
+| A download's name | one that is no name in a folder: with `/` or a control character, empty, `.`, `..`, or more than 255 bytes; and one with a character that cannot be seen or turns the direction of writing, as those make an ending look like another | `/` and control characters become `_`, what cannot be seen is left out, and of a long name the ending stays when it is 63 bytes or less | the same two |
 | Questions of a page without an answer | 17 | the ninth is refused unasked | `a_page_at_its_limits_takes_no_other_along` |
 | Pages on offer that a page opened | 17 | the ninth is not opened | the same |
 | Pages at once | 1,025; an app opens 512 | with 512 no page opens another | `there_is_an_end_to_pages_and_offers`; the engine's 512 has none |
 | Events of a page that the app has not heard | 65, or 8 MiB of all pages together | after 32, or 4 MiB of all pages, only the newest visit and the newest failure wait; questions, offers and downloads are refused | `a_page_at_its_limits_takes_no_other_along` |
 | Messages that wait for an engine that does not read | 4,097 or 8 MiB | | `the_message_after_the_most_that_wait_ends_the_line` |
 | Messages that wait for an app that does not read | (its engine ends the line) 32,769 or 64 MiB | that is room for the newest state of 512 pages and as much again; how a page is now (state, cursor, caret, list) waits once a page, whatever is said between | `an_engine_has_room_for_how_all_its_pages_are` |
-| What a person does while a page holds the engine's thread | (the same) | what is more than 2,048 messages ahead is lost, but for what lets go of a key or button | `a_page_at_its_limits_takes_no_other_along` |
-| A picture | 16,384 pixels a side, 48 Mi pixels in all, or 64 more a side than its view | it has the size that the app gave. The app gives a view that would need more fewer pixels to the point | `what_no_engine_may_do_ends_it_and_not_the_app`, `a_size_is_one_that_a_picture_can_have` |
+| What a person does while a page holds the engine's thread | (its engine ends the line) 4,097 messages, whatever their length | what is more than 2,048 messages ahead is lost, but for what lets go of a key or button | `a_page_at_its_limits_takes_no_other_along` |
+| A picture | 16,384 pixels a side, 48 Mi pixels in all, or 64 more a side than its view | it has the size that the app gave. Both sides ask one rule for it (`within` in `line/picture.rs`): at least a pixel to the point, and fewer only for a view that would need more than that | `what_no_engine_may_do_ends_it_and_not_the_app`, `a_size_is_one_that_a_picture_can_have` |
 | The page's own list | 4,096 pixels a side | a larger one is not shown | `a_page_lends_no_more_than_is_taken` |
 | Pictures of one layer that the app holds | a fourth | none is made until one is back; then the page as it is now | `a_picture_is_the_apps_until_it_gives_it_back` |
 
@@ -145,8 +155,9 @@ A text is as long as it is written on the line: a quote takes two bytes, and a c
   another page, or the next engine, asks.
 - **A file is judged before it is touched** (`line/picture.rs`), by what the kernel alone knows of it. A
   question to the file itself, closing it included, goes to its file system, and one of the engine's own may
-  never answer. So a file of another kind is closed on a thread that nobody waits for, and so is the app's end
-  of the line, with what waits in it unread.
+  never answer. So a file is asked for its name first, which the kernel keeps, and for more only when that is a
+  graphics card's buffer's. One of another kind is closed on a thread that nobody waits for, and so is the app's
+  end of the line, with what waits in it unread.
 - **A picture's file is as long as its rows need, where the rows are plain.** How a graphics card lays them
   otherwise only its driver knows: that is judged when the renderer imports the picture, which it refuses for
   a file shorter than the driver asks for. Memory is read, never mapped: a file that the engine cuts short
@@ -163,8 +174,8 @@ A text is as long as it is written on the line: a quote takes two bytes, and a c
   started.
 - **The app never waits for the engine**, at quit neither. Its drawing thread takes one lock that other
   threads take too, and nobody waits, starts a program or calls an app's code while they hold it. What does
-  wait has a thread of its own: reading the line, handing a picture to the graphics card, and starting and
-  ending the program.
+  wait has a thread of its own: one reads the line and hands pictures to the graphics card, one starts and ends
+  the program, and one more removes a folder.
 - **An engine whose app is gone ends by itself.** A thread that does nothing else reads the line, and ends
   the program within 3 s of the line's end, also while a page holds the engine's own thread.
 - **When it is gone, its pages stop**: each keeps its last picture, address and title, and comes back when
@@ -190,10 +201,12 @@ In `web` in the app's own cache folder (`~/apps/<id>/cache`), which only the per
 used when it is a link or somebody else's. Two apps never share a folder.
 
 Where an app has no folders, as in a checkout, each start of the engine makes a new one in the system's
-folder for files of the moment, and it goes with the engine: the engine removes it at its end, and the app
-does when the engine was killed. When both are killed, or the app is and its engine hangs, files may be left
-there; nothing of ours removes them later. On macOS, where the engine is in the app's process still, it is left
-to the system to clear. `KIT_WEB_DATA` names another place.
+folder for files of the moment, and it goes with the engine. The engine removes it at its end. When that was
+killed the app does, on a thread that nobody waits for. Neither follows a link, or goes deeper than 64 folders:
+what is below stays. When both are killed, or the app is and its engine hangs, files may be left there too;
+nothing of ours removes them later. On macOS, where the engine is in the app's process still, it is left
+to the system to clear. `KIT_WEB_DATA` names another place. The variables that say where are read once, when the
+app opens its first page.
 
 Nothing of a page lasts yet: cookies and storage are in memory, and gone when the engine ends.
 
@@ -225,8 +238,9 @@ engine's files, which are its own. Nothing here guards a page from the app that 
 somebody else's account belongs in the person's browser. Another app's pages are out of its reach, as each
 app has an engine and a folder of its own.
 
-What today's engine does not do yet, so nobody builds on it: a page that opens another gets it in the same
-view (the messages carry an offer that the app answers), and neither visits, downloads nor questions are told.
+What today's engine does not do yet, so nobody builds on it: a window that a page opens is the next page of the
+same view (the messages carry an offer that the app answers), for a person's press and an `http` or `https`
+address only, and neither visits, downloads nor questions are told.
 
 ## In React
 
@@ -338,7 +352,7 @@ launcher must account for it (and the reason should be found).
   mode did not ask us to take focus back in our tests.
 - **Accessibility.** The page's accessibility tree is not delivered to ours.
 - **Drag and drop, context menus, file choosers, dialogs (`alert`), permissions, downloads,
-  new windows** (opened in the same view for now).
+  new windows** (one that a person's press opens is the same view's next page for now).
 - **Input methods.** Composition and commit are forwarded; not tested with a real input method.
 - **Frame pacing.** The engine draws at the rate we set (60 by default), not in step with our
   display; external begin frames would tie the two.
