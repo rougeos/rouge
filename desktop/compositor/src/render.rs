@@ -181,8 +181,13 @@ pub type OutElem<R> = OutElems<R>;
 
 /// What a scene is built from (fields of `Comp`, borrowed apart from the
 /// backend that holds the renderer).
+#[derive(Clone)]
 pub struct SceneInput<'a> {
     pub space: &'a crate::placed::PlacedWindows,
+    /// The desktop whose windows are meant, if it is out of sight; none: the one in sight.
+    pub away: Option<crate::desktops::DesktopId>,
+    /// The desktops seen while the row moves (row.rs); none at rest.
+    pub cards: Vec<crate::row::CardAt>,
     /// Whose pass's windows are meant; none with one screen (screens.rs, `windows_shown`).
     pub of_screen: Option<ScreenId>,
     pub output: &'a Output,
@@ -251,7 +256,7 @@ where
 impl SceneInput<'_> {
     /// The windows of the pass, back to front.
     fn windows(&self) -> impl DoubleEndedIterator<Item = &Window> {
-        self.space.elements().filter(|w| self.of_screen.is_none_or(|s| crate::screens::in_pass(w, s)))
+        self.space.of(self.away).filter(|w| self.of_screen.is_none_or(|s| crate::screens::in_pass(w, s)))
     }
 }
 
@@ -266,6 +271,8 @@ macro_rules! scene_input {
         $c.lock.prepare($c.screens[screen].output.current_scale().fractional_scale());
         $crate::render::SceneInput {
             space: &$c.space,
+            away: None,
+            cards: $c.cards(screen),
             of_screen: $c.pass_of(screen),
             output: &$c.screens[screen].output,
             scale: $c.draw_scale(screen),
@@ -405,14 +412,14 @@ pub fn each_in_cursor_tree(surface: &WlSurface, mut f: impl FnMut(&WlSurface, &S
     );
 }
 
-pub fn scene<R>(r: &mut R, s: &SceneInput<'_>) -> Vec<OutElem<R>>
+pub fn scene<R>(r: &mut R, s: &SceneInput<'_>, cards: Vec<OutElem<R>>) -> Vec<OutElem<R>>
 where
     R: Renderer + ImportAll + ImportMem + RoundDraw + MaterialDraw,
     R::TextureId: Clone + Texture + Send + 'static,
 {
     let mut out = cursor(r, s, s.scale);
     tag(s, &out, "pointer");
-    out.extend(content(r, s, s.scale));
+    out.extend(content(r, s, s.scale, cards));
     out
 }
 
@@ -460,13 +467,18 @@ fn outer_filter<R: RoundDraw>(r: &mut R, s: &SceneInput<'_>, cache: &mut ShrinkC
 /// The shrink way's picture's filter set, drawn whole when it is not the
 /// one the picture was last drawn with (or that is not known).
 fn inner_filter<R: RoundDraw>(r: &mut R, s: &SceneInput<'_>, cache: &mut ShrinkCache) {
+    picture_filter(r, s, s.scale, &mut cache.picture, &mut cache.filters.inner);
+}
+
+/// The same of any picture of ours, last drawn with `was`.
+fn picture_filter<R: RoundDraw>(r: &mut R, s: &SceneInput<'_>, scale: f64, picture: &mut Picture, was: &mut Option<bool>) {
     // The client's cursor is drawn in the output's pass, never here.
-    let sh = sharp(s, s.scale, false, R::ONE_FILTER);
+    let sh = sharp(s, scale, false, R::ONE_FILTER);
     let ok = filters(r, sh);
-    if cache.filters.inner != Some(sh) {
-        cache.age = 0;
+    if *was != Some(sh) {
+        picture.age = 0;
     }
-    cache.filters.inner = ok.then_some(sh);
+    *was = ok.then_some(sh);
 }
 
 /// Whether a pass drawn at `scale` is enlarged sharp: a whole scale, and
@@ -549,19 +561,19 @@ fn whole_enlargements(s: &SceneInput<'_>, scale: f64, cursor: bool, one_filter: 
     whole
 }
 
-/// The shrink way's picture, kept between frames with its own damage
-/// tracker: a pass in which nothing changed draws nothing into it and
-/// leaves the element that shows it unchanged (its id and its commit), so
-/// that the output's pass is empty, as in the exact way. On OpenGL ES it is
-/// a texture; on pixman, pixels of our own (`PixmanPixels`) that an image is
-/// made over for each pass (no allocation a frame).
+/// A picture of ours that is drawn into and then shown, kept between frames
+/// with its own damage tracker: a pass in which nothing changed draws nothing
+/// into it and leaves the element that shows it unchanged (its id and its
+/// commit), so that the output's pass is empty, as in the exact way. On
+/// OpenGL ES it is a texture; on pixman, pixels of our own (`PixmanPixels`)
+/// that an image is made over for each pass (no allocation a frame).
 ///
 /// Smithay at our pin has no pixman picture that is both a target and a
 /// texture: its renderer binds an `Image` but takes a texture only by
 /// consuming one (`PixmanTexture::from`), and cannot bind a texture. So the
 /// pixman way keeps the pixels and makes two images over them in turn,
 /// which needs `unsafe` (`compose_pixman`).
-pub struct ShrinkCache {
+pub struct Picture {
     gles: Option<GlesTexture>,
     pixels: Option<PixmanPixels>,
     size: Size<i32, BufferCoords>,
@@ -570,6 +582,16 @@ pub struct ShrinkCache {
     age: usize,
     id: Id,
     bag: DamageBag<i32, BufferCoords>,
+}
+
+/// What is kept of a screen between its frames.
+#[derive(Default)]
+pub struct ShrinkCache {
+    /// The shrink way's picture (scale.rs).
+    picture: Picture,
+    /// The desktops' pictures while the row moves (row.rs), and the black behind them.
+    cards: Vec<crate::row::Card>,
+    black: Option<Id>,
     /// The enlarging filter of the last passes, and what redraws the whole
     /// output when it changes (`Filters`).
     filters: Filters,
@@ -602,9 +624,9 @@ struct Filters {
     inner: Option<bool>,
 }
 
-impl Default for ShrinkCache {
+impl Default for Picture {
     fn default() -> Self {
-        ShrinkCache {
+        Picture {
             gles: None,
             pixels: None,
             size: Size::default(),
@@ -613,12 +635,6 @@ impl Default for ShrinkCache {
             age: 0,
             id: Id::new(),
             bag: DamageBag::default(),
-            filters: Filters::default(),
-            blur_gles: Default::default(),
-            blur_pixman: Default::default(),
-            seen_through: HashSet::new(),
-            wall_gles: Default::default(),
-            wall_pixman: Default::default(),
         }
     }
 }
@@ -661,17 +677,19 @@ impl ShrinkCache {
     /// The next pass draws the whole picture (a change of scale, the
     /// check's timing).
     pub fn reset(&mut self) {
-        self.age = 0;
+        self.picture.age = 0;
+        for c in &mut self.cards {
+            c.picture.age = 0;
+        }
     }
 
     fn clear(&mut self) {
-        self.gles = None;
-        self.pixels = None;
-        self.tracker = None;
-        self.size = Size::default();
+        self.picture = Picture::default();
         self.filters.inner = None;
     }
+}
 
+impl Picture {
     /// Ready for a picture of `size` composed at `scale`: true when its
     /// target is to be made again (and the picture is a new element).
     fn prepare(&mut self, size: Size<i32, BufferCoords>, scale: f64) -> bool {
@@ -698,10 +716,99 @@ impl ShrinkCache {
         }
     }
 
-    /// The element that shows the picture: the part the screen shows
-    /// (`plan.shown`), on exactly the screen's pixels, opaque.
-    fn element<T: Texture>(&self, context: ContextId<T>, tex: T, plan: &crate::scale::ShrinkPlan) -> FullElement<T> {
-        FullElement::new(self.id.clone(), context, tex, Rectangle::from_size(plan.shown.into()), plan.screen.into(), self.bag.snapshot())
+    /// The element that shows the part `shown` of the picture on exactly the
+    /// pixels `at`, opaque.
+    fn element<T: Texture>(&self, context: ContextId<T>, tex: T, shown: Rectangle<f64, BufferCoords>, at: Rectangle<i32, Physical>) -> FullElement<T> {
+        FullElement { at: at.loc, ..FullElement::new(self.id.clone(), context, tex, shown, at.size, self.bag.snapshot()) }
+    }
+
+    /// `elems` drawn into the picture, of `size` at `scale`: its texture, and
+    /// what was seen of them. `step`: whose time it is on the card.
+    fn draw_gles(
+        &mut self,
+        r: &mut GlesRenderer,
+        elems: &[OutElem<GlesRenderer>],
+        size: Size<i32, BufferCoords>,
+        scale: f64,
+        step: crate::card_times::Step,
+    ) -> Result<(GlesTexture, RenderElementStates), String> {
+        if self.prepare(size, scale) || self.gles.is_none() {
+            self.gles = Some(Offscreen::<GlesTexture>::create_buffer(r, Fourcc::Abgr8888, size).map_err(|e| format!("{e:?}"))?);
+            self.age = 0;
+        }
+        let mut tex = self.gles.clone().ok_or("no picture")?;
+        let times = crate::card_times::of(r);
+        if let Some(t) = &times {
+            t.begin_on(r, step);
+        }
+        let drawn = (|| {
+            let mut target = r.bind(&mut tex).map_err(|e| format!("{e:?}"))?;
+            let tracker = self.tracker.as_mut().ok_or("no tracker")?;
+            let res = tracker.render_output(r, &mut target, self.age, elems, BG).map_err(|e| format!("{e:?}"))?;
+            Ok::<_, String>((res.damage.cloned(), res.states))
+        })();
+        // Closed whether or not that worked.
+        if let Some(t) = &times {
+            if let Ok((damage, _)) = &drawn {
+                t.pixels(step, damage.iter().flatten().map(|d| d.size.w.max(0) as u64 * d.size.h.max(0) as u64).sum(), 0);
+            }
+            t.end_on(r, step);
+        }
+        let (damage, states) = drawn?;
+        self.drawn(damage);
+        Ok((tex, states))
+    }
+
+    /// The same on pixman.
+    ///
+    /// # Safety
+    ///
+    /// The caller drops the texture before it uses the picture again (another
+    /// `draw_pixman`, a move) or drops it.
+    unsafe fn draw_pixman(
+        &mut self,
+        r: &mut PixmanRenderer,
+        elems: &[OutElem<PixmanRenderer>],
+        size: Size<i32, BufferCoords>,
+        scale: f64,
+    ) -> Result<(PixmanTexture, RenderElementStates), String> {
+        if !(size.w > 0 && size.h > 0 && size.w as i64 * size.h as i64 <= crate::scale::SHRINK_MAX_PIXELS) {
+            return Err(format!("a picture of {}x{} pixels", size.w, size.h));
+        }
+        let (w, h) = (size.w as usize, size.h as usize);
+        if self.prepare(size, scale) || self.pixels.is_none() {
+            // The old pixels freed before the new are asked for.
+            self.pixels = None;
+            self.pixels = Some(PixmanPixels::new(w * h)?);
+            self.age = 0;
+        }
+        let bits = self.pixels.as_ref().ok_or("no picture")?.ptr.as_ptr();
+        let format = pixman::FormatCode::try_from(Fourcc::Abgr8888).map_err(|_| "pixman: no format".to_string())?;
+        // SAFETY:
+        // - `bits` is `w * h` pixels of 4 bytes (both sides more than 0 and
+        //   the product at most 64 << 20, looked at above), rows of `w * 4`
+        //   bytes, 4-aligned: an allocation of `PixmanPixels`, which the
+        //   picture owns through a raw pointer and frees only when it is
+        //   dropped (a new size or scale, the picture dropped). No Rust
+        //   reference to the pixels is formed, here or anywhere: the borrows
+        //   of `self` below (`drawn`, `element`) cover the pointer, not the
+        //   pixels.
+        // - The target image is dropped at the end of its block, before
+        //   the texture's image is made: the two are never alive together.
+        // - The texture outlives this function. This function's contract
+        //   (`# Safety`) has the caller drop it before the picture is used
+        //   again or dropped, so the pixels are neither freed nor drawn
+        //   into while it lives.
+        let image = || unsafe { pixman::Image::from_raw_mut(format, w, h, bits, w * 4, false) }.map_err(|_| "pixman: no image".to_string());
+        let (damage, states) = {
+            let mut img = image()?;
+            let mut target = r.bind(&mut img).map_err(|e| format!("{e:?}"))?;
+            let tracker = self.tracker.as_mut().ok_or("no tracker")?;
+            let res = tracker.render_output(r, &mut target, self.age, elems, BG).map_err(|e| format!("{e:?}"))?;
+            (res.damage.cloned(), res.states)
+        };
+        self.drawn(damage);
+        Ok((PixmanTexture::from(image()?), states))
     }
 }
 
@@ -717,6 +824,8 @@ impl ShrinkCache {
 /// the pixels beside an edge).
 pub struct FullElement<T: Texture> {
     inner: TextureRenderElement<T>,
+    /// Where it is in the pass: at its origin, but for a desktop that moves (row.rs).
+    at: Point<i32, Physical>,
     screen: Size<i32, Physical>,
     shown: Rectangle<f64, BufferCoords>,
     damage: DamageSnapshot<i32, BufferCoords>,
@@ -738,7 +847,7 @@ impl<T: Texture> FullElement<T> {
             damage.clone(),
             Kind::Unspecified,
         );
-        FullElement { inner, screen, shown, damage }
+        FullElement { inner, at: Point::default(), screen, shown, damage }
     }
 }
 
@@ -756,7 +865,7 @@ impl<T: Texture> Element for FullElement<T> {
     }
 
     fn geometry(&self, _scale: Scale<f64>) -> Rectangle<i32, Physical> {
-        Rectangle::from_size(self.screen)
+        Rectangle::new(self.at, self.screen)
     }
 
     fn damage_since(&self, _scale: Scale<f64>, commit: Option<CommitCounter>) -> DamageSet<i32, Physical> {
@@ -765,10 +874,11 @@ impl<T: Texture> Element for FullElement<T> {
         let (rx, ry) = (self.screen.w as f64 / self.shown.size.w, self.screen.h as f64 / self.shown.size.h);
         d.iter()
             .filter_map(|r| {
-                let x0 = (r.loc.x as f64 * rx).floor() as i32 - 1;
-                let y0 = (r.loc.y as f64 * ry).floor() as i32 - 1;
-                let x1 = ((r.loc.x as f64 + r.size.w as f64) * rx).ceil() as i32 + 1;
-                let y1 = ((r.loc.y as f64 + r.size.h as f64) * ry).ceil() as i32 + 1;
+                let (x, y) = (r.loc.x as f64 - self.shown.loc.x, r.loc.y as f64 - self.shown.loc.y);
+                let x0 = (x * rx).floor() as i32 - 1;
+                let y0 = (y * ry).floor() as i32 - 1;
+                let x1 = ((x + r.size.w as f64) * rx).ceil() as i32 + 1;
+                let y1 = ((y + r.size.h as f64) * ry).ceil() as i32 + 1;
                 Rectangle::<i32, Physical>::new((x0, y0).into(), (x1 - x0, y1 - y0).into()).intersection(whole)
             })
             .collect()
@@ -1628,7 +1738,8 @@ fn desktop_gles(r: &mut GlesRenderer, s: &SceneInput<'_>, cache: &mut ShrinkCach
         Ok(Some(v)) => v,
         Ok(None) => {
             cache.clear();
-            let mut elems = scene(r, s);
+            let cards = cards_gles(r, s, cache, s.scale, pass_px(s));
+            let mut elems = scene(r, s, cards.elems);
             if let Some(px) = pass_px(s) {
                 let wall = cache.wall_gles.element(r, s.wallpaper, px).map(OutElems::Full);
                 tag(s, wall.as_slice(), "wallpaper");
@@ -1638,19 +1749,15 @@ fn desktop_gles(r: &mut GlesRenderer, s: &SceneInput<'_>, cache: &mut ShrinkCach
                 crate::cost::step(s.cost, "blur passes (in compose)", t);
             }
             let whole = outer_filter(r, s, cache, s.scale, true, screen);
-            return Composed { elems, inner: None, failed: None, whole };
+            return Composed { elems, inner: cards.states, failed: None, whole };
         }
         Err(e) => return fallback_gles(r, s, cache, e, screen),
     };
     let inner_size: Size<i32, BufferCoords> = plan.picture.into();
     let made = (|| -> Result<(GlesTexture, RenderElementStates), String> {
-        if cache.prepare(inner_size, s.scale) || cache.gles.is_none() {
-            cache.gles = Some(Offscreen::<GlesTexture>::create_buffer(r, Fourcc::Abgr8888, inner_size).map_err(|e| format!("{e:?}"))?);
-            cache.age = 0;
-        }
-        let mut tex = cache.gles.clone().ok_or("no picture")?;
-        let mut inner = content(r, s, s.scale);
         let px = (inner_size.w, inner_size.h).into();
+        let cards = cards_gles(r, s, cache, s.scale, Some(px));
+        let mut inner = content(r, s, s.scale, cards.elems);
         let wall = cache.wall_gles.element(r, s.wallpaper, px).map(OutElems::Full);
         tag(s, wall.as_slice(), "wallpaper");
         inner.extend(wall);
@@ -1658,36 +1765,19 @@ fn desktop_gles(r: &mut GlesRenderer, s: &SceneInput<'_>, cache: &mut ShrinkCach
         crate::blur::prepass_gles(r, &mut inner, s.scale, px, &mut cache.blur_gles);
         crate::cost::step(s.cost, "blur passes (in compose)", t);
         inner_filter(r, s, cache);
-        let times = crate::card_times::of(r);
-        if let Some(t) = &times {
-            t.begin_on(r, crate::card_times::Step::Picture);
-        }
-        let (damage, states) = {
-            let mut target = r.bind(&mut tex).map_err(|e| format!("{e:?}"))?;
-            let tracker = cache.tracker.as_mut().ok_or("no tracker")?;
-            let res = tracker.render_output(r, &mut target, cache.age, &inner, BG).map_err(|e| format!("{e:?}"))?;
-            (res.damage.cloned(), res.states)
-        };
-        if let Some(t) = &times {
-            let wrote = damage.iter().flatten().map(|d| d.size.w.max(0) as u64 * d.size.h.max(0) as u64).sum();
-            t.pixels(crate::card_times::Step::Picture, wrote, 0);
-        }
-        cache.drawn(damage);
+        let (tex, mut states) = cache.picture.draw_gles(r, &inner, inner_size, s.scale, crate::card_times::Step::Picture)?;
         cache.seen_through.extend(seen_through(&inner, &states, px, s.scale));
         crate::cost::pass(s.cost, r, "shrink picture", &inner, px, s.scale, &states);
+        states.states.extend(cards.states.into_iter().flat_map(|c| c.states));
         Ok((tex, states))
     })();
-    // Open only where the picture was being drawn, and closed whether or not that worked.
-    if let Some(t) = crate::card_times::of(r) {
-        t.end_on(r, crate::card_times::Step::Picture);
-    }
     match made {
         Ok((tex, states)) => {
             let whole = outer_filter(r, s, cache, outer, true, screen);
             let mut elems = cursor(r, s, outer);
             tag(s, &elems, "pointer");
             crate::damage::share(&mut elems, outer);
-            let picture = OutElems::Full(cache.element(r.context_id(), tex, &plan));
+            let picture = OutElems::Full(cache.picture.element(r.context_id(), tex, Rectangle::from_size(plan.shown.into()), Rectangle::from_size(plan.screen.into())));
             tag(s, std::slice::from_ref(&picture), "shrunk picture");
             elems.push(picture);
             Composed { elems, inner: Some(states), failed: None, whole }
@@ -1703,9 +1793,10 @@ fn pass_px(s: &SceneInput<'_>) -> Option<Size<i32, Physical>> {
 
 /// `fallback` with the materials' pictures (OpenGL ES).
 fn fallback_gles(r: &mut GlesRenderer, s: &SceneInput<'_>, cache: &mut ShrinkCache, why: String, screen: bool) -> Composed<GlesRenderer> {
-    let mut c = fallback(r, s, cache, why, screen);
+    let outer = s.output.current_scale().fractional_scale();
+    let cards = cards_gles(r, s, cache, outer, pass_px(s));
+    let mut c = fallback(r, s, cache, why, screen, cards);
     if let Some(px) = pass_px(s) {
-        let outer = s.output.current_scale().fractional_scale();
         c.elems.extend(cache.wall_gles.element(r, s.wallpaper, px).map(OutElems::Full));
         crate::blur::prepass_gles(r, &mut c.elems, outer, px, &mut cache.blur_gles);
         // The prepass sets its own filters: the pass's again.
@@ -1715,10 +1806,16 @@ fn fallback_gles(r: &mut GlesRenderer, s: &SceneInput<'_>, cache: &mut ShrinkCac
 }
 
 /// `fallback` with the materials' pictures (pixman).
-fn fallback_pixman(r: &mut PixmanRenderer, s: &SceneInput<'_>, cache: &mut ShrinkCache, why: String, screen: bool) -> Composed<PixmanRenderer> {
-    let mut c = fallback(r, s, cache, why, screen);
+///
+/// # Safety
+///
+/// As `desktop_pixman`.
+unsafe fn fallback_pixman(r: &mut PixmanRenderer, s: &SceneInput<'_>, cache: &mut ShrinkCache, why: String, screen: bool) -> Composed<PixmanRenderer> {
+    let outer = s.output.current_scale().fractional_scale();
+    // SAFETY: the caller's, passed on.
+    let cards = unsafe { cards_pixman(r, s, cache, outer, pass_px(s)) };
+    let mut c = fallback(r, s, cache, why, screen, cards);
     if let Some(px) = pass_px(s) {
-        let outer = s.output.current_scale().fractional_scale();
         c.elems.extend(cache.wall_pixman.element(r, s.wallpaper, px).map(OutElems::Full));
         crate::blur::prepass_pixman(r, &mut c.elems, outer, px, &mut cache.blur_pixman);
         outer_filter(r, s, cache, outer, true, false);
@@ -1730,8 +1827,8 @@ fn fallback_pixman(r: &mut PixmanRenderer, s: &SceneInput<'_>, cache: &mut Shrin
 ///
 /// # Safety
 ///
-/// In the shrink way the returned elements hold a texture over `cache`'s
-/// pixels, which the texture does not keep alive. The caller drops the
+/// In the shrink way, and while the row moves, the returned elements hold
+/// textures over `cache`'s pixels, which these do not keep alive. The caller drops the
 /// returned `Composed`, and every element and texture taken from it,
 /// before it uses `cache` again (another compose, `reset`, a move) or
 /// drops it.
@@ -1740,7 +1837,9 @@ unsafe fn desktop_pixman(r: &mut PixmanRenderer, s: &SceneInput<'_>, cache: &mut
         Ok(Some(v)) => v,
         Ok(None) => {
             cache.clear();
-            let mut elems = scene(r, s);
+            // SAFETY: the caller's, passed on.
+            let cards = unsafe { cards_pixman(r, s, cache, s.scale, pass_px(s)) };
+            let mut elems = scene(r, s, cards.elems);
             if let Some(px) = pass_px(s) {
                 let wall = cache.wall_pixman.element(r, s.wallpaper, px).map(OutElems::Full);
                 tag(s, wall.as_slice(), "wallpaper");
@@ -1750,40 +1849,17 @@ unsafe fn desktop_pixman(r: &mut PixmanRenderer, s: &SceneInput<'_>, cache: &mut
                 crate::cost::step(s.cost, "blur passes (in compose)", t);
             }
             let whole = outer_filter(r, s, cache, s.scale, true, screen);
-            return Composed { elems, inner: None, failed: None, whole };
+            return Composed { elems, inner: cards.states, failed: None, whole };
         }
-        Err(e) => return fallback_pixman(r, s, cache, e, screen),
+        // SAFETY: the caller's, passed on.
+        Err(e) => return unsafe { fallback_pixman(r, s, cache, e, screen) },
     };
     let inner_size: Size<i32, BufferCoords> = plan.picture.into();
     let made = (|| -> Result<(PixmanTexture, RenderElementStates), String> {
-        let (w, h) = (inner_size.w as usize, inner_size.h as usize);
-        if cache.prepare(inner_size, s.scale) || cache.pixels.is_none() {
-            // The old pixels freed before the new are asked for.
-            cache.pixels = None;
-            cache.pixels = Some(PixmanPixels::new(w * h)?);
-            cache.age = 0;
-        }
-        let bits = cache.pixels.as_ref().ok_or("no picture")?.ptr.as_ptr();
-        let format = pixman::FormatCode::try_from(Fourcc::Abgr8888).map_err(|_| "pixman: no format".to_string())?;
-        // SAFETY:
-        // - `bits` is `w * h` pixels of 4 bytes (`scale::shrink_plan`, by
-        //   way of `shrink_sizes`, bounds both sides to 1..=16384 whatever
-        //   limit it is given, and the product to 64 << 20), rows of
-        //   `w * 4` bytes, 4-aligned: an allocation of `PixmanPixels`,
-        //   which the cache owns through a raw pointer and frees only when
-        //   it is dropped (a new size or scale, `clear`, the cache dropped).
-        //   No Rust reference to the pixels is formed, here or anywhere:
-        //   the borrows of `cache` below (`drawn`, `element`) cover the
-        //   pointer, not the pixels.
-        // - The target image is dropped at the end of its block, before
-        //   the texture's image is made: the two are never alive together.
-        // - The texture outlives this function. This function's contract
-        //   (`# Safety`) has the caller drop it before `cache` is used
-        //   again or dropped, so the pixels are neither freed nor drawn
-        //   into while it lives.
-        let image = || unsafe { pixman::Image::from_raw_mut(format, w, h, bits, w * 4, false) }.map_err(|_| "pixman: no image".to_string());
-        let mut inner = content(r, s, s.scale);
-        let px = (w as i32, h as i32).into();
+        let px = (inner_size.w, inner_size.h).into();
+        // SAFETY: the caller's, passed on.
+        let cards = unsafe { cards_pixman(r, s, cache, s.scale, Some(px)) };
+        let mut inner = content(r, s, s.scale, cards.elems);
         let wall = cache.wall_pixman.element(r, s.wallpaper, px).map(OutElems::Full);
         tag(s, wall.as_slice(), "wallpaper");
         inner.extend(wall);
@@ -1791,17 +1867,12 @@ unsafe fn desktop_pixman(r: &mut PixmanRenderer, s: &SceneInput<'_>, cache: &mut
         crate::blur::prepass_pixman(r, &mut inner, s.scale, px, &mut cache.blur_pixman);
         crate::cost::step(s.cost, "blur passes (in compose)", t);
         inner_filter(r, s, cache);
-        let (damage, states) = {
-            let mut img = image()?;
-            let mut target = r.bind(&mut img).map_err(|e| format!("{e:?}"))?;
-            let tracker = cache.tracker.as_mut().ok_or("no tracker")?;
-            let res = tracker.render_output(r, &mut target, cache.age, &inner, BG).map_err(|e| format!("{e:?}"))?;
-            (res.damage.cloned(), res.states)
-        };
-        cache.drawn(damage);
+        // SAFETY: the same.
+        let (tex, mut states) = unsafe { cache.picture.draw_pixman(r, &inner, inner_size, s.scale) }?;
         cache.seen_through.extend(seen_through(&inner, &states, px, s.scale));
         crate::cost::pass(s.cost, r, "shrink picture", &inner, px, s.scale, &states);
-        Ok((PixmanTexture::from(image()?), states))
+        states.states.extend(cards.states.into_iter().flat_map(|c| c.states));
+        Ok((tex, states))
     })();
     match made {
         Ok((tex, states)) => {
@@ -1809,18 +1880,19 @@ unsafe fn desktop_pixman(r: &mut PixmanRenderer, s: &SceneInput<'_>, cache: &mut
             let mut elems = cursor(r, s, outer);
             tag(s, &elems, "pointer");
             crate::damage::share(&mut elems, outer);
-            let picture = OutElems::Full(cache.element(r.context_id(), tex, &plan));
+            let picture = OutElems::Full(cache.picture.element(r.context_id(), tex, Rectangle::from_size(plan.shown.into()), Rectangle::from_size(plan.screen.into())));
             tag(s, std::slice::from_ref(&picture), "shrunk picture");
             elems.push(picture);
             Composed { elems, inner: Some(states), failed: None, whole }
         }
-        Err(e) => fallback_pixman(r, s, cache, e, screen),
+        // SAFETY: the same.
+        Err(e) => unsafe { fallback_pixman(r, s, cache, e, screen) },
     }
 }
 
 /// The shrink way's picture could not be made: this frame composed at the
 /// output's own scale, and the reason given back (the way becomes exact).
-fn fallback<R>(r: &mut R, s: &SceneInput<'_>, cache: &mut ShrinkCache, why: String, screen: bool) -> Composed<R>
+fn fallback<R>(r: &mut R, s: &SceneInput<'_>, cache: &mut ShrinkCache, why: String, screen: bool, cards: Cards<R>) -> Composed<R>
 where
     R: Renderer + ImportAll + ImportMem + RoundDraw + MaterialDraw,
     R::TextureId: Clone + Texture + Send + 'static,
@@ -1830,8 +1902,8 @@ where
     let whole = outer_filter(r, s, cache, outer, true, screen);
     let mut elems = cursor(r, s, outer);
     tag(s, &elems, "pointer");
-    elems.extend(content(r, s, outer));
-    Composed { elems, inner: None, failed: Some(why), whole }
+    elems.extend(content(r, s, outer, cards.elems));
+    Composed { elems, inner: cards.states, failed: Some(why), whole }
 }
 
 /// None: not the shrink way. Else the output's own scale and the
@@ -1925,7 +1997,7 @@ where
 /// wallpaper), and what stays where it is whatever desktop is in sight (what is
 /// dragged, the shell's pieces, the bar, what is beside the desktop's edge, the
 /// dock).
-fn content<R>(r: &mut R, s: &SceneInput<'_>, scale: f64) -> Vec<OutElem<R>>
+fn content<R>(r: &mut R, s: &SceneInput<'_>, scale: f64, cards: Vec<OutElem<R>>) -> Vec<OutElem<R>>
 where
     R: Renderer + ImportAll + ImportMem + RoundDraw + MaterialDraw,
     R::TextureId: Clone + Texture + Send + 'static,
@@ -1944,6 +2016,13 @@ where
     let (overlay, top): (Vec<&LayerSurface>, Vec<&LayerSurface>) =
         upper.into_iter().filter(|l| s.edge.is_none_or(|e| !e.is_it(l.wl_surface()))).partition(|l| l.layer() == Layer::Overlay);
     layers(r, &mut out, s, &map, &overlay, scale);
+    if !cards.is_empty() {
+        let (bar, rest): (Vec<&LayerSurface>, Vec<&LayerSurface>) = top.iter().copied().partition(|l| crate::corners::reserves_top(&l.cached_state()));
+        layers(r, &mut out, s, &map, &bar, scale);
+        layers(r, &mut out, s, &map, &rest, scale);
+        out.extend(cards);
+        return out;
+    }
     if !s.front_full {
         // The desktop's corners (corners.rs) under the top layer's surfaces
         // that reserve the top edge (the bar), above its others and the
@@ -1963,6 +2042,125 @@ where
     }
     layers(r, &mut out, s, &map, &lower, scale);
     out
+}
+
+/// What a pass shows of a row that moves (row.rs), front to back: its desktops'
+/// pictures, drawn now, each with its corners, over black. And what was seen
+/// in them. At rest nothing.
+struct Cards<R: Renderer> {
+    elems: Vec<OutElem<R>>,
+    states: Option<RenderElementStates>,
+}
+
+/// A desktop's own half of the scene, at its place at rest: its windows, and
+/// the layers below them.
+fn desktop_half<R>(r: &mut R, s: &SceneInput<'_>, scale: f64) -> Vec<OutElem<R>>
+where
+    R: Renderer + ImportAll + ImportMem + RoundDraw + MaterialDraw,
+    R::TextureId: Clone + Texture + Send + 'static,
+{
+    let mut out = Vec::new();
+    let Some(out_geo) = s.space.output_geometry(s.output) else { return out };
+    windows(r, &mut out, s, out_geo, scale);
+    let map = layer_map_for_output(s.output);
+    let lower: Vec<&LayerSurface> = map.layers().rev().filter(|l| matches!(l.layer(), Layer::Background | Layer::Bottom)).collect();
+    layers(r, &mut out, s, &map, &lower, scale);
+    out
+}
+
+impl<R> Cards<R>
+where
+    R: Renderer + ImportAll + ImportMem + RoundDraw + MaterialDraw,
+    R::TextureId: Clone + Texture + Send + 'static,
+{
+    /// One more, `x` points from its place at rest: its corners, over the part
+    /// of its picture that is under the bar.
+    #[allow(clippy::too_many_arguments)]
+    fn push(&mut self, r: &mut R, s: &SceneInput<'_>, x: f64, area: Rectangle<i32, Physical>, scale: f64, picture: &Picture, drawn: (R::TextureId, RenderElementStates)) {
+        let (tex, seen) = drawn;
+        let at = Rectangle::new((area.loc.x + (x * scale).round() as i32, area.loc.y).into(), area.size);
+        corner_pictures(r, &mut self.elems, s, s.corners.pieces(at, scale), scale);
+        let shown = Rectangle::<f64, BufferCoords>::new((area.loc.x as f64, area.loc.y as f64).into(), (area.size.w as f64, area.size.h as f64).into());
+        self.elems.push(OutElems::Full(picture.element(r.context_id(), tex, shown, at)));
+        // (A layer below the windows is in both: it is seen if either shows it.)
+        let all = self.states.get_or_insert_with(RenderElementStates::default);
+        for (id, state) in seen.states {
+            let had = all.states.entry(id).or_insert(state);
+            if state.visible_area > had.visible_area {
+                *had = state;
+            }
+        }
+    }
+
+    /// All of them, over black.
+    fn over_black(mut self, black: &mut Option<Id>, px: Size<i32, Physical>) -> Self {
+        let id = black.get_or_insert_with(Id::new).clone();
+        self.elems.push(OutElems::Solid(SolidColorRenderElement::new(id, Rectangle::from_size(px), CommitCounter::default(), [0.0, 0.0, 0.0, 1.0], Kind::Unspecified)));
+        self
+    }
+}
+
+/// The desktops of a row that moves, for a pass of `px` pixels at `scale`. One
+/// whose picture cannot be made: the pass is drawn as at rest.
+fn cards_gles(r: &mut GlesRenderer, s: &SceneInput<'_>, cache: &mut ShrinkCache, scale: f64, px: Option<Size<i32, Physical>>) -> Cards<GlesRenderer> {
+    let mut out = Cards { elems: Vec::new(), states: None };
+    cache.cards.retain(|c| s.cards.iter().any(|at| at.desktop == c.desktop));
+    let (false, Some(px), Some(area)) = (s.cards.is_empty(), px, under_the_bar(s, scale)) else { return out };
+    for at in &s.cards {
+        let own = SceneInput { away: at.away, ..s.clone() };
+        let card = crate::row::card(&mut cache.cards, at.desktop, &cache.blur_gles, &cache.blur_pixman);
+        let mut elems = desktop_half(r, &own, scale);
+        elems.extend(cache.wall_gles.element(r, s.wallpaper, px).map(OutElems::Full));
+        crate::blur::prepass_gles(r, &mut elems, scale, px, &mut card.blur_gles);
+        picture_filter(r, &own, scale, &mut card.picture, &mut card.sharp);
+        match card.picture.draw_gles(r, &elems, (px.w, px.h).into(), scale, crate::card_times::Step::Card) {
+            Ok(drawn) => {
+                cache.seen_through.extend(seen_through(&elems, &drawn.1, px, scale));
+                crate::cost::pass(s.cost, r, "desktop's picture", &elems, px, scale, &drawn.1);
+                out.push(r, s, at.x, area, scale, &card.picture, drawn);
+            }
+            Err(e) => {
+                tracing::warn!("desktop {}: its picture could not be drawn ({e}): the row stands still", at.desktop.number());
+                return Cards { elems: Vec::new(), states: None };
+            }
+        }
+    }
+    out.over_black(&mut cache.black, px)
+}
+
+/// `cards_gles` for pixman.
+///
+/// # Safety
+///
+/// The elements hold textures over the pixels of `cache.cards`: the caller drops
+/// them before those are drawn again or dropped (`desktop_pixman`).
+unsafe fn cards_pixman(r: &mut PixmanRenderer, s: &SceneInput<'_>, cache: &mut ShrinkCache, scale: f64, px: Option<Size<i32, Physical>>) -> Cards<PixmanRenderer> {
+    let mut out = Cards { elems: Vec::new(), states: None };
+    cache.cards.retain(|c| s.cards.iter().any(|at| at.desktop == c.desktop));
+    let (false, Some(px), Some(area)) = (s.cards.is_empty(), px, under_the_bar(s, scale)) else { return out };
+    for at in &s.cards {
+        let own = SceneInput { away: at.away, ..s.clone() };
+        // (One more in the list moves the others, but not their pixels.)
+        let card = crate::row::card(&mut cache.cards, at.desktop, &cache.blur_gles, &cache.blur_pixman);
+        let mut elems = desktop_half(r, &own, scale);
+        elems.extend(cache.wall_pixman.element(r, s.wallpaper, px).map(OutElems::Full));
+        crate::blur::prepass_pixman(r, &mut elems, scale, px, &mut card.blur_pixman);
+        picture_filter(r, &own, scale, &mut card.picture, &mut card.sharp);
+        // SAFETY: each picture is drawn once here, and its texture goes into what is returned, whose
+        // caller drops it before the next time.
+        match unsafe { card.picture.draw_pixman(r, &elems, (px.w, px.h).into(), scale) } {
+            Ok(drawn) => {
+                cache.seen_through.extend(seen_through(&elems, &drawn.1, px, scale));
+                crate::cost::pass(s.cost, r, "desktop's picture", &elems, px, scale, &drawn.1);
+                out.push(r, s, at.x, area, scale, &card.picture, drawn);
+            }
+            Err(e) => {
+                tracing::warn!("desktop {}: its picture could not be drawn ({e}): the row stands still", at.desktop.number());
+                return Cards { elems: Vec::new(), states: None };
+            }
+        }
+    }
+    out.over_black(&mut cache.black, px)
 }
 
 /// What is dragged and the shell's pieces: over every layer and window.
@@ -2050,8 +2248,17 @@ where
     R: Renderer + ImportAll + ImportMem + RoundDraw + MaterialDraw,
     R::TextureId: Clone + Texture + Send + 'static,
 {
+    corner_pictures(r, out, s, desktop_corners(s, scale), scale);
+}
+
+/// The pictures of a desktop's round corners.
+fn corner_pictures<R>(r: &mut R, out: &mut Vec<OutElem<R>>, s: &SceneInput<'_>, pieces: Vec<crate::corners::Piece>, scale: f64)
+where
+    R: Renderer + ImportAll + ImportMem + RoundDraw + MaterialDraw,
+    R::TextureId: Clone + Texture + Send + 'static,
+{
     let before = out.len();
-    for p in desktop_corners(s, scale) {
+    for p in pieces {
         let size = Size::<i32, Logical>::from(((p.at.size.w as f64 / scale).round() as i32, (p.at.size.h as f64 / scale).round() as i32));
         // The whole picture as the source (its own pixels), drawn one for one on its square.
         let src = Rectangle::from_size((p.at.size.w as f64, p.at.size.h as f64).into());

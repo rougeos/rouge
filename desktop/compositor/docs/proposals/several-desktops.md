@@ -232,14 +232,17 @@ shrinks to a fractional scale (R, `render.rs`, `ShrinkCache`).
 
 - It is drawn again only where one of its windows changes. A blur inside it stays right, since
   nothing behind it moves.
+- Between two pictures, and past the ends of the row, there is black. A desktop's round corners under
+  the bar are drawn with its picture.
+- An app whose window is seen on the way has its callbacks at the screen's pace, also on the desktop that
+  is not in sight yet.
 - The spring is there already, with a step at each refresh: the desktop's end edge moves by it (R,
   `edge.rs`). The compositor also knows whether the person wants reduced motion.
 - The bar and the dock are drawn over the moving pictures, so their own blur is made at each refresh.
   By their area that is less than half the cost of one 560x380 pt window's (E), which `blur-behind.md`
   has at 9 to 15 ms on our software renderers at scale 2. If that does not hold 60 Hz there, their
   blur is frozen while the row moves, as in a window's drag. On a graphics card it is not measured.
-- Memory: 33 MB for each picture on a 4K screen, 17 MB on a 2560x1664 one, let go shortly after the
-  row rests.
+- Memory: 33 MB for each picture on a 4K screen, 17 MB on a 2560x1664 one, let go as the row rests.
 - **No window's place changes** while the row moves. Only the pictures are drawn elsewhere, so no app
   is told anything on the way.
 - The agent mode (D89), where the whole desktop moves away, could use the same pictures.
@@ -303,7 +306,7 @@ T985 already keeps the room for this. With a row for each screen:
 | 6 | Full screen as a desktop. | question 3 |
 | 7 | Swipes from our own reading of the pad: earlier, and with our own thresholds. | D222, stage 6 |
 
-**Steps 1 to 3 in pieces,** each landing by itself. Pieces 1 to 6 are built. From piece 6 on a person can reach
+**Steps 1 to 3 in pieces,** each landing by itself. Pieces 1 to 7 are built. From piece 6 on a person can reach
 a second desktop; before it nothing could be seen.
 The lines are estimates, without the checks.
 

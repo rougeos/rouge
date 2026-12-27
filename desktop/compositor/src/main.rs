@@ -54,6 +54,7 @@ mod recognize;
 mod record;
 mod render;
 mod restore;
+mod row;
 mod sandbox;
 mod scale;
 mod pace;

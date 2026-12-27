@@ -1301,6 +1301,21 @@ pub struct Cache<T> {
     pub fills: crate::fill::Cache<T>,
 }
 
+impl<T> Cache<T> {
+    /// Another one, for a picture of its own (row.rs), with this one's switches. With the blur off here
+    /// it is off there; what fails there is only not blurred, and no client is told.
+    pub fn another(&self) -> Self {
+        Cache {
+            reblur: self.reblur,
+            is_last_drawn: self.is_last_drawn,
+            stops_at_two: self.stops_at_two,
+            fail: self.fail,
+            no_programs: self.told_off(),
+            ..Cache::default()
+        }
+    }
+}
+
 impl<T> Default for Cache<T> {
     fn default() -> Self {
         Cache {

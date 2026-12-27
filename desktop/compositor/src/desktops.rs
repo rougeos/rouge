@@ -96,11 +96,13 @@ pub struct Row {
     at: usize,
     /// For the check: empty ones at the end stay.
     pub is_kept: bool,
+    /// Where it stands while it moves, in desktops from the first (row.rs); none: at rest.
+    pub stands: Option<f64>,
 }
 
 impl Default for Row {
     fn default() -> Row {
-        Row { desktops: vec![DesktopId::new()], at: 0, is_kept: false }
+        Row { desktops: vec![DesktopId::new()], at: 0, is_kept: false, stands: None }
     }
 }
 
@@ -248,6 +250,7 @@ impl Comp {
         if !self.buttons_down.is_empty() {
             return Err("a button is held");
         }
+        self.row_stands(screen, None)?;
         // Menus on every screen: one left open would keep the keyboard.
         for s in self.screens.ids() {
             self.end_under_way(s, "another desktop is shown", InputTime::now());

@@ -29806,7 +29806,7 @@ STEP_SECONDS = {
     "held_menu": (9, 9), "menu_drag": (10, 10), "popup_grabs": (5, 5), "key_release": (7, 0), "popup_parents": (1, 1), "control_file": (1, 2), "speed": (11, 11), "display_props": (1, 1), "faults": (1, 1), "scale_after": (15, 15), "frame_cost": (2, 2), "screens": (8, 8), "screens_own": (8, 8),
     "held_pictures": (10, 10), "screens_go": (27, 27), "screens_pace": (15, 15),
     # T629: on a hosted arm64 runner (gh-52053151086); the random run is a third of what it was there.
-    "desktops": (8, 8), "desktops_long": (32, 0), "desktops_elsewhere": (2, 2), "desktops_row": (5, 5),
+    "desktops": (8, 8), "desktops_long": (32, 0), "desktops_elsewhere": (2, 2), "desktops_row": (5, 5), "row_pictures": (20, 24),
     # T1360: on a hosted arm64 runner (gh-51562051273, gh-51564951745).
     "lock_table": (14, 0), "lock_input": (25, 0), "lock_cover": (13, 13), "lock_starts": (5, 0),
     # T1516: on the remote build machine.
@@ -31621,6 +31621,121 @@ def desktops_row(renderer, target, work):
             say(held == locked == ([one, two], two) and got == ([one, two], one), f"not while a button is held: {held}, nor under the lock: {locked}; then again: {got}")
 
 
+def row_pictures(renderer, target, work):
+    """T629: a row that stands between two desktops (row.rs), by the control socket: each desktop
+    is moved whole, with its round corners and black between the two, and the bar and the dock stay.
+    At 1, 2 and 1.5 in the shrink way."""
+    global SIZE
+    BAR, DOCK, GAP = 28, 60, 24
+    (W, H), POINTER = SIZE, 24
+    say = lambda ok, what: check(ok, f"{renderer}{at_scale}: {what} (T629)")
+    for scale, way in ((1, None), (2, None), (1.5, "shrink")):
+        at_scale = f" at {scale}{' (shrink)' if way else ''}"
+        rt = os.path.join(work, f"{renderer}-row-pictures-{scale}")
+        os.mkdir(rt, 0o700)
+        path = os.path.join(rt, "shell.sock")
+        px = lambda points: round(points * scale)
+        with socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as listener:
+            listener.bind(path)
+            listener.listen(4)
+            args = ("--no-shell-folders", "--shell", f"{os.path.abspath(os.path.join(target, 'examples', 'probe-client'))} --connect {path}", "--scale", str(scale)) + (("--scale-way", way) if way else ())
+            try:
+                SIZE = px(W), px(H)
+                k = Desktops(renderer, target, rt, "wayland-row-pictures", args)
+            finally:
+                SIZE = W, H
+            with k:
+                shell = ShellProbe(listener)
+                shell(f"layer bar top 0 {BAR} 000000 anchor=tlr exclusive={BAR} keyboard=none")
+                k.do("set_desktop_corners", radius=16)
+                k.motion(W - 1, H - 1)
+
+                def stands(at):
+                    k.do("test_row", at=at)
+                    return k.picture()
+
+                def alike(got, want, by=0):
+                    """Off by more than `by`, how many of their bytes."""
+                    return sum(abs(p - q) > by for g, w in zip(got, want) for p, q in zip(g, w) if g != w)
+
+                # A window of each desktop with a material over another, and one half past the screen's edge.
+                k.app("a", "300 200")
+                over = k.app("over", "260 180", "60ffffff")
+                over("material win rects 0 0 260 180 0")
+                over("material win commit")
+                one, two = k.rows()[0]["in_sight"], k.add()
+                first = k.picture()
+                k.go(two)
+                c = k.app("c", "420 260", "33aa55")
+                far = k.app("far", "200 150", "aa3355")
+                w = k.win("far")
+                k.drag((w["x"] + 20, w["y"] + 20), (W - 60, 200))
+                k.motion(W - 1, H - 1)
+                second = k.picture()
+                k.go(one)
+                say(first != second and k.picture() == first, "two desktops, each with its own windows")
+
+                got = alike(stands(0), first), alike(stands(1), second)
+                say(got == (0, 0), f"at a desktop's place the row shows it as at rest, to the pixel: {got} bytes differ")
+                half = stands(0.5)
+                w, h, top, by, gap = px(W), px(H), px(BAR), px((W + GAP) / 2), px(GAP)
+                want = [bytes(first[y]) if y < top else bytes(first[y][4 * by:]) + bytes((0, 0, 0, 255)) * gap + bytes(second[y][:4 * (w - by)]) for y in range(h)]
+                # (Shrunk, a pixel at the edge of a desktop has some of the black beside it. The pointer stays.)
+                edge = lambda x: way and (abs(x - (w - by)) < 3 or abs(x - by) < 3 or x < 2 or x >= w - 2)
+                rows = [y for y in range(h - px(POINTER)) if not (way and abs(y - top) < 3)]
+                bad = [(x, y) for y in rows if bytes(half[y]) != want[y] for x in range(w)
+                       if not edge(x) and max(abs(half[y][4 * x + i] - want[y][4 * x + i]) for i in range(4)) > (2 if way else 0)]
+                say([len(r) for r in want] == [4 * w] * h and not bad, f"half way there is the half of each, and {GAP} points of black between them: {len(bad)} pixels differ {bad[:3]}")
+                say(alike(stands(None), first) == 0, "and at rest it is as it was")
+                r = [ask(k.ctl, {"cmd": "test_row", "at": at}) for at in (5, -2)]
+                say(not any(a["ok"] for a in r), f"it stands nowhere far from its desktops: {r}")
+
+                # The dock stays, over what moves.
+                shell(f"layer dock top 300 {DOCK} 8888ff anchor=b")
+                spot = lambda p: bytes(p[px(H - DOCK / 2)][4 * px(W / 2 - 140):4 * px(W / 2 + 140)])
+                k.do("test_row", at=0.5)
+                say(set(zip(*[iter(spot(k.picture()))] * 4)) == {(0x88, 0x88, 0xff, 0xff)}, "the dock stays where it is, over the desktops")
+
+                # An app that is seen draws at the screen's pace, on the desktop that comes too.
+                def pace(p):
+                    t = time.monotonic()
+                    r = [p("frame 3000") for _ in range(3)]
+                    return round(time.monotonic() - t, 2) if r == ["done 1"] * 3 else r
+
+                was = k.picture()
+                c("paint text 0")
+                got = pace(c), k.picture() != was
+                k.do("test_row", at=None)
+                got += (pace(c),)
+                say(type(got[0]) is float and got[0] < 0.7 and got[1] and type(got[2]) is float and got[2] > 1.5, f"an app of the desktop that comes draws at the screen's pace, and is seen: {got}")
+
+                # What moves is not drawn again.
+                if renderer == "gles":
+                    k.do("test_row", at=0.25)
+                    k.picture()
+                    k.do("card_times", mode="steps")
+                    for n in range(1, 9):
+                        k.do("test_row", at=0.25 + n / 16)
+                        time.sleep(0.05)
+                    drew = k.do("card_times")["times"]["px"]
+                    # (A step that drew nothing is not in the answer. This one is, once a window there draws.)
+                    c("paint text 1")
+                    k.picture()
+                    then = k.do("card_times")["times"]["px"]
+                    k.do("card_times", mode="off")
+                    say("card" not in drew and drew["frame"]["written"] > 0 and then.get("card", {}).get("written", 0) > 0, f"while only the row moves nothing in the desktops' pictures is drawn, and a window that draws is: {drew}, {then}")
+                    k.do("test_row", at=None)
+
+                # Another screen shows nothing of it.
+                if scale == 1:
+                    k.do("test_screen_add", width=W, height=H)
+                    k.motion(W - 1, H - 1)
+                    beside = k.picture("HEADLESS-2")
+                    k.do("test_row", at=0.5)
+                    got = alike(k.picture("HEADLESS-2"), beside), k.picture("HEADLESS-1") != first
+                    say(got == (0, True), f"the screen beside shows nothing of a row that moves: {got}")
+
+
 # What `desktops_long` does: the seed of its choices, and how many. Another run is another seed.
 DESKTOPS_LONG = [(629, 90)]
 
@@ -31904,7 +32019,7 @@ def main():
     ap.add_argument("--pictures", help="a folder to keep pictures to look at in (fill_wallpaper)")
     ap.add_argument("--touchpad-target", help="where desktop/touchpad's tools are built (touchpad_replay)")
     a = ap.parse_args()
-    steps = [run, protocol, popup_grabs, held_menu, menu_drag, key_release, popup_parents, surface_parents, shell, layer_first, callback_times, late_pass, cascade, windows_return, windows_come_back, machine_sleeps, keyboard_layout, session_ready, stage1, painter, painter_front, window_frames, server_frames, shapes, dark_fallback, corner_grips, window_align, grip_band, shape_review, modes, stuck, first_place, own_size, first_click, lesser, control_file, speed, display_props, shadow_reach, buffer_format, corners_any, corners_review, crowds, outermost, cursors, cursor_pictures, scrolling, toolkits, glides, holds, pinches, touchpad, desktop_corners, wallpaper, focus_feed, desktop_press, activation, dialogs, pointer_lookup, system_keys, launcher, launcher_edges, edge, edge_ends, opening, opening_edges, named_app, focus_after_menu, popup_keyboard, bar_menus, pieces, pieces_review, faults, scales, scale_ways, scale_review, scale_follow, scale_follow_review, scale_after, scale_cost, materials, card_times, blur_look, material_move, material_shared, fills, popup_exit, typed_log, lock_password, lock_check, lock_table, lock_input, lock_cover, lock_starts, fill_wallpaper, unreadable, connections, behind, asked_unread, buffers_held, sandboxed, copied_types, pasted, nobody_there, app_scaled, kept_awake, app_states, drag_picture, frame_cost, screens, screens_own, held_pictures, screens_go, screens_pace, desktops, desktops_elsewhere, desktops_row, desktops_long]
+    steps = [run, protocol, popup_grabs, held_menu, menu_drag, key_release, popup_parents, surface_parents, shell, layer_first, callback_times, late_pass, cascade, windows_return, windows_come_back, machine_sleeps, keyboard_layout, session_ready, stage1, painter, painter_front, window_frames, server_frames, shapes, dark_fallback, corner_grips, window_align, grip_band, shape_review, modes, stuck, first_place, own_size, first_click, lesser, control_file, speed, display_props, shadow_reach, buffer_format, corners_any, corners_review, crowds, outermost, cursors, cursor_pictures, scrolling, toolkits, glides, holds, pinches, touchpad, desktop_corners, wallpaper, focus_feed, desktop_press, activation, dialogs, pointer_lookup, system_keys, launcher, launcher_edges, edge, edge_ends, opening, opening_edges, named_app, focus_after_menu, popup_keyboard, bar_menus, pieces, pieces_review, faults, scales, scale_ways, scale_review, scale_follow, scale_follow_review, scale_after, scale_cost, materials, card_times, blur_look, material_move, material_shared, fills, popup_exit, typed_log, lock_password, lock_check, lock_table, lock_input, lock_cover, lock_starts, fill_wallpaper, unreadable, connections, behind, asked_unread, buffers_held, sandboxed, copied_types, pasted, nobody_there, app_scaled, kept_awake, app_states, drag_picture, frame_cost, screens, screens_own, held_pictures, screens_go, screens_pace, desktops, desktops_elsewhere, desktops_row, row_pictures, desktops_long]
     if a.touchpad_target:
         TOUCHPAD_TARGET[0] = a.touchpad_target
     if a.pictures:
