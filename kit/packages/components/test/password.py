@@ -3,12 +3,12 @@
 
 - `told`: the app is told that something was typed and that two fields hold the same, and Return; the
   inspect tree says `filled` and holds no text;
-- `keys`: letters, Backspace, Delete, the arrows, Home and End are heard at the field, around it and in
-  the window by nobody, while Return, Escape and Control+S are. The control: an ordinary field that
+- `keys`: letters, Backspace, Delete, the arrows, Home, End, Page Up and Page Down are heard at the field,
+  around it and in the window by nobody, while Return, Escape and Control+S are. The control: an ordinary field that
   asks for the same keys hears them all;
 - `limit`: with 1,023 letters pasted, one more goes in and what follows ends in the field, also a held
   key; a paste that does not fit goes in not at all;
-- `disabled`: what is typed on after the field was disabled is heard by nobody;
+- `disabled`: what is typed on after the field was disabled is heard by nobody, and Control+S after it is;
 - `clear`: `clear()` empties, `focus()` gives the keyboard;
 - `memory`: twelve letters are in the program's memory as the native side's text while the field is open,
   never as a JavaScript string, and nowhere once it has closed. The control, in each search: it finds a
@@ -34,7 +34,8 @@ from reading import node, out  # noqa: E402
 BUNDLE = os.path.join(HERE, "app", "dist", "password.mjs")
 # Made up. No letter twice, and no part of one in the other.
 PLAIN, SECRET = "wqzjxkvbyhgf", "mzkqvwpxjrtu"
-SILENT = ("BackSpace", "Delete", "Left", "Right", "Home", "End", "Up", "Down")
+# Page Up and Page Down go through a field of one line to the window.
+SILENT = ("BackSpace", "Delete", "Left", "Right", "Home", "End", "Up", "Down", "Prior", "Next")
 PAGE = os.sysconf("SC_PAGE_SIZE")
 
 
@@ -149,9 +150,9 @@ def disabled(a):
     a.inspect.act("do-disable")
     is_out(a, "disabled", "yes")
     typed("xyz")
-    key("BackSpace")
-    a.inspect.idle(5)
-    check("password.disabled.what-is-typed-on-is-heard-by-nobody", out(a, "heard") == "nothing" and out(a, "first") == "filled", (out(a, "heard"), out(a, "first")))
+    key("BackSpace", "ctrl+s")
+    ok = is_out(a, "heard", "window:s")
+    check("password.disabled.what-is-typed-on-is-heard-by-nobody", ok and out(a, "first") == "filled", (out(a, "heard"), out(a, "first")))
     a.inspect.act("do-disable")
     is_out(a, "disabled", "no")
     clear(a)

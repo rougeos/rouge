@@ -39,6 +39,12 @@ const settled = async () => {
   await new Promise((r) => setTimeout(r, 0));
   await new Promise((r) => setImmediate(r));
 };
+/** After as many turns as `isTrue` takes, to a limit: when React commits, and tells of what is gone, is its
+ *  own affair. */
+const until = async (isTrue) => {
+  for (let turn = 0; turn < 500 && !isTrue(); turn++) await settled();
+  assert.ok(isTrue(), String(isTrue));
+};
 const sent = async () => { await settled(); return ops.splice(0); };
 
 const app = { rendered: 0, expired: 0, submitted: [] };
@@ -70,9 +76,7 @@ test("the handle says what the native part tells, and a message it is in has no 
   assert.deepEqual([app.again.isEmpty, app.again.isSame], [true, false]);
   event({ t: "password", id: app.againId, empty: false, same: true });
   assert.deepEqual([app.again.isEmpty, app.again.isSame, app.next.isEmpty], [false, true, true]);
-  const { rendered } = app;
-  await settled();
-  assert.ok(app.rendered > rendered, "the app is rendered again");
+  await until(() => app.rendered > 1);
   assert.equal(JSON.stringify(app.again), '{"isEmpty":false,"isSame":true}');
   event({ t: "submit", id: app.againId, v: "", seq: 0 });
   assert.deepEqual(app.submitted, [""]);
@@ -94,8 +98,7 @@ test("another field for the same password starts empty, and the one before says 
   const before = app.againId;
   event({ t: "password", id: before, empty: false, same: false });
   app.setPlace(2);
-  await settled();
-  assert.notEqual(app.againId, before);
+  await until(() => app.againId !== before);
   assert.equal(app.again.isEmpty, true);
   event({ t: "password", id: app.againId, empty: false, same: false });
   event({ t: "password", id: before, empty: true, same: false });
@@ -103,9 +106,9 @@ test("another field for the same password starts empty, and the one before says 
 });
 
 test("without its field it is empty, and its calls do nothing", async () => {
+  assert.equal(app.again.isEmpty, false);
   app.setPlace(0);
-  await settled();
-  assert.equal(app.again.isEmpty, true);
+  await until(() => app.again.isEmpty);
   await sent();
   app.again.clear();
   assert.deepEqual(await sent(), []);
