@@ -17,7 +17,9 @@
 // A pane that is a panel is drawn on one, as `WindowContent` draws it: rounded, inset from the
 // window's edges. Between two panels is the window's own margin (8 pt), and that gap is the divider:
 // it draws nothing but the focus's ring. A sidebar is no panel: it lies on the window's material,
-// and its divider is on the edge of the panel beside it. A hidden pane leaves no gap: the next panel
+// and its divider is the room between its items and the panel beside it. Its scroll bar is in that
+// room too: while the bar shows, the divider is only on the panel's edge, and the bar is the
+// pointer's. A hidden pane leaves no gap: the next panel
 // takes its place, inset at the window's start.
 //
 // Hidden or shown by a key, a double press on its divider or the app, a pane slides: the panes after
@@ -38,7 +40,7 @@ import { Column } from "./column.tsx";
 import { Draggable } from "./draggable.tsx";
 import { Row } from "./row.tsx";
 import { widthLimits } from "./split-widths.ts";
-import { useInWindowCard, useWindowLayout, WindowAloneContext } from "./window-context.ts";
+import { useInWindowCard, useWindowLayout, PaneScrolledContext, WindowAloneContext } from "./window-context.ts";
 import { WindowContent } from "./windowContent.tsx";
 
 //
@@ -93,6 +95,13 @@ const HIDE_KEYS = ["Enter"];
 /** After this a slide is at rest: 1.5 times the 0.3 s of Resize (docs/motion.md), and a little. Only
  *  then does a pane that left stop being drawn; later than needed is not seen. */
 const SLIDE_MS = 500;
+
+/** How long a sidebar's scroll bar is taken to show after its list moved: its longest hold and its
+ *  fade (design/theme.css, `--scroll-bar-hold-glide` and `--scroll-bar-fade-out`). */
+const BAR_MS = 950;
+
+/** The room between a sidebar's items and the panel beside it, in points: the scroll bar's too. */
+const MARGIN = 10;
 
 let splitCount = 0;
 
@@ -167,6 +176,18 @@ const Divider = tiwi.view`
         -start-1
         w-[7px]
       `,
+      // Between a sidebar's items and the panel.
+      margin: `
+        bottom-2
+        -start-2.5
+        w-2.5
+      `,
+      // The same while the sidebar's scroll bar shows, which ends 3 pt before the panel.
+      edge: `
+        bottom-2
+        -start-0.75
+        w-1.5
+      `,
     },
   }}
 `;
@@ -215,6 +236,26 @@ export const SplitView: FC<SplitViewProps> = props => {
       return () => clearTimeout(timer);
     }
   }, [sliding]);
+  // The sidebar whose scroll bar shows. It stays as long as the pointer is on it, as the bar does.
+  const [scrolled, setScrolled] = useState<string | undefined>(undefined);
+  const pointer = useRef<number | undefined>(undefined);
+  const barTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  useEffect(() => () => clearTimeout(barTimer.current), []);
+  const onScrolled = (pane: string) => {
+    setScrolled(pane);
+    clearTimeout(barTimer.current);
+    barTimer.current = setTimeout(() => {
+      const frame = nodes.get(pane)?.frame.current;
+      const box = frame && native.rect(frame);
+      const x = pointer.current;
+      if (box && x !== undefined && x >= box[0] + box[2] - 2 * MARGIN && x < box[0] + box[2]) {
+        onScrolled(pane);
+        return;
+      }
+      pointer.current = undefined;
+      setScrolled(undefined);
+    }, BAR_MS);
+  };
   const layout = useRef<HostNode>(null);
   const nodes = useRef(new Map<string, PaneNodes>()).current;
 
@@ -311,14 +352,14 @@ export const SplitView: FC<SplitViewProps> = props => {
       />
     );
   };
-  const divider = (pane: SplitViewPane, isGap: boolean) => {
+  const divider = (pane: SplitViewPane, place: "gap" | "line" | "margin" | "edge") => {
     const { width, min, max } = held?.pane === pane.id ? held : measured(pane);
     return (
       <Divider
         ref={nodesOf(pane).divider}
         role="separator"
         aria-label={t`${pane.label} Width`}
-        $place={isGap ? "gap" : "line"}
+        $place={place}
         range={{ v: Math.round(width), min: Math.min(min, Math.round(width)), max: Number.isFinite(max) ? Math.round(max) : Math.round(width) }}
         onAdjust={(e: AdjustEvent) => onAdjust(pane, e)}
         keys={pane.isCollapsible ? HIDE_KEYS : undefined}
@@ -341,9 +382,16 @@ export const SplitView: FC<SplitViewProps> = props => {
   };
 
   return (
-    <Layout ref={layout} measure role="none" testID={testID}>
+    <Layout
+      ref={layout}
+      measure
+      role="none"
+      testID={testID}
+      onPointerMove={scrolled === undefined ? undefined : (at) => { pointer.current = at.x; }}
+    >
       {panes.map((pane, i) => {
         const before = panes[i - 1];
+        const place = hasLines || !pane.isPanel ? "line" : before?.isPanel ? "gap" : scrolled === before?.id ? "edge" : "margin";
         const isHeld = held?.pane === pane.id;
         const isWhole = !isHeld && !pane.isCollapsed;
         const isSliding = sliding.includes(pane.id);
@@ -373,12 +421,14 @@ export const SplitView: FC<SplitViewProps> = props => {
               <Activity mode={isWhole || isHeld || isLeaving ? "visible" : "hidden"}>
                 <Content role="none" style={{ min_w: pane.minWidth, w: isLeaving ? pane.width : "full" }}>
                   <WindowAloneContext.Provider value={panes.slice(0, i).every((p) => p.width !== undefined && shownWidth(p) === 0)}>
-                    {content}
+                    <PaneScrolledContext.Provider value={hasLines || pane.isPanel ? undefined : () => onScrolled(pane.id)}>
+                      {content}
+                    </PaneScrolledContext.Provider>
                   </WindowAloneContext.Provider>
                 </Content>
               </Activity>
             </Clip>
-            {before && before.width !== undefined && (!before.isCollapsed || held?.pane === before.id) ? divider(before, !!before.isPanel && !hasLines) : undefined}
+            {before && before.width !== undefined && (!before.isCollapsed || held?.pane === before.id) ? divider(before, place) : undefined}
           </Frame>
         );
       })}
