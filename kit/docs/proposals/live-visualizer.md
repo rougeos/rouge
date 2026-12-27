@@ -67,7 +67,8 @@ The bar watches `sound.levels` only while all of these hold; without a watch the
 - Reduce Motion is off (`appearance.settings`). When it is on: no watch, the still bars.
 - The bar's item is seen: not grown into the panel or the new-song moment.
 
-Under a full-screen window the bar is covered and does not know it, so the helper goes on.
+Under a full-screen window the bar is covered and does not know it, so the helper goes on: a known
+cost.
 
 **Cost, processor milliseconds a second, a player playing, two turns (trial, gh-51943249882):**
 
@@ -84,9 +85,19 @@ With nothing playing, the server used 0.01 and `pw-record` 0.00 (gh-51940512287)
 - Together about 3 to 4 ms a second of one processor: under half a percent.
 - **A second of silence:** with nothing playing, nothing (no bytes, no wakeups of the tool). A
   player that plays silent samples costs what music costs, but no lines are written.
-- **The bar's frames are not measured**, and are likely the largest part: up to 25 readings a
-  second, each animated at the screen's rate. It needs the bar's own look; step 2 measures it in
-  a hosted job, by turns with and without.
+- **The bar's frames are the cost** (measured, gh-52080759466: our compositor on the CPU painter,
+  the app drawing in software, processor milliseconds a second, a song playing):
+
+| | frames a second | the bar | the compositor |
+| --- | --- | --- | --- |
+| a spring to each reading (built) | 59.7 | 376 | 99 |
+| a step at each reading | 23.3 | 164 | 39 |
+| steps, drawn 30 times a second toward the reading | 27.5 | 186 | 45 |
+
+  Every frame tells the compositor the bar's whole surface, not the four bars. A song paused, silent
+  or with Reduce Motion draws nothing. The app cannot hold a spring to 30 a second. A bar with no
+  spring of its own moves on the item's (`crates/core/src/motion.rs`, `flow`), so the step was
+  tried by making a bar of a new height a new element (a trial, not built).
 
 ## 4. How far the bars lag
 
