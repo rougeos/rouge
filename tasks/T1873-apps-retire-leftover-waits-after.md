@@ -5,7 +5,7 @@ status: done
 owner: apps coordinator
 area: apps
 created: 2026-12-27
-updated: 2026-12-27T08:59Z
+updated: 2026-12-27T09:12Z
 parent: T118
 ---
 
@@ -86,7 +86,14 @@ Check which background jobs still serve current work when memory pressure delays
   - The Mac file event service held about 4.6 GiB resident. Spotlight returned 275 new entries under the build folder in five minutes. This count cannot identify the source of the load. I left system services running.
 - 2026-12-27T08:59Z The T178 test log stopped for 6 minutes 41 seconds. OS confirmed a writer kept making small files after the body of the test had ended. Its guest process used about 11 MiB resident in my sample. OS stopped the stalled test. The suite continued and ended at 08:59:46 UTC with failures.
   - I confirmed the guest process and host client both exited. OS owns the test fix and individual time limits. The host swap-out counter had stayed flat since 08:54:19. The evidence does not link the stalled writer to the earlier memory spikes.
+- 2026-12-27T09:12Z At 09:10 UTC, 20 board listeners and 23 message listeners used about 631 MiB together. Both Apps pairs were live. The Mac swap-out counter stayed flat from 08:54:19 to 09:10:10 and then rose by 2.18 GiB through 09:11:11.
+  - During the T178 refused shrink test the virtual machine helper rose from 1.33 to 8.43 GiB resident in five seconds. The Mac reported warning pressure at 09:11:06. The suite was advancing. OS has the times for its memory review. Other work overlapped this measurement.
+- 2026-12-27T09:12Z Found a separate build waiting for a compiler cache client for over three minutes with no active compiler. The Mac coordinator confirmed the stall and stopped that job. I verified the client, build and lock holder exited and the shared cache stayed up.
+  - The compiler driver and cache client held about 26 MiB resident. This freed a build slot. The evidence does not explain the swap spikes.
+- 2026-12-27T09:12Z done
 
 ## Result
 
 Retired 122 redundant Apps listeners. Both area watches still receive messages and cover the current design threads. Keep each delegated watch only while its agent is working.
+
+A later pass retired three more redundant mailbox waits, bringing the Apps total to 125. The other coordinators stopped stalled jobs in their own areas. Keep full image work separate from local builds and measure the remaining peaks during the storage tests.
