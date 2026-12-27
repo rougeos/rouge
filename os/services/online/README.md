@@ -17,6 +17,7 @@ One connection to `/run/rouge-online/socket` is one question. Nothing is sent. T
 
 - **The page's address is not handed on.** Whoever shows the page opens `http://192.0.2.1/`, and the network sends it on: that is how it was found. The address in the reply is a stranger's text, and often holds the computer's hardware address or a ticket.
 - It uses the network that the computer uses: the one that programs without a VPN of their own go out by. With a cable and Wi-Fi that is the cable.
+- A network can also announce its page itself (RFC 8910). NetworkManager 1.58 does not ask for that, so nothing here uses it.
 - **It misses** networks that only give wrong answers to names, and those that leave this address alone.
 - **It cannot say** that the internet is there. That takes a server that we know.
 

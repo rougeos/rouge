@@ -189,7 +189,7 @@ def unasked(check):
     check("the cable is out, and the radio is there", nw.until(lambda: (nw.state() or {}).get("cable") == "unplugged" and nw.wifi().get("on"), 30), nw.state())
     check("on no network the reply is offline, at once", (lambda got: word(got) == "offline" and nw.took(got) < 1)(nw.ask("root", "CheckInternet")))
     has_a_page()
-    nw.station(1, HOTEL, "open", None, "hotel")
+    nw.station(1, HOTEL, "open")
     nw.station(2, OTHER, "open")
     with open("/run/rouge-test-air/1") as f:
         card = f.read().split()[0]
@@ -215,16 +215,6 @@ def unasked(check):
         nw.sh("systemctl", "stop", f"nw-{user}")
 
 
-def announced():
-    """Not judged (T751): does NetworkManager ask for the network's own
-    announcement (RFC 8910, option 114), and does it hand it on?"""
-    print("announced: the hotel's DHCP:", nw.sh("journalctl", "-b", "-u", "rouge-test-addresses-1", "-o", "cat", "--no-pager")[1][-600:])
-    for line in nw.sh("nmcli", "-f", "DHCP4", "device", "show")[1].splitlines():
-        if line.strip():
-            print("announced: NetworkManager has:", line)
-    print("announced:", nw.sh("NetworkManager", "--version")[1], flush=True)
-
-
 def page(check):
     nw.must("rouge-accounts", "create", "ann", "--size", "1G", env={**os.environ, "NEWPASSWORD": "nw-password"}, timeout=200)
     nw.must("rouge-accounts", "signin", "ann", env={**os.environ, "PASSWORD": "nw-password"}, timeout=200)
@@ -233,7 +223,6 @@ def page(check):
     nw.ask("ann", "Leave")
     joined = nw.join("ann", HOTEL)
     check("a new join: nobody has checked", nw.end(joined) == "done" and internet(joined["file"]) == ("unknown", None), joined)
-    announced()
     before, count = since_start(), len(seen())
     got = checked()
     now = internet(got["file"])
@@ -265,27 +254,30 @@ def sleeps(check):
     also when the network stays: NetworkManager stands still here, so that it
     can end nothing. The sleep itself is a stand-in."""
     check("on the hotel's network, and it is known", word(checked()) == "sign_in" and internet()[0] == "sign_in", internet())
-    drop = "/run/systemd/system/systemd-suspend.service.d"
+    drop, slept = "/run/systemd/system/systemd-suspend.service.d", f"{nw.RUN}/slept"
     os.makedirs(drop, exist_ok=True)
     with open(f"{drop}/99-nw19.conf", "w") as f:
-        f.write("[Service]\nExecStart=\nExecStart=/usr/bin/sleep 2\n")
+        f.write(f"[Service]\nExecStart=\nExecStart=/usr/bin/sleep 2\nExecStart=/usr/bin/touch {slept}\n")
     nw.must("systemctl", "daemon-reload")
     before = nw.state()
     nw.must("systemctl", "kill", "--kill-whom=main", "--signal=STOP", "NetworkManager.service")
     try:
         nw.must("systemctl", "suspend")
+        # This is before the sleep: the stand-in has to stay until it is over.
         nw.until(lambda: internet() != internet(before), 15)
         now = nw.state()
     finally:
         nw.sh("systemctl", "kill", "--kill-whom=main", "--signal=CONT", "NetworkManager.service")
+    check("about to sleep: unknown, and not checked, on the same network", internet(now) == ("unknown", None) and nw.on(now) == HOTEL, now)
+    has_slept = nw.until(lambda: os.path.exists(slept), 40)
+    if has_slept:
         os.unlink(f"{drop}/99-nw19.conf")
         nw.must("systemctl", "daemon-reload")
-    check("asleep: unknown, and not checked, on the same network", internet(now) == ("unknown", None) and nw.on(now) == HOTEL, now)
-    # Awake: NetworkManager hears of both now, leaves, and joins again by itself.
-    nw.until(lambda: nw.sh("systemctl", "is-active", "systemd-suspend.service")[1] != "activating", 40)
+    # Awake: NetworkManager has heard of both by now, leaves, and joins again by
+    # itself.
     time.sleep(5)
     nw.until(lambda: nw.on() == HOTEL, 40)
-    check("awake: still unknown until somebody asks", nw.on() == HOTEL and internet() == ("unknown", None), nw.state())
+    check("awake: still unknown until somebody asks", has_slept and nw.on() == HOTEL and internet() == ("unknown", None), [has_slept, nw.state()])
     check("and then it is known again", word(checked()) == "sign_in" and internet()[0] == "sign_in", internet())
 
 
@@ -322,7 +314,7 @@ def hostile(check):
                       ("a status that is no number", {"say": "HTTP/1.1 2xx OK\r\n\r\n"}), ("bytes that are no text", {"say": "\xff\xfe\0\x1b[2J\n\n"}),
                       ("another protocol", {"say": "SSH-2.0-hotel\r\n"}), ("half a line", {"say": "HTTP/1.1 200"})):
         has_a_page()
-        gives(check, "a page", "sign_in")
+        gives(check, f"a page, before {what}", "sign_in")
         behaves(**how)
         gives(check, what, "unknown")
     log = nw.sh("journalctl", "-b", "-o", "cat", "--no-pager", "-u", "rouge-network", "-u", "rouge-online*")[1]
