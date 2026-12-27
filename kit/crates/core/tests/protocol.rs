@@ -236,7 +236,8 @@ fn encodes_events_as_the_interface_reads_them() {
     assert_eq!(v(Event::QuitRequest), json!({"t": "quitrequest"}));
     assert_eq!(v(Event::SystemMenuClosed { id: 3, value: Some("copy".into()), early: None }), json!({"t": "system-menu-closed", "id": 3, "value": "copy"}));
     assert_eq!(v(Event::SystemMenuClosed { id: 3, value: None, early: None }), json!({"t": "system-menu-closed", "id": 3, "value": null}));
-    assert_eq!(v(Event::Launch { launch: kit_core::launch::Launch::Activate, ask: None }), json!({"t": "launch", "kind": "activate"}));
+    assert_eq!(v(Event::Launch { launch: kit_core::launch::Launch::Activate, ask: None, is_by_press: false }), json!({"t": "launch", "kind": "activate"}));
+    assert_eq!(v(Event::Launch { launch: kit_core::launch::Launch::Activate, ask: None, is_by_press: true }), json!({"t": "launch", "kind": "activate", "isByPress": true}));
     assert_eq!(v(Event::ActivationToken { req: 3, environment: [("A", "t".into())].into() }), json!({"t": "activationtoken", "req": 3, "environment": {"A": "t"}}));
     assert_eq!(v(Event::ActivationToken { req: 4, environment: [].into() }), json!({"t": "activationtoken", "req": 4, "environment": {}}));
     // None that is held, and nobody knows: never the same.
@@ -247,8 +248,8 @@ fn encodes_events_as_the_interface_reads_them() {
         json!({"t": "cuttext", "req": 5, "text": "a.pdf", "rect": [1.0, 2.0, 30.0, 18.0]})
     );
     assert_eq!(v(Event::CutText { req: 6, text: None, rect: None }), json!({"t": "cuttext", "req": 6}));
-    assert_eq!(v(Event::Launch { launch: kit_core::launch::Launch::Open { paths: vec!["/a".into()] }, ask: Some(3) }), json!({"t": "launch", "kind": "open", "paths": ["/a"], "ask": 3}));
-    assert_eq!(v(Event::Launch { launch: kit_core::launch::Launch::Link { uri: "one:a?b=c".into() }, ask: None }), json!({"t": "launch", "kind": "link", "uri": "one:a?b=c"}));
+    assert_eq!(v(Event::Launch { launch: kit_core::launch::Launch::Open { paths: vec!["/a".into()] }, ask: Some(3), is_by_press: false }), json!({"t": "launch", "kind": "open", "paths": ["/a"], "ask": 3}));
+    assert_eq!(v(Event::Launch { launch: kit_core::launch::Launch::Link { uri: "one:a?b=c".into() }, ask: None, is_by_press: false }), json!({"t": "launch", "kind": "link", "uri": "one:a?b=c"}));
 }
 
 #[test]

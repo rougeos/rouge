@@ -108,7 +108,8 @@
       {"kind":"link","t":"launch","uri":"one:a"},
       {"input":"a","kind":"action","name":"new","t":"launch"},
       {"kind":"action","name":"new","t":"launch"},
-      {"ask":3,"kind":"open","paths":["/a"],"t":"launch"}
+      {"ask":3,"kind":"open","paths":["/a"],"t":"launch"},
+      {"isByPress":true,"kind":"activate","t":"launch"}
     ],
     "load": [
       {"height":480,"id":7,"t":"load","width":640}

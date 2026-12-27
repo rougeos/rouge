@@ -52,6 +52,10 @@ Each entry says what changed, and one of:
     pressed. All of it: [lists.md](lists.md#a-menu-for-the-rows).
 - **New: `onContextMenu` in a template list's row** (T1670), beside `onPress` and `onLongPress`: called for
   the record pressed, with the point in the window.
+- **New: an app can offer the windows of a run that crashed** (T2075, D559; [app-structure.md](app-structure.md),
+  "After a crash"). `crashedRun()`, `forgetCrash(run)` and `currentRun()` from `@rouge-kit/react`.
+- **New: an `activate` launch has `isByPress`,** true when a person asked for it. A test that compares a
+  launch whole now sees the field.
 - **New: what the computer plays, as four levels, and a source read only some of the time**
   (T1614). `useSystemValue(sound.levels)` gives four numbers from 0 to 1, low to high, some twenty
   times a second; the sound is recorded for as long as something watches. `useSystemValue` now takes

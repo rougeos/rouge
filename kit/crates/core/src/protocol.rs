@@ -807,6 +807,9 @@ pub enum Event {
         launch: crate::launch::Launch,
         #[serde(skip_serializing_if = "Option::is_none")]
         ask: Option<u64>,
+        /// Of an `activate`: it came with a press's activation token, so a person asked for it (T2075).
+        #[serde(rename = "isByPress", skip_serializing_if = "std::ops::Not::not")]
+        is_by_press: bool,
     },
     /// The answer to [`Request::ActivationToken`], once for each: the variables that the started
     /// program is given ([`crate::launch::token_environment`]), none where the desktop gives no

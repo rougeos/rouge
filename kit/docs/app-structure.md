@@ -398,6 +398,48 @@ after each of the three signals, a handler that never settles and one that never
 ended at the bound, and a third signal ends the process at once (the second is the closing under
 way); `launches` holds the same under the app's unit's stop.
 
+## After a crash
+
+An app whose run crashed with windows open can offer them at the next start that a person asks for.
+It learns of its own runs only, and of nothing but window `id`s.
+
+```ts
+import { crashedRun, forgetCrash, onLaunch } from "@rouge-kit/react";
+
+onLaunch(launch => {
+  if (launch.kind !== "activate" || !launch.isByPress) return;
+  const crashed = crashedRun();
+  if (!crashed) return;
+  // Offer those of crashed.windows that the app's data still has and that are not open, once.
+  forgetCrash(crashed.run);
+});
+```
+
+- **`crashedRun()`** is `{ run, windows }`, or `undefined`. It stays, through later runs, until
+  `forgetCrash(run)`. A later crash of a run with a window open takes its place. It is gone with the
+  session.
+- **Only a fault in the program is a crash:** SIGSEGV, SIGABRT, SIGBUS, SIGILL, SIGFPE, SIGTRAP or
+  SIGSYS, as the app's unit saw it, of a run that had not begun to close. A kill (Force Quit, the
+  memory guard), the memory limit, an exit with any status, a quit and a sign-out are not. A crash of
+  the desktop ends an app with a status, so it is not one either.
+- **`windows`** are the `id`s that were open. One the person pressed to close is not among them, even
+  if the app had not dealt with that yet; a window without an `id` is never listed. More than 64, or an
+  `id` over 128 bytes: no record.
+- **`undefined` is no word that nothing crashed.** A run without its own unit (a start from a
+  terminal, a sandbox, macOS) is never recorded, `currentRun()` is `undefined` there, and a record
+  that could not be written whole is none. A crash between a press on a close button and the write of
+  the list still names that window.
+- **`isByPress`** of an `activate` says that the start came with an activation token, which is what a
+  person's press gives. A start the system makes by itself (at sign-in, after a crash) has none. An
+  app cannot tell whether the desktop will honour the token, and another program of the person's can
+  make one up: use it to decide whether to ask, never to allow anything.
+- **Any program of the person's that is not sandboxed** can end the app with one of these signals, or
+  write the file. An offer to open the app's own windows is all that may rest on it.
+
+The list is written by the framework as windows open and close, to the person's runtime folder, readable
+by them alone, and the unit keeps it as it stops (`kit-react did-not-start`). Checked by
+`packages/react/test/runs.test.mjs` and, in real user units, `test/crashed-run.units.mjs`.
+
 ## The app's database
 
 `await LiveDb.open(path)` opens a database for this process alone, on any number of connections and
@@ -1022,7 +1064,7 @@ A launch is one of five things, and the app gets each as it comes with `onLaunch
 
 ```ts
 type Launch =
-  | { readonly kind: "activate" }                                  // show the app
+  | { readonly kind: "activate"; readonly isByPress: boolean }     // show the app
   | { readonly kind: "restore"; readonly windows: readonly string[] } // bring back these windows
   | { readonly kind: "open"; readonly paths: readonly (string | Buffer)[] }  // show these files or folders
   | { readonly kind: "link"; readonly uri: string }                // follow this link (Settings only)

@@ -398,9 +398,10 @@ pub fn events() -> Vec<Event> {
             Launch::Action { name: "new".into(), input: Some("a".into()) },
             Launch::Action { name: "new".into(), input: None },
         ]
-        .map(|launch| Event::Launch { launch, ask: None }),
+        .map(|launch| Event::Launch { launch, ask: None, is_by_press: false }),
     );
-    all.push(Event::Launch { launch: Launch::Open { paths: vec!["/a".into()] }, ask: Some(3) });
+    all.push(Event::Launch { launch: Launch::Open { paths: vec!["/a".into()] }, ask: Some(3), is_by_press: false });
+    all.push(Event::Launch { launch: Launch::Activate, ask: None, is_by_press: true });
     all
 }
 
