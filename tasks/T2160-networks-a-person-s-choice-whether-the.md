@@ -5,7 +5,7 @@ status: in-progress
 owner: t2160-sign-in-choice
 area: kit
 created: 2026-12-27
-updated: 2026-12-27T18:44Z
+updated: 2026-12-27T19:06Z
 parent: T751
 ---
 
@@ -23,9 +23,9 @@ It is built after the version that brings T1796's first steps is on main.
 
 ## Done when
 
-- [ ] Settings can read, follow and change the choice, and a missing one, a refused save and one that cannot be read are each told apart
+- [x] Settings can read, follow and change the choice, and a missing one, a refused save and one that cannot be read are each told apart
 - [ ] The desktop's one place that asks obeys it: off asks nothing, unreadable asks nothing, and an explicit press in the menu always works
-- [ ] A second person's choice is their own
+- [x] A second person's choice is their own
 
 ## Log
 
@@ -33,3 +33,13 @@ It is built after the version that brings T1796's first steps is on main.
   - Sending state unknown cleared a previously known on for both readers immediately in the generated trial. Settings can use that existing state.
 - 2026-12-27T18:43Z assigned: t2160-sign-in-choice
 - 2026-12-27T18:44Z started
+- 2026-12-27T18:47Z Built on kit/t2160-sign-in-choice 66f9e69d0: network.settings, ~/config/desktop/network.json, key isSignInCheckOn. Plan agreed with kit-coordinator; fields and results sent to apps-coordinator.
+  - Hosted job gh-52154854840 started: system check, clippy, package, tsc, interface, then 8 faults.
+- 2026-12-27T18:56Z The code is read and accepted (66f9e69d0). It joins the next version once its checks are read, with the other families that follow a file checked too.
+- 2026-12-27T19:06Z checked: Settings can read, follow and change the choice, and a missing one, a refused save and one that cannot be read are each told apart
+- 2026-12-27T19:06Z checked: A second person's choice is their own
+- 2026-12-27T19:06Z Checked at 784d355e5 on kit/t2160-sign-in-choice (not on main).
+  - gh-52154854840 (arm64, at 66f9e69d0): whole system check 606 PASS 0 FAIL, package tests 292 pass 0 fail 1 skipped, tsc and interface ok; 8 faults each red.
+  - gh-52156285214 (arm64) and gh-52156299037 (x86_64): appearance.py 72, storage.py 43, computer.py 29 PASS, 0 FAIL; clippy ok; 2 faults each red.
+  - A name going in a watched parent, other than the awaited one, has nothing read again.
+  - Item 2 stays open: the place that asks a network is not built (T751).

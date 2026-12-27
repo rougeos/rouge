@@ -41,13 +41,13 @@ const COLUMNS = [
       if (entry.kind !== "file") {
         return file;
       }
-      if (isImageName(entry.name)) {
-        return image;
+      switch (suffix(entry.name)) {
+        case "zip": case "gz": case "tar":
+          return archive;
+        case "pdf": case "txt": case "md":
+          return fileText;
+        default: return isImageName(entry.name) ? image : file;
       }
-      if (/\.(zip|gz|tar)$/i.test(entry.label ?? entry.name)) {
-        return archive;
-      }
-      return /\.(pdf|txt|md)$/i.test(entry.label ?? entry.name) ? fileText : file;
     },
   },
   {

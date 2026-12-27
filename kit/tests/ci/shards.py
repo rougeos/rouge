@@ -19,6 +19,8 @@ behaviour matrix too (the check fails without it).
                                                 $GITHUB_STEP_SUMMARY when set. A shard that took
                                                 over a quarter more than the median of all is named
                                                 (UNEVEN), which fails nothing
+    kit/tests/ci/shards.py times LOGS...        each file's parts with their seconds by those logs,
+                                                the longest first, and each shard's sum
     kit/tests/ci/shards.py even N LOGS... [--write]
                                                 which parts to move so that N shards take the same
                                                 time, by the times in the shards' logs of one run or
@@ -106,34 +108,54 @@ def uneven(took):
 
 
 def times(folders):
-    """{(a part's file, its shard): its median seconds}, by the logs in FOLDERS. A file whose parts are in
-    several shards runs once in each. tasks and worker, which have no file, are there by their names."""
+    """{(a part's file, the parts of it that one shard ran): its median seconds}, by the logs in
+    FOLDERS. By the parts and not the shard's number, so that the times hold after parts have moved.
+    A file whose parts are in several shards runs once in each. tasks and worker, which have no
+    file, are there by their names."""
     seen, label = {}, {}
     for part, _, where in declarations():
         label.setdefault(where, []).append(part)
     of = {", ".join(parts): where for where, parts in label.items()}
     for d in folders:
         for f in glob.glob(os.path.join(d, "kit-logs-behaviour-*", "components.log")):
-            shard = os.path.basename(os.path.dirname(f)).split("-")[3]
+            log = os.path.dirname(f)
+            ran = read(os.path.join(log, "shard.txt")).split()[1:]
             for name, s in TOOK.findall(read(f)):
                 if name in of:
-                    seen.setdefault((of[name], shard), []).append(int(s))
-            for row in read(os.path.join(os.path.dirname(f), "stages.tsv")).splitlines():
+                    seen.setdefault((of[name], tuple(p for p in label[of[name]] if p in ran)), []).append(int(s))
+            for row in read(os.path.join(log, "stages.tsv")).splitlines():
                 stage, _, s = row.split("\t")
                 if stage in STANDALONE:
-                    seen.setdefault((stage, shard), []).append(int(s))
+                    seen.setdefault((stage, (stage,)), []).append(int(s))
     return {k: statistics.median(v) for k, v in seen.items()}
+
+
+def weighed(folders):
+    """The parts that run together as the table has them, {(file or stage, shard): their names},
+    and the seconds of each that the logs have."""
+    now = {}
+    for part, shard, where in declarations():
+        now.setdefault((part if part in STANDALONE else where, shard), []).append(part)
+    took = times(folders)
+    return now, {k: took[k[0], tuple(names)] for k, names in now.items() if (k[0], tuple(names)) in took}
+
+
+def listed(folders):
+    now, took = weighed(folders)
+    for k in sorted(now, key=lambda k: -took.get(k, 0)):
+        print(f"{f'{took[k]:.0f}' if k in took else '-':>4} s  shard {k[1]}  {', '.join(now[k])}")
+    sums = {}
+    for k in now:
+        sums[k[1]] = sums.get(k[1], 0) + took.get(k, 0)
+    print("seconds a shard:", ", ".join(f"{s}: {sums[s]:.0f}" for s in sorted(sums)))
 
 
 def even(count, folders, write):
     """The fewest moves that go on shortening the longest shard: each time one file's parts, from the
     longest shard to the shortest."""
-    took, shards, moves = times(folders), [str(n + 1) for n in range(count)], []
+    (now, took), shards, moves = weighed(folders), [str(n + 1) for n in range(count)], []
     # A part with no time yet (new since those runs) stays where it is; so do tasks and worker, whose
     # times count.
-    now = {}
-    for part, shard, where in declarations():
-        now.setdefault((part if part in STANDALONE else where, shard), []).append(part)
     unknown = [p for k, parts in now.items() if k not in took for p in parts]
     place = {k: k[1] for k in now if k in took}
     total = lambda: {s: sum(took[k] for k, at in place.items() if at == s) for s in shards}
@@ -242,6 +264,9 @@ def main():
         if not bad:
             print(f"PASS shards.partition: {len(universe())} parts in {len(shards)} shards, each in one")
         return 1 if bad else 0
+    if a[:1] == ["times"] and len(a) > 1:
+        listed(a[1:])
+        return 0
     if a[:1] == ["even"] and len(a) > 2 and a[1].isdigit():
         even(int(a[1]), [d for d in a[2:] if d != "--write"], "--write" in a)
         return 0

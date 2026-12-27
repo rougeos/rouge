@@ -5,7 +5,7 @@ status: queued
 owner: kit-coordinator
 area: kit
 created: 2026-12-27
-updated: 2026-12-27T12:36Z
+updated: 2026-12-27T19:03Z
 ---
 
 ## Goal
@@ -21,3 +21,8 @@ It costs a second look at every landing. And if the system's word of a change ca
 - [ ] The tests of the accounts', the network's and the computer's state files, of the standard folders and of the reports' folder pass ten times in a row on a Mac under load, and as fast as today on an idle one
 - [ ] Each still fails when the change it waits for never comes, seen once for each
 - [ ] What was slow is written down with a measurement: the system's word of a change, or our own pause before reading
+
+## Log
+
+- 2026-12-27T19:03Z Four more tests that wait for a file's change failed once on the Mac under load and pass alone: accountsList (a file that goes; the folder that comes again), network (no file; the new folder), folderCache (a mutation during a shared read).
+  - On the Mac the system's file-events service is behind; on Linux the hosted runs are green. Judged there.

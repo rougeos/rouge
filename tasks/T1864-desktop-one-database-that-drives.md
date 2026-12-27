@@ -1,18 +1,18 @@
 ---
 id: T1864
 title: Desktop: one database that drives everything the desktop draws
-status: queued
-owner: kit-coordinator
+status: in-progress
+owner: t1864-desktop-database
 area: kit
 created: 2026-12-27
-updated: 2026-12-27T14:15Z
+updated: 2026-12-27T19:03Z
 ---
 
 ## Goal
 
 Owner, in chat, 2026-12-26: "Give me a quick overview of the data architecture of the desktop itself. Can we have a single db that drives the main DE UI, including notifications, and other states we'll need?"
 
-The coordinator's answer, which waits for the owner's word: yes.
+The owner said yes on 2026-12-27 (T1868), and D258 records it.
 
 - One database in memory, read by every part of the desktop's one program with live queries. It holds notifications, dock pins, launcher history and the Control Center's layout, and copies of the live values (focused app, volume, battery, running apps).
 - Two files behind it. One is for what a backup should keep. The other is for what notifications say, which no backup has and which may be thrown away.
@@ -24,8 +24,8 @@ Today only the notifications and Do Not Disturb are in SQLite. The rest is read 
 
 ## Done when
 
-- [ ] The owner has said yes to the outline below, or has changed it
-- [ ] A decision record says what the database holds, what stays outside of it, and why
+- [x] The owner has said yes to the outline below, or has changed it
+- [x] A decision record says what the database holds, what stays outside of it, and why
 - [ ] Every part of the desktop's program reads its state from the one database with live queries; the notifications and Do Not Disturb are moved over first
 - [ ] What a backup keeps (pins, layout, launcher history) and what it must not (what notifications say) are in two files, and a broken file costs only itself
 - [ ] A slow, full or broken disk never holds up a picture: seen in a check
@@ -41,3 +41,19 @@ Today only the notifications and Do Not Disturb are in SQLite. The rest is read 
 - 2026-12-27T00:22Z blocked: The owner decides it as choice 1 of T1868, which is in the inbox.
 - 2026-12-27T14:15Z unblocked
 - 2026-12-27T14:15Z The owner has decided it (D258): the desktop draws from one database, the compositor stays outside. This task can start: notifications and Do Not Disturb move over first, then each live value with its reader.
+- 2026-12-27T18:46Z reworded the goal; it was:
+  - Owner, in chat, 2026-12-26: "Give me a quick overview of the data architecture of the desktop itself. Can we have a single db that drives the main DE UI, including notifications, and other states we'll need?"
+  - The coordinator's answer, which waits for the owner's word: yes.
+  - One database in memory, read by every part of the desktop's one program with live queries. It holds notifications, dock pins, launcher history and the Control Center's layout, and copies of the live values (focused app, volume, battery, running apps).
+  - Two files behind it. One is for what a backup should keep. The other is for what notifications say, which no backup has and which may be thrown away.
+  - The compositor stays outside. It draws, locks and moves windows also when the desktop's program has ended, so it never waits for a database. It sends its state in, and keeps its own small file of window places.
+  - The system's services stay the source of truth. A change of the volume is a request to the sound service, and the database shows the value that comes back.
+  - Dark Mode, contrast and motion stay in the settings file that apps read too. The database has a copy.
+  - Today only the notifications and Do Not Disturb are in SQLite. The rest is read live by each part.
+- 2026-12-27T18:46Z checked: The owner has said yes to the outline below, or has changed it
+- 2026-12-27T18:46Z checked: A decision record says what the database holds, what stays outside of it, and why
+- 2026-12-27T18:47Z assigned: t1864-desktop-database
+- 2026-12-27T18:47Z Step 1's brief is written: a page of two pages, then the desktop's one database as a package of its own that the notifications use; step 2 moves one live value (the sound's output) and measures it.
+- 2026-12-27T18:47Z started
+- 2026-12-27T18:49Z Draft of the page (kit/docs/proposals/desktop-database.md, on kit/t1864-desktop-database) and a plan sent to kit-coordinator; waiting for the answer before code.
+- 2026-12-27T19:03Z Step 1 written and committed on kit/t1864-desktop-database: @rouge-kit/shell-db, notices and Do Not Disturb on it, unit checks 22 pass and 1 skipped (needs the native module); eight faults put back and each seen red. Next: hosted checks on both processor types.
