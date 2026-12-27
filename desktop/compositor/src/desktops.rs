@@ -295,7 +295,7 @@ impl Comp {
         } else {
             self.row_rests(screen);
         }
-        // (No menu that closed above fades on the desktop that comes.)
+        // (No menu that closed above fades on the desktop that comes, nor a window that has gone.)
         self.leaving.screen_goes(screen);
         tracing::debug!("desktop {} is shown, and {} no longer: {} windows come and {} go", to.0, from.0, coming.len(), leaving.len());
         if let Some(front) = first.or_else(|| crate::state::next_of(coming.iter())) {

@@ -66,6 +66,8 @@ pub enum Step {
     Double,
     /// The last doubling, into the material's picture.
     Last,
+    /// A window on its way in, drawn into a picture of its own (entering.rs).
+    Window,
     /// The shrink way's picture.
     Picture,
     /// A desktop's, while the row moves (row.rs).
@@ -76,11 +78,12 @@ pub enum Step {
     One,
 }
 
-const STEPS: [(Step, &str); 8] = [
+const STEPS: [(Step, &str); 9] = [
     (Step::Behind, "behind"),
     (Step::Halve, "halve"),
     (Step::Double, "double"),
     (Step::Last, "last"),
+    (Step::Window, "window"),
     (Step::Picture, "picture"),
     (Step::Card, "card"),
     (Step::Frame, "frame"),
