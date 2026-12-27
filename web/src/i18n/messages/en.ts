@@ -1,6 +1,5 @@
 export const EN_MESSAGES = {
   'meta.pageTitle': '{section} — {brand}',
-  'brand.tagline': 'An immutable Linux operating system built for speed, reliability, and agents.',
   'brand.description':
     'Immutable from-source base, reproducible cloud builds, a Rust desktop environment, containerized apps and dev environments, and first-class agent workspaces.',
   'brand.statusLabel': 'Early development',
@@ -10,7 +9,7 @@ export const EN_MESSAGES = {
   'shell.mobileNav': 'Mobile navigation',
   'shell.openMenu': 'Open navigation menu',
   'shell.closeMenu': 'Close navigation menu',
-  'shell.appearanceGroup': 'Appearance',
+  'shell.appearanceCycle': 'Appearance is {current}. Switch to {next}',
   'shell.appearance.system': 'System',
   'shell.appearance.light': 'Light',
   'shell.appearance.dark': 'Dark',
@@ -26,42 +25,228 @@ export const EN_MESSAGES = {
   'footer.heading.project': 'Project',
   'footer.link.vision': 'Vision',
   'footer.link.health': 'Service health',
-  'footer.statusNote': 'Open-source operating system in active development.',
 
-  'home.cta.guide': 'Read the User Guide',
-  'home.cta.rfds': 'Browse RFDs',
-  'home.cta.github': 'View source on GitHub',
+  'home.title': '{brand} OS: Pick up mid-sentence.',
+  'home.description':
+    'An independent, open-source Linux desktop that keeps your place, looks after your files, and leaves the last word to you.',
+  'home.replay': 'Replay',
+  'home.deny': 'Don’t Allow',
+  'home.allow': 'Allow',
 
-  'home.highlights.eyebrow': 'Core architecture',
-  'home.highlights.title': 'Built from the ground up for clarity and control.',
-  'home.highlights.card1.eyebrow': 'Base system',
-  'home.highlights.card1.title': 'Immutable and reproducible',
-  'home.highlights.card1.description':
-    'Built from source with pinned inputs, verified on disk, and delivered as an atomic image you can roll back cleanly.',
-  'home.highlights.card2.eyebrow': 'Desktop',
-  'home.highlights.card2.title': 'A calm Rust desktop',
-  'home.highlights.card2.description':
-    'A native Wayland desktop and app framework tuned for instant responsiveness, crisp typography, and quiet craft.',
-  'home.highlights.card3.eyebrow': 'Workspaces',
-  'home.highlights.card3.title': 'First-class agent environments',
-  'home.highlights.card3.description':
-    'Isolated agent desktops and containerized dev environments backed by continuous filesystem snapshots.',
+  'home.hero.eyebrow': '{brand} OS · The independent, open-source desktop',
+  'home.hero.title': 'Pick up mid-sentence.',
+  'home.hero.lead':
+    'Close the lid on Friday, open it on Monday, and {brand} OS has your windows, your page, and your blinking cursor right where you left them.',
+  'home.hero.guide': 'Explore the Guide',
+  'home.hero.decisions': 'Read the decisions',
+  'home.hero.status': 'In early development, out in the open.',
+  'home.hero.letter': 'A half-written letter.',
+  'home.hero.body': 'Dear Nora, I’ve been meaning to',
+  'home.hero.draft': 'Draft',
+  'home.hero.to': 'To',
+  'home.hero.name': 'Nora',
+  'home.hero.friday': 'Friday, 5:58 PM',
+  'home.hero.monday': 'Monday, 9:02 AM',
+  'home.hero.friClock': 'Fri 5:58 PM',
+  'home.hero.monClock': 'Mon 9:02 AM',
+  'home.hero.time': 'Day and time',
+  'home.hero.mail': 'Mail',
+  'home.hero.files': 'Files showing the Home folder',
 
-  'home.principles.title': 'Designed as one system',
-  'home.principles.description':
-    'Every layer — from the verified base image to the desktop shell and home folder layout — follows a small set of clear rules.',
-  'home.principles.item1.title': 'Three folders in home',
-  'home.principles.item1.meta': 'Layout',
-  'home.principles.item1.description':
-    'User files, per-app storage, and system configuration stay strictly separated so nothing scatters across your disk.',
-  'home.principles.item2.title': 'Sleep and power first',
-  'home.principles.item2.meta': 'D119',
-  'home.principles.item2.description':
-    'Close the lid, lose minimal battery, and wake immediately with windows and work intact.',
-  'home.principles.item3.title': 'Sandboxed apps and containers',
-  'home.principles.item3.meta': 'D413',
-  'home.principles.item3.description':
-    'Applications run inside clear permission boundaries while developer toolchains live in reproducible containers.',
+  'home.rules.eyebrow': 'Five ground rules',
+  'home.rules.title': 'The last word is yours.',
+  'home.rules.lead':
+    'Software asks for a lot in a day. The whole screen. The microphone. A place in your morning. {brand} has five ground rules about who decides, and four ordinary moments show them at work.',
+  'home.rules.prompt': 'Pick a moment.',
+  'home.rules.closing':
+    'Rule five holds up the other four: the desktop comes first. Even if an app stalls or slows down, {brand} stays responsive and takes priority.',
+
+  'home.film.title': 'The film freezes',
+  'home.film.body':
+    'Forty minutes in, the detective opens the cellar door and stays there. The film has frozen, and it’s covering the whole screen. You ask for your desktop and you get it, with the film set aside in its own window. Close it, open it again, and find out what’s in the cellar.',
+  'home.film.dialog': 'Film isn’t responding.',
+  'home.film.label': 'Rule one',
+  'home.film.rule': 'There’s always a way out.',
+
+  'home.call.title': 'The call wants your microphone',
+  'home.call.body':
+    'Your sister rings from a station platform. The call asks for your microphone, you say yes, and a small light comes on in the menu bar. You go full screen to see the baby properly. The light comes too. It stays on for as long as the call can hear you, and goes out when you hang up.',
+  'home.call.dialog': 'Call is using your microphone.',
+  'home.call.label': 'Rule two',
+  'home.call.rule': 'If it’s listening, you can see it.',
+
+  'home.drive.title': 'The drive won’t let go',
+  'home.drive.body':
+    'The taxi’s outside, and you need the drive with the wedding slides on it. It won’t eject, and {brand} tells you why: Slides still has “Best man, final, FINAL” open. Save it, close it, take the drive, go.',
+  'home.drive.dialog': 'Slides is still using this drive.',
+  'home.drive.label': 'Rule three',
+  'home.drive.rule': 'Every “no” comes with a reason.',
+
+  'home.recipes.title': 'The new app wants your mornings',
+  'home.recipes.body':
+    'On Tuesday you install a recipe app. It asks to open whenever you sign in, and you say yes, because you’re an optimist. From then on it sits in the menu bar where you can see it. When you’ve made your last risotto, one click sends it home.',
+  'home.recipes.dialog': 'Let Recipes open when you sign in?',
+  'home.recipes.label': 'Rule four',
+  'home.recipes.rule': 'If it starts itself, it shows itself.',
+
+  'home.scene.wait': 'Wait',
+  'home.scene.close': 'Close Film',
+  'home.scene.call': 'Your sister',
+  'home.scene.off': 'Turn Off',
+  'home.scene.slides': 'Slides',
+  'home.scene.drive': 'Wedding',
+  'home.scene.deck': 'Best man, final, FINAL',
+  'home.scene.show': 'Show Slides',
+  'home.scene.recipes': 'Recipes',
+  'home.scene.files': 'Files',
+  'home.scene.clock': '8:52 AM',
+  'home.scene.home': 'Home',
+
+  'home.agents.eyebrow': 'Agents and Rewind',
+  'home.agents.title': 'On second thought.',
+  'home.agents.lead':
+    'It’s Sunday evening. There are 214 photos in the folder from the lake, and they aren’t going to sort themselves.',
+  'home.agents.ask': 'Ask away.',
+  'home.agents.request':
+    'So you ask an Agent, the assistant that comes with {brand}. It wants to use Files, and it checks with you first. You say yes to Files, and Files is what it gets. Your mail stays closed. A small light in the menu bar tells you it’s working.',
+  'home.agents.task': 'Tidy the lake photos. Duplicates together, blurry ones in Archive.',
+  'home.agents.consent': 'Let this Agent use Files?',
+  'home.agents.hold': 'Hold it there.',
+  'home.agents.progress':
+    'It’s doing well. Duplicates in one pile, sunsets in another, blurry shots off to Archive. Then one of the blurry ones catches your eye. You tap Space, and Peek shows it to you full size, no app to open. It’s Grandpa, mid-laugh, badly out of focus, the best picture of the weekend.',
+  'home.agents.halt': 'You press Stop. It stops.',
+  'home.agents.counter': 'Tidying Lake Weekend, {count} of 214',
+  'home.agents.stop': 'Stop',
+  'home.agents.rewind': 'Fifteen minutes ago.',
+  'home.agents.restore':
+    'Rewind keeps a copy of your files every 15 minutes, right there on your computer. Slide back to 6:45, find Grandpa, and bring back that one photo. The rest of the tidying stays done.',
+  'home.agents.bringBack': 'Bring Back This Photo',
+  'home.agents.agent': 'Agent',
+  'home.agents.startTime': '6:47 PM',
+  'home.agents.sortTime': '6:58 PM',
+  'home.agents.endTime': '7:00 PM',
+
+  'home.lake.folder': 'Lake Weekend',
+  'home.lake.count': '{count} items',
+  'home.lake.name': 'Name',
+  'home.lake.size': 'Size',
+  'home.lake.date': 'Date modified',
+  'home.lake.jpeg': 'JPEG image',
+  'home.lake.archive': 'Archive',
+  'home.lake.duplicates': 'Duplicates',
+  'home.lake.sunsets': 'Sunsets',
+  'home.lake.moved': 'Moved to Archive',
+  'home.lake.peek': 'Peek',
+  'home.lake.space': 'Space',
+  'home.lake.photo': 'Grandpa_laughing.jpg',
+  'home.lake.location': 'Where',
+  'home.lake.captured': 'Taken',
+  'home.lake.dimensions': 'Dimensions',
+  'home.lake.today': 'Today, {time} PM',
+  'home.lake.now': 'Now',
+  'home.lake.time': 'Rewind time',
+  'home.lake.six': '6:00',
+  'home.lake.quarter': '6:15',
+  'home.lake.half': '6:30',
+  'home.lake.past': '6:45',
+  'home.lake.restored': 'Restored',
+  'home.lake.fileSize': '{size} MB',
+  'home.lake.resolution': '4032 × 3024',
+  'home.lake.taken': 'Saturday, 5:36 PM',
+  'home.lake.missing': 'In Archive',
+  'home.lake.search': 'Search',
+  'home.lake.favorites': 'Favorites',
+  'home.lake.pictures': 'Pictures',
+  'home.lake.downloads': 'Downloads',
+  'home.lake.documents': 'Documents',
+  'home.lake.desktop': 'Desktop',
+
+  'home.folders.eyebrow': 'Files, backups, and updates',
+  'home.folders.title': 'A place for everything.',
+  'home.folders.lead':
+    'Everything you’d miss lives in three folders with plain names. user/ is yours: the letters, the photos, the novel. apps/ belongs to your apps and what they store. config/ remembers how you like things.',
+  'home.folders.goodbye': 'Goodbyes, made simple.',
+  'home.folders.remove':
+    'In March you download a budgeting app. In May you admit the truth. Remove it, and {brand} asks one question: keep its data, or let that go too? Your own files stay put either way, and the spreadsheet you’ve trusted since 2014 is back on duty.',
+  'home.folders.budget': 'Budget',
+  'home.folders.data': 'Budget data',
+  'home.folders.question': 'Remove Budget?',
+  'home.folders.keep': 'Keep Its Data',
+  'home.folders.erase': 'Remove Its Data',
+  'home.folders.note': 'Your files in user/ stay as they are.',
+  'home.folders.coffee': 'Coffee happens.',
+  'home.folders.backup':
+    'There’s a USB drive in the kitchen drawer. Plug it in, tell Rewind it’s for backups, and the setup is over. If you’d rather use the cloud, pick storage you already have. Every backup is encrypted and kept in an open format you control. So when the mug finally goes over, the keyboard is all you have to mourn.',
+  'home.folders.drive': 'Kitchen Drawer USB',
+  'home.folders.rewind': 'Rewind',
+  'home.folders.encryption': 'Encrypted',
+  'home.folders.format': 'Open format',
+  'home.folders.prompt': 'Use this drive for Rewind backups?',
+  'home.folders.later': 'Not Now',
+  'home.folders.use': 'Use This Drive',
+  'home.folders.complete': 'Last backup · Just now',
+  'home.folders.waiting': 'Waiting in the wings.',
+  'home.folders.updates':
+    'Updates download quietly and settle beside the system you’re using. Restart when it suits you, and the new version walks on.',
+  'home.folders.understudy':
+    'Now it’s 8:52, you present at nine, and last night’s update won’t start. The understudy knows the part. Yesterday’s working version takes over automatically, and your slides are right where you saved them.',
+  'home.folders.keystone':
+    'Behind the curtain is Keystone. It keeps the system itself sealed and read-only, accepts only signed updates, and runs each app in its own sandbox.',
+  'home.folders.notification': 'The new version didn’t start, so you’re on the last one that worked.',
+  'home.folders.ok': 'OK',
+  'home.folders.slotA': 'System A · Current',
+  'home.folders.slotB': 'System B · Understudy',
+  'home.folders.versionA': 'Last night’s update',
+  'home.folders.versionB': 'Yesterday’s version',
+  'home.folders.failed': 'Didn’t start',
+  'home.folders.running': 'Running',
+
+  'home.craft.eyebrow': 'Everyday craft',
+  'home.craft.title': 'Built to stay out of the way.',
+  'home.craft.lead':
+    'The menu bar runs along the top. The Dock is where your hand expects it. The shortcuts are the ones your fingers already know. Call up Launcher, type “tax,” and there’s last spring’s return.',
+
+  'home.craft.sleep.topic': 'Sleep and wake',
+  'home.craft.sleep.title': 'Shut means shut.',
+  'home.craft.sleep.body':
+    'Close the lid at the gate and drop it in your bag. It sleeps through the flight and wakes when you open it, on the page you were reading.',
+
+  'home.craft.displays.topic': 'Displays',
+  'home.craft.displays.title': 'Fine print, finely printed.',
+  'home.craft.displays.body':
+    'Drag a recipe from your laptop to the big screen on your desk. The letters stay sharp on both, right down to the ¼ teaspoon.',
+
+  'home.craft.languages.topic': 'Languages',
+  'home.craft.languages.title': 'Right to left, done right.',
+  'home.craft.languages.body':
+    'Write to your aunt in Arabic and your landlord in English. Set {brand} to a language that reads right to left, and the whole desktop turns around with it.',
+
+  'home.craft.account.topic': 'One account',
+  'home.craft.account.title': 'Sign in once.',
+  'home.craft.account.body':
+    'The dentist writes to you in Mail. The appointment goes in Calendar. The forms open in Cosmos, the browser built alongside {brand}. One account covers all three, while Keyring fills in your passwords and keeps them in sync.',
+
+  'home.craft.sharing.topic': 'Sharing',
+  'home.craft.sharing.title': 'Sure, borrow it.',
+  'home.craft.sharing.body':
+    'A houseguest needs a laptop for the evening. Give them a space of their own, encrypted separately from yours. Their files stay theirs, your files stay yours, and nobody has to hover.',
+
+  'home.craft.source.topic': 'Open source',
+  'home.craft.source.title': 'We show our work.',
+  'home.craft.source.body':
+    'Around midnight, you wonder why {brand} does something the way it does. Look it up. The code is open under the MIT license, and the big engineering decisions are written down in public.',
+
+  'home.closing.eyebrow': 'Come in',
+  'home.closing.title': 'Mind the wet paint.',
+  'home.closing.lead': '{brand} OS is in early development, and you’re welcome to look around.',
+  'home.closing.guide': 'The Guide',
+  'home.closing.guideBody': 'Wander the desktop, press the buttons, see what happens.',
+  'home.closing.rfds': 'Engineering Decisions',
+  'home.closing.rfdsBody': 'For engineers and the incurably curious. What we chose, and why.',
+  'home.closing.help': 'Help',
+  'home.closing.helpBody': 'Answers to the usual questions, and where to ask a new one.',
+  'home.closing.githubBody': 'Read the code. Open an issue. Send a fix.',
+  'home.closing.signOff': 'Go whenever you like. We’ll keep your place.',
 
   'guide.eyebrow': 'Documentation',
   'guide.title': 'User Guide',

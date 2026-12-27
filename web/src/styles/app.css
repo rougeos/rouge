@@ -169,6 +169,87 @@
   backdrop-filter: blur(30px) saturate(2.4);
 }
 
+@utility site-frame {
+  width: min(1120px, 100% - 48px);
+  margin-inline: auto;
+
+  @media (width < 48rem) {
+    width: calc(100% - 32px);
+  }
+}
+
+@utility site-focus {
+  &:focus-visible {
+    outline: 2px solid var(--color-focus-ring);
+    outline-offset: -2px;
+  }
+}
+
+@utility shot-window-shadow {
+  filter:
+    drop-shadow(0 0 0.75px light-dark(rgb(0 0 0 / 0.26), rgb(0 0 0 / 0.9)))
+    drop-shadow(0 5px 12px light-dark(rgb(24 19 11 / 0.14), rgb(0 0 0 / 0.52)))
+    drop-shadow(0 16px 32px light-dark(rgb(24 19 11 / 0.16), rgb(0 0 0 / 0.64)));
+}
+
+/* Scope the editorial palette to site chrome, including the portaled drawer. */
+@layer base {
+  .site-chrome {
+    --color-surface-1: light-dark(#ffffff, #09090b);
+    --color-surface-2: light-dark(#f8f8f7, #111114);
+    --color-material: light-dark(rgb(255 255 255 / 0.86), rgb(9 9 11 / 0.86));
+    --text-color-primary: light-dark(#0b0b0d, #f4f4f5);
+    --text-color-secondary: light-dark(#52525b, #a1a1aa);
+    --color-line-0: light-dark(rgb(11 11 13 / 0.09), rgb(255 255 255 / 0.09));
+    --color-line-1: light-dark(rgb(11 11 13 / 0.15), rgb(255 255 255 / 0.16));
+    --color-accent: light-dark(#c4122f, #f43f5e);
+    --color-accent-hover: light-dark(#ab1731, #fb7185);
+    --color-accent-tint: color-mix(in srgb, var(--color-accent) 8%, transparent);
+    --color-focus-ring: var(--color-accent);
+    --color-selection: var(--color-line-1);
+    color: var(--text-color-primary);
+  }
+}
+
+@layer components {
+  .site-bar {
+    isolation: isolate;
+    background: transparent;
+    border-color: var(--color-line-0);
+  }
+
+  .site-bar::before,
+  .site-bar::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    z-index: -1;
+    background: var(--color-material);
+    transition: opacity 160ms;
+  }
+
+  .site-bar::after {
+    background: rgb(8 9 11 / 82%);
+    opacity: 0;
+  }
+
+  .site-bar[data-tone="obsidian"] {
+    --text-color-primary: #f5f5f7;
+    --text-color-secondary: #a1a6af;
+    --color-line-0: rgb(255 255 255 / 8%);
+    --color-line-1: rgb(255 255 255 / 16%);
+    --color-accent: #f43f5e;
+    --color-fill-1: rgb(255 255 255 / 5%);
+  }
+
+  .site-bar[data-tone="obsidian"]::before { opacity: 0; }
+  .site-bar[data-tone="obsidian"]::after { opacity: 1; }
+
+  @media (prefers-reduced-motion: reduce) {
+    .site-bar::before, .site-bar::after { transition: none; }
+  }
+}
+
 @layer base {
   :root {
     color-scheme: light dark;

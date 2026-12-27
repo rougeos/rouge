@@ -17,17 +17,15 @@ interface SiteFooterProps {
 //
 
 const Container = tiwi.footer`
+  site-chrome
   border-t
   border-line-0
   bg-surface-2
 `
 
 const Inner = tiwi.div`
-  mx-auto
-  max-w-5xl
-  px-4
+  site-frame
   py-10
-  sm:px-6
   sm:py-12
 
   ${{
@@ -138,7 +136,7 @@ const BottomBar = tiwi.div`
 const MetaNote = tiwi.span`
   font-mono
   text-code-xs
-  text-secondary-solid
+  text-secondary
 `
 
 //
@@ -155,7 +153,7 @@ export const SiteFooter: FC<SiteFooterProps> = props => {
         <TopGrid>
           <BrandColumn>
             <BrandName>{BRAND.name}</BrandName>
-            <BrandSummary>{t('brand.tagline')}</BrandSummary>
+            <BrandSummary>{t('home.description')}</BrandSummary>
           </BrandColumn>
 
           <ColumnsGrid>
@@ -186,10 +184,10 @@ export const SiteFooter: FC<SiteFooterProps> = props => {
 
         <BottomBar>
           <span>
-            {BRAND.name} &middot; {t('footer.statusNote')}
+            {BRAND.name} &middot; {t('home.hero.status')}
           </span>
           <MetaNote>
-            {BRAND.domain} &middot; {BRAND.license}
+            {BRAND.license}
           </MetaNote>
         </BottomBar>
       </Inner>

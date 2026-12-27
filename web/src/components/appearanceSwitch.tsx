@@ -1,122 +1,60 @@
 import type { FC } from 'react'
-import { Toggle } from '@base-ui/react/toggle'
-import { ToggleGroup } from '@base-ui/react/toggle-group'
+import { Button } from '@base-ui/react/button'
 import tiwi from 'tiwi'
 import { useTranslations } from '../i18n'
-import type { MessageKey } from '../i18n'
 import { APPEARANCE_OPTIONS, useAppearance } from '../lib/appearance'
-import type { Appearance } from '../lib/appearance'
-
-//
-// Constants.
-//
-
-const OPTION_KEYS: Record<Appearance, MessageKey> = {
-  system: 'shell.appearance.system',
-  light: 'shell.appearance.light',
-  dark: 'shell.appearance.dark',
-}
-
-//
-// Props.
-//
-
-interface AppearanceSwitchProps {
-  readonly isCompact?: boolean
-  readonly isFullWidth?: boolean
-}
 
 //
 // Style.
 //
 
-const Track = tiwi(ToggleGroup)`
-  inline-flex
-  items-center
-  gap-0.5
-  rounded-lg
-  border
-  border-line-0
-  bg-fill-1
-  p-0.5
-
-  ${{
-    fullWidth: `
-      flex
-      w-full
-    `,
-  }}
+const Cycle = tiwi(Button)`
+  site-focus
+  grid
+  size-11
+  place-items-center
+  rounded-full
+  text-secondary
+  hover:text-primary
+  md:size-8
+  md:hover:bg-fill-1
 `
 
-const Segment = tiwi(Toggle)`
-  rounded-md
-  px-2.5
-  py-1
-  text-xs
-  font-medium
-  text-secondary
-  transition-colors
-  hover:text-primary
-
-  data-[pressed]:bg-material-segment
-  data-[pressed]:text-primary
-  data-[pressed]:shadow-xs
-
-  focus-visible:outline-none
-  focus-visible:ring-2
-  focus-visible:ring-focus-ring
-
-  ${{
-    compact: `
-      px-2
-      py-0.5
-    `,
-    fullWidth: `
-      flex-1
-      min-h-11
-      py-2
-      text-center
-    `,
-  }}
+const Glyph = tiwi.svg`
+  size-[18px]
+  md:size-4
 `
 
 //
 // Component.
 //
 
-function isAppearanceOption(value: string): value is Appearance {
-  return value === 'system' || value === 'light' || value === 'dark'
-}
-
-export const AppearanceSwitch: FC<AppearanceSwitchProps> = props => {
-  const { isCompact, isFullWidth } = props
+export const AppearanceSwitch: FC = () => {
   const t = useTranslations()
   const [appearance, setAppearance] = useAppearance()
-
-  const handleValueChange = (nextValues: readonly string[]): void => {
-    const selected = nextValues[0]
-    if (selected !== undefined && isAppearanceOption(selected)) {
-      setAppearance(selected)
-    }
-  }
+  const next = APPEARANCE_OPTIONS[(APPEARANCE_OPTIONS.indexOf(appearance) + 1) % APPEARANCE_OPTIONS.length]
+  const label = t('shell.appearanceCycle', {
+    current: t(`shell.appearance.${appearance}`),
+    next: t(`shell.appearance.${next}`),
+  })
 
   return (
-    <Track
-      aria-label={t('shell.appearanceGroup')}
-      value={[appearance]}
-      onValueChange={handleValueChange}
-      $fullWidth={isFullWidth}
-    >
-      {APPEARANCE_OPTIONS.map(option => (
-        <Segment
-          key={option}
-          value={option}
-          $compact={isCompact}
-          $fullWidth={isFullWidth}
-        >
-          {t(OPTION_KEYS[option])}
-        </Segment>
-      ))}
-    </Track>
+    <Cycle type="button" aria-label={label} title={label} onClick={() => setAppearance(next)}>
+      <Glyph viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+        {appearance === 'system' ? (
+          <>
+            <rect x="1.5" y="3" width="17" height="11.5" rx="2" />
+            <path d="M10 14.5v3m-3 0h6" />
+          </>
+        ) : appearance === 'light' ? (
+          <>
+            <circle cx="10" cy="10" r="3.8" />
+            <path d="M10 1v2m0 14v2M1 10h2m14 0h2M3.64 3.64l1.41 1.41m9.9 9.9 1.41 1.41m0-12.72-1.41 1.41m-9.9 9.9-1.41 1.41" />
+          </>
+        ) : (
+          <path d="M17.8 12.3A8 8 0 0 1 7.7 2.2a8 8 0 1 0 10.1 10.1Z" />
+        )}
+      </Glyph>
+    </Cycle>
   )
 }

@@ -4,10 +4,11 @@
 // Usage:
 //   node scripts/sync-shots.mjs --from ../build/website-shots/en --locale en [--format webp|png]
 import { execFileSync } from 'node:child_process'
-import { copyFileSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { dirname, join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { readImageDimensions } from './image-dimensions.mjs'
+import { trimWindowShotPng } from './trim-window-shot.mjs'
 
 const scriptDir = dirname(fileURLToPath(import.meta.url))
 const webDir = resolve(scriptDir, '..')
@@ -75,15 +76,26 @@ function readExistingManifest() {
   return JSON.parse(source.slice(start + MANIFEST_START.length, end).trim())
 }
 
-function writeAsset(srcPng, destFile, cwebpBin, targetFormat) {
-  if (targetFormat === 'webp') {
-    // High-quality WebP with sharp YUV keeps crisp 1px hairlines and Inter text
-    // while keeping Retina 2x screenshots lightweight for Cloudflare edge delivery.
-    execFileSync(cwebpBin, ['-quiet', '-q', '90', '-m', '6', '-sharp_yuv', srcPng, '-o', destFile], {
-      stdio: 'inherit',
-    })
-  } else {
-    copyFileSync(srcPng, destFile)
+function writeAsset(srcPng, destFile, cwebpBin, targetFormat, scale) {
+  const scratch = join(repoRoot, 'build', 'website-shots')
+  mkdirSync(scratch, { recursive: true })
+  const workDir = mkdtempSync(join(scratch, 'trim-'))
+  try {
+    const trimmedPng = join(workDir, 'trimmed.png')
+    trimWindowShotPng(srcPng, trimmedPng, scale)
+    if (targetFormat === 'webp') {
+      // High-quality WebP with lossless-grade alpha (-alpha_q 100) and sharp YUV keeps
+      // crisp 1px rims, Inter text, and anti-aliased transparent continuous corners.
+      execFileSync(
+        cwebpBin,
+        ['-quiet', '-q', '92', '-alpha_q', '100', '-m', '6', '-sharp_yuv', trimmedPng, '-o', destFile],
+        { stdio: 'inherit' },
+      )
+    } else {
+      copyFileSync(trimmedPng, destFile)
+    }
+  } finally {
+    rmSync(workDir, { recursive: true, force: true })
   }
 }
 
@@ -242,8 +254,8 @@ for (const result of summary.results) {
   rmSync(join(localeDir, `${id}.light.${otherExt}`), { force: true })
   rmSync(join(localeDir, `${id}.dark.${otherExt}`), { force: true })
 
-  writeAsset(srcLight, destLight, cwebpBin, targetFormat)
-  writeAsset(srcDark, destDark, cwebpBin, targetFormat)
+  writeAsset(srcLight, destLight, cwebpBin, targetFormat, scale)
+  writeAsset(srcDark, destDark, cwebpBin, targetFormat, scale)
   writtenFiles.add(lightFile)
   writtenFiles.add(darkFile)
 
