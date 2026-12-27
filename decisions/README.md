@@ -193,6 +193,7 @@ Run `python3 tools/decisions` before you commit a record. It names each record w
 | [D542](D542-preview-document-windows.md) | Open another document in a new Preview window | decided | 2026-12-26 |
 | [D543](D543-notes-defer-recovery-file.md) | Defer a second recovery file for Notes | decided | 2026-12-26 |
 | [D544](D544-standalone-apps.md) | Publish Cosmos and Apple ecosystem support as standalone apps | decided | 2026-12-26 |
+| [D545](D545-refuse-temporary-home-writes.md) | Start by refusing writes at the top of a temporary Home | decided | 2026-12-27 |
 
 ### Apps
 
