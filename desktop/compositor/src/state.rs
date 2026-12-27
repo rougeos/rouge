@@ -134,6 +134,9 @@ pub struct WinData {
     /// T361): kept until the person moves or resizes it or its client takes
     /// a size of its own.
     pub home: Option<crate::scale::Home>,
+    /// The person's press that a token shown for it before it was itself shown was made for
+    /// (desktops.rs).
+    pub opened_by: Option<u64>,
     /// It asks for attention: its app wanted it forward and the person did
     /// not ask for it (activation.rs). Until it has the keyboard, or is no
     /// longer shown.
@@ -336,6 +339,7 @@ pub struct Comp {
     /// (`activate_for`) or with a popup it shows while the button is down
     /// (`popup_answers`), and never if it starts a drag with it.
     pub activating: Option<Activating>,
+    pub desktop_changes: crate::desktops::Changes,
     /// The wake-up for the callbacks that windows out of sight wait for, and when (render.rs,
     /// `answer_away`).
     pub away_timer: Option<(RegistrationToken, std::time::Duration)>,
@@ -618,6 +622,7 @@ impl Comp {
             kept_presses: Vec::new(),
             menu_presses: Vec::new(),
             activating: None,
+            desktop_changes: Default::default(),
             away_timer: None,
             last_press: None,
             recent_input: VecDeque::new(),
@@ -2937,6 +2942,9 @@ impl Comp {
         self.space.map_element(window.clone(), loc, false);
         // A dialog of a window out of sight is with it, and takes nothing.
         self.go_along(window);
+        if back.is_none() && let Some(press) = self.opened_by(window, is_first) {
+            self.open_where_asked(window, press);
+        }
         let in_front = in_front.filter(|_| self.space.is_in_sight(window));
         let screen = self.window_screen(window);
         if self.screens[screen].frames.first_window_ms.is_none() {
@@ -3562,7 +3570,7 @@ impl XdgShellHandler for Comp {
         let window = Window::new_wayland_window(surface);
         let id = self.next_window_id;
         self.next_window_id += 1;
-        window.user_data().insert_if_missing(|| RefCell::new(WinData { id, mapped: false, wants_frame, waiting: Some(crate::apps::now()), step: None, was_on: None, radius: None, frame: Default::default(), passes: Default::default(), fit: None, drawing: None, taken: None, placed_size: None, touched: false, home: None, attention: false, unasked: false, modal: false, over: None, dialogs: Vec::new(), belonged: None, session: Default::default() }));
+        window.user_data().insert_if_missing(|| RefCell::new(WinData { id, mapped: false, wants_frame, waiting: Some(crate::apps::now()), step: None, was_on: None, radius: None, frame: Default::default(), passes: Default::default(), fit: None, drawing: None, taken: None, placed_size: None, touched: false, home: None, opened_by: None, attention: false, unasked: false, modal: false, over: None, dialogs: Vec::new(), belonged: None, session: Default::default() }));
         self.unmapped.push(window);
     }
 

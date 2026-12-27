@@ -29806,7 +29806,7 @@ STEP_SECONDS = {
     "held_menu": (9, 9), "menu_drag": (10, 10), "popup_grabs": (5, 5), "key_release": (7, 0), "popup_parents": (1, 1), "control_file": (1, 2), "speed": (11, 11), "display_props": (1, 1), "faults": (1, 1), "scale_after": (15, 15), "frame_cost": (2, 2), "screens": (8, 8), "screens_own": (8, 8),
     "held_pictures": (10, 10), "screens_go": (27, 27), "screens_pace": (15, 15),
     # T629: on a hosted arm64 runner (gh-52053151086); the random run is a third of what it was there.
-    "desktops": (8, 8), "desktops_long": (32, 0),
+    "desktops": (8, 8), "desktops_long": (32, 0), "desktops_elsewhere": (2, 2),
     # T1360: on a hosted arm64 runner (gh-51562051273, gh-51564951745).
     "lock_table": (14, 0), "lock_input": (25, 0), "lock_cover": (13, 13), "lock_starts": (5, 0),
     # T1516: on the remote build machine.
@@ -31406,6 +31406,112 @@ def desktops(renderer, target, work):
         say(r["misplaced"] == [] and r["differ"] == 0, f"and each window's place is kept: {r}")
 
 
+def desktops_elsewhere(renderer, target, work):
+    """T629: a window on another desktop than the one in sight (desktops.rs): a press leads to it, an
+    app that asks by itself does not, and a new one opens where the person asked for it, though they
+    have gone on since."""
+    with opening_desk(renderer, target, work, "elsewhere") as on:
+        if on is None:
+            return
+        say = lambda ok, what: check(ok, f"{renderer}: {what} (T629)")
+        do = lambda command, **words: ask(on.ctl, {"cmd": command, **words})
+        row = lambda: do("desktops")["rows"][0]["in_sight"]
+        win = lambda i: next(w for w in on.windows() if w["id"] == i)
+        named = lambda title: next(w["id"] for w in on.windows() if w["title"] == title)
+        now = lambda: (row(), on.state()[0])
+        where = lambda i: (win(i)["desktop"], win(i)["attention"])
+        go = lambda desktop: do("test_desktop_go", desktop=desktop)
+        press = lambda i: on.click((win(i)["x"] + 8, win(i)["y"] + 8))
+
+        def token(p, *app):
+            p("pointer")  # what was sent to it is read first
+            return p(" ".join(("token last", *app))).split()[-1]
+
+        def comes(t):
+            """A new app's window, whose token is shown before its first picture, and what the app was told then."""
+            before = {w["id"] for w in on.windows()}
+            p = Probe(target, on.cenv)
+            on.probes.append(p)
+            p("toplevel 200 150 22aaaa nobuffer")
+            p(f"activate {t}")
+            told = int(p("configures").split()[1])
+            p("redraw")
+            i = next((w["id"] for w in on.windows() if w["id"] not in before), None)
+            return i, (p("suspended"), int(p("configures").split()[1]) - told)
+
+        one, two = row(), do("test_desktop_add")["desktop"]
+        a, ia = on.opened(on.asked)
+        _, ib = on.opened(on.asked, "aa3355")
+        go(two)
+        c, ic = on.opened(on.asked, "33aa55")
+
+        # To one that is there.
+        press(ic)
+        a(f"activate {token(c)}")
+        got = now(), [w["id"] for w in on.windows() if w["in_sight"]]
+        say(got == ((one, [ia]), [ib, ia]), f"a press leads to a window out of sight: its desktop comes, with that window in front: {got}")
+        go(two)
+        a(f"activate {a('token none').split()[-1]}")
+        got = now(), where(ia)
+        say(got == ((two, [ic]), (one, True)), f"an app that asks by itself is marked, and nothing moves: {got}")
+        a("d open more 120 80 aa22aa")
+        more = named("more")
+        on.click(on.on_bar)
+        a(f"activate {token(on.desk, 'org.example.Some')}")
+        got = now()
+        say(got == (two, [more]), f"the shell names an app, which picks its window out of sight: the one in sight comes forward: {got}, {more}")
+        on.click(on.on_bar)
+        a(f"activate {token(on.desk)}")
+        got = now()
+        say(got == (one, [ia]), f"and with no app named, the one that the app picks: {got}")
+        a("d close more")
+
+        # They were there, and have gone on.
+        go(two)
+        press(ic)
+        t = token(c)
+        go(one)
+        c(f"activate {t}")
+        got = now(), where(ic)
+        say(got == ((one, [ia]), (two, True)), f"pressed on a desktop that they have left since: its window does not bring them back: {got}")
+        go(two)
+        press(ic)
+        t = token(c)
+        go(one)
+        i, told = comes(t)
+        got = now(), where(i)
+        say(got == ((one, [ia]), (two, True)), f"a new window opens where the person asked for it, takes nothing and is marked: {got}")
+        say(told == ("suspended 1", 1), f"and its app is told, once, that nobody sees it: {told[0]}, {told[1]} configures")
+        go(two)
+        press(ic)
+        t = token(c)
+        go(one)
+        press(ia)
+        i, _ = comes(t)
+        got = now(), where(i)
+        say(got == ((one, [ia]), (two, True)), f"also once that press is not the last one: {got}")
+        go(two)
+        press(ic)
+        go(one)
+        c("asked off")
+        c("d open next 120 80 aa22aa")
+        got = now(), where(named("next"))
+        say(got == ((one, [ia]), (two, True)), f"and one of the app that they pressed in, which shows no token: {got}")
+        _, i = on.opened()
+        got = now(), where(i)
+        say(got == ((one, [ia]), (one, True)), f"one that nobody asked for opens in sight: {got}")
+
+        # An app opens, and they go on.
+        empty = do("test_desktop_add")["desktop"]
+        on.click(on.on_bar)
+        token(on.desk, "org.example.New")
+        was = now()
+        go(empty)
+        _, i = on.opened()
+        got = now()
+        say(was == (one, []) and got == (empty, [i]), f"nobody is waited for on the next desktop: {was}, then {got}, window {i}")
+
+
 # What `desktops_long` does: the seed of its choices, and how many. Another run is another seed.
 DESKTOPS_LONG = [(629, 90)]
 
@@ -31520,6 +31626,16 @@ def desktops_long(renderer, target, work):
                     apps[t]["p"]("serial")
                     return t, apps[t]["p"](f"popup-at 5 5 {pick.randrange(40, 200)} 60 22aa22 grab last")
 
+            def follow():
+                """A press in a window in sight, shown on another app's."""
+                t, to = (one(lambda a: a["shown"]) for _ in range(2))
+                w = t and k.win(t)
+                if t and w["in_sight"]:
+                    k.click(w["x"] + 5, w["y"] + 5)
+                    apps[t]["p"]("serial")
+                    apps[to]["p"]("activate " + apps[t]["p"]("token last").split()[-1])
+                    return t, to
+
             def menu_gone():
                 t = one()
                 if t:
@@ -31617,7 +31733,7 @@ def desktops_long(renderer, target, work):
                 for t in hidden - set(quiet):
                     quiet[t] = heard(apps[t]["p"])
 
-            some = [(open_, 5), (dialog, 5), (over, 4), (close_, 3), (hide, 2), (mode, 2), (press, 4), (move, 4), (menu, 3), (menu_gone, 1), (add, 2), (screen, 2), (lock, 1), (go, 12)]
+            some = [(open_, 5), (dialog, 5), (over, 4), (close_, 3), (hide, 2), (mode, 2), (press, 4), (move, 4), (menu, 3), (menu_gone, 1), (follow, 4), (add, 2), (screen, 2), (lock, 1), (go, 12)]
             wrong = []
             for i in range(steps):
                 f = pick.choices([f for f, _ in some], [n for _, n in some])[0]
@@ -31674,7 +31790,7 @@ def main():
     ap.add_argument("--pictures", help="a folder to keep pictures to look at in (fill_wallpaper)")
     ap.add_argument("--touchpad-target", help="where desktop/touchpad's tools are built (touchpad_replay)")
     a = ap.parse_args()
-    steps = [run, protocol, popup_grabs, held_menu, menu_drag, key_release, popup_parents, surface_parents, shell, layer_first, callback_times, late_pass, cascade, windows_return, windows_come_back, machine_sleeps, keyboard_layout, session_ready, stage1, painter, painter_front, window_frames, server_frames, shapes, dark_fallback, corner_grips, window_align, grip_band, shape_review, modes, stuck, first_place, own_size, first_click, lesser, control_file, speed, display_props, shadow_reach, buffer_format, corners_any, corners_review, crowds, outermost, cursors, cursor_pictures, scrolling, toolkits, glides, holds, pinches, touchpad, desktop_corners, wallpaper, focus_feed, desktop_press, activation, dialogs, pointer_lookup, system_keys, launcher, launcher_edges, edge, edge_ends, opening, opening_edges, named_app, focus_after_menu, popup_keyboard, bar_menus, pieces, pieces_review, faults, scales, scale_ways, scale_review, scale_follow, scale_follow_review, scale_after, scale_cost, materials, card_times, blur_look, material_move, material_shared, fills, popup_exit, typed_log, lock_password, lock_check, lock_table, lock_input, lock_cover, lock_starts, fill_wallpaper, unreadable, connections, behind, asked_unread, buffers_held, sandboxed, copied_types, pasted, nobody_there, app_scaled, kept_awake, app_states, drag_picture, frame_cost, screens, screens_own, held_pictures, screens_go, screens_pace, desktops, desktops_long]
+    steps = [run, protocol, popup_grabs, held_menu, menu_drag, key_release, popup_parents, surface_parents, shell, layer_first, callback_times, late_pass, cascade, windows_return, windows_come_back, machine_sleeps, keyboard_layout, session_ready, stage1, painter, painter_front, window_frames, server_frames, shapes, dark_fallback, corner_grips, window_align, grip_band, shape_review, modes, stuck, first_place, own_size, first_click, lesser, control_file, speed, display_props, shadow_reach, buffer_format, corners_any, corners_review, crowds, outermost, cursors, cursor_pictures, scrolling, toolkits, glides, holds, pinches, touchpad, desktop_corners, wallpaper, focus_feed, desktop_press, activation, dialogs, pointer_lookup, system_keys, launcher, launcher_edges, edge, edge_ends, opening, opening_edges, named_app, focus_after_menu, popup_keyboard, bar_menus, pieces, pieces_review, faults, scales, scale_ways, scale_review, scale_follow, scale_follow_review, scale_after, scale_cost, materials, card_times, blur_look, material_move, material_shared, fills, popup_exit, typed_log, lock_password, lock_check, lock_table, lock_input, lock_cover, lock_starts, fill_wallpaper, unreadable, connections, behind, asked_unread, buffers_held, sandboxed, copied_types, pasted, nobody_there, app_scaled, kept_awake, app_states, drag_picture, frame_cost, screens, screens_own, held_pictures, screens_go, screens_pace, desktops, desktops_elsewhere, desktops_long]
     if a.touchpad_target:
         TOUCHPAD_TARGET[0] = a.touchpad_target
     if a.pictures:

@@ -20,15 +20,27 @@
 //! covered window's do (render.rs, `answer_away`): one that waits for them does not hang. It is not
 //! told why, nor that there are desktops.
 //!
-//! **Not yet:** nobody can reach a second desktop but by the check's commands. A window that comes, or
-//! that the person goes to, does not bring its desktop into sight.
+//! **A window that is somewhere else:**
+//! - A press leads to it: its desktop comes into sight (activation.rs, `activation_follow`), as for a
+//!   link into another app. For an app that the shell names, one of its windows in sight comes first.
+//! - The person was on its desktop as they pressed, and has gone to another since: that is their later
+//!   wish, so it asks for attention and nothing moves. A new window opens there, where they asked for
+//!   it (`desktop_at`), and not where they are by now.
+//! - An app that asks by itself gets the mark and no more.
+//!
+//! **Not yet:** nobody can reach a second desktop but by the check's commands, or by going to a window
+//! there.
 
-use std::sync::atomic::{AtomicU32, Ordering};
+use std::{
+    collections::VecDeque,
+    sync::atomic::{AtomicU32, Ordering},
+};
 
 use smithay::{backend::input::InputTime, desktop::Window, reexports::wayland_protocols::xdg::shell::server::xdg_toplevel};
 
 use crate::{
     dialogs::{parent_of, parents, root_of},
+    screens::ScreenId,
     state::Comp,
 };
 
@@ -44,6 +56,26 @@ impl DesktopId {
 
     pub fn number(self) -> u32 {
         self.0
+    }
+}
+
+/// The changes of desktop that are remembered, for the windows that are still to come from a press
+/// before them.
+const CHANGES: usize = 32;
+
+/// Which desktop a screen showed until a change, and the number of the person's last press then.
+#[derive(Default)]
+pub struct Changes(VecDeque<(u64, DesktopId)>);
+
+impl Changes {
+    fn add(&mut self, press: u64, from: DesktopId) {
+        self.0.truncate(CHANGES - 1);
+        self.0.push_front((press, from));
+    }
+
+    /// What `row` showed at that press: until its first change since. None: what it shows now.
+    fn at(&self, press: u64, row: &Row) -> Option<DesktopId> {
+        self.0.iter().take_while(|(p, _)| *p >= press).map(|(_, from)| *from).filter(|d| row.position(*d).is_some()).last()
     }
 }
 
@@ -104,6 +136,11 @@ impl Comp {
     /// window. Where it has none, a window of another screen keeps the keyboard, and one that is out of
     /// sight now leaves it to nobody.
     pub fn go_to_desktop(&mut self, to: DesktopId) -> Result<(), &'static str> {
+        self.show_desktop(to, None)
+    }
+
+    /// The same. `first`: the window there that comes forward, in place of its front one.
+    fn show_desktop(&mut self, to: DesktopId, first: Option<&Window>) -> Result<(), &'static str> {
         let found = self.screens.ids().find_map(|s| Some((s, self.screens[s].row.position(to)?)));
         let Some((screen, position)) = found else { return Err("no such desktop") };
         let from = self.screens[screen].row.in_sight();
@@ -121,12 +158,13 @@ impl Comp {
         let leaving: Vec<Window> = self.windows_in_sight().filter(|w| self.desktop_of(w) == from).cloned().collect();
         let coming: Vec<Window> = self.space.of(Some(to)).cloned().collect();
         self.screens[screen].row.at = position;
+        self.desktop_changes.add(self.activation.presses.number(), from);
         self.hide(&leaving, from);
         self.show(&coming);
         // (No menu that closed above fades on the desktop that comes.)
         self.leaving.screen_goes(screen);
         tracing::debug!("desktop {} is shown, and {} no longer: {} windows come and {} go", to.0, from.0, coming.len(), leaving.len());
-        if let Some(front) = crate::state::next_of(coming.iter()) {
+        if let Some(front) = first.or_else(|| crate::state::next_of(coming.iter())) {
             self.focus_window(front);
         } else if self.keyboard_had().and_then(|s| self.window_for_surface(&s)).is_some_and(|w| self.space.away(&w).is_some()) {
             self.opening_ends();
@@ -136,12 +174,50 @@ impl Comp {
             } else {
                 self.windows_inactive();
             }
+        } else {
+            self.opening_over("another desktop is shown");
         }
         // (Told once, with who is active now.)
         self.configure_all(leaving.iter().chain(&coming));
         self.pointer_recheck = true;
         self.schedule_redraw();
         Ok(())
+    }
+
+    /// The person's `press` leads to a window. Whether it can have the keyboard now: its desktop is in
+    /// sight, or comes. Not if they were there as they pressed, and have gone since.
+    pub fn go_to_window(&mut self, w: &Window, press: u64) -> bool {
+        let Some(desktop) = self.space.away(w) else { return true };
+        let screen = self.screens.ids().find(|s| self.screens[*s].row.position(desktop).is_some());
+        if screen.is_none_or(|s| self.desktop_at(s, press) == desktop) {
+            return false;
+        }
+        match self.show_desktop(desktop, Some(w)) {
+            Ok(()) => true,
+            Err(why) => {
+                tracing::debug!("window {}: its desktop does not come: {why}", crate::state::win_id(w));
+                false
+            }
+        }
+    }
+
+    /// The desktop that a screen showed as the person made that press.
+    fn desktop_at(&self, screen: ScreenId, press: u64) -> DesktopId {
+        let row = &self.screens[screen].row;
+        self.desktop_changes.at(press, row).unwrap_or(row.in_sight())
+    }
+
+    /// A new window that the person's `press` asked for, just shown, is on the desktop where they
+    /// were then. (A dialog is on its window's: `go_along`.)
+    pub fn open_where_asked(&mut self, w: &Window, press: u64) {
+        let screen = self.window_screen(w);
+        let desktop = self.desktop_at(screen, press);
+        if parent_of(w).is_none() && desktop != self.screens[screen].row.in_sight() {
+            tracing::debug!("window {}: opens on desktop {}, where the person asked for it", crate::state::win_id(w), desktop.0);
+            self.hide(std::slice::from_ref(w), desktop);
+            // (Nothing that follows need send it.)
+            self.configure_all(std::iter::once(w));
+        }
     }
 
     /// A window that has just been given a parent, or has just come with one, is on that one's
@@ -222,6 +298,24 @@ mod tests {
         let (second, third) = (row.add(), row.add());
         assert!(first != second && second != third && Row::default().in_sight().number() > third.number());
         assert_eq!((row.position(third), row.in_sight()), (Some(2), first));
+    }
+
+    #[test]
+    fn a_press_was_on_the_desktop_in_sight_then() {
+        let (mut row, other, mut changes) = (Row::default(), Row::default(), Changes::default());
+        let (a, b, c) = (row.in_sight(), row.add(), row.add());
+        assert_eq!(changes.at(3, &row), None, "none has changed");
+        // After press 3 from a to b, and at once on to c; after press 5 back to a.
+        changes.add(3, a);
+        changes.add(3, b);
+        changes.add(4, other.in_sight());
+        changes.add(5, c);
+        assert_eq!([2, 3, 4, 5, 6].map(|n| changes.at(n, &row)), [Some(a), Some(a), Some(c), Some(c), None]);
+        assert_eq!(changes.at(4, &other), Some(other.in_sight()));
+        for _ in 0..2 * CHANGES {
+            changes.add(6, a);
+        }
+        assert_eq!(changes.0.len(), CHANGES);
     }
 
     #[test]
