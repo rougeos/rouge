@@ -631,7 +631,7 @@ jobs:
     - name: An app's small state on a full volume
       # On the runner itself, as the step above: it mounts.
       if: ${{ !cancelled() && matrix.suite == 'unit' }}
-      timeout-minutes: 8
+      timeout-minutes: 30
       run: |
         t=$(date +%s); code=0
         kit/tests/ci/state-room.sh >"$KIT_CI_LOGS/state-room.log" 2>&1 || code=$?

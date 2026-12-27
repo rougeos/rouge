@@ -10,4 +10,10 @@ image=$(docker inspect -f '{{.Image}}' kit-box)
 exec docker run --rm --privileged -v /dev:/dev -v "$repo:/src" -w /src/kit \
   -e KIT_ADDON=/src/kit/target/addon/kit_node_host.node -e KIT_STATE_FAULT="${KIT_STATE_FAULT:-}" "$image" bash -c '
     command -v mkfs.btrfs chattr dmsetup losetup >/dev/null || dnf install -y -q btrfs-progs e2fsprogs device-mapper util-linux >/dev/null
-    exec node packages/live-query/trial/full-volume.mjs'
+    code=0
+    timeout 600 node packages/live-query/trial/full-volume.mjs || code=$?
+    # TEMPORARY: each rule'"'"'s fault put back.
+    for f in no-keep no-room shared-index cow; do
+      echo "=== fault $f"; KIT_STATE_FAULT=$f timeout 600 node packages/live-query/trial/full-volume.mjs || echo "=== fault $f: exit $?"
+    done
+    exit $code'
