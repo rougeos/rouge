@@ -10,7 +10,7 @@ use std::time::Duration;
 pub fn lock_memory() {
     // SAFETY: no pointers.
     if unsafe { libc::mlockall(libc::MCL_CURRENT | libc::MCL_FUTURE) } != 0 {
-        eprintln!("the service's memory could not be locked: {}", io::Error::last_os_error());
+        rouge_peer::log!("the service's memory could not be locked: {}", io::Error::last_os_error());
     }
 }
 

@@ -5,7 +5,8 @@ status: in-progress
 owner: os-coordinator
 area: os
 created: 2026-12-26
-updated: 2026-12-27T16:27Z
+updated: 2026-12-27T19:12Z
+blocked: On main. Left: a film on the M1, which waits for the decoder driver's repairs
 parent: T603
 ---
 
@@ -83,6 +84,9 @@ Lean: 1
   - It cannot be built on this Mac or on GitHub's free machines. Kit brings you the question of renting one, with its price, before that step.
 - 2026-12-27T13:56Z owner: Ok. Good.
 - 2026-12-27T14:10Z agent: Where it stands: the half that lets apps open the decoder, and never the camera, is written and in its test run. The translator's design is being written now. On a Mac neither opens for people before the decoder's driver has its repairs.
+- 2026-12-27T16:47Z agent: Our own translator between apps and a Mac's video decoder (T2078) has decoded its first films on an M1: nine films of our own in HEVC, 8 and 10 bit, every picture the same as the processor's, no fault from the kernel.
+  - H.264 follows in the next folder. Films in apps on Macs open once the decoder's driver is made ready for apps.
+- 2026-12-27T19:12Z agent: News, nothing to answer: our own translator plays its first films on the M1. All nine HEVC test films and all eight ordinary H.264 ones come out right, picture for picture, on the chip's own decoder. H.264 with 10-bit color is not right yet: the fault was on our side, its repair is written and gets its next try on the laptop. ProRes comes later, as you asked, on the Pro and Max chips. Still in the way of showing it in an app: the repairs to the decoder's driver, which wait for your word on telling its makers first.
 
 ## Done when
 
@@ -107,3 +111,6 @@ Lean: 1
 - 2026-12-27T15:11Z Run 52125106890 (short-1 on 07c93218f, against the image of run 52118113607): green, F27 passed with all seven cases. base/video-decoder is ready for the joint branch. Still to show: a film with the decoder on the M1.
 - 2026-12-27T16:27Z The base's half is on `main` with the twelfth joint branch: an app that may use the graphics card also gets the video decoder, and a test holds it to that. On Macs it opens once the decoder's driver is made ready for apps.
 - 2026-12-27T16:27Z checked: On a yes: an app gets the decoder and never the camera, by our patch to Flatpak and a rule that marks the decoder's files; a test holds it to that
+- 2026-12-27T16:47Z Our own translator between apps and a Mac's video decoder (T2078) has decoded its first films on an M1: nine films of our own in HEVC, 8 and 10 bit, every picture the same as the processor's, no fault from the kernel.
+  - H.264 follows in the next folder. Films in apps on Macs open once the decoder's driver is made ready for apps.
+- 2026-12-27T18:28Z blocked: On main. Left: a film on the M1, which waits for the decoder driver's repairs

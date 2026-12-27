@@ -25,8 +25,22 @@
 //   undone (the transaction, or the savepoint it was run in, fails), it is run again at once, so
 //   its next read is what SQLite holds, and its readers are told when the transaction ends (T509).
 import { useCallback, useSyncExternalStore } from "react";
-import { openSqlite, watchFile, type OpenOptions, type Param, type SyncDb } from "@rouge-kit/react/platform";
+import { emptyIfDamaged, openSqlite, readUserVersion, watchFile, type OpenOptions, type Param, type SyncDb } from "@rouge-kit/react/platform";
 import { appFolders } from "@rouge-kit/system/app-folders";
+
+/** The answer for a database whose `user_version` is above the newest the app knows: it was left as
+ *  it is. */
+export interface NewerDatabase {
+  readonly db?: undefined;
+  readonly reason: "newer";
+  readonly found: number;
+  readonly newest: number;
+}
+
+async function newerThan(path: string, newest: number, options?: OpenOptions): Promise<NewerDatabase | undefined> {
+  const found = await readUserVersion(path, options);
+  return found !== undefined && found > newest ? { reason: "newer", found, newest } : undefined;
+}
 
 /** What `openState` answers: the database, or why there is none. */
 export type StateDb =
@@ -34,7 +48,7 @@ export type StateDb =
       readonly db: LiveDb;
       /** The database file, for `watchExternal`. */
       readonly path: string;
-      /** It holds no table: the first start, or one that was damaged or gone has been made anew. */
+      /** It holds no table: the first start, or one that was damaged has been emptied, or was gone. */
       readonly isNew: boolean;
       readonly reason?: undefined;
     }
@@ -48,6 +62,9 @@ const ROOM = 512 * 1024;
 /** Pages the log takes before it is written into the file and starts over (SQLite's own is 1000): about
  *  half of `ROOM`, which leaves the other half for the transaction that crosses the line. */
 const LOG_PAGES = 64;
+/** How long a write waits for the log to be started over before it is made anyway (`beginWithinRoom`):
+ *  the app's thread stands still while it does. */
+const RESTART_WAIT_MS = 100;
 /** How long a write of one connection waits for another's to end. Other databases tell a writer at once;
  *  here a write not made is a window forgotten, and each takes milliseconds, on a full disk too. */
 const WRITERS_WAIT_MS = 1000;
@@ -117,6 +134,8 @@ export class LiveDb {
   private revision = 0;
   private written = new Map<string, number>();
   private everything = 0;
+  /** Begins a write transaction of the app's small state (`openState`), and no other database's. */
+  private beginWithinRoom: (() => void) | undefined;
   /** Starts following the commits of other connections (`watchExternal`), and what stops it. */
   private follow: (() => () => void) | undefined;
   private stopFollowing: (() => void) | undefined;
@@ -128,17 +147,24 @@ export class LiveDb {
 
   /** Opens the database file `path` for this process alone, on any number of connections; with
    *  `isShared`, also for others. Nothing else in the process may open the file, not even to copy it:
-   *  as it closes it, the system takes the lock away that keeps other processes out. */
-  static async open(path: string, options?: OpenOptions) {
-    return new LiveDb(await openSqlite(path, options));
+   *  as it closes it, the system takes the lock away that keeps other processes out. With
+   *  `newestVersion`, the highest `user_version` the app knows, a newer database is answered with
+   *  `NewerDatabase` and not opened. */
+  static open(path: string, options: OpenOptions & { readonly newestVersion: number }): Promise<LiveDb | NewerDatabase>;
+  static open(path: string, options?: OpenOptions): Promise<LiveDb>;
+  static async open(path: string, options?: OpenOptions & { readonly newestVersion?: number }) {
+    const newer = options?.newestVersion === undefined ? undefined : await newerThan(path, options.newestVersion, options);
+    return newer ?? new LiveDb(await openSqlite(path, options));
   }
 
   /** Opens `name`, a database of the app's small state (its windows, open folders, panel sizes), whose
    *  room is set aside, so that a small write works when the disk is full. Only what may be lost with
    *  the machine goes there: it is in no history and no backup. It holds that room and no more: a write
-   *  past it fails as on a full disk (`isDiskFull`), free disk or not. A damaged one is made anew.
-   *  Rejects with any other fault. */
-  static async openState(name: string): Promise<StateDb> {
+   *  past it fails as on a full disk (`isDiskFull`), free disk or not. A damaged one is emptied.
+   *  No file of it is ever removed. Rejects with any other fault. */
+  static openState(name: string, options: { readonly newestVersion: number }): Promise<StateDb | NewerDatabase>;
+  static openState(name: string): Promise<StateDb>;
+  static async openState(name: string, options?: { readonly newestVersion: number }): Promise<StateDb | NewerDatabase> {
     const folders = appFolders();
     // A Mac gives no app such a folder: its ordinary one, with no promise about room.
     const folder = folders.reserved ?? (process.platform === "darwin" ? folders.data : undefined);
@@ -147,10 +173,21 @@ export class LiveDb {
     }
     const path = `${folder}/${name}`;
     const began = performance.now();
-    for (let isRemade = false; ; ) {
+    let isDamaged = false;
+    let isEmptied = false;
+    for (;;) {
       let raw: SyncDb | undefined;
-      let isNew = false;
       try {
+        if (isDamaged && !isEmptied) {
+          await emptyIfDamaged(path, OPEN_WAIT_MS, options?.newestVersion);
+          isEmptied = true;
+        }
+        // Newer comes before damaged: what a newer version wrote can look like damage here, so the
+        // version is read before anything checks the database, and again before it is emptied.
+        const newer = options && (await newerThan(path, options.newestVersion, { openWaitMs: OPEN_WAIT_MS }));
+        if (newer) {
+          return newer;
+        }
         raw = await openSqlite(path, { keepsLog: true, openWaitMs: OPEN_WAIT_MS });
         raw.exec(`PRAGMA busy_timeout = ${WRITERS_WAIT_MS}`);
         const check = raw.get<{ quick_check: string }>("PRAGMA quick_check(1)");
@@ -158,10 +195,20 @@ export class LiveDb {
           throw Object.assign(new Error(`${path} is damaged: ${check?.quick_check}`), { code: "ERR_SQLITE_ERROR", errcode: 11 });
         }
         // `kit_room` is setAside's own, there while another connection is at it.
-        isNew = raw.get("SELECT 1 FROM sqlite_schema WHERE name <> 'kit_room'") === undefined;
+        const isNew = raw.get("SELECT 1 FROM sqlite_schema WHERE name <> 'kit_room'") === undefined;
         setAside(raw, path);
         keepWithin(raw, path);
-        return { db: new LiveDb(raw), path, isNew };
+        // A second connection, which only asks how long the log is: the one that writes cannot ask while
+        // it holds the writer's lock. It closes first, so that the log is kept by the last one.
+        const asker = await openSqlite(path, { keepsLog: true, openWaitMs: OPEN_WAIT_MS });
+        const close = raw.close;
+        raw.close = () => {
+          asker.close();
+          close();
+        };
+        const db = new LiveDb(raw);
+        db.beginWithinRoom = beginWithinRoom(raw, asker);
+        return { db, path, isNew };
       } catch (error) {
         raw?.close();
         const code = sqliteCode(error);
@@ -175,17 +222,15 @@ export class LiveDb {
           return { reason: "inUse" };
         }
         // SQLITE_CORRUPT and SQLITE_NOTADB alone: any other fault leaves what is there.
-        if ((code === 11 || code === 26) && !isRemade) {
-          isRemade = true;
-          console.error(`[live-query] ${path} is damaged and is made anew:`, error);
-          removeDatabase(path);
+        if ((code === 11 || code === 26) && !isDamaged) {
+          isDamaged = true;
+          console.error(`[live-query] ${path} is damaged and is emptied:`, error);
           continue;
         }
-        if (code === 13) {
-          // What was begun holds no table of the app's and only takes room; the next start begins again.
-          if (isNew) {
-            removeDatabase(path);
-          }
+        // SQLite says of a file it cannot make only that it "cannot open" it, on a full disk too.
+        if (code === 13 || (code === 14 && isFullOfFiles(folder))) {
+          // What was begun stays, at most the room itself, and the next start goes on with it. To remove
+          // it could remove what another program or connection has made of it since.
           return { reason: "noRoom" };
         }
         throw error;
@@ -319,7 +364,11 @@ export class LiveDb {
 
   /** The one write path. `tables` are those the statement changes. What it throws outside a
    *  transaction, and the one error that comes after the write was saved: see `transaction`. */
-  run(sql: string, params: Param[], tables: string[]) {
+  run(sql: string, params: Param[], tables: string[]): { changes: number } {
+    // A write of the app's small state begins as its transactions do, so that the log stays in its room.
+    if (this.depth === 0 && this.beginWithinRoom) {
+      return this.transaction(() => this.run(sql, params, tables));
+    }
     const r = this.raw.run(sql, params);
     if (r.changes > 0) {
       for (const t of tables) {
@@ -349,7 +398,11 @@ export class LiveDb {
     if (this.depth > 0) {
       return this.savepoint(fn);
     }
-    this.raw.exec("BEGIN IMMEDIATE");
+    if (this.beginWithinRoom) {
+      this.beginWithinRoom();
+    } else {
+      this.raw.exec("BEGIN IMMEDIATE");
+    }
     this.depth = 1;
     let value: T;
     try {
@@ -581,7 +634,9 @@ function setAside(db: SyncDb, path: string) {
     try {
       // Another may have written them while this one waited for the lock.
       if (!isWritten()) {
-        db.exec("CREATE TABLE IF NOT EXISTS kit_room(b BLOB)");
+        // One that was left goes first: its pages take this one, and the file grows no second time.
+        db.exec("DROP TABLE IF EXISTS kit_room");
+        db.exec("CREATE TABLE kit_room(b BLOB)");
         db.run("INSERT INTO kit_room VALUES (zeroblob(?))", [ROOM]);
       }
       db.exec("COMMIT");
@@ -602,6 +657,73 @@ function setAside(db: SyncDb, path: string) {
   db.exec("DROP TABLE IF EXISTS kit_room");
 }
 
+/** Whether no file can be made in `folder` for want of room. */
+function isFullOfFiles(folder: string) {
+  const { rmSync, writeFileSync } = process.getBuiltinModule("node:fs");
+  const probe = `${folder}/.kit-room-${process.pid}-${Math.floor(performance.now())}`;
+  try {
+    writeFileSync(probe, "", { flag: "wx" });
+  } catch (error) {
+    const { code } = error as { code?: string };
+    return code === "ENOSPC" || code === "EDQUOT";
+  }
+  rmSync(probe, { force: true });
+  return false;
+}
+
+/** Begins a write transaction with no more than `LOG_PAGES` pages in the log, so that the log stays in
+ *  the room set aside for it, however many connections write. SQLite starts a log over only between two
+ *  writes, and with two connections writing that moment does not come by itself.
+ *
+ *  The sum: the log's room is `ROOM`, 127 pages and more. The length is asked while this connection holds
+ *  the writer's lock, so no other adds a page between the answer and this write: 64 pages at most, and
+ *  the transaction's own, up to 63 (250 KB), stay inside. Where the log cannot be started over within
+ *  `RESTART_WAIT_MS` (a reading held open, or another that does not stop writing), the write is made
+ *  all the same, and takes what room is left. So too where asking or starting over throws: the write says
+ *  itself whether it goes. */
+function beginWithinRoom(db: SyncDb, asker: SyncDb): () => void {
+  const version = () => db.get<{ data_version: number }>("PRAGMA data_version")!.data_version;
+  const pause = new Int32Array(new SharedArrayBuffer(4));
+  return () => {
+    const began = performance.now();
+    // What `version` was when the log was last told to start over.
+    let restartedAt: number | undefined;
+    for (;;) {
+      db.exec("BEGIN IMMEDIATE");
+      // NOOP is SQLite 3.51's. An older one takes the word for PASSIVE, which answers the same, but -1
+      // while another is writing the log into the file: not known, which is not "short".
+      let log: number;
+      try {
+        ({ log } = asker.get<{ log: number }>("PRAGMA wal_checkpoint(NOOP)")!);
+      } catch {
+        return;
+      }
+      const left = RESTART_WAIT_MS - (performance.now() - began);
+      // A log that was told to start over, with no commit since, starts over at this write.
+      if ((log >= 0 && log <= LOG_PAGES) || restartedAt === version() || left <= 0) {
+        return;
+      }
+      db.exec("ROLLBACK");
+      const before = version();
+      db.exec(`PRAGMA busy_timeout = ${Math.ceil(left)}`);
+      let busy = 0;
+      try {
+        ({ busy } = db.get<{ busy: number }>("PRAGMA wal_checkpoint(RESTART)")!);
+      } catch {
+        // The write is made as after a restart that went well.
+      } finally {
+        // Left short, every later write would give up on another's early.
+        db.exec(`PRAGMA busy_timeout = ${WRITERS_WAIT_MS}`);
+      }
+      restartedAt = busy ? undefined : before;
+      if (busy) {
+        // Another is writing the log into the file, or reading: SQLite does not wait for the former.
+        Atomics.wait(pause, 0, 0, 1);
+      }
+    }
+  };
+}
+
 /** The database grows no further than its file. A page past it would be taken into the log but not into
  *  the file on a full disk, and the log, which starts over only once all of it is in the file, would then
  *  grow to its end: every write would fail, a window's new place too. */
@@ -609,13 +731,6 @@ function keepWithin(db: SyncDb, path: string) {
   const { statSync } = process.getBuiltinModule("node:fs");
   const { page_size } = db.get<{ page_size: number }>("PRAGMA page_size")!;
   db.exec(`PRAGMA max_page_count = ${Math.floor(statSync(path).size / page_size)}`);
-}
-
-function removeDatabase(path: string) {
-  const { rmSync } = process.getBuiltinModule("node:fs");
-  for (const file of [path, `${path}-wal`, `${path}-journal`]) {
-    rmSync(file, { force: true });
-  }
 }
 
 /** When to check after a write to the log: 5, 50 and 250 ms, 1 and 4 s after it, each as the time from
@@ -723,7 +838,14 @@ function shallowEqual(a: any, b: any) {
 }
 
 let current: LiveDb | undefined;
-export function setDb(db: LiveDb) {
+let isKept = false;
+/** Says which database `useLiveQuery` reads. With `isForGood` it is the process's one database: the
+ *  call is refused where one was set before, and no other is taken after. */
+export function setDb(db: LiveDb, options?: { readonly isForGood?: boolean }) {
+  if (isKept || (options?.isForGood && current)) {
+    throw new Error("setDb(): this process has its database, and takes no other");
+  }
+  isKept = options?.isForGood === true;
   current = db;
 }
 export function getDb(): LiveDb {

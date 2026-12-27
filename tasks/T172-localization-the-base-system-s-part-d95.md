@@ -5,7 +5,8 @@ status: in-progress
 owner: t172-languages
 area: os
 created: 2026-12-18
-updated: 2026-12-27T16:09Z
+updated: 2026-12-27T21:02Z
+blocked: Accepted and in the fourteenth joint branch, whose runs are going. After it is on main: the apps service takes over a person's further languages and formats too.
 ---
 
 ## Goal
@@ -70,3 +71,22 @@ The OS owes:
   - Item 5 is ticked: Kit needs no more than these locales.
 - 2026-12-27T16:05Z The two fields: more languages without a language of one's own is now refused by the name of what is missing, language, as the coordinator asked. The interface's text says so. The account tests run again.
 - 2026-12-27T16:09Z The account tests pass with it: 308 ok, 79 left for GitHub (root). Committed in the worktree, not pushed; it waits for the twelfth on main.
+- 2026-12-27T16:38Z base/languages-account is up to date with main as of the twelfth joint branch, and pushed.
+  - The refusal for languages without one's own stays in a person's own change; setting an administrator's right does not ask it.
+  - Account tests: 315 ok, 79 left for GitHub. The list's tests: 13 of 13 on Linux. On the loaded Mac one of them waits over 5 s for a file notice, on main's copy too.
+  - Neither of the thirteenth's two language branches is needed: main's image has every locale that the test uses.
+- 2026-12-27T17:47Z Both outside readings are judged; review points repaired in the worktree, each test seen red first.
+  - G25 was red in run 52138746755 by the test's own fault, twice:
+  - It asked for the change from the console's session, not from a program of the person's own session. The service refuses that, rightly, and did so before main was merged too. The test now asks from her session.
+  - The folder for a session's own bus services is made by the bus itself when it starts. The test takes it as it is.
+  - It also gives everything back at the end, and checks that nothing of it is left after the next sign-in. Next: G25 on a virtual machine with this run's image and the new service, before the push.
+- 2026-12-27T18:26Z Review points repaired: b87d417ae on base/languages-account, pushed without a run. It goes into the branch of T1607, whose run judges both.
+  - Account tests: 322 ok, 79 left for GitHub.
+  - G25 passes with the new service on this branch's own image (aarch64, a virtual machine), every check.
+  - It found one thing on the way: the compositor's fixed list of variables for the desktop's own pieces has no PANGO_LANGUAGE. They do not draw with Pango, so nothing is seen of it. The test names the exception; the list is Kit's.
+- 2026-12-27T18:30Z Merged into T1607's branch (a124b262c); its full run 52152607280 and root tests 52152607177 judge both. When it meets the joint branch, the one new log line in userdb.rs has to use the services' log macro.
+- 2026-12-27T18:37Z Lands with the thirteenth joint branch. Its full run, 52138384319, is green: 63 jobs, 407 tests, 402 passed and 5 that only record. Fonts and formats for the first release's languages are in it. An account's further languages and formats come with the fourteenth.
+- 2026-12-27T18:41Z The fonts, the locale data and the services' part of the formats are on main (831c39738). The worktrees languages and languages-fetch are removed; languages-account stays until the fourteenth has landed.
+- 2026-12-27T20:21Z blocked: Accepted and in the fourteenth joint branch, whose runs are going. After it is on main: the apps service takes over a person's further languages and formats too.
+- 2026-12-27T20:50Z On main with the fourteenth joint branch: an account's further languages and its formats. Next: apps from the store get the person's further languages too.
+- 2026-12-27T21:02Z The follow-up begins on base/languages-apps: an app that a person installs has their further languages and their formats' language too.

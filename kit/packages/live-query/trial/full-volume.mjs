@@ -11,9 +11,10 @@
 // One line a case, "PASS name: seen" or "FAIL name: seen", and last "full-volume: n failed".
 // KIT_STATE_FAULT puts one of the rules' faults back, to see it caught: no-keep (the log is not
 // kept), no-room (none is set aside), no-cap (the database may grow past its file), shared-index (the
-// ordinary way of opening), cow (the folder is copied on write).
+// ordinary way of opening), cow (the folder is copied on write), no-restart (a write begins without a
+// look at how long the log is).
 import { execFileSync, spawn } from "node:child_process";
-import { closeSync, existsSync, fsyncSync, mkdirSync, mkdtempSync, openSync, readdirSync, readFileSync, rmSync, writeFileSync, writeSync } from "node:fs";
+import { closeSync, existsSync, fsyncSync, mkdirSync, mkdtempSync, openSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync, writeSync } from "node:fs";
 import { randomBytes } from "node:crypto";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
@@ -24,6 +25,9 @@ import { isMainThread, parentPort, Worker, workerData } from "node:worker_thread
 const ID = "com.example.StateTrial";
 const WRITES = 200;
 const MANY = 1000;
+/** Rounds of the cases with several connections at once. A hundred were run to show the repair
+ *  (T2063); the unit suite's checks of the log's length are what guards it on every run. */
+const ROUNDS = 10;
 /** A step of the app's that takes longer than this has hung. */
 const STEP_MS = 60_000;
 const FAULT = process.env.KIT_STATE_FAULT ?? "";
@@ -35,6 +39,9 @@ const state = (n) => JSON.stringify({ n, path: "x".repeat(60 + ((n * 37) % 300))
 async function openApp(bundle) {
   const { LiveDb, isDiskFull } = await import(pathToFileURL(bundle).href);
   let db;
+  let log;
+  /** The log's length: it never shrinks, and on a full disk was not to grow past the room. */
+  const logLength = () => statSync(log).size;
   const kind = (error) => (isDiskFull(error) ? "full" : /locked/.test(error.message) ? "locked" : `${error.code}:${error.errcode}:${error.message}`);
   const write = (count, isWatched) => {
     let stop;
@@ -47,10 +54,12 @@ async function openApp(bundle) {
         said.ok++;
       } catch (error) {
         said.errors[kind(error)] = (said.errors[kind(error)] ?? 0) + 1;
+        said.logAtFirstError ??= logLength();
       }
       said.longestMs = Math.max(said.longestMs, Math.round(performance.now() - began));
     }
     stop?.();
+    said.log = logLength();
     return said;
   };
   return {
@@ -58,6 +67,7 @@ async function openApp(bundle) {
       const opened = await LiveDb.openState("windows.sqlite");
       if (opened.reason) return { reason: opened.reason };
       db = opened.db;
+      log = `${opened.path}-wal`;
       if (opened.isNew) {
         db.transaction(() => {
           db.run("CREATE TABLE win (id INTEGER PRIMARY KEY, n INTEGER, state TEXT)", [], ["win"]);
@@ -93,6 +103,18 @@ async function openApp(bundle) {
       }
       return said;
     },
+    /** Every row changed in one transaction, with the log part used: more pages than it has room for. */
+    bulk() {
+      db.raw.exec("PRAGMA wal_checkpoint(RESTART)");
+      write(50);
+      const before = logLength();
+      try {
+        db.transaction(() => db.run("UPDATE win SET n = -1", [], ["win"]));
+        return { refused: "never" };
+      } catch (error) {
+        return { refused: kind(error), changed: db.get("SELECT count(*) AS n FROM win WHERE n = -1").n, grew: logLength() - before };
+      }
+    },
     /** Where the database and its log stand: a checkpoint that cannot finish keeps the log from starting over. */
     look() {
       let checkpoint;
@@ -104,15 +126,39 @@ async function openApp(bundle) {
       return { pages: db.get("PRAGMA page_count").page_count, free: db.get("PRAGMA freelist_count").freelist_count, checkpoint };
     },
     check: () => ({ integrity: db.get("PRAGMA integrity_check").integrity_check, rows: db.get("SELECT count(*) AS n FROM win").n, last: db.get("SELECT max(n) AS n FROM win").n }),
-    /** A second connection, on a thread of its own, writing as this one does. */
-    async pair({ count }) {
-      const worker = new Worker(new URL(import.meta.url), { workerData: { bundle, count }, env: process.env });
-      const next = () => new Promise((resolve, reject) => worker.once("message", resolve).once("error", reject));
-      await next();
-      const other = next();
-      worker.postMessage("go");
+    /** Writes while another connection, on a thread of its own, keeps reading, and holds each reading
+     *  a moment, as a long query does: the log cannot be started over under it. */
+    async beside({ count }) {
+      const stop = new Int32Array(new SharedArrayBuffer(4));
+      const thread = new Worker(new URL(import.meta.url), { workerData: { bundle, stop }, env: process.env });
+      const ended = new Promise((resolve, reject) => thread.once("exit", resolve).once("error", reject));
+      await new Promise((resolve) => thread.once("message", resolve));
+      const said = write(count);
+      Atomics.store(stop, 0, 1);
+      Atomics.notify(stop, 0);
+      await ended;
+      return said;
+    },
+    readUntil(stop) {
+      const pause = (ms) => Atomics.wait(stop, 0, 0, ms);
+      while (!Atomics.load(stop, 0)) {
+        db.raw.exec("BEGIN");
+        db.raw.get("SELECT count(*) FROM win");
+        pause(20);
+        db.raw.exec("COMMIT");
+        pause(2);
+      }
+      db.raw.close();
+    },
+    /** More connections, each on a thread of its own, all writing as this one does. */
+    async together({ count, writers }) {
+      const threads = Array.from({ length: writers - 1 }, () => new Worker(new URL(import.meta.url), { workerData: { bundle, count }, env: process.env }));
+      const next = (worker) => new Promise((resolve, reject) => worker.once("message", resolve).once("error", reject));
+      await Promise.all(threads.map(next));
+      const theirs = threads.map(next);
+      for (const worker of threads) worker.postMessage("go");
       const mine = write(count);
-      return { mine, other: await other };
+      return { said: [mine, ...(await Promise.all(theirs))] };
     },
     close: () => (db.raw.close(), {}),
   };
@@ -135,6 +181,7 @@ async function secondThread() {
   const does = await openApp(workerData.bundle);
   await does.open();
   parentPort.postMessage("ready");
+  if (workerData.stop) return does.readUntil(workerData.stop);
   await new Promise((resolve) => parentPort.once("message", resolve));
   parentPort.postMessage(does.write({ count: workerData.count }));
 }
@@ -341,6 +388,40 @@ async function others(work, bundle) {
       const check = await running.ask("check");
       say("new-rows.then-full", added.refused === "full" && added.added > 500 && added.rows === added.added + 20, added);
       say("new-rows.old-rows-still-written", all(after, WRITES) && check.integrity === "ok" && check.rows === added.rows, { longer, after, check });
+      // A transaction over the log's room fails whole, and the next small write is made.
+      const bulk = await running.ask("bulk");
+      const next = await running.ask("rewrite", { count: WRITES });
+      const sound = await running.ask("check");
+      say("new-rows.too-large-a-transaction", bulk.refused === "full" && bulk.changed === 0 && all(next, WRITES) && sound.integrity === "ok" && sound.rows === added.rows, { bulk, next, sound });
+    } finally {
+      await running.finish("SIGKILL");
+      volume.drop();
+    }
+  }
+  // Two, and three: an app with two windows and a helper.
+  for (const [name, writers] of [["two-connections", 2], ["three-connections", 3]]) {
+    const { volume, running } = await begun(work, bundle);
+    try {
+      fill(volume);
+      // Each waits for the others' writes to end. All write without a pause here, more than an app does, so
+      // that one can now and then wait out its second and be told "locked". Never "full": the room is there.
+      const isRight = (said) => said?.ok >= WRITES - 5 && Object.keys(said.errors).every((kind) => kind === "locked");
+      const seen = { rounds: ROUNDS, red: 0, longestLog: 0, longestMs: 0 };
+      for (let round = 0; round < ROUNDS; round++) {
+        const { said, died } = await running.ask("together", { count: WRITES, writers });
+        if (died) seen.died = died;
+        for (const one of said ?? []) {
+          seen.longestLog = Math.max(seen.longestLog, one.log);
+          seen.longestMs = Math.max(seen.longestMs, one.longestMs);
+        }
+        if (!said?.every(isRight)) {
+          seen.red++;
+          seen.firstRed ??= { round: round + 1, said };
+        }
+        if (died) break;
+      }
+      const check = await running.ask("check");
+      say(name, seen.red === 0 && !seen.died && check.integrity === "ok", { ...seen, check });
     } finally {
       await running.finish("SIGKILL");
       volume.drop();
@@ -350,12 +431,42 @@ async function others(work, bundle) {
     const { volume, running } = await begun(work, bundle);
     try {
       fill(volume);
-      const { mine, other, died } = await running.ask("pair", { count: WRITES });
-      // Each waits for the other's write to end. Both write without a pause here, more than an app does, so
-      // that one can now and then wait out its second and be told "locked".
-      const isRight = (said) => said?.ok >= WRITES - 5 && Object.keys(said.errors).every((kind) => kind === "locked");
+      // Where the two threads meet differs from one time to the next.
+      let said;
+      let round = 0;
+      do said = await running.ask("beside", { count: WRITES });
+      while (++round < ROUNDS && all(said, WRITES));
       const check = await running.ask("check");
-      say("two-connections", isRight(mine) && isRight(other) && check.integrity === "ok", { mine, other, died, check });
+      say("read-alongside", all(said, WRITES) && check.integrity === "ok", { rounds: round, said, check });
+    } finally {
+      await running.finish("SIGKILL");
+      volume.drop();
+    }
+  }
+  for (const [what, damage] of [
+    ["no-database", (path) => writeFileSync(path, "x".repeat(8192), { flag: "r+" })],
+    ["broken-pages", (path) => writeFileSync(path, Buffer.concat([readFileSync(path).subarray(0, 4096), Buffer.alloc(readFileSync(path).length - 4096, 0x5a)]), { flag: "r+" })],
+  ]) {
+    // A damaged one on a full volume: emptied where it lies, or told "noRoom"; with room again it opens.
+    const { volume, running } = await begun(work, bundle);
+    try {
+      await running.finish("close");
+      const path = join(volume.reserved, "windows.sqlite");
+      rmSync(`${path}-wal`);
+      damage(path);
+      fill(volume);
+      const before = readFileSync(path);
+      const next = start(volume, bundle);
+      const said = await next.ask("open");
+      // Told "noRoom", the file is as it was.
+      say(`damaged-full.${what}.told`, said.isNew === true || (said.reason === "noRoom" && readFileSync(path).equals(before)), { said, left: files(volume) });
+      await next.finish("end");
+      empty(volume);
+      const last = start(volume, bundle);
+      const again = await last.ask("open");
+      // One that was emptied on the full volume was given the app's table at once.
+      say(`damaged-full.${what}.with-room`, again.isNew === (said.isNew !== true), again);
+      await last.finish("SIGKILL");
     } finally {
       await running.finish("SIGKILL");
       volume.drop();
@@ -378,6 +489,46 @@ async function others(work, bundle) {
     } finally {
       volume.drop();
     }
+  }
+}
+
+/** A folder where no file can be made: a small ext4 volume with every inode taken. */
+async function noFiles(work, bundle) {
+  const at = mkdtempSync(join(work, "case-"));
+  const image = join(at, "small.img");
+  const mount = join(at, "mnt");
+  mkdirSync(mount);
+  run("truncate", "-s", "16M", image);
+  run("mkfs.ext4", "-q", "-F", "-N", "64", image);
+  run("mount", "-o", "loop", image, mount);
+  try {
+    for (const [name, isMade] of [["new", false], ["damaged", true]]) {
+      const home = join(mount, name, "apps", ID);
+      const volume = { at: join(mount, name), reserved: join(home, "reserved") };
+      mkdirSync(volume.reserved, { recursive: true });
+      if (isMade) writeFileSync(join(volume.reserved, "windows.sqlite"), "x".repeat(8192));
+      const taken = [];
+      try {
+        for (;;) {
+          const file = join(mount, `taken-${taken.length}`);
+          closeSync(openSync(file, "w"));
+          taken.push(file);
+        }
+      } catch (error) {
+        if (error.code !== "ENOSPC") throw error;
+      }
+      const first = start(volume, bundle);
+      const said = await first.ask("open");
+      say(`no-files.${name}.told`, said.reason === "noRoom", { said, left: files(volume) });
+      await first.finish("end");
+      for (const file of taken) rmSync(file);
+      const next = start(volume, bundle);
+      const again = await next.ask("open");
+      say(`no-files.${name}.with-room`, again.isNew === true, again);
+      await next.finish("SIGKILL");
+    }
+  } finally {
+    run("umount", "-l", mount);
   }
 }
 
@@ -420,6 +571,7 @@ const FAULTS = {
   "no-cap": ["index.ts", "        keepWithin(raw, path);\n", ""],
   "shared-index": ["platform.ts", "isFile && !options?.isShared ? forOneProcess(path) : path", "path"],
   cow: undefined,
+  "no-restart": ["index.ts", "db.beginWithinRoom = beginWithinRoom(raw, asker);", ""],
 };
 
 async function build(outfile) {
@@ -471,6 +623,7 @@ if (!isMainThread) {
     console.log(`node ${process.version}, SQLite ${process.versions.sqlite}${FAULT ? `, fault: ${FAULT}` : ""}`);
     await endings(work, bundle);
     await others(work, bundle);
+    await noFiles(work, bundle);
     await powerCut(work, bundle);
   } finally {
     rmSync(work, { recursive: true, force: true });

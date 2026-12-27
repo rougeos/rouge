@@ -34,6 +34,8 @@ Show a shortcut only for a configured folder that exists inside Home. Skip Home 
 
 Downloads starts as a removable favorite for the account’s standard Downloads folder (T658, 26 December 2026). People can replace it with another favorite. Each app chooses where it downloads files. Changing that app’s choice leaves the Files sidebar and existing files alone.
 
+**Favorites design (T1690, 27 December 2026).** The owner chose context menus for adding and removing a shortcut and asked for drag reordering through Kit (T2060). In the sample, choose **Remove from Favorites** on Downloads in the sidebar. The folder stays in Home. Use **Add to Favorites** on Downloads in the list to bring back the shortcut, even while Documents is selected. An unavailable folder keeps its menu so the person can still remove it. The preview uses temporary shortcuts. Reordering and the treatment of narrow rows are still under review.
+
 ## External disks
 
 **Requested on 27 December 2026 (T2031).** The owner asked Files to manage external disks. Today the browser starts at Home. The base can detect a USB disk on demand (T322). The following interaction is under review in T2032.
@@ -59,6 +61,7 @@ The proposed system interface marks a removal during sleep with `during_sleep`. 
 
 **Trials with simulated disks.** Check these cases again on disposable media before enabling disk operations.
 
+- In T2192 a late eject reply and a matching name marked an open replacement disk safe to remove. Checking the attachment and eject number against the latest state at display time prevented the false notice. A single observer for both windows counted each event once. The system keeps at most 20 results in each list and records no delivery receipts. How to avoid repeating or missing a notice across restarts remains open.
 - In T2033 a replacement at the same path showed the previous contents. Giving each mount its own cache kept late results out of the new window. Cloned disks can share file identities. [Kit](../kit/packages/fs/README.md) cannot establish lasting identities on FAT and exFAT. T2037 covers holding the chosen item for one action.
 - In T2039 a disk changed while Files was marking a transfer as started in SQLite. Checking both mounts before and after this step kept all seven valid starts and blocked five that would have reached a replacement. History can describe each volume. A retry requires the original access on both sides.
 - In T2041 both volume roots had the same relative path. Reusing a listing by path gave the copy operation the source folder twice. Comparing both the opening and path produced two distinct handles. When the connection failed after a confirmed copy, Files flagged the location as unverified and kept the copy complete.
@@ -281,6 +284,12 @@ The owner proposed an Apps location on 2026-12-23 (Q31, T771). Try a sidebar ent
 Installation and permission records, caches and temporary files stay outside this view. The rule applies in Files. Other apps keep their existing access, including the Home limit on Open and Save. Reset, removal and deleting retained data remain separate actions.
 
 **Decided in [D534](../decisions/D534-app-data-account-switch.md) (T1115, OS T1607).** The setting is saved per account and starts off. Administrators can change it for any account. Other people can enable it for themselves after the system confirms an administrator’s password. Anyone can turn it off for themselves. The choice only affects the selected person’s view of their own app data.
+
+**Integration in progress (T1607, T1829, T2144).** Files reads the switch on the current person’s account. If the switch is off, the account reading goes stale or the account or its revision changes, cancel pending changes to app data in every window. This includes a waiting confirmation, Keep Both and Retry. A quick off and on can leave only a new revision as evidence. Even a language change can therefore require a fresh action.
+
+Check again before sending each file change in a batch. In T2152 a separate Files process could still accept a waiting confirmation after Settings reported success, until Files observed the new revision. The OS replaces the list before replying to Settings.
+
+Kit T2154 tracks a fresh read after preparation for each file. Compare the account ID, revision and saved value with the original confirmation. If the read fails or times out, stop the edit. A change can still arrive between the read and the file operation. An operation already sent may finish or fail. Keep its actual result. Turning the switch back on never restarts canceled work.
 
 **Decided in [D535](../decisions/D535-authorized-recovery-copy.md) (T1155).** A recovery copy already authorized from an opened file may finish after removal or reinstallation. Close the old view, keep using only the original open file and create the destination exclusively. Require fresh confirmation for any new copy. Do not remove an already published document on late cancellation.
 

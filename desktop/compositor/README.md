@@ -106,6 +106,7 @@ shares no build with the renderer.
     | --- | --- | --- |
     | `libgtk-4.so*` | GTK 4 | 2.5 |
     | `libgtk-3.so*` | GTK 3 | the window's height to the power 2/3, over 10; from 3.4 to 7.9 |
+    | `libgtk-3.so*` and `libwx_gtk3*` | wxWidgets | the same, in steps of a quarter point |
     | `libQt6Widgets.so*`, with or without `libQt6Quick.so*` | Qt Widgets | 6 (a list, which moves by whole rows, then goes 15% less far) |
     | `libQt6Quick.so*` without Widgets | Qt Quick | 1 (it drops the first three frames of each stroke, so 100 points move it 88) |
     | `libxul.so` | Firefox | 4 |
@@ -128,6 +129,11 @@ shares no build with the renderer.
       program that draws its own content (SDL's do). That program is unknown.
       wxWidgets (`libwx_gtk3*`) maps SDL too, to play sounds, and its windows are GTK 3's (T1844). So does
       GIMP, whose image library (`libgegl-0*`) loads plugins that need SDL (T2091).
+    - wxWidgets counts a scroll in whole 120ths of a wheel's click, 12 to a point, and drops what is left
+      of one at each movement. A slow scroll moved its own widgets less far, or not at all. It gets
+      whole steps of three of them, and the rest with the next (T1881;
+      [docs/toolkits.md](docs/toolkits.md), "wxWidgets").
+    - The steps are of the app's own points, also in a window shown at another size.
     - It is read from `/proc/PID/maps` once for a client, before its first window's first configure,
       on a thread of its own. The window waits for it 100 ms at most; later than that, the client is
       unknown for as long as it lives.
@@ -154,7 +160,7 @@ shares no build with the renderer.
     | two fingers put down on the touchpad | the stop at once, then the hold that says fingers rest there |
     | the pointer leaves the window, whatever moves it, or a grab takes it | the stop at once, then a hold of one finger for 100 ms |
     | a key that goes to the app, a button, a wheel | nothing more, so its content stands; the stop 300 ms after the last movement |
-    | any of these in GTK 3 and in Firefox, which the hold does not stop, or not always | the stop 300 ms after the last movement; none if the pointer left |
+    | any of these in GTK 3, wxWidgets and Firefox, which the hold does not stop, or not always | the stop 300 ms after the last movement; none if the pointer left |
 
     - One finger that rests, or that moves the pointer over the same window, does not end it, nor do
       three, nor a mouse: as in our own apps.
@@ -350,9 +356,10 @@ shares no build with the renderer.
     when a zone shrinks or goes.
 - **GTK's apps drawn smaller** (T761, decision D235; `src/app_scale.rs`; what the trial showed is in
   [the report](../docs/proposals/gtk-three-quarters.md)): F, three quarters, of their size.
-  - Which: those whose toolkit is GTK 4 or GTK 3 (T755's answer), if the session's switch names that
-    version, the file `rouge-gtk-style` in `XDG_RUNTIME_DIR`. It is there once these apps' text was
-    raised for it ([gtk-style.md](../portal/docs/gtk-style.md)). No switch: nothing is scaled, as now.
+  - Which: those whose toolkit is GTK 4 or GTK 3, wxWidgets with it (T755's answer), if the session's
+    switch names that version, the file `rouge-gtk-style` in `XDG_RUNTIME_DIR`. It is there once these
+    apps' text was raised for it ([gtk-style.md](../portal/docs/gtk-style.md)). No switch: nothing is
+    scaled, as now.
   - The app keeps its own points: it opens at the size it wants and is told a scale of F times the
     screen's. Its window is that many times smaller in ours. A buffer drawn at the scale told covers
     its pixels one for one, so an app that draws at any scale (GTK 4) is as sharp as by itself. One
@@ -1713,8 +1720,15 @@ What a client can and cannot do today:
     unmapped or gone is no longer the focus. A reader ignores keys it does not know.
   - While windows ask for attention (T511), the state line names their apps:
     `"attention":[{"app_id":…}]`, each app once, 32 at most. With no such key none asks.
-  - The app id and the title are what a client claims, not an identity: any client can call
-    itself any app. Control characters (C0 and C1), U+2028 and U+2029 and the explicit
+  - **Of an app in a sandbox, the app id is its sandbox's** (T2065), here and in `focus`, whatever its
+    window says. So it can show no other app's name. If the sandbox gave no id, or none that is one, the
+    app id is empty and no name is shown.
+  - **One app, one name, on purpose.** LibreOffice has desktop entries of their own for its Writer and the
+    others, and its windows name them. The menu bar says "LibreOffice" for them all. To show such an entry's
+    name, the entry found by the window's word would have to belong to the same Flatpak, and the list of names
+    does not say whose an entry is.
+  - The title, and the app id of a program in no sandbox, are what a client claims, not an identity: such a
+    program can call itself any app. Control characters (C0 and C1), U+2028 and U+2029 and the explicit
     bidirectional controls (U+202A to U+202E, U+2066 to U+2069) are taken out, then a title is cut
     at 512 characters and an app id at 255. U+061C, U+200E and U+200F stay, on purpose: they are
     ordinary marks of right-to-left text and cannot reorder anything across an isolate, and the
@@ -3461,13 +3475,21 @@ arm64 on pushes to `main` and `kit/` branches that touch this folder, and on x86
 and in a run that `kit/tests/tools/ci desktop` starts (T990); on a branch, a first job of
 a few seconds ends the run when the branch changes nothing of the workflow's paths against `main`
 (a merge of `main` brings other parts' files into a push; T375). The toolchain is
-`rust-toolchain.toml`'s, the same as `kit/`'s. It is four jobs side by side, each building for
-itself and running one part of the check (`--shard K/N`, the job's place in the matrix), and the
-same four on x86_64; the unit
-tests, clippy and the cursor theme's check run in the first. A green run gives its verdict in 10 to
-12 minutes when runners are free (run 51417908541 on 2026-12-23; about 7 when the four parts were
-made, T365). Both architectures pass the same 4,880 checks, in 691 to 756 s a job on x86_64 and 710
-to 783 s on arm64 (`main`'s first run with both, 51491335189, on 2026-12-24). A new step's time is
+`rust-toolchain.toml`'s, the same as `kit/`'s. For each processor type one job builds the programs and
+hands them on as an artifact, and eight jobs side by side take them and each run one part of the check
+(`--shard K/N`, the job's place in the matrix; T2128). The unit tests, clippy and the cursor theme's check
+are a job of their own, which no part waits for. A green run gives its verdict in 13 minutes when runners
+are free (12 min 56 s and 13 min 25 s, runs 52142566336 and 52139609414 on 2026-12-27; 14 min 50 s in
+52145199835, whose jobs waited for runners): the build about 3 minutes, a part 8 to 10. Four parts that
+each built for themselves took 23 (run 52132740676). Both architectures pass the same 8,272 lines.
+
+**A wait for the clients** (`caught_up`): where a step has nothing of its own to wait for, it asks each
+probe to `sync` (it has then taken all the compositor told it, and the compositor has its answers) and
+waits until the compositor has no frame `due`, because a headless `picture` is the last frame drawn and
+not one drawn for the asking. A pause stays where something happens by the compositor's clock, or where
+nothing may happen for a stretch.
+
+A new step's time is
 printed by the check: add it to `STEP_SECONDS` so that the parts stay even. Before a part's first step on a renderer, the check starts the compositor once on it, draws
 a window and then a background over the whole output, and takes a picture of each (it checks
 nothing): llvmpipe's first start takes seconds, and the first frame of a buffer that covers the

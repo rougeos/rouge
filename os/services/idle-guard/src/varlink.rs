@@ -100,7 +100,7 @@ impl Shared {
             // One that makes no sense is replaced.
             Err(e) if e.kind() == std::io::ErrorKind::InvalidData => Stored::default(),
             Err(e) => {
-                eprintln!("rouge-idle-guard: not saved: {e}");
+                rouge_peer::log!("rouge-idle-guard: not saved: {e}");
                 return error("Failed");
             }
         };
@@ -112,11 +112,11 @@ impl Shared {
                 Answer::Reply(r#"{"parameters":{}}"#.into())
             }
             Err(SaveError::NotSaved(e)) => {
-                eprintln!("rouge-idle-guard: not saved: {e}");
+                rouge_peer::log!("rouge-idle-guard: not saved: {e}");
                 error("Failed")
             }
             Err(e @ SaveError::Unsure(_)) => {
-                eprintln!("rouge-idle-guard: {e}");
+                rouge_peer::log!("rouge-idle-guard: {e}");
                 Answer::Restart
             }
         }
@@ -232,7 +232,7 @@ pub fn serve(listener: UnixListener, shared: Arc<Shared>) -> std::io::Result<()>
     std::thread::Builder::new().name("accept".into()).spawn(move || {
         let slots = Slots::new(PER_UID, TOTAL);
         let e = rouge_peer::serve(&listener, &slots, refusal, move |stream, caller| handle(&shared, stream, caller));
-        eprintln!("rouge-idle-guard: accepting: {e}");
+        rouge_peer::log!("rouge-idle-guard: accepting: {e}");
         std::process::exit(1);
     })?;
     Ok(())

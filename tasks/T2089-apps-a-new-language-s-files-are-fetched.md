@@ -1,11 +1,11 @@
 ---
 id: T2089
 title: Apps: a new language's files are fetched when the person changes the language
-status: in-progress
+status: done
 owner: t172-languages
 area: os
 created: 2026-12-27
-updated: 2026-12-27T16:05Z
+updated: 2026-12-27T18:37Z
 parent: T172
 ---
 
@@ -21,9 +21,9 @@ It lands before the region setting or together with it.
 
 ## Done when
 
-- [ ] After a change of the language in the account's record, an installed app gets that language's files without waiting for the daily update; a test on an image shows it, red without the change
-- [ ] On a connection that costs money, and without a network, it waits and is done later; nothing else of the app service waits for it
-- [ ] What it costs in disk and time for ten apps is measured and written down
+- [x] After a change of the language in the account's record, an installed app gets that language's files without waiting for the daily update; a test on an image shows it, red without the change
+- [x] On a connection that costs money, and without a network, it waits and is done later; nothing else of the app service waits for it
+- [x] What it costs in disk and time for ten apps is measured and written down
 
 ## Log
 
@@ -58,3 +58,18 @@ It lands before the region setting or together with it.
   - The kill check has a race in the test: a call sent at once can still reach the dying process. A stand-in service shows the same 2 times in 150, and 0 in 150 once the process is gone. The test now waits for that.
   - A start over its limit now says where its console stood still and what the disk did. 137 tests of the harness pass; the changed checks have not run on GitHub yet. Pushed without a run.
 - 2026-12-27T16:05Z Commit 04efe4a8d: the test's note in the CI document. Run 52134381411 has the updates and accounts parts only, to see the changed checks before the thirteenth joint branch takes the branch.
+- 2026-12-27T16:50Z Run 52134381411 (updates and accounts parts) is green: every job that ran, PT-IC and the kill check among them.
+  - The silence after the switch to the real root is there again: 5.4 s in the installer machine's fourth start (14.5 s in all, limit 18). The other seven starts show none of a second there.
+  - Both long ones come right after the test cut the power and copied the disk of an installation. The disk's slowest small write in the part took 2.4 s, the middle one under 1 ms. When that write was is not in the report.
+  - So the test's own copy is the likely load. Proposed: write the copy out before the machine starts again. Not done.
+- 2026-12-27T17:00Z The copy of a cut disk is now written out before the installer's machine starts again: a commit of its own on base/languages-account, not pushed yet; it goes with what the outside readings bring.
+- 2026-12-27T17:52Z blocked: Built and accepted; waits for the thirteenth joint branch (run 52138384319) to land.
+- 2026-12-27T18:26Z The commit that writes the copy out before the start (c8cefe4da) is pushed with base/languages-account.
+- 2026-12-27T18:37Z checked: After a change of the language in the account's record, an installed app gets that language's files without waiting for the daily update; a test on an image shows it, red without the change
+- 2026-12-27T18:37Z checked: On a connection that costs money, and without a network, it waits and is done later; nothing else of the app service waits for it
+- 2026-12-27T18:37Z checked: What it costs in disk and time for ten apps is measured and written down
+- 2026-12-27T18:37Z done
+
+## Result
+
+Lands with the thirteenth joint branch. Its full run, 52138384319, is green: 63 jobs, 407 tests, 402 passed and 5 that only record.

@@ -23,7 +23,7 @@ The apps we ship use the [app framework](13-app-framework.md). This list (D92) s
 | Passwords manager | "Simple passwords manager. With agent transparent access." | Our own password manager and an autofill API (D148). |
 | Task Manager (working title) | A task manager, added by the owner on 2026-12-22 (T464). | [Ship with the desktop](../decisions/D523-task-manager-delivery.md) and read CPU and memory use for this account’s running apps directly. [Quit and Force Quit](#task-manager) apply to a group or a single launch. Broader visibility remains open (Q503). The existing Tasks app is the project board. |
 | Terminal | Only development images may offer a system terminal. In the product, Terminal opens into development sandboxes. People can paste directly. Programs can copy and receive an immediate empty reply when they ask to read the clipboard ([D435](../decisions/D435-an-environments-programs-never-read-the-clipboard.md)). | Planned with the developer experience ([D502](../decisions/D502-terminal-and-development-images.md)). libghostty and built-in multiplexing like Rex are candidates (Q150). A shortcut to a new terminal is under consideration with Kit (T507, T742). |
-| Bootable USB tool | An app built with Kit to prepare a bootable USB drive for someone trying the system. | [D511](../decisions/D511-bootable-usb-app.md), T745. This can follow launch. OS supplies the image. |
+| [Bootable USB tool](#bootable-usb) | An app built with Kit to prepare a bootable USB drive for someone trying the system. | [D511](../decisions/D511-bootable-usb-app.md), T745. This can follow launch. OS supplies the image. |
 | Agent manager | Reuse the reference app’s usage reporting. Plan for automatic switching between subscriptions as a limit approaches, selected system actions through MCP and background tasks. | [D512](../decisions/D512-agent-manager-scope.md), T746–T748. Provider support, permissions and the scope of automatic switching are open. |
 | Screen capture | Capture a window with its shadow (D161, T065). | Review scrolling capture, extracting text from a region and redaction when work begins. The exact feature set remains open (Q158). |
 | [Software](../decisions/D552-software-name.md) | Added by the owner on 2026-12-18: "Other app to add to the list: app store." | Apps are Flatpaks (D21) and the catalog includes all of Flathub (D124); the app model (`03-app-model.md`), its permissions and updates are the OS coordinator's, and the store is the app that shows them. |
@@ -50,7 +50,11 @@ Across the apps:
 
 **Engine work (T503).** The design uses sample pages. A real tab needs its own page, with the same history in both layouts and a clear distinction between the current site and the address being typed. Verify the first real navigation and Back on each platform with Kit. [D255](../decisions/D255-web-pages-inside-apps.md) covers sign-in, filling passwords, web links and browser permissions.
 
+**What Reload opens (T2054, T2147).** In the Linux x86_64 engine trial, a reader followed a link from an article. While the new site had yet to answer, Reload opened the article again. Once the new page’s title appeared, Stop followed by Reload requested that new page. Show the address the engine reports. Keep the initial address fixed when switching layouts. Feeding each reported address back to the view as its starting address caused an extra visit on every link and Back in the trial with a simulated host.
+
 **Two profiles at the same site (trials T2084, T2094).** Personal opens a link in another tab. The person switches to Studio before it arrives. In the model, the new tab belongs to Personal. Its visits stay there even after the original tab closes. Closing and reopening a tab with the same title and address gives it a new identity so earlier replies cannot change it.
+
+**A question during a swipe (walkthrough T2183).** Both Personal and Studio have *Last light* open at the same address in tab 2. If Personal asks to use the camera, a cancelled swipe leaves that page selected. After a switch to Studio and back, consult the current question on Personal’s page. The old document may have been replaced at the same address. A new document or a closed page retires the previous question. Kit proposes a notice when a question disappears and a result indicating whether an answer counted (T2184). The component does not yet expose those two signals. How to signal a waiting question in another profile and which answers to remember remain open.
 
 **A tab that closes itself (T2097).** A site can open a page that starts a download, opens another tab and closes before the browser can show it. In [Kit’s proposal](../kit/docs/proposals/web-view-component.md#23-one-tab-of-a-browser), the controller can see that the page has closed when it accepts the offer. Keep the page offscreen and retain its handlers until the final close notification. The download and the surviving tab both belong to the profile that opened the page.
 
@@ -79,6 +83,20 @@ Try a small edit, save, then reopen the result in both the new editor and the or
 **Proposed by the owner on 26 December 2026 (T1685).** Connect to a Plex or Jellyfin server, choose a library and browse its contents in the video player. For example, someone could open a movie’s details or pick a season and find an episode. Show when the server is unavailable so a connection problem never looks like an empty library.
 
 Where to connect an account (Q208), what the two integrations can share (Q209), playback from the server and syncing watch progress remain open.
+
+## Bootable USB
+
+**Decided ([D511](../decisions/D511-bootable-usb-app.md)).** A Kit app will prepare a USB drive for a PC. It can follow launch. The [installer](../decisions/D428-the-first-installer.md) chooses the graphics support when that PC starts.
+
+**Proposed by Apps and OS (T745, T1759, T2182).** Choose the image for the destination PC. Check the detached Ed25519 signature over the original manifest bytes before parsing. Verify both the download and the unpacked image against their signed lengths and hashes before erasing anything.
+
+Show the entire removable drive and all volumes that will be lost. Exclude ambiguous or busy devices and storage backing the running system or the source image. Require a matching logical sector size and capacity for both the image and the stated minimum. Confirm the same drive is held unmounted before writing.
+
+Clear both ends of the physical drive. Write and verify the middle of the image before writing its last MiB and then its first. Flush each stage. Keep the backup partition table at the image boundary even on a larger drive. Read back exactly the image length in order outside the host cache and compare its hash. Report ejection separately.
+
+A partially written drive started in one virtual firmware trial. If verification did not finish, ask the person to choose the drive again and rewrite it from the beginning. A successful comparison only establishes what the drive returned at that time.
+
+**Open.** Q546 covers which computers can run the writer. The destructive action needs design review. The signing key, download address, release sizes and checks with physical drives remain open.
 
 ## First setup
 
@@ -194,6 +212,10 @@ An app can close while its Software page stays open (T1652). Use the [open build
 
 **Decided in [D525](../decisions/D525-show-app-data.md) and [D534](../decisions/D534-app-data-account-switch.md) (T778, T1115, T1607).** Put the option to allow changes in Files’ Show App Data view on each account page. It starts off and persists for that account. An administrator can change it for any account. A non-administrator can enable it for themselves with the system’s administrator password prompt. Everyone can disable it for themselves. Files asks for confirmation before showing data in either mode.
 
+**Integration in progress (OS T1607, Kit T2144).** Read the saved value and the permitted action separately. A missing value means off. Until the desktop can ask for an administrator’s password, a person without administrator rights can turn their own switch off and needs an administrator to turn it back on.
+
+Send one request at a time with the account, its displayed revision and the desired value. A delayed request to turn editing on could undo a more recent decision to turn it off. If the revision changed, read again and require a fresh press to enable editing. A revision change alone never blocks turning it off. After a lost reply, read again without repeating the request. The reply confirms the saved setting. Avoid saying editing has stopped everywhere. [Files](16-files-app.md#apps-location-under-review) can still be waiting for the new account reading or finishing a change it already sent (T2152).
+
 **Decided in [D526](../decisions/D526-storage-by-account.md) (T805).** Everyone sees their own breakdown. For other accounts the system supplies a single Other People total to ordinary sessions, without account names, identifiers or counts. Mark incomplete readings as partial without identifying anyone. Only administrators can see individual totals. Neither view exposes other people’s files.
 
 **Under review.** Start from Battery & Storage (T372). Put the app’s program, data and cache on its existing page. Account for retained data after removal. Let people find their largest files and reveal them in Files.
@@ -223,6 +245,7 @@ Apple and Google each have a provider package, with multiple accounts per provid
 
 ## Open
 
+- **Q546** asks which systems should run the [bootable USB app](#bootable-usb) first. A Mac could prepare a drive for a PC.
 - **Q536** covers the default file formats for the [productivity suite](#productivity-suite).
 - **Q207:** music.
 - **Q208** covers which preferences belong in Settings or in the app. See the [proposal for account providers and their pages](18-settings.md).

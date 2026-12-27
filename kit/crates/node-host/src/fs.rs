@@ -13,7 +13,7 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 
 use kit_core::fs::{
-    Copied, CopyControl, CopyError, CopyPhase, CreateFolderError, Held, Holds, Identities, IdentityError, Item, LinkTarget, MoveError, OpenError,
+    Copied, CopyControl, CopyError, CopyPhase, CreateFolderError, Held, Holds, Identities, IdentityError, Item, LinkTarget, MoveError, OpenError, OpenFolderError,
     RecordError, RenameError, Side, Still, Ticket, TrashError, TrashRecord, Unavailable, Unproven, Which,
 };
 use napi::bindgen_prelude::*;
@@ -300,6 +300,46 @@ pub fn open_regular_file(directory: i32, name: Uint8Array) -> AsyncTask<Open> {
     AsyncTask::new(Open { directory: duplicate(directory), name: name.to_vec() })
 }
 
+pub struct OpenFolder {
+    directory: io::Result<OwnedFd>,
+    path: Vec<u8>,
+}
+
+impl Task for OpenFolder {
+    type Output = std::result::Result<OpenedFile, OpenFolderError>;
+    type JsValue = Either<OpenedFile, OpenRefusal>;
+
+    fn compute(&mut self) -> Result<Self::Output> {
+        let opened = match &self.directory {
+            Ok(fd) => kit_core::fs::open_folder_below(fd.as_fd(), OsStr::from_bytes(&self.path)),
+            Err(e) => Err(OpenFolderError::Other(again(e))),
+        };
+        Ok(opened.and_then(|file| match file.metadata() {
+            Ok(facts) => Ok(OpenedFile { file: RefCell::new(Some(file)), facts }),
+            Err(e) => Err(OpenFolderError::Other(e)),
+        }))
+    }
+
+    fn resolve(&mut self, _env: Env, output: Self::Output) -> Result<Self::JsValue> {
+        let refusal = |kind: &str, errno| Either::B(OpenRefusal { kind: kind.into(), errno });
+        Ok(match output {
+            Ok(folder) => Either::A(folder),
+            Err(OpenFolderError::Missing) => refusal("missing", None),
+            Err(OpenFolderError::NotFolder) => refusal("notFolder", None),
+            Err(OpenFolderError::Outside) => refusal("outside", None),
+            Err(OpenFolderError::InvalidName) => refusal("invalidName", None),
+            Err(OpenFolderError::Other(e)) => refusal("failed", Some(errno(&e))),
+        })
+    }
+}
+
+/// JavaScript thread: opens the folder at `path` below the open directory `directory` (a
+/// descriptor), never outside it or on another mount (kit_core::fs).
+#[napi]
+pub fn open_folder(directory: i32, path: Uint8Array) -> AsyncTask<OpenFolder> {
+    AsyncTask::new(OpenFolder { directory: duplicate(directory), path: path.to_vec() })
+}
+
 /// Why there is no folder, as the package reads it: `kind` is `exists`, `unsupported`, `invalidName`,
 /// `noSpace`, `failed` (with the system's `errno`), or `unproven`, where the folder was made: without
 /// `errno` another item has its name, or none.
@@ -448,7 +488,7 @@ pub struct NativeHold {
 }
 
 impl NativeHold {
-    fn item(&self, index: Option<u32>) -> Held {
+    pub(crate) fn item(&self, index: Option<u32>) -> Held {
         let found = index.and_then(|i| self.items.get(i as usize)).cloned();
         found.unwrap_or_else(Held::released)
     }

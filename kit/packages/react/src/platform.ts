@@ -16,6 +16,7 @@ import { createRequire } from "node:module";
 import { writeSync, watch } from "node:fs";
 import { pathToFileURL } from "node:url";
 import { isMainThread, workerData } from "node:worker_threads";
+import { useSyncExternalStore } from "react";
 import { addonPath } from "../node/addon.mjs"; // shared with the launcher
 
 export { addonPath };
@@ -230,7 +231,8 @@ export interface NativeHost {
   /** False, and nothing comes forward, once the request has ended. */
   comeForwardToShow?(id: number, window: string | undefined): boolean;
   answerShowRequest?(id: number, kind: string, reason: string): void;
-  /** Looks at a choice again, off this thread, and holds it. `items` are places in `names`. */
+  /** Looks at a choice again, off this thread, and holds it. `items` are places in `names`. `holds` and `places`
+   *  are what the dialog holds open: the folder first, then the items. */
   pinChoice?(id: string, picked: {
     readonly folder: Uint8Array;
     readonly folderShown: NativeShown;
@@ -238,7 +240,7 @@ export interface NativeHost {
     readonly shown: readonly NativeShown[];
     readonly areFolders: boolean;
     readonly mayBeNew: boolean;
-  }): Promise<{
+  }, holds: readonly (NativeHold | undefined)[], places: readonly number[]): Promise<{
     readonly kind: "pinned" | "changed" | "noAnswer" | "folderUnavailable" | "notAllowed" | "superseded";
     readonly items?: readonly number[];
     readonly attempt?: number;
@@ -274,6 +276,13 @@ export interface NativeHost {
     | { kind: "exists" | "unsupported" | "noSpace" }
     | { kind: "invalidName"; reason?: "fileSystem" }
     | { kind: "unproven"; errno?: number }
+    | { kind: "failed"; errno: number }
+  >;
+  /** Opens a folder below an open directory, never outside it or on another mount (`@rouge-kit/fs`;
+   *  absent from older modules). `errno` is the system's own number, positive. */
+  openFolder?(directory: number, path: Uint8Array): Promise<
+    | NativeOpenedFile
+    | { kind: "missing" | "notFolder" | "outside" | "invalidName" }
     | { kind: "failed"; errno: number }
   >;
   /** The lasting identities of an open directory and of entries of it (`@rouge-kit/fs`; absent from
@@ -364,11 +373,29 @@ export function loadHost(): NativeHost {
 
 /**
  * Whether the logo key is Command here, as on our desktop (docs/commands.md, "The platforms"): what
- * the native module found, which also told the renderer. False where no module is loaded (a test
- * under plain Node), which it does not load.
+ * the native module says, which also told the renderer. The person may change it while the app
+ * runs: follow it with `subscribeCommandLogo`. False where no module is loaded (a test under plain
+ * Node), which it does not load.
  */
 export function isCommandLogo(): boolean {
   return (globalThis as any).__kitHost?.isCommandLogo?.() === true;
+}
+
+const commandLogoListeners = new Set<() => void>();
+
+/** Calls `listener` when `isCommandLogo` may have another answer; returns the unsubscriber. */
+export function subscribeCommandLogo(listener: () => void): () => void {
+  commandLogoListeners.add(listener);
+  return () => commandLogoListeners.delete(listener);
+}
+
+export function commandLogoChanged(): void {
+  for (const listener of [...commandLogoListeners]) listener();
+}
+
+/** `isCommandLogo`, and the caller is drawn again when it changes: for what shows a shortcut. */
+export function useIsCommandLogo(): boolean {
+  return useSyncExternalStore(subscribeCommandLogo, isCommandLogo);
 }
 
 /**
@@ -500,10 +527,92 @@ function keepLog(mod: any, raw: any) {
     raw.fileControl(mod.constants.SQLITE_FCNTL_PERSIST_WAL, 1);
     return;
   }
+  loadOwn(raw, "sqlite3_extension_init");
+}
+
+/** Sets what node:sqlite cannot: our native module, loaded into this one connection as SQLite's
+ *  extension, does at `entry`. Loading is off again after. Throws if it could not be set. */
+function loadOwn(raw: any, entry: string) {
   try {
-    raw.loadExtension(addonPath());
+    raw.loadExtension(addonPath(), entry);
   } finally {
     raw.enableLoadExtension(false);
+  }
+}
+
+/** The `user_version` of the database at `path`, what its log holds included, with the file, its log
+ *  and their folder left as they are. Undefined where there is no file. */
+export async function readUserVersion(path: string, options?: OpenOptions): Promise<number | undefined> {
+  const { existsSync } = process.getBuiltinModule("node:fs");
+  if (!existsSync(path)) return undefined;
+  const mod: any = isBun ? await import("bun:sqlite" as string) : await import("node:sqlite");
+  const raw = isBun ? new mod.Database(path) : new mod.DatabaseSync(options?.isShared ? path : forOneProcess(path), { allowExtension: true });
+  try {
+    // A log that is there is left: the close would write it into the file.
+    if (!isBun && existsSync(`${path}-wal`)) loadOwn(raw, "sqlite3_kit_leave_log");
+    raw.exec(`PRAGMA busy_timeout = ${options?.openWaitMs ?? LAST_START_MS}`);
+    return userVersion(raw);
+  } finally {
+    raw.close();
+  }
+}
+
+/** It stands in the file's header, and is read where the list of tables cannot be. */
+function userVersion(raw: any): number {
+  return Number(raw.prepare("PRAGMA user_version").get().user_version);
+}
+
+/** Empties the database at `path` if it is damaged, in the file it is in: no file is removed or
+ *  renamed, so a program that has the database, or has just made it, keeps the same one. SQLite does it
+ *  under its own locks, all of it or nothing. One whose `user_version` is above `newest` is never emptied:
+ *  a newer SQLite may have written what this one cannot read, and calls damage. Throws SQLite's "busy"
+ *  where anyone else is at it. Does nothing under Bun, which has no way to it. */
+export async function emptyIfDamaged(path: string, waitMs: number, newest?: number): Promise<void> {
+  if (isBun) return;
+  const { DatabaseSync } = await import("node:sqlite");
+  // One at a time: two that had each looked would each keep the other from emptying, and go on doing
+  // so. The lock is a file's beside the database, made only here, and the system frees it for a
+  // program that dies.
+  const lock = new DatabaseSync(forOneProcess(`${path}.lock`));
+  try {
+    lock.exec(`PRAGMA busy_timeout = ${waitMs}; BEGIN EXCLUSIVE`);
+    const raw = new DatabaseSync(forOneProcess(path), { allowExtension: true });
+    try {
+      // The close would delete the log otherwise, and the room that is in it.
+      keepLog(undefined, raw);
+      // The locking mode keeps what the look takes until the close, of a file that is no database too:
+      // nobody can write it between the look and the emptying, one that did not ask for the lock either.
+      raw.exec(`PRAGMA busy_timeout = ${waitMs}; PRAGMA locking_mode = EXCLUSIVE`);
+      if (isSound(raw) || isNewer(raw, newest)) return;
+      raw.enableLoadExtension(true);
+      loadOwn(raw, "sqlite3_kit_reset");
+      raw.exec("VACUUM");
+    } finally {
+      raw.close();
+    }
+  } finally {
+    lock.close();
+  }
+}
+
+/** Whether a damaged one's `user_version` is above `newest`; one that is no database has none. */
+function isNewer(raw: any, newest: number | undefined): boolean {
+  if (newest === undefined) return false;
+  try {
+    return userVersion(raw) > newest;
+  } catch (error: any) {
+    if (error.errcode % 256 !== 11 && error.errcode % 256 !== 26) throw error;
+    return false;
+  }
+}
+
+/** SQLite's quick check. Throws for any fault but damage (SQLITE_CORRUPT, SQLITE_NOTADB). */
+function isSound(raw: any): boolean {
+  try {
+    return raw.prepare("PRAGMA quick_check(1)").get().quick_check === "ok";
+  } catch (error: any) {
+    if (error.errcode % 256 !== 11 && error.errcode % 256 !== 26) throw error;
+    return false;
   }
 }
 

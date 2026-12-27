@@ -4,7 +4,7 @@ import type { ClosingReason, WindowSize } from "@rouge-kit/react";
 import { isNameKey } from "./byteNames.ts";
 import type { FolderCache, FolderSnapshot } from "./folderCache.ts";
 import { confirmedSelection, selectionProof, type ObserveSelection } from "./selectionProof.ts";
-import { writeFilesDb } from "./writeFilesDb.ts";
+import { requireFilesVersion, writeFilesDb } from "./writeFilesDb.ts";
 
 export type FilesView = "icons" | "list" | "columns";
 
@@ -142,8 +142,8 @@ export class FilesWindows {
           INSERT INTO last_active_window VALUES (1, NULL, 'list', 200);
           PRAGMA user_version = 7;
         `);
-      } else if (version !== 7) {
-        throw new Error("Unsupported Files database version");
+      } else {
+        requireFilesVersion(version);
       }
     });
   }

@@ -5,7 +5,7 @@ status: done
 owner: apps-coordinator
 area: apps
 created: 2026-12-27
-updated: 2026-12-27T05:52Z
+updated: 2026-12-27T20:33Z
 ---
 
 ## Goal
@@ -61,6 +61,11 @@ Names of files, folders and kinds are not the app's own text and stay as they ar
 - 2026-12-27T05:52Z I built all six other image bundles at 67e6c0310. The five in Tasks, Messages, Painter, dev strip and shell each produced 52 draft messages per language. Demo had five. I sent the exact folders to OS for T1966.
 - 2026-12-27T05:52Z checked: With T1921 on main: Files runs in one language written in Latin letters and in Korean or Chinese, and what does not work is reported to the framework
 - 2026-12-27T05:52Z done
+- 2026-12-27T18:49Z T2162 confirmed the 24 Files messages in each staged German and Korean catalog. Both desktop 41 and 42 choose English labels by default. Only the explicit preview override selects these drafts.
+  - OS has a request to confirm both files on the installed image. Declaring a language for release remains separate.
+- 2026-12-27T18:53Z OS will list both catalog files and sizes during the thirteenth image check. The draft reader check remains separate.
+- 2026-12-27T20:33Z OS confirmed both draft catalogs on the test PC running image 1.20261227.7006. The installed Files locale folder contained only de.json (2,703 bytes) and ko.json (2,475 bytes).
+  - This confirms packaging. The installed check did not switch the desktop language. The release list is unchanged.
 
 ## Result
 

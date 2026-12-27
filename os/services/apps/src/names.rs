@@ -73,7 +73,7 @@ pub fn ask(helper: &Path, catalogue: &Path, id: &str) -> Listed {
     let file = std::fs::OpenOptions::new().read(true).custom_flags(libc::O_NOFOLLOW | libc::O_NONBLOCK).open(catalogue.join("appstream.xml.gz"));
     let Ok(file) = file else { return Listed::none("no-catalogue") };
     Listed(said(helper, file, id).map_err(|e| {
-        eprintln!("rouge-apps: the catalogue could not be read for {id}: {e}");
+        rouge_peer::log!("rouge-apps: the catalogue could not be read for {id}: {e}");
         "not-listed"
     }))
 }

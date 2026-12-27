@@ -1,44 +1,25 @@
 import assert from "node:assert/strict";
-import { mkdirSync, mkdtempSync, rmSync } from "node:fs";
 import { join } from "node:path";
-import { after, test } from "node:test";
-import { pathToFileURL } from "node:url";
-import { build } from "esbuild";
+import { test } from "node:test";
 import { createElement } from "react";
 import { act, create } from "react-test-renderer";
+import { bundleControllers } from "./bundleControllers.mjs";
 
-const app = join(import.meta.dirname, "..");
-const scratch = join(app, "../../build");
-mkdirSync(scratch, { recursive: true });
-const folder = mkdtempSync(join(scratch, "store-index-"));
-after(() => rmSync(folder, { recursive: true, force: true }));
-const bundle = join(folder, "controller.mjs");
-await build({
-  stdin: {
-    contents: `
-      export { LiveDb, setDb } from "@rouge-kit/live-query";
-      export { appsService } from "@rouge-kit/system";
-      export { catalogKey, createStoreIndex, useStoreIndex } from "./src/useStoreIndex.ts";
-      export { prepareListings, prepareSearch, resolveListings, searchKeys } from "./src/listings.ts";
-      export { storeJobs } from "./src/useStoreJobs.ts";
-      export { useStoreActions } from "./src/useStoreActions.ts";
-      export { useStoreInventory } from "./src/useStoreInventory.ts";
-      export { useStoreCatalogs } from "./src/useStoreCatalogs.ts";
-      export { storeRefreshes, useStoreRefresh } from "./src/useStoreRefresh.ts";
-      export { useStoreIcons } from "./src/useStoreIcons.ts";
-    `,
-    resolveDir: app,
-  },
-  outfile: bundle,
-  platform: "node",
-  format: "esm",
-  bundle: true,
-  external: ["react", "react/*", "react-reconciler", "react-reconciler/*", "bun:*"],
-  banner: { js: "import { createRequire as __cr } from 'node:module'; const require = __cr(import.meta.url);" },
-});
+const { folder, controllers } = await bundleControllers("index", `
+  export { LiveDb, setDb } from "@rouge-kit/live-query";
+  export { appsService } from "@rouge-kit/system";
+  export { catalogKey, createStoreIndex, useStoreIndex } from "./src/useStoreIndex.ts";
+  export { prepareListings, prepareSearch, resolveListings, searchKeys } from "./src/listings.ts";
+  export { storeJobs } from "./src/useStoreJobs.ts";
+  export { useStoreActions } from "./src/useStoreActions.ts";
+  export { useStoreInventory } from "./src/useStoreInventory.ts";
+  export { useStoreCatalogs } from "./src/useStoreCatalogs.ts";
+  export { storeRefreshes, useStoreRefresh } from "./src/useStoreRefresh.ts";
+  export { useStoreIcons } from "./src/useStoreIcons.ts";
+`);
 const { LiveDb, setDb, appsService, catalogKey, createStoreIndex, useStoreIndex, prepareListings, prepareSearch,
   resolveListings, searchKeys, storeJobs, useStoreActions, useStoreInventory, useStoreIcons,
-  storeRefreshes, useStoreRefresh, useStoreCatalogs } = await import(pathToFileURL(bundle).href);
+  storeRefreshes, useStoreRefresh, useStoreCatalogs } = controllers;
 globalThis.IS_REACT_ACT_ENVIRONMENT = true;
 
 const main = { name: "main", title: "Store", ours: true, state: "on", branch: "stable", mark: "one",

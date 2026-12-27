@@ -55,6 +55,9 @@ GROUPS = {
         "T10",
         # Update and factory reset; also records U2.
         "U1",
+        # The places a sign-in starts things from, against the list (T2150): one
+        # start and one account.
+        "G33",
     ],
     # Split from boot (T1491): 393 s of tests in base run 51564142537.
     "sleep": [
@@ -160,7 +163,9 @@ GROUPS = {
     "graphics": [
         # Anvil and the test clients on a virtual screen; records G1 and G2.
         "G1",
-        # A signed-in user's session with ours (spec 34); records G3, G4, G5 and G24.
+        # A signed-in user's session with ours (spec 34); records G3, G4, G5, G24 and G31.
+        # And G32: what the portal's front end set for an app's connection stands
+        # (T2057), beside G24's sound servers; about 5 s.
         "G3",
         # Anvil in a user's session, by option.
         "G6",
@@ -185,10 +190,15 @@ GROUPS = {
     # (T1757): three starts, a job of its own (T1491).
     "setup": [
         "G26",
+        # The same with the setup's own operation in the stand-in's place, and
+        # the account service killed under it (T1817): four starts.
+        "G30",
     ],
     "people": [
         # Two people signed in at once (T1980): one boot.
         "G27",
+        # What an app of one of them can learn about the other's programs (T1983): one boot.
+        "G28",
     ],
     "memory": [
         # The memory guarantees: one boot of a 4 GiB machine, a few minutes.
@@ -219,6 +229,9 @@ GROUPS = {
         # The network service: its file, each end of a join, who may call, and
         # passwords (records NW4 to NW7): one start.
         "NW4",
+        # A network saved by the setup of a new computer, before there is an
+        # account: two starts, 97 s in run 52134773152.
+        "NW18",
     ],
     "network-life": [
         # The same through restarts, a sleep and a sign-out, and with special

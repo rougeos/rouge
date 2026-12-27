@@ -5,7 +5,7 @@ status: in-progress
 owner: apps-coordinator
 area: apps
 created: 2026-12-27
-updated: 2026-12-27T14:49Z
+updated: 2026-12-27T20:42Z
 blocked: Next are the T2032 design review, the mounting choice in T2036 and the system trial in T2034. Connecting Files requires the Kit volume and item interfaces in T2035 and T2037.
 parent: T117
 ---
@@ -83,3 +83,44 @@ Start with a focused design round and the interface with the system. Check the i
 - 2026-12-27T14:20Z T2085 exposed a selection that followed a name to a new disk. Key a visit by opening and clear selection before showing its replacement. When a delayed lookup kept a folder open past a second, local shutdown left eject unconfirmed. Check the system result before advising removal.
 - 2026-12-27T14:49Z Kit confirmed the list can show closing while Open or Eject is still waiting. Read it again after a lost reply. Give removal advice only on the system result.
   - T2045 will reject new work as soon as a folder retires. It will also count handles until the last one closes. In the delayed sort from T2085 expect a retired folder with one open handle until the lookup completes.
+- 2026-12-27T16:42Z Kit T2037 landed in 160142f5a. T2132 follows a selection through a queued copy, a replacement question and closing the disk. T2035 and T2045 still need to provide the volume list and the directory for each opening.
+- 2026-12-27T16:43Z T2132 found that Kit’s releaseHeld example aborts copies. The system closing signal should release idle handles and prevent new work while existing writes finish. Asked Kit to distinguish that from explicitly stopping a copy.
+- 2026-12-27T16:45Z On a disk that cannot supply durable item identities, the current chooser cannot pass its held item to pinChoice. Asked Kit how Save can confirm the same existing item and parent during handoff. D532 covers initial Open. Keep Replace separate.
+- 2026-12-27T16:46Z Kit corrected its instructions on main in c05e2b8d4. Release idle holds individually on closing. Wait for every running call before releasing the volume’s remaining items and directory. Stopping a transfer is the person’s choice.
+- 2026-12-27T16:50Z I repeated the T2132 trial. The current Files queue rejects a held item because it expects identity bytes. In the model, a new disk or a changed file could not inherit the earlier Replace confirmation. The Kit reader preserved the disk-specific refusal and released a delayed hold on cancellation.
+  - Real FAT and exFAT transfers, chooser grants and system eject are still outstanding.
+- 2026-12-27T16:54Z Kit T2137 will accept held items at confirmation in Open and Save. Hold only the chosen folder and selected items. Release unused holds on deselection, dialog close or volume closing.
+  - At the subsequent handoff the service lacks a lasting file number on FAT and exFAT. Test the two stages separately. T2137 is queued behind T2045.
+- 2026-12-27T16:59Z My T2135 replay passed 41 existing checks and 20 simulated calls with no leaked holds. Closing during Keep Both canceled the second attempt in history and stopped it from starting. A running copy kept its item until the reply.
+  - The draft takes two open files per selected source and one for the shared destination. Bound that cost before trying larger selections. The native copy, installed eject and trusted openings still need checking.
+- 2026-12-27T17:05Z T2139 exposed a wait that could hang on eject in the T2045 branch. When a folder closes again from its own stop notification, one caller never receives completion even after the handle closes.
+  - I reproduced the problem on f1e8f0c36. Ordinary double close worked. Sent the small example to Kit and the T2045 owner for correction before integration.
+- 2026-12-27T17:06Z Kit fixed repeated close on 7c5b1fb85. My replay passed on the JavaScript wrapper with simulated Linux handles. Even a completed cache request can leave a folder open. Wait for its final close separately and verify eject with the system.
+- 2026-12-27T17:07Z T2138 passed 40 simulated schedules using the Kit copy wrapper. Read both openings and destination access again immediately before dispatch. Without that last check one read-only target received a copy request.
+  - The reader in T2139 needed a count of work from the start of open until the final close. Four reconnect and retirement cases kept the old result off the new disk.
+- 2026-12-27T17:14Z I repeated T2141. A fresh lookup by name can copy the wrong file even if both surrounding identity checks see the original. Carry the original identity to the final copy, or hold the choice from its first acquisition and refuse an earlier selection that lacks proof.
+  - The 64-file simulation needed 129 held descriptors separately or 66 together. A grouped hold retained idle items until its last copy finished. No process limit changed.
+- 2026-12-27T18:25Z T2158 passed on Linux arm64 with the Kit native module (gh-52151916231). Files copied the original and refused both swaps, even one after the final comparison. No copy arrived at the destination in either refusal.
+  - All three holds were released before sweeping the volume. File descriptors for the trial reached zero on close. This used one tmpfs volume. Repeat with actual media and check unmount separately.
+- 2026-12-27T19:05Z Kit accepted 4888283ee in T2137 for desktop 44. It checks a held folder and selected items when another app asks Files to open or replace a file. A released hold made the folder unavailable.
+  - Kit tested FAT and exFAT in hosted jobs. Connect Files to the new arguments. Real media and the later grant remain separate.
+- 2026-12-27T19:16Z The T2172 replay passed 35 cases. Open and Replace used their original holds to catch a same-name replacement. With no stable identity the model still accepted a swap before acquisition, or a swap when there was no hold.
+  - The draft cancels a whole dialog with its test volume. To preserve a Save draft on removal (T2053), keep the dialog and retire only that visit. Route Home and verified disks through one server.
+- 2026-12-27T19:26Z T2174 kept the draft when the open Save dialog lost its disk. Returning to a disk with the same name required a new choice and confirmation. Other requests stayed open.
+  - The private replay released every held item. A late failure after dismissal still lost the name. Physical unplug and the portal remain untested.
+- 2026-12-27T19:34Z T2176 recovered a draft at dismissal in the private replay. Once Files returns the choice, losing the destination in the portal can still end the request.
+  - I asked Kit to include the interval before settlement in the T2035 reconnect check. All five cases used simulated native outcomes.
+- 2026-12-27T19:35Z Kit added the T2176 timing to the T2035 reconnect check. If the volume closes before Kit replies, a new opening must never supply an item for the earlier choice.
+  - A failed handoff ends the request. A person can start another Save. The reconnect check has yet to run.
+- 2026-12-27T19:48Z The document portal change is on main in d37dda6d6. Looking at a file and then closing it should no longer hold the volume busy. An app that keeps it open can still prevent eject.
+  - The system examples now cover a busy second volume and a completed eject with the power still on. T2179 compares those cases. The installed image check remains.
+- 2026-12-27T19:54Z T2179 matched 16 example cases. Busy can leave one volume closed and the other open. Use a fresh checked root for the remaining opening and discard selections from the previous visit. The powered card reader can remain listed after success.
+  - The current design has one status per disk. Keep presence, per-volume state and the last eject result separate when connecting it. T2035 covers the Kit interface.
+- 2026-12-27T20:08Z Kit confirmed both T2179 cases for T2035. After a partial busy eject, read the surviving volume again and confirm that its folder is still the root of a mount, even if its number is unchanged.
+  - Check device presence separately after any eject result. These checks still need implementation and disposable media.
+- 2026-12-27T20:25Z Kit 44 landed the confirmation checks in 016fd8dc2. The dialog code on main matches the T2172 candidate. Files still needs the verified volume opening from T2035.
+  - Passing an open item protects the choice after acquisition. It cannot prove which file appeared earlier. Check disconnect and portal handoff on disposable volumes.
+- 2026-12-27T20:42Z T2192 found that a delayed eject reply tied to a name alone marked an open replacement safe. Use the current attachment and the exact eject result. Check again when showing the notice.
+  - Both simulated windows rejected the four stale callbacks. Removal during sleep gives no unplug warning. Keep evidence of possible interrupted writes.
+  - The system records do not tell a restarted process what a person already saw. Kit has the case for T2035. Shared delivery and physical checks remain open.
+- 2026-12-27T20:42Z Kit added the two-window notice example to T2035, including the separate disappearance during sleep.

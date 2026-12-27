@@ -1,0 +1,11 @@
+# A person's session (spec 34; task T1980): sessions that have ended. Looked at
+# again when its service has ended, so that a mark left while it ran is not
+# lost.
+[Unit]
+Description=Sessions that have ended
+
+[Path]
+DirectoryNotEmpty=/run/rouge-screen.ended
+MakeDirectory=yes
+DirectoryMode=0700
+Unit=rouge-screen-ended.service

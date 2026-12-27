@@ -5,8 +5,8 @@ status: in-progress
 owner: os-coordinator
 area: os
 created: 2026-12-26
-updated: 2026-12-27T16:27Z
-blocked: The third stage is in the twelfth joint branch. The fourth, where an administrator adds a person, needs the owner's word on who sees a new person's recovery key; the coordinator asks before it is built.
+updated: 2026-12-27T16:43Z
+blocked: The first three stages are on main. The fourth, where an administrator adds a person, needs the owner's word on who sees a new person's recovery key; the coordinator asks before it is built.
 parent: T863
 ---
 
@@ -218,3 +218,4 @@ The switch for a person's app data (D534, T1607) goes its own way: an administra
   - Nothing to repair. Both branches together merge without a conflict and hold both repairs.
 - 2026-12-27T15:46Z blocked: The third stage is in the twelfth joint branch. The fourth, where an administrator adds a person, needs the owner's word on who sees a new person's recovery key; the coordinator asks before it is built.
 - 2026-12-27T16:27Z The third stage is on `main` with the twelfth joint branch: an administrator removes an account and changes who is one. Left: adding a person with their own password (stage 4), which waits for the owner's word on the recovery key.
+- 2026-12-27T16:43Z blocked: The first three stages are on main. The fourth, where an administrator adds a person, needs the owner's word on who sees a new person's recovery key; the coordinator asks before it is built.

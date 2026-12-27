@@ -5,7 +5,7 @@ status: in-progress
 owner: apps-coordinator
 area: apps
 created: 2026-12-24
-updated: 2026-12-27T16:29Z
+updated: 2026-12-27T20:24Z
 blocked: waiting for the owner's answer
 waiting: the owner
 parent: T856
@@ -109,3 +109,16 @@ Lean: 1
 - 2026-12-27T14:48Z Both replays with fad6fc98f reported inUse in 58.4 to 84.5 ms across ten calls with a second process holding the state database. All nine scenario outcomes still matched the earlier trial.
   - A separate connection in the same process is a different case. It opened successfully, then the first Files schema transaction waited 1,093 to 1,113 ms before failing. That is the intended one-second writer wait. Files must still handle the first write failing. These times are for the calls on the Mac, not the full launch.
 - 2026-12-27T16:29Z OS T2062 landed in fc0859799. The new directory is for small state on a full disk. Keep transfer records in backed-up data. The choice of what to show when the store is unavailable remains open.
+- 2026-12-27T16:42Z Do not use openState in Files until Kit T2063 is repaired. In T2130 a failed allocation on one connection removed the folder another connection had saved and closed. The second connection had already read it back.
+  - Kit confirmed the ordering and marked the API unavailable in c8de522f3. Current apps do not call it. Recheck the fix before moving any saved window. The four transfer records and earlier window in the separate database stayed intact.
+- 2026-12-27T16:50Z T2130 reproduced the loss on 0ee44f5af. Nine simulated cases passed on Kit repair 884d19468, including a retry against partial files. Wait for Kit to clear T2063 and test the installed version. The owner’s choice in Q545 remains open.
+- 2026-12-27T16:59Z T2136 reproduced the journal change and found a second case. Opening with the old caller moved a later version out of its log into the main file before refusing it.
+  - Kit c407b4445 with the private Files caller left all four newer databases unchanged in my replay. Handle the version error across open and initialization after T2102 lands. The launch fallback in Q545 stays open.
+- 2026-12-27T17:34Z T2151 prepares the T2136 open guard against Kit 43. Keep version refusal separate from an unavailable window store. This does not pick a fallback or change what appears on launch.
+- 2026-12-27T19:34Z Kit cleared openState on main at 993d12960 after 31 checks on each Linux target. An installed image test on a full disk remains.
+  - T2177 will try the migration alongside an older queue that is still finishing a copy. The launch choice stays open.
+- 2026-12-27T19:40Z In T2177 moving window state before a copy result reached the database left it marked incomplete. Waiting until the result was saved and the older connection closed kept both windows and the answer. All 13 generated cases passed with no repeated start.
+  - Kit reopened T2063 for a separate two-writer case on a full disk. One of 400 writes failed on arm64. Use one startup owner and recheck on the image. Q545 remains open.
+- 2026-12-27T20:20Z In T2187 the current queue could ask to quit after a temporary writer lock left an observed result unsaved. The trial retried only the result write. When the lock cleared, both connections saw the same answer before Quit. No file action repeated.
+  - A persistent lock left the claim uncertain. Check the committed row and the live owner before migration. This does not choose a shutdown policy or resolve Q545.
+- 2026-12-27T20:24Z T2151 landed in 01f448c93. Both Linux targets refused newer databases before changing the journal. Check the installed rollback separately from the full disk and busy cases. Q545 remains open.

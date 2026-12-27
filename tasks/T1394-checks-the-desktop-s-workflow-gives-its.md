@@ -5,7 +5,7 @@ status: queued
 owner: queued: the performance review of the week of 2026-12-28
 area: kit
 created: 2026-12-24
-updated: 2026-12-27T11:34Z
+updated: 2026-12-27T17:45Z
 ---
 
 ## Goal
@@ -45,3 +45,10 @@ More parts mean more machines at once, and each pays for its own start. So measu
   - So the checks' own steps are the time, not the set-up. To weigh: build the compositor once for a processor type and hand it to more and shorter parts (it is built four times today), and the parts of both workflows cut again by measured times.
 - 2026-12-27T11:33Z The job "autocorrect floors" went red twice because the server of its two dictionaries answered "unavailable" for a moment, and it asked again only once, after a second. From the forty-first version on it asks for a minute.
 - 2026-12-27T11:34Z Counted for the review: os.window.submenu on macOS was red once (main's run 52096417118: a submenu did not open within the wait, on macOS 26). The same job repeated is green, macOS 27 in the same run was green, and so were 264 kept runs before it. If it comes back, it gets a task of its own.
+- 2026-12-27T16:02Z Measured for the review, step by step, from the desktop's run 52128474344 (all 256 steps with both renderers, on both processor types):
+  - The steps take 4,350 s on one processor type. They run one after the other in each of four parts, so the slowest part cannot be under 1,090 s. That is the whole answer to "why 24 minutes".
+  - Of that time 30 % is fixed sleeps, 18 % the pauses between two looks at something awaited, 9 % the decoding of pictures.
+  - One step, `modes`, sleeps 150 s of its 275 s. It waits 0.2 s after nearly every press. `glides`, `material_move` and `cursor_pictures` sleep another 220 s together.
+  - Eight parts of the same steps would take 545 s each, ten 435 s. Each part builds the compositor for itself today, 90 to 180 s.
+  - The proposal: build once for a processor type and hand it on, eight parts, and the sleeps of the four worst steps replaced by waiting until the compositor is at rest. Expected: a verdict in 11 to 12 minutes.
+- 2026-12-27T17:45Z T2128 measured: the desktop's verdict is 13 to 15 minutes from 23 (runs 52142566336, 52139609414, 52145199835). What stands before 8 minutes: the build (3 min) and 570 s of steps a part at eight parts; the fixed sleeps left are listed in T2128.
