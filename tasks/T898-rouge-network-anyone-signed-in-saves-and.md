@@ -5,7 +5,7 @@ status: in-progress
 owner: os-coordinator
 area: os
 created: 2026-12-23
-updated: 2026-12-27T05:28Z
+updated: 2026-12-27T06:18Z
 blocked: waiting for the owner's answer
 waiting: the owner
 parent: T197
@@ -117,3 +117,13 @@ Lean: 1
   - After a failed join the computer is back on the network it had in about 4 s.
   - Six small points went back, none of them changes the interface. Then the two outside readers, on the head whose tests are green.
 - 2026-12-27T05:28Z The coordinator accepted network.rs, manager.rs, the bus file and the polkit rule; six small points go in the commit after the image run's result: a full channel is a new read, tidying does not repeat itself, the room for 300 networks is measured, NW0 by name only, Leave after off and on in the interface, a private note.
+- 2026-12-27T05:39Z Four of the six points are written, tested and committed on the Mac, not pushed while run 52061939078 is under way.
+  - A message that is dropped leads to a new read; a profile that was asked to be saved or taken away is not asked again for ten minutes, by profile and by what was asked. Three new tests, each seen to fail without its change (33 in all).
+  - NW0 runs only by its name. The room for 300 networks is measured on the image (new test NW17).
+- 2026-12-27T06:00Z The first image run (52061939078) is read. On the image: NW4, NW10, NW13, NW14 and NW16 pass; the service has its 42 threads; the apps' service with its own locks reads the file and makes no round over a connection that costs.
+  - NW5 to NW8 are red through faults of the test: it counted NetworkManager's own files, expected one file name, asked while the screen was changing hands, and had its password in its own text. Repaired.
+  - NW9: a network that hides its name was not found. Not explained yet: a look around seems to end only at its limit of 10 s. Run 52066012207, by hand on the same image, shows what is said when a look ends, and measures the room for 300 networks.
+- 2026-12-27T06:18Z Run 52066012207 (by hand, same image) is read: NW4, NW5, NW7, NW8, NW13, NW14 and NW16 pass.
+  - The hidden network: a fault of the service, repaired. A look around takes 10 s on a computer that is joined (3 s on one that is not), and the service gave it exactly 10.
+  - The room, by the area's own count: 300 networks take 256 KiB, with the longest names and passwords 320 KiB, of the folder's 1 MiB. The size and the interface's 300 stay; the 301st is refused as full.
+  - The new service is in run 52067884234, with NW4 to NW10, NW13, NW14, NW16 and NW17.

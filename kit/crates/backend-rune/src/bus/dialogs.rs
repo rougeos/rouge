@@ -48,6 +48,10 @@ impl Service {
     /// Reads what changed. The requests of a service that is gone end.
     pub(super) fn read(&self, conn: &Connection) {
         while let Some(change) = conn.try_next_signal(self.changes) {
+            // The sender a rule names is checked here too.
+            if change.header.sender.as_deref() != Some(BUS) {
+                continue;
+            }
             let Ok((_, _, owner)) = change.decode_body::<(String, String, String)>() else { continue };
             let owner = Some(owner).filter(|owner| !owner.is_empty());
             // Let go before the requests end: their answers are sent.
@@ -244,4 +248,30 @@ fn filter(value: Value) -> Option<(String, Vec<(u32, String)>)> {
         Some((what, text))
     };
     Some((name, entries.into_iter().map(entry).collect::<Option<_>>()?))
+}
+
+#[cfg(test)]
+mod sender_tests {
+    use std::io::{BufRead, BufReader};
+    use std::process::{Command, Stdio};
+
+    use super::*;
+
+    #[test]
+    fn the_portal_service_s_owner_is_the_bus_s_word_alone() {
+        let mut daemon = Command::new("dbus-daemon").args(["--session", "--nofork", "--print-address"]).stdout(Stdio::piped()).spawn().unwrap();
+        let mut address = String::new();
+        BufReader::new(daemon.stdout.take().unwrap()).read_line(&mut address).unwrap();
+        let connect = || Connection::connect_address(address.trim(), SETUP_WITHIN).unwrap();
+        let (app, other) = (connect(), connect());
+        let service = Service::follow(&app, FILES, &Sandbox::None).unwrap();
+        other.emit_signal(app.unique_name(), BUS_PATH, BUS, "NameOwnerChanged", &(SERVICE, "", ":1.99")).unwrap();
+        other.name_has_owner(SERVICE, SETUP_WITHIN).unwrap();
+        app.name_has_owner(SERVICE, SETUP_WITHIN).unwrap();
+        service.read(&app);
+        let taken = service.is(":1.99");
+        daemon.kill().ok();
+        daemon.wait().ok();
+        assert!(!taken);
+    }
 }

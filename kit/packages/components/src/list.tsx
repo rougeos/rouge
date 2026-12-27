@@ -403,7 +403,7 @@ const Texts = tiwi.view`
 const Title = tiwi.text`
   w-full
   min-w-0
-  truncate
+  truncate-fade
 `;
 
 const TitleWithEnds = tiwi(Title)`
@@ -413,7 +413,7 @@ const TitleWithEnds = tiwi(Title)`
 const Subtitle = tiwi.text`
   w-full
   min-w-0
-  truncate
+  truncate-fade
   text-secondary
   inactive:text-secondary
   text-[12px]
@@ -517,7 +517,7 @@ const LineTitle = tiwi.text`
   grow
   w-0
   min-w-0
-  truncate
+  truncate-fade
 `;
 
 const LineTitleWithEnds = tiwi(LineTitle)`
@@ -528,7 +528,7 @@ const LineSubtitle = tiwi.text`
   grow
   w-0
   min-w-0
-  truncate
+  truncate-fade
   text-secondary
   inactive:text-secondary
   text-[12px]
