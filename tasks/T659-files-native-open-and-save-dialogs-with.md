@@ -5,7 +5,7 @@ status: in-progress
 owner: Files actions agent
 area: apps
 created: 2026-12-23
-updated: 2026-12-27T19:34Z
+updated: 2026-12-27T20:25Z
 blocked: Waiting for the owner to review iteration 6 in Open Preview.
 waiting: the owner
 parent: T651
@@ -259,3 +259,4 @@ A person should be able to attach a picture in another app, try several pictures
   - Check the point where Files hands over the choice before deciding when to close the window. Iteration 6 is unchanged.
 - 2026-12-27T19:34Z T2176 recovered the typed name at dismissal while Files still owned the request. The restored dialog had no selected destination or Replace confirmation. A new choice was required.
   - Once the choice goes to Kit a failed portal check ends the request. Never retry it automatically. The design preview is unchanged.
+- 2026-12-27T20:25Z Kit 016fd8dc2 now accepts the folder and item holds at confirmation. The current Files server does not supply them yet. Use T2172 when connecting a verified external volume. The design remains unchanged.
