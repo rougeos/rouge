@@ -65,8 +65,10 @@ export interface SidebarSection {
 
 export interface SidebarAction {
   readonly id: string;
-  /** Announced; the button draws only its icon. */
-  readonly label: Text;
+  /** Announced; the button draws only its icon. An action that several rows offer is named for each
+   *  by a function, so that a person who goes by buttons hears which row it is for
+   *  (``(item) => t`Eject ${item.label}` ``). */
+  readonly label: Text | ((item: SidebarItem) => Text);
   readonly icon: IconData;
 }
 
@@ -101,6 +103,11 @@ interface Rec {
   hasAction1: boolean;
   hasAction2: boolean;
   hasAction3: boolean;
+  /** Each action's accessible name on this row; empty where the row does not offer it. */
+  actionName0: string;
+  actionName1: string;
+  actionName2: string;
+  actionName3: string;
 }
 
 interface Flat { key: string; item?: SidebarItem; title?: string; depth: number; parent: string | null }
@@ -441,6 +448,11 @@ export const Sidebar: FC<SidebarProps> = props => {
     // Rows are data the core draws: their text is made now (formatting in the core is a later stage).
     const name = String(it?.label ?? "");
     const acts = actions.map((a) => !!it && !it.isDisabled && (actionsShown === "always" || isSel) && (!it.actions || it.actions.includes(a.id)));
+    const actionName = (i: number): string => {
+      if (!it || !acts[i]) return "";
+      const { label: named } = actions[i]!;
+      return String(typeof named === "function" ? named(it) : named);
+    };
     return {
       key: f.key, isHeader: !it, isItem: !!it, label: String(it?.label ?? f.title ?? ""), glyph: it?.icon ?? null,
       badge: it?.badge != null ? String(it.badge) : "", hasBadge: it?.badge != null && it.badge !== "",
@@ -451,6 +463,7 @@ export const Sidebar: FC<SidebarProps> = props => {
       tone: it?.isDisabled ? "disabled" : isSel ? (look === "tint" ? "tint" : look === "accent" && isFocused ? "focused" : "selected") : "rest",
       ink: !it || !isSel ? "none" : look === "tint" ? "primary" : isFocused && look === "accent" ? "contrast" : "none",
       hasAction0: !!acts[0], hasAction1: !!acts[1], hasAction2: !!acts[2], hasAction3: !!acts[3],
+      actionName0: actionName(0), actionName1: actionName(1), actionName2: actionName(2), actionName3: actionName(3),
     };
   }), [flat, sel, open, actions, actionsShown, look, isFocused]);
 
@@ -601,7 +614,7 @@ export const Sidebar: FC<SidebarProps> = props => {
                   {chevronAt === "end" ? when(r.isExpandable, disclosure()) : undefined}
                   {when(r.hasBadge, <Badge $material={isOnMaterial} $ink={r.ink.is(...ROW_INKS)}>{r.badge}</Badge>)}
                   {acts.map((a, i) => when((r as any)[`hasAction${i}`], (
-                    <Action key={a.id} $material={isOnMaterial} $ink={r.ink.is(...ROW_INKS)} role="button" aria-label={a.label} focusable={false} testID={`${testID}-${r.key}-${a.id}`}
+                    <Action key={a.id} $material={isOnMaterial} $ink={r.ink.is(...ROW_INKS)} role="button" aria-label={(r as any)[`actionName${i}`]} focusable={false} testID={`${testID}-${r.key}-${a.id}`}
                       onPress={() => live.current.action(String(r.key), a.id)}>
                       <icon glyph={a.icon} stroke={1.75} style={ACTION_ICON} />
                     </Action>

@@ -3,8 +3,9 @@
 import { useState, type FC } from "react";
 import { render } from "@rouge-kit/react";
 import { tiwi } from "@rouge-kit/style";
-import { chevronLeft, chevronRight, ellipsis, fileText, folder, house, inbox, panelLeft, share, star, trash } from "@rouge-kit/icons";
-import { Button, IconButton, JoinedButtons, SearchField, Sidebar, Slider, Toolbar, ToolbarGroup, ToolbarSpace, ToolbarTitle, WindowFrame, type SidebarSection } from "../../src/index.ts";
+import { t } from "@rouge-kit/intl";
+import { chevronLeft, chevronRight, eject, ellipsis, fileText, folder, hardDrive, house, inbox, panelLeft, share, star, trash } from "@rouge-kit/icons";
+import { Button, IconButton, JoinedButtons, SearchField, Sidebar, Slider, Toolbar, ToolbarGroup, ToolbarSpace, ToolbarTitle, WindowFrame, type SidebarAction, type SidebarItem, type SidebarSection } from "../../src/index.ts";
 
 //
 // Constants.
@@ -35,6 +36,13 @@ interface OutProps {
   readonly id: string;
   readonly v: unknown;
 }
+// Disks that share one action, named for each row (T2038).
+const DISKS: SidebarItem[] = [
+  { id: "ssd", label: "Field SSD", icon: hardDrive },
+  { id: "usb", label: "USB Drive", icon: hardDrive },
+  { id: "card", label: "Camera Card", icon: hardDrive },
+];
+const EJECT: SidebarAction[] = [{ id: "eject", label: (item) => t`Eject ${item.label}`, icon: eject }];
 
 //
 // Style.
@@ -87,6 +95,15 @@ const Readouts = tiwi.view`
   flex-col
 `;
 
+const DisksPane = tiwi.view`
+  flex
+  flex-col
+  w-[220px]
+  h-[100px]
+  bg-surface-2
+  rounded-lg
+`;
+
 const Gap = tiwi.view`
   h-2
 `;
@@ -120,6 +137,8 @@ const App: FC = () => {
   const [q, setQ] = useState("");
   const [found, setFound] = useState("");
   const [joined, setJoined] = useState("");
+  const [disks, setDisks] = useState(DISKS);
+  const [ejected, setEjected] = useState("");
   // T157: a toggle and a popup's trigger, side by side, to turn a member on.
   const [dOn, setDOn] = useState(false);
   const [dOpen, setDOpen] = useState(false);
@@ -160,6 +179,7 @@ const App: FC = () => {
         <Out id="out-q" v={q} />
         <Out id="out-found" v={found} />
         <Out id="out-joined" v={joined} />
+        <Out id="out-eject" v={ejected} />
         <JoinedButtons label="Zoom" size="small" testID="jc">
           <Button testID="jc-0" onPress={() => setJoined((j) => j + "0")}>Smaller</Button>
           <Button testID="jc-1" onPress={() => setJoined((j) => j + "1")}>Actual Size</Button>
@@ -171,6 +191,14 @@ const App: FC = () => {
           <IconButton testID="jd-0" icon={star} label="Favorite" isChecked={dOn} onPress={() => setDOn((v) => !v)} />
           <IconButton testID="jd-1" icon={ellipsis} label="More" popup="menu" isOpen={dOpen} onPress={() => setDOpen((v) => !v)} />
           <IconButton testID="jd-2" icon={share} label="Share" />
+        </JoinedButtons>
+        <DisksPane>
+          <Sidebar testID="disks" label="Disks" sections={[{ id: "disks", items: disks }]} actions={EJECT} actionsShown="always"
+            onAction={(r, x) => setEjected(`${r}:${x}`)} />
+        </DisksPane>
+        <JoinedButtons label="Disks" size="small" testID="je">
+          <Button testID="disks-reverse" onPress={() => setDisks((d) => [...d].reverse())}>Reverse</Button>
+          <Button testID="disks-remove" onPress={() => setDisks((d) => d.slice(1))}>Remove First</Button>
         </JoinedButtons>
       </Readouts>
     </Panes>

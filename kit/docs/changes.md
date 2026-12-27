@@ -29,6 +29,14 @@ Each entry says what changed, and one of:
 
 ## 2026-12-27
 
+- **New: a sidebar's action can be named for each row** (T2038). `SidebarAction.label` also takes a function
+  of the row's item, so that disks that share one Eject action are not all "Eject Disk" to a screen reader:
+
+  ```tsx
+  const actions: SidebarAction[] = [{ id: "eject", icon: eject, label: (item) => t`Eject ${item.label}` }];
+  ```
+
+  It is called for the rows that offer the action. A fixed label works as before, and nothing looks different.
 - **Act, if the log says so: an inline `style` key that nobody knows** (`top`, `left`, `inset`) was
   and is ignored. In development the log now names it, once for each kind of element, with the
   element's `testID` when it has one. An element placed out of flow takes `abs`, not `top`.

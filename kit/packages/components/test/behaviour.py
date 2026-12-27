@@ -566,6 +566,18 @@ def sidebar_checks(a):
           [bool(find(a.tree(), "sb-home-more")), bool(find(a.tree(), "sb-inbox-more"))])
     click(a, "sb-home-more")
     check("sidebar.action", out(a, "act") == "home:more" and out(a, "sb") == "home", [out(a, "act"), out(a, "sb")])
+    # One action that several rows offer is named for each (T2038): read in the order of the rows.
+    ejects = lambda: [(n.get("id"), n.get("label")) for n in walk(node(a, "disks")) if n.get("role") == "button"]
+    named = lambda *ids: [(f"disks-{i}-eject", "Eject " + {"ssd": "Field SSD", "usb": "USB Drive", "card": "Camera Card"}[i]) for i in ids]
+    check("sidebar.action-names", ejects() == named("ssd", "usb", "card"), ejects())
+    click(a, "disks-reverse")
+    check("sidebar.action-names-reordered", ejects() == named("card", "usb", "ssd"), ejects())
+    click(a, "disks-remove")
+    check("sidebar.action-names-after-removal", ejects() == named("usb", "ssd"), ejects())
+    usb = [i for i, label in ejects() if label == "Eject USB Drive"]
+    if usb:
+        click(a, usb[0])
+    check("sidebar.named-action-presses-its-row", out(a, "eject") == "usb:eject", [usb, out(a, "eject")])
     # Disclosure: the chevron expands without selecting.
     click(a, "sb-docs-disclosure")
     check("sidebar.chevron-expands", out(a, "open") == "docs" and out(a, "sb") == "home" and bool(find(a.tree(), "sb-reports"))
