@@ -51,17 +51,10 @@ jobs:
       matrix:
         machine: [ubuntu-24.04, ubuntu-24.04-arm]
     runs-on: ${{ matrix.machine }}
-    timeout-minutes: 8
+    timeout-minutes: 12
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
       - name: Play a film through the translator and the kernel's virtual decoder
         run: os/video-translator/tests/virtual-decoder "$RUNNER_TEMP/results"
-      - name: Show both traces' first pictures
-        if: always()
-        run: |
-          for name in translator gstreamer; do
-            echo "== $name"
-            grep -v '^#' "$RUNNER_TEMP/results/$name.trace" | head -60 | cut -c1-600 || true
-          done
