@@ -1,5 +1,6 @@
-//! The person's files, `appearance.json` and `keyboard.json`: each read whole, bounded, and read again when it changes. All of it is on one
-//! thread of its own, so that a slow disk holds up no answer. This program never writes the file.
+//! The person's files, `appearance.json` and `keyboard.json`: each read whole, bounded, and read
+//! again when it changes. All of it is on one thread of its own, so that a slow disk holds up no
+//! answer. This program never writes the files.
 use std::fs::File;
 use std::io::{self, Read};
 use std::mem::MaybeUninit;
