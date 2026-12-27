@@ -40,8 +40,10 @@ from reading import node, out, walk  # noqa: E402
 
 BUNDLE = os.path.join(HERE, "app", "dist", "commandKey.mjs")
 PORTAL = os.path.join(KIT, "tests", "lib", "fake_portal.py")
-# Long enough that a first frame which waited for the portal could not be mistaken for one that did not.
-LATE_S = 20
+# Long enough that a first frame which waited for the portal could not be mistaken for one that did not,
+# and under the 10 s that the renderer's read waits: an answer later than that is heard at the next
+# change only.
+LATE_S = 6
 CHORDS = os.path.join(HERE, "app", "dist", "controlChords.mjs")
 # The kernel's numbers of the keys.
 CTRL, LOGO, A, C, V, X, Z, N, Q, B, RIGHT, J = 29, 125, 30, 46, 47, 45, 44, 49, 16, 48, 106, 36

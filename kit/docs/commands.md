@@ -423,7 +423,8 @@ nothing and reports a `missing-input` error, which the inspect report lists.
   menu rows, the published list and `isCommandLogo` all say the new one (`useIsCommandLogo`, or
   `subscribeCommandLogo` outside a component). A string that an app formatted once and kept, at the
   top of a module or in state, stays as it was: format a shortcut as it is drawn, or draw
-  `Shortcut`. A portal that goes and comes back is followed again, but a change made while it was
+  `Shortcut`. A portal that answers the first read after more than 10 s is heard at the next change
+  only. A portal that goes and comes back is followed again, but a change made while it was
   gone is heard only at the next one, as for light and dark.
 
 ## The global menu bar (D80), and a window without one
