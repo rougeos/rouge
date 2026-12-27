@@ -52,7 +52,7 @@ pub(crate) struct Seen {
 
 impl Seen {
     fn new(slot: Slot, st: &Style, now: Instant) -> Seen {
-        Seen { slot, place: (st.abs.clone(), st.off), born: now, moved: None, is_hidden: false }
+        Seen { slot, place: (st.abs, st.off), born: now, moved: None, is_hidden: false }
     }
 
     /// The element is drawn with `st`. True when it is to be drawn unseen.
@@ -61,7 +61,7 @@ impl Seen {
     /// goes on changing is seen to follow, and is never held at nothing. Nor does one start while
     /// the element's entrance, itself a fade, is under way.
     fn drawn(&mut self, st: &Style, plan: &Plan, is_reduced: bool, is_animated: bool, now: Instant) -> bool {
-        let place = (st.abs.clone(), st.off);
+        let place = (st.abs, st.off);
         if place != self.place {
             let is_still_fading = self.moved.is_some_and(|at| now.duration_since(at) < FADE);
             let is_entering = plan.enter.is_some() && now.duration_since(self.born) < FADE + Duration::from_secs_f32(plan.enter_delay);
