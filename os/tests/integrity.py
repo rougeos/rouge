@@ -2273,9 +2273,13 @@ def t_greeter():
 
 
 # A session of G26's that is ready and never says a frame is on the screen: the
-# unit's own lines around it, a stand-in in the compositor's place.
-NO_FRAME = ("[Service]\nNotifyAccess=all\nExecStart=\n"
-            "ExecStart=/bin/sh -c 'systemd-notify --ready && exec sleep infinity'\n")
+# unit's own lines around it, a stand-in in the compositor's place. The main
+# process says READY=1 itself: a child of it is in the login session's scope,
+# not the unit's, and systemd does not hear it.
+NO_FRAME = ("[Service]\nExecStart=\n"
+            "ExecStart=/usr/bin/python3 -I -c \"import os,socket,signal; "
+            "socket.socket(socket.AF_UNIX,socket.SOCK_DGRAM).sendto(b'READY=1',os.environ['NOTIFY_SOCKET']); "
+            "signal.pause()\"\n")
 
 
 def t_setup():
@@ -2516,7 +2520,7 @@ def t_setup():
         # own lines again: the desktop's compositor.
         v.run(f"chmod 644 /run/g20/greeter-guest.py && mkdir -p /run/systemd/system/{session}.d "
               "/run/systemd/system/rouge-greeter.service.d && "
-              "{ printf '[Service]\\nNotifyAccess=main\\nExecStart=\\n'; "
+              "{ printf '[Service]\\nExecStart=\\n'; "
               "grep '^ExecStart=' /usr/lib/systemd/system/rouge-session@.service; } "
               f"> /run/systemd/system/{session}.d/95-g26.conf && "
               f"echo {stand} | base64 -d > /run/systemd/system/rouge-greeter.service.d/90-g26.conf && "
