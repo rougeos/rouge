@@ -163,14 +163,19 @@ pub(crate) fn admits(h: &mut Host, id: NodeId, typed: &str) -> bool {
     fits
 }
 
+/// What a key types in a field: nothing with a modifier that makes it a chord, which Control and Alt
+/// together do not.
+fn text_of(k: &KeyEvent) -> &str {
+    match &k.key {
+        Key::Text(t) if !k.is_command_chord() => t,
+        _ => "",
+    }
+}
+
 /// A key pressed in password field `id`, before the field has it. Whether it ends here: a letter there
 /// is no room for.
 pub(crate) fn on_key(h: &mut Host, id: NodeId, k: &KeyEvent) -> bool {
-    let typed = match &k.key {
-        Key::Text(t) if !k.mods.cmd && !k.mods.ctrl => t.as_str(),
-        _ => "",
-    };
-    !admits(h, id, typed)
+    !admits(h, id, text_of(k))
 }
 
 /// A field was edited. What assistive technology puts in comes by no key and no paste, so `admits` has not
@@ -235,11 +240,11 @@ pub(crate) fn tell(h: &Host, edited: Option<NodeId>, expired: bool) {
 }
 
 /// Whether the app may be told of a key pressed in a password field, wherever it asks for it: of Return,
-/// Escape, Tab and those with Command or Control. Any other says something of the text: a letter what it
-/// is, Backspace and the arrows how long it is or where the caret stands. Asked before the key has our
-/// name for it, which would be a copy of the letter that nobody wipes.
+/// Escape, Tab and those with Command or Control that type nothing. Any other says something of the text:
+/// a letter what it is, Backspace and the arrows how long it is or where the caret stands. Asked before
+/// the key has our name for it, which would be a copy of the letter that nobody wipes.
 pub(crate) fn may_tell(k: &KeyEvent) -> bool {
-    k.mods.cmd || k.mods.ctrl || matches!(k.key, Key::Enter | Key::Escape | Key::Tab)
+    matches!(k.key, Key::Enter | Key::Escape | Key::Tab) || (k.mods.cmd || k.mods.ctrl) && text_of(k).is_empty()
 }
 
 /// Whether a password field has the keyboard.
@@ -385,7 +390,16 @@ mod tests {
         let told = |key: Key, cmd: bool| may_tell(&KeyEvent { key, mods: rune::Mods { cmd, ..Default::default() } });
         let kept = [Key::Text("a".into()), Key::Text(" ".into()), Key::Backspace, Key::Delete, Key::Left, Key::Up, Key::Home, Key::End, Key::PageDown];
         assert!(kept.into_iter().all(|key| !told(key, false)));
-        assert!([Key::Enter, Key::Escape, Key::Tab].into_iter().all(|key| told(key, false)) && told(Key::Text("s".into()), true));
+        assert!([Key::Enter, Key::Escape, Key::Tab].into_iter().all(|key| told(key, false)));
+        assert!(told(Key::Command('s'), true) && told(Key::Text(" ".into()), true));
+        // Off macOS a space with Control and Alt goes in, so it is one of the password's.
+        #[cfg(not(target_os = "macos"))]
+        {
+            let space = KeyEvent { key: Key::Text(" ".into()), mods: rune::Mods { cmd: true, ctrl: true, alt: true, ..Default::default() } };
+            assert!(!may_tell(&space));
+            typed(&mut h, 2, &"a".repeat(1024));
+            assert!(on_key(&mut h, 2, &space));
+        }
         assert!(!has_keyboard(&h));
         h.field_edits.focused = Some(2);
         assert!(has_keyboard(&h));
