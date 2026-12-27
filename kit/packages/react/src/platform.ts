@@ -248,7 +248,7 @@ export interface NativeHost {
   renameWithoutReplacing?(directory: number, from: Uint8Array, to: Uint8Array): Promise<
     | { kind: "renamed" | "exists" | "missing" | "unsupported" }
     | { kind: "invalidName"; name: "from" | "to"; reason?: "fileSystem" }
-    | { kind: "failed"; errno: number }
+    | { kind: "failed"; errno: number; leftAs?: string }
   >;
   /** Moves an entry of an open directory to another only if its name is free there (`@rouge-kit/fs`;
    *  absent from older modules). `errno` is the system's own number, positive. */

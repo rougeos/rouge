@@ -17,8 +17,10 @@ export type RenameResult =
   /** The present (`from`) or the new (`to`) name is not one entry's name: refused before any call.
    *  With `reason`, the name is one that the disk does not take. */
   | { readonly kind: "invalidName"; readonly name: "from" | "to"; readonly reason?: "fileSystem" }
-  /** The system refused for another reason: its code, such as `EACCES`, `EROFS` or `ENAMETOOLONG`. */
-  | { readonly kind: "failed"; readonly code: string };
+  /** The system refused for another reason: its code, such as `EACCES`, `EROFS` or `ENAMETOOLONG`.
+   *  With `leftAs`, a change of case on a FAT or exFAT disk stopped half way: the item has that
+   *  name now. */
+  | { readonly kind: "failed"; readonly code: string; readonly leftAs?: string };
 
 /**
  * Renames the entry `from` of the open `directory` to `to`, only if no entry is named `to`. The
@@ -50,7 +52,7 @@ export async function renameWithoutReplacing(directory: OpenDirectory, from: Ent
     case "invalidName":
       return { kind: answer.kind, name: answer.name, ...(answer.reason && { reason: answer.reason }) };
     case "failed":
-      return { kind: answer.kind, code: getSystemErrorName(-answer.errno) };
+      return { kind: answer.kind, code: getSystemErrorName(-answer.errno), ...(answer.leftAs && { leftAs: answer.leftAs }) };
     default:
       return { kind: answer.kind };
   }

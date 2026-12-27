@@ -41,7 +41,7 @@ Each entry says what changed, and one of:
 
 - **Act, if the app words `invalidName`** (T2037): on a FAT or exFAT disk a name with `:` and the like
   now answers `invalidName` with `reason: "fileSystem"`. Say to the person something like "This disk
-  doesn't allow : in names" rather than that the name is empty or has a `/`. Before, it said `unsupported` or `failed` before. `createFolder` works on such a disk too.
+  doesn't allow : in names" rather than that the name is empty or has a `/`. Before, it said `unsupported` or `failed`. `createFolder` works on such a disk too, and `renameWithoutReplacing` changes the case of a name there (README, for `leftAs`).
 - **Act, if the log says so: an inline `style` key that nobody knows** (`top`, `left`, `inset`) was
   and is ignored. In development the log now names it, once for each kind of element, with the
   element's `testID` when it has one. An element placed out of flow takes `abs`, not `top`.

@@ -46,7 +46,7 @@ export const useRename = controller(function useRename(folder: string): RenameCo
   A `Uint8Array` is passed byte for byte, for a Linux name that is not text.
 - **It does not block.** The system's call runs on Node's thread pool, as `node:fs/promises` does.
 
-The promise gives one of these. Only `renamed` changed anything:
+The promise gives one of these. Only `renamed` changed anything (and a `failed` with `leftAs`, below):
 
 | `kind` | |
 | --- | --- |
@@ -57,6 +57,12 @@ The promise gives one of these. Only `renamed` changed anything:
 | `invalidName` | `name` (`from` or `to`) is not one entry's name: it is empty, `.` or `..`, holds a `/` or a NUL, or is a string with half of a surrogate pair. Refused before any call. With `reason: "fileSystem"` it is a name, and [this disk does not take it](#names-that-a-fat-or-exfat-disk-does-not-take). |
 | `failed` | Any other reason, as the system's `code`: `EACCES`, `EROFS`, `ENAMETOOLONG` and so on. |
 
+- **A change of case on a FAT or exFAT disk** (`photo.jpg` to `Photo.jpg`) is done, though the disk
+  takes the two for one name. It takes two renames, through `<old name>.renaming` (or `.renaming2`
+  and on, if that exists). A disk pulled out between them leaves the item under that name, where it
+  shows. If the second rename fails, the old name is put back; if that fails too, the answer is
+  `failed` with `leftAs`, the name the item has now: tell the person. A held item stays the same
+  through it.
 - **On `unsupported`, tell the person.** A check followed by `node:fs`'s `rename` is what this call
   exists to avoid: it can replace a file created in between.
 - **It rejects only for a mistake in the code**: an argument of another type, or a native module

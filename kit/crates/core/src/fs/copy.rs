@@ -460,7 +460,7 @@ impl<'a> Unfinished<'a> {
             RenameError::Missing => gone(),
             RenameError::InvalidName(which) => CopyError::InvalidName(which),
             RenameError::NameRefused(which) => CopyError::NameRefused(which),
-            RenameError::Other(e) => refused(e),
+            RenameError::Other(e) | RenameError::LeftAs { error: e, .. } => refused(e),
         })
     }
 

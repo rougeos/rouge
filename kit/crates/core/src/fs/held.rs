@@ -706,14 +706,31 @@ mod tests {
             rename_without_replacing(dir.as_fd(), name("a.txt"), name("c.txt")).unwrap();
             assert_eq!(at(&a, &s, "c.txt"), "same");
             say("rename: done, `exists` over a name in any case, the held item is the same after");
-            let ours = rename_without_replacing(dir.as_fd(), name("c.txt"), name("C.txt"));
-            let after = names(&s.path(b""));
-            let plain = fs::rename(s.path(b"c.txt"), s.path(b"C.txt"));
-            say(&format!("case only: ours {ours:?}, names {after:?}; a plain rename {plain:?}, names {:?}", names(&s.path(b""))));
-
-            // Through a name of its own in between, measured too: what a repair could do.
-            let steps = fs::rename(s.path(b"c.txt"), s.path(b"between")).and_then(|()| fs::rename(s.path(b"between"), s.path(b"C.txt")));
-            say(&format!("case only: two plain renames {steps:?}, names {:?}; the held item is {}", names(&s.path(b"")), at(&a, &s, "C.txt")));
+            // A change of case alone, which takes two steps here: of a file, a folder, a name as
+            // long as the disk takes, and with the second name taken.
+            let change = |from: &str, to: &str| rename_without_replacing(dir.as_fd(), name(from), name(to));
+            change("c.txt", "C.txt").unwrap();
+            assert_eq!(names(&s.path(b"")), ["C.txt", "b.txt", "inner"]);
+            assert_eq!(at(&a, &s, "C.txt"), "same");
+            change("inner", "Inner").unwrap();
+            assert_eq!(names(&s.path(b"")), ["C.txt", "Inner", "b.txt"]);
+            change("Inner", "inner").unwrap();
+            s.write(b"C.txt.renaming", "kept");
+            change("C.txt", "c.txt").unwrap();
+            assert_eq!(names(&s.path(b"")), ["C.txt.renaming", "b.txt", "c.txt", "inner"]);
+            assert_eq!(fs::read(s.path(b"C.txt.renaming")).unwrap(), b"kept");
+            fs::remove_file(s.path(b"C.txt.renaming")).unwrap();
+            let long = "x".repeat(251);
+            let (lower, upper) = (format!("{long}.txt"), format!("{long}.TXT"));
+            s.write(lower.as_bytes(), "long");
+            change(&lower, &upper).unwrap();
+            assert!(names(&s.path(b"")).contains(&upper), "{:?}", names(&s.path(b"")));
+            fs::remove_file(s.path(upper.as_bytes())).unwrap();
+            // The second step fails, over another item: the old name is back.
+            let stopped = super::super::through_spare(dir.as_raw_fd(), c"c.txt", c"b.txt");
+            assert!(matches!(stopped, Err(RenameError::Exists)), "{stopped:?}");
+            assert_eq!(names(&s.path(b"")), ["b.txt", "c.txt", "inner"]);
+            say("case only: done for a file, a folder and a name of 255, the held item the same; a second step that fails leaves the old name");
 
             // Move, with the held item and the held folder.
             let to = hold_entries(&Ticket::new(dir.as_fd()).unwrap(), dir.as_fd(), ["inner"]);

@@ -64,11 +64,12 @@ pub struct RenameAnswer {
     pub name: Option<String>,
     pub reason: Option<String>,
     pub errno: Option<i32>,
+    pub left_as: Option<String>,
 }
 
 impl RenameAnswer {
     fn of(kind: &str) -> RenameAnswer {
-        RenameAnswer { kind: kind.into(), name: None, reason: None, errno: None }
+        RenameAnswer { kind: kind.into(), name: None, reason: None, errno: None, left_as: None }
     }
 
     fn invalid_name(which: Which) -> RenameAnswer {
@@ -110,6 +111,7 @@ impl Task for Rename {
             Err(RenameError::Unsupported) => RenameAnswer::of("unsupported"),
             Err(RenameError::InvalidName(which)) => RenameAnswer::invalid_name(which),
             Err(RenameError::NameRefused(which)) => RenameAnswer::name_refused(which),
+            Err(RenameError::LeftAs { spare, error }) => RenameAnswer { left_as: Some(spare.to_string_lossy().into_owned()), ..RenameAnswer::failed(&error) },
             Err(RenameError::Other(e)) => RenameAnswer::failed(&e),
         })
     }
