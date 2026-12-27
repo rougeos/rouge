@@ -5,7 +5,7 @@ status: in-progress
 owner: os-coordinator
 area: os
 created: 2026-12-27
-updated: 2026-12-27T05:47Z
+updated: 2026-12-27T06:28Z
 parent: T1619
 ---
 
@@ -91,3 +91,6 @@ It comes before the rest of T1619 because the Mac's first installation on its ow
 - 2026-12-27T05:47Z The installer service's image test was red once on main (part IS of run 52053463787), and the image was not at fault.
   - All thirty checks passed; the line of one was cut in two by a line of the kernel's on the same console, so the test did not find it.
   - The test now takes the kernel's lines out before it reads. Tried on the saved console of the red run and of a green one: thirty of thirty in both. It is on this task's branch and lands with it.
+- 2026-12-27T06:27Z It lands together with the ninth joint branch now, in one full run. Joining them needs work in the installer: the screen of a computer that cannot start, the setup's suggestions and the installation beside another system all write to the same start-up partition.
+  - Its author joins them and extends the test (I15) by what each leaves there, also after a cut.
+- 2026-12-27T06:28Z Next: this branch and the ninth joint branch are merged. The installer's screen for a computer that cannot start (T1540) and the answers for the first setup (T1757) write to the same start-up partition: what they write is taken into the rules for given partitions.

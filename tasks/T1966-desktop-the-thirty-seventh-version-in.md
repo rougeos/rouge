@@ -5,7 +5,7 @@ status: in-progress
 owner: T1894's agent
 area: os
 created: 2026-12-27
-updated: 2026-12-27T05:47Z
+updated: 2026-12-27T05:51Z
 parent: T1894
 ---
 
@@ -39,3 +39,5 @@ The thirty-sixth version is skipped.
 - 2026-12-27T05:47Z The pin is being prepared on a branch on top of the ninth joint branch, with the lines the desktop's coordinator named.
   - The program that receives apps' notifications was read by both outside readers for T1832 already; the base's coordinator has read its socket, its bus side and its question to the person's answers, and accepts it.
   - It stays switched off: the portal names no backend for notifications yet.
+- 2026-12-27T05:50Z Committed, not pushed: 7052fd9a2 (pin, element lines, service check) and 67e1d0967 (G26 on the desktop's own word). Local checks pass (test_computer in rouge-base). Against the ninth joint branch no freedesktop-sdk key moves. The sign-in screen's keyboard layout (T1776 item 2) cannot be shown yet: that screen has no password field. Waiting for the word to push.
+- 2026-12-27T05:51Z Coordinator accepted the commits. Every bundle now installs its translations (f2aa5d57a). Pushing with [image] [lint] [integrity:play,setup]: G26 is in the group 'setup', not in 'play'.
