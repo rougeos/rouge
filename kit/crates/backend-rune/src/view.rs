@@ -542,7 +542,11 @@ fn build_inner(h: &Host, id: NodeId, inh: &Inherited, env: Env, flow: Option<Cur
         e = e.checked(c)
     }
     if p.disabled {
-        e = e.disabled(true)
+        // The renderer gives the focus of what is disabled to the next element. A password field that is
+        // disabled while it is typed in (it is being sent) keeps it, or what the person still types would
+        // go there.
+        let keeps_focus = p.password.is_some() && h.field_edits.focused == Some(id);
+        e = if keeps_focus { e.aria_disabled(true) } else { e.disabled(true) }
     }
     if let Some(kind) = p.popup.as_deref() {
         e = e

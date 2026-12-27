@@ -26,8 +26,6 @@ const EDITS: [FieldEdit; 6] = [FieldEdit::Undo, FieldEdit::Redo, FieldEdit::Cut,
 pub(crate) struct FieldEdits {
     /// What had the focus when a field or a menu last gained or lost it.
     pub(crate) focused: Option<NodeId>,
-    /// What had it before nothing did.
-    pub(crate) left: Option<NodeId>,
     /// The field the edits go to, and which of [`EDITS`] it can do, as the app was last told.
     told: Cell<Option<(NodeId, [bool; 6])>>,
     /// A field that an edit was just done in: its caret is brought into view once a frame has drawn
@@ -100,9 +98,7 @@ pub(crate) fn show_caret(rt: &Runtime<Host>) {
 impl Host {
     /// A field or a menu gained or lost the focus, or the window has the keyboard again.
     pub(crate) fn focus_moved(&mut self, tx: &Tx) {
-        let focused = tx.focused().and_then(|key| self.tree().find_key_in(self.root, key));
-        let before = std::mem::replace(&mut self.field_edits.focused, focused);
-        self.field_edits.left = if focused.is_none() { before.or(self.field_edits.left) } else { None };
+        self.field_edits.focused = tx.focused().and_then(|key| self.tree().find_key_in(self.root, key));
     }
 
     /// Whether the element keyed `key` is one that a press opens a menu from.

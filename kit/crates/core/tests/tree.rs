@@ -191,12 +191,16 @@ fn a_password_is_never_in_the_tree() {
     assert_eq!(t.take_effects(), vec![Effect::ClearPassword(1)]);
     let typed = PasswordTold { empty: false, same: false };
     assert!(t.password_is(1, typed) && !t.password_is(1, typed) && !t.password_is(3, typed));
-    // An ordinary field from here on, or another password's: it has nothing of the one before.
+    // Another password's from here on: it has nothing of the one before.
     t.apply(Op::Patch { id: 1, changes: props(json!({"password": {"key": 9}})), classes: None }).unwrap();
     assert_eq!(t.take_effects(), vec![Effect::ClearPassword(1), Effect::InputConfigured(1)]);
     assert_eq!(t.inputs[&1].told, PasswordTold::default());
-    t.apply(Op::Patch { id: 1, changes: props(json!({"password": null})), classes: None }).unwrap();
-    assert_eq!(t.take_effects(), vec![Effect::ClearPassword(1), Effect::InputConfigured(1)]);
+    // Never an ordinary one: it is emptied, and goes on telling no text.
+    t.apply(Op::Patch { id: 1, changes: props(json!({"password": null, "secure": null})), classes: None }).unwrap();
+    assert_eq!((t.take_effects(), t.take_warnings().len()), (vec![Effect::ClearPassword(1), Effect::InputConfigured(1)], 1));
+    t.apply(Op::Patch { id: 1, changes: props(json!({"placeholder": "p"})), classes: None }).unwrap();
+    assert!(t.take_effects().is_empty() && t.take_warnings().is_empty());
+    assert!(t.nodes[&1].props.secure && t.inputs[&1].password.is_some_and(|p| p.key == 9));
 }
 
 // What a field does with spelling (`spelling`: absent is off, `check`, `correct`), and a secure

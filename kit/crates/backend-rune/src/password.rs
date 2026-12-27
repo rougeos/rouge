@@ -60,6 +60,11 @@ fn of(h: &Host, id: NodeId) -> Option<Password> {
 /// of those that repeat it. One in another window than what it repeats is not the same as it.
 pub(crate) fn tell(h: &Host, id: NodeId, expired: bool) {
     touch(h, id);
+    tell_all(h, expired.then_some(id));
+}
+
+/// The same, with no field edited: this state may draw others than before.
+pub(crate) fn tell_all(h: &Host, expired: Option<NodeId>) {
     let fields: Vec<NodeId> = h.editors.keys().copied().filter(|&f| of(h, f).is_some()).collect();
     for field in fields {
         let repeated = h.tree().repeated_by(field);
@@ -67,7 +72,7 @@ pub(crate) fn tell(h: &Host, id: NodeId, expired: bool) {
         let same = !text.is_empty() && repeated.and_then(|r| h.editors.get(&r)).is_some_and(|r| r.text == *text);
         let now = PasswordTold { empty: text.is_empty(), same };
         let is_news = h.tree_mut().password_is(field, now);
-        let expired = expired && field == id;
+        let expired = expired == Some(field);
         if is_news || expired {
             emit(Event::Password { id: field, empty: now.empty, same: now.same, expired });
         }
@@ -171,12 +176,14 @@ pub(crate) fn on_key(h: &mut Host, id: NodeId, k: &KeyEvent) -> bool {
 }
 
 /// Whether a key is not to be told to the app, by nobody: it was pressed in a password field, and
-/// says something of the text (`told_from_password`). A field that was disabled under the person's
-/// hands (what they typed is being sent) keeps what they still type.
+/// says something of the text (`told_from_password`).
 pub(crate) fn keeps(h: &Host, name: &str, k: &KeyEvent) -> bool {
-    let disabled = h.field_edits.left.filter(|id| h.tree().nodes.get(id).is_some_and(|n| n.props.disabled));
-    let field = h.field_edits.focused.or(disabled);
-    field.is_some_and(|id| of(h, id).is_some()) && !told_from_password(name, k.mods.cmd, k.mods.ctrl)
+    has_keyboard(h) && !told_from_password(name, k.mods.cmd, k.mods.ctrl)
+}
+
+/// Whether a password field has the keyboard.
+pub(crate) fn has_keyboard(h: &Host) -> bool {
+    h.field_edits.focused.is_some_and(|id| of(h, id).is_some())
 }
 
 /// While a password is typed, a crash leaves no dump of the program's memory: its own limit for one is
@@ -242,6 +249,18 @@ mod tests {
     }
 
     #[test]
+    fn a_state_that_draws_it_from_here_on_has_the_text_or_says_that_it_is_gone() {
+        let mut h = fields();
+        typed(&mut h, 2, "mzkq");
+        let mut other = Host::of_surface(&h.program, 2, 1);
+        other.take_inputs(h.give_inputs());
+        tell_all(&other, None);
+        assert_eq!((other.editors[&2].text.as_str(), h.tree().inputs[&2].told.empty), ("mzkq", false));
+        tell_all(&Host::of_surface(&h.program, 3, 1), None);
+        assert!(h.tree().inputs[&2].told.empty);
+    }
+
+    #[test]
     fn a_password_takes_1024_bytes_and_no_part_of_what_does_not_fit() {
         let mut h = fields();
         typed(&mut h, 2, &"é".repeat(511));
@@ -275,10 +294,5 @@ mod tests {
         assert!(["Enter", "Escape", "Tab"].iter().all(|name| !kept(&h, name, false)) && !kept(&h, "s", true));
         h.field_edits.focused = Some(4);
         assert!(!kept(&h, "a", false));
-        // Disabled, it loses the focus and still keeps what is typed.
-        (h.field_edits.focused, h.field_edits.left) = (None, Some(2));
-        assert!(!kept(&h, "a", false));
-        h.program.apply(kit_core::protocol::decode_batch(r#"{"ops": [["u",2,{"disabled":true}]]}"#).unwrap().ops);
-        assert!(kept(&h, "a", false));
     }
 }

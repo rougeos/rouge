@@ -489,7 +489,7 @@ fn trace() -> bool {
 
 /// Keys reaching the surface (the view's own handler), traced with KIT_SHELL_TRACE.
 fn on_key(h: &mut Host, k: &rune::KeyEvent, tx: &mut Tx) -> bool {
-    if trace() && !h.field_edits.focused.is_some_and(|id| h.is_password(id)) {
+    if trace() && !crate::password::has_keyboard(h) {
         eprintln!("kit: shell surface key: {k:?}");
     }
     crate::view::on_key(h, k, tx)

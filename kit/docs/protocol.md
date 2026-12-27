@@ -526,7 +526,9 @@ An `input` with `password` asks for a password that the client never has (D248,
 - Of the keys pressed in it, `keydown` and `key` tell Enter, Escape, Tab and those with Command or
   Control, wherever in the tree a node's `keys` ask for more. The others end in the field, or are told
   to nobody.
+- `disabled` while it has the focus, it keeps the focus, and what is typed goes nowhere.
 - It takes 1,024 bytes. A letter or a paste that does not fit goes in not at all.
+- It stays a password field: `password` taken away empties it and changes nothing else.
 - It is emptied by `cp`, when it leaves the tree or gets another `key`, and after five minutes without a
   key in it, the machine's sleep included.
 - While one holds something, the process's own limit for a core dump is zero.

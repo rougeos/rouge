@@ -8,7 +8,8 @@
   asks for the same keys hears them all;
 - `limit`: with 1,023 letters pasted, one more goes in and what follows ends in the field, also a held
   key; a paste that does not fit goes in not at all;
-- `disabled`: what is typed on after the field was disabled is heard by nobody, and Control+S after it is;
+- `disabled`: what is typed on after the field was disabled is heard by nobody and is in no other field;
+  Control+S after it is heard;
 - `clear`: `clear()` empties, `focus()` gives the keyboard;
 - `memory`: twelve letters are in the program's memory as the native side's text while the field is open,
   never as a JavaScript string, and nowhere once it has closed. The control, in each search: it finds a
@@ -152,7 +153,8 @@ def disabled(a):
     typed("xyz")
     key("BackSpace", "ctrl+s")
     ok = is_out(a, "heard", "window:s")
-    check("password.disabled.what-is-typed-on-is-heard-by-nobody", ok and out(a, "first") == "filled", (out(a, "heard"), out(a, "first")))
+    seen = (out(a, "heard"), out(a, "first"), out(a, "second"))
+    check("password.disabled.what-is-typed-on-goes-nowhere", ok and seen[1:] == ("filled", "empty"), seen)
     a.inspect.act("do-disable")
     is_out(a, "disabled", "no")
     clear(a)

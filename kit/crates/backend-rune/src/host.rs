@@ -387,8 +387,9 @@ impl Host {
             if !inputs.initial_selections.contains(&id) {
                 self.initial_selections.remove(&id);
             }
-            // The app may have given it another text meanwhile, which the new editor has.
-            if is_ours(self, &id) && self.tree().inputs.get(&id).is_some_and(|i| i.value == edit.text) {
+            // The app may have given it another text meanwhile, which the new editor has: never a
+            // password's.
+            if is_ours(self, &id) && self.tree().inputs.get(&id).is_some_and(|i| i.password.is_some() || i.value == edit.text) {
                 self.editors.insert(id, edit);
             }
         }
@@ -414,8 +415,12 @@ impl Host {
         if let Some(root) = share.root {
             self.draw(root);
         }
+        let draws_others = share.root.is_some() || !share.inputs.is_empty();
         for inputs in share.inputs {
             self.take_inputs(inputs);
+        }
+        if draws_others {
+            crate::password::tell_all(self, None);
         }
         // Drawn even if nothing in it changed: it is waited for.
         let is_awaited = share.effects.iter().any(|e| matches!(e, Effect::PresentedIn(..)));
