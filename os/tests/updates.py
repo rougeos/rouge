@@ -2161,7 +2161,19 @@ def t_install():
         # itself ran and refused with its own message.
         nsmount = "unshare -m --propagation private sh -c 'mount -o ro /dev/{p} /run/m && echo MOUNTED > /run/case-ns && sleep 45' & " \
                   "for i in $(seq 20); do [ -s /run/case-ns ] && break; sleep 0.5; done; [ -s /run/case-ns ]"
+        # A policy that asks a signature of this registry's repository: ours
+        # has none there, so the installer's own skopeo must refuse it (T1783).
+        with open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "files", "image-policy",
+                               "TEST-dev-1.pub"), "rb") as f:
+            asks = {"type": "sigstoreSigned", "keyData": base64.b64encode(f.read()).decode(),
+                    "signedIdentity": {"type": "matchRepository"}}
+        asked = base64.b64encode(json.dumps({"default": [{"type": "insecureAcceptAnything"}], "transports": {
+            "docker": {f"{REGISTRY}/rouge-test": [asks]}}}).encode()).decode()
+        P = "/etc/containers/policy.json"
         cases = [
+            ("an image the policy refuses", f"{{ cp {P} /run/policy.was 2>/dev/null; rm -f {P}; }}; "
+             f"echo {asked} | base64 -d > {P}", f"rouge-install {F} --from {REGISTRY}/rouge-test:ours /dev/{d2}",
+             f"rm -f {P}; [ ! -e /run/policy.was ] || mv /run/policy.was {P}", 1, "is not accepted by this system's image policy"),
             ("the disk it runs from", "true", f"rouge-install {F} --from-self /dev/vda", "true", 1, "the disk this system runs from"),
             ("a node made for the disk it runs from",
              "python3 -c \"import os; os.mknod('/run/alias', 0o60600, os.stat('/dev/vda').st_rdev)\"",
