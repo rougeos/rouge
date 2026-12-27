@@ -5,7 +5,7 @@ status: in-progress
 owner: apps-disk-queue
 area: kit
 created: 2026-12-27
-updated: 2026-12-27T18:04Z
+updated: 2026-12-27T18:41Z
 parent: T506
 ---
 
@@ -37,3 +37,4 @@ Expose a testing entry point in @rouge-kit/system/testing for the same reader wi
   - Signed 484886e70 is on kit/t2149-running-apps for Kit to review and include in joint 44. No separate workflow.
 - 2026-12-27T17:34Z Kit accepted 484886e70 for the forty-fourth build. The shared run and Linux results are pending.
 - 2026-12-27T18:04Z Kit took this in the 43 rerun. I compared 7a5766830 with 484886e70. The Kit testing export and both suites match. The changes page includes other entries too.
+- 2026-12-27T18:41Z On main with 993d12960 (the framework's forty-third version). The whole run 52149312574 was read job by job on both processor types and macOS. Apps' coordinator verifies and closes.

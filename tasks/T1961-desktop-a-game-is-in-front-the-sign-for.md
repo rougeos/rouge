@@ -5,7 +5,7 @@ status: queued
 owner: kit-coordinator
 area: kit
 created: 2026-12-27
-updated: 2026-12-27T15:31Z
+updated: 2026-12-27T16:57Z
 parent: T1668
 ---
 
@@ -40,3 +40,5 @@ It comes after the desktop's first pieces. A game that holds the pointer (T1672)
 - 2026-12-27T15:31Z What the base's half looks like, agreed with its team on 2026-12-27:
   - The desktop starts one unit of the person's service manager when a game is in front, and stops it when it is not, or when the person turns it off. If the start fails, no sign is shown.
   - A game pad is no input for the compositor, so somebody who plays with a pad alone would see the screen dim and lock after ten minutes. While the mode is on, the game counts as an app that keeps the screen on, by name in the Keep Awake tile.
+- 2026-12-27T16:57Z The base's half is on its way to main (the base system's thirteenth version): a unit of its own for each game, which is on while the unit runs.
+  - Each stop makes the person's service manager read its units again. So we wait about two seconds before we stop it, and a short loss of the front (a notice, a glance at another window) never flips it.

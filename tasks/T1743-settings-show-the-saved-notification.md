@@ -5,7 +5,7 @@ status: in-progress
 owner: Settings permissions agent
 area: apps
 created: 2026-12-26
-updated: 2026-12-27T18:09Z
+updated: 2026-12-27T18:35Z
 blocked: Waiting for the Settings design (T372) and the installed OS service (T1733). Verify the Kit reader and notification receiver together while the app stays open.
 parent: T498
 ---
@@ -63,3 +63,5 @@ Start with a private controller trial against generated replies. Keep the Settin
 - 2026-12-27T18:09Z OS confirmed the replacement check. Follow Apps.Watch, reread List after each change and end this visit when the row disappears or its installation changes. Withdraw its presses and read the installation, access and answers together for the next visit.
   - OS plans a separate revision notice after Save or Forget. Watch for the file before reading and reread when the revisions disagree. The path and example still need confirmation (T1744).
   - An explicit empty asks list means no requests. A missing list leaves them unknown. For a new installation with declared requests, show that the next open asks for access. Do not compare List’s branch identifier with the whole folder in Answers.
+- 2026-12-27T18:35Z OS ada3b3a59 documents the Answers revision file. Watch its parent before Read and compare revisions after the reply. On any mismatch or loss of the file, read again. If the file is still absent after the fresh Read, wait for the next change.
+  - The file contains no choices. Keep Apps.Watch and List for installation changes separately. Kit T1744 owns the change signal.

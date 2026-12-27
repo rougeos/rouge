@@ -1,12 +1,11 @@
 ---
 id: T2153
 title: Software — Share the bundle setup for the three controller tests
-status: in-progress
+status: done
 owner: apps-disk-queue
 area: apps
 created: 2026-12-27
-updated: 2026-12-27T18:04Z
-blocked: Waiting for a grouped Kit run and landing. Apps will check the result on main.
+updated: 2026-12-27T18:48Z
 parent: T2112
 ---
 
@@ -40,3 +39,11 @@ Use an existing test helper where it fits. Leave a test-only patch for review, s
   - The disposable T2148 adaptation passed all 21 index tests. The original importer patch needs the two binding and export updates when it adopts these tests. Offered this change for Kit 44.
 - 2026-12-27T17:54Z blocked: Waiting for a grouped Kit run and landing. Apps will check the result on main.
 - 2026-12-27T18:04Z Kit included this change in the earlier 43 rerun. All four Software test files in 7a5766830 match ce9d2276c exactly. The rerun and landing are pending.
+- 2026-12-27T18:41Z On main with 993d12960 (the framework's forty-third version). The whole run 52149312574 was read job by job on both processor types and macOS. Apps' coordinator verifies and closes.
+- 2026-12-27T18:48Z unblocked
+- 2026-12-27T18:48Z Compared the whole Software test directory in main 993d12960 with ce9d2276c. It matches. Both unit jobs in 52149312574 ran the 183 Software tests with no failures or skips.
+- 2026-12-27T18:48Z done
+
+## Result
+
+The three Software suites share one setup and still load independent modules. Landed in 437174e8e. Both Linux targets passed all 183 checks.

@@ -60,16 +60,19 @@ function follow(t, source) {
 function holdOpen(t, file) {
   const open = fsp.open;
   let release, isArmed = false, isHeld = false;
+  const opened = Promise.withResolvers();
   const gate = new Promise((resolve) => { release = resolve; });
+  t.after(release);
   t.mock.method(fsp, "open", async (path, ...rest) => {
     const handle = await open(path, ...rest);
     if (path === file && isArmed && !isHeld) {
       isHeld = true;
+      opened.resolve();
       await gate;
     }
     return handle;
   });
-  return { release, arm: () => { isArmed = true; }, isHeld: () => isHeld };
+  return { release, arm: () => { isArmed = true; }, isHeld: () => isHeld, opened: opened.promise };
 }
 
 const at = (revision) => listOfRows({ ...ANN, revision });
@@ -82,18 +85,29 @@ test("the fields read are those of the base's interface", { skip: !existsSync(IN
   const { types } = readInterface(readFileSync(INTERFACE, "utf8"));
   assert.deepEqual(Object.keys(types.List.fields), ["version", "complete", "accounts"]);
   assert.deepEqual(Object.keys(types.Account.fields), [
-    "account", "revision", "own", "name", "display_name", "administrator", "signed_in", "may", "language", "more_languages",
-    "formats", "keyboard", "recovery_key_seen",
+    "account", "revision", "own", "name", "display_name", "administrator", "app_data_changes", "signed_in", "may",
+    "language", "more_languages", "formats", "keyboard", "recovery_key_seen",
   ]);
+  assert.equal(types.Account.fields.app_data_changes.name, "bool");
+  assert.deepEqual(types.Account.fields.more_languages.optional, { list: { name: "string" } });
+  assert.deepEqual(types.Account.fields.formats.optional, { name: "string" });
   assert.deepEqual(Object.keys(types.Keyboard.fields), ["layout", "variant"]);
 });
 
 test("every list of the examples is read, and no word of theirs is dropped", () => {
-  assert.ok(Object.keys(LISTS).length >= 13);
+  assert.ok(Object.keys(LISTS).length >= 18);
   for (const [name, list] of Object.entries(LISTS)) {
     const { own, others, canAdd, isComplete } = readList(list);
     assert.equal(others.length, list.accounts.length - 1, name);
     assert.equal(isComplete, list.complete, name);
+    const saved = list.accounts.find((row) => row.own);
+    assert.deepEqual(own.moreLanguages, saved.more_languages ?? [], name);
+    assert.equal(own.formats, saved.formats, name);
+    for (const account of [own, ...others]) {
+      const row = list.accounts.find((one) => one.account === account.id);
+      assert.equal(account.hasAppDataChanges, row.app_data_changes, name);
+      assert.equal(account.maySwitchAppDataChanges, row.may.includes("app_data_changes"), name);
+    }
     const words = list.accounts.reduce((sum, row) => sum + row.may.length, 0);
     assert.equal([own, ...others].reduce((sum, row) => sum + row.may.length, 0) + (canAdd ? 1 : 0), words, name);
   }
@@ -103,12 +117,14 @@ test("a list as an app gets it", () => {
   const { own, others, isComplete, canAdd } = readList(LISTS["list-administrator-stage-4"]);
   assert.deepEqual(own, {
     id: "4f0c6a52-9d1e-4b7a-8c35-2e6f1b90d7a1", revision: 7, signInName: "ann", displayName: "Ann", isAdministrator: true,
-    isSignedIn: true, may: ["change", "setPassword", "newRecoveryKey", "remove", "setAdministrator"], language: undefined, keyboard: undefined,
+    hasAppDataChanges: false, maySwitchAppDataChanges: true, isSignedIn: true,
+    may: ["change", "setPassword", "newRecoveryKey", "remove", "setAdministrator", "setAppDataChanges"],
+    language: undefined, moreLanguages: [], formats: undefined, keyboard: undefined,
     isRecoveryKeySeen: true,
   });
   assert.deepEqual(others[0], {
     id: "c83e17d4-05b2-4f96-a1ce-7d42f6830b5c", revision: 3, signInName: "ben", displayName: "Ben", isAdministrator: false,
-    isSignedIn: false, may: ["remove", "setAdministrator"],
+    hasAppDataChanges: false, maySwitchAppDataChanges: true, isSignedIn: false, may: ["remove", "setAdministrator", "setAppDataChanges"],
   });
   assert.equal(isComplete, true);
   assert.equal(canAdd, true);
@@ -122,6 +138,28 @@ test("a list as an app gets it", () => {
   assert.equal(unnamed.displayName, undefined);
   assert.equal(unseen.isSignedIn, undefined);
   assert.equal(readList(LISTS["list-administrator-partial"]).isComplete, false);
+});
+
+test("only one's own row gives the saved languages and regional formats", () => {
+  const [saved] = LISTS["list-own-languages-and-formats"].accounts;
+  const { own, others } = readList(listOfRows(saved, { ...BEN, more_languages: ["de"], formats: "de_CH.UTF-8" }));
+  assert.equal(own.language, "en_US.UTF-8");
+  assert.deepEqual(own.moreLanguages, ["ko_KR.UTF-8", "fr_CH.UTF-8"]);
+  assert.equal(own.formats, "de_CH.UTF-8");
+  assert.equal("moreLanguages" in others[0], false);
+  assert.equal("formats" in others[0], false);
+});
+
+test("an older list keeps every account with app data changes off", () => {
+  const rows = ADMINISTRATOR.accounts.map(({ app_data_changes, may, ...row }) => ({
+    ...row, may: may.filter((word) => word !== "app_data_changes"),
+  }));
+  const { own, others } = readList(listOfRows(...rows));
+  assert.deepEqual([own, ...others].map((one) => [one.id, one.hasAppDataChanges, one.maySwitchAppDataChanges]),
+    rows.map((row) => [row.account, false, false]));
+  assert.equal(own.language, ANN.language);
+  assert.deepEqual(own.moreLanguages, []);
+  assert.equal(own.formats, undefined);
 });
 
 test("a field and a word that are not known are passed over", () => {
@@ -142,6 +180,13 @@ test("what does not keep the form is no list", () => {
     "a revision past 2^53 - 1": at(2 ** 53),
     "a name that is not text": listOfRows(ANN, { ...BEN, name: 3 }),
     "a shown name that is null": listOfRows({ ...ANN, display_name: null }),
+    "additional languages as text": listOfRows({ ...ANN, more_languages: "de" }),
+    "an additional language that is not text": listOfRows({ ...ANN, more_languages: ["fr", 1] }),
+    "an absent list given as null": listOfRows({ ...ANN, more_languages: null }),
+    "formats that are not text": listOfRows({ ...ANN, formats: [] }),
+    "formats given as null": listOfRows({ ...ANN, formats: null }),
+    "an app data switch that is null": listOfRows({ ...ANN, app_data_changes: null }),
+    "an app data switch that is text": listOfRows(ANN, { ...BEN, app_data_changes: "false" }),
     "no `may`": listOfRows({ ...ANN, may: undefined }),
     "a word that is not text": listOfRows({ ...ANN, may: [1] }),
     "no word on whether it is whole": { version: 1, accounts: [ANN] },
@@ -189,6 +234,34 @@ test("a change that no revision shows is told", async (t) => {
   await until(() => window.now().value?.isComplete === false, "that somebody may be missing");
   await fake.setList(listOfRows(ANN, { ...BEN, may: ["remove"] }, EVE));
   await until(() => window.now().value?.others[0].may.length === 1, "what may be done");
+});
+
+test("both windows see the saved app data switch, its permission and the loss of the own row", async (t) => {
+  const on = LISTS["list-own-app-data-changes"];
+  const fake = await start(t, on);
+  const windows = [follow(t, fake.accounts.list), follow(t, fake.accounts.list)];
+  async function check(revision, hasAppDataChanges, maySwitchAppDataChanges) {
+    for (const window of windows) {
+      await until(() => {
+        const own = window.seen.at(-1)?.value?.own;
+        return own?.revision === revision && own.hasAppDataChanges === hasAppDataChanges &&
+          own.maySwitchAppDataChanges === maySwitchAppDataChanges;
+      }, "the own row in each window");
+    }
+    assert.equal(windows[0].now(), windows[1].now());
+  }
+  await check(7, true, true);
+  const before = windows[0].now();
+  await fake.setList(listOfRows({ ...on.accounts[0], may: [] }));
+  await check(7, true, false);
+  assert.notEqual(windows[0].now(), before);
+  await fake.setList(listOfRows({ ...on.accounts[0], revision: 8, may: [] }));
+  await check(8, true, false);
+  await fake.setList(undefined);
+  await until(() => windows.every((window) => window.seen.at(-1)?.kind === "unknown"), "both lose the row");
+  for (const window of windows) assert.equal(window.now().value, undefined);
+  await fake.setList(listOfRows({ ...LISTS["list-own"].accounts[0], revision: 9 }));
+  await check(9, false, false);
 });
 
 test("a file replaced twice while it is read ends at the second", async (t) => {
@@ -280,3 +353,194 @@ test("one watch serves every window, one of which closes as a reading arrives", 
   assert.deepEqual(current(list), { kind: "unknown" });
 });
 
+// Keep the ordinary watch behind the file, as when a different process writes it.
+function delayNotices(t, file) {
+  const watch = fs.watch;
+  let directory;
+  t.mock.method(fs, "watch", (folder, options) => {
+    const watcher = watch(folder, options, () => {});
+    if (folder === dirname(file)) directory = watcher;
+    return watcher;
+  });
+  return () => directory;
+}
+
+const editing = (revision, hasAppDataChanges) => listOfRows({ ...ANN, revision, app_data_changes: hasAppDataChanges });
+
+test("read checks the file for each dispatch while both windows still see the earlier list", async (t) => {
+  const fake = await start(t, editing(8, true));
+  delayNotices(t, fake.file);
+  const { list, read } = fake.accounts;
+  const reads = t.mock.method(fsp, "open");
+  const a = follow(t, list);
+  const b = follow(t, accountsAt(fake.file).list);
+  await until(() => a.revision() === 8, "the first reading");
+  await settle();
+  const original = a.now().value.own;
+  async function canSend() {
+    const result = await read();
+    assert.equal(result.kind, "value");
+    const { own } = result.value;
+    assert.deepEqual(result, a.now());
+    assert.equal(a.now(), b.now());
+    return own.id === original.id && own.revision === original.revision && original.hasAppDataChanges && own.hasAppDataChanges;
+  }
+  const before = reads.mock.callCount();
+  const cached = current(list);
+  assert.equal(await canSend(), true);
+  assert.equal(current(list), cached);
+  assert.equal(reads.mock.callCount(), before + 1);
+  await fake.setList(editing(9, false));
+  assert.equal(current(list), cached);
+  assert.equal(await canSend(), false);
+  assert.equal(b.revision(), 9);
+  await fake.setList(editing(10, true));
+  assert.equal(await canSend(), false);
+  assert.equal(a.revision(), 10);
+  await fake.setList(editing(11, false));
+  await fake.setList(editing(12, true));
+  assert.equal(b.revision(), 10);
+  assert.equal(await canSend(), false);
+  assert.deepEqual(b.seen.map((one) => one.value.own.revision), [8, 9, 10, 12]);
+  await fake.setList(listOfRows({ ...ANN, account: BEN.account, revision: 8, app_data_changes: true }));
+  assert.equal(await canSend(), false);
+});
+
+test("a new check passes a slow watch reading and the older one cannot replace it", async (t) => {
+  const fake = await start(t, editing(8, true));
+  delayNotices(t, fake.file);
+  const held = holdOpen(t, fake.file);
+  held.arm();
+  const window = follow(t, fake.accounts.list);
+  await until(held.isHeld, "watch reading on");
+  await fake.setList(editing(9, false));
+  const checked = await fake.accounts.read();
+  assert.equal(checked.value.own.hasAppDataChanges, false);
+  assert.deepEqual(window.now(), checked);
+  // No change notices. The follow-up after the overlap must pick up this replacement.
+  await fake.setList(editing(10, true));
+  held.release();
+  await until(() => window.revision() === 10, "the latest list after the overlap");
+  assert.deepEqual(window.seen.map((one) => one.value.own.revision), [9, 10]);
+});
+
+test("a superseded check cannot report on or overwrite a newer check", async (t) => {
+  const fake = await start(t, editing(8, true));
+  delayNotices(t, fake.file);
+  const held = holdOpen(t, fake.file);
+  const window = follow(t, fake.accounts.list);
+  await until(() => window.revision() === 8, "the initial row");
+  held.arm();
+  const earlier = fake.accounts.read();
+  await until(held.isHeld, "check reading on");
+  await fake.setList(editing(9, false));
+  const later = await accountsAt(fake.file).read();
+  assert.equal(later.value.own.hasAppDataChanges, false);
+  assert.deepEqual(await earlier, { kind: "unknown" });
+  held.release();
+  await settle();
+  assert.deepEqual(window.seen.map((one) => one.value.own.revision), [8, 9]);
+});
+
+test("a fresh check refuses an absent or invalid list and withdraws the old row", async (t) => {
+  const fake = await start(t, editing(8, true));
+  delayNotices(t, fake.file);
+  const window = follow(t, fake.accounts.list);
+  await until(() => window.revision() === 8, "the initial row");
+  await settle();
+  for (const invalid of [undefined, "{", { ...ALONE, version: 2 }, listOfRows(BEN), listOfRows({ ...ANN, app_data_changes: 1 })]) {
+    await fake.setList(invalid);
+    assert.equal(window.now().value.own.hasAppDataChanges, true);
+    assert.deepEqual(await fake.accounts.read(), { kind: "unknown" });
+    assert.deepEqual(window.now(), { kind: "unknown" });
+    await fake.setList(editing(8, true));
+    assert.equal((await fake.accounts.read()).value.own.hasAppDataChanges, true);
+  }
+});
+
+test("leaving or losing a watch during a check gives no answer even with a readable file", async (t) => {
+  const fake = await start(t, editing(8, true));
+  const directory = delayNotices(t, fake.file);
+  const { list, read } = fake.accounts;
+  assert.deepEqual(await read(), { kind: "unknown" });
+  const window = follow(t, list);
+  await until(() => window.revision() === 8, "the initial row");
+  const lost = read();
+  directory().emit("error", new Error("watch lost"));
+  assert.deepEqual(await lost, { kind: "unknown" });
+  const pending = read();
+  window.leave();
+  assert.deepEqual(await pending, { kind: "unknown" });
+  assert.deepEqual(await read(), { kind: "unknown" });
+  assert.deepEqual(current(list), { kind: "unknown" });
+});
+
+test("a timed-out check never gives the cached on value or publishes its late reading", async (t) => {
+  const fake = await start(t, editing(8, true));
+  delayNotices(t, fake.file);
+  const held = holdOpen(t, fake.file);
+  const window = follow(t, fake.accounts.list);
+  await until(() => window.revision() === 8, "the initial row");
+  await settle();
+  await fake.setList(editing(9, true));
+  held.arm();
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  const pending = fake.accounts.read();
+  await held.opened;
+  t.mock.timers.tick(2000);
+  assert.deepEqual(await pending, { kind: "unknown" });
+  t.mock.timers.reset();
+  held.release();
+  await settle();
+  assert.equal(window.revision(), 8);
+});
+
+test("an earlier watch that opens later can see off before the check finishes", async (t) => {
+  const fake = await start(t, editing(8, true));
+  delayNotices(t, fake.file);
+  const open = fsp.open;
+  const watchOpen = Promise.withResolvers();
+  const opened = Promise.withResolvers();
+  const checkRead = Promise.withResolvers();
+  t.after(watchOpen.resolve);
+  t.after(checkRead.resolve);
+  let opens = 0;
+  t.mock.method(fsp, "open", async (path, ...args) => {
+    if (path !== fake.file) return open(path, ...args);
+    const order = ++opens;
+    if (order === 1) await watchOpen.promise;
+    const handle = await open(path, ...args);
+    if (order === 2) {
+      opened.resolve();
+      await checkRead.promise;
+    }
+    return handle;
+  });
+  const window = follow(t, fake.accounts.list);
+  await until(() => opens === 1, "watch waiting to open");
+  const check = fake.accounts.read();
+  await opened.promise;
+  await fake.setList(editing(9, false));
+  watchOpen.resolve();
+  await until(() => window.revision() === 9, "watch seeing off");
+  checkRead.resolve();
+  assert.deepEqual(await check, { kind: "unknown" });
+  await until(() => opens >= 3, "a reading after the overlap");
+  await settle();
+  assert.deepEqual(window.seen.map((one) => one.value.own.revision), [9]);
+});
+
+test("a last window leaving as it hears a checked reading also retires the check", async (t) => {
+  const fake = await start(t, editing(8, false));
+  delayNotices(t, fake.file);
+  const { list, read } = fake.accounts;
+  const leave = watch(list, () => {
+    if (current(list).value?.own.revision === 9) leave();
+  });
+  t.after(leave);
+  await until(() => current(list).kind === "value", "the initial row");
+  await settle();
+  await fake.setList(editing(9, true));
+  assert.deepEqual(await read(), { kind: "unknown" });
+  assert.deepEqual(current(list), { kind: "unknown" });
+});

@@ -6,8 +6,8 @@
 // watched for the one name taken from it, before that name is looked at, so no change falls between
 // the look and the watch, and the folder may go and come. Nothing polls.
 //
-// One reading at a time, so that an older one is never told after a newer one, and nothing is told
-// after the end. Such a file holds names: nothing of it is ever written to a log.
+// The watch takes one reading at a time. An explicit check can pass it. An older reading never
+// replaces a newer one and nothing is told after the end. Nothing from the file is ever logged.
 import type { FSWatcher } from "node:fs";
 
 /** After a change, before the file is read: the rest of a burst is read with it. */
@@ -22,10 +22,15 @@ export interface StateFile<T> {
   readonly read: (text: string) => T;
 }
 
-export interface FollowedState {
+export type StateReading<T> = { readonly kind: "value"; readonly value: T } | { readonly kind: "unknown" };
+const UNKNOWN: StateReading<never> = { kind: "unknown" };
+
+export interface FollowedState<T = unknown> {
   readonly end: () => void;
   /** Resolves once a reading that began after this call has been told, or at the end. */
   readonly refresh: () => Promise<void>;
+  /** Start another reading at once, even while the watch is reading. */
+  readonly readNow: () => Promise<StateReading<T>>;
 }
 
 interface Watched {
@@ -39,7 +44,7 @@ interface Watched {
 export function followStateFile<T>(
   { file, maxBytes, read: valueOf }: StateFile<T>,
   onValue: (value: T) => void, onNoService: () => void, onUnknown: () => void,
-): FollowedState {
+): FollowedState<T> {
   const { constants, watch } = process.getBuiltinModule("node:fs");
   const { open, stat } = process.getBuiltinModule("node:fs/promises");
   const { dirname, join, parse, relative, sep } = process.getBuiltinModule("node:path");
@@ -56,14 +61,18 @@ export function followStateFile<T>(
   let hasNewWatch = false;
   let last: string | undefined;
   let waiting: (() => void)[] = [];
+  let cancelCheck: (() => void) | undefined;
+  let checksTold = 0;
 
   const drop = (folder: string) => {
-    watched.get(folder)?.watcher.close();
+    const entry = watched.get(folder);
     watched.delete(folder);
+    entry?.watcher.close();
   };
 
   const onChange = () => {
     if (isOver) return;
+    cancelCheck?.();
     if (isReading) isDirty = true;
     else timer ??= setTimeout(read, PAUSE_MS);
   };
@@ -79,10 +88,13 @@ export function followStateFile<T>(
         }
         onChange();
       });
-      watcher.on("error", () => {
+      const lost = () => {
+        if (watched.get(folder)?.watcher !== watcher) return;
         drop(folder);
         onChange();
-      });
+      };
+      watcher.on("error", lost);
+      watcher.on("close", lost);
       watched.set(folder, { watcher, name });
       hasNewWatch = true;
     } catch {
@@ -91,10 +103,10 @@ export function followStateFile<T>(
   };
 
   /** The file's text, or why there is none: `noFolder` where the service's folder is not there. */
-  const look = async (): Promise<{ readonly text: string } | "noFolder" | "noFile"> => {
+  const look = async (shouldWatch: boolean): Promise<{ readonly text: string } | "noFolder" | "noFile"> => {
     let folder = root;
     for (const name of names.slice(0, -1)) {
-      observe(folder, name);
+      if (shouldWatch) observe(folder, name);
       folder = join(folder, name);
       try {
         if (!(await stat(folder)).isDirectory()) return "noFolder";
@@ -102,7 +114,7 @@ export function followStateFile<T>(
         return (error as NodeJS.ErrnoException).code === "EACCES" ? "noFile" : "noFolder";
       }
     }
-    observe(dirname(file), names.at(-1)!);
+    if (shouldWatch) observe(dirname(file), names.at(-1)!);
     try {
       const handle = await open(file, constants.O_RDONLY | constants.O_NONBLOCK);
       try {
@@ -123,20 +135,7 @@ export function followStateFile<T>(
     }
   };
 
-  const read = async () => {
-    clearTimeout(timer);
-    timer = undefined;
-    isReading = true;
-    isDirty = false;
-    hasNewWatch = false;
-    const asked = waiting;
-    waiting = [];
-    const found = await look();
-    // The end came during the reading: those who wait for this one are not on `waiting` any more.
-    if (isOver) {
-      for (const resolve of asked) resolve();
-      return;
-    }
+  const tell = (found: Awaited<ReturnType<typeof look>>) => {
     let value: T | undefined;
     if (typeof found === "object") {
       try {
@@ -152,6 +151,30 @@ export function followStateFile<T>(
       else if (value === undefined) onUnknown();
       else onValue(value);
     }
+    return value;
+  };
+
+  const read = async () => {
+    clearTimeout(timer);
+    timer = undefined;
+    isReading = true;
+    isDirty = false;
+    hasNewWatch = false;
+    const asked = waiting;
+    waiting = [];
+    cancelCheck?.();
+    const before = checksTold;
+    const found = await look(true);
+    // The two opens can happen in either order. Keep the first observation,
+    // retire the other reading and look again once the overlap is past.
+    if (before !== checksTold) isDirty = true;
+    else if (!isOver) {
+      if (cancelCheck) {
+        cancelCheck();
+        isDirty = true;
+      }
+      tell(found);
+    }
     isReading = false;
     for (const resolve of asked) resolve();
     if (isOver) return;
@@ -165,6 +188,7 @@ export function followStateFile<T>(
   return {
     end: () => {
       isOver = true;
+      cancelCheck?.();
       clearTimeout(timer);
       for (const folder of [...watched.keys()]) drop(folder);
       for (const resolve of waiting) resolve();
@@ -174,6 +198,31 @@ export function followStateFile<T>(
       if (isOver) return resolve();
       waiting.push(resolve);
       if (!isReading) void read();
+    }),
+    readNow: () => new Promise<StateReading<T>>((resolve) => {
+      if (isOver) return resolve(UNKNOWN);
+      cancelCheck?.();
+      const finish = (result: StateReading<T>) => {
+        clearTimeout(timeout);
+        cancelCheck = undefined;
+        resolve(result);
+      };
+      const cancel = () => finish(UNKNOWN);
+      cancelCheck = cancel;
+      const deadline = performance.now() + REREAD_MS;
+      const timeout = setTimeout(cancel, REREAD_MS);
+      void look(false).then((found) => {
+        if (cancelCheck !== cancel) return;
+        if (performance.now() >= deadline) return cancel();
+        if (typeof found === "object" && watched.size !== names.length) return cancel();
+        // Even an unchanged result retires a slower watch reading.
+        checksTold++;
+        const value = tell(found);
+        // Telling the windows can itself end the watch or start a new check.
+        if (cancelCheck !== cancel) return;
+        if (value === undefined || performance.now() >= deadline) return cancel();
+        finish({ kind: "value", value });
+      });
     }),
   };
 }

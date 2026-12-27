@@ -1,12 +1,11 @@
 ---
 id: T2114
 title: Kit — Flag a missing app manifest in the fast workspace check
-status: in-progress
+status: done
 owner: kit-coordinator
 area: kit
 created: 2026-12-27
-updated: 2026-12-27T16:03Z
-blocked: Sent the signed candidate to Kit for the combined run and landing.
+updated: 2026-12-27T18:41Z
 parent: T2112
 ---
 
@@ -46,3 +45,8 @@ Catch the mismatch before a combined build. Keep the resolver strict and leave p
 - 2026-12-27T15:55Z assigned: kit-coordinator
 - 2026-12-27T15:55Z blocked: Sent the signed candidate to Kit for the combined run and landing.
 - 2026-12-27T16:03Z Kit confirmed c6756c1c0 for build 43 and will close this task after landing.
+- 2026-12-27T18:41Z done
+
+## Result
+
+On main with 993d12960. The fast check names the app whose manifest is missing. The whole run 52149312574 was read job by job on both processor types and macOS.
