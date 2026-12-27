@@ -5,7 +5,8 @@ status: in-progress
 owner: t1887-start-crash
 area: kit
 created: 2026-12-27
-updated: 2026-12-27T02:14Z
+updated: 2026-12-27T04:23Z
+blocked: The base system's test keeps a stack when one of our apps ends (T1888). The next crash then says where it was.
 parent: T426
 ---
 
@@ -40,3 +41,16 @@ The same test passed with the same desktop in the full run before it (5201786795
   - Seen in the reading: between "showing" and the first render, the app's thread runs git synchronously three times (taskTool in answerWith, createWith, replyWith).
 - 2026-12-27T02:14Z First round, hosted x86_64, no crash: 7,898 starts of Tasks and 7,898 of the demo beside it (runs 52038988060 idle 2,258; 52038996087 two processors busy 1,861; 52039004692 four busy loops 1,681; 52039011759 malloc checking 2,098). Every one drew its first frame.
   - Second and last round started: files dropped from the page cache before each start, no git on the path, three more apps starting beside them, V8 collecting far more often.
+- 2026-12-27T03:29Z Second and last round, hosted x86_64, no crash. Runs: cold files and two processors 52042945179 (1,598 starts of Tasks), three more apps starting beside 52042960548 (1,417), V8 collecting far more often 52042966489 (1,941), no git on the path 52046908260 (2,072).
+  - In all: 14,926 starts of Tasks, none crashed, every one drew. That puts the rate in this loop under about 1 in 5,000 (95%). The demo started beside it each time, no crash either.
+  - Cause not found. The loop differs from the image: official Node build (the image builds its own), headless compositor without the shell's pieces, no service manager, no fresh boot. aarch64 not run.
+  - Stopped here as the brief says. The way left is a dump from the base's test.
+- 2026-12-27T03:30Z Two rounds, 14,926 starts of Tasks on x86_64 test machines in eight ways (idle, busy, checked memory, cold files, more apps beside it, and more), with no crash. The cause is not found, and nothing is repaired.
+  - The trials would have seen one: a crash made on purpose gave a stack with our own names in each way.
+  - Not like the image: Node came ready built, there was no service unit and no fresh start of the machine. arm64 was not run.
+  - Seen by the way: Tasks runs git three times, one after the other, before its first picture. That is for the review of performance (T1394).
+- 2026-12-27T03:30Z blocked: The base system's test keeps a stack when one of our apps ends (T1888). The next crash then says where it was.
+- 2026-12-27T04:23Z It happened a second time, in the image test of 52047717443, with the thirty-third desktop again: the same thread, about 60 ms after "showing". No stack: the test's folder for them was too small, which is repaired.
+  - On the test PC, with the image's own Node and the same desktop: 256 starts of Tasks beside the demo, every one reached its window, none crashed.
+  - So far only the image test's machine has it, 2 times in about 37 runs. The thirty-fifth desktop has had one run there, without a crash.
+  - The next crash there leaves its stack and the kernel's line with the module and the place in it (T1888). The test is then repeated until one comes.

@@ -78,7 +78,7 @@ const Title = tiwi.text`
   text-xs
   font-semibold
   text-primary
-  truncate
+  truncate-fade
   inactive:text-secondary
 
   ${{
@@ -91,7 +91,7 @@ const Subtitle = tiwi.text`
   text-[11px]
   leading-[14px]
   text-secondary
-  truncate
+  truncate-fade
 
   ${{
     material: `text-secondary-material`,

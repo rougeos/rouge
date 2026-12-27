@@ -473,7 +473,8 @@ impl Comp {
     /// `pointer`: the pointer's own cell, not the windows'.
     pub(crate) fn spinner_cell(&mut self, screen: ScreenId, pointer: bool, side: u32, s120: u32) -> Option<(MemoryRenderBuffer, bool)> {
         let phase = self.spin.phase;
-        let key = Key::new(SPINNER, 0, side * SPINNER_COLUMNS, side * SPINNER_COLUMNS, s120, Appearance::Light, "")?;
+        // The pointer's has its dark disc (state 0); over a window it is the bare ring (state 1).
+        let key = Key::new(SPINNER, u32::from(!pointer), side * SPINNER_COLUMNS, side * SPINNER_COLUMNS, s120, Appearance::Light, "")?;
         self.painter.want(&key);
         let n = side as i32;
         let slot = if pointer { &mut self.spin.cursor_copy } else { &mut self.spin.copy };
@@ -493,7 +494,7 @@ impl Comp {
                     None => false,
                 };
                 if !copied {
-                    still_ring(dst, n);
+                    still_ring(dst, n, pointer);
                 }
                 Ok(vec![Rectangle::from_size((n, n).into())])
             });
@@ -760,19 +761,28 @@ impl Shadow {
 pub type Draws = HashMap<u64, Frame>;
 
 /// The spinner when the painter has none: one still ring (no arc: nothing
-/// turns without the painter), light gray on a dark disc, drawn in code into
-/// `dst`, `n` pixels a side (premultiplied ARGB).
-fn still_ring(dst: &mut [u8], n: i32) {
+/// turns without the painter), light gray, drawn in code into `dst`, `n`
+/// pixels a side (premultiplied ARGB). The pointer's lies on a dark disc;
+/// over a window there is none, the dim layer being under it.
+fn still_ring(dst: &mut [u8], n: i32, pointer: bool) {
     let c = n as f32 / 2.0;
     let disc = c;
-    let (track, width) = (0.5875 * disc, (0.2375 * disc).max(1.0));
+    // The pointer's proportions are its drawing's (design/cursors); the window's are the
+    // library spinner's, a radius of 9 and a line of 1.9 in 24.
+    let (track, width) = if pointer {
+        (0.5875 * disc, (0.2375 * disc).max(1.0))
+    } else {
+        (n as f32 * 9.0 / 24.0, (n as f32 * 1.9 / 24.0).max(1.0))
+    };
+    // The pointer's ring is light gray on its disc; the window's is white on the dimmed window.
+    let (back, ink) = if pointer { (0.8, 0xd0) } else { (0.0, 0xff) };
     for y in 0..n {
         for x in 0..n {
             let d = ((x as f32 + 0.5 - c).powi(2) + (y as f32 + 0.5 - c).powi(2)).sqrt();
             let a_disc = (disc - d + 0.5).clamp(0.0, 1.0);
             let a_ring = (width / 2.0 - (d - track).abs() + 0.5).clamp(0.0, 1.0);
-            // A dark disc at 80%, the ring over it light gray.
-            let (v, a) = (0xd0 as f32 * a_ring, (0.8 * a_disc) * (1.0 - a_ring) + a_ring * a_disc);
+            // The disc at 80%, the ring over it.
+            let (v, a) = (ink as f32 * a_ring, (back * a_disc) * (1.0 - a_ring) + a_ring * a_disc);
             let v = (v * a_disc).round() as u8;
             let i = ((y * n + x) * 4) as usize;
             dst[i..i + 4].copy_from_slice(&[v, v, v, (a * 255.0).round() as u8]);

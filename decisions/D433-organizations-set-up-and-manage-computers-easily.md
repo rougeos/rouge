@@ -23,6 +23,10 @@ Setting up and managing computers for a company or a school is a goal of Rouge, 
 
 > Part of the vision: super easy enterprise/school provisioning and management. Things like creating USB keys for install that are pre-linked to an org. Locking down some features. Preconfiguring SSO/passkeys at the system level so that the user is already authenticated in all websites, etc. Let's do some research on what people find lacking in Microsoft/Apple solutions today, and zero in on that.
 
+And later the same day, on who it is for first:
+
+> I actually think for organizations, and particularly schools or orgs with less technical people: with an almost 0 phishing risk (thanks to making it impossible to run malware, and system-level passkey provisioning), it could be a big draw. Anything that would be a good fit for ChromeOS too, but here with actual native apps, great offline experience, gaming support.
+
 ## Options and reasons
 
 The owner stated a goal. The way there is chosen after the research: what people lack in the systems of today comes first, and a few of those gaps are what Rouge aims at.

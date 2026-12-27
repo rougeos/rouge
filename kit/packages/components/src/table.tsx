@@ -11,7 +11,7 @@
 // window); no lines between rows; alternating rows off by default (a band of white 5% in dark,
 // black 3.5% in light when on). A click on a header sorts by it ascending, a second click
 // descending; the indicator is a chevron at the column's end, up for ascending.
-// Ours: rows 20, 24 and 28 pt by control size with 12, 13 and 14 pt text (the control scale);
+// Ours: rows 20, 24 and 28 pt by control size with 12, 13 and 13 pt text (the control scale);
 // cell text 8 pt inside the selection, as AppKit's; header titles 12 pt (the smallest of our
 // ladder); the selection's look `accent` by default, as macOS draws it (owner, 2026-12-23), where a
 // sidebar's is `fill`; alternating rows and the row height were put to the owner in compare entries.
@@ -445,7 +445,7 @@ const HeaderCell = tiwi.view`
 const HeaderTitle = tiwi.text`
   shrink
   min-w-0
-  truncate
+  truncate-fade
   text-[12px]
   leading-[15px]
 `;
@@ -771,7 +771,7 @@ const CellIcon = tiwi.view`
 const CellText = tiwi.text`
   grow
   min-w-0
-  truncate
+  truncate-fade
 `;
 
 const CellTextWithEnds = tiwi(CellText)`

@@ -27,6 +27,8 @@ export interface Shown {
   all(sql: string, params?: any[]): unknown[];
   run(sql: string, params: any[], tables: string[]): unknown;
   exec(sql: string): void;
+  /** Tells the live queries once, of all that `change` writes. */
+  together(change: () => void): void;
 }
 
 export type Table = "notices" | "told" | "settings";
@@ -39,9 +41,14 @@ export interface Store {
   readonly get: <R extends Row>(table: Table, id: number | string) => R | undefined;
   /** Adds the row, or replaces the one of its id. */
   readonly put: (table: Table, row: Row) => void;
+  /** Adds the row in memory alone: it is never written to the file. For an id that no other row had. */
+  readonly putInMemory: (table: Table, row: Row) => void;
   readonly remove: (table: Table, id: number | string) => void;
   /** Writes to the file what is not in it yet. A change does so by itself. */
   readonly save: () => void;
+  /** Several changes as one: the screen is told once, and the file written once. Where one of them throws,
+   *  none is left. Inside another it is a part of that one. */
+  readonly together: (change: () => void) => void;
 }
 
 export interface StoreOptions {
@@ -57,9 +64,9 @@ export interface StoreOptions {
 // Constants.
 //
 
-/** A row holds what an app's notice will need too (its app, its id for the notice, title, body,
- *  buttons, picture). The desktop's own keep their kind and their values, never their words: the
- *  text is made as it is drawn, in the language of that moment. */
+/** A row of an app's notice has the app, the app's id for it, its title and its body; buttons and a
+ *  picture come later (T1599, step 4). The desktop's own keep their kind and their values, never their
+ *  words: the text is made as it is drawn, in the language of that moment. */
 const SCHEMA = `
   CREATE TABLE IF NOT EXISTS notices (
     id INTEGER PRIMARY KEY, kind TEXT, app TEXT NOT NULL, appKey TEXT NOT NULL, title TEXT, body TEXT,
@@ -77,7 +84,16 @@ export const RETRY_MS = 5 * 60_000;
 // The file.
 //
 
-class Broken extends Error {}
+class Broken extends Error {
+  override readonly name = "Broken";
+}
+
+/** What went wrong, for a log line: the error's name and SQLite's number. What an error says may hold a
+ *  notice's words. */
+export function faultOf(error: unknown): string {
+  const { name = "unknown", errcode = "" } = Object(error) as { name?: string; errcode?: number };
+  return `${name} ${errcode}`.trimEnd();
+}
 
 /** Whether what was thrown says that the file itself is not a sound database. */
 function isBroken(error: unknown): boolean {
@@ -123,12 +139,12 @@ async function openFile({ path, open, log }: StoreOptions) {
       if (!isBroken(error)) {
         throw error;
       }
-      log(`[notices] the file is broken and is put aside: ${(error as Error).message}`);
+      log(`[notices] the file is broken, or of another version, and is put aside: ${faultOf(error)}`);
       putAside(path);
       return await openSound(path, open);
     }
   } catch (error) {
-    log(`[notices] the file cannot be used, so the notices are in memory only: ${(error as Error).message}`);
+    log(`[notices] the file cannot be used, so the notices are in memory only: ${faultOf(error)}`);
     return undefined;
   }
 }
@@ -152,10 +168,11 @@ export async function openStore(options: StoreOptions): Promise<Store> {
   }
   const get = <R extends Row>(table: Table, id: number | string) => shown.all(`SELECT * FROM ${table} WHERE id = ?`, [id])[0] as R | undefined;
 
-  // The rows that the file does not have as they are now.
-  const waiting = new Map<string, readonly [Table, number | string]>();
+  // The rows that the file does not have as they are now. Without a file, none is noted.
+  let waiting = new Map<string, readonly [Table, number | string]>();
   let callOff: (() => void) | undefined;
   let hasSaid = false;
+  let isTogether = false;
   const save = () => {
     const file = opened?.file;
     if (!file || waiting.size === 0) {
@@ -184,7 +201,7 @@ export async function openStore(options: StoreOptions): Promise<Store> {
       }
       if (!hasSaid) {
         hasSaid = true;
-        log(`[notices] the file could not be written: ${(error as Error).message}`);
+        log(`[notices] the file could not be written: ${faultOf(error)}`);
       }
       callOff ??= later(() => {
         callOff = undefined;
@@ -193,8 +210,13 @@ export async function openStore(options: StoreOptions): Promise<Store> {
     }
   };
   const changed = (table: Table, id: number | string) => {
+    if (!opened) {
+      return;
+    }
     waiting.set(`${table} ${id}`, [table, id]);
-    save();
+    if (!isTogether) {
+      save();
+    }
   };
 
   return {
@@ -204,10 +226,29 @@ export async function openStore(options: StoreOptions): Promise<Store> {
       shown.run(...insert(table, row), [table]);
       changed(table, row.id);
     },
+    putInMemory: (table, row) => void shown.run(...insert(table, row), [table]),
     remove: (table, id) => {
       shown.run(`DELETE FROM ${table} WHERE id = ?`, [id], [table]);
       changed(table, id);
     },
     save,
+    together: change => {
+      if (isTogether) {
+        change();
+        return;
+      }
+      const before = new Map(waiting);
+      isTogether = true;
+      try {
+        shown.together(change);
+      } catch (error) {
+        // A row that is in memory alone again must not be written after all.
+        waiting = before;
+        throw error;
+      } finally {
+        isTogether = false;
+      }
+      save();
+    },
   };
 }
