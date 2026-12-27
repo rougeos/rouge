@@ -576,6 +576,8 @@ fn run_loop(w: WindowSpec) {
         eprintln!("kit: inspect socket {path}: {e}");
     }
     busy::start_watchdog();
+    #[cfg(feature = "test-hooks")]
+    busy::measure::start();
     #[cfg(target_os = "linux")]
     ping::start();
     closing::catch_signals();
