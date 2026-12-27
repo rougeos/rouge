@@ -13,8 +13,20 @@ sid=$(sed -n "s#^0::/user\.slice/user-$uid\.slice/session-\([0-9a-z]*\)\.scope\$
 # For session-down, which clears this session's idle hint.
 echo "$sid" >"/run/rouge-session-id.$user"
 
-# TimeoutStartSec= (20 s) holds for this command: the three below are bounded
-# to 2, 2 and 7 s, and each is killed 1 s after that if it has not left.
+# The session's terminal. logind gave its file to the person when the
+# compositor took the session; whoever holds that file can change what is in
+# front, so it goes back to root at every start (task T1980).
+mine=${XDG_VTNR:-8}
+chown root:tty "/dev/tty$mine" || { echo "session-up: the terminal $mine stays the person's"; exit 1; }
+vt=$(timeout -k 1 2 loginctl show-session "$sid" -p VTNr --value) && [ "$vt" = "$mine" ] || {
+  # One that the login service gave instead goes back too.
+  [ -z "${vt:-}" ] || [ "$vt" = 0 ] || chown root:tty "/dev/tty$vt"
+  echo "session-up: the session is not on terminal $mine"
+  exit 1
+}
+
+# TimeoutStartSec= (20 s) holds for this command: the four below are bounded
+# to 2, 2, 2 and 7 s, and each is killed 1 s after that if it has not left.
 
 # The compositor is in the session's scope, which stands beside the person's
 # whole service manager (user@UID.service, weight 100). 1000 is the weight
@@ -31,7 +43,7 @@ as_user() {
   timeout -k 1 "$limit" setpriv --no-new-privs --reuid="$uid" --regid="$gid" --init-groups -- \
     env -i PATH=/usr/bin XDG_RUNTIME_DIR="/run/user/$uid" "$@" >/dev/null 2>&1
 }
-as_user 2 systemctl --user set-environment "XDG_SESSION_ID=$sid" XDG_SEAT=seat0 XDG_VTNR=8 \
+as_user 2 systemctl --user set-environment "XDG_SESSION_ID=$sid" XDG_SEAT=seat0 "XDG_VTNR=$vt" \
   XDG_SESSION_TYPE=wayland XDG_SESSION_CLASS=user XDG_SESSION_DESKTOP=rouge XDG_CURRENT_DESKTOP=Rouge ||
   { echo "session-up: the service manager did not take the session's variables"; exit 1; }
 # graphical-session.target refuses a start by name: the marker brings it up.

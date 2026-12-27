@@ -1624,9 +1624,9 @@ SV_TITLES = {
     "SV8": ("The state survives a start of the machine", "the count goes on after a reboot; the secret's SHA-256, carried "
             "by the host across the reboot, is the same; owner and modes kept; the socket active"),
     "SV13": ("The machine area's folders have their limits", "shared/ 4 MiB, crash/ 6 MiB, services/ 6 MiB, "
-             "shared/bluetooth/ 2 MiB and the skeleton's folder 1 MiB, each filled until a write fails with 'Disk quota "
-             "exceeded'; with all of them full an account is made, renamed and given a new password; a folder with room "
-             "again is written and the service answers"),
+             "shared/bluetooth/ 2 MiB, shared/networkmanager/ 1 MiB and the skeleton's folder 1 MiB, each filled until "
+             "a write fails with 'Disk quota exceeded'; with all of them full an account is made, renamed and given a "
+             "new password; a folder with room again is written and the service answers"),
     "SV14": ("An earlier image's area gets the limits with nothing lost", "the folders made plain and the quotas off, "
              "as before T916; a start killed with a copy made and one killed just after an exchange each leave every "
              "entry as it was; the next start gives every folder its limit, with owners, modes, times and contents the "
@@ -2213,11 +2213,20 @@ AC = {
             "service is stopped"),
     "AC6": ("One person's flood keeps nobody out", "four silent connections and new ones without end, then changes without a pause: the fifth "
             "is closed without a word, another person's changes are each answered in under 3 s, and the flood's own person is signed out"),
+    "AC7": ("A person sets their own password", "three wrong ones are free and the right one is then too early, with the seconds; the screens' "
+            "count is not touched, and the recovery key is no password; set: the file says so at the reply, the new one signs in and the old "
+            "one does not; the service killed on each side of the step that decides: no reply, one of the two holds, as the file says, and the "
+            "wrong tries are forgotten with the old one"),
+    "AC8": ("A person removes their own account", "the last administrator is refused; told as it begins, the sign-in screen asked for before the "
+            "folder closes; the caller gone: nothing removed; beside a new password "
+            "that is being set: changed, once it is, and no try; the service killed before the removal is written down: the account is whole, and "
+            "after: the next service removes it, its counts and its note; from start to end, one of two administrators: nothing of it left, nobody else "
+            "signed out, and the one who stays may not be removed"),
 }
 
 
 def part_ac():
-    """AC1 to AC6 (task T1813): what a person's own programs read and ask of the
+    """AC1 to AC8 (task T1813): what a person's own programs read and ask of the
     accounts, on a machine without accounts."""
     b = Box("AC")
     b.boot()
@@ -2285,7 +2294,7 @@ FG = os.path.join(HERE, "flatpak-guest.py")
 FG_REPO = os.path.join(HERE, "flatpak-repo.sh")
 APPSG = os.path.join(HERE, "apps-service-guest.py")
 APPS_JOBS = os.path.join(HERE, "apps-jobs-guest.py")
-APPS_CHECKS = 78  # so that one that is not reached fails
+APPS_CHECKS = 79  # so that one that is not reached fails
 
 
 def judge_would_get(lo):

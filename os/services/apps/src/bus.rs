@@ -1,7 +1,7 @@
 //! What the service needs of the two buses, and of rouge-answers, asked of a
 //! unit of its own (units/rouge-apps-bus@.service): the service reads what
 //! sources send, a way to the session's bus is a way out of its unit, and
-//! whoever reaches rouge-answers can answer for the person. Five errands, each
+//! whoever reaches rouge-answers can answer for the person. Four errands, each
 //! with its own fixed command, and nothing of a source's in any of them but
 //! apps' ids. Both ends are this program.
 
@@ -27,8 +27,6 @@ pub enum Errand {
     /// too, but the second half has no way to the bus: without this the bus
     /// does not list the names of an account's first app (T516).
     Reload,
-    /// Whether the connection is paid for by what goes over it.
-    IsMetered,
     /// Whether nobody uses the computer: what the person's sessions say of
     /// themselves to the login service.
     IsIdle,
@@ -71,17 +69,14 @@ pub fn work(uid: u32) -> Result<(), String> {
 type Run<'a> = &'a dyn Fn(&str, &[&str]) -> Result<String, String>;
 
 /// Does one errand with `run`, or at the socket of rouge-answers. What is not
-/// one of the five, or names no app, starts nothing and gets no answer.
+/// one of the four, or names no app, starts nothing and gets no answer.
 fn answer(s: &mut UnixStream, uid: u32, run: Run, places: &Places) -> Result<(), String> {
     const BUS: &str = "/usr/bin/busctl";
     const RELOAD: [&str; 7] = ["--user", "--timeout=5", "call", "org.freedesktop.DBus", "/org/freedesktop/DBus", "org.freedesktop.DBus", "ReloadConfig"];
-    const METERED: [&str; 7] =
-        ["--system", "--timeout=5", "get-property", "org.freedesktop.NetworkManager", "/org/freedesktop/NetworkManager", "org.freedesktop.NetworkManager", "Metered"];
     let errand = read_message(s, ERRAND_MAX, TIME).map_err(|e| format!("no errand ({e:?})"))?;
     let done: Answer = match serde_json::from_slice(&errand).map_err(|_| "not an errand")? {
         Errand::Reload => run(BUS, &RELOAD).map(|_| Some(true))?,
         // Nobody there who knows is no fault.
-        Errand::IsMetered => run(BUS, &METERED).ok().and_then(|said| is_metered(&said)),
         Errand::IsIdle => {
             let user = format!("/org/freedesktop/login1/user/_{uid}");
             let ask = ["--system", "--timeout=5", "get-property", "org.freedesktop.login1", &user, "org.freedesktop.login1.User", "IdleHint"];
@@ -155,16 +150,6 @@ fn call(socket: &Path, method: &str, parameters: Value) -> Result<Option<Value>,
     Err(format!("rouge-answers: {method}: no answer"))
 }
 
-/// NetworkManager's word for it, `u 1`: 1 is yes, 3 a guess that it is; 0 is
-/// not known, 2 no, 4 a guess that it is not.
-fn is_metered(said: &str) -> Answer {
-    match said.trim().strip_prefix("u ")? {
-        "1" | "3" => Some(true),
-        "2" | "4" => Some(false),
-        _ => None,
-    }
-}
-
 /// The login service's word, `b true` or `b false`.
 fn is_idle(said: &str) -> Answer {
     said.trim().strip_prefix("b ")?.parse().ok()
@@ -199,7 +184,7 @@ mod tests {
         let started = RefCell::new(Vec::new());
         let run = |program: &str, arguments: &[&str]| {
             started.borrow_mut().push(format!("{program} {}", arguments.join(" ")));
-            let fails = arguments.contains(&"Metered") || (!portals && arguments.contains(&"permission-reset"));
+            let fails = !portals && arguments.contains(&"permission-reset");
             if fails { Err("no such name".into()) } else { Ok(String::new()) }
         };
         let result = answer(&mut its, 1000, &run, &Places { answers, reserved: Path::new("/none/reserved") });
@@ -210,17 +195,15 @@ mod tests {
     }
 
     #[test]
-    fn five_errands_and_no_other() {
+    fn four_errands_and_no_other() {
         let forget = |id: &str| serde_json::to_string(&Errand::Forget(id.into())).unwrap();
         let (started, said) = told(r#""Reload""#);
         assert!(started.len() == 1 && started[0].ends_with(" ReloadConfig") && said == Some(Some(true)), "{started:?} {said:?}");
-        let (started, said) = told(r#""IsMetered""#);
-        assert!(started.len() == 1 && said == Some(None), "nobody knows: {started:?} {said:?}");
         let (started, said) = told(r#""IsIdle""#);
         assert!(started.len() == 1 && started[0].ends_with(" /org/freedesktop/login1/user/_1000 org.freedesktop.login1.User IdleHint") && said == Some(None), "{started:?} {said:?}");
         assert_eq!(["b true\n", "b false\n", "", "u 1"].map(is_idle), [Some(true), Some(false), None, None]);
         assert_eq!(told(&forget("org.example.App")), (vec!["/usr/bin/flatpak permission-reset org.example.App".into()], Some(Some(true))));
-        for bad in [r#""Quit""#, r#"{"Forget":"org.example.App","more":1}"#, r#"{"Call":"org.example.App"}"#, "Reload", "", "[]", &forget("--all"), &forget(""), &forget("app"), &forget("org.example.App --all"), &forget("../x.y.z")] {
+        for bad in [r#""Quit""#, r#""IsMetered""#, r#"{"Forget":"org.example.App","more":1}"#, r#"{"Call":"org.example.App"}"#, "Reload", "", "[]", &forget("--all"), &forget(""), &forget("app"), &forget("org.example.App --all"), &forget("../x.y.z")] {
             assert_eq!(told(bad), (vec![], None), "{bad}");
         }
     }
@@ -301,10 +284,5 @@ mod tests {
         std::fs::write(&list, "x").unwrap();
         assert_eq!(super::keep(&Places { answers: &socket, reserved: &list }, &BTreeSet::new()), Err("not-known".into()));
         assert_eq!(asked.lock().unwrap().len(), 1);
-    }
-
-    #[test]
-    fn the_network_managers_word_is_read() {
-        assert_eq!(["u 0\n", "u 1\n", "u 2\n", "u 3\n", "u 4\n", "", "u 9", "s \"1\""].map(is_metered), [None, Some(true), Some(false), Some(true), Some(false), None, None, None]);
     }
 }

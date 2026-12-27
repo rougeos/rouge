@@ -3513,7 +3513,7 @@ impl DmabufHandler for Comp {
             // app does not say: our renderer has just taken it on ours.
             // Not for a picture that would not look as ours: unknown, it is never shown as is.
             #[cfg(feature = "scanout-check")]
-            let tell = !crate::scanout_check::is_set("UNTOLD");
+            let tell = !crate::scanout_check::is_set(crate::test_hooks::Hook::ScanoutUntold);
             #[cfg(not(feature = "scanout-check"))]
             let tell = true;
             if self.scanout.is_on && tell {

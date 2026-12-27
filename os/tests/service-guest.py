@@ -941,7 +941,7 @@ def sv15(V):
 # T916): the folder, and its limit in bytes. Parents before what is in them.
 MIB = 1024 * 1024
 LIMITS = {"shared": 4 * MIB, "crash": 6 * MIB, "services": 6 * MIB,
-          "shared/bluetooth": 2 * MIB, "services/rouge-example": MIB}
+          "shared/bluetooth": 2 * MIB, "shared/networkmanager": MIB, "services/rouge-example": MIB}
 AREA_SCRIPT = "/usr/libexec/rouge/machine-area"
 
 
@@ -995,13 +995,14 @@ def sv13(V):
     got, read = limits_now()
     V.note("SV13", "limits", got == LIMITS, f"wanted {LIMITS}, read {read}")
     fills = []
-    # The service's own folder, by its own user; then the parents and the
-    # rest, by root, so that every byte the limits allow is taken.
-    for name, user in (("services/rouge-example", UID), ("services", None), ("shared/bluetooth", None),
-                       ("shared", None), ("crash", None)):
+    # The service's own folder first, by its own user; then every other one,
+    # by root, what is in a folder before the folder, so that every byte the
+    # limits allow is taken.
+    own = "services/rouge-example"
+    for name in [own] + [n for n in reversed(list(LIMITS)) if n != own]:
         path = f"{AREA}/{name}/sv13-fill"
         fills.append(path)
-        n, why = fill(path, user)
+        n, why = fill(path, UID if name == own else None)
         # What the parent holds already (its children's files) is in its room.
         V.note("SV13", f"full-{name}", why == "EDQUOT" and 0 <= n <= LIMITS[name], f"{name}: {n} bytes, then {why}")
     V.note("SV13", "own-limit", os.path.getsize(fills[0]) > LIMITS["services/rouge-example"] // 2,
@@ -1077,7 +1078,7 @@ def sv14(V):
     that start is killed once with a copy made and once just after the
     exchange."""
     rc, _, err = sh(f"systemctl stop rouge-example.socket {UNIT} rouge-accounts.service bluetooth.service "
-                    "rouge-crash-logs.service upower.service", 120)
+                    "NetworkManager.service rouge-crash-logs.service upower.service", 120)
     V.note("SV14", "stopped", rc == 0, f"rc={rc} {err[-200:]}")
     with open(f"{AREA}/shared/sv14-marker", "w") as f:
         f.write("sv14\n")
@@ -1149,7 +1150,7 @@ def sv11(V, control):
     # hand would make its state folder on the in-memory /var as it ends.
     _, goes, _ = sh("systemctl show -p RequiredBy -p ConsistsOf --value rouge-machine-area.service")
     rc, _, err = sh(f"systemctl stop rouge-example.socket {UNIT} {' '.join(sorted(set(goes.split())))} "
-                    "rouge-accounts.service systemd-homed.service 'user@*.service'", 120)
+                    "rouge-accounts.service NetworkManager.service systemd-homed.service 'user@*.service'", 120)
     um = []
     for m in ("/var/lib/systemd/home", "/var/cache/systemd/home", AREA):
         if os.path.ismount(m):

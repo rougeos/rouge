@@ -927,7 +927,7 @@ mod tests {
         }).unwrap();
         drop(dev);
         let images = OneImage(path.clone());
-        let ctx = Ctx { area: &area, images: &images, hook: &NoHook, key: area.key().unwrap() };
+        let ctx = Ctx { area: &area, images: &images, hook: &NoHook, key: area.key().unwrap(), ended: &|_, _| () };
         let record = || area.read_record("u1").unwrap().unwrap();
         let signs_in = |secret: &[u8]| {
             let dev = Device::open_path(&path).unwrap();

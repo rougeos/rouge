@@ -5,7 +5,9 @@ status: in-progress
 owner: t2034-external-disks
 area: os
 created: 2026-12-27
-updated: 2026-12-27T13:23Z
+updated: 2026-12-27T14:32Z
+blocked: waiting for the owner's answer
+waiting: the owner
 parent: T2031
 ---
 
@@ -14,6 +16,33 @@ parent: T2031
 Files needs to list external storage available to the active account and request access to a volume. It must distinguish two volumes on one disk, reused names, reconnection, unavailable and read-only filesystems, and removal during use. T322 already exercises on-demand disk detection.
 
 Please assess the existing disk service and session permissions with Kit. Provide a way to associate requests with one attachment, receive changes, and learn whether a whole disk can safely be removed. Keep internal disks and other accounts’ data out of this interface. Coordinate busy errors with T113 and T111.
+
+## Choice
+
+Four rules for external disks: USB sticks, memory cards, disks in a case. A trial on the system is done, and I need your word before Files can use it.
+
+When a disk opens (by itself, or when you click it) is a question of its own, in T2036.
+
+a) Whose is a disk when two people are signed in?
+Example: Ann opens a USB stick and copies a film to it. Then Bob comes to the front while Ann stays signed in.
+Recommended: a disk is nobody's until somebody opens it. Then it is theirs until it is closed. Bob sees "in use by Ann", and can neither read it nor eject it. Ann's copy goes on.
+
+b) A disk that holds files of other people.
+Disks from a Linux computer remember who owns each file. A stick in the usual format does not, so this is rare.
+Recommended: open the disk and show what the rights on it allow. We never change the owners on it, because the disk may go back to where it came from.
+
+c) May an app get a whole external disk?
+Example: a photo app asks for a folder, and you pick the top of the stick.
+Recommended: not in the first version. Any folder on the disk, yes. The reason: an app that holds the whole disk also holds everything you put on it later, for other purposes.
+
+d) Erasing and formatting a disk.
+Recommended: not in the first version of Files, and closed to every program until we have designed it well. Today the Linux part under it lets any program of yours outside a sandbox erase a stick without asking. That is closed in any case.
+
+1. All four as recommended
+2. I answer point by point
+3. Let an app have a whole disk too, the rest as recommended
+
+Lean: 1
 
 ## Done when
 
@@ -63,3 +92,26 @@ Please assess the existing disk service and session permissions with Kit. Provid
   - After a sleep, the disk that was open is a new attachment, whether it was exchanged or not. In the virtual machine the ports lose their power; real computers have to be looked at.
   - One case of the test did not try what it should (a disk inside the computer). Corrected and pushed; its run is under way.
 - 2026-12-27T13:23Z One more case pushed, in place of the run that had just begun: whether renewing an app's grant makes the portal let go of a volume, so that a refused eject ends nothing.
+- 2026-12-27T13:51Z The trial's last open question is answered: renewing an app's grant makes the portal let go of the volume, and the app keeps its file. So a refused eject ends nothing.
+  - The page is complete and ready to be read once more.
+  - One case of the test itself is corrected again (the disk inside the computer had no file system the disk service could see); its run is under way.
+- 2026-12-27T14:11Z asked: Four rules for external disks: USB sticks, memory cards, disks in a case. A trial on the system is done, and I need your word before Files can use it. When a disk opens (by itself, or when you click it) is a question of its own, in T2036. a) Whose is a disk when two people are signed in? Example: Ann opens a USB stick and copies a film to it. Then Bob comes to the front while Ann stays signed in. Recommended: a disk is nobody's until somebody opens it. Then it is theirs until it is closed. Bob sees "in use by Ann", and can neither read it nor eject it. Ann's copy goes on. b) A disk that holds files of other people. Disks from a Linux computer remember who owns each file. A stick in the usual format does not, so this is rare. Recommended: open the disk and show what the rights on it allow. We never change the owners on it, because the disk may go back to where it came from. c) May an app get a whole external disk? Example: a photo app asks for a folder, and you pick the top of the stick. Recommended: not in the first version. Any folder on the disk, yes. The reason: an app that holds the whole disk also holds everything you put on it later, for other purposes. d) Erasing and formatting a disk. Recommended: not in the first version of Files, and closed to every program until we have designed it well. Today the Linux part under it lets any program of yours outside a sandbox erase a stick without asking. That is closed in any case. (1: All four as recommended; 2: I answer point by point; 3: Let an app have a whole disk too, the rest as recommended)
+- 2026-12-27T14:11Z The page is accepted (build/t2034/design.md, third draft). A small service of ours, com.rougeos.Disks, stands in front of the disk service of the base.
+  - Why not the base's own alone: in the trial it answered "ok" to an eject that had lost data, twice. Ours says "you can unplug it" only once the disk itself has written everything and reported no error.
+  - A folder's name is new at every opening, so nothing given out earlier leads to another disk.
+  - Next: the interface file with its examples, for the desktop's and the apps' coordinators to read; then the service, read by both outside readers before it lands.
+  - The last test case (a disk inside the computer stays closed) is in its run.
+- 2026-12-27T14:11Z The page is accepted. Building in this order: the interface with its examples, the base's text files, the service (first the one sequence not tried as a whole: exclusive open, flush and error count without root), the renewing in rouge-portal, then G29 as the service's test.
+- 2026-12-27T14:14Z The interface stands on the work branch: os/services/disks, with 57 examples that show every state, word and refusal once.
+- 2026-12-27T14:18Z Run 52118349156 is read: G29 is red on one case, the disk inside the computer.
+  - Two answers of it were 'no file system there' where a refusal was wanted. Every other case of G29 is as wanted.
+  - udisks showed no file system on that disk. Why is not known yet: the next run shows it.
+  - The next run also tries the whole eject with the service's own rights, on a good disk and on one that fails a write, and a stick without a table of partitions.
+- 2026-12-27T14:23Z Step 2 is written and waits for the run under way to end before it is pushed.
+  - The base's text files are in os/files/disks-rights, with an element of their own that goes in only with the service. The product images do not change yet.
+  - G29 tries the image with and without each of the four files: bus, polkit, mount options, udev.
+  - User 858 is registered, with the element services/disks/disks.bst (user and interface so far).
+- 2026-12-27T14:32Z Step 4 is written, in a commit of its own (desktop/portal, not pushed yet).
+  - When a disk is closing, rouge-portal gives each app's grant for its files again, with an empty list of rights. No app gains or loses a right.
+  - Checked against a stand-in for the document portal: once for each eject, within 0.06 s, also after a restart of the program, and a portal that does not answer holds up nothing else.
+  - G29 tries the same call against the real one in its next run.

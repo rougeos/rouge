@@ -1,0 +1,4 @@
+The notices that withdraw older generations of the signing key (spec 21
+section 5, D440): the firmware's signed appends to dbx, made by
+os/tools/revoke-signer, one file each, named YYYYMMDD-words.auth. They are
+public. None has been made: no real signing key exists yet.

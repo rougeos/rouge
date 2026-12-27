@@ -351,9 +351,10 @@ the check's `server_frames` step proves it on both renderers).
   content fills the usable area less the bar; the place and size saved before zooming are the
   content's.
 - **Pieces.** Bar start and end 12 points wide, the middle asked at 32 and stretched, buttons 14
-  points at 8, 28 and 48 points from the left, the title centered between 72 points from each end
-  (its piece asked at that width, so a resize asks for a new one; at most the kind's bound of 2048
-  pixels). Each window keeps its own copy of each piece it draws. **No title text without the
+  points at 8, 28 and 48 points from the left, and the title centered in the window while it fits
+  between 72 points from each end, else moved toward the end, and cut only 12 points before it (its
+  piece is that room, from 72 to 12 before the end, asked at that width, so a resize asks for a new
+  one; at most the kind's bound of 2048 pixels, the title still centered then). Each window keeps its own copy of each piece it draws. **No title text without the
   painter**: the title has no fallback and the compositor draws no text, which is accepted until
   the real painter exists.
 - **Hit-testing** is the compositor's: windows front to back; in a window, its popups, its buttons,

@@ -5,8 +5,7 @@ status: in-progress
 owner: os-coordinator
 area: os
 created: 2026-12-26
-updated: 2026-12-27T13:46Z
-waiting: the owner
+updated: 2026-12-27T14:36Z
 parent: T277
 ---
 
@@ -85,6 +84,10 @@ Lean: 1
   - So there is no word of theirs that we could use today. The sound server is what everybody waits for, and that is the part we do ourselves: we own both sides on our system.
   - In our own spec: that the microphone must be separate (D143), and that an app may give its reason (D204). The spec names three ways to separate it. The design for this task picks one of them, the rule in the sound server. The words in the package, as I wrote them above, are in that design and not yet in the spec. They go in with the next step, after Kit and Apps have read them.
   - If Flatpak agrees on words later, we read theirs beside ours. If you like, we can also offer them our way once it runs here. That is your call, and not needed for us.
+- 2026-12-27T13:49Z owner: Ok. Present me a new task with the choice of approach then.
+- 2026-12-27T13:54Z agent: The choice is in your inbox: T2079. One correction to what I wrote above: Flathub's own check refuses extra sections in a package today. So our words work for apps in our registry, and apps from Flathub come from the list.
+- 2026-12-27T13:57Z agent: Nothing more to answer here. The first piece is being built; the microphone's words follow your answer in T2079.
+- 2026-12-27T13:57Z owner: Good!
 
 ## Done when
 
@@ -152,3 +155,23 @@ Lean: 1
   - The dialog warns when nobody has confirmed the publisher. Switches start on for a confirmed one, except the microphone, the camera and the location. An app that asks for nothing opens without a dialog.
   - Next: the start of an app that waits for its answer (the second step).
 - 2026-12-27T13:43Z Begun on D443: the design is brought in line with it, then a first list of apps that record or film, then a draft of what the dialog is given and gives back. No code before Kit has read the draft.
+- 2026-12-27T13:54Z The design follows D443 now, and the draft for the dialog (T1734) is with the coordinator, who brings it to Kit. No code yet.
+  - A first list of apps that record or film: 35 of the 200 most used on Flathub, judged from what each app is. A line can only add a question, and its switch starts off.
+  - Counted with it: 141 of the 200 would show a dialog with switches, 10 one that only tells a risk, 49 none. One switch in the middle, five at most.
+  - A start waits only for a question that is on the screen in front of the person. At sign-in, for an agent, behind the lock or with no desktop it goes on or ends within 10 seconds.
+  - Next, once Kit has read the draft: the change to Flatpak.
+- 2026-12-27T13:55Z The second step is begun on a branch of its own: Flatpak asks for the person's answers at each start and waits when a question is open, up to the point where the question would be shown. Only files and notifications for now.
+- 2026-12-27T13:57Z The design follows D443 and is accepted. Flatpak's half and the holding of a start are begun, for the person's folder and notifications.
+  - The desktop has the draft of the dialog's words, with four questions.
+  - How a package says microphone and camera waits for T2079.
+- 2026-12-27T14:01Z Three choices before the code, so that this can land before the desktop's dialog is there.
+  - The question is switched on by lines in the image's ceiling: `ask files` and `ask notifications`. Without them Flatpak does exactly what it does today. With them and no dialog, no newly installed app would start.
+  - Flatpak reads from the app's metadata which of the two it asks for, and says so when it asks to start. So there is one place that decides it.
+  - An answer is tied to one install of the app (its folder's number and birth). So an app that was removed and installed again, by whatever program, never gets an old yes.
+- 2026-12-27T14:26Z First dialog, OS side (branch base/first-dialog, nothing pushed yet).
+  - rouge-answers keeps which install and build an answer is about, and rouge-apps tells who an app is from: their tests pass (120 in rouge-apps; one of 26 in rouge-answers had a wrong number in the test, corrected).
+  - rouge-permissions is written with its tests, not compiled yet. The ceiling lint knows the ask lines and refuses a product ceiling without them, shown red.
+  - Next: compile and test the service, then our Flatpak with it in a machine.
+- 2026-12-27T14:36Z The TEST image will confirm the tests' own apps itself, in a file that no product image may have. So only tests about the question, or whose app asks for files or notifications, save an answer.
+  - rouge-permissions passes its 19 tests, rouge-apps its 120.
+  - Waiting for the shared build lock for the machine's trial of our Flatpak; writing the pages meanwhile.

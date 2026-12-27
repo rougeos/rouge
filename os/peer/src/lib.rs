@@ -11,7 +11,7 @@
 //!     let _ = rouge_peer::read_message(&mut conn, 4096, std::time::Duration::from_secs(10));
 //!     let _ = caller;
 //! });
-//! eprintln!("accepting failed: {e}"); // then exit, and let systemd restart
+//! rouge_peer::log!("accepting failed: {e}"); // then exit, and let systemd restart
 //! ```
 //!
 //! Or the check alone, for a loop of a service's own:
@@ -74,7 +74,19 @@
 //! partial answer, and no process number in the result: a number can name
 //! another process by the time it is used.
 
+/// `eprintln!` that drops a line it cannot write. Whoever reads our log can be
+/// gone before us, and `eprintln!` panics then, which ends a program that is
+/// built to stop at a panic.
+#[macro_export]
+macro_rules! log {
+    ($($line:tt)*) => {{
+        use ::std::io::Write as _;
+        let _ = ::std::writeln!(::std::io::stderr(), $($line)*);
+    }};
+}
+
 mod rule;
+mod secret;
 mod serve;
 mod sys;
 mod wire;
@@ -82,6 +94,7 @@ mod wire;
 pub mod session;
 pub mod state;
 
+pub use secret::{read_secret, Secret, SecretMemory};
 pub use serve::{listen_activated, listen_activated_named, serve};
 pub use wire::{read_message, write_message, ReadError, Slot, Slots};
 

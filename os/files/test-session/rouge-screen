@@ -1,9 +1,11 @@
 #!/bin/sh
 # TEST IMAGE ONLY (task T1306): what is on the screen when no person's session
-# is. One place for the rules, run as root by three units:
+# is. One place for the rules, run as root by these units:
 #   rouge-screen            a graphics card was announced (70-rouge-screen.rules)
 #   rouge-screen --late     10 s after the start (rouge-screen.timer)
-#   rouge-screen NAME       NAME's session has left, or is being signed out
+#   rouge-screen NAME       NAME is being signed out, or has just been shown
+#   rouge-screen --ended    sessions have ended: rouge-session-ended@NAME left
+#                           a mark in /run/rouge-screen.ended for each
 #   rouge-screen -failed    the greeter or the setup has ended too often (their
 #                           OnFailure=); no user's name begins with "-"
 #   rouge-screen --waiting  status 0 while this start still owes a screen:
@@ -17,7 +19,7 @@ set -u
 greeter=rouge-greeter.service
 setup=rouge-setup-first.service
 screen=$greeter
-late= name=
+late= name= ended=
 
 # The one switch (T1540): where the text login is kept, a start without a
 # screen ends there and nothing is counted. The TEST image keeps it (the file,
@@ -29,9 +31,22 @@ keeps_text_login() {
     [ ! -e /run/credentials/@encrypted/rouge.test.cannot-start ]
 }
 
+# Every question to systemd and the login service ends.
+systemctl() { timeout -k 1 30 systemctl "$@"; }
+loginctl() { timeout -k 1 10 loginctl "$@"; }
+
+# Whether $1 is one of the people this run is for.
+of_name() { case " $name " in *" $1 "*) ;; *) return 1 ;; esac; }
+
 # A screen, or a person, has been seen in this start: nothing later makes it a
 # failed one. A repair of a folder at sign-in, however long, comes after this.
 shown() { : >/run/rouge-screen.shown; }
+
+# The same where it is in front now: the -failed run has nothing left to do.
+in_sight() {
+  rm -f /run/rouge-screen.failed
+  shown
+}
 
 # Not without a display: there is nothing to show a screen on.
 waiting() {
@@ -43,27 +58,67 @@ if [ "${1:-}" = --waiting ]; then
   waiting
   exit
 fi
-case "${1:-}" in --late) late=1 ;; *) name=${1:-} ;; esac
+case "${1:-}" in --late) late=1 ;; --ended) ended=1 ;; *) name=${1:-} ;; esac
+# The marks are taken before anything is looked at: a session that ends from
+# now on leaves a new one, and the unit runs again. Those taken stay until a
+# run has ended well, so that a run again knows who left.
+if [ -n "$ended" ]; then
+  took=/run/rouge-screen.took
+  (umask 077; mkdir -p "$took")
+  for f in /run/rouge-screen.ended/*; do [ ! -e "$f" ] || mv -f "$f" "$took/"; done
+  for f in "$took"/*; do [ ! -e "$f" ] || name="${name:+$name }${f##*/}"; done
+  trap '[ $? != 0 ] || rm -f /run/rouge-screen.took/*' EXIT
+fi
 # One at a time: its three callers would otherwise act on what another is
 # changing. Given back when the script ends.
 # The lock is root's own to open: whoever can open a file can hold its lock.
 (umask 077; : >> /run/rouge-screen.lock)
 exec 9>/run/rouge-screen.lock || exit 1
-flock 9 || exit 1
+flock -w 60 9 || exit 1
 # A person's session has left: somebody was here.
 case "$name" in '' | -failed) ;; *) shown ;; esac
 [ "$(systemctl is-system-running 2>/dev/null)" != stopping ] || exit 0
 
-# Terminal 1 to the front, unless somebody else is there or coming: no person's
-# session unit runs or starts (NAME's own counts too, unless the account service
-# says NAME is being signed out), and what is in front is nobody's session or
-# NAME's. 1: somebody is there. 2: it could not be asked.
+# Whether a screen may come to the front (task T1980). Sessions behind, each on
+# its own terminal, are no reason against it. It may, unless a person's session
+# holds the terminal in front (NAME's own counts too, unless the account service
+# says NAME is being signed out), or what is in front is a login session of
+# somebody other than NAME; and not over another screen of ours that is there
+# already with sessions behind it. 1: somebody is there. 2: it could not be
+# asked.
 may_come_forward() {
-  units=$(systemctl list-units --state=active,activating,reloading --no-legend --plain 'rouge-session@*.service') || return 2
-  if [ -n "$name" ] && [ -e "/run/rouge-session/$name.leaving" ]; then
-    units=$(printf '%s\n' "$units" | grep -v -F "rouge-session@$name.service ")
-  fi
-  [ -z "$units" ] || return 1
+  front_free
+  answer=$?
+  # A known answer ends a time without one (no_answer).
+  [ "$answer" = 2 ] || rm -f /run/rouge-screen.no-answer
+  return "$answer"
+}
+
+# Its question. Sets held where a session's unit holds the terminal in front.
+front_free() {
+  held=
+  # Every state in which a unit still holds its terminal: "activating" is also
+  # the wait for its own restart after a crash, "deactivating" lasts until it
+  # is gone.
+  units=$(systemctl list-units --state=active,activating,reloading,refreshing,deactivating,maintenance \
+    --no-legend --plain 'rouge-session@*.service') || return 2
+  read -r front </sys/class/tty/tty0/active || return 2
+  others=
+  while read -r unit _; do
+    [ -n "$unit" ] || continue
+    user=${unit#rouge-session@}
+    user=${user%.service}
+    if of_name "$user" && [ -e "/run/rouge-session/$user.leaving" ]; then
+      continue
+    fi
+    # The terminal the account service gave it; 8 for a start by hand.
+    vt=8
+    { read -r line <"/run/rouge-session/$user.tty"; } 2>/dev/null && vt=${line#XDG_VTNR=}
+    [ "tty$vt" != "$front" ] || { held=1; return 1; }
+    others=1
+  done <<END
+$units
+END
   s=$(loginctl show-seat seat0 -p ActiveSession --value) || return 2
   [ -n "$s" ] || return 0
   class=$(loginctl show-session "$s" -p Class --value) || return 2
@@ -71,8 +126,36 @@ may_come_forward() {
   [ -n "$class" ] && [ -n "$who" ] || return 2
   # user, and user-early (root at a text login).
   case "$class" in
-    user*) [ "$who" = "$name" ] ;;
+    user*) of_name "$who" ;;
+    greeter) [ -z "$others" ] || ! systemctl -q is-active "$screen" ;;
+    *) return 1 ;;
   esac
+}
+
+# A sign-in screen left behind a person's session in front is stopped; not
+# while a sign-in is under way, which has it behind for a moment.
+stop_left_behind() {
+  [ -n "$held" ] || return 0
+  case "$(systemctl show -P ActiveState $greeter)" in active | activating) ;; *) return 0 ;; esac
+  for t in /run/rouge/accounts/try-*; do [ ! -e "$t" ] || return 0; done
+  systemctl stop $greeter
+}
+
+# Whether terminal $1 is in front, waited for 2 s at most.
+in_front() {
+  n=0
+  while read -r at </sys/class/tty/tty0/active && [ "$at" != "tty$1" ] && [ "$n" -lt 20 ]; do
+    n=$((n + 1))
+    sleep 0.1
+  done
+  [ "$at" = "tty$1" ]
+}
+
+# Terminal 1 forward, where nobody is there: looked at once more right before.
+to_terminal_1() {
+  ask_to_come_forward
+  chvt 1
+  in_front 1 || exit 1
 }
 
 # The same, ending the script where the answer is no: with a failure where it
@@ -81,7 +164,7 @@ ask_to_come_forward() {
   may_come_forward
   case $? in
     0) return 0 ;;
-    1) shown; exit 0 ;;
+    1) in_sight; stop_left_behind; exit 0 ;;
     *) no_answer ;;
   esac
 }
@@ -111,11 +194,27 @@ cannot_start() {
   count_now
 }
 
-# logind cannot be asked who is there: the unit runs this again. A start that
-# has had no answer for two minutes, with no person's folder open, has failed.
+# Who is in front cannot be asked: the unit runs this again. A start that has
+# had no answer for two minutes, with no person's folder open, has failed. Where
+# the text login is kept it comes after 30 s of no answer: it shows nothing of
+# anybody's, and the screen is not left empty.
 no_answer() {
   if waiting && [ "$(awake)" -ge 120 ] && ! grep -q ' /home/[^/ ]* ' /proc/self/mountinfo; then
     count_now
+  fi
+  if keeps_text_login; then
+    { read -r since </run/rouge-screen.no-answer; } 2>/dev/null || since=
+    if [ -z "$since" ]; then
+      now >/run/rouge-screen.no-answer
+    elif [ $(($(now) - since)) -ge 30 ]; then
+      echo "rouge-screen: who is in front could not be asked for 30 s; the text login"
+      rm -f /run/rouge-screen.no-answer
+      text_login
+      chvt 1
+      # Where the front cannot be read, there is nothing to wait for.
+      [ ! -r /sys/class/tty/tty0/active ] || in_front 1 || exit 1
+      exit 0
+    fi
   fi
   exit 1
 }
@@ -175,14 +274,16 @@ bring() {
             unknown=
             pid=$(systemctl show -P MainPID "$screen")
             sid=$(sed -n 's#^0::/user\.slice/user-[0-9]*\.slice/session-\([0-9a-z]*\)\.scope$#\1#p' "/proc/$pid/cgroup" 2>/dev/null)
-            if [ -n "$sid" ] && loginctl activate "$sid"; then
-              shown
+            # Looked at once more right before the switch.
+            if [ -n "$sid" ] && vt=$(loginctl show-session "$sid" -p VTNr --value) && [ -n "$vt" ] &&
+              may_come_forward && loginctl activate "$sid" && in_front "$vt"; then
+              in_sight
               # What the time to a first screen is read from (journal).
               echo "rouge-screen: $screen is in front $(now) s after the start"
               exit 0
             fi
             ;;
-          1) shown; exit 0 ;;
+          1) in_sight; stop_left_behind; exit 0 ;;
           *) unknown=1 ;;
         esac
       fi
@@ -201,18 +302,44 @@ bring() {
   done
 }
 
+# Where no sign-in screen comes. Where the text login is kept, it is that, on
+# terminal 1. Elsewhere there is nothing else: the screen is tried again, after
+# 5 s and then every 30 s at most, without the lock while it waits.
+fall_back() {
+  ask_to_come_forward
+  if keeps_text_login; then
+    text_login
+    to_terminal_1
+    in_sight
+    exit 0
+  fi
+  pause=5
+  while :; do
+    flock -u 9
+    sleep "$pause"
+    pause=$((pause * 2))
+    [ "$pause" -le 30 ] || pause=30
+    flock -w 60 9 || exit 1
+    ask_to_come_forward
+    bring
+  done
+}
+
 if [ "$name" = -failed ]; then
-  # OnFailure= also follows a stop that did not end well.
-  [ "$(systemctl show -P Result $greeter)" = start-limit-hit ] ||
-    [ "$(systemctl show -P Result $setup)" = start-limit-hit ] || exit 0
+  # OnFailure= also follows a stop that did not end well. A run of this that was
+  # cut short (TimeoutStartSec=) has a mark: bring() resets the unit's result,
+  # which the run after it would ask.
+  mark=
+  { read -r mark </run/rouge-screen.failed; } 2>/dev/null
+  [ "$(systemctl show -P Result $greeter)" != start-limit-hit ] || mark=$greeter
+  [ "$(systemctl show -P Result $setup)" != start-limit-hit ] || mark=$setup
+  [ -n "$mark" ] || exit 0
   echo "rouge-screen: the screen ended again and again"
   name=
-  [ "$(systemctl show -P Result $setup)" != start-limit-hit ] || screen=$setup
+  screen=$mark
+  echo "$screen" >/run/rouge-screen.failed
   ! waiting || bring
-  text_login
-  ask_to_come_forward
-  chvt 1
-  exit 0
+  fall_back
 fi
 
 # The sign-in screen comes only where it is asked for, by the credential
@@ -221,10 +348,11 @@ fi
 # presence is read. 50-rouge-screen.conf asks the same.
 if [ ! -e /run/credentials/@system/rouge.test.greeter ] &&
    [ ! -e /run/credentials/@encrypted/rouge.test.greeter ]; then
+  [ -z "$name" ] || ask_to_come_forward
   text_login
   shown
   # At the start terminal 1 is in front already, and a later card changes nothing.
-  [ -z "$name" ] || { ask_to_come_forward && chvt 1; }
+  [ -z "$name" ] || to_terminal_1
   exit 0
 fi
 
@@ -245,10 +373,10 @@ if [ -n "$late" ] && ! card; then
   # No driver's card came. The kernel does not load the firmware's framebuffer
   # by itself.
   card any || { modprobe simpledrm && udevadm settle -t 5; }
-  card any || { text_login; exit 0; }
+  card any || { ! keeps_text_login || text_login; exit 0; }
 elif [ -z "$late" ] && ! card any; then
   # Nothing to draw on yet: the card's event or the timer comes back here.
-  [ -z "$name" ] || { text_login; ask_to_come_forward && chvt 1; }
+  [ -z "$name" ] || ! keeps_text_login || fall_back
   exit 0
 fi
 
@@ -301,9 +429,16 @@ if [ -x /usr/libexec/rouge-setup/program ] && [ ! -e "${ROUGE_SETUP_UNLESS:-/non
           echo "This computer holds part of an account it does not know. Restart it; if this stays, it has to be reset." \
             >/run/issue.d/50-rouge-no-account.issue
           systemctl stop $greeter
-          text_login
-          ask_to_come_forward
-          chvt 1
+          ! keeps_text_login || fall_back
+          # No text login, and an empty sign-in screen would say nothing: it
+          # stays stopped. A display that comes where no screen was ever shown
+          # makes a failed start of it.
+          while [ ! -e /run/rouge-screen.shown ]; do
+            flock -u 9
+            sleep 30
+            flock -w 60 9 || exit 1
+            ! waiting || cannot_start
+          done
           exit 0
         fi
         ;;
@@ -323,8 +458,5 @@ if [ -x /usr/libexec/rouge-setup/program ] && [ ! -e "${ROUGE_SETUP_UNLESS:-/non
 fi
 
 bring
-echo "rouge-screen: the text login instead"
-text_login
-ask_to_come_forward
-chvt 1
-exit 0
+echo "rouge-screen: $screen did not come"
+fall_back

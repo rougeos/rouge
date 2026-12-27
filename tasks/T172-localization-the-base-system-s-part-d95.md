@@ -1,11 +1,11 @@
 ---
 id: T172
 title: Localization, the base system's part (D95, D154)
-status: queued
-owner: os coordinator
+status: in-progress
+owner: t172-languages
 area: os
 created: 2026-12-18
-updated: 2026-12-27T02:43Z
+updated: 2026-12-27T14:30Z
 ---
 
 ## Goal
@@ -33,3 +33,21 @@ The OS owes:
 - 2026-12-27T02:43Z Chinese and Korean come with the first release, without a download, as relayed by Kit from the owner on 2026-12-27. The full list is asked in T1923, and Kit writes the record (Q153).
   - What it means here once it is answered: the fonts for Chinese, Japanese and Korean, today only in the test image, go into the images for people; the locales of the list; and an engine for typing each language.
   - The engines are Kit's page (T1922): it says what each needs from the base. This task starts after both.
+- 2026-12-27T14:16Z assigned: t172-languages
+- 2026-12-27T14:16Z started
+- 2026-12-27T14:24Z Languages, items 1 to 3 of the brief, pushed on base/languages for one full run.
+  - Which 'Done when' items are true: item 2 is, item 5 nearly, item 1 in part; items 3 and 4 are missing.
+  - Fonts: Noto CJK (93 MB, 70 MB compressed) and the other Noto fonts (112 MB, 37 MB compressed) go into every image. Noto CJK alone would also draw English and French.
+  - Found: Spanish in Ecuador and English in the Seychelles are missing from the platform's locales, by a mistake in its build. An element of ours adds the two; the running list for upstream has the row.
+  - A new check of fonts and regions, language by language. It fails with Noto CJK taken away (tried in the development image).
+- 2026-12-27T14:25Z The coordinator's answer: both Noto sets go in every image now. The reason is in os/docs/fonts.md (Markdown only, so no new run).
+  - Next: a page on item 1, the person's ordered languages and region, before any code.
+- 2026-12-27T14:27Z The page on a person's languages and region is written, for the coordinator to read before any code.
+  - Seen in the development image: with English first and German second in LANGUAGE, programs answer in German; so the list ends at the first English.
+  - One LC_ variable that names a locale the image lacks turns a whole program to plain English.
+  - systemd's sign-in module can set all of it from the user record we already give it.
+- 2026-12-27T14:28Z The page on a person's languages and region is read and agreed on our side; its words went to the desktop's coordinator. No code before the answer.
+- 2026-12-27T14:30Z The page has what a sandboxed app and a dev environment see.
+  - Tried with one app from Flatpak, words in German: with formats of French Switzerland and French never fetched, the whole app is in English.
+  - Repair, tried too: name the language in Flatpak's extra-languages at the change and update; 22 s, 117 MB for French, and the app is right.
+  - So the app service gets a small piece of work beside the account service's. No code until Kit has answered.

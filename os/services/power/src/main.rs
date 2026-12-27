@@ -22,8 +22,8 @@ use std::time::Duration;
 use tokio::signal::unix::{SignalKind, signal};
 use tokio::sync::{mpsc, oneshot, watch};
 
+use rouge_peer::log;
 use rouge_power::engine::{HardwareCapabilities, PowerEngine};
-use rouge_power::log;
 use rouge_power::logind::{DesiredHardwareTargets, LogindEvent, spawn_logind_writer_task};
 use rouge_power::policy::{self, Preferences};
 use rouge_power::profiles::{HardwareProfile, load_profile_for_machine};

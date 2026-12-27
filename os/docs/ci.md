@@ -32,7 +32,7 @@ A push to a work branch runs every job (about 50, 45 to 60 minutes) unless its h
 | Word | Runs, beside the x86_64 image (which always runs) |
 | --- | --- |
 | `[integrity]` | the integrity tests (`integrity.yml`, both halves) |
-| `[integrity:T1,tamper-2]` | only those integrity tests or groups (`os/tests/integrity_groups.py`); an unknown name fails the run at its first job |
+| `[integrity:T1,tamper-2]` | only those integrity tests or groups (`os/tests/integrity_groups.py`); an unknown name fails the run at its first job. NW0, a measurement of 15 minutes that judges nothing, runs only when it is named here or in a run by hand (`only=NW0`), never in a full run |
 | `[updates]` | the update tests (`updates.yml`) |
 | `[accounts]` | the accounts tests (`accounts.yml`) |
 | `[lint]` | the lint and measurements of the x86_64 images (of both architectures, with `[aarch64]`) |
@@ -151,6 +151,7 @@ The group `graphics` (`os/tests/integrity_groups.py`) boots its own machines for
 | G8, recorded from G7's machine (T519, T557, T633): Files' files before the session, its unit at sign-in, `gio mime` and `gio open /usr` (refused, no window), two Activate calls and the opener's start, its stop with the session, in the next session `gio open` of a folder in its Home with the window's saved row, and at that session's end (after G10) a cold start by the bus with its two launch trace lines printed | the cold start 2 s (base run 51263598847); the rest not measured yet: by its waits, about a minute when Files answers (10 s of them for the refused open), and at most about 6.5 minutes when it does not (60 s for its name at sign-in, 30 s for its window, 15 s for its stop, 60 s for its name in the next session, 30 s for the open's window, and for the cold start 15 s for the stop, 30 s for the window and 30 s for the trace lines) |
 | G11, recorded from G7's machine in its first session (T675): the picture helper as the signed-in user, its answers and errors, a probe in each decoder's place, a unit that forbids sandboxes, and what is left once a request ends | about 2 s of checks, and the script's way in by the serial console |
 | G13, recorded from G7's machine in its first session (T896): who may set the keyboard's light, ten calls on the system bus | not timed apart: the whole group with G7 alone, G13 in it, was 244 s of tests (base run 51381556377) |
+| G16, recorded from G7's machine in its first session (T897): the networks, asked for by the signed-in person and by an administrator who types the right password: six calls and each of NetworkManager's rights, with polkit's agent beside each; 5 s of listening to the bus while root turns a virtual radio off and on. And, in its second session, what a sandboxed app hears from the portal | not measured on an image yet; 11 s in a container, without the radio |
 | G8's temporary folders (T657): two apps more, each `app-*.service`'s `TMPDIR` and folder read, the two stopped | 3 s, of which 2 s are its own wait (base run 51275291637) |
 | G8's folders of an app of the image (T756), after G10: the launcher alone, then the apps that run | 3.0 s and 4.3 s (base run 51465745011) |
 | G8's comparison (T704): Files as main last published it fetched from the registry before G7's machine starts, then as many starts of it and of the image's own as fit in two minutes (five at least, forty at most), taking turns, after one uncounted start of each | 84 s for forty starts a side, and 5 s for the fetch (44 MB), on a runner (run 51388144426) |
@@ -193,6 +194,7 @@ A computer with the TEST/dev image takes from `ghcr.io/rougeos/rouge-dev` only w
 - On `main`, the job `dev sign` writes the index, signs it and both images (`os/tools/dev-publish sign`; only the two digests that the run's dev jobs pushed), and reads them back with the policy inside the images (`verify`). `dev tag` needs it, so `latest` and the version tag do not move without a signature. A run whose tests failed is still signed: a signature says who published an image, and the tags say which one passed.
 - The private key and its passphrase are the secrets `DEV_IMAGE_KEY` and `DEV_IMAGE_KEY_PASSPHRASE` of the environment `dev-image-signing`, which admits runs of `main` only. `dev sign` is the one job that names it.
 - On a branch, `dev tag`'s rehearsal signs against its own registry with a key it makes, after checking that the unsigned image is refused.
+- A hardware variant's image (`rouge-dev:apple`, task T1877; [hardware-variant.md](hardware-variant.md)) is signed and read back by the same job, by the digest that `variant dev` pushed.
 - The read-back asks key by key: the runner's skopeo (1.13) does not know `keyPaths`, which the image's own does.
 - To change keys: publish an image that holds the new public key beside the old one, signed with the old; sign with the new one only once the computers have it.
 
@@ -346,13 +348,13 @@ The products job (`image-products-x86_64`) saves nothing. It now also reads the 
 
 ## A test job's time limit
 
-A test job is ended at about three times its longest measured part: accounts 75 minutes (longest part 24), updates 100 (34), integrity 90 (28). The limits were 355, 240 and 180, from when each was one long job.
+A test job is ended at about three times its longest measured part: accounts 75 minutes (longest part 24), updates 115 (38), integrity 90 (28). The limits were 355, 240 and 180, from when each was one long job.
 
 Why: on 2026-12-22 the containers part of the accounts tests, which takes 7 minutes, ran for 46 on `main` until GitHub lost the runner. It left no log, and with the old limit a runner that stayed up would have held the run for six hours.
 
 When a part grows past a third of its limit, the limit moves with it, in the same commit, with the new measurement here.
 
-Part IG of the updates tests (`rouge-install` into given partitions, task T1876) takes 22 minutes, 15 of them the test itself (run 52059647869). It is a part of its own because part IC already takes 18 (run 51834215772).
+Part IG of the updates tests (`rouge-install` into given partitions, task T1876, and the second system of a stick, T1759) takes 22 to 26 minutes for the tests themselves and 30 to 38 in all, by the runner it gets (runs 52082680008, second attempt, and 52088969266). It is a part of its own because part IC already takes 18 (run 51834215772).
 
 A job that fails with "the hosted runner lost communication" has no log to read. It is run again once by itself (`gh run rerun RUN --failed`). If the same part is lost a second time, it is a fault of the test (memory or a hang) and gets a task.
 

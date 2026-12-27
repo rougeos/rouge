@@ -27,13 +27,13 @@ on:
   # no run (the pattern with `!`).
   push:
     branches: [main, 'base/**']
-    paths: [os/**, '!os/**/*.md', .github/workflows/base.yml, .github/workflows/integrity.yml, .github/workflows/accounts.yml, .github/workflows/updates.yml, .github/workflows/lab.yml, .github/workflows/dev.yml]
+    paths: [os/**, '!os/**/*.md', .github/workflows/base.yml, .github/workflows/integrity.yml, .github/workflows/accounts.yml, .github/workflows/updates.yml, .github/workflows/lab.yml, .github/workflows/dev.yml, .github/workflows/variant-publish.yml]
   # Pull requests, forks included, build and test with the read-only token
   # and no secrets (there are none). They may restore our cache but never
   # save to it (OWN_CACHE_SAVE below), so a pull request cannot put
   # artifacts in front of main's builds.
   pull_request:
-    paths: [os/**, '!os/**/*.md', .github/workflows/base.yml, .github/workflows/integrity.yml, .github/workflows/accounts.yml, .github/workflows/updates.yml, .github/workflows/lab.yml, .github/workflows/dev.yml]
+    paths: [os/**, '!os/**/*.md', .github/workflows/base.yml, .github/workflows/integrity.yml, .github/workflows/accounts.yml, .github/workflows/updates.yml, .github/workflows/lab.yml, .github/workflows/dev.yml, .github/workflows/variant-publish.yml]
   workflow_dispatch:
     inputs:
       kernel:
@@ -72,6 +72,10 @@ on:
         type: choice
         options: [none, pages16k, apple]
         default: none
+      variant-publish:
+        description: 'With variant apple: publish its development image as ghcr.io/rougeos/rouge-dev:apple (task T1877); off main, a rehearsal'
+        type: boolean
+        default: false
       variant-only:
         description: 'With a variant: run its job alone (and the plan), no other image, lint or test (task T320)'
         type: boolean
@@ -297,6 +301,11 @@ jobs:
     - &src-dev-publish
       name: Self-test of os/tools/dev-publish
       run: python3 -I os/tools/dev-publish self-test
+    # The Mac's published image holds no firmware of Apple's or of its radio
+    # chips' maker (D186, task T1877), on made-up images.
+    - &src-mac-firmware-check
+      name: Self-test of os/tools/mac-firmware-check
+      run: python3 -I os/tools/mac-firmware-check self-test
     - &src-dev-start-py
       name: Self-test of os/tests/dev-start.py
       run: python3 -I os/tests/dev-start.py self-test
@@ -1344,7 +1353,8 @@ jobs:
   # seal-image. Uploaded unsealed, with the sealing tools, as
   # image-VARIANT-aarch64, the same two files as image-aarch64, so that
   # `os/tools/mac-vm make RUN_ID --artifact image-VARIANT-aarch64` starts
-  # it. Nothing is published.
+  # it. This job publishes nothing; with `variant-publish` the jobs
+  # variant-dev, dev-sign and variant-tag below publish what it built.
   variant-aarch64:
     name: variant ${{ inputs.variant }} (aarch64)
     # plan: for the version (task T325), the same as the run's other images.
@@ -1584,6 +1594,32 @@ jobs:
         echo "initramfs_required=$req" | tee out/initramfs-variant.txt
         python3 -I os/tools/initramfs-check --required "$req" \
           --modules-dep /tmp/modules.dep --modules-builtin /tmp/modules.builtin --list out/initramfs-files-variant.txt /tmp/initramfs.img | tee -a out/initramfs-variant.txt
+    # For the publishing job (task T1877): what the two sources of firmware
+    # hold, which the image it pushes is read against.
+    - name: The firmware the image may hold
+      if: inputs.variant == 'apple' && inputs.variant-publish
+      run: |
+        # Every element of freedesktop-sdk that puts files in usr/lib/firmware
+        # (an image with another one fails the check, which says the path).
+        sources=(sdk:linux-firmware sdk:sof-firmware sdk:wireless-regdb-bin avd:variants/apple/avd-fw.bst)
+        args=()
+        for s in "${sources[@]}"; do
+          e=${s#*:}; [ "${s%%:*}" = avd ] || e=freedesktop-sdk.bst:components/$e.bst
+          dir=.fw-$(basename "$e" .bst)
+          sudo -E os/tools/bst-fetch-retry $BST --option variant "${VARIANT}" build "$e"
+          sudo -E $BST --option variant "${VARIANT}" artifact checkout --deps none --directory "/src/$dir" "$e"
+          args+=("${s%%:*}=os/$dir")
+        done
+        sudo python3 -I os/tools/mac-firmware-check allowed "${args[@]}" > out/firmware-allowed.txt
+        sudo rm -rf os/.fw-*
+        wc -l out/firmware-allowed.txt
+    - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+      if: inputs.variant == 'apple' && inputs.variant-publish
+      with:
+        name: firmware-allowed-${{ inputs.variant }}
+        path: out/firmware-allowed.txt
+        retention-days: 5
+        if-no-files-found: error
     - name: Seal with throwaway TEST keys
       run: |
         os/tools/test-keys "$RUNNER_TEMP/keys"
@@ -1676,6 +1712,7 @@ jobs:
     - *src-accounts-table
     - *src-kit-module
     - *src-dev-publish
+    - *src-mac-firmware-check
     - *src-dev-start-py
     - *src-rouge-update
     - *src-initramfs-check
@@ -2058,6 +2095,18 @@ jobs:
             | sed "s/^/$v: /" | tee -a out/image-${{ matrix.arch }}.txt
           [ "${PIPESTATUS[0]}" = 0 ] || { echo "$v: a removed file is back, or a needed one is gone (os/tools/image-absent)" >&2; exit 1; }
         done
+    # Nothing of the test session or of a development image in a product image
+    # (os/files/product-absent, task T1915): the listed paths, and test options
+    # in units, drop-ins, environment files and scripts.
+    - name: Nothing of a test image in the product images
+      run: |
+        for v in $PRODUCTS; do
+          sudo podman run --rm --network none -v "$PWD/os/tools/product-absent:/tmp/product-absent:ro" \
+            -v "$PWD/os/files/product-absent:/tmp/product-absent.list:ro" -e LIST=/tmp/product-absent.list \
+            localhost/$v:${{ matrix.arch }} /bin/bash /tmp/product-absent image / 2>&1 \
+            | sed "s/^/$v: /" | tee -a out/image-${{ matrix.arch }}.txt
+          [ "${PIPESTATUS[0]}" = 0 ] || { echo "$v: something of a test image is in it (os/tools/product-absent)" >&2; exit 1; }
+        done
     # The picture of start-up (T217, D424): every image holds it, and the
     # product images alone start quietly, so that it stays on screen. The
     # signed start file is checked at sealing and in integrity.yml. A step of
@@ -2344,18 +2393,39 @@ jobs:
   # than 30 days pruned (os/tools/dev-publish). Anywhere else, the
   # rehearsal: the same steps against a registry on this runner, the
   # Release and the pruning printed, not done. One at a time across runs.
+  # A hardware variant's development image (task T1877; today the Mac's, D187):
+  # only after its variant job and the lint of the sources passed, and only
+  # with our kernel and account service, as the generic one is published.
+  variant-dev:
+    needs: [plan, lint-sources, variant-aarch64]
+    if: >-
+      github.event_name == 'workflow_dispatch' && inputs.variant == 'apple' && inputs.variant-publish
+      && inputs.kernel == 'rouge' && inputs.accounts-service == 'own'
+    permissions:
+      contents: read
+      actions: read
+      packages: write
+    uses: ./.github/workflows/variant-publish.yml
+    with:
+      run-id: ${{ github.run_id }}
+      variant: ${{ inputs.variant }}
+      version: ${{ needs.plan.outputs.version }}
+
   # The signature the TEST/dev image asks of its updates (task T1546, spec 21
   # section 8): the index rouge-dev:SHA and each of its images, before any tag
   # a computer follows moves (dev-tag needs this job). Only this job names the
   # environment dev-image-signing, whose secrets GitHub hands to runs of main
   # alone; on any other ref it is skipped, so the environment is never asked
   # for. A branch's rehearsal signs in dev-tag with a key made there.
+  # It also signs a hardware variant's image that variant-dev pushed (task
+  # T1877), by the digest that job gave.
   dev-sign:
     name: dev sign
-    needs: [dev-x86_64, dev-aarch64]
+    needs: [dev-x86_64, dev-aarch64, variant-dev]
     if: >-
       always() && !cancelled() && github.ref == 'refs/heads/main'
-      && needs.dev-x86_64.result == 'success' && needs.dev-aarch64.result == 'success'
+      && ((needs.dev-x86_64.result == 'success' && needs.dev-aarch64.result == 'success')
+          || needs.variant-dev.result == 'success')
     environment: dev-image-signing
     runs-on: ubuntu-24.04
     timeout-minutes: 30
@@ -2366,6 +2436,9 @@ jobs:
       index: ${{ steps.sign.outputs.index }}
     env:
       SHA: ${{ github.sha }}
+      GENERIC: ${{ needs.dev-x86_64.result == 'success' && needs.dev-aarch64.result == 'success' }}
+      VARIANT_DIGEST: ${{ needs.variant-dev.result == 'success' && needs.variant-dev.outputs.digest || '' }}
+      VARIANT: ${{ inputs.variant }}
     steps:
     - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
     - name: Sign rouge-dev:${{ github.sha }} and its images with the TEST key
@@ -2386,9 +2459,14 @@ jobs:
           printf '%s\n' "$DEV_IMAGE_KEY" > "$d/key"
           printf '%s\n' "$DEV_IMAGE_KEY_PASSPHRASE" > "$d/passphrase" )
         unset DEV_IMAGE_KEY DEV_IMAGE_KEY_PASSPHRASE
-        os/tools/dev-publish index ghcr.io/rougeos/rouge-dev "$SHA" | tee index.txt
-        os/tools/dev-publish sign ghcr.io/rougeos/rouge-dev "$SHA" "$d/key" "$d/passphrase" "$X86_64" "$AARCH64"
-        echo "index=$(tail -1 index.txt | sed 's/.* @ \([^ ]*\) .*/\1/')" >> "$GITHUB_OUTPUT"
+        if [ "$GENERIC" = true ]; then
+          os/tools/dev-publish index ghcr.io/rougeos/rouge-dev "$SHA" | tee index.txt
+          os/tools/dev-publish sign ghcr.io/rougeos/rouge-dev "$SHA" "$d/key" "$d/passphrase" "$X86_64" "$AARCH64"
+          echo "index=$(tail -1 index.txt | sed 's/.* @ \([^ ]*\) .*/\1/')" >> "$GITHUB_OUTPUT"
+        fi
+        if [ -n "$VARIANT_DIGEST" ]; then
+          os/tools/dev-publish sign ghcr.io/rougeos/rouge-dev "$SHA-$VARIANT" "$d/key" "$d/passphrase" "$VARIANT_DIGEST"
+        fi
     - name: Delete the private key
       if: always()
       run: |
@@ -2399,7 +2477,12 @@ jobs:
         INDEX: ${{ steps.sign.outputs.index }}
       run: |
         set -o pipefail
-        sudo -E os/tools/dev-publish verify ghcr.io/rougeos/rouge-dev "$INDEX" | tee -a "$GITHUB_STEP_SUMMARY"
+        if [ "$GENERIC" = true ]; then
+          sudo -E os/tools/dev-publish verify ghcr.io/rougeos/rouge-dev "$INDEX" | tee -a "$GITHUB_STEP_SUMMARY"
+        fi
+        if [ -n "$VARIANT_DIGEST" ]; then
+          sudo -E os/tools/dev-publish verify ghcr.io/rougeos/rouge-dev "$VARIANT_DIGEST" | tee -a "$GITHUB_STEP_SUMMARY"
+        fi
 
   dev-tag:
     name: dev tag
@@ -2573,6 +2656,40 @@ jobs:
     - name: One page
       if: always()
       run: cat out/summary.md >> "$GITHUB_STEP_SUMMARY" 2>/dev/null || true
+
+  # The variant's tags (task T1877), after its image is signed and read back:
+  # `apple-VERSION`, then `apple`, never backwards (os/tools/lab-tag), one run
+  # at a time. A branch's rehearsal does this in variant-dev.
+  variant-tag:
+    name: variant tag
+    needs: [lint-sources, variant-aarch64, variant-dev, dev-sign, plan]
+    if: >-
+      always() && !cancelled() && github.ref == 'refs/heads/main'
+      && needs.variant-dev.result == 'success' && needs.dev-sign.result == 'success'
+    concurrency:
+      group: rouge-variant-tag
+      cancel-in-progress: false
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    permissions:
+      contents: read
+      packages: write
+    env:
+      VARIANT: ${{ inputs.variant }}
+    steps:
+    - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+    - name: Prepare runner
+      run: command -v skopeo >/dev/null || os/tools/ci-apt-install skopeo
+    - name: Move the variant's tags, or say why not
+      env:
+        GH_TOKEN: ${{ github.token }}
+        NEEDS: ${{ toJSON(needs) }}
+        DIGEST: ${{ needs.variant-dev.outputs.digest }}
+        VERSION: ${{ needs.plan.outputs.version }}
+      run: |
+        set -o pipefail
+        os/tools/dev-publish variant-steps ghcr.io/rougeos/rouge-dev "$VARIANT"
+        os/tools/lab-tag --profile "$VARIANT" move "$GITHUB_SHA" "$DIGEST" "$VERSION" | tee -a "$GITHUB_STEP_SUMMARY"
 
   accounts:
     needs: [image-x86_64, plan]
