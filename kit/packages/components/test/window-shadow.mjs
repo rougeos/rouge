@@ -5,7 +5,7 @@
 //
 // - Outside: the plate is darker below the window than at its own corner, where no shadow reaches,
 //   for a window that is opaque and for one made of the material, the same for both. A window
-//   without its shadow (a box that clips its content loses it) fails here.
+//   without its shadow fails here.
 // - Inside: a window made of the material is the color of the same material alone, with no shadow.
 //   A shadow painted under the window, and seen through it, fails here.
 // The exit status is the number of failed checks.

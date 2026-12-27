@@ -114,7 +114,8 @@ export interface WindowFrameProps {
 // Style.
 //
 
-// The shadow is on an outer box: the frame clips its content, and a clipped box clips its shadow.
+// The shadow is on an outer box: the frame clips its content, and a clipped box lost its shadow until
+// T1047.
 // A window's material (WindowChromeContext) is on that box too, not on the frame: a shadow is kept
 // out from under the box that casts it only by that box's own fill, and seen through the frame's
 // it darkened the material (T490).
