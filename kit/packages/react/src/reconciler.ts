@@ -17,6 +17,7 @@ import { goesOnAfterErrors } from "./errors.ts";
 import { runQuitRequest } from "./unfinishedWork.ts";
 import { sayUnknownStyleKeys } from "./styleKeys.ts";
 import { PictureScale, setDisplayScale } from "./displayScale.ts";
+import { setMotionReduced } from "./motionReduced.ts";
 import { setFocusedField, type FieldEdit } from "./focusedField.ts";
 import { hearPassword, leavePasswordField, setPasswordField, wirePassword, type Password, type PasswordField } from "./password.ts";
 import { elementOf, surfaceOf, type Surface } from "./surfaces.ts";
@@ -1234,6 +1235,7 @@ function handle(m: any, traced = false) {
   if (m.t === "cuttext") return answerCutText(m.req, m.text === undefined ? undefined : { text: m.text, rect: m.rect });
   if (m.t === "displayscale") return setDisplayScale(m.scale, m.root);
   if (m.t === "commandkey") return commandLogoChanged();
+  if (m.t === "motionreduced") return setMotionReduced(m.on);
   if (m.t === "edits") {
     const node = nodes.get(m.id);
     return setFocusedField(node && { can: m.can ?? [], edit: (edit) => native.edit(node, edit) }, m.root);
