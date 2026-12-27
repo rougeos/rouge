@@ -251,7 +251,7 @@ The test image needs cuts at exact steps (section 12). If `/run/rouge/accounts/t
 - No other field and no user name: it is the account that this connection made.
 - The setup has 5 minutes after `done` to begin the line; from its first byte on, line and password arrive whole within 10 s. Neither time runs while the computer sleeps.
 - The lines `{"step":…}` (`checking`, `starting`, `showing`) come first, then one of `done`, `wrong` or `early` (with `seconds`), `busy`, `failed` (with `at`: `start`, `ready`, `front`, `frame`), `unavailable` (with `reason`).
-- A second `signin` line gets nothing but the closed connection. A connection closed before `starting` takes the try back.
+- A second `signin` line gets nothing but the closed connection. A connection closed before the session is brought forward takes the try back, and the setup still ends.
 - When `state` answers `not-new`, the service ends the installed system's setup, not the stick's screens: an answer that was lost leaves no setup that nothing would end.
 - Every line of this socket is in `os/accounts/first-account.jsonl`, which the service's tests and the setup program's read.
 
