@@ -43,37 +43,53 @@ interface Table {
 
 const GROUP = "Desktop/Notices";
 
-const APPS = [
-  "Chat", "Mail", "Calendar", "Sketch", "Photos", "Files", "Music", "Notes", "Weather", "Tasks", "Maps", "Podcasts",
-] as const;
+// Each app's own words. Today is Sunday, 9:41 AM, as the bar's clock says; a time of another day is
+// its name.
+const APPS = {
+  Messages: [["Mia", "Lunch at noon? The place by the river has a table outside, and Ben would come too."], ["Ben", "Running ten minutes late, start without me."], ["Harbor weekend", "Sam: who is bringing the tent?"]],
+  Mail: [["Invoice for March", "The studio sent the invoice you asked for."], ["Your tickets", "Two seats for Friday, row 8. Show them at the door."], ["Re: Floor plan", "Looks good to me, with one question about the stairs."]],
+  Calendar: [["Design review in 10 minutes", "Room 2, or join from your desk."], ["Dentist tomorrow", "Monday at 8:30, Harbor Street."], ["Invitation from Sam", "Planning, Tuesday from 2 to 3 PM."]],
+  Photos: [["A new shared album", "Sam added 24 photos to Harbor weekend."], ["Import finished", "186 photos came from the camera."], ["A comment on your photo", "Mia: where was this taken?"]],
+  Files: [["Copy finished", "1.2 GB were copied to the drive."], ["Download finished", "handbook.pdf is in Downloads."], ["Shared with you", "Ben shared the folder Site photos."]],
+  Music: [["Playlist updated", "Mia added 3 songs to Road trip."], ["New from Evening Tide", "The album Harbor Lights is out."]],
+  Notes: [["Reminder", "Water the plants before you leave."], ["Shared note changed", "Sam edited Packing list."]],
+  Tasks: [["Due today", "Send the drawings to the builder."], ["Assigned to you", "Ben asks you to check the budget."]],
+  Weather: [["Rain from 3 PM", "Take a coat if you go out this afternoon."], ["Wind warning", "Strong wind on the coast tonight."]],
+  Maps: [["Time to leave", "25 minutes to Harbor Street with the traffic now."], ["Road closed", "The bridge is closed until Friday."]],
+  Podcasts: [["New episode", "Old Towns, part 4: the lighthouse."], ["Download finished", "3 episodes are ready for the train."]],
+  Sketch: [["Export finished", "12 drawings are in your Exports folder."], ["A new comment", "Mia commented on Entrance, version 3."]],
+} as const;
 
-const WORDS: readonly (readonly [string, string])[] = [
-  ["Mia", "Lunch at noon? The place by the river has a table outside, and Ben would come too."],
-  ["Invoice for March", "The studio sent the invoice you asked for."],
-  ["Design review in 10 minutes", "Room 2, or join from your desk."],
-  ["Export finished", "12 drawings are in your Exports folder."],
-  ["A new shared album", "Sam added 24 photos to Harbor weekend."],
-  ["Copy finished", "1.2 GB were copied to the drive."],
-];
+type App = keyof typeof APPS;
 
 const view = (id: number, app: string, title: string, body: string, time: string): NoticeView => ({
   id, kind: "app", app: `com.example.${app}`, posted: 1_000_000 - id, appName: app, icon: undefined, title, body, time,
   actions: [], isCritical: false, isUnread: false, isOpenable: true,
 });
 
-const made = (id: number, app: number, words: number, time: string): NoticeView => view(id, APPS[app % APPS.length]!, WORDS[words % WORDS.length]![0], WORDS[words % WORDS.length]![1], time);
+/** The `n`th of an app's notices. */
+const of = (id: number, app: App, n: number, time: string): NoticeView => {
+  const [title, body] = APPS[app][n % APPS[app].length]!;
+  return view(id, app, title, body, time);
+};
 
 const live = (v: NoticeView): Kept => ({ view: v, clearedAt: undefined });
 const cleared = (v: NoticeView, clearedAt: number): Kept => ({ view: v, clearedAt });
 
 const SOME: readonly Kept[] = [
-  live({ ...made(1, 0, 0, "9:41 AM"), isUnread: true }),
-  live(made(2, 2, 2, "9:30 AM")),
-  live(made(3, 3, 3, "8:55 AM")),
-  cleared(made(4, 1, 1, "8:12 AM"), 3),
-  cleared(made(5, 4, 4, "Mon"), 2),
-  cleared(made(6, 0, 5, "Mon"), 1),
+  live({ ...of(1, "Messages", 0, "9:41 AM"), isUnread: true }),
+  live(of(2, "Calendar", 0, "9:30 AM")),
+  live(of(3, "Sketch", 0, "8:55 AM")),
+  cleared(of(4, "Mail", 0, "8:12 AM"), 3),
+  cleared(of(5, "Photos", 0, "Sat"), 2),
+  cleared(of(6, "Files", 0, "Thu"), 1),
 ];
+
+/** Thirty over every app, each app's own notices in turn. */
+const many = (from: number, time: (i: number) => string): readonly NoticeView[] => {
+  const apps = Object.keys(APPS) as App[];
+  return Array.from({ length: 30 }, (_, i) => of(from + i, apps[i % apps.length]!, Math.floor(i / apps.length), time(i)));
+};
 
 const LONG_TITLE = "Quarterly planning for the harbor project moved to Thursday afternoon";
 const LONG_BODY = "Please read the three attached drafts before then, the second one in particular, since the budget in it has changed twice since the last time we met about it.";
@@ -82,16 +98,16 @@ const CASES: Readonly<Record<Case, readonly Kept[]>> = {
   some: SOME,
   none: SOME.filter(row => row.clearedAt === undefined),
   all: SOME.map((row, i) => cleared(row.view, 10 - i)),
-  // Thirty of each, over every app, so that both lists are longer than the screen.
+  // Thirty of each, so that both lists are longer than the screen.
   thirty: [
-    ...Array.from({ length: 30 }, (_, i) => live(made(i + 1, i, i, "9:30 AM"))),
-    ...Array.from({ length: 30 }, (_, i) => cleared(made(i + 31, i, i + 1, "Mon"), 30 - i)),
+    ...many(1, i => `${9 - Math.floor(i / 12)}:${40 - (i % 12) * 3} AM`).map(live),
+    ...many(31, i => (i < 20 ? `${8 - Math.floor(i / 10)}:${50 - (i % 10) * 4} AM` : i < 28 ? "Sat" : "Thu")).map((v, i) => cleared(v, 30 - i)),
   ],
   long: [
-    live(view(1, "Harbor Planning and Scheduling Assistant", LONG_TITLE, LONG_BODY, "12:48 PM")),
-    cleared(view(2, "Chat", LONG_TITLE, LONG_BODY, "12:12 PM"), 2),
-    cleared(view(3, "Chat", "Mia", "", "Mon"), 1),
-    cleared(view(4, "Mail", "Unbrokenfilenameofaveryimportantdocumentfinalversion2.pdf", "Attached.", "Sep 28"), 3),
+    live(view(1, "Harbor Planning and Scheduling Assistant", LONG_TITLE, LONG_BODY, "9:12 AM")),
+    cleared(view(2, "Mail", LONG_TITLE, LONG_BODY, "8:40 AM"), 2),
+    cleared(view(3, "Messages", "Mia", "", "Sat"), 1),
+    cleared(view(4, "Files", "Unbrokenfilenameofaveryimportantdocumentfinalversion2.pdf", "Downloaded.", "Thu"), 3),
   ],
 };
 
@@ -113,11 +129,7 @@ const ABOUT: Readonly<Record<WayIn, string>> = {
   heading: "B: a clock button beside Clear All, only when something was cleared. In reach at any length, but an icon to learn, and there on most days.",
 };
 
-const RULES = [
-  "A cleared one stays a day: a slip shows the same day, and what was meant to be gone is soon gone.",
-  "One you pressed is found there too. One that went after its week is not: nobody cleared it.",
-  "Its close button there removes it for good; there is no button for all of them, since they go in a day anyway. One that its app takes back is gone from both lists.",
-];
+const PRESSED = "One you pressed is found there too. One that went after its week is not: nobody cleared it.";
 
 //
 // Props.
@@ -327,7 +339,7 @@ const Round: FC = () => {
         <SegmentedControl label="Start with" options={CASE_OPTIONS} value={k.start} size="small" testID="cleared-case" onChange={start => setKnobs({ start })} />
       </Picker>
       <Note>{ABOUT[k.wayIn]}</Note>
-      {RULES.map(line => <Note key={line}>{line}</Note>)}
+      <Note>{PRESSED}</Note>
       <Desktop key={k.start} wayIn={k.wayIn} start={k.start} />
     </Page>
   );

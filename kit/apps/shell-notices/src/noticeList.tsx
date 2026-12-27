@@ -61,7 +61,6 @@ const HeadingControls = tiwi(Row)`
 
 // How long the cleared ones stay, said where they are.
 const Kept = tiwi.text`
-  px-1
   text-[11px]
   text-secondary
 `;
@@ -129,11 +128,11 @@ export const NoticeList: FC<NoticeListProps> = props => {
         <>
           <Heading ref={headingRef} key="cleared-heading" role="none">
             <HeadingControls role="none">
-              <IconButton label={t`Back to Notifications`} icon={chevronLeft} size="small" variant="light" isRound testID={`${testID}-back`} onPress={goBack} />
+              <IconButton label={t`Back to Notifications`} icon={chevronLeft} size="small" variant="light" testID={`${testID}-back`} onPress={goBack} />
               <HeadingText role="heading">{t`Recently Cleared`}</HeadingText>
             </HeadingControls>
+            <Kept>{t`Kept for a day`}</Kept>
           </Heading>
-          <Kept>{t`Kept for a day`}</Kept>
           <Items key="cleared" role="list" aria-label={t`Recently Cleared`} focusGroup testID={`${testID}-cleared`}>
             {cleared.map(notices => (
               <NoticeGroup

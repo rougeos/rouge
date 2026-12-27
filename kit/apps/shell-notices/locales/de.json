@@ -87,11 +87,11 @@
     "eNygzrNi": {
       "source": "Recently Cleared",
       "where": [
-        "src/noticeList.tsx:123",
-        "src/noticeList.tsx:133",
-        "src/noticeList.tsx:137",
-        "src/noticeList.tsx:157",
-        "src/noticeList.tsx:180"
+        "src/noticeList.tsx:122",
+        "src/noticeList.tsx:132",
+        "src/noticeList.tsx:136",
+        "src/noticeList.tsx:156",
+        "src/noticeList.tsx:179"
       ],
       "state": "draft",
       "translation": "Kürzlich entfernt"
@@ -99,9 +99,9 @@
     "iDNBZe9e": {
       "source": "Notifications",
       "where": [
-        "src/noticeList.tsx:123",
-        "src/noticeList.tsx:153",
-        "src/noticeList.tsx:166"
+        "src/noticeList.tsx:122",
+        "src/noticeList.tsx:152",
+        "src/noticeList.tsx:165"
       ],
       "state": "draft",
       "translation": "Mitteilungen"
@@ -109,7 +109,7 @@
     "5y9wkBt4": {
       "source": "Back to Notifications",
       "where": [
-        "src/noticeList.tsx:132"
+        "src/noticeList.tsx:131"
       ],
       "state": "draft",
       "translation": "Zurück zu den Mitteilungen"
@@ -117,7 +117,7 @@
     "aqsDdBZY": {
       "source": "Kept for a day",
       "where": [
-        "src/noticeList.tsx:136"
+        "src/noticeList.tsx:134"
       ],
       "state": "draft",
       "translation": "Bleibt einen Tag lang"
@@ -125,7 +125,7 @@
     "RUYsn0BH": {
       "source": "Clear All",
       "where": [
-        "src/noticeList.tsx:160"
+        "src/noticeList.tsx:159"
       ],
       "state": "draft",
       "translation": "Alle entfernen"
@@ -133,7 +133,7 @@
     "hG1UlXq-": {
       "source": "No Notifications",
       "where": [
-        "src/noticeList.tsx:164"
+        "src/noticeList.tsx:163"
       ],
       "state": "draft",
       "translation": "Keine Mitteilungen"
