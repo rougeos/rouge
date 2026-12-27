@@ -494,6 +494,31 @@ for name, blocked in [("the-folder", lambda a: a.folder), ("config", lambda a: o
     report(got == chosen({}), f"network.a-file-for-{name}-taken-away-is-nothing-set", got)
     helper.stop()
 
+# Another name that comes and goes in a watched parent has nothing read again. `config` is turned to
+# another folder, which the watch does not see, so that a read would tell another value.
+account = Network(is_made=False)
+config = os.path.dirname(account.folder)
+watched, other = os.path.join(account.home, "watched"), os.path.join(account.home, "other")
+os.rmdir(config)
+os.makedirs(watched)
+os.makedirs(os.path.join(other, "desktop"))
+with open(os.path.join(other, "desktop", "network.json"), "w") as f:
+    json.dump(off, f)
+os.symlink(watched, config)
+helper = Helper(account, family="network")
+os.symlink(other, config + ".new")
+os.rename(config + ".new", config)
+with open(os.path.join(watched, "beside"), "w"):
+    pass
+os.unlink(os.path.join(watched, "beside"))
+line = helper.next(0.7)
+report(line is None, "network.another-name-going-wakes-no-read", line)
+# The awaited name does: the watch above was on.
+os.mkdir(os.path.join(watched, "desktop"))
+got = helper.next()
+report(got == chosen(off), "network.the-awaited-name-is-heard", got)
+helper.stop()
+
 # A second person's choice is their own.
 first, second = Network(), Network()
 first.put(off)
