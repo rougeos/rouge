@@ -5,7 +5,7 @@ status: in-progress
 owner: t807-apps-service
 area: os
 created: 2026-12-27
-updated: 2026-12-27T04:58Z
+updated: 2026-12-27T05:14Z
 parent: T1071
 ---
 
@@ -73,3 +73,7 @@ The base makes the measurement. Apps looks at what it means for Files, for remov
   - One more small test, on a hosted machine and with a test file of our own: seven browsers are opened on a download, with each of the three Homes, to see where the file is afterwards (gh-52059639406).
 - 2026-12-27T04:58Z Downloads are counted apart, on the coordinator's word: that apps are not told where the person's Downloads folder is, is a fault of today's image whatever Home an app gets, and it is being repaired (T1958). It is no argument for one of the three Homes.
   - The seven browsers are opened on the same download once more with the folder named to them, to see whether each follows it (gh-52059775024).
+- 2026-12-27T05:14Z Downloads with the folder named to the app (gh-52059775024), the same with each of the three Homes:
+  - Firefox, Chromium and Zen saved the file in the person's Downloads at every start. Brave, LibreWolf and ungoogled-chromium open a Save dialog that proposes that folder.
+  - Waterfox first asks whether to open or to save, so its folder was not seen. No browser was seen to ignore it.
+  - X Minecraft Launcher: eight more rounds with each Home. Its first start shows a window in 0 of 8 rounds today, 2 of 8 with a Home that refuses, 3 of 8 with one of its own. The second start nearly always does. So that is chance, not the Home.

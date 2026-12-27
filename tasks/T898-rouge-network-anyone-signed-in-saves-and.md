@@ -5,7 +5,7 @@ status: in-progress
 owner: os-coordinator
 area: os
 created: 2026-12-23
-updated: 2026-12-27T04:29Z
+updated: 2026-12-27T05:07Z
 blocked: waiting for the owner's answer
 waiting: the owner
 parent: T197
@@ -101,3 +101,8 @@ Lean: 1
   - Leave holds with the network in range and when its base station goes and comes back. A password that was changed at the router is noticed after 22 to 25 seconds.
   - Three cases broke off by faults of the test, the way back to the old network among them. They are repaired, and only the radio test runs again on the same image (52056953676), with a base station that lets nobody in beside it.
   - The part that joins networks is begun; the skeleton is accepted and pushed.
+- 2026-12-27T05:07Z The second radio run (52056953676) has answered what was open.
+  - Leave holds against everything tried: the network in range, its base station back again, Wi-Fi off and on, another saved network near by.
+  - After a failed join the computer is back on its old network about 4 seconds later.
+  - A network that turns the computer away whatever the password ends as one that is not there; the service tells the two apart by its own list.
+  - The service now joins, leaves, looks around and says how things are: 30 tests of its own, and a trial against the real NetworkManager with our bus and polkit rules. Pushed for its tests on the image: NW4 to NW10, NW13, NW14, and one that the apps' service reads the file.
