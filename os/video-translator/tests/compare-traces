@@ -21,7 +21,7 @@ MAY_DIFFER = {
     "sps_max_latency_increase_plus1": NOT_IN_LIBVA + ". Given: 0, no limit",
 }
 HEAD = re.compile(r"^\s*\S.*-\d+\s+\[\d+\].*?: (v4l2_\w+): ?(.*)$")
-FIELD = re.compile(r"^\s*(\w+)[ :=]+(.*?)\s*$")
+FIELD = re.compile(r"^\s*([\w\[\]\.]+)[ :=]+(.*?)\s*$")
 
 
 def events(path):

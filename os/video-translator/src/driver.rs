@@ -2,7 +2,7 @@
 //! buffers and images, each known by a number.
 #![forbid(unsafe_code)]
 
-use crate::border::kernel::{sync, Media};
+use crate::border::kernel::{sync, Layout, Media};
 use crate::border::plain::Shared;
 use crate::decoder::{Decoder, Opened, Part, Picture};
 use crate::formats::{Film, Format, Refusal, Sent, Slice};
@@ -84,6 +84,8 @@ struct Surface {
     width: u32,
     height: u32,
     depth: u8,
+    /// The profile of the film that it was named for, if a film's opening named it.
+    profile: Option<i32>,
     /// Made when it is first needed.
     picture: Option<Arc<Picture>>,
     /// The film that last decoded into it.
@@ -122,21 +124,35 @@ struct Run {
     format: Box<dyn Format>,
     /// `None` after a fault: opened again with the next picture.
     queue: Option<Queue>,
-    layout_pitch: u32,
-    layout_height: u32,
-    layout_size: u32,
+    layout: Layout,
     current: Option<(u32, Sent, Vec<Vec<u8>>)>,
     /// Those that the decoder took.
     pictures: u64,
+    /// The player closed it, and all its pictures are done.
+    is_over: bool,
 }
 
 impl Run {
-    /// Gives up the decoder. The next picture opens it again.
-    fn close(&mut self, patience: Duration) {
-        if let Some(queue) = self.queue.take() {
-            queue.close(patience);
-        }
+    /// Gives up the decoder. The next picture opens it again. Tells whether all pictures were done.
+    fn close(&mut self, patience: Duration) -> bool {
+        self.queue.take().is_some_and(|it| it.close(patience))
     }
+}
+
+/// What the decoder must be open for to decode into a surface: the surface's own width, height and
+/// depth, or the size that the film states, if that is a little larger (1088 rows for 1080). `None`
+/// if the picture cannot be meant for this surface.
+fn film_for(film: &Film, surface: (u32, u32, u8), own: Option<(u32, u32)>) -> Option<Film> {
+    let (width, height, depth) = surface;
+    let own = own.unwrap_or((width, height));
+    // No format's blocks are larger than 64. Beyond that it is another film's surface.
+    let fits = own.0 <= width.next_multiple_of(64) && own.1 <= height.next_multiple_of(64);
+    fits.then(|| Film {
+        width: width.max(own.0),
+        height: height.max(own.1),
+        depth,
+        ..*film
+    })
 }
 
 impl Drop for Run {
@@ -168,15 +184,20 @@ impl Run {
         } = decoder.open(&film)?;
         say(format_args!("open for {film:?}: {layout:?}"));
         let queue = Queue::new(video, media).map_err(|_| Status::ResolutionNotSupported)?;
+        // The pictures' memory comes from a second opening, beside the one that decodes. If that
+        // does not work, the player must know now.
+        let picture = decoder.picture(&film)?;
+        if picture.layout != layout {
+            return Err(Refusal::Decoder("the same layout twice").into());
+        }
         Ok(Run {
             film,
             format,
             queue: Some(queue),
-            layout_pitch: layout.pitch,
-            layout_height: layout.height,
-            layout_size: layout.size,
+            layout,
             current: None,
             pictures: 0,
+            is_over: false,
         })
     }
 }
@@ -273,6 +294,7 @@ impl Driver {
                         width,
                         height,
                         depth,
+                        profile: None,
                         picture: None,
                         film: None,
                     },
@@ -293,9 +315,9 @@ impl Driver {
                 .and_then(|film| hold(&self.things).films.get(&film).cloned())
             {
                 if let Some(queue) = &mut hold(&run).queue {
-                    // What is still being decoded stays until it is done.
+                    // What the decoder still writes or reads stays until it is done.
                     let _ = queue.collect();
-                    queue.forget(*id);
+                    queue.give_back(*id);
                 }
             }
         }
@@ -310,13 +332,31 @@ impl Driver {
             .ok_or(Status::InvalidSurface)
     }
 
-    /// A surface's memory, made now if it has none.
-    fn picture(&self, id: u32) -> Answer<Arc<Picture>> {
+    /// A surface's memory, made now if it has none: for the film that is decoded into it, or for
+    /// the one that it was named for, or for any.
+    fn picture(&self, id: u32, film: Option<&Film>) -> Answer<Arc<Picture>> {
         let surface = self.surface(id)?;
         if let Some(picture) = surface.picture {
             return Ok(picture);
         }
-        let made = self.decoder.picture(surface.width, surface.height, surface.depth);
+        let Surface {
+            width, height, depth, ..
+        } = surface;
+        let named = surface.profile.map(|profile| Film {
+            profile,
+            width,
+            height,
+            depth,
+        });
+        let made = match (film, named) {
+            (Some(film), _) => self.decoder.picture(film),
+            // A name is only a hint.
+            (None, Some(named)) => self
+                .decoder
+                .picture(&named)
+                .or_else(|_| self.decoder.any_picture(width, height, depth)),
+            (None, None) => self.decoder.any_picture(width, height, depth),
+        };
         let made = Arc::new(made.map_err(|_| Status::AllocationFailed)?);
         let mut things = hold(&self.things);
         let surface = things.surfaces.get_mut(&id).ok_or(Status::InvalidSurface)?;
@@ -324,7 +364,8 @@ impl Driver {
         Ok(surface.picture.get_or_insert(made).clone())
     }
 
-    pub fn create_context(&self, config: u32, width: u32, height: u32) -> Answer<u32> {
+    /// `surfaces`: those that the player means to decode into, if it says so.
+    pub fn create_context(&self, config: u32, width: u32, height: u32, surfaces: &[u32]) -> Answer<u32> {
         let config = *hold(&self.things)
             .configs
             .get(&config)
@@ -337,6 +378,11 @@ impl Driver {
         };
         let run = Run::open(&self.decoder, &self.media, film)?;
         let mut things = hold(&self.things);
+        for surface in surfaces {
+            if let Some(surface) = things.surfaces.get_mut(surface) {
+                surface.profile = Some(film.profile);
+            }
+        }
         let id = things.id();
         things.films.insert(id, Arc::new(Mutex::new(run)));
         Ok(id)
@@ -351,10 +397,15 @@ impl Driver {
     }
 
     pub fn destroy_context(&self, context: u32) -> Answer<()> {
-        // It ends after this line, with the common lists free: closing a decoder may take a while,
-        // and other films must not wait for it.
-        let run = hold(&self.things).films.remove(&context);
-        run.map(drop).ok_or(Status::InvalidContext)
+        // Closed with the common lists free: it may take a while, and other films must not wait for
+        // it. But still in the list, so that one that wants a surface of this film does wait.
+        let run = self.run(context)?;
+        {
+            let mut run = hold(&run);
+            run.is_over = run.close(PATIENCE);
+        }
+        let removed = hold(&self.things).films.remove(&context);
+        removed.map(drop).ok_or(Status::InvalidContext)
     }
 
     /// `count` structures of `size` bytes; the caller fills them.
@@ -464,24 +515,29 @@ impl Driver {
     pub fn end(&self, context: u32) -> Answer<()> {
         let run = self.run(context)?;
         let (id, sent, _) = hold(&run).current.take().ok_or(Status::OperationFailed)?;
-        let picture = self.picture(id)?;
+        let surface = self.surface(id)?;
+        // Before this film's lock is taken: two films that wait for each other's surfaces must not
+        // each hold their own.
+        if let Some(other) = surface.film.filter(|it| *it != context) {
+            self.leave(id, other)?;
+        }
         let mut run = hold(&run);
         let run = &mut *run;
-        if run.queue.is_none() || picture.depth != run.film.depth {
-            let film = Film {
-                depth: picture.depth,
-                ..run.film
-            };
+        let size = (surface.width, surface.height, surface.depth);
+        let own = run.format.size(&sent);
+        let film = film_for(&run.film, size, own).ok_or_else(|| {
+            say(format_args!("a picture of {own:?} for a surface of {size:?}"));
+            Status::InvalidSurface
+        })?;
+        if run.queue.is_none() || film != run.film {
             // The old one goes first: a decoder may allow only so many.
             run.close(PATIENCE);
             *run = Run::open(&self.decoder, &self.media, film)?;
         }
-        // The memory was made for the most that any format wants; the rows must be this one's.
-        let layout = &picture.layout;
-        if layout.pitch != run.layout_pitch
-            || layout.height != run.layout_height
-            || layout.size < run.layout_size
-        {
+        let picture = self.picture(id, Some(&film))?;
+        // The memory may have been made for another film; the rows must be this one's.
+        let (layout, wanted) = (&picture.layout, &run.layout);
+        if layout.pitch != wanted.pitch || layout.height != wanted.height || layout.size < wanted.size {
             say(format_args!("a surface of another layout: {layout:?}"));
             return Err(Status::InvalidSurface);
         }
@@ -516,8 +572,9 @@ impl Driver {
         loop {
             let request = {
                 let mut run = hold(&run);
+                let is_over = run.is_over;
                 let Some(queue) = run.queue.as_mut() else {
-                    return Err(Status::DecodingError);
+                    return is_over.then_some(()).ok_or(Status::DecodingError);
                 };
                 if queue.collect().is_err() {
                     run.close(GRACE);
@@ -544,6 +601,30 @@ impl Driver {
         }
     }
 
+    /// Makes another film give up a surface, once its decoder neither writes nor reads it.
+    fn leave(&self, surface: u32, film: u32) -> Answer<()> {
+        let Ok(run) = self.run(film) else { return Ok(()) };
+        let until = Instant::now() + PATIENCE;
+        loop {
+            {
+                let mut run = hold(&run);
+                // A film that was closed waited for its pictures first.
+                let Some(queue) = run.queue.as_mut() else {
+                    return Ok(());
+                };
+                queue.collect().map_err(|_| Status::OperationFailed)?;
+                if !queue.is_used(surface) {
+                    queue.give_back(surface);
+                    return Ok(());
+                }
+            }
+            if Instant::now() >= until {
+                return Err(Status::TimedOut);
+            }
+            std::thread::sleep(Duration::from_millis(1));
+        }
+    }
+
     pub fn is_decoding(&self, surface: u32) -> Answer<bool> {
         match self.wait(surface, Duration::ZERO) {
             Err(Status::TimedOut) => Ok(true),
@@ -562,7 +643,7 @@ impl Driver {
         let Surface {
             width, height, depth, ..
         } = self.surface(surface)?;
-        Ok((Surfaced { width, height, depth }, self.picture(surface)?))
+        Ok((Surfaced { width, height, depth }, self.picture(surface, None)?))
     }
 
     /// An image that is the surface's own memory.
@@ -648,4 +729,31 @@ pub struct Surfaced {
     pub width: u32,
     pub height: u32,
     pub depth: u8,
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_decoder_is_opened_for_the_surface_and_not_for_the_first_size() {
+        let film = Film {
+            profile: 1,
+            width: 1920,
+            height: 1080,
+            depth: 8,
+        };
+        let opened = |surface, own| {
+            let film = film_for(&film, surface, own)?;
+            assert_eq!(film.profile, 1);
+            Some((film.width, film.height, film.depth))
+        };
+        assert_eq!(opened((1920, 1080, 8), None), Some((1920, 1080, 8)));
+        // Whole blocks, in a surface of what is shown.
+        assert_eq!(opened((1920, 1080, 8), Some((1920, 1088))), Some((1920, 1088, 8)));
+        // The film goes on in another size and depth, smaller or larger.
+        assert_eq!(opened((640, 360, 10), Some((640, 360))), Some((640, 360, 10)));
+        assert_eq!(opened((3840, 2160, 8), Some((3840, 2160))), Some((3840, 2160, 8)));
+        assert_eq!(opened((640, 360, 8), Some((1920, 1080))), None);
+    }
 }

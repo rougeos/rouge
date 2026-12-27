@@ -394,8 +394,8 @@ unsafe extern "C" fn create_context(
     width: c_int,
     height: c_int,
     _flag: c_int,
-    _targets: *mut u32,
-    _target_count: c_int,
+    targets: *mut u32,
+    target_count: c_int,
     film: *mut u32,
 ) -> i32 {
     // SAFETY: as in the module's rules.
@@ -404,9 +404,17 @@ unsafe extern "C" fn create_context(
             if film.is_null() {
                 return Err(Status::InvalidParameter);
             }
+            // Only a hint, so none is no fault.
+            let count = if targets.is_null() {
+                0
+            } else {
+                count(target_count)?
+            };
+            let targets = take(targets, count)?;
             give(
                 film,
-                it.driver.create_context(config, side(width)?, side(height)?)?,
+                it.driver
+                    .create_context(config, side(width)?, side(height)?, &targets)?,
             )
         })
     }

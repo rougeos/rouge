@@ -1,17 +1,20 @@
 //! HEVC (H.265), Main and Main 10. Section numbers are those of ITU-T H.265.
 #![forbid(unsafe_code)]
 
-use super::{Abilities, Control, Fault, Film, Format, References, Refusal, Request, Sent, Slice};
+use super::{Abilities, Control, Fault, Film, Format, Opening, References, Refusal, Request, Sent, Slice};
 use crate::bits::Bits;
 use crate::border::kernel_abi::*;
 use crate::border::plain::{all_bytes, bytes, read, Writable};
 use crate::border::va_abi::*;
+use crate::say::say;
 
 pub const PROFILES: &[(i32, &[u8])] = &[(PROFILE_HEVC_MAIN, &[8]), (PROFILE_HEVC_MAIN10, &[8, 10])];
 
 const SLICE_B: u32 = 0;
 const SLICE_P: u32 = 1;
 const START_CODE: [u8; 3] = [0, 0, 1];
+/// The most slices in a picture of any film (table A.8, level 6.2).
+const MOST_SLICES: usize = 600;
 
 #[derive(Default)]
 pub struct Hevc {
@@ -24,10 +27,12 @@ pub struct Hevc {
     entry_points: usize,
     takes_matrix: bool,
     has_start_codes: bool,
+    /// A picture was missing, and another one stood in for it. Said once a film.
+    had_stand_in: bool,
 }
 
 impl Format for Hevc {
-    fn start(&mut self, decoder: &Abilities, film: &Film) -> Result<Vec<Control>, Refusal> {
+    fn start(&mut self, decoder: &Abilities, film: &Film) -> Result<Opening, Refusal> {
         if !PROFILES
             .iter()
             .any(|(profile, depths)| *profile == film.profile && depths.contains(&film.depth))
@@ -60,26 +65,43 @@ impl Format for Hevc {
         };
         let by_picture = decoder.offers(HEVC_DECODE_MODE, DECODE_MODE_FRAME_BASED);
         let by_slice = decoder.offers(HEVC_DECODE_MODE, DECODE_MODE_SLICE_BASED) && self.takes_slices;
-        // Whole pictures, unless the decoder has room for one slice's parameters only and also
-        // takes them one by one.
-        let has_room = self.slices_at_once > 1 && !cfg!(feature = "by-slice");
-        self.takes_pictures = by_picture && (has_room || !by_slice);
+        // Whole pictures only where any film's picture fits, or where the decoder takes no list of
+        // slices at all. A film may start with one slice a picture and have many later, when it is
+        // too late to change over. A decoder that takes whole pictures only gets those that fit.
+        let has_room = self.slices_at_once >= MOST_SLICES || cfg!(feature = "by-picture");
+        self.takes_pictures = by_picture && (has_room && !cfg!(feature = "by-slice") || !by_slice);
         let mode = match (self.takes_pictures, by_slice) {
             (true, _) => DECODE_MODE_FRAME_BASED,
             (false, true) => DECODE_MODE_SLICE_BASED,
             (false, false) => return Err(Refusal::Decoder("a way to hand over HEVC's slices")),
         };
-        let start_code = [START_CODE_NONE, START_CODE_ANNEX_B]
+        // Without a list of slices, only start codes tell where one begins.
+        let forms = if self.takes_slices {
+            [START_CODE_NONE, START_CODE_ANNEX_B]
+        } else {
+            [START_CODE_ANNEX_B, START_CODE_NONE]
+        };
+        let start_code = forms
             .into_iter()
             .find(|it| decoder.offers(HEVC_START_CODE, *it))
             .ok_or(Refusal::Decoder("a form of HEVC's slices"))?;
         self.has_start_codes = start_code == START_CODE_ANNEX_B;
         self.film = Some(*film);
-        Ok(vec![
-            control(HEVC_DECODE_MODE, &(mode as i32)),
-            control(HEVC_START_CODE, &(start_code as i32)),
-            control(HEVC_SPS, &plain_sequence(film)),
-        ])
+        Ok(Opening {
+            ways: vec![
+                control(HEVC_DECODE_MODE, &(mode as i32)),
+                control(HEVC_START_CODE, &(start_code as i32)),
+            ],
+            sequence: control(HEVC_SPS, &plain_sequence(film)),
+        })
+    }
+
+    fn size(&self, sent: &Sent) -> Option<(u32, u32)> {
+        let picture: PictureParametersHevc = read(&sent.picture)?;
+        Some((
+            picture.pic_width_in_luma_samples as u32,
+            picture.pic_height_in_luma_samples as u32,
+        ))
     }
 
     fn picture(&mut self, sent: &Sent, references: &References) -> Result<Vec<Request>, Fault> {
@@ -87,8 +109,13 @@ impl Format for Hevc {
         let picture: PictureParametersHevc =
             read(&sent.picture).ok_or(Fault::Broken("the picture's parameters"))?;
         let sps = sequence(&picture, &film)?;
-        let pps = picture_set(&picture)?;
         let dpb = Dpb::new(&picture, references)?;
+        if dpb.has_stand_in && !self.had_stand_in {
+            self.had_stand_in = true;
+            say(format_args!(
+                "a picture that was never decoded is referred to: the nearest stands in"
+            ));
+        }
         let matrix = self.matrix(&picture, sent)?;
 
         let slices = sent
@@ -97,12 +124,37 @@ impl Format for Hevc {
             .map(|it| SentSlice::new(it, &picture, &dpb))
             .collect::<Result<Vec<_>, _>>()?;
         let first = slices.first().ok_or(Fault::Broken("a picture without slices"))?;
+        // 7.4.7.1: the same for all slices of a picture.
+        if slices
+            .iter()
+            .any(|it| it.header.picture_set != first.header.picture_set)
+        {
+            return Err(Fault::Broken("slices of several picture parameter sets"));
+        }
+        let pps = picture_set(&picture, first.header.picture_set)?;
         let decode = decode_params(&picture, &dpb, first);
 
         if self.takes_pictures && slices.len() > self.slices_at_once {
             return Err(Fault::NotOffered("as many slices in one picture"));
         }
-        let groups = slices.chunks(if self.takes_pictures { slices.len() } else { 1 });
+        if self.takes_pictures && slices.len() > 1 && !self.takes_slices && !self.has_start_codes {
+            return Err(Fault::NotOffered("a way to tell where a slice begins"));
+        }
+        let prefix: &[u8] = if self.has_start_codes { &START_CODE } else { &[] };
+        let mut translated: Vec<(&SentSlice, HevcSliceParams)> = Vec::with_capacity(slices.len());
+        let mut independent = None;
+        for slice in &slices {
+            let parameters = if slice.header.is_dependent {
+                let before: &HevcSliceParams = independent
+                    .as_ref()
+                    .ok_or(Fault::Broken("a dependent slice without the one before"))?;
+                slice.dependent_parameters(before, prefix.len())?
+            } else {
+                *independent.insert(slice.parameters(&picture, &dpb, prefix.len())?)
+            };
+            translated.push((slice, parameters));
+        }
+        let groups = translated.chunks(if self.takes_pictures { slices.len() } else { 1 });
         let last = groups.len() - 1;
         groups
             .enumerate()
@@ -116,9 +168,8 @@ impl Format for Hevc {
                 let mut data = Vec::new();
                 let mut parameters = Vec::new();
                 let mut entry_points = Vec::new();
-                for slice in group {
-                    let prefix: &[u8] = if self.has_start_codes { &START_CODE } else { &[] };
-                    parameters.push(slice.parameters(&picture, &dpb, prefix.len())?);
+                for (slice, its) in group {
+                    parameters.push(*its);
                     entry_points.extend_from_slice(&slice.header.entry_points);
                     data.extend_from_slice(prefix);
                     data.extend_from_slice(slice.nal);
@@ -284,11 +335,12 @@ fn sequence(picture: &PictureParametersHevc, film: &Film) -> Result<HevcSps, Fau
     })
 }
 
-fn picture_set(picture: &PictureParametersHevc) -> Result<HevcPps, Fault> {
+fn picture_set(picture: &PictureParametersHevc, id: u8) -> Result<HevcPps, Fault> {
     let fields = |at| bit(picture.pic_fields, at);
     let slices = |at| bit(picture.slice_parsing_fields, at);
     let has_tiles = fields(14);
     let mut pps = HevcPps {
+        pic_parameter_set_id: id,
         num_extra_slice_header_bits: picture.num_extra_slice_header_bits,
         num_ref_idx_l0_default_active_minus1: picture.num_ref_idx_l0_default_active_minus1,
         num_ref_idx_l1_default_active_minus1: picture.num_ref_idx_l1_default_active_minus1,
@@ -382,6 +434,7 @@ struct Dpb {
     before: Vec<u8>,
     after: Vec<u8>,
     long_term: Vec<u8>,
+    has_stand_in: bool,
 }
 
 impl Dpb {
@@ -392,6 +445,7 @@ impl Dpb {
             before: vec![],
             after: vec![],
             long_term: vec![],
+            has_stand_in: false,
         };
         let listed = || {
             let all = picture.references.iter().enumerate();
@@ -414,11 +468,13 @@ impl Dpb {
                 Some(timestamp) => timestamp,
                 None if !is_used => continue,
                 // The picture nearest in time stands in: a wrong patch rather than no picture.
-                None => decoded
-                    .iter()
-                    .min_by_key(|(order, _)| order.abs_diff(it.order_count))
-                    .map(|(_, timestamp)| *timestamp)
-                    .ok_or(Fault::Reference)?,
+                None => {
+                    let nearest = decoded
+                        .iter()
+                        .min_by_key(|(order, _)| order.abs_diff(it.order_count));
+                    dpb.has_stand_in = true;
+                    nearest.ok_or(Fault::Reference)?.1
+                }
             };
             let place = dpb.entries.len() as u8;
             for (flag, set) in sets {
@@ -485,6 +541,10 @@ fn decode_params(picture: &PictureParametersHevc, dpb: &Dpb, first: &SentSlice) 
     }
 }
 
+fn whole(bytes: usize) -> Result<u32, Fault> {
+    u32::try_from(bytes).map_err(|_| Fault::Broken("a slice's size"))
+}
+
 struct SentSlice<'a> {
     sent: SliceParametersHevc,
     /// The slice's unit (7.3.1.1), its two header bytes first.
@@ -512,6 +572,28 @@ impl<'a> SentSlice<'a> {
         Ok(SentSlice { sent, nal, header })
     }
 
+    /// What a dependent slice says for itself. All else is as in the slice before it that is not
+    /// dependent (7.4.7.1), whatever the player left in the fields.
+    fn dependent_parameters(
+        &self,
+        before: &HevcSliceParams,
+        prefix: usize,
+    ) -> Result<HevcSliceParams, Fault> {
+        Ok(HevcSliceParams {
+            bit_size: whole((prefix + self.nal.len()).saturating_mul(8))?,
+            data_byte_offset: whole(prefix + self.header.size)?,
+            num_entry_point_offsets: whole(self.header.entry_points.len())?,
+            nal_unit_type: self.header.unit_type,
+            nuh_temporal_id_plus1: self.header.temporal_id_plus1,
+            slice_segment_addr: self.sent.slice_segment_address,
+            // Of its own header, which has neither.
+            short_term_ref_pic_set_size: 0,
+            long_term_ref_pic_set_size: 0,
+            flags: before.flags | HEVC_SLICE_DEPENDENT_SLICE_SEGMENT,
+            ..*before
+        })
+    }
+
     fn parameters(
         &self,
         picture: &PictureParametersHevc,
@@ -537,7 +619,6 @@ impl<'a> SentSlice<'a> {
         };
         let has_first = kind == SLICE_P || kind == SLICE_B;
         let has_second = kind == SLICE_B;
-        let whole = |bytes: usize| u32::try_from(bytes).map_err(|_| Fault::Broken("a slice's size"));
         Ok(HevcSliceParams {
             bit_size: whole((prefix + self.nal.len()).saturating_mul(8))?,
             data_byte_offset: whole(prefix + self.header.size)?,
@@ -587,7 +668,6 @@ impl<'a> SentSlice<'a> {
                 delta_chroma_log2_weight_denom: sent.delta_chroma_log2_weight_denom,
             },
             flags: flags(&[
-                (is_set(1), HEVC_SLICE_DEPENDENT_SLICE_SEGMENT),
                 (is_set(6), HEVC_SLICE_SAO_LUMA),
                 (is_set(7), HEVC_SLICE_SAO_CHROMA),
                 (is_set(8), HEVC_SLICE_MVD_L1_ZERO),
@@ -608,6 +688,9 @@ struct Header {
     unit_type: u8,
     temporal_id_plus1: u8,
     drops_earlier_pictures: bool,
+    /// slice_pic_parameter_set_id.
+    picture_set: u8,
+    is_dependent: bool,
     /// Bits of st_ref_pic_set() and of the long-term part, as they stand in the header.
     short_term_bits: u16,
     long_term_bits: u16,
@@ -640,14 +723,16 @@ impl Header {
         if (16..=23).contains(&header.unit_type) {
             header.drops_earlier_pictures = bits.flag()?;
         }
-        bits.exp_golomb()?;
-        let mut is_dependent = false;
+        header.picture_set = u8::try_from(bits.exp_golomb()?)
+            .ok()
+            .filter(|it| *it < 64)
+            .ok_or(Fault::Broken("a slice's picture parameter set"))?;
         if !is_first {
-            is_dependent = slices(5) && bits.flag()?;
+            header.is_dependent = slices(5) && bits.flag()?;
             let (width, height) = blocks(picture)?;
             bits.skip(width_of(width * height) as usize)?;
         }
-        if !is_dependent {
+        if !header.is_dependent {
             bits.skip(picture.num_extra_slice_header_bits as usize)?;
             let kind = bits.exp_golomb()?;
             if slices(4) {
@@ -927,7 +1012,13 @@ mod tests {
             depth: 10,
         };
         let opened = Hevc::default().start(&decoder, &film).unwrap();
-        let sps: HevcSps = read(&opened.iter().find(|it| it.id == HEVC_SPS).unwrap().value).unwrap();
+        // A request that tries the decoder's two files gets the sequence and nothing else.
+        assert_eq!(opened.sequence.id, HEVC_SPS);
+        assert_eq!(
+            opened.ways.iter().map(|it| it.id).collect::<Vec<_>>(),
+            [HEVC_DECODE_MODE, HEVC_START_CODE]
+        );
+        let sps: HevcSps = read(&opened.sequence.value).unwrap();
         assert_eq!(
             (sps.pic_width_in_luma_samples, sps.pic_height_in_luma_samples),
             (1920, 1080)
@@ -990,7 +1081,7 @@ mod tests {
             decoder.controls.get_mut(&HEVC_DECODE_MODE).unwrap().choices = choices.to_vec();
             let mut format = Hevc::default();
             let opened = format.start(&decoder, &film).unwrap();
-            let mode = opened.iter().find(|it| it.id == HEVC_DECODE_MODE).unwrap();
+            let mode = opened.ways.iter().find(|it| it.id == HEVC_DECODE_MODE).unwrap();
             assert_eq!(
                 format.takes_pictures,
                 mode.value == bytes(&(DECODE_MODE_FRAME_BASED as i32))
@@ -998,7 +1089,9 @@ mod tests {
             format.takes_pictures
         };
         let both = [DECODE_MODE_SLICE_BASED, DECODE_MODE_FRAME_BASED];
-        assert!(mode(&both, 16));
+        // A film may have 600 slices in a picture, and may have them late.
+        assert!(mode(&both, 600));
+        assert!(!mode(&both, 599));
         assert!(!mode(&both, 1));
         assert!(mode(&both[1..], 1));
         assert!(!mode(&both[..1], 16));
@@ -1096,7 +1189,8 @@ mod tests {
     #[test]
     fn a_film_without_tiles_is_evenly_spaced() {
         let mut picture = film(640, 480);
-        let spacing = |it: &PictureParametersHevc| picture_set(it).unwrap().flags & HEVC_PPS_UNIFORM_SPACING;
+        let spacing =
+            |it: &PictureParametersHevc| picture_set(it, 0).unwrap().flags & HEVC_PPS_UNIFORM_SPACING;
         assert_eq!(spacing(&picture), HEVC_PPS_UNIFORM_SPACING);
         picture.pic_fields |= 1 << 14;
         assert_eq!(spacing(&picture), 0);
@@ -1124,5 +1218,154 @@ mod tests {
             assert_eq!(SentSlice::new(&slice, &picture, &dpb).unwrap().nal.len(), size);
         }
         assert!(SentSlice::new(&sent(vec![0; 8]), &picture, &dpb).is_err());
+    }
+    const ALL: [u32; 8] = [
+        HEVC_SPS,
+        HEVC_PPS,
+        HEVC_SLICE_PARAMS,
+        HEVC_SCALING_MATRIX,
+        HEVC_DECODE_PARAMS,
+        HEVC_DECODE_MODE,
+        HEVC_START_CODE,
+        HEVC_ENTRY_POINT_OFFSETS,
+    ];
+
+    /// A structure of libva's as the player sends it: these fields, and 0 in all others.
+    macro_rules! sent {
+        ($kind:ident { $($field:ident: $value:expr),* $(,)? }) => {{
+            let mut all: $kind = zeroed();
+            let mut bytes = vec![0; std::mem::size_of::<$kind>()];
+            $(
+                all.$field = $value;
+                let value = all.$field.to_le_bytes();
+                let at = std::mem::offset_of!($kind, $field);
+                bytes[at..at + value.len()].copy_from_slice(&value);
+            )*
+            bytes
+        }};
+    }
+
+    /// A picture of two blocks of 64 without references, whose slices may be dependent ones.
+    fn two_blocks() -> Vec<u8> {
+        let mut picture = sent!(PictureParametersHevc {
+            pic_width_in_luma_samples: 128,
+            pic_height_in_luma_samples: 64,
+            log2_diff_max_min_luma_coding_block_size: 3,
+            pic_fields: 1,
+            slice_parsing_fields: 1 << 5,
+        });
+        let references = std::mem::offset_of!(PictureParametersHevc, references);
+        let end = std::mem::offset_of!(PictureParametersHevc, pic_width_in_luma_samples);
+        picture[references..end].fill(0xff);
+        picture
+    }
+
+    /// An intra slice of an IDR picture. `at`: its block, and whether it is a dependent one; `None`
+    /// for the first slice.
+    fn slice(picture_set: u32, at: Option<(u32, bool)>) -> Slice {
+        let start = Writer::default().bits(0, 1).bits(20, 6).bits(0, 6).bits(1, 3);
+        let start = start.bits(at.is_none() as u32, 1).bits(0, 1).golomb(picture_set);
+        let (block, is_dependent) = at.unwrap_or_default();
+        let start = match at {
+            Some(_) => start.bits(is_dependent as u32, 1).bits(block, 1),
+            None => start,
+        };
+        // Its type and its quantizer, which a dependent one does not have.
+        let start = if is_dependent {
+            start
+        } else {
+            start.golomb(2).golomb(9)
+        };
+        let mut data = start.end();
+        data.push(0x80);
+        let size = data.len() as u32;
+        // The player leaves a dependent one's other fields at 0, which would be a B slice.
+        let parameters = if is_dependent {
+            sent!(SliceParametersHevc {
+                slice_data_size: size,
+                slice_segment_address: block,
+                flags: 1 << 1,
+            })
+        } else {
+            sent!(SliceParametersHevc {
+                slice_data_size: size,
+                slice_segment_address: block,
+                flags: 2 << 2 | 1 << 6,
+                slice_qp_delta: 5,
+            })
+        };
+        Slice { parameters, data }
+    }
+
+    fn translated(slices: Vec<Slice>) -> Result<Vec<Request>, Fault> {
+        let film = Film {
+            profile: PROFILE_HEVC_MAIN,
+            width: 128,
+            height: 64,
+            depth: 8,
+        };
+        let mut format = Hevc::default();
+        format
+            .start(&crate::recording::decoder(&ALL, 600), &film)
+            .unwrap();
+        let sent = Sent {
+            picture: two_blocks(),
+            matrix: None,
+            slices,
+        };
+        format.picture(&sent, &References::default())
+    }
+
+    fn given<T: crate::border::plain::Readable>(requests: &[Request], id: u32) -> Vec<T> {
+        let control = requests[0].controls.iter().find(|it| it.id == id).unwrap();
+        let each = control.value.chunks_exact(std::mem::size_of::<T>());
+        each.map(|it| read(it).unwrap()).collect()
+    }
+
+    #[test]
+    fn a_dependent_slice_is_as_the_one_before_it() {
+        let requests = translated(vec![slice(0, None), slice(0, Some((1, true)))]).unwrap();
+        let [first, second] = given::<HevcSliceParams>(&requests, HEVC_SLICE_PARAMS)[..] else {
+            panic!("not two slices");
+        };
+        assert_eq!((second.slice_type, second.slice_qp_delta), (2, 5));
+        assert_eq!((first.slice_segment_addr, second.slice_segment_addr), (0, 1));
+        assert_eq!(first.flags & HEVC_SLICE_DEPENDENT_SLICE_SEGMENT, 0);
+        assert_eq!(second.flags, first.flags | HEVC_SLICE_DEPENDENT_SLICE_SEGMENT);
+        // Alone it says nothing.
+        let alone = translated(vec![slice(0, Some((1, true)))]);
+        assert!(matches!(alone, Err(Fault::Broken(_))));
+    }
+
+    #[test]
+    fn the_picture_parameter_set_has_the_number_that_the_slices_name() {
+        let both = |one, other| translated(vec![slice(one, None), slice(other, Some((1, false)))]);
+        let given: Vec<HevcPps> = given(&both(3, 3).unwrap(), HEVC_PPS);
+        assert_eq!(given[0].pic_parameter_set_id, 3);
+        assert!(matches!(both(3, 4), Err(Fault::Broken(_))));
+        assert!(matches!(both(64, 64), Err(Fault::Broken(_))));
+    }
+
+    #[test]
+    fn without_a_list_of_slices_start_codes_tell_them_apart() {
+        let film = Film {
+            profile: PROFILE_HEVC_MAIN,
+            width: 128,
+            height: 64,
+            depth: 8,
+        };
+        let has_start_codes = |controls: &[u32]| {
+            let mut format = Hevc::default();
+            let mut decoder = crate::recording::decoder(controls, 600);
+            decoder.controls.get_mut(&HEVC_DECODE_MODE).unwrap().choices = vec![DECODE_MODE_FRAME_BASED];
+            format.start(&decoder, &film).unwrap();
+            format.has_start_codes
+        };
+        assert!(!has_start_codes(&ALL));
+        assert!(has_start_codes(&ALL.map(|it| if it == HEVC_SLICE_PARAMS {
+            HEVC_SPS
+        } else {
+            it
+        })));
     }
 }

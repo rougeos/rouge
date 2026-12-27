@@ -15,8 +15,7 @@ out=$2
 . "tests/formats/$format"
 mkdir -p "$out"
 pictures=50
-# Handing over slices one by one; and a decoder that stops answering.
-features="by-slice silent"
+features="by-picture by-slice few-places silent"
 . tests/on-visl
 tests/needs "$drivers/translator_drv_video.so" 2.33
 tests/loads "$drivers/translator_drv_video.so"
@@ -43,7 +42,8 @@ for path in "$out"/*."$suffix"; do
     name=$(basename "$path" ".$suffix")
     [ "$name" != "$beyond" ] || continue
     echo "== $name"
-    judge "FFmpeg plays it" played "$name-ours" \
+    judge "FFmpeg plays it, picture by picture" played "$name-ours" \
+        env LIBVA_DRIVERS_PATH="$drivers/by-picture" \
         ffmpeg -v verbose "${hardware[@]}" "${kept[@]}" -i "$path" -f null -
     said "$name-ours" 'frames decoded\|video-translator: [^rp]'
     judge "all of it, without an error" \
@@ -73,6 +73,25 @@ if [ -n "$beyond" ]; then
         grep -q "$pictures frames decoded; 0 decode errors" "$out/$beyond.log"
     judge "nothing by the decoder" test "$(given "$beyond")" = 0
 fi
+
+echo "== a slow decoder, and as few places for pictures as can do"
+# Several pictures are always under way, and what they read must stay in its place until they are done.
+slowly() { # MILLISECONDS for each picture
+    sudo modprobe -r visl
+    sudo modprobe visl visl_transtime_ms="$1"
+    sudo udevadm settle
+    sudo chmod a+rw /dev/video* /dev/media*
+}
+slowly 30
+for path in "$out"/*."$suffix"; do
+    name=$(basename "$path" ".$suffix")
+    [ "$name" != "$beyond" ] || continue
+    judge "FFmpeg plays $name" played "$name-few" env LIBVA_DRIVERS_PATH="$drivers/few-places" \
+        ffmpeg -v verbose "${hardware[@]}" "${kept[@]}" -i "$path" -f null -
+    judge "all of it, without an error" \
+        grep -q "$pictures frames decoded; 0 decode errors" "$out/$name-few.log"
+done
+slowly 0
 
 echo "== a decoder that stops answering, and whose closing never ends"
 # Two films in one player. The first one's decoder is silent from its tenth picture on.

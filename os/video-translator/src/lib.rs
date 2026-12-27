@@ -11,6 +11,7 @@ pub mod border;
 pub mod decoder;
 pub mod driver;
 pub mod formats;
+pub mod places;
 pub mod queue;
 pub mod recording;
 pub mod say;

@@ -13,10 +13,13 @@ path = "src/lib.rs"
 crate-type = ["cdylib", "rlib"]
 
 [features]
-# For tests/virtual-decoder: slices go one by one wherever the decoder takes them so. Its trace shows
-# the first slice of a request only.
+# All for the tests on the virtual decoder. It takes slices one by one and whole pictures, and shows
+# only the first slice of a whole one. These two choose which it gets.
 by-slice = []
-# For tests/virtual-decoder: the first film's decoder stops answering, and its closing never ends.
+by-picture = []
+# As few places for pictures as can do.
+few-places = []
+# The first film's decoder stops answering, and its closing never ends.
 silent = []
 
 [dependencies]
