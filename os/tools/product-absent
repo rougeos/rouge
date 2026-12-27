@@ -75,6 +75,7 @@ ONLY_CONFIG = [r"\bROUGE_(TEST|SESSION)_[A-Z_]+=", r"\bKIT_[A-Z_]*TEST[A-Z_]*=",
                r"--autologin\b", r"systemd\.import_credentials=(yes|1|true)",
                r"/usr/libexec/rouge-(test|dev)/"]
 bad = []
+looked = {"units": 0, "environment files": 0, "scripts": 0}  # read, and so judged
 
 
 def cannot(what):
@@ -146,6 +147,12 @@ for tops, patterns, script in ((CONFIG, COMPOSITOR + ONLY_CONFIG, False), (SCRIP
         content = text(path, script)
         if content is None:
             continue
+        if script:
+            looked["scripts"] += 1
+        elif "environment" in path:
+            looked["environment files"] += 1
+        elif path.startswith(("usr/lib/systemd/", "etc/systemd/")):
+            looked["units"] += 1  # drop-ins among them
         for line in content.replace("\\\n", " ").splitlines():
             if line.lstrip().startswith(("#", ";")):
                 continue
@@ -153,6 +160,12 @@ for tops, patterns, script in ((CONFIG, COMPOSITOR + ONLY_CONFIG, False), (SCRIP
                 found = re.search(pattern, line)
                 if found:
                     bad.append(f"/{path} uses a test option: {found.group(0)[:100]}")
+
+counts = ", ".join(f"{n} {kind}" for kind, n in looked.items())
+print(f"product-absent: looked at {counts}")
+for kind, n in looked.items():
+    if not n:
+        bad.append(f"looked at no {kind}: a failure, not \"nothing found\"")
 
 for b in bad:
     print(f"product-absent: {b}", file=sys.stderr)
@@ -172,6 +185,7 @@ self_test_image() {
   printf '#!/bin/sh\nROUGE_TEST_WAIT=0\n' > "$good/usr/bin/own-test"
   ln -s /dev/null "$good/$u/masked.service"
   ln -s /usr/lib/gone.service "$good/$u/gone.service"
+  echo 'LANG=C.UTF-8' > "$good/usr/lib/environment.d/own.conf"
   one() { # name, expected to pass?, command that changes $r
     local r="$t/r" rc; rm -rf "$r"; cp -R "$good" "$r"; ( cd "$r" && eval "$3" )
     LIST="$t/paths" image "$r" >/dev/null 2>&1; rc=$?
@@ -193,6 +207,9 @@ self_test_image() {
   one "a test credential" fail "echo ImportCredential=rouge.test.setup > $u/a.service"
   one "a file it cannot read" fail "ln -s /run/made-later $u/a.service"
   one "a loop of links" fail "ln -s a.service $u/a.service"
+  one "no unit to look at" fail "rm $u/session.service"
+  one "no environment file to look at" fail "rm usr/lib/environment.d/own.conf"
+  one "no script to look at" fail "rm usr/bin/own-test"
   one "not an image's root" fail "rm -r usr/lib/systemd"
   # The real list's path lines are read, and a list without one is a failure.
   printf 'a/listed.bst\n' > "$t/paths"
