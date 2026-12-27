@@ -5,7 +5,7 @@ status: in-progress
 owner: Files restore review
 area: apps
 created: 2026-12-26
-updated: 2026-12-27T15:06Z
+updated: 2026-12-27T15:07Z
 blocked: Waiting for Kit T2075 on main and an installed check of startup, Close and desktop restore. Keep uncertain rows. Suppress reopening if Files cannot establish which window still owns the placement.
 parent: T1490
 ---
@@ -109,3 +109,5 @@ Lean: 1
 - 2026-12-27T15:06Z Kit proposed retrying a refused write on the next render in c1df5d909. Checking both an unchanged list of windows and the return to the original list after a failure.
 - 2026-12-27T15:06Z The retry in c1df5d909 kept Reports after a temporary write failure. If a new window immediately reused the other placement, Kit still remembered the old pair as saved even though the failed write removed the record. The pair stayed unrecorded.
   - Sent Kit the four steps to reproduce it. In this case Files should remain silent because it has no record.
+- 2026-12-27T15:07Z The immediate return to the previous pair of placements failed on c1df5d909 and passed twice on Kit 9471f90c9. Retrying the same list after a failure worked too. Both replays matched across 31 generated databases.
+  - The two simulated Files cases still need their own checks. Kit has the result. The installed session remains untested.
