@@ -404,17 +404,6 @@ pub fn bar_pill_end_from(css: &str) -> CornerSmoothing {
     CornerSmoothing::from_smoothing(s)
 }
 
-/// The design's accent (`--color-accent`), for what the framework draws by itself. Read once.
-pub fn accent() -> ColorValue {
-    static ACCENT: std::sync::OnceLock<ColorValue> = std::sync::OnceLock::new();
-    *ACCENT.get_or_init(|| {
-        token(DESIGN_THEME, "--color-accent:").unwrap_or_else(|| {
-            eprintln!("kit: the theme's --color-accent does not read; using #f0b100 and #d08700");
-            ColorValue::LightDark { l: Color::rgb(0xf0b100), d: Color::rgb(0xd08700) }
-        })
-    })
-}
-
 /// The light line just inside the edge of a window the compositor frames: its width, in points,
 /// as the components' frame draws it (windowFrame.tsx).
 pub const WINDOW_RIM_WIDTH: f32 = 0.5;

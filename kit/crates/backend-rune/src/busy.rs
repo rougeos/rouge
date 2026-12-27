@@ -31,7 +31,6 @@ use std::thread::Thread;
 use std::time::Duration;
 
 use kit_core::props::Glyph;
-use kit_core::theme;
 use serde_json::{Value, json};
 
 use crate::now_ms;
@@ -824,11 +823,12 @@ pub fn shown() -> bool {
 
 /// The busy layer: the window's content dimmed, the spinner in the middle, every pointer event
 /// taken.
-pub fn layer(dark: bool) -> rune::El {
+pub fn layer() -> rune::El {
     use rune::{Spring, col, el, icon};
-    let dim = if dark { rune::Color::srgba_u8(0, 0, 0, 90) } else { rune::Color::srgba_u8(255, 255, 255, 140) };
-    // The library's spinner at 32 points (spinner.tsx), drawn here: the app's code is not running.
-    let ring = if dark { rune::Color::srgba_u8(255, 255, 255, 51) } else { rune::Color::srgba_u8(0, 0, 0, 51) };
+    // Dimmed and marked as the compositor marks any window that does not answer, in both
+    // appearances: black at 35%, and the library's spinner (spinner.tsx) at 32 points in white.
+    // Drawn here: the app's code is not running.
+    let dim = rune::Color::srgba_u8(0, 0, 0, 90);
     let part = |path: &str, color: rune::Color| {
         let glyph = Glyph { v: 24, o: path.to_string(), f: None, faint: None };
         icon(crate::icons::drawing(&glyph, 1.9, false), 32.0).color(color).pin(Some(0.0), Some(0.0), None, None)
@@ -844,8 +844,8 @@ pub fn layer(dark: bool) -> rune::El {
         .child(
             el().w(32.0)
                 .h(32.0)
-                .child(part("M12 3a9 9 0 1 1 0 18a9 9 0 1 1 0 -18", ring))
-                .child(part("M12 3A9 9 0 0 1 20.157 15.804", crate::paint::cv(&theme::accent(), dark)).looping(crate::paint::turn(0.96))),
+                .child(part("M12 3a9 9 0 1 1 0 18a9 9 0 1 1 0 -18", rune::Color::srgba_u8(255, 255, 255, 51)))
+                .child(part("M12 3A9 9 0 0 1 20.157 15.804", rune::Color::srgba_u8(255, 255, 255, 255)).looping(crate::paint::turn(0.96))),
         )
 }
 

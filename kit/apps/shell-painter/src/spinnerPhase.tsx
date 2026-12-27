@@ -3,7 +3,7 @@
 // neutral track ring and an arc of the accent a third of a turn long with round ends, its 28 unit
 // box filling the cell. Over a window whose app does not answer (D202; desktop/compositor/docs/
 // window-frames.md) it is the library's spinner (components, spinner.tsx; T1609): no disc, a
-// faint white ring, the arc in the accent. The arc is drawn at its angle for the phase, not
+// faint white ring and a white arc, on the dimmed window. The arc is drawn at its angle for the phase, not
 // turned as a picture, so each phase is as sharp as the first.
 import { tiwi } from "@rouge-kit/style";
 import type { FC } from "react";
@@ -78,6 +78,13 @@ const BareTrack = tiwi.icon`
   opacity-20
 `;
 
+const BareArc = tiwi.icon`
+  absolute
+  start-0
+  top-0
+  text-white
+`;
+
 const Arc = tiwi.icon`
   absolute
   left-0
@@ -105,7 +112,7 @@ export const SpinnerPhase: FC<SpinnerPhaseProps> = props => {
     return (
       <Cell style={{ w: side, h: side }} role="none">
         <BareTrack glyph={ring} filled={false} stroke={stroke} style={{ w: side, h: side }} role="none" />
-        <Arc glyph={arc} filled={false} stroke={stroke} style={{ w: side, h: side }} role="none" />
+        <BareArc glyph={arc} filled={false} stroke={stroke} style={{ w: side, h: side }} role="none" />
       </Cell>
     );
   }

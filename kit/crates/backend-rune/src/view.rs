@@ -960,7 +960,7 @@ pub fn view(h: &Host, cx: &mut Cx<Host>) -> El {
     // The overlay layer, above the content (overlay.rs); the busy layer above both.
     root = root.child(overlay::window_layer(h));
     if is_busy {
-        root = root.child(crate::busy::layer(env.dark));
+        root = root.child(crate::busy::layer());
     }
     crate::window::after_build(h, cx);
     #[cfg(feature = "overlay-surfaces")]

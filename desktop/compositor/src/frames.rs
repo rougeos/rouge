@@ -752,14 +752,15 @@ fn still_ring(dst: &mut [u8], n: i32, pointer: bool) {
     } else {
         (n as f32 * 9.0 / 24.0, (n as f32 * 1.9 / 24.0).max(1.0))
     };
-    let back = if pointer { 0.8 } else { 0.0 };
+    // The pointer's ring is light gray on its disc; the window's is white on the dimmed window.
+    let (back, ink) = if pointer { (0.8, 0xd0) } else { (0.0, 0xff) };
     for y in 0..n {
         for x in 0..n {
             let d = ((x as f32 + 0.5 - c).powi(2) + (y as f32 + 0.5 - c).powi(2)).sqrt();
             let a_disc = (disc - d + 0.5).clamp(0.0, 1.0);
             let a_ring = (width / 2.0 - (d - track).abs() + 0.5).clamp(0.0, 1.0);
-            // The disc at 80%, the ring over it light gray.
-            let (v, a) = (0xd0 as f32 * a_ring, (back * a_disc) * (1.0 - a_ring) + a_ring * a_disc);
+            // The disc at 80%, the ring over it.
+            let (v, a) = (ink as f32 * a_ring, (back * a_disc) * (1.0 - a_ring) + a_ring * a_disc);
             let v = (v * a_disc).round() as u8;
             let i = ((y * n + x) * 4) as usize;
             dst[i..i + 4].copy_from_slice(&[v, v, v, (a * 255.0).round() as u8]);
