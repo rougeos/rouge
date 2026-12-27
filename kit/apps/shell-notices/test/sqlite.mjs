@@ -20,7 +20,7 @@ export function sqlite(path) {
 /** A store over the file at `path`: what it logged, what it put off (`later`), and `file`, its
  *  connection, whose writes a test may make fail. */
 export async function store(path, options = {}) {
-  const shown = sqlite(":memory:");
+  const shown = { ...sqlite(":memory:"), together: change => change() };
   const logged = [];
   const waits = [];
   const made = { shown, logged, waits, file: undefined };

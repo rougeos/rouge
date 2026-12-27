@@ -1,12 +1,12 @@
-// What the desktop says by itself (src/rules.ts), over a real database and a made-up clock. Run
-// with Node's type stripping.
+// By which rules the desktop's notices and the apps' come and go (src/rules.ts), over a real database
+// and a made-up clock. Run with Node's type stripping.
 import { after, test } from "node:test";
 import assert from "node:assert/strict";
-import { mkdtempSync, rmSync } from "node:fs";
+import { mkdtempSync, readdirSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import { BANNERS_AT_ONCE, createNotices, groupsOf, KEPT_AN_APP, KEPT_IN_ALL, KEPT_MS } from "../src/rules.ts";
-import { store } from "./sqlite.mjs";
+import { sqlite, store } from "./sqlite.mjs";
 
 const folders = [];
 after(() => folders.forEach(folder => rmSync(folder, { recursive: true, force: true })));
@@ -22,6 +22,14 @@ const disk = (usable, capacity = 500 * GIB) => ({ capacity: whole(capacity), fre
 const battery = (changed = {}) => ({ isPresent: true, state: "discharging", warning: "critical", percentage: 4.4, ...changed });
 const fault = (id, start = `${id}-1`) => ({ id, start, how: "fault", status: 11 });
 const anyApp = () => true;
+/** How far the receiver's are stored, where a test does not ask. */
+const LAST = { run: "1-2", stored: 1 };
+/** An app's notice, `id` its own id for it; and one it takes back. */
+const said = (id, changed = {}) => {
+  const { app = "org.example.Chat", ...notice } = changed;
+  return { app, id, notice: { title: `title ${id}`, body: "", posted: 0, isTransient: false, isQuiet: false, ...notice } };
+};
+const takenBack = (id, app = "org.example.Chat") => ({ app, id, notice: undefined });
 
 /** The notices over a new file, or over `at`, with a clock that the test moves. */
 async function make(at = path(), clock = { now: 1_000_000_000_000 }) {
@@ -280,19 +288,172 @@ test("a notice goes with age and past the limits, the oldest first", async () =>
   first.notices.setColumnOpen(true);
   assert.deepEqual(first.rows(), []);
 
-  // Rows such as an app's will be: many of one app, and many apps.
-  const put = (id, app) => first.store.put("notices", { id, kind: null, app, appKey: `${id}`, data: "{}", posted: first.clock.now + id, isSeen: 0 });
-  for (let i = 100; i < 100 + KEPT_AN_APP + 2; i++) {
-    put(i, "many");
+  // The apps': many of one, and many apps. The desktop's own is older than all of them, and stays.
+  first.notices.battery(battery());
+  const send = (count, of) => {
+    for (let i = 0; i < count; i++) {
+      first.clock.now += 1;
+      first.notices.fromApps([said(`${i}`, { posted: first.clock.now, ...of(i) })], LAST, anyApp);
+    }
+  };
+  const fromApps = () => first.rows().filter(row => row.kind === null);
+  send(KEPT_AN_APP + 2, () => ({ app: "many" }));
+  assert.deepEqual([fromApps().length, fromApps().some(row => row.appKey === "1"), fromApps().some(row => row.appKey === "2")], [KEPT_AN_APP, false, true]);
+  send(KEPT_IN_ALL, i => ({ app: `app${i}` }));
+  assert.equal(fromApps().length, KEPT_IN_ALL);
+  assert.equal(first.rows().length, KEPT_IN_ALL + 1);
+  assert.ok(first.kinds().includes("battery"), "none of the desktop's own goes for an app's");
+  assert.equal((await make(at, first.clock)).rows().length, KEPT_IN_ALL + 1);
+});
+
+test("an app's notice: its words in a row with no kind, a banner, and one not installed is not shown", async () => {
+  const { notices, rows, clock, file } = await make();
+  notices.fromApps([said("a", { body: "body", posted: 5 }), said("b", { app: "org.example.Gone" })], LAST, id => id === "org.example.Chat");
+  const [row] = rows();
+  assert.equal(rows().length, 1);
+  assert.deepEqual([row.kind, row.app, row.appKey, row.title, row.body, row.posted, row.isSeen], [null, "org.example.Chat", "a", "title a", "body", 5, 0]);
+  assert.deepEqual(notices.banners(), [row.id]);
+  let commits = 0;
+  const exec = file.exec;
+  file.exec = sql => {
+    commits += sql === "COMMIT";
+    return exec(sql);
+  };
+  notices.fromApps([...Array(20).keys()].map(i => said(`${i}`)), LAST, anyApp);
+  assert.equal(commits, 1, "the file is written once for all that came together");
+  notices.fromApps([said("future", { posted: clock.now + 1e9 })], LAST, anyApp);
+  assert.equal(rows().find(r => r.appKey === "future").posted, clock.now, "none is from later than now");
+});
+
+test("how far the apps' notices are stored is there with them after a start", async () => {
+  const { notices, store, at } = await make();
+  assert.equal(notices.storedOfApps(), undefined);
+  notices.fromApps([said("a")], { run: "12-1798332437053", stored: 7 }, anyApp);
+  const file = sqlite(at);
+  assert.equal(file.all("SELECT count(*) AS n FROM notices").at(0).n, 1);
+  assert.equal(file.all("SELECT value FROM told WHERE id = 'appsStored'").at(0)?.value, "7 12-1798332437053", "written with them, not after them");
+  file.close();
+  notices.fromApps([said("b", { app: "org.example.Gone" })], { run: "12-1798332437053", stored: 8 }, id => id === "org.example.Chat");
+  const next = await make(at);
+  assert.equal(next.rows().length, 1);
+  assert.deepEqual(next.notices.storedOfApps(), { run: "12-1798332437053", stored: 8 }, "also of what is not shown");
+  store.put("told", { id: "appsStored", value: "nonsense" });
+  assert.equal(notices.storedOfApps(), undefined);
+});
+
+test("an app that names itself after a kind of ours is no kind of ours", async () => {
+  const { notices, rows } = await make();
+  notices.setDoNotDisturb(true);
+  notices.fromApps([said("battery", { app: "battery", title: "Battery is low" })], LAST, anyApp);
+  assert.deepEqual(notices.banners(), [], "as any app's");
+  notices.battery(battery());
+  assert.equal(rows().length, 2, "and ours is beside it");
+  notices.battery(battery({ state: "charging" }));
+  assert.deepEqual(rows().map(row => row.kind), [null]);
+});
+
+test("one with the app's same id takes the first one's place, with a new banner only after it was seen", async () => {
+  const { notices, rows } = await make();
+  notices.fromApps([said("a"), said("a", { app: "org.example.Mail" })], LAST, anyApp);
+  assert.equal(rows().length, 2, "another app's id is another");
+  const { id } = rows().find(row => row.app === "org.example.Chat");
+  for (let i = 0; i < 1000; i++) {
+    notices.fromApps([said("a", { title: `${i}` })], LAST, anyApp);
   }
-  const again = await make(at, first.clock);
-  const ids = again.rows().filter(row => row.app === "many").map(row => row.id);
-  assert.equal(ids.length, KEPT_AN_APP);
-  assert.equal(Math.min(...ids), 102);
-  for (let i = 1000; i < 1000 + KEPT_IN_ALL; i++) {
-    put(i, `app${i}`);
+  assert.deepEqual(rows().filter(row => row.app === "org.example.Chat").map(row => [row.id, row.title]), [[id, "999"]]);
+  assert.equal(notices.banners().length, 2, "in place, while its banner stands");
+  notices.expire(id);
+  notices.fromApps([said("a", { title: "again" })], LAST, anyApp);
+  assert.ok(!notices.banners().includes(id), "unseen: replaced quietly");
+  notices.setColumnOpen(true);
+  notices.setColumnOpen(false);
+  notices.fromApps([said("a", { title: "new" })], LAST, anyApp);
+  assert.deepEqual([notices.banners(), rows().find(row => row.id === id).isSeen], [[id], 0]);
+});
+
+test("one that its app takes back goes, and its banner; one that is not there is nothing", async () => {
+  const { notices, rows } = await make();
+  notices.runs([fault("org.example.Chat")], anyApp);
+  notices.fromApps([said("a"), said("b", { app: "org.example.Mail" }), takenBack("a"), takenBack("b"), takenBack("")], LAST, anyApp);
+  assert.deepEqual(rows().map(row => row.kind ?? row.app), ["appQuit", "org.example.Mail"], "only its own, and never ours about it");
+  assert.equal(notices.banners().length, 2);
+});
+
+test("an app has one banner, its newest; the desktop's own about it is another", async () => {
+  const { notices, rows } = await make();
+  notices.runs([fault("org.example.Chat")], anyApp);
+  notices.fromApps([said("a"), said("b"), said("c", { app: "org.example.Mail" })], LAST, anyApp);
+  const shown = () => notices.banners().map(id => rows().find(row => row.id === id)).map(row => row.kind ?? row.appKey);
+  assert.deepEqual(shown(), ["c", "b", "appQuit"]);
+  assert.equal(rows().length, 4, "the one before is in the column");
+  notices.battery(battery());
+  notices.session({ lastChangesLost: true, stamp: "1" });
+  notices.storage(disk(GIB));
+  notices.fromApps([said("d")], LAST, anyApp);
+  assert.deepEqual(shown(), ["spaceOut", "changesLost", "battery"], "none of an app's in the place of one that waits to be answered");
+});
+
+test("one that asks for no banner has none, and is in the column", async () => {
+  const { notices, rows } = await make();
+  notices.fromApps([said("a", { isQuiet: true })], LAST, anyApp);
+  assert.deepEqual([notices.banners(), rows().map(row => row.isSeen)], [[], [0]]);
+});
+
+test("one that is to be kept nowhere is a banner, gone with it, and never in the file", async () => {
+  const { notices, rows, at } = await make();
+  const passes = (changed = {}) => said("p", { title: "SECRET", isTransient: true, ...changed });
+  notices.fromApps([passes()], LAST, anyApp);
+  const [id] = notices.banners();
+  assert.deepEqual(rows().map(row => [row.id, row.isSeen]), [[id, 1]], "nothing says that there is something new");
+  notices.fromApps([passes({ title: "SECRET 2" })], LAST, anyApp);
+  assert.deepEqual([notices.banners(), rows().map(row => row.title)], [[id], ["SECRET 2"]], "in place");
+  notices.expire(id);
+  assert.deepEqual(rows(), []);
+  // Where there can be no banner, there is nothing.
+  for (const [off, on] of [["setLocked", true], ["setColumnOpen", true], ["setDoNotDisturb", true]].map(([name, is]) => [() => notices[name](!is), () => notices[name](is)])) {
+    notices.fromApps([passes()], LAST, anyApp);
+    assert.equal(rows().length, 1);
+    on();
+    assert.deepEqual([rows(), notices.banners()], [[], []], "it goes with its banner");
+    notices.fromApps([passes(), passes({ isQuiet: true })], LAST, anyApp);
+    assert.deepEqual([rows(), notices.banners()], [[], []]);
+    off();
   }
-  assert.equal((await make(at, first.clock)).rows().length, KEPT_IN_ALL);
+  notices.fromApps([passes({ isQuiet: true })], LAST, anyApp);
+  assert.deepEqual(rows(), []);
+  // In the place of one that was kept, and one that is kept in its place.
+  notices.fromApps([said("p", { title: "kept" })], LAST, anyApp);
+  const [kept] = notices.banners();
+  notices.fromApps([passes()], LAST, anyApp);
+  assert.deepEqual([rows().map(row => row.title), notices.banners().includes(kept)], [["SECRET"], false]);
+  const files = () => readdirSync(dirname(at)).map(file => readFileSync(join(dirname(at), file), "latin1")).join("");
+  assert.ok(files().includes("kept") && !files().includes("SECRET"));
+  notices.fromApps([said("p", { title: "kept again" })], LAST, anyApp);
+  notices.expire(notices.banners()[0]);
+  assert.deepEqual(rows().map(row => [row.title, row.isSeen]), [["kept again", 0]]);
+  assert.ok(files().includes("kept again"));
+});
+
+test("an app's notice while the screen is locked, and with Do Not Disturb, is in the column alone", async () => {
+  const { notices, rows } = await make();
+  notices.setLocked(true);
+  notices.fromApps([said("a")], LAST, anyApp);
+  notices.setLocked(false);
+  assert.deepEqual([notices.banners(), rows().map(row => row.isSeen)], [[], [0]], "and has no banner after");
+  notices.setDoNotDisturb(true);
+  notices.fromApps([said("b")], LAST, anyApp);
+  assert.deepEqual([notices.banners(), rows().length], [[], 2]);
+});
+
+test("the notices of an app that was removed go, and what the desktop says of it", async () => {
+  const { notices, rows, kinds } = await make();
+  notices.runs([fault("org.example.Chat")], anyApp);
+  notices.battery(battery());
+  notices.fromApps([said("a"), said("b", { app: "org.example.Mail" })], LAST, anyApp);
+  notices.installed(anyApp);
+  assert.equal(rows().length, 4);
+  notices.installed(id => id === "org.example.Mail");
+  assert.deepEqual([kinds(), notices.banners().length], [["battery", null], 2]);
 });
 
 test("the column's groups: by the app, else each kind, the newest first", () => {

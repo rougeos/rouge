@@ -364,7 +364,7 @@ export const NoticeCard: FC<NoticeCardProps> = props => {
         </Header>
         <Lines role="none" style={bodyFade}>
           <Title $critical={isCritical}>{title}</Title>
-          <Body $place={place}>{body}</Body>
+          {body === "" ? null : <Body $place={place}>{body}</Body>}
         </Lines>
       </Texts>
       {picture}

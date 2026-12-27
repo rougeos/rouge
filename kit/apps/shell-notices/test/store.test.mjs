@@ -32,6 +32,42 @@ test("what is put is in the file for the next start", async () => {
   assert.deepEqual((await store(at)).store.all("told").map(r => r.id), ["b"]);
 });
 
+test("what is put in memory alone is never in the file", async () => {
+  const at = path();
+  const made = await store(at);
+  made.store.putInMemory("told", row("passes"));
+  made.store.put("told", row("a"));
+  assert.deepEqual(made.store.all("told").map(r => r.id).sort(), ["a", "passes"]);
+  made.store.remove("told", "passes");
+  made.store.save();
+  assert.deepEqual(inFile(at), ["a"]);
+});
+
+test("several changes together are written once, and also when one of them throws", async () => {
+  const at = path();
+  const made = await store(at);
+  let commits = 0;
+  const exec = made.file.exec;
+  made.file.exec = sql => {
+    commits += sql === "COMMIT";
+    return exec(sql);
+  };
+  made.store.together(() => {
+    made.store.put("told", row("a"));
+    made.store.put("told", row("b"));
+    made.store.remove("told", "a");
+    assert.deepEqual(inFile(at), []);
+  });
+  assert.deepEqual([inFile(at), commits], [["b"], 1]);
+  assert.throws(() => made.store.together(() => {
+    made.store.put("told", row("c"));
+    throw new Error("x");
+  }), /x/);
+  assert.deepEqual([inFile(at), commits], [["b", "c"], 2]);
+  made.store.put("told", row("d"));
+  assert.deepEqual(inFile(at), ["b", "c", "d"], "and a change alone is written by itself again");
+});
+
 test("a full disk: nothing ends, the rows stay, and are written with the next change", async () => {
   const at = path();
   const made = await store(at);

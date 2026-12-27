@@ -43,7 +43,7 @@ The design page of T1832, step 3 of [the proposal](../../../kit/docs/proposals/n
 - It says the last number it has stored, and of which run of the program. The program lets go of what is stored, and answers when there is something: at most 20 entries, the oldest first, each with a number. An entry is a notice (app, id, title, body, time, and whether the app wants it kept nowhere or without a banner) or "taken back" (app, id).
 - One call is open all the time, so nothing polls. A second one meanwhile is refused. A call past 4 KB, one that is not there after 10 seconds and a fifth connection are closed without a word.
 - An app without a yes can take back too. The desktop then hears its id and the notice's, and has nothing to show.
-- A notice is told apart by app and id. So one that comes twice, after an end between storing and saying so, replaces itself.
+- A notice is told apart by app and id. The run and the number are stored in one write with the notices, and said with the first call after a start too. So nothing is shown twice, also after an end between storing and saying so.
 - An answer is under 500 KB. The framework reads up to 1 MB.
 
 | | is slow | is gone | says nonsense |
@@ -73,16 +73,17 @@ The design page of T1832, step 3 of [the proposal](../../../kit/docs/proposals/n
 | A title of 1 MB (the front end passes it on, tried) | read past at 511 KB, the header counted. Else 200 and 2,000 characters, cut with an ellipsis, between two words where one ends near | lengths around each limit |
 | Markup | becomes plain text. The front end refuses broken markup and passes sound markup on (tried); the program does not rely on it | tags, entities, broken ones sent to the program directly |
 | Control and direction characters (passed on as they are, tried) | a title is one line, a body keeps its line ends, two in a row at most. Characters that force a direction go, those that a right-to-left text needs stay. The app's name is a text of its own, so no title can turn it round | a table of texts; a picture |
+| Accents stacked on one letter | they stay, for languages stack them too. The title and the text are cut off at their own box | two pictures compared: nothing beside the words differs |
 | Nothing to show | a word or a line of characters that are never seen is empty. No title and no text: dropped | the same table of texts |
 | An id of another app | a sandboxed app cannot choose its id (read). A program outside one can claim any installed app's (tried), which D413 is to close | a call to the program from another name than the front end's |
 | An id of the system | an app's row has no kind, and only a kind makes a notice the desktop's own. No app's id, title or priority gives one | an app that names itself after ours |
-| An app that is not installed | not shown, by the desktop's list of apps. While that list is not known, the desktop does not call `Take` | an id with no app, and a list that comes late |
+| An app that is not installed | not shown, by the desktop's list of apps. Its first value has the image's apps alone, so it says now when it is whole. Before that the desktop does not call `Take` | an id with no app; an app of the person's own, whose notices are still there after the desktop's program ended |
 | Replaced a thousand times | the 20. What is held has one entry for each app and id, and beside it the app's newest that is past a limit. A banner comes again only when the last was seen | 1,000 with one id: the last text shows, in one row |
 | Taken back a thousand times | 60 a minute an app; one entry "taken back" for each app and id. Past it, one that the desktop has may stay; one that is still held here goes in any case | 1,000 while the desktop is away: another app's notices are still held |
 | The app is removed | its rows, banners and question go when the list of apps says so. A press on the question then saves nothing | on the image: also that an update does not look like a removal |
 | The lock | no banner, no text. The notices are in the column after it (T1781's rule) | the same check with an app's |
 | Do Not Disturb | the column only. "Urgent" from an app is normal | the same |
-| Reading it elsewhere | no text in a log line or an error, no core dump, no swap. The log has an app's id and a count, once a minute. `transient` is never written to the file | the journal and the file searched for a notice's words |
+| Reading it elsewhere | no text in a log line or an error, no core dump, no swap. The log has an app's id and a count, once a minute. `transient` is a banner and never written to the file; where there can be no banner, it is not shown | the journal and the file searched for a notice's words |
 
 **A press** starts the app or brings it forward (`startApp`, with the press's token), and the notice goes. The app is not told which notice it was: that is step 4.
 
@@ -121,7 +122,11 @@ I write nothing under `os/`. The three unit files are in `units/` here; `portal.
 6. The `.portal` file on the TEST image, with a real Flatpak app. A product image after that.
 7. The question, once T1733's answers are there. It adds a call to the program, so it is read again.
 
-**Built: steps 1 and 2**, and a watchdog for `rouge-portal` too. `test/notices.py` and `test/unit.py` check them ([README](../README.md), "Checks").
+**Built: steps 1 to 3**, and a watchdog for `rouge-portal` too.
+
+- **Step 2** is checked by `test/notices.py` and `test/unit.py` ([README](../README.md), "Checks").
+- **Step 3** is `rules.ts`, `appNotices.ts` and `start.ts` in `kit/apps/shell-notices`, and `appNoticesService.ts` in `kit/packages/system`. Their tests are beside them, and `kit/apps/shell-notices/test/notices.py` has the whole of it against a stand-in. Both halves are held to one answer, `test/taken.json` here.
+- **What a flood costs the desktop's thread:** 20 notices at once into a table with 480 long ones take 50 ms, once a minute for one app (measured on a developer's machine).
 
 ## 7. Open
 

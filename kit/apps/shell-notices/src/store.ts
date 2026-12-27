@@ -27,6 +27,8 @@ export interface Shown {
   all(sql: string, params?: any[]): unknown[];
   run(sql: string, params: any[], tables: string[]): unknown;
   exec(sql: string): void;
+  /** Tells the live queries once, of all that `change` writes. */
+  together(change: () => void): void;
 }
 
 export type Table = "notices" | "told" | "settings";
@@ -39,9 +41,13 @@ export interface Store {
   readonly get: <R extends Row>(table: Table, id: number | string) => R | undefined;
   /** Adds the row, or replaces the one of its id. */
   readonly put: (table: Table, row: Row) => void;
+  /** Adds the row in memory alone: it is never written to the file. For an id that no other row had. */
+  readonly putInMemory: (table: Table, row: Row) => void;
   readonly remove: (table: Table, id: number | string) => void;
   /** Writes to the file what is not in it yet. A change does so by itself. */
   readonly save: () => void;
+  /** Several changes as one: the screen is told once, and the file written once. */
+  readonly together: (change: () => void) => void;
 }
 
 export interface StoreOptions {
@@ -57,9 +63,9 @@ export interface StoreOptions {
 // Constants.
 //
 
-/** A row holds what an app's notice will need too (its app, its id for the notice, title, body,
- *  buttons, picture). The desktop's own keep their kind and their values, never their words: the
- *  text is made as it is drawn, in the language of that moment. */
+/** A row of an app's notice has the app, the app's id for it, its title and its body; buttons and a
+ *  picture come later (T1599, step 4). The desktop's own keep their kind and their values, never their
+ *  words: the text is made as it is drawn, in the language of that moment. */
 const SCHEMA = `
   CREATE TABLE IF NOT EXISTS notices (
     id INTEGER PRIMARY KEY, kind TEXT, app TEXT NOT NULL, appKey TEXT NOT NULL, title TEXT, body TEXT,
@@ -156,6 +162,7 @@ export async function openStore(options: StoreOptions): Promise<Store> {
   const waiting = new Map<string, readonly [Table, number | string]>();
   let callOff: (() => void) | undefined;
   let hasSaid = false;
+  let isTogether = false;
   const save = () => {
     const file = opened?.file;
     if (!file || waiting.size === 0) {
@@ -194,7 +201,9 @@ export async function openStore(options: StoreOptions): Promise<Store> {
   };
   const changed = (table: Table, id: number | string) => {
     waiting.set(`${table} ${id}`, [table, id]);
-    save();
+    if (!isTogether) {
+      save();
+    }
   };
 
   return {
@@ -204,10 +213,20 @@ export async function openStore(options: StoreOptions): Promise<Store> {
       shown.run(...insert(table, row), [table]);
       changed(table, row.id);
     },
+    putInMemory: (table, row) => void shown.run(...insert(table, row), [table]),
     remove: (table, id) => {
       shown.run(`DELETE FROM ${table} WHERE id = ?`, [id], [table]);
       changed(table, id);
     },
     save,
+    together: change => {
+      isTogether = true;
+      try {
+        shown.together(change);
+      } finally {
+        isTogether = false;
+        save();
+      }
+    },
   };
 }

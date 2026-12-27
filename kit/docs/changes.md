@@ -29,6 +29,13 @@ Each entry says what changed, and one of:
 
 ## 2026-12-26
 
+- **New. `apps.names` says when its list is whole: `isWhole`** (T1832;
+  [README](../packages/system/README.md#appsnames)). The first value has the image's apps alone, and nothing
+  said so. Before you take an app for removed because it is not in the list, look that it is true. A fake that
+  makes a whole `AppNames` by hand gives it too: `isWhole: true`.
+- **Note. The notifications of apps come to the desktop** (T1832): `takeAppNotices` of `@rouge-kit/system`
+  is for the desktop's program alone. An app sends its own through the portal; a call for it in the framework
+  comes later.
 - **New. Setup and Settings can read and change what the computer remembers: `computer.keyboard`,
   `computer.language` and `computer.timeZone` in `@rouge-kit/system`** (T1780;
   [README](../packages/system/README.md#what-the-computer-remembers), with the controller and a stand-in for

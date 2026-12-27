@@ -170,6 +170,9 @@ export interface AppNames {
   readonly names: ReadonlyMap<string, string>;
   /** Each app's icon by the same ids, of the apps that have one. */
   readonly icons: ReadonlyMap<string, AppIconFile>;
+  /** Every place apps are installed in was read. While it is false, as in the first value, an app that is
+   *  not there may be installed all the same. */
+  readonly isWhole: boolean;
 }
 
 function readAppNames(json: unknown): AppNames {
@@ -193,7 +196,7 @@ function readAppNames(json: unknown): AppNames {
       icons.set(id, { folder, file, stamp });
     }
   }
-  return { apps: installed, names, icons };
+  return { apps: installed, names, icons, isWhole: o.isWhole === true };
 }
 
 const names: HelperSource<AppNames> = { family: "apps", name: "apps.names", read: readAppNames };
