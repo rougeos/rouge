@@ -43,6 +43,8 @@ screen, read with `shot`), swtpm, user networking with SSH forwarded to
 127.0.0.1:MAC_VM_SSH_PORT (default 2290), and QMP and the serial console on
 Unix sockets. --window shows the screen in a QEMU window instead (for a
 person at the Mac; agents never use it).
+The machines started so have 4096 MB together, counted over all folders: a
+start that would go over it is refused and names the ones that run.
 
 The image is the TEST/dev image (task T216, os/docs/dev-image.md): `make`
 writes build/mac-vm/ssh/id_ed25519.pub (and the keys of --key FILE.pub) to
@@ -63,6 +65,7 @@ import inspect
 import json
 import mmap
 import os
+import re
 import shlex
 import shutil
 import socket
@@ -395,6 +398,24 @@ def firmware():
     return qemu
 
 
+# Machines started by hand hold no slot of the shared lock, so they are counted
+# here: the Mac is shared, and two large ones side by side fill its memory.
+TOGETHER_MB = 4096
+
+
+def other_machines():
+    """The machines of this tool that run in other folders: (folder, MB, time up)."""
+    ps = subprocess.run(["ps", "-axwwo", "etime=,command="], capture_output=True, text=True).stdout
+    found = []
+    for line in ps.splitlines():
+        up, _, command = line.strip().partition(" ")
+        if " -name rouge-mac-vm " in command and f"file={VARS}," not in command + ",":
+            where = re.search(r"unit=1,file=(\S+)/efivars\.fd", command)
+            memory = re.search(r" -m (\d+) ", command)
+            found.append((os.path.relpath(where[1], ROOT) if where else "?", int(memory[1]) if memory else 0, up))
+    return found
+
+
 def cmd_start(args):
     if running():
         die("already running (mac-vm status)")
@@ -404,6 +425,11 @@ def cmd_start(args):
     memory = args[args.index("--memory") + 1] if "--memory" in args else "4096"
     cpus = args[args.index("--cpus") + 1] if "--cpus" in args else "4"
     window = "--window" in args
+    others = other_machines()
+    if others and sum(m for _, m, _ in others) + int(memory) > TOGETHER_MB:
+        die(f"the machines of this tool may have {TOGETHER_MB} MB together, and this one wants {memory} MB beside "
+            + "; ".join(f"{where} ({mb} MB, up {up})" for where, mb, up in others)
+            + ". Wait until it is switched off, or take --memory 2048")
     with socket.socket() as s:
         if s.connect_ex(("127.0.0.1", SSH_PORT)) == 0:
             die(f"port {SSH_PORT} is taken; set MAC_VM_SSH_PORT")
