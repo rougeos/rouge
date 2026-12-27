@@ -37,6 +37,12 @@ Format it as you draw, or draw `Shortcut`; a component that formats it itself ca
 
 ## 2026-12-27
 
+- **New. What the person said each app may do follows changes: `answers.list` in `@rouge-kit/system`**
+  (T1744; [README](../packages/system/README.md#calling-a-service-of-the-systems)). Read it with
+  `useSystemValue`; it is read again after another window's or the desktop's change, and after your
+  `answersService.save`. In Settings, use it in place of your own `read`, call `answers.refresh()` on
+  "Try Again" and when the window becomes active, and never on a timer; it answers `{ isCurrent }`. `unknown` is not a no.
+
 - **New: a dialog for another app can hand `pinChoice` what it holds** (`@rouge-kit/apps`, T2137). `Picked.folderHeld`
   and `PickedItem.held` take the items of `holdEntries` (`@rouge-kit/fs`), held from when the person selects them. A
   held file that was replaced is then `changed`, on a FAT or an exFAT stick too; a hold that was let go of answers
