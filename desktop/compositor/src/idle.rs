@@ -234,6 +234,7 @@ impl Comp {
     /// The person did something with a device: who was told that nobody is
     /// there is told now that someone is.
     pub fn person_input(&mut self) {
+        self.sleep_draws();
         let now = self.start.elapsed();
         self.away.input(now);
         for who in self.idle.rule.input(now) {
