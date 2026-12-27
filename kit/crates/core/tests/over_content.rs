@@ -5,11 +5,11 @@ use kit_core::style::Color;
 use kit_core::theme::over_content;
 
 #[test]
-fn the_material_made_opaque_is_the_chromes_dark_tone_and_white_in_light() {
-    // `--color-material`: white at 80% in light, #1e1e1e at 76% in dark.
-    let light = Color { r: 255, g: 255, b: 255, a: 204 };
-    let dark = Color { r: 30, g: 30, b: 30, a: 194 };
-    assert_eq!(over_content(light, false), Color::rgb(0xffffff));
+fn the_material_made_opaque_is_the_chromes_dark_tone_and_near_white_in_light() {
+    // `--color-material`: #f2f2f2 at 84% in light, #1b1b1b at 85% in dark.
+    let light = Color { r: 242, g: 242, b: 242, a: 214 };
+    let dark = Color { r: 27, g: 27, b: 27, a: 217 };
+    assert_eq!(over_content(light, false), Color::rgb(0xf4f4f4));
     assert_eq!(over_content(dark, true), Color::rgb(0x181818));
 }
 
