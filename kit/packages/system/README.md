@@ -9,7 +9,8 @@ the app's own (D209, [docs/app-structure.md](../../docs/app-structure.md)), so a
 fakes the controller and shows the screen in any state with no service running. The design is
 D228; the study is [docs/proposals/system-values.md](../../docs/proposals/system-values.md).
 
-Plain calls are here too: `appFolders()`, [the app's own folders](#the-apps-own-folders), and
+Plain calls are here too: `appFolders()`, [the app's own folders](#the-apps-own-folders), `appHelper()`,
+the path of [the app's own compiled program](../../docs/app-helper.md), and
 `callService` and `followService`, [calls to the system's own services](#calling-a-service-of-the-systems).
 
 ```ts
@@ -45,6 +46,30 @@ export const useBatteryStatus = controller(function useBatteryStatus(): BatteryS
 Within a value, a field the service does not know is `undefined`, never 0.
 
 ## The sources
+
+### `keyboard.settings`
+
+Which key the person has chosen for shortcuts, read and written
+([the file and its rules](../../system/README.md#keyboard)): `shortcutKey`, `command` or `control`;
+`undefined` is not set, which is Command. `set({ shortcutKey: "control" })`, and `undefined` puts it
+back. An app needs none of this to follow the choice. `noService` where there is no helper.
+
+### `network.settings`
+
+Whether the desktop looks for a sign-in page after joining a network, read and written
+([the file and its rules](../../system/README.md#network)). It is `networkSettings`, apart from
+`network`, which is what the network service says.
+
+| Value | |
+| --- | --- |
+| `value`, `isSignInCheckOn: true` | the person has left it on, or has never chosen |
+| `value`, `isSignInCheckOn: false` | off: nothing is asked by itself |
+| `unknown` | not read yet, or the choice cannot be read: ask nothing, and show it as not known |
+| `noService` | no helper: in a sandbox, and on a Mac |
+
+`set({ isSignInCheckOn: false })` changes it. `done` confirms the write alone: show what the source
+says. `refused` (a full disk, a folder that cannot be written) and `unavailable` (the file cannot be
+read, another writer holds it, no helper) leave the choice as it was.
 
 ### `appearance.settings`
 
@@ -192,8 +217,8 @@ const name = installed.kind === "value" ? installed.value.names.get(window.appId
 - An app installed, renamed or removed while yours runs is a new value, a moment later.
 - An id that is not there has no name to show. Show the whole id: a part of it could read as another
   app's name.
-- **Show it, never trust it.** The id is what the window says of itself, and an app outside the image
-  names itself. Decide nothing by either.
+- **Show it, never trust it.** The id of a program in no sandbox is what its window says of itself, and
+  an app outside the image names itself. Decide nothing by either.
 - `noService` never comes. `unknown` until the image's apps are read, a few milliseconds after the
   helper starts. The first value holds those alone; the other apps' names come in the next, at most
   100 ms later. `isWhole` is false until every place was read, and stays so where one
@@ -380,13 +405,25 @@ process, and one watch serves every window.
 
 | Field | |
 | --- | --- |
-| `own` | the reader's account: `id`, `revision`, `signInName`, `displayName`, `isAdministrator`, `isSignedIn`, `may`, and `language`, `keyboard`, `isRecoveryKeySeen` |
-| `others` | everybody else, by sign-in name: the same fields but the last three |
+| `own` | the reader's account with `id`, `revision`, `signInName`, `displayName`, `isAdministrator`, `isSignedIn`, `hasAppDataChanges`, `maySwitchAppDataChanges`, `may`, and `language`, `moreLanguages`, `formats`, `keyboard`, `isRecoveryKeySeen` |
+| `others` | everybody else, by sign-in name, with the fields through `may` |
 | `isComplete` | false: somebody may be missing, and the screen says so |
 | `canAdd` | whether the reader may add an account |
 
 `may` lists what the reader may do with that account: `change`, `setPassword`, `newRecoveryKey`,
-`remove`, `setAdministrator`. Offer what is in it and nothing else.
+`remove`, `setAdministrator`, `setAppDataChanges`. Offer what is in it and nothing else.
+
+The saved languages and formats take effect at the next sign-in. `own.language` is the first
+language, or `undefined` for the computer's. `own.moreLanguages` lists the rest in order.
+`own.formats` is the locale for numbers, dates and paper. Older lists give an empty array for
+`moreLanguages` and `undefined` for `formats`, which follows the language. If `displayName` is
+unknown, the languages, formats and keyboard are also unknown until the person signs in again.
+
+`hasAppDataChanges` is the saved value for that person's own app data in Files. Older lists omit
+the field and read as off. `maySwitchAppDataChanges` says whether `may` includes `setAppDataChanges`,
+permission to switch to the opposite value. This permission can change without a new revision.
+In Files, use only `own` and check the latest `id`, `revision` and saved value before acting on a row.
+If the reading goes away, discard the old row.
 
 - **`unknown` and `noService` both mean that no row is shown.** A screen may say why; Settings
   treats them alike. A file that is missing, unreadable, of another version or not of the service's
@@ -397,6 +434,39 @@ process, and one watch serves every window.
   log none.
 
 A test takes `startFakeAccounts` (`@rouge-kit/system/testing`); a canvas entry fakes the controller.
+
+### Checking the account before a file change
+
+Keep `accounts.list` watched while work is pending. `current(accounts.list)` returns the last
+observation. A change made in another process can already be in the file when that observation
+still shows editing enabled. `await accounts.read()` starts a separate read immediately, even if
+one is in progress. It returns an `AccountReading`. A checked list has `kind: "value"` and changes
+reach every window watching the list.
+
+The result is `{ kind: "unknown" }` if the watch is absent or lost, the read takes two seconds,
+or another reading or a change notice supersedes it. A missing, unreadable or malformed file,
+an unsupported version or a missing own row also gives `unknown`. Stop the action in all these
+cases, even if the cached list still has a row.
+
+In Files, keep the original `own` row from the person's confirmation. Cancel pending work in
+all windows when that reading goes away, the account or revision changes, or editing turns off.
+Check again after preparation, immediately before sending **each** file change.
+
+```ts
+for (const file of files) {
+  const change = await prepare(file);
+  const checked = await accounts.read();
+  if (signal.aborted || checked.kind !== "value") return;
+  const { own } = checked.value;
+  if (own.id !== original.id || own.revision !== original.revision ||
+      !original.hasAppDataChanges || !own.hasAppDataChanges) return;
+  await sendChange(change);
+}
+```
+
+Turning editing off and on can leave only a new revision. A canceled action stays canceled.
+The account can still change between the read and dispatch. The OS checks revisions when
+changing the setting. A file operation already sent can finish or fail. Keep its actual result.
 
 ### `storage.report`
 
@@ -713,11 +783,42 @@ a no.
 
 ### Changing an account
 
-`accountsService` asks for every change of [the computer's accounts](#accountslist). `change` changes one's
-own `displayName`, `language` or `keyboard` and takes no password: name at least one, and give
-`"computer"` for the computer's language or keyboard again. `setPassword` and `removeOwn` are of one's own
+`accountsService.change` takes the revision of [one's own account](#accountslist) and at least one of
+`displayName`, `language`, `moreLanguages`, `formats` or `keyboard`. It takes no password.
+Omit a field to keep its value.
+
+```ts
+await accountsService.change({
+  revision: own.revision, language: "en_US.UTF-8",
+  moreLanguages: ["ko_KR.UTF-8", "fr_CH.UTF-8"], formats: "de_CH.UTF-8",
+});
+```
+
+Up to eight additional languages can follow a language of one's own. Give `moreLanguages: []` to
+clear them and `formats: "language"` to follow the language again. Give `"computer"` for the computer's
+language or keyboard. When returning to the computer's language, clear any additional languages in
+the same call or the service refuses the edit with `reason: "value"` and `field: "language"`.
+
+`setPassword` and `removeOwn` are of one's own
 account too; `remove`, `setAdministrator` and `add` are an administrator's. The new recovery key is not
 here: its calls come with the native part that shows the key (stage 4 of the service).
+
+For the app data switch, send the account and revision the person saw and the desired value.
+
+```ts
+const end = await accountsService.setAppDataChanges({
+  id: row.id, revision: row.revision, hasAppDataChanges: !row.hasAppDataChanges,
+});
+```
+
+Administrators can switch any account on or off. Other people can switch their own account off.
+At stage 5 the desktop will also ask for approval to switch their own account on. A refusal then
+can be `declined`. This call never takes a password.
+
+Switching on needs the current revision. A stale press can return `changed`. Switching off accepts
+an older revision. An allowed request for the existing value leaves the revision unchanged.
+A late `done` at revision 8 describes that request alone. If the latest list already shows off at
+revision 9, keep showing off. After `notKnown`, follow the list and never retry automatically.
 
 - **A call ends as `done`, `refused` with a `reason`, or `notKnown`, after the list has been read again,
   or after two seconds,** whether anything changed or not. So when it resolves, `accounts.list` shows what is
@@ -960,7 +1061,7 @@ export const usePlayerTime = controller(function usePlayerTime(p: MediaPlayer): 
 ## What runs
 
 The values come from the framework's helper, `kit-system` ([kit/system](../../system/README.md)),
-one process per family (`appearance`, `power`, `sound`, `player`, `apps`, `units`, `storage`, `computer`), started at the family's first watch and ended after
+one process per family (`appearance`, `keyboard`, `network`, `power`, `sound`, `player`, `apps`, `units`, `storage`, `computer`), started at the family's first watch and ended after
 its last. An app that reads no source starts nothing and loads nothing more. A helper that ends shows its
 values as unknown, and is started again after a pause.
 
@@ -994,6 +1095,8 @@ helper (`test/fakeHelper.mjs`), and the values read from its lines; then the sta
 accounts made for the test, on Linux, and the app's own folders; then the running apps over a tree of
 units made for the test, and, where the user has a service manager, over real units against its own
 count; then the calls to a service, against the package's fake one, the apps service's readers
-against its interface file, and the answers service, with its stand-in, against its own. The trial of the answers service against
-the real program, on a built system, is `test/answersTrial.mjs`; its head says how it is run. The helper with an app's side
-(Node with this package, its wakeups at rest) is checked by `kit/system/tests/power.py`.
+against its interface file, and the answers service, with its stand-in, against its own. The trial
+of the answers service against the real program, on a built system, is `test/answersTrial.mjs`; its
+head says how it is run. The trial of the first account against the real service, on an image, is in
+`trial/`: the suite runs its program, and `guest.py` there is root's side. The helper with an app's
+side (Node with this package, its wakeups at rest) is checked by `kit/system/tests/power.py`.

@@ -19,6 +19,7 @@ const bundle = join(dir, "pictures.mjs");
 await build({
   stdin: {
     contents: `
+      export { thumbnailStore } from "./src/thumbnailStore.ts";
       export { visiblePictures } from "./src/visiblePictures.ts";
       export { readPicture } from "@rouge-kit/pictures";
     `,
@@ -30,7 +31,7 @@ await build({
   bundle: true,
   external: ["react", "react/*", "react-reconciler", "react-reconciler/*", "bun:*"],
 });
-const { visiblePictures, readPicture } = await import(pathToFileURL(bundle).href);
+const { thumbnailStore, visiblePictures, readPicture } = await import(pathToFileURL(bundle).href);
 
 const photo = "Light.jpg";
 const size = { width: 32, height: 32 };
@@ -59,13 +60,14 @@ async function fixture(t, canRead = () => true) {
   });
   syncBuiltinESMExports();
   const files = [];
-  const cache = new FolderCache(home, undefined, async (parent, name) => {
+  const openCache = thumbnails => new FolderCache(home, undefined, async (parent, name) => {
     assert.equal(name, photo);
     if (!canRead()) return { kind: "failed", code: "EACCES" };
     const file = await open(join(home, photo), "r");
     files.push(file);
     return { kind: "opened", file, facts: await file.stat({ bigint: true }) };
-  });
+  }, undefined, undefined, undefined, thumbnails);
+  const cache = openCache();
   const calls = [];
   const queues = [];
   const create = () => {
@@ -92,7 +94,7 @@ async function fixture(t, canRead = () => true) {
     changed("rename", key);
     await cache.preload("");
   };
-  return { home, cache, calls, create, entry, show, refresh, files };
+  return { home, cache, openCache, calls, create, entry, show, refresh, files };
 }
 
 test("two background requests including a delayed cancellation leave Quick Look independent", async t => {
@@ -254,7 +256,7 @@ test("the default reader leaves the icon when Kit has no helper", { skip: proces
 // Use the real folder reader and queue. A generated file's first byte stands
 // for its color, and the test host records native copies and releases.
 async function thumbnails(t, canRead) {
-  const { cache, entry, show, files, refresh, home } = await fixture(t, canRead);
+  const { cache, openCache, entry, show, files, refresh, home } = await fixture(t, canRead);
   const previous = globalThis.__kitHost;
   const copies = [];
   globalThis.__kitHost = {
@@ -266,8 +268,8 @@ async function thumbnails(t, canRead) {
     },
   };
   const records = new Map();
-  const id = ({ path, name, size, facts: f }) => JSON.stringify([
-    path, name, size.width, size.height, ...[f.dev, f.ino, f.size, f.mtimeNs, f.ctimeNs].map(String),
+  const id = ({ opening, path, name, size, facts: f }) => JSON.stringify([
+    opening, path, name, size.width, size.height, ...[f.dev, f.ino, f.size, f.mtimeNs, f.ctimeNs].map(String),
   ]);
   const store = {
     get: mock.fn(async key => records.get(id(key))),
@@ -296,7 +298,7 @@ async function thumbnails(t, canRead) {
     await settle();
     return queue.picture("", entry());
   }
-  return { visit, copies, decode, files, store, queues, refresh, home };
+  return { visit, copies, decode, files, store, queues, refresh, home, openCache };
 }
 
 test("each hit checks the open file twice and makes a fresh image without decoding", async t => {
@@ -490,4 +492,225 @@ test("a canceled decoder keeps the original until it returns from a cache miss",
   assert.equal(files[0].fd, -1);
   assert.equal(copies.length, 0);
   assert.equal(store.put.mock.callCount(), 0);
+});
+
+// Only this private folder is recognizable as the app cache. Never borrow
+// the session's XDG folders, even while running the tests on an installed OS.
+async function storage(t) {
+  const root = await mkdtemp(join(dir, "app-"));
+  const id = "org.example.ThumbnailTest";
+  const path = join(root, id, "cache");
+  const previous = process.env;
+  process.env = { ...previous, KIT_APP_ID: id, XDG_CACHE_HOME: path, XDG_DATA_HOME: root };
+  const stores = [];
+  t.after(async () => {
+    process.env = previous;
+    await Promise.all(stores.map(store => store.close()));
+  });
+  assert.equal(thumbnailStore(), undefined);
+  assert.deepEqual(native.readdirSync(root), []);
+  await mkdir(path, { recursive: true });
+  assert.equal(thumbnailStore(100_000_001), undefined);
+  const start = (bytes = 32768) => {
+    const store = thumbnailStore(bytes);
+    assert.ok(store);
+    stores.push(store);
+    return store;
+  };
+  return { path, start };
+}
+
+test("only Home can reuse a picture across openings, and only in its own account", async t => {
+  const { openCache, decode, copies } = await thumbnails(t);
+  const { start } = await storage(t);
+  const store = start();
+  const gate = Promise.withResolvers();
+  const put = store.put;
+  const writes = t.mock.method(store, "put");
+  writes.mock.mockImplementationOnce(async (...args) => {
+    await gate.promise;
+    await put(...args);
+  });
+
+  // Reopen one file to keep every name and stat field identical. Give the
+  // first opening a distinct color and finish its save after it has closed.
+  decode.mock.mockImplementationOnce(async () => ({
+    kind: "pixels", pixels: { width: 1, height: 1, rgba: Uint8Array.of(7, 0, 0, 255) },
+  }));
+  const show = async (isHome, shared = store) => {
+    const cache = openCache({ isHome, store: shared });
+    const queue = visiblePictures(cache, size, () => {}, undefined, decode);
+    try {
+      await cache.preload("");
+      const snapshot = cache.get("");
+      const entry = snapshot.entries.find(row => row.name === photo);
+      queue.update("", new Map([[photo, entry]]), [photo], snapshot);
+      await until(() => queue.picture("", entry));
+    } finally {
+      queue.close();
+      cache.close();
+    }
+  };
+  await show(false);
+  gate.resolve();
+  await writes.mock.calls[0].result;
+  await show(false);
+  await writes.mock.calls[1].result;
+  await show(true);
+  await writes.mock.calls[2].result;
+  await show(true);
+  assert.equal(decode.mock.callCount(), 3);
+  await store.close();
+
+  const other = await mkdtemp(join(dir, "other-"));
+  process.env.XDG_CACHE_HOME = join(other, process.env.KIT_APP_ID, "cache");
+  await mkdir(process.env.XDG_CACHE_HOME, { recursive: true });
+  await show(true, start());
+  assert.equal(decode.mock.callCount(), 4);
+  assert.deepEqual(copies.map(p => p.color), [7, ...Array(4).fill("f".charCodeAt(0))]);
+});
+
+test("List reopens a saved picture only with the current original and pixel bounds", async t => {
+  let allowed = true;
+  const { visit, home, refresh, files, copies, decode } = await thumbnails(t, () => allowed);
+  const { path, start } = await storage(t);
+  const first = start();
+  assert.deepEqual(native.readdirSync(path), []);
+  await visit(size, first);
+  await first.close();
+  const next = start();
+  await visit(size, next);
+  assert.equal(files.length, 4);
+  assert.equal(decode.mock.callCount(), 1);
+  allowed = false;
+  assert.equal(await visit(size, next), undefined);
+  assert.equal(copies.length, 2);
+  allowed = true;
+  await visit({ width: 16, height: 16 }, next);
+  await next.close();
+  const both = start();
+  await visit(size, both);
+  await visit({ width: 16, height: 16 }, both);
+  assert.equal(decode.mock.callCount(), 2);
+  await writeFile(join(home, photo), "updated");
+  await utimes(join(home, photo), 1, 1);
+  await visit(size, both);
+  await both.close();
+  await writeFile(join(home, "new"), "another");
+  await rename(join(home, "new"), join(home, photo));
+  await refresh(photo);
+  await visit(size, start());
+  assert.equal(decode.mock.callCount(), 4);
+  assert.deepEqual(copies.map(p => p.color), [..."fffffua"].map(c => c.charCodeAt(0)));
+});
+
+test("two readers share checked pixels, a departed reader cannot display them, damaged bytes fall back", async t => {
+  const { visit, queues, copies, decode } = await thumbnails(t);
+  const { path, start } = await storage(t);
+  const first = start();
+  await visit(size, first);
+  await first.close();
+  const next = start();
+  const gate = Promise.withResolvers();
+  const read = next.get;
+  const get = t.mock.method(next, "get");
+  get.mock.mockImplementationOnce(async (...args) => {
+    const hit = await read(...args);
+    await gate.promise;
+    return hit;
+  });
+  const left = visit(size, next);
+  await until(() => get.mock.callCount() === 1);
+  const right = visit(size, next);
+  await until(() => get.mock.callCount() === 2);
+  queues[1].close();
+  assert.equal(await left, undefined);
+  assert.ok(await right);
+  gate.resolve();
+  await settle();
+  assert.equal(copies.length, 2);
+  assert.equal(decode.mock.callCount(), 1);
+  await next.close();
+
+  const [file] = native.readdirSync(path);
+  const { DatabaseSync } = process.getBuiltinModule("node:sqlite");
+  const db = new DatabaseSync(join(path, file));
+  db.exec("UPDATE pictures SET rgba = zeroblob(length(rgba))");
+  db.close();
+  const repair = start();
+  await visit(size, repair);
+  await repair.close();
+  assert.equal(decode.mock.callCount(), 2);
+  await visit(size, start());
+  assert.equal(decode.mock.callCount(), 2);
+  assert.ok(copies.every(copy => copy.color === "f".charCodeAt(0)));
+});
+
+test("a damaged cache cannot prevent a List image, and no other location is used", async t => {
+  const { path, start } = await storage(t);
+  const { visit, decode } = await thumbnails(t);
+  await writeFile(join(path, "thumbnails.sqlite"), "not a database");
+  const store = start();
+  assert.ok(await visit(size, store));
+  assert.ok(await visit(size, store));
+  assert.equal(decode.mock.callCount(), 2);
+  assert.deepEqual(native.readdirSync(path), ["thumbnails.sqlite"]);
+});
+
+test("all sizes share one byte cap and evict the least recent across reopen, with no side files", async t => {
+  const { path, start } = await storage(t);
+  const budget = 16 * 1024;
+  const signal = new AbortController().signal;
+  const key = (name, bounds) => ({
+    opening: "home", path: "", name, size: bounds, facts: { dev: 1n, ino: 2n, size: 3n, mtimeNs: 4n, ctimeNs: 5n },
+  });
+  const list = key(photo, size);
+  const icon = key(photo, { width: 192, height: 192 });
+  const column = key(photo, { width: 406, height: 320 });
+  const latest = key("Another.jpg", size);
+  const full = { width: 32, height: 32, rgba: new Uint8Array(4096) };
+  const store = start(budget);
+  for (const request of [list, icon, column]) {
+    await store.put(request, full);
+  }
+  assert.ok(await store.get(list, signal));
+  await store.close();
+  const next = start(budget);
+  await next.put(latest, full);
+  assert.equal(await next.get(icon, signal), undefined);
+  for (const request of [list, column, latest]) {
+    assert.ok(await next.get(request, signal));
+  }
+  await next.close();
+  const files = native.readdirSync(path);
+  assert.equal(files.length, 1);
+  assert.ok(native.statSync(join(path, files[0])).size <= budget);
+});
+
+test("a stalled cache save does not hold another reader or collect more writes", async t => {
+  const { start } = await storage(t);
+  const { visit, files, decode } = await thumbnails(t);
+  const store = start();
+  const { Worker } = process.getBuiltinModule("node:worker_threads");
+  const post = Worker.prototype.postMessage;
+  const held = [];
+  t.mock.method(Worker.prototype, "postMessage", function(message, ...rest) {
+    if (message?.pixels) {
+      held.push(() => post.call(this, message, ...rest));
+    } else {
+      post.call(this, message, ...rest);
+    }
+  });
+  assert.ok(await visit(size, store));
+  assert.equal(held.length, 1);
+  assert.ok(await visit(size, store));
+  assert.ok(await visit({ width: 16, height: 16 }, store));
+  assert.ok(files.every(file => file.fd === -1));
+  assert.equal(decode.mock.callCount(), 3);
+  assert.equal(held.length, 1);
+  held[0]();
+  await store.close();
+  const next = start();
+  assert.ok(await visit(size, next));
+  assert.equal(decode.mock.callCount(), 3);
 });

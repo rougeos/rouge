@@ -1364,7 +1364,7 @@ impl LinuxSignalPathBackend {
             Some(self.rate_shift_ctl),
         );
         if let Err(ref e) = lease_res {
-            eprintln!("rouge-audio-dsp: shutdown revoke failed: {e}");
+            log!("rouge-audio-dsp: shutdown revoke failed: {e}");
         }
         self.shutdown_result = lease_res;
         self.shutdown_result.clone()
@@ -1813,16 +1813,16 @@ pub fn run_alsa_signal_path_check(profile: &SignalPathProfile) -> Result<(), Str
             if let Err(e) = backend.safe_shutdown() {
                 return Err(format!("check teardown failed: {e}"));
             }
-            println!(
-                "rouge-audio-dsp: check ok (profile={}, 0 differences)",
-                profile.id
+            _ = std::io::Write::write_fmt(
+                &mut std::io::stdout(),
+                format_args!("rouge-audio-dsp: check ok (profile={}, 0 differences)\n", profile.id),
             );
             Ok(())
         }
         Err(diffs) => {
             let total = diffs.len();
             for (idx, msg) in diffs.iter().enumerate() {
-                eprintln!("rouge-audio-dsp: check diff {}/{total}: {msg}", idx + 1);
+                log!("rouge-audio-dsp: check diff {}/{total}: {msg}", idx + 1);
             }
             Err(format!("check failed with {total} difference(s)"))
         }
@@ -1836,7 +1836,7 @@ pub fn run_alsa_signal_path_lease_service(profile: &SignalPathProfile) -> Result
         Err(_) if STOP_REQUESTED.load(Ordering::SeqCst) => return Ok(()),
         Err(e) => return Err(e),
     };
-    eprintln!(
+    log!(
         "rouge-audio-dsp: active profile={} guard={} hw={} dev={} loopback={} rate={}Hz ch={} period={} buf={} ceiling_cdb={}",
         profile.id,
         profile.kernel_guard.kind,

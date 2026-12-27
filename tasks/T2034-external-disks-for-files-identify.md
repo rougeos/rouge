@@ -5,7 +5,7 @@ status: in-progress
 owner: t2034-external-disks
 area: os
 created: 2026-12-27
-updated: 2026-12-27T16:15Z
+updated: 2026-12-27T20:23Z
 blocked: waiting for the owner's answer
 waiting: the owner
 parent: T2031
@@ -137,3 +137,78 @@ Lean: 1
   - G29 asks everything as Files asks. Two short cases of the disk service as it comes stay in front, to show why ours is there.
   - Rereading the service found two faults, each now with a test that was red before. After a failed eject, a second one said done. And an optical drive's tray could not open while the service held the drive.
   - G29 has an optical disc now too, in a virtual USB drive.
+- 2026-12-27T16:37Z Run 52136015633 failed in the image build, before G29: one of the service's unit tests.
+  - It wrote an access list for user 1000. Where the image is built only one user is known, and the kernel refuses a list that names another. Shown with the list alone, outside our code.
+  - The test now names whoever runs it. All 33 pass in both surroundings.
+- 2026-12-27T16:37Z Pushed again with main merged; run 52138762326 has G29 alone.
+  - New in it: the bus lets the service make its six calls to the disk service and no other, and keeps signals of other programs from it. Tried on a private bus so far.
+  - The coordinator's sleep test on the test PC is in the design and in os/docs/external-disks.md: where the port kept its power, an open disk stayed the same one through two sleeps. That says nothing of a port that loses its power, or of a laptop.
+- 2026-12-27T17:35Z Run 52138762326, the service on the real image for the first time: red, on G29 only.
+  - As wanted: opening, a held volume, two disks of one name, pulled out while writing, a call for a disk that has gone, a damaged and an encrypted volume, a disk that fails to write, 60 MB on a slow disk, the person behind, the power cut, signing out. 3 MB of memory.
+  - Fault: the end of a good eject was often not in the person's file, though the call had its answer. The disk was off the list too soon.
+  - Fault: after an end of the service in the middle of an eject, the next eject did not wait for the kernel's writing, and earlier errors of the disk were forgotten.
+  - Fault: a disk that goes in a sleep was not marked so. The kernel's clocks do not tell a sleep on every computer; the login service does.
+  - Three faults of the test itself: the optical drive, the replugging, the way it falls asleep.
+  - An app that has looked at a file still kept the disk: the image's portal is older than the change that repairs it. How the image gets it is asked of the coordinator.
+  - The repairs are written, with a test for each; the next run follows.
+- 2026-12-27T17:38Z The red rows of run 52138762326, each with its cause and its repair:
+  - `let-go-eject-file`: the disk was off the list before udisks had answered its switching off, so the file had no entry to end. It is kept until the end is written.
+  - `killed-again`: after the service's restart the kernel was still writing, and the eject gave up after 1 s. It waits as long as the disk is given something to write.
+  - `killed-whole`: follows from the row above; the test pulled the disk out after a true `failed`.
+  - `sleep-file`, `swap-file`: the kernel's clocks go on in this kind of sleep on a computer without deep idle states. The service asks the login service, and the test now falls asleep through it.
+  - `handed-with`, `behind-eject`: the image's portal is older than its change for disks. The elements move to a commit that has it, for this branch's run only.
+  - `disc-*`, `broken disc` (test): it looked at the machine's own empty drive. It looks for the drive with the disc.
+  - `right-udev-*`, `broken rights` (test): it kept a path that goes with the disk. It keeps the port's own.
+  - `form-*`, `broken form` (test): follow from the row above, the disk was still off.
+  - New since: what the disks had counted as errors is kept for the service's next process, before udisks is asked to open anything. If that cannot be read, an eject ends `failed`, never `done`.
+- 2026-12-27T17:39Z Pushed: the repairs, the kept error counts and the twelve elements on the trial commit, run 52146465647 (G29 alone).
+  - 35 tests of the service pass; each repair was taken away once in a copy, and a test was red each time.
+  - The three commits of the portal stay by themselves: b520d3b35, 2da76beb3, 03ec7bc4f. On main they need `os/services/disks/examples.jsonl` with them, because the portal's own test reads it.
+  - The trial commit, d9a62ab93, is for this run only and is dropped before the landing.
+- 2026-12-27T17:41Z The tries with one repair taken away were done again, all ten, on the pushed sources (d8046556f).
+  - Why: processes in the build machine were ended from outside while the last of them ran, and the first round had kept only the names of the red tests.
+  - As pushed: 35 passed, exit 0. Without each repair: exit 101, ended by itself, and the failing check's own line is in the output.
+- 2026-12-27T18:45Z Run 52146465647, G29 with the repairs and the portal's change in the image: one fault left, the optical disc.
+  - Shown with the real document portal and our own: a disk whose file an app has looked at stays `busy` without `rouge-portal`, and lets go at `closing` with it. The same when the person behind ejects.
+  - Every other row that was red before is as wanted: the end in the file, the service ended in the middle of an eject (60 of 60 MB whole, the eject waited 5.3 s), both sleeps, each text file, what the service's user may do.
+  - New and as wanted: a disk that failed to write is still `failed` for the service's next process.
+  - `disc-eject` ended `failed`; `disc-eject-file` and `disc-after` follow from it. Cause, by the kernel's source: a drive counts each question that it refuses as an error, and it is asked some at an opening. Repair: errors count from the first volume on that can be written to. The next run shows the drive's count itself.
+- 2026-12-27T18:48Z Pushed: errors count from the first volume on that can be written to, run 52154886169 (G29 alone, on the same trial commit of the portal).
+  - 36 tests of the service pass. Each of its 13 repairs and rules was taken away once more in a copy: every try ended by itself, red, with the failing check's own line.
+  - The journal now says whether a failed eject was the flush or the count.
+- 2026-12-27T19:09Z The error that a sleep can add to a good disk (read on the test PC) no longer ends an eject as `failed`.
+  - The service notes what a disk has counted at the login service's word of a sleep, once everything is written out and flushed. It leaves out what comes after that only while nothing is written to the disk.
+  - So that this is not a race, a sleep waits for the service while a volume is open that can be written to: five seconds at the most.
+  - Not the simpler rule: the kernel writes out what it still holds between the word and the sleep, so a real loss would be forgotten.
+  - 38 unit tests pass; each part of the rule taken away is red with its own assertion.
+  - Two new cases in G29, not run yet: they go with the next push, after run 52154886169.
+  - The three portal commits are one commit on main's portal now: 9c7014e08 on `base/portal-disks`. Its local tests pass, but the step `lists`, which needs a program that the build machine does not have. `desktop` and `kit` run (52156976092, 52156979499).
+- 2026-12-27T19:10Z The coordinator accepted the full rule for the error count, with the hold on a sleep.
+  - `os/docs/external-disks.md` now says in a point of its own that a sleep can wait up to five seconds while a volume is open for writing.
+  - Next: read run 52154886169, then push with G29 only. The portal commit 9c7014e08 lands after both of its runs are read.
+- 2026-12-27T19:18Z Run 52154886169 (08efbc326, G29 only): every answer as wanted.
+  - The optical disc is ejected with `done`. Its drive had counted 5 errors before the opening and 7 after the reading, with nothing written: so they are not looked at there.
+  - A disk that fails to write is never `done`, also after the service was ended and started again.
+  - Memory: 3 MB. No label, folder or serial number in the journal.
+  - Pushed: 2836492bf, with the rule for the errors that a sleep adds and its two new cases, G29 only.
+- 2026-12-27T19:39Z The portal commit 9c7014e08 is ready to land: both runs were read to their end and are green.
+  - `desktop` 52156976092: all jobs green on arm64. The portal's own job has the disks' checks and the step `lists`, which could not run on the build machine.
+  - `kit` 52156979499: 4956 checks pass, none fails. The one known fault is T577, and the nine that were not judged are the same nine as on main.
+  - Not run on the branch: x86_64, in both. For `desktop`, main runs it after the landing.
+- 2026-12-27T19:45Z The desktop's half is on main: when a disk is being ejected, the files that apps were given from it are let go of, with no right added or taken away. Its own runs of the desktop's and the framework's checks were green.
+  - The next desktop version the image takes has it, and the disks' service goes on top of that.
+- 2026-12-27T19:55Z Run 52158594625 (2836492bf, G29 only) is red in one row of 163, and the fault is the test's own.
+  - The case "the word of a sleep" watched a time that systemd forgets once the unit has ended, so it saw no sleep.
+  - What the service does was as wanted: with that word, an error added with nothing written ends `done`; without it, the same error ends `failed`. The sleep waits only while a volume is open for writing.
+  - Repaired in 7ae19d558: the stand-in for the sleep leaves the mark itself, and says whether anything still had it wait. Run 52162867652.
+  - The branch is ready for the joint one, at 6e327373a.
+  - The trial commit has left the 12 elements, and the three old portal commits are reverted: main has them as 9c7014e08.
+  - G29 stands at another line in the list of tests, where it does not meet the fourteenth's G30.
+  - It merges without a conflict with `base/joint-14` and with main.
+- 2026-12-27T19:55Z A correction to the entry before: G29 compares 159 rows, not 163. One of them was red.
+- 2026-12-27T20:23Z Run 52162867652 (7ae19d558, G29 only) is green: every answer as wanted, 159 rows.
+  - The announced sleep began after 0.3 s, and the service had let go of it by then.
+  - An error added after that word, with nothing written, ends `done`; the same error without a sleep ends `failed`.
+  - The service is ready for the two outside readers, and the coordinator has the list of known gaps. Its sources, rights files and doc are the same at the branch's head, 6e327373a.
+  - Still to come: the run on the real pin, with the fifteenth joint branch.
+- 2026-12-27T20:23Z G29 is green on an image, all 159 rows, the announced sleep among them. Both outside readings of the service have begun.

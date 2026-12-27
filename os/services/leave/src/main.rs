@@ -163,7 +163,7 @@ impl Service {
             Ok(c) => c,
             Err(a) => return Some(a),
         };
-        eprintln!("rouge-leave: uid {uid}: {call:?}");
+        rouge_peer::log!("rouge-leave: uid {uid}: {call:?}");
         // And after it: a caller may send it long after it connected.
         if let Err(a) = self.check(uid, until) {
             return Some(a);
@@ -195,7 +195,7 @@ impl Service {
         let mut start = match started {
             Ok(c) => c,
             Err(e) => {
-                eprintln!("rouge-leave: systemctl: {e}");
+                rouge_peer::log!("rouge-leave: systemctl: {e}");
                 return Some(Answer::Failed { reason: Reason::Refused });
             }
         };
@@ -211,7 +211,7 @@ impl Service {
                     let mut why = String::new();
                     let _ = start.stderr.take().map(|e| e.take(4096).read_to_string(&mut why));
                     // Without the account's name, which is in the unit's.
-                    eprintln!("rouge-leave: uid {uid}: the sign-out is not taken: {}", rule::clean(&why.replace(&unit, "the unit")));
+                    rouge_peer::log!("rouge-leave: uid {uid}: the sign-out is not taken: {}", rule::clean(&why.replace(&unit, "the unit")));
                     return Some(Answer::Failed { reason: Reason::Refused });
                 }
                 Ok(None) if Instant::now() < last => {}
@@ -273,7 +273,7 @@ impl Service {
             *order = Some(Order);
             match self.login.stop(how, past_lines) {
                 Ok(()) => {
-                    eprintln!("rouge-leave: uid {uid}: {how:?} is taken{}", if past_lines { ", past the lines of people's programs" } else { "" });
+                    rouge_peer::log!("rouge-leave: uid {uid}: {how:?} is taken{}", if past_lines { ", past the lines of people's programs" } else { "" });
                     if write_message(s, BEGUN, WRITE_TIME).is_err() {
                         return None;
                     }
@@ -282,22 +282,22 @@ impl Service {
                 }
                 Err(NotTaken::Held) => {}
                 Err(NotTaken::Refused(e)) => {
-                    eprintln!("rouge-leave: {how:?}: {e}");
+                    rouge_peer::log!("rouge-leave: {how:?}: {e}");
                     return Some(Answer::Failed { reason: Reason::Refused });
                 }
                 Err(NotTaken::UnderWay) => {
-                    eprintln!("rouge-leave: {how:?}: the login service is busy with another");
+                    rouge_peer::log!("rouge-leave: {how:?}: the login service is busy with another");
                     // One that is a sleep will not end in what was asked for.
                     let is_a_sleep = self.is_preparing(Duration::from_secs(2)) == Some(false);
                     return Some(Answer::Failed { reason: if is_a_sleep { Reason::Unknown } else { Reason::NotYet } });
                 }
                 Err(NotTaken::MayBe(e)) => {
-                    eprintln!("rouge-leave: {e}");
+                    rouge_peer::log!("rouge-leave: {e}");
                     return Some(Answer::Failed { reason: Reason::NotYet });
                 }
             }
         }
-        eprintln!("rouge-leave: {how:?}: held by a line that could not be read");
+        rouge_peer::log!("rouge-leave: {how:?}: held by a line that could not be read");
         Some(Answer::Failed { reason: Reason::Refused })
     }
 
@@ -349,9 +349,9 @@ impl Service {
         if let Some(a) = answer {
             // Not the texts of others: which answer, and the reason.
             match &a {
-                Answer::Failed { reason } => eprintln!("rouge-leave: uid {uid}: failed: {reason:?}"),
-                Answer::Held { .. } => eprintln!("rouge-leave: uid {uid}: held by the system"),
-                Answer::AdministratorNeeded { .. } => eprintln!("rouge-leave: uid {uid}: others are signed in"),
+                Answer::Failed { reason } => rouge_peer::log!("rouge-leave: uid {uid}: failed: {reason:?}"),
+                Answer::Held { .. } => rouge_peer::log!("rouge-leave: uid {uid}: held by the system"),
+                Answer::AdministratorNeeded { .. } => rouge_peer::log!("rouge-leave: uid {uid}: others are signed in"),
                 _ => {}
             }
             let _ = write_message(s, &a.bytes(), WRITE_TIME);
@@ -360,7 +360,7 @@ impl Service {
 }
 
 fn unknown(e: Fault) -> Answer {
-    eprintln!("rouge-leave: {}", e.why);
+    rouge_peer::log!("rouge-leave: {}", e.why);
     Answer::Failed { reason: Reason::Unknown }
 }
 
@@ -374,7 +374,7 @@ fn listen_for_the_stop() {
 
 fn main() {
     let die = |what: &str, e: std::io::Error| -> ! {
-        eprintln!("rouge-leave: {what}: {e}");
+        rouge_peer::log!("rouge-leave: {what}: {e}");
         std::process::exit(1)
     };
     listen_for_the_stop();
@@ -388,7 +388,7 @@ fn main() {
         stop_time: STOP_TIME,
     };
     let slots = Slots::new(PER_UID, TOTAL);
-    eprintln!("rouge-leave: ready");
+    rouge_peer::log!("rouge-leave: ready");
     let e = rouge_peer::serve(&l, &slots, Answer::NotAllowed {}.bytes(), move |s, c| svc.handle(s, &c));
     die("accepting; stopping", e)
 }

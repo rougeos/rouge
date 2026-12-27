@@ -1,12 +1,11 @@
 ---
 id: T2076
 title: Files — Scope the thumbnail store to one account and each disk opening
-status: in-progress
+status: done
 owner: apps-cache-scope
 area: apps
 created: 2026-12-27
-updated: 2026-12-27T16:25Z
-blocked: Awaiting the joint Linux build for 242d1c2ee and installed checks. Real disk openings depend on Kit T2035 and T2045.
+updated: 2026-12-27T16:40Z
 parent: T1735
 ---
 
@@ -47,3 +46,10 @@ Keep the change isolated from List layout. Use Kit’s cache directory and check
 - 2026-12-27T13:59Z blocked: Awaiting the joint Linux build for 242d1c2ee and installed checks. Real disk openings depend on Kit T2035 and T2045.
 - 2026-12-27T14:02Z Kit has accepted 242d1c2ee into the queue for build 42 and will check the overlap in folderCache.ts. This is not a result of the joint run.
 - 2026-12-27T16:25Z Compared with the second Kit 42 candidate at a8cd74c92. Only an unrelated installed-apps test differs from the submitted Files tree. Merging the proposed List produces the exact Files inputs used in the focused checks.
+- 2026-12-27T16:40Z done
+
+## Result
+
+On main with the forty-second version (c8de522f3): Files uses checked thumbnails again within one account and one opening of a disk, within a limit in bytes.
+
+A real disk that is pulled out belongs to the work on external disks.

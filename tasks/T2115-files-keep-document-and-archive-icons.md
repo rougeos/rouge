@@ -1,12 +1,11 @@
 ---
 id: T2115
 title: Files — Keep document and archive icons when two filenames look alike
-status: in-progress
+status: done
 owner: apps-coordinator
 area: apps
 created: 2026-12-27
-updated: 2026-12-27T16:25Z
-blocked: Recheck the separate icon patch on main once the corrected List and cache land. Then run the combined Linux checks and inspect the result on main.
+updated: 2026-12-27T20:24Z
 parent: T2112
 ---
 
@@ -19,7 +18,7 @@ Use the stored name for classification in the landed List. Keep display labels, 
 ## Done when
 
 - [x] Check pairs for PDF, TXT, md, ZIP, gz and tar alongside image, mixed case, unknown, folder and symbolic link controls.
-- [ ] Review the focused table and thumbnail checks and the normal combined runs. Check the result on main.
+- [x] Review the focused table and thumbnail checks and the normal combined runs. Check the result on main.
 
 ## Log
 
@@ -41,3 +40,17 @@ Use the stored name for classification in the landed List. Keep display labels, 
   - The original failed the new icon case. The corrected version passed 50 focused tests with no skips and the separate queue check. This was a headless run.
 - 2026-12-27T16:22Z blocked: Recheck the separate icon patch on main once the corrected List and cache land. Then run the combined Linux checks and inspect the result on main.
 - 2026-12-27T16:25Z Applying the submitted List branch to the second Kit 42 candidate at a8cd74c92 produces the same complete Files tree used for this replay. The icon patch remains separate.
+- 2026-12-27T18:45Z unblocked
+- 2026-12-27T18:45Z Both the shared cache and List are now on main. Comparing the reviewed icon patch and its test inputs with 993d12960 before the joint run.
+- 2026-12-27T18:46Z Compared all of Files with main 993d12960. It matches the combined tree used for review. Reproduced the failure on the old icon picker and checked 15 pairs with the fix.
+  - All 50 table, thumbnail and first row tests passed, plus a separate queue check. Sent signed b4a47444b on kit/t2115-file-icons to Kit for joint 44.
+- 2026-12-27T18:46Z blocked: Check both Linux results and the source on main after Kit includes b4a47444b.
+- 2026-12-27T18:47Z Read and joined to the framework's forty-fourth version.
+- 2026-12-27T20:22Z On main with 263f8fea7 (the framework's forty-fourth version). The whole run 52160502494 was read job by job on both processor types and macOS; what was repaired after it was proven by gh-52164411597, gh-52164418504 and the desktop run 52164421600. Apps' coordinator verifies and closes.
+- 2026-12-27T20:24Z The icon regression passed on both Linux architectures in 52160502494. The only x86_64 Files failure was the older List timing check, corrected in T2180. I compared the table and its test on main with b4a47444b. Both match.
+- 2026-12-27T20:24Z checked: Review the focused table and thumbnail checks and the normal combined runs. Check the result on main.
+- 2026-12-27T20:24Z done
+
+## Result
+
+Landed in 7ee4e17a5. When similar filenames need a suffix to tell them apart, Files uses the stored filename to choose the document or archive icon. The labels and thumbnail rules stay the same.

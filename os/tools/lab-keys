@@ -1,0 +1,50 @@
+#!/bin/bash
+# The key directory the lab's image is sealed with (lab.yml; D133), and the
+# one a branch rehearses that seal with (dev.yml, task T2108).
+#
+#   os/tools/lab-keys DIR              the lab's: the public files of lab/keys,
+#                                      and the private keys from LAB_DB_KEY and
+#                                      LAB_MODULE_KEY, each checked against its
+#                                      certificate
+#   os/tools/lab-keys DIR --throwaway  the same files, with a new pair in place
+#                                      of each of the two the lab holds private
+#                                      keys of, each certificate under the
+#                                      lab's own subject: what reads a subject
+#                                      reads here what it reads on main
+#
+# DIR is temporary storage of the job; the caller deletes it. Nothing secret
+# is printed: a line with a fingerprint for each of the two certificates.
+set -euo pipefail
+[ $# = 1 ] || { [ $# = 2 ] && [ "$2" = --throwaway ]; } || { echo "usage: os/tools/lab-keys DIR [--throwaway]" >&2; exit 2; }
+dir="$1"
+public="$(dirname "$(realpath "$0")")/../../lab/keys"
+if [ $# = 1 ] && { [ -z "${LAB_DB_KEY:-}" ] || [ -z "${LAB_MODULE_KEY:-}" ]; }; then
+  echo "lab-keys: LAB_DB_KEY or LAB_MODULE_KEY is empty (a called workflow gets them only when the caller passes secrets: inherit)" >&2
+  exit 1
+fi
+install -d -m 700 "${dir}"
+cp "${public}"/db.crt "${public}"/db-trust-next.crt "${public}"/module.crt "${public}"/module.der \
+  "${public}"/module-trust-next.der "${public}"/guid "${dir}/"
+if [ $# = 1 ]; then
+  ( umask 077
+    printf '%s\n' "${LAB_DB_KEY}" > "${dir}/db.key"
+    printf '%s\n' "${LAB_MODULE_KEY}" > "${dir}/module.key" )
+else
+  subject() { openssl x509 -in "${public}/$1.crt" -noout -subject -nameopt compat | sed 's/^subject=//'; }
+  ( umask 077
+    openssl req -new -x509 -newkey rsa:2048 -nodes -sha256 -days 30 -batch -subj "$(subject db)" \
+      -keyout "${dir}/db.key" -out "${dir}/db.crt" 2>/dev/null
+    openssl req -new -x509 -newkey rsa:4096 -nodes -sha512 -days 30 -batch -subj "$(subject module)" \
+      -addext "keyUsage=digitalSignature" -addext "extendedKeyUsage=codeSigning" \
+      -keyout "${dir}/module.key" -out "${dir}/module.crt" 2>/dev/null )
+  openssl x509 -in "${dir}/module.crt" -outform DER -out "${dir}/module.der"
+  chmod 644 "${dir}/db.crt" "${dir}/module.crt" "${dir}/module.der"
+fi
+# Each private key must match its certificate (compared by the hash of the
+# public key).
+for n in db module; do
+  a=$(openssl x509 -in "${dir}/$n.crt" -noout -pubkey | sha256sum | cut -d' ' -f1)
+  b=$(openssl pkey -in "${dir}/$n.key" -pubout 2>/dev/null | sha256sum | cut -d' ' -f1)
+  [ "$a" = "$b" ] || { echo "lab-keys: the $n key does not match its certificate (lab/keys/$n.crt)" >&2; exit 1; }
+  echo "$n: key matches $(openssl x509 -in "${dir}/$n.crt" -noout -subject -nameopt compat | sed 's/^subject=//') ($(openssl x509 -in "${dir}/$n.crt" -noout -fingerprint -sha256 | cut -d= -f2))"
+done

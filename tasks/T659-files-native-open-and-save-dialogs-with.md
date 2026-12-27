@@ -5,7 +5,7 @@ status: in-progress
 owner: Files actions agent
 area: apps
 created: 2026-12-23
-updated: 2026-12-27T12:53Z
+updated: 2026-12-27T20:25Z
 blocked: Waiting for the owner to review iteration 6 in Open Preview.
 waiting: the owner
 parent: T651
@@ -250,3 +250,13 @@ A person should be able to attach a picture in another app, try several pictures
 - 2026-12-27T12:53Z Reviewed the revised drawings in both appearances, including the narrow window. The warning and both buttons fit with a 224-character name, and Save As stays aligned when an error appears.
   - The local sample is 124beb3b9. Regular Files still shows its subtitle. Check interaction, translations and live access after design approval.
 - 2026-12-27T12:53Z blocked: Waiting for the owner to review iteration 6 in Open Preview.
+- 2026-12-27T16:45Z T2132 identified an open requirement for saving over an existing file on an external disk. The choice must stay with the confirmed item and parent through the system handoff. Asked Kit how to convey that when only a held item can identify it. The design round is unchanged.
+- 2026-12-27T16:54Z Kit queued T2137 after T2045 to let pinChoice compare the held parent and selected items at confirmation. A same-name replacement should require a fresh choice. A missing identity alone does not reject Replace.
+  - This check ends at confirmation. The later portal handoff cannot compare identities on FAT or exFAT. My previous note described the desired coverage too broadly. The design review remains unchanged.
+- 2026-12-27T19:05Z Kit T2137 now has a candidate that accepts held items at pinChoice. Check how Files retains and releases the chosen folder and items while a dialog is open. Desktop 44 and a real eject remain pending.
+- 2026-12-27T19:16Z T2172 kept the selected files through confirmation. The prototype used one simulated volume. Combine with T2053 so removal of a disk does not discard the Save name, stop other dialogs or carry a Replace prompt into a new opening.
+- 2026-12-27T19:26Z In the T2174 trial an unavailable destination cleared the selection and Replace prompt but kept the name for another destination. A failure just after dismissal lost it.
+  - Check the point where Files hands over the choice before deciding when to close the window. Iteration 6 is unchanged.
+- 2026-12-27T19:34Z T2176 recovered the typed name at dismissal while Files still owned the request. The restored dialog had no selected destination or Replace confirmation. A new choice was required.
+  - Once the choice goes to Kit a failed portal check ends the request. Never retry it automatically. The design preview is unchanged.
+- 2026-12-27T20:25Z Kit 016fd8dc2 now accepts the folder and item holds at confirmation. The current Files server does not supply them yet. Use T2172 when connecting a verified external volume. The design remains unchanged.

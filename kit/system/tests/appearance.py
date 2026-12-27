@@ -1,5 +1,6 @@
-"""The helper's appearance family over account folders made for it (T1732): what it says of
-`~/config/desktop/appearance.json`, and the writes that change one key of it.
+"""The helper's families of the desktop's own settings files over account folders made for them
+(appearance, T1732; keyboard; network, T2160): what each says of its file in `~/config/desktop`,
+and the writes that change one key of it.
 
     python3 tests/appearance.py TARGET_DIR
 
@@ -53,7 +54,7 @@ class Account:
 
 
 class Helper:
-    def __init__(self, account, limit=None):
+    def __init__(self, account, limit=None, family="appearance"):
         def limited():
             # The write that would pass the limit fails, as on a full disk, and ends nothing.
             signal.signal(signal.SIGXFSZ, signal.SIG_IGN)
@@ -61,12 +62,13 @@ class Helper:
 
         self.log = tempfile.TemporaryFile()
         # Under the limit its log is thrown away: a file would be held to the same size.
-        self.proc = subprocess.Popen([HELPER, "appearance"], stdin=subprocess.PIPE, stdout=subprocess.PIPE,
+        self.proc = subprocess.Popen([HELPER, family], stdin=subprocess.PIPE, stdout=subprocess.PIPE,
                                      stderr=subprocess.DEVNULL if limit else self.log,
                                      env=dict(os.environ, HOME=account.home), preexec_fn=limited if limit else None)
-        self.buf, self.ids = b"", 0
+        self.buf, self.ids, self.source = b"", 0, f"{family}.settings"
+        self.value = None
         self.first = self.next()
-        self.value = self.next()
+        self.next()
 
     def next(self, timeout=5.0):
         end = time.monotonic() + timeout
@@ -79,11 +81,15 @@ class Helper:
                 return None
             self.buf += chunk
         line, self.buf = self.buf.split(b"\n", 1)
-        return json.loads(line)
+        line = json.loads(line)
+        # What the source says now, however the line was read.
+        if "state" in line:
+            self.value = line
+        return line
 
     def send(self, value):
         self.ids += 1
-        line = {"write": SOURCE, "id": self.ids, "value": value}
+        line = {"write": self.source, "id": self.ids, "value": value}
         self.proc.stdin.write((json.dumps(line) + "\n").encode())
         self.proc.stdin.flush()
 
@@ -103,7 +109,7 @@ class Helper:
 
     def told(self, value, timeout=5.0):
         """Whether the source comes to say `value`."""
-        wanted = {"source": SOURCE, "state": "value", "value": value}
+        wanted = {"source": self.source, "state": "value", "value": value}
         if self.value == wanted:
             return True
         end = time.monotonic() + timeout
@@ -111,10 +117,8 @@ class Helper:
             line = self.next(max(0, end - time.monotonic()))
             if line is None:
                 return False
-            if "write" not in line:
-                self.value = line
-                if line == wanted:
-                    return True
+            if line == wanted:
+                return True
 
     def said(self):
         self.log.seek(0)
@@ -334,5 +338,193 @@ helper = Helper(account)
 answer = helper.write({"colorScheme": "dark"})
 report(answer.get("result") == "unavailable" and os.listdir(account.home) == [], "no-config-folder", answer)
 helper.stop()
+
+# The keyboard family is the same program on another file: its own keys, and nothing of the other's.
+account = Account()
+with open(os.path.join(account.folder, "keyboard.json"), "w") as f:
+    json.dump({"shortcutKey": "alt", "fromALaterImage": 1}, f)
+helper = Helper(account, family="keyboard")
+report(helper.first == {"protocol": 1, "family": "keyboard"} and helper.value == {"source": "keyboard.settings", "state": "value", "value": {}},
+       "keyboard.a-word-not-understood-is-not-set", (helper.first, helper.value))
+
+
+def keyboard_write(value):
+    result = helper.write(value).get("result")
+    return result, json.loads(account.bytes("keyboard.json") or b"null")
+
+
+got = keyboard_write({"shortcutKey": "control"})
+report(got == ("done", {"shortcutKey": "control", "fromALaterImage": 1}), "keyboard.a-write-keeps-the-other-keys", got)
+told = helper.next()
+report(told == {"source": "keyboard.settings", "state": "value", "value": {"shortcutKey": "control"}}, "keyboard.the-change-is-told", told)
+got = keyboard_write({"colorScheme": "dark"})
+report(got[0] == "invalid" and account.bytes() is None, "keyboard.a-key-of-the-appearance-is-invalid", got)
+got = keyboard_write({"shortcutKey": None})
+report(got == ("done", {"fromALaterImage": 1}), "keyboard.null-is-the-default", got)
+helper.stop()
+
+# The network family: whether to look for sign-in pages. The same program, but a file that cannot be
+# taken is not known: "nothing set" would be read as on.
+NOT_KNOWN = {"source": "network.settings", "state": "unknown"}
+
+
+def chosen(of):
+    return {"source": "network.settings", "state": "value", "value": of}
+
+
+class Network(Account):
+    def __init__(self, is_made=True):
+        super().__init__(is_made)
+        self.path = os.path.join(self.folder, "network.json")
+
+    def now(self):
+        return json.loads(self.bytes("network.json") or b"null")
+
+
+off = {"isSignInCheckOn": False}
+account = Network()
+helper = Helper(account, family="network")
+report(helper.first == {"protocol": 1, "family": "network"} and helper.value == chosen({}), "network.no-file-is-nothing-set", (helper.first, helper.value))
+answer = helper.write(off)
+report(answer.get("result") == "done" and account.now() == off and helper.told(off), "network.a-choice-is-kept-and-told", (answer, account.now()))
+account.put({"mine": 1})
+report(helper.next() == chosen({}), "network.no-key-is-nothing-set")
+answers = [helper.write(w).get("result") for w in ({"isSignInCheckOn": "false"}, {"shortcutKey": "control"})]
+report(answers == ["invalid"] * 2 and account.now() == {"mine": 1}, "network.what-the-key-does-not-take-is-invalid", answers)
+
+
+def locked():
+    account.put(off)
+    helper.next(0.5)
+    os.chmod(account.path, 0)
+
+
+def over(make):
+    os.unlink(account.path)
+    make(account.path)
+
+
+elsewhere = os.path.join(account.home, "elsewhere.json")
+with open(elsewhere, "w") as f:
+    json.dump(off, f)
+# Each from a choice that was known, and repaired by hand with nobody pressing anything.
+for name, make in [("cut-short", lambda: account.put(b'{"isSignInCheckOn":fal')),
+                   ("a-wrong-type", lambda: account.put({"isSignInCheckOn": "no"})),
+                   ("null-in-the-file", lambda: account.put({"isSignInCheckOn": None})),
+                   ("too-large", lambda: account.put({**off, "padding": "x" * 20_000})),
+                   ("a-link", lambda: over(lambda p: os.symlink(elsewhere, p))),
+                   ("a-pipe", lambda: over(os.mkfifo)),
+                   ("cannot-be-read", locked)]:
+    account.put(off)
+    before = helper.told(off)
+    make()
+    got = helper.next()
+    report(before and got == NOT_KNOWN, f"network.{name}-is-not-known", (before, got))
+    account.put(off)
+    got = helper.next()
+    report(got == chosen(off), f"network.{name}-repaired-is-known-again", got)
+
+os.chmod(account.path, 0)
+helper.next()
+answer = helper.write({"isSignInCheckOn": True})
+line = helper.next(0.7)
+os.chmod(account.path, 0o600)
+report(answer.get("result") == "unavailable" and line is None and account.now() == off and helper.next() == chosen(off),
+       "network.a-write-over-an-unread-file-fails", (answer, line, account.now()))
+
+account.put(b"not json")
+helper.next()
+answer = helper.write(off)
+report(answer.get("result") == "done" and account.now() == off and account.bytes("network.json.broken") == b"not json" and helper.told(off),
+       "network.a-choice-over-a-broken-file-holds", (answer, account.now()))
+os.unlink(account.path)
+report(helper.next() == chosen({}), "network.the-file-taken-away-is-nothing-set")
+
+# A folder that cannot be written: the write is told, and what is shown stays what the disk has.
+account.put(off)
+helper.told(off)
+os.chmod(account.folder, 0o500)
+answer = helper.write({"isSignInCheckOn": True})
+line = helper.next(0.7)
+os.chmod(account.folder, 0o700)
+report(answer.get("result") == "refused" and answer.get("detail") and line is None and account.now() == off,
+       "network.a-folder-that-cannot-be-written", (answer, line, account.now()))
+
+# Another writer while one writes: neither loses anything.
+lock = os.open(account.folder, os.O_RDONLY)
+fcntl.flock(lock, fcntl.LOCK_EX)
+helper.send({"isSignInCheckOn": True})
+early, _ = helper.answer(0.6)
+account.put({**off, "mine": 1})
+fcntl.flock(lock, fcntl.LOCK_UN)
+os.close(lock)
+answer = early or helper.answer()[0]
+report(early is None and (answer or {}).get("result") == "done" and account.now() == {"isSignInCheckOn": True, "mine": 1},
+       "network.two-writers-lose-nothing", (early, answer, account.now()))
+said = helper.said()
+report("isSignInCheckOn" not in said, "network.no-line-says-the-choice", said)
+helper.stop()
+
+account = Network()
+account.put(off)
+helper = Helper(account, limit=8, family="network")
+answer = helper.write({"isSignInCheckOn": True})
+report(helper.value == chosen(off) and answer.get("result") == "refused" and account.now() == off and helper.next(0.7) is None,
+       "network.a-full-disk-leaves-the-choice", (helper.value, answer))
+helper.stop()
+
+account = Network()
+account.put(b"[")
+helper = Helper(account, family="network")
+report(helper.value == NOT_KNOWN, "network.broken-at-the-start-is-not-known", helper.value)
+helper.stop()
+
+# A file where the folder should be, or where `config` should be: not known, until it is gone.
+for name, blocked in [("the-folder", lambda a: a.folder), ("config", lambda a: os.path.dirname(a.folder))]:
+    account = Network(is_made=False)
+    if name == "config":
+        os.rmdir(blocked(account))
+    with open(blocked(account), "w"):
+        pass
+    helper = Helper(account, family="network")
+    answer = helper.write(off)
+    report(helper.value == NOT_KNOWN and answer.get("result") == "unavailable", f"network.a-file-for-{name}-is-not-known", (helper.value, answer))
+    os.unlink(blocked(account))
+    got = helper.next()
+    report(got == chosen({}), f"network.a-file-for-{name}-taken-away-is-nothing-set", got)
+    helper.stop()
+
+# Another name that comes and goes in a watched parent has nothing read again. `config` is turned to
+# another folder, which the watch does not see, so that a read would tell another value.
+account = Network(is_made=False)
+config = os.path.dirname(account.folder)
+watched, other = os.path.join(account.home, "watched"), os.path.join(account.home, "other")
+os.rmdir(config)
+os.makedirs(watched)
+os.makedirs(os.path.join(other, "desktop"))
+with open(os.path.join(other, "desktop", "network.json"), "w") as f:
+    json.dump(off, f)
+os.symlink(watched, config)
+helper = Helper(account, family="network")
+os.symlink(other, config + ".new")
+os.rename(config + ".new", config)
+with open(os.path.join(watched, "beside"), "w"):
+    pass
+os.unlink(os.path.join(watched, "beside"))
+line = helper.next(0.7)
+report(line is None, "network.another-name-going-wakes-no-read", line)
+# The awaited name does: the watch above was on.
+os.mkdir(os.path.join(watched, "desktop"))
+got = helper.next()
+report(got == chosen(off), "network.the-awaited-name-is-heard", got)
+helper.stop()
+
+# A second person's choice is their own.
+first, second = Network(), Network()
+first.put(off)
+helpers = [Helper(first, family="network"), Helper(second, family="network")]
+report([h.value for h in helpers] == [chosen(off), chosen({})], "network.each-account-its-own", [h.value for h in helpers])
+for h in helpers:
+    h.stop()
 
 sys.exit(1 if failed else 0)

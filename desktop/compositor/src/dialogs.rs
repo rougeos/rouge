@@ -465,6 +465,8 @@ impl Comp {
         let Some(root) = surface_of(&held).cloned() else { return };
         self.ping_window(dialog);
         self.put_inside(dialog);
+        // A finished menu goes too: it is off `client_grab` (finished.rs).
+        self.finished_goes();
         let menu = self.client_grab.as_ref().filter(|g| g.popup_root.as_ref() == Some(&root)).and_then(|g| Some((g.serial, g.popup.clone()?)));
         if let Some((serial, grab)) = menu {
             let to = if takes {

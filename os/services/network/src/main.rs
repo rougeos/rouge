@@ -159,7 +159,7 @@ impl Service {
             static N: AtomicU64 = AtomicU64::new(0);
             let n = N.fetch_add(1, Ordering::Relaxed);
             if n.is_multiple_of(1000) {
-                eprintln!("rouge-network: {who:?}: not allowed ({} so far)", n + 1);
+                rouge_peer::log!("rouge-network: {who:?}: not allowed ({} so far)", n + 1);
             }
         }
         let _ = write_message(s, reply.text().as_bytes(), WRITE_TIME);
@@ -170,7 +170,7 @@ fn run() -> io::Result<()> {
     let listener = rouge_peer::listen_activated()?;
     let file = StateFile::new(Path::new(FOLDER))?;
     if !screen::is_loaded() {
-        eprintln!("rouge-network: the login service's library is not there: only root can call");
+        rouge_peer::log!("rouge-network: the login service's library is not there: only root can call");
     }
     let hub = Arc::new(Hub::new(screen::at_screen));
     let service = Service { hub: hub.clone() };
@@ -178,7 +178,7 @@ fn run() -> io::Result<()> {
         let slots = Slots::new(PER_UID, TOTAL);
         let refusal = NOT_ALLOWED.text().into_bytes();
         let e = rouge_peer::serve(&listener, &slots, refusal, move |mut s, caller| service.attend(&mut s, Who::of(&caller)));
-        eprintln!("rouge-network: accepting: {e}");
+        rouge_peer::log!("rouge-network: accepting: {e}");
         std::process::exit(1);
     })?;
     tokio::runtime::Builder::new_current_thread().enable_all().build()?.block_on(network::run(&hub, file))
@@ -186,7 +186,7 @@ fn run() -> io::Result<()> {
 
 fn main() {
     let ended = run();
-    eprintln!("rouge-network: {}", ended.err().map_or("ended".into(), |e| e.to_string()));
+    rouge_peer::log!("rouge-network: {}", ended.err().map_or("ended".into(), |e| e.to_string()));
     std::process::exit(1);
 }
 

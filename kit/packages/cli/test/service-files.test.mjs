@@ -136,9 +136,11 @@ test("a field that is none of the declaration's is refused, as a package refuses
   };
   try {
     for (const wrong of ["opensReadonly", "OpensReadOnly", "permissions"]) {
-      assert.throws(() => made({ [wrong]: true }), new RegExp(`package\\.json: kit\\.${wrong} is not a field of the declaration \\(id, name, .*opensReadOnly\\)$`));
+      assert.throws(() => made({ [wrong]: true }), new RegExp(`package\\.json: kit\\.${wrong} is not a field of the declaration \\(id, name, .*opensReadOnly, helper\\)$`));
       assert.ok(!existsSync(out), wrong);
     }
+    assert.throws(() => made({ helper: { name: "reader", purpose: "Reads" } }), /kit\.helper: only a package carries a helper yet/);
+    assert.ok(!existsSync(out));
     made({ opensReadOnly: true });
     assert.match(readFileSync(join(out, "applications/com.rougeos.Preview.desktop"), "utf8"), /^X-Rouge-OpensReadOnly=true$/m);
   } finally {

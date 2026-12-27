@@ -1,0 +1,208 @@
+#!/usr/bin/python3 -I
+"""Game mode, the base's half (task T1955): what is done while a game is in
+front. One unit of the person's service manager per game,
+rouge-game@UNIT.service, where UNIT is the game's app unit (app.slice); the
+desktop starts and stops it.
+
+    rouge-game run SELF UNIT     (ExecStart=) give UNIT the processor share
+                                 first, then wait until it has ended
+    rouge-game reset SELF UNIT   (ExecStopPost=, and rouge-game-reset@) give
+                                 everything back
+    rouge-game self-test
+
+SELF is the name of the rouge-game@ unit the call is for. It runs as the
+person and can do nothing their own programs cannot.
+
+Given back means: the run-time setting is removed, so that each unit has
+again what its own files say. No weight is written here to give back.
+"""
+import os
+import re
+import socket
+import subprocess
+import sys
+import time
+
+# The units an app is started in (spec 34): nothing else is given a share.
+APP = re.compile(r"app-[A-Za-z0-9:_.\\@-]+\.(scope|service)", re.ASCII)
+WEIGHT = "900"
+# Everything that can wait gets only what is left over.
+BACKGROUND = "background.slice"
+INSTANCES = "rouge-game@*.service"
+CGROUPS = "/sys/fs/cgroup"
+# Where `systemctl set-property --runtime` writes: for a unit made at run time
+# (an app's scope), and for a unit that has a file.
+DROPINS = ("systemd/transient", "systemd/user.control")
+DROPIN = "50-CPUWeight.conf"
+
+
+def systemctl(*args):
+    return subprocess.run(["/usr/bin/systemctl", "--user", "--no-ask-password", *args], check=True,
+                          stdout=subprocess.PIPE, timeout=60).stdout.decode(errors="replace")
+
+
+def instances(states, call=systemctl):
+    """The names of the rouge-game@ units in one of `states`."""
+    out = call("list-units", "--plain", "--no-legend", "--full", f"--state={states}", INSTANCES)
+    return [line.split()[0] for line in out.splitlines() if line.split()]
+
+
+def notify_ready():
+    path = os.environ.get("NOTIFY_SOCKET")
+    if not path:
+        return
+    with socket.socket(socket.AF_UNIX, socket.SOCK_DGRAM) as s:
+        s.connect("\0" + path[1:] if path.startswith("@") else path)
+        s.sendall(b"READY=1")
+
+
+def populated(group, root=CGROUPS):
+    """Whether the control group `group` still has a process."""
+    try:
+        with open(root + group + "/cgroup.events") as f:
+            return "populated 1" in f.read().splitlines()
+    except OSError:
+        return False
+
+
+def hold_idle_lock():
+    """No idle sleep while a game is in front: logind holds the lock as long
+    as the child lives, and the child is stopped with the unit."""
+    return subprocess.Popen(["/usr/bin/systemd-inhibit", "--what=idle", "--mode=block", "--who=Game mode",
+                             "--why=A game is in front", "/usr/bin/sleep", "infinity"])
+
+
+def run(self, unit, call=systemctl, alive=populated, ready=notify_ready, sleep=time.sleep, hold=hold_idle_lock):
+    if not APP.fullmatch(unit):
+        print(f"rouge-game: {unit!r} is not an app's unit", file=sys.stderr)
+        return 1
+    # One game at a time. `stop` returns once the other one has given back.
+    others = [n for n in instances("active,activating,reloading", call) if n != self]
+    if others:
+        call("stop", *others)
+    group = call("show", "--property=ControlGroup", "--value", "--", unit).strip()
+    if not group or not alive(group):
+        print(f"rouge-game: {unit} does not run", file=sys.stderr)
+        return 1
+    call("set-property", "--runtime", "--", unit, f"CPUWeight={WEIGHT}")
+    call("set-property", "--runtime", "--", BACKGROUND, "CPUWeight=idle")
+    lock = hold()
+    ready()
+    # systemd has no BindsTo= on an instance's unescaped name, so the game's
+    # end is seen here.
+    while alive(group):
+        if lock.poll() is not None:
+            print("rouge-game: the lock against idle sleep was lost", file=sys.stderr)
+            return 1
+        sleep(1)
+    return 0
+
+
+def reset(self, unit, call=systemctl, runtime=None):
+    """Give back what `run` set, but not what a game mode that is running now
+    has set. In ExecStopPost= the unit itself is "deactivating"."""
+    if not APP.fullmatch(unit):
+        return 0
+    runtime = runtime or os.environ["XDG_RUNTIME_DIR"]
+    running = instances("active,activating,reloading", call)
+    units = [] if self in running else [unit]
+    if not running:
+        units.append(BACKGROUND)
+    removed = False
+    for name in units:
+        for folder in DROPINS:
+            try:
+                os.unlink(os.path.join(runtime, folder, name + ".d", DROPIN))
+                removed = True
+            except FileNotFoundError:
+                pass
+    # The manager reads its units again, and sets their control groups.
+    if removed:
+        call("daemon-reload")
+    return 0
+
+
+def self_test():
+    import tempfile
+    failed = []
+
+    def check(name, ok):
+        print(f"{'ok  ' if ok else 'FAIL'} {name}")
+        if not ok:
+            failed.append(name)
+
+    def fake(running=(), group="/g"):
+        calls = []
+
+        def call(*args):
+            calls.append(args)
+            if args[0] == "list-units":
+                return "".join(f"{n} loaded active running x\n" for n in running)
+            return group + "\n" if args[0] == "show" else ""
+        return calls, call
+
+    game = "app-flatpak-org.example.Game-7.scope"
+    for name in ("app-flatpak-org.example.Game-7.scope", "app-x\\x2dy@1.service"):
+        check(f"an app's unit: {name}", APP.fullmatch(name) is not None)
+    for name in ("session.slice", "background.slice", "rouge-game@a.service", "app.slice", "app-../x.scope",
+                 "app-a.scope\n", "app-a b.scope", "xapp-a.scope"):
+        calls, call = fake()
+        check(f"refused: {name!r}", run("me", name, call=call) == 1 and not calls)
+        check(f"nothing given back for {name!r}", reset("me", name, call=call, runtime="/nonexistent") == 0 and not calls)
+
+    class Lock:
+        def __init__(self, status=None):
+            self.status = status
+
+        def poll(self):
+            return self.status
+
+    calls, call = fake(running=("rouge-game@old.service", "rouge-game@new.service"))
+    seen = iter((True, True, False))
+    got = run("rouge-game@new.service", game, call=call, alive=lambda g: next(seen), ready=lambda: calls.append("ready"),
+              sleep=lambda s: None, hold=lambda: calls.append("lock") or Lock())
+    check("another game mode is stopped first, then the shares, then ready, and it ends with the game",
+          got == 0 and calls[1:] == [("stop", "rouge-game@old.service"),
+                                     ("show", "--property=ControlGroup", "--value", "--", game),
+                                     ("set-property", "--runtime", "--", game, "CPUWeight=900"),
+                                     ("set-property", "--runtime", "--", BACKGROUND, "CPUWeight=idle"), "lock", "ready"])
+    calls, call = fake()
+    check("a lock that is lost ends it as failed",
+          run("me", game, call=call, alive=lambda g: True, ready=lambda: None, hold=lambda: Lock(1)) == 1)
+    calls, call = fake(group="")
+    check("an app that does not run: nothing is set",
+          run("me", game, call=call) == 1 and not any(c[0] == "set-property" for c in calls))
+
+    for running, gone, told in (((), (game, BACKGROUND), "no game mode left"),
+                                (("rouge-game@other.service",), (game,), "another game's runs"),
+                                (("me",), (), "this one was started again")):
+        with tempfile.TemporaryDirectory() as tmp:
+            paths = {game: os.path.join(tmp, DROPINS[0], game + ".d", DROPIN),
+                     BACKGROUND: os.path.join(tmp, DROPINS[1], BACKGROUND + ".d", DROPIN)}
+            for p in paths.values():
+                os.makedirs(os.path.dirname(p))
+                open(p, "w").close()
+            calls, call = fake(running=running)
+            reset("me", game, call=call, runtime=tmp)
+            check(f"given back when {told}",
+                  [n for n, p in paths.items() if not os.path.exists(p)] == list(gone)
+                  and (("daemon-reload",) in calls) == bool(gone))
+    print(f"rouge-game self-test: {'failed: ' + ', '.join(failed) if failed else 'all passed'}")
+    return 1 if failed else 0
+
+
+def main(args):
+    if args == ["self-test"]:
+        return self_test()
+    if len(args) == 3 and args[0] in ("run", "reset"):
+        try:
+            return (run if args[0] == "run" else reset)(args[1], args[2])
+        except (OSError, subprocess.SubprocessError) as e:
+            print(f"rouge-game: {e}", file=sys.stderr)
+            return 1
+    print(__doc__, file=sys.stderr)
+    return 2
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1:]))

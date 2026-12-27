@@ -126,6 +126,8 @@ pub(crate) fn build(h: &Host, id: NodeId, inh: &Inherited, env: Env, flow: Optio
         ver = mix(ver, crate::scene::revision());
         // A picture settled or was asked for again (image.rs).
         ver = mix(ver, crate::image::revision());
+        // What was drawn unseen under Reduce Motion has been let in (motion_reduced.rs).
+        ver = mix(ver, crate::motion_reduced::revision(h));
         ver = mix(ver, row_root as u64);
         // What keeps the keyboard while it is switched off changes with no change of the tree: it,
         // what is around it and what is switched off with it are built again (field_edits.rs).
@@ -411,6 +413,9 @@ fn build_inner(h: &Host, id: NodeId, inh: &Inherited, env: Env, flow: Option<Cur
     if let Some(c) = p.window_controls {
         e = crate::window::holder(e, h.slot, id, c.start)
     }
+    if p.needs_window_controls {
+        e = crate::window::with_controls(e, h.slot)
+    }
     // Its part in the window's shape on our compositor (shape.rs): what moves the window, what
     // keeps its presses there, where the controls go.
     e = crate::shape::element(e, h, n, id);
@@ -433,6 +438,7 @@ fn build_inner(h: &Host, id: NodeId, inh: &Inherited, env: Env, flow: Option<Cur
     } else {
         e = motion::apply(e, &plan, p.matched.is_some());
     }
+    e = crate::motion_reduced::element(h, id, &st, &plan, e);
     if let Some(m) = &p.matched {
         e = e.matched(m.clone())
     }
@@ -657,7 +663,7 @@ fn build_inner(h: &Host, id: NodeId, inh: &Inherited, env: Env, flow: Option<Cur
             if (is_password || crate::password::has_keyboard(h)) && !crate::password::may_tell(k) {
                 return false;
             }
-            let Some(key) = key_name(&k.key) else { return false };
+            let Some(key) = key_name(k) else { return false };
             // `*` stands for any character typed (type-to-select in a menu or a list).
             let typed = matches!(&k.key, rune::Key::Text(t) if !t.trim().is_empty()) && !k.mods.cmd && !k.mods.ctrl && !k.mods.logo;
             // A chord the element does not name goes on to the window (`claims_key`).
@@ -995,6 +1001,7 @@ pub fn view(h: &Host, cx: &mut Cx<Host>) -> El {
     }
     // Read here, so the view runs again when it changes.
     crate::paint::set_reduced_motion(cx.is_reduced_motion());
+    crate::motion_reduced::before_view(h, cx.is_reduced_motion());
     // Read here, so the view runs again when it changes (rare: a client connects or leaves).
     crate::ASSISTIVE.store(cx.a11y_active(), std::sync::atomic::Ordering::Relaxed);
     h.env.set(Some(env));
@@ -1042,6 +1049,7 @@ pub fn view(h: &Host, cx: &mut Cx<Host>) -> El {
     {
         root = crate::popups::after_build(h, cx, root);
     }
+    crate::motion_reduced::after_view(h);
     crate::image::prune(h);
     crate::caret::tell(h);
     crate::field_edits::tell(h);

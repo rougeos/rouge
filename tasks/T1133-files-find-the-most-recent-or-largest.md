@@ -5,8 +5,8 @@ status: in-progress
 owner: apps-coordinator
 area: apps
 created: 2026-12-24
-updated: 2026-12-27T16:01Z
-blocked: T2118 is correcting the first visible dates and sizes. Recheck cold, retained and racing opens on both Linux targets, then the window on the installed image.
+updated: 2026-12-27T20:24Z
+blocked: Waiting for a clean image with desktop 43 or later. Recheck the installed List at both widths and on a tall restore. The thirteenth image contains desktop 41.
 parent: T775
 preview: canvas kit/t1133-name: List by name; List by modified date; List by size at minimum width
 ---
@@ -113,3 +113,10 @@ Try sorting List by modification date and size alongside Name. Keep the selectio
 - 2026-12-27T15:47Z T2118 covers first-frame details on ordinary reads and a stalled read. Check against the shared cache and keep the layout unchanged. T2115 remains separate.
 - 2026-12-27T15:51Z blocked: T2118 is correcting the first visible dates and sizes. Recheck cold, retained and racing opens on both Linux targets, then the window on the installed image.
 - 2026-12-27T16:01Z The replacement List candidate 2f0bb6f4e kept the first 20 labels stable on 22 of 22 headless launches with T2076. A held read returned at about 18 ms, then filled the details on release. Awaiting native Linux frames and a clean install.
+- 2026-12-27T18:41Z On main with 993d12960 (the framework's forty-third version). The whole run 52149312574 was read job by job on both processor types and macOS. Apps' coordinator verifies and closes.
+- 2026-12-27T18:48Z List landed in 8b628d1f8 with 598a08a8c and 1478879f1. On both Linux targets the 680 and 980 pt test cases passed and all 22 visible labels matched the final frame on initial open, reopen and a concurrent change.
+  - The installed image still uses an older desktop. Include a tall window, live edit, keyboard selection and both sort directions when desktop 43 reaches an image.
+- 2026-12-27T18:48Z blocked: Waiting for a clean image with desktop 43 or later. Recheck the installed List at both widths and on a tall restore. The thirteenth image contains desktop 41.
+- 2026-12-27T19:50Z Kit reported two intermittent firstRows failures under load. The assertion required real metadata reads to finish in 16 ms even though List may open without details when they take longer.
+  - T2180 will check the deadline with a controlled clock. The installed image check stays open.
+- 2026-12-27T20:24Z Kit 44 landed the icon correction in 7ee4e17a5 and the controlled deadline test in 263f8fea7. The test passed ten times on each Linux architecture after the original x86_64 failure. Use a clean image for the visible check.

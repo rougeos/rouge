@@ -199,7 +199,7 @@ pub(crate) fn deliver(launch: Launch, token: Option<String>) {
         crate::trace_window("held", &format!(r#""item":"launch:{}""#, kind(&launch)));
         let is_pressed = token.is_some() || pending.has_pressed_start;
         keep_token(token);
-        pending.held.push(Held::before(Event::Launch { launch, ask: None }, is_pressed));
+        pending.held.push(Held::before(Event::Launch { launch, ask: None, is_by_press: false }, is_pressed));
         return;
     }
     let token = token.map(|t| WaitingToken::new(t, Instant::now()));
@@ -207,7 +207,7 @@ pub(crate) fn deliver(launch: Launch, token: Option<String>) {
         return hand_on(launch, token);
     }
     crate::trace_window("held", &format!(r#""item":"launch:{}""#, kind(&launch)));
-    pending.held.push(Held { is_pressed: token.is_some(), event: Event::Launch { launch, ask: None }, live: Some(token) });
+    pending.held.push(Held { is_pressed: token.is_some(), event: Event::Launch { launch, ask: None, is_by_press: false }, live: Some(token) });
     // A running app is not told of an offer that the person has taken: it is asked.
     if matches!(pending.gate, Gate::Open) {
         ask_again(&mut pending);
@@ -227,6 +227,7 @@ pub(crate) fn ask_for_windows() {
 
 /// A launch for the running app goes to it now.
 fn hand_on(launch: Launch, token: Option<WaitingToken>) {
+    let is_by_press = launch == Launch::Activate && token.is_some();
     let ask = if launch == Launch::Activate {
         keep(token);
         bring_forward();
@@ -234,7 +235,7 @@ fn hand_on(launch: Launch, token: Option<WaitingToken>) {
     } else {
         Some(ask(token, false))
     };
-    crate::emit(Event::Launch { launch, ask });
+    crate::emit(Event::Launch { launch, ask, is_by_press });
 }
 
 /// The app is asked which window a launch is answered with: the number of the question.
@@ -326,7 +327,7 @@ fn restore_windows(pending: &mut Waiting, found: Found) {
     let number = next_number();
     pending.gate = Gate::Restoring { number, is_answered: false, brought: found.brought };
     crate::trace_window("restore", &format!(r#""ask":{number},"windows":{}"#, found.windows.len()));
-    crate::emit(Event::Launch { launch: Launch::Restore { windows: found.windows }, ask: Some(number) });
+    crate::emit(Event::Launch { launch: Launch::Restore { windows: found.windows }, ask: Some(number), is_by_press: false });
     let _ = std::thread::Builder::new().name("kit-restore-late".into()).spawn(move || {
         std::thread::sleep(BACK_WITHIN);
         let Some(h) = crate::HANDLE.get() else { return };
@@ -379,10 +380,12 @@ fn release(pending: &mut Waiting) {
             (Event::Launch { launch, .. }, Some(token)) => hand_on(launch, token),
             (mut event, None) => {
                 is_before = true;
-                if let Event::Launch { launch, ask: number } = &mut event
-                    && *launch != Launch::Activate
-                {
-                    *number = Some(ask(None, true));
+                if let Event::Launch { launch, ask: number, is_by_press } = &mut event {
+                    if *launch == Launch::Activate {
+                        *is_by_press = held.is_pressed;
+                    } else {
+                        *number = Some(ask(None, true));
+                    }
                 }
                 crate::emit(event);
             }
@@ -769,7 +772,7 @@ mod tests {
     fn launches_are_taken_back_after_a_panic_with_them_in_hand() {
         let panicked = std::thread::spawn(|| {
             let mut pending = waiting();
-            pending.held.push(Held::before(Event::Launch { launch: Launch::Activate, ask: None }, false));
+            pending.held.push(Held::before(Event::Launch { launch: Launch::Activate, ask: None, is_by_press: false }, false));
             pending.held.push(Held::before(Event::WindowClosed { root: None, hold: None }, false));
             panic!("the launches in hand");
         });

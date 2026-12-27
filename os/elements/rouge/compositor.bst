@@ -1,7 +1,9 @@
 # Our own Wayland compositor, rouge-compositor (desktop/compositor, task
-# T236; this element, T240). Carried by the TEST/dev image only
-# (oci/test/stack.bst, and test/session.bst depends on it); the session
-# (spec 34) runs this one by default (T301), and anvil only when
+# T236; this element, T240). The build for people: without the feature
+# `test-hooks`, so it has none of the checks' options and variables, nor the
+# control socket. In no image yet (os/files/product-absent): the TEST and
+# development images carry test/compositor-hooks.bst in its place, at the same
+# path. The session (spec 34) runs the compositor by default (T301), and anvil only when
 # `rouge-session start USER --compositor anvil` asks for it, for that user's
 # session. The lint job checks that no product image has
 # /usr/libexec/rouge-compositor.
@@ -68,113 +70,14 @@ sources:
 - kind: git_repo
   url: github:rougeos/rouge.git
   track: main
-  ref: 0f3579fca04604ec308af449a1cd41971a9cf639
+  ref: c8de522f3875413d26202861e00e6d40a76feb37
 - kind: cargo-vendor
   manifest: desktop/compositor/Cargo.toml
   ref: dd85e27a63654478a46a77ecf6780bfb9fa50cfab813066d7053a2b110d3be7a
 
 # As test/anvil.bst, without its patch tool.
-build-depends:
-- freedesktop-sdk.bst:public-stacks/buildsystem-rust.bst
-- freedesktop-sdk.bst:components/pkg-config.bst
-# libgbm to link against; at run time Mesa's own libgbm is found first
-# (freedesktop-sdk's vm/mesa-default.bst) and loads the card's GBM backend.
-- freedesktop-sdk.bst:components/dummy-gbm.bst
-
-# What it links against. EGL (libEGL.so.1, glvnd) is loaded at run time;
-# it comes with the image's Mesa (rouge/system.bst).
-depends:
-- freedesktop-sdk.bst:public-stacks/runtime-minimal.bst
-- freedesktop-sdk.bst:components/libdrm.bst
-- freedesktop-sdk.bst:components/libinput.bst
-- freedesktop-sdk.bst:components/libseat.bst
-- freedesktop-sdk.bst:components/libxkbcommon.bst
-- freedesktop-sdk.bst:components/pixman.bst
-- freedesktop-sdk.bst:components/systemd-libs.bst
-- freedesktop-sdk.bst:components/wayland.bst
-- freedesktop-sdk.bst:components/xorg-data-xkeyboard-config.bst
-
-environment:
-  CARGO_HOME: '%{build-root}/.cargo-home'
-  MAXJOBS: '%{max-jobs}'
-
-environment-nocache:
-- MAXJOBS
-
 variables:
-  licensedir: '%{datadir}/licenses/rouge-compositor'
+  cargo-features: ''
 
-config:
-  build-commands:
-  # rust-toolchain.toml names the toolchain rustup would fetch; the element
-  # builds with freedesktop-sdk's Rust instead.
-  - rm -f desktop/compositor/rust-toolchain.toml
-  - cargo build --release --frozen --offline --manifest-path desktop/compositor/Cargo.toml --bin rouge-compositor --jobs "${MAXJOBS}"
-  install-commands:
-  # Run by everyone and read by root alone: it holds the lock (T1516), and a
-  # program that cannot be read leaves no memory of its own in a core file.
-  - install -Dm711 desktop/compositor/target/release/rouge-compositor "%{install-root}%{libexecdir}/rouge-compositor"
-  - install -Dm644 LICENSE "%{install-root}%{licensedir}/LICENSE"
-  # Our cursors as an Xcursor theme (T106, D218), from the same commit: for
-  # programs that send their cursor as pixels (X11 programs, older
-  # toolkits). The default theme names it, and the session's environment
-  # (environment.d, read by the user manager's generator) gives its name
-  # and size to the toolkits that read them. cp -R keeps the theme's links
-  # (its older names) as links.
-  - |
-    set -eu
-    icons="%{install-root}%{datadir}/icons"
-    mkdir -p "$icons/default" "%{install-root}%{prefix}/lib/environment.d"
-    cp -R desktop/cursor-theme/rouge "$icons/rouge"
-    printf '[Icon Theme]\nInherits=rouge\n' > "$icons/default/index.theme"
-    printf 'XCURSOR_THEME=rouge\nXCURSOR_SIZE=24\n' > "%{install-root}%{prefix}/lib/environment.d/60-rouge-cursor.conf"
-    test -f "$icons/rouge/index.theme" && test -e "$icons/rouge/cursors/default"
-  - |
-    set -eu
-    v=.cargo-home/vendor
-    out="%{install-root}%{licensedir}/crates"
-    want=0; name=""; ver=""
-    while IFS= read -r line; do
-      case "$line" in
-        '[[package]]') name=""; ver="" ;;
-        'name = "'*) name=${line#name = \"}; name=${name%\"} ;;
-        'version = "'*) ver=${line#version = \"}; ver=${ver%\"} ;;
-        'source = '*)
-          want=$((want + 1))
-          [ -d "$v/$name-$ver" ] || { echo "licences: $name $ver is in the lock file but not vendored"; exit 1; } ;;
-      esac
-    done < desktop/compositor/Cargo.lock
-    have=$(( $(ls "$v" | wc -l) ))
-    [ "$have" -eq "$want" ] || { echo "licences: $have vendored folders, $want packages in the lock file"; exit 1; }
-    mkdir -p "$out"
-    printf 'crate\tlicence field\tfiles\n' > "$out/INDEX"
-    n=0
-    for d in "$v"/*/; do
-      d=${d%/}; c=${d##*/}
-      lic=""; lf=""; files=""
-      while IFS= read -r l; do
-        case "$l" in
-          'license = "'*) [ -n "$lic" ] || { lic=${l#license = \"}; lic=${lic%\"}; } ;;
-          'license-file = "'*) [ -n "$lf" ] || { lf=${l#license-file = \"}; lf=${lf%\"}; } ;;
-        esac
-      done < "$d/Cargo.toml"
-      for f in "$d"/*; do
-        case "${f##*/}" in
-          [Ll][Ii][Cc][Ee][Nn][CcSs][Ee]* | [Cc][Oo][Pp][Yy][Ii][Nn][Gg]* | [Nn][Oo][Tt][Ii][Cc][Ee]* | [Uu][Nn][Ll][Ii][Cc][Ee][Nn][Ss][Ee]*)
-            files="$files ${f##*/}" ;;
-        esac
-      done
-      case " $files " in *" ${lf##*/} "*) ;; *) [ -z "$lf" ] || [ ! -e "$d/$lf" ] || files="$files $lf" ;; esac
-      [ -n "$lic$files" ] || { echo "licences: $c has neither a licence file nor a licence field"; exit 1; }
-      mkdir -p "$out/$c"
-      for f in $files; do cp -R "$d/$f" "$out/$c/"; done
-      printf '%s\t%s\t%s\n' "$c" "${lic:-(none)}" "${files# }" >> "$out/INDEX"
-      n=$((n + 1))
-    done
-    # The build sandbox has coreutils but no sed or grep: plain shell above.
-    echo "licences: $have vendored crates, $want packages of the lock file besides ours, $n folders"
-    # What is inside the compositor and brings no license text (T1738): by os/files/license-texts,
-    # read from the same commit as the lock file. It stops the build when a text is missing.
-    cargo tree --frozen --offline --manifest-path desktop/compositor/Cargo.toml -e normal,build \
-      --prefix none --format '{p}|{l}' > compiled.raw
-    bash os/files/license-texts/collect . compiled.raw desktop/compositor/Cargo.lock "$v" "%{install-root}%{licensedir}"
+(@):
+- include/compositor.yml

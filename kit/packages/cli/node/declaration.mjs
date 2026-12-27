@@ -77,6 +77,11 @@
 //   (docs/making-an-app.md, "Languages"). A person's own language is shown only when it is one of
 //   these, and the build fails while one of them has a text missing or out of date. Default none:
 //   English, whatever files there are.
+// - `helper`: the one compiled program the app's package carries (T2067, docs/app-helper.md):
+//   `{ "name": "catalog-reader", "purpose": "Reads the catalog of apps" }`. Its source is the
+//   folder of that name in the app's folder; the app finds the program with `appHelper()` of
+//   @rouge-kit/system. `purpose` is one line for whoever reviews the app; nobody else is shown it.
+//   Only for an app with a window. Default none.
 // - `isListedInCanvas`: false for a package whose canvas entries stay out of the canvas's own list
 //   (apps/canvas/README.md): they are shown when its folder is named. Default true. No app reads it.
 // - `summary`: one line that says what the app does, in English: its desktop entry's comment and
@@ -93,7 +98,10 @@ export const APP_ID_NAMESPACE = "com.rougeos";
 
 /** Every field of the declaration. A package and an app's files in the image refuse any other
  *  (refuseUnknownFields): a new field is added here and in readDeclaration. */
-export const DECLARED_FIELDS = ["id", "name", "summary", "description", "icon", "hasWindow", "hasSurfaces", "readsShellFeed", "takesSystemKeys", "locksScreen", "restoresApps", "showsAwakeApps", "launcherSurface", "areaSurface", "minSize", "size", "titleBar", "isListedInCanvas", "languages", "runsWithoutWindow", "actions", "opens", "opensWithin", "links", "opensReadOnly"];
+export const DECLARED_FIELDS = ["id", "name", "summary", "description", "icon", "hasWindow", "hasSurfaces", "readsShellFeed", "takesSystemKeys", "locksScreen", "restoresApps", "showsAwakeApps", "launcherSurface", "areaSurface", "minSize", "size", "titleBar", "isListedInCanvas", "languages", "runsWithoutWindow", "actions", "opens", "opensWithin", "links", "opensReadOnly", "helper"];
+
+/** Where the helper `name` lies in the folder of an installed app. */
+export const helperPath = (name) => `bin/${name}`;
 
 /** The most kinds an app may declare in kit.opens: the native side's bound
  *  (crates/core/src/opens.rs, MAX_DECLARED), which refuses more and opens nothing. A test on each
@@ -275,6 +283,13 @@ export function readDeclaration(dir = process.cwd()) {
       if (kit.links.indexOf(scheme) !== i) throw new Error(`${file}: kit.links: ${scheme} is named twice`);
     }
   }
+  if (kit.helper !== undefined) {
+    const { name, purpose, ...more } = kit.helper ?? {};
+    if (typeof name !== "string" || !/^[a-z][a-z0-9]*(-[a-z0-9]+)*$/.test(name) || name.length > 32) throw new Error(`${file}: kit.helper.name must be small letters, digits and single hyphens, at most 32 ("catalog-reader")`);
+    if (typeof purpose !== "string" || !purpose.trim() || /[\r\n]/.test(purpose)) throw new Error(`${file}: kit.helper.purpose must be one line that says what ${name} is for`);
+    if (Object.keys(more).length) throw new Error(`${file}: kit.helper has a field other than name and purpose: ${Object.keys(more).join(", ")}`);
+    if (kit.hasWindow === false) throw new Error(`${file}: kit.helper is for an app with a window (kit.hasWindow is false)`);
+  }
   for (const field of ["minSize", "size"]) {
     const v = kit[field];
     if (v === undefined) continue;
@@ -309,6 +324,7 @@ export function readDeclaration(dir = process.cwd()) {
     ...(kit.opensReadOnly ? { opensReadOnly: true } : {}),
     ...(kit.languages ? { languages: [...kit.languages] } : {}),
     ...(kit.links ? { links: [...kit.links] } : {}),
+    ...(kit.helper ? { helper: { name: kit.helper.name, purpose: kit.helper.purpose } } : {}),
     ...(kit.actions?.length ? { actions: kit.actions.map((a) => ({ name: a.name, ...(a.input ? { input: a.input } : {}) })) } : {}),
   };
 }
@@ -347,9 +363,11 @@ export function windowOf(decl, { size, titleBar } = {}, envTitleBar = undefined)
  * for an app that runs without one, KIT_OPENS, the kinds it opens, separated by commas, and
  * KIT_OPENS_WITHIN, the place it opens them in, and KIT_LINKS, the schemes of the links it takes
  * (the launcher's own channel to the native module: the declaration is the only place an app states
- * them).
+ * them). KIT_APP_HELPER is the path of the app's helper, for `appHelper()`: the program in the app's
+ * folder `dir`, as a package holds it, or in a checkout what cargo built of it. Where neither is
+ * there it is not set.
  */
-export function applyDeclaration(decl, { dev = false } = {}) {
+export function applyDeclaration(decl, { dev = false, dir = process.cwd() } = {}) {
   if (decl.id) process.env.KIT_APP_ID = dev ? `${decl.id}.Devel` : decl.id;
   if (decl.hasWindow === false) process.env.KIT_SHELL = "1";
   if (decl.name && process.env.KIT_TITLE === undefined) process.env.KIT_TITLE = decl.name;
@@ -363,4 +381,8 @@ export function applyDeclaration(decl, { dev = false } = {}) {
   else delete process.env.KIT_OPENS_WITHIN;
   if (decl.links?.length) process.env.KIT_LINKS = decl.links.join(",");
   else delete process.env.KIT_LINKS;
+  const { name } = decl.helper ?? {};
+  const helper = name && [helperPath(name), `${name}/target/release/${name}`].map((path) => resolve(dir, path)).find((path) => existsSync(path));
+  if (helper) process.env.KIT_APP_HELPER = helper;
+  else delete process.env.KIT_APP_HELPER;
 }

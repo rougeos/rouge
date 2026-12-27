@@ -30,9 +30,12 @@ clipboard.write(t.string`Copied from ${source}`);
   on each change (`onLanguageChange`; the protocol's `language` request). It shapes and falls back
   in it: Han takes the forms of that language (Japanese, Simplified or Traditional Chinese,
   Korean), and its fonts. It is the app's language if that is Japanese, Chinese or Korean; else the
-  first of those the person has (`LANGUAGE`, else the locale), so that their own files and names
-  keep their forms in an app that is not translated; else the app's language. The field menu's
-  words stay the app's.
+  first of those the person has, so that their own files and names keep their forms in an app that
+  is not translated; else the app's language. The field menu's words stay the app's.
+- Two settings, each for one thing. The words follow `LANGUAGE`, else the locale. The shapes follow
+  `PANGO_LANGUAGE`, the list of all the languages the person reads, which the base system sets and GTK
+  apps read too; where it is not set, they follow the words' setting. So an English desktop can draw
+  the characters of a file's name as Japanese writes them.
 
 The build turns each `<Tr>` and `t` into a message value with its id and named values; where the
 build did not run, they draw the English as written.

@@ -5,8 +5,8 @@ status: in-progress
 owner: Files restore review
 area: apps
 created: 2026-12-26
-updated: 2026-12-27T15:20Z
-blocked: Waiting for Kit T2075 on main and an installed check of startup, Close and desktop restore. Keep uncertain rows. Suppress reopening if Files cannot establish which window still owns the placement.
+updated: 2026-12-27T18:51Z
+blocked: Kit T2075 landed in 17afccf22. Check startup, manual launch, Close and restore on an image with desktop 42 or later. Keep records when Files cannot tell which window owns a placement after a failed write.
 parent: T1490
 ---
 
@@ -113,3 +113,5 @@ Lean: 1
   - The two simulated Files cases still need their own checks. Kit has the result. The installed session remains untested.
 - 2026-12-27T15:20Z T2105 tried blocking the closing window immediately, then saving its closed state separately before retiring the row. Both recovery paths left Plans closed and still opened Reports when the marker survived.
   - A failed change of owner, failed Close marker and failed deletion left the same saved evidence as a genuine two-window crash. Missing ownership also affects legacy rows. Decide how to preserve proof across a restart before relying on this trial.
+- 2026-12-27T16:42Z T2075 landed in 17afccf22. The installed check still needs a manual launch, desktop restore and Close, including a refused write before a new run. Keep uncertain records until Files can distinguish the two histories from T2105.
+- 2026-12-27T18:51Z blocked: Kit T2075 landed in 17afccf22. Check startup, manual launch, Close and restore on an image with desktop 42 or later. Keep records when Files cannot tell which window owns a placement after a failed write.

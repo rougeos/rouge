@@ -46,11 +46,11 @@ fn answer(prog: &'static str, args: &[&str]) -> Option<String> {
     match util::run(prog, args, &[], Duration::from_secs(5)) {
         Ok(o) if o.code == 0 => Some(o.stdout),
         Ok(o) => {
-            eprintln!("greet: {prog} {args:?}: {}", o.text());
+            rouge_peer::log!("greet: {prog} {args:?}: {}", o.text());
             None
         }
         Err(e) => {
-            eprintln!("greet: {prog} {args:?}: {e}");
+            rouge_peer::log!("greet: {prog} {args:?}: {e}");
             None
         }
     }
@@ -83,14 +83,14 @@ pub(crate) fn give(user: &str) -> bool {
     let Some(logins) = logins(|args| answer("loginctl", args)) else { return false };
     let note = |of: &str| std::fs::read_to_string(format!("{SESSION_RUN}/{of}.tty")).ok();
     let Some(vt) = free(&taken(&units, note, &logins)) else {
-        eprintln!("greet: no terminal from {FIRST} to {LAST} is free for {user}");
+        rouge_peer::log!("greet: no terminal from {FIRST} to {LAST} is free for {user}");
         return false;
     };
     let (new, path) = (format!("{SESSION_RUN}/{user}.tty.new"), format!("{SESSION_RUN}/{user}.tty"));
     std::fs::create_dir_all(SESSION_RUN)
         .and_then(|()| std::fs::write(&new, format!("XDG_VTNR={vt}\n")))
         .and_then(|()| std::fs::rename(&new, &path))
-        .map_err(|e| eprintln!("greet: {path}: {e}"))
+        .map_err(|e| rouge_peer::log!("greet: {path}: {e}"))
         .is_ok()
 }
 

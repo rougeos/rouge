@@ -101,7 +101,7 @@ fn of_job(what: &str, e: &Error) -> Failure {
         ("flatpak-error-quark", 8) => Reason::NoRuntime,
         _ => reason(e, is_offline),
     };
-    eprintln!("rouge-apps: {what}: {reason:?}: {}", crate::apps::plain(e));
+    rouge_peer::log!("rouge-apps: {what}: {reason:?}: {}", crate::apps::plain(e));
     only(reason)
 }
 
@@ -144,7 +144,7 @@ impl Pulling<'_> {
                 }
                 // Until the framework in our source says what it serves
                 // (T1183), an app that needs it cannot be held to it.
-                None => eprintln!("rouge-apps: no framework says that it serves {needs}: not checked"),
+                None => rouge_peer::log!("rouge-apps: no framework says that it serves {needs}: not checked"),
             }
         }
         // The apps that are here and stay as they are.
@@ -153,7 +153,7 @@ impl Pulling<'_> {
             for piece in &extensions {
                 if let Some(Some(serves)) = of_plan(piece) {
                     frameworks.insert(piece.to_string());
-                    framework::fits(&needs, &serves).inspect_err(|_| eprintln!("rouge-apps: {} needs {needs} of {piece}, and would get {serves}", i.piece))?;
+                    framework::fits(&needs, &serves).inspect_err(|_| rouge_peer::log!("rouge-apps: {} needs {needs} of {piece}, and would get {serves}", i.piece))?;
                 }
             }
         }
@@ -169,14 +169,14 @@ impl Watcher for Pulling<'_> {
     fn is_ready(&mut self, plan: &[Operation]) -> bool {
         for o in plan {
             if o.act == Act::Remove || o.piece.id.is_empty() || o.commit.is_empty() {
-                eprintln!("rouge-apps: a step of the plan cannot be read: {}", o.piece);
+                rouge_peer::log!("rouge-apps: a step of the plan cannot be read: {}", o.piece);
                 return self.stop(only(Reason::Failed));
             }
             // Of the account's sources Flatpak takes any; only the image's
             // are used.
             // And nothing comes under an id that is kept for the system's own.
             if let Err(reason) = self.apps.source(&o.source).and_then(|(source, _)| self.apps.may_come(&o.piece.id, &source)) {
-                eprintln!("rouge-apps: {} would come from {}: {reason:?}", o.piece, o.source.escape_debug());
+                rouge_peer::log!("rouge-apps: {} would come from {}: {reason:?}", o.piece, o.source.escape_debug());
                 return self.stop(only(reason));
             }
             if self.wanted.is_some_and(|(id, commit)| o.piece.kind == Kind::App && o.piece.id == id && o.commit != commit) {
@@ -185,7 +185,7 @@ impl Watcher for Pulling<'_> {
             // Flatpak copies what an app says of itself into the note of each
             // start, which is read all the while the app is open (open.rs).
             if o.piece.kind == Kind::App && o.metadata.as_ref().is_some_and(|m| m.size() > permissions::METADATA_MAX) {
-                eprintln!("rouge-apps: {} is not installed or updated: it says more than 64 KiB about itself and what it asks for", o.piece);
+                rouge_peer::log!("rouge-apps: {} is not installed or updated: it says more than 64 KiB about itself and what it asks for", o.piece);
                 return self.stop(only(Reason::Failed));
             }
         }
@@ -244,7 +244,7 @@ fn runtime_to_fetch(apps: &Apps, installation: &Installation, app: &Offered, sou
     match found {
         Ok(Some(other)) => Ok(Some((other, runtime.to_string()))),
         Ok(None) => {
-            eprintln!("rouge-apps: {} needs {runtime}, which no source has", app.piece);
+            rouge_peer::log!("rouge-apps: {} needs {runtime}, which no source has", app.piece);
             Err(only(Reason::NoRuntime))
         }
         Err(e) => Err(of_job(&runtime.to_string(), &e)),
@@ -367,7 +367,7 @@ impl Watcher for Placing<'_> {
             _ => self.parts.get(o.piece.to_string().as_str()).is_some_and(|p| p.commit == o.commit),
         };
         if let Some(other) = plan.iter().find(|o| !is_known(o)) {
-            eprintln!("rouge-apps: {} at {} is not what the first half got", other.piece, other.commit);
+            rouge_peer::log!("rouge-apps: {} at {} is not what the first half got", other.piece, other.commit);
             self.failure = Some(only(Reason::Changed));
             self.is_stopped = true;
         }
@@ -404,7 +404,7 @@ pub fn place(apps: &Apps, parts: &[Part]) -> Result<Word, Failure> {
         let result = match there {
             Some(_) => transaction.update(&part.piece, Some(&part.paths)),
             None if part.is_update && part.piece.starts_with("app/") => {
-                eprintln!("rouge-apps: {} went before its update was put in place", part.piece);
+                rouge_peer::log!("rouge-apps: {} went before its update was put in place", part.piece);
                 return Err(only(Reason::Changed));
             }
             None => transaction.install(&part.source, &part.piece, &part.paths),
@@ -426,7 +426,7 @@ pub fn place(apps: &Apps, parts: &[Part]) -> Result<Word, Failure> {
         // half got is gone.
         let after = now.insert(of_parts(apps.in_account().map_err(only)?));
         if let Some((part, _)) = parts.iter().zip(after).find(|(p, there)| p.is_vital && there.as_ref().is_none_or(|(commit, _)| *commit != p.commit)) {
-            eprintln!("rouge-apps: {} is not in place after the second half", part.piece);
+            rouge_peer::log!("rouge-apps: {} is not in place after the second half", part.piece);
             return Err(only(Reason::Failed));
         }
     }
@@ -482,7 +482,7 @@ pub fn remove(apps: &Apps, home: &Path, id: &str, installations: &BTreeSet<Strin
 
 fn stays(what: &Path, result: std::io::Result<()>) {
     match result {
-        Err(e) if e.kind() != ErrorKind::NotFound => eprintln!("rouge-apps: {} stays: {e}", what.display()),
+        Err(e) if e.kind() != ErrorKind::NotFound => rouge_peer::log!("rouge-apps: {} stays: {e}", what.display()),
         _ => {}
     }
 }
@@ -563,14 +563,14 @@ pub fn clean(apps: &Apps, keeps_pulls: bool) -> Result<(), Failure> {
     let away = |path: PathBuf| {
         let gone = if path.is_dir() { std::fs::remove_dir_all(&path) } else { std::fs::remove_file(&path) };
         if let Err(e) = gone {
-            eprintln!("rouge-apps: {} stays: {e}", path.display());
+            rouge_peer::log!("rouge-apps: {} stays: {e}", path.display());
         }
     };
     // In this order, as Flatpak takes them. Its removal waits for the first
     // without an end: neither is held then.
     let alone = |file: &str| {
         lock::take(&apps.account.join(file), true, TIME).map_err(|e| {
-            eprintln!("rouge-apps: not cleaned now, {file} is held: {e}");
+            rouge_peer::log!("rouge-apps: not cleaned now, {file} is held: {e}");
             only(Reason::Failed)
         })
     };
@@ -734,7 +734,7 @@ impl Halves {
     /// half.
     pub fn ask(&self, task: &Task, on_word: &dyn Fn(&Word), on_open: &dyn Fn(UnixStream)) -> Word {
         self.run(task, on_word, on_open).unwrap_or_else(|e| {
-            eprintln!("rouge-apps: a half of a job: {e}");
+            rouge_peer::log!("rouge-apps: a half of a job: {e}");
             Word::Failed(Reason::Failed, None)
         })
     }
@@ -765,7 +765,7 @@ impl Halves {
                 Ok(Err(e)) => break Err(format!("its word is not one: {e}")),
                 Err(RecvTimeoutError::Disconnected) => break Err("it ended without an answer".into()),
                 Err(RecvTimeoutError::Timeout) => {
-                    eprintln!("rouge-apps: a half of a job: stopped, too slow");
+                    rouge_peer::log!("rouge-apps: a half of a job: stopped, too slow");
                     break Ok(Word::Failed(if is_pull { of_network(is_offline) } else { Reason::Failed }, None));
                 }
             }
