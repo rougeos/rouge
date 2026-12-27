@@ -9447,7 +9447,7 @@ def t_external_disks():
             "again-eject": off, "again-eject-file": done}.items()},
         # A card in the computer's own reader, which was empty when the service started.
         "card-made": "0", "card-without-driver": "not loaded, not loaded", "card-without": r"(NotOpened|Refused gone) .*",
-        "card-with-driver": "not loaded, loaded", "card-file": r"card, \S.* \d+; p1 EOS \d+ vfat closed", "card-open": r"ok /run/media/ann/\S+ \(.*",
+        "card-with-driver": "not loaded, loaded", **{f"card-{x}file": r"card, \S.* \d+; p1 EOS \d+ vfat closed" for x in ("without-", "")}, "card-open": r"ok /run/media/ann/\S+ \(.*",
         "card-reads": "0: EOS01-1 / wrote", "card-eject": r"ok on .*", "card-eject-file": r"done, asked by person, power on; card, .* vfat closed",
         # And the file of whoever asked says it each time.
         **{f"{x}-eject{y}-file": done for x, y in (("back", ""), ("same", "-a"), ("same", "-b"), ("stale", "-b"), ("readonly", ""), ("odd", ""),

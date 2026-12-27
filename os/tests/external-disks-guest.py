@@ -1092,11 +1092,13 @@ def card():
         after = loaded()
         d = reader(True)
         a = f"{boot()}-{seq(d)}"
-        wait(lambda: of(ANN, "disks", a), 15)
+        # The card is on the list a moment before what is on it.
+        wait(lambda: any(v["volume"] == f"{a}-p1" for v in (of(ANN, "disks", a) or {"volumes": []})["volumes"]), 15)
         return f"{before}, {after}", d, a
 
     driver, d, a = starts(True)
     say("card-without-driver", "the driver, before the service's start and after it", driver)
+    say("card-without-file", "ann's file", shown(of(ANN, "disks", a)))
     open_it("card-without", ANN, a)
     reader(False)
     driver, d, a = starts(False)
