@@ -9,7 +9,7 @@
   "counts": {
     "events": 48,
     "examples": 111,
-    "fields": 299,
+    "fields": 300,
     "kinds": 13,
     "listen": 20,
     "operations": 22,
@@ -354,6 +354,7 @@
       "password": "props::Password or null",
       "placeholder": "text or null",
       "popup": "text or null",
+      "press_hold": "number or null",
       "press_selects": "bool",
       "range": "props::RangeValue or null",
       "reader_focus": "bool",
