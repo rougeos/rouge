@@ -591,7 +591,7 @@ fn give_lines(name: &str, uid: u32) -> Res<()> {
 /// The same for a caller that holds the refresh lock.
 fn give_lines_locked(name: &str, uid: u32) -> Res<()> {
     let mut with_new = svc().area.records()?;
-    with_new.push(Record { user_name: name.to_string(), uid, gid: uid, real_name: String::new(), admin: false, language: None,
+    with_new.push(Record { user_name: name.to_string(), uid, gid: uid, real_name: String::new(), admin: false, app_data_changes: false, language: None,
                            more_languages: Vec::new(), formats: None, layout: None, variant: None, luks_uuid: String::new(), vk_check: String::new(), keys: Vec::new(),
                            generation: 0, provisional: false });
     subid::write(&with_new).map_err(|e| format!("{} and {} could not be written ({e}); no account was created", subid::SUBUID, subid::SUBGID))?;
@@ -1033,6 +1033,23 @@ pub(crate) fn set_administrator(caller: &UnixStream, by: (u32, &str), password: 
     // What an administrator is told of the disk's space is another file's.
     publish();
     said
+}
+
+/// The app data switch of an account set by `by`. Only the account's lock is held:
+/// nobody becomes an administrator by it, and a removal can take minutes.
+pub(crate) fn set_app_data_changes(caller: &UnixStream, by: (u32, &str), target: &ask::Target, on: bool) -> ask::Said {
+    let op = "set-app-data-changes";
+    // Of all its waits together.
+    let end = Instant::now() + CHECK_WAIT;
+    let look = || ask::may_be_switched_by(&svc().area, by, target, on);
+    let found = look().or_else(|e| match e.as_str() {
+        ask::CHANGED => second_look(caller, end, || ask::name_of(&svc().area, target), look),
+        _ => Err(e),
+    });
+    match found {
+        Ok(r) => asked_change(op, caller, end, &r.user_name, |begin| ask::set_app_data_changes(&ctx(), by, &r.user_name, target, on, begin)),
+        Err(e) => ask::not_begun(op, by.1, &e),
+    }
 }
 
 // --- what the sign-in screen's requests (greet.rs) ask of the service -------

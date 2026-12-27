@@ -1294,7 +1294,7 @@ pub fn write_folder_copy(top: &Path, rec: &Record) -> Res<()> {
             return Err(io("own rouge", std::io::Error::last_os_error()));
         }
     }
-    let data = serde_json::to_vec_pretty(&rec.to_json()).map_err(|e| e.to_string())?;
+    let data = serde_json::to_vec_pretty(&rec.folder_json()).map_err(|e| e.to_string())?;
     let (tmp, name) = (c(".record.json.tmp")?, c("record.json")?);
     // SAFETY: as above.
     unsafe { libc::unlinkat(df, tmp.as_ptr(), 0) };

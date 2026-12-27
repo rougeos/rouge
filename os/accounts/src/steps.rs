@@ -607,6 +607,7 @@ pub fn make(ctx: &Ctx, a: &NewAccount) -> Res<Created> {
             gid: a.uid,
             real_name: a.real_name.to_string(),
             admin: a.admin,
+            app_data_changes: false,
             language: a.language.map(String::from),
             more_languages: Vec::new(),
             formats: None,
@@ -2082,8 +2083,13 @@ pub mod tests {
         let rec = take_back(&c, "u1", &[]).unwrap();
         assert_eq!((rec.uid, rec.admin, rec.keys.clone(), rec.generation), (before.uid, before.admin, before.keys.clone(), before.generation));
         assert!(rec.provisional);
-        let settled = settle_provisional(&c, "u1", &before).unwrap();
-        assert_eq!(settled.real_name, before.real_name);
+        // A switch in the folder counts for nothing; one that an administrator
+        // set since stays.
+        assert!(!rec.app_data_changes);
+        let settled = settle_provisional(&c, "u1", &Record { app_data_changes: true, ..before.clone() }).unwrap();
+        assert_eq!((&settled.real_name, settled.app_data_changes), (&before.real_name, false));
+        b.area.write_record(&Record { app_data_changes: true, provisional: true, ..settled }).unwrap();
+        assert!(settle_provisional(&c, "u1", &before).unwrap().app_data_changes);
         // Another machine's key: not taken in.
         b.area.remove_record("u1").unwrap();
         let other = Ctx { key: vec![9u8; 32], ..b.ctx(&imgs, &NoHook) };

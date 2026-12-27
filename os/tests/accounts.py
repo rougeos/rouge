@@ -2312,11 +2312,21 @@ AC = {
              "other: one is done, the other is refused as none, at once if it asks when that is written down; one removed while they take the "
              "other's right: removed, and the right stays; the idle guard goes by it at once, in a session that began before, "
              "and tells a program that watches all along"),
+    "AC11": ("An administrator sets the app data switch", "off for everybody at first; their own on, another's on and off, and somebody's who is "
+             "signed out: the files of both say so at the reply, the third person's is not written, and what is so already changes nothing; off "
+             "holds with an old revision, and the old press for on is then refused as changed; the service killed while it is set: the next one "
+             "has set it, and the others are as they were"),
+    "AC12": ("Anybody else switches it off for themselves alone", "refused with nothing changed: their own on, an administrator's off, another's on "
+             "or off, an account that there is not, and their own off from a sandbox; their own off is done; a second administrator sets another's, "
+             "and none from the moment that the right is taken, when their own stays as it is"),
+    "AC13": ("The switch is in the account's record alone", "the folder's copy of the record and the header's do not have it; written into the "
+             "folder's by hand, it counts for nothing when the account is taken back in, and the display name beside it does; set by an "
+             "administrator before the next sign-in, it stays; beside a removal under way it is set in under 2 s; an account that is gone is changed"),
 }
 
 
 def part_ac():
-    """AC1 to AC10 (task T1813): what a person's own programs read and ask of the
+    """AC1 to AC13 (tasks T1813, T1607): what a person's own programs read and ask of the
     accounts, on a machine without accounts."""
     b = Box("AC")
     b.boot()
@@ -3659,7 +3669,7 @@ TABLE = [
     # 350 to 500 s.
     stressed("CDE", part_cde, "short-5", "CDE", ("C", "D", "E")),
     # What a person's own programs ask of the accounts (110 s).
-    Part("AC", part_ac, "short-5", "O", ids=numbered("AC", 10)),
+    Part("AC", part_ac, "short-5", "O", ids=numbered("AC", 13)),
     # The requests at the moments when they are most likely to be slow, with
     # the lock screen's checks (370 s), and containers (150 s).
     Part("HC", part_hc, "short-6", "O", ids=numbered("HC", 7) + numbered("LK", 6) + numbered("WT", 3)),

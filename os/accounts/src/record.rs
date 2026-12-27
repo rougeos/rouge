@@ -38,6 +38,10 @@ pub struct Record {
     pub gid: u32,
     pub real_name: String,
     pub admin: bool,
+    /// Whether Files lets them change their own app data (D534). The area's copy
+    /// alone has it: a person could write the one in their folder, and with
+    /// neither of the two others it is off again.
+    pub app_data_changes: bool,
     /// The person's own language (`fr_CH.UTF-8`), keyboard layout (`ch`) and
     /// its variant (`fr`, or empty), as the first setup asked them. None: the
     /// computer's.
@@ -239,9 +243,18 @@ fn text(v: &Value, k: &str) -> Res<String> {
 impl Record {
     pub fn to_json(&self) -> Value {
         json!({"version": 1, "userName": self.user_name, "uid": self.uid, "gid": self.gid,
-               "realName": self.real_name, "admin": self.admin, "luksUuid": self.luks_uuid,
+               "realName": self.real_name, "admin": self.admin, "appDataChanges": self.app_data_changes, "luksUuid": self.luks_uuid,
                "language": self.language, "moreLanguages": self.more_languages, "formats": self.formats, "layout": self.layout, "variant": self.variant,
                "vkCheck": self.vk_check, "keys": keys_json(&self.keys), "generation": self.generation, "provisional": self.provisional})
+    }
+
+    /// What the in-folder copy holds.
+    pub fn folder_json(&self) -> Value {
+        let mut v = self.to_json();
+        if let Some(fields) = v.as_object_mut() {
+            fields.remove("appDataChanges");
+        }
+        v
     }
 
     pub fn from_json(v: &Value) -> Res<Record> {
@@ -255,6 +268,7 @@ impl Record {
             gid: id32(v, "gid")?,
             real_name: real_name(v)?,
             admin: v.get("admin").and_then(Value::as_bool).ok_or("record: no admin")?,
+            app_data_changes: v.get("appDataChanges").and_then(Value::as_bool).unwrap_or(false),
             language: locale_name(v, "language", valid_language)?,
             more_languages: more_languages(v)?,
             formats: locale_name(v, "formats", valid_language)?,
@@ -351,6 +365,7 @@ impl Record {
             uid: id32(id, "uid")?,
             gid: id32(id, "gid")?,
             admin: id.get("admin").and_then(Value::as_bool).ok_or("token: no admin")?,
+            app_data_changes: false,
             language: None,
             more_languages: Vec::new(),
             formats: None,
@@ -425,6 +440,7 @@ pub fn sample(name: &str) -> Record {
         gid: 1000,
         real_name: format!("{name} Example"),
         admin: true,
+        app_data_changes: false,
         language: Some("fr_CH.UTF-8".into()),
         more_languages: Vec::new(),
         formats: None,
@@ -447,6 +463,22 @@ mod tests {
     fn record_round_trip() {
         let r = sample("u1");
         assert_eq!(Record::from_json(&r.to_json()).unwrap(), r);
+    }
+
+    #[test]
+    fn the_app_data_switch_is_in_the_areas_copy_alone_and_off_where_it_is_not_said() {
+        let (off, key) = (sample("u1"), [7u8; 32]);
+        let on = Record { app_data_changes: true, ..off.clone() };
+        assert_eq!(Record::from_json(&on.to_json()), Ok(on.clone()));
+        // Both others are the same, on or off, and all else is in the folder's.
+        assert_eq!((on.folder_json(), on.token_json(&key)), (off.folder_json(), off.token_json(&key)));
+        assert_eq!(Record::from_json(&on.folder_json()), Ok(off.clone()));
+        assert!(!Record::from_token(&on.token_json(&key).unwrap(), &key, &on.luks_uuid, "u1").unwrap().app_data_changes);
+        for v in [Value::Null, json!("true"), json!(1), json!([true])] {
+            let mut j = on.to_json();
+            j["appDataChanges"] = v;
+            assert_eq!(Record::from_json(&j), Ok(off.clone()), "{j}");
+        }
     }
 
     #[test]
