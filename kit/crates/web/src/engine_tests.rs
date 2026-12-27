@@ -413,10 +413,15 @@ fn slow_to_end(app: &Engine) -> (mpsc::Sender<()>, Arc<AtomicBool>) {
     let (go, waits) = mpsc::channel::<()>();
     let has_ended: Arc<AtomicBool> = Arc::default();
     let ended = has_ended.clone();
+    let (tell, is_up) = mpsc::channel();
     app.0.lock().before = Some(std::thread::spawn(move || {
+        // A thread's first memory takes up far more room for a moment, and a check counts what is left.
+        std::hint::black_box(vec![0u8]);
+        tell.send(()).unwrap();
         waits.recv().ok();
         ended.store(true, SeqCst);
     }));
+    is_up.recv().unwrap();
     (go, has_ended)
 }
 
