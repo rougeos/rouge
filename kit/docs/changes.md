@@ -29,14 +29,18 @@ Each entry says what changed, and one of:
 
 ## 2026-12-27
 
-- **New: a sidebar's action can be named for each row** (T2038). `SidebarAction.label` also takes a function
-  of the row's item, so that disks that share one Eject action are not all "Eject Disk" to a screen reader:
+- **New: a sidebar's rows and actions can be told apart by ear** (T2038, T2046). `SidebarAction.label` also
+  takes a function of the row's item, so that disks that share one Eject action are not all "Eject Disk".
+  `SidebarItem.badgeLabel` says what the badge says, as on `ListItem`: the row is then named "label,
+  badgeLabel", and so is its disclosure button ("Collapse Atlas 7, Disk 2"). The action's name is yours:
 
   ```tsx
-  const actions: SidebarAction[] = [{ id: "eject", icon: eject, label: (item) => t`Eject ${item.label}` }];
+  const disk: SidebarItem = { id: "usb", label: "Atlas 7", badge: "Disk 2", badgeLabel: t`Disk 2` };
+  const actions: SidebarAction[] = [{ id: "eject", icon: eject, label: (item) => t`Eject ${item.label}, ${item.badgeLabel}` }];
   ```
 
-  It is called for the rows that offer the action. A fixed label works as before, and nothing looks different.
+  The function is called for the rows that offer the action. Without these an app is as before, counts
+  included, and nothing looks different.
 - **Act, if the log says so: an inline `style` key that nobody knows** (`top`, `left`, `inset`) was
   and is ignored. In development the log now names it, once for each kind of element, with the
   element's `testID` when it has one. An element placed out of flow takes `abs`, not `top`.

@@ -52,8 +52,7 @@ const Rendered = ({ tell }) => { useEffect(tell); return null; };
 let sidebars = 0;
 const sidebar = () => {
   const key = ++sidebars;
-  return async (names) => {
-    const items = Object.entries(names).map(([id, label]) => ({ id, label, icon: file }));
+  return async (names, items = Object.entries(names).map(([id, label]) => ({ id, label, icon: file }))) => {
     const actions = [{ id: "eject", icon: file, label: (item) => msg("eject", "Eject {$label}", { label: item.label }) }];
     const props = { key, label: "Disks", sections: [{ id: "disks", items }], actions, actionsShown: "always" };
     await new Promise((tell) => render(h(Fragment, null, h(Sidebar, props), h(Rendered, { tell: () => tell() }))));
@@ -74,6 +73,23 @@ test("a renamed row sends its new name, under the same id", async () => {
   const sent = sidebar();
   await sent({ ssd: "Field SSD", usb: "USB Drive" });
   assert.deepEqual(named(await sent({ ssd: "Field SSD", usb: "Archive" })), [["usb", "Eject Archive"]]);
+});
+
+test("two rows under one label are told apart by what their badges say, in the row's name and its disclosure's", async () => {
+  const child = [{ id: "c", label: "Media" }];
+  const row = (id, extra) => ({ id, label: "Atlas 7", children: child, ...extra });
+  const records = await sidebar()({}, [
+    row("one", { badge: 1, badgeLabel: "Disk 1" }),
+    row("two", { badge: 0, badgeLabel: msg("disk", "Disk 2") }),
+    row("counted", { badge: 3 }),
+    row("unbadged", { badgeLabel: "Disk 4" }),
+  ]);
+  assert.deepEqual(records.map((r) => [r.key, r.label, r.name, r.disclose, r.badge]), [
+    ["one", "Atlas 7", "Atlas 7, Disk 1", "Expand Atlas 7, Disk 1", "1"],
+    ["two", "Atlas 7", "Atlas 7, Disk 2", "Expand Atlas 7, Disk 2", "0"],
+    ["counted", "Atlas 7", "Atlas 7", "Expand Atlas 7", "3"],
+    ["unbadged", "Atlas 7", "Atlas 7", "Expand Atlas 7", ""],
+  ]);
 });
 
 test("rows made anew in another language send their new names", async () => {

@@ -27,13 +27,14 @@ const SECTIONS: SidebarSection[] = [
   ] },
 ];
 const LONG: SidebarSection[] = [{ id: "all", title: "All", items: Array.from({ length: 2000 }, (_, i) => ({ id: `n${i}`, label: `Note ${i + 1}`, icon: fileText })) }];
-// Disks that share one action, named for each row (T2038).
-const DISKS: SidebarItem[] = [
-  { id: "ssd", label: "Field SSD", icon: hardDrive },
-  { id: "usb", label: "USB Drive", icon: hardDrive },
-  { id: "card", label: "Camera Card", icon: hardDrive },
-];
-const EJECT: SidebarAction[] = [{ id: "eject", label: (item) => t`Eject ${item.label}`, icon: eject }];
+// Disks that share one action, named for each row (T2038), two of them under one label and told
+// apart by what their badges say (T2046).
+const disk = (id: string, n: number): SidebarItem => ({
+  id, label: "Atlas 7", icon: hardDrive, badge: n, badgeLabel: `Disk ${n}`,
+  children: [{ id: `${id}-media`, label: "Media", icon: folder, actions: [] }],
+});
+const DISKS: SidebarItem[] = [disk("ssd", 1), disk("usb", 2), { id: "card", label: "Camera Card", icon: hardDrive }];
+const EJECT: SidebarAction[] = [{ id: "eject", icon: eject, label: (item) => (item.badgeLabel ? t`Eject ${item.label}, ${item.badgeLabel}` : t`Eject ${item.label}`) }];
 
 //
 // Props.
@@ -99,7 +100,7 @@ const DisksPane = tiwi.view`
   flex
   flex-col
   w-[220px]
-  h-[100px]
+  h-[150px]
   bg-surface-2
   rounded-lg
 `;
@@ -193,7 +194,7 @@ const App: FC = () => {
           <IconButton testID="jd-2" icon={share} label="Share" />
         </JoinedButtons>
         <DisksPane>
-          <Sidebar testID="disks" label="Disks" sections={[{ id: "disks", items: disks }]} actions={EJECT} actionsShown="always"
+          <Sidebar testID="disks" label="Disks" sections={[{ id: "disks", items: disks }]} actions={EJECT} actionsShown="always" defaultExpanded={["ssd", "usb"]}
             onAction={(r, x) => setEjected(`${r}:${x}`)} />
         </DisksPane>
         <JoinedButtons label="Disks" size="small" testID="je">

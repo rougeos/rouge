@@ -43,11 +43,12 @@ export const SECTIONS: SidebarSection[] = [
 const ACTIONS: SidebarAction[] = [{ id: "more", label: "More", icon: ellipsis }];
 
 // One action for every disk, named for each (the button's accessible name; only its icon shows).
+// Two disks under one name are told apart by their badges, and `badgeLabel` says them aloud.
 const DISKS: SidebarSection[] = [{ id: "disks", title: "Disks", items: [
-  { id: "ssd", label: "Field SSD", icon: hardDrive },
-  { id: "usb", label: "USB Drive", icon: hardDrive },
+  { id: "ssd", label: "Atlas 7", icon: hardDrive, badge: "Disk 1", badgeLabel: t`Disk 1` },
+  { id: "usb", label: "Atlas 7", icon: hardDrive, badge: "Disk 2", badgeLabel: t`Disk 2` },
 ] }];
-const EJECT: SidebarAction[] = [{ id: "eject", label: (item: SidebarItem) => t`Eject ${item.label}`, icon: eject }];
+const EJECT: SidebarAction[] = [{ id: "eject", label: (item: SidebarItem) => t`Eject ${item.label}, ${item.badgeLabel}`, icon: eject }];
 
 const states: [string, Partial<SidebarProps>, boolean][] = [
   ["Selected", {}, false],

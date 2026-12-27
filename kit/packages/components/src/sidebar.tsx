@@ -50,6 +50,9 @@ export interface SidebarItem {
   readonly icon?: IconData;
   /** A count or short text at the end of the row (unread messages, items). */
   readonly badge?: string | number;
+  /** What the badge says to a screen reader: announced after the label ("Disk 2"), in the row's name
+   *  and its disclosure button's. Without it the badge is only drawn. */
+  readonly badgeLabel?: Text;
   readonly children?: SidebarItem[];
   readonly isDisabled?: boolean;
   /** Which of the sidebar's `actions` this row offers (all of them when not given). */
@@ -83,6 +86,8 @@ interface Rec {
   isHeader: boolean;
   isItem: boolean;
   label: string;
+  /** The row's accessible name: the label, and what the badge says. */
+  name: string;
   glyph: IconData | null;
   badge: string;
   hasBadge: boolean;
@@ -446,7 +451,8 @@ export const Sidebar: FC<SidebarProps> = props => {
     const it = f.item;
     const isSel = !!it && it.id === sel;
     // Rows are data the core draws: their text is made now (formatting in the core is a later stage).
-    const name = String(it?.label ?? "");
+    const hasBadge = it?.badge != null && it.badge !== "";
+    const name = hasBadge && it?.badgeLabel ? `${it.label}, ${it.badgeLabel}` : String(it?.label ?? "");
     const acts = actions.map((a) => !!it && !it.isDisabled && (actionsShown === "always" || isSel) && (!it.actions || it.actions.includes(a.id)));
     const actionName = (i: number): string => {
       if (!it || !acts[i]) return "";
@@ -454,8 +460,8 @@ export const Sidebar: FC<SidebarProps> = props => {
       return String(typeof named === "function" ? named(it) : named);
     };
     return {
-      key: f.key, isHeader: !it, isItem: !!it, label: String(it?.label ?? f.title ?? ""), glyph: it?.icon ?? null,
-      badge: it?.badge != null ? String(it.badge) : "", hasBadge: it?.badge != null && it.badge !== "",
+      key: f.key, isHeader: !it, isItem: !!it, label: String(it?.label ?? f.title ?? ""), name, glyph: it?.icon ?? null,
+      badge: it?.badge != null ? String(it.badge) : "", hasBadge,
       depth: DEPTHS[Math.min(f.depth, 4)]!, isExpandable: !!it?.children?.length, hasLeafIcon: !it?.children?.length,
       isExpanded: it?.children?.length ? open.has(it.id) : null,
       chevron: it && open.has(it.id) ? chevronDown : chevronRight,
@@ -592,7 +598,7 @@ export const Sidebar: FC<SidebarProps> = props => {
                   $tone={r.tone.is(...TONES)}
                   role="treeitem"
                   testID={`${testID}-${r.key}`}
-                  aria-label={r.label}
+                  aria-label={r.name}
                   aria-selected={r.isSelected}
                   aria-expanded={r.isExpanded}
                   focusable={false}
