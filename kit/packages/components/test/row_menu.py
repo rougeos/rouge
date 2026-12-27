@@ -11,7 +11,8 @@ with the session's pointer and keyboard in test/app/rowMenu.tsx.
 - beside a row's band it is that row's; under the last row it is about none, and with no entries for
   none, no menu opens; on the header and on a disabled row none does, and no entries are asked for;
 - the menu key and Shift F10 are about the selection, under the keyboard's row, which comes into view;
-  with nothing selected, about none, at the start of the rows;
+  with nothing selected, about none, at the start of the rows; its first item is highlighted, and none
+  in a menu that the pointer opened;
 - a row that goes or is disabled closes the menu about it, and another one does not; rows in another
   order leave it, with the rows it opened for, and the next menu has them in the order shown then; a row
   that goes in the frame a choice waits for (T1592) is not acted on;
@@ -237,8 +238,12 @@ def keyboard(a):
         check(f"row-menu.{name}.about-the-selection", seen == "r3+r4", seen)
         check(f"row-menu.{name}.under-the-keyboards-row", is_under(menu, rows["r4"]), {"menu": menu, "row": rows["r4"]})
         check(f"row-menu.{name}.no-ring", rings == [], rings)
-        did = choose(a)
-        check(f"row-menu.{name}.acts-on-the-selection", did == "act:r3+r4" and focused(a) == ["t"], {"done": did, "focused": focused(a)})
+        # Its first item is highlighted already: Return alone chooses it.
+        key("Return")
+        went, did = bool(closed(a)), out(a, "done")
+        check(f"row-menu.{name}.acts-on-the-selection", went and did == "act:r3+r4" and focused(a) == ["t"], {"closed": went, "done": did, "focused": focused(a)})
+        if not went:
+            dismiss(a)
     a.inspect.call("scroll", id="t-list", y=900)
     a.inspect.idle(5)
     away = not in_view(a, "t-list", "t-r4")[0]
@@ -255,8 +260,11 @@ def keyboard(a):
     held = focused(a)
     key("shift+F10")
     seen, menu = opened(a), bounds(a, MENU)
-    check("row-menu.key.nothing-selected", seen == "none" and bool(menu) and abs(menu[0] - first[0]) <= 2 and abs(menu[1] - first[1]) <= 2, {"focused": held, "about": seen, "menu": menu, "first row": first})
-    dismiss(a)
+    key("Return")
+    did = closed(a) and out(a, "done")
+    check("row-menu.key.nothing-selected", seen == "none" and did == "new:" and bool(menu) and abs(menu[0] - first[0]) <= 2 and abs(menu[1] - first[1]) <= 2, {"focused": held, "about": seen, "done": did, "menu": menu, "first row": first})
+    if not did:
+        dismiss(a)
 
 
 def changes(a):

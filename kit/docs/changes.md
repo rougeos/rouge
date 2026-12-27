@@ -43,7 +43,8 @@ Each entry says what changed, and one of:
 
   - A row that is not selected: that row alone, outlined while the menu is open, and the selection stays. A
     selected row: every selected row. Beside the rows: none (`[]`). The header and a disabled row open no
-    menu. The menu key and Shift F10: the selection. The table does all of it.
+    menu. The menu key and Shift F10: the selection, with the menu's first item highlighted. The table does
+    all of it.
   - The menu closes when one of its rows goes or is disabled. Even so, look the rows up by their keys
     again before you act: things change on the disk while a menu is open.
   - Take away code of your own that guessed the row, from the selection or from the pointer. With a list

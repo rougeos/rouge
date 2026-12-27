@@ -291,11 +291,14 @@ test("an app that renders at once in its handler keeps the list's anchor and cur
 });
 
 test("an open menu outlines the row it is about and no selected one, puts the keyboard's ring away, and sends no other row", async () => {
-  // What an event sends, once it is all done: the rows' records from here on, and a menu that opened.
+  // What an event sends, the rows' records and a menu that opened, once records came and nothing more:
+  // each event here changes a row.
   const after = async (e) => {
     batches.splice(0);
     if (e) event(e);
-    await new Promise((r) => setTimeout(r, 20));
+    const turn = () => new Promise((r) => setTimeout(r, 10));
+    for (let i = 0; i < 300 && !batches.some((b) => b.ops.some((o) => o[0] === "rd")); i++) await turn();
+    await turn();
     return batches.splice(0).flatMap((b) => b.ops);
   };
   const marks = (ops) => ops.filter((o) => o[0] === "rd").flatMap((o) => o[4]).map((r) => [r.key, r.isCursor, !!r.isOutlined]);

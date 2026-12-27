@@ -20,6 +20,8 @@ export interface OpenMenu {
   readonly rows: readonly string[];
   /** The list that asked. None for a press beside the rows, and in a preview: any list inside. */
   readonly list: string | undefined;
+  /** The menu key asked, and no pointer: its first item is highlighted, as in a Menu opened by Space. */
+  readonly isByKeys: boolean;
 }
 
 export interface RowMenu {
@@ -91,6 +93,7 @@ export function useRowMenu(o: RowMenuOptions) {
       place: { at: [at.x, at.y] },
       rows: isSelected ? o.order.filter(key => o.selected.has(key)) : [row],
       list,
+      isByKeys: false,
     });
   };
   const live = useRef(press);
@@ -113,12 +116,12 @@ export function useRowMenu(o: RowMenuOptions) {
       const under = o.cursor !== null && o.selected.has(o.cursor) ? o.cursor : rows[0];
       if (under !== undefined) {
         o.keep(under);
-        menu.show({ place: { under: o.elementOf(under) }, rows, list });
+        menu.show({ place: { under: o.elementOf(under) }, rows, list, isByKeys: true });
         return;
       }
       const at = o.blankPlace();
       if (at) {
-        menu.show({ place: { at }, rows: [], list });
+        menu.show({ place: { at }, rows: [], list, isByKeys: true });
       }
     },
   };

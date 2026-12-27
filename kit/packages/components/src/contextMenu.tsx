@@ -1,7 +1,7 @@
 // A menu that opens at the pointer on a secondary press (menuList.tsx has how every menu behaves).
 import { tiwi } from "@rouge-kit/style";
 import { useCallback, useEffect, useMemo, useRef, useState, type FC, type ReactNode } from "react";
-import { MENU_SIZE, type MenuEntry } from "./menu-entry.ts";
+import { isMenuItem, MENU_SIZE, type MenuEntry } from "./menu-entry.ts";
 import { useAnchorKey } from "./menu-hold.ts";
 import { MenuList } from "./menuList.tsx";
 import { RowMenuContext, type OpenMenu } from "./row-menu.ts";
@@ -57,7 +57,7 @@ const Region = tiwi.view`
 /** A menu that opens at the pointer on a secondary press (right-click, Control-click) over its children. */
 export const ContextMenu: FC<ContextMenuProps> = props => {
   const { label, entries, defaultAt, defaultRows = [], defaultSubmenu, shouldFill, testID, children, onAction } = props;
-  const [asked, setAsked] = useState<OpenMenu | undefined>(defaultAt && { place: { at: defaultAt }, rows: defaultRows, list: undefined });
+  const [asked, setAsked] = useState<OpenMenu | undefined>(defaultAt && { place: { at: defaultAt }, rows: defaultRows, list: undefined, isByKeys: false });
   const key = useAnchorKey(testID && `${testID}-menu`);
   const isForRows = typeof entries === "function";
   const now = useRef(entries);
@@ -87,7 +87,7 @@ export const ContextMenu: FC<ContextMenuProps> = props => {
   return (
     <Region
       $fill={shouldFill}
-      onContextMenu={(p: { x: number; y: number }) => show({ place: { at: [p.x, p.y] }, rows: [], list: undefined })}
+      onContextMenu={(p: { x: number; y: number }) => show({ place: { at: [p.x, p.y] }, rows: [], list: undefined, isByKeys: false })}
       testID={testID}
     >
       <RowMenuContext.Provider value={rowMenu}>{children}</RowMenuContext.Provider>
@@ -102,6 +102,7 @@ export const ContextMenu: FC<ContextMenuProps> = props => {
             ? { at: open.place.at, side: "end", align: "start", gap: 0, modal: true, restore: false }
             : { anchor: open.place.under, side: "bottom", align: "start", gap: 2, modal: true, restore: false }}
           size={MENU_SIZE}
+          initial={open.isByKeys ? shown.filter(isMenuItem).find((e) => !e.isDisabled)?.value : undefined}
           openSubmenu={defaultSubmenu}
           testID={key}
           onPick={(v) => {

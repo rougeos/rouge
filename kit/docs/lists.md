@@ -271,6 +271,8 @@ As a Mac's lists do (D63):
   disabled, and does nothing more: also not what was chosen in the frame before, while the chosen row
   blinks. `onAction` gets the keys it opened with: read the rows again before acting on them. A menu
   that macOS shows itself stays until the person closes it, and choosing in it then does nothing.
+- Opened by the menu key or Shift F10, the menu has its first item highlighted, the first that can be, as a
+  `Menu` opened by Space has. Opened by the pointer, none.
 - The press gives the table the focus. While a cell is edited, a press on another row ends the edit, as
   the other button's does, and opens no menu.
 - The outline is the only ring drawn while the menu is open, and the selection keeps the ink it had.
