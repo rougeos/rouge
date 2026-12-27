@@ -1,0 +1,219 @@
+{
+  "language": "zh-Hans",
+  "messages": {
+    "7QjEsVrl": {
+      "source": "Too many attempts. Try again later.",
+      "where": [
+        "src/lockPassword.tsx:19"
+      ],
+      "state": "draft",
+      "translation": "尝试次数过多。请稍后再试。"
+    },
+    "9QNotOW2": {
+      "source": {
+        "match": [
+          "minutes"
+        ],
+        "one": "Too many attempts. Try again in {$minutes} minute.",
+        "other": "Too many attempts. Try again in {$minutes} minutes."
+      },
+      "where": [
+        "src/lockPassword.tsx:23"
+      ],
+      "state": "draft",
+      "translation": {
+        "match": [
+          "minutes"
+        ],
+        "other": "尝试次数过多。请在 {$minutes} 分钟后重试。"
+      }
+    },
+    "-6Au6Kbx": {
+      "source": {
+        "match": [
+          "seconds"
+        ],
+        "one": "Too many attempts. Try again in {$seconds} second.",
+        "other": "Too many attempts. Try again in {$seconds} seconds."
+      },
+      "where": [
+        "src/lockPassword.tsx:24"
+      ],
+      "state": "draft",
+      "translation": {
+        "match": [
+          "seconds"
+        ],
+        "other": "尝试次数过多。请在 {$seconds} 秒后重试。"
+      }
+    },
+    "RLe7VkF6": {
+      "source": "Checking…",
+      "where": [
+        "src/lockPassword.tsx:58"
+      ],
+      "state": "draft",
+      "translation": "正在验证…"
+    },
+    "cJRvVHHV": {
+      "source": "Incorrect password. Try again.",
+      "where": [
+        "src/lockPassword.tsx:59"
+      ],
+      "state": "draft",
+      "translation": "密码不正确。请重试。"
+    },
+    "ZT0hPz5Y": {
+      "source": "The password cannot be checked now.",
+      "where": [
+        "src/lockPassword.tsx:61"
+      ],
+      "state": "draft",
+      "translation": "现在无法验证密码。"
+    },
+    "WuBkjp8i": {
+      "source": "Caps Lock is on",
+      "where": [
+        "src/lockPassword.tsx:62"
+      ],
+      "state": "draft",
+      "translation": "大写锁定已开启"
+    },
+    "q2v4sGiH": {
+      "source": "Signed in",
+      "where": [
+        "src/lockPassword.tsx:69"
+      ],
+      "state": "draft",
+      "translation": "已登录"
+    },
+    "NKoWUdA0": {
+      "source": "Password for {$name}",
+      "where": [
+        "src/lockPassword.tsx:71"
+      ],
+      "state": "draft",
+      "translation": "{$name}的密码"
+    },
+    "8ZsakTZc": {
+      "source": "Password",
+      "where": [
+        "src/lockPassword.tsx:72"
+      ],
+      "state": "draft",
+      "translation": "密码"
+    },
+    "n1ekoWaL": {
+      "source": "Sign In",
+      "where": [
+        "src/lockPassword.tsx:73"
+      ],
+      "state": "draft",
+      "translation": "登录"
+    },
+    "TVjQaWt2": {
+      "source": "Lock Screen",
+      "where": [
+        "src/lockScreen.tsx:59"
+      ],
+      "state": "draft",
+      "translation": "锁定屏幕"
+    },
+    "YQsxQBYC": {
+      "source": "{$time}, {$date}",
+      "where": [
+        "src/lockScreen.tsx:65"
+      ],
+      "state": "draft",
+      "translation": "{$time}，{$date}"
+    },
+    "7rM91dac": {
+      "source": "Battery {$level}%, charging",
+      "where": [
+        "src/lockStatus.tsx:17"
+      ],
+      "state": "draft",
+      "translation": "电池 {$level}%，正在充电"
+    },
+    "3p1k0obZ": {
+      "source": "Battery {$level}%",
+      "where": [
+        "src/lockStatus.tsx:18"
+      ],
+      "state": "draft",
+      "translation": "电池 {$level}%"
+    },
+    "P9EkMFNh": {
+      "source": "Battery {$level}%, on power",
+      "where": [
+        "src/lockStatus.tsx:19"
+      ],
+      "state": "draft",
+      "translation": "电池 {$level}%，已接通电源"
+    },
+    "h98u9N0x": {
+      "source": "{$level}%",
+      "where": [
+        "src/lockStatus.tsx:21"
+      ],
+      "state": "draft",
+      "translation": "{$level}%"
+    },
+    "xrb3FG7l": {
+      "source": "Ethernet: Connected",
+      "where": [
+        "src/lockStatus.tsx:25"
+      ],
+      "state": "draft",
+      "translation": "以太网：已连接"
+    },
+    "eTvNmg3k": {
+      "source": "Wi-Fi: Connected",
+      "where": [
+        "src/lockStatus.tsx:26"
+      ],
+      "state": "draft",
+      "translation": "Wi-Fi：已连接"
+    },
+    "eGHsyvTn": {
+      "source": "Wi-Fi: Off",
+      "where": [
+        "src/lockStatus.tsx:27"
+      ],
+      "state": "draft",
+      "translation": "Wi-Fi：已关闭"
+    },
+    "kzelo34L": {
+      "source": "Wi-Fi: Not Connected",
+      "where": [
+        "src/lockStatus.tsx:28"
+      ],
+      "state": "draft",
+      "translation": "Wi-Fi：未连接"
+    },
+    "DmwYzpAN": {
+      "source": "Keyboard Layout: {$layout}",
+      "where": [
+        "src/lockStatus.tsx:55"
+      ],
+      "state": "draft",
+      "translation": "键盘布局：{$layout}"
+    },
+    "D-NlUCFN": {
+      "source": "System",
+      "where": [
+        "src/lockStatus.tsx:58"
+      ],
+      "state": "draft",
+      "translation": "系统"
+    },
+    "hgZ03s3V": {
+      "source": "{$weekday}, {$day}",
+      "where": [
+        "src/lockTimeAt.ts:27"
+      ],
+      "state": "draft",
+      "translation": "{$day}{$weekday}"
+    }
+  }
+}

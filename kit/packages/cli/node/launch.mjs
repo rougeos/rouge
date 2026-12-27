@@ -139,6 +139,9 @@ const MOST_DESCRIPTOR = 1048576;
  *   painter's own connection (platform.ts, takeShellDisplay); elsewhere it stays in the main
  *   thread's environment for the renderer, whose connection removes it.
  *
+ * The piece that draws the locked screen is also closed to the person's other programs
+ * (`closeToOthers`), before it holds its line: where that cannot be done, it does not start.
+ *
  * None of the variables goes into the worker's copy of the environment (`workerEnv`). Returns the
  * numbers kept: the feed's or the line's for an app that reads it, the display's for an app that
  * draws nothing.
@@ -193,6 +196,9 @@ function takeShellDescriptors(host, decl, addon) {
   };
   const feed = line("ROUGE_SHELL_FEED", "a feed", "readsShellFeed");
   const lock = line("ROUGE_SHELL_LOCK", "the locked screen's line", "drawsLock");
+  if (lock !== undefined && !host.closeToOthers?.()) {
+    stop(`the native module ${addon} cannot close the locked screen's program to others`);
+  }
   if (decl.hasSurfaces === false) {
     delete process.env.WAYLAND_SOCKET;
     return { feed, display };

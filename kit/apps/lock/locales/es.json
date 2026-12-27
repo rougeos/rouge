@@ -1,0 +1,223 @@
+{
+  "language": "es",
+  "messages": {
+    "7QjEsVrl": {
+      "source": "Too many attempts. Try again later.",
+      "where": [
+        "src/lockPassword.tsx:19"
+      ],
+      "state": "draft",
+      "translation": "Demasiados intentos. Prueba más tarde."
+    },
+    "9QNotOW2": {
+      "source": {
+        "match": [
+          "minutes"
+        ],
+        "one": "Too many attempts. Try again in {$minutes} minute.",
+        "other": "Too many attempts. Try again in {$minutes} minutes."
+      },
+      "where": [
+        "src/lockPassword.tsx:23"
+      ],
+      "state": "draft",
+      "translation": {
+        "match": [
+          "minutes"
+        ],
+        "one": "Demasiados intentos. Espera {$minutes} minuto.",
+        "many": "Demasiados intentos. Espera {$minutes} minutos.",
+        "other": "Demasiados intentos. Espera {$minutes} minutos."
+      }
+    },
+    "-6Au6Kbx": {
+      "source": {
+        "match": [
+          "seconds"
+        ],
+        "one": "Too many attempts. Try again in {$seconds} second.",
+        "other": "Too many attempts. Try again in {$seconds} seconds."
+      },
+      "where": [
+        "src/lockPassword.tsx:24"
+      ],
+      "state": "draft",
+      "translation": {
+        "match": [
+          "seconds"
+        ],
+        "one": "Demasiados intentos. Espera {$seconds} segundo.",
+        "many": "Demasiados intentos. Espera {$seconds} segundos.",
+        "other": "Demasiados intentos. Espera {$seconds} segundos."
+      }
+    },
+    "RLe7VkF6": {
+      "source": "Checking…",
+      "where": [
+        "src/lockPassword.tsx:58"
+      ],
+      "state": "draft",
+      "translation": "Comprobando…"
+    },
+    "cJRvVHHV": {
+      "source": "Incorrect password. Try again.",
+      "where": [
+        "src/lockPassword.tsx:59"
+      ],
+      "state": "draft",
+      "translation": "Contraseña incorrecta. Prueba otra vez."
+    },
+    "ZT0hPz5Y": {
+      "source": "The password cannot be checked now.",
+      "where": [
+        "src/lockPassword.tsx:61"
+      ],
+      "state": "draft",
+      "translation": "Ahora no se puede comprobar la contraseña."
+    },
+    "WuBkjp8i": {
+      "source": "Caps Lock is on",
+      "where": [
+        "src/lockPassword.tsx:62"
+      ],
+      "state": "draft",
+      "translation": "Bloq Mayús está activado"
+    },
+    "q2v4sGiH": {
+      "source": "Signed in",
+      "where": [
+        "src/lockPassword.tsx:69"
+      ],
+      "state": "draft",
+      "translation": "Sesión iniciada"
+    },
+    "NKoWUdA0": {
+      "source": "Password for {$name}",
+      "where": [
+        "src/lockPassword.tsx:71"
+      ],
+      "state": "draft",
+      "translation": "Contraseña de {$name}"
+    },
+    "8ZsakTZc": {
+      "source": "Password",
+      "where": [
+        "src/lockPassword.tsx:72"
+      ],
+      "state": "draft",
+      "translation": "Contraseña"
+    },
+    "n1ekoWaL": {
+      "source": "Sign In",
+      "where": [
+        "src/lockPassword.tsx:73"
+      ],
+      "state": "draft",
+      "translation": "Iniciar sesión"
+    },
+    "TVjQaWt2": {
+      "source": "Lock Screen",
+      "where": [
+        "src/lockScreen.tsx:59"
+      ],
+      "state": "draft",
+      "translation": "Pantalla de bloqueo"
+    },
+    "YQsxQBYC": {
+      "source": "{$time}, {$date}",
+      "where": [
+        "src/lockScreen.tsx:65"
+      ],
+      "state": "draft",
+      "translation": "{$time}, {$date}"
+    },
+    "7rM91dac": {
+      "source": "Battery {$level}%, charging",
+      "where": [
+        "src/lockStatus.tsx:17"
+      ],
+      "state": "draft",
+      "translation": "Batería {$level} %, cargando"
+    },
+    "3p1k0obZ": {
+      "source": "Battery {$level}%",
+      "where": [
+        "src/lockStatus.tsx:18"
+      ],
+      "state": "draft",
+      "translation": "Batería {$level} %"
+    },
+    "P9EkMFNh": {
+      "source": "Battery {$level}%, on power",
+      "where": [
+        "src/lockStatus.tsx:19"
+      ],
+      "state": "draft",
+      "translation": "Batería {$level} %, conectada"
+    },
+    "h98u9N0x": {
+      "source": "{$level}%",
+      "where": [
+        "src/lockStatus.tsx:21"
+      ],
+      "state": "draft",
+      "translation": "{$level} %"
+    },
+    "xrb3FG7l": {
+      "source": "Ethernet: Connected",
+      "where": [
+        "src/lockStatus.tsx:25"
+      ],
+      "state": "draft",
+      "translation": "Ethernet: conectado"
+    },
+    "eTvNmg3k": {
+      "source": "Wi-Fi: Connected",
+      "where": [
+        "src/lockStatus.tsx:26"
+      ],
+      "state": "draft",
+      "translation": "Wi-Fi: conectado"
+    },
+    "eGHsyvTn": {
+      "source": "Wi-Fi: Off",
+      "where": [
+        "src/lockStatus.tsx:27"
+      ],
+      "state": "draft",
+      "translation": "Wi-Fi: desactivado"
+    },
+    "kzelo34L": {
+      "source": "Wi-Fi: Not Connected",
+      "where": [
+        "src/lockStatus.tsx:28"
+      ],
+      "state": "draft",
+      "translation": "Wi-Fi: sin conexión"
+    },
+    "DmwYzpAN": {
+      "source": "Keyboard Layout: {$layout}",
+      "where": [
+        "src/lockStatus.tsx:55"
+      ],
+      "state": "draft",
+      "translation": "Distribución del teclado: {$layout}"
+    },
+    "D-NlUCFN": {
+      "source": "System",
+      "where": [
+        "src/lockStatus.tsx:58"
+      ],
+      "state": "draft",
+      "translation": "Sistema"
+    },
+    "hgZ03s3V": {
+      "source": "{$weekday}, {$day}",
+      "where": [
+        "src/lockTimeAt.ts:27"
+      ],
+      "state": "draft",
+      "translation": "{$weekday}, {$day}"
+    }
+  }
+}

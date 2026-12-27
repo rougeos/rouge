@@ -460,6 +460,23 @@ pub fn close_on_exec(fd: i32) -> bool {
     }
 }
 
+/// Closes the process to the person's other programs, for good: none can stop it to look in it, open
+/// its descriptors or read its memory, and it leaves no core dump (`PR_SET_DUMPABLE`). For the piece
+/// that draws the locked screen, whose line to the compositor another could else speak on
+/// (docs/shell-surfaces.md, "The locked screen"; T2218). False where it cannot be done.
+#[napi]
+pub fn close_to_others() -> bool {
+    #[cfg(target_os = "linux")]
+    {
+        // SAFETY: it sets one flag of this process, and takes no pointer.
+        unsafe { libc::prctl(libc::PR_SET_DUMPABLE, 0, 0, 0, 0) == 0 }
+    }
+    #[cfg(not(target_os = "linux"))]
+    {
+        false
+    }
+}
+
 /// Dev setting (T343): on a platform whose spell checker cannot be asked which words it accepts
 /// (macOS), the English autocorrect word list stands in for the dictionary while `on`, so that
 /// the rule can be tried by typing in the canvas; it is loaded here. Never on our OS. Set from the

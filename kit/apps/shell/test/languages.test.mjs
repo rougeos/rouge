@@ -1,5 +1,5 @@
-// Every text the desktop's program can show has a current translation in each language it declares
-// (T2209): its parts' packages and the framework's, which the program draws. `intl check --all`
+// Every text the desktop's program can show, and the locked screen's, has a current translation in each
+// language it declares (T2209): its parts' packages and the framework's, which the program draws. `intl check --all`
 // lets a missing text pass; a build of the program refuses one, and this says so before any build.
 import { test } from "node:test";
 import { readFileSync } from "node:fs";
@@ -21,6 +21,8 @@ function packagesOfProgram(dir, found = new Set()) {
   return found;
 }
 
-test("no text of the desktop is missing or out of date in a language it declares", () => {
-  compileCatalogs({ app: join(KIT, "apps/shell"), packages: [...packagesOfProgram(join(KIT, "apps/shell"))] });
-});
+for (const program of ["apps/shell", "apps/lock"]) {
+  test(`no text of ${program} is missing or out of date in a language it declares`, () => {
+    compileCatalogs({ app: join(KIT, program), packages: [...packagesOfProgram(join(KIT, program))] });
+  });
+}

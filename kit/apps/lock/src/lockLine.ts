@@ -33,6 +33,8 @@ export interface LockState {
   readonly screens: readonly string[];
   readonly typed: number;
   readonly isCapsLockOn: boolean;
+  /** What the keyboard types with, by its name in the keyboard's data: "English (US)". */
+  readonly layout: string;
   readonly check: LockCheck;
   /** When the next password can be tried, in seconds since the computer started, its sleeps included. */
   readonly until: number | undefined;
@@ -56,12 +58,12 @@ const isCount = (v: unknown): v is number => typeof v === "number" && Number.isS
 
 /** The state that a line tells; undefined for one that tells none. */
 function stateOf(line: Record<string, unknown>): LockState | undefined {
-  const { n, stage, rests, screens, typed, caps, check, until } = line;
+  const { n, stage, rests, screens, typed, caps, layout, check, until } = line;
   const isStage = STAGES.find(s => s === stage);
   const isCheck = CHECKS.find(c => c === check);
-  const isWhole = isCount(n) && isStage !== undefined && isCheck !== undefined && typeof rests === "boolean" && typeof caps === "boolean"
+  const isWhole = isCount(n) && isStage !== undefined && isCheck !== undefined && typeof rests === "boolean" && typeof caps === "boolean" && typeof layout === "string"
     && isCount(typed) && (until === null || isCount(until)) && Array.isArray(screens) && screens.length > 0 && screens.every(s => typeof s === "string");
-  return isWhole ? { number: n, stage: isStage, isResting: rests, screens, typed, isCapsLockOn: caps, check: isCheck, until: until ?? undefined } : undefined;
+  return isWhole ? { number: n, stage: isStage, isResting: rests, screens, typed, isCapsLockOn: caps, layout, check: isCheck, until: until ?? undefined } : undefined;
 }
 
 function openLine(): void {

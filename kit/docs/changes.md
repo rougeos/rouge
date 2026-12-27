@@ -27,6 +27,17 @@ Each entry says what changed, and one of:
 - **New**: something an app can start using.
 - **Note**: nothing to change; worth knowing.
 
+## 2026-12-27: the locked screen's program (T2218)
+
+- **New.** A scene can stand where it is and go on from there: `hold` in its `params`
+  ([scenes.md](scenes.md)). For a background that should not be drawn while nobody is there.
+- **New.** `onMinute(listener)` of `@rouge-kit/system` and `useBattery(isFollowed?)` of
+  `@rouge-kit/system/battery`: one tick a minute for the whole program, and the battery read on it. For what is on the screen all day; an app's own battery
+  value is `power.battery`, as before.
+- **Note**, for the desktop's own programs: `surfacesHanded()` of `@rouge-kit/react` answers once every
+  surface has given its picture to the display server, seen or not
+  ([shell-surfaces.md](shell-surfaces.md), "The locked screen").
+
 ## 2026-12-27: dates and times by the language and the region (T2209)
 
 **New.** `formatDate(date, { weekday, month, day, year }, timeZone?)` and `formatTime(date, timeZone?)`

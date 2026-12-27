@@ -9,6 +9,7 @@
     ".": "./src/index.ts",
     "./testing": "./src/testing.ts",
     "./app-folders": "./src/appFolders.ts",
+    "./battery": "./src/useBattery.ts",
     "./first-account": "./src/firstAccount.ts",
     "./first-account/testing": "./src/firstAccountTesting.ts"
   },

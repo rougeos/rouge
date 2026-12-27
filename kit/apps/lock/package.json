@@ -9,10 +9,11 @@
     "id": "com.rougeos.Lock",
     "name": "Lock Screen",
     "hasWindow": false,
-    "drawsLock": true
+    "drawsLock": true,
+    "languages": ["en", "de", "es", "fr", "it", "ko", "pt-BR", "zh-Hans"]
   },
   "scripts": {
-    "build": "kit-react build --entry src/main.tsx --out dist/app.mjs",
+    "build": "kit-react build --entry src/main.tsx --out dist/app.mjs --css src/app.css",
     "start": "kit-react start --bundle dist/app.mjs",
     "test": "node --test test/*.test.mjs"
   },
