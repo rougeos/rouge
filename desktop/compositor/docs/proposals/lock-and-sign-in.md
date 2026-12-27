@@ -388,7 +388,7 @@ gives no new tries. [OS]
 
 | When | How | Decided? |
 | --- | --- | --- |
-| The person's order: the menu, a key | The approved move | The key is Control-Command-Q (Ctrl+Super+Q), as on the Mac: the coordinator's choice until the owner has chosen |
+| The person's order: the menu, a key | The approved move | The key is Control-Command-Q (Ctrl+Super+Q), as on the Mac: the coordinator's choice until the owner has chosen. It is heard with every keyboard layout |
 | Sleep, whatever caused it | Before the machine sleeps, with no move | Yes (spec 22) |
 | The lid is closed | It means sleep, so the same. Only while a monitor and the charger are both connected does the computer go on, unlocked, as the person sits before the monitor. When either one goes, it sleeps within 5 s, and is locked by that [OS] (to be tried on a laptop in step 6) | Yes (D135, D427) |
 | Another program asks through the login service | "Lock" locks. **"Unlock" is ignored,** and said in the log. Nothing of ours uses it [OS] | |
