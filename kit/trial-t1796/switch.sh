@@ -4,9 +4,28 @@
 set -uo pipefail
 mkdir -p ../build
 section() { echo; echo "######## $*"; }
-../os/tools/ci-apt-update > ../build/apt.log 2>&1
-"$PWD/../os/tools/ci-apt-install" --no-install-recommends pkg-config libseat-dev libinput-dev libudev-dev libdrm-dev libgbm-dev \
-  libxkbcommon-dev libpixman-1-dev libwayland-dev libegl1 libgles2 libegl-mesa0 libgl1-mesa-dri seatd >> ../build/apt.log 2>&1 || { tail -20 ../build/apt.log; exit 1; }
+# The compositor's development files (docs/remote.md, "Building the compositor there").
+here=$PWD
+set -e; T=$(git rev-parse --show-toplevel); D=$T/build/compositor-libs
+mkdir -p "$D/rpms" "$D/root"
+[ -n "$(ls "$D/rpms")" ] || dnf download -q --setopt=cachedir="$D/cache" --destdir "$D/rpms" \
+  libseat-devel libseat systemd-devel libinput-devel libinput mesa-libgbm-devel mesa-libgbm \
+  libdrm-devel libevdev mtdev libwacom libgudev >/dev/null
+if [ ! -e "$D/root/done" ]; then
+  cd "$D/root"
+  for r in "$D"/rpms/*.rpm; do rpm2archive - <"$r" | tar xzf -; done
+  # A library link the packages leave dangling points at the copy in the image.
+  for l in usr/lib64/*.so*; do
+    if [ -L "$l" ] && [ ! -e "$l" ]; then t=$(readlink "$l"); [ -e "/usr/lib64/$t" ] && ln -sf "/usr/lib64/$t" "$l"; fi
+  done
+  sed -i "s|^prefix=/usr|prefix=$D/root/usr|; s|^libdir=/usr/lib64|libdir=$D/root/usr/lib64|; s|^includedir=/usr/include|includedir=$D/root/usr/include|" \
+    usr/lib64/pkgconfig/*.pc usr/share/pkgconfig/*.pc 2>/dev/null || true
+  touch done; cd "$T"
+fi
+export PKG_CONFIG_PATH=$D/root/usr/lib64/pkgconfig:$D/root/usr/share/pkgconfig:/usr/lib64/pkgconfig:/usr/share/pkgconfig
+export LIBRARY_PATH=$D/root/usr/lib64 LD_LIBRARY_PATH=$D/root/usr/lib64
+set +e
+cd "$here"; set -uo pipefail
 if [ -f target/compositor/rouge-compositor ]; then
   export KIT_COMPOSITOR=$PWD/target/compositor/rouge-compositor; chmod +x "$KIT_COMPOSITOR"
 else
