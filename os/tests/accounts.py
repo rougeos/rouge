@@ -2536,22 +2536,26 @@ def judge_folders(fo, h):
         return out(k).splitlines()
 
     def subvols(text, person="u1"):
-        return all(re.search(rf"^{n} {person} 700 256\b", text, re.M) for n in ("cache", "tmp"))
-    dirs = ("data", "cache", "tmp", "config", ".local/state", "sandbox")
-    kept = {"has=fg-kept", "has=fg-data", "has=fg-config", "has=fg-state"}
+        return all(re.search(rf"^{n} {person} 700 256\b", text, re.M) for n in ("cache", "tmp", "reserved"))
+    dirs = ("data", "cache", "tmp", "config", ".local/state", "sandbox", "reserved")
+    kept = {"has=fg-kept", "has=fg-data", "has=fg-config", "has=fg-state", "has=fg-room"}
+    remade = "reserved was without the no-copy-on-write mark"
     tmp_there, tmp_gone = {"has=fg-gone", "has=.fg-hidden"}, {"lacks=fg-gone", "lacks=.fg-hidden"}
     ren = fo.get("renamed") or {}
     new_run = (ren.get("new_run") or [1, ""])[1].splitlines()
     return {
         "mounts": all({f"mount={d}" for d in dirs} | {"var_tmp=same"} <= set(lines(k)) for k in ("write", "write_other")),
+        "reserved": f"reserved={h}/apps/org.rouge.Test/reserved" in lines("write") and "marked reserved" in lines("state")
+                    and remade in out("plain_run") and remade not in out("write") + out("read"),
         "modes": subvols(out("state")) and all(re.search(rf"^{re.escape(d)} u1 700 ", out("state"), re.M) for d in dirs),
         "second start": all(kept | tmp_there | {"sibling=hidden"} <= set(lines(k)) for k in ("read", "read_other")),
         # config/user-dirs.dirs: where the person's own is shown to the app (T1958).
         "snapshot": set(lines("snapshot")) == {"./app.toml", "./data/fg-data", "./config/fg-config", "./config/user-dirs.dirs", "./.local/state/fg-state",
-                                               "cache 2", "tmp 2"},
+                                               "cache 2", "tmp 2", "reserved 2"},
         "restored": "wrote=yes" in lines("restored_run") and subvols(out("restored_state"))
                     and lines("restored_state")[-1:] == ["data"] and fo.get("snapshot_left") is False,
-        "plain": subvols(out("plain_state")) and ".cache.old" not in out("plain_state") and "has=fg-data" in lines("plain_run"),
+        "plain": subvols(out("plain_state")) and ".cache.old" not in out("plain_state") and "has=fg-data" in lines("plain_run")
+                 and "lacks=fg-room" in lines("plain_run") and "marked reserved" in lines("plain_state"),
         "persist": "record=hidden" in lines("persist") and {"record=hidden", "persisted=seen"} <= set(lines("persist_dot"))
                    and f"{h}/apps/org.rouge.Test/data/.fg-persist/f" in lines("persist_at")
                    and "record=seen" not in out("persist") + out("persist_dot"),
@@ -2967,7 +2971,7 @@ def part_fp():
     data_ok = (all(inside.get(k) == [f"{ap}/{v}"] for k, v in
                    (("XDG_DATA_HOME", "data"), ("XDG_CACHE_HOME", "cache"), ("XDG_CONFIG_HOME", "config"),
                     ("XDG_STATE_HOME", ".local/state"), ("TMPDIR", "tmp")))
-               and set(inside.get("app_entry", [])) == {"data", "cache", "tmp", "config", ".local", "sandbox"} and inside.get("wrote_data") == ["yes"]
+               and set(inside.get("app_entry", [])) == {"data", "cache", "tmp", "config", ".local", "sandbox", "reserved"} and inside.get("wrote_data") == ["yes"]
                and "u1 " in ru.get("data_on_host", "") and "from-the-app" in ru.get("data_on_host", ""))
     seen = set(inside.get("visible", []))
     hidden = set(inside.get("hidden", []))
@@ -3005,7 +3009,7 @@ def part_fp():
            sp.get("file", "none") in sp.get("host", "").split() and app[0] == 0 and "ran" in app[1] and "SEEN" not in app[1], json.dumps(sp))
     record("F3", "The app runs under the folder's read-only root, keeps its files in apps/<id>, reaches only ~/user and the two style files",
            "with our patched Flatpak (D108): the app runs; its data, cache, config, state and temporary files are in "
-           "apps/org.rouge.Test/{data,cache,config,.local/state,tmp}, it sees those and sandbox there and nothing else, and "
+           "apps/org.rouge.Test/{data,cache,config,.local/state,tmp}, it sees those, sandbox and reserved there and nothing else, and "
            "what it writes lands in the folder, owned by the user; the system's global override, in the "
            "system installation, applies to the user's installation: the app asked for the whole home folder and "
            "gets only ~/user (writable), the two GTK style files (F19), its own data folder, and none else of config/xdg, its app.toml, another app's "
@@ -3037,9 +3041,9 @@ def part_fp():
                  and granted_filesystems(gperms) == STYLE_FILES + ["~/user"])
     spawned = g.get("spawned", "")
     spawn_ok = (gin.get("gdbus") != ["absent"]
-                and re.search(rf"fg-spawn-plain: XDG_DATA_HOME={re.escape(gd)}/data TMPDIR=\S+ sandbox=no$", spawned, re.M) is not None
-                and re.search(r"fg-spawn-clear: XDG_DATA_HOME=\S+ TMPDIR=\S+ sandbox=no$", spawned, re.M) is not None
-                and re.search(rf"fg-spawn-sandbox: XDG_DATA_HOME=(?!{re.escape(h)}/apps/)\S+ TMPDIR=unset sandbox=yes$", spawned, re.M) is not None)
+                and re.search(rf"fg-spawn-plain: XDG_DATA_HOME={re.escape(gd)}/data TMPDIR=\S+ ROUGE_RESERVED_DIR={re.escape(gd)}/reserved sandbox=no$", spawned, re.M) is not None
+                and re.search(rf"fg-spawn-clear: XDG_DATA_HOME=\S+ TMPDIR=\S+ ROUGE_RESERVED_DIR={re.escape(gd)}/reserved sandbox=no$", spawned, re.M) is not None
+                and re.search(rf"fg-spawn-sandbox: XDG_DATA_HOME=(?!{re.escape(h)}/apps/)\S+ TMPDIR=unset ROUGE_RESERVED_DIR=unset sandbox=yes$", spawned, re.M) is not None)
     gap = {k: gin.get(k) for k in ("bus_address", "flatpak_session_helper", "dev_entries", "dev", "slash_home_entry")}
     record("F5", "An app that asks for every kind of file access gets only ~/user, the two style files and its own data; sub-sandboxes keep the layout",
            "an app whose manifest asks for home, host, xdg-cache, xdg-config, xdg-data, xdg-documents, ~/config, "
@@ -3242,12 +3246,12 @@ def part_fp():
     # F12: each app's folders (patch 0005).
     fo = r.get("folders", {})
     f12 = judge_folders(fo, h)
-    record("F12", "Each app has its data, cache and temporary folders; a snapshot leaves out the last two",
-           "two apps, each in apps/<id>: data, cache, tmp, config, .local/state and sandbox are each a mount of their own "
-           "inside, the person's, 0700; cache and tmp are subvolumes (inode 256); /var/tmp is tmp; a second start finds "
+    record("F12", "Each app has its data, cache, temporary and reserved folders; a snapshot leaves out the last three",
+           "two apps, each in apps/<id>: data, cache, tmp, config, .local/state, sandbox and reserved are each a mount of their own "
+           "inside, the person's, 0700; cache, tmp and reserved are subvolumes (inode 256), reserved with the no-copy-on-write mark and named in ROUGE_RESERVED_DIR; a sub-sandbox of --sandbox has no such variable (F5); /var/tmp is tmp; a second start finds "
            "what the first left, cache included, and neither app sees the other's folder. A snapshot of apps holds the "
-           "record, the data, the configuration and the state, and none of the files in cache and tmp; a start with the "
-           "snapshot in place of apps repairs its placeholders. Plain folders become subvolumes at the next start. "
+           "record, the data, the configuration and the state, and none of the files in cache, tmp and reserved; a start with the "
+           "snapshot in place of apps repairs its placeholders. Plain folders become subvolumes at the next start, and a plain reserved is said to be made anew. "
            "--persist keeps its folders in data, and --persist=. does not show the record. An app its maker renamed "
            "finds its data and cache under the new name, and the old path leads there. tmp keeps young files at the "
            "daily cleaning (whose timer is active), loses them once past the age (the line's own, with a second for "
