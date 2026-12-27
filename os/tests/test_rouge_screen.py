@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Unit tests of os/files/test-session/rouge-screen (tasks T1757, T1980): which
+"""Unit tests of os/files/session/rouge-screen (tasks T1757, T1980): which
 screen it starts, by what it is told of the computer, and when it may bring one
 to the front. The script runs with every
 path of the system moved into a temporary folder and every tool it calls a
@@ -14,7 +14,7 @@ import subprocess
 import tempfile
 import unittest
 
-SCRIPT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "files", "test-session", "rouge-screen")
+SCRIPT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "files", "session", "rouge-screen")
 ROOTS = ("/run/", "/var/", "/usr/libexec/", "/proc/", "/sys/")
 TOOLS = {
     # What each unit is, from files; a unit that is started runs at once.
@@ -74,8 +74,10 @@ class Rules(unittest.TestCase):
                  f"head -n 1 {self.t}/words\n[ \"$(wc -l <{self.t}/words)\" -le 1 ] || sed -i.bak 1d {self.t}/words\n")
         self.put("run/credentials/@system/rouge.test.greeter", "1")
         self.put("proc/uptime", "100.0 0\n")
-        # As the TEST image: the text login is kept.
-        self.put("usr/libexec/rouge-test/session/keeps-text-login", "")
+        # As the TEST image: the sign-in screen only where asked for, and the
+        # text login is kept.
+        self.put("usr/libexec/rouge/session/greeter-only-when-asked", "")
+        self.put("usr/libexec/rouge/session/keeps-text-login", "")
         self.put("proc/self/mountinfo", "20 1 0:1 / /home rw - btrfs /dev/x rw\n")
         # The session of the screen's main process.
         self.put("proc/7/cgroup", "0::/user.slice/user-849.slice/session-3.scope\n")
@@ -140,7 +142,7 @@ class Rules(unittest.TestCase):
             self.assertIn("does not know", f.read())
 
     def without_the_text_login(self):
-        os.unlink(os.path.join(self.t, "usr/libexec/rouge-test/session/keeps-text-login"))
+        os.unlink(os.path.join(self.t, "usr/libexec/rouge/session/keeps-text-login"))
         self.put("sys/class/drm/card0-eDP-1/status", "connected\n")
 
     def screen_never_runs(self):

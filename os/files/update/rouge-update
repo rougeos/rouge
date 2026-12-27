@@ -1217,9 +1217,9 @@ def note_displays(records):
         print(f"rouge-update: the display drivers could not be noted ({str(e)[:TEXT_MAX]})", flush=True)
 
 
-# What says what is on the screen when nobody is signed in (TEST image only,
-# until the product has a sign-in screen).
-SCREEN_RULES = "/usr/libexec/rouge-test/session/rouge-screen"
+# What says what is on the screen when nobody is signed in (rouge/session.bst;
+# no product image carries it until it has a sign-in screen).
+SCREEN_RULES = "/usr/libexec/rouge/session/rouge-screen"
 
 
 def screen_owed(rules=SCREEN_RULES):

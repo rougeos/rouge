@@ -1,4 +1,4 @@
-# TEST IMAGE ONLY (task T1306): a computer whose card has no driver, or whose
+# A person's session (task T1306): a computer whose card has no driver, or whose
 # card does not come, still gets something to sign in on.
 [Unit]
 Description=Sign-in screen where no graphics card came

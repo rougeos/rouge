@@ -49,8 +49,8 @@ test/sleep-evidence.bst  # a journal kept for the sleep tests (T1915): TEST imag
 test/node-addon.bst   # the check of Node's addons (T1915): TEST image only
 test/graphics.bst     # anvil, kmscube and a graphics client (T1915): TEST image only
 test/accounts-test-hook.bst  # the account service built with its test hook (T1915): TEST image only
-# Paths (T1915). The last session units named under rouge-test move with the
-# person's parts of test/session.
+# Paths (T1915). The last two are test/session's marks in the person's folder
+# (rouge/session.bst, T1994).
 /usr/bin/rouge-session
 /usr/libexec/rouge-dev
 /usr/libexec/rouge/test-mem*
@@ -66,3 +66,6 @@ test/accounts-test-hook.bst  # the account service built with its test hook (T19
 /usr/lib/bootc/kargs.d/*rouge-test*
 /usr/lib/rouge/keys/TEST-*
 /usr/lib/rouge/machine-secret/backends-test
+/usr/libexec/rouge/session/keeps-text-login
+/usr/libexec/rouge/session/greeter-only-when-asked
+/usr/lib/systemd/*-rouge-test-*

@@ -202,7 +202,7 @@ def failing():
     """The rules when something they stand on fails."""
     # The login service names a session in front and cannot say all of it: on
     # an empty terminal, so that only its answers hold the screen back.
-    screen = "/usr/libexec/rouge-test/session/rouge-screen"
+    screen = "/usr/libexec/rouge/session/rouge-screen"
     os.makedirs(f"{RUN}/bin", exist_ok=True)
     # A question that fails, and one answered with nothing and no error.
     for what, cls, who in (("class", "exit 1", "exit 1"), ("name", "echo user-early", "exit 0")):
