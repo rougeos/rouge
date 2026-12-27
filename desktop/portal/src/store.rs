@@ -33,10 +33,10 @@ pub fn follow(folder: &Path, values: &watch::Sender<Option<Appearance>>) {
     let (mut file_log, mut folder_log) = (Log::default(), Log::default());
     loop {
         // Watched first and read second: a change between the two is an event already waiting.
-        let watched = Watch::new(folder);
+        let watched = Watch::new(folder, FILE);
         let started = Instant::now();
         let mut trouble = String::new();
-        match read(&folder.join(FILE)) {
+        match read(&folder.join(FILE), MAX) {
             Ok(None) => last = Appearance::default(),
             Ok(Some(text)) => match Appearance::parse(&text) {
                 Ok((appearance, wrong)) => {
@@ -79,7 +79,7 @@ impl Log {
 }
 
 /// The file's text, or None when there is no file. An error says why it is not taken.
-fn read(path: &Path) -> Result<Option<Vec<u8>>, String> {
+pub fn read(path: &Path, max: u64) -> Result<Option<Vec<u8>>, String> {
     // No link is followed, and a pipe put in the file's place is opened without waiting for a writer.
     let flags = OFlags::RDONLY | OFlags::NOFOLLOW | OFlags::NONBLOCK | OFlags::NOCTTY | OFlags::CLOEXEC;
     let file = match rustix::fs::open(path, flags, Mode::empty()) {
@@ -92,23 +92,23 @@ fn read(path: &Path) -> Result<Option<Vec<u8>>, String> {
         return Err("it is not a plain file".into());
     }
     let mut text = Vec::new();
-    file.take(MAX.saturating_add(1)).read_to_end(&mut text).map_err(|error| error.to_string())?;
-    if text.len() as u64 > MAX {
-        return Err(format!("it is over {MAX} bytes"));
+    file.take(max.saturating_add(1)).read_to_end(&mut text).map_err(|error| error.to_string())?;
+    if text.len() as u64 > max {
+        return Err(format!("it is over {max} bytes"));
     }
     Ok(Some(text))
 }
 
 /// One wait for a change. It is made anew for each, so nothing is carried from a folder that was
 /// moved away or deleted to the one that takes its place.
-struct Watch {
+pub struct Watch {
     queue: OwnedFd,
     /// The names that matter: the file in its folder, the folder in its parent.
     names: [Vec<u8>; 2],
 }
 
 impl Watch {
-    fn new(folder: &Path) -> io::Result<Self> {
+    pub fn new(folder: &Path, file: &str) -> io::Result<Self> {
         let none = || io::Error::from(io::ErrorKind::InvalidInput);
         let (parent, name) = (folder.parent().ok_or_else(none)?, folder.file_name().ok_or_else(none)?);
         let queue = inotify::init(inotify::CreateFlags::CLOEXEC)?;
@@ -123,11 +123,11 @@ impl Watch {
             Ok(_) | Err(Errno::NOENT | Errno::NOTDIR) => {}
             Err(error) => return Err(error.into()),
         }
-        Ok(Self { queue, names: [FILE.into(), name.as_bytes().into()] })
+        Ok(Self { queue, names: [file.into(), name.as_bytes().into()] })
     }
 
     /// Returns at the first event that can change what the file says.
-    fn wait(&self) -> io::Result<()> {
+    pub fn wait(&self) -> io::Result<()> {
         let mut buffer = [MaybeUninit::uninit(); 4096];
         let mut events = inotify::Reader::new(&self.queue, &mut buffer);
         loop {
