@@ -1,11 +1,11 @@
 ---
 id: T1915
 title: Images for people: nothing of the test session, checked before the desktop goes in
-status: queued
-owner: os-coordinator
+status: in-progress
+owner: t1888-crashes
 area: os
 created: 2026-12-27
-updated: 2026-12-27T02:19Z
+updated: 2026-12-27T08:22Z
 ---
 
 ## Goal
@@ -18,3 +18,14 @@ Today no image for people carries the desktop at all: the list of what they must
 
 - [ ] The test session's element is on the list of what an image for people must not carry
 - [ ] The image job looks in the finished image: no unit, script or drop-in starts the compositor with a test option, and a made-up fault turns it red
+
+## Log
+
+- 2026-12-27T07:18Z assigned: t1888-crashes
+- 2026-12-27T07:18Z Starts now, on top of the tenth joint branch, by the author of the crash check.
+- 2026-12-27T07:18Z started
+- 2026-12-27T07:21Z Check written: the test elements and paths are in product-absent, and the lint job reads each product image for test options; self-test passes locally; a branch run is under way.
+- 2026-12-27T07:22Z Read by the coordinator: the list and the check are accepted; its first run on real images is under way. The person's parts and the test's share one element today; their separation is a task of its own.
+- 2026-12-27T08:19Z Run 52074425955 green; both product images pass the new check. File counts added since, not yet pushed; tried on the real product image's files.
+- 2026-12-27T08:22Z Run 52074425955 is green: both product images, the standard one and the Nvidia one, carry no path of the list and no test option.
+  - The check also says how many units, environment files and scripts it read, and fails when it finds none to read (739, 1 and 209 on the real image). Read, and merged into the eleventh joint branch.

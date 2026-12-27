@@ -571,13 +571,25 @@ const Badge = tiwi.view`
   }}
 `;
 
-// White on the accent and on the near-black it turns to in a row selected in the accent: no words
-// or numbers are in the accent (owner, 2026-12-26, T862).
+// White on the accent. In a row selected in the accent the capsule is the accent's ink, so the number
+// is the opposite of that ink (T1973). No words or numbers are in the accent (owner, 2026-12-26,
+// T862).
 const BadgeText = tiwi.text`
   text-on-accent
   font-semibold
   text-[11px]
   leading-[14px]
+
+  ${{
+    ink: {
+      none: "",
+      contrast: `
+        text-on-accent-ink
+        inactive:text-on-accent
+      `,
+      primary: "",
+    },
+  }}
 `;
 
 //
@@ -732,7 +744,7 @@ export const List: FC<ListProps> = props => {
                             </TextLine>
                             <TextLine role="none">
                               <LineSubtitle $material={isOnMaterial} $ink={r.ink.is(...ROW_INKS)}>{r.subtitle}</LineSubtitle>
-                              {when(r.hasBadge, <Badge role="none" $ink={r.ink.is(...ROW_INKS)}><BadgeText>{r.badge}</BadgeText></Badge>)}
+                              {when(r.hasBadge, <Badge role="none" $ink={r.ink.is(...ROW_INKS)}><BadgeText $ink={r.ink.is(...ROW_INKS)}>{r.badge}</BadgeText></Badge>)}
                             </TextLine>
                           </Texts>
                         ) : (
@@ -741,7 +753,7 @@ export const List: FC<ListProps> = props => {
                             {when(r.hasSubtitle, <Subtitle $material={isOnMaterial} $ink={r.ink.is(...ROW_INKS)}>{r.subtitle}</Subtitle>)}
                           </Texts>
                         )}
-                        {isOnTitle ? undefined : when(r.hasBadge, <Badge role="none" $ink={r.ink.is(...ROW_INKS)}><BadgeText>{r.badge}</BadgeText></Badge>)}
+                        {isOnTitle ? undefined : when(r.hasBadge, <Badge role="none" $ink={r.ink.is(...ROW_INKS)}><BadgeText $ink={r.ink.is(...ROW_INKS)}>{r.badge}</BadgeText></Badge>)}
                         {isOnTitle ? undefined : when(r.hasAccessory, <Accessory $material={isOnMaterial} $ink={r.ink.is(...ROW_INKS)} style={{ ...titleText, ...lower }}>{r.accessory}</Accessory>)}
                       </Line>
                     </Band>

@@ -1,12 +1,11 @@
 ---
 id: T1947
 title: Account tests: a slow request also says what the disk did
-status: in-progress
+status: done
 owner: T1946's agent
 area: os
 created: 2026-12-27
-updated: 2026-12-27T06:25Z
-blocked: Accepted. It lands with the tenth joint branch, which is put together once the ninth is on main.
+updated: 2026-12-27T08:56Z
 ---
 
 ## Goal
@@ -36,3 +35,9 @@ The limits stay as they are. A slow request stays red; the report then also says
 - 2026-12-27T06:25Z checked: Beside each slow request the report gives the slowest small write to the test machine's disk in the same seconds
 - 2026-12-27T06:25Z Read by the coordinator, code and raw results of run 52064355856 (193 results, none red): accepted. It lands with the tenth joint branch.
 - 2026-12-27T06:25Z blocked: Accepted. It lands with the tenth joint branch, which is put together once the ninth is on main.
+- 2026-12-27T08:51Z blocked: Lands on main with the tenth joint branch, whose last five test parts are running (52081250835).
+- 2026-12-27T08:56Z done
+
+## Result
+
+On main since 2026-12-27 (cea48e6ac). A slow request in the account tests now comes with the slowest small write of the test machine's disk in the same seconds.

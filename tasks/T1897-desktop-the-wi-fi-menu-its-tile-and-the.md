@@ -5,7 +5,7 @@ status: in-progress
 owner: t1897-network
 area: kit
 created: 2026-12-27
-updated: 2026-12-27T06:08Z
+updated: 2026-12-27T08:24Z
 waiting: the owner
 parent: T193
 preview: canvas kit/t1897-piece2: Desktop/Wi-Fi/Not connected; Desktop/Wi-Fi/Joined; Desktop/Wi-Fi/Joined, weak signal; Desktop/Wi-Fi/Joined, no internet; Desktop/Wi-Fi/Joined, sign in required; Desktop/Wi-Fi/Connecting; Desktop/Wi-Fi/A join that failed; Desktop/Wi-Fi/Off; Desktop/Wi-Fi/Off by a switch; Desktop/Wi-Fi/Connected by cable; Desktop/Wi-Fi/Status not known, no item; Menu bar: on the laptop's screen
@@ -64,3 +64,14 @@ It begins when the base's interface is written down.
 - 2026-12-27T03:58Z Iteration 1 posted in the thread; preview set on kit/t1897-piece2. Waiting on the owner's word on the look, and on the coordinator to merge main.
 - 2026-12-27T06:07Z checked: A family in the system package tells whether Wi-Fi is on, the network joined, the networks seen while a menu asks for them, and each end of a request; a made-up service stands in for tests
 - 2026-12-27T06:08Z From the apps' coordinator (T1971), for the part with a new password: whether the password was kept is its own answer (password_saved) and must reach the caller apart from whether the network is saved. Today both decode to isSaved true. An answer that was lost leaves it unknown, also when the network is in a new reading.
+- 2026-12-27T07:34Z From the base (T898), settled: the service's folder is there from the computer's start and stays while the service is stopped or starts again. No folder: this computer has no network service, and the network part is not shown. Folder and no file: not known, go on watching.
+  - Measured there with virtual radios: a look around takes about 3 s when the computer is on no network and about 10 s when it is on one. Joining a hidden network while on another takes about 20 s before the password is tried: "Looking for …" stays until the service answers, and no error comes before.
+  - A join whose network could not be saved still succeeds, and says that it is not saved.
+- 2026-12-27T08:10Z From the base, two sentences of the network service's text (T898, on its branch):
+  - A join that is refused only after the computer has looked around has ended the one before it all the same. So after any end of a join the tile shows what the state file says, and never puts the earlier network back by itself.
+  - Characters other than plain ones, and passwords shorter than eight, are taken only where a network has WPA3 alone; for a WPA2 network near by they are refused at once, with the password named as the field, and nothing is ended.
+  - A call whose caller leaves before it was begun is dropped; one that has begun goes on.
+- 2026-12-27T08:24Z Three comments of `network.ts` say too much and are made exact with piece 2 (Apps, on the generated checks of T2005 and T2006): the head of the file, the word `replaced`, and what a refusal leaves behind.
+  - A call's answer and the state are two things. A join that is refused after a look has ended the one before it, but the state can still show that one as joining when the two seconds for reading it again are over.
+  - A join refused early leaves the one before it running, and one that our own side refuses never reaches the service.
+  - So a screen shows the state as it is read, and the answer only as a sentence about the press.
