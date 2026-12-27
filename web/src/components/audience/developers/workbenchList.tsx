@@ -61,8 +61,8 @@ export const WorkbenchList: FC = () => {
         <SceneDialog message={t('dev.delete')}>
           <p>{inlineCode(t('dev.detail'))}</p>
           <Actions>
-            <SceneButton onClick={() => setState('cancelled')}>{t('dev.cancel')}</SceneButton>
-            <SceneButton isDefault onClick={() => setState('deleted')}>{t('dev.remove')}</SceneButton>
+            <SceneButton isDefault onClick={() => setState('cancelled')}>{t('dev.cancel')}</SceneButton>
+            <SceneButton isDestructive onClick={() => setState('deleted')}>{t('dev.remove')}</SceneButton>
           </Actions>
         </SceneDialog>
       ) : <Replay onReplay={() => setState('ask')} />}

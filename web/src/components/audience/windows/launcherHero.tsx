@@ -5,6 +5,7 @@ import { useLocale } from '../../../i18n'
 import files from '../../../../../kit/design/app-icons/com.rougeos.Files.svg'
 import mail from '../../../../../kit/design/app-icons/com.rougeos.Mail.svg'
 import calendar from '../../../../../kit/design/app-icons/com.rougeos.Calendar.svg'
+import notes from '../../../../../kit/design/app-icons/com.rougeos.Notes.svg'
 import settings from '../../../../../kit/design/app-icons/com.rougeos.Settings.svg'
 
 //
@@ -16,10 +17,10 @@ const APPS = {
   mail,
   calendar,
   cosmos: '/cosmos/orbit.svg',
-  preview: undefined,
+  notes,
   settings,
 }
-const ITEMS = ['files', 'mail', 'calendar', 'cosmos', 'preview', 'settings', 'budget', 'return', 'notes'] as const
+const ITEMS = ['files', 'mail', 'calendar', 'cosmos', 'notes', 'settings', 'budget', 'return', 'scannerNotes'] as const
 
 //
 // Style.
@@ -87,16 +88,14 @@ export const LauncherHero: FC = () => {
         </Search>
         <div aria-live="polite">
           {matches.length ? (
-            <Results data-filtered={Boolean(query)}>
+            <Results data-filtered={Boolean(query)} aria-label={query ? undefined : t('win.apps')}>
               {matches.map(item => {
                 const icon = APPS[item as keyof typeof APPS]
                 return (
                   <li key={item}>
                     {icon ? <Image src={icon} alt="" data-item={item} /> : (
                       <Symbols viewBox="0 0 48 48" stroke="currentColor" strokeWidth="2.5" fill="none" aria-hidden="true">
-                        {item === 'preview' ? (
-                          <path d="M9 7h30q6 0 6 6v22q0 6-6 6H9q-6 0-6-6V13q0-6 6-6ZM3 16h42" />
-                        ) : <path d="M10 4h19l10 10v30H10ZM28 4v12h11M16 23h16m-16 7h16" />}
+                        <path d="M10 4h19l10 10v30H10ZM28 4v12h11M16 23h16m-16 7h16" />
                       </Symbols>
                     )}
                     {t(`win.${item}`)}

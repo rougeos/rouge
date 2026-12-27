@@ -1,8 +1,9 @@
-import { useState, type FC } from 'react'
+import { useRef, useState, type FC } from 'react'
 import { Toggle } from '@base-ui/react/toggle'
 import tiwi from 'tiwi'
 import { useTranslations } from '../../../i18n'
 import { ProductShot } from '../../productShot'
+import { PeekPanel } from './peekPanel'
 
 //
 // Style.
@@ -26,14 +27,6 @@ const Shot = tiwi.div`
 
 const Selection = tiwi.div`
   av-selection
-`
-
-const Sheet = tiwi.div`
-  av-preview
-`
-
-const Header = tiwi.strong`
-  av-preview-header
 `
 
 const Crop = tiwi.div`
@@ -61,6 +54,11 @@ export const SpaceHero: FC = () => {
   const [isOpen, setOpen] = useState(false)
   const [hasOpened, setHasOpened] = useState(false)
   const [isReady, setReady] = useState(false)
+  const files = useRef<HTMLDivElement>(null)
+  const close = () => {
+    setOpen(false)
+    files.current?.focus({ preventScroll: true })
+  }
   const toggle = (isPressed: boolean) => {
     setOpen(isPressed)
     setHasOpened(true)
@@ -70,14 +68,14 @@ export const SpaceHero: FC = () => {
   return (
     <Scene dir="ltr" data-open={isOpen}
       onKeyDown={event => {
-        if (event.key === 'Escape') {
-          setOpen(false)
+        if (event.key === 'Escape' && isOpen) {
+          close()
         }
       }}
       onPointerEnter={() => setReady(true)}
       onFocus={() => setReady(true)}
     >
-      <Files role="group" tabIndex={0} aria-label={t('apple.files')} aria-controls="preview"
+      <Files ref={files} role="group" tabIndex={0} aria-label={t('apple.files')} aria-controls="ridge-peek"
         onKeyDown={event => {
           if (event.key === ' ') {
             event.preventDefault()
@@ -96,16 +94,15 @@ export const SpaceHero: FC = () => {
           <Selection />
         </Shot>
       </Files>
-      <Sheet id="preview" aria-hidden={!isOpen}>
-        <Header>{t('apple.ridge')}</Header>
+      <PeekPanel id="ridge-peek" title={t('apple.ridge')} isOpen={isOpen} onClose={close}>
         <Crop>
           {isReady ? (
-            <Shot><ProductShot shotId="preview" alt={t('apple.ridge')} isPriority isFramed={false} /></Shot>
+            <ProductShot shotId="preview" alt={t('apple.ridge')} isPriority isFramed={false} />
           ) : undefined}
         </Crop>
-      </Sheet>
+      </PeekPanel>
       <Dock>
-        <Key pressed={isOpen} aria-controls="preview" onPressedChange={toggle}>{t('apple.space')}</Key>
+        <Key pressed={isOpen} aria-controls="ridge-peek" onPressedChange={toggle}>{t('apple.space')}</Key>
         <Prompt data-hidden={hasOpened}>{t('apple.prompt')}</Prompt>
       </Dock>
       <Status aria-live="polite">{isOpen ? t('apple.ridge') : undefined}</Status>

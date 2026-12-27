@@ -29,6 +29,10 @@ const Inner = tiwi.div`
   av-chapter
 `
 
+const Head = tiwi.div`
+  av-head
+`
+
 const Label = tiwi.p`
   av-caption
 `
@@ -70,10 +74,10 @@ export const Chapter: FC<ChapterProps> = props => {
   return (
     <Band id={id} aria-labelledby={`${id}-title`} data-tone={canvas} data-header-tone={canvas === 'obsidian' ? canvas : undefined}>
       <Inner data-layout={layout}>
-        <div>
+        <Head>
           {name !== 'windows-switchers.pc' ? <Label>{t(`${name}.label`)}</Label> : undefined}
           <Title id={`${id}-title`}>{inlineCode(t(`${name}.title`))}</Title>
-        </div>
+        </Head>
         <Lead>{t(`${name}.lead`, { brand })}</Lead>
         {name !== 'windows-switchers.four' ? (
           <Story>

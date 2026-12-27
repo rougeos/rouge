@@ -7,19 +7,20 @@ import { useTranslations } from '../../../i18n'
 // Constants.
 //
 
-// An illustration of the comparison, using source paths relative to os/elements/.
+// BuildStream cache key prefixes from verdicts.json in green main repro.yml
+// runs 51861419474 and 51668423135. Paths are relative to os/elements/.
 const ELEMENTS = [
-  'kernel/linux.bst',
-  'rouge/bootc.bst',
-  'rouge/system.bst',
-  'rouge/compositor.bst',
-  'kit/launcher.bst',
-  'apps/files.bst',
-  'test/session.bst',
-  'rouge/update.bst',
-  'oci/filesystem.bst',
-  'oci/image.bst',
-]
+  ['kernel/linux.bst', '833410bb376c'],
+  ['rouge/compositor.bst', 'aec05c61abfa'],
+  ['apps/files.bst', '767c8b34d505'],
+  ['kit/launcher.bst', '3ee802aa3d67'],
+  ['kit/painter.bst', '00220fcf3823'],
+  ['rouge/accounts.bst', '24686dc34ffc'],
+  ['rouge/bootc-config.bst', '5893b9e22f72'],
+  ['rouge/hardening.bst', 'db458bf3f376'],
+  ['rouge/initramfs.bst', '7f5c911c7679'],
+  ['oci/image.bst', '7ea0fdc33115'],
+] as const
 
 //
 // Style.
@@ -31,6 +32,10 @@ const Ledger = tiwi.div`
 
 const Row = tiwi.div`
   av-pair
+`
+
+const Hash = tiwi.code`
+  av-hash
 `
 
 const Again = tiwi(Button)`
@@ -47,7 +52,7 @@ const Result = tiwi.p`
 
 export const BuildLedger: FC = () => {
   const t = useTranslations()
-  const [count, setCount] = useState(ELEMENTS.length)
+  const [count, setCount] = useState<number>(ELEMENTS.length)
 
   useEffect(() => {
     if (count < ELEMENTS.length) {
@@ -67,13 +72,15 @@ export const BuildLedger: FC = () => {
           </svg>
         </Again>
       </Row>
-      {ELEMENTS.map((path, i) => (
+      {ELEMENTS.map(([path, hash], i) => (
         <Row key={path} data-matched={i < count}>
           <code>{path}</code>
+          <Hash>{hash}</Hash>
           <svg width="14" height="14" viewBox="0 0 14 14" fill="none" stroke="currentColor" strokeWidth="1.6" aria-hidden="true">
             <path d="m1.5 7 3.5 3.5 7-7" />
           </svg>
           <code aria-hidden="true">{path}</code>
+          <Hash aria-hidden="true">{hash}</Hash>
         </Row>
       ))}
       <Result aria-live="polite">{count === ELEMENTS.length ? t('dev.result') : undefined}</Result>

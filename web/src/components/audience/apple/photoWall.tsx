@@ -128,7 +128,7 @@ export const PhotoWall: FC = () => {
           {FRAMES.map((n, i) => (
             <Image key={i} src={`/audience/${n}.webp`} alt="" draggable={false} loading="lazy" />
           ))}
-          <Image src="/audience/2014.webp" alt={t('apple.arrived')} draggable={false} loading="lazy" />
+          <Image data-arrival src="/audience/2014.webp" alt={t('apple.arrived')} draggable={false} loading="lazy" />
         </Frames>
       </Wall>
       <RewindTrack label={t('apple.year')} stops={YEARS} index={index} isYear

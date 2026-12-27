@@ -8,6 +8,7 @@ import tiwi from 'tiwi'
 
 interface SceneButtonProps {
   readonly isDefault?: boolean
+  readonly isDestructive?: boolean
   readonly isDisabled?: boolean
   readonly children: ReactNode
   readonly onClick: () => void
@@ -26,8 +27,10 @@ const Action = tiwi(Button)`
 //
 
 export const SceneButton: FC<SceneButtonProps> = props => {
-  const { isDefault, isDisabled, children, onClick } = props
+  const { isDefault, isDestructive, isDisabled, children, onClick } = props
   return (
-    <Action type="button" data-default={isDefault} disabled={isDisabled} onClick={onClick}>{children}</Action>
+    <Action type="button" data-default={isDefault} data-destructive={isDestructive} disabled={isDisabled} onClick={onClick}>
+      {children}
+    </Action>
   )
 }
