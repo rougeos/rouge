@@ -30,13 +30,13 @@ const RETRY: Duration = Duration::from_secs(30);
 /// the defaults at the start, and afterwards what was last understood.
 pub fn follow(folder: &Path, values: &watch::Sender<Option<Appearance>>) {
     let mut last = Appearance::default();
-    let (mut file_log, mut folder_log) = (Log::of(FILE), Log::of(FILE));
+    let (mut file_log, mut folder_log) = (Log::default(), Log::default());
     loop {
         // Watched first and read second: a change between the two is an event already waiting.
-        let watched = Watch::new(folder, FILE);
+        let watched = Watch::new(folder);
         let started = Instant::now();
         let mut trouble = String::new();
-        match read(&folder.join(FILE), MAX) {
+        match read(&folder.join(FILE)) {
             Ok(None) => last = Appearance::default(),
             Ok(Some(text)) => match Appearance::parse(&text) {
                 Ok((appearance, wrong)) => {
@@ -66,27 +66,20 @@ pub fn follow(folder: &Path, values: &watch::Sender<Option<Appearance>>) {
 }
 
 /// Says a trouble once, and not again until another one or none has come between.
-pub struct Log {
-    /// What the trouble is with.
-    of: &'static str,
-    last: String,
-}
+#[derive(Default)]
+struct Log(String);
 
 impl Log {
-    pub fn of(of: &'static str) -> Self {
-        Self { of, last: String::new() }
-    }
-
-    pub fn say(&mut self, trouble: String) {
-        if trouble != self.last && !trouble.is_empty() {
-            say(format_args!("{}: {trouble}", self.of));
+    fn say(&mut self, trouble: String) {
+        if trouble != self.0 && !trouble.is_empty() {
+            say(format_args!("{FILE}: {trouble}"));
         }
-        self.last = trouble;
+        self.0 = trouble;
     }
 }
 
 /// The file's text, or None when there is no file. An error says why it is not taken.
-pub fn read(path: &Path, max: u64) -> Result<Option<Vec<u8>>, String> {
+fn read(path: &Path) -> Result<Option<Vec<u8>>, String> {
     // No link is followed, and a pipe put in the file's place is opened without waiting for a writer.
     let flags = OFlags::RDONLY | OFlags::NOFOLLOW | OFlags::NONBLOCK | OFlags::NOCTTY | OFlags::CLOEXEC;
     let file = match rustix::fs::open(path, flags, Mode::empty()) {
@@ -99,23 +92,23 @@ pub fn read(path: &Path, max: u64) -> Result<Option<Vec<u8>>, String> {
         return Err("it is not a plain file".into());
     }
     let mut text = Vec::new();
-    file.take(max.saturating_add(1)).read_to_end(&mut text).map_err(|error| error.to_string())?;
-    if text.len() as u64 > max {
-        return Err(format!("it is over {max} bytes"));
+    file.take(MAX.saturating_add(1)).read_to_end(&mut text).map_err(|error| error.to_string())?;
+    if text.len() as u64 > MAX {
+        return Err(format!("it is over {MAX} bytes"));
     }
     Ok(Some(text))
 }
 
 /// One wait for a change. It is made anew for each, so nothing is carried from a folder that was
 /// moved away or deleted to the one that takes its place.
-pub struct Watch {
+struct Watch {
     queue: OwnedFd,
     /// The names that matter: the file in its folder, the folder in its parent.
     names: [Vec<u8>; 2],
 }
 
 impl Watch {
-    pub fn new(folder: &Path, file: &str) -> io::Result<Self> {
+    fn new(folder: &Path) -> io::Result<Self> {
         let none = || io::Error::from(io::ErrorKind::InvalidInput);
         let (parent, name) = (folder.parent().ok_or_else(none)?, folder.file_name().ok_or_else(none)?);
         let queue = inotify::init(inotify::CreateFlags::CLOEXEC)?;
@@ -130,11 +123,11 @@ impl Watch {
             Ok(_) | Err(Errno::NOENT | Errno::NOTDIR) => {}
             Err(error) => return Err(error.into()),
         }
-        Ok(Self { queue, names: [file.into(), name.as_bytes().into()] })
+        Ok(Self { queue, names: [FILE.into(), name.as_bytes().into()] })
     }
 
     /// Returns at the first event that can change what the file says.
-    pub fn wait(&self) -> io::Result<()> {
+    fn wait(&self) -> io::Result<()> {
         let mut buffer = [MaybeUninit::uninit(); 4096];
         let mut events = inotify::Reader::new(&self.queue, &mut buffer);
         loop {
