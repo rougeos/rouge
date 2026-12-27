@@ -49,6 +49,7 @@ mod live;
 mod material;
 mod min_size;
 mod motion;
+mod motion_reduced;
 mod multiline;
 mod overlay;
 mod paint;
@@ -496,7 +497,7 @@ fn run_loop(w: WindowSpec) {
     kit_core::turns::ask_for_short_turns();
     // Before the first runtime, which takes the platform's set of keys as it is made.
     if w.is_command_logo {
-        rune_core::keys::set_command_is_logo();
+        rune_core::keys::set_command_is_logo(true);
     }
     if w.shell {
         // Exits with status 69 where no shell surface can be had, before anything opens.
@@ -655,6 +656,7 @@ impl Backend for RuneBackend {
     fn set_sink(&self, sink: EventSink) {
         launches::connected(|| *SINK.lock().unwrap() = Some(sink));
         display_scale::connected();
+        motion_reduced::connected();
         if let Some(h) = HANDLE.get().filter(|_| !shell::active()) {
             h.app.update_if(windows::connected);
         }
