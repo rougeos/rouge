@@ -5,7 +5,7 @@ status: in-progress
 owner: apps coordinator
 area: apps
 created: 2026-12-22
-updated: 2026-12-27T12:52Z
+updated: 2026-12-27T13:05Z
 blocked: Waiting for Kit to provide the proposed WebPage lifetime and navigation state through the supported sandboxed web view. The summary in T1658 is on main.
 parent: T118
 ---
@@ -39,3 +39,4 @@ Use Kit’s Chromium web view and plan for Linux, macOS and Windows (D69). Confi
 - 2026-12-27T05:02Z Tell Branding (T1959) when the first signed Cosmos preview can open a page on the supported engine. The component proposal alone does not meet that milestone. Downloads in a Flatpak browser are separately at risk on the current image (OS T1958).
 - 2026-12-27T12:52Z The owner asked to start the Cosmos window now, alongside Kit’s web view. T2058 covers the independent layout choices and a swipe to switch profiles. T2059 studies the desktop workflows, including the link between Favorites and tabs.
   - The sample window does not require a live engine. Keep this task for real navigation and the installed app.
+- 2026-12-27T13:05Z OS T1958 confirmed that a download in Chromium on the published image survives closing the window. This clears one issue with the base. We still need to check downloads in Cosmos when it uses the live engine.
