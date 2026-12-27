@@ -681,8 +681,15 @@ esac
 W='{ LOOK; } > "'"$out"'"'
 busctl --user call org.freedesktop.portal.Flatpak /org/freedesktop/portal/Flatpak org.freedesktop.portal.Flatpak Spawn \
   'ayaaya{uh}a{ss}ua{sv}' $(ay /) 3 $(ay bash) $(ay -c) $(ay "$W") 0 0 "$flags" "${opts[@]}" 2>&1
-for _ in {1..100}; do [ -f "$out" ] && grep -qx done "$out" && break; sleep 0.2; done
-cat "$out"; rm -f "$out"
+# The test runtime has bash and no sleep, grep or cat: a read on a pipe that
+# nothing writes to is the wait, for 20 s at most.
+exec {never}<> <(:)
+seen=()
+for _ in {1..100}; do
+  if [ -f "$out" ]; then mapfile -t seen < "$out"; [[ ${seen[*]} != *done ]] || break; fi
+  read -rt 0.2 -u "$never"
+done
+printf '%s\n' "${seen[@]}"
 """
 
 
@@ -703,6 +710,9 @@ def video_decoder(user):
 
     res = {"install": as_user(user, f"flatpak install --user -y --noninteractive rouge-test {app} {plain}", timeout=600)}
     nodes = ("video200", "video201", "media200", "fg200")
+    # The folder a sub-sandbox writes what it saw into: the portal exposes
+    # only one that is there.
+    res["sub_folder"] = as_user(user, f"mkdir -p /home/{user}/apps/{app}/sandbox/sub")
     try:
         # The nodes are there and the folder is not: a computer with no decoder.
         for name in nodes:
