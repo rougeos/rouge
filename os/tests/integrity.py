@@ -3673,7 +3673,7 @@ except (ValueError, KeyError, TypeError):
         sid = f.get("sid", "")
         checks["logind session"] = (bool(sid) and f.get("Name") == user and f.get("Service") == "rouge-signin"
                                     and f.get("Type") == "wayland" and f.get("Class") == "user"
-                                    and f.get("Seat") == "seat0" and f.get("TTY") == "tty8" and f.get("VTNr") == "8"
+                                    and f.get("Seat") == "seat0" and f.get("VTNr") == "8"
                                     and f.get("Remote") == "no" and f.get("Active") == "yes" and f.get("vt") == "tty8"
                                     and f.get("Leader") == f.get("comp_pid") == f.get("main") != ""
                                     and f.get("leader_cgroup") == f"/user.slice/user-{uid}.slice/session-{sid}.scope")
@@ -8572,6 +8572,69 @@ def press_key(qsock, qcode):
             time.sleep(0.1)
 
 
+def t_two_people():
+    """G27 (task T1980; D252): two people signed in at once, in a VM with a
+    virtio display that shows the sign-in screen. Both sign in through the
+    account service (G20's stand-in plays the screen); their desktops are the
+    image's own. Checked: a terminal for each session, held by root's
+    rouge-terminal@N, the sign-in screen at the end of the session in front,
+    nothing at the end of one behind, and no way for a person to change what
+    is in front (os/tests/two-people-guest.py)."""
+    title = "Two people signed in at once: a terminal for each, and the account service alone changes who is in front"
+    crit = ("Two people who sign in at the sign-in screen have their sessions on terminals 8 and 9, each told so, and "
+            "each terminal is root's once the desktop is up and held by rouge-terminal@N from before the compositor's start, "
+            "also after a restart, and let go at the session's end; every way to change the front (chvt, the login service's "
+            "switch methods, the kernel's VT_ACTIVATE) is refused to both; a compositor that dies behind starts again "
+            "behind; the end of a session behind changes nothing and frees its terminal; the end of the one in front "
+            "brings the sign-in screen and leaves the other behind it; a terminal with a text login is skipped and the "
+            "login left; a machine with no developer's key has no rule that lets anybody switch. PLAYED BY THE TEST: "
+            "the word that a frame is shown (T1934) and, where no session has ended, the sign-in screen coming forward")
+    here = os.path.dirname(os.path.abspath(__file__))
+    args = ["-vga", "none", "-device", "virtio-vga,xres=1280,yres=800",
+            # The image shows the sign-in screen only where it is asked for.
+            *smbios_cred("rouge.test.greeter", "1")]
+    # No account and no developer's key: it would show the first start's setup.
+    for unit in ("rouge-screen.service", "rouge-screen@.service", "rouge-screen-late.service"):
+        args += smbios_cred(f"systemd.unit-dropin.{unit}~90-g27", "[Service]\nEnvironment=ROUGE_SETUP_UNLESS=/usr\n")
+    ev, checks = [], {}
+    t0 = time.time()
+    v = vm(overlay("G27"), "G27", memory=6144, extra_args=args)
+
+    def phase(name):
+        _, out = v.run(f"python3 -I /run/g27/two-people-guest.py {name} 2>&1", timeout=600)
+        out = out.replace("\r", "")
+        for n, ok in re.findall(r"^check (.+?): (True|False)", out, re.M):
+            checks[n] = ok == "True" and checks.get(n, True)
+        if "Traceback (most recent call last)" in out:
+            checks[f"the guest ran: {name}"] = False
+        ev.append(f"--- {name}  [{time.time() - t0:.0f} s]\n{out[-6000:]}")
+        print(ev[-1], flush=True)
+
+    try:
+        v.start()
+        v.login(300)
+        if v.run("test -e /usr/lib/systemd/system/rouge-greeter.service")[0] != 0:
+            v.poweroff()
+            record("G27", title, crit, "recorded", "this image has no sign-in screen")
+            return
+        v.run("mkdir -p /run/g27 && chmod 755 /run/g27", check=True)
+        for name in ("two-people-guest.py", "greeter-guest.py"):
+            push_file(v, os.path.join(here, name), f"/run/g27/{name}")
+        v.run("chmod 644 /run/g27/*.py", check=True)
+        for name in ("setup", "both", "refusals", "restart-behind", "end-behind", "end-front",
+                     "text-login"):
+            phase(name)
+        checks["ran to its end"] = True
+        v.poweroff()
+    except (vmtest.Timeout, RuntimeError, IndexError) as e:
+        ev.append(f"--- the test ended early: {type(e).__name__}: {e}\n{tail(v)}")
+        checks["ran to its end"] = False
+    finally:
+        v.stop()
+    head = [f"--- G27 took {time.time() - t0:.0f} s"]
+    record("G27", title, crit, bool(checks) and all(checks.values()), f"checks: {checks}\n" + "\n".join(head + ev))
+
+
 def t_delivery():
     """DL1 to DL5 (tasks T245, T701 and T1240; decisions D402 and D406; os/docs/app-delivery.md):
     an app of ours, built with the framework as one shared Flatpak extension
@@ -9362,6 +9425,7 @@ TESTS["G3"] = t_session  # a signed-in user's graphical session (task T208, spec
 TESTS["G6"] = t_session_anvil  # the TEST compositor in a user's session, by option (tasks T240, T301; spec 34)
 TESTS["G20"] = t_greeter  # the sign-in screen (task T1306)
 TESTS["G26"] = t_setup  # the first start's setup (task T1757)
+TESTS["G27"] = t_two_people  # two people signed in at once (task T1980)
 TESTS["G7"] = t_play  # the play set and the painter in a session with ours (task T299); records G7, G8 (Files, T519), G9 (kit-system, T571) G10 (a sandboxed caller, T591), G11 (the picture helper, T675), G12 (what an app of the image starts, T657), G14 (the picture of the song that plays, T882) G21 (what the compositor offers, T611) and G22 (our services' locks, T1692)
 TESTS["D1"] = t_dev  # the development door (task T216); records D1 and D2
 TESTS["D3"] = t_no_tpm  # the dev image with no TPM: the machine ID and the waits (task T260)

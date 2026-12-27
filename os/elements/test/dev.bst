@@ -23,6 +23,7 @@ variables:
 config:
   install-commands:
   - install -Dm755 rouge-dev "%{install-root}%{libexecdir}/rouge-test/dev/rouge-dev"
+  - install -Dm644 -t "%{install-root}%{libexecdir}/rouge-test/dev" 40-rouge-dev-front.rules
   - install -Dm644 -t "%{install-root}%{unitdir}" rouge-dev-keys.service rouge-dev-user.service
   - install -Dm644 sshd-rouge-dev.conf "%{install-root}%{unitdir}/sshd.service.d/50-rouge-dev.conf"
   - install -Dm644 -t "%{install-root}%{kargsdir}" 90-rouge-test-credentials.toml

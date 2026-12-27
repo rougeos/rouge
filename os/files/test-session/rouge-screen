@@ -54,16 +54,36 @@ flock 9 || exit 1
 case "$name" in '' | -failed) ;; *) shown ;; esac
 [ "$(systemctl is-system-running 2>/dev/null)" != stopping ] || exit 0
 
-# Terminal 1 to the front, unless somebody else is there or coming: no person's
-# session unit runs or starts (NAME's own counts too, unless the account service
-# says NAME is being signed out), and what is in front is nobody's session or
-# NAME's. 1: somebody is there. 2: it could not be asked.
+# Whether a screen may come to the front (task T1980). Sessions behind, each on
+# its own terminal, are no reason against it. It may, unless a person's session
+# holds the terminal in front (NAME's own counts too, unless the account service
+# says NAME is being signed out), or what is in front is a login session of
+# somebody other than NAME; and not over another screen of ours that is there
+# already with sessions behind it. 1: somebody is there. 2: it could not be
+# asked.
 may_come_forward() {
-  units=$(systemctl list-units --state=active,activating,reloading --no-legend --plain 'rouge-session@*.service') || return 2
-  if [ -n "$name" ] && [ -e "/run/rouge-session/$name.leaving" ]; then
-    units=$(printf '%s\n' "$units" | grep -v -F "rouge-session@$name.service ")
-  fi
-  [ -z "$units" ] || return 1
+  # Every state in which a unit still holds its terminal: "activating" is also
+  # the wait for its own restart after a crash, "deactivating" lasts until it
+  # is gone.
+  units=$(systemctl list-units --state=active,activating,reloading,refreshing,deactivating,maintenance \
+    --no-legend --plain 'rouge-session@*.service') || return 2
+  read -r front </sys/class/tty/tty0/active || return 2
+  others=
+  while read -r unit _; do
+    [ -n "$unit" ] || continue
+    user=${unit#rouge-session@}
+    user=${user%.service}
+    if [ "$user" = "$name" ] && [ -e "/run/rouge-session/$name.leaving" ]; then
+      continue
+    fi
+    # The terminal the account service gave it; 8 for a start by hand.
+    vt=8
+    { read -r line <"/run/rouge-session/$user.tty"; } 2>/dev/null && vt=${line#XDG_VTNR=}
+    [ "tty$vt" != "$front" ] || return 1
+    others=1
+  done <<END
+$units
+END
   s=$(loginctl show-seat seat0 -p ActiveSession --value) || return 2
   [ -n "$s" ] || return 0
   class=$(loginctl show-session "$s" -p Class --value) || return 2
@@ -72,6 +92,7 @@ may_come_forward() {
   # user, and user-early (root at a text login).
   case "$class" in
     user*) [ "$who" = "$name" ] ;;
+    greeter) [ -z "$others" ] || ! systemctl -q is-active "$screen" ;;
   esac
 }
 
@@ -80,8 +101,8 @@ may_come_forward() {
 ask_to_come_forward() {
   may_come_forward
   case $? in
-    0) return 0 ;;
-    1) shown; exit 0 ;;
+    0) rm -f /run/rouge-screen.no-answer; return 0 ;;
+    1) rm -f /run/rouge-screen.no-answer; shown; exit 0 ;;
     *) no_answer ;;
   esac
 }
@@ -111,11 +132,25 @@ cannot_start() {
   count_now
 }
 
-# logind cannot be asked who is there: the unit runs this again. A start that
-# has had no answer for two minutes, with no person's folder open, has failed.
+# Who is in front cannot be asked: the unit runs this again. A start that has
+# had no answer for two minutes, with no person's folder open, has failed. Where
+# the text login is kept it comes after 30 s of no answer: it shows nothing of
+# anybody's, and the screen is not left empty.
 no_answer() {
   if waiting && [ "$(awake)" -ge 120 ] && ! grep -q ' /home/[^/ ]* ' /proc/self/mountinfo; then
     count_now
+  fi
+  if keeps_text_login; then
+    { read -r since </run/rouge-screen.no-answer; } 2>/dev/null || since=
+    if [ -z "$since" ]; then
+      now >/run/rouge-screen.no-answer
+    elif [ $(($(now) - since)) -ge 30 ]; then
+      echo "rouge-screen: who is in front could not be asked for 30 s; the text login"
+      rm -f /run/rouge-screen.no-answer
+      text_login
+      chvt 1
+      exit 0
+    fi
   fi
   exit 1
 }

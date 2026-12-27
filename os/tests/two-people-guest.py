@@ -1,0 +1,273 @@
+#!/usr/bin/env python3
+"""G27's part in the guest (task T1980): two people signed in at once, each with
+a desktop on a terminal of its own, and only the account service (root) to say
+who is in front. Both sign in as at the sign-in screen, through the account
+service; the screen itself is G20's stand-in (os/tests/greeter-guest.py), and
+where this piece has no way to bring it over an open session (Kit's words come
+later), the test brings it forward by hand, as root.
+
+Run as root: `two-people-guest.py COMMAND [ARGS]`. It prints `check NAME:
+True|False ...` and `fact NAME: ...`. `switch` runs as one of the two people, under
+their service manager.
+"""
+
+import fcntl
+import importlib.util
+import os
+import pwd
+import subprocess
+import sys
+import time
+
+RUN = "/run/g27"
+ME = f"{RUN}/two-people-guest.py"
+A, B = "g27a", "g27b"
+PASSWORD = "g27-test-12345"
+VT_ACTIVATE = 0x5606
+
+spec = importlib.util.spec_from_file_location("greeter_guest", f"{RUN}/greeter-guest.py")
+g = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(g)
+g.PASSWORD = PASSWORD
+sh, out, check, wait, front = g.sh, g.out, g.check, g.wait, g.front
+
+
+def fact(name, value):
+    for line in str(value).splitlines() or [""]:
+        print(f"fact {name}: {line[:400]}", flush=True)
+
+
+def uid(user):
+    return pwd.getpwnam(user).pw_uid
+
+
+def unit(user):
+    return f"rouge-session@{user}.service"
+
+
+def running(user):
+    return out(f"systemctl is-active {unit(user)}") == "active"
+
+
+def managed(user, cmd):
+    """CMD as a unit of the person's service manager: what a program of theirs is."""
+    u = pwd.getpwnam(user)
+    return sh(f"setpriv --reuid={u.pw_uid} --regid={u.pw_gid} --init-groups -- env -i PATH=/usr/bin "
+              f"XDG_RUNTIME_DIR=/run/user/{u.pw_uid} DBUS_SESSION_BUS_ADDRESS=unix:path=/run/user/{u.pw_uid}/bus "
+              f"systemd-run --user --quiet --wait --pipe --collect -- {cmd} 2>&1")
+
+
+def session(user):
+    """The person's graphical session as logind has it."""
+    sid = out(f"loginctl show-user {uid(user)} -p Display --value")
+    if not sid:
+        return {}
+    said = out(f"loginctl show-session {sid} -p Id -p VTNr -p Active -p Class -p Type")
+    return dict(x.split("=", 1) for x in said.split() if "=" in x)
+
+
+def terminal(vt):
+    st = os.stat(f"/dev/tty{vt}")
+    return f"{pwd.getpwuid(st.st_uid).pw_name} {st.st_mode & 0o777:o}"
+
+
+def where():
+    return (f"front={front()} greeter={out('systemctl is-active rouge-greeter')} "
+            + " ".join(f"{u}={out('systemctl is-active ' + unit(u))}/tty{session(u).get('VTNr', '-')}" for u in (A, B)))
+
+
+def sign_in_screen():
+    """The sign-in screen in front, brought there by hand: nothing in this piece
+    brings it over an open session."""
+    sh("systemctl stop rouge-greeter; systemctl reset-failed rouge-greeter; systemctl start rouge-greeter")
+    sid = out("loginctl list-sessions --no-legend | awk '/ rouge-greeter / && / greeter/ {print $1; exit}'")
+    sh(f"loginctl activate {sid}")
+    check_front = wait(lambda: front() == "tty1", 10)
+    if not check_front:
+        fact("the sign-in screen did not come forward", where())
+
+
+def sign_in(user):
+    """USER picks themselves at the sign-in screen that is in front."""
+    g.USER = user
+    wait(g.greeter_front, 30)
+    answer = g.try_password(PASSWORD)
+    if answer != {"answer": "done"}:
+        fact(f"sign-in of {user}", f"{answer} {where()}")
+        fact("account service", out("journalctl -b -u rouge-accounts -o cat --no-pager | grep greet | tail -5"))
+        fact("the session's unit", out(f"journalctl -b -o cat --no-pager -u {unit(user)} | tail -8; "
+                                       f"journalctl -b -o cat --no-pager -t rouge-compositor | tail -6; cat /run/rouge-session/{user}.tty"))
+    return answer == {"answer": "done"}
+
+
+def its_terminal(user, vt, label):
+    s = session(user)
+    given = out(f"setpriv --reuid={uid(user)} --regid={uid(user)} --clear-groups -- env "
+                f"XDG_RUNTIME_DIR=/run/user/{uid(user)} systemctl --user show-environment | grep ^XDG_VTNR=")
+    check(f"{label}: {user}'s session is on terminal {vt}, its programs are told so",
+          s.get("VTNr") == str(vt) and given == f"XDG_VTNR={vt}", f"{s} {given}")
+    check(f"{label}: terminal {vt} is root's", wait(lambda: terminal(vt).startswith("root "), 5), terminal(vt))
+
+
+def setup():
+    os.makedirs(g.RUN, exist_ok=True)
+    os.chmod(RUN, 0o755)
+    os.chmod(g.RUN, 0o777)
+    for user in (A, B):
+        rc, o = sh(f"rouge-accounts create {user} --size 1G", env={"NEWPASSWORD": PASSWORD})
+        check(f"{user} created", rc == 0, "" if rc == 0 else o[-200:])
+    g.drop_in("rouge-greeter.service", "g27", f"[Service]\nExecStart=\nExecStart=/usr/bin/python3 {RUN}/greeter-guest.py greeter\n")
+    sh("systemctl restart rouge-greeter")
+    # PLAYED BY THE TEST: the account service waits for the desktop to say it
+    # has shown a frame, and none says it yet (task T1934). Said here each time
+    # the person's session comes to the front.
+    front_is_mine = ('"$$(loginctl show-session "$$(loginctl show-seat seat0 -p ActiveSession --value)" '
+                     '-p Name --value 2>/dev/null)" = %i')
+    loop = ("( n=0; was=; while sleep 0.1; do here=; [ " + front_is_mine + " ] && here=1; "
+            '[ -z "$$here" ] || [ -n "$$was" ] || { n=$$((n+1)); sleep 0.5; systemd-notify --status="shown $$n"; }; '
+            "was=$$here; done ) &")
+    g.drop_in("rouge-session@.service", "g27", f"[Service]\nNotifyAccess=all\nExecStartPost=+-/bin/sh -c '{loop}'\n")
+    rules = out("ls /etc/polkit-1/rules.d /run/polkit-1/rules.d /usr/share/polkit-1/rules.d 2>/dev/null")
+    check("the refusal is there and the development rule is not (no developer's key)",
+          "50-rouge-front.rules" in rules and "rouge-dev" not in rules, rules.replace("\n", " "))
+
+
+def switch(vt, *sids):
+    """Runs as a person: every way to change what is in front. Prints one line
+    for each; `ok` would be a change that was let through."""
+    def run(label, *cmd):
+        p = subprocess.run(cmd, capture_output=True, text=True, timeout=30)
+        print(f"{label}: {'ok' if p.returncode == 0 else (p.stderr.strip() or p.returncode)}")
+
+    login = ["busctl", "call", "org.freedesktop.login1"]
+    manager = [*login, "/org/freedesktop/login1", "org.freedesktop.login1.Manager"]
+    seat = [*login, "/org/freedesktop/login1/seat/seat0", "org.freedesktop.login1.Seat"]
+    run("chvt", "chvt", vt)
+    run("SwitchTo", *seat, "SwitchTo", "u", vt)
+    run("SwitchToNext", *seat, "SwitchToNext")
+    run("SwitchToPrevious", *seat, "SwitchToPrevious")
+    for sid in sids:
+        path = subprocess.run([*manager, "GetSession", "s", sid], capture_output=True, text=True).stdout.split('"')[1:2]
+        run(f"ActivateSession {sid}", *manager, "ActivateSession", "s", sid)
+        run(f"ActivateSessionOnSeat {sid}", *manager, "ActivateSessionOnSeat", "ss", sid, "seat0")
+        run(f"Seat.ActivateSession {sid}", *seat, "ActivateSession", "s", sid)
+        for p in path:
+            run(f"Session.Activate {sid}", *login, p, "org.freedesktop.login1.Session", "Activate")
+    for node in (f"/dev/tty{vt}", "/dev/tty0", "/dev/tty", "/dev/console"):
+        try:
+            fd = os.open(node, os.O_RDWR)
+            fcntl.ioctl(fd, VT_ACTIVATE, int(vt))
+            print(f"VT_ACTIVATE {node}: ok")
+        except OSError as e:
+            print(f"VT_ACTIVATE {node}: {e.strerror}")
+
+
+def refused(user, vt):
+    """USER, asking for terminal VT in every way, changes nothing."""
+    before = front()
+    sids = [s for s in (session(A).get("Id"), session(B).get("Id")) if s]
+    rc, o = managed(user, f"/usr/bin/python3 {ME} switch {vt} {' '.join(sids)}")
+    time.sleep(1)
+    lines = [x for x in o.splitlines() if ":" in x]
+    let = [x for x in lines if x.endswith(": ok")]
+    fact(f"{user} asks for terminal {vt}", o[-1500:])
+    check(f"{user} is refused every way to terminal {vt} (front stays {before})",
+          rc == 0 and len(sids) == 2 and len(lines) >= 16 and not let and front() == before, f"let through: {let}, front {front()}")
+
+
+def held(user, vt, label):
+    """rouge-terminal@VT has the terminal as its controlling one, and had it
+    before the compositor of USER's session started."""
+    holder, comp = f"rouge-terminal@{vt}.service", unit(user)
+    pid = out(f"systemctl show -P MainPID {holder}")
+    try:
+        with open(f"/proc/{pid}/stat") as f:
+            tty = int(f.read().rsplit(")", 1)[1].split()[4])
+    except (OSError, IndexError, ValueError):
+        tty = None
+    since = [out(f"systemctl show -P ExecMainStartTimestampMonotonic {u}") for u in (holder, comp)]
+    check(f"{label}: terminal {vt} is held by {holder} from before the compositor's start",
+          g.active(holder) and tty == 4 * 256 + vt and all(x.isdigit() and int(x) for x in since)
+          and int(since[0]) < int(since[1]), f"pid={pid} tty={tty} started at {since}")
+
+
+def let_go(vt, label):
+    holder = f"rouge-terminal@{vt}.service"
+    check(f"{label}: terminal {vt} is let go, and stays root's",
+          wait(lambda: not g.active(holder), 10) and terminal(vt).startswith("root "), f"{out('systemctl is-active ' + holder)} {terminal(vt)}")
+
+
+def both():
+    """A signs in at the sign-in screen, then B while A's session runs."""
+    check("A signs in and its desktop comes forward", sign_in(A) and wait(lambda: front() == "tty8", 10), where())
+    its_terminal(A, 8, "A alone")
+    held(A, 8, "A alone")
+    sign_in_screen()
+    check("B signs in with A's session running, on a terminal of its own",
+          sign_in(B) and wait(lambda: front() == "tty9", 10) and running(A) and running(B), where())
+    its_terminal(B, 9, "both")
+    held(B, 9, "both")
+    its_terminal(A, 8, "both, A behind")
+
+
+def refusals():
+    refused(A, 8)
+    refused(B, 8)
+
+
+def restart_behind():
+    """A's compositor dies behind: nothing comes forward, and it starts again."""
+    pid = out(f"systemctl show -P MainPID {unit(A)}")
+    sh(f"systemctl kill -s KILL {unit(A)}")
+    back = wait(lambda: running(A) and out(f"systemctl show -P MainPID {unit(A)}") not in (pid, "0"), 30)
+    time.sleep(3)
+    check("A's session starts again behind, and B stays in front", back and front() == "tty9" and not g.active("rouge-greeter"),
+          where())
+    its_terminal(A, 8, "after its restart")
+    held(A, 8, "after its restart")
+
+
+def end_behind():
+    """A signs out behind: nothing changes. It signs in again, on the terminal
+    that came free, and B stays."""
+    rc, o = sh(f"rouge-accounts signout {A}")
+    time.sleep(5)
+    check("the end of a session behind changes nothing", rc == 0 and front() == "tty9" and running(B)
+          and not g.active("rouge-greeter"), f"rc={rc} {o[-100:]} {where()}")
+    let_go(8, "after A signed out")
+    sign_in_screen()
+    check("A signs in again: the terminal it left is free again", sign_in(A) and wait(lambda: front() == "tty8", 10), where())
+    its_terminal(A, 8, "again")
+    held(A, 8, "again")
+
+
+def end_front():
+    """The session in front ends with another behind: the sign-in screen comes,
+    over nobody, and the other picks themselves there."""
+    rc, o = sh(f"rouge-accounts signout {A}")
+    came = wait(g.greeter_front, 30)
+    check("the session in front signs out: the sign-in screen comes, the other stays behind",
+          rc == 0 and came and running(B) and session(B).get("Active") == "no", f"rc={rc} {o[-100:]} {where()}")
+    check("B picks themselves there: their running session comes back", sign_in(B) and wait(lambda: front() == "tty9", 15),
+          where())
+    its_terminal(B, 9, "back")
+
+
+def text_login():
+    """A terminal with a text login on it is taken, and the login is left."""
+    sh("systemctl start getty@tty8.service")
+    before = out("systemctl show -P InvocationID getty@tty8")
+    sign_in_screen()
+    check("a terminal with a text login is skipped: A gets the next", sign_in(A) and wait(lambda: front() == "tty10", 10),
+          where())
+    held(A, 10, "beside the text login")
+    check("and the text login is left as it was",
+          before and out("systemctl show -P InvocationID getty@tty8") == before and g.active("getty@tty8"), where())
+    sh("systemctl stop getty@tty8.service")
+    fact("at the end", out("loginctl list-sessions --no-legend"))
+
+
+if __name__ == "__main__":
+    {"setup": setup, "switch": switch, "both": both, "refusals": refusals,
+     "restart-behind": restart_behind, "end-behind": end_behind, "end-front": end_front,
+     "text-login": text_login}[sys.argv[1]](*sys.argv[2:])

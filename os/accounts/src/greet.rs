@@ -22,6 +22,7 @@
 use crate::check;
 use crate::own;
 use crate::signin::{self, Password};
+use crate::terminal;
 use crate::tries::{self, Refused, Said};
 use crate::turns::hung_up;
 use crate::util;
@@ -431,6 +432,9 @@ impl World for System<'_> {
     }
 
     fn start(&mut self, user: &str) -> bool {
+        if !terminal::give(user) {
+            return false;
+        }
         let unit = session_unit(user);
         // A unit that reached its start limit before would refuse.
         let _ = util::run("systemctl", &["reset-failed", &unit], &[], Duration::from_secs(10));

@@ -1,0 +1,54 @@
+#!/bin/sh
+# TEST IMAGE ONLY (spec 34; task T1980): the terminal of
+# rouge-session@USER.service, as root. Two words:
+#
+#   session-terminal USER           ExecStartPre=. The unit does not start on a
+#                                   terminal that another person's session
+#                                   holds: two sessions on one terminal would
+#                                   take each other's screen and keys. Then
+#                                   rouge-terminal@N holds it, before the login
+#                                   service gives its file to the person.
+#   session-terminal USER release   ExecStopPost=. Lets it go again, once the
+#                                   file is root's.
+set -u
+user=$1
+mine=${XDG_VTNR:-8}
+
+# Whether another person's live session is on this terminal. 2: not known.
+held_by_another() {
+  units=$(systemctl list-units --state=active,activating,reloading,refreshing,deactivating,maintenance \
+    --no-legend --plain 'rouge-session@*.service') || return 2
+  while read -r unit _; do
+    [ -n "$unit" ] || continue
+    other=${unit#rouge-session@}
+    other=${other%.service}
+    [ "$other" != "$user" ] || continue
+    vt=8
+    { read -r line <"/run/rouge-session/$other.tty"; } 2>/dev/null && vt=${line#XDG_VTNR=}
+    [ "$vt" != "$mine" ] || { echo "session-terminal: terminal $mine is held by the session of $other"; return 0; }
+  done <<END
+$units
+END
+  return 1
+}
+
+held_by_another
+held=$?
+if [ "${2:-}" = release ]; then
+  [ "$held" = 1 ] || exit 0
+  # The login service lets the terminal go a moment after the compositor's
+  # end. Until the file is root's, the holder stays: it costs nothing.
+  for _ in 1 2 3 4 5 6 7 8 9 10; do
+    if [ "$(stat -c %u "/dev/tty$mine")" = 0 ]; then
+      timeout -k 1 2 systemctl stop --no-block "rouge-terminal@$mine.service"
+      exit 0
+    fi
+    sleep 0.1
+  done
+  echo "session-terminal: terminal $mine is not root's yet; it stays held"
+  exit 0
+fi
+[ "$held" = 1 ] || exit 1
+# Type=exec: when the start returns, the terminal is taken.
+timeout -k 1 5 systemctl start "rouge-terminal@$mine.service" ||
+  { echo "session-terminal: terminal $mine could not be taken"; exit 1; }

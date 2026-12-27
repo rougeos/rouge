@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
-"""Unit tests of os/files/test-session/rouge-screen (task T1757): which screen
-it starts, by what it is told of the computer. The script runs with every
+"""Unit tests of os/files/test-session/rouge-screen (tasks T1757, T1980): which
+screen it starts, by what it is told of the computer, and when it may bring one
+to the front. The script runs with every
 path of the system moved into a temporary folder and every tool it calls a
 stand-in that only writes down what it was asked.
 
@@ -21,7 +22,7 @@ TOOLS = {
 for a in "$@"; do shift; case "$a" in -q | --no-block) ;; *) set -- "$@" "$a" ;; esac; done
 case "$1" in
   is-system-running) echo running ;;
-  list-units) ;;
+  list-units) [ ! -e $T/units ] || cat $T/units ;;
   show) case "$3" in
       ActiveState) cat "$T/active.$4" 2>/dev/null || echo inactive ;;
       MainPID) echo 7 ;;
@@ -32,8 +33,14 @@ case "$1" in
   start) echo active >"$T/active.$2" ;;
   stop) rm -f "$T/active.$2" ;;
 esac""",
-    "loginctl": "echo \"loginctl $*\" >>$T/asked",
-    "chvt": "", "udevadm": "", "modprobe": "", "flock": "",
+    # What is in front, and whose: from the files "front.ActiveSession",
+    # "front.Class" and "front.Name".
+    "loginctl": """echo "loginctl $*" >>$T/asked
+case "$1" in
+  show-seat) [ ! -e $T/front.ActiveSession ] || cat $T/front.ActiveSession ;;
+  show-session) cat "$T/front.$4" 2>/dev/null ;;
+esac""",
+    "chvt": "echo \"chvt $*\" >>$T/asked", "udevadm": "", "modprobe": "", "flock": "",
     "python3": "echo python3 >>$T/asked; read -r s rest <$T/proc/uptime; echo ${s%.*}",
     # Time passes only when the script waits.
     "sleep": "read -r s rest <$T/proc/uptime; echo \"$((${s%.*} + 1)).0 0\" >$T/proc/uptime",
@@ -67,6 +74,7 @@ class Rules(unittest.TestCase):
         # The session of the screen's main process.
         self.put("proc/7/cgroup", "0::/user.slice/user-849.slice/session-3.scope\n")
         self.put("sys/class/drm/card0/present", "")
+        self.put("sys/class/tty/tty0/active", "tty1\n")
         os.makedirs(os.path.join(self.t, "var/lib/rouge/area/services/rouge-setup"))
 
     def put(self, path, text):
@@ -202,6 +210,74 @@ class Rules(unittest.TestCase):
         self.run_rules("not-new")
         self.put("sys/class/drm/card0-eDP-1/status", "connected\n")
         self.assertFalse(self.waiting())
+
+    def sessions(self, front, **terminals):
+        """Each person's session unit live on its terminal; `front` in front."""
+        self.put("sys/class/tty/tty0/active", f"tty{front}\n")
+        self.put("units", "".join(f"rouge-session@{u}.service loaded active running x\n" for u in terminals))
+        for user, vt in terminals.items():
+            self.put(f"run/rouge-session/{user}.tty", f"XDG_VTNR={vt}\n")
+
+    def in_front(self, cls, name):
+        self.put("front.ActiveSession", "5\n")
+        self.put("front.Class", cls + "\n")
+        self.put("front.Name", name + "\n")
+
+    def test_the_end_of_the_session_in_front_brings_the_sign_in_screen_over_nobody(self):
+        # ann's has gone from terminal 8, ben's is behind on 9.
+        self.sessions(8, ben=9)
+        status, started, asked = self.run_rules("not-new", args=("ann",))
+        self.assertEqual(status, 0)
+        self.assertIn("rouge-greeter.service", started)
+        self.assertIn("loginctl activate 3", asked)
+        # Every state in which a unit holds its terminal is asked for: the wait
+        # for a restart after a crash, and a stop that is not over.
+        self.assertIn("--state=active,activating,reloading,refreshing,deactivating,maintenance", asked)
+
+    def test_the_end_of_a_session_behind_changes_nothing(self):
+        for who in ("ann", "-failed"):
+            self.sessions(9, ben=9)
+            self.in_front("user", "ben")
+            status, started, asked = self.run_rules("not-new", args=(who,) if who == "ann" else ())
+            self.assertEqual((status, started), (0, []))
+            self.assertNotIn("activate", asked)
+
+    def test_a_session_on_the_terminal_in_front_keeps_it_while_logind_says_nothing_of_it(self):
+        # A restart: its unit waits, and no login session is there.
+        self.sessions(8, ben=8)
+        self.assertEqual(self.run_rules("not-new", args=("ann",))[:2], (0, []))
+        # A start by hand has no note: terminal 8.
+        os.unlink(os.path.join(self.t, "run/rouge-session/ben.tty"))
+        self.assertEqual(self.run_rules("not-new", args=("ann",))[:2], (0, []))
+
+    def test_a_session_being_signed_out_does_not_keep_its_terminal(self):
+        self.sessions(8, ann=8)
+        self.in_front("user", "ann")
+        self.assertEqual(self.run_rules("not-new", args=("ann",))[:2], (0, []))
+        self.put("run/rouge-session/ann.leaving", "")
+        self.assertIn("rouge-greeter.service", self.run_rules("not-new", args=("ann",))[1])
+
+    def test_the_sign_in_screen_that_is_there_already_is_left_in_peace(self):
+        self.sessions(1, ben=9)
+        self.in_front("greeter", "rouge-greeter")
+        self.put("active.rouge-greeter.service", "active")
+        status, _, asked = self.run_rules("not-new", args=("ann",))
+        self.assertEqual(status, 0)
+        self.assertNotIn("activate", asked)
+
+    def test_a_front_that_cannot_be_known_ends_with_the_text_login_after_30_s(self):
+        for break_it in (self.logind_does_not_answer,
+                         lambda: os.unlink(os.path.join(self.t, "sys/class/tty/tty0/active"))):
+            self.sessions(8, ben=9)
+            break_it()
+            self.put("proc/uptime", "200.0 0\n")
+            for now, want in ((200, 1), (229, 1), (230, 0)):
+                self.put("proc/uptime", f"{now}.0 0\n")
+                status, started, asked = self.run_rules("not-new", args=("ann",))
+                self.assertEqual(status, want, now)
+            self.assertEqual(started, ["getty@tty1.service"])
+            self.assertIn("chvt 1", asked)
+            self.put("bin/loginctl", f"#!/bin/sh\nT={self.t}\n{TOOLS['loginctl']}\n")
 
 
 if __name__ == "__main__":

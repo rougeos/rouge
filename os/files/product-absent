@@ -34,4 +34,5 @@ test/btvirt.bst       # virtual Bluetooth controllers (T896): BlueZ's own test p
 rouge/image-policy.bst  # the policy and public TEST keys for the published TEST/dev image (T1546): no product may trust them
 rouge/setup-rights.bst    # what the base lets the setup screens do, and does around them (T1757): only with them
 test/setup-standin.bst    # a stand-in for the first start's setup program (T1757): TEST image only, never shipped
+test/dev.bst          # the TEST image's way in (T216) and 40-rouge-dev-front.rules, which lets dev change the screen in front (T1980)
 test/install.bst      # rouge-install (T214): erases a whole disk by design; TEST/dev image only

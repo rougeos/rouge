@@ -35,6 +35,7 @@ config:
   install-commands:
   - install -Dm755 rouge-session "%{install-root}%{bindir}/rouge-session"
   - install -Dm755 session-up "%{install-root}%{sessiondir}/session-up"
+  - install -Dm755 session-terminal "%{install-root}%{sessiondir}/session-terminal"
   - install -Dm755 session-down "%{install-root}%{sessiondir}/session-down"
   - install -Dm755 compositor "%{install-root}%{sessiondir}/compositor"
   - install -Dm755 compositor-stopped "%{install-root}%{sessiondir}/compositor-stopped"
@@ -45,7 +46,7 @@ config:
   # The TEST image keeps the text login where no screen comes (T1540); the
   # tests' way in.
   - install -Dm644 /dev/null "%{install-root}%{sessiondir}/keeps-text-login"
-  - install -Dm644 -t "%{install-root}%{indep-libdir}/systemd/system" rouge-greeter.service rouge-screen.service rouge-screen@.service rouge-screen-late.service rouge-screen.timer
+  - install -Dm644 -t "%{install-root}%{indep-libdir}/systemd/system" rouge-greeter.service rouge-screen.service rouge-screen@.service rouge-screen-late.service rouge-screen.timer rouge-terminal@.service
   - install -d "%{install-root}%{indep-libdir}/systemd/system/timers.target.wants"
   - ln -s ../rouge-screen.timer "%{install-root}%{indep-libdir}/systemd/system/timers.target.wants/rouge-screen.timer"
   - install -Dm644 50-rouge-screen.conf "%{install-root}%{indep-libdir}/systemd/system/getty@tty1.service.d/50-rouge-screen.conf"

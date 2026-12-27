@@ -1,0 +1,59 @@
+# TEST IMAGE ONLY (spec 34; task T1980): keeps virtual terminal %i the
+# controlling terminal of a process of root's that does nothing, while a
+# person's session is on it. The login service gives the terminal's file to the
+# person while their compositor takes it over; a terminal that is one process's
+# controlling one can be nobody else's, whoever owns the file, and the kernel
+# changes what is in front for a controlling process alone (and for root).
+# Started by the session's unit before its compositor (session-terminal), and
+# stopped when that unit has stopped and the file is root's again.
+#
+# No TTYReset=, TTYVHangup= or TTYVTDisallocate=: they would act on the terminal
+# under the session on it. The end of this process hangs the terminal up, as
+# the end of any controlling process does, which is why it is stopped only once
+# the login service has let the terminal go.
+[Unit]
+Description=Holds terminal %i for the session on it
+StartLimitIntervalSec=0
+
+[Service]
+Type=exec
+ExecStart=/usr/bin/sleep infinity
+TTYPath=/dev/tty%i
+StandardInput=tty-force
+StandardOutput=null
+StandardError=journal
+Restart=always
+RestartSec=100ms
+
+NoNewPrivileges=yes
+CapabilityBoundingSet=
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+DeviceAllow=char-tty rw
+PrivateNetwork=yes
+IPAddressDeny=any
+RestrictAddressFamilies=none
+PrivateIPC=yes
+RemoveIPC=yes
+KeyringMode=private
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectKernelLogs=yes
+ProtectControlGroups=yes
+ProtectClock=yes
+ProtectHostname=yes
+ProcSubset=pid
+RestrictNamespaces=yes
+RestrictRealtime=yes
+LockPersonality=yes
+MemoryDenyWriteExecute=yes
+SystemCallArchitectures=native
+SystemCallFilter=@system-service
+SystemCallFilter=~@privileged @resources @aio
+SystemCallErrorNumber=EPERM
+UMask=0077
+LimitCORE=0
+MemoryMax=16M
+TasksMax=2
