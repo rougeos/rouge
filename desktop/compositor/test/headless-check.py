@@ -4687,6 +4687,10 @@ class LoginBus:
         self.lines, self.asked, self.conn, self.serial, self.refuses = [], [], None, 100, False
         # The connection that has the login service's name, or "", and whether the machine stops already as it is asked.
         self.owner, self.is_stopping = owner, False
+        # The lines for a sleep, apart from those for the machine's end, and what was asked for each. Whether the machine
+        # prepares to sleep, whether such a line is refused, and how long its answer takes.
+        self.sleep_lines, self.sleep_asked = [], []
+        self.is_sleeping, self.refuses_sleep, self.sleep_delay = False, False, 0
         # So many words of another one come before each answer, and so many calls get none.
         self.before = self.unanswered = 0
         # When it was told whether nobody is there, and what.
@@ -4755,7 +4759,7 @@ class LoginBus:
             is_login = conn is self.conn
             for _ in range(self.before if is_login else 0):
                 self.sleeps(False, sender=":1.66")
-            if self.unanswered and is_login:
+            if self.unanswered and is_login and member == "SetIdleHint":
                 self.unanswered -= 1
                 continue
             reply = lambda kind, fields, *more: self.message(kind, fields, *more, conn=conn)
@@ -4767,14 +4771,21 @@ class LoginBus:
                 reply(2, back, "s", string(self.owner))
             elif member == "Get" and b"PreparingForShutdown" in rest:
                 reply(2, back, "v", b"\x01b\0\0" + struct.pack("<I", self.is_stopping))
-            elif member == "Inhibit" and self.refuses:
-                reply(3, [(5, "u", serial), (7, "s", ":1.2"), (4, "s", "org.freedesktop.DBus.Error.AccessDenied")])
+            elif member == "Get" and b"PreparingForSleep" in rest:
+                reply(2, back, "v", b"\x01b\0\0" + struct.pack("<I", self.is_sleeping))
             elif member == "Inhibit":
+                words = [w.decode() for w in re.findall(rb"....([ -~]+)\0", rest[size + -size % 8:], re.S)]
+                is_sleep = words[:1] == ["sleep"]
+                if self.refuses or is_sleep and self.refuses_sleep:
+                    reply(3, [(5, "u", serial), (7, "s", ":1.2"), (4, "s", "org.freedesktop.DBus.Error.AccessDenied")])
+                    continue
                 ours, theirs = os.pipe()
-                self.asked.append([w.decode() for w in re.findall(rb"....([ -~]+)\0", rest[size + -size % 8:], re.S)])
+                if is_sleep:
+                    time.sleep(self.sleep_delay)
+                (self.sleep_asked if is_sleep else self.asked).append(words)
                 reply(2, [(5, "u", serial), (7, "s", ":1.2")], "h", struct.pack("<I", 0), [theirs])
                 os.close(theirs)
-                self.lines.append(ours)
+                (self.sleep_lines if is_sleep else self.lines).append(ours)
             elif member == "SetIdleHint" and b"/org/freedesktop/login1/session/auto\0" in rest[:size]:
                 self.hints.append((time.monotonic(), bool(struct.unpack("<I", rest[-4:])[0])))
                 reply(3 if self.refuses else 2, [*back, *([(4, "s", "org.freedesktop.DBus.Error.NotSupported")] if self.refuses else [])])
@@ -26331,6 +26342,296 @@ def lock_table(renderer, target, work):
         stop(comp, log)
 
 
+def lock_sleep(renderer, target, work):
+    """T2204: the screen is locked before the machine sleeps (lock.rs, login.rs).
+    The check plays the login service: it says that a sleep is coming and that it
+    is over, and reads from its own side when our line on the sleep is let go.
+    What `picture` gives is the last frame that was drawn, so it says what would
+    stay on a screen. Nothing of it depends on the renderer."""
+    if renderer != "pixman":
+        return
+    rt = os.path.join(work, renderer + "-lock-sleep")
+    tools = os.path.join(rt, "bin")
+    for d in (rt, tools):
+        os.mkdir(d, 0o700)
+    with open(os.path.join(tools, "systemctl"), "w") as f:
+        f.write("#!/bin/sh\nexit 0\n")
+    os.chmod(os.path.join(tools, "systemctl"), 0o755)
+    note = socket.socket(socket.AF_UNIX, socket.SOCK_DGRAM)
+    note.bind(os.path.join(rt, "notify"))
+
+    def reads():
+        while note.recv(4096):
+            pass
+
+    threading.Thread(target=reads, daemon=True).start()
+    say = lambda ok, what: check(ok, f"{renderer}: {what} (T2204)")
+
+    def session(name, how, accounts=None):
+        bus = LoginBus(os.path.join(rt, name + ".bus"))
+        env = {"NOTIFY_SOCKET": note.getsockname(), "DBUS_SYSTEM_BUS_ADDRESS": f"unix:path={rt}/{name}.bus",
+               "ROUGE_IDLE_AFTER_FILE": os.path.join(rt, "idle-after"), "PATH": tools + ":" + os.environ.get("PATH", ""),
+               **({"ROUGE_COMPOSITOR_TEST_CHECK": accounts} if accounts else {})}
+        comp, ctl, cenv, log = lock_start(renderer, target, rt, name, 30 if how == "locked" else None, env, how=how)
+        wait_for(lambda: bus.sleep_lines, 5)
+        logged = lambda: open(os.path.join(rt, name + ".log"), errors="replace").read()
+        return bus, comp, ctl, cenv, log, logged
+
+    bus, comp, ctl, cenv, log, logged = session("wayland-lock-sleep", "locked")
+    pr = Probe(target, cenv)
+
+    def let_go(within=1.0):
+        """The line that is held for a sleep, the last one."""
+        return bool(select.select([bus.sleep_lines[-1]], [], [], within)[0])
+
+    def passes():
+        f = ask(ctl, {"cmd": "frames"})["frames"]
+        return f["drawn"] + f["empty"]
+
+    def fails(n=1000000):
+        told_to(ctl, {"cmd": "test_fail_renders", "n": n})
+
+    def awake():
+        """The machine is awake; whether a line for the next sleep was taken."""
+        n = len(bus.sleep_lines)
+        bus.sleeps(False)
+        return bool(wait_for(lambda: len(bus.sleep_lines) > n, 3))
+
+    try:
+        pr("toplevel 500 400 ff0000")
+        pr("keep-awake on")
+        w = window(ctl)
+        rect = [w["x"] + 10, w["y"] + 10, 4, 4]
+
+        def seen():
+            """A spot of the window in the last frame."""
+            return pixel(png_rgba(ask(ctl, {"cmd": "picture", "rect": rect})["png"])[2], 1, 1)
+
+        def is_cover():
+            return close(seen(), (15, 15, 18), 6)
+
+        def reach(stage):
+            if not lock_state(ctl)["in_front"]:
+                ask(ctl, {"cmd": "test_lock", "event": "front"})
+            if stage in ("open", "locking"):
+                ask(ctl, {"cmd": "unlock"})
+                assert stage_is(ctl, "open")
+                wait_for(lambda: close(seen(), (255, 0, 0)), 2)
+            if stage == "locking":
+                ask(ctl, {"cmd": "lock"})
+            if stage == "locked":
+                ask(ctl, {"cmd": "lock"})
+                assert stage_is(ctl, "locked")
+            if stage == "opening":
+                ask(ctl, {"cmd": "lock"})
+                assert stage_is(ctl, "locked")
+                ask(ctl, {"cmd": "unlock"})
+                time.sleep(0.4)
+
+        say(bus.sleep_asked == [["sleep", "Rouge", "The screen is locked first", "delay"]] and not let_go(0.1), f"it holds a line for a sleep: {bus.sleep_asked}")
+        for stage in ("open", "locking", "locked", "opening"):
+            reach(stage)
+            bus.sleeps(True)
+            gone = let_go()
+            s, on, ok = lock_state(ctl), pr("kfocus"), is_cover()
+            say(gone and (s["stage"], s["shown"], on, ok) == ("locked", True, "kfocus none", True),
+                f"a sleep while {stage}, a screen kept on by an app: locked, the cover drawn, the line let go: {gone}, {s}, {on}, {ok}")
+            say(awake() and is_cover() and lock_state(ctl)["stage"] == "locked", f"awake again after {stage}: locked, and a new line")
+
+        # The line waits for the frame.
+        reach("open")
+        fails()
+        bus.sleeps(True)
+        held = not let_go(0.6)
+        s = lock_state(ctl)
+        say(held and (s["stage"], s["shown"]) == ("locked", False) and not is_cover(), f"while the locked screen is not shown the line is held: {held}, {s}")
+        fails(0)
+        gone = let_go(1.3)
+        say(gone and lock_state(ctl)["shown"] and is_cover(), f"and it goes once it is: {gone}")
+        awake()
+
+        # The limit, and what follows it.
+        reach("open")
+        fails()
+        t0 = time.monotonic()
+        bus.sleeps(True)
+        gone, took = let_go(4), time.monotonic() - t0
+        s, on = lock_state(ctl), pr("kfocus")
+        say(gone and 1.9 <= took <= 3.5 and (s["stage"], s["shown"], on) == ("locked", False, "kfocus none") and "has not been shown" in logged(),
+            f"a screen that takes no frame: the line goes after {took:.2f} s all the same, locked: {s}, {on}")
+        fails(0)
+        ok = bool(wait_for(is_cover, 3))
+        say(ok, "the cover is still tried after that, and is the next frame the screen takes")
+
+        # Nothing is drawn now, and who draws hears so seldom.
+        time.sleep(0.2)
+        n = passes()
+        done = pr("paced 100 2500")
+        d = int(done.split()[1])
+        say(passes() == n and 1 <= d <= 3, f"asleep, nothing is drawn ({passes() - n} passes) and a client that draws on is answered seldom: {done}")
+        # (Under the lock a window hears so seldom too: that drawing goes on again is read from the passes.)
+        n = passes()
+        awake()
+        ok = bool(wait_for(lambda: passes() > n, 2))
+        say(ok, f"awake, it is drawn again: {passes() - n} passes")
+
+        # The person before the word.
+        bus.sleeps(True)
+        let_go()
+        n = passes()
+        time.sleep(0.3)
+        still = passes() - n
+        told_to(ctl, {"cmd": "test_motion", "x": 300, "y": 300})
+        ok = bool(wait_for(lambda: passes() > n, 2))
+        say(still == 0 and ok and is_cover(), f"an input alone, after a sleep that was called off, has it drawn again: {still} passes before it, {passes() - n} after")
+        time.sleep(0.3)
+        n = passes()
+        awake()
+        ok = bool(wait_for(lambda: passes() > n, 2))
+        say(ok, f"and the word that the machine is awake draws again all the same: {passes() - n} passes")
+
+        # A client that stands still.
+        reach("open")
+        pr("freeze")
+        bus.sleeps(True)
+        say(let_go() and is_cover(), "a client that reads nothing holds nothing up")
+        pr("thaw")
+        awake()
+
+        # Screens.
+        reach("open")
+        fails()
+        bus.sleeps(True)
+        second = told_to(ctl, {"cmd": "test_screen_add", "width": 640, "height": 480})["output"]
+        fails(0)
+        gone = let_go(1.5)
+
+        def other():
+            return pixel(png_rgba(ask(ctl, {"cmd": "picture", "output": second, "rect": [10, 10, 4, 4]})["png"])[2], 1, 1)
+
+        say(gone and close(other(), (15, 15, 18), 6) and is_cover(), f"a screen that comes between the word and the sleep has the cover: {gone}, {other()}")
+        awake()
+        told_to(ctl, {"cmd": "test_screen_remove", "output": second})
+        bus.sleeps(True)
+        let_go()
+        second = told_to(ctl, {"cmd": "test_screen_add", "width": 640, "height": 480})["output"]
+        ok = bool(wait_for(lambda: close(other(), (15, 15, 18), 6), 3))
+        say(ok, f"one that comes when nothing is drawn any more has it too: {other()}")
+        awake()
+        told_to(ctl, {"cmd": "test_screen_remove", "output": second})
+        # (The last one stays, dark.)
+        main = "HEADLESS-1"
+        reach("open")
+        fails()
+        told_to(ctl, {"cmd": "test_screen_remove", "output": main})
+        bus.sleeps(True)
+        say(let_go() and lock_state(ctl)["stage"] == "locked", "with no screen lit the line goes at once")
+        fails(0)
+        awake()
+        told_to(ctl, {"cmd": "test_screen_add", "width": SIZE[0], "height": SIZE[1]})
+        reach("open")
+        ask(ctl, {"cmd": "test_lock", "event": "away"})
+        fails()
+        bus.sleeps(True)
+        say(let_go() and lock_state(ctl)["stage"] == "locked", "with another session in front the line goes at once")
+        fails(0)
+        awake()
+
+        # The login service starts anew.
+        reach("open")
+        n = len(bus.sleep_lines)
+        bus.starts_again(":1.3")
+        ok = bool(wait_for(lambda: len(bus.sleep_lines) > n, 3))
+        bus.sleeps(True)
+        say(ok and let_go() and lock_state(ctl)["stage"] == "locked", "the login service that starts again is given a line, and heard")
+        awake()
+        reach("open")
+        bus.is_sleeping = True
+        n = len(bus.sleep_lines)
+        bus.starts_again(":1.4")
+        ok = stage_is(ctl, "locked")
+        say(ok and len(bus.sleep_lines) == n, f"one that starts as the machine prepares to sleep: locked at once, with no line asked: {ok}, {len(bus.sleep_lines) - n}")
+        bus.is_sleeping = False
+        bus.starts_again(":1.5")
+        say(wait_for(lambda: len(bus.sleep_lines) > n, 3), "and the next one, awake, is given a line")
+
+        # A right password after a sleep waits for the next line.
+        bus.sleep_delay = 0.6
+        bus.sleeps(True)
+        let_go()
+        bus.sleeps(False)
+        t0 = time.monotonic()
+        ask(ctl, {"cmd": "unlock"})
+        early = lock_state(ctl)["stage"]
+        ok, took = stage_is(ctl, "opening", 3), time.monotonic() - t0
+        say(early == "locked" and ok and 0.35 <= took <= 0.95, f"it opens as the line is there, {took:.2f} s after: {early}")
+        bus.sleep_delay = 0
+        bus.refuses_sleep = True
+        bus.sleeps(True)
+        let_go()
+        bus.sleeps(False)
+        time.sleep(0.2)
+        t0 = time.monotonic()
+        ask(ctl, {"cmd": "unlock"})
+        early = lock_state(ctl)["stage"]
+        ok, took = stage_is(ctl, "opening", 3), time.monotonic() - t0
+        say(early == "locked" and ok and 0.85 <= took <= 1.6 and "no line for the next sleep" in logged(),
+            f"with the line refused it opens all the same after {took:.2f} s, and says so: {early}")
+        n = len(bus.sleep_lines)
+        bus.refuses_sleep = False
+        say(wait_for(lambda: len(bus.sleep_lines) > n, 8), "and goes on asking for a line")
+
+        # Many sleeps: no frame after a wake has anything of the desktop.
+        desktop, slow = [], 0
+        for i in range(200):
+            ask(ctl, {"cmd": "unlock"})
+            is_slow = i % 67 == 33
+            if is_slow or i % 50 == 0:
+                assert stage_is(ctl, "open")
+                wait_for(lambda: close(seen(), (255, 0, 0)), 2)
+            if is_slow:
+                fails()
+                slow += 1
+            bus.sleeps(True)
+            if not let_go(3):
+                desktop.append((i, "the line is held"))
+                break
+            if is_slow:
+                fails(0)
+                wait_for(is_cover, 3)
+            if not is_cover():
+                desktop.append((i, "before the wake", seen()))
+            if not awake():
+                desktop.append((i, "no new line"))
+                break
+            if not is_cover() or lock_state(ctl)["stage"] != "locked":
+                desktop.append((i, "after the wake", seen(), lock_state(ctl)["stage"]))
+        say(not desktop and slow == 3, f"200 sleeps, {slow} of them with the line gone before the frame: nothing of the desktop: {desktop[:5]}")
+    finally:
+        pr.close()
+        stop(comp, log)
+
+    # A session that started open.
+    bus, comp, ctl, cenv, log, logged = session("wayland-lock-sleep-open", "open")
+    try:
+        bus.sleeps(True)
+        gone = bool(select.select([bus.sleep_lines[-1]], [], [], 1)[0])
+        say(gone and lock_state(ctl)["stage"] == "open" and "stays open at a sleep" in logged(),
+            f"started open, with nobody to check a password: it stays open, says why, and holds nothing up: {gone}, {lock_state(ctl)}")
+    finally:
+        stop(comp, log)
+    accounts = Accounts(os.path.join(rt, "accounts"), "right")
+    bus, comp, ctl, cenv, log, logged = session("wayland-lock-sleep-checked", "open", os.path.join(rt, "accounts"))
+    try:
+        wait_for(lambda: "the password can be checked" in logged(), 5)
+        bus.sleeps(True)
+        gone = bool(select.select([bus.sleep_lines[-1]], [], [], 1)[0])
+        say(gone and lock_state(ctl)["stage"] == "locked", f"started open, with a password that can be checked: a sleep locks it: {gone}, {lock_state(ctl)}")
+    finally:
+        stop(comp, log)
+        accounts.stop()
+
+
 def lock_input(renderer, target, work):
     """T1360: from the order to lock on, no key, pointer or gesture event
     reaches a client, while the cover comes and under it, and what each one had
@@ -31195,7 +31496,7 @@ STEP_SECONDS = {
     "pasted": (10, 10), "row_carries": (10, 10), "screens": (10, 10), "stage1": (10, 10), "window_align": (20, 0),
     "desktops_row": (9, 9), "launcher_edges": (9, 9), "named_app": (8, 9), "run": (8, 9), "focus_after_menu": (8, 8),
     "focus_feed": (8, 8), "screens_own": (8, 8), "touchpad_replay": (8, 8), "buffers_held": (7, 7),
-    "lock_table": (14, 0), "scales": (7, 7), "pointer_lookup": (12, 0), "popup_grabs": (6, 6), "pinches": (5, 6),
+    "lock_table": (14, 0), "lock_sleep": (50, 0), "scales": (7, 7), "pointer_lookup": (12, 0), "popup_grabs": (6, 6), "pinches": (5, 6),
     "asked_unread": (5, 5), "connections": (5, 5), "desktops_long": (10, 0), "fill_wallpaper": (5, 5),
     "first_place": (5, 5), "holds": (5, 5), "key_release": (8, 0), "material_shared": (0, 8), "outermost": (4, 4),
     "pieces": (4, 4), "keyboard_lock_key": (6, 0), "sandboxed": (3, 3), "scrolling": (3, 3), "lock_starts": (5, 0),
@@ -33750,7 +34051,7 @@ def main():
     ap.add_argument("--pictures", help="a folder to keep pictures to look at in (fill_wallpaper)")
     ap.add_argument("--touchpad-target", help="where desktop/touchpad's tools are built (touchpad_replay)")
     a = ap.parse_args()
-    steps = [run, protocol, popup_grabs, held_menu, menu_drag, key_release, popup_parents, surface_parents, shell, layer_first, callback_times, late_pass, cascade, windows_return, windows_come_back, machine_sleeps, keyboard_layout, keyboard_lock_key, session_ready, stage1, painter, painter_front, window_frames, server_frames, shapes, dark_fallback, corner_grips, window_align, grip_band, shape_review, modes, stuck, first_place, own_size, first_click, lesser, control_file, speed, display_props, shadow_reach, buffer_format, corners_any, corners_review, crowds, outermost, cursors, cursor_pictures, scrolling, toolkits, glides, holds, pinches, touchpad, desktop_corners, wallpaper, focus_feed, desktop_press, activation, dialogs, pointer_lookup, system_keys, launcher, launcher_edges, edge, edge_ends, opening, opening_edges, named_app, focus_after_menu, popup_keyboard, bar_menus, pieces, pieces_review, faults, scales, scale_ways, scale_review, scale_follow, scale_follow_review, scale_after, scale_cost, materials, card_times, blur_look, material_move, material_shared, fills, popup_exit, window_exit, window_enter, typed_log, lock_password, lock_check, lock_table, lock_input, lock_cover, lock_starts, fill_wallpaper, unreadable, connections, behind, asked_unread, buffers_held, sandboxed, copied_types, pasted, nobody_there, app_scaled, kept_awake, app_states, drag_picture, frame_cost, screens, screens_own, held_pictures, screens_go, screens_pace, desktops, desktops_elsewhere, desktops_row, row_pictures, row_moves, row_swipes, row_carries, row_windows, desktops_long]
+    steps = [run, protocol, popup_grabs, held_menu, menu_drag, key_release, popup_parents, surface_parents, shell, layer_first, callback_times, late_pass, cascade, windows_return, windows_come_back, machine_sleeps, keyboard_layout, keyboard_lock_key, session_ready, stage1, painter, painter_front, window_frames, server_frames, shapes, dark_fallback, corner_grips, window_align, grip_band, shape_review, modes, stuck, first_place, own_size, first_click, lesser, control_file, speed, display_props, shadow_reach, buffer_format, corners_any, corners_review, crowds, outermost, cursors, cursor_pictures, scrolling, toolkits, glides, holds, pinches, touchpad, desktop_corners, wallpaper, focus_feed, desktop_press, activation, dialogs, pointer_lookup, system_keys, launcher, launcher_edges, edge, edge_ends, opening, opening_edges, named_app, focus_after_menu, popup_keyboard, bar_menus, pieces, pieces_review, faults, scales, scale_ways, scale_review, scale_follow, scale_follow_review, scale_after, scale_cost, materials, card_times, blur_look, material_move, material_shared, fills, popup_exit, window_exit, window_enter, typed_log, lock_password, lock_check, lock_table, lock_sleep, lock_input, lock_cover, lock_starts, fill_wallpaper, unreadable, connections, behind, asked_unread, buffers_held, sandboxed, copied_types, pasted, nobody_there, app_scaled, kept_awake, app_states, drag_picture, frame_cost, screens, screens_own, held_pictures, screens_go, screens_pace, desktops, desktops_elsewhere, desktops_row, row_pictures, row_moves, row_swipes, row_carries, row_windows, desktops_long]
     if a.touchpad_target:
         TOUCHPAD_TARGET[0] = a.touchpad_target
     if a.pictures:

@@ -540,12 +540,22 @@ shares no build with the renderer.
     the piece whose file says `may_lock = yes` ("Security notes"). The order is taken only while the password can
     be checked. Else nothing could open the screen again: it stays open, and the log says why. Under the lock it does
     nothing: it ends no check. A sleep and another session in front ask nobody.
+  - **Before a sleep** (T2204; `src/login.rs`, `Comp::sleep_coming`) it is locked at once, with no move. The
+    compositor holds a "delay" line on sleep at the login service all the time, and lets it go once every lit screen
+    has shown the cover alone (at once with no screen lit, or with another session in front), after 2 s at the most.
+    Past that limit the state is locked all the same: only the cover is drawn, and until the screen takes a frame an
+    old picture may show at waking. With the line gone and the cover shown nothing is drawn, until the login service
+    says that the machine is awake or a device is used, whichever comes first; who asked for a frame hears once a
+    second that it may draw. A right password after a sleep opens once the next line is held, after 1 s at the most.
+    A refused line is asked for again every 5 s.
+    A session that started open (`--start open`) is locked by a sleep where the password can be checked then, and
+    else stays open, with a line in the log.
   - **The menu's order needs a press on that piece**: the person's last one has to have gone there, and it gives one
     order. So a piece that orders again and again does not lock the screen each time it has opened. A press that no
     device made (a screen reader's action) does not count yet: such a person has the key.
-  - **Not yet**: waits after wrong passwords (step 4 of the page), the lock program (step 5), a sleep (step 6) and
+  - **Not yet**: waits after wrong passwords (step 4 of the page), the lock program (step 5) and
     the moves of the approved look (step 9). Nothing writes the permission yet either (T1306). So until then the
-    test session starts with `--start open`: an order alone locks it, and the control socket opens it too.
+    test session starts with `--start open`: an order or a sleep locks it, and the control socket opens it too.
   - **Several people signed in at once** (T1939, D252): designed, nothing of it built.
     [docs/proposals/several-people.md](docs/proposals/several-people.md) has the change from one to another, what a
     desktop behind may do and costs, and the pieces in order.
@@ -560,7 +570,7 @@ shares no build with the renderer.
     room is not taken.
   - **Where it is**: in one block of memory, made at the start, which is never moved, is locked in memory, is in no
     core dump and is empty in a child process. It is sent from there, in one piece, and is zeroed at once. So it is at
-    Escape, with another session in front, as the lock opens, at the end, and in a panic of the thread that types. It
+    Escape, at a sleep, with another session in front, as the lock opens, at the end, and in a panic of the thread that types. It
     is in no log, on no feed and in no answer of the control socket, nor is its length.
   - **The compositor's memory is shut on a screen** (`shut_memory` in `src/main.rs`: `PR_SET_DUMPABLE` 0): no other
     process of the person may read it or attach to it, as the libraries that a key passes through zero nothing.
@@ -573,13 +583,9 @@ shares no build with the renderer.
   - **The signs** in the field: a clock while it is checked, and where the service asks for a later try; a cross
     for a wrong one; an exclamation mark where it cannot be checked now, and after a check whose connection was lost,
     until the next key. While it is checked only Escape is taken.
-  - **An answer counts for the check that runs, and for no other.** Escape, another session in front, and 45 s
-    without an answer end a check: its connection is closed and the next one is opened, so what the service still
+  - **An answer counts for the check that runs, and for no other.** Escape, a sleep, another session in front, and
+    45 s without an answer end a check: its connection is closed and the next one is opened, so what the service still
     says of it goes nowhere.
-  - **A sleep does not end a check yet**, nor zero what is typed, unless it pauses the session: that counts as another
-    session in front. The lock has the event for a sleep, and nothing tells the compositor of one before step 6 of the
-    page. Until then the 45 s go on in a sleep, so a "right" still opens after a short one; and what is typed and not
-    sent stays, as its 60 s stand still.
 - **The shell's processes.** The desktop's own pieces (background, menu bar, dock, overlays,
   notifications, the launcher) are separate processes drawing layer-shell surfaces, so that none
   of them can take the compositor down. The compositor starts each one itself: `--shell

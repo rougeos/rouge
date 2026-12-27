@@ -172,7 +172,7 @@ front when it is ready. Only then do the session's programs end. [OS]
 | Event | Open | Locking | Locked | Opening |
 | --- | --- | --- | --- | --- |
 | The order to lock | Locking | No change | No change: a program that repeats it could else end every check | Locked at once, with the cover |
-| Sleep is coming | Locked at once, with the cover | The same | The same. A running check ends, the field is emptied | The same |
+| Sleep is coming | Locked at once, with the cover. A session that started open stays open where the password cannot be checked | The same | The same. A running check ends, the field is emptied | The same |
 | Awake again | | | The first frame is the locked one. Sleep is held again (below) | |
 | A screen comes, or lights up | It shows the desktop | Its first frame is the cover, in the very commit that lights it | As in Locking | As in Locking |
 | A screen goes | Its windows move | It is no longer waited for. With none lit there is nothing to wait for | As in Locking | |
@@ -404,6 +404,11 @@ gives no new tries. [OS]
    frame, then stops drawing and lets the machine sleep.
 4. It draws again at the word that the machine is awake or at the first input, whichever comes first, so a sleep that
    was called off leaves no still picture. The first frame is the locked one, and sleep is held again.
+
+The line is let go after 2 s at the most, though the frame has not been shown; the compositor goes on trying, and
+stops drawing only once the cover was seen. A session that started open (`--start open`: test images, and the first
+setup) is locked by a sleep where the password can be checked then; else it stays open, and the log says so. Step 6
+is built without the wait for the lock program's frame, which comes with step 5.
 
 - **The promise, in full:** after a sleep nobody uses the session without the password, always. In a fault (the 5 s are
   gone, the graphics card hangs) an old picture may show for a moment at waking. Step 6's check looks for that over many
