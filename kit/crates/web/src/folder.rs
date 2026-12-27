@@ -2,10 +2,10 @@
 //! none. Nobody but the person gets in, and two apps never share one.
 
 use std::collections::hash_map::RandomState;
-use std::fs::{DirBuilder, Permissions, remove_dir_all, set_permissions};
+use std::fs::{DirBuilder, OpenOptions, Permissions, remove_dir_all};
 use std::hash::{BuildHasher, Hasher};
 use std::io;
-use std::os::unix::fs::{DirBuilderExt, MetadataExt, PermissionsExt};
+use std::os::unix::fs::{DirBuilderExt, MetadataExt, OpenOptionsExt, PermissionsExt};
 use std::path::Path;
 
 /// For one run of an engine.
@@ -27,15 +27,14 @@ impl Drop for Folder {
 /// `web` in the app's cache. None when that is not the person's own folder.
 pub fn kept(cache: &Path) -> Option<String> {
     let path = cache.join("web");
-    if let Err(e) = make(&path) {
-        let at = path.symlink_metadata().ok()?;
-        // SAFETY: a question about this process.
-        let is_own = at.is_dir() && at.uid() == unsafe { libc::getuid() };
-        if e.kind() != io::ErrorKind::AlreadyExists || !is_own {
-            return None;
-        }
-        set_permissions(&path, Permissions::from_mode(0o700)).ok()?;
+    make(&path).or_else(|e| if e.kind() == io::ErrorKind::AlreadyExists { Ok(()) } else { Err(e) }).ok()?;
+    // What was opened is judged and closed to others, as its name may lead elsewhere a moment later.
+    let folder = OpenOptions::new().read(true).custom_flags(libc::O_DIRECTORY | libc::O_NOFOLLOW).open(&path).ok()?;
+    // SAFETY: a question about this process.
+    if folder.metadata().ok()?.uid() != unsafe { libc::getuid() } {
+        return None;
     }
+    folder.set_permissions(Permissions::from_mode(0o700)).ok()?;
     path.into_os_string().into_string().ok()
 }
 
@@ -57,6 +56,7 @@ fn make(path: &Path) -> io::Result<()> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::fs::set_permissions;
     use std::os::unix::fs::symlink;
 
     #[test]
@@ -92,8 +92,10 @@ mod tests {
         let cache = Path::new(&root.path);
         let elsewhere = cache.join("elsewhere");
         std::fs::create_dir(&elsewhere).unwrap();
+        set_permissions(&elsewhere, Permissions::from_mode(0o755)).unwrap();
         symlink(&elsewhere, cache.join("web")).unwrap();
         assert_eq!(kept(cache), None);
+        assert_eq!(elsewhere.metadata().unwrap().mode() & 0o777, 0o755, "nor touched");
         std::fs::remove_file(cache.join("web")).unwrap();
         std::fs::write(cache.join("web"), "").unwrap();
         assert_eq!(kept(cache), None);

@@ -58,7 +58,7 @@ mod engine {
     /// One an app. A package will say where the program is (T1662); without one a page has stopped.
     fn engine() -> &'static Engine {
         static ENGINE: OnceLock<Engine> = OnceLock::new();
-        ENGINE.get_or_init(|| Engine::new(std::env::var_os("KIT_WEB_ENGINE").unwrap_or_default().into(), folder()))
+        ENGINE.get_or_init(|| Engine::new(std::env::var_os("KIT_WEB_ENGINE").unwrap_or_default().into(), Box::new(folder)))
     }
 
     pub fn open(host: Arc<dyn SurfaceHost>, options: ViewOptions, wake: Wake) -> Result<Page> {

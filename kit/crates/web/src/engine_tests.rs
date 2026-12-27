@@ -3,6 +3,7 @@
 #![cfg(target_os = "linux")]
 
 use std::collections::BTreeSet;
+use std::sync::atomic::{AtomicBool, AtomicU32, Ordering::SeqCst};
 
 use kit_core::surface::{Cursor, Lent};
 
@@ -41,7 +42,7 @@ struct Both {
 
 impl Both {
     fn new() -> Both {
-        let app = Engine::new(PathBuf::new(), None);
+        let app = Engine::new(PathBuf::new(), Box::new(|| None));
         let mut both = Both { app, engine: Served::new(Line::new(pair().unwrap().0).unwrap()), pages: BTreeSet::new(), on_offer: BTreeSet::new(), questions: 0, offered: 0, done: vec![] };
         both.starts();
         both
@@ -326,7 +327,7 @@ fn an_address_never_outlives_its_page() {
 fn what_is_too_long_is_said_or_comes_in_parts() {
     let quotes = |n: usize| "\"".repeat(n);
     // No program: were one started, this would have a page that stopped for another reason.
-    let app = Engine::new(PathBuf::from("/nothing/here"), None);
+    let app = Engine::new(PathBuf::from("/nothing/here"), Box::new(|| None));
     let view = app.open(Arc::new(Nothing), ViewOptions { url: quotes(ADDRESS / 2 + 1), ..ViewOptions::default() }, Arc::new(|| {}));
     assert!(view.hear().contains(&Event::LoadFailed { address: String::new(), reason: TOO_LONG.into() }));
     assert!(view.state().unwrap().standing == Standing::Stopped);
@@ -359,4 +360,170 @@ fn what_is_too_long_is_said_or_comes_in_parts() {
     }
     assert!(typed == long && parts == 5, "{parts} parts");
     assert!(long.starts_with(&composed) && composed.len() > TYPED / 2);
+}
+
+/// An answer may come at any moment, also when the minder has just seen that there is none.
+#[test]
+fn an_engine_and_its_pages_fall_silent_in_one_go() {
+    let mut both = Both::new();
+    let view = both.open();
+    both.engine_reads();
+    let (shared, looked, id) = (both.app.0.clone(), both.app.0.clone(), view.id);
+    let looks = std::thread::spawn(move || {
+        let mut seen = [0; 2];
+        loop {
+            let s = looked.lock();
+            let Some(run) = &s.run else { return seen };
+            let is_silent = s.views[&id].state.standing == Standing::Silent;
+            assert_eq!(run.is_silent, is_silent, "the engine, and its page");
+            seen[usize::from(is_silent)] += 1;
+        }
+    });
+    for _ in 0..3000 {
+        drop(shared.fall_silent(shared.lock()));
+        view.back();
+        both.engine_reads();
+        both.app_reads().unwrap();
+        assert!(view.state().unwrap().standing == Standing::Live);
+    }
+    both.stops();
+    let seen = looks.join().expect("in one go");
+    assert!(seen.iter().all(|n| *n > 100), "{seen:?}: too few to say anything");
+}
+
+/// An app whose engine's program is not there. It counts the starts that got as far as asking for a folder.
+fn counting() -> (Engine, Arc<AtomicU32>) {
+    let starts: Arc<AtomicU32> = Arc::default();
+    let count = starts.clone();
+    let keeps = move || {
+        count.fetch_add(1, SeqCst);
+        None
+    };
+    (Engine::new(PathBuf::from("/nothing/here"), Box::new(keeps)), starts)
+}
+
+/// A program that ends only when `go` is dropped, as the one before.
+fn slow_to_end(app: &Engine) -> (mpsc::Sender<()>, Arc<AtomicBool>) {
+    let (go, waits) = mpsc::channel::<()>();
+    let has_ended: Arc<AtomicBool> = Arc::default();
+    let ended = has_ended.clone();
+    app.0.lock().before = Some(std::thread::spawn(move || {
+        waits.recv().ok();
+        ended.store(true, SeqCst);
+    }));
+    (go, has_ended)
+}
+
+fn minder_ends(app: &Engine) {
+    let minder = app.0.lock().before.take().expect("the thread of the newest program");
+    minder.join().unwrap();
+}
+
+#[test]
+fn a_start_that_nobody_waits_for_any_more_starts_nothing() {
+    for is_quit in [true, false] {
+        let (app, starts) = counting();
+        let (go, _) = slow_to_end(&app);
+        let _view = app.open(Arc::new(Nothing), ViewOptions::default(), Arc::new(|| {}));
+        if is_quit {
+            app.quit();
+        } else {
+            app.0.with(|s, after| app.0.stop(s, End::Closed, after));
+        }
+        drop(go);
+        minder_ends(&app);
+        assert_eq!(starts.load(SeqCst), 0, "quit: {is_quit}");
+    }
+}
+
+/// Where the files go is asked at each start, as a folder that was good may be somebody else's by now.
+/// Nobody waits for that.
+#[test]
+fn each_start_asks_for_its_folder_and_holds_up_nobody() {
+    let (asked, was_asked) = mpsc::channel();
+    let (go, waits) = mpsc::channel::<()>();
+    let waits = Mutex::new(waits);
+    let keeps = move || {
+        asked.send(()).ok();
+        waits.lock().unwrap().recv_timeout(Duration::from_secs(20)).ok();
+        None
+    };
+    let app = Engine::new(PathBuf::from("/nothing/here"), Box::new(keeps));
+    let (tell, news) = mpsc::channel();
+    let view = app.open(Arc::new(Nothing), ViewOptions::default(), Arc::new(move || _ = tell.send(())));
+    for n in 1..=3 {
+        was_asked.recv_timeout(Duration::from_secs(10)).unwrap_or_else(|_| panic!("start {n}"));
+        let start = Instant::now();
+        assert!(view.state().unwrap().standing == Standing::Live);
+        assert!(start.elapsed() < Duration::from_secs(10), "it waited for a folder");
+        go.send(()).unwrap();
+        while view.state().unwrap().standing != Standing::Stopped {
+            view.hear();
+            news.recv_timeout(Duration::from_secs(20)).expect("it stops");
+        }
+        view.reload();
+    }
+    go.send(()).unwrap();
+}
+
+/// A thread that cannot be made: no program is started by half, and the next start waits for the one
+/// before, as both use the same folder.
+#[test]
+fn a_start_without_its_threads_changes_nothing() {
+    let out = Command::new(std::env::current_exe().unwrap()).args(["--ignored", "--exact", "engine::tests::an_app_without_threads", "--nocapture"]).output().unwrap();
+    let said = String::from_utf8_lossy(&out.stdout).into_owned() + &String::from_utf8_lossy(&out.stderr);
+    assert!(out.status.success() && said.contains("1 passed"), "{said}");
+}
+
+/// In a process of its own, as it takes the room for threads from all of it.
+#[test]
+#[ignore = "started by a_start_without_its_threads_changes_nothing"]
+fn an_app_without_threads() {
+    // Bytes that the process may still take. A thread takes 2 MiB.
+    let room = |more: Option<u64>| {
+        let pages: u64 = std::fs::read_to_string("/proc/self/statm").unwrap().split(' ').next().unwrap().parse().unwrap();
+        // SAFETY: a question, and then a limit of this process, in a value that lives through both calls.
+        unsafe {
+            let mut limit: libc::rlimit = std::mem::zeroed();
+            assert_eq!(libc::getrlimit(libc::RLIMIT_AS, &raw mut limit), 0);
+            limit.rlim_cur = more.map_or(limit.rlim_max, |m| pages * libc::sysconf(libc::_SC_PAGESIZE) as u64 + m);
+            assert_eq!(libc::setrlimit(libc::RLIMIT_AS, &raw const limit), 0);
+        }
+    };
+    let (app, starts) = counting();
+    let (go, has_ended) = slow_to_end(&app);
+    // None, and only the one that minds the program.
+    for more in [1 << 20, 3 << 20] {
+        let before = app.0.lock().before.as_ref().unwrap().thread().id();
+        room(Some(more));
+        let view = app.open(Arc::new(Nothing), ViewOptions::default(), Arc::new(|| {}));
+        room(None);
+        assert!(view.state().unwrap().standing == Standing::Stopped && app.0.lock().run.is_none());
+        let is_the_same = app.0.lock().before.as_ref().expect("the one before").thread().id() == before;
+        assert_eq!(is_the_same, more == 1 << 20, "threads that were made");
+    }
+    drop(go);
+    minder_ends(&app);
+    assert!(has_ended.load(SeqCst), "the one before is waited for");
+    assert_eq!(starts.load(SeqCst), 0);
+}
+
+/// Notes whether nobody held the engine's state when it went.
+struct Goes(Arc<Shared>, Arc<AtomicBool>);
+
+impl Drop for Goes {
+    fn drop(&mut self) {
+        self.1.store(self.0.state.try_lock().is_ok(), SeqCst);
+    }
+}
+
+/// What an app gives along may own anything, also something that calls back here when it goes.
+#[test]
+fn what_an_app_gave_along_goes_with_nothing_held() {
+    let both = Both::new();
+    let was_free: Arc<AtomicBool> = Arc::default();
+    let goes = Goes(both.app.0.clone(), was_free.clone());
+    let wake = Arc::new(move || _ = &goes);
+    assert!(both.app.take(99, Arc::new(Nothing), wake).is_none());
+    assert!(was_free.load(SeqCst));
 }

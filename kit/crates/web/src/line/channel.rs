@@ -30,6 +30,8 @@ pub struct Line<Out, In> {
 struct Outbox<Out> {
     /// Each with its files, and its length on the line.
     waiting: VecDeque<(Out, Vec<OwnedFd>, usize)>,
+    /// Nothing goes out yet ([`Line::held`]).
+    is_held: bool,
     /// Why nothing more is said.
     ended: Option<End>,
 }
@@ -45,11 +47,29 @@ pub fn pair() -> io::Result<(OwnedFd, OwnedFd)> {
 
 impl<Out: Message, In: Message> Line<Out, In> {
     pub fn new(socket: OwnedFd) -> io::Result<Self> {
+        let line = Self::held(socket)?;
+        line.outbox().is_held = false;
+        Ok(line)
+    }
+
+    /// One on which everything waits until [`Line::begin`], for a side that has something to say before it
+    /// knows its first word.
+    pub fn held(socket: OwnedFd) -> io::Result<Self> {
         // SAFETY: a new descriptor, taken over just below.
         let wake = check(unsafe { libc::eventfd(0, libc::EFD_CLOEXEC | libc::EFD_NONBLOCK) })?;
         // SAFETY: just made, and nothing else holds it.
         let wake = unsafe { OwnedFd::from_raw_fd(wake) };
-        Ok(Line { socket, wake, out: Mutex::new(Outbox { waiting: VecDeque::new(), ended: None }), heard: PhantomData })
+        Ok(Line { socket, wake, out: Mutex::new(Outbox { waiting: VecDeque::new(), is_held: true, ended: None }), heard: PhantomData })
+    }
+
+    /// Says the first word of a line that was held, and lets go of the rest.
+    pub fn begin(&self, first: Out) {
+        let mut out = self.outbox();
+        if out.ended.is_none() {
+            out.is_held = false;
+            out.waiting.push_front((first, vec![], 0));
+            self.wake();
+        }
     }
 
     /// Sends a message, or keeps it until there is room. Any thread; never waits for the other side.
@@ -60,7 +80,7 @@ impl<Out: Message, In: Message> Line<Out, In> {
         if let Some(end) = out.ended {
             return Err(end);
         }
-        if out.waiting.is_empty() && self.put(&bytes, &files).map_err(|e| self.close(&mut out, e))? {
+        if !out.is_held && out.waiting.is_empty() && self.put(&bytes, &files).map_err(|e| self.close(&mut out, e))? {
             return Ok(());
         }
         if files.is_empty() && out.waiting.back_mut().is_some_and(|(last, ..)| last.merge(&message)) {
@@ -136,6 +156,9 @@ impl<Out: Message, In: Message> Line<Out, In> {
         let mut out = self.outbox();
         if let Some(end) = out.ended {
             return Err(end);
+        }
+        if out.is_held {
+            return Ok(false);
         }
         while let Some((message, files, _)) = out.waiting.front() {
             let put = message::write(message, files.len()).and_then(|bytes| self.put(&bytes, files));

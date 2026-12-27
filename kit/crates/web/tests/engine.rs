@@ -182,7 +182,7 @@ fn engine_named(name: &str) -> Engine {
         std::os::unix::fs::symlink(real, &link).unwrap();
         link
     };
-    Engine::new(program, Some(env!("CARGO_TARGET_TMPDIR").into()))
+    Engine::new(program, Box::new(|| Some(env!("CARGO_TARGET_TMPDIR").into())))
 }
 
 fn engine() -> Engine {
@@ -296,7 +296,7 @@ fn an_engine_that_is_gone_stops_its_pages_and_a_reload_brings_them_back() {
 
 #[test]
 fn a_program_that_does_not_start_is_a_page_that_stopped() {
-    let engine = Engine::new("/nowhere/engine".into(), None);
+    let engine = Engine::new("/nowhere/engine".into(), Box::new(|| None));
     let mut p = open(&engine, "");
     p.stands(Standing::Stopped, "no program");
     p.view.reload();
@@ -654,7 +654,7 @@ fn an_offer_that_nobody_can_answer_is_refused() {
 #[ignore = "started by nothing_is_left_when_the_app_is_gone"]
 fn an_app_that_ends() {
     let how = std::env::var("KIT_TEST_ENDS").unwrap();
-    let engine = Engine::new(PathBuf::from(env!("CARGO_BIN_EXE_kit-web-stand-in")), None);
+    let engine = Engine::new(PathBuf::from(env!("CARGO_BIN_EXE_kit-web-stand-in")), Box::new(|| None));
     let mut p = open(&engine, if how == "hung" { "hangs" } else { "animates" });
     let pid = p.loaded();
     match how.as_str() {
@@ -730,7 +730,7 @@ fn nothing_is_left_when_the_app_is_gone() {
 fn a_folder_of_one_run_goes_with_it() {
     use std::os::unix::fs::PermissionsExt;
     let program = PathBuf::from(env!("CARGO_BIN_EXE_kit-web-stand-in"));
-    let (a, b) = (Engine::new(program.clone(), None), Engine::new(program, None));
+    let (a, b) = (Engine::new(program.clone(), Box::new(|| None)), Engine::new(program, Box::new(|| None)));
     let folder = |p: &mut Page| {
         p.loaded();
         PathBuf::from(p.state.title.split_once(' ').unwrap().1)

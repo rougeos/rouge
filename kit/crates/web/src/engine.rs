@@ -21,7 +21,7 @@ use std::os::fd::{AsRawFd, OwnedFd};
 use std::os::unix::process::CommandExt;
 use std::path::PathBuf;
 use std::process::{Child, Command, Stdio};
-use std::sync::{Arc, Condvar, Mutex, MutexGuard, PoisonError};
+use std::sync::{Arc, Condvar, Mutex, MutexGuard, PoisonError, mpsc};
 use std::thread::{Builder, JoinHandle};
 use std::time::{Duration, Instant};
 
@@ -63,8 +63,12 @@ const PARTS: usize = 64;
 /// The most events of a page that wait to be heard: twice what an engine lets a page say (`serve::UNHEARD`).
 const UNHEARD: u32 = 64;
 
-/// Told when a view has something to say; [`View::hear`] then gives all of it. Any thread; must not block.
+/// Told when a view has something to say; [`View::hear`] then gives all of it. Any thread, and also before
+/// the call that opens the view has returned; must not block.
 pub type Wake = Arc<dyn Fn() + Send + Sync>;
+/// Where the engine keeps its files. Asked at each start of its program, by a thread that may wait. With `None`
+/// that start makes a folder of its own, which is gone with it.
+pub type Keeps = Box<dyn Fn() -> Option<String> + Send + Sync>;
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub enum Standing {
@@ -117,7 +121,7 @@ pub struct View {
 
 struct Shared {
     program: PathBuf,
-    folder: Option<String>,
+    keeps: Keeps,
     /// Read once, by the thread that makes the engine: another could be setting one meanwhile.
     variables: Vec<(&'static str, OsString)>,
     shows_errors: bool,
@@ -198,12 +202,22 @@ struct Slot {
     is_woken: bool,
 }
 
-/// What waits until nobody holds the state: telling the app may call back here, and a surface that
-/// goes gives its pictures back.
+/// What waits until nobody holds the state: telling the app may call back here, a surface that goes gives
+/// its pictures back, and whoever reads our errors may be slow.
 #[derive(Default)]
 struct After {
     wakes: Vec<Wake>,
     gone: Vec<Slot>,
+    error: Option<String>,
+}
+
+impl After {
+    fn tell(self) {
+        self.wakes.iter().for_each(|wake| wake());
+        if let Some(error) = &self.error {
+            eprintln!("kit: {error}");
+        }
+    }
 }
 
 impl PageState {
@@ -225,11 +239,10 @@ impl PageState {
 
 impl Engine {
     /// `program` is looked up at each start, so one that was replaced is used from the next start on.
-    /// `folder`: where the engine keeps its files. Without one each start makes its own, which is gone with it.
-    pub fn new(program: PathBuf, folder: Option<String>) -> Engine {
+    pub fn new(program: PathBuf, keeps: Keeps) -> Engine {
         let variables = PASSED_ON.iter().filter_map(|n| Some((*n, std::env::var_os(n)?))).collect();
         let shows_errors = std::env::var_os(ERRORS).is_some();
-        Engine(Arc::new(Shared { program, folder, variables, shows_errors, state: Mutex::default(), minder: Condvar::new() }))
+        Engine(Arc::new(Shared { program, keeps, variables, shows_errors, state: Mutex::default(), minder: Condvar::new() }))
     }
 
     /// Opens a page that draws into `host`.
@@ -244,11 +257,11 @@ impl Engine {
     pub fn take(&self, offer: u64, host: Arc<dyn SurfaceHost>, wake: Wake) -> Option<View> {
         let mut slot = Slot::new(host.clone(), ViewOptions::default(), wake);
         let id = self.0.with(|s, after| {
-            let run = s.run.as_mut()?;
-            let Offer { page, state } = run.offers.remove(&offer)?;
-            if !run.ledger.adopt(page) {
+            let taken = s.run.as_mut().and_then(|run| run.offers.remove(&offer).filter(|o| run.ledger.adopt(o.page)));
+            let Some(Offer { page, state }) = taken else {
+                after.gone.push(slot);
                 return None;
-            }
+            };
             (slot.page, slot.state) = (Some(page), state);
             Some(self.0.place(s, slot, after))
         })?;
@@ -630,7 +643,7 @@ impl Shared {
     fn with<R>(&self, f: impl FnOnce(&mut State, &mut After) -> R) -> R {
         let mut after = After::default();
         let result = f(&mut self.lock(), &mut after);
-        after.wakes.iter().for_each(|wake| wake());
+        after.tell();
         result
     }
 
@@ -731,25 +744,20 @@ impl Shared {
     // -----------------------------------------------------------------------------------------
     // The program
 
-    /// Its line is there at once and the program a moment later: what is said meanwhile waits in the socket.
+    /// Its line is there at once and the program a moment later: what is said meanwhile waits in the line.
     fn start(self: &Arc<Self>, s: &mut State) -> io::Result<Run> {
-        let folder = match &self.folder {
-            Some(path) => Folder { path: path.clone(), is_new: false },
-            None => folder::new()?,
-        };
-        let hello = ToEngine::Hello { number: NUMBER, can: vec![], folder: folder.path.clone(), is_new: folder.is_new };
         let (ours, theirs) = pair()?;
-        let line = Arc::new(Line::new(ours)?);
+        let line = Arc::new(Line::held(ours)?);
         s.runs += 1;
         let number = s.runs;
-        let (me, its, before) = (self.clone(), line.clone(), s.before.take());
-        s.before = Some(Builder::new().name("kit-web-minder".into()).spawn(move || {
-            me.mind(number, &its, theirs, before);
-            drop(folder);
-        })?);
         let (me, its) = (self.clone(), line.clone());
+        // It is given the thread before it only once it is there itself. Without a thread nothing has changed.
+        let (gives, before) = mpsc::channel();
+        let minder = Builder::new().name("kit-web-minder".into()).spawn(move || me.mind(number, &its, theirs, before.recv().ok().flatten()))?;
+        gives.send(s.before.replace(minder)).ok();
+        let (me, its) = (self.clone(), line.clone());
+        // Without this one the minder finds that its run is not the one at work, and starts nothing.
         Builder::new().name("kit-web-reader".into()).spawn(move || me.read(number, &its))?;
-        line.send(hello, vec![]).ok();
         Ok(Run::new(number, line))
     }
 
@@ -758,12 +766,20 @@ impl Shared {
         if let Some(before) = before {
             before.join().ok();
         }
-        let mut program = match self.spawn(theirs) {
-            Ok(program) => program,
-            Err(_) => {
-                line.end(End::Broken("its program does not start"));
-                return;
-            }
+        // That took a while. The app may have quit since, or the page may be gone with a reload.
+        if self.lock().run.as_ref().is_none_or(|r| r.number != number) {
+            line.end(End::Closed);
+            return;
+        }
+        let folder = (self.keeps)().map_or_else(folder::new, |path| Ok(Folder { path, is_new: false }));
+        let Ok(folder) = folder else {
+            line.end(End::Broken("there is no folder for its files"));
+            return;
+        };
+        line.begin(ToEngine::Hello { number: NUMBER, can: vec![], folder: folder.path.clone(), is_new: folder.is_new });
+        let Ok(mut program) = self.spawn(theirs) else {
+            line.end(End::Broken("its program does not start"));
+            return;
         };
         let mut s = self.lock();
         while let Some(run) = s.run.as_mut().filter(|r| r.number == number) {
@@ -776,10 +792,7 @@ impl Shared {
                 break;
             }
             if answer.is_some_and(|t| t <= now) {
-                run.is_silent = true;
-                drop(s);
-                self.with(|s, after| s.each_page(number, |slot| if slot.state.standing == Standing::Live { slot.stand(Standing::Silent, after) }));
-                s = self.lock();
+                s = self.fall_silent(s);
                 continue;
             }
             s = self.sleep(s, [answer, idle].into_iter().flatten().min());
@@ -792,6 +805,19 @@ impl Shared {
         // The thread that reads ends with the line, whatever the program does.
         line.end(End::Closed);
         kill(&mut program);
+    }
+
+    /// The engine does not answer. In one go for it and its pages: an answer that came between the two would
+    /// leave them silent for good.
+    fn fall_silent<'a>(&'a self, mut s: MutexGuard<'a, State>) -> MutexGuard<'a, State> {
+        let mut after = After::default();
+        if let Some(run) = &mut s.run {
+            run.is_silent = true;
+        }
+        s.each_page(|slot| if slot.state.standing == Standing::Live { slot.stand(Standing::Silent, &mut after) });
+        drop(s);
+        after.tell();
+        self.lock()
     }
 
     fn sleep<'a>(&self, mut s: MutexGuard<'a, State>, until: Option<Instant>) -> MutexGuard<'a, State> {
@@ -838,11 +864,11 @@ impl Shared {
         self.with(|s, after| {
             if s.run.as_ref().is_some_and(|r| r.number == number) {
                 // In words of ours, with nothing in them that a page wrote.
-                match why {
-                    End::Closed => eprintln!("kit: the web engine is gone"),
-                    End::OtherNumber(n) => eprintln!("kit: the web engine speaks number {n}, and this app {NUMBER}"),
-                    End::Broken(rule) => eprintln!("kit: the web engine was ended: {rule}"),
-                }
+                after.error = Some(match why {
+                    End::Closed => "the web engine is gone".into(),
+                    End::OtherNumber(n) => format!("the web engine speaks number {n}, and this app {NUMBER}"),
+                    End::Broken(rule) => format!("the web engine was ended: {rule}"),
+                });
                 self.stop(s, why, after);
             }
             // Also for a program that was asked to end, and did.
@@ -884,8 +910,8 @@ impl Shared {
 }
 
 impl State {
-    fn each_page(&mut self, number: u64, mut f: impl FnMut(&mut Slot)) {
-        let Some(run) = self.run.as_ref().filter(|r| r.number == number) else { return };
+    fn each_page(&mut self, mut f: impl FnMut(&mut Slot)) {
+        let Some(run) = &self.run else { return };
         for id in run.shown_by.values() {
             if let Some(slot) = self.views.get_mut(id) {
                 f(slot);
@@ -904,7 +930,7 @@ impl State {
             run.asked = None;
             let asks_again = replace(&mut run.asks_again, false);
             if replace(&mut run.is_silent, false) {
-                self.each_page(number, |slot| if slot.state.standing == Standing::Silent { slot.stand(Standing::Live, after) });
+                self.each_page(|slot| if slot.state.standing == Standing::Silent { slot.stand(Standing::Live, after) });
             }
             if asks_again {
                 shared.ask(self);

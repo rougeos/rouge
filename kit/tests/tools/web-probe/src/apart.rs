@@ -17,7 +17,7 @@ struct ApartView(Arc<OnceLock<View>>);
 
 impl Apart {
     pub fn new(program: PathBuf, folder: String) -> Apart {
-        Apart(Engine::new(program, Some(folder)))
+        Apart(Engine::new(program, Box::new(move || Some(folder.clone()))))
     }
 }
 
@@ -91,8 +91,8 @@ impl WebView for ApartView {
     fn stop(&self) {
         self.with(View::stop);
     }
-    fn eval(&self, script: &str) {
-        self.with(|v| v.script(script));
+    fn eval(&self, script: &str) -> bool {
+        self.0.get().is_some_and(|v| v.script(script))
     }
     fn close(&self) {
         self.with(View::close);
