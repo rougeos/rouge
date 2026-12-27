@@ -50,7 +50,7 @@ two null outputs). The image has 1.6.11. No real sound card, speaker or music wa
   - A quiet song reads well, because `R` comes down to it.
   - Half as loud is 6 dB less, so 0.2 lower at once; `R` then follows over some seconds.
 - **Motion:** a level rises at once and falls at most 2.5 a second (full to flat in 0.4 s). The bar
-  moves between readings on the look's own spring.
+  steps to each reading.
 - The 3 dB, the 30 dB and the fall are starting values, to be settled by eye on real music.
 - **The line:** a new source, `sound.levels`, served only while watched:
   `{"source":"sound.levels","state":"value","value":{"bands":[0.62,0.4,0.31,0.2,0.05]}}`, two
@@ -90,14 +90,16 @@ With nothing playing, the server used 0.01 and `pw-record` 0.00 (gh-51940512287)
 
 | | frames a second | the bar | the compositor |
 | --- | --- | --- | --- |
-| a spring to each reading (built) | 59.7 | 376 | 99 |
-| a step at each reading | 23.3 | 164 | 39 |
+| a spring to each reading | 59.7 | 376 | 99 |
+| a step at each reading (built) | 23.3 | 164 | 39 |
 | steps, drawn 30 times a second toward the reading | 27.5 | 186 | 45 |
 
-  Every frame tells the compositor the bar's whole surface, not the four bars. A song paused, silent
-  or with Reduce Motion draws nothing. The app cannot hold a spring to 30 a second. A bar with no
-  spring of its own moves on the item's (`crates/core/src/motion.rs`, `flow`), so the step was
-  tried by making a bar of a new height a new element (a trial, not built).
+  Every frame tells the compositor the bar's whole surface, not the four bars: a surface the
+  processor paints always counts as changed as a whole. On a graphics card an overlay surface names
+  only what differs (`PresentDamage`, the renderer's `window/surface/damage.rs`; read, not
+  measured). A song paused, silent or with Reduce Motion draws nothing. The app cannot hold a
+  spring to 30 a second, and a bar with no spring of its own moves on the item's
+  (`crates/core/src/motion.rs`, `flow`), so a bar of another height is a new element.
 
 ## 4. How far the bars lag
 

@@ -228,6 +228,25 @@ def player_checks():
         plays("stop")
         is_seen, got = bars(dots)
         check("nowPlaying.dots-when-the-numbers-stop", moved and is_seen, {"moved before": moved, "rows lit": got})
+        def frames(seconds):
+            """The frames the app drew in `seconds`."""
+            bar.inspect.call("lists", record=True)
+            time.sleep(seconds)
+            return len(bar.inspect.call("lists", record=False).get("drawn") or [])
+
+        # What the bars cost: a frame for a reading at most (the helper writes 25 a second at most),
+        # nothing drawn in between, and nothing at all once paused.
+        plays("music")
+        time.sleep(1.5)
+        drawn_playing = frames(4.0)
+        check("nowPlaying.draws-no-more-than-it-is-told", 20 <= drawn_playing <= 4 * 25 + 10,
+              {"frames in 4 s": drawn_playing, "most": 4 * 25 + 10})
+        player.tell(status="Paused")
+        time.sleep(1.5)
+        drawn_paused = frames(3.0)
+        # (One frame may be the clock's minute.)
+        check("nowPlaying.draws-nothing-when-paused", drawn_paused <= 1, {"frames in 3 s": drawn_paused})
+        player.tell(status="Playing")
         plays("tone 80 0.5")
 
         def lets_go(name, begin, end, want):

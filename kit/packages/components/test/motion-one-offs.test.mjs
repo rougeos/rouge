@@ -81,9 +81,6 @@ const KEPT = {
   "kit/apps/shell-menubar/src/nowPlayingArtwork.tsx": ["duration-150", "ease-in-out", "transition"],
   "kit/apps/shell-menubar/src/nowPlayingExpanded.tsx": ["duration-200", "ease-out", "spring={…}", "spring={…}", "transition"],
   "kit/apps/shell-menubar/src/nowPlayingItem.tsx": ["blur-fade", "duration-200", "ease-out", "enter-fade", "exit-fade", "spring={…}", "transition"],
-  // Not a motion of the set: the level bars' way from one reading of the sound to the next, a
-  // spring as long as the time between two (T313, the prototype's; T1614).
-  "kit/apps/shell-menubar/src/nowPlayingLevels.tsx": ["spring={…}"],
   "kit/apps/shell-menubar/src/nowPlayingNewSong.tsx": ["blur-fade", "duration-200", "ease-out", "enter-fade", "exit-fade", "spring-smooth", "spring-smooth", "transition", "transition"],
 
   // The now-playing panel and its notch version, settled in T313, with the choices its entries offer.

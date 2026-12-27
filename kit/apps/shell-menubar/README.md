@@ -26,8 +26,8 @@ panel's line goes to that place in the track, where the player can. The item sta
 pill shows; the panel and the pill are never out together: a change while the panel is out takes
 its place, in the same shape, and the panel comes back after it if the pointer has stayed
 (`src/useCenterRules.ts`). Beside the title, four small bars move with what the computer plays, low frequencies to high
-(T1614): the sound helper's `sound.levels.4`, about 23 readings a second, each reached on a short
-spring (`src/useNowPlayingLevels.ts`). They are dots while paused or muted, and the design's still
+(T1614): the sound helper's `sound.levels.4`, about 23 readings a second, the bars stepping to
+each with nothing drawn in between (`src/useNowPlayingLevels.ts`). They are dots while paused or muted, and the design's still
 bars with Reduce Motion, while the screen is locked and while there are no numbers. The sound is
 recorded only while the bars can be seen to move: a song playing, its item in the bar (not the
 panel or the new-song moment), the screen unlocked, motion not reduced, the output not muted. Under
