@@ -644,6 +644,27 @@ def popup_grabs(renderer, target, work):
         ask(ctl, {"cmd": "test_click", "x": pa[0], "y": pa[1]})
         r = a("popup 40 40 ff0000 grab last")
         check(r == "ok done 0", f"{renderer}: and once it is let go, it does: {r} (T890)")
+
+        # A menu that a change of the screen closes ends as at the lock, before its app has taken
+        # it away: the next one opens.
+        def goes():
+            ask(ctl, {"cmd": "test_screen_add", "width": SIZE[0], "height": SIZE[1]})
+            time.sleep(0.3)
+            r = ask(ctl, {"cmd": "test_screen_remove", "output": "HEADLESS-1"})
+            time.sleep(0.3)
+            return r
+
+        for what, change, old, new, ids in (("a change of scale", lambda: ask(ctl, {"cmd": "set_scale", "scale": 1.25}), a, b, (wb["id"], wa["id"])),
+                                            ("a screen that goes", goes, b, a, (wa["id"], wb["id"]))):
+            did, closed = change(), old("popup-done")
+            wins = {w["id"]: w for w in ask(ctl, {"cmd": "windows"})["windows"]}
+            x, y = free(*(wins[i] for i in ids))
+            ask(ctl, {"cmd": "test_click", "x": x, "y": y})
+            front = focused()
+            new("popup-destroy")
+            r = new("popup 40 40 ff0000 grab last")
+            check(did["ok"] and closed.startswith("done 1") and front == [ids[0]] and r == "ok done 0",
+                  f"{renderer}: a menu closed by {what} has ended, and the next one opens: {closed}, then {r} (T629)")
     finally:
         for p in probes:
             p.close()
