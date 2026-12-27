@@ -893,6 +893,25 @@ fn finish_wipe(ctx: &Ctx, user: &str, op: &str, uuid: &str, vk: &str) -> Res<usi
     Ok(erased)
 }
 
+/// What is left of `user`'s account after its wipe. `mapping` and `image` are what
+/// the kernel and the disk say of it. An answer that cannot be had counts as left.
+pub fn left(area: &Area, user: &str, mapping: Res<Option<String>>, image: Res<bool>) -> Vec<String> {
+    let record = match area.read_record(user) {
+        Ok(None) => None,
+        Ok(Some(_)) => Some("its record".to_string()),
+        Err(e) => Some(format!("its record ({e})")),
+    };
+    let mapping = match mapping {
+        Ok(m) => m.map(|m| format!("mapping {m}")),
+        Err(e) => Some(format!("perhaps a mapping ({e})")),
+    };
+    let image = match image {
+        Ok(there) => there.then(|| "its image".to_string()),
+        Err(e) => Some(format!("perhaps its image ({e})")),
+    };
+    [record, mapping, image].into_iter().flatten().collect()
+}
+
 // --- recovery (spec 26 sections 5 and 6.7) ----------------------------------------
 
 /// What recovery did with an intent.

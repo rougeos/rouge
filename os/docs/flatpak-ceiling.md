@@ -139,6 +139,9 @@ How each is applied:
   graphics card). An explicit no to `dri` (`--nodevice=dri`, the
   person's override) stays no, and `dri`'s own conditions are kept, with
   `all`'s added to them.
+- `dri` also gives the video decoder's files, where the computer has one
+  that the image's device rules list in `/dev/rouge/video-decoder`
+  (patch 0013, D442). The ceiling has no word of its own for it.
 - `usb`: the match is exact, as for filesystems: a narrower query than a
   listed one is refused.
 - D-Bus names: a name is capped to the highest level the ceiling lists

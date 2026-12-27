@@ -460,6 +460,8 @@ pub struct Comp {
     pub leaving: crate::leaving::Leaving,
     /// The windows on their way in (entering.rs).
     pub entering: crate::entering::Entering,
+    /// The popups finished and still drawn (finished.rs).
+    pub finished: Option<crate::finished::Finished>,
     /// Whether the screen is locked, and its cover (lock.rs). Open until
     /// main.rs sets the start that was asked.
     pub lock: crate::lock::Lock,
@@ -681,6 +683,7 @@ impl Comp {
             tint: Default::default(),
             leaving,
             entering: Default::default(),
+            finished: None,
             lock: crate::lock::Lock::new(crate::lock::Start::Open, None),
             password: Default::default(),
             check: Default::default(),
@@ -1362,8 +1365,16 @@ struct HadPopup;
 
 /// The surface a popup opened from; None: it has none yet (a layer surface's,
 /// until it is given), or its popup is gone.
-fn popup_parent(surface: &WlSurface) -> Option<WlSurface> {
+pub(crate) fn popup_parent(surface: &WlSurface) -> Option<WlSurface> {
     with_states(surface, |s| s.data_map.get::<XdgPopupSurfaceData>().and_then(|d| d.lock().unwrap().parent.clone()))
+}
+
+/// Whether a popup is in the tree of its window or layer surface. That tree alone is looked into:
+/// the popup manager's own search copies every client's.
+fn in_its_tree(popup: &WlSurface) -> bool {
+    std::iter::successors(Some(popup.clone()), popup_parent)
+        .last()
+        .is_some_and(|root| PopupManager::popups_for_surface(&root).any(|(p, _)| p.wl_surface() == popup))
 }
 
 /// The walk of a popup's parents up to a window or a layer surface, or why
@@ -1434,6 +1445,11 @@ impl Comp {
             return Err("the pointer is grabbed");
         }
         Ok(())
+    }
+
+    /// Whether a popup that has a parent is in no tree: dismissed, or never tracked.
+    fn popup_is_gone(&self, popup: &PopupSurface) -> bool {
+        popup.get_parent_surface().is_some() && !in_its_tree(popup.wl_surface())
     }
 
     /// The press a popup grab's `serial` stands for: itself, or for the
@@ -1631,7 +1647,7 @@ impl Comp {
         // A move or a resize has the pointer now: it finds what is under it.
         self.held_press = None;
         if let Some(c) = surface.client() {
-            self.client_grab = Some(ClientGrab { client: c.id(), serial, popup_root: None, popup: None, had: None, drag: None });
+            self.client_grab = Some(ClientGrab { client: c.id(), serial, popup_root: None, popup: None, had: None, drag: None, given: Vec::new() });
         }
     }
 
@@ -2614,6 +2630,9 @@ pub struct ClientGrab {
     /// For a popup grab, its toplevel: the keyboard goes back there when
     /// the grab is ended.
     pub popup_root: Option<WlSurface>,
+    /// For a popup grab, the popups of this chain it was given to, the first first: what a
+    /// finish of the menu takes, and what is under it (finished.rs).
+    pub given: Vec<PopupSurface>,
     /// For a popup grab, the grab itself: what it holds once one of its
     /// popups is gone (`popup_gone`).
     pub popup: Option<smithay::desktop::PopupGrab<Comp>>,
@@ -2820,6 +2839,8 @@ impl CompositorHandler for Comp {
             at = parent;
         }
         if above <= SURFACE_PARENTS_MAX && !is_deeper(surface, SURFACE_PARENTS_MAX - above) {
+            // In a finished popup's tree with no commit (finished.rs).
+            self.finished_commit(parent);
             return;
         }
         // Its error is the subcompositor's, which the library does not hand us.
@@ -2885,6 +2906,7 @@ impl CompositorHandler for Comp {
             }
         }
         self.popups.commit(surface);
+        self.finished_commit(surface);
         self.popup_answers(surface);
         self.edge_commit(surface);
         // After an unmap the client commits again to ask for its initial
@@ -3252,7 +3274,7 @@ impl Comp {
             // A drag from inside the menu goes on: it is the client's grab now.
             self.client_grab = self.client_grab.take().and_then(|g| {
                 let serial = g.drag.filter(|s| pointer.has_grab(*s))?;
-                Some(ClientGrab { client: g.client, serial, popup_root: None, popup: None, had: None, drag: None })
+                Some(ClientGrab { client: g.client, serial, popup_root: None, popup: None, had: None, drag: None, given: Vec::new() })
             });
         }
     }
@@ -3290,9 +3312,19 @@ impl Comp {
     /// The same, with who gets the keyboard if the menus had it (else
     /// `keyboard_after_menu` says who).
     pub(crate) fn end_menus_to(&mut self, serial: Serial, mut grab: smithay::desktop::PopupGrab<Self>, to: Option<&WlSurface>) {
-        use smithay::desktop::{PopupKeyboardGrab, PopupPointerGrab, PopupUngrabStrategy};
+        use smithay::desktop::PopupUngrabStrategy;
         let (root, had) = self.client_grab.take().map_or((None, None), |g| (g.popup_root, g.had));
         let _ = grab.ungrab(PopupUngrabStrategy::All);
+        self.menu_grabs_end(serial, root, had, to);
+    }
+
+    /// The keyboard's and the pointer's part of the end of a popup grab of
+    /// ours, `serial`'s: whatever of the two it still holds is given back, the
+    /// keyboard first (`end_menus`), to `to` or else to who
+    /// `keyboard_after_menu` says for the chain's `root` and who `had` it.
+    /// Also for a finished chain, which keeps the grab's list (finished.rs).
+    pub(crate) fn menu_grabs_end(&mut self, serial: Serial, root: Option<WlSurface>, had: Option<WlSurface>, to: Option<&WlSurface>) {
+        use smithay::desktop::{PopupKeyboardGrab, PopupPointerGrab};
         let keyboard = self.seat.get_keyboard().unwrap();
         if keyboard.with_grab(|s, g| s == serial && g.is::<PopupKeyboardGrab<Comp>>()).unwrap_or(false) {
             keyboard.unset_grab(self);
@@ -3347,6 +3379,8 @@ impl Comp {
     /// open goes with it. Nobody would see it, and it would keep the keyboard
     /// (T879).
     pub fn end_menus_of(&mut self, layer: &WlSurface) {
+        // A finished one is off `client_grab` (finished.rs).
+        self.finished_goes();
         let menu = self.client_grab.as_ref().filter(|g| g.popup_root.as_ref() == Some(layer)).and_then(|g| Some((g.serial, g.popup.clone()?)));
         if let Some((serial, grab)) = menu {
             self.end_menus(serial, grab);
@@ -3662,6 +3696,7 @@ impl XdgShellHandler for Comp {
         // First, while its parent is known and its surfaces are as shown.
         self.popup_leaves(&surface);
         self.popup_gone();
+        self.finished_destroyed();
         // What was under it may be under the pointer now.
         self.pointer_recheck = true;
         self.schedule_redraw();
@@ -3672,6 +3707,12 @@ impl XdgShellHandler for Comp {
             return;
         }
         self.unconstrain_popup(&surface);
+        // Nothing opens from a finished popup (finished.rs), or from one that is in no tree: it was
+        // told to go.
+        if surface.get_parent_surface().is_some_and(|p| get_role(&p) == Some(XDG_POPUP_ROLE) && (self.is_finished(&p) || !in_its_tree(&p))) {
+            surface.send_popup_done();
+            return;
+        }
         let stuck = surface.wl_surface().client().is_some_and(|c| self.client_stuck(&c.id()));
         // One with no parent is a layer surface's: tracked once it has it (its
         // handler's `new_popup`). Tracked here too, it would be in the tree
@@ -3690,6 +3731,11 @@ impl XdgShellHandler for Comp {
     }
 
     fn reposition_request(&mut self, surface: PopupSurface, positioner: PositionerState, token: u32) {
+        // A finished popup takes no new place: it is told the one it has (finished.rs).
+        if self.is_finished(surface.wl_surface()) {
+            crate::mode::popup_reposition(&surface, token);
+            return;
+        }
         surface.with_pending_state(|state| {
             state.geometry = positioner.get_geometry();
             state.positioner = positioner;
@@ -3706,6 +3752,12 @@ impl XdgShellHandler for Comp {
         // Every check before any focus or grab is set; a refused grab
         // dismisses the popup (xdg_popup.grab: popup_done).
         use smithay::desktop::{PopupKeyboardGrab, PopupPointerGrab};
+        // A popup with a parent that is in no tree was told to go, as it was made or with its
+        // menus: a grab it asked for before it read that is none. The popup manager would give it
+        // one all the same: with no grab left it does not look for the parent.
+        if self.popup_is_gone(&surface) {
+            return;
+        }
         let allowed = self.popup_grab_allowed(&surface, &seat, serial);
         if tracing::enabled!(target: "rouge_compositor::popup_grab", tracing::Level::DEBUG) {
             let verdict = allowed.map_or_else(|why| format!("refused ({why})"), |()| "granted".to_string());
@@ -3722,6 +3774,16 @@ impl XdgShellHandler for Comp {
         let kind = PopupKind::Xdg(surface.clone());
         let Ok(root) = find_popup_root_surface(&kind) else { return };
         let had = self.keyboard_had();
+        // A finished popup is still in the seat's list, and this one would be refused (finished.rs).
+        self.finished_goes();
+        // Which takes this one along, if it was made before the finish and grabs after it.
+        if self.popup_is_gone(&surface) {
+            return;
+        }
+        // The popups this chain's grab has been given to, this one among them if it is.
+        let chain = self.client_grab.as_ref().filter(|g| g.popup_root.as_ref() == Some(&root) && g.popup.as_ref().is_some_and(|p| !p.has_ended()));
+        let mut given = chain.map(|g| g.given.clone()).unwrap_or_default();
+        given.retain(|p| p.alive());
         let grab = match self.popups.grab_popup(root.clone(), kind, &seat, serial) {
             Ok(g) => g,
             Err(e) => {
@@ -3772,7 +3834,8 @@ impl XdgShellHandler for Comp {
                 let on = start.filter(|(under, _)| under.0.client().is_some_and(|o| o.id() == c.id()));
                 self.held_press = on.filter(|_| !buttons.is_empty()).map(|(under, at)| HeldPress { client: c.id(), buttons, on: (under.0, at) });
             }
-            self.client_grab = Some(ClientGrab { client: c.id(), serial, popup_root: Some(root), popup: Some(grab), had, drag: None });
+            given.push(surface.clone());
+            self.client_grab = Some(ClientGrab { client: c.id(), serial, popup_root: Some(root), popup: Some(grab), had, drag: None, given });
         }
     }
 
@@ -4109,7 +4172,7 @@ impl WaylandDndGrabHandler for Comp {
                 }
                 // A drag from inside a menu leaves that menu's grab the one noted.
                 if !self.client_grab.as_ref().is_some_and(|g| g.drag == Some(serial)) {
-                    self.client_grab = Some(ClientGrab { client, serial, popup_root: None, popup: None, had: None, drag: None });
+                    self.client_grab = Some(ClientGrab { client, serial, popup_root: None, popup: None, had: None, drag: None, given: Vec::new() });
                 }
             }
             GrabType::Touch => source.cancel(),

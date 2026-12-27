@@ -63,6 +63,11 @@ fn row(p: &Person, own: bool, another: bool) -> Value {
     if p.state != "unknown" {
         v["signed_in"] = json!(p.state != "inactive");
     }
+    // Only an administrator has another's row, so that one is never the last
+    // (D131).
+    if !own {
+        v["may"] = json!(["remove", "administrator"]);
+    }
     // Of a record taken back in, these are not known before the next sign-in,
     // and cannot be changed until then.
     if r.provisional {
@@ -72,8 +77,12 @@ fn row(p: &Person, own: bool, another: bool) -> Value {
         v["display_name"] = json!(r.real_name);
     }
     if own {
-        // The last administrator stays (D131).
-        v["may"] = if r.admin && !another { json!(["change", "password"]) } else { json!(["change", "password", "remove"]) };
+        v["may"] = match (r.admin, another) {
+            (false, _) => json!(["change", "password", "remove"]),
+            // The last administrator stays one (D131).
+            (true, false) => json!(["change", "password"]),
+            (true, true) => json!(["change", "password", "remove", "administrator"]),
+        };
         if let Some(language) = &r.language {
             v["language"] = json!(language);
         }
@@ -164,7 +173,7 @@ mod tests {
         for line in include_str!("../examples.jsonl").lines() {
             let e: Value = serde_json::from_str(line).unwrap();
             // The files of a later stage say what is not built yet.
-            let Some(want) = e.get("list").filter(|_| e["stage"].as_u64().unwrap_or(1) <= 2) else { continue };
+            let Some(want) = e.get("list").filter(|_| e["stage"].as_u64().unwrap_or(1) <= 3) else { continue };
             let text = |v: &Value| v.as_str().map(String::from);
             let mut people: Vec<Person> = want["accounts"].as_array().unwrap().iter().map(|a| Person {
                 record: Record {
@@ -197,7 +206,7 @@ mod tests {
             assert_eq!(list(&all, &reader), *want, "{}", e["name"]);
             seen += 1;
         }
-        assert_eq!(seen, 10);
+        assert_eq!(seen, 12);
     }
 
     /// The interface ties the three together: no display name, and nothing is
@@ -210,10 +219,14 @@ mod tests {
         assert_eq!((said(&p), &row(&p, true, false)["may"]), ([true; 3], &json!(["change", "password", "remove"])));
         p.record.provisional = true;
         assert_eq!((said(&p), &row(&p, true, false)["may"]), ([false; 3], &json!([])));
+        // To an administrator it is an account like the others.
+        let theirs = row(&p, false, true);
+        assert_eq!((&theirs["may"], &theirs["name"], theirs.get("display_name")), (&json!(["remove", "administrator"]), &json!("ann"), None));
     }
 
     /// Of two administrators one removes their own account: the other is the last
-    /// one, and their page has no "remove" from then on.
+    /// one, and may do neither to themself from then on. An administrator who has
+    /// not signed in since their account was taken back in counts as any other.
     #[test]
     fn who_is_left_as_the_only_administrator_may_not_be_removed() {
         let two = [person(1000, "ann", true, "active"), person(1001, "ben", true, "active"), person(1002, "cat", false, "active")];
@@ -222,9 +235,13 @@ mod tests {
             let rows = list(all, &all.people[0].record)["accounts"].as_array().unwrap().clone();
             rows.into_iter().map(|r| r["may"].clone()).collect::<Vec<_>>()
         };
-        assert_eq!(may(&all)[0], json!(["change", "password", "remove"]));
+        let another = json!(["remove", "administrator"]);
+        for provisional in [false, true] {
+            all.people[1].record.provisional = provisional;
+            assert_eq!(may(&all), [json!(["change", "password", "remove", "administrator"]), another.clone(), another.clone()]);
+        }
         all.people.remove(1);
-        assert_eq!(may(&all), [json!(["change", "password"]), json!([])]);
+        assert_eq!(may(&all), [json!(["change", "password"]), another]);
     }
 
     #[test]
