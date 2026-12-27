@@ -1656,10 +1656,15 @@ def t_network_helper():
             f.write(subprocess.run(["bash", lab, "print"], stdout=subprocess.PIPE, text=True, check=True).stdout)
             f.flush()
             push_file(v, f.name, "/run/wifi-card.sh")
+        # What turns the computer's radio off turns the base station's off too.
+        v.run("cat > /run/keep.sh <<'E'\nread -r _ phy < /run/rouge-test-air/1\nwhile sleep 1; do for f in /sys/class/rfkill/*/name; do "
+              "[ \"$(cat $f)\" != $phy ] || [ \"$(cat ${f%name}soft)\" = 0 ] || python3 -I /run/network-radios.py station 1 Rouge-Home wpa2 'correct horse battery staple'; "
+              "done; done\nE\nsystemd-run -q --collect --unit=nw-keep bash /run/keep.sh")
         rc, card = v.run("bash -s < /run/wifi-card.sh 2>&1; echo \"exit status $?\"; ls /run/systemd/system/wpa_supplicant.service.d /etc/dbus-1/system.d; "
                          "bash -s < /run/wifi-card.sh 2>&1; echo \"exit status $?\"", timeout=600)
         print(card, flush=True)
         checks["card"] = {"the lab script says yes, twice": card.count("the same networks under its own user: yes") == 2 and card.count("put back: ") == 2}
+        v.run("systemctl stop nw-keep")
         more, rest = network_parts(v, "helper")
         checks.update(more)
         said += f"\n[the lab script]\n{card}\n{rest}"
