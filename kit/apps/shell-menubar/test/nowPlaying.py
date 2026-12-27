@@ -43,6 +43,12 @@ def node(app, id):
     return find(app.tree(), id)
 
 
+def named(tree, id):
+    """Every node of this name."""
+    out = [tree] if tree.get("id") == id else []
+    return out + [n for c in tree.get("children", []) for n in named(c, id)]
+
+
 def middle(app, id):
     got = wait(lambda: node(app, id), bool)
     if got is None:
@@ -213,7 +219,8 @@ def level_checks():
         for state in ("playing", "paused"):
             a = level_app(shape, state)
             try:
-                bar = node(a, "menu-bar")["bounds"]
+                # The band, not the surface around it, which has the same name.
+                bar = min((n["bounds"] for n in named(a.tree(), "menu-bar")), key=lambda b: b[3])
                 item = node(a, "bar-now-playing-item")["bounds"]
                 level = drawn(a, "bar-now-playing-level")
                 seen = {"bar": bar, "item": item, "level": level, "output": ow}
