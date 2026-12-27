@@ -5,7 +5,7 @@ status: in-progress
 owner: os-coordinator
 area: os
 created: 2026-12-23
-updated: 2026-12-27T02:34Z
+updated: 2026-12-27T02:43Z
 parent: T197
 ---
 
@@ -68,3 +68,9 @@ The setup user of a new computer uses the same service (T863).
 - 2026-12-27T02:34Z The interface, one gap closed after a reading by Apps: Join says `password_saved` too.
   - It matters when the network was saved already, by somebody else a moment before or under a hidden name typed again, and the new password could not be kept.
   - Two examples more (70 in all), and the file passes systemd's own reader now.
+- 2026-12-27T02:39Z The interface as it is on main now (75b62577b: Join says whether the new password was kept) is taken over. systemd's own reader accepts the file; a test on the image will run that.
+  - The service is written without the part that joins networks: the socket, who may call, the calls and their ends, the open list, the file and its count, the unit with its locks, user 857.
+  - 15 tests pass, one of them over all 70 lines of the examples. Not pushed; the radio run is still going.
+- 2026-12-27T02:39Z The interface says that the file's folder is there from the computer's start and stays while the service is away, as promised to Kit (T1897). NW8 will check it: the service killed with ABRT, the folder keeps its owner and mode, the file is gone until the service is back.
+- 2026-12-27T02:43Z rouge-apps reads from our file whether data costs, and its errand to NetworkManager is gone. Since T897's rules that errand gets no answer, so updates would come over a phone's connection: the two have to land together, or this first.
+  - 117 of its tests pass on the build machine, one of them new. Not pushed.

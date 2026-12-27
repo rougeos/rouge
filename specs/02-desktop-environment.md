@@ -349,6 +349,8 @@ The industry is converging on a hybrid:
 
 ## 5. Virtual invisible desktops for agents
 
+The person's own apps, signed in, on a desktop of the agent's that nobody sees, are decided since 2026-12-27 ([D437](../decisions/D437-an-agent-uses-the-persons-apps-without-disturbing.md)). They are windows of the person's own compositor ([38](38-agents-use-apps.md), part e; T1927). What follows is about the other kind: the screen of an agent's closed environment, with empty copies of apps.
+
 ### 5.1 Two designs
 
 | | One compositor, many headless outputs and seats | One compositor process per agent desktop (recommended) |

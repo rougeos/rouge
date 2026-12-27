@@ -5,7 +5,7 @@ status: in-progress
 owner: t807-apps-service
 area: os
 created: 2026-12-27
-updated: 2026-12-27T02:13Z
+updated: 2026-12-27T02:35Z
 parent: T1071
 ---
 
@@ -44,3 +44,7 @@ The base makes the measurement. Apps looks at what it means for Files, for remov
   - A window counts, looked at after 40 s. Then its windows are asked to close, and the app is ended if it stays.
   - A second sample stands apart: 15 apps of the 82 that Apps listed, those that ask to write in a hidden folder of the Home and declare nothing as their own (T1909). Its numbers are not mixed with the first.
   - The pilot of ten apps runs on a hosted machine: gh-52042868668.
+- 2026-12-27T02:35Z The pilot of ten apps works (gh-52043210809, 15 minutes). GIMP does what it did on our image: with a Home that refuses it says "User installation failed!", with a folder of its own it keeps its settings, and today it loses them.
+  - Two faults of the trial itself, found by reading it whole and repaired: an app whose starter hands over and ends was taken for ended (VSCodium), and the look into today's Home read the wrong folder. The pilot's ten are run again with the others.
+  - A limit to say with the numbers: nothing is pressed in an app, so one that stops at a first question is measured only up to there (Signal).
+  - The first six groups run now, on six hosted machines. The organization has 60 at once, so the 17 groups go in three waves.
