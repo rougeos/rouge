@@ -227,8 +227,29 @@ Ours and theirs are both needed: other makers' apps will not do something for us
 what they already publish. The accessibility tree is
 left for agents and their own rules (T747).
 
-**I tried no app for this.** Before building, take five that people use, on a hosted runner: what each puts on the
-bus, and how often a file's shortcut does the named thing.
+### What three apps publish today (M, 2026-12-27)
+
+On a hosted runner, Fedora 44 on arm64, under sway: GNOME Text Editor 50.1 (GTK 4.22), FeatherPad 1.6.2 (Qt
+6.11) and Electron 45.8.2 with its own default menu. Each was started with nothing set, then again with the
+name `com.canonical.AppMenu.Registrar` taken on the bus, which is what a desktop that wants menus does. Their
+menus were read from the bus and nothing was run.
+
+| App | Nothing set | With the registrar's name taken |
+| --- | --- | --- |
+| GNOME Text Editor (GTK 4) | eight action names (`new-window`, `quit`, ...): no titles, no shortcuts, no menu | the same |
+| FeatherPad (Qt 6) | nothing | its whole menu (`com.canonical.dbusmenu`): titles, shortcuts, enabled, submenus, icons |
+| Electron | nothing | nothing |
+
+- **Qt needs nothing from the app or the person**, only the desktop's name on the bus. It did the same with
+  `XDG_CURRENT_DESKTOP` as KDE or GNOME. A Qt app that publishes its menu this way is expected to stop drawing
+  it in its window (Qt's behavior as documented, not looked at here), so the name is taken only once our top
+  bar shows menus.
+- **Which window the menu belongs to** was not tried: sway has neither KDE's protocol nor GTK's for that.
+  Electron may need KDE's before it publishes anything; not known.
+- **So the file is needed** for GTK 4 and Electron apps like these, and not for Qt apps. One app a toolkit is a
+  small sample: GNOME apps mostly have no menu bar at all, and a GTK app that sets one does publish it.
+
+Before building the file, try the apps it would be written for.
 
 **What it asks of others** (the coordinator asks them):
 
