@@ -1,0 +1,170 @@
+//! What a player sent for a film, kept as bytes: for the tests and the fuzz targets. A recording
+//! of a film holds pieces of it, so none is kept in the repository (README.md).
+#![forbid(unsafe_code)]
+
+use crate::formats::{Abilities, Ability, Fault, Film, Format, References, Refusal, Request, Sent, Slice};
+
+#[derive(Clone, Debug)]
+pub struct Recording {
+    pub film: Film,
+    /// The surface each picture is decoded to, and what came with it.
+    pub pictures: Vec<(u32, Sent)>,
+}
+
+/// Stands for "no matrix" where a length is written.
+const NONE: u32 = u32::MAX;
+
+impl Recording {
+    /// `None` if the bytes end early. All numbers have 32 bits, lowest byte first: the film's
+    /// profile, width, height and depth; then for each picture its surface, its parameters, its
+    /// matrix, the number of slices, and each slice's parameters and data. Each run of bytes
+    /// comes after its length.
+    pub fn read(mut from: &[u8]) -> Option<Recording> {
+        let from = &mut from;
+        let film = Film {
+            profile: number(from)? as i32,
+            width: number(from)?,
+            height: number(from)?,
+            depth: number(from)? as u8,
+        };
+        let mut pictures = Vec::new();
+        while !from.is_empty() {
+            let surface = number(from)?;
+            let picture = run(from)??;
+            let matrix = run(from)?;
+            let mut slices = Vec::new();
+            for _ in 0..number(from)? {
+                slices.push(Slice {
+                    parameters: run(from)??,
+                    data: run(from)??,
+                });
+            }
+            pictures.push((
+                surface,
+                Sent {
+                    picture,
+                    matrix,
+                    slices,
+                },
+            ));
+        }
+        Some(Recording { film, pictures })
+    }
+
+    /// Hands the whole film to a format, as the driver does.
+    pub fn play(
+        &self,
+        format: &mut dyn Format,
+        decoder: &Abilities,
+    ) -> Result<Vec<Result<Vec<Request>, Fault>>, Refusal> {
+        self.film.check()?;
+        format.start(decoder, &self.film)?;
+        let mut decoded = std::collections::BTreeMap::new();
+        let mut time = 0;
+        Ok(self
+            .pictures
+            .iter()
+            .map(|(surface, sent)| {
+                let requests = format.picture(sent, &References::new(decoded.clone()));
+                time += 1000;
+                if requests.is_ok() {
+                    decoded.insert(*surface, time);
+                }
+                requests
+            })
+            .collect())
+    }
+}
+
+/// A decoder that takes whole pictures and offers these controls, each with room for `entries`.
+pub fn decoder(controls: &[u32], entries: u32) -> Abilities {
+    let ability = Ability {
+        minimum: 0,
+        maximum: 1,
+        choices: vec![0, 1],
+        entries,
+    };
+    Abilities {
+        controls: controls.iter().map(|it| (*it, ability.clone())).collect(),
+    }
+}
+
+/// The bytes that `Recording::read` takes for a film's beginning.
+pub fn write_film(film: &Film) -> Vec<u8> {
+    [film.profile as u32, film.width, film.height, film.depth as u32]
+        .iter()
+        .flat_map(|it| it.to_le_bytes())
+        .collect()
+}
+
+/// The bytes for one picture after it.
+pub fn write_picture(surface: u32, sent: &Sent) -> Vec<u8> {
+    let mut out = surface.to_le_bytes().to_vec();
+    let mut run = |bytes: Option<&[u8]>| {
+        out.extend(bytes.map_or(NONE, |it| it.len() as u32).to_le_bytes());
+        out.extend(bytes.unwrap_or_default());
+    };
+    run(Some(&sent.picture));
+    run(sent.matrix.as_deref());
+    let mut slices = (sent.slices.len() as u32).to_le_bytes().to_vec();
+    for bytes in sent.slices.iter().flat_map(|it| [&it.parameters, &it.data]) {
+        slices.extend((bytes.len() as u32).to_le_bytes());
+        slices.extend(bytes);
+    }
+    out.extend(slices);
+    out
+}
+
+fn number(from: &mut &[u8]) -> Option<u32> {
+    let (bytes, rest) = from.split_first_chunk::<4>()?;
+    *from = rest;
+    Some(u32::from_le_bytes(*bytes))
+}
+
+/// The outer `None` is an early end, the inner one a run that was never there.
+fn run(from: &mut &[u8]) -> Option<Option<Vec<u8>>> {
+    let size = number(from)?;
+    if size == NONE {
+        return Some(None);
+    }
+    let (bytes, rest) = from.split_at_checked(size as usize)?;
+    *from = rest;
+    Some(Some(bytes.to_vec()))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn what_is_written_is_read() {
+        let film = Film {
+            profile: 17,
+            width: 64,
+            height: 32,
+            depth: 8,
+        };
+        let slice = Slice {
+            parameters: vec![1, 2],
+            data: vec![3],
+        };
+        let sent = Sent {
+            picture: vec![9; 5],
+            matrix: None,
+            slices: vec![slice.clone(), slice],
+        };
+        let bytes = [
+            write_film(&film),
+            write_picture(7, &sent),
+            write_picture(8, &sent),
+        ]
+        .concat();
+        let read = Recording::read(&bytes).unwrap();
+        assert_eq!((read.film, read.pictures.len(), read.pictures[1].0), (film, 2, 8));
+        assert_eq!(
+            [write_film(&read.film), write_picture(7, &read.pictures[0].1)].concat(),
+            bytes[..bytes.len() / 2 + 8]
+        );
+        assert!(Recording::read(&bytes[..bytes.len() - 1]).is_none());
+    }
+}

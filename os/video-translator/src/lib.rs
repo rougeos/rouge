@@ -1,0 +1,12 @@
+//! A VA-API driver for video decoders that speak the kernel's stateless interface (README.md).
+//!
+//! A player loads this library through libva. What it sends comes from a film that nobody vouches
+//! for, and this code runs inside the player: every fault ends as an error that the player sees,
+//! never as a crash or a wait without end.
+#![deny(unsafe_code)]
+
+pub mod bits;
+#[allow(unsafe_code)]
+pub mod border;
+pub mod formats;
+pub mod recording;

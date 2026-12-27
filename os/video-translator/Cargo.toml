@@ -1,0 +1,21 @@
+[package]
+name = "video-translator"
+version = "0.1.0"
+edition = "2021"
+license = "MIT"
+description = "Answers players that ask for hardware decoding through VA-API, with a video decoder that speaks the kernel's stateless interface (README.md)"
+publish = false
+
+[lib]
+name = "video_translator"
+path = "src/lib.rs"
+# The first is what players load; the second is for the tests and the fuzz targets.
+crate-type = ["cdylib", "rlib"]
+
+[profile.release]
+opt-level = "s"
+lto = true
+codegen-units = 1
+strip = true
+# Not "abort": this runs inside the player, and a fault of ours must end as an error there.
+panic = "unwind"

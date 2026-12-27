@@ -1,0 +1,125 @@
+//! Structures of numbers, read from bytes and written as bytes.
+use std::cell::UnsafeCell;
+use std::mem::{size_of, MaybeUninit};
+
+/// A structure for which any bytes are a valid value.
+///
+/// # Safety
+/// Only numbers and arrays of numbers, in C's layout.
+pub unsafe trait Readable: Copy + 'static {}
+
+/// A structure that also has no byte between its fields, so all of it may be handed on.
+///
+/// # Safety
+/// As `Readable`, and the fields' sizes add up to the structure's.
+pub unsafe trait Writable: Readable {}
+
+/// The structure at the start of `bytes`; `None` if they are too few.
+pub fn read<T: Readable>(bytes: &[u8]) -> Option<T> {
+    // SAFETY: the length is checked, the read needs no alignment, and any bytes are a valid `T`.
+    (bytes.len() >= size_of::<T>()).then(|| unsafe { bytes.as_ptr().cast::<T>().read_unaligned() })
+}
+
+pub fn zeroed<T: Readable>() -> T {
+    // SAFETY: any bytes are a valid `T`, zeros too.
+    unsafe { MaybeUninit::zeroed().assume_init() }
+}
+
+pub fn bytes<T: Writable>(value: &T) -> &[u8] {
+    // SAFETY: a `Writable` has no byte that was never written.
+    unsafe { std::slice::from_raw_parts((value as *const T).cast(), size_of::<T>()) }
+}
+
+/// The bytes of several structures in a row, as the kernel's array controls want them.
+pub fn all_bytes<T: Writable>(values: &[T]) -> Vec<u8> {
+    values.iter().flat_map(bytes).copied().collect()
+}
+
+/// Declares structures that are only read (libva's: they have gaps between fields).
+macro_rules! readable {
+    ($($(#[$about:meta])* pub struct $name:ident { $(pub $field:ident: $kind:ty),* $(,)? })*) => { $(
+        $(#[$about])* #[repr(C)] #[derive(Clone, Copy)]
+        pub struct $name { $(pub $field: $kind),* }
+        const _: () = {
+            const fn field<T: $crate::border::plain::Field>() {}
+            $(field::<$kind>();)*
+        };
+        // SAFETY: the fields are numbers, arrays of them, or structures declared here (the lines above).
+        unsafe impl $crate::border::plain::Readable for $name {}
+        impl $crate::border::plain::Field for $name {}
+    )* };
+}
+
+/// Declares structures that are also written; one with a gap does not compile.
+macro_rules! writable {
+    ($($(#[$about:meta])* pub struct $name:ident { $(pub $field:ident: $kind:ty),* $(,)? })*) => { $(
+        $crate::border::plain::readable! { $(#[$about])* pub struct $name { $(pub $field: $kind),* } }
+        const _: () = {
+            const fn whole<T: $crate::border::plain::Whole>() {}
+            $(whole::<$kind>();)*
+            assert!(std::mem::size_of::<$name>() == 0 $(+ std::mem::size_of::<$kind>())*);
+        };
+        // SAFETY: no field has a gap inside it, and there is none between them (the lines above).
+        unsafe impl $crate::border::plain::Writable for $name {}
+        impl $crate::border::plain::Whole for $name {}
+        impl Default for $name { fn default() -> Self { $crate::border::plain::zeroed() } }
+    )* };
+}
+pub(crate) use {readable, writable};
+
+/// What a declared structure may hold.
+pub trait Field {}
+/// What a written structure may hold: a field with no gap inside it.
+pub trait Whole: Field {}
+macro_rules! numbers { ($($kind:ty),*) => { $(
+    impl Field for $kind {}
+    impl Whole for $kind {}
+    // SAFETY: a number.
+    unsafe impl Readable for $kind {}
+    // SAFETY: a number.
+    unsafe impl Writable for $kind {}
+)* } }
+numbers!(u8, i8, u16, i16, u32, i32, u64, i64);
+impl<T: Field, const N: usize> Field for [T; N] {}
+impl<T: Whole, const N: usize> Whole for [T; N] {}
+
+/// Bytes that the player writes through a pointer we gave it, while we hold them.
+pub struct Shared(Box<[UnsafeCell<u8>]>);
+
+// SAFETY: the bytes are only ever copied in and out; the player promises, as VA-API asks, not to
+// write while it asks us to read.
+unsafe impl Send for Shared {}
+// SAFETY: as above.
+unsafe impl Sync for Shared {}
+
+impl Shared {
+    /// `None` if there is no memory for it.
+    pub fn new(size: usize) -> Option<Shared> {
+        let mut cells = Vec::new();
+        cells.try_reserve_exact(size).ok()?;
+        cells.resize_with(size, || UnsafeCell::new(0));
+        Some(Shared(cells.into_boxed_slice()))
+    }
+    pub fn len(&self) -> usize {
+        self.0.len()
+    }
+    pub fn is_empty(&self) -> bool {
+        self.0.is_empty()
+    }
+    pub fn pointer(&self) -> *mut u8 {
+        self.0.as_ptr() as *mut u8
+    }
+    pub fn copy_out(&self) -> Vec<u8> {
+        // SAFETY: the box holds `len` bytes, all written at the start.
+        unsafe { std::slice::from_raw_parts(self.pointer(), self.len()).to_vec() }
+    }
+    /// Copies `from` in at `at`; nothing if it does not fit.
+    pub fn copy_in(&self, at: usize, from: &[u8]) -> bool {
+        let fits = at.checked_add(from.len()).is_some_and(|end| end <= self.len());
+        if fits {
+            // SAFETY: the range lies inside the box, and `from` is not part of it.
+            unsafe { std::ptr::copy_nonoverlapping(from.as_ptr(), self.pointer().add(at), from.len()) }
+        }
+        fits
+    }
+}
