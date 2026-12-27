@@ -5,7 +5,7 @@ status: in-progress
 owner: t1897-network
 area: kit
 created: 2026-12-27
-updated: 2026-12-27T03:58Z
+updated: 2026-12-27T06:08Z
 waiting: the owner
 parent: T193
 preview: canvas kit/t1897-piece2: Desktop/Wi-Fi/Not connected; Desktop/Wi-Fi/Joined; Desktop/Wi-Fi/Joined, weak signal; Desktop/Wi-Fi/Joined, no internet; Desktop/Wi-Fi/Joined, sign in required; Desktop/Wi-Fi/Connecting; Desktop/Wi-Fi/A join that failed; Desktop/Wi-Fi/Off; Desktop/Wi-Fi/Off by a switch; Desktop/Wi-Fi/Connected by cable; Desktop/Wi-Fi/Status not known, no item; Menu bar: on the laptop's screen
@@ -32,7 +32,7 @@ It begins when the base's interface is written down.
 ## Done when
 
 - [ ] The names and the ends are agreed with the base's and the apps' coordinators before either side builds
-- [ ] A family in the system package tells whether Wi-Fi is on, the network joined, the networks seen while a menu asks for them, and each end of a request; a made-up service stands in for tests
+- [x] A family in the system package tells whether Wi-Fi is on, the network joined, the networks seen while a menu asks for them, and each end of a request; a made-up service stands in for tests
 - [ ] The menu bar's Wi-Fi item and the Control Center's tile are real, with every state of the drawings, and are left out where the service is not there
 - [ ] A network's password is typed into the field of T1825 and reaches no program's own code
 - [ ] Settings and the first setup have what they need for their network pages, and the apps' coordinator says so
@@ -62,3 +62,5 @@ It begins when the base's interface is written down.
 - 2026-12-27T03:58Z preview: canvas kit/t1897-piece2: Desktop/Wi-Fi/Not connected; Desktop/Wi-Fi/Joined; Desktop/Wi-Fi/Joined, weak signal; Desktop/Wi-Fi/Joined, no internet; Desktop/Wi-Fi/Joined, sign in required; Desktop/Wi-Fi/Connecting; Desktop/Wi-Fi/A join that failed; Desktop/Wi-Fi/Off; Desktop/Wi-Fi/Off by a switch; Desktop/Wi-Fi/Connected by cable; Desktop/Wi-Fi/Status not known, no item; Desktop/Menu bar/Menu bar: on the laptop
 - 2026-12-27T03:58Z preview: canvas kit/t1897-piece2: Desktop/Wi-Fi/Not connected; Desktop/Wi-Fi/Joined; Desktop/Wi-Fi/Joined, weak signal; Desktop/Wi-Fi/Joined, no internet; Desktop/Wi-Fi/Joined, sign in required; Desktop/Wi-Fi/Connecting; Desktop/Wi-Fi/A join that failed; Desktop/Wi-Fi/Off; Desktop/Wi-Fi/Off by a switch; Desktop/Wi-Fi/Connected by cable; Desktop/Wi-Fi/Status not known, no item; Menu bar: on the laptop's screen
 - 2026-12-27T03:58Z Iteration 1 posted in the thread; preview set on kit/t1897-piece2. Waiting on the owner's word on the look, and on the coordinator to merge main.
+- 2026-12-27T06:07Z checked: A family in the system package tells whether Wi-Fi is on, the network joined, the networks seen while a menu asks for them, and each end of a request; a made-up service stands in for tests
+- 2026-12-27T06:08Z From the apps' coordinator (T1971), for the part with a new password: whether the password was kept is its own answer (password_saved) and must reach the caller apart from whether the network is saved. Today both decode to isSaved true. An answer that was lost leaves it unknown, also when the network is in a new reading.

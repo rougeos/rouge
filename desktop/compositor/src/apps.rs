@@ -303,6 +303,7 @@ impl Comp {
 
     fn seen_with(&self, one_more: Option<&WlSurface>) -> Seen {
         let mut says: HashMap<ClientId, Vec<String>> = HashMap::new();
+        // (On every desktop: an app is open wherever its windows are.)
         for s in self.windows().filter_map(|w| w.toplevel()).map(|t| t.wl_surface()).chain(one_more) {
             if let Some(c) = s.client() {
                 says.entry(c.id()).or_default().push(app_id_of(s));
@@ -377,7 +378,7 @@ impl Comp {
     /// For the state line of the piece that shows the apps.
     pub fn apps_told(&self) -> Told {
         let seen = self.seen();
-        // The uppermost window of each program by itself.
+        // The uppermost window of each program by itself, one in sight before any other.
         let mut top: HashMap<u64, &WlSurface> = HashMap::new();
         for s in self.windows().rev().filter_map(|w| w.toplevel()).map(|t| t.wl_surface()) {
             if let Some(Which::Program(n)) = s.client().and_then(|c| seen.of.get(&c.id())) {
