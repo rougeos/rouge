@@ -108,7 +108,7 @@ const ButtonFrame = tiwi.view`
 `;
 
 const Label = tiwi.text`
-  truncate
+  truncate-fade
 `;
 
 //

@@ -28,9 +28,10 @@ Mei is signed in. Tom wants to use the computer.
 
 ## 2. Marks and words
 
-Claims are marked **(R)** read in our source or specs, **(M)** measured, where is said, **(D)** read in public
-documentation (Sources), **(E)** an estimate or a judgment. What has no mark is proposed here. **[OS]** marks what the
-base system's side builds or finds out, agreed with its coordinator on 2026-12-27.
+Claims are marked **(R)** read in our source or specs, **(M)** measured, where is said (**(M, T1940)**: the base
+system's trial on 2026-12-27, two people signed in on an image in a virtual machine, without the lock program), **(D)**
+read in public documentation (Sources), **(E)** an estimate or a judgment. What has no mark is proposed here. **[OS]**
+marks what the base system's side builds or finds out, agreed with its coordinator on 2026-12-27.
 **In front** is the one session that has the screen. The others are **behind**. The **cover** (what the compositor draws
 by itself while locked), the **lock program** and the **greeter** (the session before anyone has signed in) are the lock
 page's words. The **service** is the account service.
@@ -111,7 +112,9 @@ After a crash nobody says it. It replaces the permission file of the lock page, 
   none, the greeter comes. If that fails, the service says so in words on the terminal itself, and tries the greeter
   again and again, 10 s apart at most. [OS]
 - **When the session in front ends,** by a sign-out or a crash past its limit, the greeter comes, with the others shown
-  as "Signed in". Never another person's locked screen. The end of a session behind changes nothing. [OS]
+  as "Signed in". Never another person's locked screen. The end of a session behind changes nothing. [OS] Today the
+  screen stays black while another person is signed in (M, T1940). That is closed with piece 3, before anybody is
+  offered a second sign-in.
 
 ### Sleep in the middle of a change
 
@@ -164,33 +167,37 @@ A full-screen app of Mei's can draw a locked screen with Tom's name and a field.
 ### No second way
 
 - **Ctrl+Alt+F1 to F12 are refused in the product, locked or not.** They would lead from one person to another without
-  the table above. In the test images they stay.
+  the table above. In the test images they stay, for the test account.
 - **The right to change sessions is closed to everybody but the service,** with piece 3. [OS]
 - **The terminal's file is not the person's while their desktop runs,** with piece 3 too. [OS]
 
 ## 4. What belongs to whoever is in front
 
 The login service moves the permission of a device from one person to the other when the session in front changes (R,
-spec 04). What each device does for a program that has it open already is found out on an image (T1940), before piece 3
-is built, for every row marked [OS].
+spec 04). What that does was tried on an image (T1940), but for a camera and Bluetooth headphones: those need real
+hardware, with piece 7.
 
 | | Whose | What takes it from the one behind | What an app behind sees |
 | --- | --- | --- | --- |
 | The screens | In front | The login service pauses the card (D, R) | "Not being shown" (section 6) |
-| Drawing with the card | Everybody | Nothing. An agent's desktop needs it | It goes on. [OS]: that a program started behind can still open the card for drawing |
+| Drawing with the card | Everybody | Nothing. An agent's desktop needs it | It goes on, and a program started behind can open the card for drawing (M, T1940) |
 | Keyboard, pointer, touch | In front | The login service mutes them (D) | It lost them at the lock |
 | Arrangement and scale of the screens | Each person's own | Each compositor sets its own when it comes to the front | No change until the return |
 | Camera, microphone | In front | The person's own sound server lets go of every device. A sandboxed app gets them only from that server (D190, T1740) [OS] | The same as when a camera is unplugged |
-| Speakers | In front (question 1) | The same [OS] | Its sound goes nowhere. A player that can be told is paused |
+| Speakers | In front (question 1) | The same: 0.05 s after the change its server lets go, and after 0.11 s the other's has them (M, T1940) | Its sound goes nowhere, and a player goes on into silence (M, T1940). If the sound is to stop, the desktop's own program pauses the players it knows as it goes behind, as the media key does. It starts none again |
 | Bluetooth headphones | In front | The sound server's manager gives them up when its session is not in front (D) [OS] | As the speakers |
 | Brightness, Bluetooth keyboards and mice, printers, Wi-Fi | The computer's | Nothing | Nothing |
-| A USB stick | Whoever opened it. A new one goes to whoever is in front | Nothing yet [OS] | It keeps its files open |
-| A security key | In front | [OS] | [OS] |
+| A USB stick | Whoever opened it. A new one goes to whoever is in front | Nothing. The other can neither open nor eject it without an administrator's password (M, T1940) | It keeps its files open |
+| A security key | In front | The login service, with the change | No app gets one directly. A browser will have a way of its own first [OS] |
 | A fingerprint reader | Not used yet | | Later a finger counts only for whose locked screen is in front |
 
-**The devices come back when a session is opened, not when its locked screen comes** [OS]. Else Tom's apps would have
-the camera before he has typed anything. A session that locks and stays in front keeps what it was using, so a call goes
-on. Who tells the sound server is settled with piece 7.
+**The camera, the microphone and the speakers come back when a session is opened, not when its locked screen comes**
+[OS]. Else Tom's apps would have the camera before he has typed anything. The sound server's manager waits for
+`LockedHint` (piece 1). What the login service hands over itself, a security key, comes with the change. A session that
+locks and stays in front keeps what it was using, so a call goes on.
+
+**An app gets these from the person's sound server alone, and a server that does not let go in 2 s is started again.**
+[OS]
 
 ## 5. What a desktop behind may go on doing
 
@@ -208,9 +215,14 @@ microphone stop until she is back at her desktop: they would show and record Tom
 stays connected, and the others in it see and hear nothing of her. Question 1 is whether Tom would hear them. Nobody is
 warned: Tom is told nothing of a call.
 
-**The person in front should not feel what goes on behind.** Apps behind get a smaller share of the processor and the
-disk. Their compositor and lock program do not, or the change itself gets slow. How, and how much, is measured first
-(T1940). [OS]
+**The person in front should not feel what goes on behind.** [OS]
+
+- **Everything of the person behind gets a smaller share of the processor,** their compositor too. A smaller share for
+  their apps alone does nothing against another person's programs (M, T1940). With a fifth of the usual weight, and both
+  keeping every processor busy, 2.0 processors each became 3.3 in front and 0.66 behind.
+- **It is raised again as the first step of a change,** before "get ready", so that the change is not slow for it.
+- **It counts only while the processor is full.** Otherwise what is behind runs as fast as ever.
+- **A smaller share of the disk** showed no effect in the virtual machine. It is measured again on real hardware.
 
 ## 6. What a desktop behind costs
 
@@ -231,8 +243,9 @@ while they wait for the word. An app that listens to `suspended` does not ask, a
 
 **What it holds in memory,** before any app: about 0.5 GB (E). That is 276 MB for the desktop's parts as one program (M,
 D236), about 134 MB for the lock program (M, the lock page) and the compositor. The lock program stays loaded, as a
-start could fail when memory is full. **What the card's memory holds is not known.** One picture of a 2560 by 1600
-screen is 16 MB (R), and several are kept. Nothing is freed until a figure shows that it matters.
+start could fail when memory is full. Without it a second desktop took 350 to 400 MB, and about 540 MB with its first
+apps (M, T1940), which fits. **What the card's memory holds is not known.** One picture of a 2560 by 1600 screen is 16
+MB (R), and several are kept. Nothing is freed until a figure shows that it matters.
 
 | To measure | How | Where |
 | --- | --- | --- |
@@ -240,7 +253,7 @@ screen is 16 MB (R), and several are kept. Nothing is freed until a figure shows
 | Memory of one, two and three desktops at rest | The sum for each person's slice | Image, then the test PC |
 | Memory of the card, for each program | The kernel's per-program figures (`drm-resident-`, `drm-shared-`; D) | Test PC and laptop |
 | Power, with and without a second desktop at rest behind | The laptop's battery, over half an hour each | Laptop |
-| From the press on a picture to a field that takes keys. Goals (E): 1 s for somebody who is signed in, else 2 s | The two compositors' logs, on one clock | Image, then real machines |
+| From the press on a picture to a field that takes keys. Goals (E): 1 s for somebody who is signed in, else 2 s. The part from the order to the first frame took 0.33 s, nearly all of it in the change of terminal (M, T1940) | The two compositors' logs, on one clock | Image, then real machines |
 
 ## 7. When memory runs out
 
@@ -252,6 +265,9 @@ T1308, T1622).
 2. **Then those in front,** and the person in front gets the dialog of D197. It lists their own apps. All of the others
    is one line, "Another person on this computer", with a size (R, spec 32), and cannot be ended from there.
 3. **Nothing is ended without an answer** (D173), behind either.
+
+**Pausing alone frees nothing:** 206 MB were in use before, and 15 s after (M, T1940). It only stops an app from growing.
+For room, the system also has to push the memory of a paused app into the compressed part (T1622). [OS]
 
 - **What the other finds:** at their return their apps go on by themselves as far as there is room, the one last used
   first. Else they get the same dialog, about theirs.
@@ -330,8 +346,8 @@ that takes is not known. The check has to be seen failing first.
 | --- | --- | --- | --- | --- |
 | 1 | Ours | `LockedHint`, by section 3's table | Two sessions on a virtual card: the hint comes only after a shown frame; a screen added while locking delays it; a killed compositor leaves none | Hosted |
 | 2 | Ours | A desktop behind costs nothing: `suspended`, one word a second, the desktop's own program told, "nobody is there" at once | Ten test apps behind: no picture, at most one wake-up a second, none once all have stopped asking; a program with one thread goes on | Hosted |
-| 3 | [OS] | A terminal for each session. The greeter may come over somebody else's locked session, and when the one in front ends. The right to change sessions is closed to everybody else | Two people signed in; a change of session by another program is refused; with Mei's desktop open the greeter is refused; Mei signs out and it comes; Tom's killed for good behind her changes nothing on the screen | Image |
-| 4 | [OS] | One place that changes who is in front: the numbers, the three words, the way back, the order at a sleep, "not enough memory" | Two picks at once: the second is told "One moment…"; the service killed, and a sleep, at each step: a screen that takes a password is in front after; Tom's compositor stopped: Mei is back within 4 s; one that sets up its screens for 8 s is not sent back | Image |
+| 3 | [OS] | A terminal for each session. The greeter comes when the one in front ends for good. The right to change sessions is closed to everybody else, and the terminal's file is not the person's (T1980) | Two people signed in; a change of session by another program is refused; with Mei's desktop open the greeter is refused; Mei signs out and it comes; Tom's killed for good behind her changes nothing on the screen | Image |
+| 4 | [OS] | One place that changes who is in front, and the greeter over somebody else's locked session: the numbers, the three words, the way back, the order at a sleep, "not enough memory" | Two picks at once: the second is told "One moment…"; the service killed, and a sleep, at each step: a screen that takes a password is in front after; Tom's compositor stopped: Mei is back within 4 s; one that sets up its screens for 8 s is not sent back | Image |
 | 5 | Ours | The compositor's half of 4: asks after a press, learns the three words, takes no key on a screen that nobody picked. The covers' way to another person. The lock key, as section 3 has it | Against a stand-in for the service: no press, no request; a late "right" opens nothing; "open" counts once, behind, and not after "lock" or a sleep; with no lock program somebody else signs in; a full-screen window is gone after the lock key, with each layout, with a service and without | Hosted |
 | 6 | Ours | The lock program's half: the others' pictures, the change of color, a new picture before a change, the words | Pictures against the approved ones; with the clock an hour further on while it was behind, its first picture has the right time | Hosted |
 | 7 | [OS] | Devices follow the front, the camera and the microphone only once opened. The sound as question 1 is answered | An app with camera, microphone and sound open, and one that opens them behind: each is without them; with the locked screen in front still | Image, then a laptop |

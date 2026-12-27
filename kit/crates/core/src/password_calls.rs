@@ -83,8 +83,8 @@ impl Field {
 /// A call as the interface asks for it, with its password fields in the place of what they hold.
 pub struct PasswordCall {
     listed: &'static Listed,
-    /// In the list's order.
-    fields: Vec<(Typed, Field)>,
+    /// In the list's order. Of each, its field, and after it those that have to hold the same.
+    fields: Vec<(Typed, Vec<Field>)>,
     /// The other parameters, as they follow a password's in the message: each with a comma before it.
     others: String,
 }
@@ -92,7 +92,7 @@ pub struct PasswordCall {
 /// Why nothing went out.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Unsent {
-    /// A field is empty or gone, its time has run out, or another has the same password.
+    /// A field is empty or gone, its time has run out, or the app's side and the tree do not have the same ones.
     NoPassword,
     /// A field and those that repeat it do not hold the same, or a new password has none that does.
     NotSame,
@@ -106,17 +106,18 @@ pub type Done = Box<dyn FnOnce(Result<OwnedFd, Unsent>) + Send>;
 
 impl PasswordCall {
     /// `method`: with its interface's name. `others`: the other parameters, a JSON object. `fields`: each
-    /// password's parameter and its field, if that is one. Or what the app did wrong, in which nothing it
-    /// gave is repeated but names.
-    pub fn new(method: &str, others: &str, fields: &HashMap<String, Option<Field>>) -> Result<PasswordCall, String> {
+    /// password's parameter and its field, and after it those that have to hold the same, if all are fields. Or
+    /// what the app did wrong, in which nothing it gave is repeated but names.
+    pub fn new(method: &str, others: &str, fields: &HashMap<String, Option<Vec<Field>>>) -> Result<PasswordCall, String> {
         let is_it = |l: &&Listed| method.strip_prefix(l.interface).and_then(|m| m.strip_prefix('.')) == Some(l.method);
         let listed = CALLS.iter().find(is_it).ok_or("this call takes no password (kit_core::password_calls)")?;
         let others: Map<String, Value> = serde_json::from_str(others).map_err(|_| "the parameters are not an object")?;
         if let Some(Typed { name, .. }) = listed.passwords.iter().find(|p| others.contains_key(p.name)) {
             return Err(format!("{method}: `{name}` is a password, which is given as the field's own (usePassword)"));
         }
-        let found: Vec<_> = listed.passwords.iter().filter_map(|&p| Some((p, (*fields.get(p.name)?)?))).collect();
-        let is_each_its_own = found.iter().enumerate().all(|(n, (_, field))| found[..n].iter().all(|(_, other)| other.id != field.id));
+        let given = |p: &Typed| fields.get(p.name)?.clone().filter(|alike| !alike.is_empty());
+        let found: Vec<_> = listed.passwords.iter().filter_map(|p| Some((*p, given(p)?))).collect();
+        let is_each_its_own = found.iter().enumerate().all(|(n, (_, alike))| found[..n].iter().all(|(_, other)| other[0].id != alike[0].id));
         if found.len() != listed.passwords.len() || found.len() != fields.len() || !is_each_its_own {
             let names: Vec<_> = listed.passwords.iter().map(|p| p.name).collect();
             return Err(format!("{method}: its passwords are {}, each with a field of its own", names.join(", ")));
@@ -130,12 +131,13 @@ impl PasswordCall {
 
     /// One of its fields: the others are in the same window.
     pub fn first_field(&self) -> Field {
-        self.fields[0].1
+        self.fields[0].1[0]
     }
 
-    /// Sends it, with what each field holds, and waits for nothing: a service whose queue is full is
-    /// `EAGAIN`. `text_of`: not nothing, and told whether the field needs one that repeats it.
-    pub fn send<'a>(&self, text_of: impl Fn(Field, bool) -> Result<&'a str, Unsent>) -> Result<OwnedFd, Unsent> {
+    /// Sends it, with what each password's field holds, and waits for nothing: a service whose queue is full
+    /// is `EAGAIN`. `text_of`: what a field and those after it all hold, and not nothing. It is told whether
+    /// there has to be one after it.
+    pub fn send<'a>(&self, text_of: impl Fn(&[Field], bool) -> Result<&'a str, Unsent>) -> Result<OwnedFd, Unsent> {
         // For the behaviour checks' build only: the socket of a stand-in.
         #[cfg(feature = "test-hooks")]
         if let Some(path) = std::env::var_os("KIT_TEST_PASSWORD_SOCKET") {
@@ -144,9 +146,9 @@ impl PasswordCall {
         self.send_to(Path::new(self.listed.socket), text_of)
     }
 
-    fn send_to<'a>(&self, socket: &Path, text_of: impl Fn(Field, bool) -> Result<&'a str, Unsent>) -> Result<OwnedFd, Unsent> {
+    fn send_to<'a>(&self, socket: &Path, text_of: impl Fn(&[Field], bool) -> Result<&'a str, Unsent>) -> Result<OwnedFd, Unsent> {
         let mut block = Zeroizing::new([0; MAX_CALL_BYTES + 1]);
-        let texts = self.fields.iter().map(|&(p, field)| Ok((p.name, text_of(field, p.is_twice)?))).collect::<Result<Vec<_>, Unsent>>()?;
+        let texts = self.fields.iter().map(|(p, alike)| Ok((p.name, text_of(alike, p.is_twice)?))).collect::<Result<Vec<_>, Unsent>>()?;
         let length = self.write(&texts, &mut block[..]).ok_or(Unsent::TooLong)?;
         let connection = connect(socket).map_err(|e| Unsent::NoConnection(e.raw_os_error().unwrap_or(0)))?;
         Ok(hand_over(connection, &block[..length]).into())
@@ -224,9 +226,9 @@ mod tests {
 
     const SET: &str = "com.rougeos.Accounts.SetPassword";
 
-    /// Each with the key 7 above its node's number.
-    fn fields(fields: &[(&str, f64)]) -> HashMap<String, Option<Field>> {
-        fields.iter().map(|&(name, id)| (name.to_owned(), Field::new(id, id + 7.0))).collect()
+    /// Each with the key 7 above its node's number, and none that has to hold the same.
+    fn fields(fields: &[(&str, f64)]) -> HashMap<String, Option<Vec<Field>>> {
+        fields.iter().map(|&(name, id)| (name.to_owned(), Field::new(id, id + 7.0).map(|field| vec![field]))).collect()
     }
 
     fn set(others: &str) -> PasswordCall {
@@ -234,8 +236,8 @@ mod tests {
     }
 
     /// Only the new password is one that needs its repetition.
-    fn typed(field: Field, is_twice: bool) -> Result<&'static str, Unsent> {
-        assert_eq!(field, if is_twice { Field { id: 8, key: 15 } } else { Field { id: 7, key: 14 } });
+    fn typed(alike: &[Field], is_twice: bool) -> Result<&'static str, Unsent> {
+        assert_eq!(alike, [if is_twice { Field { id: 8, key: 15 } } else { Field { id: 7, key: 14 } }]);
         Ok(if is_twice { "é\"\\j" } else { "mzkq" })
     }
 
@@ -295,6 +297,9 @@ mod tests {
             assert!(refused(SET, "{}", &[both[0], ("new_password", number)]).contains("each with a field"), "{number}");
         }
         assert_eq!([Field::new(8.0, 8.5), Field::new(8.0, 0.0), Field::new(8.0, 9007199254740992.0)], [None; 3]);
+        let mut none = fields(&both);
+        none.insert("new_password".to_owned(), Some(vec![]));
+        assert!(PasswordCall::new(SET, "{}", &none).err().unwrap().contains("each with a field"));
         // Given as a text it is not sent, and not repeated.
         let said = refused(SET, r#"{"password":"mzkqvwpx"}"#, &both);
         assert!(said.contains("`password` is a password") && !said.contains("mzkq"));
@@ -308,7 +313,7 @@ mod tests {
         let place = Place::new("none");
         let service = UnixListener::bind(&place.0).unwrap();
         service.set_nonblocking(true).unwrap();
-        let sent = |others: &str, new: Result<&'static str, Unsent>| set(others).send_to(&place.0, |field, _| if field.id == 7 { Ok("m") } else { new });
+        let sent = |others: &str, new: Result<&'static str, Unsent>| set(others).send_to(&place.0, |alike, _| if alike[0].id == 7 { Ok("m") } else { new });
         assert_eq!(sent("{}", Err(Unsent::NoPassword)).unwrap_err(), Unsent::NoPassword);
         assert_eq!(sent("{}", Err(Unsent::NotSame)).unwrap_err(), Unsent::NotSame);
         // To the byte: 4,096 and the zero go in.
@@ -478,14 +483,14 @@ mod tests {
             let method = request["method"].as_str().unwrap();
             let (passwords, others): (Map<_, _>, Map<_, _>) = request["parameters"].as_object().unwrap().clone().into_iter().partition(|(name, _)| is_password(name));
             let typed: Vec<(String, String)> = passwords.into_iter().map(|(name, value)| (name, decoded(value.as_str().unwrap()))).collect();
-            let fields = typed.iter().zip(1..).map(|((name, _), id)| (name.clone(), Some(Field { id, key: 9 }))).collect();
+            let fields = typed.iter().zip(1..).map(|((name, _), id)| (name.clone(), Some(vec![Field { id, key: 9 }]))).collect();
             let call = PasswordCall::new(method, &Value::Object(others).to_string(), &fields);
             if typed.is_empty() {
                 assert!(call.is_err(), "{method}");
                 continue;
             }
             let call = call.unwrap();
-            let texts: Vec<_> = call.fields.iter().map(|&(p, field)| (p.name, typed[field.id as usize - 1].1.as_str())).collect();
+            let texts: Vec<_> = call.fields.iter().map(|(p, alike)| (p.name, typed[alike[0].id as usize - 1].1.as_str())).collect();
             let mut block = [0; MAX_CALL_BYTES + 1];
             let length = call.write(&texts, &mut block).unwrap();
             assert_eq!(serde_json::from_slice::<Value>(&block[..length - 1]).unwrap(), *request, "{}", example["name"]);

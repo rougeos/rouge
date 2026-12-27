@@ -204,20 +204,22 @@ fn a_password_is_never_in_the_tree() {
     t.input_edited(3, "a");
     t.apply(Op::Patch { id: 3, changes: props(json!({"password": {"key": 7}})), classes: None }).unwrap();
     assert_eq!((t.take_effects(), t.inputs[&3].value.as_str()), (vec![Effect::ClearPassword(3), Effect::InputConfigured(3)], ""));
-    assert!(t.is_only_field(2, 8) && !t.is_only_field(2, 7) && !t.is_only_field(4, 8) && !t.is_only_field(9, 8));
-    // Two with the same password are the app's mistake: the newer one is repeated, and neither is its only one.
+    let alike = |t: &Tree, id: u32| {
+        let mut all: Vec<_> = t.alike(id).iter().map(|f| (f.id, f.key)).collect();
+        all.sort();
+        all
+    };
+    // Two with the same password are the app's mistake: the newer one is repeated, and both have to be alike.
     assert_eq!(t.repeated_by(2), Some(3));
-    assert!(!t.is_only_field(1, 7) && !t.is_only_field(3, 7));
-    // Two that repeat one: whichever is asked about, it is about all three.
+    assert_eq!([1, 2, 3, 4, 9].map(|id| alike(&t, id)), [vec![(1, 7), (2, 8), (3, 7)], vec![(1, 7), (2, 8), (3, 7)], vec![(1, 7), (2, 8), (3, 7)], vec![], vec![]]);
+    // Two that repeat one: whichever is asked about, it is about all three, and about those left when that one has gone.
     let mut t = Tree::default();
     let asked = r#"[["c",1,"input",{"password":{"key":7}}],["c",2,"input",{"password":{"key":8,"repeats":7}}],["c",3,"input",{"password":{"key":9,"repeats":7}}],["c",4,"input",{"password":{"key":10}}]]"#;
     apply(&mut t, asked);
-    let same_as = |id: u32| {
-        let mut others: Vec<u32> = t.repetitions(id).collect();
-        others.sort();
-        others
-    };
-    assert_eq!([1, 2, 3, 4].map(same_as), [vec![2, 3], vec![1, 3], vec![1, 2], vec![]]);
+    let three = vec![(1, 7), (2, 8), (3, 9)];
+    assert_eq!([1, 2, 3, 4].map(|id| alike(&t, id)), [three.clone(), three.clone(), three, vec![(4, 10)]]);
+    apply(&mut t, r#"[["a",0,1,0],["d",0,1]]"#);
+    assert_eq!([1, 2, 3].map(|id| alike(&t, id)), [vec![], vec![(2, 8), (3, 9)], vec![(2, 8), (3, 9)]]);
 }
 
 // What a field does with spelling (`spelling`: absent is off, `check`, `correct`), and a secure

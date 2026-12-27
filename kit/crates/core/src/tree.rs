@@ -14,6 +14,7 @@ use std::sync::Arc;
 
 use serde_json::{Map, Value};
 
+use crate::password_calls::Field;
 use crate::props::{Password, Props, WindowProps};
 use crate::protocol::{FieldEdit, Kind, Op};
 use crate::role::Role;
@@ -827,17 +828,13 @@ impl Tree {
         self.password_field(self.inputs.get(&id)?.password?.repeats?)
     }
 
-    /// Those that have to hold the same as password field `id`: the one it repeats, or itself, is the first,
-    /// and every other repeats that.
-    pub fn repetitions(&self, id: NodeId) -> impl Iterator<Item = NodeId> {
-        let first = self.repeated_by(id).unwrap_or(id);
-        self.inputs.keys().copied().filter(move |&other| other != id && (other == first || self.repeated_by(other) == Some(first)))
-    }
-
-    /// Whether input `id` is the field of password `key`, and the only one: two are the app's mistake.
-    pub fn is_only_field(&self, id: NodeId, key: u64) -> bool {
-        let mut fields = self.inputs.iter().filter(|(_, i)| i.password.is_some_and(|p| p.key == key));
-        fields.next().is_some_and(|(first, _)| *first == id) && fields.next().is_none()
+    /// Every field that has to hold the same as password field `id`, itself among them: those of the password
+    /// that it repeats, or of its own, and those of the passwords that repeat that one.
+    pub fn alike(&self, id: NodeId) -> Vec<Field> {
+        let Some(asked) = self.inputs.get(&id).and_then(|i| i.password) else { return vec![] };
+        let first = asked.repeats.unwrap_or(asked.key);
+        let is_alike = |p: &Password| p.key == first || p.repeats == Some(first);
+        self.inputs.iter().filter_map(|(&id, i)| i.password.filter(is_alike).map(|p| Field { id, key: p.key })).collect()
     }
 
     /// Whether this node takes the person's edits: an input, not one that is disabled.

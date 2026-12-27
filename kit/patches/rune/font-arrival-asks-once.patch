@@ -1,3 +1,21 @@
+Subject: [PATCH] runtime: a font that arrives asks for one frame, not one a turn
+
+A runtime whose text is behind the fonts asked for a frame at every turn of the loop until it
+committed one. A covered window commits nothing, so the loop never rested. The runtime now keeps
+which change of the fonts it asked for, and asks once for each.
+---
+ changelog/unreleased/2026-12-27-font-arrival-asks-once.md | 1 +
+ crates/rune-runtime/src/runtime/commit.rs                 | 4 ++++
+ crates/rune-runtime/src/runtime/font_families.rs          | 3 ++-
+ 3 files changed, 7 insertions(+), 1 deletion(-)
+
+diff --git a/changelog/unreleased/2026-12-27-font-arrival-asks-once.md b/changelog/unreleased/2026-12-27-font-arrival-asks-once.md
+new file mode 100644
+index 000000000..e5b993fad
+--- /dev/null
++++ b/changelog/unreleased/2026-12-27-font-arrival-asks-once.md
+@@ -0,0 +1 @@
++- **A font that arrives while a window is covered asks for one frame.** The window commits nothing while it is covered, so it asked again at every turn of the loop.
 diff --git a/crates/rune-runtime/src/runtime/commit.rs b/crates/rune-runtime/src/runtime/commit.rs
 index f5487ec88..db2b630f1 100644
 --- a/crates/rune-runtime/src/runtime/commit.rs

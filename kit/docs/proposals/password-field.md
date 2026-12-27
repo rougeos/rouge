@@ -46,6 +46,7 @@ const change = async () => {
 - **A handle holds nothing.** Logged, saved or sent elsewhere it is two booleans.
 - **One field for one handle, and for good.** Another password, or an ordinary field in its place, has its own `key`.
   Of two fields with one handle the older is emptied, and no call goes out. One that repeats is itself not repeated.
+  A call in the very turn that takes a repetition off the page may end as `noPassword`. The next one goes.
 - **`TextInput` with `isSecure` stays,** for an app that needs the text itself: a mail server's password.
 
 ## 2. Where the text is, from the key to the service
@@ -80,13 +81,13 @@ ordinary memory: it is wiped, but not locked, so once swap on the disk is on (D1
    ([`password_calls.rs`](../../crates/core/src/password_calls.rs)): the socket, the method, which parameters are
    passwords, and which are new.** No app adds to it. Not on it, a password missing or given as a text: it rejects.
 3. **It asks its own fields what there is to send,** never the handle. An empty field, or one that has left, is
-   `noPassword`. All that repeat it have to hold the same then, and a new password needs one that does: else `notSame`,
-   whether or not the app looked. On Linux a letter typed after Return waits until the call is out
-   ([threads.md](../threads.md)). On macOS nothing waits, and such a letter may be in it, or end it as `notSame`.
+   `noPassword`, as is any field there beside those that the handles have. All that repeat it have to hold the same
+   then, and a new password needs one that does: else `notSame`, whether or not the app looked. On Linux a letter typed
+   after Return waits until the call is out ([threads.md](../threads.md)). On macOS it may be in it, or end it as `notSame`.
 4. On the thread that draws, in one go: it writes the message into the block, connects to the list's socket, sends
    it in one piece and wipes the block. **It goes out once or not at all:** a service with a full queue is `busy`.
-5. The connection goes to JavaScript: [`serviceCall.ts`](../../packages/system/src/serviceCall.ts) reads the answer.
-   Only an error that says by its name that nothing was done is `refused`. Any other, or no answer, is `notKnown`.
+5. In JavaScript [`serviceCall.ts`](../../packages/system/src/serviceCall.ts) reads the answer. Without an error it is
+   `done`, even with `null` parameters; with one whose name says that nothing was done, `refused`; else `notKnown`.
 
 - **A call takes as long as the service needs,** minutes for a removal, with no limit of ours. If the page or its window
   goes meanwhile, the text is wiped with its field, the call goes on, and its end is still told.
@@ -126,10 +127,10 @@ prints and saves as nothing, and only `<RecoveryKeyText of={key}>` opens it.
 
 ## 6. macOS, and other Linux desktops
 
-- **The field, the handle and the wiping are the same.** There is no service of ours: `refused`, `noService`.
+- **The field, the handle and the wiping are the same.** There is no service of ours: `noService`, as for a full queue on macOS.
 - **macOS:** while the field has the keyboard, the system keeps the keys from other programs (read in the renderer).
-  Accents are not tried there, and in doubt: the system's text input is off in a secure field. A program started in
-  the moment a connection is made has it too: it is marked as ours alone in a second step there.
+  An accent by a key of its own works there. One by a dead key does not, as in the system's own password fields, and
+  leaves a letter too many. A program started in the moment a connection is made has it too: marking it takes a second step.
 - **Another Linux desktop:** swap may be on the disk, programs may read each other's memory; on X11 all see every key.
 
 ## 7. Settled with the base and the apps
@@ -145,6 +146,5 @@ prints and saves as nothing, and only `<RecoveryKeyText of={key}>` opens it.
 ## 8. The order, each piece landing alone (both outside readers for 1 and 2)
 
 1. The field, the handle, the wiping and the guard of the keys, with the memory search as a check.
-2. The list and the sending, held to the service's own interface file and its examples, with a stand-in service that
-   only a build for checks can name.
+2. The list and the sending, held to the service's own interface file and its examples. Only the checks have a stand-in.
 3. As T1813's stages come: Settings' password page, adding a person, the administrator's switch, the recovery key.
