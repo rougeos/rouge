@@ -5977,11 +5977,11 @@ mod root {
         let other = create("wb", 1 << 30);
         let vk = create("wa", 6 << 30);
         sign_in("wa", &vk).unwrap();
-        let unmarked = || {
+        // Nothing of a refusal: the passes do not leave the folder alone.
+        let unrefused = |what: &str| {
             let o = opened("wa");
             let f = o.refusal();
-            // Marked, so that a pass grows it by a piece; not left alone.
-            assert!(f.mark && f.wait == Duration::ZERO, "a shrink stopped for a request was taken as refused");
+            assert!(f.at.is_none() && f.wait == Duration::ZERO, "{what}: a shrink stopped for a request was taken as refused");
         };
         // The pass, with a shrink of wa's folder due, once it is in it.
         let pass = || {
@@ -6010,10 +6010,14 @@ mod root {
             // And, the partition being full, the line about the mark.
             assert_eq!(done.first().map(String::as_str), Some("wa: shrink stopped for a request that waits"), "{what}");
             assert!(done[1..].iter().all(|l| l.starts_with("wa: new files may be refused")), "{what}: {done:?}");
-            unmarked();
+            unrefused(what);
             (what.to_string(), took, limit)
         };
         let mut results = vec![timed("sign-in", 5.0, pass(), &mut || drop(sign_in("wb", &other).unwrap()))];
+        // Marked, so that a pass grows it by a piece: the partition is full,
+        // so none has yet. (A creation takes room back, and the pass it stopped
+        // may then have grown the folder already, which ends the mark.)
+        assert!(opened("wa").refusal().mark, "a shrink stopped for a request left no mark");
         sign_out("wb");
         results.push(timed("creation", 7.0, pass(), &mut || drop(create("wc", 1 << 30))));
         // With no pass under way, and the partition a little above its
