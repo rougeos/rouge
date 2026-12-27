@@ -842,6 +842,10 @@ pub enum Event {
     /// start or a power cut.
     #[serde(rename = "closing")]
     Closing { reason: ClosingReason },
+    /// The person's key for shortcuts changed (D257): what the app asked of the module's
+    /// `isCommandLogo` has another answer now, and what shows a shortcut is drawn again.
+    #[serde(rename = "commandkey")]
+    CommandKey,
     /// The scale of the display the app's window (or its shell surface) is on, in pixels a point,
     /// 1.5 included: sent when it changes, and as the app connects when it is known already and
     /// not 1, which is what an app takes it to be until told. `root`: the surface it is of, by its
