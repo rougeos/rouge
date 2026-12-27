@@ -5,6 +5,7 @@
 use crate::hold::{self, Clocks, Rule};
 use crate::bus::{self, Errand};
 use crate::halves::{is_of, Halves, Part, Task, Word};
+use crate::languages;
 use crate::open;
 use crate::sources;
 use crate::wire::{Ask, By, Call, Job, JobKind, JobStep, Or, Reason, Setting, Updates, WatchAnswer};
@@ -25,6 +26,7 @@ const JOBS: &str = "jobs";
 const UPDATES: &str = "updates";
 const ROUND: &str = "round";
 const HELD: &str = "held";
+const LANGUAGES: &str = "languages";
 const FILE_MAX: usize = 4 << 20;
 /// Between two rounds of the service's own updates.
 const DAY: Duration = Duration::from_secs(24 * 3600);
@@ -119,6 +121,14 @@ struct SavedJob {
     by: By,
 }
 
+/// The languages that the person's account had when they were last seen to, and
+/// those of them that Flatpak fetches because of it.
+#[derive(Default, Serialize, Deserialize)]
+struct Spoken {
+    chosen: Vec<String>,
+    ours: Vec<String>,
+}
+
 struct Board {
     /// In the order they were made, the newest last.
     entries: Vec<Entry>,
@@ -191,6 +201,8 @@ fn now() -> u64 {
 
 pub struct Jobs {
     board: Mutex<Board>,
+    /// Held while a round is made, or made due.
+    rounds: Mutex<()>,
     changed: Condvar,
     worker: Arc<Worker>,
     halves: Halves,
@@ -248,6 +260,7 @@ impl Jobs {
         };
         Jobs {
             board: Mutex::new(Board { entries, updates, pulled: saved.pulled, is_unclean, pull: None, round: None, given: 0, held, uses: Held::new(), cut: None }),
+            rounds: Mutex::new(()),
             changed: Condvar::new(),
             worker,
             halves,
@@ -264,8 +277,20 @@ impl Jobs {
         }
     }
 
-    /// The thread that runs the jobs, and the one that makes the service's own.
-    pub fn begin(self: &Arc<Self>) -> std::io::Result<()> {
+    /// The thread that runs the jobs, and those that make the service's own.
+    pub fn begin(self: &Arc<Self>, uid: u32) -> std::io::Result<()> {
+        self.run()?;
+        let jobs = self.clone();
+        std::thread::Builder::new().name("languages".into()).spawn(move || {
+            std::thread::sleep(FIRST_LOOK);
+            let e = languages::follow(languages::ACCOUNTS.as_ref(), &format!("{uid}.json"), &|chosen| jobs.fetch_languages(chosen, now()));
+            eprintln!("rouge-apps: a new language's files come with the daily updates only, the account is not watched: {e}");
+        })?;
+        Ok(())
+    }
+
+    /// The same without the account.
+    pub fn run(self: &Arc<Self>) -> std::io::Result<()> {
         let (runner, clock) = (self.clone(), self.clone());
         std::thread::Builder::new().name("jobs".into()).spawn(move || runner.run_all())?;
         std::thread::Builder::new().name("clock".into()).spawn(move || clock.make_rounds())?;
@@ -933,8 +958,45 @@ impl Jobs {
         }
     }
 
+    /// The person's account has these languages; none: the computer's holds. If
+    /// they are others than the last time, Flatpak is to fetch them, and a round
+    /// is due at once: it fetches what the installed apps lack, by its own
+    /// rules. Where those say no it stays due, over a restart too.
+    pub fn fetch_languages(&self, chosen: Vec<String>, now: u64) {
+        // One that cannot be read is written anew.
+        let spoken: Spoken = state::load(&self.state, LANGUAGES, FILE_MAX).ok().flatten().and_then(|b| serde_json::from_slice(&b).ok()).unwrap_or_default();
+        if spoken.chosen == chosen {
+            return;
+        }
+        let ours = match self.worker.answer(&Call::Speak { before: spoken.ours, now: chosen.clone() }, &|_| {}) {
+            Said::Speaks(ours) => ours,
+            said => return eprintln!("rouge-apps: the languages {chosen:?} are not fetched: {said:?}"),
+        };
+        let is_new = !chosen.is_empty();
+        {
+            let _rounds = self.rounds.lock().unwrap_or_else(PoisonError::into_inner);
+            // One that the person asked for may have asked the sources before.
+            let is_asking = |board: &mut Board| board.entries.iter().any(|e| e.is_active() && e.ask == Ask::All);
+            let mut board = self.changed.wait_while(self.lock(), is_asking).unwrap_or_else(PoisonError::into_inner);
+            // Written down last: a service that dies before begins again.
+            let save = |name: &str, what: Vec<u8>| state::save(&self.state, name, &what, FILE_MAX);
+            let noted = serde_json::to_vec(&Spoken { chosen, ours }).unwrap_or_default();
+            let due = if is_new { save(ROUND, b"0".into()) } else { Ok(()) };
+            if let Err(e) = due.and_then(|()| save(LANGUAGES, noted)) {
+                return eprintln!("rouge-apps: the languages are not written down: {e}");
+            }
+            if is_new {
+                board.round = None;
+            }
+        }
+        if is_new {
+            self.make_round(now);
+        }
+    }
+
     /// Whether a round was begun.
     pub fn make_round(&self, now: u64) -> bool {
+        let _rounds = self.rounds.lock().unwrap_or_else(PoisonError::into_inner);
         // One that cannot be read may be the person's no.
         if self.setting().0 != Ok(Updates::On) || self.is_paused() {
             return false;

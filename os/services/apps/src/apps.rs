@@ -161,6 +161,22 @@ impl Apps {
         Ok((apps.into_iter().collect(), shared.iter().map(|i| i.piece.id.clone()).collect()))
     }
 
+    /// Has Flatpak fetch these languages besides those of the session, and no
+    /// longer the ones that were asked for `before`. Those that the person set
+    /// stay. Gives the ones that are now there by this.
+    pub fn speak(&self, before: &[String], now: &[String]) -> Result<Vec<String>, Reason> {
+        let because = |e| failed("the languages to fetch", &e);
+        let installation = self.open()?;
+        let set = installation.extra_languages().map_err(because)?;
+        let theirs: Vec<String> = set.iter().filter(|l| !before.contains(l)).cloned().collect();
+        let ours: Vec<String> = now.iter().filter(|l| !theirs.contains(l)).cloned().collect();
+        let all = [theirs, ours.clone()].concat();
+        if all != set {
+            installation.set_extra_languages(&all).map_err(because)?;
+        }
+        Ok(ours)
+    }
+
     /// Whether a change can be asked for, from what the machine knows, and the
     /// source that it is about.
     pub fn may(&self, ask: &Ask) -> Result<String, Reason> {
