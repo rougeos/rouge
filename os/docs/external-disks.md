@@ -23,6 +23,10 @@ Task T2034. How Files and the desktop see the disks that a person plugs in, open
 
 **Show what the file says, never what a reply said.** The file comes before the reply, so after a lost reply it tells how things are.
 
+**An older end is not the answer.** A reader that stays plugged in keeps its last entry in `ejected`, `done` too. Remember its `eject` number before asking: only a higher one can be the end of what was asked. With no `closing` and no higher number, say that it is not known how it ended.
+
+**`done` holds until a volume of the disk is opened again.** The entry stays, and `disks` has the volume as `opening` or `open`: then the disk is not to be taken out.
+
 **No file means "not known",** not "no disks".
 
 ## Three numbers
@@ -66,7 +70,7 @@ One file goes through the document portal, as from anywhere else. An app gets no
 - **A disk belongs to whoever opened one of its volumes first,** with all of them, until they are closed. Others see that it is in use, and by whom.
 - **After a sign-out** the volumes are closed by the service. The sign-out does not wait for that, so the next person may find the disk `closing`.
 - **After a sleep** it depends on the port. Where it kept its power, the disk is the same one and stays open. Where it lost it, an open disk is gone and comes back as a new attachment, and `vanished` says `during_sleep`. Seen so far: the first on one real computer, with a virtual USB drive (`s2idle`); the second in a virtual machine. Not tried: a laptop, or a real stick on a port that loses its power.
-- **When the service starts again,** `ejected` and `vanished` begin empty, and an open volume gets another `opening`. A disk that is there with neither `closing` nor an entry in `ejected` after a lost reply: say that it is not known how its eject ended.
+- **When the service starts again,** `ejected` and `vanished` begin empty, and an open volume gets another `opening`.
 
 ## What is not there
 

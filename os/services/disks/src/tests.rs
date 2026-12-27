@@ -241,8 +241,9 @@ impl Base for Rc<Fake> {
         self.world.borrow().kept.clone()
     }
 
+    /// As the real one: it goes up with the time.
     fn first_number(&self) -> u64 {
-        1000
+        1000 + self.began.elapsed().as_micros() as u64
     }
 
     fn say(&self, uid: u32, state: Option<&State>) {
@@ -821,6 +822,44 @@ fn a_sign_out_that_cannot_close() {
         sleep(Duration::from_secs(60)).await;
         assert_eq!(t.done(), Vec::<String>::new());
         assert_eq!(t.states(ANN), [VolumeState::Open]);
+    });
+}
+
+/// A reader stays, and so does the last end of what was in it. Only a higher
+/// number is a newer one.
+#[test]
+fn each_eject_has_a_higher_number() {
+    trial(|| async {
+        let mut t = Trial::new(vec![base::Disk { switch: None, ..stick(41, "sda", &["EOS"]) }]);
+        let mut last = 0;
+        for step in ["done", "done again", "busy", "failed", "failed again", "started again", "done after it"] {
+            if step == "started again" {
+                t = Trial::start(t.fake.clone());
+                t.change(|_| {}).await;
+                assert!(t.file(ANN).ejected.is_empty());
+            }
+            opened(t.open(ANN, "boot-41-p1").await);
+            t.change(|w| {
+                w.held_until = BTreeMap::from([("sda1".into(), Instant::now() + Duration::from_secs(if step == "busy" { 60 } else { 0 }))]);
+                w.refuses_closing = if step.starts_with("failed") { BTreeSet::from(["sda1".into()]) } else { BTreeSet::new() };
+            })
+            .await;
+            let eject = match (t.eject(ANN, "boot-41").await, step) {
+                (Reply::NotEjected { eject, end: Ended::Busy, .. }, "busy") | (Reply::NotEjected { eject, end: Ended::Failed, .. }, "failed" | "failed again") => eject,
+                (Reply::Ejected { eject, .. }, _) if !step.starts_with("failed") && step != "busy" => eject,
+                (reply, _) => panic!("{step}: {reply:?}"),
+            };
+            assert!(eject > last, "{step}");
+            let ejected = t.file(ANN).ejected;
+            assert_eq!(ejected.iter().map(|e| e.eject).collect::<Vec<_>>(), [eject], "{step}: and only the last is there");
+            last = eject;
+            if step == "busy" {
+                sleep(Duration::from_secs(60)).await;
+            }
+        }
+        // It stays when a volume is opened again: the disks say that.
+        opened(t.open(ANN, "boot-41-p1").await);
+        assert_eq!((t.states(ANN), t.file(ANN).ejected[0].end), (vec![VolumeState::Open], Ended::Done));
     });
 }
 

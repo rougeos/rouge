@@ -15,9 +15,18 @@
 # what the call did, or something newer. So show what the file says, never what
 # a reply said. After a reply that was lost, read the file:
 #   Open: the volume is `open`, or it is not
-#   Eject: the disk has `closing`, or `ejected` has its end. Neither: the
-#     service has started again since, and it is not known how it ended
+#   Eject: the disk has `closing`, or `ejected` has its end
 # Both calls may be sent again: see there.
+#
+# An end in `ejected` that was there before the call is not the call's end: a
+# reader that stays plugged in keeps its last one. So before Eject, remember the
+# `eject` that the file has for this attachment. Each further eject of it has a
+# higher number, and only a higher one can be the answer. With no `closing` and
+# no such end, it is not known how it ended, whatever an older one says. (The
+# service may have started again since.)
+#
+# A newer end tells how the disk is, until a volume of it is opened again:
+# `disks` says that. It does not tell who asked for it.
 #
 # Who may call: a person's programs outside a sandbox. The kernel says who
 # calls.
