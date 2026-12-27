@@ -1327,6 +1327,9 @@ name = "kit-web"
 version = "0.0.1"
 dependencies = [
  "kit-core",
+ "libc",
+ "serde",
+ "serde_json",
 ]
 
 [[package]]
@@ -1336,6 +1339,7 @@ dependencies = [
  "cef",
  "kit-core",
  "kit-web",
+ "libc",
  "objc2",
 ]
 
@@ -3163,6 +3167,7 @@ dependencies = [
  "kit-core",
  "kit-web",
  "kit-web-cef",
+ "libc",
  "serde_json",
 ]
 

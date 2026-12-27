@@ -52,6 +52,16 @@ Format it as you draw, or draw `Shortcut`; a component that formats it itself ca
 
 ## 2026-12-27
 
+- **Act: `WebView` is in a package of its own, `@rouge-kit/web`** (T2054). Import it, `WebViewHandle` and
+  `WebViewState` from there and no longer from `@rouge-kit/react`, and name the package in `package.json`.
+  An app that shows no page has nothing of it. `label` takes a message too, and is "Web page" in the
+  person's language without one. `className` and `style` go to the box around the page. `src` is the first
+  address, not the present one: an app that gives it what `onStateChange` tells visits each page again
+  ([web-view.md](web-view.md#in-react)).
+- **New: a page that stopped, or does not answer, says so** (T2054). `WebView` shows a notice with a
+  Reload button over the last picture, and the rest of the window goes on. Its look is a proposal. On
+  Linux the engine is a program of its own, named by `KIT_WEB_ENGINE` until it has a package
+  ([web-view.md](web-view.md#the-engine-in-a-program-of-its-own)).
 - **New. What the person said each app may do follows changes: `answers.list` in `@rouge-kit/system`**
   (T1744; [README](../packages/system/README.md#calling-a-service-of-the-systems)). Read it with
   `useSystemValue`; it is read again after another window's or the desktop's change, and after your
