@@ -217,7 +217,7 @@ impl Video {
     }
 
     /// The decoder's controls for the stateless formats ("VIDIOC_QUERYCTRL").
-    pub fn abilities(&self) -> BTreeMap<u32, Ability> {
+    pub fn abilities(&self, menus: &[u32]) -> BTreeMap<u32, Ability> {
         const STATELESS: std::ops::Range<u32> = 0x00a4_0000..0x00a5_0000;
         let mut found = BTreeMap::new();
         let mut id = STATELESS.start;
@@ -233,23 +233,35 @@ impl Video {
                 break;
             }
             id = query.id;
-            if query.flags & CTRL_FLAG_DISABLED != 0 {
-                continue;
-            }
-            let is_list = query.flags & CTRL_FLAG_DYNAMIC_ARRAY != 0;
-            let ability = Ability {
-                minimum: query.minimum,
-                maximum: query.maximum,
-                choices: if query.kind == CTRL_TYPE_MENU {
-                    self.choices(&query)
-                } else {
-                    Vec::new()
-                },
-                entries: if is_list { query.sizes[0] } else { query.elements },
+            found.extend(self.ability(&query));
+        }
+        // By their names, not from a walk: the class they are in holds the encoders' controls too.
+        for menu in menus {
+            let mut query = QueryExtControl {
+                id: *menu,
+                ..Default::default()
             };
-            found.insert(id, ability);
+            // SAFETY: QUERY_EXT_CTRL's structure.
+            if unsafe { ask(self.file.as_fd(), QUERY_EXT_CTRL, &mut query) }.is_ok() {
+                found.extend(self.ability(&query));
+            }
         }
         found
+    }
+
+    fn ability(&self, query: &QueryExtControl) -> Option<(u32, Ability)> {
+        let is_list = query.flags & CTRL_FLAG_DYNAMIC_ARRAY != 0;
+        let ability = || Ability {
+            minimum: query.minimum,
+            maximum: query.maximum,
+            choices: if query.kind == CTRL_TYPE_MENU {
+                self.choices(query)
+            } else {
+                Vec::new()
+            },
+            entries: if is_list { query.sizes[0] } else { query.elements },
+        };
+        (query.flags & CTRL_FLAG_DISABLED == 0).then(|| (query.id, ability()))
     }
 
     fn choices(&self, control: &QueryExtControl) -> Vec<i64> {

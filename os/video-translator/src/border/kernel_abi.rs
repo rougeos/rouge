@@ -14,6 +14,18 @@ pub const HEVC_DECODE_MODE: u32 = STATELESS + 405;
 pub const HEVC_START_CODE: u32 = STATELESS + 406;
 pub const HEVC_ENTRY_POINT_OFFSETS: u32 = STATELESS + 407;
 
+// "Codec Control Reference" (ext-ctrls-codec), the menus that list a decoder's profiles
+// (v4l2-controls.h).
+const CODEC: u32 = 0x0099_0000 | 0x900;
+pub const HEVC_PROFILE: u32 = CODEC + 615;
+pub const HEVC_PROFILE_MAIN: i64 = 0;
+pub const HEVC_PROFILE_MAIN_10: i64 = 2;
+pub const H264_PROFILE: u32 = CODEC + 363;
+pub const H264_PROFILE_CONSTRAINED_BASELINE: i64 = 1;
+pub const H264_PROFILE_MAIN: i64 = 2;
+pub const H264_PROFILE_HIGH: i64 = 4;
+pub const H264_PROFILE_HIGH_10: i64 = 5;
+
 pub const DECODE_MODE_SLICE_BASED: i64 = 0;
 pub const DECODE_MODE_FRAME_BASED: i64 = 1;
 pub const START_CODE_NONE: i64 = 0;
@@ -451,10 +463,6 @@ pub const H264_SCALING_MATRIX: u32 = STATELESS + 4;
 pub const H264_PRED_WEIGHTS: u32 = STATELESS + 5;
 pub const H264_SLICE_PARAMS: u32 = STATELESS + 6;
 pub const H264_DECODE_PARAMS: u32 = STATELESS + 7;
-
-/// The menu of profiles the decoder takes ("Codec Control Reference"), and its entries.
-pub const H264_PROFILE: u32 = 0x0099_0900 + 363;
-pub const PROFILE_MENU_H264_HIGH_10: i64 = 5;
 
 pub const H264_SPS_DELTA_PIC_ORDER_ALWAYS_ZERO: u32 = 0x04;
 pub const H264_SPS_GAPS_IN_FRAME_NUM_ALLOWED: u32 = 0x08;

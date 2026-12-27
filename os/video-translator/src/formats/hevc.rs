@@ -34,6 +34,15 @@ impl Format for Hevc {
         {
             return Err(Refusal::Profile);
         }
+        let profile = if film.profile == PROFILE_HEVC_MAIN10 {
+            HEVC_PROFILE_MAIN_10
+        } else {
+            HEVC_PROFILE_MAIN
+        };
+        // A decoder that does not say is tried: the sequence below is of the film's depth and size.
+        if decoder.takes(HEVC_PROFILE, profile) == Some(false) {
+            return Err(Refusal::Profile);
+        }
         if [HEVC_SPS, HEVC_PPS, HEVC_DECODE_PARAMS]
             .iter()
             .any(|it| !decoder.has(*it))
@@ -52,7 +61,8 @@ impl Format for Hevc {
         let by_slice = decoder.offers(HEVC_DECODE_MODE, DECODE_MODE_SLICE_BASED) && self.takes_slices;
         // Whole pictures, unless the decoder has room for one slice's parameters only and also
         // takes them one by one.
-        self.takes_pictures = by_picture && (self.slices_at_once > 1 || !by_slice);
+        let has_room = self.slices_at_once > 1 && !cfg!(feature = "by-slice");
+        self.takes_pictures = by_picture && (has_room || !by_slice);
         let mode = match (self.takes_pictures, by_slice) {
             (true, _) => DECODE_MODE_FRAME_BASED,
             (false, true) => DECODE_MODE_SLICE_BASED,
@@ -951,6 +961,34 @@ mod tests {
             Hevc::default().start(&Abilities::default(), &film),
             Err(Refusal::Decoder(_))
         ));
+    }
+
+    #[test]
+    fn a_profile_that_the_decoder_does_not_list_is_refused() {
+        let controls = [
+            HEVC_SPS,
+            HEVC_PPS,
+            HEVC_DECODE_PARAMS,
+            HEVC_DECODE_MODE,
+            HEVC_START_CODE,
+        ];
+        let film = Film {
+            profile: PROFILE_HEVC_MAIN10,
+            width: 640,
+            height: 480,
+            depth: 10,
+        };
+        let mut decoder = crate::recording::decoder(&controls, 1);
+        assert!(Hevc::default().start(&decoder, &film).is_ok());
+        let menu = |choices: &[i64]| crate::formats::Ability {
+            choices: choices.to_vec(),
+            ..Default::default()
+        };
+        decoder.controls.insert(HEVC_PROFILE, menu(&[HEVC_PROFILE_MAIN]));
+        assert_eq!(Hevc::default().start(&decoder, &film), Err(Refusal::Profile));
+        let both = menu(&[HEVC_PROFILE_MAIN, HEVC_PROFILE_MAIN_10]);
+        decoder.controls.insert(HEVC_PROFILE, both);
+        assert!(Hevc::default().start(&decoder, &film).is_ok());
     }
 
     #[test]

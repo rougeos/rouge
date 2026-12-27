@@ -7,10 +7,13 @@
 # It shows the way through and the parameters. Whether a picture is right, only a decoder can show.
 #
 # For a machine that is thrown away afterwards: it installs packages, loads kernel modules and
-# opens the device files to everyone. Usage: tests/virtual-decoder FOLDER_FOR_RESULTS
+# opens the device files to everyone. Usage: tests/virtual-decoder FORMAT FOLDER_FOR_RESULTS
+# (FORMAT: a file in tests/formats).
 set -euo pipefail
 cd "$(dirname "$0")/.."
-out=$1
+format=$1
+out=$2
+. "tests/formats/$format"
 mkdir -p "$out"
 tracing=/sys/kernel/tracing
 pictures=50
@@ -23,6 +26,10 @@ mkdir -p "$drivers"
 cp "${CARGO_TARGET_DIR:-target}/release/libvideo_translator.so" "$drivers/translator_drv_video.so"
 export LIBVA_DRIVERS_PATH=$drivers LIBVA_DRIVER_NAME=translator VIDEO_TRANSLATOR_LOG=1
 tests/needs "$drivers/translator_drv_video.so" 2.34
+# The same, but for handing over slices one by one.
+mkdir -p "$drivers/by-slice"
+cargo build --release --locked --features by-slice
+cp "${CARGO_TARGET_DIR:-target}/release/libvideo_translator.so" "$drivers/by-slice/translator_drv_video.so"
 
 echo "== machine"
 sudo apt-get update -qq
@@ -60,68 +67,81 @@ played() {
     shift
     echo 0 | sudo tee $tracing/events/enable >/dev/null
     echo | sudo tee $tracing/trace >/dev/null
-    for event in $(sudo ls $tracing/events/visl_hevc_controls); do
+    for event in $(sudo ls "$tracing/events/$events"); do
+        # shellcheck disable=SC2254 # a pattern
         case $event in
-        # A request need not have these two, and tracing one that is not there stops the program
-        # inside the kernel (Linux 7.0).
-        *ext_sps_*_rps | enable | filter) ;;
-        *) echo 1 | sudo tee "$tracing/events/visl_hevc_controls/$event/enable" >/dev/null ;;
+        $skipped | enable | filter) ;;
+        *) echo 1 | sudo tee "$tracing/events/$events/$event/enable" >/dev/null ;;
         esac
     done
     timeout -k 5 40 "$@" >"$out/$name.log" 2>&1 || status=$?
     sudo cat $tracing/trace | grep -v '^#' >"$out/$name.trace" || true
-    echo "$name: exit $status, $(given "$name") pictures given to the decoder"
+    echo "$name: exit $status, $(given "$name") requests to the decoder"
     return $status
 }
-given() { grep -c 'v4l2_ctrl_hevc_decode_params:' "$out/$1.trace" || true; }
+given() { grep -c "$once:" "$out/$1.trace" || true; }
 said() { tr '\r' '\n' <"$out/$1.log" | grep -a -i -m "${3:-12}" "$2" | cut -c1-260 || true; }
 
-# film NAME SIZE FORMAT PARAMETERS
-film() {
-    ffmpeg -v error -y -f lavfi -i "testsrc2=size=$2:rate=25" -frames:v $pictures -c:v libx265 \
-        -preset fast -x265-params "log-level=error:$4" -pix_fmt "$3" "$out/$1.h265"
+film() { # NAME SIZE ENCODER ARGUMENTS...
+    local name=$1 size=$2
+    shift 2
+    ffmpeg -v error -y -f lavfi -i "testsrc2=size=$size:rate=25" -frames:v $pictures -c:v "$@" \
+        "$out/$name.$suffix"
 }
 
 echo "== films"
-film plain 640x360 yuv420p keyint=30
-# Every tool of the two profiles that the encoder has: slices, both kinds of weights, lists for
-# scaling, unequal blocks, blocks kept whole, offsets, a filter set by hand, long lists.
-film tools 1918x1078 yuv420p10le "slices=4:weightp=1:weightb=1:scaling-list=default:rect=1:amp=1:\
-tskip=1:cu-lossless=1:constrained-intra=1:cbqpoffs=2:crqpoffs=-3:deblock=2,-1:ref=5:bframes=6:open-gop=1"
-film simple 416x240 yuv420p "wpp=0:sao=0:deblock=0:bframes=0:ref=1:weightp=0:signhide=0:\
-strong-intra-smoothing=0:temporal-mvp=0"
-# Four rows of blocks in two slices: one entry point in each.
-film pairs 416x240 yuv420p "slices=2"
+films
 
 echo "== what the driver offers"
-timeout -k 5 20 vainfo --display drm --device "$card" 2>&1 | tail -4 | tee "$out/vainfo.log" || true
-judge "Main and Main 10" test "$(grep -c 'VAProfileHEVCMain.*VLD' "$out/vainfo.log")" = 2
+timeout -k 5 20 vainfo --display drm --device "$card" >"$out/vainfo.log" 2>&1 || true
+grep 'version\|VAProfile\|video-translator: ' "$out/vainfo.log" || true
+judge "$offered is offered" grep -q "$offered .*VAEntrypointVLD" "$out/vainfo.log"
+[ -z "$refused" ] || judge "$refused is not" eval '! grep -q "$refused .*VAEntrypointVLD" "$out/vainfo.log"'
 
-hardware=(-hwaccel vaapi -hwaccel_device "$card" -hwaccel_output_format vaapi)
-for name in plain tools simple pairs; do
+hardware=(-hwaccel vaapi -hwaccel_device "$card")
+kept=(-hwaccel_output_format vaapi)
+for path in "$out"/*."$suffix"; do
+    name=$(basename "$path" ".$suffix")
+    [ "$name" != "$beyond" ] || continue
     echo "== $name"
     judge "FFmpeg plays it" played "$name-ours" \
-        ffmpeg -v verbose "${hardware[@]}" -i "$out/$name.h265" -f null -
+        ffmpeg -v verbose "${hardware[@]}" "${kept[@]}" -i "$path" -f null -
     said "$name-ours" 'frames decoded\|video-translator: '
     judge "all of it, without an error" \
         grep -q "$pictures frames decoded; 0 decode errors" "$out/$name-ours.log"
     judge "GStreamer plays it" played "$name-theirs" \
-        gst-launch-1.0 -q filesrc location="$out/$name.h265" ! h265parse ! v4l2slh265dec ! fakesink
+        gst-launch-1.0 -q filesrc location="$path" ! "$parser" ! "$element" ! fakesink
     said "$name-theirs" 'error'
-    judge "the controls mean the same" \
-        tests/compare-traces "$out/$name-ours.trace" "$out/$name-theirs.trace"
+    judge "the controls mean the same, for each picture's first slice" \
+        tests/compare-traces "$format" "$out/$name-ours.trace" "$out/$name-theirs.trace" first
+    judge "FFmpeg plays it slice by slice" played "$name-slices" \
+        env LIBVA_DRIVERS_PATH="$drivers/by-slice" \
+        ffmpeg -v verbose "${hardware[@]}" "${kept[@]}" -i "$path" -f null -
+    judge "all of it, without an error" \
+        grep -q "$pictures frames decoded; 0 decode errors" "$out/$name-slices.log"
+    judge "the controls mean the same, for all slices" \
+        tests/compare-traces "$format" "$out/$name-slices.trace" "$out/$name-theirs.trace"
 done
+if [ -n "$beyond" ]; then
+    echo "== $beyond: refused at the opening, so the processor plays it"
+    judge "FFmpeg plays it" played "$beyond" \
+        ffmpeg -v verbose "${hardware[@]}" -i "$out/$beyond.$suffix" -f null -
+    said "$beyond" 'frames decoded\|hwaccel\|video-translator: '
+    judge "all of it, without an error" \
+        grep -q "$pictures frames decoded; 0 decode errors" "$out/$beyond.log"
+    judge "nothing by the decoder" test "$(given "$beyond")" = 0
+fi
 
 echo "== players"
 judge "mpv plays it" played mpv mpv --no-config --hwdec=vaapi-copy --vaapi-device="$card" --vo=null --ao=null \
-    --untimed "$out/plain.h265"
+    --untimed "$out/plain.$suffix"
 said mpv 'hardware\|error\|fail\|video-translator: '
 judge "all of it by the decoder" test "$(given mpv)" = $pictures
 (Xvfb :7 -screen 0 1280x720x24 >"$out/xvfb.log" 2>&1 &)
 sleep 1
-judge "VLC plays it" played vlc env DISPLAY=:7 TEST_CARD="$card" LD_PRELOAD="$out/display.so" cvlc -vv --no-audio --play-and-exit --avcodec-hw=any \
-    --demux=hevc --vout=gles2 --gles2=egl_x11 "$out/plain.h265"
-said vlc 'for hardware decoding\|glconv\|libva\|error\|fail\|video-translator: ' 24
+judge "VLC plays it" played vlc env DISPLAY=:7 TEST_CARD="$card" LD_PRELOAD="$out/display.so" cvlc -vv \
+    --no-audio --play-and-exit --avcodec-hw=any --vout=gles2 --gles2=egl_x11 "$out/plain.$suffix"
+sed -n '/video-translator: /,$p' "$out/vlc.log" | cut -c1-220 | head -60
 judge "all of it by the decoder" test "$(given vlc)" = $pictures
 
 if sudo dmesg | grep -q 'BUG:\|Oops\|Unable to handle\|general protection'; then

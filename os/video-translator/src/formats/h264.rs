@@ -75,8 +75,17 @@ impl Format for H264 {
         let is_ours = PROFILES
             .iter()
             .any(|(profile, depths)| *profile == film.profile && depths.contains(&film.depth));
-        let is_listed =
-            film.profile != PROFILE_H264_HIGH10 || decoder.offers(H264_PROFILE, PROFILE_MENU_H264_HIGH_10);
+        let listed = match film.profile {
+            PROFILE_H264_CONSTRAINED_BASELINE => H264_PROFILE_CONSTRAINED_BASELINE,
+            PROFILE_H264_MAIN => H264_PROFILE_MAIN,
+            PROFILE_H264_HIGH => H264_PROFILE_HIGH,
+            _ => H264_PROFILE_HIGH_10,
+        };
+        // High 10 only where the decoder says so. For the others, one that does not say is tried.
+        let is_listed = match decoder.takes(H264_PROFILE, listed) {
+            Some(takes) => takes,
+            None => film.profile != PROFILE_H264_HIGH10,
+        };
         if !is_ours || !is_listed {
             return Err(Refusal::Profile);
         }
@@ -94,15 +103,15 @@ impl Format for H264 {
 
         // Constrained Baseline has no weighted prediction.
         let has_weights = film.profile == PROFILE_H264_CONSTRAINED_BASELINE || decoder.has(H264_PRED_WEIGHTS);
-        let mode = if decoder.offers(H264_DECODE_MODE, DECODE_MODE_FRAME_BASED) {
-            DECODE_MODE_FRAME_BASED
-        } else if decoder.offers(H264_DECODE_MODE, DECODE_MODE_SLICE_BASED)
+        let by_picture = decoder.offers(H264_DECODE_MODE, DECODE_MODE_FRAME_BASED);
+        let by_slice = decoder.offers(H264_DECODE_MODE, DECODE_MODE_SLICE_BASED)
             && decoder.has(H264_SLICE_PARAMS)
-            && has_weights
-        {
-            DECODE_MODE_SLICE_BASED
-        } else {
-            return Err(Refusal::Decoder("a way to hand over H.264's slices"));
+            && has_weights;
+        // Whole pictures, unless the test asks for slices one by one.
+        let mode = match (by_picture && !(by_slice && cfg!(feature = "by-slice")), by_slice) {
+            (true, _) => DECODE_MODE_FRAME_BASED,
+            (false, true) => DECODE_MODE_SLICE_BASED,
+            (false, false) => return Err(Refusal::Decoder("a way to hand over H.264's slices")),
         };
         self.is_by_slice = mode == DECODE_MODE_SLICE_BASED;
         // With whole pictures, start codes are what tells the slices apart. With single slices
@@ -949,7 +958,12 @@ mod tests {
         abilities.controls.insert(
             H264_PROFILE,
             Ability {
-                choices: vec![PROFILE_MENU_H264_HIGH_10],
+                choices: vec![
+                    H264_PROFILE_CONSTRAINED_BASELINE,
+                    H264_PROFILE_MAIN,
+                    H264_PROFILE_HIGH,
+                    H264_PROFILE_HIGH_10,
+                ],
                 ..Default::default()
             },
         );
@@ -1319,6 +1333,17 @@ mod tests {
         let mut without = all.clone();
         without.controls.remove(&H264_PROFILE);
         assert_eq!(start(&without, ten), Err(Refusal::Profile));
+        assert_eq!(start(&without, film(PROFILE_H264_HIGH)), Ok(()));
+        let mut only = all.clone();
+        only.controls.get_mut(&H264_PROFILE).unwrap().choices = vec![H264_PROFILE_MAIN];
+        assert_eq!(start(&only, film(PROFILE_H264_MAIN)), Ok(()));
+        for other in [
+            PROFILE_H264_CONSTRAINED_BASELINE,
+            PROFILE_H264_HIGH,
+            PROFILE_H264_HIGH10,
+        ] {
+            assert_eq!(start(&only, film(other)), Err(Refusal::Profile));
+        }
         assert_eq!(
             start(
                 &all,
