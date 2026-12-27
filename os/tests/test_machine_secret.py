@@ -725,6 +725,9 @@ NAMES_ONLY = {
     "os/files/machine-area/machine-secret-tpm2",  # keepers: name their contract
     "os/files/machine-area/machine-secret-none",
     "hardware/apple/sep/src/machine_secret.rs",  # the Mac variant's keeper: names its contract
+    # The installer: takes its rule for a variant's keeper, asks it for no key;
+    # it tries a keeper with a label made up for that one check.
+    "os/files/test-install/rouge-install",
 }
 # Tests, docs and the task board name it as they like.
 NOT_SEARCHED = [":!*.md", ":!tasks/", ":!os/tests/"]

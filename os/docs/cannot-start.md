@@ -6,10 +6,12 @@ What the screen says and why is decided in D425 (task T1540). This is the progra
 
 The signed program is `EFI/Linux/rouge-cannot-start.efi` on the EFI partition. systemd-boot lists what lies there by itself: the program's `.osrel` section gives it the sort key `rouge-cannot-start`, so it comes after bootc's entries, and first only once they are all out of tries.
 
+So a person who opens the loader's menu sees one entry more, "Help with starting", also beside another system. It is in our loader's menu only: the firmware's own list of systems has no entry for it.
+
 It is not an entry in `loader/entries`, because bootc takes that folder as its own: it replaces it whole at every update and going back, and its rollback asserts that there are exactly two entries.
 
 - `/usr/libexec/rouge/keep-screen` copies it there at every start, where the loader is kept current (`systemd-boot-update.service`), and writes only what differs. It comes with the first start that runs the unit.
-- The installer writes it before anything else, with `installation` in `EFI/rouge/cannot-start.words`. The installed system's first start removes that file. A disk cut before bootc has written the loader still holds nothing the firmware starts.
+- The installer writes it before anything else, with `installation` in `EFI/rouge/cannot-start.words`. The installed system's first start removes that file. A disk cut before bootc has written the loader still holds nothing the firmware starts. In partitions given beside another system ([install.md](install.md)) it is written once the root names its start-up partition, and the word goes before the system gets its name, so a finished one never says that it did not finish.
 - `rouge-esp-pieces` takes a one-shot that names it as the start that follows it.
 
 ## What it is

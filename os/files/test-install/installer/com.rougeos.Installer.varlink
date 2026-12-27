@@ -20,7 +20,7 @@ type Note (code: string, names: [string]string, sentence: string)
 #   running_unknown (): which disk the installer runs from cannot be told.
 #   partition (): it is a partition, not a whole disk.
 #   kind (): it is not a plain physical disk.
-#   sector_size (sector_bytes): its sectors are not 512 bytes.
+#   sector_size (sector_bytes): its sectors are not 512 or 4096 bytes.
 #   too_small (needed_bytes, size_bytes): it is too small.
 #   read_only (): it is write-protected.
 #   in_use (): something on the running system holds it.
