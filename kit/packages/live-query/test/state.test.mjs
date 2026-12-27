@@ -326,7 +326,8 @@ function full(t) {
 
 const DAMAGE = {
   "that is no database": (path) => writeFileSync(path, "x".repeat(8192)),
-  "with broken pages": (path) => writeFileSync(path, Buffer.concat([readFileSync(path).subarray(0, 4096), Buffer.alloc(8192, 0x5a)])),
+  // The first page, which names the tables, stays.
+  "with broken pages": (path) => writeFileSync(path, Buffer.concat([readFileSync(path).subarray(0, 4096), Buffer.alloc(statSync(path).size - 4096, 0x5a)])),
 };
 async function damaged(damage) {
   const path = join(be(), "windows.sqlite");
@@ -410,6 +411,41 @@ test("a damaged one that another connection has open is in use, and left as it i
   emptied.db.raw.close();
 });
 
+test("two threads that open a damaged one at once lose nothing that either wrote: twenty rounds", needsAddon, async (t) => {
+  t.mock.method(console, "error", () => {});
+  const gate = new Int32Array(new SharedArrayBuffer(4));
+  be();
+  const worker = new Worker(`console.error = () => {};\n${FIRST_START}`, { eval: true, workerData: { bundle: pathToFileURL(bundle).href, gate }, env: process.env });
+  const answer = () => new Promise((resolve) => worker.once("message", resolve));
+  const wrong = [];
+  try {
+    for (let round = 1; round <= 20; round++) {
+      const path = await damaged(Object.keys(DAMAGE)[round % 2]);
+      const ready = answer();
+      worker.postMessage({ reserved: join(path, ".."), round });
+      await ready;
+      const theirs = answer();
+      Atomics.store(gate, 0, round);
+      Atomics.notify(gate, 0);
+      for (const until = performance.now() + (round % 10) * 0.3; performance.now() < until; );
+      const opened = await LiveDb.openState("windows.sqlite");
+      opened.db?.run("CREATE TABLE IF NOT EXISTS win (id INTEGER PRIMARY KEY)", [], ["win"]);
+      opened.db?.run("INSERT INTO win VALUES (1)", [], ["win"]);
+      const other = await theirs;
+      const ids = opened.db?.raw.all("SELECT id FROM win ORDER BY id").map((row) => row.id);
+      const expected = other.reason ? [1] : [1, 2];
+      if (other.error || (opened.reason && other.reason) || (ids && ids.join() !== expected.join())) wrong.push({ round, mine: opened.reason, other, ids });
+      opened.db?.raw.close();
+      const closed = answer();
+      worker.postMessage({});
+      await closed;
+    }
+  } finally {
+    await worker.terminate();
+  }
+  assert.deepEqual(wrong.slice(0, 8), [], `${wrong.length} rounds of 20`);
+});
+
 test("a program that dies while it empties a damaged one leaves the next to do it", needsAddon, async (t) => {
   t.mock.method(console, "error", () => {});
   await damaged("that is no database");
@@ -423,15 +459,18 @@ test("a program that dies while it empties a damaged one leaves the next to do i
   opened.db.raw.close();
 });
 
-for (const [where, method, sql] of [["at the insert", "exec", "BEGIN IMMEDIATE"], ["at the checkpoint", "prepare", "PRAGMA wal_checkpoint(FULL)"]]) {
+for (const [where, isAtInsert] of [["at the insert", true], ["once the room is written", false]]) {
   test(`a disk that is full ${where}: the next start with room gets its room, and the file is not made twice as large`, needsAddon, async (t) => {
     const path = join(be(), "windows.sqlite");
-    if (method === "exec") full(t);
-    else
-      around(t, method, (prepare, asked) => {
-        if (asked === sql) throw Object.assign(new Error("database or disk is full"), { code: "ERR_SQLITE_ERROR", errcode: 13 });
-        return prepare();
+    if (isAtInsert) full(t);
+    else {
+      // The second time it is asked for: after the commit, with the room's own table left there.
+      let asked = 0;
+      around(t, "exec", (exec, sql) => {
+        if (sql === "DROP TABLE IF EXISTS kit_room" && ++asked === 2) throw Object.assign(new Error("database or disk is full"), { code: "ERR_SQLITE_ERROR", errcode: 13 });
+        return exec();
       });
+    }
     assert.deepEqual(await LiveDb.openState("windows.sqlite"), { reason: "noRoom" });
     t.mock.restoreAll();
     const opened = await LiveDb.openState("windows.sqlite");

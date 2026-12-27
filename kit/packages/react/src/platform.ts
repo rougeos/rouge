@@ -520,27 +520,20 @@ function loadOwn(raw: any, entry: string) {
 export async function emptyIfDamaged(path: string, waitMs: number): Promise<void> {
   if (isBun) return;
   const { DatabaseSync } = await import("node:sqlite");
-  // One at a time, from the look to the end: what one has emptied and filled anew, the next finds
-  // sound. A damaged file cannot be locked itself, so the lock is a file's beside it. The system frees
-  // it for a program that dies.
-  const lock = new DatabaseSync(forOneProcess(`${path}.lock`));
+  const raw = new DatabaseSync(forOneProcess(path), { allowExtension: true });
   try {
-    lock.exec(`PRAGMA busy_timeout = ${waitMs}; BEGIN EXCLUSIVE`);
-    const raw = new DatabaseSync(forOneProcess(path), { allowExtension: true });
-    try {
-      // The close would delete the log otherwise, and the room that is in it.
-      keepLog(undefined, raw);
-      // Exclusive: refused while another connection has the database, and held until the close.
-      raw.exec(`PRAGMA busy_timeout = ${waitMs}; PRAGMA locking_mode = EXCLUSIVE`);
-      if (isSound(raw)) return;
-      raw.enableLoadExtension(true);
-      loadOwn(raw, "sqlite3_kit_reset");
-      raw.exec("VACUUM");
-    } finally {
-      raw.close();
-    }
+    // The close would delete the log otherwise, and the room that is in it.
+    keepLog(undefined, raw);
+    // The locking mode keeps what the look takes until the close, of a file that is no database too:
+    // nobody can write, or empty it, between the look and the emptying. Two that look at once are both
+    // refused the emptying, and try again.
+    raw.exec(`PRAGMA busy_timeout = ${waitMs}; PRAGMA locking_mode = EXCLUSIVE`);
+    if (isSound(raw)) return;
+    raw.enableLoadExtension(true);
+    loadOwn(raw, "sqlite3_kit_reset");
+    raw.exec("VACUUM");
   } finally {
-    lock.close();
+    raw.close();
   }
 }
 
