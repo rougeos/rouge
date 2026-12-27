@@ -1,0 +1,342 @@
+//! A stand-in for a web engine, for the checks: it speaks the line and draws one color a page. No
+//! package holds it.
+//!
+//! What a page does is in its address, `stand-in:` and words with commas between them:
+//!
+//! - nothing: it loads, says one visit, and draws. Each press, key and turn of the wheel is a step,
+//!   and the picture's blue is the number of steps. The title is `PID STEPS`, with the pid of this program.
+//! - `dies`, `dies-on-wheel`, `dies-on-press`: the program is gone while it loads, or then.
+//! - `animates`: a step for each picture that comes back.
+//! - `asks`: asks for the camera. The answer is in the title.
+//! - `itself`: the title is what the program got from the app.
+//! - `opens`: a press opens a page. `schedule-0` to `schedule-4`: a press opens a page that opens one more
+//!   and closes at once, told in each order that the browser's tabs were proved with.
+//! - `hangs`: a press keeps the engine's thread for good.
+//! - `visits-without-end`, `flips-without-end`, `a-fourth-picture`, `a-large-picture`: what no engine may do.
+//!
+//! Under another name the program speaks by itself (`by_hand`).
+
+#[cfg(target_os = "linux")]
+fn main() {
+    let name = std::env::args().next().unwrap_or_default();
+    match name.rsplit('/').next() {
+        Some("kit-web-stand-in") => linux::engine(),
+        Some(other) => linux::by_hand(other),
+        None => {}
+    }
+}
+
+#[cfg(not(target_os = "linux"))]
+fn main() {}
+
+#[cfg(target_os = "linux")]
+mod linux {
+    use std::collections::{BTreeMap, VecDeque};
+    use std::fs::File;
+    use std::io::Write;
+    use std::os::fd::{AsRawFd, FromRawFd, OwnedFd};
+    use std::sync::Arc;
+    use std::sync::mpsc::sync_channel;
+
+    use kit_core::surface::{Cursor, Input, Layer, SurfaceSize};
+    use kit_web::line::message::{Asks, Command, Life, ToApp, ToEngine, Want};
+    use kit_web::line::{Picture, Pixels};
+    use kit_web::serve::{Lender, Served, serve};
+
+    struct Page {
+        words: Vec<String>,
+        address: String,
+        title: String,
+        size: SurfaceSize,
+        steps: u32,
+        lender: Lender,
+        /// What an offered page did before anyone took it.
+        later: Option<VecDeque<Later>>,
+    }
+
+    enum Later {
+        Say(ToApp),
+        /// Until this page is taken.
+        Wait(u32),
+    }
+
+    struct StandIn {
+        served: Arc<Served>,
+        pages: BTreeMap<u32, Page>,
+        offered: u32,
+        given: u64,
+    }
+
+    pub fn engine() {
+        let (wake, woken) = sync_channel(1);
+        let served = serve(vec![], move || _ = wake.try_send(())).expect("the line");
+        let mut it = StandIn { served, pages: BTreeMap::new(), offered: 0, given: 0 };
+        for () in woken {
+            for message in it.served.hear() {
+                if message == ToEngine::End {
+                    return;
+                }
+                it.take(message);
+            }
+        }
+    }
+
+    impl StandIn {
+        fn say(&self, message: ToApp) {
+            self.served.line.send(message, vec![]).ok();
+        }
+
+        fn take(&mut self, message: ToEngine) {
+            match message {
+                ToEngine::StillThere { mark } => self.say(ToApp::Here { mark }),
+                ToEngine::NewPage { page, address, size, .. } => {
+                    self.pages.insert(page, Page::new(String::new(), size, None));
+                    self.load(page, address);
+                }
+                ToEngine::Go { page, address } => self.load(page, address),
+                ToEngine::Do { page, what: Command::Reload } => {
+                    if let Some(address) = self.pages.get(&page).map(|p| p.address.clone()) {
+                        self.load(page, address);
+                    }
+                }
+                ToEngine::Adopt { page, size } => self.adopted(page, size),
+                ToEngine::Close { page } => {
+                    if self.pages.remove(&page).is_some() {
+                        self.say(ToApp::Closed { page });
+                    }
+                }
+                ToEngine::Resize { page, size } => {
+                    if let Some(p) = self.pages.get_mut(&page) {
+                        p.size = size;
+                        self.draw(page);
+                    }
+                }
+                ToEngine::Input { page, input } => self.input(page, &input),
+                ToEngine::PictureDone { page, picture } => {
+                    let Some(p) = self.pages.get_mut(&page) else { return };
+                    let is_behind = p.lender.done(picture).is_some();
+                    if p.has("animates") {
+                        self.step(page);
+                    } else if is_behind {
+                        self.draw(page);
+                    }
+                }
+                ToEngine::Answer { answer, .. } => {
+                    let words = serde_json::to_string(&answer).unwrap_or_default();
+                    for page in self.pages.keys().copied().collect::<Vec<_>>() {
+                        if self.pages[&page].has("asks") {
+                            self.state(page, Some(words.clone()), Life::Live, false);
+                        }
+                    }
+                }
+                _ => {}
+            }
+        }
+
+        fn load(&mut self, page: u32, address: String) {
+            let Some(p) = self.pages.get_mut(&page) else { return };
+            p.words = address.trim_start_matches("stand-in:").split(',').map(String::from).collect();
+            p.address = address.clone();
+            let has = |word: &str| p.has(word);
+            let (dies, asks, is_itself, visits, flips, fourth, large) =
+                (has("dies"), has("asks"), has("itself"), has("visits-without-end"), has("flips-without-end"), has("a-fourth-picture"), has("a-large-picture"));
+            self.state(page, None, Life::Live, true);
+            if dies {
+                std::process::abort();
+            }
+            self.say(ToApp::Visit { page, address: address.clone() });
+            self.state(page, is_itself.then(itself), Life::Live, false);
+            self.draw(page);
+            if asks {
+                self.given += 1;
+                let asks = Asks::Permission { wants: vec![Want::Camera], origin: "https://asks.example".into(), top: "https://top.example".into() };
+                self.say(ToApp::Question { page, question: self.given, asks });
+            }
+            // More than the app lets wait, and fewer than would wait on this side.
+            (0..if visits { 300 } else { 0 }).for_each(|_| self.say(ToApp::Visit { page, address: address.clone() }));
+            // These replace each other while they wait, so as many as this side can say.
+            (0..if flips { 200_000 } else { 0 }).for_each(|n| self.say(ToApp::Cursor { page, cursor: if n % 2 == 0 { Cursor::Text } else { Cursor::Default } }));
+            if fourth {
+                (100..104).for_each(|n| self.picture(page, n, (4, 4)));
+            }
+            if large {
+                self.picture(page, 100, (8000, 8));
+            }
+        }
+
+        fn state(&mut self, page: u32, title: Option<String>, life: Life, loading: bool) {
+            let Some(p) = self.pages.get_mut(&page) else { return };
+            p.title = title.unwrap_or_else(|| format!("{} {}", std::process::id(), p.steps));
+            let state = ToApp::State { page, life, address: p.address.clone(), title: p.title.clone(), loading, can_back: false, can_forward: false };
+            self.say(state);
+        }
+
+        fn step(&mut self, page: u32) {
+            if let Some(p) = self.pages.get_mut(&page) {
+                p.steps += 1;
+                self.state(page, None, Life::Live, false);
+                self.draw(page);
+            }
+        }
+
+        fn draw(&mut self, page: u32) {
+            let Some(p) = self.pages.get_mut(&page) else { return };
+            let size = p.size.pixels();
+            if let Some(number) = p.lender.lend(Layer::Main) {
+                self.picture(page, number, size);
+            }
+        }
+
+        fn picture(&self, page: u32, picture: u64, (width, height): (u32, u32)) {
+            let blue = self.pages.get(&page).map_or(0, |p| p.steps as u8);
+            // SAFETY: a new block of memory, taken over at once.
+            let mut file = unsafe { File::from_raw_fd(libc::memfd_create(c"picture".as_ptr(), libc::MFD_CLOEXEC)) };
+            file.write_all(&[blue, 0, 0, 255].repeat(width as usize * height as usize)).expect("memory");
+            let pixels = Pixels::Memory { stride: width * 4 };
+            self.served.line.send(ToApp::Picture(Picture { page, layer: Layer::Main, picture, width, height, pixels }), vec![OwnedFd::from(file)]).ok();
+        }
+
+        fn input(&mut self, page: u32, input: &Input) {
+            let Some(p) = self.pages.get(&page) else { return };
+            let is_press = matches!(input, Input::Button { down: true, .. });
+            let is_wheel = matches!(input, Input::Wheel { .. });
+            if (is_press && p.has("dies-on-press")) || (is_wheel && p.has("dies-on-wheel")) {
+                std::process::abort();
+            }
+            if is_press && p.has("hangs") {
+                loop {
+                    std::thread::park();
+                }
+            }
+            if is_press && p.has("opens") {
+                self.offer(page, "stand-in:".into(), VecDeque::new(), Life::Live);
+            }
+            let schedule = p.words.iter().find_map(|w| w.strip_prefix("schedule-")?.parse::<usize>().ok());
+            if let (true, Some(schedule)) = (is_press, schedule) {
+                self.schedule(page, schedule);
+            }
+            if matches!(input, Input::Key { key: kit_core::surface::Key::Tab, down: true, .. }) {
+                self.say(ToApp::FocusLeaves { page, forward: true });
+            }
+            if is_press || is_wheel || matches!(input, Input::Key { down: true, .. }) {
+                self.step(page);
+            }
+        }
+
+        // -------------------------------------------------------------------------------------
+        // Pages that a page opens
+
+        /// The number of the new page.
+        fn offer(&mut self, opener: u32, address: String, later: VecDeque<Later>, life: Life) -> u32 {
+            self.offered += 2;
+            let page = self.offered;
+            let size = self.pages.get(&opener).map_or(SurfaceSize { width: 1.0, height: 1.0, scale: 1.0 }, |p| p.size);
+            self.pages.insert(page, Page::new(address.clone(), size, Some(later)));
+            self.say(ToApp::Offered { page, opener, address, from_press: true });
+            self.state(page, None, life, false);
+            page
+        }
+
+        /// A opens B, which visits, downloads, opens C, and closes before anyone took it.
+        fn schedule(&mut self, a: u32, which: usize) {
+            let (b, c) = (self.offered + 2, self.offered + 4);
+            let visit = |page: u32, name: &str| Later::Say(ToApp::Visit { page, address: format!("stand-in:{name}") });
+            let download = || Later::Say(ToApp::Download { page: b, download: 1, address: "stand-in:d".into(), name: "d".into() });
+            let offers_c = || Later::Say(ToApp::Offered { page: c, opener: b, address: "stand-in:c".into(), from_press: false });
+            let closed = || Later::Say(ToApp::Closed { page: b });
+            let told: Vec<Later> = match which {
+                0 => vec![visit(b, "b"), download(), offers_c(), Later::Wait(c), visit(c, "c"), closed()],
+                1 => vec![visit(b, "b"), download(), offers_c(), Later::Wait(c), closed(), visit(c, "c")],
+                2 => vec![visit(b, "b"), offers_c(), Later::Wait(c), visit(c, "c"), download(), closed()],
+                3 => vec![visit(b, "b"), offers_c(), Later::Wait(c), download(), visit(c, "c"), closed()],
+                _ => vec![visit(b, "b"), offers_c(), Later::Wait(c), download(), closed(), visit(c, "c")],
+            };
+            self.offer(a, "stand-in:b".into(), told.into(), Life::Closed);
+        }
+
+        fn adopted(&mut self, page: u32, size: SurfaceSize) {
+            if let Some(p) = self.pages.get_mut(&page) {
+                p.size = size;
+                if p.later.as_ref().is_some_and(VecDeque::is_empty) {
+                    p.later = None;
+                    let address = p.address.clone();
+                    return self.load(page, address);
+                }
+            }
+            // Whoever waited for this page goes on, and this page's own list begins.
+            for id in self.pages.keys().copied().collect::<Vec<_>>() {
+                let Some(mut later) = self.pages.get_mut(&id).and_then(|p| p.later.take()) else { continue };
+                if id != page && !matches!(later.front(), Some(Later::Wait(w)) if *w == page) {
+                    self.pages.get_mut(&id).expect("there").later = Some(later);
+                    continue;
+                }
+                if matches!(later.front(), Some(Later::Wait(_))) {
+                    later.pop_front();
+                }
+                while let Some(next) = later.pop_front() {
+                    match next {
+                        Later::Wait(_) => {
+                            later.push_front(next);
+                            break;
+                        }
+                        Later::Say(m) => {
+                            if let ToApp::Offered { page: c, .. } = &m {
+                                self.offered = *c;
+                            }
+                            if let ToApp::Closed { page } = &m {
+                                self.pages.remove(page);
+                            }
+                            self.say(m);
+                        }
+                    }
+                }
+                if let Some(p) = self.pages.get_mut(&id) {
+                    p.later = Some(later);
+                }
+            }
+        }
+    }
+
+    impl Page {
+        fn new(address: String, size: SurfaceSize, later: Option<VecDeque<Later>>) -> Page {
+            Page { words: vec![], address, title: String::new(), size, steps: 0, lender: Lender::default(), later }
+        }
+
+        fn has(&self, word: &str) -> bool {
+            self.words.iter().any(|w| w == word)
+        }
+    }
+
+    /// The descriptors that this program has beside its own, its variables, and whether it leads its group.
+    fn itself() -> String {
+        // SAFETY: a question about this process.
+        let leads = unsafe { libc::getpgrp() } == std::process::id() as i32;
+        let names: Vec<_> = std::env::vars().map(|(n, _)| n).collect();
+        let files: Vec<_> = std::fs::read_dir("/proc/self/fd").expect("proc").filter_map(|f| Some(std::fs::read_link(f.ok()?.path()).ok()?.to_string_lossy().into_owned())).collect();
+        format!("leads {leads}; variables {}; files {}", names.join(" "), files.join(" "))
+    }
+
+    /// Engines that are not ours: another number, a newer one, and one that sends anything.
+    pub fn by_hand(name: &str) {
+        let hello = r#"{"is":"hello","number":1,"can":[]}"#;
+        let said: &[&str] = match name {
+            "other-number" => &[r#"{"is":"hello","number":2,"can":[]}"#],
+            "newer" => &[
+                r#"{"is":"hello","number":1,"can":["weather"],"mood":"good"}"#,
+                r#"{"is":"weather","page":1}"#,
+                r#"{"is":"question","page":1,"question":1,"asks":{"kind":"weather"}}"#,
+                r#"{"is":"state","page":1,"life":"live","address":"a:b","title":"newer","loading":false,"can_back":false,"can_forward":false,"mood":"good"}"#,
+            ],
+            "junk" => &[hello, "\u{1}\u{2}"],
+            "a-strange-page" => &[hello, r#"{"is":"closed","page":7}"#],
+            _ => &[],
+        };
+        let mut answer = [0u8; 65_536];
+        for message in said {
+            // SAFETY: bytes that live through the call, on standard input, which is the line.
+            unsafe { libc::send(0, message.as_ptr().cast(), message.len(), libc::MSG_NOSIGNAL) };
+        }
+        // SAFETY: room for one message, as said. It ends when the app closes the line.
+        while unsafe { libc::recv(std::io::stdin().as_raw_fd(), answer.as_mut_ptr().cast(), answer.len(), 0) } > 0 {}
+    }
+}

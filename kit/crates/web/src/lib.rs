@@ -6,7 +6,11 @@
 //! (`kit-web-cef`), later our own embedding of Chromium. Nothing here names either.
 //! `docs/web-view.md` has the design.
 
+#[cfg(target_os = "linux")]
+pub mod engine;
 pub mod line;
+#[cfg(target_os = "linux")]
+pub mod serve;
 
 use std::sync::Arc;
 

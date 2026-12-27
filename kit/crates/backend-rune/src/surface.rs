@@ -30,6 +30,7 @@
 //! layout, once, as the box is then (T688).
 
 use std::collections::HashMap;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, OnceLock};
 
 use kit_core::NodeId;
@@ -70,6 +71,8 @@ pub struct RuneSurface {
     main: NativeSurface,
     popup: NativeSurface,
     state: Mutex<State>,
+    /// Whether a rebuild waits for the drawing thread.
+    is_rebuilding: Arc<AtomicBool>,
     /// The producer's buffers already known, one list a layer.
     #[cfg(target_os = "linux")]
     imports: [Mutex<linux::Imports>; 2],
@@ -93,6 +96,7 @@ pub fn get(name: &str) -> Arc<RuneSurface> {
                 main: NativeSurface::new(),
                 popup: NativeSurface::new(),
                 state: Mutex::default(),
+                is_rebuilding: Arc::default(),
                 #[cfg(target_os = "linux")]
                 imports: Default::default(),
             };
@@ -154,7 +158,16 @@ impl RuneSurface {
     /// Re-runs the view it is in: its popup, cursor or caret changed, which are element properties.
     fn rebuild(&self) {
         REVISION.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
-        self.update(|_h: &mut Host, _tx: &mut Tx| true);
+        // One at a time: a page may change its cursor faster than the drawing thread takes the work, and
+        // what waits there would grow without end.
+        if HANDLE.get().is_none() || self.is_rebuilding.swap(true, Ordering::AcqRel) {
+            return;
+        }
+        let waits = Waits(self.is_rebuilding.clone());
+        self.update(move |_h: &mut Host, _tx: &mut Tx| {
+            drop(waits);
+            true
+        });
     }
 
     /// `f` runs in the state that draws the element that shows it.
@@ -295,6 +308,15 @@ impl SurfaceHost for RuneSurface {
 
     fn size(&self) -> Option<SurfaceSize> {
         self.state.lock().unwrap().size
+    }
+}
+
+/// Dropped when a rebuild runs, and also when its window went away before it could.
+struct Waits(Arc<AtomicBool>);
+
+impl Drop for Waits {
+    fn drop(&mut self) {
+        self.0.store(false, Ordering::Release);
     }
 }
 

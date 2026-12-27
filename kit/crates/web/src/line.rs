@@ -25,7 +25,7 @@ mod picture;
 
 #[cfg(target_os = "linux")]
 pub use channel::{Line, pair};
-pub use ledger::{Ledger, Verdict};
+pub use ledger::{LENT, Ledger, Verdict};
 #[cfg(target_os = "linux")]
 pub use picture::Opened;
 pub use picture::{Picture, Pixels, Plane};

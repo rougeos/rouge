@@ -100,6 +100,11 @@ impl<Out: Message, In: Message> Line<Out, In> {
         self.close(&mut out, why)
     }
 
+    /// Why it ended, once it has.
+    pub fn ended(&self) -> Option<End> {
+        self.outbox().ended
+    }
+
     fn outbox(&self) -> MutexGuard<'_, Outbox<Out>> {
         // Nothing of ours panics while it holds the list; if something did, the list is still whole.
         self.out.lock().unwrap_or_else(PoisonError::into_inner)

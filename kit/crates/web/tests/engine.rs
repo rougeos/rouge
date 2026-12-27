@@ -1,0 +1,620 @@
+//! The framework's side of the engine's program against the stand-in (src/bin/kit-web-stand-in.rs):
+//! real processes, a real line, and a surface that only counts. What the stand-in's addresses mean is
+//! written at its top.
+#![cfg(target_os = "linux")]
+
+use std::collections::VecDeque;
+use std::io::{BufRead, BufReader, Write};
+use std::path::PathBuf;
+use std::process::{Command, Stdio};
+use std::sync::mpsc::{Receiver, Sender, channel};
+use std::sync::{Arc, Mutex};
+use std::time::{Duration, Instant};
+
+use kit_core::surface::{Button, Cursor, Frame, FrameHandle, Input, Key, Layer, Lent, Mods, SurfaceClient, SurfaceHost, SurfaceSize, WheelPhase};
+use kit_web::ViewOptions;
+use kit_web::engine::{ANSWER, Engine, Event, GRACE, IDLE, PageState, Standing, View};
+use kit_web::line::message::{Answer, Asks};
+
+/// Longer than anything here takes, so that a check that fails also ends.
+const LIMIT: Duration = Duration::from_secs(30);
+const MODS: Mods = Mods { shift: false, ctrl: false, alt: false, meta: false };
+
+/// A surface that shows nothing, and gives a picture back when `keeps` newer ones came.
+struct Screen {
+    shown: Mutex<Shown>,
+    news: Sender<()>,
+}
+
+#[derive(Default)]
+struct Shown {
+    client: Option<Arc<dyn SurfaceClient>>,
+    pictures: u32,
+    blue: u8,
+    size: (u32, u32),
+    cursors: u32,
+    left: u32,
+    keeps: usize,
+    kept: VecDeque<Option<Lent>>,
+}
+
+impl SurfaceHost for Screen {
+    fn present(&self, layer: Layer, frame: Frame<'_>, lent: Option<Lent>) {
+        assert!(layer == Layer::Main);
+        let FrameHandle::Bgra { data, .. } = frame.handle else { panic!("the stand-in has no graphics card") };
+        let mut back = Vec::new();
+        {
+            let mut s = self.shown.lock().unwrap();
+            (s.pictures, s.blue, s.size) = (s.pictures + 1, data[0], (frame.width, frame.height));
+            s.kept.push_back(lent);
+            while s.kept.len() > s.keeps {
+                back.push(s.kept.pop_front());
+            }
+        }
+        drop(back);
+        self.news.send(()).ok();
+    }
+    fn popup(&self, _rect: Option<[f32; 4]>) {}
+    fn cursor(&self, _cursor: Cursor) {
+        self.shown.lock().unwrap().cursors += 1;
+        self.news.send(()).ok();
+    }
+    fn focus_next(&self, _forward: bool) {
+        self.shown.lock().unwrap().left += 1;
+        self.news.send(()).ok();
+    }
+    fn caret(&self, _rect: Option<[f32; 4]>) {}
+    fn attach(&self, client: Option<Arc<dyn SurfaceClient>>) {
+        self.shown.lock().unwrap().client = client;
+    }
+    fn size(&self) -> Option<SurfaceSize> {
+        Some(SurfaceSize { width: 40.0, height: 30.0, scale: 1.0 })
+    }
+}
+
+struct Page {
+    view: View,
+    screen: Arc<Screen>,
+    news: Receiver<()>,
+    state: PageState,
+    /// Everything but states, in order.
+    heard: Vec<Event>,
+}
+
+fn screen() -> (Arc<Screen>, Receiver<()>) {
+    let (news, told) = channel();
+    (Arc::new(Screen { shown: Mutex::new(Shown { keeps: 1, ..Shown::default() }), news }), told)
+}
+
+fn wake(screen: &Arc<Screen>) -> Arc<dyn Fn() + Send + Sync> {
+    let news = screen.news.clone();
+    Arc::new(move || _ = news.send(()))
+}
+
+fn open(engine: &Engine, words: &str) -> Page {
+    let (screen, news) = screen();
+    let options = ViewOptions { url: format!("stand-in:{words}"), ..ViewOptions::default() };
+    let view = engine.open(screen.clone(), options, wake(&screen));
+    let state = view.state().unwrap();
+    Page { view, screen, news, state, heard: vec![] }
+}
+
+fn take(engine: &Engine, offer: u64) -> Option<Page> {
+    let (screen, news) = screen();
+    let view = engine.take(offer, screen.clone(), wake(&screen))?;
+    let state = view.state().unwrap();
+    Some(Page { view, screen, news, state, heard: vec![] })
+}
+
+impl Page {
+    fn hear(&mut self) {
+        for event in self.view.hear() {
+            match event {
+                Event::State(state) => self.state = state,
+                event => self.heard.push(event),
+            }
+        }
+    }
+
+    /// Waits until it is so. Woken by news, never by a clock.
+    fn until(&mut self, what: &str, mut is: impl FnMut(&Page) -> bool) {
+        let end = Instant::now() + LIMIT;
+        loop {
+            self.hear();
+            if is(self) {
+                return;
+            }
+            let left = end.saturating_duration_since(Instant::now());
+            assert!(self.news.recv_timeout(left).is_ok(), "{what}: not within {LIMIT:?}. Title {:?}, {} pictures", self.state.title, self.shown(|s| s.pictures));
+        }
+    }
+
+    fn shown<R>(&self, f: impl FnOnce(&mut Shown) -> R) -> R {
+        f(&mut self.screen.shown.lock().unwrap())
+    }
+
+    fn stands(&mut self, standing: Standing, what: &str) {
+        self.until(what, |p| p.state.standing == standing);
+    }
+
+    /// Loaded and drawn. Gives back the pid of its engine.
+    fn loaded(&mut self) -> i32 {
+        self.until("loaded", |p| p.state.standing == Standing::Live && !p.state.is_loading && p.shown(|s| s.pictures) > 0);
+        self.pid()
+    }
+
+    fn pid(&self) -> i32 {
+        self.state.title.split(' ').next().and_then(|w| w.parse().ok()).unwrap_or_else(|| panic!("no pid in {:?}", self.state.title))
+    }
+
+    fn input(&self, input: Input) {
+        let client = self.shown(|s| s.client.clone()).unwrap();
+        client.input(input);
+    }
+
+    fn press(&self) {
+        self.input(Input::Button { x: 1.0, y: 1.0, button: Button::Primary, down: true, clicks: 1, mods: MODS });
+    }
+
+    fn wheel(&self) {
+        // Its beginning and end, so that no two are made one.
+        self.input(Input::Wheel { x: 1.0, y: 1.0, dx: 0.0, dy: 1.0, precise: true, phase: WheelPhase::Began, mods: MODS });
+    }
+
+    fn key(&self, key: Key) {
+        self.input(Input::Key { key, down: true, repeat: false, mods: MODS, native: 0, text: None });
+    }
+
+    fn offers(&self) -> Vec<u64> {
+        self.heard.iter().filter_map(|e| if let Event::Offered { offer, .. } = e { Some(*offer) } else { None }).collect()
+    }
+}
+
+/// The stand-in, or a link to it under the name that makes it another engine.
+fn engine_named(name: &str) -> Engine {
+    let real = PathBuf::from(env!("CARGO_BIN_EXE_kit-web-stand-in"));
+    let program = if name.is_empty() {
+        real
+    } else {
+        let folder = PathBuf::from(env!("CARGO_TARGET_TMPDIR")).join(format!("engines-{}", std::process::id()));
+        std::fs::create_dir_all(&folder).unwrap();
+        let link = folder.join(name);
+        std::os::unix::fs::symlink(real, &link).unwrap();
+        link
+    };
+    Engine::new(program, env!("CARGO_TARGET_TMPDIR").into())
+}
+
+fn engine() -> Engine {
+    engine_named("")
+}
+
+fn signal(pid: i32, signal: i32) {
+    assert!(pid > 1);
+    // SAFETY: a signal to one process, which this check started.
+    assert_eq!(unsafe { libc::kill(pid, signal) }, 0);
+}
+
+/// Ended, also when nobody has asked for its result yet.
+fn is_gone(pid: i32) -> bool {
+    let Ok(stat) = std::fs::read_to_string(format!("/proc/{pid}/stat")) else { return true };
+    stat.rsplit(')').next().is_some_and(|rest| rest.trim_start().starts_with('Z'))
+}
+
+/// How long it took. A process cannot be waited for by one that did not start it, so this looks.
+fn gone_after(pid: i32, limit: Duration) -> Duration {
+    let start = Instant::now();
+    while !is_gone(pid) {
+        assert!(start.elapsed() < limit, "the engine is still there after {limit:?}");
+        std::thread::sleep(Duration::from_millis(5));
+    }
+    start.elapsed()
+}
+
+#[test]
+fn a_page_loads_draws_and_takes_input() {
+    let engine = engine();
+    let mut p = open(&engine, "");
+    p.loaded();
+    assert!(p.state.address == "stand-in:" && p.shown(|s| s.size) == (40, 30));
+    assert!(matches!(p.heard[..], [Event::Visit { .. }, Event::FirstPicture { .. }]));
+    p.wheel();
+    p.press();
+    p.key(Key::Enter);
+    p.until("three steps", |p| p.shown(|s| s.blue) == 3);
+    let client = p.shown(|s| s.client.clone()).unwrap();
+    client.resized(SurfaceSize { width: 20.0, height: 10.0, scale: 2.0 });
+    p.until("the new size", |p| p.shown(|s| s.size) == (40, 20));
+    client.resized(SurfaceSize { width: f32::NAN, height: 1e9, scale: 0.0 });
+    p.view.go("stand-in:elsewhere");
+    p.until("a size that no line takes is made one that it does", |p| p.state.address == "stand-in:elsewhere");
+    p.view.go(&"x".repeat(40_000));
+    p.until("an address that is too long", |p| p.heard.iter().any(|e| matches!(e, Event::LoadFailed { .. })));
+    assert!(p.state.standing == Standing::Live);
+    // The keyboard: only a page that has it gives it up.
+    p.key(Key::Tab);
+    p.input(Input::Focus { on: true });
+    p.key(Key::Tab);
+    p.key(Key::Tab);
+    let steps = p.shown(|s| s.blue);
+    p.until("three keys more", |p| p.shown(|s| s.blue) >= steps.wrapping_add(3).min(6));
+    assert_eq!(p.shown(|s| s.left), 1);
+    engine.quit();
+}
+
+#[test]
+fn an_engine_that_is_gone_stops_its_pages_and_a_reload_brings_them_back() {
+    type Ends = fn(&Page, i32);
+    let ways: [(&str, Ends); 4] = [
+        ("", |_, pid| signal(pid, libc::SIGKILL)),
+        ("dies-on-wheel", |p, _| p.wheel()),
+        ("asks,dies-on-press", |p, _| p.press()),
+        ("animates", |_, pid| signal(pid, libc::SIGKILL)),
+    ];
+    for (words, end) in ways {
+        let engine = engine();
+        let (mut p, mut other) = (open(&engine, words), open(&engine, "other"));
+        let pid = p.loaded();
+        assert_eq!(other.loaded(), pid, "one engine for all");
+        if words.starts_with("asks") {
+            p.until("the question", |p| p.heard.iter().any(|e| matches!(e, Event::Question { .. })));
+        }
+        end(&p, pid);
+        p.stands(Standing::Stopped, "stopped");
+        other.stands(Standing::Stopped, "and the other with it");
+        let (address, pictures) = (format!("stand-in:{words}"), p.shown(|s| s.pictures));
+        assert!(p.state.address == address && other.state.address == "stand-in:other" && other.pid() == pid, "what was known of them stays");
+        // Input, answers and commands to a page that is not there do nothing.
+        p.wheel();
+        p.view.back();
+        p.view.answer(1, Answer::Allow);
+        std::thread::sleep(Duration::from_millis(300));
+        p.hear();
+        assert!(p.state.standing == Standing::Stopped && p.shown(|s| s.pictures) == pictures, "it does not start again by itself");
+        p.view.reload();
+        p.until("a picture after the reload", |p| p.shown(|s| s.pictures) > pictures && p.state.standing == Standing::Live && !p.state.is_loading);
+        assert!(p.pid() != pid && p.state.address == address);
+        other.hear();
+        assert!(other.state.standing == Standing::Stopped, "each comes back by its own reload");
+        other.view.reload();
+        other.until("the other too", |o| o.state.standing == Standing::Live && !o.state.is_loading);
+        assert_eq!(other.pid(), p.pid());
+        engine.quit();
+    }
+    // One that is gone while it loads: each reload is one more try, and no more than one.
+    let engine = engine();
+    let mut p = open(&engine, "dies");
+    for _ in 0..3 {
+        p.stands(Standing::Stopped, "gone while it loads");
+        p.view.reload();
+        p.stands(Standing::Live, "tries");
+    }
+    p.stands(Standing::Stopped, "gone again");
+    engine.quit();
+}
+
+#[test]
+fn a_program_that_does_not_start_is_a_page_that_stopped() {
+    let engine = Engine::new("/nowhere/engine".into(), "/tmp".into());
+    let mut p = open(&engine, "");
+    p.stands(Standing::Stopped, "no program");
+    p.view.reload();
+    p.stands(Standing::Live, "tries");
+    p.stands(Standing::Stopped, "and says so again");
+}
+
+#[test]
+fn an_engine_that_does_not_answer_is_said_to_and_holds_nothing_up() {
+    let engine = engine();
+    let (mut p, mut other) = (open(&engine, ""), open(&engine, "other"));
+    let pid = p.loaded();
+    other.loaded();
+    p.wheel();
+    p.until("one step", |p| p.shown(|s| s.blue) == 1);
+    signal(pid, libc::SIGSTOP);
+    let start = Instant::now();
+    p.wheel();
+    p.stands(Standing::Silent, "it does not answer");
+    let after = start.elapsed();
+    assert!(after >= ANSWER && after < ANSWER + Duration::from_secs(1), "said after {after:?}");
+    other.stands(Standing::Silent, "nor for the other page");
+    // Whatever the app does meanwhile returns at once.
+    let start = Instant::now();
+    for _ in 0..10_000 {
+        p.wheel();
+        p.input(Input::PointerMove { x: 1.0, y: 1.0, mods: MODS });
+    }
+    assert!(start.elapsed() < Duration::from_secs(1), "20,000 inputs took {:?}", start.elapsed());
+    let mut third = open(&engine, "third");
+    third.stands(Standing::Silent, "a page that is opened now");
+    signal(pid, libc::SIGCONT);
+    p.stands(Standing::Live, "it answers again");
+    third.loaded();
+    p.key(Key::Enter);
+    p.until("a key after that", |p| p.shown(|s| s.blue) >= 3);
+    assert_eq!(p.shown(|s| s.blue), 3, "the wheel before the silence and the key after it, and nothing between");
+    // The way out of one that never answers again: a reload ends it, and the next one starts when it is gone.
+    signal(pid, libc::SIGSTOP);
+    p.wheel();
+    p.stands(Standing::Silent, "again");
+    p.view.reload();
+    p.until("a new engine", |p| p.state.standing == Standing::Live && !p.state.is_loading);
+    assert!(p.pid() != pid && is_gone(pid));
+    other.stands(Standing::Stopped, "the other was in the old one");
+    engine.quit();
+}
+
+#[test]
+fn a_picture_is_the_apps_until_it_gives_it_back() {
+    let engine = engine();
+    let mut p = open(&engine, "");
+    p.shown(|s| s.keeps = usize::MAX);
+    p.loaded();
+    for _ in 0..10 {
+        p.wheel();
+    }
+    // The title comes with each step, drawn or not.
+    p.until("ten steps", |p| p.state.title.ends_with(" 10"));
+    assert_eq!(p.shown(|s| s.pictures), 3, "never given back: three, and the engine is well");
+    // Given back late, one at a time: what changed meanwhile is drawn once, as it is now.
+    let first = p.shown(|s| s.kept.pop_front());
+    drop(first);
+    p.until("one more", |p| p.shown(|s| s.pictures) == 4);
+    assert_eq!(p.shown(|s| s.blue), 10);
+    let all = p.shown(|s| {
+        s.keeps = 1;
+        std::mem::take(&mut s.kept)
+    });
+    drop(all);
+    p.wheel();
+    p.until("and on", |p| p.shown(|s| s.blue) == 11);
+    // Held past the page, and past the engine.
+    let last = p.shown(|s| std::mem::take(&mut s.kept));
+    p.view.close();
+    engine.quit();
+    drop(last);
+}
+
+#[test]
+fn what_no_engine_may_do_ends_it_and_not_the_app() {
+    for name in ["other-number", "junk", "a-strange-page"] {
+        let engine = engine_named(name);
+        open(&engine, "").stands(Standing::Stopped, name);
+    }
+    for words in ["visits-without-end", "a-fourth-picture", "a-large-picture"] {
+        let engine = engine();
+        let mut p = open(&engine, words);
+        p.shown(|s| s.keeps = usize::MAX);
+        // Not heard until it is over: an app that is busy.
+        let end = Instant::now() + LIMIT;
+        while p.view.state().is_some_and(|s| s.standing == Standing::Live) {
+            assert!(p.news.recv_timeout(end.saturating_duration_since(Instant::now())).is_ok(), "{words}: the engine went on");
+        }
+        p.stands(Standing::Stopped, words);
+        assert!(p.heard.len() <= 256, "{words}");
+        p.view.go("stand-in:");
+        p.until("a page after that", |p| p.state.standing == Standing::Live && p.state.address == "stand-in:" && !p.state.is_loading);
+        engine.quit();
+    }
+    let engine = engine();
+    let mut p = open(&engine, "flips-without-end");
+    p.loaded();
+    p.press();
+    p.until("a page that flips its cursor goes on", |p| p.shown(|s| s.blue) == 1);
+    engine.quit();
+}
+
+#[test]
+fn a_newer_engine_is_understood() {
+    let engine = engine_named("newer");
+    let mut p = open(&engine, "");
+    p.until("its state", |p| p.state.title == "newer");
+    assert!(p.heard.is_empty(), "a question that nobody here can put is refused, not asked");
+}
+
+#[test]
+fn a_page_closes_while_another_draws() {
+    let engine = engine();
+    let (mut a, mut b) = (open(&engine, "animates"), open(&engine, "animates"));
+    let pid = a.loaded();
+    b.loaded();
+    a.until("both draw", |a| a.shown(|s| s.pictures) > 20);
+    a.view.close();
+    let (closed, others) = (a.shown(|s| s.pictures), b.shown(|s| s.pictures));
+    b.until("the other goes on", |b| b.shown(|s| s.pictures) > others + 50);
+    assert!(a.shown(|s| s.pictures) <= closed + 1, "at most the one that was on its way");
+    assert!(b.state.standing == Standing::Live && b.pid() == pid);
+    engine.quit();
+}
+
+#[test]
+fn the_engine_ends_after_the_last_page() {
+    let engine = engine();
+    let (mut a, mut b) = (open(&engine, ""), open(&engine, ""));
+    let pid = a.loaded();
+    b.loaded();
+    drop(a);
+    std::thread::sleep(IDLE + Duration::from_secs(1));
+    assert!(!is_gone(pid), "a page is left");
+    drop(b);
+    std::thread::sleep(IDLE / 2);
+    let mut c = open(&engine, "");
+    assert_eq!(c.loaded(), pid, "one within the time finds it there");
+    std::thread::sleep(IDLE / 2 + Duration::from_secs(1));
+    assert!(!is_gone(pid), "the count begins anew");
+    drop(c);
+    let after = gone_after(pid, IDLE + Duration::from_secs(1));
+    assert!(after > IDLE - Duration::from_secs(1), "gone after {after:?}");
+    // One that does not listen.
+    let mut hung = open(&engine, "hangs");
+    let next = hung.loaded();
+    assert_ne!(next, pid);
+    hung.press();
+    drop(hung);
+    let after = gone_after(next, IDLE + GRACE + Duration::from_secs(1));
+    assert!(after > IDLE + GRACE - Duration::from_secs(1), "killed after {after:?}");
+}
+
+#[test]
+fn the_engine_gets_nothing_else_of_the_apps() {
+    // A file that someone in the app left open for every program it starts.
+    // SAFETY: a call with a path that lives through it.
+    assert!(unsafe { libc::open(c"/proc/self/status".as_ptr(), libc::O_RDONLY) } > 2);
+    let engine = engine();
+    let mut p = open(&engine, "itself");
+    p.until("what it got", |p| p.state.title.starts_with("leads"));
+    let title = &p.state.title;
+    let [leads, variables, files] = title.split("; ").collect::<Vec<_>>()[..] else { panic!("{title}") };
+    assert_eq!(leads, "leads true");
+    let known = ["HOME", "XDG_CONFIG_HOME", "XDG_CACHE_HOME", "XDG_DATA_DIRS", "LANG", "LC_ALL", "LC_CTYPE", "TZ", "XDG_RUNTIME_DIR", "WAYLAND_DISPLAY", "LD_LIBRARY_PATH"];
+    assert!(std::env::var_os("CARGO").is_some(), "there is something here that must not go along");
+    for name in variables.split(' ').skip(1).filter(|n| !n.is_empty()) {
+        assert!(known.contains(&name), "{name} went along");
+    }
+    for file in files.split(' ').skip(1) {
+        let own = file == "/dev/null" || file.starts_with("socket:") || file.starts_with("anon_inode:") || file.ends_with("/fd");
+        assert!(own, "{file} went along");
+    }
+    assert_eq!(files.matches("socket:").count(), 1, "{files}");
+    engine.quit();
+}
+
+#[test]
+fn a_question_is_answered_once() {
+    let engine = engine();
+    let mut p = open(&engine, "asks");
+    p.until("the question", |p| p.heard.iter().any(|e| matches!(e, Event::Question { .. })));
+    let (question, origin, top) = p.heard.iter().find_map(|e| if let Event::Question { question, asks: Asks::Permission { origin, top, .. } } = e { Some((*question, origin.clone(), top.clone())) } else { None }).unwrap();
+    assert!(origin == "https://asks.example" && top == "https://top.example");
+    p.view.answer(question, Answer::Allow);
+    p.view.answer(question, Answer::Refuse);
+    p.until("the answer", |p| p.state.title.contains("allow"));
+    p.press();
+    p.until("a step after that", |p| p.shown(|s| s.blue) == 1);
+    assert!(!p.state.title.contains("refuse"));
+    engine.quit();
+}
+
+/// A opens B; B is closed already when it is taken, and only then tells what it did: a visit, a
+/// download, a page C that it opened, and its end. In each of the five orders that the browser's tabs
+/// were proved with.
+#[test]
+fn offers_are_told_in_every_order() {
+    for schedule in 0..5 {
+        let engine = engine();
+        let mut a = open(&engine, &format!("schedule-{schedule}"));
+        a.loaded();
+        a.press();
+        a.until("the offer of B", |a| a.offers().len() == 1);
+        let mut b = take(&engine, a.offers()[0]).unwrap();
+        assert!(b.state.standing == Standing::Closed, "{schedule}: known when it is taken");
+        assert!(take(&engine, a.offers()[0]).is_none(), "once");
+        b.until("the offer of C", |b| b.offers().len() == 1);
+        assert!(!b.heard.contains(&Event::Closed), "{schedule}: what comes after C waits for C");
+        let mut c = take(&engine, b.offers()[0]).unwrap();
+        assert!(c.state.standing == Standing::Live);
+        b.until("the end of B", |b| b.heard.contains(&Event::Closed));
+        c.until("the visit of C", |c| !c.heard.is_empty());
+        let words: Vec<_> = b
+            .heard
+            .iter()
+            .map(|e| match e {
+                Event::Visit { address } if address == "stand-in:b" => "visit",
+                Event::Download { name, .. } if name == "d" => "download",
+                Event::Offered { from_press: false, .. } => "offer",
+                Event::Closed => "closed",
+                _ => "another",
+            })
+            .collect();
+        let told = if schedule < 2 { ["visit", "download", "offer", "closed"] } else { ["visit", "offer", "download", "closed"] };
+        assert_eq!(words, told, "{schedule}");
+        assert!(matches!(&c.heard[..], [Event::Visit { address }] if address == "stand-in:c"), "{schedule}");
+        a.hear();
+        assert!(a.state.standing == Standing::Live && a.offers().len() == 1);
+        engine.quit();
+    }
+}
+
+#[test]
+fn an_offer_that_nobody_can_answer_is_refused() {
+    let engine = engine();
+    let mut a = open(&engine, "opens");
+    let pid = a.loaded();
+    a.press();
+    a.until("an offer", |a| a.offers().len() == 1);
+    engine.refuse(a.offers()[0]);
+    assert!(take(&engine, a.offers()[0]).is_none());
+    a.press();
+    a.until("another", |a| a.offers().len() == 2);
+    let mut b = take(&engine, a.offers()[1]).unwrap();
+    assert_eq!(b.loaded(), pid);
+    // One that waits unheard when its opener's view goes: were it kept, the engine would never end.
+    a.press();
+    let end = Instant::now() + LIMIT;
+    while a.shown(|s| s.blue) < 3 {
+        assert!(a.news.recv_timeout(end.saturating_duration_since(Instant::now())).is_ok(), "the third press");
+    }
+    drop((a, b));
+    gone_after(pid, IDLE + Duration::from_secs(1));
+}
+
+/// An app for the check below, which starts this file's program again for it.
+#[test]
+#[ignore = "started by nothing_is_left_when_the_app_is_gone"]
+fn an_app_that_ends() {
+    let how = std::env::var("KIT_TEST_ENDS").unwrap();
+    let engine = engine();
+    let mut p = open(&engine, if how == "hung" { "hangs" } else { "animates" });
+    let pid = p.loaded();
+    match how.as_str() {
+        "hung" => {
+            p.press();
+            // A press that is not answered: the engine's thread is held by now.
+            p.stands(Standing::Silent, "hung");
+        }
+        "stopped" => signal(pid, libc::SIGSTOP),
+        _ => {}
+    }
+    println!("\nengine {pid}");
+    std::io::stdin().read_line(&mut String::new()).unwrap();
+    if how == "quits" {
+        let start = Instant::now();
+        engine.quit();
+        assert!(start.elapsed() < Duration::from_millis(100));
+    }
+    std::process::exit(0);
+}
+
+#[test]
+fn nothing_is_left_when_the_app_is_gone() {
+    const WAYS: [&str; 5] = ["killed", "exits", "quits", "hung", "stopped"];
+    let rounds: Vec<_> = (0..50)
+        .map(|n| {
+            let how = WAYS[n % WAYS.len()];
+            std::thread::spawn(move || {
+                let mut app = Command::new(std::env::current_exe().unwrap())
+                    .args(["--ignored", "--exact", "an_app_that_ends", "--nocapture"])
+                    .env("KIT_TEST_ENDS", how)
+                    .stdin(Stdio::piped())
+                    .stdout(Stdio::piped())
+                    .spawn()
+                    .unwrap();
+                let pid = BufReader::new(app.stdout.take().unwrap()).lines().find_map(|l| l.unwrap().strip_prefix("engine ")?.parse().ok()).expect("the engine's pid");
+                if how == "exits" || how == "quits" {
+                    app.stdin.take().unwrap().write_all(b"\n").unwrap();
+                } else {
+                    app.kill().unwrap();
+                }
+                app.wait().unwrap();
+                (how, gone_after(pid, Duration::from_secs(5)))
+            })
+        })
+        .collect();
+    let mut slowest = [Duration::ZERO; WAYS.len()];
+    for round in rounds {
+        let (how, after) = round.join().unwrap();
+        let at = WAYS.iter().position(|w| *w == how).unwrap();
+        slowest[at] = slowest[at].max(after);
+    }
+    println!("the slowest of ten each: {WAYS:?} {slowest:?}");
+}

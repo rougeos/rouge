@@ -1,0 +1,876 @@
+//! The framework's side of a web engine that is a program of its own: starts it with the first page
+//! of the app, ends it after the last, and keeps every view through both and through a crash.
+//!
+//! One [`Engine`] an app, whatever number of windows it has. Nothing here waits for the program:
+//! each call sends a message or changes a list and returns. Two threads belong to a program while it
+//! runs. One reads what it says. The other starts it, watches the time limits, and ends it.
+//!
+//! - It is started by the first page, and never by itself after it ended: a page that was stopped
+//!   comes back when it is reloaded.
+//! - It ends [`IDLE`] after the last page closed. Asked to end, it has [`GRACE`]; then it is killed,
+//!   with all that it started.
+//! - When it has not answered for [`ANSWER`] its pages say so ([`Standing::Silent`]), and what a
+//!   person does over them meanwhile is not done later. Nothing is asked of an engine that is left
+//!   alone, so an idle app has no timer.
+
+use std::collections::{HashMap, VecDeque};
+use std::ffi::OsString;
+use std::io;
+use std::mem::replace;
+use std::os::fd::{AsRawFd, OwnedFd};
+use std::os::unix::process::CommandExt;
+use std::path::PathBuf;
+use std::process::{Child, Command, Stdio};
+use std::sync::{Arc, Condvar, Mutex, MutexGuard, PoisonError};
+use std::thread::{Builder, JoinHandle};
+use std::time::{Duration, Instant};
+
+use kit_core::surface::{Alpha, DmabufPlane, Frame, FrameHandle, Input, Layer, SurfaceClient, SurfaceHost, SurfaceSize};
+
+use crate::ViewOptions;
+use crate::line::message::{ADDRESS, Answer, Asks, Command as Do, Life, ToApp, ToEngine};
+use crate::line::{End, Ledger, Line, NUMBER, Opened, Picture, Pixels, Verdict, WAITING, pair};
+
+/// How long the engine may take to answer.
+pub const ANSWER: Duration = Duration::from_secs(5);
+/// How long it may take to say its first word.
+pub const START: Duration = Duration::from_secs(30);
+/// How long it stays without a page.
+pub const IDLE: Duration = Duration::from_secs(10);
+/// How long it has to end by itself.
+pub const GRACE: Duration = Duration::from_secs(3);
+
+/// All that the engine's program gets of the app's variables.
+const PASSED_ON: [&str; 11] = [
+    // Where a person's fonts and settings for them are, and their language and time.
+    "HOME", "XDG_CONFIG_HOME", "XDG_CACHE_HOME", "XDG_DATA_DIRS", "LANG", "LC_ALL", "LC_CTYPE", "TZ",
+    // The graphics card, through the desktop it draws on.
+    "XDG_RUNTIME_DIR", "WAYLAND_DISPLAY",
+    // Libraries that are not where the system keeps them: a trial's, never a package's.
+    "LD_LIBRARY_PATH",
+];
+/// Set for a trial, it lets the program's own errors through to the app's. They may hold addresses.
+const ERRORS: &str = "KIT_WEB_ENGINE_ERRORS";
+/// A view that was never laid out: a page in the background loads all the same.
+const UNSEEN: SurfaceSize = SurfaceSize { width: 800.0, height: 600.0, scale: 1.0 };
+/// How far a picture may go past its view, in pixels a side: a graphics card rounds sizes up.
+const SPARE: u32 = 64;
+/// The longest side of a page's own list, which may be larger than its view.
+const POPUP: u32 = 4096;
+
+/// Told when a view has something to say; [`View::hear`] then gives all of it. Any thread; must not block.
+pub type Wake = Arc<dyn Fn() + Send + Sync>;
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub enum Standing {
+    Live,
+    /// The engine has not answered for a while. It may yet, and then the page is live again.
+    Silent,
+    /// The page's process, or the whole engine, is gone. The last picture stays; a reload brings it back.
+    Stopped,
+    /// It closed itself, or its opener did.
+    Closed,
+}
+
+/// How a page is now.
+#[derive(Clone, PartialEq)]
+pub struct PageState {
+    pub standing: Standing,
+    pub address: String,
+    pub title: String,
+    pub is_loading: bool,
+    pub can_go_back: bool,
+    pub can_go_forward: bool,
+}
+
+/// What a page does, in its order. Only the newest [`PageState`] waits, where an older one stood.
+#[derive(Clone, PartialEq)]
+pub enum Event {
+    State(PageState),
+    /// Milliseconds since the view was opened.
+    FirstPicture { ms: f64 },
+    LoadFailed { address: String, reason: String },
+    /// To be answered with [`View::answer`], now or later.
+    Question { question: u64, asks: Asks },
+    /// The page opened another. To be answered with [`Engine::take`] or [`Engine::refuse`].
+    Offered { offer: u64, address: String, from_press: bool },
+    Visit { address: String },
+    Download { download: u64, address: String, name: String },
+    /// The last one.
+    Closed,
+}
+
+pub struct Engine(Arc<Shared>);
+
+/// One view. Dropped, it closes.
+pub struct View {
+    id: u64,
+    shared: Arc<Shared>,
+}
+
+struct Shared {
+    program: PathBuf,
+    folder: String,
+    /// Read once, by the thread that makes the engine: another could be setting one meanwhile.
+    variables: Vec<(&'static str, OsString)>,
+    shows_errors: bool,
+    state: Mutex<State>,
+    /// Wakes the thread that minds the program.
+    minder: Condvar,
+}
+
+#[derive(Default)]
+struct State {
+    run: Option<Run>,
+    /// How many programs were started: the number of the newest.
+    runs: u64,
+    views: HashMap<u64, Slot>,
+    /// The highest number given to a view or an offer.
+    given: u64,
+    /// The thread that minds the newest program. The next program waits for its end, as both use the same folder.
+    before: Option<JoinHandle<()>>,
+    /// Until when that thread sleeps; `None` when no limit runs.
+    sleeps_until: Option<Instant>,
+    has_quit: bool,
+}
+
+/// A program at work.
+struct Run {
+    number: u64,
+    line: Arc<Line<ToEngine, ToApp>>,
+    ledger: Ledger,
+    shown_by: HashMap<u32, u64>,
+    offers: HashMap<u64, Offer>,
+    has_greeted: bool,
+    /// Since when an answer, or the first word, is awaited.
+    asked: Option<Instant>,
+    is_silent: bool,
+    /// Since when it has no page.
+    idle: Option<Instant>,
+}
+
+struct Offer {
+    page: u32,
+    state: PageState,
+}
+
+/// What is known of a view, in whatever program its page is.
+struct Slot {
+    host: Arc<dyn SurfaceHost>,
+    options: ViewOptions,
+    wake: Wake,
+    /// Its page in the program at work; none when it was stopped or closed.
+    page: Option<u32>,
+    size: SurfaceSize,
+    /// The largest it ever was, in pixels: pictures of its older sizes are still on their way.
+    largest: (u32, u32),
+    has_focus: bool,
+    state: PageState,
+    opened: Instant,
+    has_picture: bool,
+    heard: VecDeque<Event>,
+    is_woken: bool,
+}
+
+/// What waits until nobody holds the state: telling the app may call back here, and a surface that
+/// goes gives its pictures back.
+#[derive(Default)]
+struct After {
+    wakes: Vec<Wake>,
+    gone: Vec<Slot>,
+}
+
+impl PageState {
+    fn new(address: String) -> PageState {
+        PageState { standing: Standing::Live, address, title: String::new(), is_loading: true, can_go_back: false, can_go_forward: false }
+    }
+
+    fn take(&mut self, life: Life, address: String, title: String, is_loading: bool, back: bool, forward: bool) {
+        let standing = match life {
+            Life::Live => Standing::Live,
+            Life::Crashed => Standing::Stopped,
+            Life::Closed => Standing::Closed,
+        };
+        // A page that has not shown a document yet has no address: the one it was asked for stays, for a reload.
+        let address = if address.is_empty() { std::mem::take(&mut self.address) } else { address };
+        *self = PageState { standing, address, title, is_loading, can_go_back: back, can_go_forward: forward };
+    }
+}
+
+impl Engine {
+    /// `program` is looked up at each start, so one that was replaced is used from the next start on.
+    /// `folder`: where the engine keeps its files.
+    pub fn new(program: PathBuf, folder: String) -> Engine {
+        let variables = PASSED_ON.iter().filter_map(|n| Some((*n, std::env::var_os(n)?))).collect();
+        let shows_errors = std::env::var_os(ERRORS).is_some();
+        Engine(Arc::new(Shared { program, folder, variables, shows_errors, state: Mutex::default(), minder: Condvar::new() }))
+    }
+
+    /// Opens a page that draws into `host`.
+    pub fn open(&self, host: Arc<dyn SurfaceHost>, options: ViewOptions, wake: Wake) -> View {
+        let slot = Slot::new(host.clone(), options, wake);
+        let id = self.0.with(|s, after| self.0.place(s, slot, after));
+        self.view(id, &host)
+    }
+
+    /// Takes a page that was offered. `None` when it is not on offer any more. What it did meanwhile
+    /// is heard after this; that it has closed already is in its state.
+    pub fn take(&self, offer: u64, host: Arc<dyn SurfaceHost>, wake: Wake) -> Option<View> {
+        let mut slot = Slot::new(host.clone(), ViewOptions::default(), wake);
+        let id = self.0.with(|s, after| {
+            let run = s.run.as_mut()?;
+            let Offer { page, state } = run.offers.remove(&offer)?;
+            if !run.ledger.adopt(page) {
+                return None;
+            }
+            (slot.page, slot.state) = (Some(page), state);
+            Some(self.0.place(s, slot, after))
+        })?;
+        Some(self.view(id, &host))
+    }
+
+    pub fn refuse(&self, offer: u64) {
+        self.0.with(|s, _| {
+            s.refuse(offer);
+            self.0.settle(s);
+        });
+    }
+
+    /// Asks the engine to end, for an app that is about to. Waits for nothing: an engine whose app
+    /// is gone ends by itself.
+    pub fn quit(&self) {
+        self.0.with(|s, _| {
+            s.has_quit = true;
+            if let Some(run) = s.run.take() {
+                run.line.send(ToEngine::End, vec![]).ok();
+            }
+            self.0.minder.notify_all();
+        });
+    }
+
+    fn view(&self, id: u64, host: &Arc<dyn SurfaceHost>) -> View {
+        // This tells the view its size once more when it has one, and from now on each new one.
+        host.attach(Some(Arc::new(Client { id, shared: self.0.clone() })));
+        View { id, shared: self.0.clone() }
+    }
+}
+
+impl View {
+    pub fn state(&self) -> Option<PageState> {
+        self.shared.lock().views.get(&self.id).map(|v| v.state.clone())
+    }
+
+    /// What the page did since the last call.
+    pub fn hear(&self) -> VecDeque<Event> {
+        let mut s = self.shared.lock();
+        let Some(slot) = s.views.get_mut(&self.id) else { return VecDeque::new() };
+        slot.is_woken = false;
+        std::mem::take(&mut slot.heard)
+    }
+
+    pub fn go(&self, address: &str) {
+        self.shared.with(|s, after| {
+            let Some(slot) = s.views.get_mut(&self.id) else { return };
+            if address.len() > ADDRESS {
+                return slot.tell(Event::LoadFailed { address: String::new(), reason: TOO_LONG.into() }, after);
+            }
+            match slot.page {
+                Some(page) => self.shared.say(s, ToEngine::Go { page, address: address.into() }),
+                None => {
+                    slot.state = PageState::new(address.into());
+                    self.shared.give_page(s, self.id, after);
+                }
+            }
+        });
+    }
+
+    pub fn back(&self) {
+        self.command(Do::Back);
+    }
+
+    pub fn forward(&self) {
+        self.command(Do::Forward);
+    }
+
+    pub fn stop(&self) {
+        self.command(Do::Stop);
+    }
+
+    /// Also brings back a page that stopped or closed. For an engine that does not answer it is the
+    /// way out: that one is ended, with every page in it, and this page opens in a new one.
+    pub fn reload(&self) {
+        self.shared.with(|s, after| {
+            if s.run.as_ref().is_some_and(|r| r.is_silent) {
+                self.shared.stop(s, End::Closed, after);
+            }
+            let Some(slot) = s.views.get_mut(&self.id) else { return };
+            match slot.page {
+                Some(page) => self.shared.say(s, ToEngine::Do { page, what: Do::Reload }),
+                None => {
+                    slot.state = PageState::new(slot.state.address.clone());
+                    self.shared.give_page(s, self.id, after);
+                }
+            }
+        });
+    }
+
+    /// Runs a script in the page (tests, measurements).
+    pub fn script(&self, script: &str) {
+        self.to_page(|page| ToEngine::Script { page, script: script.into() });
+    }
+
+    /// Answers a question of this page. Once: a second answer goes nowhere.
+    pub fn answer(&self, question: u64, answer: Answer) {
+        self.shared.with(|s, _| {
+            let Some(run) = &mut s.run else { return };
+            if run.ledger.answer(question) {
+                run.line.send(ToEngine::Answer { question, answer }, vec![]).ok();
+            }
+        });
+    }
+
+    /// Closes the page; its surface shows nothing new.
+    pub fn close(&self) {
+        let host = self.shared.with(|s, after| {
+            let slot = s.views.remove(&self.id)?;
+            if let (Some(run), Some(page)) = (&mut s.run, slot.page) {
+                run.shown_by.remove(&page);
+                if run.ledger.close(page) {
+                    run.line.send(ToEngine::Close { page }, vec![]).ok();
+                }
+            }
+            // Nobody will hear of these any more.
+            for event in &slot.heard {
+                if let Event::Offered { offer, .. } = event {
+                    s.refuse(*offer);
+                }
+            }
+            self.shared.settle(s);
+            let host = slot.host.clone();
+            after.gone.push(slot);
+            Some(host)
+        });
+        if let Some(host) = host {
+            host.attach(None);
+        }
+    }
+
+    fn command(&self, what: Do) {
+        self.to_page(|page| ToEngine::Do { page, what });
+    }
+
+    fn to_page(&self, message: impl FnOnce(u32) -> ToEngine) {
+        self.shared.with(|s, _| {
+            if let Some(page) = s.views.get(&self.id).and_then(|v| v.page) {
+                self.shared.say(s, message(page));
+            }
+        });
+    }
+}
+
+impl Drop for View {
+    fn drop(&mut self) {
+        self.close();
+    }
+}
+
+const TOO_LONG: &str = "the address is too long";
+
+// ---------------------------------------------------------------------------------------------
+// The surface's side
+
+struct Client {
+    id: u64,
+    shared: Arc<Shared>,
+}
+
+impl SurfaceClient for Client {
+    fn resized(&self, size: SurfaceSize) {
+        let size = within(size);
+        self.shared.with(|s, _| {
+            let Some(slot) = s.views.get_mut(&self.id) else { return };
+            if replace(&mut slot.size, size) == size {
+                return;
+            }
+            let (now, most) = (size.pixels(), slot.largest);
+            slot.largest = (now.0.max(most.0), now.1.max(most.1));
+            if let (Some(run), Some(page)) = (&s.run, slot.page) {
+                run.line.send(ToEngine::Resize { page, size }, vec![]).ok();
+            }
+        });
+    }
+
+    fn input(&self, input: Input) {
+        self.shared.with(|s, _| {
+            let Some(slot) = s.views.get_mut(&self.id) else { return };
+            if let Input::Focus { on } = input {
+                slot.has_focus = on;
+            }
+            let (Some(run), Some(page)) = (&s.run, slot.page) else { return };
+            // Not kept for later while the engine does not answer. What lets go is said all the same,
+            // or the page would think a button held for good.
+            let lets_go = matches!(input, Input::PointerLeave | Input::Focus { .. } | Input::Button { down: false, .. } | Input::Key { down: false, .. });
+            if !run.is_silent || lets_go {
+                self.shared.say(s, ToEngine::Input { page, input });
+            }
+        });
+    }
+}
+
+/// A size that the line takes, for whatever a layout gives.
+fn within(size: SurfaceSize) -> SurfaceSize {
+    let side = |v: f32| if v.is_finite() { v.clamp(0.0, 32_768.0) } else { 0.0 };
+    let scale = if size.scale.is_finite() { size.scale.clamp(0.1, 16.0) } else { 1.0 };
+    SurfaceSize { width: side(size.width), height: side(size.height), scale }
+}
+
+/// Goes with a picture; dropped, the picture is the engine's again.
+struct Held {
+    shared: Arc<Shared>,
+    run: u64,
+    page: u32,
+    picture: u64,
+}
+
+impl Drop for Held {
+    fn drop(&mut self) {
+        let mut s = self.shared.lock();
+        let Some(run) = s.run.as_mut().filter(|r| r.number == self.run) else { return };
+        if run.ledger.done(self.page, self.picture) {
+            run.line.send(ToEngine::PictureDone { page: self.page, picture: self.picture }, vec![]).ok();
+        }
+    }
+}
+
+// ---------------------------------------------------------------------------------------------
+// The state, and what changes it. A line that ended gives an error to whoever sends on it; the
+// thread that reads it says so to the pages, so nobody else has to.
+
+impl Slot {
+    fn new(host: Arc<dyn SurfaceHost>, options: ViewOptions, wake: Wake) -> Slot {
+        let size = host.size().map_or(UNSEEN, within);
+        let state = PageState::new(options.url.clone());
+        Slot {
+            host,
+            options,
+            wake,
+            page: None,
+            size,
+            largest: size.pixels(),
+            has_focus: false,
+            state,
+            opened: Instant::now(),
+            has_picture: false,
+            heard: VecDeque::new(),
+            is_woken: false,
+        }
+    }
+
+    fn tell(&mut self, event: Event, after: &mut After) {
+        let older = self.heard.iter_mut().find(|e| matches!((e, &event), (Event::State(_), Event::State(_))));
+        match older {
+            Some(older) => *older = event,
+            None => self.heard.push_back(event),
+        }
+        if !replace(&mut self.is_woken, true) {
+            after.wakes.push(self.wake.clone());
+        }
+    }
+
+    fn stand(&mut self, standing: Standing, after: &mut After) {
+        if self.state.standing != standing {
+            self.state.standing = standing;
+            self.tell(Event::State(self.state.clone()), after);
+        }
+    }
+}
+
+impl State {
+    fn refuse(&mut self, offer: u64) {
+        let Some(run) = &mut self.run else { return };
+        let Some(Offer { page, .. }) = run.offers.remove(&offer) else { return };
+        if run.ledger.close(page) {
+            run.line.send(ToEngine::Close { page }, vec![]).ok();
+        }
+    }
+}
+
+impl Shared {
+    fn lock(&self) -> MutexGuard<'_, State> {
+        // A panic of ours elsewhere is no reason to stop here too: each change below is whole.
+        self.state.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+
+    fn with<R>(&self, f: impl FnOnce(&mut State, &mut After) -> R) -> R {
+        let mut after = After::default();
+        let result = f(&mut self.lock(), &mut after);
+        after.wakes.iter().for_each(|wake| wake());
+        result
+    }
+
+    /// Sends what the engine has to act on, and wants to know that it still does.
+    fn say(&self, s: &mut State, message: ToEngine) {
+        if let Some(run) = &s.run {
+            run.line.send(message, vec![]).ok();
+            self.ask(s);
+        }
+    }
+
+    fn ask(&self, s: &mut State) {
+        let Some(run) = s.run.as_mut().filter(|r| r.has_greeted) else { return };
+        let Some(mark) = run.ledger.ask() else { return };
+        run.line.send(ToEngine::StillThere { mark }, vec![]).ok();
+        let now = Instant::now();
+        run.asked = Some(now);
+        if s.sleeps_until.is_none_or(|t| t > now + ANSWER) {
+            self.minder.notify_all();
+        }
+    }
+
+    /// Takes in a view, and gives it its page.
+    fn place(self: &Arc<Self>, s: &mut State, slot: Slot, after: &mut After) -> u64 {
+        s.given += 1;
+        let id = s.given;
+        s.views.insert(id, slot);
+        self.give_page(s, id, after);
+        id
+    }
+
+    /// The page that the view was offered, or a new one. Starts the program if none is at work.
+    fn give_page(self: &Arc<Self>, s: &mut State, id: u64, after: &mut After) {
+        if s.run.is_none() && !s.has_quit {
+            s.run = self.start(s).ok();
+        }
+        let State { run, views, .. } = &mut *s;
+        let Some(slot) = views.get_mut(&id) else { return };
+        slot.tell(Event::State(slot.state.clone()), after);
+        let address = slot.state.address.clone();
+        if address.len() > ADDRESS {
+            slot.tell(Event::LoadFailed { address: String::new(), reason: TOO_LONG.into() }, after);
+            return slot.stand(Standing::Stopped, after);
+        }
+        let Some(run) = run else { return slot.stand(Standing::Stopped, after) };
+        let size = slot.size;
+        let (page, message) = match slot.page {
+            Some(page) => (page, ToEngine::Adopt { page, size }),
+            None => {
+                let Some(page) = run.ledger.open() else { return slot.stand(Standing::Stopped, after) };
+                (page, ToEngine::NewPage { page, address, transparent: slot.options.transparent, rate: slot.options.frame_rate, size })
+            }
+        };
+        slot.page = Some(page);
+        run.shown_by.insert(page, id);
+        if run.is_silent && slot.state.standing == Standing::Live {
+            slot.stand(Standing::Silent, after);
+        }
+        let has_focus = slot.has_focus;
+        self.say(s, message);
+        if has_focus {
+            self.say(s, ToEngine::Input { page, input: Input::Focus { on: true } });
+        }
+        self.settle(s);
+    }
+
+    /// Starts counting when the last page is gone, and stops when there is one again.
+    fn settle(&self, s: &mut State) {
+        let Some(run) = &mut s.run else { return };
+        let is_idle = run.ledger.pages() == 0;
+        if is_idle != run.idle.is_some() {
+            run.idle = is_idle.then(Instant::now);
+            self.minder.notify_all();
+        }
+    }
+
+    /// The program at work is so no more: every page in it stops.
+    fn stop(&self, s: &mut State, why: End, after: &mut After) {
+        let Some(run) = s.run.take() else { return };
+        run.line.end(why);
+        for id in run.shown_by.values() {
+            if let Some(slot) = s.views.get_mut(id) {
+                slot.page = None;
+                slot.stand(Standing::Stopped, after);
+            }
+        }
+        self.minder.notify_all();
+    }
+
+    // -----------------------------------------------------------------------------------------
+    // The program
+
+    /// Its line is there at once and the program a moment later: what is said meanwhile waits in the socket.
+    fn start(self: &Arc<Self>, s: &mut State) -> io::Result<Run> {
+        let (ours, theirs) = pair()?;
+        let line = Arc::new(Line::new(ours)?);
+        s.runs += 1;
+        let number = s.runs;
+        let (me, its, before) = (self.clone(), line.clone(), s.before.take());
+        s.before = Some(Builder::new().name("kit-web-minder".into()).spawn(move || me.mind(number, &its, theirs, before))?);
+        let (me, its) = (self.clone(), line.clone());
+        Builder::new().name("kit-web-reader".into()).spawn(move || me.read(number, &its))?;
+        line.send(ToEngine::Hello { number: NUMBER, can: vec![], folder: self.folder.clone() }, vec![]).ok();
+        Ok(Run {
+            number,
+            line,
+            ledger: Ledger::default(),
+            shown_by: HashMap::new(),
+            offers: HashMap::new(),
+            has_greeted: false,
+            asked: Some(Instant::now()),
+            is_silent: false,
+            idle: None,
+        })
+    }
+
+    /// The thread that starts the program and sees to its end.
+    fn mind(&self, number: u64, line: &Line<ToEngine, ToApp>, theirs: OwnedFd, before: Option<JoinHandle<()>>) {
+        if let Some(before) = before {
+            before.join().ok();
+        }
+        let mut program = match self.spawn(theirs) {
+            Ok(program) => program,
+            Err(_) => {
+                line.end(End::Broken("its program does not start"));
+                return;
+            }
+        };
+        let mut s = self.lock();
+        while let Some(run) = s.run.as_mut().filter(|r| r.number == number) {
+            let now = Instant::now();
+            let answer = run.asked.filter(|_| !run.is_silent).map(|t| t + if run.has_greeted { ANSWER } else { START });
+            let idle = run.idle.map(|t| t + IDLE);
+            if idle.is_some_and(|t| t <= now) {
+                run.line.send(ToEngine::End, vec![]).ok();
+                s.run = None;
+                break;
+            }
+            if answer.is_some_and(|t| t <= now) {
+                run.is_silent = true;
+                drop(s);
+                self.with(|s, after| s.each_page(number, |slot| if slot.state.standing == Standing::Live { slot.stand(Standing::Silent, after) }));
+                s = self.lock();
+                continue;
+            }
+            s = self.sleep(s, [answer, idle].into_iter().flatten().min());
+        }
+        let until = Instant::now() + GRACE;
+        while line.ended().is_none() && Instant::now() < until {
+            s = self.sleep(s, Some(until));
+        }
+        drop(s);
+        // The thread that reads ends with the line, whatever the program does.
+        line.end(End::Closed);
+        kill(&mut program);
+    }
+
+    fn sleep<'a>(&self, mut s: MutexGuard<'a, State>, until: Option<Instant>) -> MutexGuard<'a, State> {
+        s.sleeps_until = until;
+        match until {
+            Some(t) => self.minder.wait_timeout(s, t.saturating_duration_since(Instant::now())).unwrap_or_else(PoisonError::into_inner).0,
+            None => self.minder.wait(s).unwrap_or_else(PoisonError::into_inner),
+        }
+    }
+
+    /// The program gets its end of the line as standard input, a process group of its own, the
+    /// variables written down above, and nothing else of the app's.
+    fn spawn(&self, theirs: OwnedFd) -> io::Result<Child> {
+        let mut c = Command::new(&self.program);
+        c.env_clear().envs(self.variables.iter().map(|(n, v)| (n, v))).current_dir("/").process_group(0);
+        c.stdin(Stdio::from(theirs)).stdout(Stdio::null()).stderr(if self.shows_errors { Stdio::inherit() } else { Stdio::null() });
+        // SAFETY: one system call between fork and exec, which touches no memory. Every descriptor from 3
+        // on closes at the exec, also those that someone in the app opened without saying so.
+        unsafe {
+            c.pre_exec(|| match libc::syscall(libc::SYS_close_range, 3, libc::c_uint::MAX, libc::CLOSE_RANGE_CLOEXEC) {
+                0 => Ok(()),
+                _ => Err(io::Error::last_os_error()),
+            });
+        }
+        c.spawn()
+    }
+
+    // -----------------------------------------------------------------------------------------
+    // What the engine says
+
+    /// The thread that reads.
+    fn read(self: &Arc<Self>, number: u64, line: &Line<ToEngine, ToApp>) {
+        let (mut buffer, mut room) = (Vec::new(), Vec::new());
+        let why = loop {
+            match line.next(&mut buffer) {
+                Err(why) => break why,
+                Ok((message, files)) => {
+                    if let Err(why) = self.take(number, message, files, &mut room) {
+                        break line.end(why);
+                    }
+                }
+            }
+        };
+        self.with(|s, after| {
+            if s.run.as_ref().is_some_and(|r| r.number == number) {
+                // In words of ours, with nothing in them that a page wrote.
+                match why {
+                    End::Closed => eprintln!("kit: the web engine is gone"),
+                    End::OtherNumber(n) => eprintln!("kit: the web engine speaks number {n}, and this app {NUMBER}"),
+                    End::Broken(rule) => eprintln!("kit: the web engine was ended: {rule}"),
+                }
+                self.stop(s, why, after);
+            }
+            // Also for a program that was asked to end, and did.
+            self.minder.notify_all();
+        });
+    }
+
+    /// Takes one message. An error ends the line.
+    fn take(self: &Arc<Self>, number: u64, message: ToApp, files: Vec<OwnedFd>, room: &mut Vec<u8>) -> Result<(), End> {
+        let for_host = self.with(|s, after| s.take(self, number, message, after))?;
+        let Some((host, message)) = for_host else { return Ok(()) };
+        // In the order they came, and with nothing held: the surface may give a picture back at once.
+        match message {
+            ToApp::Picture(p) => return self.present(number, &*host, &p, files, room),
+            ToApp::Popup { place, .. } => host.popup(place),
+            ToApp::Cursor { cursor, .. } => host.cursor(cursor),
+            ToApp::Caret { place, .. } => host.caret(place),
+            ToApp::FocusLeaves { forward, .. } => host.focus_next(forward),
+            _ => {}
+        }
+        Ok(())
+    }
+
+    fn present(self: &Arc<Self>, run: u64, host: &dyn SurfaceHost, p: &Picture, files: Vec<OwnedFd>, room: &mut Vec<u8>) -> Result<(), End> {
+        let held = Box::new(Held { shared: self.clone(), run, page: p.page, picture: p.picture });
+        let opened = p.open(files, room)?;
+        let planes: Vec<DmabufPlane>;
+        let handle = match (&p.pixels, &opened) {
+            (Pixels::Memory { stride }, Opened::Memory(data)) => FrameHandle::Bgra { data, stride: *stride },
+            (Pixels::Card { fourcc, modifier, planes: said }, Opened::Card(files)) => {
+                planes = files.iter().zip(said).map(|(f, p)| DmabufPlane { fd: f.as_raw_fd(), offset: p.offset, stride: p.stride }).collect();
+                FrameHandle::Dmabuf { fourcc: *fourcc, modifier: *modifier, planes: &planes }
+            }
+            _ => return Ok(()),
+        };
+        host.present(p.layer, Frame { handle, width: p.width, height: p.height, alpha: Alpha::Premultiplied }, Some(held));
+        Ok(())
+    }
+}
+
+impl State {
+    fn each_page(&mut self, number: u64, mut f: impl FnMut(&mut Slot)) {
+        let Some(run) = self.run.as_ref().filter(|r| r.number == number) else { return };
+        for id in run.shown_by.values() {
+            if let Some(slot) = self.views.get_mut(id) {
+                f(slot);
+            }
+        }
+    }
+
+    /// Judges a message and keeps what it says. Gives it back, with the surface, when it is the surface's.
+    fn take(&mut self, shared: &Shared, number: u64, message: ToApp, after: &mut After) -> Result<Option<(Arc<dyn SurfaceHost>, ToApp)>, End> {
+        let Some(run) = self.run.as_mut().filter(|r| r.number == number) else { return Ok(None) };
+        if run.ledger.take(&message)? == Verdict::Leave {
+            return Ok(None);
+        }
+        let page = match &message {
+            ToApp::Hello { .. } | ToApp::Here { .. } => {
+                let greets = !replace(&mut run.has_greeted, true);
+                run.asked = None;
+                if replace(&mut run.is_silent, false) {
+                    self.each_page(number, |slot| if slot.state.standing == Standing::Silent { slot.stand(Standing::Live, after) });
+                }
+                if greets {
+                    // Its first pages were asked for before this.
+                    shared.ask(self);
+                }
+                return Ok(None);
+            }
+            ToApp::State { page, .. } | ToApp::LoadFailed { page, .. } | ToApp::Popup { page, .. } | ToApp::Cursor { page, .. } => *page,
+            ToApp::Caret { page, .. } | ToApp::FocusLeaves { page, .. } | ToApp::Question { page, .. } => *page,
+            ToApp::Visit { page, .. } | ToApp::Download { page, .. } | ToApp::Closed { page } => *page,
+            ToApp::Offered { opener, .. } => *opener,
+            ToApp::Picture(p) => p.page,
+            ToApp::Unknown => return Ok(None),
+        };
+        let shown_by = run.shown_by.get(&page).copied();
+        let slot = shown_by.and_then(|id| self.views.get_mut(&id));
+        let event = match message {
+            ToApp::State { life, address, title, loading, can_back, can_forward, .. } => {
+                if let Some(slot) = slot {
+                    slot.state.take(life, address, title, loading, can_back, can_forward);
+                    if run.is_silent && slot.state.standing == Standing::Live {
+                        slot.state.standing = Standing::Silent;
+                    }
+                    slot.tell(Event::State(slot.state.clone()), after);
+                } else if let Some(offer) = run.offers.values_mut().find(|o| o.page == page) {
+                    offer.state.take(life, address, title, loading, can_back, can_forward);
+                }
+                return Ok(None);
+            }
+            ToApp::Offered { page, address, from_press, .. } => {
+                self.given += 1;
+                let offer = self.given;
+                run.offers.insert(offer, Offer { page, state: PageState::new(address.clone()) });
+                if slot.is_none() {
+                    // Its opener's view is gone, so nobody can be asked.
+                    self.refuse(offer);
+                    return Ok(None);
+                }
+                Event::Offered { offer, address, from_press }
+            }
+            ToApp::Question { question, asks: Asks::Unknown, .. } => {
+                if run.ledger.answer(question) {
+                    run.line.send(ToEngine::Answer { question, answer: Answer::Refuse }, vec![]).ok();
+                }
+                return Ok(None);
+            }
+            ToApp::Question { question, asks, .. } => Event::Question { question, asks },
+            ToApp::LoadFailed { address, reason, .. } => Event::LoadFailed { address, reason },
+            ToApp::Visit { address, .. } => Event::Visit { address },
+            ToApp::Download { download, address, name, .. } => Event::Download { download, address, name },
+            ToApp::Closed { .. } => {
+                run.shown_by.remove(&page);
+                if let Some(slot) = slot {
+                    slot.page = None;
+                    slot.stand(Standing::Closed, after);
+                }
+                shared.settle(self);
+                Event::Closed
+            }
+            ToApp::Picture(ref p) => {
+                let Some(slot) = slot else { return Ok(None) };
+                let most = if p.layer == Layer::Main { (slot.largest.0 + SPARE, slot.largest.1 + SPARE) } else { (POPUP, POPUP) };
+                if p.width > most.0 || p.height > most.1 {
+                    return Err(End::Broken("a picture larger than its view"));
+                }
+                if !replace(&mut slot.has_picture, true) {
+                    let ms = slot.opened.elapsed().as_secs_f64() * 1000.0;
+                    slot.tell(Event::FirstPicture { ms }, after);
+                }
+                return Ok(Some((slot.host.clone(), message)));
+            }
+            // Only a page that has the focus can give it up, and once: a person gives it again.
+            ToApp::FocusLeaves { .. } => {
+                let had = slot.filter(|v| v.has_focus).map(|v| {
+                    v.has_focus = false;
+                    v.host.clone()
+                });
+                return Ok(had.map(|host| (host, message)));
+            }
+            _ => return Ok(slot.map(|v| (v.host.clone(), message))),
+        };
+        // Of states only the newest waits; of everything else as much as the line itself lets wait.
+        let waiting = self.views.values().flat_map(|v| &v.heard).filter(|e| !matches!(e, Event::State(_))).count();
+        if waiting >= WAITING {
+            return Err(End::Broken("more events than the app has heard"));
+        }
+        if let Some(slot) = shown_by.and_then(|id| self.views.get_mut(&id)) {
+            slot.tell(event, after);
+        }
+        Ok(None)
+    }
+}
+
+fn kill(program: &mut Child) {
+    let group = -(program.id() as libc::pid_t);
+    // SAFETY: a signal to the group that the program leads. Its number is still its own, as nobody has
+    // waited for the program yet.
+    unsafe { libc::kill(group, libc::SIGKILL) };
+    program.kill().ok();
+    program.wait().ok();
+}

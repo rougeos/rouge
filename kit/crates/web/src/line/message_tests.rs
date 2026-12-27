@@ -143,6 +143,10 @@ fn every_limit_holds() {
         ("pixels", sized(16_384, 16_384, 65_536)),
         ("row shorter than the picture", sized(4, 2, 15)),
         ("a thin picture in rows of 128 KiB", sized(1, 16_384, 131_072)),
+        ("a card's picture with too many pixels", {
+            let pixels = Pixels::Card { fourcc: AR24, modifier: 0, planes: vec![Plane { offset: 0, stride: 65_536 }] };
+            ToApp::Picture(Picture { page: 1, layer: Layer::Main, picture: 1, width: 16_384, height: 16_384, pixels })
+        }),
         ("row without end", sized(4, 2, u32::MAX)),
         ("a format of another kind", card(0x3231_564e, 0, &[(0, 16)])),
         ("a layout left unsaid", card(AR24, 0x00ff_ffff_ffff_ffff, &[(0, 16)])),
