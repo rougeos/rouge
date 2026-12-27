@@ -31202,8 +31202,8 @@ def desktops(renderer, target, work):
         rows = k.rows()
         k.go(other)
         w = k.win("d")
-        got = k.shown(), 0 <= w["x"] and w["x"] + w["width"] <= SIZE[0]
-        say(rows == [{"output": "HEADLESS-1", "in_sight": one, "desktops": [one, two, other]}] and got == (["d", "far"], True),
+        got = k.shown(), at(w)
+        say(rows == [{"output": "HEADLESS-1", "in_sight": one, "desktops": [one, two, other]}] and got[0] == ["d", "far"] and 0 <= w["x"] <= SIZE[0] - w["width"],
             f"a screen that goes leaves its other desktops at the end of the main one's row, whole: {rows}, {got}")
         r = k.do("test_lookup", step=40)
         say(r["misplaced"] == [] and r["differ"] == 0, f"and each window's place is kept: {r}")
@@ -31291,6 +31291,8 @@ def desktops_long(renderer, target, work):
                     a = apps[t]
                     a["p"]("unmap" if a["shown"] else "remap")
                     a["shown"] = not a["shown"]
+                    if a["shown"]:
+                        a["p"](f"title {t}")  # it went with the picture
                     return t, a["shown"]
 
             def mode():
@@ -31317,6 +31319,7 @@ def desktops_long(renderer, target, work):
                 w = t and k.win(t)
                 if t and w["in_sight"]:
                     k.click(w["x"] + 5, w["y"] + 5)
+                    apps[t]["p"]("popup-destroy")  # one that was closed is the app's still
                     apps[t]["p"]("serial")
                     return t, apps[t]["p"](f"popup-at 5 5 {pick.randrange(40, 200)} 60 22aa22 grab last")
 
