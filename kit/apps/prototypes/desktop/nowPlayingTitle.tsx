@@ -5,24 +5,17 @@
 // text comes in with a blur fade where the old one leaves with one ("We need to blurfade when the
 // text changes"), with the library's CrossFade (the owner, 2026-12-21: "We need to be able to use
 // the standard crossfade control"), whose one behaviour for quick changes the owner chose in T342.
-// A picture can hold a moment of that change (`change`), drawn here since a cross-fade cannot be
-// held. In the bar's middle as one system (T194), the title and the artist each cross-fade on their
-// own (NowPlayingTextChangeContext, `separate`).
-import { createContext, useContext, type FC } from "react";
+// The title and the artist each cross-fade on their own, keyed by their own text, so that the one
+// that stays the same does not fade (the owner, 2026-12-22: "Could we maybe have the title and
+// artist as two different crossblurfade so that they don't animate when one doens't change?"), and
+// each box takes its new width on a spring, with what is around it (T194; everywhere since T338, the
+// owner, 2026-12-26: "The width of the element should animate. Right now the other elements around it
+// jump, which is not what we want."). A picture can hold a moment of the change (`change`), drawn
+// here since a cross-fade cannot be held.
+import type { FC, ReactNode } from "react";
 import { tiwi } from "@rouge-kit/style";
 import { CrossFade } from "@rouge-kit/components";
 import type { NowPlayingTrack } from "./nowPlaying.ts";
-
-//
-// Context.
-//
-
-/** How the text changes on a new track: as one block, in one CrossFade (`together`, the default),
- *  or (`separate`, T194; the owner, 2026-12-22: "Could we maybe have the title and artist as two
- *  different crossblurfade so that they don't animate when one doens't change?") the title and
- *  the artist each in their own CrossFade, keyed by their own text, so that the one that stays
- *  the same does not fade, each box taking its new width on a spring. */
-export const NowPlayingTextChangeContext = createContext<"together" | "separate">("together");
 
 //
 // Constants.
@@ -45,8 +38,7 @@ interface NowPlayingTitleProps {
   readonly isDim?: boolean;
   /** A picture of the change, `at` its share (0 the old track whole, 1 the new one). */
   readonly change?: { readonly from: NowPlayingTrack; readonly at: number };
-  /** Its box's test id; with each line cross-fading on its own, theirs are `<id>-title` and
-   *  `<id>-artist`. */
+  /** Its box's test id; its lines' are `<id>-title` and `<id>-artist`. */
   readonly testID?: string;
 }
 
@@ -54,18 +46,11 @@ interface NowPlayingTitleProps {
 // Style.
 //
 
-// Its lines and their places take a new text's width on the cross-fade's own spring when each
-// line cross-fades on its own (`animated`: what is inside follows the curve of the box it is in),
-// or at once.
+// Its lines and their places take a new text's width on the cross-fade's own spring: what is inside
+// follows the curve of the box it is in.
 const Frame = tiwi.view`
   relative
-
-  ${{
-    resize: {
-      animated: `motion-resize`,
-      instant: ``,
-    },
-  }}
+  motion-resize
 `;
 
 const Lines = tiwi.view`
@@ -147,72 +132,45 @@ const Artist = tiwi.text`
 
 export const NowPlayingTitle: FC<NowPlayingTitleProps> = props => {
   const { track, lines, maxWidth, isDim, change, testID } = props;
-  const textChange = useContext(NowPlayingTextChangeContext);
   const h = lines === "one" ? 16 : 32;
   const dim = isDim ? "yes" : "no";
-  const text = (t: NowPlayingTrack) =>
-    lines === "one" ? (
-      <Line role="none" style={{ max_w: maxWidth }}>
-        <Fade horizontal role="none" style={{ max_w: Math.round(maxWidth * TITLE_SHARE) }}><LineTitle $dim={dim}>{t.title}</LineTitle></Fade>
-        <Fade horizontal role="none" style={{ max_w: Math.round(maxWidth * (1 - TITLE_SHARE)) - 8 }}><LineArtist>{t.artist}</LineArtist></Fade>
-      </Line>
-    ) : (
-      <Lines role="none">
-        <Fade horizontal role="none" style={{ max_w: maxWidth }}><Title $dim={dim}>{t.title}</Title></Fade>
-        <Fade horizontal role="none" style={{ max_w: maxWidth }}><Artist>{t.artist}</Artist></Fade>
-      </Lines>
-    );
-
-  // Each line in its own CrossFade, keyed by its own text, the text's fade-truncating place inside
-  // each of its layers rather than around the CrossFade: so that a place shrinking or widening on
-  // the spring never cuts the leaving text or wipes the arriving one in at its moving edge, each
-  // layer keeping its own width and its own fade while it crosses. The CrossFade's box, and what is
-  // around it, take the new width on the spring (the owner, 2026-12-22: "when the title changes,
-  // it's width changes instantly instead of animating", and "The text change move is still
-  // glitchy").
-  if (textChange === "separate" && !change) {
-    const titleW = lines === "one" ? Math.round(maxWidth * TITLE_SHARE) : maxWidth;
-    const artistW = lines === "one" ? Math.round(maxWidth * (1 - TITLE_SHARE)) - 8 : maxWidth;
-    const title = (
-      <CrossFade contentKey={track.title} duration={300} testID={testID && `${testID}-title`}>
-        <Fade horizontal role="none" style={{ max_w: titleW }}>
-          {lines === "one" ? <LineTitle $dim={dim}>{track.title}</LineTitle> : <Title $dim={dim}>{track.title}</Title>}
-        </Fade>
-      </CrossFade>
-    );
-    const artist = (
-      <CrossFade contentKey={track.artist} duration={300} testID={testID && `${testID}-artist`}>
-        <Fade horizontal role="none" style={{ max_w: artistW }}>
-          {lines === "one" ? <LineArtist>{track.artist}</LineArtist> : <Artist>{track.artist}</Artist>}
-        </Fade>
-      </CrossFade>
-    );
-    return (
-      <Frame role="none" $resize="animated" style={{ h }} testID={testID}>
-        {lines === "one" ? (
-          <Line role="none" style={{ max_w: maxWidth }}>{title}{artist}</Line>
-        ) : (
-          <Lines role="none">{title}{artist}</Lines>
-        )}
-      </Frame>
-    );
-  }
+  const titleW = lines === "one" ? Math.round(maxWidth * TITLE_SHARE) : maxWidth;
+  const artistW = lines === "one" ? Math.round(maxWidth * (1 - TITLE_SHARE)) - 8 : maxWidth;
+  const title = (t: NowPlayingTrack) => (
+    <Fade horizontal role="none" style={{ max_w: titleW }}>
+      {lines === "one" ? <LineTitle $dim={dim}>{t.title}</LineTitle> : <Title $dim={dim}>{t.title}</Title>}
+    </Fade>
+  );
+  const artist = (t: NowPlayingTrack) => (
+    <Fade horizontal role="none" style={{ max_w: artistW }}>
+      {lines === "one" ? <LineArtist>{t.artist}</LineArtist> : <Artist>{t.artist}</Artist>}
+    </Fade>
+  );
+  const arranged = (first: ReactNode, second: ReactNode) =>
+    lines === "one" ? <Line role="none" style={{ max_w: maxWidth }}>{first}{second}</Line> : <Lines role="none">{first}{second}</Lines>;
 
   if (change) {
     const { from, at } = change;
     return (
-      <Frame role="none" $resize="instant" style={{ h }}>
-        <Layer role="none" style={{ opacity: at, blur: 3 * (1 - at) }}>{text(track)}</Layer>
-        <Layer role="none" style={{ abs: [0, 0], opacity: 1 - at, blur: 3 * at }}>{text(from)}</Layer>
+      <Frame role="none" style={{ h }}>
+        <Layer role="none" style={{ opacity: at, blur: 3 * (1 - at) }}>{arranged(title(track), artist(track))}</Layer>
+        <Layer role="none" style={{ abs: [0, 0], opacity: 1 - at, blur: 3 * at }}>{arranged(title(from), artist(from))}</Layer>
       </Frame>
     );
   }
 
+  // The text's fade-truncating place is inside each of a CrossFade's layers rather than around the
+  // CrossFade: so that a place shrinking or widening on the spring never cuts the leaving text or
+  // wipes the arriving one in at its moving edge, each layer keeping its own width and its own fade
+  // while it crosses. The CrossFade's box, and what is around it, take the new width on the spring
+  // (the owner, 2026-12-22: "when the title changes, it's width changes instantly instead of
+  // animating", and "The text change move is still glitchy").
   return (
-    <Frame role="none" $resize="instant" style={{ h }}>
-      <CrossFade contentKey={track.id} duration={300} resize="instant">
-        {text(track)}
-      </CrossFade>
+    <Frame role="none" style={{ h }} testID={testID}>
+      {arranged(
+        <CrossFade contentKey={track.title} duration={300} testID={testID && `${testID}-title`}>{title(track)}</CrossFade>,
+        <CrossFade contentKey={track.artist} duration={300} testID={testID && `${testID}-artist`}>{artist(track)}</CrossFade>,
+      )}
     </Frame>
   );
 };
