@@ -2155,6 +2155,22 @@ jobs:
           fi
           echo "fonts_$v: $fonts" | tee -a out/image-${{ matrix.arch }}.txt
         done
+    # The languages of the first release (D262, T172): a font for a text in
+    # each, in its own shapes, and its regions, in every image. The same
+    # questions with Noto CJK taken away must fail for Chinese and Korean.
+    - name: Languages of each image
+      run: |
+        ask() { sudo podman run --rm --network none -v "$PWD/os/tests/languages-guest.sh:/run/languages.sh:ro" localhost/$1:${{ matrix.arch }} bash -c "$2 bash /run/languages.sh"; }
+        for v in $PRODUCTS rouge-test; do
+          ask $v "" > languages.txt || { echo "$v: a language of the first release:" >&2; grep -v "^ok" languages.txt >&2; exit 1; }
+          sed "s/^/languages_$v: /" languages.txt | tee -a out/image-${{ matrix.arch }}.txt
+        done
+        if ask rouge-test "rm /usr/share/fonts/noto/Noto*CJK*;" > languages.txt; then
+          echo "the check of languages passes without the fonts for Chinese and Korean" >&2; exit 1
+        fi
+        for l in zh-cn ko; do
+          [ "$(grep -c "^BAD.font.$l" languages.txt)" = 3 ] || { echo "without its fonts $l is not told:" >&2; cat languages.txt >&2; exit 1; }
+        done
     # What our user space needs from a kernel, asked of the configuration our
     # kernel was built with (os/tools/kernel-check over
     # kernel-required-options). freedesktop-sdk's kernel (by hand only) is
