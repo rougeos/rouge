@@ -412,7 +412,7 @@ const Choice: FC<ChoiceProps> = props => {
 };
 
 const PressFeedback: FC = () => {
-  const [hold, setHold] = useState<Hold>("120");
+  const [hold, setHold] = useState<Hold>("80");
   const [ending, setEnding] = useState<End>("once");
   const [flash, setFlash] = useState<Flash>("blink");
   const [flashTime, setFlashTime] = useState<FlashTime>("100");
@@ -486,12 +486,8 @@ const PressFeedback: FC = () => {
           <SegmentedControl label="View" options={[{ value: "a", label: "Icons" }, { value: "b", label: "List" }]} defaultValue="a" testID="pf-segmented" />
         </Line>
         <Line>
-          <Held holdMs={settings.holdMs} shouldFade={settings.shouldFade} onFigures={settings.onFigures}>
-            {force => <Switch label="Wi-Fi" isChecked={isOn} forceState={force} testID="pf-switch" onChange={setIsOn} />}
-          </Held>
-          <Held holdMs={settings.holdMs} shouldFade={settings.shouldFade} onFigures={settings.onFigures}>
-            {force => <Checkbox forceState={force} testID="pf-check">Show Hidden Files</Checkbox>}
-          </Held>
+          <Switch label="Wi-Fi" isChecked={isOn} testID="pf-switch" onChange={setIsOn} />
+          <Checkbox testID="pf-check">Show Hidden Files</Checkbox>
         </Line>
       </Preview>
       <TopLine>
@@ -506,7 +502,7 @@ const PressFeedback: FC = () => {
         </Pane>
       </TopLine>
       <Figures testID="pf-control-figures">{controlFigures}</Figures>
-      <Note>A sidebar row and a segment answer a press by moving their selection, so no press is held on them. The row that opens and the card are drawn for this page.</Note>
+      <Note>A switch, a checkbox, a sidebar row and a segment already show that they were clicked, so no press is held on them. The row that opens and the card are drawn for this page.</Note>
       <Rule role="separator" />
       <Heading>Menus</Heading>
       <Choice name="Chosen item">
