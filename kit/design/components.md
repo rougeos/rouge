@@ -35,7 +35,7 @@ Not a component in the reference (it uses plain text nodes), but every component
 
 - **Anatomy:** one pressable box, a row with its content centred.
 - **Look it adds:** the arrow cursor; no outline; a 2 px `focus-ring` on keyboard focus only.
-- **States:** disabled takes no input (and the variants fade it); pressed state exposed for toggle buttons; an "open" state when it triggers a popup that is open.
+- **States:** disabled takes no input (and the variants fade it); pressed state exposed for toggle buttons; an "open" state when it triggers a popup that is open. A click is seen however short: the pressed look stays at least 80 ms from the press, with no fade, and the action is not held back (the owner, 2026-12-26, T1592). A switch, a checkbox, a radio button, a segment and a sidebar row show their click already and hold nothing.
 - **Behaviour:** activates on pointer release inside, Enter and Space; submits a form when typed as submit. When it triggers a popup, the popup's behaviour is merged onto it (open state, the id of what it controls, its handlers): the trigger is any button, not a special component. In the reference this composition is done by cloning the element with extra props; in ours a trigger is a role the core gives an element.
 - **Accessibility:** role button; name from its text or its label; description; pressed (for toggles); key shortcuts (the command's shortcut, announced); expanded and controls (when a trigger).
 - **Leans on:** the headless button (consistent activation including disabled-but-focusable handling) and the browser's focus-visible heuristic.
@@ -182,6 +182,7 @@ Not a component in the reference (it uses plain text nodes), but every component
   - Opens on trigger press, or Enter, Space or Down Arrow on the focused trigger (highlighting the first item), or Up Arrow (the last).
   - Arrow keys move the highlight, Home and End jump, typeahead moves to the next item whose label starts with the typed letters, Enter and Space activate, disabled items are skipped.
   - Hovering highlights; moving off the popup clears the highlight.
+  - A chosen item blinks once, over 100 ms, and then the menu leaves and the item's action runs: in a menu, a context menu, the menu bar and a select's list; by the pointer, a held press, Return or Space. A submenu's own item does not blink. The blink stays under Reduce Motion (the owner, 2026-12-26, T1592).
   - Escape, an outside press, or Tab closes it.
   - Focus moves into the popup on open and returns on close (see Focus restoration below).
 - **Accessibility:** trigger has a menu pop-up, expanded, controls; popup role menu; items role menu item, disabled; a group's label describes each of its rows (no group element between: VoiceOver's press does not reach a row in one, T1058, T1912).

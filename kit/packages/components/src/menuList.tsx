@@ -10,7 +10,9 @@
 // the keyboard (the one list-like place where the pointer changes anything); keys as on the Mac:
 // Up and Down move, Home and End jump, typing a label's first letters moves to it, Return and
 // Space choose, Escape, Tab and a press outside close. Focus goes into the popup when it opens
-// and back to the trigger when it closes.
+// and back to the trigger when it closes. A chosen row blinks once (PICK_BLINK_MS) and only then
+// does the menu leave and the choice run, by the pointer, a held press or Return and Space; a row
+// that opens a submenu does not, nothing being chosen there.
 //
 // Submenus, as AppKit's menus behave (measured in the macOS test VM, an NSMenu driven by
 // synthetic pointer and key events; build/comp/vm/subprobe.swift):
@@ -63,7 +65,7 @@
 // menu's answer is its onPick or onClose. Not in a preview, nor for a menu bar's menus.
 import { formatShortcut } from "@rouge-kit/commands";
 import { check, chevronRight } from "@rouge-kit/icons";
-import { native, SurfaceContext, type KeyDownEvent, type OverlaySpec, type SystemMenuEntry } from "@rouge-kit/react";
+import { keepInput, native, SurfaceContext, type KeyDownEvent, type OverlaySpec, type SystemMenuEntry } from "@rouge-kit/react";
 import { tiwi } from "@rouge-kit/style";
 import { useContext, useEffect, useRef, useState, type FC, type ReactNode } from "react";
 import { Icon, IconContext } from "./icon.tsx";
@@ -81,6 +83,10 @@ const TYPEAHEAD_MS = 1000;
 
 /** The stroke of a menu's icons, in units of their 24 unit grid. */
 const ICON_STROKE = 1.75;
+/** How long a chosen row blinks before its menu leaves: unlit for the first half, lit for the
+ *  second, as AppKit's (the owner, 2026-12-26, T1592). Reduce Motion keeps it: nothing travels. */
+const PICK_BLINK_MS = 100;
+
 /** The system's menu is no narrower than ours (Surface's min-w-40). */
 const MIN_WIDTH = 160;
 
@@ -146,6 +152,8 @@ export interface MenuListProps {
   readonly onBack?: () => void;
   /** A submenu: the pointer came into it. */
   readonly onPointerInside?: () => void;
+  /** A submenu: its menu's, set while a chosen row blinks. */
+  readonly isPicking?: { current: boolean };
   /** In a menu bar: Left or Right that the menu does not use moves to the menu before or after. */
   readonly onSide?: (dir: 1 | -1) => void;
 }
@@ -273,7 +281,7 @@ const SubAnchor = tiwi.view`
 export const MenuList: FC<MenuListProps> = props => {
   const {
     label, entries, role, overlay, control, initial, selected, minWidth, size, openSubmenu, extra, surfaceRef, keysTo, hasKeys = false, drive, testID,
-    onPick, onClose, onBack, onPointerInside, onSide,
+    onPick, onClose, onBack, onPointerInside, onSide, isPicking,
   } = props;
   const m = useMetrics(size);
   const groupPad = (m.height - m.line) / 2;
@@ -321,6 +329,25 @@ export const MenuList: FC<MenuListProps> = props => {
     return native.openSystemMenu(menu, (v) => (v === undefined ? answer.current.onClose() : answer.current.onPick(v)), surface);
   }, []);
 
+  // A chosen row blinks once, and only then does the menu leave and the choice run. Until then
+  // the menu and its submenus take nothing more.
+  const ownPicking = useRef(false);
+  const picking = isPicking ?? ownPicking;
+  const [blink, setBlink] = useState<{ value: string; isLit: boolean }>();
+  const close = () => { if (!picking.current) onClose(); };
+  const pick = (v: string) => {
+    if (picking.current) return;
+    picking.current = true;
+    clearOpen();
+    clearGrace();
+    setHi(v);
+    setBlink({ value: v, isLit: false });
+    const asChosen = keepInput();
+    setTimeout(() => setBlink({ value: v, isLit: true }), PICK_BLINK_MS / 2);
+    // Not cleared if the menu goes first: the choice was made.
+    setTimeout(() => { picking.current = false; asChosen(() => answer.current.onPick(v)); }, PICK_BLINK_MS);
+  };
+
   const itemOf = (v: string | null) => (v == null ? undefined : items.find((i) => i.value === v));
   const clearOpen = () => { if (t.current.open) clearTimeout(t.current.open); t.current.open = null; };
   const clearGrace = () => { if (t.current.grace) clearTimeout(t.current.grace); t.current.grace = null; };
@@ -355,6 +382,7 @@ export const MenuList: FC<MenuListProps> = props => {
   const hasMoved = useRef(false);
   const resting = useRef<string | null>(null);
   const onRowHover = (v: string, isOver: boolean) => {
+    if (picking.current) return;
     if (!hasMoved.current) {
       resting.current = isOver ? v : resting.current === v ? null : resting.current;
       return;
@@ -362,6 +390,7 @@ export const MenuList: FC<MenuListProps> = props => {
     hoverRow(v, isOver);
   };
   const onMove = (at: { x: number; y: number }) => {
+    if (picking.current) return;
     if (!hasMoved.current) {
       hasMoved.current = true;
       if (resting.current) hoverRow(resting.current, true);
@@ -399,7 +428,7 @@ export const MenuList: FC<MenuListProps> = props => {
     enterRow(v);
   };
   const onDisabledHover = (v: string, isOver: boolean) => {
-    if (!hasMoved.current) return;
+    if (!hasMoved.current || picking.current) return;
     if (isOver) enterRow(null);
     else if (openSubNow.current && t.current.pending === null) { t.current.pending = undefined; clearGrace(); }
   };
@@ -432,6 +461,7 @@ export const MenuList: FC<MenuListProps> = props => {
     highlight(enabled[next].value);
   };
   const onKey = (e: KeyDownEvent) => {
+    if (picking.current) return;
     if (openSubNow.current && areKeysInSub && childKeys.current) return childKeys.current(e);
     const it = itemOf(hi);
     switch (e.key) {
@@ -449,12 +479,12 @@ export const MenuList: FC<MenuListProps> = props => {
       case "Enter":
       case " ":
         if (hi && it?.submenu && !it.isDisabled) return openSub(hi, true);
-        if (hi && enabled.some((i) => i.value === hi)) onPick(hi);
-        else onClose();
+        if (hi && enabled.some((i) => i.value === hi)) pick(hi);
+        else close();
         return;
       case "Escape":
       case "Tab":
-        return onClose();
+        return close();
     }
     // Typing selects: the next enabled item whose label starts with what was typed within a second.
     const now = Date.now();
@@ -497,7 +527,7 @@ export const MenuList: FC<MenuListProps> = props => {
         if (r !== "none") return r;
         if (!isInside(own.current ? native.rect(own.current) : null, p)) return "none";
         const e = rowAt(p);
-        if (e && !e.isDisabled && !e.submenu) { onPick(e.value); return "chose"; }
+        if (e && !e.isDisabled && !e.submenu) { pick(e.value); return "chose"; }
         return "inside";
       },
       isSystem,
@@ -512,7 +542,7 @@ export const MenuList: FC<MenuListProps> = props => {
       ref={(n: any) => { own.current = n; if (surfaceRef) surfaceRef.current = n; }}
       measure
       overlay={isPreview ? { ...overlay, modal: false } : overlay}
-      onDismiss={overlay.modal ? onClose : undefined}
+      onDismiss={overlay.modal ? close : undefined}
       onPointerMove={onMove}
       role={role}
       aria-label={label}
@@ -545,12 +575,12 @@ export const MenuList: FC<MenuListProps> = props => {
                 aria-checked={role === "menu" && e.isChecked !== undefined ? isOn : undefined}
                 aria-haspopup={e.submenu ? "menu" : undefined}
                 aria-expanded={e.submenu ? sub?.value === e.value : undefined}
-                highlighted={hi === e.value && !e.isDisabled}
+                highlighted={hi === e.value && !e.isDisabled && (blink?.value !== e.value || blink.isLit)}
                 readerFocus={hasKeys && !areKeysInSub && hi === e.value && !e.isDisabled}
                 disabled={e.isDisabled}
                 focusable={false}
                 onHoverChange={(isOver: boolean) => { if (!e.isDisabled) onRowHover(e.value, isOver); else onDisabledHover(e.value, isOver); }}
-                onPress={e.isDisabled ? undefined : () => (e.submenu ? openSub(e.value, false) : onPick(e.value))}
+                onPress={e.isDisabled ? undefined : () => (e.submenu ? openSub(e.value, false) : pick(e.value))}
                 testID={`${lk}-${e.value}`}
                 ref={(n: any) => { rows.current[e.value] = n; }}
                 measure
@@ -578,6 +608,7 @@ export const MenuList: FC<MenuListProps> = props => {
           keysTo={childKeys}
           hasKeys={areKeysInSub && (hasKeys || !keysTo)}
           onPick={onPick}
+          isPicking={picking}
           onClose={onClose}
           onBack={() => { setAreKeysInSub(false); showSub(null); }}
           onPointerInside={() => { clearGrace(); clearOpen(); t.current.pending = undefined; setAreKeysInSub(true); setHi(sub.value); }}

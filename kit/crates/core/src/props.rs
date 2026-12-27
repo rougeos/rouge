@@ -625,6 +625,8 @@ pub struct Rare {
     pub active_descendant: Option<String>,
     /// Interaction states painted regardless of input (`press`, `focus`), for previews.
     pub force: Option<Vec<String>>,
+    /// The shortest time, in seconds, the element is drawn pressed.
+    pub press_hold: Option<f32>,
     /// Drawn in the window's overlay layer, placed against an anchor (`crate::overlay`).
     pub overlay: Option<crate::overlay::Overlay>,
     /// A range control's value, for assistive technology (a slider's, a progress bar's).
