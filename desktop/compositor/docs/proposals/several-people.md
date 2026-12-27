@@ -22,6 +22,7 @@ Mei is signed in. Tom wants to use the computer.
   stops is question 1.
 - **Neither learns what the other has open.** Tom sees that Mei is signed in, and nothing of what she does.
 - **Restarting the computer while Mei is signed in asks for an administrator,** as decided (D422).
+- **An app of Mei's could draw a false locked screen.** Tom makes sure with one key, Control-Command-Q, before he types.
 - **There is no fixed number of people.** When memory is too short for one more desktop, the screen says so before Tom
   types anything.
 
@@ -31,7 +32,7 @@ Mei is signed in. Tom wants to use the computer.
 
 Claims are marked **(R)** read in our source or specs, **(M)** measured, where is said, **(D)** read in public
 documentation (Sources), **(E)** an estimate or a judgment. What has no mark is proposed here. **[OS]** marks what the
-base system's side builds or has to find out. A **lean** is what its coordinator leans to and has not settled.
+base system's side builds or finds out, agreed with its coordinator on 2026-12-27.
 **In front** is the one session that has the screen. The others are **behind**. The **cover**, the **lock program** and
 the **greeter** are the lock page's words: what the compositor draws by itself while locked, the program that draws the
 approved look, and the session before anyone has signed in. The **service** is the account service.
@@ -51,8 +52,8 @@ approved look, and the session before anyone has signed in. The **service** is t
   check, and by its first start's permission, as today (R, `src/lock.rs`).
 - **The one behind learns that it was picked from the service,** never from the compositor in front. The two have no
   connection with each other.
-- **The person has their own keyboard layout, language and screen reader** while they type, and no password passes
-  through another person's programs.
+- **The person has their own keyboard layout, language and screen reader** while they type. No password passes
+  through another person's programs, as long as the locked screen is a real one ("A copy of the locked screen", below).
 - **Every locked screen shows the same row of pictures,** Tom's too, with the chosen one marked. So a wrong pick is one
   press away from where one was.
 - **While nobody is at the computer** the last person's own locked screen stays in front. The greeter is there only when
@@ -60,9 +61,7 @@ approved look, and the session before anyone has signed in. The **service** is t
 
 ### Picture by picture
 
-Mei is in front and locked. Tom is signed in, behind.
-
-| | On the screen | What happens | Limit | Past it |
+| | On the screen. Mei is in front, locked; Tom is signed in, behind | What happens | Limit | Past it |
 | --- | --- | --- | --- | --- |
 | 1 | Mei's locked screen. Tom's picture is pressed | Mei's lock program says "this person is chosen". Her compositor takes it only after a press that it saw, empties the field, ends a check, and asks the service | 1 s | "Cannot change now", on Mei's screen |
 | 2 | Her background turns into Tom's color in 0.6 s, with his name and picture. No field yet | The service tells Tom's compositor to get ready. His lock program draws a new picture: its last one may be hours old, clock and all | 2 s | His cover comes instead |
@@ -91,8 +90,7 @@ session's first frame. **Going back is the same table with the names changed.** 
 - **The picture handed over is one that both can draw:** the gold in the chosen person's color, at the same moment of
   the scene's own time. A person's own wallpaper is in their folder, and only their own side may show it.
 - **Two arrangements of screens may differ.** Then the change of mode can be seen, for how long is not known (piece 9).
-- **Keys pressed during the change are dropped,** never kept by the side that leaves. No field is shown until they
-  count.
+- **Keys pressed during the change are dropped,** never kept by the side that leaves. No field shows until they count.
 
 ### When a desktop behind has failed
 
@@ -130,27 +128,41 @@ The login service keeps a hint for each session, `LockedHint` (D). Our composito
 | **A screen is plugged in while locking** | It is counted too, and the hint waits for its frame |
 | **The compositor dies** | Its login session ends, and the hint with it. The new session has none until its own first locked frame was shown. Until then it counts as not locked |
 
-**The hint is for whoever wants to know, and not what a change rests on.** Any program of the same person can set it (R,
-the login service's public source, at our version). So: [OS]
+**The hint is for whoever wants to know. A change rests on the compositor's own word.** Any program of the same person
+can set the hint (R, the login service's public source, at our version). So the service goes by the request above; and
+where nobody asks for a change, it orders the lock and waits for "locked" on the same connection. Each order has a
+number that comes back in its answer, so a late "locked" counts for nothing else. [OS] And whatever is believed, **a
+compositor that leaves the front locks itself** (R).
 
-- For a change that a person asks for, the service goes by the compositor's own request (above).
-- For one that nobody asks for, it orders the lock and waits for the compositor's word on the same connection.
-- Whatever is believed, **a compositor that leaves the front locks itself** (R). A false hint can at most make a change
-  come at a bad moment. It opens nothing.
+### A copy of the locked screen
+
+A full-screen app of Mei's can draw a locked screen with Tom's name and a field. The lock page names this as a limit
+(sections 5 and 13). With several people it weighs more: Tom sits down before somebody else's programs.
+
+- **What helps is a key that the compositor hears before any app.** One exists: Control-Command-Q, which locks. No app
+  gets it, and none can ask for it (R, `src/state.rs`). On a copy the real locked screen comes. On a real one, and at
+  the greeter, nothing happens. So after the press it is real in either case.
+- **One case is missing.** While the password cannot be checked the key is refused (R, `lock_order`), and a copy would
+  stay. Then the key has to lead to the desktop, out of any full screen (piece 5).
+- **The owner's answer was the key that always leads back to the desktop** (the lock page, question 5; D84). It ends a
+  copy as well. It is not chosen yet (Q99) and not built (T107). Until then the key that locks does it.
+- **What a person has to know:** where somebody else was at the computer, press Control-Command-Q before the password.
+  It is told where an account is added and at a first sign-in. A locked screen cannot tell it: a copy would not.
+- **What stays a limit:** nobody can be made to press it, and who does not can be deceived. A secret picture of Tom's
+  would not help, as anybody can pick him and see it.
 
 ### No second way
 
 - **Ctrl+Alt+F1 to F12 are refused in the product, locked or not.** With several people they would lead from one to
   another without the table above. In the test images they stay.
 - **Only the service may bring a session to the front.** The login service's own rule lets any program of a person at
-  the computer do it without a password (R, its public rules file). That would show a locked screen and no more, but
-  nobody needs the nuisance. [OS]
+  the computer do it without a password (R, its public rules file). It is closed for people, with piece 4. [OS]
 
 ## 4. What belongs to whoever is in front
 
 The login service moves the permission of a device from one person to the other when the session in front changes (R,
-spec 04). A permission is asked when a device is opened (E), so **what an app behind has open already may go on.** That
-is the first thing to look at on an image, in every row marked [OS].
+spec 04). A permission is asked when a device is opened (E), so **what is open already may go on.** What does is found
+out on an image with two people signed in, before piece 3 is built, for every row marked [OS].
 
 | | Whose | What takes it from the one behind | What an app behind sees |
 | --- | --- | --- | --- |
@@ -159,47 +171,42 @@ is the first thing to look at on an image, in every row marked [OS].
 | Keyboard, pointer, touch | In front | The login service mutes them (D) | It lost them when the screen locked |
 | Arrangement and scale of the screens | Each person's own | Each compositor sets its own when it comes to the front | No change. A monitor pulled out meanwhile is noticed at the return |
 | Brightness, keyboard light | The computer's | Nothing. They stay as they are | |
-| Camera, microphone | In front | [OS]. The camera's and the sound card's files have such a permission (R, spec 32) | To be the same as a camera that is unplugged. [OS] |
-| Speakers | In front, if question 1 is answered so | [OS]. Each person has a sound server of their own (R, spec 04) | [OS]. To be a pause where the player knows one, else silence |
+| Camera, microphone | In front | The person's own sound server, which lets go of every device. A sandboxed app has no device of its own, and gets all from that server (D190, T1740) [OS] | The same as when a camera is unplugged |
+| Speakers | In front (question 1) | The same [OS] | Its sound goes nowhere. A player that can be told is paused |
 | Bluetooth headphones | In front | The sound server's manager gives them up when its session is not in front (D). [OS]: seen on an image | As the speakers |
 | Bluetooth keyboards and mice, printers, Wi-Fi | The computer's | Nothing | Nothing |
 | A USB stick | Whoever opened it. A new one goes to whoever is in front | Nothing yet [OS] | It keeps its files open |
 | A security key | In front | [OS] | [OS] |
 | A fingerprint reader | Not used by the lock screens yet | | When it is, a finger counts only for the person whose locked screen is in front |
 
-**The camera and the microphone need one rule more** [OS]. Tom's locked screen comes to the front before he has typed
-anything. By the login service's rule alone his apps would have the camera back at that moment, with Mei standing there.
-So they come back when his session is **opened**, not when it is in front. What a camera does when its own person locks
-the screen during a call is not ruled anywhere yet. The proposal is one rule for both:
-
-- A session that locks and stays in front keeps what it was using, so a call goes on.
-- A session that has left the front gets neither back before its password.
+**The devices come back when a session is opened, not when its locked screen comes** [OS]. Else Tom's apps would have
+the camera before he has typed anything, with Mei standing there. A session that locks and stays in front keeps what it
+was using, so a call goes on. Who tells the sound server, the service or the compositor of that session, is settled with
+piece 7.
 
 ## 5. What a desktop behind may go on doing
 
-"On a Mac" is from Apple's public pages. They are old, and say little.
-
-| | Behind | On a Mac |
+| | Behind | On a Mac, from Apple's public pages, which are old and say little |
 | --- | --- | --- |
 | Music, a film | **Question 1** | Apple's guide leaves it to each app to stop its sound (D). A writer on Macs says that none is heard (D, 2023) |
 | A call | The hard case, below | Not known |
-| Downloads, sync | Go on (lean) | "Processes in a switched-out login session continue running as before" (D) |
+| Downloads, sync | Go on | "Processes in a switched-out login session continue running as before" (D) |
 | A build in a dev environment | Goes on | The same sentence |
 | An agent at work, on its hidden desktop too | Goes on: "As long as the user is logged in, they can act" (D437) | Nothing like it |
-| Updates of apps | Go on (lean) | Not known |
+| Updates of apps | Go on | Not known |
 | Notifications | Collected, silent, there at the return | Not known |
 | A new window, or a dialog that asks something | Opens under the lock, and waits | Apps "do not receive input from the keyboard and mouse" (D) |
 | Keeping the screen on | Has no effect: the window is not seen (R, D241) | Not known |
 
 **A call that goes on while somebody else sits there.** Mei is in a call, and Tom picks himself.
 
-- Her camera and her microphone stop at the change (lean): they would show and record Tom, who has agreed to nothing.
+- Her camera and her microphone stop at the change: they would show and record Tom, who has agreed to nothing.
 - The call stays connected. The others in it see and hear nothing of her, as when a camera is unplugged. What they say
   is sound of a desktop behind: question 1. If it went on, Tom would hear Mei's call.
 - Nobody is warned, as Tom is told nothing of a call. Back at her desktop, both devices return.
 
-**The person in front should not feel what goes on behind.** A build there takes its share of the processor like any app
-in front. Whether people behind get a smaller share is [OS], and should be measured before it is ruled.
+**The person in front should not feel what goes on behind.** The people behind get a smaller share of the processor and
+the disk. How much smaller is measured before it is ruled. [OS]
 
 ## 6. What a desktop behind costs
 
@@ -222,9 +229,9 @@ From then on:
 word to draw. Their download would stand still too. An app that listens to `suspended` does not ask, and costs nothing.
 
 **What it holds in memory,** before any app: about 0.5 GB (E). That is 276 MB for the desktop's parts as one program (M,
-D236), about 134 MB for the lock program (M, the lock page) and the compositor. The lock program behind could be ended,
-and started again at step 2, whose 0.6 s would hide most of its start of about half a second (E). That saves 134 MB for
-each person behind. It is left out of the first version, because the program is then missing just when memory is full.
+D236), about 134 MB for the lock program (M, the lock page) and the compositor. Ending the lock program behind, and
+starting it again at step 2, would save its part for each person. The first version does not: it would be missing just
+when memory is full.
 
 **What the card's memory holds is not known.** One picture of a 2560 by 1600 screen is 16 MB (R), and a compositor and
 its apps keep several. Nothing is freed at the change until a figure shows that it matters.
@@ -235,16 +242,15 @@ its apps keep several. Nothing is freed at the change until a figure shows that 
 | Memory of one, two and three desktops at rest | The sum for each person's slice | Image, then the test PC |
 | Memory of the card, for each program | The kernel's per-program figures (`drm-resident-`, `drm-shared-`; D) | Test PC and laptop |
 | Power with one desktop, and with a second at rest behind | The laptop's battery, over half an hour each | Laptop |
-| From the press on a picture to a field that takes keys | The two compositors' logs, on one clock | Image, then real machines |
-
-Goals until measured (E): 1 s for somebody who is signed in, 2 s for somebody who is not.
+| From the press on a picture to a field that takes keys. Goals (E): 1 s for somebody who is signed in, 2 s for somebody who is not | The two compositors' logs, on one clock | Image, then real machines |
 
 ## 7. When memory runs out
 
 It answers C12 of [spec 32](../../../../specs/32-guarantees-base-system.md) for the desktop's side. The guard is one
 service for the whole computer (R). Pausing itself is not switched on yet (R, T1308, T1622).
 
-1. **Apps of the people behind are paused first,** the largest first. Nobody is asked, and nobody is told. (Lean)
+1. **Apps of the people behind are paused first,** the largest first, and an agent at work last: it is what they left
+   running on purpose. Nobody is asked, and nobody is told.
 2. **Then those in front,** and the person in front gets the dialog of D197. It lists their own apps. Everything of the
    others is one line, "Another person on this computer", with a size (R, spec 32). It cannot be ended from there.
 3. **Nothing is ended without an answer** (D173), behind either.
@@ -254,7 +260,6 @@ service for the whole computer (R). Pausing itself is not switched on yet (R, T1
 - **A locked screen offers no app to end and names none** (R, spec 32).
 - **A person who comes back is never refused for memory** beyond the rule for one password check (the lock page, section
   8). Only a new desktop can be.
-- **An agent at work behind** is paused as an app is. Whether it should be the last of those behind is [OS].
 
 ## 8. The computer as a whole
 
@@ -263,17 +268,15 @@ service for the whole computer (R). Pausing itself is not switched on yet (R, T1
 | **Restart, shut down** | From the menu or a locked screen, with somebody else signed in: "Mei is signed in", and an administrator's password (D422). Unsaved work of the others is lost, as decided there. On a locked screen it leads to the greeter, which asks: an administrator's password is not to go through another person's programs either |
 | **Sign out** | Ends one's own session only. The greeter comes, and the others are "Signed in" |
 | **Sleep, a closed lid** | Everybody's programs stop. The people behind are locked already, and their compositors hold nothing up. At waking the one who was in front is there, locked |
-| **Falling asleep by itself** | Counted by who is in front (lean): the ones behind say "nobody is there" all the time. An agent at work behind keeps the computer awake as one in front does (D430) |
+| **Falling asleep by itself** | Counted by who is in front: the ones behind say "nobody is there" all the time. An agent at work behind keeps the computer awake as one in front does (D430) |
 | **An update that waits for a restart** | Anybody signed in can install it (D112). The restart follows the first row |
 | **A full disk** | The free space is divided between the people signed in, and again at each sign-in and sign-out (R, D155). So Mei's free space shrinks as Tom signs in, and a folder of his that is full does not fill hers. With no room for a new one it is the lock page's row, "There is not enough room to open this account" |
 | **Backups** | Go on every hour for everybody signed in, behind too (R, spec 20). A backup's trouble is told to its own person |
-| **Time is up** (spec 41) | The child's desktop locks, and their own locked screen says why. Others can be picked there. Their own password opens nothing until there is time again: a new answer of the service [OS]. So no change of session is needed. The lean was to bring the greeter; both work |
+| **Time is up** (spec 41) | The child's desktop locks, and their own locked screen says why. Others can be picked there. Their own password opens nothing until there is time again: a new answer of the service, `until`, with the time or without [OS]. So no change of session is needed. It waits for the owner's answer on T1899 |
 
-## 9. How many at once
+## 9. How many at once: no number of ours
 
-**No number of ours.** What limits it:
-
-| | How many |
+| What limits it | How many |
 | --- | --- |
 | Terminals | Linux has 63 (D). From 8 on, that is 56 desktops |
 | The service's connections for password checks | 32, one for each session (R, `THREADS`) |
@@ -283,16 +286,17 @@ service for the whole computer (R). Pausing itself is not switched on yet (R, T1
   desktop." Under it: "Someone who is signed in can close apps or sign out." It names nobody and no app.
 - **It comes from a reading of memory at that moment,** never from counting people: is there room for one check and one
   more desktop, with something to spare? The figure comes from section 6's second row. [OS]
-- **A third person on a computer with 8 GB:** three desktops alone are about 1.5 GB (E), so it is the apps that decide.
-  With three people who left little open the third gets in; beside large apps they read the words above. Where that
-  line is, is not known until it is measured, nor how much room the guard makes by pausing first.
+- **A third person on a computer with 8 GB:** three desktops alone are about 1.5 GB (E), so the apps decide. Beside
+  small ones the third gets in; beside large ones they read the words above. Where the line is, is not known.
 - **If memory runs out after that answer,** the sign-in fails in words as any other, and nobody's desktop is touched.
 
 ## 10. What one person can learn of the other
 
 | | Seen by the other |
 | --- | --- |
-| Name, picture, color, "Signed in", "Signing out…" | Yes: the approved look, D111, the lock page |
+| Name, picture, color | Yes: the approved look, D111 |
+| **That somebody is signed in,** or signing out | Yes, by anybody who stands there, at the greeter too. So one learns that Mei has a desktop open, and by looking again when she comes and goes. Not since when, nor when she was last there. It is so on purpose: it says whose work a restart would end (D422) |
+| Their own wallpaper | Once that person is picked, if they are signed in |
 | That something behind uses much memory | One line with a size, only when memory runs out |
 | Their wait after wrong passwords | Only once that person is picked |
 | Number or names of apps, windows, files; the title of the music, that music plays | No |
@@ -302,7 +306,7 @@ service for the whole computer (R). Pausing itself is not switched on yet (R, T1
 | That an agent works, or keeps the computer awake | "Another person on this computer", where the reason is shown (R, spec 32) |
 
 **What a program of one person can read about the other's** is the base system's to list, and to check on an image with
-two people signed in. [OS]
+two people signed in, before several people are offered. [OS]
 
 ## 11. Signing another person out: the facts for question 2
 
@@ -326,17 +330,16 @@ two people signed in. [OS]
 
 ## 13. The pieces, in order
 
-Each lands alone, and leaves a computer with one person as it is. They come after steps 5, 8 and 10 of the lock page
-(the lock program, the greeter, the account cards). How long all of it takes is not known. The check is the one that has
-to be seen failing first.
+Each lands alone, after steps 5, 8 and 10 of the lock page (the lock program, the greeter, the account cards). How long
+all of it takes is not known. The check is the one that has to be seen failing first.
 
 | # | Whose | What | The check | Where |
 | --- | --- | --- | --- | --- |
 | 1 | Ours | `LockedHint`, by section 3's table | Two sessions on a virtual card: the hint comes only after a shown frame; a screen added while locking delays it; a killed compositor leaves none | Hosted |
 | 2 | Ours | A desktop behind costs nothing: `suspended`, one word a second, the desktop's own program told, "nobody is there" at once | Ten test apps behind: no picture, at most one wake-up a second, none once all have stopped asking; a program with one thread goes on | Hosted |
 | 3 | [OS] | A terminal for each session. The greeter may come over somebody else's locked session, and when the one in front ends | Two people signed in; with Mei's desktop open the greeter is refused; Mei signs out and it comes; Tom's killed for good behind her changes nothing on the screen | Image |
-| 4 | [OS] | The request to choose, the way back after 3 s, "not enough memory" | From any other program refused; Tom's compositor stopped: Mei is back within 4 s; no room: the words come and no password was asked | Image |
-| 5 | Ours | The compositor's half of 4: asks after a press, gets ready at the service's word | Against a stand-in for the service: no press, no request; a change while a check runs ends it, and its late "right" opens nothing | Hosted |
+| 4 | [OS] | The request to choose, the way back after 3 s, "not enough memory". Only the service changes sessions | From any other program refused, a change of session too; Tom's compositor stopped: Mei is back within 4 s; no room: the words come and no password was asked | Image |
+| 5 | Ours | The compositor's half of 4: asks after a press, gets ready and locks at the service's word. The lock key leads to the desktop when nothing can be checked | Against a stand-in for the service: no press, no request; a change while a check runs ends it, and its late "right" opens nothing; a full-screen window is gone from the screen after the lock key, with a service and without | Hosted |
 | 6 | Ours | The lock program's half: the others' pictures, the change of color, a new picture before a change, the words | Pictures against the approved ones; with the clock an hour further on while it was behind, its first picture has the right time | Hosted |
 | 7 | [OS] | Devices follow the front, the camera and the microphone only once opened. The sound as question 1 is answered | An app with camera, microphone and sound open, and one that opens them behind: each is without them; with the locked screen in front still | Image, then a laptop |
 | 8 | Both | Memory: the order of section 7, the other's one line | Two people, memory filled from behind, then from in front; no name of an app in the other's dialog | Image |
@@ -345,17 +348,13 @@ to be seen failing first.
 
 - **With 3 to 6 done two people can use the computer.** With 7 they can do it in private: the first version needs it. 8
   waits for pausing to be switched on, and 9 can start as soon as 6 is there.
-- **3, 4 and 5 are read by both outside readers before they land,** as the lock page asks of its like.
+- **3, 4 and 5 are read by both outside readers before they land,** together if they are ready together.
 - **Not to be known without an image:** every [OS] of section 4. **Not without a real machine:** the card's memory, the
   time to the field, and what is seen when two arrangements differ.
-- **Asked of the base system:** pieces 3, 4 and 7, and the order in 8; "choose", "get ready", "lock" and the word
-  "locked" on the check's connection; that only the service brings sessions to the front; the room for one more desktop.
-- **It gets from the desktop:** the hint by section 3's table; the other half of that connection; no terminal keys in
-  the product; no pictures and no fast clock behind; the measured memory of one desktop.
+- **The desktop asks of the base system** pieces 3, 4 and 7, the order in 8, and the room for one more desktop. **It
+  gives** the hint, "choose" and "locked" on the check's connection, and the measured memory of one desktop.
 
-### Sentences of the lock page that change
-
-They change when this page is agreed, not before.
+### Sentences of the lock page that change, once this page is agreed
 
 | Section | Today | Then |
 | --- | --- | --- |
@@ -364,6 +363,7 @@ They change when this page is agreed, not before.
 | 3, What starts it | "a sign-out; a session that ends in any other way, a crash past its limit included" | The same, with "if that session was in front" |
 | 3, What starts it | "It ends by itself after each sign-in" | "It ends by itself after each sign-in, and once it has brought a locked screen to the front" |
 | 4, The program that draws | "'Submit' and, in the greeter, 'this person is chosen' count only after a press" | "'Submit' and 'this person is chosen' count only after a press" |
+| 5, last lines | "An app in full screen can draw an imitation of the lock screen: section 13, question 5." | The same, with "and several-people.md, section 3" |
 | 8, Ctrl+Alt+F1 to F12 | "Refused. They lead to text consoles." | "Refused, and in the product also while the screen is open." |
 | 8 | "Its rule for them waits for the owner (T878)." | "With others signed in it leads to the sign-in screen, which asks for an administrator (D422)." |
 | 9 | "On a locked screen only the person it belongs to is shown." | "On a locked screen everyone is shown, as at the sign-in screen." |
@@ -376,9 +376,9 @@ They change when this page is agreed, not before.
 
 | | For | Against |
 | --- | --- | --- |
-| **It stops** (the pick). Music is paused where it was, and goes on when you press Play again. Other sounds are silent | Whoever sits there has the speakers to themselves, and does not hear whose music it is. It is what one writer describes of a Mac | An alarm that you have set does not ring while somebody else is in front. A call behind goes silent on both sides |
-| **It goes on** | Music for the room goes on, and one can go on listening to a call | The person in front cannot stop it, and hears the voices of a call that is not theirs |
-| **Each person chooses for their own** | Both are possible | One more setting, and the person in front has no say in it |
+| **It stops** (the pick). Music is paused where it was, and goes on when you press Play again. Other sounds are silent | Whoever sits there has the speakers to themselves, and does not hear whose music it is. It is what one writer describes of a Mac | An alarm that you have set does not ring while somebody else is in front. If its app sends a notification, that waits in your column when you are back (R, T1781). A call behind goes silent on both sides |
+| **It goes on** | Music for the room goes on, and one can go on listening to a call | The person in front cannot stop it, and hears the voices of a call that is not theirs. It costs a sound server for the whole computer, which we do not have: a sound card's output can be open for one program at a time (M, on the test PC), so without it the person in front would have no sound at all |
+| **Each person chooses for their own** | Both are possible | The same cost, as it is no setting to add later, and the person in front has no say in it |
 
 **2. Who may sign out somebody else, whose desktop is behind?**
 
