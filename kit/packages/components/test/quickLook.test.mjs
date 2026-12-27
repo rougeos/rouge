@@ -127,6 +127,7 @@ function shown(item, read = reader().read) {
     const n = drawn("picture");
     return n && (n.props["aria-label"] !== undefined) === (id === "picture") ? n : undefined;
   };
+  const words = (id) => part(id).findAll((n) => n.children.some((c) => typeof c === "string")).at(-1).children.join("");
   return {
     said,
     part,
@@ -137,15 +138,15 @@ function shown(item, read = reader().read) {
     escape: () => act(() => { registry.key({ key: "Escape", shift: false, cmd: false, alt: false, ctrl: false }); }),
     /** Escape pressed twice before the panel is drawn again, heard as an overlay's and as the command's. */
     escapeInAHurry: () => act(() => {
-      const panel = r.root.findAll((n) => typeof n.type === "string" && n.props.testID === "ql")[0];
+      const panel = r.root.findAll((n) => typeof n.type === "string" && n.props.onDismiss)[0];
       panel.props.onDismiss();
       panel.props.onDismiss();
       registry.key({ key: "Escape", shift: false, cmd: false, alt: false, ctrl: false });
     }),
     /** The text that the picture drawn stands for, or undefined while none is. */
     picture: () => part("picture")?.props.image.source.pixels.text,
-    name: () => part("name").children.join(""),
-    text: (id) => part(id).findAll((n) => n.children.some((c) => typeof c === "string")).at(-1).children.join(""),
+    name: () => words("name"),
+    text: words,
     isEmpty: () => r.toJSON() === null,
     unmount: () => act(() => r.unmount()),
   };
@@ -288,14 +289,14 @@ test("the sizes: the picture's shape in the largest area and in the room, never 
     const { panel, picture } = m.quickLookSizes(look, room, shape, isWhole);
     return [panel.width, panel.height, picture.width, picture.height];
   };
-  assert.deepEqual(of("flush", { width: 1600, height: 1000 }), [520, 369, 520, 325]);
-  assert.deepEqual(of("inset", { width: 1600, height: 1000 }), [536, 361, 520, 325]);
-  assert.deepEqual(of("flush", { width: 1000, height: 1500 }), [267, 444, 267, 400]);
-  assert.deepEqual(of("flush", { width: 400, height: 3200 }), [260, 444, 50, 400], "very tall: shown whole");
-  assert.deepEqual(of("flush", { width: 160, height: 120 }), [260, 164, 160, 120], "small: its own size");
-  assert.deepEqual(of("flush", { width: 64, height: 40 }, { isWhole: false }), [520, 369, 520, 325], "a thumbnail gives the shape alone");
-  assert.deepEqual(of("flush", { width: 1600, height: 1000 }, { room: { width: 300, height: 900 } }), [300, 232, 300, 188]);
-  assert.deepEqual(of("flush", undefined), [360, 244, 360, 200], "no picture");
+  assert.deepEqual(of("flush", { width: 1600, height: 1000 }), [520, 363, 520, 325]);
+  assert.deepEqual(of("inset", { width: 1600, height: 1000 }), [536, 371, 520, 325]);
+  assert.deepEqual(of("flush", { width: 1000, height: 1500 }), [267, 438, 267, 400]);
+  assert.deepEqual(of("flush", { width: 400, height: 3200 }), [260, 438, 50, 400], "very tall: shown whole");
+  assert.deepEqual(of("flush", { width: 160, height: 120 }), [260, 158, 160, 120], "small: its own size");
+  assert.deepEqual(of("flush", { width: 64, height: 40 }, { isWhole: false }), [520, 363, 520, 325], "a thumbnail gives the shape alone");
+  assert.deepEqual(of("flush", { width: 1600, height: 1000 }, { room: { width: 300, height: 900 } }), [300, 226, 300, 188]);
+  assert.deepEqual(of("flush", undefined), [360, 238, 360, 200], "no picture");
 });
 
 test("rule 1: A, then B, then A again is a third showing; the first A's file, arriving last, goes nowhere", async () => {

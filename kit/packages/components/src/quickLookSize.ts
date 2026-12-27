@@ -6,7 +6,7 @@
 //
 
 /** The two looks the round compares (T650), until the owner has chosen: `flush`, the picture to the
- *  panel's edges; `inset`, a shorter title bar and the picture inside the window's material. */
+ *  panel's edges; `inset`, the picture inside the window's material. */
 export type QuickLookLook = "flush" | "inset";
 
 /** In points. */
@@ -17,7 +17,7 @@ export interface Size {
 
 export interface QuickLookSizes {
   readonly panel: Size;
-  /** Drawn at this size from the first frame of a resize on, so it is cut, never stretched. */
+  /** The fitted picture, in points. */
   readonly picture: Size;
 }
 
@@ -38,8 +38,8 @@ const NOTICE: Size = { width: 360, height: 200 };
 /** The material round an inset picture, at its sides and under it (`Stage`, quickLookContent.tsx). */
 const INSET = 8;
 
-/** The title bar. Inset: the close control's 12 point light with the inset above and below it. */
-export const BAR_HEIGHT: Readonly<Record<QuickLookLook, number>> = { flush: 44, inset: 28 };
+/** The standard title bar without a toolbar (WindowFrame). */
+export const BAR_HEIGHT = 38;
 
 //
 // Functions.
@@ -50,7 +50,7 @@ export const BAR_HEIGHT: Readonly<Record<QuickLookLook, number>> = { flush: 44, 
  *  point); a thumbnail has the shape alone. No shape: a file with no picture. */
 export function quickLookSizes(look: QuickLookLook, room: Size, shape: Size | undefined, isWhole: boolean): QuickLookSizes {
   const beside = look === "inset" ? 2 * INSET : 0;
-  const above = BAR_HEIGHT[look] + (look === "inset" ? INSET : 0);
+  const above = BAR_HEIGHT + (look === "inset" ? INSET : 0);
   const largest = {
     width: Math.max(1, Math.min(LARGEST_PICTURE.width, room.width - beside)),
     height: Math.max(1, Math.min(LARGEST_PICTURE.height, room.height - above)),

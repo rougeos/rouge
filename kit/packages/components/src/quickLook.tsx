@@ -6,9 +6,9 @@
 //
 // From item to item it keeps what it shows, whole, until the next item's picture is decoded or has
 // failed (the owner, 2026-12-24: "let's also wait for the new image to be loaded before we switch").
-// Then the name, the picture and the panel's size change in one commit, and the panel takes the new
-// picture's shape on the standard's Resize. Only the newest choice is read: one passed over on the
-// way is never shown. Its two looks are for the round to choose from (T650; quickLookSize.ts).
+// Then the name, picture and panel size change together in one commit. Only opening and closing
+// animate (T650). A picture passed over on the way never replaces the last ready one.
+// The two looks are for the design round (quickLookSize.ts).
 import { CloseQuickLook, useCommandHandler } from "@rouge-kit/commands";
 import type { OpenFile } from "@rouge-kit/fs";
 import { t, Tr } from "@rouge-kit/intl";
@@ -87,14 +87,14 @@ export interface QuickLookProps {
 //
 
 // It only places the panel: it takes no press and no focus, so the list beside the panel still
-// takes its own presses.
+// takes its own presses. Keep enter and exit scales on their own. A motion setting on either
+// container would also animate changes to the picture's size.
 const Center = tiwi(Column)`
   absolute
   inset-0
   items-center
   justify-center
   p-4
-  motion-appear-out
   exit-scale-85
 `;
 
@@ -104,14 +104,12 @@ const Room = tiwi.view`
   inset-4
 `;
 
-// The opening alone. It is as large as the room whatever the panel's size, so it scales about the
-// panel's center and its spring has no part in a resize.
+// The opening alone. Keep the same entrance across choices, centered in the room.
 const Entrance = tiwi(Column)`
   w-full
   h-full
   items-center
   justify-center
-  motion-state
   enter-scale-75
 `;
 
@@ -121,7 +119,6 @@ const Panel = tiwi(Column)`
   rounded-window
   corner-continuous
   shadow-dialog
-  motion-resize
 `;
 
 const Frame = tiwi(Column)`
@@ -133,7 +130,6 @@ const Frame = tiwi(Column)`
   text-primary
   ring-[0.5px]
   ring-line-2
-  motion-resize
 
   ${{
     look: {

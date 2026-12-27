@@ -12,6 +12,7 @@ import type { QuickLookShown } from "./quickLook.tsx";
 import { BAR_HEIGHT, type QuickLookLook, type Size } from "./quickLookSize.ts";
 import { Row } from "./row.tsx";
 import { WindowControl } from "./windowControl.tsx";
+import { WindowTitle } from "./windowTitle.tsx";
 
 //
 // Props.
@@ -32,48 +33,54 @@ interface QuickLookContentProps {
 // Style.
 //
 
+// WindowFrame without a toolbar. The close light is centered 19 pt from both edges.
 const Header = tiwi(Row)`
   shrink-0
   items-center
-  motion-resize
+  ps-[13px]
+  pe-3
+`;
 
-  ${{
-    look: {
-      flush: `
-        ps-3
-        pe-4
-        gap-2.5
-      `,
-      inset: `
-        ps-1
-        pe-2.5
-        gap-1.5
-      `,
-    },
-  }}
+// Let the balance give way before cutting the name, as WindowFrame does.
+const Start = tiwi(Column)`
+  min-w-3
+  shrink-100
 `;
 
 const Light = tiwi(Row)`
-  shrink-0
+  self-start
+  -mx-1
 `;
 
-const Name = tiwi.text`
-  text-sm
-  font-semibold
-  truncate
-  min-w-0
+const Spacer = tiwi.view`
   flex-1
+  min-w-0
 `;
 
-// One box whatever it says, so that it keeps to the panel's edge through a resize.
+const Name = tiwi(Row)`
+  mx-3
+  shrink
+  min-w-0
+`;
+
 const End = tiwi(Row)`
   shrink-0
-  motion-resize
+  min-w-3
+  justify-end
 `;
 
 const Detail = tiwi.text`
   text-xs
   text-secondary
+`;
+
+// Match the actual size label, including localized digits. Like TextInput's
+// placeholder width this copy has no ink or accessibility node.
+const Balance = tiwi(Detail)`
+  h-0
+  self-start
+  overflow-hidden
+  opacity-0
 `;
 
 const Stage = tiwi(Column)`
@@ -85,7 +92,6 @@ const Stage = tiwi(Column)`
   gap-3
   overflow-hidden
   text-tertiary
-  motion-resize
 
   ${{
     look: {
@@ -102,11 +108,8 @@ const Stage = tiwi(Column)`
   }}
 `;
 
-// One element from item to item, the thumbnail's too: through a resize its box goes from the last
-// picture's to this one's, which fills it and is cut to it, never stretched and with no bare sides.
 const Picture = tiwi(Image)`
   shrink-0
-  motion-resize
 `;
 
 const Reason = tiwi.text`
@@ -123,19 +126,27 @@ export const QuickLookContent: FC<QuickLookContentProps> = props => {
   const { name, kind, thumbnail } = shown.item;
   const { picture, failure } = shown.result;
   const [isOver, setIsOver] = useState(false);
+  const detail = isSlow ? <Tr>Loading…</Tr>
+    : picture ? <Tr>{picture.originalSize.width} × {picture.originalSize.height}</Tr>
+    : undefined;
   const box = { w: size.width, h: size.height };
 
   return (
     <>
-      <Header $look={look} style={{ h: BAR_HEIGHT[look] }} role="none">
-        <Light role="none" onHoverChange={setIsOver}>
-          <WindowControl kind="close" label={t`Close Quick Look`} hasGlyph={isOver} testID={testID && `${testID}-close`} onPress={onClose} />
-        </Light>
-        <Name testID={testID && `${testID}-name`}>{name}</Name>
+      <Header style={{ h: BAR_HEIGHT }} role="none">
+        <Start role="none">
+          <Balance role="none">{detail}</Balance>
+          <Light role="none" onHoverChange={setIsOver}>
+            <WindowControl kind="close" label={t`Close Quick Look`} hasGlyph={isOver} testID={testID && `${testID}-close`} onPress={onClose} />
+          </Light>
+        </Start>
+        <Spacer role="none" />
+        <Name role="none" testID={testID && `${testID}-name`}>
+          <WindowTitle title={name} />
+        </Name>
+        <Spacer role="none" />
         <End role="none" testID={testID && `${testID}-detail`}>
-          {isSlow ? <Detail testID={testID && `${testID}-loading`}><Tr>Loading…</Tr></Detail>
-            : picture ? <Detail testID={testID && `${testID}-size`}><Tr>{picture.originalSize.width} × {picture.originalSize.height}</Tr></Detail>
-            : undefined}
+          {detail && <Detail testID={testID && `${testID}-${isSlow ? "loading" : "size"}`}>{detail}</Detail>}
         </End>
       </Header>
       <Stage $look={look} role="none">
