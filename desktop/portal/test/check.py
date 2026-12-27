@@ -26,12 +26,14 @@ FRONT_ENDS = ("/usr/libexec/xdg-desktop-portal", "/usr/lib/xdg-desktop-portal")
 APPEARANCE = "org.freedesktop.appearance"
 INTERFACE = "org.gnome.desktop.interface"
 WINDOWS = "org.gnome.desktop.wm.preferences"
+KEYBOARD = "com.rougeos.desktop.keyboard"
 YELLOW = (0xF0 / 255, 0xB1 / 255, 0.0)
 DEFAULTS = {
     APPEARANCE: {"color-scheme": 0, "accent-color": YELLOW, "contrast": 0, "reduced-motion": 0},
     INTERFACE: {"enable-animations": True, "font-name": "Inter Variable 9.75", "document-font-name": "Inter Variable 9.75", "monospace-font-name": "Fira Code 9",
                 "text-scaling-factor": 1.0, "font-antialiasing": "grayscale", "font-rendering": "manual", "font-hinting": "none", "icon-theme": "Adwaita", "cursor-theme": "rouge"},
     WINDOWS: {"button-layout": "close,minimize,maximize:"},
+    KEYBOARD: {"shortcut-key": "command"},
 }
 CHOSEN = 5  # what the person's file sets; the rest is fixed
 ALL = {(namespace, key) for namespace, keys in DEFAULTS.items() for key in keys}
@@ -271,6 +273,14 @@ def follows(bus):
         shutil.rmtree(bus.config / "old")
         bus.file.unlink()
         check("the file deleted: the default", (seen := heard.take(1)) == {(APPEARANCE, "color-scheme"): 0}, seen)
+        keys = bus.folder / "keyboard.json"
+        keys.write_text('{"shortcutKey":"control"}')
+        check("the file of the keys is followed too", (seen := heard.take(1)) == {(KEYBOARD, "shortcut-key"): "control"}, seen)
+        check("and the answer is control", bus.read(KEYBOARD, "shortcut-key") == "control")
+        keys.write_text("{")
+        check("cut short: what was understood stays", (seen := heard.take(0, 0.3)) == {} and bus.read(KEYBOARD, "shortcut-key") == "control", seen)
+        keys.unlink()
+        check("deleted: command", (seen := heard.take(1)) == {(KEYBOARD, "shortcut-key"): "command"}, seen)
 
 
 def damaged(bus):

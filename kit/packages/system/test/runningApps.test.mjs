@@ -11,7 +11,7 @@ import { join } from "node:path";
 import { setTimeout as sleep } from "node:timers/promises";
 import { fileURLToPath } from "node:url";
 import { apps, current, watch } from "../src/index.ts";
-import { observeRunningApps } from "../src/runningApps.ts";
+import { observeRunningApps } from "@rouge-kit/system/testing";
 
 const PAUSE_MS = 50;
 const top = realpathSync(mkdtempSync(join(tmpdir(), "kit-running-apps-test-")));
@@ -72,7 +72,7 @@ function slice() {
 /** Each value from `root`, until the test ends. */
 function observing(t, root, pauseMs = PAUSE_MS) {
   const seen = [];
-  const stop = observeRunningApps((value) => seen.push(value), () => seen.push("noService"), root, pauseMs);
+  const stop = observeRunningApps((value) => seen.push(value), () => seen.push("noService"), { folder: root, interval: pauseMs });
   t.after(stop);
   const next = async (what, is) => {
     await until(() => seen.length > 0 && is(seen.at(-1)), `${what}; last ${JSON.stringify(seen.at(-1))}`);
@@ -80,6 +80,12 @@ function observing(t, root, pauseMs = PAUSE_MS) {
   };
   return { seen, stop, next };
 }
+
+test("the testing reader requires its own folder and interval", () => {
+  const read = (options) => observeRunningApps(assert.fail, assert.fail, options);
+  assert.throws(() => read({ interval: PAUSE_MS }), TypeError);
+  assert.throws(() => read({ folder: top }), TypeError);
+});
 
 /** How many of the test's files this process holds open, those of a unit that ended among them. */
 const held = () => readdirSync("/proc/self/fd").filter((fd) => {

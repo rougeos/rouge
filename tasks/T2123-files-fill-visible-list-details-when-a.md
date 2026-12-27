@@ -1,12 +1,11 @@
 ---
 id: T2123
 title: Files — Fill visible List details when a tall window returns
-status: in-progress
+status: done
 owner: apps-coordinator
 area: apps
 created: 2026-12-27
-updated: 2026-12-27T16:16Z
-blocked: Kit build 43 will check both Linux targets. Check the tall window from an installed build too. The first 64 rows are the upper bound before measuring the viewport.
+updated: 2026-12-27T18:48Z
 parent: T2118
 ---
 
@@ -19,7 +18,7 @@ Use a bounded number of requests with one overall 16 ms wait. Use the existing r
 ## Done when
 
 - [x] Compare a default, tall and very tall restore. Check descending order, the work bound, a delayed second batch and cancellation. Measure the change on a large generated list.
-- [ ] Verify the reviewed change against the shared cache and full Linux checks. Record which visible rows remain outside the bound.
+- [x] Verify the reviewed change against the shared cache and full Linux checks. Record which visible rows remain outside the bound.
 
 ## Log
 
@@ -42,3 +41,13 @@ Use a bounded number of requests with one overall 16 ms wait. Use the existing r
 - 2026-12-27T16:10Z The patch applies to the merged tree. All 51 targeted checks passed, along with the private deadline, handoff, launch and close probes. The Apps coordinator has the patch, measurements and replay.
 - 2026-12-27T16:11Z The handed-off patch matches c0fe8aef9 with T2076. Six more row-order checks passed on that combination, bringing the focused replay to 76 passed, none skipped. At 1,000 pt the median warm time to first host records rose by 2.59 ms. The native frame measurement is still outstanding.
 - 2026-12-27T16:16Z Kit reviewed the height estimate and the shared deadline and accepted c0fe8aef9 for build 43. The check includes the first row beyond the estimate.
+- 2026-12-27T18:48Z unblocked
+- 2026-12-27T18:48Z The height estimate in 1478879f1 on main matches the reviewed source. Both Linux unit and window suites passed in 52149312574. The native trace covered 22 rows. The very tall case is headless.
+  - At 2,200 pt, labels 65 through 88 arrived on the viewport callback. T1133 retains the installed checks, including a tall restore.
+- 2026-12-27T18:48Z checked: Verify the reviewed change against the shared cache and full Linux checks. Record which visible rows remain outside the bound.
+- 2026-12-27T18:48Z done
+
+## Result
+
+Files uses the saved height to prepare up to 64 rows within the same 16 ms. The tall restore case now supplies all 38 sampled rows at 1,000 pt. Larger viewports request the rest when measured.
+Landed as 1478879f1. Both Linux suites passed. The installed window remains in T1133.

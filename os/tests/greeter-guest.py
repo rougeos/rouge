@@ -202,7 +202,7 @@ def failing():
     """The rules when something they stand on fails."""
     # The login service names a session in front and cannot say all of it: on
     # an empty terminal, so that only its answers hold the screen back.
-    screen = "/usr/libexec/rouge-test/session/rouge-screen"
+    screen = "/usr/libexec/rouge/session/rouge-screen"
     os.makedirs(f"{RUN}/bin", exist_ok=True)
     # The part before ends with marks of ended sessions, which its start of
     # rouge-screen-ended.path takes up by itself: that run brings the sign-in

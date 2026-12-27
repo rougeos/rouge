@@ -32,11 +32,14 @@ usr/lib/rouge/variants/apple/fwextract/apfs.py
 usr/lib/rouge/variants/apple/fwextract/img4.py
 usr/lib/rouge/variants/apple/fwextract/fwextract.py
 usr/lib/sysusers.d/rouge-apple-fwextract.conf
+usr/lib/rouge/area.d/rouge-apple-fwextract.conf
 usr/lib/systemd/system/rouge-apple-fwextract.service
 usr/lib/systemd/system/rouge-apple-fwextract-isp.service
+usr/lib/systemd/system/rouge-apple-fwextract-als.service
 usr/lib/systemd/system/rouge-apple-wireless-load.service
 usr/lib/systemd/system/multi-user.target.wants/rouge-apple-fwextract.service
 usr/lib/systemd/system/multi-user.target.wants/rouge-apple-fwextract-isp.service
+usr/lib/systemd/system/multi-user.target.wants/rouge-apple-fwextract-als.service
 usr/lib/systemd/system/multi-user.target.wants/rouge-apple-wireless-load.service
 usr/share/licenses/rouge-fwextract-apple/LICENSE
 

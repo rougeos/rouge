@@ -11,7 +11,7 @@
 //
 // - `{"focus":{"app_id":"com.rougeos.Tasks","title":"Tasks"}}` or `{"focus":null}` (T431). The line
 //   names the focused toplevel window, never a surface of the shell; a popup changes nothing; a
-//   dialog is a window of its own and is named with the app id it set. A slow reader is not
+//   dialog is a window of its own and is named with its own app id. A slow reader is not
 //   blocked: only the latest state waits for it.
 // - For the piece that takes the system keys (`takesSystemKeys`, `keys = system`; T555), the
 //   state line also says `"capsLock"` (true while Caps Lock is on), and each system key pressed
@@ -47,9 +47,10 @@
 //
 // A field not known here is ignored, never an error: later versions add to the lines.
 //
-// What the feed says of a window (its app id, its title) is that window's claim, set by its
-// client: shown, never trusted (focusedAppName.tsx). A window mapped again comes back with an
-// empty app id until its client sets it: that is no app, and nothing is shown.
+// The app id of a sandboxed app is its sandbox's (T2065). What else the feed says of a window (its
+// title, and the app id of a program in no sandbox) is that window's claim, set by its client: shown,
+// never trusted (focusedAppName.tsx). An empty app id is no app, and nothing is shown: a window mapped
+// again has it until its client sets one, and an app whose sandbox gave none has it for good.
 //
 // Without a feed (the canvas, macOS, a process the compositor did not start), there is no focused
 // window, no Caps Lock and no key. A feed of another version is said once and not
@@ -104,7 +105,8 @@ export interface DesktopRow {
 export type LauncherEvent = LauncherState | "wanted";
 
 export interface FocusedApp {
-  /** The window's app id, as its client set it (ours are reverse-DNS: `com.rougeos.Tasks`). */
+  /** The app's id: its sandbox's, or what the window of a program in no sandbox says
+   *  (ours are reverse-DNS: `com.rougeos.Tasks`). */
   readonly appId: string;
   /** The window's title; empty when it has none. */
   readonly title: string;

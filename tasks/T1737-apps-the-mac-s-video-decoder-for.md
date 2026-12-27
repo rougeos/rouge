@@ -5,7 +5,8 @@ status: in-progress
 owner: os-coordinator
 area: os
 created: 2026-12-26
-updated: 2026-12-27T16:47Z
+updated: 2026-12-27T18:28Z
+blocked: On main. Left: a film on the M1, which waits for the decoder driver's repairs
 parent: T603
 ---
 
@@ -111,3 +112,4 @@ Lean: 1
 - 2026-12-27T16:27Z checked: On a yes: an app gets the decoder and never the camera, by our patch to Flatpak and a rule that marks the decoder's files; a test holds it to that
 - 2026-12-27T16:47Z Our own translator between apps and a Mac's video decoder (T2078) has decoded its first films on an M1: nine films of our own in HEVC, 8 and 10 bit, every picture the same as the processor's, no fault from the kernel.
   - H.264 follows in the next folder. Films in apps on Macs open once the decoder's driver is made ready for apps.
+- 2026-12-27T18:28Z blocked: On main. Left: a film on the M1, which waits for the decoder driver's repairs

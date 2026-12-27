@@ -5,7 +5,7 @@ status: queued
 owner: queued: the performance review of the week of 2026-12-28
 area: kit
 created: 2026-12-24
-updated: 2026-12-27T16:02Z
+updated: 2026-12-27T17:45Z
 ---
 
 ## Goal
@@ -51,3 +51,4 @@ More parts mean more machines at once, and each pays for its own start. So measu
   - One step, `modes`, sleeps 150 s of its 275 s. It waits 0.2 s after nearly every press. `glides`, `material_move` and `cursor_pictures` sleep another 220 s together.
   - Eight parts of the same steps would take 545 s each, ten 435 s. Each part builds the compositor for itself today, 90 to 180 s.
   - The proposal: build once for a processor type and hand it on, eight parts, and the sleeps of the four worst steps replaced by waiting until the compositor is at rest. Expected: a verdict in 11 to 12 minutes.
+- 2026-12-27T17:45Z T2128 measured: the desktop's verdict is 13 to 15 minutes from 23 (runs 52142566336, 52139609414, 52145199835). What stands before 8 minutes: the build (3 min) and 570 s of steps a part at eight parts; the fixed sleeps left are listed in T2128.

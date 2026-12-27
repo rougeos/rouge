@@ -3,7 +3,7 @@
 import { getSystemErrorName } from "node:util";
 import { loadHost } from "@rouge-kit/react/platform";
 import { directoryDescriptor, nameBytes, type EntryName, type OpenDirectory } from "./entry.ts";
-import { openFile, type OpenFile } from "./openFile.ts";
+import { openedFolder, type Folder } from "./folder.ts";
 
 export interface CreateFolderOptions {
   /** Its permissions, less what the process's mask takes away: 0o777, as for `mkdir`, or 0o700 for the
@@ -14,7 +14,7 @@ export interface CreateFolderOptions {
 /** How it ended. Nothing was made after any answer but `created` and `unproven`. */
 export type CreateFolderResult =
   /** `folder` is open, for the caller to close. */
-  | { readonly kind: "created"; readonly folder: OpenFile }
+  | { readonly kind: "created"; readonly folder: Folder }
   /** An item has the name: a file, a folder (an empty one too) or a link. */
   | { readonly kind: "exists" }
   /** The folder was made and may still be there, but it is not shown to be the one that has the name:
@@ -59,7 +59,7 @@ export async function createFolder(
   }
   const answer = await host.createFolder(fd, bytes, mode);
   if (!("kind" in answer)) {
-    return { kind: "created", folder: openFile(answer, "createFolder") };
+    return { kind: "created", folder: openedFolder(answer, "createFolder") };
   }
   switch (answer.kind) {
     case "failed":

@@ -96,6 +96,8 @@ No service lists languages or layouts, so a program reads the image:
 
 **The image has every language the C library knows** (counted on the aarch64 development image, 2026-12-23): 500 entries, 326 of them UTF-8, in 211 languages, 233 MB in all. The other 174 use older character sets and take 24 MB. Beyond English, French adds almost nothing, German 0.4 MB, Spanish 2.6, Japanese 1.1, Korean 1.4 and Chinese 3.2. This is what programs need to sort, count and write dates in a language; whether our own apps are translated is another matter.
 
+**The regions of the first release's languages** ([D262](../../decisions/D262-the-languages-of-the-first-release.md)) are all there: German in Austria and Switzerland, French in Canada, Spanish in Latin America, Portuguese in Portugal and so on. freedesktop-sdk leaves out two by mistake, Spanish in Ecuador and English in the Seychelles; `rouge/locales-left-out.bst` adds them (T172). `os/tests/languages-guest.sh` asks for each region in every image.
+
 ## What to know
 
 - **With an area that does not open**, the services answer as the image does, and localed names no language. A new language, time zone or name is refused with an error.
