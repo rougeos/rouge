@@ -61,6 +61,8 @@ pub enum Call {
     Newer,
     /// The service's own: the ids of all that is installed.
     Installed,
+    /// The service's own: the languages to fetch besides the session's.
+    Speak { before: Vec<String>, now: Vec<String> },
 }
 
 impl Call {
@@ -697,11 +699,11 @@ pub fn answer<T: Serialize>(parameters: &T, continues: bool) -> Result<Vec<u8>, 
     match serde_json::to_vec(&Answer { parameters, continues }) {
         Ok(b) if b.len() <= ANSWER_MAX => Ok(b),
         Ok(b) => {
-            eprintln!("rouge-apps: an answer of {} bytes is over the bound", b.len());
+            rouge_peer::log!("rouge-apps: an answer of {} bytes is over the bound", b.len());
             Err(Reason::Failed)
         }
         Err(e) => {
-            eprintln!("rouge-apps: an answer could not be written: {e}");
+            rouge_peer::log!("rouge-apps: an answer could not be written: {e}");
             Err(Reason::Failed)
         }
     }
@@ -809,7 +811,7 @@ mod tests {
 
     #[test]
     fn a_method_it_does_not_have() {
-        for method in ["Newer", "Installed", "Erase", "list", ""] {
+        for method in ["Newer", "Installed", "Speak", "Erase", "list", ""] {
             assert_eq!(p(&format!(r#"{{"method":"com.rougeos.Apps.{method}"}}"#)), Err(BadCall::NoSuchMethod), "{method}");
         }
     }
@@ -1166,7 +1168,7 @@ mod tests {
                 Call::Watch { .. } => "Watch",
                 Call::Settings => "Settings",
                 Call::SetUpdates { .. } => "SetUpdates",
-                Call::Change(Ask::Shared) | Call::Newer | Call::Installed => "not a caller's",
+                Call::Change(Ask::Shared) | Call::Newer | Call::Installed | Call::Speak { .. } => "not a caller's",
             };
             assert_eq!(name, call);
             for (leave, can_be_left) in parameters {

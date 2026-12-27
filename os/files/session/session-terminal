@@ -1,5 +1,5 @@
 #!/bin/sh
-# TEST IMAGE ONLY (spec 34; task T1980): the terminal of
+# A person's session (spec 34; task T1980): the terminal of
 # rouge-session@USER.service, as root. ExecStartPre=: session-terminal USER.
 #
 # The unit does not start on a terminal that another person's session or a text

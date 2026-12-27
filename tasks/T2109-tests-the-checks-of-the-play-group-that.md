@@ -1,12 +1,11 @@
 ---
 id: T2109
 title: Tests: the checks of the play group that fail now and then
-status: in-progress
+status: done
 owner: t-play-checks
 area: os
 created: 2026-12-27
-updated: 2026-12-27T18:16Z
-blocked: Built and accepted; waits for the thirteenth joint branch (run 52138384319) to land.
+updated: 2026-12-27T18:37Z
 parent: T2098
 ---
 
@@ -41,3 +40,8 @@ Each red of G7 and G22 since 26 December is read. A check that depends on the ma
 - 2026-12-27T18:09Z checked: The unsteady checks are repaired, each shown red with the fault forced and green without
 - 2026-12-27T18:09Z checked: Ten runs of the group in a row on one image without a red that is not explained
 - 2026-12-27T18:16Z Read and accepted. All three items hold: the reds are sorted by cause, the one repair makes the check stricter, ten of ten runs are green. It lands with the thirteenth joint branch.
+- 2026-12-27T18:37Z done
+
+## Result
+
+Lands with the thirteenth joint branch. Its full run, 52138384319, is green: 63 jobs, 407 tests, 402 passed and 5 that only record.

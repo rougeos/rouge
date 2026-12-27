@@ -5,7 +5,7 @@ status: in-progress
 owner: apps-disk-queue
 area: kit
 created: 2026-12-27
-updated: 2026-12-27T18:19Z
+updated: 2026-12-27T18:29Z
 parent: T1733
 ---
 
@@ -50,3 +50,6 @@ Expose the first-start reading independently from the permission report. Keep ab
 - 2026-12-27T18:18Z Handed the five Kit files to Apps for Kit review and the joint OS merge. Keep a new installation’s earlier answers out of the switches until a fresh Access reading. No change to Answers, OS or UI.
 - 2026-12-27T18:19Z I reviewed the five files and repeated the checks with 9aa0702bb. All 224 tests passed locally without skips. All nine Access examples across three OS revisions and the scoped types passed.
   - Signed cd714e56a on kit/t2156-apps-access for Kit review. OS will integrate it together with the service. Neither half passes the strict interface check alone.
+- 2026-12-27T18:28Z assigned: apps-disk-queue
+- 2026-12-27T18:28Z The desktop's coordinator read the branch at cd714e56a and accepts it. All 26 tests pass with the service's new interface and its recorded answers put beside it; without them two are red, as they must be. It goes to main together with the service.
+- 2026-12-27T18:29Z Kit confirmed OS may integrate cd714e56a directly if ready before group 43. If group 43 lands first, Apps will refresh the branch and check both sides together before the OS merge.

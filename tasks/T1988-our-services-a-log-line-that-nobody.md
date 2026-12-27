@@ -5,8 +5,7 @@ status: in-progress
 owner: os-coordinator
 area: os
 created: 2026-12-27
-updated: 2026-12-27T17:52Z
-blocked: Built and accepted; waits for the thirteenth joint branch (run 52138384319) to land.
+updated: 2026-12-27T18:37Z
 parent: T1888
 ---
 
@@ -20,9 +19,9 @@ The power service is repaired with T1888. The same is in twelve more programs, t
 
 ## Done when
 
-- [ ] Each of our programs that is built to stop at an internal error drops a line it cannot write, and goes on
+- [x] Each of our programs that is built to stop at an internal error drops a line it cannot write, and goes on
 - [ ] A test for the account service and the apps service: their log's reader goes away in the middle of a change, and the change is finished
-- [ ] A check refuses a new program of ours without it
+- [x] A check refuses a new program of ours without it
 
 ## Log
 
@@ -32,3 +31,7 @@ The power service is repaired with T1888. The same is in twelve more programs, t
 - 2026-12-27T15:02Z First run red: the macro stood above two files' own documentation (power-modes, audio-dsp). Repaired and pushed. Built with cargo check --all-targets in the build machine: peer, accounts (also with test-hook), memory-guard, picture-helper, apps, answers, audio-dsp, example, idle-guard, leave, network, power, power-modes, secrets, x11. All pass.
 - 2026-12-27T16:12Z Full run 52126695458 read: everything green but accounts short-5, where S-C-died's five tries never caught a shrink under way, so nothing was tried (T178's). accounts/src/own.rs's lines still wait; the coordinator takes its exemption out in the thirteenth joint branch. Not done: a test with a log's reader really gone in the account or apps service.
 - 2026-12-27T17:52Z blocked: Built and accepted; waits for the thirteenth joint branch (run 52138384319) to land.
+- 2026-12-27T18:37Z checked: Each of our programs that is built to stop at an internal error drops a line it cannot write, and goes on
+- 2026-12-27T18:37Z checked: A check refuses a new program of ours without it
+- 2026-12-27T18:37Z unblocked
+- 2026-12-27T18:37Z Lands with the thirteenth joint branch. Its full run, 52138384319, is green: 63 jobs, 407 tests, 402 passed and 5 that only record. The account service's own lines are changed too. Left: the test with a log's reader really gone, in the account service and in the apps service.

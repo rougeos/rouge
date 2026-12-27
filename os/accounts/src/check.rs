@@ -303,7 +303,7 @@ pub fn start(account: impl Fn(u32) -> Option<String> + Send + 'static,
                 Ok(mut block) => serve(stream, leader.as_raw_fd(), &mut block, ARRIVE, &|s, pw| {
                     counted(tries::shared(), &name, s, pw, Instant::now() + tries::WAIT, check)
                 }),
-                Err(e) => eprintln!("password check: no locked memory: {e}"),
+                Err(e) => rouge_peer::log!("password check: no locked memory: {e}"),
             }
         }));
     })?;
@@ -351,7 +351,7 @@ pub(crate) fn accept<T: Send + 'static>(listener: &UnixListener, what: &str, mos
             // One line a minute at most, so that no one fills the log.
             refused += 1;
             if said.is_none_or(|at| at.elapsed() >= Duration::from_secs(60)) {
-                eprintln!("{what}: a connection was refused ({refused} so far)");
+                rouge_peer::log!("{what}: a connection was refused ({refused} so far)");
                 said = Some(Instant::now());
             }
             continue;

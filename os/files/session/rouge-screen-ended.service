@@ -1,16 +1,13 @@
-# TEST IMAGE ONLY (task T1306): a graphics card is there (70-rouge-screen.rules).
+# A person's session (task T1980): sessions have ended (rouge-screen-ended.path).
 [Unit]
-Description=Put the sign-in screen on the screen
+Description=Show the sign-in screen after a session
 After=systemd-user-sessions.service rouge-accounts.service systemd-logind.service
-# A script that did not end well is run again, however often.
+# Every end of a session is answered, however close together.
 StartLimitIntervalSec=0
 
 [Service]
 Type=oneshot
-# Once a start: a card's "change" events, which logind sends as sessions come
-# and go, would start it again.
-RemainAfterExit=yes
-ExecStart=/usr/libexec/rouge-test/session/rouge-screen
+ExecStart=/usr/libexec/rouge/session/rouge-screen --ended
 # It may wait behind another of its callers, then ask the account service for
 # 30 s and wait 20 s for its screen, or, where a start without one has
 # failed, try for two minutes and more.
