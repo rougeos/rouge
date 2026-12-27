@@ -95,6 +95,12 @@ fn answer_unseen(states: &SurfaceData, time: Duration) -> Option<Duration> {
     None
 }
 
+/// The same for a surface in a picture of its own, whenever its last ones went.
+fn answer_seen(states: &SurfaceData, time: Duration) {
+    last_frame(states).set(None);
+    answer_unseen(states, time);
+}
+
 fn earlier(a: Option<Duration>, b: Option<Duration>) -> Option<Duration> {
     a.into_iter().chain(b).min()
 }
@@ -2734,7 +2740,7 @@ where
     R: Renderer + ImportAll + ImportMem + RoundDraw + MaterialDraw,
     R::TextureId: Clone + Texture + Send + 'static,
 {
-    let w = s.space.of(s.away).find(|w| crate::state::win_id(w) == id)?;
+    let w = s.space.all().find(|w| crate::state::win_id(w) == id)?;
     let whole = window_box(s.space, s.frames, w)?;
     let frame = crate::frames::Frame { shadow: None, ..s.frames.get(&id).cloned().unwrap_or_default() };
     let corner = crate::shape::sane_rect(w.geometry()).loc;
@@ -3492,6 +3498,15 @@ impl Comp {
         if let Some(at) = next {
             self.arm_overdue(screen, at);
         }
+    }
+
+    /// A window in a picture of its own draws at that picture's pace, though no screen may show it.
+    pub fn answer_pictured(&mut self, id: u64) {
+        let time = self.start.elapsed();
+        if let Some(w) = self.space.all().find(|w| crate::state::win_id(w) == id) {
+            w.with_surfaces(|_, states| answer_seen(states, time));
+        }
+        let _ = self.dh.flush_clients();
     }
 
     /// The windows of the desktops out of sight are in no screen's pass: the callbacks they wait for go

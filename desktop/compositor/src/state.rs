@@ -2923,6 +2923,9 @@ impl CompositorHandler for Comp {
         // surface, a popup of either, the cursor. (Mapping and unmapping ask
         // for theirs.)
         let shown = self.screens_showing(&root);
+        if let Some(w) = self.window_of(surface) {
+            self.show_commit(&w, shown != 0);
+        }
         if shown != 0 {
             self.schedule_redraw_on(shown | shown_before);
         } else if let Some(w) = self.window_of(surface).filter(|w| self.space.away(w).is_some()) {

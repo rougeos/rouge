@@ -1072,9 +1072,7 @@ impl Comp {
                 }
                 self.after_frame(screen, drawn);
                 self.cost_step("after (feedback, callbacks)", after);
-                if drawn {
-                    self.show_after(screen);
-                }
+                self.show_after(screen, drawn);
             }
             Err(e) => self.frame_failed(screen, &format!("headless frame: {e}")),
         }

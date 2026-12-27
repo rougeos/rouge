@@ -39,6 +39,7 @@ use smithay::{
             gles::{GlesMapping, GlesRenderbuffer, GlesRenderer},
         },
     },
+    desktop::Window,
     reexports::calloop::{
         Interest, Mode, PostAction, RegistrationToken,
         channel::{Event, Sender, channel},
@@ -196,6 +197,8 @@ pub struct Shown {
     last_begun: Option<Instant>,
     /// Since when a picture is owed.
     owed: Option<Instant>,
+    /// The window shown has drawn since its last picture.
+    is_changed: bool,
     /// At half the size because nothing was measured yet.
     is_first: bool,
     again: Option<RegistrationToken>,
@@ -394,6 +397,7 @@ impl Comp {
             cache: ShrinkCache::default(),
             last_begun: None,
             owed: None,
+            is_changed: false,
             is_first: has_rules,
             again: None,
             recent: VecDeque::new(),
@@ -477,7 +481,7 @@ impl Comp {
         let scale = output.current_scale().fractional_scale();
         match what {
             What::Window(id) => {
-                let w = self.space.of(None).find(|w| crate::state::win_id(w) == id).ok_or("no such window")?;
+                let w = self.space.all().find(|w| crate::state::win_id(w) == id).ok_or("no such window")?;
                 let at = crate::render::window_box(&self.space, &self.frame_draws, w).ok_or("a window with no place")?;
                 Ok(at.size.to_physical_precise_round(scale))
             }
@@ -514,10 +518,21 @@ impl Comp {
         }
     }
 
-    /// The screen's own frame is handed in: the second picture, if it is its turn.
-    pub fn show_after(&mut self, screen: ScreenId) {
-        if self.shown.as_ref().is_some_and(|s| s.screen == screen) {
+    /// The screen's pass is over: the second picture, if it is its turn. A window that is covered draws with nothing
+    /// new on the screen.
+    pub fn show_after(&mut self, screen: ScreenId, drawn: bool) {
+        if self.shown.as_ref().is_some_and(|s| s.screen == screen && (drawn || s.is_changed)) {
             self.show_next();
+        }
+    }
+
+    /// The window has drawn. `has_pass`: a screen's pass comes for it, and the picture after that; there is none for a
+    /// window on another desktop.
+    pub fn show_commit(&mut self, window: &Window, has_pass: bool) {
+        let Some(s) = self.shown.as_mut().filter(|s| matches!(s.what, What::Window(id) if id == crate::state::win_id(window))) else { return };
+        s.is_changed = true;
+        if !has_pass {
+            self.show_later(Duration::ZERO);
         }
     }
 
@@ -544,7 +559,7 @@ impl Comp {
         let screen = s.screen;
         if let What::Window(id) = s.what
             && s.line.is_some()
-            && !self.space.of(None).any(|w| crate::state::win_id(w) == id)
+            && !self.space.all().any(|w| crate::state::win_id(w) == id)
         {
             return self.show_stop();
         }
@@ -573,12 +588,16 @@ impl Comp {
         let Backend::Headless(h) = &mut self.backend else { return };
         let drawn = s.draw(h, &input, i);
         let begun = Begun { buffer: i, set: s.set, at: now, hand_in: now.elapsed(), written_out: None };
-        (s.last_begun, s.owed) = (Some(now), None);
+        (s.last_begun, s.owed, s.is_changed) = (Some(now), None, false);
         s.log.no_room += u32::from(s.has_rules && !has_room);
         match drawn {
             Ok((fence, written_out)) => {
                 s.buffers[i].whose = Whose::Drawn;
+                let what = s.what;
                 self.shown = Some(s);
+                if let What::Window(id) = what {
+                    self.answer_pictured(id);
+                }
                 self.show_when_done(Begun { written_out, ..begun }, fence);
             }
             Err(e) => {
