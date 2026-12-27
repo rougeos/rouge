@@ -460,7 +460,7 @@ fn a_page_at_its_limits_takes_no_other_along() {
     }
     drop(far);
 
-    let mut p = open(&engine, "flips");
+    let mut p = open(&engine, "flips-20000");
     lives_on("a cursor and a title that flip");
     p.until("the last title", |p| p.state.title.ends_with(" 19999"));
 
