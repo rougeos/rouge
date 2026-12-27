@@ -117,18 +117,22 @@ mod tests {
         fs::write(root.join("1001/state.json"), "old").unwrap();
         let files = Files::new(&root).unwrap();
         assert!(!root.join("1001/state.json").exists(), "what an earlier process left");
+        // Whoever runs the tests: where the image is built the kernel knows nobody else, and
+        // takes no list that names somebody it does not know.
+        // SAFETY: it only gives a number.
+        let me = unsafe { libc::geteuid() };
         let state = State { version: 1, written: 7, disks: vec![], ejected: vec![], vanished: vec![] };
-        match files.say(1000, Some(&state)) {
+        match files.say(me, Some(&state)) {
             // Where the tests run, the file system may have no such lists.
-            Err(e) if e.raw_os_error() == Some(libc::EOPNOTSUPP) => fs::create_dir(root.join("1000")).unwrap(),
+            Err(e) if e.raw_os_error() == Some(libc::EOPNOTSUPP) => fs::create_dir(root.join(me.to_string())).unwrap(),
             end => end.unwrap(),
         }
-        files.say(1000, Some(&state)).unwrap();
-        assert_eq!(fs::read_to_string(root.join("1000/state.json")).unwrap(), "{\"version\":1,\"written\":7,\"disks\":[],\"ejected\":[],\"vanished\":[]}\n");
-        files.say(1000, None).unwrap();
-        files.say(1000, None).unwrap();
+        files.say(me, Some(&state)).unwrap();
+        assert_eq!(fs::read_to_string(root.join(format!("{me}/state.json"))).unwrap(), "{\"version\":1,\"written\":7,\"disks\":[],\"ejected\":[],\"vanished\":[]}\n");
+        files.say(me, None).unwrap();
+        files.say(me, None).unwrap();
         files.say(1002, None).unwrap();
-        assert_eq!(fs::read_dir(root.join("1000")).unwrap().count(), 0, "nothing is left beside it");
+        assert_eq!(fs::read_dir(root.join(me.to_string())).unwrap().count(), 0, "nothing is left beside it");
         fs::remove_dir_all(root).unwrap();
     }
 

@@ -64,7 +64,7 @@ One file goes through the document portal, as from anywhere else. An app gets no
 - **A copy is finished** when its data has been written out (`fsync`), not when the last piece was handed over.
 - **A disk belongs to whoever opened one of its volumes first,** with all of them, until they are closed. Others see that it is in use, and by whom.
 - **After a sign-out** the volumes are closed by the service. The sign-out does not wait for that, so the next person may find the disk `closing`.
-- **After a sleep** in which the computer cut the power of its ports, an open disk is gone and comes back as a new attachment. `vanished` says `during_sleep`.
+- **After a sleep** it depends on the port. Where it kept its power, the disk is the same one and stays open. Where it lost it, an open disk is gone and comes back as a new attachment, and `vanished` says `during_sleep`. Seen so far: the first on one real computer, with a virtual USB drive (`s2idle`); the second in a virtual machine. Not tried: a laptop, or a real stick on a port that loses its power.
 
 ## What is not there
 
@@ -73,7 +73,7 @@ One file goes through the document portal, as from anywhere else. An app gets no
 - A disk in a Thunderbolt or USB4 case is not listed: the disk service under ours counts it as inside the computer. One line in the udev rule would change that. It is left out until there is such a device to try it on.
 - An SD card in the computer's own reader has no count of errors in the kernel. `done` rests on the flush alone there.
 - A card in some USB readers looks like a stick. An eject then switches its reader off, and the reader has to be plugged in again.
-- Not tried with real devices yet: card readers, optical drives, the power of USB ports in sleep. Not tried at all: NTFS, ext4, XFS and Btrfs.
+- Not tried with real devices yet: card readers, optical drives, a stick on a port that loses its power in sleep. Not tried at all: NTFS, ext4, XFS and Btrfs.
 
 ## Who may do what
 
