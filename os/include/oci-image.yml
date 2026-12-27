@@ -64,9 +64,16 @@ config:
     PRETTY_NAME="Rouge (%{variant-name})"
     VARIANT="%{variant-name}"
     VARIANT_ID=%{variant-id}
-    DEFAULT_HOSTNAME=rouge
+    DEFAULT_HOSTNAME=rouge-????
     OSRELEASE
     ln -s ../usr/lib/os-release /layer/etc/os-release
+  # A computer that was never named is rouge- and four hex digits, which
+  # systemd takes from a hash of the machine ID (T1946). DEFAULT_HOSTNAME
+  # alone does not do that here: the initramfs names the computer before the
+  # machine's ID is there, from a random one, and the system keeps a name it
+  # finds. A name in /etc/hostname it reads again, with the real ID. A name
+  # set in Settings is kept elsewhere and wins (os/docs/computer-answers.md).
+  - printf 'rouge-????\n' > /layer/etc/hostname
   # The console's login banner (T076). freedesktop-sdk's os-release element
   # installs /etc/issue and /etc/issue.net naming its own platform. Ours
   # replaces /etc/issue: it must stay in /etc, because when /etc/issue is

@@ -261,6 +261,7 @@ STATE_CHECKS = [
     ("pcr7", "tpm2_pcrread sha256:7,11,12 2>&1 | tail -4"),
     ("file caps", "getcap /usr/bin/newuidmap /usr/bin/newgidmap 2>&1"),
     ("machine-id", "cat /etc/machine-id"),
+    ("hostname", "cat /proc/sys/kernel/hostname"),
     # One path per findmnt: given two, findmnt reads them as a source and a
     # target and prints nothing (integrity run 48935850271).
     ("data mounts", "findmnt -rno TARGET,SOURCE,FSTYPE,OPTIONS /home; findmnt -rno TARGET,SOURCE,FSTYPE,OPTIONS /var/lib/rouge/machine"),
@@ -797,6 +798,14 @@ PERSISTENT = [f"{HOMES}/rouge-marker", "/var/lib/rouge/machine/rouge-marker", "/
 AREA_MOUNTS = ("/var/lib/rouge/area", "/var/lib/systemd/home", "/var/cache/systemd/home")
 
 
+# A computer that was never named (T1946, os/docs/computer-answers.md): the
+# name it runs with, and the one the machine ID gives, as hostnamed computes it.
+NAME_STATE = ("echo \"$(cat /proc/sys/kernel/hostname) "
+              "$(busctl --timeout=30 get-property org.freedesktop.hostname1 /org/freedesktop/hostname1 "
+              "org.freedesktop.hostname1 DefaultHostname | cut -d'\"' -f2)\"")
+DEFAULT_NAME = r"rouge-[0-9a-f]{4}"
+
+
 def t_transient():
     """E1 (item 2 and T9): writes outside users' folders and the machine
     area do not survive; writes inside them do; the machine ID is stable."""
@@ -805,13 +814,16 @@ def t_transient():
             "are gone after a reboot, as is a file written in /home (in memory), except under /var/lib/rouge/homes (@homes), /var/lib/rouge/machine (@machine), the machine "
             "area opened from an image file in @machine (/var/lib/rouge/area and homed's directories) and, in the "
             "TEST image only, the journal (/var/log/journal, bound from @machine), which survive; /usr cannot be written; /var/lib/rouge/homes and the machine area are btrfs subvolume mounts; the "
-            "machine ID is the same after the reboot, derived from the TPM, with no ID kept on @machine")
+            "machine ID is the same after the reboot, derived from the TPM, with no ID kept on @machine. The computer, "
+            "never named, is called rouge- and four hex digits, the ones its machine ID gives, the same after the reboot, "
+            "and not what B0's machine, with another TPM, is called")
     with vm(d, "E1") as v:
         v.login(300)
         _, mounts = v.run("findmnt -rn -o TARGET,FSTYPE,OPTIONS | awk '$3 ~ /(^|,)rw(,|$)/ && $2 !~ /^(proc|sysfs|devtmpfs|devpts|cgroup2|securityfs|pstore|efivarfs|bpf|tracefs|debugfs|configfs|fusectl|mqueue|hugetlbfs|binfmt_misc|autofs|ramfs|tmpfs|selinuxfs)$/'")
         _, tmpfs = v.run("findmnt -rn -t tmpfs,overlay -o TARGET,FSTYPE,SOURCE | sort")
         _, data = v.run(f"findmnt -rno TARGET,SOURCE,FSTYPE,OPTIONS {HOMES}; findmnt -rno TARGET,SOURCE,FSTYPE,OPTIONS /var/lib/rouge/machine")
         _, mid0 = v.run("cat /etc/machine-id; journalctl -b -o cat -u rouge-machine-id.service --no-pager 2>&1 | tail -3")
+        _, name0 = v.run(NAME_STATE, timeout=60)
         writes = ["/etc/rouge-marker", "/etc/systemd/system/rouge-marker.service", "/var/rouge-marker",
                   "/var/lib/rouge-marker", "/var/roothome/rouge-marker", "/var/log/rouge-marker", "/home/rouge-marker"]
         # The EFI system partition (/boot) is writable and persists by design:
@@ -844,6 +856,7 @@ def t_transient():
             if rc == 0 and "planted" in o:
                 kept.append(w)
         _, mid1 = v.run("cat /etc/machine-id")
+        _, name1 = v.run(NAME_STATE, timeout=60)
         # With a TPM the ID is derived and nothing is kept on @machine (T260).
         _, kept_id = v.run("test -e /var/lib/rouge/machine/machine-id && echo kept || echo none; "
                            "cat /run/rouge/machine-id-source 2>&1")
@@ -852,8 +865,11 @@ def t_transient():
     id0 = mid0.splitlines()[0].strip() if mid0.strip() else ""
     same_id = bool(id0) and id0 == mid1.strip() and [l.strip() for l in kept_id.splitlines()][:2] == ["none", "tpm"]
     data_ok = all(x in data for x in (HOMES, "subvol=/@homes", "/var/lib/rouge/machine", "subvol=/@machine"))
-    ok = not survived and kept == PERSISTENT and "Read-only" in o_usr and data_ok and same_id
     base = getattr(A, "baseline", {}) or {}
+    names = name0.split()
+    named = (len(names) == 2 and names[0] == names[1] and bool(re.fullmatch(DEFAULT_NAME, names[0]))
+             and name1.split() == names and base.get("hostname", "").strip() != names[0])
+    ok = not survived and kept == PERSISTENT and "Read-only" in o_usr and data_ok and same_id and named
     record("E1", "Only the users' folders and the machine area survive a reboot; machine ID stable", crit, ok,
            "\n".join(res) + f"\n/usr write: {o_usr}\nwritable non-tmpfs mounts:\n{mounts}\n"
            f"data mounts:\n{data}\ntmpfs and overlay mounts:\n{tmpfs}\n"
@@ -861,6 +877,8 @@ def t_transient():
            f"machine ID before reboot: {mid0}\nmachine ID after reboot: {mid1}\n"
            f"ID kept on @machine (must be none) and the initramfs's outcome (must be tpm): {kept_id}\n"
            f"machine ID in B0 (another software TPM): {base.get('machine-id', 'not measured')}\n"
+           f"name, and the machine ID's default name, before the reboot: {name0}; after it: {name1}; "
+           f"B0's machine: {base.get('hostname', 'not measured')}\n"
            f"failed units and errors after reboot:\n{failed}")
 
 
@@ -1092,6 +1110,8 @@ def t_computer():
         _, back = v.run(CA_STATE) if up else (None, f"no login after the restart\n{tail(v)}")
         fn, ft, fb = esp_fields(new), esp_fields(then), esp_fields(back)
         ok = (fn.get("list", "").startswith('{"answered": [], "kept": {}, "looked": ') and fn.get("area") == "open" and fn.get("folder-mode") == "700:root"
+              # The set name below replaces this one, and holds over the restart.
+              and bool(re.fullmatch(DEFAULT_NAME, fn.get("running-name", "")))
               and fn.get("language") == "as 0" and own in default
               and not calls.strip() and has_all(ft) and ft.get("list-mode") == "644:root"
               and all(answers(then, A1).values()) and follows == [True, True]
@@ -1099,7 +1119,7 @@ def t_computer():
               and fb.get("folder-mode") == "700:root" and fb.get("unit") == "success active")
         record("CA1", "The computer's language, keyboard, time zone and name are kept over a restart",
                "On a new disk the list of answered questions is empty, localed names no language and the folder is root's "
-               "alone. en_US.UTF-8 and Etc/UTC, which the computer runs with already, are in the list once they are chosen. "
+               "alone, and the computer is called rouge- and four hex digits. en_US.UTF-8 and Etc/UTC, which the computer runs with already, are in the list once they are chosen. "
                "The four are set through localed, timedated and hostnamed, one right after the other: each call succeeds, the list then "
                "has all four with their values, and the zone and the name are applied at once. Another keyboard with no "
                "variant is then in the list, and the first one again after it. After a restart the three services answer "

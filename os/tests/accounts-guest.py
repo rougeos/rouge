@@ -292,7 +292,8 @@ def cmd_requests(start):
             notes = [json.loads(line) for line in f]
     except FileNotFoundError:
         notes = []
-    return {"next": start + len(text), "ends": ends, "begun": list(begun.values()), "notes": notes}
+    return {"next": start + len(text), "ends": ends, "begun": list(begun.values()), "notes": notes,
+            "now": time.time_ns()}
 
 
 def journal_of_slow():
