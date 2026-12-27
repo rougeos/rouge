@@ -39,7 +39,8 @@ SILENT = "This page is not answering."
 
 
 def start(n=0, **env):
-    a = App(bundle=BUNDLE, size="760x520", n=n, env=dict({"KIT_WEB_ENGINE": ENGINE, "KIT_WEB_DATA": None}, **env))
+    # The painter as shipped: the checks' own, on the processor alone, draws no surface, and the window ends.
+    a = App(bundle=BUNDLE, size="760x520", n=n, painter="shipped", env=dict({"KIT_WEB_ENGINE": ENGINE, "KIT_WEB_DATA": None}, **env))
     a.wait_first_frame()
     a.wait_sockets()
     return a
