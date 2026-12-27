@@ -47,9 +47,10 @@ export const WindowCardContext = createContext(false);
 /** No pane is shown before the content, so the unified layout's card is inset at its start too: a
  *  split view says it (splitView.tsx), or the app (`WindowContent`'s `isAlone`). */
 export const WindowAloneContext = createContext(false);
-/** A list whose scroll bar runs along its pane's end says here that it scrolled, so that the pane's
- *  divider leaves the bar its room while it shows (splitView.tsx). */
-export const PaneScrolledContext = createContext<(() => void) | undefined>(undefined);
+/** The pane this is in has its divider under its last 10 pt (splitView.tsx): a sidebar's rows end
+ *  before them, so that a press there is the divider's, while the wheel and the scroll bar, when it
+ *  shows, stay the list's. */
+export const PaneMarginContext = createContext(false);
 /** Whether the frame around is the app's own window (`isAppWindow`), not a drawn one. */
 export const AppWindowContext = createContext(false);
 

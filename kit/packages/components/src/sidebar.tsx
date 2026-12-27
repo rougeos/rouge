@@ -37,7 +37,7 @@ import { useForced, type ForcedState } from "./preview.tsx";
 import { useKeepInView } from "./selectable.ts";
 import { ROW_INKS, selectionShowsFocus, useFocusPreview, useSelectionLook, type RowInk, type SelectionLook } from "./selection-look.ts";
 import { useSidebarEnds } from "./sidebar-ends.ts";
-import { PaneScrolledContext } from "./window-context.ts";
+import { PaneMarginContext } from "./window-context.ts";
 import { t, type Text } from "@rouge-kit/intl";
 
 //
@@ -223,6 +223,8 @@ const Rows = tiwi(TemplateList<Rec>)`
 
   ${{
     bounce: "bounce-always-y",
+    // The last 10 pt are the pane's divider's: the rows end before them.
+    marginFree: "pe-2.5",
   }}
 `;
 
@@ -234,9 +236,16 @@ const RowBox = tiwi.view`
 const Outer = tiwi.view`
   flex
   flex-row
-  px-2.5
+  ps-2.5
   w-full
   h-full
+
+  ${{
+    room: {
+      own: "pe-2.5",
+      divider: "pe-0",
+    },
+  }}
 `;
 
 const Pill = tiwi.view`
@@ -514,7 +523,7 @@ export const Sidebar: FC<SidebarProps> = props => {
   // The list on the content panel's lines (T167, T176, T298; design/components.md, "Scroll edge
   // treatments"): its rows start on its top edge; the rest is every sidebar's (sidebar-ends.ts).
   const ends = useSidebarEnds();
-  const onScrolled = useContext(PaneScrolledContext);
+  const isMarginFree = useContext(PaneMarginContext);
   const insets = useMemo(() => ({ pt: topInset, ...ends }), [topInset, ends]);
 
   const n = Math.min(actions.length, 4);
@@ -537,6 +546,7 @@ export const Sidebar: FC<SidebarProps> = props => {
     >
       <Rows
         $bounce={shouldBounce}
+        $marginFree={isMarginFree}
         items={records}
         keyField="key"
         countedField="isItem"
@@ -544,7 +554,6 @@ export const Sidebar: FC<SidebarProps> = props => {
         listRef={listRef}
         style={insets}
         initialScroll={initialScroll}
-        onVisibleRange={onScrolled}
         testID={`${testID}-list`}
         row={(r) => {
           // The chevron button: toggles the row without selecting it; shown with the row
@@ -563,7 +572,7 @@ export const Sidebar: FC<SidebarProps> = props => {
               </Header>
             ))}
             {when(r.isItem, (
-              <Outer role="none">
+              <Outer role="none" $room={isMarginFree ? "divider" : "own"}>
                 <Pill
                   $tone={r.tone.is(...TONES)}
                   role="treeitem"
