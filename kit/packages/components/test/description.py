@@ -227,8 +227,10 @@ def menu(a, read):
             a.inspect.idle(5)
             until(read, lambda s: len(rows(s)) == len(ROWS))
         answer = press_row(a.p.pid, heading)
-        a.inspect.idle(5)
-        chosen.append((name, answer, (find(a.tree(), "chosen") or {}).get("label")))
+        # The app hears of it as the menu leaves, once the row has blinked (D249).
+        said = until(lambda: (find(a.tree(), "chosen") or {}).get("label"), lambda label: label == f"Chosen: {name}")
+        chosen.append((name, answer, said))
+        until(lambda: [n for n in walk(a.tree()) if n.get("role") == "menuitem"], lambda left: not left)
     check("description.menu-press", all(label == f"Chosen: {name}" for name, _, label in chosen), {"row, answer, the app": chosen})
 
 
