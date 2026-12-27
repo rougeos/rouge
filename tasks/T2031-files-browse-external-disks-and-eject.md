@@ -5,7 +5,7 @@ status: in-progress
 owner: apps-coordinator
 area: apps
 created: 2026-12-27
-updated: 2026-12-27T19:48Z
+updated: 2026-12-27T19:54Z
 blocked: Next are the T2032 design review, the mounting choice in T2036 and the system trial in T2034. Connecting Files requires the Kit volume and item interfaces in T2035 and T2037.
 parent: T117
 ---
@@ -114,3 +114,5 @@ Start with a focused design round and the interface with the system. Check the i
   - A failed handoff ends the request. A person can start another Save. The reconnect check has yet to run.
 - 2026-12-27T19:48Z The document portal change is on main in d37dda6d6. Looking at a file and then closing it should no longer hold the volume busy. An app that keeps it open can still prevent eject.
   - The system examples now cover a busy second volume and a completed eject with the power still on. T2179 compares those cases. The installed image check remains.
+- 2026-12-27T19:54Z T2179 matched 16 example cases. Busy can leave one volume closed and the other open. Use a fresh checked root for the remaining opening and discard selections from the previous visit. The powered card reader can remain listed after success.
+  - The current design has one status per disk. Keep presence, per-volume state and the last eject result separate when connecting it. T2035 covers the Kit interface.

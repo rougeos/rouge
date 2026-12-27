@@ -5,7 +5,8 @@ status: in-progress
 owner: apps-store-writer
 area: apps
 created: 2026-12-27
-updated: 2026-12-27T19:50Z
+updated: 2026-12-27T19:55Z
+blocked: Waiting for Kit to run addb05b46 on both Linux targets and land the change. Recheck on main after the joint run.
 parent: T1133
 ---
 
@@ -17,9 +18,20 @@ Make the Files test control when that deadline expires. Keep the actual opening 
 
 ## Done when
 
-- [ ] Check a first frame with current sizes and dates after the edit and rename even when the disk is slow. Preserve the held batch, delayed indicator, stale result and tall window checks.
-- [ ] With a held read, show that the window waits until 16 ms and no longer. Confirm that dropping the deadline fails the test. Run the focused check repeatedly and give the change to Kit for both Linux architectures.
+- [x] Check a first frame with current sizes and dates after the edit and rename even when the disk is slow. Preserve the held batch, delayed indicator, stale result and tall window checks.
+- [x] With a held read, show that the window waits until 16 ms and no longer. Confirm that dropping the deadline fails the test. Run the focused check repeatedly and give the change to Kit for both Linux architectures.
 
 ## Log
 
 - 2026-12-27T19:50Z started
+- 2026-12-27T19:51Z The real size check reads lstat with a running 16 ms clock. A busy host can reach the deadline before the lookup returns.
+  - I will freeze that clock while reading generated files, then advance it during a held batch to check the deadline and delayed indicator. Only the Files test will change.
+- 2026-12-27T19:53Z A disposable copy held each first real lstat for 45 ms. The original test failed with a blank size at line 109. The revised test passed with that delay and on five consecutive ordinary runs.
+  - The test checks no opening through 15 ms, a return at 16 ms, and the delayed indicator at 100 ms. Removing the deadline failed with still waiting at 16 ms in under a second. Moving it to 15 or 17, showing busy at 99, or losing the edited size also failed.
+- 2026-12-27T19:53Z checked: Check a first frame with current sizes and dates after the edit and rename even when the disk is slow. Preserve the held batch, delayed indicator, stale result and tall window checks.
+- 2026-12-27T19:54Z The final test passed five fresh runs and the 45 ms delay comparison. All five injected errors failed by assertion, including a removed timer. The patch changes only firstRows.test.mjs, and git diff --check passed.
+  - Handed to the Apps coordinator for review and routing to Kit on Linux x86_64 and arm64.
+- 2026-12-27T19:55Z I repeated the check with the 45 ms delay and the missing, early and late deadlines, the early busy indicator and the wrong size. The old check missed the size. The new one passed with the delay and caught the five errors. The deadline assertion expects the open to settle by the next event loop turn.
+  - I verified the signature on addb05b46 and sent kit/t2180-list-clock to Kit for both Linux architectures. Only the Files test changed.
+- 2026-12-27T19:55Z checked: With a held read, show that the window waits until 16 ms and no longer. Confirm that dropping the deadline fails the test. Run the focused check repeatedly and give the change to Kit for both Linux architectures.
+- 2026-12-27T19:55Z blocked: Waiting for Kit to run addb05b46 on both Linux targets and land the change. Recheck on main after the joint run.
