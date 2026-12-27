@@ -245,7 +245,7 @@ mod tests {
         sent.deserialize().map(|(wanted, _)| wanted)
     }
 
-    fn asked(names: &[&str]) -> [bool; 3] {
+    fn asked(names: &[&str]) -> [bool; 4] {
         let wanted = wanted(names).expect("a list within the limits");
         NAMESPACES.map(|namespace| wanted.has(namespace))
     }
@@ -253,16 +253,21 @@ mod tests {
     #[test]
     fn which_namespaces_a_list_asks_for() {
         // The last is GTK 4's own question.
-        for all in [&[][..], &[""], &["org.other", ""], &["*"], &["org.*"], &NAMESPACES, &["org.gnome.*", "org.freedesktop.appearance"]] {
-            assert_eq!(asked(all), [true; 3], "{all:?}");
+        for all in [&[][..], &[""], &["org.other", ""], &["*"], &["org.*", "com.*"], &NAMESPACES] {
+            assert_eq!(asked(all), [true; 4], "{all:?}");
         }
         for first in [&["org.freedesktop.appearance"][..], &["org.freedesktop.*"], &["org.freedesktop.app*"], &["x", "org.freedesktop.appearance", "y"]] {
-            assert_eq!(asked(first), [true, false, false], "{first:?}");
+            assert_eq!(asked(first), [true, false, false, false], "{first:?}");
         }
-        assert_eq!(asked(&["org.gnome.desktop.*"]), [false, true, true]);
-        assert_eq!(asked(&["org.gnome.desktop.wm.*"]), [false, false, true]);
+        // Ours is not under anyone's `org.`.
+        assert_eq!(asked(&["org.gnome.*", "org.freedesktop.appearance"]), [true, true, true, false]);
+        for ours in [&["com.rougeos.desktop.keyboard"][..], &["com.rougeos.*"]] {
+            assert_eq!(asked(ours), [false, false, false, true], "{ours:?}");
+        }
+        assert_eq!(asked(&["org.gnome.desktop.*"]), [false, true, true, false]);
+        assert_eq!(asked(&["org.gnome.desktop.wm.*"]), [false, false, true, false]);
         for none in ["org.freedesktop", "org.freedesktop.appearanc", "org.freedesktop.appearance.", "org.freedesktop.appearance.*", "org.free.*", "*.appearance", ".*", " "] {
-            assert_eq!(asked(&[none]), [false; 3], "{none}");
+            assert_eq!(asked(&[none]), [false; 4], "{none}");
         }
     }
 

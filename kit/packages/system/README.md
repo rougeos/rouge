@@ -47,6 +47,13 @@ Within a value, a field the service does not know is `undefined`, never 0.
 
 ## The sources
 
+### `keyboard.settings`
+
+Which key the person has chosen for shortcuts, read and written
+([the file and its rules](../../system/README.md#keyboard)): `shortcutKey`, `command` or `control`;
+`undefined` is not set, which is Command. `set({ shortcutKey: "control" })`, and `undefined` puts it
+back. An app needs none of this to follow the choice. `noService` where there is no helper.
+
 ### `appearance.settings`
 
 What the person has set for how the system looks and moves, read and written
@@ -961,7 +968,7 @@ export const usePlayerTime = controller(function usePlayerTime(p: MediaPlayer): 
 ## What runs
 
 The values come from the framework's helper, `kit-system` ([kit/system](../../system/README.md)),
-one process per family (`appearance`, `power`, `sound`, `player`, `apps`, `units`, `storage`, `computer`), started at the family's first watch and ended after
+one process per family (`appearance`, `keyboard`, `power`, `sound`, `player`, `apps`, `units`, `storage`, `computer`), started at the family's first watch and ended after
 its last. An app that reads no source starts nothing and loads nothing more. A helper that ends shows its
 values as unknown, and is started again after a pause.
 

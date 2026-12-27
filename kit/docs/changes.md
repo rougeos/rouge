@@ -90,6 +90,9 @@ Each entry says what changed, and one of:
   - `isDiskFull(error)` says that a write failed because the disk is full, of any of our databases.
   - `appFolders()` has a fourth folder, `reserved`: a stand-in of `AppFolders` needs the field.
   - The rules: [app-structure.md](app-structure.md), "The app's small state".
+- **Note: the key for shortcuts can be kept, and nothing follows it yet** (T1796, D257). `keyboard.settings` in
+  `@rouge-kit/system` reads and writes it ([README](../packages/system/README.md#keyboardsettings)); apps and the
+  desktop go on with Command until the renderer's switch is in.
 - **New: what the computer plays, as four levels, and a source read only some of the time**
   (T1614). `useSystemValue(sound.levels)` gives four numbers from 0 to 1, low to high, some twenty
   times a second; the sound is recorded for as long as something watches. `useSystemValue` now takes
