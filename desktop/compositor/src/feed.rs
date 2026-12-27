@@ -108,9 +108,11 @@
 //!   stopped it; the whole list at each change. The id is who the app is and
 //!   no claim of its own. That piece alone can write to its feed, one line of
 //!   JSON for one act of the person's: `{"awake":"stop","id":"…"}` or
-//!   `{"awake":"allow","id":"…"}`. There is no answer but the next state line.
-//!   So what is read there can only take from an app what it asked for, or
-//!   give that back. Anything else, or a line of more than `HEARD_MAX` bytes,
+//!   `{"awake":"allow","id":"…"}`, and `{"awake":"hold","seconds":3600}` for the
+//!   person's own hour (0 ends it), whose end is `"awakeUntil"` in the line,
+//!   in milliseconds since 1970. There is no answer but the next state line.
+//!   So what is read there can take from an app what it asked for, give that
+//!   back, or hold the screen on for an hour at most, and no more. Anything else, or a line of more than `HEARD_MAX` bytes,
 //!   ends the piece's side for writing, in one line of the log: it reads its
 //!   feed as before, and as nobody could stop an app then, no app keeps the
 //!   screen on until the piece starts again; nothing it said in the same read
@@ -1247,6 +1249,9 @@ impl Comp {
         }
         if awake {
             v["awake"] = self.awake.list();
+            if let Some(until) = self.awake.until() {
+                v["awakeUntil"] = until.into();
+            }
         }
         if launcher {
             let (now, openings) = self.launcher.told();

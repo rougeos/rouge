@@ -5,7 +5,8 @@ status: in-progress
 owner: t1545-camera
 area: os
 created: 2026-12-25
-updated: 2026-12-27T02:59Z
+updated: 2026-12-27T04:39Z
+blocked: The system's own question about the camera (fourth step of T1733). The rule is decided (D439) and the design is written.
 parent: T277
 ---
 
@@ -74,3 +75,4 @@ Lean: 1
 - 2026-12-27T02:59Z checked: The owner has the choice, with a recommendation
 - 2026-12-27T02:59Z The owner's choice is recorded as D439: such an app is held until the person answers, and closed when the yes is taken back.
   - It waits for the system's own camera question, the fourth step of T1733, and for the settings that switch the modern way on in the apps that have it.
+- 2026-12-27T04:39Z blocked: The system's own question about the camera (fourth step of T1733). The rule is decided (D439) and the design is written.

@@ -67,7 +67,7 @@ import { native, SurfaceContext, type KeyDownEvent, type OverlaySpec, type Syste
 import { tiwi } from "@rouge-kit/style";
 import { useContext, useEffect, useRef, useState, type FC, type ReactNode } from "react";
 import { Icon, IconContext } from "./icon.tsx";
-import { isMenuItem, SUBMENU_GAP, SUBMENU_GRACE_MS, SUBMENU_OPEN_MS, APEX_STEP, type MenuEntry, type MenuItem } from "./menu-entry.ts";
+import { headingsOf, isMenuItem, SUBMENU_GAP, SUBMENU_GRACE_MS, SUBMENU_OPEN_MS, APEX_STEP, type MenuEntry, type MenuItem } from "./menu-entry.ts";
 import { isInside, useAnchorKey, type MenuDrive, type Pt } from "./menu-hold.ts";
 import { useInPreview } from "./preview.tsx";
 import { labelStyle, useMetrics, type ControlSize } from "./scale.ts";
@@ -282,6 +282,7 @@ export const MenuList: FC<MenuListProps> = props => {
   const slotStyle = { w: m.icon, h: m.icon };
   const items = entries.filter(isMenuItem);
   const enabled = items.filter((i) => !i.isDisabled);
+  const headings = headingsOf(entries);
   const [hi, setHi] = useState<string | null>(initial ?? openSubmenu ?? null);
   const [sub, setSub] = useState<{ value: string; hasKeys: boolean } | null>(openSubmenu ? { value: openSubmenu, hasKeys: false } : null);
   // The same, for the pointer and the keys: a timer opens and closes a submenu, and the pointer can
@@ -528,6 +529,8 @@ export const MenuList: FC<MenuListProps> = props => {
         <IconContext.Provider value={{ size: m.icon, stroke: ICON_STROKE }}>
           {entries.map((e, k) => {
             if ("separator" in e) return <Separator key={`s${k}`} role="separator" />;
+            // Not told by itself: each of its rows is described by it, so that a reader who comes to
+            // a row by an arrow or a letter hears it too (T1912).
             if ("group" in e) return <GroupLabel key={`g${k}`} role="none" style={{ ...text, pt: groupPad + 1, pb: groupPad - 1 }}>{e.group}</GroupLabel>;
             const isOn = role === "listbox" ? e.value === selected : !!e.isChecked;
             const isCheckable = role === "listbox" || e.isChecked !== undefined;
@@ -537,6 +540,7 @@ export const MenuList: FC<MenuListProps> = props => {
                 $tone={e.isDestructive ? "danger" : "normal"}
                 role={role === "menu" ? "menuitem" : "option"}
                 aria-label={e.label}
+                aria-description={headings.get(e.value)}
                 aria-selected={role === "listbox" ? isOn : undefined}
                 aria-checked={role === "menu" && e.isChecked !== undefined ? isOn : undefined}
                 aria-haspopup={e.submenu ? "menu" : undefined}

@@ -171,7 +171,7 @@ export const Toolbars = entry("Toolbar", () => (
 
 export const ToolbarSizes = entry("Toolbar: control size (compare)", () => (
   <Page>
-    <WindowNote>For the owner to compare. Large (the default now, owner 2026-12-16): controls in a toolbar that are given no size are 28 pt, the sidebar rows' height (icon buttons 28 pt square with 16 pt icons, the segmented control and the search field 28 pt with 14 pt text). Regular: 24 pt, as before (the frame's toolbarSize). A control given a size keeps it. The bar follows the size: the controls plus 8 above and below, the 8 the last control keeps from the window's end edge (T126): 44 pt with large controls, 40 with regular, the window lights centred on the controls.</WindowNote>
+    <WindowNote>For the owner to compare. Large (the default now, owner 2026-12-16): controls in a toolbar that are given no size are 28 pt, the sidebar rows' height (icon buttons 28 pt square with 16 pt icons, the segmented control and the search field 28 pt with 13 pt text). Regular: 24 pt, as before (the frame's toolbarSize). A control given a size keeps it. The bar follows the size: the controls plus 8 above and below, the 8 the last control keeps from the window's end edge (T126): 44 pt with large controls, 40 with regular, the window lights centred on the controls.</WindowNote>
     <Caption>Large (default)</Caption>
     <Window title="Large" />
     <Caption>Regular</Caption>

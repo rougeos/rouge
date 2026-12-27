@@ -5,8 +5,8 @@ status: in-progress
 owner: T807's agent
 area: os
 created: 2026-12-23
-updated: 2026-12-27T02:08Z
-blocked: the owner's answer in T1082: whether the documents that an app saves in its own Home are kept, in a folder of their own
+updated: 2026-12-27T05:22Z
+blocked: The owner's answer in T1910: a Home of its own for every app, or refusing. What was measured is there.
 parent: T277
 ---
 
@@ -70,3 +70,4 @@ Check on the image with the actual permission rules. Files cannot catch a Save t
   - These are the files' sizes added up, after a short start with nothing done in the app. How the folder grows with use was not measured.
 - 2026-12-24T03:56Z blocked: the owner's answer in T1082: whether the documents that an app saves in its own Home are kept, in a folder of their own
 - 2026-12-27T02:08Z The owner chose to refuse for now, and asked for numbers first (T1082). They are measured in T1910. Nothing is built in the image until the owner has seen them.
+- 2026-12-27T05:22Z blocked: The owner's answer in T1910: a Home of its own for every app, or refusing. What was measured is there.
