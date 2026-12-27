@@ -46,13 +46,18 @@ const TRIES: &str = "/run/rouge/accounts";
 /// The session to be ready (its unit's own limit), then a frame of it to be on
 /// the screen.
 const READY: Duration = Duration::from_secs(20);
+/// A session that ran already and is brought forward: the limit finds a
+/// desktop that hangs.
 const FRAME: Duration = Duration::from_secs(3);
+/// A session that the try started: it may have nothing cached, and took more
+/// than `FRAME` on a slow machine (T1757).
+const FIRST_FRAME: Duration = Duration::from_secs(15);
 /// How long a session that is ending is waited for before another is started.
 const ENDING: Duration = Duration::from_secs(20);
 /// How long the permission to open holds after it is written: past any start
 /// that the try still waits for, and its first frame, when the compositor
 /// reads it.
-const PERMIT: Duration = READY.saturating_add(FRAME).saturating_add(Duration::from_secs(2));
+const PERMIT: Duration = READY.saturating_add(FIRST_FRAME).saturating_add(Duration::from_secs(2));
 const LINE_MAX: usize = 256;
 /// The longest a request's line takes to arrive.
 pub(crate) const ARRIVE: Duration = Duration::from_secs(10);
@@ -106,7 +111,7 @@ pub trait World {
     /// None if nobody can say.
     fn shown(&mut self, user: &str) -> Option<u64>;
     fn activate(&mut self, user: &str) -> bool;
-    fn shown_after(&mut self, user: &str, before: u64) -> bool;
+    fn shown_after(&mut self, user: &str, before: u64, limit: Duration) -> bool;
     fn stop(&mut self, user: &str) -> bool;
     /// The sign-in screen forward again, unless somebody else than `user` is
     /// in front.
@@ -213,7 +218,7 @@ pub fn attempt(w: &mut dyn World, user: &str, password: Password, gone: &dyn Fn(
             break 'try_it "front";
         }
         say(json!({"step": "showing"}));
-        if !w.shown_after(user, before) {
+        if !w.shown_after(user, before, if running { FRAME } else { FIRST_FRAME }) {
             break 'try_it "frame";
         }
         // Signed out meanwhile: there is nothing to leave the screen to.
@@ -448,9 +453,9 @@ impl World for System<'_> {
         activate_unit(&session_unit(user))
     }
 
-    fn shown_after(&mut self, user: &str, before: u64) -> bool {
+    fn shown_after(&mut self, user: &str, before: u64, limit: Duration) -> bool {
         let unit = session_unit(user);
-        until(FRAME, || (shown_count(&property(&unit, "StatusText")) > before).then_some(true))
+        until(limit, || (shown_count(&property(&unit, "StatusText")) > before).then_some(true))
     }
 
     fn stop(&mut self, user: &str) -> bool {
@@ -689,6 +694,7 @@ mod tests {
         did: Vec<&'static str>,
         notes: Vec<Option<Try>>,
         counted: u64,
+        limit: Duration,
         /// What the folder was when the try began.
         was_open: bool,
         /// The notes that stand.
@@ -781,8 +787,9 @@ mod tests {
         fn activate(&mut self, _: &str) -> bool {
             self.does("front")
         }
-        fn shown_after(&mut self, _: &str, before: u64) -> bool {
+        fn shown_after(&mut self, _: &str, before: u64, limit: Duration) -> bool {
             self.counted = before;
+            self.limit = limit;
             self.does("frame")
         }
         fn stop(&mut self, _: &str) -> bool {
@@ -820,6 +827,16 @@ mod tests {
     }
 
     const HERE: fn() -> bool = || false;
+
+    #[test]
+    fn a_session_the_try_started_is_given_longer_for_its_frame() {
+        // Whichever screen asked: the try does not know.
+        for (running, limit) in [(false, FIRST_FRAME), (true, FRAME)] {
+            let (answer, w, _) = run(fake(done(false), running, ""), &HERE);
+            assert_eq!(answer.unwrap()["answer"], "done");
+            assert_eq!(w.limit, limit, "running: {running}");
+        }
+    }
 
     /// The setup's `signin` says these lines too (first-account.jsonl).
     #[test]

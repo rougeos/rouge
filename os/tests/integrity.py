@@ -2444,11 +2444,13 @@ def t_setup():
         checks["the setup has ended and what it left is gone"] = wait(
             v, f'[ "$(systemctl show -P ActiveState {unit})" = inactive ] && [ -e {progress}/.done ] && '
                '[ "$(systemctl show -P ActiveState rouge-setup-over.service)" = inactive ]', 60)
-        order = says(v, f"systemctl show -P ActiveEnterTimestampMonotonic {session}; "
-                        f"systemctl show -P ActiveExitTimestampMonotonic {unit}; systemctl show -P StatusText {session}").split("\n")
-        ev.append(f"--- the session began, the setup ended, the session says: {order}")
+        # By the journal: a unit that has ended may be forgotten, its times with it.
+        order = says(v, "journalctl -b -o cat --no-pager _PID=1 | grep -a -e '^Started Graphical session of' "
+                        "-e '^Stopped First setup of a new computer'").split("\n")
+        status = says(v, f"systemctl show -P StatusText {session}")
+        ev.append(f"--- the session's start and the setup's end: {order}; the session says: {status!r}")
         checks["the setup ended only after the person's session had begun and shown a frame"] = \
-            len(order) == 3 and 0 < int(order[0]) < int(order[1]) and order[2].startswith("shown ")
+            [line.split()[0] for line in order if line] == ["Started", "Stopped"] and status.startswith("shown ")
         checks["no process of the setup's user is left"] = wait(v, "! pgrep -u rouge-setup >/dev/null", 60)
         checks["nor a session of it"] = wait(v, "! loginctl list-sessions --no-legend | grep -qw rouge-setup", 60)
         checks["its progress is gone"] = says(v, f"ls -A {progress}") == ".done"
