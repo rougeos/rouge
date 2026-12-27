@@ -5,8 +5,8 @@ status: in-progress
 owner: Files thumbnail agent
 area: apps
 created: 2026-12-26
-updated: 2026-12-26T17:47Z
-blocked: Keep the prototype private pending the size comparison in T1742. Check it on an installed image before judging the disk cost.
+updated: 2026-12-27T13:46Z
+blocked: T2076 is integrating the budget and disk replacement check. Measure actual storage cost on an installed image once that change is available.
 parent: T524
 ---
 
@@ -35,3 +35,6 @@ Keep the first implementation private. Use an adjustable trial budget from T1433
 - 2026-12-26T17:47Z I repeated the focused Mac checks. All 132 applicable cases passed. The 19 platform-specific skips remain. The changes also apply to the Files code with T1684 on Kit’s build 30 branch.
   - I recalculated both arm64 series. The final 24 pictures completed in 57–58 ms warm against 131–134 ms with memory alone. Starting the worker still delayed the first picture. These timings exclude drawing and physical storage.
 - 2026-12-26T17:47Z blocked: Keep the prototype private pending the size comparison in T1742. Check it on an installed image before judging the disk cost.
+- 2026-12-27T13:43Z unblocked
+- 2026-12-27T13:43Z T1742 set a single 100 MB ceiling. The private reader trial is complete. T2076 now checks integration and disk replacement. Disk cost on an installed system remains unmeasured.
+- 2026-12-27T13:46Z blocked: T2076 is integrating the budget and disk replacement check. Measure actual storage cost on an installed image once that change is available.

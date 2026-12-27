@@ -5,9 +5,8 @@ status: in-progress
 owner: Files restore review
 area: apps
 created: 2026-12-26
-updated: 2026-12-26T23:45Z
-blocked: waiting for the owner's answer
-waiting: the owner
+updated: 2026-12-27T13:46Z
+blocked: Waiting for Kit T2075 to identify the previous run and Apps T2077 to check the recovery offer. Retain saved windows when either Files or the desktop might still use them.
 parent: T1490
 ---
 
@@ -28,6 +27,14 @@ I recommend offering once. You could recover both folders without automatically 
 3. Start fresh
 
 Lean: 1
+
+## Answer
+
+- 2026-12-27T13:40Z option 1: Offer to reopen the windows once; Let's make sure we only offer this after legit crashes.
+
+## Thread
+
+- 2026-12-27T13:43Z agent: I’ll limit the offer to windows lost in a confirmed Files crash. Quit, sign-out, a restart, Force Quit and an unknown exit won’t trigger it. A desktop restore has its own path. I’ve asked Kit to identify the exact run because the current fault report can also mean the system needed memory.
 
 ## Done when
 
@@ -85,3 +92,8 @@ Lean: 1
 - 2026-12-26T22:14Z T1771 is on main in Kit 33. In the T1807 private replay the desktop could confirm forgotten placements but could not tell whether Files still needed a window. Without a local release all 47 records stayed intact. Q540 still determines whether someone gets another chance to reopen folders after a crash.
 - 2026-12-26T23:45Z T1847 combined the private T1807 comparison and the signed T1841 startup fix. If the desktop replies and then offers a restore before Files continues, only the app sees both events in time. Keep every offered placement when deferring a restore. Without a local release all 47 rows stayed intact.
   - This generated check leaves Q540 and the installed delivery order open.
+- 2026-12-27T13:40Z answered: option 1 (Offer to reopen the windows once); Let's make sure we only offer this after legit crashes.
+- 2026-12-27T13:42Z The owner chose one offer on the next manual launch and added “Let's make sure we only offer this after legit crashes.” Checking which evidence can distinguish a crash from normal shutdown, Quit, a failed launch or an unknown exit.
+- 2026-12-27T13:43Z Kit T1771 can rule out another restore request, but cannot establish that Files crashed. AppEnd groups crashes with memory pressure and expires at the next start. T2075 asks Kit for the missing evidence. T2077 checks the one-time offer with controlled inputs.
+- 2026-12-27T13:45Z D559 records a single offer after a confirmed Files crash. Unknown or ordinary exits remain quiet. T1771 alone cannot authorize cleanup. Kit has started T2075 and Apps has started T2077. No installed records were removed.
+- 2026-12-27T13:46Z blocked: Waiting for Kit T2075 to identify the previous run and Apps T2077 to check the recovery offer. Retain saved windows when either Files or the desktop might still use them.
