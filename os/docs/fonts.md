@@ -26,6 +26,7 @@ Measured on the aarch64 development image, 2026-12-27.
 
 - **Why all of Noto CJK.** Each file holds the Japanese, Korean, Simplified, Traditional and Hong Kong shapes together. So Japanese and Traditional Chinese are drawn in their own shapes too, and never as empty boxes, though the system is not translated into them.
 - **Why the other Noto fonts with it.** Noto CJK has Latin letters. Alone, it comes before the platform's DejaVu in our preferences, and drew English, French, Spanish, Portuguese and Italian.
+- **Why both sets in every image now**, before the product images show a desktop: 93 MB and 112 MB on disk, 70 MB and 37 MB compressed. A person's image needs them on its first day. They hardly ever change, so an update does not fetch them again. One list for all images is simpler than a switch later.
 - **No check limits an image's size.** The lint job records it (`image_bytes_uncompressed`); these two are the reason for about 205 MB of it.
 
 ## The interface font
