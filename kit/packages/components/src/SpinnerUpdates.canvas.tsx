@@ -27,6 +27,8 @@ interface App {
   readonly color: string;
   readonly stage: Stage;
   readonly share: number;
+  /** The whole has been shown for one report. */
+  readonly isHeld?: boolean;
 }
 
 //
@@ -41,11 +43,12 @@ const START: readonly App[] = [
   { name: "Flicker", color: "#b8643c", stage: "available", share: 0 },
 ];
 
-/** A download's jumps, uneven as they come. */
-const JUMPS = [0.06, 0.19, 0.27, 0.42, 0.58, 0.74, 0.81, 0.93, 1];
+/** The shares a download reports, one every half second, uneven as they come. */
+const JUMPS = [0.03, 0.07, 0.09, 0.15, 0.18, 0.24, 0.31, 0.33, 0.38, 0.42, 0.47, 0.52, 0.6, 0.63, 0.68,
+  0.73, 0.76, 0.83, 0.87, 0.9, 0.93, 0.98, 1];
 
 /** Milliseconds between two steps of a job, and as many times that when slower. */
-const STEP = 900;
+const STEP = 500;
 const SLOWER = 3;
 
 const PAGES = [{
@@ -163,8 +166,9 @@ const step = (apps: readonly App[]): readonly App[] => {
   const share = JUMPS.find(jump => jump > job.share) ?? 1;
   const next: App = job.stage === "waiting" ? { ...job, stage: "preparing" }
     : job.stage === "preparing" ? { ...job, stage: "downloading", share: JUMPS[0]! }
-    : job.share >= 1 ? { ...job, stage: "updated" }
-    : { ...job, share };
+    : job.share < 1 ? { ...job, share }
+    : job.isHeld ? { ...job, stage: "updated" }
+    : { ...job, isHeld: true };
   return apps.map(app => app === job ? next : app);
 };
 
@@ -218,7 +222,7 @@ const Updates: FC = () => {
                   <Action>
                     {app.stage === "available" ? <Button onPress={() => update(app.name)} testID={`update-${app.name}`}>Update</Button>
                       : app.stage === "updated" ? undefined
-                      : <Spinner size={32} tone="accent" label={`Updating ${app.name}`}
+                      : <Spinner size={32} tone="accent" isImmediate label={`Updating ${app.name}`}
                           value={app.stage === "downloading" ? app.share : undefined} testID={`ring-${app.name}`} />}
                   </Action>
                 </Tile>
