@@ -27,6 +27,14 @@ Each entry says what changed, and one of:
 - **New**: something an app can start using.
 - **Note**: nothing to change; worth knowing.
 
+## 2026-12-28: a popover in a surface of its own holds text fields (T2043)
+
+**Note.** A popover with a text field, in a popup of its own (a menu of the shell), ended the app; it
+now takes what is typed, secure fields too, and needs nothing from the app. Two things still differ
+from a popover drawn in the window ([overlays.md](overlays.md)): what the app itself asks of it
+(`Tx::focus`, a password's `focus()`) does not reach it, and it keeps its focus when another
+popover opens, so one that closes as the focus leaves it does not close then.
+
 ## 2026-12-27: the key for shortcuts is the person's, and changes while an app runs (T1796)
 
 **Act if** your app formats a shortcut once and keeps the string (`formatShortcut`, `shortcutKeys`
