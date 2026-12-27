@@ -307,22 +307,62 @@ test("a notice goes with age and past the limits, the oldest first", async () =>
 });
 
 test("an app's notice: its words in a row with no kind, a banner, and one not installed is not shown", async () => {
-  const { notices, rows, clock, file } = await make();
+  const { notices, rows, clock } = await make();
   notices.fromApps([said("a", { body: "body", posted: 5 }), said("b", { app: "org.example.Gone" })], LAST, id => id === "org.example.Chat");
   const [row] = rows();
   assert.equal(rows().length, 1);
   assert.deepEqual([row.kind, row.app, row.appKey, row.title, row.body, row.posted, row.isSeen], [null, "org.example.Chat", "a", "title a", "body", 5, 0]);
   assert.deepEqual(notices.banners(), [row.id]);
-  let commits = 0;
-  const exec = file.exec;
-  file.exec = sql => {
-    commits += sql === "COMMIT";
-    return exec(sql);
-  };
-  notices.fromApps([...Array(20).keys()].map(i => said(`${i}`)), LAST, anyApp);
-  assert.equal(commits, 1, "the file is written once for all that came together");
   notices.fromApps([said("future", { posted: clock.now + 1e9 })], LAST, anyApp);
   assert.equal(rows().find(r => r.appKey === "future").posted, clock.now, "none is from later than now");
+});
+
+test("many rows that change at once are written once, and told once", async () => {
+  const { notices, rows, clock, counts } = await make();
+  let told = 0;
+  notices.subscribe(() => {
+    told += 1;
+  });
+  /** What `run` cost, and how many rows it left. */
+  const cost = run => {
+    const before = { ...counts };
+    run();
+    return [counts.written - before.written, counts.told - before.told, rows().length];
+  };
+  const many = [...Array(KEPT_IN_ALL).keys()].map(i => said(`${i}`, { app: `app${i % 10}` }));
+  assert.deepEqual(cost(() => notices.fromApps(many, LAST, anyApp)), [1, 1, 500], "they come");
+  assert.deepEqual([told, notices.banners().length], [1, BANNERS_AT_ONCE]);
+  assert.deepEqual(cost(() => notices.setColumnOpen(true)), [0, 0, 500]);
+  assert.deepEqual(cost(() => notices.setColumnOpen(false)), [1, 1, 500], "they are seen");
+  assert.ok(rows().every(row => row.isSeen === 1));
+  assert.deepEqual(cost(() => notices.installed(id => id !== "app0")), [1, 1, 450], "their app is removed");
+  assert.deepEqual(cost(() => notices.clear(rows().slice(0, 200).map(row => row.id))), [1, 1, 250], "they are cleared");
+  clock.now += KEPT_MS;
+  assert.deepEqual(cost(() => notices.setColumnOpen(true)), [1, 1, 0], "they are old");
+});
+
+test("where one of the apps' notices cannot be stored, none that came with it is, nor its banner", async () => {
+  const { notices, rows, shown } = await make();
+  notices.fromApps([said("passes", { isTransient: true })], LAST, anyApp);
+  const before = [rows(), notices.banners(), notices.storedOfApps()];
+  let told = 0;
+  notices.subscribe(() => {
+    told += 1;
+  });
+  const { run } = shown;
+  shown.run = (sql, params) => {
+    if (params.includes("BAD")) {
+      throw new Error("no");
+    }
+    return run(sql, params);
+  };
+  const batch = [said("a", { app: "org.example.Mail" }), said("passes", { title: "kept now" }), said("b", { title: "BAD" })];
+  assert.throws(() => notices.fromApps(batch, { run: "1-2", stored: 4 }, anyApp), /no/);
+  assert.deepEqual([rows(), notices.banners(), notices.storedOfApps(), told], [...before, 0]);
+  notices.expire(notices.banners()[0]);
+  assert.deepEqual(rows(), [], "one that was to be kept nowhere still goes with its banner");
+  notices.fromApps(batch.slice(0, 2), undefined, anyApp);
+  assert.deepEqual([rows().length, notices.storedOfApps()], [2, LAST], "without a number, what is stored is not said");
 });
 
 test("how far the apps' notices are stored is there with them after a start", async () => {

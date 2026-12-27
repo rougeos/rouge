@@ -44,6 +44,7 @@ The design page of T1832, step 3 of [the proposal](../../../kit/docs/proposals/n
 - One call is open all the time, so nothing polls. A second one meanwhile is refused. A call past 4 KB, one that is not there after 10 seconds and a fifth connection are closed without a word.
 - An app without a yes can take back too. The desktop then hears its id and the notice's, and has nothing to show.
 - A notice is told apart by app and id. The run and the number are stored in one write with the notices, and said with the first call after a start too. So nothing is shown twice, also after an end between storing and saying so.
+- **What the desktop cannot store comes again**, all that came with it too. After the second failure it stores each by itself and leaves out the one that fails, with a line in the log. Where nothing at all can be stored, nothing is left out.
 - An answer is under 500 KB. The framework reads up to 1 MB.
 
 | | is slow | is gone | says nonsense |
@@ -77,13 +78,13 @@ The design page of T1832, step 3 of [the proposal](../../../kit/docs/proposals/n
 | Nothing to show | a word or a line of characters that are never seen is empty. No title and no text: dropped | the same table of texts |
 | An id of another app | a sandboxed app cannot choose its id (read). A program outside one can claim any installed app's (tried), which D413 is to close | a call to the program from another name than the front end's |
 | An id of the system | an app's row has no kind, and only a kind makes a notice the desktop's own. No app's id, title or priority gives one | an app that names itself after ours |
-| An app that is not installed | not shown, by the desktop's list of apps. Its first value has the image's apps alone, so it says now when it is whole. Before that the desktop does not call `Take` | an id with no app; an app of the person's own, whose notices are still there after the desktop's program ended |
+| An app that is not installed | not shown, by the desktop's list of apps. Its first value has the image's apps alone, so it says now when it is whole. Before that the desktop does not call `Take`. **So one folder of apps that never answers holds back the notices of all apps**; after half a minute the log says so. **A notice of an app that is not in the list yet**, as in the moment after its installation, is dropped and not held | an id with no app; an app of the person's own, whose notices are still there after the desktop's program ended |
 | Replaced a thousand times | the 20. What is held has one entry for each app and id, and beside it the app's newest that is past a limit. A banner comes again only when the last was seen | 1,000 with one id: the last text shows, in one row |
 | Taken back a thousand times | 60 a minute an app; one entry "taken back" for each app and id. Past it, one that the desktop has may stay; one that is still held here goes in any case | 1,000 while the desktop is away: another app's notices are still held |
 | The app is removed | its rows, banners and question go when the list of apps says so. A press on the question then saves nothing | on the image: also that an update does not look like a removal |
 | The lock | no banner, no text. The notices are in the column after it (T1781's rule) | the same check with an app's |
 | Do Not Disturb | the column only. "Urgent" from an app is normal | the same |
-| Reading it elsewhere | no text in a log line or an error, no core dump, no swap. The log has an app's id and a count, once a minute. `transient` is a banner and never written to the file; where there can be no banner, it is not shown | the journal and the file searched for a notice's words |
+| Reading it elsewhere | no text in a log line or an error, no core dump, no swap. The log has an app's id and a count, once a minute. `transient` is a banner and never written to the file. So one that comes behind the lock, in Do Not Disturb or while the column is open is gone unseen: the app asked that it is kept nowhere | the journal and the file searched for a notice's words |
 
 **A press** starts the app or brings it forward (`startApp`, with the press's token), and the notice goes. The app is not told which notice it was: that is step 4.
 

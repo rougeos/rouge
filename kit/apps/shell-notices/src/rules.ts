@@ -56,8 +56,8 @@ export interface Notices {
   readonly session: (said: SessionNotices) => void;
   readonly storage: (report: StorageReport) => void;
   readonly battery: (battery: Battery) => void;
-  /** What the apps sent, the oldest first, or took back. `last` is kept in the same write. */
-  readonly fromApps: (entries: readonly AppNoticeEntry[], last: StoredNotices, isInstalled: (id: string) => boolean) => void;
+  /** What the apps sent, the oldest first, or took back. `last`, where there is one, is kept in the same write. */
+  readonly fromApps: (entries: readonly AppNoticeEntry[], last: StoredNotices | undefined, isInstalled: (id: string) => boolean) => void;
   /** The `last` that was kept, also by a run of the program before this one. */
   readonly storedOfApps: () => StoredNotices | undefined;
   /** Which apps are installed, by a list that is whole: the notices of an app that was removed go. */
@@ -129,7 +129,7 @@ export function createNotices(store: Store, now: () => number): Notices {
   // The critical notices whose banner the lock took or held back: it comes once the screen is open.
   let waiting: readonly number[] = [];
   // The apps' notices that are to be kept nowhere: each is a banner, and gone with it.
-  const passing = new Set<number>();
+  let passing: readonly number[] = [];
   let isLocked = false;
   let isColumnOpen = false;
 
@@ -139,9 +139,23 @@ export function createNotices(store: Store, now: () => number): Notices {
 
   const show = (next: readonly number[]) => {
     if (next.length !== banners.length || next.some((id, i) => id !== banners[i])) {
-      const gone = banners.filter(id => !next.includes(id));
+      const gone = passing.filter(id => banners.includes(id) && !next.includes(id));
       banners = next;
-      gone.filter(id => passing.delete(id)).forEach(id => store.remove("notices", id));
+      passing = passing.filter(id => !gone.includes(id));
+      gone.forEach(id => store.remove("notices", id));
+    }
+  };
+  /** All that a call from outside changes is one change: one write to the file, and the screen is told once.
+   *  Where a part of it throws nothing of it is left, or a banner with no row would keep its place for good. */
+  const whole = <A extends readonly unknown[]>(run: (...args: A) => void) => (...args: A): void => {
+    const before = { banners, waiting, passing };
+    try {
+      store.together(() => run(...args));
+    } catch (error) {
+      ({ banners, waiting, passing } = before);
+      throw error;
+    }
+    if (banners !== before.banners) {
       listeners.forEach(listener => listener());
     }
   };
@@ -156,7 +170,7 @@ export function createNotices(store: Store, now: () => number): Notices {
     let inAll = 0;
     clear(rows()
       .sort((a, b) => b.posted - a.posted || b.id - a.id)
-      .filter(row => !passing.has(row.id))
+      .filter(row => !passing.includes(row.id))
       .filter(row => {
         // Age takes only what was seen: a clock that is set right after a start in the past would
         // else make a new notice a week old, and gone before anyone saw it.
@@ -223,14 +237,14 @@ export function createNotices(store: Store, now: () => number): Notices {
     // A clock that was set back would keep one from the future at the top.
     const said = { kind: null, app, appKey, title, body, data: "{}", posted: Math.min(notice.posted, now()) };
     if (isTransient) {
-      const isInPlace = old !== undefined && passing.has(old.id);
+      const isInPlace = old !== undefined && passing.includes(old.id);
       if (old && !isInPlace) {
         clear([old.id]);
       }
       // Nothing says that it is new, for it is in no list.
       const row: NoticeRow = { ...said, id: isInPlace ? old.id : newId(), isSeen: 1 };
       store.putInMemory("notices", row);
-      passing.add(row.id);
+      passing = [...passing.filter(id => id !== row.id), row.id];
       if (!isQuiet && !isInPlace) {
         banner(row);
       }
@@ -240,7 +254,7 @@ export function createNotices(store: Store, now: () => number): Notices {
       return;
     }
     const row: NoticeRow = { ...said, id: old?.id ?? newId(), isSeen: 0 };
-    passing.delete(row.id);
+    passing = passing.filter(id => id !== row.id);
     store.put("notices", row);
     if (!isQuiet && !banners.includes(row.id) && (!old || old.isSeen === 1)) {
       banner(row);
@@ -272,10 +286,10 @@ export function createNotices(store: Store, now: () => number): Notices {
     }
   };
 
-  prune();
+  whole(prune)();
 
   return {
-    runs: (ends, isInstalled) => {
+    runs: whole((ends, isInstalled) => {
       if (!isInstalled) {
         return;
       }
@@ -288,8 +302,8 @@ export function createNotices(store: Store, now: () => number): Notices {
           post("appQuit", end.id, {});
         }
       }
-    },
-    session: said => {
+    }),
+    session: whole(said => {
       if (!said.lastChangesLost) {
         lasting("changesLost", false, {});
       } else if (store.get("told", "changesLost")?.value !== said.stamp) {
@@ -297,8 +311,8 @@ export function createNotices(store: Store, now: () => number): Notices {
         store.put("told", { id: "changesLost", value: said.stamp });
         post("changesLost", "", {});
       }
-    },
-    storage: ({ capacity, free, shared }) => {
+    }),
+    storage: whole(({ capacity, free, shared }) => {
       // A reading that is not whole says nothing either way.
       if (capacity.kind !== "whole" || free.kind !== "whole" || shared.kind !== "whole") {
         return;
@@ -316,8 +330,8 @@ export function createNotices(store: Store, now: () => number): Notices {
       lasting("spaceOut", isOut && (usable < 512 * MIB ? "urgent" : "on"), data, "urgent");
       // Coming back from almost none is no news.
       lasting("spaceLow", isLow && "on", data, undefined, wasOut);
-    },
-    battery: ({ isPresent, state, warning, percentage }) => {
+    }),
+    battery: whole(({ isPresent, state, warning, percentage }) => {
       // No battery, or on power.
       if (!isPresent || (state !== undefined && state !== "discharging" && state !== "empty")) {
         lasting("battery", false, {});
@@ -325,19 +339,20 @@ export function createNotices(store: Store, now: () => number): Notices {
         const isShort = warning === "critical" || warning === "action";
         lasting("battery", isShort && "on", percentage === undefined ? {} : { percent: Math.round(percentage) });
       }
-    },
-    fromApps: (entries, last, isInstalled) =>
-      store.together(() => {
-        entries.filter(entry => isInstalled(entry.app)).forEach(fromApp);
-        prune();
+    }),
+    fromApps: whole((entries, last, isInstalled) => {
+      entries.filter(entry => isInstalled(entry.app)).forEach(fromApp);
+      prune();
+      if (last) {
         store.put("told", { id: "appsStored", value: `${last.stored} ${last.run}` });
-      }),
+      }
+    }),
     storedOfApps: () => {
       const [, stored, run] = /^(\d+) (.+)$/.exec(store.get<Row & { value: string }>("told", "appsStored")?.value ?? "") ?? [];
       return stored && run ? { run, stored: Number(stored) } : undefined;
     },
-    installed: isInstalled => clear(rows().filter(row => row.app !== "" && !isInstalled(row.app)).map(row => row.id)),
-    setLocked: locked => {
+    installed: whole(isInstalled => clear(rows().filter(row => row.app !== "" && !isInstalled(row.app)).map(row => row.id))),
+    setLocked: whole(locked => {
       if (locked === isLocked) {
         return;
       }
@@ -349,8 +364,8 @@ export function createNotices(store: Store, now: () => number): Notices {
         show(waiting.slice(0, BANNERS_AT_ONCE));
         waiting = [];
       }
-    },
-    setColumnOpen: isOpen => {
+    }),
+    setColumnOpen: whole(isOpen => {
       if (isOpen === isColumnOpen) {
         return;
       }
@@ -364,8 +379,8 @@ export function createNotices(store: Store, now: () => number): Notices {
         // What the column showed has been seen. Nothing is shown, or seen, behind a lock.
         rows().filter(row => row.isSeen === 0 && !isLocked).forEach(row => store.put("notices", { ...row, isSeen: 1 }));
       }
-    },
-    setDoNotDisturb: isOn => {
+    }),
+    setDoNotDisturb: whole(isOn => {
       if (isOn) {
         store.put("settings", { id: "doNotDisturb", value: "on" });
         const critical = new Set(rows().filter(row => CRITICAL.has(row.kind)).map(row => row.id));
@@ -373,10 +388,10 @@ export function createNotices(store: Store, now: () => number): Notices {
       } else {
         store.remove("settings", "doNotDisturb");
       }
-    },
+    }),
     isDoNotDisturb: doNotDisturb,
-    clear,
-    expire: id => show(banners.filter(other => other !== id)),
+    clear: whole(clear),
+    expire: whole(id => show(banners.filter(other => other !== id))),
     banners: () => banners,
     subscribe: listener => {
       listeners.add(listener);

@@ -11,7 +11,7 @@ import { LiveDb, setDb } from "@rouge-kit/live-query";
 import { log, openSqliteSync } from "@rouge-kit/react/platform";
 import { watchDesktopArea, watchLocked } from "@rouge-kit/shell-feed";
 import { apps, current, notices as said, power, storage, takeAppNotices, watch, type Source } from "@rouge-kit/system";
-import { followAppNotices } from "./appNotices.ts";
+import { followApps } from "./appNotices.ts";
 import { createNotices, type Notices } from "./rules.ts";
 import { openStore } from "./store.ts";
 
@@ -34,38 +34,10 @@ function follow<T>(source: Source<T>, use: (value: T) => void): () => void {
   return stop;
 }
 
-/** The apps' notices, of installed apps alone: none is asked for before all of those are known. */
-function followApps(notices: Notices): void {
-  const installed = () => {
-    const names = current(apps.names);
-    return names.kind === "value" && names.value.isWhole ? names.value.apps : undefined;
-  };
-  let isAsked = false;
-  const read = () => {
-    const all = installed();
-    if (!all) {
-      return;
-    }
-    notices.installed(id => all.has(id));
-    if (!isAsked) {
-      isAsked = true;
-      void followAppNotices({
-        take: takeAppNotices,
-        stored: notices.storedOfApps(),
-        store: (entries, last) => {
-          const now = installed();
-          if (now) {
-            notices.fromApps(entries, last, id => now.has(id));
-          }
-          return now !== undefined;
-        },
-        pause: ms => new Promise(resolve => setTimeout(resolve, ms)),
-        log,
-      });
-    }
-  };
-  watch(apps.names, read);
-  read();
+/** As `setTimeout`; gives what calls it off. */
+function later(run: () => void, ms: number): () => void {
+  const timer = setTimeout(run, ms);
+  return () => clearTimeout(timer);
 }
 
 async function start(): Promise<Notices> {
@@ -90,10 +62,7 @@ async function start(): Promise<Notices> {
     },
     path,
     open: async at => (await LiveDb.open(at)).raw,
-    later: (run, ms) => {
-      const timer = setTimeout(run, ms);
-      return () => clearTimeout(timer);
-    },
+    later,
     log,
   });
   const notices = createNotices(store, Date.now);
@@ -114,7 +83,17 @@ async function start(): Promise<Notices> {
   watch(apps.names, ends);
   ends();
 
-  followApps(notices);
+  followApps({
+    notices,
+    installed: () => {
+      const names = current(apps.names);
+      return names.kind === "value" && names.value.isWhole ? names.value.apps : undefined;
+    },
+    watchInstalled: read => void watch(apps.names, read),
+    take: takeAppNotices,
+    later,
+    log,
+  });
   follow(storage.report, notices.storage);
   follow(power.battery, notices.battery);
   // Read once. `watch` may call before it has returned, so the helper is let go from both places.

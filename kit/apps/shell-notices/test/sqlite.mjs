@@ -17,17 +17,53 @@ export function sqlite(path) {
   return db;
 }
 
-/** A store over the file at `path`: what it logged, what it put off (`later`), and `file`, its
- *  connection, whose writes a test may make fail. */
+/** A store over the file at `path`: what it logged, what it put off (`later`), `file`, its connection,
+ *  whose writes a test may make fail, and `counts`: how often the file was written and the screen told. */
 export async function store(path, options = {}) {
-  const shown = { ...sqlite(":memory:"), together: change => change() };
+  const counts = { written: 0, told: 0 };
+  const memory = sqlite(":memory:");
+  let isTogether = false;
+  let hasChanged = false;
+  const shown = {
+    ...memory,
+    run: (sql, params) => {
+      const done = memory.run(sql, params);
+      hasChanged = true;
+      counts.told += isTogether ? 0 : 1;
+      return done;
+    },
+    // As the live queries' transaction: undone where it throws, else told once.
+    together: change => {
+      memory.exec("BEGIN IMMEDIATE");
+      isTogether = true;
+      hasChanged = false;
+      try {
+        change();
+        memory.exec("COMMIT");
+      } catch (error) {
+        memory.exec("ROLLBACK");
+        throw error;
+      } finally {
+        isTogether = false;
+      }
+      counts.told += hasChanged ? 1 : 0;
+    },
+  };
   const logged = [];
   const waits = [];
-  const made = { shown, logged, waits, file: undefined };
+  const made = { shown, logged, waits, counts, file: undefined };
   made.store = await openStore({
     shown,
     path,
-    open: async p => (made.file = (options.open ?? sqlite)(p)),
+    open: async p => {
+      made.file = (options.open ?? sqlite)(p);
+      const { exec } = made.file;
+      made.file.exec = sql => {
+        counts.written += sql === "COMMIT" ? 1 : 0;
+        return exec(sql);
+      };
+      return made.file;
+    },
     later: (run, ms) => {
       const wait = { run, ms, isOff: false };
       waits.push(wait);

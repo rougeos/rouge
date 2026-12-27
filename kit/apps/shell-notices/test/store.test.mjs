@@ -43,29 +43,32 @@ test("what is put in memory alone is never in the file", async () => {
   assert.deepEqual(inFile(at), ["a"]);
 });
 
-test("several changes together are written once, and also when one of them throws", async () => {
+test("several changes together are written once and told once, also with others inside them", async () => {
   const at = path();
-  const made = await store(at);
-  let commits = 0;
-  const exec = made.file.exec;
-  made.file.exec = sql => {
-    commits += sql === "COMMIT";
-    return exec(sql);
-  };
-  made.store.together(() => {
-    made.store.put("told", row("a"));
-    made.store.put("told", row("b"));
-    made.store.remove("told", "a");
-    assert.deepEqual(inFile(at), []);
+  const { store: told, counts } = await store(at);
+  told.together(() => {
+    told.put("told", row("a"));
+    told.together(() => told.put("told", row("b")));
+    told.remove("told", "a");
+    assert.deepEqual([inFile(at), counts], [[], { written: 0, told: 0 }]);
   });
-  assert.deepEqual([inFile(at), commits], [["b"], 1]);
-  assert.throws(() => made.store.together(() => {
-    made.store.put("told", row("c"));
+  assert.deepEqual([inFile(at), counts], [["b"], { written: 1, told: 1 }]);
+  told.put("told", row("c"));
+  assert.deepEqual([inFile(at), counts], [["b", "c"], { written: 2, told: 2 }], "and a change alone is written by itself again");
+});
+
+test("where one of several changes together throws, none is left", async () => {
+  const at = path();
+  const { store: told } = await store(at);
+  told.put("told", row("a"));
+  assert.throws(() => told.together(() => {
+    told.put("told", row("b"));
+    told.together(() => told.remove("told", "a"));
     throw new Error("x");
   }), /x/);
-  assert.deepEqual([inFile(at), commits], [["b", "c"], 2]);
-  made.store.put("told", row("d"));
-  assert.deepEqual(inFile(at), ["b", "c", "d"], "and a change alone is written by itself again");
+  assert.deepEqual([told.all("told").map(r => r.id), inFile(at)], [["a"], ["a"]]);
+  told.put("told", row("c"));
+  assert.deepEqual(inFile(at), ["a", "c"]);
 });
 
 test("a full disk: nothing ends, the rows stay, and are written with the next change", async () => {

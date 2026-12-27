@@ -46,7 +46,8 @@ export interface Store {
   readonly remove: (table: Table, id: number | string) => void;
   /** Writes to the file what is not in it yet. A change does so by itself. */
   readonly save: () => void;
-  /** Several changes as one: the screen is told once, and the file written once. */
+  /** Several changes as one: the screen is told once, and the file written once. Where one of them throws,
+   *  none is left. Inside another it is a part of that one. */
   readonly together: (change: () => void) => void;
 }
 
@@ -220,13 +221,17 @@ export async function openStore(options: StoreOptions): Promise<Store> {
     },
     save,
     together: change => {
+      if (isTogether) {
+        change();
+        return;
+      }
       isTogether = true;
       try {
         shown.together(change);
       } finally {
         isTogether = false;
-        save();
       }
+      save();
     },
   };
 }
