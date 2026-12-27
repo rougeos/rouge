@@ -10,6 +10,15 @@ import { wifiEntries, wifiGlyph, wifiPick } from "@rouge-kit/shell-controls/wifi
 import { tiwi } from "@rouge-kit/style";
 
 //
+// Props.
+//
+
+interface WifiStatusProps {
+  /** Previews only: the menu open. */
+  readonly isMenuInitiallyOpen?: boolean;
+}
+
+//
 // Style.
 //
 
@@ -40,8 +49,9 @@ const ItemBox = tiwi(Pressable)`
 // Component.
 //
 
-export const WifiStatus: FC = () => {
-  const [isMenuOpen, setIsMenuOpen] = useState(false);
+export const WifiStatus: FC<WifiStatusProps> = props => {
+  const { isMenuInitiallyOpen } = props;
+  const [isMenuOpen, setIsMenuOpen] = useState(!!isMenuInitiallyOpen);
   const controller = useWifi(isMenuOpen);
   const { shown, isOn } = controller;
   if (shown.kind === "absent") {
@@ -63,6 +73,7 @@ export const WifiStatus: FC = () => {
       label={label}
       entries={wifiEntries(controller)}
       align="end"
+      isInitiallyOpen={isMenuInitiallyOpen}
       testID="menu-bar-wifi"
       trigger={
         <ItemBox label={label} $ink={isDim ? "dim" : "full"} testID="menu-bar-wifi-item">
