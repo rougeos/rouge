@@ -137,6 +137,8 @@ impl Held {
 }
 
 /// The mount, the device and the number of what has `name` in `directory`, or of the directory.
+// `st_dev` and `st_ino` have other types on macOS.
+#[allow(clippy::unnecessary_cast)]
 fn number(directory: libc::c_int, name: Option<&CStr>) -> io::Result<Place> {
     let stat = stat_at(directory, name.unwrap_or(c"."))?;
     // An entry with a volume mounted on it shows that volume's device and number: never the held ones.
@@ -144,6 +146,8 @@ fn number(directory: libc::c_int, name: Option<&CStr>) -> io::Result<Place> {
 }
 
 /// The same of an open descriptor.
+// `st_dev` and `st_ino` have other types on macOS.
+#[allow(clippy::unnecessary_cast)]
 fn opened(fd: libc::c_int) -> io::Result<Place> {
     let mut stat = std::mem::MaybeUninit::<libc::stat>::uninit();
     // SAFETY: the call writes one `stat` to the pointer, or fails.

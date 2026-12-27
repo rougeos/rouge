@@ -1209,7 +1209,8 @@ mod tests {
         let result = copy_without_replacing(work.dir().as_fd(), OsStr::new("a"), None, folder.as_fd(), OsStr::new("first"), &CopyControl::new());
         result.expect("the disk takes a copy before it is pulled out");
         let there = crate::fs::hold_entries(&crate::fs::Ticket::new(), folder.as_fd(), ["first"]).entries.pop().unwrap().unwrap();
-        let asked = Asked { source: Source::Entry { directory: work.dir().as_fd(), name: OsStr::new("a") }, item: Some(Item::Held(&held)) };
+        let from = work.dir();
+        let asked = Asked { source: Source::Entry { directory: from.as_fd(), name: OsStr::new("a") }, item: Some(Item::Held(&held)) };
         let result = copy(asked, folder.as_fd(), OsStr::new("second"), &CopyControl::new(), Way::default(), |phase| {
             if phase == CopyPhase::Copying && !is_out {
                 is_out = true;
