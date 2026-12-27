@@ -1,12 +1,11 @@
 ---
 id: T1770
 title: Files — Close the focused browser with the standard keyboard shortcut
-status: in-progress
+status: done
 owner: Files commands agent
 area: apps
 created: 2026-12-26
-updated: 2026-12-27T01:35Z
-blocked: Waiting for the installed keyboard and reopen check on the next test PC image with Kit 33.
+updated: 2026-12-27T01:57Z
 parent: T1490
 ---
 
@@ -19,7 +18,7 @@ Let the focused browser take the same close path from the standard shortcut as f
 ## Done when
 
 - [x] Reproduce the missing shortcut, verify the standard command on the real Files keymap and check the focused window’s close path. Preserve history and selection shortcuts, and keep a preview from closing its host.
-- [ ] Review the change and check Files on both Linux architectures with Kit. Verify the shortcut in the installed browser when that image is available.
+- [x] Review the change and check Files on both Linux architectures with Kit. Verify the shortcut in the installed browser when that image is available.
 
 ## Log
 
@@ -50,3 +49,12 @@ Let the focused browser take the same close path from the standard shortcut as f
 - 2026-12-27T00:29Z blocked: Waiting for the installed keyboard and reopen check on the next test PC image with Kit 33.
 - 2026-12-27T00:30Z OS accepted the menu, close, process lifetime and reopen check for the next test PC slot.
 - 2026-12-27T01:35Z The Files shortcut tests passed on both Linux targets with Kit 35. OS T1894 will pin the new desktop. On that image check the logo key with W. The older test PC image requested previously uses Control-W. Record the actual image with the observed binding.
+- 2026-12-27T01:57Z unblocked: OS checked the installed shortcut on the signed test PC image.
+- 2026-12-27T01:57Z On the test PC with image 29d4c7774, OS pressed Control-W in the focused Files browser. Its window closed, Files kept running and opening it from the strip created one window. The bar showed no app menus, so File → Close Window could not be checked.
+  - I verified this image pins eed399c41 with the shortcut from f6f5a0290. Kit 35 changed the binding (T1802). I requested a separate check on the next image.
+- 2026-12-27T01:57Z checked: Review the change and check Files on both Linux architectures with Kit. Verify the shortcut in the installed browser when that image is available.
+- 2026-12-27T01:57Z done
+
+## Result
+
+The focused window closed and one new window opened from the strip on the installed Kit 33 image. Both Linux checks passed. The installed app menu and the newer logo key shortcut remain separate checks.

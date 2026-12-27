@@ -6,7 +6,7 @@ date: 2026-12-11
 decided_by: owner
 supersedes: []
 superseded_by: []
-refined_by: [D125]
+refined_by: [D125, D440]
 specs:
   - specs/21-boot-integrity.md
 ---

@@ -50,7 +50,7 @@ const Title = tiwi.text`
 
 const Subtitle = tiwi.text`
   text-xs
-  text-tertiary
+  text-secondary
   truncate
 `;
 

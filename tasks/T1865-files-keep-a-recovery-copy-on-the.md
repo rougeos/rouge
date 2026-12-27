@@ -1,11 +1,11 @@
 ---
 id: T1865
 title: Files — Keep a recovery copy on the original opened source
-status: queued
-owner: kit-coordinator
+status: in-progress
+owner: t1865-copy-open-file
 area: kit
 created: 2026-12-27
-updated: 2026-12-27T00:35Z
+updated: 2026-12-27T02:18Z
 parent: T1155
 ---
 
@@ -44,3 +44,13 @@ Identify how Files and Kit can tie admission to the checked file, in coordinatio
   - Kit's piece: copyWithoutReplacing takes an open file as its source. It duplicates the file before it returns its promise, compares the item on the open file itself, never falls back to a name, and keeps the destination exclusive. Once the copy has begun only the person's Stop ends it, and a copy that has its name already stays.
 - 2026-12-27T00:35Z Two more conditions from Apps. The state counts beside the identifier: a yes given while the app was installed cannot start a copy once only its data is left, even if every identifier is the same; a new yes there may (D525).
   - For an app of the image, the folder that was opened does not show a reset by itself. It is compared with the folder that has the name now, while the old one is still open. A reading that is not to be had leaves the request unproven.
+- 2026-12-27T01:10Z assigned: t1865-copy-open-file
+- 2026-12-27T01:10Z Handed out: the copy takes a file that is already open as its source, reads it by position, and never looks up a name for it. T1858 follows in the same hands.
+- 2026-12-27T01:11Z started
+- 2026-12-27T01:11Z Plan: read the open source by position (the copy moves no shared reading position), refuse pipes, folders and write-only descriptors up front, a removed name is left to the ordinary copy where sharing refuses it; tests in the core and in the package, then hosted jobs and a kit run.
+- 2026-12-27T01:14Z Code, tests and page pushed on kit/t1865-copy-open (ceb98d1c3). Hosted job gh-52036567894 runs the clean checks and then the faults.
+- 2026-12-27T01:28Z Hosted: gh-52036567894 clean tests green (copy 25, interface 8, fs package 78 of 78, typecheck), gh-52037600896 clippy green. Faults seen red: shared position, lookup by name, no access check, no type check, item not compared, taken name, duplicate taken late, cancel lost. A kit run with x86_64 and macOS is going; T1858 begins meanwhile.
+- 2026-12-27T02:18Z Kit run 52038112826 on ceb98d1c3 passed, x86_64, macOS 15 and macOS 27 included.
+  - A removed source is taken by both ways of sharing: FICLONE on btrfs, fclonefileat on APFS. ext4 copies it.
+  - fs volumes: 122 of 122 core checks on btrfs and on ext4; macOS package tests 67 passed, 0 failed, 11 skipped.
+  - Ready for the coordinator to read.

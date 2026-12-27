@@ -38,7 +38,7 @@ interface SettingsListProps {
 
 const Note640 = tiwi.text`
   text-xs
-  text-tertiary
+  text-secondary
   whitespace-normal
   mt-4
   w-[640px]
@@ -46,7 +46,7 @@ const Note640 = tiwi.text`
 
 const Note520 = tiwi.text`
   text-xs
-  text-tertiary
+  text-secondary
   whitespace-normal
   mt-4
   w-[520px]
@@ -205,7 +205,7 @@ export const Segmented = entry("Segmented control", () => (
       <SegmentedControl label="One Disabled" defaultValue="a" options={[{ value: "a", label: "Day" }, { value: "b", label: "Week", isDisabled: true }, { value: "c", label: "Month" }]} />
       <SegmentedControl label="Disabled" defaultValue="a" isDisabled options={[{ value: "a", label: "Day" }, { value: "b", label: "Week" }, { value: "c", label: "Month" }]} />
     </Segments>
-    <Note520>Ours: a 26 px fill-2 track, 2 px inset; the selected segment is surface-1 (dark: fill-4) with shadow-xs, radius 8 inside the track's 10. Arrow keys move focus, Space selects. A single disabled segment (Week) takes tertiary ink and is skipped, as AppKit's; the whole control disabled fades.</Note520>
+    <Note520>Ours: a 26 px fill-2 track, 2 px inset; the selected segment is surface-1 (dark: fill-4) with shadow-xs, radius 8 inside the track's 10. Arrow keys move focus, Space selects. A single disabled segment (Week) takes the disabled ink and is skipped, as AppKit's; the whole control disabled fades.</Note520>
   </Preview>
 ), { group: "Components/Segmented control", size: "content" });
 

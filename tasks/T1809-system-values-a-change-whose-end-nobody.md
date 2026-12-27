@@ -1,11 +1,11 @@
 ---
 id: T1809
 title: System values: a change whose end nobody heard is not called unsent, in every family
-status: in-progress
+status: done
 owner: t1774-keyboard-layout
 area: kit
 created: 2026-12-26
-updated: 2026-12-26T23:54Z
+updated: 2026-12-27T01:31Z
 ---
 
 ## Goal
@@ -40,3 +40,8 @@ It is rare, and what a page shows is read back from the system either way. So th
 - 2026-12-26T23:53Z checked: Every family's write that was under way as its helper went ends as not known where the helper may have handed it on, and the package's README says for each what unavailable proves
 - 2026-12-26T23:53Z checked: Brightness keeps apart what the service did not get and what it may have done; the two callers show it; each case seen red
 - 2026-12-26T23:54Z Coordinator: read whole and accepted. It joins the thirty-fifth build's tree; the task closes when that lands.
+- 2026-12-27T01:31Z done
+
+## Result
+
+On main (bdbc2b254, the thirty-fifth build). A change whose end nobody heard ends as unknown in every family, and unavailable proves that nothing was sent. Both processor types are green in the full runs.

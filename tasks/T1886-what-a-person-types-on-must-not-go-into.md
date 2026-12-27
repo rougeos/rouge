@@ -1,0 +1,23 @@
+---
+id: T1886
+title: What a person types on must not go into the next field when a form is being sent
+status: queued
+owner: kit-coordinator
+area: kit
+created: 2026-12-27
+updated: 2026-12-27T01:10Z
+---
+
+## Goal
+
+A page disables a field while it sends what was typed. The renderer then gives the keyboard to the next element that can have it. What the person still types goes there: into the next field, to a button, or to the window as a shortcut.
+
+Found while the password field was built (T1825), where it is repaired: a password field that is disabled keeps the keyboard and takes nothing.
+
+The same is wanted for every element that can have the keyboard. For fields it was read in the code and not tried yet.
+
+## Done when
+
+- [ ] Decide from the platform guidelines and from what the renderer does today where the keyboard goes when the element that has it is disabled, and write it on the page about focus.
+- [ ] Letters typed on after a field was disabled reach no other field, no button and no shortcut of the window. A second press of Space or Return after a button was disabled presses no other button. A check shows both, seen red.
+- [ ] Tab goes on from the disabled element's place, and an element that is enabled again has the keyboard as before.
