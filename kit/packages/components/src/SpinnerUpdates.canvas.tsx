@@ -139,9 +139,9 @@ const Words = tiwi.text`
   tabular-nums
 `;
 
-/** Where the row's button is, and the ring centered in its place. */
+/** Where the row's button is, and the ring centered in its place: as wide as the button. */
 const Action = tiwi(Row)`
-  w-16
+  w-[61px]
   h-8
   shrink-0
   items-center
@@ -221,7 +221,7 @@ const Updates: FC = () => {
                     <Words>{words(app)}</Words>
                   </Copy>
                   <Action>
-                    {app.stage === "available" ? <Button className="w-full" onPress={() => update(app.name)} testID={`update-${app.name}`}>Update</Button>
+                    {app.stage === "available" ? <Button onPress={() => update(app.name)} testID={`update-${app.name}`}>Update</Button>
                       : app.stage === "updated" ? undefined
                       : <Spinner size={32} tone="accent" isImmediate label={`Updating ${app.name}`}
                           value={app.stage === "downloading" ? app.share : undefined} testID={`ring-${app.name}`} />}
