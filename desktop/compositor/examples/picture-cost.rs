@@ -3,6 +3,7 @@
 //! apart, and then all of it as it would be built. It draws with the card as the compositor does,
 //! into pictures of its own; no screen and no session is touched.
 //!
+//!     picture-cost --packers          zstd beside PNG, on the processor alone
 //!     picture-cost [--rounds N] [--rest MS] [--counts 1,5,20] [--size WxH] [--folder DIR]
 
 use std::{
@@ -357,6 +358,61 @@ fn whole(r: &mut GlesRenderer, windows: &[GlesTexture], half: Size<i32, Buffer>,
     Ok((free, ms(from)))
 }
 
+/// zstd beside what the compositor has already: how long, how large, and back again.
+fn packers(w: usize, h: usize, rounds: usize) {
+    let png = |px: &[u8], how: png::Compression, filter: png::Filter| {
+        let mut out = vec![];
+        let mut enc = png::Encoder::new(&mut out, w as u32 / 2, h as u32 / 2);
+        enc.set_color(png::ColorType::Rgba);
+        enc.set_depth(png::BitDepth::Eight);
+        enc.set_compression(how);
+        enc.set_filter(filter);
+        let mut writer = enc.write_header().expect("a head");
+        writer.write_image_data(px).expect("packed");
+        writer.finish().expect("packed");
+        out
+    };
+    let unpng = |data: &[u8]| {
+        let mut reader = png::Decoder::new(std::io::Cursor::new(data)).read_info().expect("a head");
+        let mut px = vec![0; reader.output_buffer_size().expect("a size")];
+        reader.next_frame(&mut px).expect("unpacked");
+        px
+    };
+    for shows in [Shows::Text, Shows::Photo] {
+        println!("\n{:<52}{:>8}{:>8}{:>8}", if shows == Shows::Text { "== a window of text (ms)" } else { "== of a photograph (ms)" }, "first", "middle", "worst");
+        let all = content(shows, 1, w, h);
+        // Half, by the mean of four, as the card does it.
+        let half: Vec<u8> = (0..h / 2 * (w / 2) * 4)
+            .map(|i| {
+                let (x, y, c) = (i / 4 % (w / 2), i / 4 / (w / 2), i % 4);
+                let at = |dx, dy| u32::from(all[((y * 2 + dy) * w + x * 2 + dx) * 4 + c]);
+                ((at(0, 0) + at(1, 0) + at(0, 1) + at(1, 1) + 2) / 4) as u8
+            })
+            .collect();
+        let ways: [(&str, &dyn Fn(&[u8]) -> Vec<u8>, &dyn Fn(&[u8]) -> Vec<u8>); 5] = [
+            ("zstd 1", &|px| pack(px), &|data| zstd::bulk::decompress(data, w * h).expect("unpacked")),
+            ("PNG, fastest, no filter", &|px| png(px, png::Compression::Fastest, png::Filter::NoFilter), &unpng),
+            ("PNG, fastest, up", &|px| png(px, png::Compression::Fastest, png::Filter::Up), &unpng),
+            ("PNG, fast, up", &|px| png(px, png::Compression::Fast, png::Filter::Up), &unpng),
+            ("PNG, fast, by itself", &|px| png(px, png::Compression::Fast, png::Filter::Adaptive), &unpng),
+        ];
+        for (what, packs, unpacks) in ways {
+            let (mut there, mut back, mut data) = (vec![], vec![], vec![]);
+            for _ in 0..rounds {
+                let from = Instant::now();
+                data = packs(&half);
+                there.push(ms(from));
+                let from = Instant::now();
+                let px = unpacks(&data);
+                back.push(ms(from));
+                assert!(px == half, "{what}: another picture");
+            }
+            tell(&format!("{what}: {:.2} MB", data.len() as f64 / 1e6), there);
+            tell("    back", back);
+        }
+    }
+}
+
 fn renderer() -> Fails<(GlesRenderer, bool)> {
     let card = EGLDevice::enumerate()?.find(|d| !d.is_software());
     let is_card = card.is_some();
@@ -381,6 +437,10 @@ fn main() -> Fails<()> {
     let rest = Duration::from_millis(arg("--rest").map_or(Ok(700), |v| v.parse())?);
     let mut counts: Vec<usize> = arg("--counts").unwrap_or("1,5,20".into()).split(',').map(str::parse).collect::<Result<_, _>>()?;
     let (w, h) = arg("--size").unwrap_or("2976x1956".into()).split_once('x').map(|(w, h)| Ok::<_, std::num::ParseIntError>((w.parse::<i32>()?, h.parse::<i32>()?))).ok_or("--size WxH")??;
+    if args.iter().any(|a| a == "--packers") {
+        packers(w as usize, h as usize, 15);
+        return Ok(());
+    }
     let cache = arg("--folder").map(PathBuf::from).or_else(|| std::env::var_os("XDG_CACHE_HOME").map(Into::into));
     let cache = cache.or_else(|| Some(PathBuf::from(std::env::var_os("HOME")?).join(".cache"))).ok_or("no folder to write in")?;
     let folder = Folder::new(&cache)?;
