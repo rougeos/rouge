@@ -13,3 +13,4 @@ pub mod driver;
 pub mod formats;
 pub mod queue;
 pub mod recording;
+pub mod say;

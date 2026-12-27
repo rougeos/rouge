@@ -5,6 +5,7 @@ use crate::border::kernel::{sync, Layout, Mapped, Media, Memory, Side, Video};
 use crate::border::kernel_abi::{PIX_NV12, PIX_P010};
 use crate::border::plain::Shared;
 use crate::formats::{Abilities, Film, Format, Kind, Refusal, KINDS};
+use crate::say::say;
 use std::os::fd::{AsFd, BorrowedFd, OwnedFd};
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
@@ -28,7 +29,8 @@ pub struct Opened {
     pub layout: Layout,
 }
 
-fn failed(_: std::io::Error) -> Refusal {
+fn failed(error: std::io::Error) -> Refusal {
+    say(format_args!("the decoder refuses: {error}"));
     Refusal::Decoder("this film")
 }
 
@@ -136,13 +138,23 @@ impl Decoder {
                     media: path.clone(),
                     profiles: profiles.clone(),
                 };
+                say(format_args!(
+                    "{} with {}: profiles and depths {profiles:?}",
+                    video.display(),
+                    path.display()
+                ));
                 (!profiles.is_empty()).then(found)
             })
         })
     }
 
     pub fn open(&self, film: &Film) -> Result<Opened, Refusal> {
-        open(&self.video, None, film)
+        let opened = open(&self.video, None, film);
+        match &opened {
+            Ok(it) => say(format_args!("open for {film:?}: {:?}", it.layout)),
+            Err(refusal) => say(format_args!("{film:?} is refused: {refusal:?}")),
+        }
+        opened
     }
 
     pub fn media(&self) -> std::io::Result<Media> {

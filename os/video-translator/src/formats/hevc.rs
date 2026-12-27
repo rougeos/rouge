@@ -16,7 +16,9 @@ const START_CODE: [u8; 3] = [0, 0, 1];
 #[derive(Default)]
 pub struct Hevc {
     film: Option<Film>,
-    /// Slices that fit in one request.
+    /// A request holds a whole picture; otherwise one slice.
+    takes_pictures: bool,
+    /// The most slices in one request.
     slices_at_once: usize,
     takes_slices: bool,
     entry_points: usize,
@@ -41,18 +43,20 @@ impl Format for Hevc {
         self.takes_slices = decoder.has(HEVC_SLICE_PARAMS);
         self.takes_matrix = decoder.has(HEVC_SCALING_MATRIX);
         self.entry_points = decoder.entries(HEVC_ENTRY_POINT_OFFSETS);
-        let mode = if decoder.offers(HEVC_DECODE_MODE, DECODE_MODE_FRAME_BASED) {
-            self.slices_at_once = if self.takes_slices {
-                decoder.entries(HEVC_SLICE_PARAMS)
-            } else {
-                usize::MAX
-            };
-            DECODE_MODE_FRAME_BASED
-        } else if decoder.offers(HEVC_DECODE_MODE, DECODE_MODE_SLICE_BASED) && self.takes_slices {
-            self.slices_at_once = 1;
-            DECODE_MODE_SLICE_BASED
+        self.slices_at_once = if self.takes_slices {
+            decoder.entries(HEVC_SLICE_PARAMS)
         } else {
-            return Err(Refusal::Decoder("a way to hand over HEVC's slices"));
+            usize::MAX
+        };
+        let by_picture = decoder.offers(HEVC_DECODE_MODE, DECODE_MODE_FRAME_BASED);
+        let by_slice = decoder.offers(HEVC_DECODE_MODE, DECODE_MODE_SLICE_BASED) && self.takes_slices;
+        // Whole pictures, unless the decoder has room for one slice's parameters only and also
+        // takes them one by one.
+        self.takes_pictures = by_picture && (self.slices_at_once > 1 || !by_slice);
+        let mode = match (self.takes_pictures, by_slice) {
+            (true, _) => DECODE_MODE_FRAME_BASED,
+            (false, true) => DECODE_MODE_SLICE_BASED,
+            (false, false) => return Err(Refusal::Decoder("a way to hand over HEVC's slices")),
         };
         let start_code = [START_CODE_NONE, START_CODE_ANNEX_B]
             .into_iter()
@@ -84,10 +88,10 @@ impl Format for Hevc {
         let first = slices.first().ok_or(Fault::Broken("a picture without slices"))?;
         let decode = decode_params(&picture, &dpb, first);
 
-        if self.slices_at_once != 1 && slices.len() > self.slices_at_once {
+        if self.takes_pictures && slices.len() > self.slices_at_once {
             return Err(Fault::NotOffered("as many slices in one picture"));
         }
-        let groups = slices.chunks(self.slices_at_once.min(slices.len()).max(1));
+        let groups = slices.chunks(if self.takes_pictures { slices.len() } else { 1 });
         let last = groups.len() - 1;
         groups
             .enumerate()
@@ -947,6 +951,41 @@ mod tests {
             Hevc::default().start(&Abilities::default(), &film),
             Err(Refusal::Decoder(_))
         ));
+    }
+
+    #[test]
+    fn slices_go_one_by_one_only_where_the_decoder_takes_them_so() {
+        let film = Film {
+            profile: PROFILE_HEVC_MAIN,
+            width: 640,
+            height: 480,
+            depth: 8,
+        };
+        let mode = |choices: &[i64], entries: u32| {
+            let controls = [
+                HEVC_SPS,
+                HEVC_PPS,
+                HEVC_DECODE_PARAMS,
+                HEVC_DECODE_MODE,
+                HEVC_START_CODE,
+                HEVC_SLICE_PARAMS,
+            ];
+            let mut decoder = crate::recording::decoder(&controls, entries);
+            decoder.controls.get_mut(&HEVC_DECODE_MODE).unwrap().choices = choices.to_vec();
+            let mut format = Hevc::default();
+            let opened = format.start(&decoder, &film).unwrap();
+            let mode = opened.iter().find(|it| it.id == HEVC_DECODE_MODE).unwrap();
+            assert_eq!(
+                format.takes_pictures,
+                mode.value == bytes(&(DECODE_MODE_FRAME_BASED as i32))
+            );
+            format.takes_pictures
+        };
+        let both = [DECODE_MODE_SLICE_BASED, DECODE_MODE_FRAME_BASED];
+        assert!(mode(&both, 16));
+        assert!(!mode(&both, 1));
+        assert!(mode(&both[1..], 1));
+        assert!(!mode(&both[..1], 16));
     }
 
     #[test]

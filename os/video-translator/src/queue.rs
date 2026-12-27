@@ -4,6 +4,7 @@
 use crate::border::kernel::{Done, Mapped, Media, Memory, Request, Side, Video};
 use crate::decoder::Picture;
 use crate::formats::{self, References};
+use crate::say::{is_on, say};
 use std::collections::BTreeSet;
 use std::io::{Error, ErrorKind, Result};
 use std::sync::Arc;
@@ -57,7 +58,8 @@ pub enum Unsent {
 }
 
 impl From<Error> for Unsent {
-    fn from(_: Error) -> Self {
+    fn from(error: Error) -> Self {
+        say(format_args!("the film's way through the decoder ends: {error}"));
         Unsent::Lost
     }
 }
@@ -203,9 +205,19 @@ impl Queue {
             let input = &mut self.inputs[at];
             input.request.renew()?;
             // The decoder judges the controls here, before it has any of the picture.
-            let is_taken = input.map.copy_in(0, &request.data)
-                && self.video.set(&request.controls, Some(&input.request)).is_ok();
-            if !is_taken {
+            let has_room = input.map.copy_in(0, &request.data);
+            let taken = self.video.set(&request.controls, Some(&input.request));
+            if !has_room || taken.is_err() {
+                say(format_args!(
+                    "a picture is refused: {} bytes, which fit: {has_room}; its controls: {taken:?}",
+                    request.data.len()
+                ));
+                // One by one, to name those that it does not take.
+                for it in request.controls.iter().filter(|_| is_on()) {
+                    if let Err(error) = self.video.set(std::slice::from_ref(it), Some(&input.request)) {
+                        say(format_args!("  {:#x}, {} bytes: {error}", it.id, it.value.len()));
+                    }
+                }
                 return Err(if count == 0 { Unsent::Refused } else { Unsent::Lost });
             }
             let size = request.data.len() as u32;

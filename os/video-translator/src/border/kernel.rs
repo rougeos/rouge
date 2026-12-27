@@ -85,6 +85,13 @@ pub struct Video {
     has_planes: bool,
 }
 
+/// A plain number stands in the call's own structure, everything else behind a pointer. A list
+/// with one entry is a list all the same.
+fn plain_number(control: &Control) -> Option<u32> {
+    let number = control.value[..].try_into().ok().map(u32::from_le_bytes);
+    number.filter(|_| control.id != HEVC_ENTRY_POINT_OFFSETS)
+}
+
 impl Video {
     /// Fails for a device that is no decoder of the kind we speak to.
     pub fn open(path: &Path) -> Result<Video> {
@@ -266,15 +273,9 @@ impl Video {
             .iter()
             .map(|it| {
                 let address = it.value.as_ptr() as u64;
-                // A plain number stands in the structure itself, a compound one behind a pointer.
-                let value = match <[u8; 4]>::try_from(&it.value[..]) {
-                    Ok(number) => [u32::from_le_bytes(number), 0],
-                    Err(_) => [address as u32, (address >> 32) as u32],
-                };
-                let size = if it.value.len() == 4 {
-                    0
-                } else {
-                    it.value.len() as u32
+                let (size, value) = match plain_number(it) {
+                    Some(number) => (0, [number, 0]),
+                    None => (it.value.len() as u32, [address as u32, (address >> 32) as u32]),
                 };
                 ExtControl {
                     id: it.id,
@@ -626,3 +627,20 @@ pub fn sync(file: BorrowedFd, is_start: bool) -> Result<()> {
 }
 
 const _: () = assert!(size_of::<usize>() == 8, "pointers are 64-bit numbers here");
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_list_with_one_entry_is_no_plain_number() {
+        let number = |id| {
+            plain_number(&Control {
+                id,
+                value: vec![7, 0, 0, 0],
+            })
+        };
+        assert_eq!(number(HEVC_DECODE_MODE), Some(7));
+        assert_eq!(number(HEVC_ENTRY_POINT_OFFSETS), None);
+    }
+}
