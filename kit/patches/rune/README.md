@@ -3331,3 +3331,13 @@ size.
   itself is not tried; the test calls the runtime.
 - **Upstream**: reported there, with this repair.
 - **In the pin** since 2026-12-27: `fe146d9d` (tag `pin-2026-12-27w`).
+
+### A popup can give up its grab and stay shown (T1592)
+
+- **What**: `popup-release-grab.patch`. `PopupHost::release_grab` takes a popup, and those it is nested in, out
+  of the grab stack and routes the keyboard again; their surfaces stay. Wayland only.
+- **Why**: our compositor ends a finished menu's grab and goes on showing it (the chosen row's blink). The
+  renderer still gave the window's keys to it for that time, and refused the grab to a popup opened next.
+- **Tests**: `packages/components/test/menu_blink.py` and `shell_menus.py`, `shell-menus.at-once`.
+- **Upstream**: not reported.
+- **In the pin**: not yet; on the branch `popup-release-grab` (`c31c8b74`).

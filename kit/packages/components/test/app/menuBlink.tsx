@@ -38,15 +38,10 @@ const Field = tiwi.input`
 
 const App: FC = () => {
   const [text, setText] = useState("");
-  const [name, setName] = useState("");
-  const [isNaming, setIsNaming] = useState(false);
+  const [isAsking, setIsAsking] = useState(false);
   const onAction = (v: string) => {
     console.error(`menu-blink: chose ${v}`);
-    if (v === "one") setIsNaming(true);
-  };
-  const onChangeName = (next: string) => {
-    setName(next);
-    console.error(`menu-blink: named ${next}`);
+    if (v === "one") setIsAsking(true);
   };
   const onChangeText = (next: string) => {
     setText(next);
@@ -57,9 +52,12 @@ const App: FC = () => {
       <Menu label="Menu" entries={ENTRIES} testID="edge" trigger={<Button>Menu</Button>} onAction={onAction} />
       <Button testID="behind" onPress={() => console.error("menu-blink: pressed")}>Behind</Button>
       <Field aria-label="Field" testID="field" value={text} onChangeText={onChangeText} />
-      {isNaming ? (
-        <Popover label="Name" anchor="edge" testID="naming" onClose={() => setIsNaming(false)}>
-          <Field autoFocus aria-label="Name" value={name} onChangeText={onChangeName} />
+      {isAsking ? (
+        <Popover label="Ask" anchor="edge" testID="asking" onClose={() => setIsAsking(false)}>
+          <Row>
+            <Button onPress={() => console.error("menu-blink: first")}>First</Button>
+            <Button onPress={() => console.error("menu-blink: second")}>Second</Button>
+          </Row>
         </Popover>
       ) : undefined}
     </Page>

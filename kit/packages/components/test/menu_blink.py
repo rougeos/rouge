@@ -11,7 +11,7 @@ in its window (`menu-blink.window`) and in a surface of its own (`.surface`):
 - `.typed`: Tab and Space right after Return press the button beside, in that order;
 - `.letter`: two Tabs and a letter after it reach the field;
 - `.submenu`: the same after a choice in a submenu, whose menus end one after the other;
-- `.popover`: a popover that the choice opens takes a letter;
+- `.popover`: a popover that the choice opens takes Tab and Space, and Escape closes it;
 
   In a surface of its own these keys are sent once the window has the keyboard back. One sent in
   the same instant as Return is already on its way to the menu's surface, and is lost (T2001);
@@ -169,16 +169,19 @@ def place(work, surfaces):
         check(f"menu-blink.{path}.submenu", typed, f"said {got} {stayed}")
         closed()
 
-        # What a choice opens, a popover with a field, has the keyboard while the menu still blinks.
+        # What a choice opens, a popover with two buttons, has the keyboard while the menu still
+        # blinks. (No field: one in a popover with a surface of its own stops the app, on main too.)
         n = choose_by_keyboard(first=True)
         if not wait_for(opened, 5):
             raise RuntimeError("the popover did not open")
         time.sleep(0.4)
-        o.key(ctl, KEY_A)
+        o.key(ctl, TAB)
+        o.key(ctl, TAB)
+        o.key(ctl, SPACE)
         got = did(n)
-        check(f"menu-blink.{path}.popover", got == ["chose one", "named a"], f"said {got}")
+        check(f"menu-blink.{path}.popover", got == ["chose one", "second"], f"said {got}")
         o.key(ctl, o.ESC)
-        if not wait_for(lambda: not opened() if surfaces else find(a.tree(), "naming") is None, 3):
+        if not wait_for(lambda: not opened() if surfaces else find(a.tree(), "asking") is None, 3):
             raise RuntimeError("the popover did not close")
         time.sleep(0.5)
 
