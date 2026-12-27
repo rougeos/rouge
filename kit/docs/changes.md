@@ -65,7 +65,6 @@ Format it as you draw, or draw `Shortcut`; a component that formats it itself ca
     changes now fades in at its new place, where it appeared at once. Nothing to change.
   - `useIsMotionReduced()` (`@rouge-kit/react`) says whether the setting is on, on Linux and on
     macOS. An app needs it only for motion it computes or times by itself.
-
 - **New: an app can refuse a database that a newer version made, and leave it as it was** (T2102).
   `LiveDb.open(path, { newestVersion: 7 })` answers the `LiveDb`, or `{ reason: "newer", found, newest }`;
   `openState` takes the same option. Without it, nothing changes

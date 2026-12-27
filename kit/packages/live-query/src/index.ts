@@ -679,7 +679,8 @@ function isFullOfFiles(folder: string) {
  *  the writer's lock, so no other adds a page between the answer and this write: 64 pages at most, and
  *  the transaction's own, up to 63 (250 KB), stay inside. Where the log cannot be started over within
  *  `RESTART_WAIT_MS` (a reading held open, or another that does not stop writing), the write is made
- *  all the same, and takes what room is left. */
+ *  all the same, and takes what room is left. So too where asking or starting over throws: the write says
+ *  itself whether it goes. */
 function beginWithinRoom(db: SyncDb, asker: SyncDb): () => void {
   const version = () => db.get<{ data_version: number }>("PRAGMA data_version")!.data_version;
   const pause = new Int32Array(new SharedArrayBuffer(4));
@@ -687,21 +688,34 @@ function beginWithinRoom(db: SyncDb, asker: SyncDb): () => void {
     const began = performance.now();
     // What `version` was when the log was last told to start over.
     let restartedAt: number | undefined;
+    let hasFailed = false;
     for (;;) {
       db.exec("BEGIN IMMEDIATE");
       // NOOP is SQLite 3.51's. An older one takes the word for PASSIVE, which answers the same, but -1
       // while another is writing the log into the file: not known, which is not "short".
-      const { log } = asker.get<{ log: number }>("PRAGMA wal_checkpoint(NOOP)")!;
+      let log: number;
+      try {
+        ({ log } = asker.get<{ log: number }>("PRAGMA wal_checkpoint(NOOP)")!);
+      } catch {
+        return;
+      }
       const left = RESTART_WAIT_MS - (performance.now() - began);
       // A log that was told to start over, with no commit since, starts over at this write.
-      if ((log >= 0 && log <= LOG_PAGES) || restartedAt === version() || left <= 0) {
+      if ((log >= 0 && log <= LOG_PAGES) || restartedAt === version() || left <= 0 || hasFailed) {
         return;
       }
       db.exec("ROLLBACK");
       const before = version();
       db.exec(`PRAGMA busy_timeout = ${Math.ceil(left)}`);
-      const { busy } = db.get<{ busy: number }>("PRAGMA wal_checkpoint(RESTART)")!;
-      db.exec(`PRAGMA busy_timeout = ${WRITERS_WAIT_MS}`);
+      let busy = 0;
+      try {
+        ({ busy } = db.get<{ busy: number }>("PRAGMA wal_checkpoint(RESTART)")!);
+      } catch {
+        hasFailed = true;
+      } finally {
+        // Left short, every later write would give up on another's early.
+        db.exec(`PRAGMA busy_timeout = ${WRITERS_WAIT_MS}`);
+      }
       restartedAt = busy ? undefined : before;
       if (busy) {
         // Another is writing the log into the file, or reading: SQLite does not wait for the former.
