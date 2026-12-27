@@ -5,7 +5,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { accentInk, contrast, over, MIN_CONTRAST } from "../src/accent-ink.ts";
+import { accentInk, contrast, onAccentInk, over, MIN_CONTRAST } from "../src/accent-ink.ts";
 import { selectionFamily, rowInk } from "../src/selection-look.ts";
 
 const theme = readFileSync(new URL("../../../design/theme.css", import.meta.url), "utf8");
@@ -89,4 +89,26 @@ test("text in a selected row reads at 4.5:1 in the accent and tint looks, light 
     }
   }
   console.log(report.join("\n"));
+});
+
+test("a selected row's unread count reads on its capsule for every accent (T1973)", () => {
+  // In a row selected in the accent the capsule is the accent's ink, and its number takes the name
+  // the list gives it: white, or the ink opposite the capsule's.
+  const list = readFileSync(new URL("../src/list.tsx", import.meta.url), "utf8");
+  const count = list.slice(list.indexOf("const BadgeText"), list.indexOf("// Component."));
+  const [, name] = count.match(/contrast:\s*`\s*text-(on-[a-z-]+)/) ?? count.match(/^\s*text-(on-[a-z-]+)$/m);
+  const OFFERED = ["#f97316", "#e5484d", "#e93d82", "#8e4ec6", "#0090ff", "#12a594", "#30a46c"];
+  const low = [ACCENT.l, ACCENT.d, ...OFFERED].flatMap((accent) => {
+    // The theme's on-accent is one white; on-accent-ink follows the accent.
+    const number = name === "on-accent-ink" ? onAccentInk(accent) : theme.match(/--color-on-accent:\s*(#[0-9a-f]{6});/)[1];
+    const ratio = contrast(number, accentInk(accent));
+    return ratio >= MIN_CONTRAST ? [] : [`${accent}: ${number} on ${accentInk(accent)} is ${ratio.toFixed(1)}:1`];
+  });
+  assert.deepEqual(low, []);
+});
+
+test("the theme's on-accent-ink is the rule's answer for the configured accent", () => {
+  const ink = token("color-on-accent-ink");
+  assert.equal(ink.l.toLowerCase(), onAccentInk(ACCENT.l));
+  assert.equal(ink.d.toLowerCase(), onAccentInk(ACCENT.d));
 });
