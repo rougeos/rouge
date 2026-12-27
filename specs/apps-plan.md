@@ -85,7 +85,7 @@ The owner chose [five parallel starts](../decisions/D515-first-apps-in-parallel.
 
 - **Exercise localization in Files (T1924).** Check the browser with long accented text, including counts and sizes. Repair app strings and send layout examples to Kit. Once T1921 lands, gather the messages and run the same screens in German and Korean.
 
-- **Browse.** Keep large icons on a sorted grid with no free placement, alongside List and Columns (T775, T776, T1126). Load details on demand. Check an edit during a full sort (T1133, T1403). Keep the view per window (D530). Sort order remains open (T637). List now shows visible thumbnails after the first listing (657851192, T524, Kit T642). The cache is still in memory.
+- **Browse.** Keep large icons on a sorted grid with no free placement, alongside List and Columns (T775, T776, T1126). Load details on demand. Check an edit during a full sort (T1133, T1403). Keep the view per window (D530). Read the folder’s sort choice when a window enters it (T637). Check two windows, a reset in Downloads and a folder renamed while open (T1929). List now shows visible thumbnails after the first listing (657851192, T524, Kit T642). The cache is still in memory.
   - T1466 confirmed the current size and date when one of two readers returns. T1403 covers the separate trial of sorting every row.
   - In 12,000 files a burst left eight sizes stale. Listening for changed names corrected all eight in 200 ms (T1479). T1726 repeated the burst with two readers in 130 ms. One notification for a file with two names updated both. Integrate this after the List review.
   - T1424 follows the selected row, its details and pending actions when a second browser replaces the current folder.
@@ -102,11 +102,12 @@ The owner chose [five parallel starts](../decisions/D515-first-apps-in-parallel.
   - T1446 separates support for removing data from a missing size. Keep both choices explicit when the service supports them.
   - T1452 follows an installed test app from its Files row to its first start. Compare the accepted request with evidence from the app.
   - In T1456 Remove App Only removed the installed entry. The app stayed open and both it and a later reinstall read the saved document.
-- **Copy and move.** Show measured speeds in collapsed, grouped and separate views (T797, T1153). Keep unfinished work reachable after the last browser closes (T856, Kit T820). Persist transfer requests (T881) and show a folder by its requested name immediately (T1163). Review stopping partway (T1170) and the original after moving across disks (T1297).
+- **Copy and move.** Show measured speeds in collapsed, grouped and separate views (T797, T1153). Keep unfinished work reachable after the last browser closes (T856, Kit T820). Persist transfer requests (T881) and show a folder by its requested name immediately (T1163). Review stopping partway (T1170). Keep moves between disks disabled until Files can verify the destination and remove only the unchanged original (T1297). T1931 covers the drop gesture.
   - T1410 shows a completed move whose destination has changed or could not be confirmed. Preserve the speed of the other transfers.
   - T1416 shows a completed copy alongside those moves and keeps the active transfer rates visible in every view.
   - T1420 follows those warnings through the queue when the last browser closes or a transfer moves to its own window.
   - T1421 keeps a completed warning visible after the last browser closes. Closing the result leaves transfers in other windows alone.
+- **Quick Look (T1062).** Make every PDF page readable. Test late page replies across file changes and Close with the shared reader (T1930). Keep the panel work with Kit T102 and the image motion review in T650.
 - **Preview (T103).** The first image window is on main. Check motion and gestures in the approved layout (T643, T1120) and try a square limit for fitting the first PDF page in a new window (T685). Verify the installed viewer grant (T844), runtime (T1017) and PDF delivery (T701).
 
 ## Shared checks
