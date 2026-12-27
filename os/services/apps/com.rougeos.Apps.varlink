@@ -333,11 +333,17 @@ method Access(id: string) -> (
   # removed and installed again, with its old data or without.
   # false: they were, or there was nothing to ask at its first start; and always
   # on an image that asks about nothing.
-  # It does not say whether the app declares any of the words: one that
-  # declares none has no switches to replace.
+  # It does not say whether the app declares any of the words: `asks` does. One
+  # that declares none has no switches to replace.
   first_start: ?bool,
   # answers-not-readable
-  first_start_missing: ?string
+  first_start_missing: ?string,
+  # The words of the image's list that the app declares, in the list's order:
+  # what its first question is about, and what has a switch. Present and empty:
+  # there is nothing to ask. Not what it gets: that is `access`.
+  asks: ?[]string,
+  # not-readable
+  asks_missing: ?string
 )
 
 # Who an installed app is from: what the question at its first start says of it.

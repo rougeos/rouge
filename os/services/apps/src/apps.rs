@@ -560,19 +560,29 @@ impl Apps {
     pub fn access(&self, id: &str) -> Result<AccessAnswer, Reason> {
         let (account, image) = (self.in_account()?, self.in_image());
         let (app, place) = Self::installed(id, &account, &image)?;
-        let access = app.metadata().map_err(|e| {
+        let metadata = app.metadata().map_err(|e| {
             eprintln!("rouge-apps: what {id} says of itself cannot be read: {}", plain(&e));
             "not-readable"
         });
         let allowed = self.allowed(id, place);
+        let (asks, gets) = match metadata {
+            Ok(metadata) => {
+                let words = allowed.clone().ok().flatten().unwrap_or_default();
+                let (asks, gets) = rules::ask_both(&self.rules, id, metadata, words);
+                // Not known without the answers.
+                (asks, allowed.clone().and(gets))
+            }
+            Err(why) => (Err(why), Err(why)),
+        };
         Ok(AccessAnswer {
             id: id.into(),
             place,
             source: app.source.clone(),
             branch: app.piece.branch.clone(),
             commit: app.commit.clone(),
-            access: access.and_then(|metadata| rules::ask(&self.rules, id, metadata, allowed.clone()?.unwrap_or_default())),
+            access: gets,
             first_start: allowed.map(|words| words.is_none()),
+            asks,
         })
     }
 

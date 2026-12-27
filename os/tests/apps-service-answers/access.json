@@ -47,7 +47,10 @@
           }
         ]
       },
-      "first_start": false
+      "first_start": false,
+      "asks": [
+        "files"
+      ]
     }
   }
 ]

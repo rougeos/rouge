@@ -300,7 +300,8 @@ For an app that is installed: what the copy that runs gets here now, with what w
   "branch": "stable",
   "commit": "5c1f…64 characters…",
   "access": {"gets": [ … ], "refused": [ … ]},
-  "first_start": false
+  "first_start": false,
+  "asks": ["notifications", "files"]
 }}
 ```
 
@@ -310,8 +311,14 @@ For an app that is installed: what the copy that runs gets here now, with what w
 
 - An app that was removed and installed again is another install, with its old data or without.
 - It is false once they were asked, or once the app was opened with nothing to ask. On an image that asks about nothing it is always false.
-- It does not say whether the app declares any of the words. One that declares none has no switches to replace.
+- It does not say whether the app declares any of the words: `asks` does. One that declares none has no switches to replace.
 - When the answers cannot be read, `first_start_missing` is `answers-not-readable`. It does not depend on `access`: either can be there without the other.
+
+**`asks`** has the words of the image's list ([os/services/answers/words](../services/answers/words)) that the app declares, in the list's order: what its first question is about, and what has a switch.
+
+- Present and empty: there is nothing to ask.
+- It is the same whether this image asks or not, and whatever the person said. What the app gets is `access`.
+- When what the app says of itself cannot be read, `asks_missing` is `not-readable`. A service from before this field has neither of the two.
 
 An app that is not installed gives `UnknownApp`, or `Failed` while the system's own apps cannot be read.
 

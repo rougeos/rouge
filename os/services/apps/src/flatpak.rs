@@ -164,6 +164,7 @@ mod ffi {
         pub fn flatpak_transaction_progress_get_status(p: Object) -> *mut c_char;
         pub fn flatpak_transaction_progress_get_progress(p: Object) -> c_int;
         pub fn flatpak_get_permissions_with(app: Text, metadata: File, allowed: *const Text, gets: *mut File, refused: *mut File, e: Failure) -> c_int;
+        pub fn flatpak_get_words_declared(metadata: File, e: Failure) -> Texts;
     }
 }
 
@@ -1001,6 +1002,14 @@ impl KeyFile {
         let list: Vec<*const c_char> = values.iter().map(|v| v.as_ptr()).collect();
         unsafe { ffi::g_key_file_set_string_list(self.0.as_ptr(), group.as_ptr(), key.as_ptr(), list.as_ptr(), list.len()) }
     }
+}
+
+/// The words that an app's package declares, of those that a person is asked
+/// about, in the order of the image's list (patch 0014).
+pub fn words_declared(metadata: &KeyFile) -> Result<Vec<String>, Error> {
+    // SAFETY: the metadata is only read; the list is ours.
+    let words = call(|e| unsafe { ffi::flatpak_get_words_declared(metadata.0.as_ptr(), e) })?;
+    Ok(unsafe { texts(words.as_ptr()) })
 }
 
 /// What an app gets on this computer and what it asks for and does not get,

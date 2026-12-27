@@ -538,6 +538,7 @@ def permissions(s, test):
                        s.one("Access", {"id": apps["all"]}, keep="access-rules-not-readable")[0])
     note("with no rules to read, it does not say that all is refused", all(
         look.get("permissions_missing") == access.get("access_missing") == "rules-not-readable" and "permissions" not in look and "access" not in access
+        and access.get("asks") == []
         for look, access in broken.values()), broken)
 
     ungrant()
@@ -727,6 +728,7 @@ def run(user):
     note("Access answers for an installed app only", access[0][1] is None and "access" in access[0][0]
          and {k: access[0][0].get(k) for k in ("id", "place", "source", "branch", "commit")}
          == {"id": APP, "place": "account", "source": SOURCE, "branch": "stable", "commit": look[0].get("commit")}
+         and access[0][0].get("asks") == ["files"]
          and access[1][1] == "com.rougeos.Apps.UnknownApp", access)
     about = s.one("About", {"id": APP}, keep="about"), s.one("About", {"id": OTHER})
     note("About says who an installed app is from", about == (

@@ -560,6 +560,55 @@ fn a_first_start_where_nothing_is_asked() {
     assert_eq!(a.first_start(), Ok(false));
 }
 
+/// The words that an app declares: whatever this image asks about, whatever
+/// the person said, and whatever the rules are.
+#[test]
+fn what_an_app_asks_for() {
+    let mut a = Asked::new();
+    let file = a.apps.account.join("app").join(EDITOR).join("current/active/metadata");
+    let app = std::fs::read_to_string(&file).unwrap();
+    let is_now = |text: &str| {
+        std::fs::remove_file(&file).unwrap();
+        std::fs::write(&file, text).unwrap();
+    };
+    let files = "[Context]\nfilesystems=xdg-documents:ro;\n";
+    let notices = "[Session Bus Policy]\norg.freedesktop.Notifications=talk\n";
+    let others = "[Context]\nfilesystems=xdg-config/x;!home;\n[Session Bus Policy]\norg.freedesktop.Notifications=see\n";
+    let both = format!("{files}{notices}");
+    for (says, words) in [("", &[][..]), (files, &["files"]), (notices, &["notifications"]), (&both, &["notifications", "files"]), (others, &[])] {
+        is_now(&format!("{app}{says}"));
+        assert_eq!(a.apps.access(EDITOR).unwrap().asks, Ok(words.iter().map(|w| w.to_string()).collect()), "{says}");
+    }
+
+    is_now(&format!("{app}{both}"));
+    let asks = |a: &Asked| {
+        let access = a.apps.access(EDITOR).unwrap();
+        assert_eq!(access.asks, Ok(vec!["notifications".to_string(), "files".to_string()]));
+        access.access.err()
+    };
+    a.says(&["files"], Some(a.install()));
+    asks(&a);
+    std::fs::remove_file(a.apps.account.join("every")).unwrap();
+    assert_eq!(asks(&a), Some("rules-not-readable"));
+    a.apps.bus = root().join("none");
+    assert_eq!(asks(&a), Some("answers-not-readable"));
+    std::fs::write(&a.apps.folders.ceiling, "flatpak-ceiling 1\n").unwrap();
+    asks(&a);
+
+    // A build that cannot be read: not one that asks for nothing.
+    let none = Err("not-readable");
+    is_now(&format!("{app}{both}nonsense\n"));
+    assert_eq!(a.apps.access(EDITOR).unwrap().asks, none);
+    is_now(&format!("{app}{both}#{}\n", "x".repeat(crate::permissions::METADATA_MAX)));
+    assert_eq!(a.apps.access(EDITOR).unwrap().asks, none);
+    std::fs::remove_file(&file).unwrap();
+    let access = a.apps.access(EDITOR).unwrap();
+    assert_eq!((access.asks, access.access.err()), (none.clone(), Some("not-readable")));
+    std::fs::write(&file, format!("{app}{both}")).unwrap();
+    a.apps.rules = root().join("none");
+    assert_eq!(a.apps.access(EDITOR).unwrap().asks, none);
+}
+
 /// What the question at an app's first start says of who it is from.
 #[test]
 fn who_an_app_is_from() {

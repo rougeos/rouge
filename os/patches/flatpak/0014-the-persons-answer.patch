@@ -28,6 +28,8 @@ are in os/docs/flatpak-ceiling.md (decision D443).
 - "flatpak info --show-permissions" counts the answers of who runs it. The
   library call flatpak_get_permissions_here is now
   flatpak_get_permissions_with, which is told what was allowed.
+- flatpak_get_words_declared, new, tells which of the words an app's package asks
+  for, whether the image asks about them or not.
 
 The services are ours, so this is not for upstream as it is. Against Flatpak
 1.18.6, after 0012, with or without 0013.
@@ -124,10 +126,10 @@ index d3fbe3b..98f5557 100644
  
 diff --git a/common/flatpak-answers-private.h b/common/flatpak-answers-private.h
 new file mode 100644
-index 0000000..9c09767
+index 0000000..48bca60
 --- /dev/null
 +++ b/common/flatpak-answers-private.h
-@@ -0,0 +1,53 @@
+@@ -0,0 +1,55 @@
 +/*
 + * What the person who starts an app said that it may do (Rouge).
 + *
@@ -179,14 +181,16 @@ index 0000000..9c09767
 +void     flatpak_answers_apply        (FlatpakCeiling     *ceiling,
 +                                       GKeyFile           *metakey,
 +                                       const char * const *yes);
++GStrv    flatpak_answers_declared     (GKeyFile           *metakey,
++                                       GError            **error);
 +
 +#endif /* __FLATPAK_ANSWERS_H__ */
 diff --git a/common/flatpak-answers.c b/common/flatpak-answers.c
 new file mode 100644
-index 0000000..76f356f
+index 0000000..61bbc97
 --- /dev/null
 +++ b/common/flatpak-answers.c
-@@ -0,0 +1,666 @@
+@@ -0,0 +1,697 @@
 +/*
 + * What the person who starts an app said that it may do (Rouge).
 + *
@@ -288,20 +292,19 @@ index 0000000..76f356f
 +  return strncmp (name, other, l) == 0 && (other[l] == '\0' || other[l] == '.');
 +}
 +
-+/* What the app itself asks for, of the words that this image asks the person
-+ * about. Its package says it: an override or the command line asks nothing. */
-+static GStrv
-+words_asked (FlatpakCeiling *ceiling, GKeyFile *metakey, GError **error)
++/* What the app itself asks for. Its package says it: an override or the
++ * command line asks nothing. */
++static gboolean
++declares (GKeyFile *metakey, gboolean *files_out, gboolean *notifications_out, GError **error)
 +{
 +  g_autoptr(FlatpakContext) own = flatpak_app_compute_permissions (metakey, NULL, error);
-+  g_autoptr(GPtrArray) words = g_ptr_array_new_with_free_func (g_free);
 +  gboolean files = FALSE;
 +  gboolean notifications = FALSE;
 +  GHashTableIter iter;
 +  gpointer key, value;
 +
 +  if (own == NULL)
-+    return NULL;
++    return FALSE;
 +
 +  g_hash_table_iter_init (&iter, own->filesystems);
 +  while (g_hash_table_iter_next (&iter, &key, &value))
@@ -311,6 +314,38 @@ index 0000000..76f356f
 +  while (g_hash_table_iter_next (&iter, &key, &value))
 +    notifications |= GPOINTER_TO_INT (value) >= FLATPAK_POLICY_TALK && names (key, "org.freedesktop.Notifications");
 +
++  *files_out = files;
++  *notifications_out = notifications;
++  return TRUE;
++}
++
++/* The words that it declares, in the order of the image's list
++ * (os/services/answers/words), whether this image asks about them or not. */
++GStrv
++flatpak_answers_declared (GKeyFile *metakey, GError **error)
++{
++  g_autoptr(GPtrArray) words = g_ptr_array_new_with_free_func (g_free);
++  gboolean files, notifications;
++
++  if (!declares (metakey, &files, &notifications, error))
++    return NULL;
++  if (notifications)
++    g_ptr_array_add (words, g_strdup ("notifications"));
++  if (files)
++    g_ptr_array_add (words, g_strdup ("files"));
++  g_ptr_array_add (words, NULL);
++  return (GStrv) g_ptr_array_free (g_steal_pointer (&words), FALSE);
++}
++
++/* Those of them that this image asks the person about. */
++static GStrv
++words_asked (FlatpakCeiling *ceiling, GKeyFile *metakey, GError **error)
++{
++  g_autoptr(GPtrArray) words = g_ptr_array_new_with_free_func (g_free);
++  gboolean files, notifications;
++
++  if (!declares (metakey, &files, &notifications, error))
++    return NULL;
 +  if (files && flatpak_ceiling_asks (ceiling, "files"))
 +    g_ptr_array_add (words, g_strdup ("files"));
 +  if (notifications && flatpak_ceiling_asks (ceiling, "notifications"))
@@ -963,10 +998,18 @@ index e29b77d..a8fd576 100644
        if (strcmp (value, CEILING_OPEN_ANY) == 0)
          {
 diff --git a/common/flatpak-installation.c b/common/flatpak-installation.c
-index 3a8c0ab..57b0859 100644
+index 3a8c0ab..070db1c 100644
 --- a/common/flatpak-installation.c
 +++ b/common/flatpak-installation.c
-@@ -186,9 +186,10 @@ flatpak_installation_get_no_interaction (FlatpakInstallation *self)
+@@ -27,6 +27,7 @@
+ #include <ostree.h>
+ #include <ostree-repo-finder-avahi.h>
+ 
++#include "flatpak-answers-private.h"
+ #include "flatpak-dir-private.h"
+ #include "flatpak-enum-types.h"
+ #include "flatpak-error.h"
+@@ -186,9 +187,10 @@ flatpak_installation_get_no_interaction (FlatpakInstallation *self)
  }
  
  /**
@@ -978,7 +1021,7 @@ index 3a8c0ab..57b0859 100644
   * @out_permissions: (out) (transfer full) (optional): what it gets on this machine
   * @out_refused: (out) (transfer full) (optional): what it asks for and does not get
   * @error: return location for a #GError
-@@ -197,15 +198,16 @@ flatpak_installation_get_no_interaction (FlatpakInstallation *self)
+@@ -197,15 +199,16 @@ flatpak_installation_get_no_interaction (FlatpakInstallation *self)
   * overrides and the ceiling, in the form of the metadata's own groups. Reads
   * local files only.
   *
@@ -999,7 +1042,7 @@ index 3a8c0ab..57b0859 100644
                                GKeyFile  **out_permissions,
                                GKeyFile  **out_refused,
                                GError    **error)
-@@ -213,7 +215,7 @@ flatpak_get_permissions_here (const char *app_id,
+@@ -213,7 +216,7 @@ flatpak_get_permissions_here (const char *app_id,
    g_autoptr(FlatpakContext) context = NULL;
    g_autoptr(FlatpakContext) refused = NULL;
  
@@ -1008,7 +1051,32 @@ index 3a8c0ab..57b0859 100644
    if (context == NULL)
      return FALSE;
  
-@@ -754,6 +756,7 @@ flatpak_installation_launch_full (FlatpakInstallation *self,
+@@ -231,6 +234,24 @@ flatpak_get_permissions_here (const char *app_id,
+   return TRUE;
+ }
+ 
++/**
++ * flatpak_get_words_declared:
++ * @metadata: the metadata of the app, installed or not
++ * @error: return location for a #GError
++ *
++ * Tells which of the words that a person can be asked about the app's package
++ * asks for: "notifications" and "files", in this order. The same on every
++ * machine: no override, no ceiling and no answer has a part in it.
++ *
++ * Returns: (transfer full) (array zero-terminated=1): the words, or %NULL on error
++ */
++char **
++flatpak_get_words_declared (GKeyFile *metadata,
++                            GError  **error)
++{
++  return flatpak_answers_declared (metadata, error);
++}
++
+ /**
+  * flatpak_get_default_arch:
+  *
+@@ -754,6 +775,7 @@ flatpak_installation_launch_full (FlatpakInstallation *self,
                          run_flags,
                          NULL,
                          NULL,
@@ -1017,10 +1085,10 @@ index 3a8c0ab..57b0859 100644
                          (const char * const *) run_environ,
                          &instance_dir,
 diff --git a/common/flatpak-installation.h b/common/flatpak-installation.h
-index 82d1490..ba60546 100644
+index 82d1490..ca8129f 100644
 --- a/common/flatpak-installation.h
 +++ b/common/flatpak-installation.h
-@@ -171,8 +171,9 @@ G_DEFINE_AUTOPTR_CLEANUP_FUNC (FlatpakInstallation, g_object_unref)
+@@ -171,12 +171,16 @@ G_DEFINE_AUTOPTR_CLEANUP_FUNC (FlatpakInstallation, g_object_unref)
  
  FLATPAK_EXTERN const char  *flatpak_get_default_arch (void);
  
@@ -1031,6 +1099,13 @@ index 82d1490..ba60546 100644
                                                            GKeyFile  **out_permissions,
                                                            GKeyFile  **out_refused,
                                                            GError    **error);
+ 
++FLATPAK_EXTERN char       **flatpak_get_words_declared (GKeyFile *metadata,
++                                                        GError  **error);
++
+ FLATPAK_EXTERN const char *const *flatpak_get_supported_arches (void);
+ 
+ FLATPAK_EXTERN GPtrArray *flatpak_get_system_installations (GCancellable *cancellable,
 diff --git a/common/flatpak-metadata-private.h b/common/flatpak-metadata-private.h
 index a5147f9..73ecd97 100644
 --- a/common/flatpak-metadata-private.h
@@ -1218,15 +1293,16 @@ index 3e5f725..b315777 100644
    'flatpak-auth.c',
    'flatpak-bundle-ref.c',
 diff --git a/doc/reference/flatpak-sections.txt b/doc/reference/flatpak-sections.txt
-index cad003d..eeddde7 100644
+index cad003d..975b3fe 100644
 --- a/doc/reference/flatpak-sections.txt
 +++ b/doc/reference/flatpak-sections.txt
-@@ -62,7 +62,7 @@ flatpak_installation_set_config_sync
+@@ -62,7 +62,8 @@ flatpak_installation_set_config_sync
  flatpak_installation_update_appstream_full_sync
  flatpak_installation_run_triggers
  flatpak_get_default_arch
 -flatpak_get_permissions_here
 +flatpak_get_permissions_with
++flatpak_get_words_declared
  flatpak_get_supported_arches
  flatpak_get_system_installations
  FlatpakProgressCallback
