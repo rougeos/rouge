@@ -1,5 +1,6 @@
 # T1887, a trial: the part once through behaviour.sh, then the check alone again and again.
 set -u
+if [ -z "${KIT_BUILT:-}" ]; then KIT_ADDON_FEATURES=test-hooks crates/node-host/build-addon.sh >/tmp/addon.log 2>&1 && cargo build --release -p vinput >>/tmp/addon.log 2>&1 || { tail -30 /tmp/addon.log; echo "FAIL build"; exit 1; }; fi
 bash packages/components/test/behaviour.sh --only graphics-drivers
 echo "part: exit $?"
 eval "$(tests/lib/session.sh start 1)"
