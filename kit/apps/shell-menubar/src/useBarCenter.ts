@@ -2,12 +2,7 @@
 // prototype's useBarCenter (T194) for what the bar shows, Caps Lock, the volume, the display's
 // brightness and the keyboard's light.
 //
-// - Rest: nothing under the bar.
-// - A change: the overlay's pill grows out of the bar with it. It stays 1.5 s after the last
-//   change of a level (the volume, a light), 2 s after words (Caps Lock), and at least 1 s at rest once
-//   out, then goes back.
-// - Another change while the pill shows: the same pill, its content changing in place (a new level
-//   moves, another kind cross-fades); the time starts again. Never two pills.
+// The rules of what is under the bar, and when, are useCenterRules'; this tells them of each change.
 //
 // Caps Lock is a state on the compositor's feed (@rouge-kit/shell-feed), the latest only: the first state
 // the bar reads is where it starts, not a change, and two presses within one of the feed's lines
@@ -50,22 +45,19 @@
 //
 // Without a feed (the canvas, a bar the compositor did not start) no key comes and Caps Lock does
 // not change; the volume still shows when changed elsewhere.
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef } from "react";
 import { controller } from "@rouge-kit/react";
 import { log } from "@rouge-kit/react/platform";
 import { brightnessStep, callService, lights, sound, useSystemValue, useSystemWrite, type Light } from "@rouge-kit/system";
-import { LIGHT_STEP_BPS, OVERLAY_GROW, OVERLAY_REST_MS, VOLUME_STEPS, overlayStay, type SystemChange } from "./overlay.ts";
+import { LIGHT_STEP_BPS, VOLUME_STEPS } from "./overlay.ts";
 import { watchCapsLock, watchSystemKeys, type SystemKey } from "@rouge-kit/shell-feed";
+import { useCenterRules, type CenterRules } from "./useCenterRules.ts";
 
 //
 // Types.
 //
 
-export interface BarCenterController {
-  /** The change the pill shows; kept while it goes back, so that its content leaves with it. */
-  readonly change: SystemChange | undefined;
-  readonly isOverlayShown: boolean;
-}
+export type BarCenterController = Omit<CenterRules, "show">;
 
 /** The default output, with its volume and mute known. */
 interface Heard {
@@ -104,9 +96,8 @@ const LIGHT_KEYS: Partial<Record<SystemKey, { readonly light: Light; readonly by
 // Controller.
 //
 
-export const useBarCenter = controller(function useBarCenter(): BarCenterController {
-  const [change, setChange] = useState<SystemChange | undefined>(undefined);
-  const [isOverlayShown, setOverlayShown] = useState(false);
+export const useBarCenter = controller(function useBarCenter(hasNowPlaying: boolean, isPanelWanted: boolean): BarCenterController {
+  const { show, ...center } = useCenterRules(hasNowPlaying, isPanelWanted);
   const output = useSystemValue(sound.output);
   const write = useSystemWrite(sound.output);
   // The output with its volume and mute both known; otherwise none, and the keys do nothing.
@@ -115,29 +106,11 @@ export const useBarCenter = controller(function useBarCenter(): BarCenterControl
     () => (value?.isPresent && value.volume !== undefined && value.isMuted !== undefined ? { name: value.name, volume: value.volume, isMuted: value.isMuted } : undefined),
     [value],
   );
-  const pill = useRef({ isShown: false, shownAt: 0, hide: undefined as ReturnType<typeof setTimeout> | undefined });
   const known = useRef<Heard | undefined>(undefined);
   const aim = useRef<Aim | undefined>(undefined);
   // What a key acts on: the output read back and the write, as of the last render.
   const latest = useRef({ present, set: write.set });
   latest.current = { present, set: write.set };
-
-  const show = (next: SystemChange) => {
-    const p = pill.current;
-    const now = Date.now();
-    setChange(next);
-    if (!p.isShown) {
-      p.isShown = true;
-      p.shownAt = now;
-      setOverlayShown(true);
-    }
-    clearTimeout(p.hide);
-    const until = Math.max(now + overlayStay(next), p.shownAt + OVERLAY_GROW.duration + OVERLAY_REST_MS);
-    p.hide = setTimeout(() => {
-      p.isShown = false;
-      setOverlayShown(false);
-    }, until - now);
-  };
 
   // Caps Lock, from the feed.
   useEffect(() => {
@@ -149,10 +122,7 @@ export const useBarCenter = controller(function useBarCenter(): BarCenterControl
       isKnown = isOn;
     });
     isKnown = caps.now;
-    return () => {
-      caps.stop();
-      clearTimeout(pill.current.hide);
-    };
+    return () => caps.stop();
   }, []);
 
   // The volume and the mute as read back: a change on the same output shows.
@@ -233,7 +203,7 @@ export const useBarCenter = controller(function useBarCenter(): BarCenterControl
     () =>
       watchSystemKeys((key: SystemKey) => {
         const { present: o, set } = latest.current;
-        if (o === undefined || LIGHT_KEYS[key] !== undefined) {
+        if (o === undefined || (key !== "volumeUp" && key !== "volumeDown" && key !== "mute")) {
           return;
         }
         const now = Date.now();
@@ -267,5 +237,5 @@ export const useBarCenter = controller(function useBarCenter(): BarCenterControl
     [],
   );
 
-  return { change, isOverlayShown };
+  return center;
 });
