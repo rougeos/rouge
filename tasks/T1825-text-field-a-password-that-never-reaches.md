@@ -5,7 +5,7 @@ status: in-progress
 owner: t1825-password-field
 area: kit
 created: 2026-12-26
-updated: 2026-12-27T07:09Z
+updated: 2026-12-27T08:15Z
 parent: T1813
 ---
 
@@ -163,3 +163,9 @@ It is needed before Settings can change a password. The base builds other parts 
 - 2026-12-27T06:34Z Both outside readers have read the second piece again. Most of the repairs hold. Five small points are left, and a few lines of the checks; the agent has the list.
 - 2026-12-27T06:39Z The second reading of piece 2 is in, with a small round of work: repairs, checks that say more, two sentences for the page. Being built on kit/t1825-calls.
 - 2026-12-27T07:09Z Piece 2: the round after the second reading is built (6d86dcecf), green on both machine types (gh-52070711031, gh-52070723024). Main with the thirty-eighth version is merged, c54c2db93; the check on that head and the faults are running.
+- 2026-12-27T07:32Z Piece 2 handed in: kit/t1825-calls at 2a519c14e, with main's thirty-eighth version merged.
+  - The last code, adb98a61c, is green on both machine types (gh-52073937845, gh-52073948384); after it only comments and the page changed.
+  - A small part of it stands alone on kit/t1825-held at 128f8f6b6, for the next version.
+  - Not run: the whole workflow, the real accounts service, and the model where the app's code runs on the drawing thread.
+- 2026-12-27T07:34Z Piece 2 is handed in and accepted (kit/t1825-calls 2a519c14e): the third outside reading left nothing in the code, both types are green, every guard was seen to fail when broken. It goes into the thirty-ninth version together with T1830's calls.
+- 2026-12-27T08:15Z The password calls are on main (ae8d13980, piece 2): an app of ours sends what was typed to our service without reading it. Left: Settings' own password page.

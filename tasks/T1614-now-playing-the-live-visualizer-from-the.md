@@ -5,7 +5,7 @@ status: in-progress
 owner: t1614-visualizer
 area: kit
 created: 2026-12-26
-updated: 2026-12-26T14:14Z
+updated: 2026-12-27T08:15Z
 blocked: Waiting: the helper's part (622a404ae) for kit-coordinator to land; the feed's 'away' for T1516 and T426; the bar's drawing for T555's look.
 parent: T555
 ---
@@ -44,3 +44,6 @@ The desktop's own helper program reads what the computer plays, turns it into a 
 - 2026-12-26T13:59Z Nothing running: step 2's helper part was reported to kit-coordinator and waits there.
 - 2026-12-26T14:14Z The helper's half is on main in 49a01ff0a: what the computer plays as a few numbers, some twenty times a second, only while something asks. The bar's half waits for the look (T555, with the owner).
 - 2026-12-26T14:14Z The helper's part is on main (the twenty-seventh build, 49a01ff0a). The bar's half still waits for T555's look; the feed's 'away' for T1516 and T426.
+- 2026-12-27T07:24Z Woken for the bar's half: T555's look is on main with the thirty-eighth desktop version. First a short plan, then the bars that move, their checks and their cost.
+- 2026-12-27T07:25Z Plan sent for the bar's half: sound.levels.4 asked only while the bars are seen, playing, unlocked, not muted, motion not reduced; no new feed word needed.
+- 2026-12-27T08:15Z The thirty-ninth version of the desktop is on main (ae8d13980). This piece is planned for the fortieth.

@@ -5,7 +5,7 @@ status: in-progress
 owner: t1592-press
 area: kit
 created: 2026-12-26
-updated: 2026-12-27T06:48Z
+updated: 2026-12-27T08:15Z
 preview: canvas kit/t1592-press: Press feedback (compare)
 ---
 
@@ -100,3 +100,9 @@ What is settled already and stays: nothing changes on hover; a menu opens at onc
 - 2026-12-27T05:19Z Compositor part written (b8333d413): finish in rouge_popup_exit_v1 version 2, with its checks; building and checking: gh-52061908227.
 - 2026-12-27T05:56Z Menu blink, state: compositor finish (kit/t1592-menu-blink, checks green; 6 of 10 faults seen red, 4 sharpened and rerunning). Framework side written and pushed: unit tests, typecheck, backend and clippy green; the driving check menu-blink and the menu parts are running.
 - 2026-12-27T06:48Z Menu blink: the .key check failed because a menu opened by a click leaves no focus to give back; it now opens the menu from the keyboard (8dab23e61). Running the framework checks with six faults put back one at a time, hosted. Compositor rerun still out.
+- 2026-12-27T07:16Z Compositor half green on the 38th (head b36254ce0; gh-52072979845: clippy, 470 unit tests, popup checks). A popup refused from a finished menu was still given the grab it asked for; repaired and seen red first. Head and range sent to the coordinator.
+- 2026-12-27T07:27Z Framework half at 10260de91: unit tests, typecheck and clippy green (gh-52073991439). The blink check is green but for one line: in a menu in its own surface, a Space right after Return does not reopen the menu. Trialling whether main does the same. The 50 ms fallback alone was not caught by its check; trying it apart.
+- 2026-12-27T07:34Z Both outside readings of the compositor's half are in, with work: seven points in the code, two in the words, six checks to be made sharper. The author has them. The framework's half was read whole and its shape is right. It goes into the fortieth version if it is not ready for the thirty-ninth.
+- 2026-12-27T07:39Z The outside readings of the compositor half are repaired on the branch, checks running with each repair taken out. The lost key in a popup surface's menu happens on main too, with no blink (gh-52075055199). Two blink checks that could not fail are replaced.
+- 2026-12-27T08:10Z After the merge of the 38th: compositor repairs rerun (the first run's check hung the probe), required behavior parts on arm64 and x86_64 and unit tests running on 66adae76f's framework code.
+- 2026-12-27T08:15Z The thirty-ninth version of the desktop is on main (ae8d13980). This piece is planned for the fortieth.

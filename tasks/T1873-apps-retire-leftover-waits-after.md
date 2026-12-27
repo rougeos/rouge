@@ -5,7 +5,7 @@ status: done
 owner: apps coordinator
 area: apps
 created: 2026-12-27
-updated: 2026-12-27T06:52Z
+updated: 2026-12-27T08:25Z
 parent: T118
 ---
 
@@ -54,6 +54,31 @@ Check which background jobs still serve current work when memory pressure delays
   - The warning cleared before the job ended. By 06:50 UTC the VM helper’s footprint was 4.0 GiB. The 42 shared listeners used about 650 MiB. No stalled job found. Compare the next real unpack with the soft threshold.
 - 2026-12-27T06:52Z Two finished Kit jobs appeared live at 06:51 UTC because their recorded process numbers were in use again. One belonged to an active Kit listener, the other to a different program. Neither old job occupied memory. I verified the programs and listener names, left both running and alerted Kit.
   - A listener entry alone is insufficient evidence for cleanup. All four current Apps subscriptions matched their programs and names.
+- 2026-12-27T07:07Z A Files trial stopped before starting at the host’s warning level at 07:04 UTC. By 07:04:48 swap writes had increased by 2.83 GiB since 06:58. Pressure was normal again and writes held steady through 07:06:41. The trial then passed.
+  - OS identified an older test disk builder for T1980. I found no 6 GiB threshold in effect. OS will use the updated builder on its remaining branches before unpacking the next image. The comparison with the threshold remains pending.
+- 2026-12-27T07:13Z At 07:12 UTC 38 shared listeners used about 609 MiB combined, including compressed memory. Both Apps subscription pairs were listening. The running virtual machine shared its parent with an active test in the heavy queue. Pressure was normal. No further cleanup indicated.
+- 2026-12-27T07:16Z At 07:13 UTC the first virtual machine lost its parent when T1980 ran again. The new job had another overlay and firmware file under the same names. The old machine retained 2,379 MiB, mostly compressed. I sent the file and process checks to OS for confirmation before it stops anything.
+  - The Mac file event service used about one core and 4.2 GiB through 07:16 UTC. I am checking whether it subsides when the short-lived clients leave. The operating system owns that service.
+- 2026-12-27T07:20Z OS confirmed the first T1980 machine was abandoned and stopped it. I verified both processes had gone by 07:17 UTC. The second ended on its own. OS asked that repeated tests stop the earlier machine first.
+  - At 07:19 the host was at normal pressure. The file event service was still using a core. The count of new clients without a bundle identifier fell from 1,079 in five minutes to zero during a later 45 seconds. This does not establish a cause. I asked OS and Kit about file watches.
+- 2026-12-27T07:22Z Kit identified a short round of local tests that follow file changes. These had finished before the file event service settled. OS reported no local file subscriptions from its tests. Kit will avoid overlapping its checks with heavy jobs.
+  - Spotlight returned over 105,000 Rust files under the build folder. Excluding that folder is a possibility. No setting changed and the effect is unknown. By 07:22 UTC the file event service was down to 1.3 percent CPU with a footprint of about 4.3 GiB. Pressure was normal and the swap-out count had held steady for nine minutes.
+- 2026-12-27T07:30Z Between 07:23:00 and 07:27:51 UTC the host wrote 489,023 more 16 KiB pages to swap, about 7.46 GiB. Swap in use rose by 2,389 MiB. Pressure was normal again at the second reading.
+  - OS confirmed T1759 unpacked two images without a threshold while a 6 GiB test VM started. Mac reported no local image work. OS is limiting the T1759 work to one unpack at a time under a 6 GiB soft threshold. Its effect remains unmeasured.
+- 2026-12-27T07:47Z A five-minute Spotlight query returned 7,520 recently created entries under the build folder. A single new Files worktree accounted for 7,373. The Mac indexers reached 423 percent CPU during that interval. The sample cannot attribute all of their work to this checkout.
+  - In a disposable linked checkout of d99b044b4 I asked Git for just Files and the local tools. It wrote 155 of 6,853 tracked files. After staging the T1895 change only those two files differed and all paths remained in the tree.
+  - I shared the commands with the other five coordinators. This reduces the number of files created for a narrow hosted check. No indexing preference or live checkout changed. The effect on memory is unmeasured.
+- 2026-12-27T08:08Z From 08:04:53 to 08:07:41 UTC the Mac wrote 332,140 more 16 KiB pages to swap, about 5.07 GiB. Pressure reached warning then returned to normal. At 08:08:22 the file event service held 2.34 GiB resident. I left that system service alone.
+  - OS confirmed the account tests were advancing and no OS image unpack ran then. The root test fell from a 3.09 GiB peak to 32 MiB. Its whole session peaked at 6.43 GiB. At 08:08:22 the shared Linux VM had 2.7 GiB used and 8.4 GiB in buffers and cache. The host helper had 9.86 GiB resident and fell to 3.07 GiB eight seconds later. This does not identify a single cause. Asked OS about a measured soft limit for large tests.
+- 2026-12-27T08:10Z OS agreed to apply a 6 GiB soft threshold to the next root tests for T1813, T178 and T898. Its effect has yet to be measured. The swap-out count stayed flat from 08:07:41 to 08:09:57 UTC. Both Apps subscriptions and both backup subscriptions were active.
+- 2026-12-27T08:11Z Between 08:09:57 and 08:10:51 UTC the Mac wrote another 1.95 GiB to swap. At 08:11:35 the swap-out counter was unchanged and pressure was normal. The agreed threshold applies to future tests.
+- 2026-12-27T08:12Z Two Mac memory snapshots ten seconds apart at 08:12 UTC agreed. Twenty task listeners used 612 MiB in total and 23 message listeners about 36 MiB, measured with top’s MEM column. Both pairs of Apps subscriptions were active. The total is down from 4.3 GiB at the first check, including changes in active work across all areas.
+- 2026-12-27T08:22Z OS found a 26-minute stall in T178. Both locks now reject a missing flock immediately. The restarted test made progress. Its group and both ancestors showed no memory threshold even though one had been requested. The session peaked at 6.42 GiB.
+  - The host wrote 7.48 GiB to swap between 08:13:01 and 08:19:45 UTC, with a warning at 08:18. Several jobs overlapped. This does not identify one source.
+  - OS confirmed that switching to root had started a separate session. I read the new launcher. It applies MemoryHigh to the session and reports its peak. OS tested it through two switches to root and a timeout. The next large test will show its effect under load.
+- 2026-12-27T08:24Z The Mac wrote 6.1 GiB to swap in 52 seconds from 08:22:21 UTC. At the warning the Linux VM helper accounted for 22 GiB in top, including 20 GiB compressed. A native build, an OS test and a virtual machine were running. I asked Kit and OS to separate large jobs when possible.
+  - I flagged the idle T1980 guest to OS. It held 1.7 GiB, mostly compressed. I confirmed it had exited by 08:24:31. Pressure was normal. At 08:24:39 the Linux helper measured about 9 GiB. The effect of the new session threshold on a full run remains unmeasured.
+- 2026-12-27T08:25Z Timing correction to the preceding entry. The first 52 seconds accounted for 5.93 GiB. The full minute to 08:23:21 accounted for 6.13 GiB. The host wrote no further pages to swap between 08:24:08 and 08:25:03.
 
 ## Result
 
