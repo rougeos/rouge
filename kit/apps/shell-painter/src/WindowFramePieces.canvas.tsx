@@ -28,7 +28,8 @@ const MIDDLE = 32;
 const RADIUS = 18;
 const CONTROL = 20;
 const CONTROL_START = 9;
-const TITLE_INSET = 81;
+const TITLE_INSET = 72;
+const TITLE_END = 12;
 
 /** The shadow's size as the compositor asks it, in points: the largest reach, and for the active
  *  window how much of the window is inside each corner and the room for its blur's end. */
@@ -170,7 +171,7 @@ async function paintFrame(appearance: Appearance, scale: number, isActive: boole
     await ask("Close, hover", { piece: "button", width: CONTROL, height: CONTROL, button: "close", look: "hover" });
     await ask("Close, pressed", { piece: "button", width: CONTROL, height: CONTROL, button: "close", look: "pressed" });
   }
-  const titleWidth = WINDOW.width - 2 * TITLE_INSET;
+  const titleWidth = WINDOW.width - TITLE_INSET - TITLE_END;
   const titlePiece = await ask("Title", { piece: "title", width: titleWidth, height: BAR, isActive, title });
   const mask = await ask("Corner mask", { piece: "cornerMask", width: RADIUS, height: RADIUS, radius: RADIUS });
   // The shadow at the size the compositor asks it at (`shadow_key`, desktop/compositor/src/frames.rs):
