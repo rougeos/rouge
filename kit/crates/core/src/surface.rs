@@ -203,10 +203,19 @@ pub enum Input {
     Focus { on: bool },
 }
 
+/// Comes with a frame whose pixels the producer lends for longer than the call, and is dropped when
+/// nothing reads them any more: after a newer frame took its place and the graphics card is done
+/// with it, or at once for a frame that is copied or cannot be shown. Then the producer may draw into
+/// them again. Any thread drops it, also from within [`SurfaceHost::present`], so its `drop` waits for
+/// nothing that the caller of `present` holds.
+pub type Lent = Box<dyn Send>;
+
 /// What a backend gives a producer for one surface. Methods may be called from any thread.
 pub trait SurfaceHost: Send + Sync {
-    /// Shows a frame. The handle is valid during the call only (see [`FrameHandle`]).
-    fn present(&self, layer: Layer, frame: Frame<'_>);
+    /// Shows a frame. The handle is valid during the call only (see [`FrameHandle`]). Without `lent`
+    /// so are the pixels, as far as the producer says; a backend that reads them later may then
+    /// read what the producer has drawn since.
+    fn present(&self, layer: Layer, frame: Frame<'_>, lent: Option<Lent>);
     /// Where the popup picture goes, in the surface's points, or `None` to hide it.
     fn popup(&self, rect: Option<[f32; 4]>);
     /// The pointer shape over the surface.

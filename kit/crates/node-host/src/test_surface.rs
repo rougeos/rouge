@@ -20,7 +20,7 @@ impl SurfaceClient for Painter {
         eprintln!("kit: test surface {} told {} by {} at {}", self.source, size.width, size.height, size.scale);
         let (width, height) = size.pixels();
         let data = self.bgra.repeat(width as usize * height as usize);
-        self.host.present(Layer::Main, Frame { handle: FrameHandle::Bgra { data: &data, stride: width * 4 }, width, height, alpha: Alpha::Opaque });
+        self.host.present(Layer::Main, Frame { handle: FrameHandle::Bgra { data: &data, stride: width * 4 }, width, height, alpha: Alpha::Opaque }, None);
     }
 
     fn input(&self, _input: Input) {}

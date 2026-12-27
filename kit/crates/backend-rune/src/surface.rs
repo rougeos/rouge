@@ -14,8 +14,8 @@
 //!   format and modifier it can sample is drawn straight from the producer's buffer, with no
 //!   copy, and it holds the buffer until the next frame replaces it; others are copied into a
 //!   pool of its own when first drawn. Either way the buffer is read after `present` has
-//!   returned, so a producer that lends it for the call only (the Embedded Framework) may write
-//!   into it while we still read (docs/proposals/web-view-frames.md).
+//!   returned: until the frame's `Lent` is dropped. A producer that lends it for the call only (the
+//!   Embedded Framework) may write into it while we still read (docs/proposals/web-view-frames.md).
 //! - Anywhere: pixels in memory are uploaded.
 //!
 //! Resizing: the element draws the frame at one texel per device pixel from its top-left
@@ -33,7 +33,7 @@ use std::collections::HashMap;
 use std::sync::{Arc, Mutex, OnceLock};
 
 use kit_core::NodeId;
-use kit_core::surface::{self as ks, Alpha, Frame, FrameHandle, Input, Layer, SurfaceClient, SurfaceHost, SurfaceSize};
+use kit_core::surface::{self as ks, Alpha, Frame, FrameHandle, Input, Layer, Lent, SurfaceClient, SurfaceHost, SurfaceSize};
 use rune::native_surface::{ByteFrame, ColorInfo, Format};
 use rune::{Align, El, NativeSurface, SurfaceFit, Tx, el};
 
@@ -210,7 +210,7 @@ impl RuneSurface {
 }
 
 impl SurfaceHost for RuneSurface {
-    fn present(&self, layer: Layer, frame: Frame<'_>) {
+    fn present(&self, layer: Layer, frame: Frame<'_>, lent: Option<Lent>) {
         let target = match layer {
             Layer::Main => &self.main,
             Layer::Popup => &self.popup,
@@ -231,12 +231,12 @@ impl SurfaceHost for RuneSurface {
         };
         let r = match frame.handle {
             #[cfg(target_os = "macos")]
-            FrameHandle::IoSurface(ptr) => macos::push(target, ptr, id),
+            FrameHandle::IoSurface(ptr) => macos::push(target, ptr, id, lent),
             FrameHandle::Bgra { data, stride } => push_bytes(target, data, stride, frame.width, frame.height, id),
             #[cfg(target_os = "linux")]
             FrameHandle::Dmabuf { fourcc, modifier, planes } => {
                 let mut imports = self.imports[(layer == Layer::Popup) as usize].lock().unwrap();
-                linux::push(target, &mut imports, fourcc, modifier, planes, [frame.width, frame.height], id)
+                linux::push(target, &mut imports, fourcc, modifier, planes, [frame.width, frame.height], id, lent)
             }
             #[allow(unreachable_patterns)]
             _ => Err("this platform cannot show that kind of frame".to_string()),
@@ -349,7 +349,7 @@ mod macos {
         *C.get_or_init(|| std::env::var("KIT_SURFACE_COPY").is_ok_and(|v| v == "1"))
     }
 
-    pub(super) fn push(target: &NativeSurface, ptr: *mut c_void, id: u64) -> Result<(), String> {
+    pub(super) fn push(target: &NativeSurface, ptr: *mut c_void, id: u64, lent: Option<Lent>) -> Result<(), String> {
         if ptr.is_null() {
             return Err("null IOSurface".into());
         }
@@ -373,7 +373,7 @@ mod macos {
         };
         // SAFETY: as above; `held` keeps it alive and in use.
         let surface = unsafe { &*ptr.cast::<IOSurfaceRef>() };
-        let pb = PixelBuffer::from_io_surface(surface, ColorInfo::default())?.on_release(move || drop(held));
+        let pb = PixelBuffer::from_io_surface(surface, ColorInfo::default())?.on_release(move || drop((held, lent)));
         target.push(pb, id)
     }
 
@@ -543,10 +543,14 @@ mod linux {
         }
     }
 
-    pub(super) fn push(target: &NativeSurface, imports: &mut Imports, fourcc: u32, modifier: u64, planes: &[ks::DmabufPlane], size: [u32; 2], id: u64) -> Result<(), String> {
+    #[allow(clippy::too_many_arguments, reason = "the parts of one frame, taken apart by its one caller")]
+    pub(super) fn push(target: &NativeSurface, imports: &mut Imports, fourcc: u32, modifier: u64, planes: &[ks::DmabufPlane], size: [u32; 2], id: u64, lent: Option<Lent>) -> Result<(), String> {
         let buffer = imports.buffer(fourcc, modifier, planes, size)?;
         // No fence: the engine hands a frame over once its own drawing into it has finished.
-        let frame = Dmabuf::new(buffer).on_read(|read| {
+        // The renderer calls this when it has read the frame, and drops it uncalled for a frame that it
+        // never drew: `lent` goes with it either way.
+        let frame = Dmabuf::new(buffer).on_read(move |read| {
+            drop(lent);
             if let Err(e) = read {
                 eprintln!("kit: surface frame not read: {e}");
             }
@@ -593,6 +597,38 @@ mod linux {
             }
             get(&a, [64, 32]);
             assert_eq!(imports.0.len(), 1, "another size drops the buffers of the old one");
+        }
+
+        /// Without a window nothing is drawn, so these are the frames that the renderer never reads;
+        /// one that it did read is seen by the web view's own checks (tests/tools/web-probe).
+        #[test]
+        fn a_frame_is_lent_until_nothing_reads_it() {
+            use std::sync::mpsc::{Receiver, channel};
+            let s = super::super::get("lent");
+            let (file, other) = (memory(64 * 64 * 4), memory(64 * 64 * 4));
+            let show = |f: &File, layer: Layer, stride: u32| {
+                let (lent, back) = channel::<()>();
+                let planes = [ks::DmabufPlane { fd: f.as_raw_fd(), offset: 0, stride }];
+                let handle = FrameHandle::Dmabuf { fourcc: 0x3432_5241, modifier: 0, planes: &planes };
+                s.present(layer, Frame { handle, width: 64, height: 64, alpha: Alpha::Premultiplied }, Some(Box::new(lent)));
+                back
+            };
+            // Nobody sends: the channel is closed when the frame's end of it is dropped.
+            let is_back = |back: &Receiver<()>| back.try_recv() == Err(std::sync::mpsc::TryRecvError::Disconnected);
+            let first = show(&file, Layer::Main, 64 * 4);
+            let popup = show(&file, Layer::Popup, 64 * 4);
+            assert!(!is_back(&first), "the newest frame is still ours");
+            let second = show(&other, Layer::Main, 64 * 4);
+            assert!(is_back(&first) && !is_back(&second), "a newer one took its place");
+            assert!(!is_back(&popup), "but not that of the other layer");
+            s.popup(None);
+            assert!(is_back(&popup), "hidden");
+            assert!(is_back(&show(&file, Layer::Main, 1)), "one that cannot be shown is back at once");
+            assert!(!is_back(&second), "and changes nothing");
+            let (lent, back) = channel::<()>();
+            let handle = FrameHandle::Bgra { data: &[0; 4], stride: 4 };
+            s.present(Layer::Main, Frame { handle, width: 1, height: 1, alpha: Alpha::Premultiplied }, Some(Box::new(lent)));
+            assert!(is_back(&back) && is_back(&second), "memory is copied within the call");
         }
     }
 }

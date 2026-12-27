@@ -52,7 +52,7 @@ struct Tap {
 }
 
 impl SurfaceHost for Tap {
-    fn present(&self, layer: Layer, frame: Frame<'_>) {
+    fn present(&self, layer: Layer, frame: Frame<'_>, lent: Option<ks::Lent>) {
         let now = Instant::now();
         {
             let mut l = self.log.0.lock().unwrap();
@@ -67,7 +67,7 @@ impl SurfaceHost for Tap {
             }
         }
         self.log.1.notify_all();
-        self.inner.present(layer, frame)
+        self.inner.present(layer, frame, lent)
     }
     fn popup(&self, rect: Option<[f32; 4]>) {
         self.inner.popup(rect)
