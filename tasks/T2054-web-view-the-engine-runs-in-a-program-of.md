@@ -5,7 +5,7 @@ status: in-progress
 owner: t2054-engine-program
 area: kit
 created: 2026-12-27
-updated: 2026-12-27T18:20Z
+updated: 2026-12-27T18:51Z
 ---
 
 ## Goal
@@ -106,3 +106,5 @@ Nothing of Chromium is compiled here. If pictures or keys arrive clearly later t
 - 2026-12-27T18:18Z Both outside readings and the coordinator's are judged; the list of what is to change before it merges went to the agent. The component and its package are read and accepted. After the repairs it is read once more. The notice for a stopped page gets a small design round of its own later.
 - 2026-12-27T18:20Z The readings of the line, the program and the package are in. The shape stays; a list of repairs comes before it merges, in commits by theme. Then the checks of the line and the program once more on both processors, and one whole run of the branch.
   - Hosted jobs on a Mac have their own branch, `kit/hosted-mac-job` (`3b42c4136`), to land by itself: tried on a Mac and on Linux (gh-52151178829, gh-52151186282).
+- 2026-12-27T18:51Z What the readings asked for is in the works, theme by theme, each a commit of its own on the branch: whose number a question has and what a page leaves behind; how long a text is on the line; a start that nobody waits for; a surface that is one producer's at a time; the line's room; a picture's files and a view's size.
+  - None of it is verified yet: the first two jobs were red on the checks' own mistakes and one line that did not compile (gh-52153046589, gh-52153853156), which are repaired. Running now: gh-52154552659, gh-52154566122 and the one for the newest commits.

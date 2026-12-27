@@ -5,7 +5,7 @@ status: in-progress
 owner: t1927-agents-desktop
 area: kit
 created: 2026-12-27
-updated: 2026-12-27T18:01Z
+updated: 2026-12-27T18:49Z
 parent: T2057
 ---
 
@@ -41,3 +41,7 @@ The piece that draws one window alone is the same that an agent's own desktop ne
   - Firefox and Chromium, each in its sandbox, show a window that our compositor draws, in plain memory on the build machine.
   - A picture that was left out is made up for within 100 ms, also when nothing changes after it.
   - A hosted job tries buffers made on a card of the kernel's own (runs 52145953496, 52147861352: red, each a fault of the trial's own, repaired); it also makes the pack for a real machine.
+- 2026-12-27T18:49Z Buffers made on a card work with the kernel's virtual card, on both processors: a program of ours reads all nine kinds of picture (hosted jobs 52152659211 and 52152664886, green).
+  - Two faults of the trial, seen red and repaired: a picture was handed on before it was finished where the painter gives no fence, and a window that is covered or on another desktop was not shown.
+  - Firefox and Chromium show the window in plain memory on the build machine, which has no card.
+  - The packs for a real machine are ready and with the coordinator: one for the cost, one for the browsers. No figure from a real card exists yet.

@@ -5,7 +5,7 @@ status: in-progress
 owner: t1796-command-key
 area: kit
 created: 2026-12-27
-updated: 2026-12-27T18:43Z
+updated: 2026-12-27T18:46Z
 ---
 
 ## Goal
@@ -27,3 +27,5 @@ The rule is `app_folders`, which the framework's core and the desktop's helper b
 ## Log
 
 - 2026-12-27T18:43Z started
+- 2026-12-27T18:46Z Folders in the order image, installed apps, the person's own, in app_folders (core and helper). Commit 3d7ff3856 on kit/t2164-installed-entry; T2124's check in 54f6138a9. One hosted job runs the checks and puts the faults back.
+- 2026-12-27T18:46Z The settings and file dialogs' portal reads entries by an order of its own: it follows the same rule, on the same branch.

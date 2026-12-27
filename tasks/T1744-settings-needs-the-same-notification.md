@@ -5,8 +5,7 @@ status: in-progress
 owner: t1744-answers
 area: kit
 created: 2026-12-26
-updated: 2026-12-27T18:35Z
-blocked: the run on a TEST image (OS), and a change signal in the base's service
+updated: 2026-12-27T19:04Z
 parent: T1733
 ---
 
@@ -66,3 +65,6 @@ Example. Settings reads an app’s answer. The app is removed and reinstalled be
   - It has the new number before the reply of a Save or a Forget that changed something. A refused call leaves it as it is.
   - It goes when the service starts again and at a sign-out; the next Read brings it back.
   - The whole text is at the head of com.rougeos.Answers.varlink.
+- 2026-12-27T19:03Z unblocked
+- 2026-12-27T19:03Z The base's change signal is public on base/first-dialog. The source that follows it is given to the agent that wrote the reader.
+- 2026-12-27T19:04Z Following the saved answers: branch kit/t1744-follow-answers from origin/main; plan sent to the coordinator, waiting for the answer.

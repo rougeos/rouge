@@ -5,7 +5,7 @@ status: in-progress
 owner: t1887-start-crash
 area: kit
 created: 2026-12-27
-updated: 2026-12-27T18:39Z
+updated: 2026-12-27T19:01Z
 parent: T426
 ---
 
@@ -69,3 +69,6 @@ The same test passed with the same desktop in the full run before it (5201786795
 - 2026-12-27T18:18Z Plan answered: first a check that is red every time, then the loader's own switch that never closes a driver. The app's code does not wait for the drawing, which would cost every start time. What a program started by an app inherits, and which loader a Flatpak app uses, are checked too.
 - 2026-12-27T18:23Z Check written (a refusing driver of ours with a fork handler; an app that starts programs from its first line). First run 52151071078 judged nothing: with no graphics card the renderer never opens Vulkan, and the check said so (driver asked 0 times). The check now takes the GPU from the start. Repair committed: the loader is loaded with its no-closing switch set, before the app's thread, and the switch is taken out again. Job running: check against main's sources then against the repair, the loaders, start times.
 - 2026-12-27T18:39Z Run 52151925195, both built on one runner: the check against main's sources red 10 of 10 (the app dies at its first program start), against the repair red 0 of 10. The container's loader (1.4.341) closes the driver 4 times without the switch and 0 with it. Start medians of 20: first frame unchanged; resident memory +0.3 MB on the CPU painter, +21.5 MB on the GPU one through the loader (lavapipe, this container), to be broken down by file. A follow-up run is measuring that, the Flatpak runtime's loader and the slow-constructor trial.
+- 2026-12-27T18:59Z The switch's memory is read: 22 MB more resident on the graphics path with the test container's drivers, of which 21 are the drivers' own files that apps share, and about 4.6 are an app's own. Accepted.
+- 2026-12-27T19:01Z Coordinator (#14029) accepted the memory cost and the switch. Merged kit/t2140-shorter-framework (32f61f7cd); the part is in shard 6, the shortest by that branch's run (738 s). Image and Flatpak runtime 26.08 both carry loader vulkan-sdk-1.4.357. Slow-constructor trial: not red, 0 programs started during the driver's 300 ms set-up in 5 runs (the app's first program starts after it), so the window was not reached, which is not the same as safe. Hand-in checks running (52156463434).
+- 2026-12-27T19:01Z Seen in the real Flatpak runtime (run 52156245994): Platform 26.08's own libvulkan 1.4.357, read from Flathub, closes the refusing driver 4 times without the switch and 0 with it, and says 'library unloading is disabled'. The image pins the same loader version (vulkan-sdk-1.4.357.0); its own build was not run.
