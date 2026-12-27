@@ -439,6 +439,9 @@ impl<'a> Volume<'a> {
         if !matches!(place, Place::Number(mount, ..) if mount == self.mount) {
             return Err(IdentityError::Unavailable(Unavailable::OtherMount));
         }
+        if matches!(super::sys::file_system(fd), Ok(MSDOS | EXFAT)) {
+            return Ok((place, None));
+        }
         Ok((place, Some(pin)))
     }
 

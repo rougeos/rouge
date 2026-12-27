@@ -298,9 +298,6 @@ fn copy(
     }
     let before = facts(&source)?;
     control.total.store(before.len(), Ordering::Relaxed);
-    if is_refused(to_directory.as_raw_fd(), &name) {
-        return Err(CopyError::NameRefused(Which::Destination));
-    }
     // Asked before anything is copied, for a quick answer; the end decides.
     match stat_at(to_directory.as_raw_fd(), &name) {
         Ok(stat) => {
@@ -405,6 +402,7 @@ fn refused(e: io::Error) -> CopyError {
     match e.raw_os_error() {
         Some(libc::EEXIST) => CopyError::Exists(None),
         Some(libc::ENOSPC | libc::EDQUOT) => CopyError::NoSpace,
+        Some(libc::EIO) => CopyError::Other(Side::Source, e),
         _ => CopyError::Other(Side::Destination, e),
     }
 }
