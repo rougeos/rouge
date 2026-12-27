@@ -427,7 +427,8 @@ test("two threads that open a damaged one at once lose nothing that either wrote
       const theirs = answer();
       Atomics.store(gate, 0, round);
       Atomics.notify(gate, 0);
-      for (const until = performance.now() + (round % 10) * 0.3; performance.now() < until; );
+      // Every fourth round both begin together.
+      for (const until = performance.now() + (round % 4) * 0.3; performance.now() < until; );
       const opened = await LiveDb.openState("windows.sqlite");
       opened.db?.run("CREATE TABLE IF NOT EXISTS win (id INTEGER PRIMARY KEY)", [], ["win"]);
       opened.db?.run("INSERT INTO win VALUES (1)", [], ["win"]);

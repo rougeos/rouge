@@ -199,9 +199,10 @@ export class LiveDb {
         const code = sqliteCode(error);
         if (code === 5) {
           // SQLite says "busy" without waiting where waiting would end nothing, as when two of the
-          // app's connections make a new file at once: that one is tried again.
+          // app's connections make a new file, or look at a damaged one, at once: that one is tried
+          // again, each after a time of its own, or two that began together would meet every time.
           if (performance.now() - began < 2 * OPEN_WAIT_MS) {
-            await new Promise((resolve) => setTimeout(resolve, 1));
+            await new Promise((resolve) => setTimeout(resolve, 1 + Math.random() * 5));
             continue;
           }
           return { reason: "inUse" };
