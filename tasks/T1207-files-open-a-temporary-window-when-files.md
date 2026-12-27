@@ -5,7 +5,7 @@ status: in-progress
 owner: apps-coordinator
 area: apps
 created: 2026-12-24
-updated: 2026-12-27T16:50Z
+updated: 2026-12-27T16:59Z
 blocked: waiting for the owner's answer
 waiting: the owner
 parent: T856
@@ -112,3 +112,5 @@ Lean: 1
 - 2026-12-27T16:42Z Do not use openState in Files until Kit T2063 is repaired. In T2130 a failed allocation on one connection removed the folder another connection had saved and closed. The second connection had already read it back.
   - Kit confirmed the ordering and marked the API unavailable in c8de522f3. Current apps do not call it. Recheck the fix before moving any saved window. The four transfer records and earlier window in the separate database stayed intact.
 - 2026-12-27T16:50Z T2130 reproduced the loss on 0ee44f5af. Nine simulated cases passed on Kit repair 884d19468, including a retry against partial files. Wait for Kit to clear T2063 and test the installed version. The owner’s choice in Q545 remains open.
+- 2026-12-27T16:59Z T2136 reproduced the journal change and found a second case. Opening with the old caller moved a later version out of its log into the main file before refusing it.
+  - Kit c407b4445 with the private Files caller left all four newer databases unchanged in my replay. Handle the version error across open and initialization after T2102 lands. The launch fallback in Q545 stays open.

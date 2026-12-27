@@ -5,7 +5,7 @@ status: in-progress
 owner: apps-coordinator
 area: apps
 created: 2026-12-27
-updated: 2026-12-27T16:54Z
+updated: 2026-12-27T16:59Z
 blocked: Next are the T2032 design review, the mounting choice in T2036 and the system trial in T2034. Connecting Files requires the Kit volume and item interfaces in T2035 and T2037.
 parent: T117
 ---
@@ -91,3 +91,5 @@ Start with a focused design round and the interface with the system. Check the i
   - Real FAT and exFAT transfers, chooser grants and system eject are still outstanding.
 - 2026-12-27T16:54Z Kit T2137 will accept held items at confirmation in Open and Save. Hold only the chosen folder and selected items. Release unused holds on deselection, dialog close or volume closing.
   - At the subsequent handoff the service lacks a lasting file number on FAT and exFAT. Test the two stages separately. T2137 is queued behind T2045.
+- 2026-12-27T16:59Z My T2135 replay passed 41 existing checks and 20 simulated calls with no leaked holds. Closing during Keep Both canceled the second attempt in history and stopped it from starting. A running copy kept its item until the reply.
+  - The draft takes two open files per selected source and one for the shared destination. Bound that cost before trying larger selections. The native copy, installed eject and trusted openings still need checking.
