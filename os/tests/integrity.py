@@ -1681,6 +1681,29 @@ def t_network_life():
                    "A name that is not text, a hidden one (also when it is saved), one name with two securities, and an open network that encrypts", checks, said, "names")
 
 
+def t_network_helper():
+    """NW24: the Wi-Fi helper under its own user (T2201)."""
+    with vm(overlay("NW24"), "NW24") as v:
+        v.login(300)
+        checks, said = network_parts(v, "no-radio", "prepare", "helper")
+        # A sleep asked of the login service, which NetworkManager listens to,
+        # and ended by a key on the serial port (SR1 says why).
+        v.run("echo enabled > /sys/class/tty/ttyS0/power/wakeup; systemd-run -q --on-active=3 systemctl suspend")
+        time.sleep(25)
+        v.send("\n")
+        time.sleep(5)
+        more, rest = network_parts(v, "slept")
+        checks.update(more)
+        _, log = v.run("journalctl -b -u wpa_supplicant -o short-monotonic --no-pager | cut -c1-200 | tail -80")
+        v.poweroff()
+    network_record("NW24", "The Wi-Fi helper works under its own user",
+                   "The program that does the handshake (wpa_supplicant) is one process under the user rouge-wifi, with two rights and no more. The "
+                   "computer is on its network again by itself after that program was started again, killed, or stopped and started by NetworkManager, "
+                   "after NetworkManager alone was, after the radio was off and on, and after a real sleep; and on it with a radio that came after both. "
+                   "Without its user the program's unit fails, and the cable stays as it is. Nothing that the program tried was refused, by its own log",
+                   checks, f"{said}\n[after a sleep]\n{rest}\n[the helper's log]\n{log}", "no-radio", "prepare", "helper", "slept")
+
+
 def t_network_quiet():
     """NW10, NW13, NW14, NW16, NW17: rouge-network looks around for an open
     list alone, works without the machine area, cannot be kept from the person
@@ -10566,6 +10589,7 @@ TESTS["NW0"] = t_network_answers  # what is said when a network cannot be joined
 TESTS["NW4"] = t_network_service  # the service rouge-network (task T898): its file, the ends of a join, who may call, passwords; records NW4 to NW7
 TESTS["NW19"] = t_network_online  # whether a network wants a sign-in page (task T751); records NW19 to NW23
 TESTS["NW8"] = t_network_life  # the same through restarts, and with special names; records NW8 and NW9
+TESTS["NW24"] = t_network_helper  # the Wi-Fi helper under its own user (task T2201), through restarts, the switch and a sleep
 TESTS["NW10"] = t_network_quiet  # the same when nobody looks, without the machine area, and under a flood; records NW10, NW13, NW14 and NW16
 TESTS["NW18"] = t_network_setup  # a network saved by the setup of a new computer, before there is an account
 TESTS["TT1"] = t_tpm_tries  # a power cut is not a failed try on the TPM (task T1548)
