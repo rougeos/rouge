@@ -861,8 +861,11 @@ def disc():
         say("broken disc", "the drive with the disc; ann's file", f"{d}; {json.dumps(state(ANN)['disks'])}")
         return
     say("disc-file", "ann's file", shown(of(ANN, "disks", a)))
+    count = lambda: read(f"/sys/block/{d}/device/ioerr_cnt")
+    before = count()
     p = open_it("disc-open", ANN, a, 0)
     say("disc-reads", "ann: reads it", person(ANN, "sh", f"cat {p}/who.txt")[1])
+    say("disc-errors", "errors the drive has counted: before the opening, after the reading", f"{before} {count()}")
     eject("disc-eject", ANN, d, a)
     wait(lambda: of(ANN, "disks", a) is None, 10)
     say("disc-after", "ann's file", shown(of(ANN, "disks", a)))

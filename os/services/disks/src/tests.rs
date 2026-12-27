@@ -657,6 +657,38 @@ fn an_end_in_the_middle_of_an_eject() {
     }
 }
 
+/// A drive counts what it is asked and does not know. Errors are looked at from
+/// the first volume on that can be written to.
+#[test]
+fn where_nothing_can_be_written_nothing_is_lost() {
+    trial(|| async {
+        let film = |v: &mut Volume| v.file_system = Some("iso9660".into());
+        let mut disks = vec![stick(41, "sda", &["FILM"]), stick(42, "sdb", &["SWITCH"]), stick(43, "sdc", &["FILM", "MORE"]), stick(44, "sdd", &["FILM"]), stick(45, "sde", &["NEVER"])];
+        film(&mut disks[0].volumes[0]);
+        disks[1].volumes[0].is_locked = true;
+        film(&mut disks[2].volumes[0]);
+        film(&mut disks[3].volumes[0]);
+        let t = Trial::new(disks);
+        t.change(|w| w.errors_at_close = 1).await;
+        for disk in ["boot-41", "boot-42", "boot-43", "boot-44"] {
+            assert!(matches!(t.open(ANN, &format!("{disk}-p1")).await, Reply::Opened { read_only: Some(_), .. }));
+        }
+        // These count from the second one, which is for writing.
+        t.change(|w| w.errors = 5).await;
+        opened(t.open(ANN, "boot-43-p2").await);
+        assert_eq!(t.fake.world.borrow().kept_at_open.as_ref().unwrap()[&43], Errors::Counted(5));
+        // And here somebody made it one for writing.
+        t.fake.volume("sdd1", |v| v.mount.as_mut().unwrap().is_read_only = false);
+        t.change(|_| {}).await;
+        for (disk, is_whole) in [("boot-41", true), ("boot-42", true), ("boot-43", false), ("boot-44", false)] {
+            let reply = t.eject(ANN, disk).await;
+            assert_eq!(matches!(reply, Reply::Ejected { .. }), is_whole, "{disk}: {reply:?}");
+        }
+        // Never opened, whatever it has counted.
+        assert!(matches!(t.eject(ANN, "boot-45").await, Reply::Ejected { .. }));
+    });
+}
+
 /// The disk is off the list before the call that switched it off has ended.
 #[test]
 fn a_disk_that_goes_at_once() {

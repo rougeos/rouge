@@ -60,7 +60,7 @@ One file goes through the document portal, as from anywhere else. An app gets no
 - **An eject has no limit in time.** Everything is written out first, which can take minutes on a slow stick. `closing.written` goes up meanwhile. How much is left is not known, so there is no percentage.
 - **A write is never cut off.** An eject during a copy ends `busy`. Volumes that nobody held are closed then. The others stay open, with the same `opening` and folder as before.
 - **`done` with `power: on`** is just as good: the reader or drive stays on, and the card or disk can be taken out.
-- **`failed` stays.** When the disk could not write something, each further eject of it ends `failed` too, until a volume of it is opened again. The disk stays on. Say that not everything may be on it; the person can still take it out.
+- **`failed` stays.** When the disk could not write something, each further eject of it ends `failed` too, until a volume of it is opened again. It ends so too when the service cannot know whether everything was written. The disk stays on. Say that not everything may be on it; the person can still take it out.
 - **A copy is finished** when its data has been written out (`fsync`), not when the last piece was handed over.
 - **A disk belongs to whoever opened one of its volumes first,** with all of them, until they are closed. Others see that it is in use, and by whom.
 - **After a sign-out** the volumes are closed by the service. The sign-out does not wait for that, so the next person may find the disk `closing`.

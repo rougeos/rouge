@@ -93,9 +93,9 @@ pub struct Disk {
     /// While the computer is being switched off: systemd closes it. With what
     /// had been written to the disk when that began.
     leaving: Option<(Closing, u64)>,
-    /// From before its first volume was opened. None: nothing was. It stays after
-    /// the closing: what failed to be written then is still not there at the
-    /// next eject. The next process of this service gets it too.
+    /// None: nothing was opened. It stays after the closing: what failed to be
+    /// written then is still not there at the next eject. The next process of
+    /// this service gets it too.
     errors: Option<Errors>,
     /// Ejected, and nothing opened since: it may be taken out.
     is_done: bool,
@@ -384,6 +384,10 @@ impl<B: Base> Disks<B> {
             disk.is_done = false;
             disk.open.insert(place, Open { number: next(), folder: mount.folder, is_read_only: mount.is_read_only, was_writable: !mount.is_read_only || is_kind_written });
         }
+        // Whatever was thought of it before.
+        if disk.errors == Some(Errors::NotWritten) && disk.open.values().any(|o| !o.is_read_only) {
+            disk.errors = Some(Errors::NotKnown);
+        }
         if !is_shutting_down || disk.open.is_empty() {
             disk.leaving = None;
         } else if disk.leaving.is_none() {
@@ -538,8 +542,9 @@ impl<B: Base> Disks<B> {
         let at = {
             let mut inner = self.inner_mut();
             let Some(disk) = inner.disk_mut(&attachment) else { return Reply::Refused(Refused::Gone) };
-            if disk.open.is_empty() {
-                disk.errors = Some(Errors::of(self.base.errors(&disk.at)));
+            let can_be_written = disk.at.volumes.iter().any(|v| v.place == place && v.can_be_written());
+            if disk.open.is_empty() || (can_be_written && disk.errors == Some(Errors::NotWritten)) {
+                disk.errors = Some(if can_be_written { Errors::of(self.base.errors(&disk.at)) } else { Errors::NotWritten });
             }
             disk.owner = Some(person.clone());
             disk.opening = Some(place);
@@ -716,9 +721,6 @@ impl<B: Base> Disks<B> {
         let (at, open) = {
             let mut inner = self.inner_mut();
             let Some(disk) = inner.disk_mut(attachment) else { return not(Ended::Gone) };
-            if disk.open.is_empty() && disk.errors.is_none() {
-                disk.errors = Some(Errors::of(self.base.errors(&disk.at)));
-            }
             let is_writable = disk.open.values().any(|o| !o.is_read_only);
             if let Some(under) = &mut disk.under {
                 under.had_open |= !disk.open.is_empty();
@@ -760,14 +762,14 @@ impl<B: Base> Disks<B> {
         if !self.base.is_there(&at, &held) {
             return not(Ended::Gone);
         }
-        let is_whole = {
+        {
             let mut inner = self.inner_mut();
             let Some(disk) = inner.disk_mut(attachment) else { return not(Ended::Gone) };
-            disk.is_done = flushed == Flushed::Done && disk.errors.is_some_and(|before| before.is_all(errors));
-            disk.is_done
-        };
-        if !is_whole {
-            return not(Ended::Failed);
+            disk.is_done = flushed == Flushed::Done && disk.errors.is_none_or(|before| before.is_all(errors));
+            if !disk.is_done {
+                log!("rouge-disks: {attachment}: the last of it: {flushed:?}; errors before: {:?}, now: {errors:?}", disk.errors);
+                return not(Ended::Failed);
+            }
         }
         // From here on it may be taken out, whatever else is said.
         (Ended::Done, Some(if asked_by == AskedBy::SignOut { Power::On } else { self.switch_off(attachment, held).await }))

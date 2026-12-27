@@ -71,6 +71,13 @@ pub struct Volume {
     pub mount: Option<Mount>,
 }
 
+impl Volume {
+    /// Whether the kernel can write to it at all.
+    pub fn can_be_written(&self) -> bool {
+        !self.is_locked && !matches!(self.file_system.as_deref(), Some("iso9660" | "squashfs" | "erofs"))
+    }
+}
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Content {
     Files,
@@ -107,11 +114,15 @@ pub struct People {
     pub is_sleeping: bool,
 }
 
-/// What a disk had counted that it could not do, before its first volume was
-/// opened.
+/// What a disk had counted that it could not do, before its first volume that
+/// can be written to was opened. It counts more than lost writing: an optical
+/// drive also each question that it does not know, and it is asked some at
+/// every opening.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum Errors {
+    /// Nothing was opened that can be written to, so nothing can be lost.
+    NotWritten,
     Counted(u64),
     /// This kind of disk does not count.
     NotCounted,
@@ -127,7 +138,7 @@ impl Errors {
     pub fn is_all(self, now: Option<u64>) -> bool {
         match (self, now) {
             (Errors::Counted(before), Some(now)) => now <= before,
-            (Errors::NotCounted, None) => true,
+            (Errors::NotWritten, _) | (Errors::NotCounted, None) => true,
             _ => false,
         }
     }
