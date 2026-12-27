@@ -5,7 +5,7 @@ status: in-progress
 owner: apps-store-writer
 area: kit
 created: 2026-12-27
-updated: 2026-12-27T17:38Z
+updated: 2026-12-27T18:17Z
 parent: T1607
 ---
 
@@ -40,3 +40,4 @@ A person can have editing off with permission to enable it or on with permission
 - 2026-12-27T17:36Z checked: Expose SetAppDataChanges(account, revision, app_data_changes) with no password. Check changed, not_allowed and the later desktop refusal declined. Report the API and which stages remain unavailable.
 - 2026-12-27T17:38Z Apps reviewed and pushed the signed ff24632d0 on kit/t2144-app-data for joint 44. Our replay passed the system types and 48 tests with the OS examples at a72bd1006. A late success at revision 8 left the newer off reading at 9.
   - Kit can integrate after T1607 lands with the same examples. We accounted for T172 in the test without changing the language API. The installed service and both apps still need checking.
+- 2026-12-27T18:17Z Read together with T2154 at 3f32c72ba and accepted for the forty-fourth version. It lands after the base's T1607, whose example file a test compares.

@@ -5,7 +5,7 @@ status: in-progress
 owner: t172-languages
 area: os
 created: 2026-12-18
-updated: 2026-12-27T17:47Z
+updated: 2026-12-27T18:37Z
 ---
 
 ## Goal
@@ -79,3 +79,9 @@ The OS owes:
   - It asked for the change from the console's session, not from a program of the person's own session. The service refuses that, rightly, and did so before main was merged too. The test now asks from her session.
   - The folder for a session's own bus services is made by the bus itself when it starts. The test takes it as it is.
   - It also gives everything back at the end, and checks that nothing of it is left after the next sign-in. Next: G25 on a virtual machine with this run's image and the new service, before the push.
+- 2026-12-27T18:26Z Review points repaired: b87d417ae on base/languages-account, pushed without a run. It goes into the branch of T1607, whose run judges both.
+  - Account tests: 322 ok, 79 left for GitHub.
+  - G25 passes with the new service on this branch's own image (aarch64, a virtual machine), every check.
+  - It found one thing on the way: the compositor's fixed list of variables for the desktop's own pieces has no PANGO_LANGUAGE. They do not draw with Pango, so nothing is seen of it. The test names the exception; the list is Kit's.
+- 2026-12-27T18:30Z Merged into T1607's branch (a124b262c); its full run 52152607280 and root tests 52152607177 judge both. When it meets the joint branch, the one new log line in userdb.rs has to use the services' log macro.
+- 2026-12-27T18:37Z Lands with the thirteenth joint branch. Its full run, 52138384319, is green: 63 jobs, 407 tests, 402 passed and 5 that only record. Fonts and formats for the first release's languages are in it. An account's further languages and formats come with the fourteenth.

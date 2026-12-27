@@ -39,6 +39,17 @@ Each entry says what changed, and one of:
   Reload button over the last picture, and the rest of the window goes on. Its look is a proposal. On
   Linux the engine is a program of its own, named by `KIT_WEB_ENGINE` until it has a package
   ([web-view.md](web-view.md#the-engine-in-a-program-of-its-own)).
+- **New: an app can refuse a database that a newer version made, and leave it as it was** (T2102).
+  `LiveDb.open(path, { newestVersion: 7 })` answers the `LiveDb`, or `{ reason: "newer", found, newest }`;
+  `openState` takes the same option. Without it, nothing changes
+  ([app-structure.md](app-structure.md), "A database that a newer version made").
+- **New: a folder can be opened below an open one without leaving the disk** (`openFolder`, `@rouge-kit/fs`,
+  T2045; [README](../packages/fs/README.md#openfolderdirectory-path--signal-)). Start listings, watches
+  and calls from the folder that was proven, through `folder.use((path) => …)`, instead of from its full
+  path. `createFolder`'s folder has `use` too.
+- **New** (T2149). Tests can import `observeRunningApps` from `@rouge-kit/system/testing` to run
+  the `apps.running` reader on a generated `app.slice`. Pass `(onValue, onNoService, { folder, interval })`
+  with the path to that folder and the delay in milliseconds. Call the returned function to stop.
 - **Act, where your app has actions on a table's rows: a right-click on a row now opens a menu for that
   row** (T1670). Put the `Table` in a `ContextMenu` whose `entries` are a function, or in a
   `CommandContextMenu` whose `items` are one. It is called with the keys of the rows the menu is about, and
@@ -85,16 +96,18 @@ Each entry says what changed, and one of:
 - **Note: the shapes of Chinese, Japanese and Korean characters follow the list of languages the person
   reads** (T2093; [README](../packages/intl/README.md)). An app has nothing to do. Its words follow the
   person's language as before.
-- **New, not for use yet: `LiveDb.openState`, for an app's window state, saved on a full disk too**
-  (T2063, D554). Wait with it: when two of the app's programs or connections make the database at the
-  same moment on a full disk, one can remove what the other has just made. The repair comes next, and
-  its entry here says "Act". Which state belongs there: what may be lost with the machine (windows, open folders, panel
+- **Act: `LiveDb.openState`, for an app's window state, saved on a full disk too** (T2063, D554). It is
+  ready for use: the fault that could remove a database another program had made is repaired, and no file
+  is removed any more. Which state belongs there: what may be lost with the machine (windows, open folders, panel
   sizes). Settings and drafts do not: they stay in `data/`, with their history.
   - It answers `{ db, path, isNew }`, or `{ reason }`: `noFolder`, `noRoom` or `inUse`. An app goes on
     with its state in memory.
   - `isDiskFull(error)` says that a write failed because the disk is full, of any of our databases.
   - `appFolders()` has a fourth folder, `reserved`: a stand-in of `AppFolders` needs the field.
   - The rules: [app-structure.md](app-structure.md), "The app's small state".
+- **Note: the key for shortcuts can be kept, and nothing follows it yet** (T1796, D257). `keyboard.settings` in
+  `@rouge-kit/system` reads and writes it ([README](../packages/system/README.md#keyboardsettings)); apps and the
+  desktop go on with Command until the next step.
 - **New: what the computer plays, as four levels, and a source read only some of the time**
   (T1614). `useSystemValue(sound.levels)` gives four numbers from 0 to 1, low to high, some twenty
   times a second; the sound is recorded for as long as something watches. `useSystemValue` now takes

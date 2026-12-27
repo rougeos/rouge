@@ -15,7 +15,7 @@ const WAIT: Duration = Duration::from_secs(1);
 
 pub fn release(uid: u32) {
     if let Err(e) = release_at(SOCKET, uid, WAIT) {
-        eprintln!("uid {uid}: the memory guard was not told of the sign-out: {e}");
+        rouge_peer::log!("uid {uid}: the memory guard was not told of the sign-out: {e}");
     }
 }
 

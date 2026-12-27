@@ -5,8 +5,7 @@ status: in-progress
 owner: apps-disk-queue
 area: kit
 created: 2026-12-27
-updated: 2026-12-27T18:17Z
-blocked: Awaiting the OS T1733 revision with asks in the Apps interface and Access examples.
+updated: 2026-12-27T18:51Z
 parent: T1733
 ---
 
@@ -18,7 +17,7 @@ Expose the first-start reading independently from the permission report. Keep ab
 
 ## Done when
 
-- [ ] Check against OS examples and a service without these fields. Keep a valid report when first_start_missing is present and a valid first_start when the report is missing. Cover answers-not-readable and unknown future reasons.
+- [x] Check against OS examples and a service without these fields. Keep a valid report when first_start_missing is present and a valid first_start when the report is missing. Cover answers-not-readable and unknown future reasons.
 - [x] Tell Apps how Settings should identify a pending first start after reinstall. Check whether Answers also needs to expose asked and files through T1744. Do not equate the branch installation with the whole app folder.
 
 ## Log
@@ -44,3 +43,18 @@ Expose the first-start reading independently from the permission report. Keep ab
   - With 0c5584913, 24 of 26 Apps tests pass. The remaining checks both need asks in Access. The unchanged Answers suite, Software suites and scoped types still pass.
 - 2026-12-27T18:17Z As a separate control, adding only the proposed declaration pair and generated lists to a disposable copy of the OS examples and interface made all 26 Apps tests pass. The unchanged snapshot remains at 24 of 26. A run against the OS revision is still needed.
 - 2026-12-27T18:17Z blocked: Awaiting the OS T1733 revision with asks in the Apps interface and Access examples.
+- 2026-12-27T18:18Z unblocked
+- 2026-12-27T18:18Z Final check with OS 9aa0702bb passed all 26 Kit Apps tests, including the strict interface and every recorded example. Three Access examples each from the previous service, 0c5584913 and 9aa0702bb matched.
+  - All 15 unchanged Answers tests and all 183 Software controller tests passed with no skips. System and useAppAccess types passed. These were local reader and test socket checks only.
+- 2026-12-27T18:18Z checked: Check against OS examples and a service without these fields. Keep a valid report when first_start_missing is present and a valid first_start when the report is missing. Cover answers-not-readable and unknown future reasons.
+- 2026-12-27T18:18Z Handed the five Kit files to Apps for Kit review and the joint OS merge. Keep a new installation’s earlier answers out of the switches until a fresh Access reading. No change to Answers, OS or UI.
+- 2026-12-27T18:19Z I reviewed the five files and repeated the checks with 9aa0702bb. All 224 tests passed locally without skips. All nine Access examples across three OS revisions and the scoped types passed.
+  - Signed cd714e56a on kit/t2156-apps-access for Kit review. OS will integrate it together with the service. Neither half passes the strict interface check alone.
+- 2026-12-27T18:28Z assigned: apps-disk-queue
+- 2026-12-27T18:28Z The desktop's coordinator read the branch at cd714e56a and accepts it. All 26 tests pass with the service's new interface and its recorded answers put beside it; without them two are red, as they must be. It goes to main together with the service.
+- 2026-12-27T18:29Z Kit confirmed OS may integrate cd714e56a directly if ready before group 43. If group 43 lands first, Apps will refresh the branch and check both sides together before the OS merge.
+- 2026-12-27T18:35Z Repeated the reader checks on OS ada3b3a59 after the Answers signal was added. All 224 tests and nine Access examples still passed. This checks reply decoding. Following the file remains in T1744.
+- 2026-12-27T18:44Z Merged desktop 43 at 993d12960 into the reader branch. Signed and pushed 0edd3b7ce. Both change notes remain.
+  - Against OS ada3b3a59 the scoped types, nine Access examples, 26 Apps, 15 Answers and 183 Software checks passed again. OS has the head for the joint landing.
+- 2026-12-27T18:51Z The merge preview of 0edd3b7ce with OS 83422926c is clean. The Kit reader and Software match the work branch. The OS interfaces and recorded examples match the new service branch.
+  - Repeated the scoped types, nine examples and 224 checks against those inputs. All passed. This does not exercise the installed service.

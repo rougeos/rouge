@@ -53,7 +53,7 @@ class Account:
 
 
 class Helper:
-    def __init__(self, account, limit=None):
+    def __init__(self, account, limit=None, family="appearance"):
         def limited():
             # The write that would pass the limit fails, as on a full disk, and ends nothing.
             signal.signal(signal.SIGXFSZ, signal.SIG_IGN)
@@ -61,7 +61,7 @@ class Helper:
 
         self.log = tempfile.TemporaryFile()
         # Under the limit its log is thrown away: a file would be held to the same size.
-        self.proc = subprocess.Popen([HELPER, "appearance"], stdin=subprocess.PIPE, stdout=subprocess.PIPE,
+        self.proc = subprocess.Popen([HELPER, family], stdin=subprocess.PIPE, stdout=subprocess.PIPE,
                                      stderr=subprocess.DEVNULL if limit else self.log,
                                      env=dict(os.environ, HOME=account.home), preexec_fn=limited if limit else None)
         self.buf, self.ids = b"", 0
@@ -333,6 +333,33 @@ os.rmdir(os.path.dirname(account.folder))
 helper = Helper(account)
 answer = helper.write({"colorScheme": "dark"})
 report(answer.get("result") == "unavailable" and os.listdir(account.home) == [], "no-config-folder", answer)
+helper.stop()
+
+# The keyboard family is the same program on another file: its own keys, and nothing of the other's.
+account = Account()
+with open(os.path.join(account.folder, "keyboard.json"), "w") as f:
+    json.dump({"shortcutKey": "alt", "fromALaterImage": 1}, f)
+helper = Helper(account, family="keyboard")
+report(helper.first == {"protocol": 1, "family": "keyboard"} and helper.value == {"source": "keyboard.settings", "state": "value", "value": {}},
+       "keyboard.a-word-not-understood-is-not-set", (helper.first, helper.value))
+
+
+def keyboard_write(value):
+    helper.ids += 1
+    helper.proc.stdin.write((json.dumps({"write": "keyboard.settings", "id": helper.ids, "value": value}) + "\n").encode())
+    helper.proc.stdin.flush()
+    answer, _ = helper.answer()
+    return (answer or {}).get("result"), json.loads(account.bytes("keyboard.json") or b"null")
+
+
+got = keyboard_write({"shortcutKey": "control"})
+report(got == ("done", {"shortcutKey": "control", "fromALaterImage": 1}), "keyboard.a-write-keeps-the-other-keys", got)
+told = helper.next()
+report(told == {"source": "keyboard.settings", "state": "value", "value": {"shortcutKey": "control"}}, "keyboard.the-change-is-told", told)
+got = keyboard_write({"colorScheme": "dark"})
+report(got[0] == "invalid" and account.bytes() is None, "keyboard.a-key-of-the-appearance-is-invalid", got)
+got = keyboard_write({"shortcutKey": None})
+report(got == ("done", {"fromALaterImage": 1}), "keyboard.null-is-the-default", got)
 helper.stop()
 
 sys.exit(1 if failed else 0)

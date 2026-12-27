@@ -5,7 +5,7 @@ status: in-progress
 owner: apps-coordinator
 area: apps
 created: 2026-12-27
-updated: 2026-12-27T17:14Z
+updated: 2026-12-27T19:05Z
 blocked: Next are the T2032 design review, the mounting choice in T2036 and the system trial in T2034. Connecting Files requires the Kit volume and item interfaces in T2035 and T2037.
 parent: T117
 ---
@@ -100,3 +100,7 @@ Start with a focused design round and the interface with the system. Check the i
   - The reader in T2139 needed a count of work from the start of open until the final close. Four reconnect and retirement cases kept the old result off the new disk.
 - 2026-12-27T17:14Z I repeated T2141. A fresh lookup by name can copy the wrong file even if both surrounding identity checks see the original. Carry the original identity to the final copy, or hold the choice from its first acquisition and refuse an earlier selection that lacks proof.
   - The 64-file simulation needed 129 held descriptors separately or 66 together. A grouped hold retained idle items until its last copy finished. No process limit changed.
+- 2026-12-27T18:25Z T2158 passed on Linux arm64 with the Kit native module (gh-52151916231). Files copied the original and refused both swaps, even one after the final comparison. No copy arrived at the destination in either refusal.
+  - All three holds were released before sweeping the volume. File descriptors for the trial reached zero on close. This used one tmpfs volume. Repeat with actual media and check unmount separately.
+- 2026-12-27T19:05Z Kit accepted 4888283ee in T2137 for desktop 44. It checks a held folder and selected items when another app asks Files to open or replace a file. A released hold made the folder unavailable.
+  - Kit tested FAT and exFAT in hosted jobs. Connect Files to the new arguments. Real media and the later grant remain separate.

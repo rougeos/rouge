@@ -231,7 +231,7 @@ impl Server {
         let Some(who) = who(&stream) else {
             // Said for the first and one in a hundred: nobody fills the journal.
             if self.refused % 100 == 0 {
-                eprintln!("a caller was refused ({} so far)", self.refused + 1);
+                rouge_peer::log!("a caller was refused ({} so far)", self.refused + 1);
             }
             self.refused += 1;
             return false;

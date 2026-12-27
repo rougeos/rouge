@@ -3751,7 +3751,12 @@ def part_c_space(meta_rounds):
 def cmd_shrink_died():
     """Task T178: the service's main process is ended by ABRT while a shrink
     of a signed-in folder moves data. The resizer is told by systemd and
-    cancels; the service is back, the folder writable, its files whole."""
+    cancels; the service is back, the folder writable, its files whole.
+
+    The end has to come while the shrink moves data, and on a fast machine
+    that is a moment: the signal is sent when both the resizer's process and
+    the file system say that it runs. A try in
+    which no shrink was cancelled judges nothing; the next one is made."""
     name, fillp = "sd", f"{IMAGES}/.fill-died"
     if not new_space_user(name):
         return {"error": f"could not create {name}"}
@@ -3764,31 +3769,54 @@ def cmd_shrink_died():
         st = os.statvfs(home)
         return (st.f_blocks * st.f_frsize) >> 20
 
-    res = {"tries": []}
+    def shrinking():
+        """The file system's own word: it is in a resize."""
+        dm = os.path.basename(os.path.realpath(f"/dev/mapper/home-{name}"))
+        for fsid in os.listdir("/sys/fs/btrfs"):
+            if os.path.exists(f"/sys/fs/btrfs/{fsid}/devices/{dm}"):
+                with open(f"/sys/fs/btrfs/{fsid}/exclusive_operation") as op:
+                    return op.read().strip() == "resize"
+        return False
+
+    res = {"tries": [], "cancelled_a_shrink": False}
+    begun = time.time()
     for n in range(5):
-        # 1 GiB of data above a large piece that is then deleted: the shrink
-        # has to move it. What the try before left goes first, or it is
+        if time.time() - begun > 600:
+            break
+        # Data above a large piece that is then deleted: the shrink has to
+        # move it. What the try before left goes first, or it is
         # counted as room that is taken.
         unfill(fillp)
         run(f"cd {home} && rm -f below data && sync -f .")
         time.sleep(8)
         st = os.statvfs(home)
-        below = (st.f_bavail * st.f_frsize) - (1500 << 20)
-        run(f"cd {home} && fallocate -l {below} below && head -c 1G /dev/urandom > data && "
+        free = (st.f_bavail * st.f_frsize) >> 20
+        # The pass takes some 500 MiB back: what stays has to be free of the
+        # data with room to move it, or the file system refuses the shrink.
+        # A folder is as large as the partition leaves it, so the data is
+        # sized by it.
+        data = min(1024, free - 1100)
+        if data < 400:
+            res["tries"].append({"not_tried": f"only {free} MiB free in the folder"})
+            break
+        below = (free - data - 150) << 20
+        run(f"cd {home} && fallocate -l {below} below && head -c {data}M /dev/urandom > data && "
             f"sync -f . && rm below && sync -f .")
         whole = "".join(run(f"sha256sum {home}/data").split()[:1])
         if not whole:
             return {"error": f"try {n + 1}: the test's own data was not written, with {below} bytes for the piece below it"}
         time.sleep(3)
         t0, before = time.time(), size_mib()
+        main = run("systemctl show -p MainPID --value rouge-accounts.service").strip()
         fill_to(fillp, (svc_space()["reserve"] >> 20) * 7 // 8)
         end = time.time() + 60
-        while not resizing() and time.time() < end:
-            time.sleep(0.02)
-        time.sleep(0.2)
+        while not shrinking() and time.time() < end:
+            time.sleep(0.01)
+        # A shrink that is refused is in this state for a moment only.
+        time.sleep(0.5)
         pid = resizing().split("\n")[0]
-        main = run("systemctl show -p MainPID --value rouge-accounts.service").strip()
-        d = {"below_mib": below >> 20, "size_mib": before, "running_at_kill": bool(pid)}
+        d = {"data_mib": data, "below_mib": below >> 20, "size_mib": before,
+             "running_at_kill": bool(pid) and shrinking()}
         t1 = time.time()
         run("systemctl kill --kill-whom=main -s ABRT rouge-accounts.service")
         while resizing() and time.time() - t1 < 400:
@@ -3815,8 +3843,8 @@ def cmd_shrink_died():
         d["whole"] = run(f"sha256sum {home}/data").split()[:1] == [whole]
         d["kernel"] = klog_since(t0)
         res["tries"].append(d)
-        # Again, if the shrink had ended before the service did.
-        if d["running_at_kill"] and d["size_mib_after"] >= d["size_mib"]:
+        # Again, unless a shrink was cancelled (10).
+        if d["running_at_kill"] and d["resizer_status"] == 10 and d["size_mib_after"] >= d["size_mib"]:
             res["cancelled_a_shrink"] = True
             break
     res["signout"] = signout(name)[1].get("outcome")
