@@ -19,10 +19,13 @@ writeFileSync(process.env.FAKE_HELPER_LOG, "");
 writeFileSync(process.env.FAKE_HELPER_PLAN, JSON.stringify({ appearance: {
   lines: [{ protocol: 1, family: "appearance" }, { source: "appearance.settings", state: "value", value: { colorScheme: "dark", accentColor: "#aa0000", contrast: "very" } }],
   then: "wait",
+}, keyboard: {
+  lines: [{ protocol: 1, family: "keyboard" }, { source: "keyboard.settings", state: "value", value: { shortcutKey: "alt" } }],
+  then: "wait",
 } }));
 
 const { current, watch, write } = await import("../src/family.ts");
-const { appearance } = await import("../src/sources.ts");
+const { appearance, keyboard } = await import("../src/sources.ts");
 
 test("what is not set is undefined, and a write names one key, with null for the default", async (t) => {
   const stop = watch(appearance.settings, () => {});
@@ -43,4 +46,18 @@ test("what is not set is undefined, and a write names one key, with null for the
   stop();
   // The stand-in has ended before the folder it writes to is removed.
   while (!readFileSync(process.env.FAKE_HELPER_LOG, "utf8").includes("appearance ended\n") && Date.now() < end) await sleep(10);
+});
+
+test("the key for shortcuts: a word not understood is not set, and undefined goes as null", async (t) => {
+  const stop = watch(keyboard.settings, () => {});
+  t.after(stop);
+  const end = Date.now() + 60_000;
+  while (current(keyboard.settings).kind !== "value" && Date.now() < end) await sleep(10);
+  assert.deepEqual(current(keyboard.settings).value, { shortcutKey: undefined });
+  assert.deepEqual(await write(keyboard.settings, { shortcutKey: "control" }), { kind: "done" });
+  assert.deepEqual(await write(keyboard.settings, { shortcutKey: undefined }), { kind: "done" });
+  const written = readFileSync(process.env.FAKE_HELPER_LOG, "utf8").split("\n").filter((line) => line.startsWith("keyboard write "));
+  assert.deepEqual(written, ['keyboard write {"shortcutKey":"control"}', 'keyboard write {"shortcutKey":null}']);
+  stop();
+  while (!readFileSync(process.env.FAKE_HELPER_LOG, "utf8").includes("keyboard ended\n") && Date.now() < end) await sleep(10);
 });

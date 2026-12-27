@@ -169,6 +169,9 @@ client's `x.y.Files` read exactly like our Files, and an id is at least true.
 
 ### 5.3 What would make it stronger (not in this step)
 
+**Built since (T2065).** The feed gives a sandboxed window's app id as its sandbox gave it, in place of
+the window's claim. What sections 5.1 and 5.2 say of a window's claim holds for programs in no sandbox.
+
 The compositor could know which Flatpak app a connection belongs to through
 `wp_security_context_v1`, set by Flatpak for every sandboxed app **(D)**. Our compositor does not
 offer it today **(R)** (`desktop/docs/proposals/other-toolkits-size.md`).
