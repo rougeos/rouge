@@ -536,6 +536,14 @@ def rp6(repo, d):
         time.sleep(0.3)
         return s, open(f"{data}/copy").read().strip() if there else "no copy"
 
+    def open_until(go):
+        """The app, which says that it is open and then waits for the file."""
+        sh(f"rm -f {data}/open {data}/copy {go[1]}")
+        s = Start("rp1", app("Later"), f': > "$XDG_DATA_HOME/open"; while [ ! -e "{go[0]}" ]; do read -t 0.2 x < /dev/zero; done; '
+                                       'set -- 1; . "$HOME/user/rp-spawn"')
+        until(lambda: os.path.exists(f"{data}/open"), 30)
+        return s
+
     d.do(yes=["files", "notifications"])
     n = len(d.questions())
     with open("/home/rp1/user/rp-spawn", "w") as f:
@@ -547,10 +555,7 @@ def rp6(repo, d):
     # about, and starts with what the app has.
     n = len(d.questions())
     d.do(yes=None)
-    sh("rm -f /home/rp1/user/rp-go")
-    s = Start("rp1", app("Later"), 'while [ ! -e "$HOME/user/rp-go" ]; do read -t 0.2 x < /dev/zero; done; set -- 1; . "$HOME/user/rp-spawn"')
-    time.sleep(2)
-    sh(f"rm -f {data}/copy")
+    s = open_until(("$HOME/user/rp-go", "/home/rp1/user/rp-go"))
     repo.publish((app("Later"), FILES + "sockets=pulseaudio;\n\n" + NOTICES, "The late one"))
     updated = as_user("rp1", f"flatpak update --user -y --noninteractive {app('Later')} 2>&1", 300)
     must("touch /home/rp1/user/rp-go")
@@ -562,11 +567,8 @@ def rp6(repo, d):
     # Removed while it is open: the copy starts, and an install that is gone
     # has no answers.
     d.do(yes=["files"])
-    must("rm /home/rp1/user/rp-go")
-    s = Start("rp1", app("Later"), 'echo "ran $(<"$HOME/user/rp-mark")"; while [ ! -e "$XDG_DATA_HOME/go" ]; do read -t 0.2 x < /dev/zero; done; set -- 1; . "$HOME/user/rp-spawn"')
-    n = len(d.questions()) if until(lambda: d.lines()[-1].get("question", 1) is None, 10) else -1
-    time.sleep(2)
-    sh(f"rm -f {data}/copy")
+    s = open_until(("$XDG_DATA_HOME/go", f"{data}/go"))
+    n = len(d.questions())
     removed = as_user("rp1", f"flatpak uninstall --user -y --noninteractive {app('Later')} 2>&1")
     must(f"touch {data}/go")
     there = until(lambda: os.path.exists(f"{data}/copy"), 20)
