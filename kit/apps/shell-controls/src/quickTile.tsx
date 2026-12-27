@@ -68,7 +68,7 @@ interface QuickTileProps {
 
 const Tile = tiwi(Row)`
   items-stretch
-  h-14
+  min-h-14
   rounded-[18px]
   corner-continuous
   overflow-hidden
@@ -156,16 +156,18 @@ const Texts = tiwi(Column)`
   min-w-0
 `;
 
+// Two lines where a language needs them: a compound breaks at its soft hyphen, and the tile's row
+// grows with it.
 const Name = tiwi.text`
   text-xs
   font-semibold
-  truncate
+  line-clamp-2
 `;
 
 const Status = tiwi.text`
   text-[11px]
   leading-[14px]
-  truncate
+  line-clamp-2
   opacity-70
 `;
 
