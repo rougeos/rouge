@@ -463,9 +463,8 @@ if (!isMainThread) {
   let bundle = argument("--bundle");
   try {
     if (!bundle) {
-      // Beside the package, so that `react` is found.
-      const at = fileURLToPath(new URL("../node_modules", import.meta.url));
-      mkdirSync(at, { recursive: true });
+      // In the workspace's own, so that `react` is found, and no folder is left that was root's.
+      const at = fileURLToPath(new URL("../../../../node_modules", import.meta.url));
       bundle = join(mkdtempSync(join(at, ".trial-")), "live.mjs");
       await build(bundle);
     }
