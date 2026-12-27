@@ -794,8 +794,10 @@ mod tests {
                 assert!(matches!(renamed, Err(RenameError::NameRefused(_))), "{on} rename {one:?}: {renamed:?}");
                 let moved = move_without_replacing(dir.as_fd(), name("b.txt"), None, inner.as_fd(), name(one));
                 assert!(matches!(moved, Err(MoveError::NameRefused(_))), "{on} move {one:?}: {moved:?}");
-                let copied = copy("b.txt", &b, one, &CopyControl::new());
+                let control = CopyControl::new();
+                let copied = copy("b.txt", &b, one, &control);
                 assert!(matches!(copied, Err(CopyError::NameRefused(_))), "{on} copy {one:?}: {copied:?}");
+                assert_eq!(control.progress().1, 0, "{on} copy {one:?}: refused before the first byte");
                 let made = create_folder(dir.as_fd(), name(one), 0o700);
                 assert!(matches!(made, Err(CreateFolderError::NameRefused)), "{on} folder {one:?}: {made:?}");
             }
