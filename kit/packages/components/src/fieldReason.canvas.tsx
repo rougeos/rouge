@@ -225,7 +225,7 @@ export const RefusedFields = entry("Text input: why a value is refused", () => (
       <Case title="In the Field" note="Red ring, and the reason under it, as for a name in a table. It covers the next label.">
         <AtTheField error={NO_AT} testID="reason-short" />
       </Case>
-      <Case title="On to the Next Field" note="The reason goes. The red border and a warning sign stay; rest the pointer there, or go back, to read it.">
+      <Case title="On to the Next Field" note="The reason goes, a red border and a warning sign stay. Go back to the field to read it again.">
         <TabbedOn />
       </Case>
       <Case title="A Reason on Two Lines" note="It covers the next field while you are in this one.">

@@ -126,7 +126,7 @@ export const TextArea: FC<TextAreaProps> = props => {
   const pr = m.pad + (isInvalid ? REASON_SIGN + m.gap : 0);
 
   return (
-    <Layout onHoverChange={refusal.onHoverChange}>
+    <Layout>
       <Area
         $invalid={isInvalid}
         aria-invalid={isInvalid}

@@ -33,8 +33,7 @@ export interface TextInputProps {
   readonly size?: ControlSize;
   /** Why the value cannot be used: "Enter an address with an @." The field turns red, and the reason is
    *  drawn under it while it has the keyboard, over what is below; nothing moves. Elsewhere the field
-   *  shows a warning sign, and the reason again when the pointer rests on it. It stays as long as the
-   *  app gives it: take it away in `onChange`. */
+   *  shows a warning sign. It stays as long as the app gives it: take it away in `onChange`. */
   readonly error?: Text;
   /** The red look alone, for a field whose reason the app draws itself in a place that is always there
    *  (the locked screen's password). Everything else gives `error`. */
@@ -234,7 +233,7 @@ export const TextInput: FC<TextInputProps> = props => {
   const placeholderWidthStyle = { size: m.text, lh: m.line, pl: style.pl + 1, pr: style.pr + 1 };
 
   return (
-    <Layout onHoverChange={refusal.onHoverChange}>
+    <Layout>
       <Field
         $variant={variant}
         $dim={isInToolbar}
