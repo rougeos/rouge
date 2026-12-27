@@ -224,7 +224,7 @@ test("a reopened browser answers Open, opens an unselected folder and restores s
   assert.equal(windows.get(key).path, "");
   assert.deepEqual(windows.get(key).selected, ["Study"]);
 
-  await t.test("Show waits for its own revealed row and restores the filtered visit on Back", async () => {
+  await t.test("Show waits for its own revealed row and restores the filtered visit on Back", async t => {
     // The real Kit handler, browser and table. Only identity, transport
     // and the compositor's acknowledgement come from this host.
     const ask = (id, name = "Readme.txt", folder = "") => {
@@ -343,6 +343,62 @@ test("a reopened browser answers Open, opens an unselected folder and restores s
     await answer(14, "shown");
     assert.equal(windows.keys().length, others.length + 1);
     assert.ok(!windows.keys().includes(key));
+
+    await t.test("Show confirms an unwatched folder only after its mount read and frame agree", async t => {
+      t.mock.method(fs, "watch", () => { throw new Error("no watch"); });
+      syncBuiltinESMExports();
+      t.after(() => {
+        t.mock.restoreAll();
+        syncBuiltinESMExports();
+      });
+      const refresh = cache.refresh.bind(cache);
+      for (const [id, outcome] of [[18, "early"], [19, "late"], [20, "replaced"], [21, "ended"], [22, "hidden"]]) {
+        const folder = `Work-${id}`;
+        const name = "report.txt";
+        await mkdir(join(home, folder));
+        await writeFile(join(home, folder, name), "a");
+        const before = identify.mock.callCount();
+        const gate = Promise.withResolvers();
+        let held = false;
+        // Let the initial proof finish. Hold only the read that starts
+        // when the raised window subscribes, before it checks the stamp.
+        const read = t.mock.method(cache, "refresh", async (path, entry) => {
+          if (path === folder && raised.at(-1)?.id === id) {
+            held = true;
+            await gate.promise;
+          }
+          await refresh(path, entry);
+        });
+        try {
+          const present = await frameFor(id, name, folder);
+          await until(() => held);
+          if (outcome === "late") {
+            gate.resolve();
+            await until(() => cache.get(folder));
+          }
+          present(outcome !== "hidden");
+          if (outcome !== "hidden" && outcome !== "late") {
+            await new Promise(resolve => setImmediate(resolve));
+            assert.equal(answers.has(id), false);
+          }
+          if (outcome === "ended") emit(id, "ended");
+          if (outcome === "ended" || outcome === "hidden") {
+            await answer(id, "noAnswer");
+          } else {
+            if (outcome === "replaced") {
+              await writeFile(join(home, "replacement"), "b");
+              await rename(join(home, "replacement"), join(home, folder, name));
+            }
+            gate.resolve();
+            await answer(id, outcome === "replaced" ? "noAnswer" : "shown");
+          }
+          assert.equal(identify.mock.callCount(), before + 1);
+        } finally {
+          gate.resolve();
+          read.mock.restore();
+        }
+      }
+    });
   });
 
   await t.test("Command-W closes only the focused browser and Files answers another Open", async () => {
