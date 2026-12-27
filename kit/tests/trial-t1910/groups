@@ -21,3 +21,4 @@ s1: com.logseq.Logseq dev.zed.Zed io.github.jeffshee.Hidamari org.gnome.Weather 
 s2: com.github.wwmm.easyeffects io.github.streetpea.Chiaki4deck org.fcitx.Fcitx5 dev.lizardbyte.app.Sunshine org.flameshot.Flameshot app.xmcl.voxelum io.github.swordpuffin.rewaita
 r1: app.xmcl.voxelum
 r2: io.github.swordpuffin.rewaita
+d1: org.mozilla.firefox com.brave.Browser org.chromium.Chromium app.zen_browser.zen net.waterfox.waterfox io.gitlab.librewolf-community io.github.ungoogled_software.ungoogled_chromium
