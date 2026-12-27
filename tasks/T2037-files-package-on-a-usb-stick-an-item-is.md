@@ -5,7 +5,7 @@ status: in-progress
 owner: t2037-held-items
 area: kit
 created: 2026-12-27
-updated: 2026-12-27T12:50Z
+updated: 2026-12-27T13:08Z
 parent: T2035
 ---
 
@@ -42,3 +42,10 @@ What is held keeps the volume busy: it cannot be ejected. So everything held on 
   - gh-52110410805: core 132 of 132 and 47 of 47; clippy refused the eight arguments of the copy in node-host.
   - The first job stood in the Node tests with no native module, most likely linkedFolders.test.mjs (the file after the last one printed); not looked into.
   - Repaired from the reading of bb7a4ebe2 (committed, not pushed while kit run 52110880274 goes).
+- 2026-12-27T12:53Z Faults on 7a1447b29 (gh-52110957588): clean 10/0; caught let-go-early, no-wait, late-hold-kept, released-as-other, no-limit. NOT caught: every-volume (the old test; the repaired test is run again now).
+  - Pushed 8ec3b5385 [skip ci]. Waiting for two hosted runs on it (compile and tests; faults again), until 25 minutes from now, and for kit run 52110880274 (head 7a1447b29), until 13:50Z.
+- 2026-12-27T12:58Z On 8ec3b5385: all six faults caught (gh-52111482557, clean 10/0). Compile run gh-52111454598: core fs:: 132/0, file_requests 47/0, core clippy and typecheck clean, fs Node tests 84/0; node-host clippy failed on two argument counts, fixed in 3e8fa30d7.
+  - Holding 1,000 items: 18.6 ms, the app's thread stood 3.6 ms; 10,000: 104 ms, stood 7.2 ms; let go, it stood 0.9 and 2.9 ms. At most 32768 at once on that runner.
+  - Waiting for kit run 52110880274 until 13:50Z.
+- 2026-12-27T13:08Z Kit run 52110880274 (7a1447b29): unit red, both fs-volumes all-checks: my stick check expected 4 names where 3 are right, after exFAT; FAT was therefore not reached. Passed there: unmount EBUSY while held and free after release, mounted again is other, detached mount released, read only is EROFS (FAT and exFAT), disk pulled out during a copy gives failed EIO (a held item of it still answers same). exFAT: a rename that changes only the case answers exists; a plain rename says done and changes nothing.
+  - Fixed and pushed; waiting for the new kit run until 40 minutes from now.

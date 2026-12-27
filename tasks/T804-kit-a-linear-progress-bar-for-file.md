@@ -1,13 +1,11 @@
 ---
 id: T804
 title: Kit — A linear progress bar for file transfers
-status: in-progress
+status: done
 owner: t804-progress
 area: kit
 created: 2026-12-23
-updated: 2026-12-26T15:27Z
-blocked: Waits for the twenty-eighth build, whose full checks run now; then the iteration for the owner is posted.
-waiting: the owner
+updated: 2026-12-27T13:09Z
 parent: T797
 preview: canvas main: Progress bar
 ---
@@ -23,11 +21,18 @@ A Files copy dialog needs determinate progress for 42 of 100 MB and an honest pe
   - While the total is unknown, a segment crosses at one speed and the next comes in as it leaves.
   - If the preview is slow to open at first, its build for the Mac may still be in the making, for about 15 minutes.
   - Two questions for you. Does the movement of the known share feel right? And while the total is unknown, is the speed and length of the segment right?
+- 2026-12-27T12:58Z owner: Yes that looks good. How do we know the update frequency? Does the component take a prop, or do we extrapolate from the last updates?
+- 2026-12-27T13:08Z agent: The bar works it out from the last updates; there is no prop.
+  - An app only gives the share that is done. The bar measures the time since the share before it and takes about that long (10% more) to move to the new one.
+  - So with one update a second it moves for about a second and is still moving when the next one comes. It never shows more than was really reported.
+  - The time is kept between 0.2 and 2 seconds. If updates come less often than every 2 seconds, it moves for 2 seconds and then waits.
+  - Two cases go their own way: the end fills in 0.2 seconds, and a share that goes down is set at once.
+  - With this I count the bar as settled, and close the task.
 
 ## Done when
 
 - [x] Give a short accessible example with a localized label, a fraction and an unknown total. Respect reduced motion and avoid announcing every byte.
-- [ ] Coordinate the draft with T797. Check both themes, zero, full and unknown states after design review.
+- [x] Coordinate the draft with T797. Check both themes, zero, full and unknown states after design review.
 
 ## Log
 
@@ -60,3 +65,12 @@ A Files copy dialog needs determinate progress for 42 of 100 MB and an honest pe
 - 2026-12-26T15:26Z On main in 4d1679ffb: the library's progress bar moves evenly between two shares and shows an unknown total without a jump. The owner sees it in this task's thread next.
 - 2026-12-26T15:26Z preview: canvas main: Progress bar
 - 2026-12-26T15:27Z On main in 4d1679ffb. Preview set to main, entry Progress bar; iteration posted for the owner.
+- 2026-12-27T13:08Z The owner in the thread, 2026-12-27: "Yes that looks good. How do we know the update frequency? Does the component take a prop, or do we extrapolate from the last updates?" Answered: from the last updates, no prop.
+- 2026-12-27T13:09Z checked: Coordinate the draft with T797. Check both themes, zero, full and unknown states after design review.
+- 2026-12-27T13:09Z done
+
+## Result
+
+The progress bar is settled (owner, 2026-12-27: "Yes that looks good."). It is on main since 4d1679ffb: it moves evenly between two shares, works out by itself how often they come, and shows an unknown total without a jump.
+
+Looked at once more on main after the owner's word, in light and dark: unknown, none, a little, 42%, 99% and done.

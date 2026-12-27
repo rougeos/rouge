@@ -5,7 +5,8 @@ status: in-progress
 owner: t1817-first-account
 area: kit
 created: 2026-12-26
-updated: 2026-12-27T12:30Z
+updated: 2026-12-27T12:55Z
+blocked: the coordinator's word that the base team's eleventh joint branch has landed; then G30 is written on a branch from main
 parent: T497
 ---
 
@@ -111,3 +112,12 @@ For example, the person confirms their recovery step. If the answer arrives, the
   - A hosted job may not act as root, so root's side is tried over a computer played by processes of one user: at-key, signed-in, confirm-ended and signin-ended are green there on the Mac.
   - Hosted runs on both processor types are under way (gh-52108805833, gh-52108812501).
   - The base's own setup test took 237 s for five starts (run 52096882287), so three machines with four starts are estimated at about 4 minutes.
+- 2026-12-27T12:54Z The trial's files and their dry run are ready to read: `dbecf782e` on `kit/t1817-image-trial`.
+  - The program: green on the Mac, 30 of 30 on hosted x86_64 (gh-52108805833) and arm64 (gh-52108812501), 9 faults of 9 caught.
+  - Root's side, over a computer played by processes: its four parts are green, three faults of the operation are seen red, and 17 wrong computers each turn the right check red (5 of them tried on the Mac only).
+  - The hosted runs were of `8a29566d4`; after it only the wording of two details changed.
+  - Not run: the image, the real service, root, the unit's own locks. The base's lines (G30) are a draft outside git, estimated at about 4 minutes.
+- 2026-12-27T12:54Z blocked: the coordinator's word that the base team's eleventh joint branch has landed; then G30 is written on a branch from main
+- 2026-12-27T12:55Z The trial's two files and its dry run are read at dbecf782e and accepted. The machine that shows the faults red goes into the first push, beside the three normal ones; it does not land. Waits for the base's eleventh joint version on main.
+- 2026-12-27T12:55Z The coordinator reads the trial's files. `5741d140f` says in the head of `guest.py` why the program is ended with SIGABRT; only comments changed.
+  - The first push of G30 has the faults' machine beside the three normal ones, in a commit that does not land. Its result counts only if those three are green in the same run (the coordinator, 12:55Z).
