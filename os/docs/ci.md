@@ -79,6 +79,8 @@ A fix that touches only `os/tests` does not need the image built again. The acco
 gh workflow run accounts.yml --ref base/<name> -f run-id=<a base run that built this image> -f mode=full -f 'parts=["O"]'
 ```
 
+The updates workflow is started the same way (`gh workflow run updates.yml --ref base/<name> -f run-id=<run> -f fail=false -f 'parts=["I"]'`), but only once the base run it names has ended: on a branch without the commit "Updates by hand: parts started on a base run no longer cancel that run's own" it cancels that run's own updates parts.
+
 Commit the fix with `[skip ci]` so that the push starts no base run. `parts` is a JSON list of the full test's jobs (`O` holds the ordinary tests and the parts of the services tested with it; `CDE`, `P-kill-1` and the others are the stress test's). One job takes 20 to 40 minutes against about 45 for a base run, and uses one runner instead of twenty. It holds only while nothing that goes into the image has changed since that base run; the proof before a merge is still one green base run on the head commit. First used on 2026-12-18 (run 50325519871, after a branch had spent three base runs on faults in its test script).
 
 ## The accounts jobs after a build

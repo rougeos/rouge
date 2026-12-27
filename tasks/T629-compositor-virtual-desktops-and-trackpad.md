@@ -5,7 +5,7 @@ status: in-progress
 owner: t369-scroll
 area: kit
 created: 2026-12-23
-updated: 2026-12-27T08:15Z
+updated: 2026-12-27T09:01Z
 preview: canvas kit/t629-desktops: Several desktops: to try; Several desktops: held between two
 ---
 
@@ -252,3 +252,4 @@ What is the owner's to say when it starts: how the desktops are laid out and sho
 - 2026-12-27T08:15Z On main with the thirty-ninth version (ae8d13980): the row of desktops with its keys, the dots in the bar, three or four fingers that take the row along, and a window that is moved and goes along at the screen's side. The full runs were green on both processor types before it landed.
   - Item 2 stays open: the strokes come from the general input library today, not from a stage of our own touchpad library.
   - Left: the owner's words after some real use (the page has the list), and the readings of both real machines with the last pieces.
+- 2026-12-27T09:01Z The repeat on one of the two real machines with its newer system is in, for the moving row and for windows that come and go: read, nothing in it asks for a change.

@@ -75,7 +75,7 @@ A version out of tries is set aside once the other one is good, or once it has r
 
 `words.en` holds both screens; `address` holds where to get help, which is also in the QR code (`https://ADDRESS?code=CODE`, nothing else: no serial number, nothing that names the computer). The build writes both into the program and refuses what cannot be shown.
 
-**The address is not known yet** (`example.invalid`). `os/tools/seal-image` refuses to sign it with any key that is not a throwaway test key.
+**The address is not known yet** (`example.invalid`). `os/tools/seal-image` refuses to sign it with any key that does not call itself a test key; the lab's does.
 
 The QR code is made when the screen is shown, since the code differs: about 150 lines in the program. Preparing it for each version at build time would need a QR library among the sealing tools and a way to add the pictures to the program before it is signed.
 

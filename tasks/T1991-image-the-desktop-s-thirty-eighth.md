@@ -5,7 +5,8 @@ status: in-progress
 owner: t1894-desktop-35
 area: os
 created: 2026-12-27
-updated: 2026-12-27T08:33Z
+updated: 2026-12-27T10:09Z
+blocked: Everything is in the eleventh joint branch; its full run and the landing on main are the coordinator's.
 parent: T1966
 ---
 
@@ -19,9 +20,9 @@ The two belong together: the new size rule without the new font draws emoji too 
 
 ## Done when
 
-- [ ] All desktop elements name the new version, and the emoji font's element is in the test and development images
-- [ ] On the image the emoji font is ours, by its version and checksum, and an app in a sandbox sees it too
-- [ ] A line with an emoji is looked at in a picture: one of our apps, a GTK program
+- [x] All desktop elements name the new version, and the emoji font's element is in the test and development images
+- [x] On the image the emoji font is ours, by its version and checksum, and an app in a sandbox sees it too
+- [x] A line with an emoji is looked at in a picture: one of our apps, a GTK program
 - [ ] A full run is green and read
 
 ## Log
@@ -37,3 +38,11 @@ The two belong together: the new size rule without the new font draws emoji too 
 - 2026-12-27T08:33Z Run 52073866289 read: green but for one check of the test itself (how it started a sandboxed program), repaired and running again.
   - The picture shows the emoji whole and at the height of the text, in Files. The download grows by about 48 MB.
   - The 39th desktop is pinned in the same branch: run 52081710318.
+- 2026-12-27T09:33Z Run 52081710318 (beb4bc92d) green: play and graphics, the sandbox is given our emoji font (200147), Files' picture good. The GTK picture shows the tests' app over the GTK window; repaired in the test and pushed for G7 alone.
+- 2026-12-27T09:57Z In the eleventh joint branch: the thirty-ninth desktop and the emoji font (all image tests green in run 52081710318; the picture in Files looked at by the coordinator: the line with an emoji is no taller). Left: the GTK picture, taken again in run 52088767782.
+- 2026-12-27T10:09Z Run 52088767782 (32781593e, play) green; the GTK picture shows both lines, the emoji whole. Seen on it, for Kit: the frame of so narrow a window cuts its five-letter title to two letters.
+- 2026-12-27T10:09Z checked: All desktop elements name the new version, and the emoji font's element is in the test and development images
+- 2026-12-27T10:09Z checked: On the image the emoji font is ours, by its version and checksum, and an app in a sandbox sees it too
+- 2026-12-27T10:09Z checked: A line with an emoji is looked at in a picture: one of our apps, a GTK program
+- 2026-12-27T10:09Z The GTK picture is looked at by the coordinator (run 52088767782, green): the emoji is whole and its line no taller. Told Kit that a narrow window's title is cut though there is room.
+- 2026-12-27T10:09Z blocked: Everything is in the eleventh joint branch; its full run and the landing on main are the coordinator's.

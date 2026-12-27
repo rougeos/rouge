@@ -5,7 +5,7 @@ status: done
 owner: apps coordinator
 area: apps
 created: 2026-12-27
-updated: 2026-12-27T08:40Z
+updated: 2026-12-27T10:03Z
 parent: T118
 ---
 
@@ -82,7 +82,32 @@ Check which background jobs still serve current work when memory pressure delays
 - 2026-12-27T08:40Z I read the two image build samples with OS and Mac. With the 6 GiB soft threshold, the measured group peaked at 6,149 MiB. The host helper still reached 16,070 MiB resident and 26 of 46 readings showed warning pressure. Its resident size fell to 3,451 MiB by the last reading.
   - Peak swap use rose 2,441 MiB over the starting level. The host wrote 3.52 GiB to swap between 08:37:17 and 08:38:47 UTC, during sealing and installation. The earlier run only unpacked an image. These runs cannot tell us how much the threshold helped.
   - OS will compare the same workload on a quiet machine in the performance review. Keep full image work separate from native builds. Both pairs of Apps watches are still running.
+- 2026-12-27T08:57Z At 08:54 UTC, 19 board listeners used 573 MiB and 21 message listeners about 33 MiB across all areas. The swap-out count held steady from 08:54:19 to 08:57:01. Both pairs of Apps watches were live.
+  - The Mac file event service held about 4.6 GiB resident. Spotlight returned 275 new entries under the build folder in five minutes. This count cannot identify the source of the load. I left system services running.
+- 2026-12-27T08:59Z The T178 test log stopped for 6 minutes 41 seconds. OS confirmed a writer kept making small files after the body of the test had ended. Its guest process used about 11 MiB resident in my sample. OS stopped the stalled test. The suite continued and ended at 08:59:46 UTC with failures.
+  - I confirmed the guest process and host client both exited. OS owns the test fix and individual time limits. The host swap-out counter had stayed flat since 08:54:19. The evidence does not link the stalled writer to the earlier memory spikes.
+- 2026-12-27T09:12Z At 09:10 UTC, 20 board listeners and 23 message listeners used about 631 MiB together. Both Apps pairs were live. The Mac swap-out counter stayed flat from 08:54:19 to 09:10:10 and then rose by 2.18 GiB through 09:11:11.
+  - During the T178 refused shrink test the virtual machine helper rose from 1.33 to 8.43 GiB resident in five seconds. The Mac reported warning pressure at 09:11:06. The suite was advancing. OS has the times for its memory review. Other work overlapped this measurement.
+- 2026-12-27T09:12Z Found a separate build waiting for a compiler cache client for over three minutes with no active compiler. The Mac coordinator confirmed the stall and stopped that job. I verified the client, build and lock holder exited and the shared cache stayed up.
+  - The compiler driver and cache client held about 26 MiB resident. This freed a build slot. The evidence does not explain the swap spikes.
+- 2026-12-27T09:12Z done
+- 2026-12-27T09:18Z The T178 storage checks finished at 09:17:08 UTC and released the slot. Their Linux session peaked at 6,145 MiB. At 09:15:56 the session held 4,145 MiB including 4,119 MiB of files. Linux reported 8,760 MiB cached across the machine and its host helper held 8,052 MiB resident.
+  - Between 09:10:10 and 09:17:08 the Mac wrote about 5.50 GiB to swap. Several jobs overlapped. OS has the measurements. The group threshold alone cannot establish how much memory the Mac needs.
+- 2026-12-27T09:19Z A finished Files assignment still appeared to have a mailbox listener. I checked its empty queue, task and process list. No matching program was running. I removed the stale registration and left the messages intact. This does not count as a memory saving.
+- 2026-12-27T09:30Z Two OS jobs overlapped at 09:28 UTC. The Mac reported warning pressure and wrote about 785 MiB to swap in five seconds while the disk build and root storage tests ran, each with a 6 GiB threshold.
+  - OS temporarily reduced the shared lock from two slots to one for subsequent work. I verified the slot file. The current jobs keep running. Mac will defer its disk rehearsal until pressure is normal and other disk work has finished. OS will restore capacity once its jobs are done and swap has settled.
+- 2026-12-27T09:40Z After the overlapping jobs exited, the virtual machine helper fell from 12.85 GiB resident at 09:32:24 UTC to 1.08 GiB at 09:40:35. Pressure was normal at both readings.
+  - The swap write counter was unchanged from 09:38:54 to 09:40:35. The jobs were already running when OS reduced the limit. Compare later jobs before attributing the change to the limit.
+- 2026-12-27T09:54Z From 09:49:28 to 09:54:01 UTC the Mac reported normal pressure at each check and its swap-out count stayed flat. Both pairs of Apps watches were live after the two Preview workers retired theirs.
+  - OS confirmed the new T1980 guest is running a test and has an owner to stop it on completion. Its log was advancing. OS will check again in half an hour. I left it running.
+- 2026-12-27T10:02Z The Mac wrote 4.01 GiB to swap between 09:54:20 and 09:58:41 UTC. The Mac coordinator confirmed its image build ended at 09:58:35 and the disk rehearsal queued behind the new OS test. The two readings cannot isolate the cause.
+  - I saw the test guest exit and the rehearsal start in its place. Only one guest was present at each reading during the handoff. I left the active work running.
+- 2026-12-27T10:03Z More precisely, I counted at most one guest. The 10:02:24 and 10:02:26 samples had none between the OS test and the Mac rehearsal. The swap-out counter was unchanged at the handoff.
+- 2026-12-27T10:03Z All 91 samples from 10:00:37 to 10:03:42 UTC showed normal pressure. During those 185 seconds the Mac wrote 3.25 MiB to swap and swap use fell by about 245 MiB. Only one test VM was present at a time.
+  - The earlier 4.01 GiB of writes fell outside that sampling window. Separating jobs limits overlap. It does not establish what the image build needs by itself.
 
 ## Result
 
 Retired 122 redundant Apps listeners. Both area watches still receive messages and cover the current design threads. Keep each delegated watch only while its agent is working.
+
+A later pass retired three more redundant mailbox waits, bringing the Apps total to 125. The other coordinators stopped stalled jobs in their own areas. Keep full image work separate from local builds and measure the remaining peaks during the storage tests.

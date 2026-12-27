@@ -5,7 +5,7 @@ status: in-progress
 owner: os-coordinator
 area: os
 created: 2026-12-27
-updated: 2026-12-27T08:24Z
+updated: 2026-12-27T10:10Z
 parent: T246
 ---
 
@@ -42,3 +42,7 @@ The design, with what was shown in virtual machines, is in spec 21, sections 5 a
   - Its small points are taken with the push that is due anyway: a notice waits when the computer was started from another partition, the build refuses a notice in a form that firmware does not take, and `status` shows only what was found with the version that runs.
 - 2026-12-27T08:23Z Review points repaired, with a test each; local checks pass. Pushed; first full run of the VM part under way.
 - 2026-12-27T08:24Z The points of the second reading are in and read (d5ce5f18b). Run 52080926509 is the first one of the new test part K, on a virtual computer with real firmware checks.
+- 2026-12-27T09:16Z First run of the new update part K (52080926509): it stopped before its tests, because the job writes an image into a folder that still belongs to root. A fault of the workflow's order, not of the program.
+  - The image is good, so part K alone is started again on it once the run has ended.
+  - Part I is red by the test fault that main has already repaired.
+- 2026-12-27T10:10Z Part K of the VM tests passes, K1 to K5 and the timing verdict, on the built image (run 52090094706); integrity tamper-2 passed in run 52080926509. Part I's one failure there is a test fault already repaired on main.

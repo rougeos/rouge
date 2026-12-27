@@ -2358,6 +2358,10 @@ the reserved action of T107; minimize; a server frame's hover look; the start-up
 frame; a configuration file for the shell's processes; the rule for a new window without an
 activation token (designed in `docs/activation.md`, T511); per-client quotas; a BuildStream element.
 
+An agent's own desktop (T1927, D437) is designed, and nothing of it is built:
+[docs/proposals/an-agents-desktop.md](docs/proposals/an-agents-desktop.md) has every place that goes through all
+windows, what must never happen, the line to the service for agents, and the pieces in order.
+
 Known and accepted: after an app that was not answering answers again, a spinner timer already
 armed asks for one more frame, drawn with nothing changed.
 
