@@ -543,10 +543,34 @@ fn a_size_is_one_that_a_picture_can_have() {
     let many = (0..10_000).map(|_| [32_768, 32_768, 170].map(|most| chance.below(most) as f32 + 0.5)).map(|[w, h, s]| size(w, h, s / 10.0));
     for asked in [size(6000.0, 4500.0, 2.0), size(20_000.0, 10.0, 1.0), size(1e9, 1e9, 1e9)].into_iter().chain(many) {
         let told = within(asked);
-        assert!(told.scale <= asked.scale.min(16.0) && told.scale >= 0.1, "{asked:?}: {told:?}");
+        assert!(told.scale <= asked.scale.clamp(0.1, 16.0) && told.scale >= 0.1, "{asked:?}: {told:?}");
         // An engine that rounds up asks for this many.
         let (width, height) = ((told.width * told.scale).ceil() as u32, (told.height * told.scale).ceil() as u32);
         assert!(width.max(height) <= SIDE && width * height <= PIXELS, "{asked:?}: {width} x {height}");
         assert!(asked.width > 32_768.0 || (told.width, told.height) == (asked.width, asked.height), "the view is where it was");
     }
+}
+
+/// A surface that is laid out anew just after it was asked for its size.
+struct Grows(Mutex<Option<Arc<dyn SurfaceClient>>>);
+
+impl SurfaceHost for Grows {
+    fn attach(self: Arc<Self>, client: Arc<dyn SurfaceClient>) -> Arc<dyn SurfaceHold> {
+        *self.0.lock().unwrap() = Some(client);
+        Arc::new(Nothing)
+    }
+    fn size(&self) -> Option<SurfaceSize> {
+        let size = |width: f32| SurfaceSize { width, height: 10.0, scale: 1.0 };
+        let client = self.0.lock().unwrap().take();
+        let is_first = client.is_some();
+        client.into_iter().for_each(|c| c.resized(size(20.0)));
+        Some(size(if is_first { 10.0 } else { 20.0 }))
+    }
+}
+
+#[test]
+fn a_view_has_the_newest_size_of_its_surface() {
+    let both = Both::new();
+    let view = both.app.open(Arc::new(Grows(Mutex::default())), ViewOptions::default(), Arc::new(|| {}));
+    assert_eq!(both.app.0.lock().views[&view.id].size.width, 20.0);
 }

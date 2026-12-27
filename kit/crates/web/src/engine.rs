@@ -298,8 +298,12 @@ impl Engine {
         });
         let client = Arc::new(Client { id, shared: shared.clone() });
         let hold = host.clone().attach(client.clone());
-        if let Some(size) = host.size() {
+        // The surface tells each new size by itself, and one may come between the question and this. So it is
+        // asked until it is the one that was told last.
+        let mut told = None;
+        while let Some(size) = host.size().filter(|size| told != Some(*size)) {
             client.resized(size);
+            told = Some(size);
         }
         shared.with(|s, _| {
             if let Some(slot) = s.views.get_mut(&id) {
