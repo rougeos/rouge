@@ -27,6 +27,11 @@ Each entry says what changed, and one of:
 - **New**: something an app can start using.
 - **Note**: nothing to change; worth knowing.
 
+## 2026-12-27: only a window that a person has seen comes back after a restart (T2165)
+
+**Note:** an app changes nothing. A window that was never in sight, or is under 50 by 50 points, is not one that its
+app is started again for.
+
 ## 2026-12-27: the key for shortcuts is the person's, and changes while an app runs (T1796)
 
 **Act if** your app formats a shortcut once and keeps the string (`formatShortcut`, `shortcutKeys`

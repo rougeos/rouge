@@ -5536,7 +5536,8 @@ def windows_come_back(renderer, target, work):
     memory = "/dev/shm"
     kept = tempfile.mkdtemp(prefix="rouge-compositor-check-", dir=memory if os.access(memory, os.W_OK) else rt)
     FILM, TERM, MANY, LAST = (f"org.example.{n}" for n in ("Film", "Term", "Many", "Last"))
-    for id in (FILM, TERM, MANY, LAST):
+    SEEN, AWAY, SMALL, UNDER, SHUT, BACK, TINY = (f"org.example.{n}" for n in ("Seen", "Away", "Small", "Under", "Shut", "Back", "Tiny"))
+    for id in (FILM, TERM, MANY, LAST, SEEN, AWAY, SMALL, UNDER, SHUT, BACK, TINY):
         open(os.path.join(entries, id + ".desktop"), "w").close()
     record, guard = os.path.join(kept, "windows.json"), os.path.join(kept, "guard.json")
     probe = os.path.abspath(os.path.join(target, "examples", "probe-client"))
@@ -6811,6 +6812,88 @@ def windows_come_back(renderer, target, work):
         r = *r[:3], held(app(FILM), r[3]), held(app(FILM))
         says(r == (NOBODY, NOBODY, NOBODY, "one done", NOBODY), f"with no folder, with a record that cannot be read, and in the whole session after one that was put aside nobody knows, nor ever of a session that was in that one: {r}")
         end()
+
+        # Only a window that a person has seen comes back (T2165).
+        def written():
+            return sorted(e[0] for e in on_disk())
+
+        def new():
+            for path in (record, guard):
+                if os.path.exists(path):
+                    os.remove(path)
+            begin()
+
+        def cover():
+            """The shell's sheet over the whole screen, so that nothing under it is seen."""
+            now["desk"]("layer lid overlay 0 0 222222 anchor=tlbr exclusive=-1 keyboard=none")
+            time.sleep(0.2)
+
+        new()
+        seen = app(SEEN)
+        seen("s open s 300 200 3355aa server")
+        x, y, *_ = at("s")
+        time.sleep(0.2)
+        # (Asked for by a press on it, and opened where the person was then, after they left.)
+        ask(now["ctl"], {"cmd": "test_click", "x": x + 10, "y": y + 10})
+        seen("pointer")
+        token = seen("token last").split()[-1]
+        one, two = ask(now["ctl"], {"cmd": "desktops"})["rows"][0]["in_sight"], ask(now["ctl"], {"cmd": "test_desktop_add"})["desktop"]
+        ask(now["ctl"], {"cmd": "test_desktop_go", "desktop": two})
+        away = app(AWAY)
+        away("toplevel 300 200 22aaaa nobuffer")
+        away(f"activate {token}")
+        away("buffer 300 200")
+        in_sight = [w["in_sight"] for w in ask(now["ctl"], {"cmd": "windows"})["windows"] if w["mapped"]]
+        small = app(SMALL)
+        small("s open m 20 20 aa5533 server")
+        r = in_sight, at("m")[2:]
+        time.sleep(0.2)
+        cover()
+        under = app(UNDER)
+        under("s open u 300 200 aa5533 server")
+        time.sleep(0.2)
+        settled()
+        says(r == ([False, False], (20, 20)), f"a window opens on the desktop that was left, out of sight, and one of 20 by 20: {r} (T2165)")
+        says("Seen" in written(), f"one that was seen counts, though its desktop is not the one in sight at the end: {written()} (T2165)")
+        says("Away" not in written(), f"one that opened on a desktop that was never visited does not: {written()} (T2165)")
+        says("Small" not in written(), f"nor one too small to use: {written()} (T2165)")
+        says("Under" not in written(), f"nor one seen only behind a full cover: {written()} (T2165)")
+        end()
+
+        new()
+        ask(now["ctl"], {"cmd": "lock"})
+        locked = bool(wait_for(lambda: lock_state(now["ctl"])["stage"] == "locked", 5))
+        shut = app(SHUT)
+        shut("s open h 300 200 aa5533 server")
+        time.sleep(0.2)
+        settled()
+        r = at("h") is not None, written()
+        says(locked and r == (True, []), f"nor one that opened while the screen was locked: {locked}, {r} (T2165)")
+        end()
+
+        # One that came back, and that nobody looks at.
+        new()
+        back, tiny = app(BACK), app(TINY)
+        back("s open b 300 200 3355aa server")
+        tiny("s open t 300 200 aa5533 server")
+        time.sleep(0.2)
+        settled()
+        end()
+        both = written()
+        begin()
+        comes(([TINY], []))
+        cover()
+        tiny = starts(TINY)
+        tiny("s open t 20 20 aa5533 server")
+        comes(([BACK], []))
+        back = starts(BACK)
+        back("s open b 300 200 3355aa server")
+        r = both, at("t")[2:]
+        time.sleep(0.2)
+        settled()
+        end()
+        says(r[0] == ["Back", "Tiny"] and "Back" in written(), f"one that came back and was not seen since comes back again: {r[0]}, then {written()} (T2165)")
+        says(r[1] == (20, 20) and "Tiny" not in written(), f"but not a window too small to use that took its place: {r[1]}, {written()} (T2165)")
     finally:
         if now.get("comp") and now["comp"].poll() is None:
             end()
