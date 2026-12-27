@@ -51,6 +51,7 @@ It was measured the same day on the build of that day. The Nvidia version has 84
 ## Costs and consequences accepted
 
 - Somebody with one disk who wants to keep Windows cannot use the first version.
+- The installer's command can install into two partitions that somebody made beforehand, and leaves the other system as it is (T1876). The screens do not offer it yet; they follow with T1619. No partition is made smaller by us.
 - A computer installed without protection at start-up does not have the guarantee that only our system starts. The screens say so, then and later ([D106](D106-secure-boot-encouraged.md)).
 - Everybody downloads about 165 MB for a card that most do not have. In return nobody has to know which card they have.
 - The tool that makes the stick ([D511](D511-bootable-usb-app.md)) is now part of how a person gets to the installer, and not only a way to try the system. It has to run on the computer a person has today. Until it exists, the stick is written with any common tool.
