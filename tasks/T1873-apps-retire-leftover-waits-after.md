@@ -5,7 +5,7 @@ status: done
 owner: apps coordinator
 area: apps
 created: 2026-12-27
-updated: 2026-12-27T08:11Z
+updated: 2026-12-27T08:12Z
 parent: T118
 ---
 
@@ -72,6 +72,7 @@ Check which background jobs still serve current work when memory pressure delays
   - OS confirmed the account tests were advancing and no OS image unpack ran then. The root test fell from a 3.09 GiB peak to 32 MiB. Its whole session peaked at 6.43 GiB. At 08:08:22 the shared Linux VM had 2.7 GiB used and 8.4 GiB in buffers and cache. The host helper had 9.86 GiB resident and fell to 3.07 GiB eight seconds later. This does not identify a single cause. Asked OS about a measured soft limit for large tests.
 - 2026-12-27T08:10Z OS agreed to apply a 6 GiB soft threshold to the next root tests for T1813, T178 and T898. Its effect has yet to be measured. The swap-out count stayed flat from 08:07:41 to 08:09:57 UTC. Both Apps subscriptions and both backup subscriptions were active.
 - 2026-12-27T08:11Z Between 08:09:57 and 08:10:51 UTC the Mac wrote another 1.95 GiB to swap. At 08:11:35 the swap-out counter was unchanged and pressure was normal. The agreed threshold applies to future tests.
+- 2026-12-27T08:12Z Two Mac memory snapshots ten seconds apart at 08:12 UTC agreed. Twenty task listeners used 612 MiB in total and 23 message listeners about 36 MiB, measured with top’s MEM column. Both pairs of Apps subscriptions were active. The total is down from 4.3 GiB at the first check, including changes in active work across all areas.
 
 ## Result
 
