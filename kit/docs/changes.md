@@ -39,8 +39,10 @@ Each entry says what changed, and one of:
 - **New. `accountsService` of `@rouge-kit/system` changes one's own password (`setPassword`) and removes one's
   own account (`removeOwn`)** (T1825, T1813; [the package](../packages/system/README.md), "A call that takes a
   password"). It is given the handles, and the text goes from the field into the call. It ends as `done`,
-  `refused` with a reason, or `notKnown`, and has no time limit. The service does not have these calls yet:
-  go by `may` in the accounts' file, and offer nothing that it does not name.
+  `refused` with a reason, or `notKnown`, and has no time limit. Call in the turn of the press, and keep the
+  fields and the button off while the call runs. A new password goes out only with a field there that repeats it.
+  The service does not have these calls yet: go by `may` in the accounts' file, and offer nothing that it does not
+  name.
 - **Note: a short click shows.** `Button`, `IconButton`, joined buttons and `Pressable` are drawn
   pressed for at least 0.08 s from the press, however soon the pointer, Space or Return is let
   go. `onPress` runs when it did. A `Pressable` that shows its click another way takes

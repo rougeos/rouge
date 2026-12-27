@@ -827,9 +827,17 @@ impl Tree {
         self.password_field(self.inputs.get(&id)?.password?.repeats?)
     }
 
-    /// Those that have to hold the same as password field `id`: the one it repeats, and each that repeats it.
+    /// Those that have to hold the same as password field `id`: the one it repeats, or itself, is the first,
+    /// and every other repeats that.
     pub fn repetitions(&self, id: NodeId) -> impl Iterator<Item = NodeId> {
-        self.repeated_by(id).into_iter().chain(self.inputs.keys().copied().filter(move |&other| self.repeated_by(other) == Some(id)))
+        let first = self.repeated_by(id).unwrap_or(id);
+        self.inputs.keys().copied().filter(move |&other| other != id && (other == first || self.repeated_by(other) == Some(first)))
+    }
+
+    /// Whether input `id` is the field of password `key`, and the only one: two are the app's mistake.
+    pub fn is_only_field(&self, id: NodeId, key: u64) -> bool {
+        let mut fields = self.inputs.iter().filter(|(_, i)| i.password.is_some_and(|p| p.key == key));
+        fields.next().is_some_and(|(first, _)| *first == id) && fields.next().is_none()
     }
 
     /// Whether this node takes the person's edits: an input, not one that is disabled.

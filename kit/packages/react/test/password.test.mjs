@@ -12,7 +12,7 @@ mkdirSync(fileURLToPath(new URL("../node_modules", import.meta.url)), { recursiv
 const dir = mkdtempSync(fileURLToPath(new URL("../node_modules/.test-", import.meta.url)));
 await build({
   stdin: {
-    contents: 'export { render } from "./reconciler.ts"; export { usePassword } from "./password.ts"; export { passwordCalls } from "./passwordCall.ts";',
+    contents: 'export { render } from "./reconciler.ts"; export { Password, usePassword } from "./password.ts"; export { passwordCalls } from "./passwordCall.ts";',
     resolveDir: fileURLToPath(new URL("../src", import.meta.url)),
   },
   outfile: join(dir, "password.mjs"),
@@ -33,7 +33,7 @@ globalThis.__kitHost = {
   dropBytes() {},
   async callWithPasswords(...call) { ops.push(["call", ...call]); return { reason: "noPassword" }; },
 };
-const { render, usePassword, passwordCalls } = await import(pathToFileURL(join(dir, "password.mjs")).href);
+const { render, Password, usePassword, passwordCalls } = await import(pathToFileURL(join(dir, "password.mjs")).href);
 
 /** After the timers and the commits that are due now. */
 const settled = async () => {
@@ -68,6 +68,8 @@ await new Promise((ready) => {
   render(h(App));
 });
 const first = await sent();
+/** An input's own password, as the native part was told. */
+const keyOf = (id) => first.find((o) => o[0] === "c" && o[1] === id)[3].password.key;
 // After `render`, which has the console's lines go through the framework's log.
 console.error = (...said) => app.errors.push(said.join(" "));
 
@@ -96,15 +98,15 @@ test("clear and focus are the field's", async () => {
   assert.deepEqual(await sent(), [["cp", app.againId], ["f", app.againId]]);
 });
 
-test("a call has each password's field by its key, after what was done to it in the same turn", async () => {
+test("a call names each password's field, after what was done to it in the same turn", async () => {
   await sent();
-  const { key } = first.find((o) => o[0] === "c" && o[1] === app.nextId)[3].password;
   app.other.clear();
   app.next.clear();
   const answer = passwordCalls.send("a.B.C", { revision: 7, name: undefined, new_password: app.next });
   app.again.clear();
-  assert.deepEqual(await answer, { reason: "noPassword" });
-  assert.deepEqual(await sent(), [["cp", app.nextId], ["cp", app.againId], ["call", "a.B.C", '{"revision":7}', { new_password: key }]]);
+  assert.equal((await answer).reason, "noPassword");
+  const name = { id: app.nextId, key: keyOf(app.nextId) };
+  assert.deepEqual(await sent(), [["cp", app.nextId], ["cp", app.againId], ["call", "a.B.C", '{"revision":7}', { new_password: name }]]);
 });
 
 test("a password that is given as a text goes on as one, for the native part to refuse", async () => {
@@ -120,11 +122,17 @@ test("a native module that is older says so, and nothing is sent", async () => {
   assert.deepEqual(await sent(), []);
 });
 
-test("once a call is done its fields are emptied, and those that repeat them", async () => {
-  passwordCalls.clear({ revision: 7, password: app.next, name: null });
-  assert.deepEqual(await sent(), [["cp", app.nextId], ["cp", app.againId]]);
-  passwordCalls.clear({ password: app.again });
-  assert.deepEqual(await sent(), [["cp", app.againId]]);
+test("once a call is done the fields it took are emptied, and those that have to hold the same", async () => {
+  for (const password of [app.next, app.again]) {
+    const { clear } = await passwordCalls.send("a.B.C", { revision: 7, password, name: null });
+    await sent();
+    clear();
+    assert.deepEqual((await sent()).sort(), [["cp", app.nextId], ["cp", app.againId]].sort());
+  }
+});
+
+test("a password repeats one that repeats none", () => {
+  assert.throws(() => new Password(app.again), /repeats another/);
 });
 
 test("a field that nobody touched for its time says so once", () => {
@@ -154,14 +162,22 @@ test("an input keeps its first password, so nothing on its way is told to anothe
 test("two fields at once with one password are said to be a mistake, and moving it is none", async () => {
   // It moved to another field above, in one commit.
   assert.deepEqual(app.errors, []);
+  await sent();
   app.setIsTwice(true);
   await until(() => app.errors.length > 0);
+  // The one before is emptied, and does not count again below, when the newer one leaves.
+  assert.deepEqual((await sent()).filter((o) => o[0] === "cp"), [["cp", app.againId]]);
   assert.match(app.errors.join(), /^Two fields have the same password/);
   event({ t: "password", id: app.twiceId, empty: false, same: false });
   event({ t: "password", id: app.againId, empty: true, same: false });
   assert.equal(app.again.isEmpty, false);
   app.setIsTwice(false);
   await until(() => app.again.isEmpty);
+  event({ t: "password", id: app.againId, empty: false, same: false });
+  assert.equal(app.again.isEmpty, true);
+  await sent();
+  assert.equal((await passwordCalls.send("a.B.C", { password: app.again })).reason, "noPassword");
+  assert.deepEqual(await sent(), []);
   app.setPlace(3);
   await until(() => ops.some((o) => o[0] === "c" && o[2] === "input" && o[1] === app.againId));
   event({ t: "password", id: app.againId, empty: false, same: false });
@@ -174,6 +190,6 @@ test("without its field it is empty, and its calls do nothing", async () => {
   await until(() => app.again.isEmpty);
   await sent();
   app.again.clear();
-  passwordCalls.clear({ password: app.next });
-  assert.deepEqual(await sent(), [["cp", app.nextId]]);
+  assert.equal((await passwordCalls.send("a.B.C", { password: app.next, new_password: app.again })).reason, "noPassword");
+  assert.deepEqual(await sent(), []);
 });

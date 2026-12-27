@@ -444,7 +444,7 @@ pub trait Backend: Sync {
 
     /// Any thread: sends a call that takes passwords ([`crate::password_calls`]), each the text that its
     /// field holds then. `done` is told once, whatever becomes of the fields: with no such field, that
-    /// there is no password.
+    /// there is no password. A key that waits for the app's answer waits for this too.
     fn call_with_passwords(&self, _call: crate::password_calls::PasswordCall, done: crate::password_calls::Done) {
         done(Err(crate::password_calls::Unsent::NoPassword));
     }

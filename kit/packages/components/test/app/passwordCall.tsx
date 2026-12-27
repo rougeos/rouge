@@ -1,6 +1,8 @@
 // A call that takes passwords (test/password_call.py, D248): the three fields of a page that changes a
 // password, an ordinary field, and each call's end as the app has it. Return calls only when the two are the
 // same, as a page does; `Change` does not look. `Slow`: the app's code works for a moment before it calls.
+// `Alone`: nothing repeats the new password. `Twice`: a second field for the current one, a page's mistake. Its
+// fields stay on while a call runs, which a page's do not: what is typed then is what this looks at.
 import { useRef, useState, type FC } from "react";
 import { render, usePassword, type Password } from "@rouge-kit/react";
 import { passwordCalls } from "@rouge-kit/react/password-call";
@@ -58,6 +60,8 @@ const mistaken = (method: string, parameters: object) =>
 const App: FC = () => {
   const [isOpen, setIsOpen] = useState(true);
   const [isSlow, setIsSlow] = useState(false);
+  const [isAlone, setIsAlone] = useState(false);
+  const [isTwice, setIsTwice] = useState(false);
   const [plain, setPlain] = useState("");
   const [isAsking, setIsAsking] = useState(false);
   const [ends, setEnds] = useState<readonly string[]>([]);
@@ -92,20 +96,25 @@ const App: FC = () => {
         <>
           <PasswordInput testID="current" label="Current" password={current} />
           <PasswordInput testID="next" label="New" password={next} />
-          <PasswordInput testID="again" label="Again" password={again} onSubmit={submit} />
+          {isAlone ? undefined : <PasswordInput testID="again" label="Again" password={again} onSubmit={submit} />}
+          {isTwice ? <PasswordInput testID="twice" label="Twice" password={current} /> : undefined}
         </>
       ) : undefined}
       <Row>
         <Button testID="do-change" onPress={change}>Change</Button>
         <Button testID="do-remove" onPress={() => ask(signal => accountsService.removeOwn({ revision: REVISION, password: current }, { signal }))}>Remove</Button>
         <Button testID="do-stop" onPress={() => stopRef.current?.abort()}>Stop</Button>
-        <Button testID="do-close" onPress={() => setIsOpen(before => !before)}>Close</Button>
+        <Button testID="do-open" onPress={() => setIsOpen(before => !before)}>Open</Button>
         <Button testID="do-slow" onPress={() => setIsSlow(before => !before)}>Slow</Button>
+        <Button testID="do-alone" onPress={() => setIsAlone(before => !before)}>Alone</Button>
+        <Button testID="do-twice" onPress={() => setIsTwice(before => !before)}>Twice</Button>
         <Button testID="do-give-a-text" onPress={() => ask(() => mistaken("SetPassword", { revision: REVISION, password: plain, new_password: next }))}>Text</Button>
         <Button testID="do-call-another" onPress={() => ask(() => mistaken("Change", { revision: REVISION, display_name: current }))}>Another</Button>
       </Row>
       <Out id="open" value={isOpen ? "yes" : "no"} />
       <Out id="slow" value={isSlow ? "yes" : "no"} />
+      <Out id="alone" value={isAlone ? "yes" : "no"} />
+      <Out id="twice" value={isTwice ? "yes" : "no"} />
       <Out id="plain" value={`${plain.length}`} />
       <Out id="fields" value={[current, next, again].map(said).join(", ")} />
       <Out id="asking" value={isAsking ? "yes" : "no"} />

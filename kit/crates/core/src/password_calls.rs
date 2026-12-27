@@ -22,38 +22,69 @@ use base64::prelude::BASE64_STANDARD;
 use serde_json::{Map, Value};
 use zeroize::Zeroizing;
 
+use crate::NodeId;
+
 /// The longest call a service of ours takes, without its zero byte (os/docs/service.md).
 const MAX_CALL_BYTES: usize = 4096;
+
+/// A parameter that is a password: a string of its own, base64 of what was typed.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+struct Typed {
+    name: &'static str,
+    /// It is a new one, so its person types it twice. It goes out only with a field there that repeats it.
+    is_twice: bool,
+}
+
+/// The person's own, which the service knows.
+const OWN: Typed = Typed { name: "password", is_twice: false };
+
+const fn new(name: &'static str) -> Typed {
+    Typed { name, is_twice: true }
+}
 
 struct Listed {
     interface: &'static str,
     /// Where its service listens: the whole path.
     socket: &'static str,
     method: &'static str,
-    /// The parameters that are passwords, each a string of its own: base64 of what was typed.
-    passwords: &'static [&'static str],
+    passwords: &'static [Typed],
 }
 
-const fn accounts(method: &'static str, passwords: &'static [&'static str]) -> Listed {
+const fn accounts(method: &'static str, passwords: &'static [Typed]) -> Listed {
     Listed { interface: "com.rougeos.Accounts", socket: "/run/rouge/accounts-ask", method, passwords }
 }
 
 /// Every call that takes a password.
 const CALLS: [Listed; 6] = [
-    accounts("SetPassword", &["password", "new_password"]),
-    accounts("NewRecoveryKey", &["password"]),
-    accounts("RemoveOwn", &["password"]),
-    accounts("Add", &["password", "first_password"]),
-    accounts("Remove", &["password"]),
-    accounts("SetAdministrator", &["password"]),
+    accounts("SetPassword", &[OWN, new("new_password")]),
+    accounts("NewRecoveryKey", &[OWN]),
+    accounts("RemoveOwn", &[OWN]),
+    accounts("Add", &[OWN, new("first_password")]),
+    accounts("Remove", &[OWN]),
+    accounts("SetAdministrator", &[OWN]),
 ];
 
-/// A call as the interface asks for it, with the keys of its password fields
-/// ([`crate::props::Password`]) in the place of what they hold.
+/// A password field as the app's side has it: its node, and the password that this has to be the field of
+/// ([`crate::props::Password`]).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Field {
+    pub id: NodeId,
+    pub key: u64,
+}
+
+impl Field {
+    /// From JavaScript's numbers, if they are such: whole, and in range.
+    pub fn new(id: f64, key: f64) -> Option<Field> {
+        let is_whole = |number: f64, most: f64| number.fract() == 0.0 && (1.0..=most).contains(&number);
+        (is_whole(id, NodeId::MAX.into()) && is_whole(key, 9_007_199_254_740_991.0)).then_some(Field { id: id as NodeId, key: key as u64 })
+    }
+}
+
+/// A call as the interface asks for it, with its password fields in the place of what they hold.
 pub struct PasswordCall {
     listed: &'static Listed,
-    /// By parameter, in the list's order.
-    keys: Vec<(&'static str, u64)>,
+    /// In the list's order.
+    fields: Vec<(Typed, Field)>,
     /// The other parameters, as they follow a password's in the message: each with a comma before it.
     others: String,
 }
@@ -61,9 +92,9 @@ pub struct PasswordCall {
 /// Why nothing went out.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Unsent {
-    /// A field is empty or gone, or its time has run out.
+    /// A field is empty or gone, its time has run out, or another has the same password.
     NoPassword,
-    /// A field and the one that repeats it do not hold the same.
+    /// A field and those that repeat it do not hold the same, or a new password has none that does.
     NotSame,
     TooLong,
     /// The system's own number for why there is no connection.
@@ -74,36 +105,37 @@ pub enum Unsent {
 pub type Done = Box<dyn FnOnce(Result<OwnedFd, Unsent>) + Send>;
 
 impl PasswordCall {
-    /// `method`: with its interface's name. `others`: the other parameters, a JSON object. `keys`: each
-    /// password's parameter and its field. Or what the app did wrong, in which nothing it gave is
-    /// repeated but names.
-    pub fn new(method: &str, others: &str, keys: &HashMap<String, u64>) -> Result<PasswordCall, String> {
+    /// `method`: with its interface's name. `others`: the other parameters, a JSON object. `fields`: each
+    /// password's parameter and its field, if that is one. Or what the app did wrong, in which nothing it
+    /// gave is repeated but names.
+    pub fn new(method: &str, others: &str, fields: &HashMap<String, Option<Field>>) -> Result<PasswordCall, String> {
         let is_it = |l: &&Listed| method.strip_prefix(l.interface).and_then(|m| m.strip_prefix('.')) == Some(l.method);
         let listed = CALLS.iter().find(is_it).ok_or("this call takes no password (kit_core::password_calls)")?;
-        let names = listed.passwords.join(", ");
         let others: Map<String, Value> = serde_json::from_str(others).map_err(|_| "the parameters are not an object")?;
-        if let Some(name) = listed.passwords.iter().find(|name| others.contains_key(**name)) {
+        if let Some(Typed { name, .. }) = listed.passwords.iter().find(|p| others.contains_key(p.name)) {
             return Err(format!("{method}: `{name}` is a password, which is given as the field's own (usePassword)"));
         }
-        let found: Vec<_> = listed.passwords.iter().filter_map(|&name| Some((name, *keys.get(name)?))).collect();
-        if found.len() != listed.passwords.len() || found.len() != keys.len() {
-            return Err(format!("{method}: its passwords are {names}, each given once"));
+        let found: Vec<_> = listed.passwords.iter().filter_map(|&p| Some((p, (*fields.get(p.name)?)?))).collect();
+        let is_each_its_own = found.iter().enumerate().all(|(n, (_, field))| found[..n].iter().all(|(_, other)| other.id != field.id));
+        if found.len() != listed.passwords.len() || found.len() != fields.len() || !is_each_its_own {
+            let names: Vec<_> = listed.passwords.iter().map(|p| p.name).collect();
+            return Err(format!("{method}: its passwords are {}, each with a field of its own", names.join(", ")));
         }
         let mut text = Value::Object(others).to_string();
         text.pop();
         // `{` alone, or `{` and what a comma belongs before.
         let others = if text.len() > 1 { text.replacen('{', ",", 1) } else { String::new() };
-        Ok(PasswordCall { listed, keys: found, others })
+        Ok(PasswordCall { listed, fields: found, others })
     }
 
-    /// One of its fields, by its key: the others are in the same window.
-    pub fn first_key(&self) -> u64 {
-        self.keys[0].1
+    /// One of its fields: the others are in the same window.
+    pub fn first_field(&self) -> Field {
+        self.fields[0].1
     }
 
-    /// Sends it, with what the field of each key holds (`text_of`: not nothing), and waits for nothing: a
-    /// service whose queue is full is `EAGAIN`.
-    pub fn send<'a>(&self, text_of: impl Fn(u64) -> Result<&'a str, Unsent>) -> Result<OwnedFd, Unsent> {
+    /// Sends it, with what each field holds, and waits for nothing: a service whose queue is full is
+    /// `EAGAIN`. `text_of`: not nothing, and told whether the field needs one that repeats it.
+    pub fn send<'a>(&self, text_of: impl Fn(Field, bool) -> Result<&'a str, Unsent>) -> Result<OwnedFd, Unsent> {
         // For the behaviour checks' build only: the socket of a stand-in.
         #[cfg(feature = "test-hooks")]
         if let Some(path) = std::env::var_os("KIT_TEST_PASSWORD_SOCKET") {
@@ -112,9 +144,9 @@ impl PasswordCall {
         self.send_to(Path::new(self.listed.socket), text_of)
     }
 
-    fn send_to<'a>(&self, socket: &Path, text_of: impl Fn(u64) -> Result<&'a str, Unsent>) -> Result<OwnedFd, Unsent> {
+    fn send_to<'a>(&self, socket: &Path, text_of: impl Fn(Field, bool) -> Result<&'a str, Unsent>) -> Result<OwnedFd, Unsent> {
         let mut block = Zeroizing::new([0; MAX_CALL_BYTES + 1]);
-        let texts = self.keys.iter().map(|&(name, key)| Ok((name, text_of(key)?))).collect::<Result<Vec<_>, Unsent>>()?;
+        let texts = self.fields.iter().map(|&(p, field)| Ok((p.name, text_of(field, p.is_twice)?))).collect::<Result<Vec<_>, Unsent>>()?;
         let length = self.write(&texts, &mut block[..]).ok_or(Unsent::TooLong)?;
         let connection = connect(socket).map_err(|e| Unsent::NoConnection(e.raw_os_error().unwrap_or(0)))?;
         Ok(hand_over(connection, &block[..length]).into())
@@ -171,10 +203,11 @@ fn connect(path: &Path) -> io::Result<UnixStream> {
         }
         UnixStream::from(OwnedFd::from_raw_fd(socket))
     };
+    // A program started between the two calls has it too: macOS cannot do both in one.
     #[cfg(not(target_os = "linux"))]
     // SAFETY: the descriptor is open, and the call takes no pointer.
-    unsafe {
-        libc::fcntl(socket.as_raw_fd(), libc::F_SETFD, libc::FD_CLOEXEC);
+    if unsafe { libc::fcntl(socket.as_raw_fd(), libc::F_SETFD, libc::FD_CLOEXEC) } < 0 {
+        return Err(io::Error::last_os_error());
     }
     socket.set_nonblocking(true)?;
     // SAFETY: `to` is a valid address of the length given.
@@ -191,16 +224,19 @@ mod tests {
 
     const SET: &str = "com.rougeos.Accounts.SetPassword";
 
-    fn keys(keys: &[(&str, u64)]) -> HashMap<String, u64> {
-        keys.iter().map(|&(name, key)| (name.to_owned(), key)).collect()
+    /// Each with the key 7 above its node's number.
+    fn fields(fields: &[(&str, f64)]) -> HashMap<String, Option<Field>> {
+        fields.iter().map(|&(name, id)| (name.to_owned(), Field::new(id, id + 7.0))).collect()
     }
 
     fn set(others: &str) -> PasswordCall {
-        PasswordCall::new(SET, others, &keys(&[("password", 7), ("new_password", 8)])).unwrap()
+        PasswordCall::new(SET, others, &fields(&[("password", 7.0), ("new_password", 8.0)])).unwrap()
     }
 
-    fn typed(key: u64) -> Result<&'static str, Unsent> {
-        Ok(if key == 7 { "mzkq" } else { "é\"\\j" })
+    /// Only the new password is one that needs its repetition.
+    fn typed(field: Field, is_twice: bool) -> Result<&'static str, Unsent> {
+        assert_eq!(field, if is_twice { Field { id: 8, key: 15 } } else { Field { id: 7, key: 14 } });
+        Ok(if is_twice { "é\"\\j" } else { "mzkq" })
     }
 
     /// A service's socket, in a folder of the test's own.
@@ -245,15 +281,20 @@ mod tests {
 
     #[test]
     fn a_password_goes_into_no_other_call_and_no_other_parameter() {
-        let both = [("password", 7), ("new_password", 8)];
-        let refused = |method: &str, others: &str, given: &[(&str, u64)]| PasswordCall::new(method, others, &keys(given)).err().unwrap();
+        let both = [("password", 7.0), ("new_password", 8.0)];
+        let refused = |method: &str, others: &str, given: &[(&str, f64)]| PasswordCall::new(method, others, &fields(given)).err().unwrap();
         for method in ["com.rougeos.Accounts.Change", "com.rougeos.AccountsXSetPassword", "SetPassword", "com.rougeos.Other.SetPassword", ""] {
             assert!(refused(method, "{}", &both).contains("takes no password"));
         }
-        let given = [&both[..1], &[], &[("password", 7), ("display_name", 8)], &[("password", 7), ("new_password", 8), ("display_name", 9)]];
+        let given = [&both[..1], &[], &[both[0], ("display_name", 8.0)], &[both[0], both[1], ("display_name", 9.0)], &[both[0], ("new_password", 7.0)]];
         for given in given {
-            assert!(refused(SET, "{}", given).contains("its passwords are password, new_password"));
+            assert!(refused(SET, "{}", given).contains("its passwords are password, new_password, each with a field"));
         }
+        // A number that is none of a field's is not taken for the one beside it.
+        for number in [8.5, 0.0, -8.0, f64::NAN, f64::INFINITY, 4294967304.0] {
+            assert!(refused(SET, "{}", &[both[0], ("new_password", number)]).contains("each with a field"), "{number}");
+        }
+        assert_eq!([Field::new(8.0, 8.5), Field::new(8.0, 0.0), Field::new(8.0, 9007199254740992.0)], [None; 3]);
         // Given as a text it is not sent, and not repeated.
         let said = refused(SET, r#"{"password":"mzkqvwpx"}"#, &both);
         assert!(said.contains("`password` is a password") && !said.contains("mzkq"));
@@ -267,7 +308,7 @@ mod tests {
         let place = Place::new("none");
         let service = UnixListener::bind(&place.0).unwrap();
         service.set_nonblocking(true).unwrap();
-        let sent = |others: &str, new: Result<&'static str, Unsent>| set(others).send_to(&place.0, |key| if key == 7 { Ok("m") } else { new });
+        let sent = |others: &str, new: Result<&'static str, Unsent>| set(others).send_to(&place.0, |field, _| if field.id == 7 { Ok("m") } else { new });
         assert_eq!(sent("{}", Err(Unsent::NoPassword)).unwrap_err(), Unsent::NoPassword);
         assert_eq!(sent("{}", Err(Unsent::NotSame)).unwrap_err(), Unsent::NotSame);
         // To the byte: 4,096 and the zero go in.
@@ -291,7 +332,7 @@ mod tests {
         // SAFETY: the descriptor is a listener's, and the call takes no pointer.
         assert_eq!(unsafe { libc::listen(service.as_raw_fd(), 1) }, 0);
         let held: Vec<_> = (0..64).map_while(|_| connect(&place.0).ok()).collect();
-        assert!(held.len() < 64);
+        assert!((1..64).contains(&held.len()));
         assert_eq!(refused(), Unsent::NoConnection(if cfg!(target_os = "linux") { libc::EAGAIN } else { libc::ECONNREFUSED }));
         drop(service);
         assert_eq!(refused(), Unsent::NoConnection(libc::ECONNREFUSED));
@@ -341,7 +382,7 @@ mod tests {
         })));
         let place = Place::new("wiped");
         let service = UnixListener::bind(&place.0).unwrap();
-        let send = || set("{}").send_to(&place.0, |_| Ok(TEXT));
+        let send = || set("{}").send_to(&place.0, |_, _| Ok(TEXT));
         assert!(!is_in(&stack_after(|| drop(send().unwrap()))));
         assert!(is_in(all_of(service.accept().unwrap().0).as_bytes()));
         drop(service);
@@ -401,8 +442,10 @@ mod tests {
         let asking = FILE.lines().find_map(|line| line.trim_start_matches('#').trim().strip_prefix("Asking:")).unwrap();
         let socket = asking.trim_start().split([',', ' ']).next().unwrap();
         assert!(CALLS.iter().all(|l| l.interface == "com.rougeos.Accounts" && l.socket == socket), "{socket}");
-        let ours = CALLS.iter().map(|l| (l.method.to_owned(), l.passwords.iter().map(|&name| name.to_owned()).collect()));
+        let ours = CALLS.iter().map(|l| (l.method.to_owned(), l.passwords.iter().map(|p| p.name.to_owned()).collect()));
         assert_eq!(sorted(ours.collect()), sorted(password_methods(FILE)));
+        // The file calls the one that the service knows `password`. Any other is new.
+        assert!(CALLS.iter().flat_map(|l| l.passwords).all(|p| p.is_twice == (p.name != "password")));
     }
 
     #[test]
@@ -419,36 +462,35 @@ mod tests {
         assert!(of("passwords: int, password_hint: string").is_empty());
     }
 
-    /// Each example of a call that takes a password, made from what was typed, is the example.
     fn decoded(text: &str) -> String {
         let mut bytes = vec![0; text.len()];
         let length = BASE64_STANDARD.decode_slice(text, &mut bytes).unwrap();
         String::from_utf8(bytes[..length].to_vec()).unwrap()
     }
 
+    /// Each example of a call that takes a password, made from what was typed, is the example.
     #[test]
     fn a_call_is_the_services_own_example() {
-        let mut made = vec![];
+        let mut made = std::collections::BTreeSet::new();
         for line in EXAMPLES.lines() {
             let example: Value = serde_json::from_str(line).unwrap();
             let Some(request) = example.get("request") else { continue };
             let method = request["method"].as_str().unwrap();
             let (passwords, others): (Map<_, _>, Map<_, _>) = request["parameters"].as_object().unwrap().clone().into_iter().partition(|(name, _)| is_password(name));
             let typed: Vec<(String, String)> = passwords.into_iter().map(|(name, value)| (name, decoded(value.as_str().unwrap()))).collect();
-            let keys = typed.iter().enumerate().map(|(key, (name, _))| (name.clone(), key as u64)).collect();
-            let call = PasswordCall::new(method, &Value::Object(others).to_string(), &keys);
+            let fields = typed.iter().zip(1..).map(|((name, _), id)| (name.clone(), Some(Field { id, key: 9 }))).collect();
+            let call = PasswordCall::new(method, &Value::Object(others).to_string(), &fields);
             if typed.is_empty() {
                 assert!(call.is_err(), "{method}");
                 continue;
             }
             let call = call.unwrap();
-            let texts: Vec<_> = call.keys.iter().map(|&(name, key)| (name, typed[key as usize].1.as_str())).collect();
+            let texts: Vec<_> = call.fields.iter().map(|&(p, field)| (p.name, typed[field.id as usize - 1].1.as_str())).collect();
             let mut block = [0; MAX_CALL_BYTES + 1];
             let length = call.write(&texts, &mut block).unwrap();
             assert_eq!(serde_json::from_slice::<Value>(&block[..length - 1]).unwrap(), *request, "{}", example["name"]);
-            made.push(call.listed.method);
+            made.insert(call.listed.method);
         }
-        made.dedup();
-        assert_eq!(made.len(), CALLS.len(), "{made:?}");
+        assert!(CALLS.iter().all(|l| made.contains(l.method)), "{made:?}");
     }
 }

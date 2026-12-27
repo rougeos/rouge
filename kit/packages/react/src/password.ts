@@ -3,9 +3,11 @@
 // was typed and whether two fields hold the same, and a call to one of our services takes it in the
 // place of the text.
 import { useLayoutEffect, useState, useSyncExternalStore } from "react";
+import type { PasswordFieldName } from "./platform.ts";
 
-/** The field of a password, and what its handle can have it do (reconciler.ts). */
+/** The field of a password, and what its handle can have it do (reconciler.ts). `id`: its node. */
 export interface PasswordField {
+  readonly id: number;
   readonly password: Password;
   readonly clear: () => void;
   readonly focus: () => void;
@@ -33,6 +35,9 @@ const stateOf = (password: Password) => states.get(password)!;
 /** A password as the app has it: `usePassword`. */
 export class Password {
   constructor(repeats?: Password) {
+    if (repeats && stateOf(repeats).repeats) {
+      throw new Error("usePassword: `repeats` is a password that repeats another. Give the one that both are to repeat.");
+    }
     states.set(this, { key: ++lastKey, repeats, isEmpty: true, isSame: false, field: undefined, repetitions: new Set(), onExpire: undefined, listeners: new Set() });
   }
 
@@ -54,7 +59,8 @@ export class Password {
 }
 
 export interface UsePasswordOptions {
-  /** The password this one is typed to repeat: `isSame` is about the two. The first one given stays. */
+  /** The password this one is typed to repeat: `isSame` is about the two. The first one given stays, and
+   *  it repeats none itself. */
   readonly repeats?: Password;
   /** Its field was emptied because nobody had touched it for five minutes. The page empties what
    *  belongs with it. */
@@ -86,10 +92,12 @@ export function wirePassword(password: Password): object {
   return { key, repeats: repeats && stateOf(repeats).key };
 }
 
-/** The field of a password came, and holds nothing yet. Of two at once the newer one counts. */
+/** The field of a password came, and holds nothing yet. It takes the place of the one before for good: that
+ *  one is emptied, and does not count again when this one leaves. */
 export function setPasswordField(field: PasswordField): void {
   const state = stateOf(field.password);
   const before = state.field;
+  before?.clear();
   state.field = field;
   if (state.repeats) {
     stateOf(state.repeats).repetitions.add(field);
@@ -98,7 +106,7 @@ export function setPasswordField(field: PasswordField): void {
   if (before && process.env.NODE_ENV !== "production") {
     // It may leave in the commit that brings this one, which is no mistake.
     queueMicrotask(() => {
-      if (before.isMounted()) console.error("Two fields have the same password: only the newer one counts. Give each its own usePassword().");
+      if (before.isMounted()) console.error("Two fields have the same password: only the newer one counts, and no call goes out. Give each its own usePassword().");
     });
   }
 }
@@ -129,17 +137,15 @@ export function hearPassword(field: PasswordField, told: { readonly empty: boole
 
 // ------------------------------------------------------------------ for a call (passwordCall.ts)
 
-/** The native part's name for a password. */
-export function keyOf(password: Password): number {
-  return stateOf(password).key;
-}
-
-/** Empties its field, and those that repeat it. */
-export function clearWithRepetitions(password: Password): void {
-  password.clear();
-  for (const field of stateOf(password).repetitions) {
-    field.clear();
+/** Its field now, by the names that the native part knows it by, and every field that has to hold the same;
+ *  none when it has no field. */
+export function fieldOf(password: Password): { readonly name: PasswordFieldName; readonly all: readonly PasswordField[] } | undefined {
+  const { key, repeats, field } = stateOf(password);
+  if (!field) {
+    return undefined;
   }
+  const first = stateOf(repeats ?? password);
+  return { name: { id: field.id, key }, all: [...new Set([field, first.field, ...first.repetitions])].filter((f) => f !== undefined) };
 }
 
 function setTold(password: Password, isEmpty: boolean, isSame: boolean): void {

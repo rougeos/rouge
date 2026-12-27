@@ -17,13 +17,14 @@ import { countOf, fieldsOf } from "./serviceRead.ts";
  *  account has changed since `revision`, or is gone: read again. `wrong`, `early`: the password is wrong, or
  *  the next try comes too early (`seconds`). `lastAdministrator`: the computer would have none. `signedIn`:
  *  they are signed in. `value`: `field` cannot be set to that. `taken`: the sign-in name is in use. `space`,
- *  `memory`: the computer has not enough. `busy`: it is somebody else's turn. `repair`: the account needs a
- *  repair first. `failed`: an error, with nothing left of the change. `notYet`: this service cannot do it yet;
- *  the account's `may` does not have it, and a page that goes by that does not offer it.
+ *  `memory`: the computer has not enough. `busy`: it is somebody else's turn, or the service has too many
+ *  callers just now. `repair`: the account needs a repair first. `failed`: an error, with nothing left of the
+ *  change. `notYet`: this service cannot do it yet; the account's `may` does not have it, and a page that goes
+ *  by that does not offer it.
  *
  *  These come from here: `noPassword`, a field is empty; `notSame`, a new password and its repetition are not
- *  the same; `noService`, there is no such service; `notSent`, it could not be asked; `other`, a refusal that
- *  this file does not know. */
+ *  the same, or there is no repetition; `noService`, there is no such service; `notSent`, it could not be
+ *  asked; `other`, a refusal that this file does not know. */
 export type AccountRefusal =
   | "notAllowed" | "changed" | "wrong" | "early" | "lastAdministrator" | "signedIn" | "value" | "taken" | "space" | "memory" | "busy"
   | "repair" | "failed" | "notYet" | "noPassword" | "notSame" | "noService" | "notSent" | "other";
@@ -79,10 +80,10 @@ const REASONS: Readonly<Record<string, AccountRefusal>> = {
 };
 
 const setPassword: ServiceMethod<object, { readonly revision: number }> = {
-  service, method: "SetPassword", passwords: passwordCalls, timeoutMs: "none", read: (answer) => ({ revision: countOf(fieldsOf(answer).revision) }),
+  service, method: "SetPassword", passwords: passwordCalls, read: (answer) => ({ revision: countOf(fieldsOf(answer).revision) }),
 };
 
-const removeOwn: ServiceMethod<object, object> = { service, method: "RemoveOwn", passwords: passwordCalls, timeoutMs: "none", read: () => ({}) };
+const removeOwn: ServiceMethod<object, object> = { service, method: "RemoveOwn", passwords: passwordCalls, read: () => ({}) };
 
 export const accountsService: AccountsService = {
   setPassword: async ({ revision, password, newPassword }, options) =>
@@ -90,16 +91,21 @@ export const accountsService: AccountsService = {
   removeOwn: async ({ revision, password }, options) => asEnd(await callService(removeOwn, { revision, password }, options)),
 };
 
-/** The errors that say that nothing was done, whatever they are about: the service's own, and those of its
- *  protocol. Any other error is one that this file does not know, so nor is what became of the change. */
+/** The errors that say that nothing was done: the service's own, and those of its protocol for a call that it
+ *  does not have. Any other error is one that this file does not know, so nor is what became of the change. */
 const NOT_DONE: Readonly<Record<string, AccountRefusal>> = {
   [`${NAME}.NotYet`]: "notYet",
   [`${NAME}.BadRequest`]: "other",
   "org.varlink.service.InterfaceNotFound": "noService",
   "org.varlink.service.MethodNotFound": "notYet",
   "org.varlink.service.MethodNotImplemented": "notYet",
-  "org.varlink.service.InvalidParameter": "other",
 };
+
+/** What a table has for a word of the service's, and nothing for one like `constructor`, which every object
+ *  has. */
+function own<T>(table: Readonly<Record<string, T>>, word: unknown): T | undefined {
+  return typeof word === "string" && Object.hasOwn(table, word) ? table[word] : undefined;
+}
 
 /** `names`: the parameters that the service calls otherwise than we do. */
 function asEnd<R extends object>(
@@ -109,14 +115,14 @@ function asEnd<R extends object>(
     case "done": return { ...result.value, kind: "done" };
     case "failed": {
       if (result.error !== `${NAME}.Refused`) {
-        const reason = NOT_DONE[result.error];
+        const reason = own(NOT_DONE, result.error);
         return reason ? { kind: "refused", reason } : { kind: "notKnown" };
       }
       const { reason, field, seconds } = result.parameters;
       return {
         kind: "refused",
-        reason: (typeof reason === "string" && REASONS[reason]) || "other",
-        ...(typeof field === "string" && { field: names[field] ?? field }),
+        reason: own(REASONS, reason) ?? "other",
+        ...(typeof field === "string" && { field: own(names, field) ?? field }),
         ...(typeof seconds === "number" && { seconds }),
       };
     }

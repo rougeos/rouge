@@ -44,14 +44,15 @@ export interface ServiceMethod<P extends object, R> {
   /** The answer's parameters as `R`. It throws at what is not one, and passes over a field it
    *  does not know: a service may say more than it used to. */
   readonly read: (parameters: unknown) => R;
-  /** The longest wait: for the answer (10 s), or, when followed, for each next one (30 s). `none`: as long
-   *  as the connection stands, for a service that always says how a call ended. */
-  readonly timeoutMs?: number | "none";
+  /** The longest wait: for the answer (10 s), or, when followed, for each next one (30 s). */
+  readonly timeoutMs?: number;
   /** Some of its parameters are passwords, each given as the `Password` of its field: `passwordCalls`, of
    *  `@rouge-kit/react/password-call`, which sends it. It is on the native part's list of such calls
-   *  (crates/core/src/password_calls.rs), which says where it goes. Once it is done their fields are empty.
-   *  A service that closes without an answer is `closed` here, whether it had read the call or not. With
-   *  `callService` only. */
+   *  (crates/core/src/password_calls.rs), which says where it goes. With `callService` only.
+   *
+   *  It goes out once or not at all: what the fields hold a moment later is not what the person confirmed. It
+   *  has no time limit. Once it is done the fields it took are emptied. A service that closes without an
+   *  answer is `closed` here, whether it had read the call or not. */
   readonly passwords?: PasswordCalls;
   /** It answers each time something changes, which may be never: followed, only its first answer is
    *  waited for. A source reads it (serviceSource.ts). */
@@ -72,8 +73,8 @@ export type ServiceResult<R> =
  *  sandbox. `notAllowed`: the system does not let this app open the socket. `busy`: its queue
  *  stayed full. `tooLong`: the call is longer than a service takes. `noConnection`: the socket could
  *  not be used, or the service closed it before it had taken the call, and said nothing. `noPassword`:
- *  the field of a password was empty, or gone. `notSame`: it did not hold the same as the one that
- *  repeats it. */
+ *  the field of a password was empty, or gone. `notSame`: it did not hold the same as those that repeat
+ *  it, or it is a new password and nothing does. */
 export type NotSentReason = "noService" | "notAllowed" | "busy" | "tooLong" | "noConnection" | "stopped" | "noPassword" | "notSame";
 
 /** The call was sent, and its end was not seen. `closed`: the service ended, was full, or would not
@@ -109,8 +110,9 @@ export function callService<P extends object, R>(method: ServiceMethod<P, R>, pa
 }
 
 /** Asks once, and gives each answer before the last to `onProgress`. It rejects only with what
- *  `onProgress` throws. */
-export function followService<P extends object, R>(method: ServiceMethod<P, R>, parameters: P, options: FollowOptions<R>): Promise<ServiceResult<R>> {
+ *  `onProgress` throws, and at a method that takes passwords, which is called once. */
+export async function followService<P extends object, R>(method: ServiceMethod<P, R>, parameters: P, options: FollowOptions<R>): Promise<ServiceResult<R>> {
+  if (method.passwords) throw new Error(`${method.method} takes a password: ask with callService`);
   return ask(method, parameters, options.signal, options.onProgress);
 }
 
@@ -133,6 +135,15 @@ function isRecord(v: unknown): v is Record<string, unknown> {
   return typeof v === "object" && v !== null && !Array.isArray(v);
 }
 
+/** Whether an answer's own fields are of the kinds that they have to be. One that they are not says nothing
+ *  that can be relied on, least of all that a call is done. */
+function isAnswer(v: unknown): v is { readonly error?: string; readonly parameters?: Record<string, unknown> | null; readonly continues?: boolean } {
+  return isRecord(v)
+    && (v.error === undefined || typeof v.error === "string")
+    && (v.parameters == null || isRecord(v.parameters))
+    && (v.continues === undefined || typeof v.continues === "boolean");
+}
+
 /** What a service answers to a name it does not know. Ours say `MethodNotFound` for both. */
 const NOT_KNOWN_THERE: readonly string[] = ["org.varlink.service.InterfaceNotFound", "org.varlink.service.MethodNotFound"];
 
@@ -149,7 +160,7 @@ function exchange<P extends object, R>(
   method: ServiceMethod<P, R>, parameters: P, signal: AbortSignal | undefined, onProgress: ((value: R) => void) | undefined,
 ): Promise<ServiceResult<R>> {
   const { service, read, passwords, maxBytes = MAX_ANSWER_BYTES } = method;
-  const timeoutMs = method.timeoutMs ?? (onProgress ? SILENCE_MS : CALL_MS);
+  const timeoutMs = passwords ? undefined : method.timeoutMs ?? (onProgress ? SILENCE_MS : CALL_MS);
   const path = socketPath(service.socket);
   const name = `${service.interface}.${method.method}`;
   const call = Buffer.from(passwords ? "" : JSON.stringify({ method: name, parameters, ...(onProgress && { more: true }) }) + "\0");
@@ -166,6 +177,7 @@ function exchange<P extends object, R>(
     /** The write failed, so the service never had the call: it ends with its zero byte. */
     let isUntaken = false;
     let isOver = false;
+    let clearPasswords: (() => void) | undefined;
 
     const end = (settle: () => void) => {
       if (isOver) return;
@@ -177,13 +189,19 @@ function exchange<P extends object, R>(
       settle();
     };
     const finish = (result: ServiceResult<R>) => end(() => {
-      if (result.kind === "done") passwords?.clear(parameters);
       resolve(result);
+      if (result.kind !== "done") return;
+      // Before the caller goes on, which is after this turn. The call is done whatever comes of this.
+      try {
+        clearPasswords?.();
+      } catch (error) {
+        console.error("the fields of a call's passwords were not emptied:", error);
+      }
     });
     // Without an answer, a call that was never taken is not one that may have been acted on.
     const lose = (reason: UnknownReason) => finish(isUntaken ? { kind: "notSent", reason: "noConnection" } : { kind: "unknown", reason });
     const stop = () => (isSent ? lose("stopped") : finish({ kind: "notSent", reason: "stopped" }));
-    const wait = timeoutMs === "none"
+    const wait = timeoutMs === undefined
       ? undefined
       : setTimeout(() => (isSent ? lose("timeout") : finish({ kind: "notSent", reason: "busy" })), timeoutMs);
     signal?.addEventListener("abort", stop);
@@ -193,11 +211,9 @@ function exchange<P extends object, R>(
       let isLast: boolean;
       try {
         const answer: unknown = JSON.parse(message.toString("utf8"));
-        if (!isRecord(answer)) return lose("unreadable");
+        if (!isAnswer(answer)) return lose("unreadable");
         const given = answer.parameters ?? {};
-        if (typeof answer.error === "string") {
-          return finish({ kind: "failed", error: answer.error, parameters: isRecord(given) ? given : {} });
-        }
+        if (answer.error !== undefined) return finish({ kind: "failed", error: answer.error, parameters: given });
         isLast = answer.continues !== true;
         if (!isLast && !onProgress) return lose("unreadable");
         value = read(given);
@@ -254,30 +270,26 @@ function exchange<P extends object, R>(
       lose("closed");
     };
 
-    /** A service whose queue is full (EAGAIN) is asked again in a moment; else why there is no connection. */
-    const refused = (code: string | undefined, again: () => void) => {
-      if (code !== "EAGAIN" || performance.now() - started >= FULL_MS) {
-        return finish({ kind: "notSent", reason: notSentReason(code) });
-      }
-      if (!isOver) retry = setTimeout(again, FULL_PAUSE_MS);
-    };
-
-    const connectWithPasswords = (calls: PasswordCalls) => {
+    const connectWithPasswords = async (calls: PasswordCalls) => {
       // From here on it may go out: whoever stops waiting now does not know.
       isSent = true;
-      calls.send(name, parameters).then(({ connection, reason, errno }) => {
-        if (connection === undefined) {
-          isSent = false;
-          if (reason !== "noConnection") return finish({ kind: "notSent", reason: reason ?? "noConnection" });
-          return refused(errno ? process.getBuiltinModule("node:util").getSystemErrorName(-errno) : undefined, () => connectWithPasswords(calls));
-        }
-        const s = new Socket({ fd: connection });
-        if (isOver) return s.destroy();
-        socket = s;
-        s.on("data", onData);
-        s.on("error", () => lose("closed"));
-        s.on("close", () => lose("closed"));
-      }).catch((error: unknown) => end(() => reject(error)));
+      const { connection, reason, errno, clear } = await calls.send(name, parameters);
+      if (connection === undefined) {
+        const code = errno ? process.getBuiltinModule("node:util").getSystemErrorName(-errno) : undefined;
+        return finish({ kind: "notSent", reason: reason && reason !== "noConnection" ? reason : notSentReason(code) });
+      }
+      try {
+        // Of a descriptor that is none for it, it throws and leaves it open.
+        socket = new Socket({ fd: connection });
+      } catch {
+        process.getBuiltinModule("node:fs").close(connection, () => {});
+        return lose("closed");
+      }
+      if (isOver) return void socket.destroy();
+      clearPasswords = clear;
+      socket.on("data", onData);
+      socket.on("error", () => lose("closed"));
+      socket.on("close", () => lose("closed"));
     };
 
     const connect = () => {
@@ -292,13 +304,17 @@ function exchange<P extends object, R>(
       s.on("data", onData);
       s.on("error", (error: NodeJS.ErrnoException) => {
         if (isSent) return lose("closed");
-        refused(error.code, connect);
+        // A service whose queue is full (EAGAIN) is asked again in a moment.
+        if (error.code !== "EAGAIN" || performance.now() - started >= FULL_MS) {
+          return finish({ kind: "notSent", reason: notSentReason(error.code) });
+        }
+        if (!isOver) retry = setTimeout(connect, FULL_PAUSE_MS);
       });
       s.on("close", () => {
         if (isSent) lose("closed");
       });
     };
-    if (passwords) connectWithPasswords(passwords);
+    if (passwords) connectWithPasswords(passwords).catch((error: unknown) => end(() => reject(error)));
     else connect();
   });
 }

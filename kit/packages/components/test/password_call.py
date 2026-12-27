@@ -6,19 +6,20 @@ the native module can be told (KIT_TEST_PASSWORD_SOCKET).
 - `message`: one message, whole, with what is in the fields and the other parameters as they are: the
   service's own example (os/accounts/examples.jsonl);
 - `ends`: every end that the service's examples have, as the app has it;
-- `done`: the fields are empty then, the repeated one too;
+- `done`: the fields are empty then, the repeated one too; not those of a page that was opened again since;
 - `stays`: after a refusal the text stays;
 - `not-known`: the service closes with no answer, before it reads or after; or the app stops waiting;
 - `early`: a refusal of a service that closes before it reads;
-- `full`: a service whose queue is full is asked again for a second, and is then busy;
-- `order`: a letter typed while the app works on Return is not in what it sends: the framework gives keys to a
-  field in the order of the app's answers (docs/threads.md). It goes in afterwards;
-- `nothing`: a field is empty, the two are not the same and the app did not look, a password is given as a text,
-  the call is not on the list, or there is no service: nothing goes out;
+- `full`: a service whose queue is full is busy, and what is typed does not go out later by itself;
+- `order`: a letter typed into any of the fields while the app works on Return is not in what it sends: the
+  framework gives keys to a field in the order of the app's answers (docs/threads.md). It goes in afterwards;
+- `nothing`: a field is empty, the two are not the same and the app did not look, nothing repeats the new
+  password, two fields have one handle or had, a password is given as a text, the call is not on the list, or
+  there is no service: nothing goes out;
 - `waits`: an answer after more than the ten seconds that other calls have;
 - `closed`: with the page closed the call goes on, and the app hears of its end;
 - `memory`: once a call has gone out its message is nowhere in the program's memory, with the fields still
-  there, and once they have closed nor is the text. The control, in each search: it finds a word typed in an
+  there, and once they have closed nor is any text. The control, in each search: it finds a word typed in an
   ordinary field.
 
     python3 packages/components/test/password_call.py   # Linux, after building test/app/passwordCall.tsx
@@ -34,7 +35,7 @@ from checks import check, failures  # noqa: E402
 from driving import click, key, typed, wait_for  # noqa: E402
 from kitapp import App  # noqa: E402
 from password import scan  # noqa: E402
-from reading import out  # noqa: E402
+from reading import node, out  # noqa: E402
 
 BUNDLE = os.path.join(HERE, "app", "dist", "passwordCall.mjs")
 NAME = "com.rougeos.Accounts"
@@ -95,10 +96,8 @@ class Service:
                 while not call.endswith(b"\0"):
                     piece = caller.recv(65536)
                     if not piece:
-                        break
+                        return  # Nothing came, or not a whole call: that has no answer.
                     call += piece
-                if not call:
-                    return
                 self.calls.append(call)
                 if self.is_held:
                     while not self.go.wait(0.05):
@@ -112,12 +111,27 @@ class Service:
                 except OSError:
                     pass
 
+    def hold(self):
+        self.go.clear()
+        self.is_held = True
+
     def let_go(self):
         self.go.set()
 
 
 def is_out(a, name, want, tries=20):
     return wait_for(lambda: out(a, name) == want, tries=tries)
+
+
+def reach(is_there, *what):
+    """What the next step needs. Without it the run ends, as a failure."""
+    assert is_there, what
+
+
+def turn(a, name, want):
+    """Presses the button of a readout that says yes or no."""
+    a.inspect.act(f"do-{name}")
+    reach(is_out(a, name, want), name, out(a, name))
 
 
 def fill(a, current=CURRENT, new=SECRET, again=SECRET):
@@ -127,7 +141,7 @@ def fill(a, current=CURRENT, new=SECRET, again=SECRET):
         if text:
             typed(text)
     said = "filled" if current else "empty", "filled" if new else "empty", ("filled same" if new == again else "filled") if again else "empty"
-    assert is_out(a, "fields", ", ".join(said)), ("not filled", out(a, "fields"))
+    reach(is_out(a, "fields", ", ".join(said)), "not filled", out(a, "fields"))
 
 
 def pressed(a, id):
@@ -189,10 +203,10 @@ def calls(a, service):
     service.answer = None
     end = ended(a, pressed(a, "do-change"))
     check("password-call.not-known.closed-without-an-answer", end == {"kind": "notKnown"}, end)
-    service.is_held = True
+    service.hold()
     before = len(service.calls)
     a.inspect.act("do-change")
-    wait_for(lambda: len(service.calls) == before + 1)
+    reach(wait_for(lambda: len(service.calls) == before + 1), "no call")
     end = ended(a, lambda: a.inspect.act("do-stop"))
     gone = wait_for(lambda: service.left == 1)
     if not gone:
@@ -236,33 +250,41 @@ def full(a, service):
             break
         held.append(s)
     fill(a)
-    began = time.monotonic()
-    end = ended(a, pressed(a, "do-change"))
-    took = time.monotonic() - began
-    check("password-call.full.busy-after-a-second", end == {"kind": "refused", "reason": "busy"} and took > 0.9 and out(a, "fields") == "filled, filled, filled same", (end, f"{took:.1f} s", out(a, "fields")))
+    # There is room again before a second attempt would give up.
     threading.Timer(0.4, service.serve).start()
     end = ended(a, pressed(a, "do-change"))
-    check("password-call.full.asked-again-and-once", end == {"kind": "done", "revision": 8} and len(service.calls) == 1, (end, len(service.calls)))
+    check("password-call.full.busy-at-once", end == {"kind": "refused", "reason": "busy"} and out(a, "fields") == "filled, filled, filled same", (end, out(a, "fields")))
+    time.sleep(1.5)
+    check("password-call.full.nothing-goes-out-by-itself", service.calls == [], len(service.calls))
+    end = ended(a, pressed(a, "do-change"))
+    check("password-call.full.the-next-press-does", end == {"kind": "done", "revision": 8} and len(service.calls) == 1, (end, len(service.calls)))
     for s in held:
         s.close()
     service.close()
     service.open()
 
 
+def sent(service):
+    """The two passwords of each call, as they were typed."""
+    both = [json.loads(call[:-1])["parameters"] for call in service.calls]
+    return [[base64.b64decode(p[name]).decode() for name in ("password", "new_password")] for p in both]
+
+
 def order(a, service):
-    service.calls.clear()
     service.answer = refused(reason="wrong", seconds=0)
-    a.inspect.act("do-slow")
-    is_out(a, "slow", "yes")
-    fill(a)
-    # The keyboard is in the last field, which repeats the new password.
-    end = ended(a, lambda: (key("Return"), typed("j")))
-    sent = [json.loads(call[:-1])["parameters"]["new_password"] for call in service.calls]
-    ok = is_out(a, "fields", "filled, filled, filled")
-    check("password-call.order.a-letter-after-return-is-not-in-what-return-sends",
-          end == {"kind": "refused", "reason": "wrong", "seconds": 0} and sent == [b64(SECRET)] and ok, (end, sent, out(a, "fields")))
-    a.inspect.act("do-slow")
-    is_out(a, "slow", "no")
+    turn(a, "slow", "yes")
+    # The keyboard is in the last field, where Return is pressed.
+    for id, back, after in (("again", 0, "filled, filled, filled"), ("next", 1, "filled, filled, filled"), ("current", 2, "filled, filled, filled same")):
+        service.calls.clear()
+        fill(a)
+        end = ended(a, lambda: (key("Return", *["shift+Tab"] * back), typed("j")))
+        ok = end == {"kind": "refused", "reason": "wrong", "seconds": 0} and sent(service) == [[CURRENT, SECRET]] and is_out(a, "fields", after)
+        check(f"password-call.order.a-letter-after-return-in-{id}-is-not-in-what-return-sends", ok, (end, sent(service), out(a, "fields")))
+    # The letter waited, and went in.
+    a.inspect.idle(5)
+    ended(a, pressed(a, "do-change"))
+    check("password-call.order.it-is-in-what-the-next-press-sends", sent(service)[1:] == [[CURRENT + "j", SECRET]], sent(service))
+    turn(a, "slow", "no")
     service.answer = DONE
 
 
@@ -275,10 +297,31 @@ def nothing(a, service):
     end = ended(a, pressed(a, "do-change"))
     check("password-call.nothing.an-empty-field", end == {"kind": "refused", "reason": "noPassword"}, end)
     fill(a)
+    turn(a, "alone", "yes")
+    end = ended(a, pressed(a, "do-change"))
+    check("password-call.nothing.a-new-one-that-nothing-repeats", end == {"kind": "refused", "reason": "notSame"} and out(a, "fields") == "filled, filled, empty", (end, out(a, "fields")))
+    turn(a, "alone", "no")
+    fill(a)
+    # The newer field takes the handle for good, and the text of the one before is gone.
+    turn(a, "twice", "yes")
+    ok = wait_for(lambda: "empty" in (node(a, "current").get("states") or []))
+    for id in ("current", "twice"):
+        click(a, id)
+        typed(CURRENT)
+    ok = ok and is_out(a, "fields", "filled, filled, filled same")
+    end = ended(a, pressed(a, "do-change"))
+    check("password-call.nothing.two-fields-with-one-handle", ok and end == {"kind": "refused", "reason": "noPassword"}, (ok, end, out(a, "fields")))
+    turn(a, "twice", "no")
+    end = ended(a, pressed(a, "do-change"))
+    states = node(a, "current").get("states") or []
+    check("password-call.nothing.the-newer-one-has-left", end == {"kind": "refused", "reason": "noPassword"} and "filled" in states and is_out(a, "fields", "empty, filled, filled same"), (end, states, out(a, "fields")))
+    turn(a, "open", "no")
+    turn(a, "open", "yes")
+    fill(a)
     click(a, "plain")
     key("ctrl+a")
     typed(PLAIN)
-    is_out(a, "plain", str(len(PLAIN)))
+    reach(is_out(a, "plain", str(len(PLAIN))), "not typed", out(a, "plain"))
     end = ended(a, pressed(a, "do-give-a-text"))
     check("password-call.nothing.a-password-given-as-a-text", str(end).startswith("mistake: ") and "`password` is a password" in end and PLAIN[:4] not in end, end)
     end = ended(a, pressed(a, "do-call-another"))
@@ -293,18 +336,29 @@ def nothing(a, service):
 def waits(a, service):
     fill(a)
     service.calls.clear()
-    service.is_held = True
+    service.hold()
     a.inspect.act("do-change")
     ok = is_out(a, "asking", "yes") and wait_for(lambda: len(service.calls) == 1)
     time.sleep(11)
     seen = out(a, "asking")
     end = ended(a, service.let_go)
     check("password-call.waits.eleven-seconds", ok and seen == "yes" and end == {"kind": "done", "revision": 8} and len(service.calls) == 1, (seen, end))
+    # The page closes, opens again, and is typed in before the end comes.
+    fill(a)
+    service.hold()
+    a.inspect.act("do-change")
+    reach(wait_for(lambda: len(service.calls) == 2), "no call")
+    turn(a, "open", "no")
+    turn(a, "open", "yes")
+    fill(a)
+    end = ended(a, service.let_go)
+    a.inspect.idle(5)
+    check("password-call.done.not-what-was-typed-in-a-page-opened-since", end == {"kind": "done", "revision": 8} and out(a, "fields") == "filled, filled, filled same", (end, out(a, "fields")))
     service.is_held = False
 
 
 def memory(a, service):
-    words = {"plain": PLAIN, "secret": SECRET, "sent": b64(SECRET)}
+    words = {"plain": PLAIN, "current": CURRENT, "secret": SECRET, "sent current": b64(CURRENT), "sent secret": b64(SECRET)}
     service.calls.clear()
     click(a, "plain")
     key("ctrl+a")
@@ -314,18 +368,19 @@ def memory(a, service):
     end = ended(a, pressed(a, "do-change"))
     a.inspect.idle(5)
     found, size = scan(a.p.pid, words)
-    ok = end == {"kind": "refused", "reason": "wrong", "seconds": 1} and len(service.calls) == 1 and found["plain"] > 0
-    check("password-call.memory.control-it-was-sent-and-the-search-finds-a-word", ok, (end, len(service.calls), found, f"{size >> 20} MB"))
-    check("password-call.memory.the-message-is-nowhere-once-sent", ok and found["sent"] == 0 and found["secret"] > 0, found)
+    ok = end == {"kind": "refused", "reason": "wrong", "seconds": 1} and sent(service) == [[CURRENT, SECRET]] and found["plain"] > 0
+    check("password-call.memory.control-both-were-sent-and-the-search-finds-a-word", ok, (end, sent(service), found, f"{size >> 20} MB"))
+    check("password-call.memory.the-message-is-nowhere-once-sent", ok and found["sent current"] == found["sent secret"] == 0 and found["current"] > 0 and found["secret"] > 0, found)
     # The page closes with a call under way.
-    service.answer, service.is_held = DONE, True
+    service.answer = DONE
+    service.hold()
     a.inspect.act("do-change")
-    wait_for(lambda: len(service.calls) == 2)
-    a.inspect.act("do-close")
-    is_out(a, "open", "no")
+    reach(wait_for(lambda: len(service.calls) == 2), "no call")
+    turn(a, "open", "no")
     a.inspect.idle(5)
     found, _ = scan(a.p.pid, words)
-    check("password-call.closed.nothing-is-left-of-either", len(service.calls) == 2 and found["sent"] == found["secret"] == 0 and found["plain"] > 0, found)
+    left = {name: n for name, n in found.items() if not name.startswith("plain")}
+    check("password-call.closed.nothing-is-left-of-either", sent(service) == [[CURRENT, SECRET]] * 2 and not any(left.values()) and found["plain"] > 0, found)
     seen = out(a, "asking")
     end = ended(a, service.let_go)
     check("password-call.closed.the-call-goes-on", seen == "yes" and end == {"kind": "done", "revision": 8}, (seen, end))
@@ -335,7 +390,7 @@ def memory(a, service):
 def main():
     with tempfile.TemporaryDirectory(prefix="kit-") as folder:
         service = Service(os.path.join(folder, "s"))
-        a = App(bundle=BUNDLE, size="800x600", n=0, painter="cpu", env={"KIT_TEST_PASSWORD_SOCKET": service.path})
+        a = App(bundle=BUNDLE, size="900x760", n=0, painter="cpu", env={"KIT_TEST_PASSWORD_SOCKET": service.path})
         try:
             a.wait_first_frame(30)
             a.wait_sockets()

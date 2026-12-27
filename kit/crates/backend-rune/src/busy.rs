@@ -297,7 +297,8 @@ pub fn connected() {
 // before it (T440): until then the renderer's tree is the one from before the app's answer, and
 // a press on a control that answer enables is refused (inspect.rs, `act`).
 
-/// Batches the app has submitted, and those the interface thread has applied.
+/// Batches the app has submitted, and those the interface thread has applied. A call that takes
+/// passwords counts as one (password.rs, `Asked`).
 static SUBMITTED: AtomicU64 = AtomicU64::new(0);
 static APPLIED: AtomicU64 = AtomicU64::new(0);
 
