@@ -31088,6 +31088,30 @@ def desktops(renderer, target, work):
             b("redraw")
         time.sleep(0.2)
         say(passes() == were, "what it draws there asks for no frame")
+        waits = []
+        for _ in range(3):
+            t = time.monotonic()
+            r = b("frame 3000")
+            waits.append(round(time.monotonic() - t, 2) if r == "done 1" else r)
+        got = b("suspended"), a("suspended")
+        say(got == ("suspended 1",) * 2 and all(type(t) is float and 0.7 < t < 1.3 for t in waits[1:]),
+            f"an app is told that nobody sees its window, and may draw once a second: {got}, {waits} s")
+        k.go(one)
+        b("keep-awake on")
+        a("idle-ask seen 500")
+        time.sleep(0.9)
+        seen = a("idle-told seen")
+        k.go(two)
+        time.sleep(0.9)
+        got = a("idle-told seen")
+        b("keep-awake off")
+        say(seen.endswith("-") and "idled" in got, f"it keeps the screen on only while it is seen: {seen}, then {got}")
+        were = [int(p("configures").split()[1]) for p in (a, b)]
+        k.go(one)
+        got = b("suspended"), a("suspended")
+        now = [int(p("configures").split()[1]) - n for p, n in zip((a, b), were)]
+        k.go(two)
+        say(got == ("suspended 0",) * 2 and now == [1, 1], f"and is told once as it is seen again: {got}, {now} configures")
 
         # And back.
         c = k.app("c", rgb="33aa55")
@@ -31385,6 +31409,8 @@ def desktops_long(renderer, target, work):
                     parent = by.get(w["dialog"]["parent"])
                     if parent and parent["desktop"] != w["desktop"]:
                         wrong.append(f"{w['title']} is on {w['desktop']}, and its window {parent['title']} on {parent['desktop']}")
+                    if w["suspended"] == w["in_sight"]:
+                        wrong.append(f"{w['title']} is in sight {w['in_sight']}, and suspended {w['suspended']}")
                     if (w["focused"] or w["active"]) and not w["in_sight"]:
                         wrong.append(f"{w['title']} is out of sight, focused {w['focused']}, active {w['active']}")
                 if sum(w["active"] for w in ws) > 1:
