@@ -153,6 +153,9 @@ export interface NativeHost {
   isCommandLogo?(): boolean;
   /** The app has finished what it does on `closing` (closing.ts; absent from older modules). */
   closingDone?(): void;
+  /** A write of a database begins or is over: a process that is ending waits for it (absent from
+   *  older modules). */
+  writing?(begins: boolean): void;
   /** An error that nothing caught took the app's whole tree down. Ends the process, saying `error`,
    *  when no window of the app is on screen; else returns (absent from older modules). */
   appFailed?(error: string, hasDrawn: boolean): void;
@@ -369,6 +372,15 @@ export function loadHost(): NativeHost {
   const g = globalThis as any;
   if (!g.__kitHost) g.__kitHost = createRequire(import.meta.url)(addonPath());
   return g.__kitHost;
+}
+
+/** A write of a database begins: a process that is told to end waits until the function this
+ *  answers is called, which it must be however the write went (docs/app-structure.md, "When the
+ *  process ends"). Where no module is loaded it loads none. */
+export function writeBegins(): () => void {
+  const host: NativeHost | undefined = (globalThis as any).__kitHost;
+  host?.writing?.(true);
+  return () => host?.writing?.(false);
 }
 
 /**
