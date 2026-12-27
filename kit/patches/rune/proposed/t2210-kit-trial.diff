@@ -1,16 +1,3 @@
-diff --git a/kit/apps/demo/src/tasks.tsx b/kit/apps/demo/src/tasks.tsx
-index 990362f4a..9b2820326 100644
---- a/kit/apps/demo/src/tasks.tsx
-+++ b/kit/apps/demo/src/tasks.tsx
-@@ -207,7 +207,7 @@ const Detail: FC<DetailProps> = props => {
-       <Notes testID="draft-notes" aria-label="Notes" multiline value={notes} onChangeText={setNotes} placeholder="Notes" />
-       <Actions>
-         <Button testID="save" label="Save" variant="primary" onPress={save} />
--        <Button testID="delete" label="Delete" variant="danger" onPress={() => deleteTask(task.id)} />
-+        <Button testID="delete" label="Delete" variant="danger" isDestructive onPress={() => deleteTask(task.id)} />
-       </Actions>
-     </Card>
-   );
 diff --git a/kit/apps/template/src/template.tsx b/kit/apps/template/src/template.tsx
 index f3cedbc70..78f4e41e0 100644
 --- a/kit/apps/template/src/template.tsx
@@ -342,6 +329,38 @@ index 6f0d56d05..560892f8a 100644
      onPress: isDisabled ? undefined : onPress,
      onTrack: isDisabled ? undefined : onTrack,
      onFocus: returnFocus && (() => { hasFocus.current = true; }),
+diff --git a/kit/packages/components/test/edit_menu.py b/kit/packages/components/test/edit_menu.py
+index 1cd1be6d3..fbba40b84 100644
+--- a/kit/packages/components/test/edit_menu.py
++++ b/kit/packages/components/test/edit_menu.py
+@@ -425,8 +425,14 @@ def windows(app, side):
+     a, b = (Person(OneOf(app, name[-1]), hand) for name, hand in zip(names, side.apart(app, names)))
+     texts = lambda want: a.until(lambda: [a.text("first"), b.text("first")], want)
+ 
++    # The press that brings a window forward puts no caret in its field (D213): the field takes the
++    # focus from the next one.
++    b.do("press", "first")
++    b.app.inspect.idle(5)
+     b.focus("first")
+     b.hand.type("two")
++    a.do("press", "first")
++    a.app.inspect.idle(5)
+     a.focus("first")
+     a.hand.type("one")
+     got = [texts(["one", "two"])]
+diff --git a/kit/packages/components/test/pressable.test.mjs b/kit/packages/components/test/pressable.test.mjs
+index 596cf297f..474adb739 100644
+--- a/kit/packages/components/test/pressable.test.mjs
++++ b/kit/packages/components/test/pressable.test.mjs
+@@ -79,7 +79,7 @@ function render(el) {
+ test("with nothing given, a control's element takes its own props only", () => {
+   // As the pressable() helper that usePressable replaced made them (checked equal while both existed).
+   const press = () => {};
+-  const none = { "aria-pressed": undefined, "aria-expanded": undefined, "aria-haspopup": undefined, disabled: undefined, defaultAction: undefined, cancelAction: undefined, onTrack: undefined, onFocus: undefined, onBlur: undefined, forceState: undefined, testID: undefined, pressHold: undefined };
++  const none = { "aria-pressed": undefined, "aria-expanded": undefined, "aria-haspopup": undefined, disabled: undefined, defaultAction: undefined, cancelAction: undefined, isDestructive: undefined, onTrack: undefined, onFocus: undefined, onBlur: undefined, forceState: undefined, testID: undefined, pressHold: undefined };
+   assert.deepEqual(hostOf({ label: "Save", onPress: press }, undefined), { ...none, role: "button", "aria-label": "Save", focusable: true, onPress: press });
+   assert.deepEqual(hostOf({ label: "Save", isDisabled: true, onPress: press }, undefined), { ...none, role: "button", "aria-label": "Save", disabled: true, focusable: false, onPress: undefined });
+   assert.deepEqual(hostOf({ label: "Save", isDisabled: false, isDefault: true, testID: "save" }, undefined), { ...none, role: "button", "aria-label": "Save", disabled: false, focusable: true, defaultAction: true, onPress: undefined, testID: "save" });
 diff --git a/kit/packages/react/src/elements.ts b/kit/packages/react/src/elements.ts
 index 73d56ea16..ed6bfbbd2 100644
 --- a/kit/packages/react/src/elements.ts
