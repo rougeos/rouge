@@ -425,7 +425,7 @@ export const LockScreen: FC<LockScreenProps> = props => {
   const moveLength = leaving?.length ?? 0.7;
   const motion = isMoving && curve ? { motion: { d: leaving!.length, e: [...curve] } } : {};
   const leaveStyle = leaving ? { opacity: 1 - gone, ...motion } : {};
-  const zoomStyle = { left: 0, top: 0, w, h, ...(leaving ? { scale: 1 + (zoom - 1) * gone, ...motion } : {}) };
+  const zoomStyle = { w, h, ...(leaving ? { scale: 1 + (zoom - 1) * gone, ...motion } : {}) };
   // Everything but the time leaves and comes with the renderer's own zoom, when the move is one
   // it can play (a curve, a scale and a blur within its limits). Nothing in it is frosted
   // meanwhile, from a frame before it leaves until it has come: a frosted panel would have the
@@ -443,7 +443,7 @@ export const LockScreen: FC<LockScreenProps> = props => {
     return () => { isCurrent = false; clearTimeout(t); };
   }, [isDrawnOnce, isArriving, moveLength]);
   const hasInterface = !isDrawnOnce || (isArriving ? hasArrivalStarted : !isInterfaceGone);
-  const interfaceStyle = isDrawnOnce ? { left: 0, top: 0, w, h, enter: `scale-${percent(zoom)}`, exit: `scale-${percent(zoom)}`, blur_fade: blur, motion: { d: moveLength, e: [...curve] } } : zoomStyle;
+  const interfaceStyle = isDrawnOnce ? { w, h, enter: `scale-${percent(zoom)}`, exit: `scale-${percent(zoom)}`, blur_fade: blur, motion: { d: moveLength, e: [...curve] } } : zoomStyle;
   // In place, or on a move that is not that one: frosted, and the date under the scene's near grains.
   const isAtHome = !isDrawnOnce || isSettled;
   const isLarge = design === "b";
@@ -481,7 +481,7 @@ export const LockScreen: FC<LockScreenProps> = props => {
       spring={spring}
       style={{ w, h, ...(isDrawnOnce ? {} : leaveStyle) }}
     >
-      <Scene role="none" style={{ left: 0, top: 0, w, h, ...(isDrawnOnce ? leaveStyle : {}) }}>
+      <Scene role="none" style={{ w, h, ...(isDrawnOnce ? leaveStyle : {}) }}>
         <LockBackground kind={background} person={user} w={w} h={h} color={sceneColor} speed={speed} density={density} isFrozen={isFrozen} time={frozenAt} isLean={!hasGlows} focus={focus} brightness={brightness} rays={rays} light={light} shine={shine} shapeOf={isTimeInScene ? timeID : undefined} isEntering={isEntering} enterAt={enterAt} enterLength={leaving?.sceneLength ?? leaving?.length} travel={leaving?.travel} isReversed={isReversed} curve={leaving?.curve} streak={leaving?.streak} lensFade={leaving?.lensFade} cornerRadius={cornerRadius} colorLength={colorLength} fadeLength={fadeLength} />
         {showsClock ? (
           <Zoom role="none" spring={spring} style={zoomStyle} bind={isDrawnOnce && isTimeInScene ? undefined : leaveBind}>
@@ -492,7 +492,7 @@ export const LockScreen: FC<LockScreenProps> = props => {
           </Zoom>
         ) : null}
         {/* The gold's part over the time, and the time itself, cross with the background (T310). */}
-        <Front role="none" style={{ left: 0, top: 0, w, h }}>
+        <Front role="none" style={{ w, h }}>
           <CrossFade contentKey={isTimeInScene && showsClock ? "gold" : "none"} duration={fadeLength} blurFade={12} resize="instant">
             <Whole role="none" style={{ w, h }}>
               {isTimeInScene && showsClock ? <GoldBackground w={w} h={h} color={sceneColor} speed={speed} density={density} isFrozen={isFrozen} time={frozenAt} focus={focus} brightness={brightness} rays={rays} light={light} shine={shine} colorLength={colorLength} timeLook={timeLook} shapeOf={timeID} layer="front" isEntering={isEntering} enterAt={enterAt} enterLength={leaving?.sceneLength ?? leaving?.length} travel={leaving?.travel} isReversed={isReversed} curve={leaving?.curve} streak={leaving?.streak} lensFade={leaving?.lensFade} cornerRadius={cornerRadius} timeBlur={blur * TIME_BLUR} /> : null}
