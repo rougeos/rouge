@@ -6,15 +6,19 @@
 //!   com.rougeos.Leave.SignOut()
 //!   com.rougeos.Leave.Restart()
 //!   com.rougeos.Leave.ShutDown()
+//!   com.rougeos.Leave.Prepare(what)
 //!
-//! With someone else signed in, the last two do nothing: they take an
-//! administrator (D422), whom it cannot ask yet.
+//! `Prepare` says whether one of the others may happen now, and orders
+//! nothing. That one may then follow on the same connection.
 //!
-//! It answers at once that it has begun, or why it has not. After "begun"
-//! the call stays open. When all goes well the caller ends with its session
-//! and no second reply is ever sent; when it does not, `Failed` comes, at
-//! the latest after `SIGN_OUT_TIME` or `STOP_TIME`, so nobody stays in
-//! front of a covered screen.
+//! With someone else signed in, a restart and a shutdown do nothing: they
+//! take an administrator (D422), whom it cannot ask yet.
+//!
+//! It answers at once that the call has begun, or why it has not. After
+//! "begun" the call stays open. When all goes well the caller ends with its
+//! session and no second reply is ever sent; when it does not, `Failed`
+//! comes, at the latest after `SIGN_OUT_TIME` or `STOP_TIME`, so nobody
+//! stays in front of a covered screen.
 //!
 //! It does nothing itself: a restart is the login service's, a sign-out the
 //! account service's, begun by a unit that this user may start. Both rights
@@ -23,17 +27,22 @@
 mod login;
 mod messages;
 mod rule;
+mod seat;
 
 use login::{Fault, Login, NotTaken};
-use messages::{Answer, Call, How, Reason, BEGUN, CALL_MAX};
+use messages::{Answer, Call, How, Reason, BEGUN, CALL_MAX, READY};
 use rouge_peer::{read_message, write_message, Caller, ReadError, Slots};
 use rule::Decision;
+use seat::{timer, Seat};
+use std::collections::HashMap;
+use std::fs::File;
 use std::io::Read;
-use std::os::fd::AsRawFd;
+use std::os::fd::{AsFd, AsRawFd};
 use std::os::unix::net::UnixStream;
 use std::path::{Path, PathBuf};
 use std::process::{Child, Command, Stdio};
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering::SeqCst};
+use std::sync::{Arc, Mutex, PoisonError};
 use std::time::{Duration, Instant};
 
 const READ_TIME: Duration = Duration::from_secs(10);
@@ -49,6 +58,9 @@ const SIGN_OUT_TIME: Duration = Duration::from_secs(45);
 const STOP_TIME: Duration = Duration::from_secs(10);
 /// Between the end of the sign-out's unit and that of the caller.
 const LAST_MOMENT: Duration = Duration::from_secs(1);
+/// How long a call stays prepared: long enough to answer every window that
+/// asks whether to save.
+const PREPARED_TIME: Duration = Duration::from_secs(600);
 /// Per user ID and in all (root apart): 4 + 16 threads serve callers, made
 /// at the start, and one accepts. Each may have one program running for it,
 /// so there are never more than 41, which is TasksMax= in the unit.
@@ -63,6 +75,21 @@ struct Service {
     ask_time: Duration,
     sign_out_time: Duration,
     stop_time: Duration,
+    prepared_time: Duration,
+    /// Where the login service keeps a file for each seat.
+    seats: PathBuf,
+    /// Is this connection still that of a program of this user's, outside a
+    /// sandbox?
+    is_theirs: fn(&UnixStream, u32) -> bool,
+    /// Each person's prepared connection while it waits.
+    prepared: Mutex<HashMap<u32, Arc<UnixStream>>>,
+}
+
+/// What a connection was prepared for. Only what is kept here goes on to its
+/// second message, and it ends with the connection.
+struct Prepared {
+    what: Call,
+    seat: Seat,
 }
 
 /// At a restart that no program delays, the login service has everything
@@ -143,7 +170,7 @@ impl Service {
 
     /// The last reply to a person's program, or None when there is nobody
     /// left to tell.
-    fn serve(&self, s: &mut UnixStream, uid: u32, order: &mut Option<Order>) -> Option<Answer> {
+    fn serve(&self, s: &mut UnixStream, uid: u32, order: &mut Option<Order>, prepared: Option<Prepared>) -> Option<Answer> {
         // Before anything is read: the silent connections of others would
         // otherwise hold every slot for as long as a message may take.
         let until = Instant::now() + self.ask_time;
@@ -159,11 +186,25 @@ impl Service {
         };
         // The caller's time is not the login service's.
         let until = until + reading.elapsed();
-        let call = match messages::parse(&message) {
+        let (call, is_to_prepare) = match messages::parse(&message) {
             Ok(c) => c,
             Err(a) => return Some(a),
         };
-        rouge_peer::log!("rouge-leave: uid {uid}: {call:?}");
+        rouge_peer::log!("rouge-leave: uid {uid}: {}{call:?}", if is_to_prepare { "prepare " } else { "" });
+        if let Some(p) = prepared {
+            if is_to_prepare || call != p.what {
+                return Some(Answer::BadRequest {});
+            }
+            if !(self.is_theirs)(s, uid) {
+                return Some(Answer::NotAllowed {});
+            }
+            if p.seat.is_written() {
+                return None;
+            }
+        }
+        if is_to_prepare {
+            return self.prepare(s, uid, call, until, order);
+        }
         // And after it: a caller may send it long after it connected.
         if let Err(a) = self.check(uid, until) {
             return Some(a);
@@ -177,11 +218,50 @@ impl Service {
         }
     }
 
+    /// The looks of `what`, in its order, and no order given. Then the call
+    /// itself, which makes them all again.
+    fn prepare(&self, s: &mut UnixStream, uid: u32, what: Call, until: Instant, order: &mut Option<Order>) -> Option<Answer> {
+        // Watched from before the look at who is in front.
+        let (seat, timer, mine) = match Seat::watch(&self.seats).and_then(|w| Ok((w, timer(self.prepared_time)?, Arc::new(s.try_clone()?)))) {
+            Ok(all) => all,
+            Err(e) => return Some(unknown(Fault::new(format!("nothing can be prepared: {e}")))),
+        };
+        let looks = self.check(uid, until).and_then(|()| match what {
+            Call::SignOut => self.account(uid, until).map(drop),
+            Call::Stop(_) => self.look(uid, until).map(drop),
+        });
+        if let Err(a) = looks {
+            return Some(a);
+        }
+        // One a person. The new one ends the old: whoever cancels and asks
+        // again at once is not refused for a connection that is just closing.
+        let prepared = || self.prepared.lock().unwrap_or_else(PoisonError::into_inner);
+        if let Some(old) = prepared().insert(uid, mine.clone()) {
+            let _ = old.shutdown(std::net::Shutdown::Both);
+        }
+        let is_called = write_message(s, READY, WRITE_TIME).is_ok() && wait(s, uid, &seat, &timer);
+        let mut all = prepared();
+        if !all.get(&uid).is_some_and(|p| Arc::ptr_eq(p, &mine)) {
+            return None; // a newer one has its place
+        }
+        all.remove(&uid);
+        drop((all, mine));
+        if is_called { self.serve(s, uid, order, Some(Prepared { what, seat })) } else { None }
+    }
+
+    /// The account to sign out.
+    fn account(&self, uid: u32, until: Instant) -> Result<String, Answer> {
+        match self.login.name(uid, until) {
+            Ok(n) if is_account_name(&n) => Ok(n),
+            Ok(_) => Err(unknown(Fault::new(format!("uid {uid} has a name no account has")))),
+            Err(e) => Err(unknown(e)),
+        }
+    }
+
     fn sign_out(&self, s: &mut UnixStream, uid: u32, until: Instant) -> Option<Answer> {
-        let name = match self.login.name(uid, until) {
-            Ok(n) if is_account_name(&n) => n,
-            Ok(_) => return Some(unknown(Fault::new(format!("uid {uid} has a name no account has")))),
-            Err(e) => return Some(unknown(e)),
+        let name = match self.account(uid, until) {
+            Ok(n) => n,
+            Err(a) => return Some(a),
         };
         // It ends well once the service manager has taken the job, which goes
         // on without it, and without this service.
@@ -252,22 +332,29 @@ impl Service {
         }
     }
 
+    /// May the computer stop now? If so, whether a person's line has to be
+    /// passed for it.
+    fn look(&self, uid: u32, until: Instant) -> Result<bool, Answer> {
+        let blockers = self.login.blockers(until).map_err(unknown)?;
+        let signed_in = self.login.signed_in(uid, until).map_err(unknown)?;
+        // The caller was at the screen a moment ago: a list without
+        // them is not one to read "nobody else" from.
+        if !signed_in.iter().any(|p| p.uid == uid) {
+            return Err(unknown(Fault::new(format!("uid {uid} is not among those signed in"))));
+        }
+        match rule::decide(uid, blockers, &signed_in) {
+            Decision::No(a) => Err(a),
+            Decision::Go { past_lines } => Ok(past_lines),
+        }
+    }
+
     fn stop(&self, s: &mut UnixStream, uid: u32, how: How, until: Instant, order: &mut Option<Order>) -> Option<Answer> {
         // Twice: a line of the system's that came between the look and the
         // order is then seen, and named.
         for _ in 0..2 {
-            let (blockers, signed_in) = match self.login.blockers(until).and_then(|b| Ok((b, self.login.signed_in(uid, until)?))) {
-                Ok(both) => both,
-                Err(e) => return Some(unknown(e)),
-            };
-            // The caller was at the screen a moment ago: a list without
-            // them is not one to read "nobody else" from.
-            if !signed_in.iter().any(|p| p.uid == uid) {
-                return Some(unknown(Fault::new(format!("uid {uid} is not among those signed in"))));
-            }
-            let past_lines = match rule::decide(uid, blockers, &signed_in) {
-                Decision::No(a) => return Some(a),
-                Decision::Go { past_lines } => past_lines,
+            let past_lines = match self.look(uid, until) {
+                Ok(past_lines) => past_lines,
+                Err(a) => return Some(a),
             };
             UNANSWERED.fetch_add(1, SeqCst);
             *order = Some(Order);
@@ -345,7 +432,7 @@ impl Service {
         // A sandboxed app shares its person's slots: it holds one for the
         // moment of the check, and nothing of it is read.
         let mut order = None; // over once the last reply is written
-        let answer = if is_user_unsandboxed { self.serve(s, uid, &mut order) } else { Some(Answer::NotAllowed {}) };
+        let answer = if is_user_unsandboxed { self.serve(s, uid, &mut order, None) } else { Some(Answer::NotAllowed {}) };
         if let Some(a) = answer {
             // Not the texts of others: which answer, and the reason.
             match &a {
@@ -357,6 +444,19 @@ impl Service {
             let _ = write_message(s, &a.bytes(), WRITE_TIME);
         }
     }
+}
+
+/// Until a prepared caller says something or is gone: true. False once the
+/// time is over or somebody else may be in front.
+fn wait(s: &UnixStream, uid: u32, seat: &Seat, timer: &File) -> bool {
+    let mut p = [timer.as_raw_fd(), seat.as_raw_fd(), s.as_raw_fd()].map(|fd| libc::pollfd { fd, events: libc::POLLIN, revents: 0 });
+    // SAFETY: three pollfds of ours. Only a signal ends it early.
+    while unsafe { libc::poll(p.as_mut_ptr(), 3, -1) } < 0 {}
+    let is_over = p[0].revents != 0 || p[1].revents != 0;
+    if is_over {
+        rouge_peer::log!("rouge-leave: uid {uid}: not prepared any more");
+    }
+    !is_over
 }
 
 fn unknown(e: Fault) -> Answer {
@@ -386,6 +486,11 @@ fn main() {
         ask_time: ASK_TIME,
         sign_out_time: SIGN_OUT_TIME,
         stop_time: STOP_TIME,
+        // Shorter in a drop-in of the unit's for LV2 (os/tests), and nowhere else.
+        prepared_time: std::env::var("ROUGE_LEAVE_PREPARED_SECONDS").ok().and_then(|s| s.parse().ok()).filter(|s| *s > 0).map_or(PREPARED_TIME, Duration::from_secs),
+        seats: "/run/systemd/seats".into(),
+        is_theirs: |s, uid| rouge_peer::caller(s.as_fd()).is_ok_and(|c| c.is_user_unsandboxed() && c.uid() == uid),
+        prepared: Mutex::default(),
     };
     let slots = Slots::new(PER_UID, TOTAL);
     rouge_peer::log!("rouge-leave: ready");

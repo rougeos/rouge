@@ -3,13 +3,10 @@
 //! and a `busctl` of the test's own.
 
 use super::*;
-use std::collections::HashMap;
-use std::os::fd::{AsFd, OwnedFd};
+use std::os::fd::OwnedFd;
 use std::os::unix::fs::PermissionsExt;
 use std::os::unix::net::UnixListener;
-use std::path::Path;
-use std::sync::atomic::{AtomicUsize, Ordering};
-use std::sync::{Arc, Mutex};
+use std::sync::atomic::Ordering;
 
 const PAUL: &str = r#"{"parameters":{"context":{"UID":1000,"Class":"user","Remote":false},"runtime":{"Id":"4","State":"active"}}}"#;
 const PAUL_USER: &str = r#"{"parameters":{"context":{"UID":1000,"Name":"paul"},"runtime":{}}}"#;
@@ -35,7 +32,7 @@ impl Fake {
     fn new() -> Fake {
         static N: AtomicUsize = AtomicUsize::new(0);
         let dir = std::env::temp_dir().join(format!("rouge-leave-{}-{}", std::process::id(), N.fetch_add(1, Ordering::Relaxed)));
-        std::fs::create_dir(&dir).unwrap();
+        std::fs::create_dir_all(dir.join("seats")).unwrap();
         let l = UnixListener::bind(dir.join("login")).unwrap();
         let f = Fake { dir, replies: Arc::default(), asked: Arc::default() };
         let (replies, asked) = (f.replies.clone(), f.asked.clone());
@@ -124,7 +121,29 @@ impl Fake {
             ask_time: Duration::from_secs(60),
             sign_out_time: Duration::from_secs(seconds),
             stop_time: Duration::from_secs(seconds),
+            prepared_time: Duration::from_secs(600),
+            seats: self.dir.join("seats"),
+            is_theirs: |_, _| true,
+            prepared: Mutex::default(),
         }
+    }
+
+    /// As the login service writes a seat's file.
+    fn writes_the_seat(&self) {
+        std::fs::write(self.dir.join("new"), "").unwrap();
+        std::fs::rename(self.dir.join("new"), self.dir.join("seats/seat0")).unwrap();
+    }
+
+    /// What is begun fails soon after: a stop is taken back, a sign-out ends
+    /// with an error.
+    fn ends_soon(self) -> Fake {
+        self.program("busctl", "if [ -e $0.2 ]; then echo b false; else : > $0.2; echo b true; fi");
+        self.signs_out("exit 0", "echo ActiveState=failed");
+        self
+    }
+
+    fn has_asked(&self, method: &str) -> bool {
+        self.asked.lock().unwrap().iter().any(|a| a.contains(method))
     }
 
     /// Make `call` as `uid`; what came back, and after how long the last.
@@ -178,6 +197,37 @@ fn message(call: &Call) -> Vec<u8> {
         Call::Stop(How::ShutDown) => "ShutDown",
     };
     format!(r#"{{"method":"com.rougeos.Leave.{method}","more":true}}"#).into_bytes()
+}
+/// The same call, to be prepared.
+fn preparing(call: &Call) -> Vec<u8> {
+    let what = match call {
+        Call::SignOut => "signOut",
+        Call::Stop(How::Restart) => "restart",
+        Call::Stop(How::ShutDown) => "shutDown",
+    };
+    format!(r#"{{"method":"com.rougeos.Leave.Prepare","parameters":{{"what":"{what}"}},"more":true}}"#).into_bytes()
+}
+/// A connection of Paul's on which `call` is prepared: his end.
+fn prepared(svc: &Arc<Service>, call: &Call) -> UnixStream {
+    let (mut mine, mut its) = sent(&preparing(call));
+    let svc = svc.clone();
+    std::thread::spawn(move || svc.attend(&mut its, 1000, true));
+    assert_eq!(read_message(&mut mine, 4096, Duration::from_secs(60)).unwrap(), READY);
+    mine
+}
+/// What he hears from there on, until it is closed.
+fn rest(mut mine: UnixStream) -> Vec<String> {
+    mine.set_read_timeout(Some(Duration::from_secs(60))).unwrap();
+    let mut all = String::new();
+    if let Err(e) = mine.read_to_string(&mut all) {
+        assert_eq!(e.kind(), std::io::ErrorKind::ConnectionReset, "it stays open");
+    }
+    all.split_terminator('\0').map(Into::into).collect()
+}
+/// The same, once he has sent `message`.
+fn then(mut mine: UnixStream, message: &[u8]) -> Vec<String> {
+    write_message(&mut mine, message, WRITE_TIME).unwrap();
+    rest(mine)
 }
 fn failed(why: &str) -> String {
     format!(r#"{{"error":"com.rougeos.Leave.Failed","parameters":{{"reason":"{why}"}}}}"#)
@@ -593,10 +643,164 @@ fn a_caller_that_is_gone_frees_its_place() {
             std::thread::sleep(Duration::from_millis(400));
             drop(mine);
         });
-        assert_eq!(f.service(30).serve(&mut its, 1000, &mut None), None);
+        assert_eq!(f.service(30).serve(&mut its, 1000, &mut None, None), None);
         assert!((400..25_000).contains(&t.elapsed().as_millis()), "{:?}", t.elapsed());
         gone.join().unwrap();
     }
+}
+
+const CALLS: [Call; 3] = [Call::SignOut, RESTART, Call::Stop(How::ShutDown)];
+
+/// The same questions in the same order, and the same answers, but nothing
+/// is begun.
+#[test]
+fn prepared_is_looked_at_as_the_call_itself() {
+    let says = |method, reply: &str| {
+        let f = Fake::new();
+        f.says(method, &[&[reply]]);
+        f
+    };
+    let fakes: [&dyn Fn() -> Fake; 7] = [
+        &Fake::new,
+        &|| Fake::new().with_marie(),
+        &|| says(LINES, &line(0, r#""shutdown""#, "block")),
+        &|| says(LINES, "nonsense"),
+        &|| says("io.systemd.Login.ListUsers", &PAUL_USER.replace("paul", "../x")),
+        &|| says("io.systemd.Login.ListSessions", &PAUL.replace("active", "closing")),
+        &|| says("io.systemd.Login.ListSeats", "{}"),
+    ];
+    let mut n = 0;
+    for fake in fakes {
+        for call in CALLS {
+            let (one, two) = (fake().ends_soon(), fake());
+            let its = one.call_that_ends(call).0;
+            // The caller is gone after its message: nothing is left of it.
+            let svc = two.service(30);
+            let ends = sent(&preparing(&call));
+            ends.0.shutdown(std::net::Shutdown::Write).unwrap();
+            let first = replies(&svc, 1000, true, ends).0;
+            let (asked, by_itself) = (two.asked.lock().unwrap().clone(), one.asked.lock().unwrap().clone());
+            if its[0] == begun() {
+                n += 1;
+                assert_eq!(first, [std::str::from_utf8(READY).unwrap()]);
+            } else {
+                assert_eq!(first, its);
+                assert_eq!(asked.len(), by_itself.len(), "{call:?}: {asked:?} {by_itself:?}");
+            }
+            assert!(asked.iter().zip(&by_itself).take(by_itself.len() - one.orders().len()).all(|(a, b)| a == b), "{call:?}: {asked:?} {by_itself:?}");
+            assert!(two.orders().is_empty() && !two.dir.join("systemctl.args").exists());
+            assert!(svc.prepared.lock().unwrap().is_empty());
+        }
+    }
+    assert_eq!(n, 3 + 1 + 1 + 1 + 2, "ready was said");
+}
+
+#[test]
+fn what_was_prepared_is_then_done() {
+    for call in CALLS {
+        let f = Fake::new().ends_soon();
+        let mine = prepared(&Arc::new(f.service(30)), &call);
+        assert!(f.orders().is_empty() && !f.dir.join("systemctl.args").exists());
+        assert_eq!(then(mine, &message(&call)), [begun(), failed(if call == Call::SignOut { "signOutFailed" } else { "takenBack" })]);
+        assert_eq!((f.orders().len(), f.dir.join("systemctl.args").exists()), if call == Call::SignOut { (0, true) } else { (1, false) });
+    }
+}
+
+#[test]
+fn what_came_since_it_was_prepared_stops_it() {
+    let f = Fake::new();
+    let svc = Arc::new(f.service(30));
+    let mine = prepared(&svc, &RESTART);
+    f.says(LINES, &[&[&line(0, r#""shutdown""#, "block")]]);
+    assert_eq!(then(mine, &message(&RESTART)), [HELD]);
+    f.says(LINES, &[&["{}"]]);
+    // Somebody else in front, and no file written that says so.
+    for call in CALLS {
+        let mine = prepared(&svc, &call);
+        f.says("io.systemd.Login.ListSessions", &[&[&PAUL.replace("1000", "1001")]]);
+        assert_eq!(then(mine, &message(&call)), [NOT_ALLOWED]);
+        f.says("io.systemd.Login.ListSessions", &[&[PAUL]]);
+    }
+    let mine = prepared(&svc, &RESTART);
+    let f = f.with_marie();
+    assert_eq!(then(mine, &message(&RESTART)), [needed(&["marie"])]);
+    // The program that connected is not the one it was.
+    let g = Fake::new();
+    let mine = prepared(&Arc::new(Service { is_theirs: |_, _| false, ..g.service(30) }), &RESTART);
+    assert_eq!(then(mine, &message(&RESTART)), [NOT_ALLOWED]);
+    assert!(f.orders().is_empty() && g.orders().is_empty() && !f.dir.join("systemctl.args").exists());
+}
+
+/// One message more, and only the call that was prepared.
+#[test]
+fn nothing_else_follows_what_was_prepared() {
+    let f = Fake::new();
+    let svc = Arc::new(f.service(30));
+    for call in CALLS {
+        for other in CALLS.iter().filter(|c| **c != call).map(message).chain([preparing(&call), b"{}".to_vec(), vec![b' '; 5000]]) {
+            assert_eq!(then(prepared(&svc, &call), &other), [BAD_REQUEST], "{call:?} {:?}", String::from_utf8_lossy(&other));
+        }
+    }
+    assert!(f.orders().is_empty() && !f.dir.join("systemctl.args").exists());
+}
+
+/// Away and back counts too: the login service says Paul each time.
+#[test]
+fn a_change_of_who_is_in_front_ends_what_was_prepared() {
+    let f = Fake::new();
+    let svc = Arc::new(f.service(30));
+    // At once, and not after the ten seconds that a message may take.
+    assert!(once_in_five(|| {
+        let mine = prepared(&svc, &RESTART);
+        let t = Instant::now();
+        f.writes_the_seat();
+        assert!(rest(mine).is_empty());
+        t.elapsed() < Duration::from_secs(5)
+    }));
+    // While the second message comes, piece by piece.
+    let mut mine = prepared(&svc, &RESTART);
+    f.asked.lock().unwrap().clear();
+    std::io::Write::write_all(&mut mine, b" ").unwrap();
+    while !f.has_asked("ListSessions") {
+        std::thread::sleep(Duration::from_millis(5));
+    }
+    f.writes_the_seat();
+    assert!(then(mine, &message(&RESTART)).is_empty());
+    assert!(f.orders().is_empty() && svc.prepared.lock().unwrap().is_empty());
+    // Where the folder cannot be watched nothing is ready.
+    std::fs::remove_dir_all(f.dir.join("seats")).unwrap();
+    assert_eq!(replies(&svc, 1000, true, sent(&preparing(&RESTART))).0, [failed("unknown")]);
+}
+
+#[test]
+fn what_was_prepared_ends_by_itself() {
+    let f = Fake::new();
+    let svc = Arc::new(Service { prepared_time: Duration::from_millis(1500), ..f.service(30) });
+    assert!(once_in_five(|| {
+        let t = Instant::now();
+        assert!(rest(prepared(&svc, &RESTART)).is_empty());
+        assert!(t.elapsed() >= svc.prepared_time);
+        t.elapsed() < Duration::from_secs(6)
+    }));
+    assert!(f.orders().is_empty() && svc.prepared.lock().unwrap().is_empty());
+}
+
+#[test]
+fn one_is_prepared_for_a_person() {
+    let f = Fake::new();
+    let svc = Arc::new(f.service(30));
+    let old = prepared(&svc, &RESTART);
+    let new = prepared(&svc, &Call::SignOut);
+    assert!(rest(old).is_empty());
+    assert_eq!(svc.prepared.lock().unwrap().len(), 1);
+    // Marie's, were she in front, would not end Paul's.
+    f.says("io.systemd.Login.ListSessions", &[&[&PAUL.replace("1000", "1001")]]);
+    let (hers, its) = sent(&preparing(&RESTART));
+    hers.shutdown(std::net::Shutdown::Write).unwrap();
+    assert_eq!(replies(&svc, 1001, true, (hers, its)).0, [std::str::from_utf8(READY).unwrap()]);
+    f.says("io.systemd.Login.ListSessions", &[&[PAUL]]);
+    assert_eq!(then(new, &message(&RESTART)), [BAD_REQUEST]);
+    assert!(f.orders().is_empty());
 }
 
 /// No test by itself: the service of the next three, in a process of its own
@@ -612,9 +816,9 @@ fn a_service_that_is_told_to_stop() {
     f.service(30).attend(&mut s, 1000, true);
 }
 
-/// Paul's call to such a service, which is told to stop once it has asked the
-/// login service for `method`: what he hears, and how long it goes on.
-fn told_to_stop(f: &Fake, call: &[u8], method: &str) -> (Vec<String>, Duration) {
+/// Paul's call to such a service, which is told to stop once `is_time`: what
+/// he hears from then on, and how long it goes on.
+fn told_to_stop(f: &Fake, call: &[u8], is_time: impl Fn(&mut UnixStream) -> bool) -> (Vec<String>, Duration) {
     f.asked.lock().unwrap().clear();
     let (mut mine, its) = UnixStream::pair().unwrap();
     let mut service = Command::new(std::env::current_exe().unwrap())
@@ -626,8 +830,8 @@ fn told_to_stop(f: &Fake, call: &[u8], method: &str) -> (Vec<String>, Duration) 
         .spawn()
         .unwrap();
     std::io::Write::write_all(&mut mine, call).unwrap();
-    while !f.asked.lock().unwrap().iter().any(|a| a.contains(method)) {
-        assert!(service.try_wait().unwrap().is_none(), "it ended before it asked");
+    while !is_time(&mut mine) {
+        assert!(service.try_wait().unwrap().is_none(), "it ended before it was time");
         std::thread::sleep(Duration::from_millis(5));
     }
     let t = Instant::now();
@@ -652,7 +856,13 @@ fn told_to_stop_it_ends_at_once() {
     let f = Fake::new();
     // It waits for the call, which does not come.
     assert!(once_in_five(|| {
-        let (r, t) = told_to_stop(&f, b"", "ListSeats");
+        let (r, t) = told_to_stop(&f, b"", |_| f.has_asked("ListSeats"));
+        assert!(r.is_empty(), "{r:?}");
+        t < Duration::from_secs(1)
+    }));
+    // Or for the one that was prepared.
+    assert!(once_in_five(|| {
+        let (r, t) = told_to_stop(&f, &[&preparing(&RESTART)[..], b"\0"].concat(), |s| read_message(s, 4096, Duration::from_secs(60)).unwrap() == READY);
         assert!(r.is_empty(), "{r:?}");
         t < Duration::from_secs(1)
     }));
@@ -665,7 +875,7 @@ fn told_to_stop_it_still_says_what_became_of_an_order() {
     for (reply, answer) in [("{}", begun()), (r#"{"error":"io.systemd.System","parameters":{"errno":13}}"#, failed("refused"))] {
         f.says("io.systemd.Shutdown.Reboot", &[&[&format!("{SLOW}{reply}")]]);
         assert!(once_in_five(|| {
-            let (r, _) = told_to_stop(&f, &call, "Shutdown.Reboot");
+            let (r, _) = told_to_stop(&f, &call, |_| f.has_asked("Shutdown.Reboot"));
             assert!(r.is_empty() || r == [answer.clone()], "{r:?}");
             !r.is_empty()
         }), "{answer}");
@@ -676,7 +886,7 @@ fn told_to_stop_it_still_says_what_became_of_an_order() {
 fn told_to_stop_it_waits_two_seconds_at_most() {
     let f = Fake::new();
     f.says("io.systemd.Shutdown.Reboot", &[&[HANGS]]);
-    let (r, t) = told_to_stop(&f, &[&message(&RESTART)[..], b"\0"].concat(), "Shutdown.Reboot");
+    let (r, t) = told_to_stop(&f, &[&message(&RESTART)[..], b"\0"].concat(), |_| f.has_asked("Shutdown.Reboot"));
     assert!(r.is_empty(), "{r:?}");
     assert!((1900..50_000).contains(&t.as_millis()), "{t:?}");
 }

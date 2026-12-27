@@ -12,20 +12,27 @@
 pw=lv2-password; L=/run/systemd/io.systemd.Login
 export SYSTEMD_PAGER=cat
 cat > /run/lv2-client.py <<'E2'
-"""METHOD [PARAMETER]: the replies in short, each with the second it came at, on one line."""
-import json, socket, sys, time
+"""METHOD [PARAMETER [NEXT]]: the replies in short, each with the second it came at, on one line.
+After "ready" it sends NEXT on the same connection, once /run/lv2/go is there."""
+import json, os, select, socket, sys, time
 t = time.monotonic(); s = socket.socket(socket.AF_UNIX); out = []
 def say(what): out.append(f"{time.monotonic() - t:.1f} {what}")
+def send(method, **more): s.sendall(json.dumps({"method": "com.rougeos.Leave." + method, "more": True, **more}).encode() + b"\0")
+method, what, then = (sys.argv[1:] + [None, None])[:3]
 try:
     s.connect("/run/rouge-leave/socket")
-    c = {"method": "com.rougeos.Leave." + sys.argv[1], "more": True}
-    if len(sys.argv) > 2: c["parameters"] = {sys.argv[2]: True}
-    s.sendall(json.dumps(c).encode() + b"\0"); buf = b""
-    while b := s.recv(65536):
+    k, _, v = (what or "").partition("=")
+    send(method, **({"parameters": {k: v or True}} if what else {})); buf = b""; ready = False
+    while True:
+        if ready and then and os.path.exists("/run/lv2/go"): send(then); then = None
+        if not select.select([s], [], [], 0.1)[0]: continue
+        if not (b := s.recv(65536)): break
         buf += b
         while b"\0" in buf:
             m, buf = buf.split(b"\0", 1); m = json.loads(m)
-            say(m["parameters"]["state"] if m.get("continues") else m["error"].rsplit(".", 1)[-1] + " " + json.dumps(m["parameters"], separators=(",", ":")))
+            say(m["error"].rsplit(".", 1)[-1] + " " + json.dumps(m["parameters"], separators=(",", ":")) if "error" in m else m["parameters"]["state"])
+            if out[-1].endswith(" ready"): ready = True; print("ready", file=open("/run/lv2/ready", "w"))
+    if ready and out[-1].endswith(" ready"): say("closed")
 except OSError as e: say(f"ended ({e.strerror})")
 print("; ".join(out))
 E2
@@ -68,6 +75,13 @@ listed() {
     for _ in $(seq 100); do systemd-inhibit --list --no-legend | awk -v w="$1" -v u="$2" '$1 == w && $3 == u' | grep -q . && return; sleep 0.1; done
     echo "no-line-of $1 $2"
 }
+# prepared NAME WHAT NEXT COMMAND: Ann prepares WHAT. Once that is ready COMMAND
+# is run here, and then she sends NEXT.
+prepared() {
+    install -m 666 /dev/null /run/lv2/ready; rm -f /run/lv2/go
+    (for _ in $(seq 100); do [ -s /run/lv2/ready ] && break; sleep 0.1; done; eval "$4"; : > /run/lv2/go) &
+    echo "$1 $(as ann "$c Prepare what=$2 $3")"; wait
+}
 drop() { mkdir -p "/run/systemd/system/$1.d"; printf '[Service]\n%s\n' "$2" > "/run/systemd/system/$1.d/99-lv2.conf"; systemctl daemon-reload; }
 undrop() { rm -r "/run/systemd/system/$1.d"; systemctl daemon-reload; }
 case "$1" in
@@ -109,11 +123,15 @@ E2
     echo "others $(as ann "$c Restart")"
     echo "others-off $(as ann "$c ShutDown")"
     echo "others-past $(as ann "$c Restart evenWithOthers")"
+    # Asked before anything is closed: the same answers. Bob in front for a
+    # moment ends what Ann has prepared.
+    echo "prepare-others $(as ann "$c Prepare what=restart")"; echo "prepare-behind $(as bob "$c Prepare what=signOut")"
+    prepared ready-front signOut SignOut 'chvt 8; sleep 1; chvt 9; sleep 1'
     # Longer than programs may delay a restart that was taken (5 s).
     sleep 7
     echo "both-stay $(loginctl list-sessions --no-legend | awk '$4 == "seat0" && $3 != "root" {print $3}' | sort | tr '\n' ' ')$(for u in ann bob; do mountpoint -q /home/$u && echo -n 'open '; done)$(busctl get-property org.freedesktop.login1 /org/freedesktop/login1 org.freedesktop.login1.Manager PreparingForShutdown)"
     systemd-run -q --collect --unit=lv2-line systemd-inhibit --what=shutdown --mode=block --who=firmware "--why=Being written" sleep infinity; listed firmware root
-    echo "held $(as ann "$c ShutDown")"
+    echo "held $(as ann "$c ShutDown")"; echo "prepare-held $(as ann "$c Prepare what=shutDown")"
     systemctl stop lv2-line
     # Bob's desktop crashes: until it is started again he has no session but his
     # service manager's. He is signed in, and it takes an administrator still.
@@ -129,9 +147,23 @@ E2
     # Nothing of his is left that would count him.
     t0=$(date +%s%3N); for _ in $(seq 50); do [ "$(($(bobs 0) + $(bobs 1)))" = 0 ] && break; sleep 0.1; done
     echo "bob-left $(($(bobs 0) + $(bobs 1))) after $(($(date +%s%3N) - t0)) ms"
+    # What comes between "ready" and the call: a line of the system's; Bob,
+    # signed in from afar.
+    prepared ready-held restart Restart 'systemd-run -q --collect --unit=lv2-line systemd-inhibit --what=shutdown --mode=block --who=firmware "--why=Being written" sleep infinity; listed firmware root'
+    systemctl stop lv2-line
+    prepared ready-second restart Restart 'PASSWORD=$pw rouge-accounts signin bob >/dev/null
+        systemd-run -q --collect --unit=lv2-afar -p User=bob -p PAMName=rouge-signin -E XDG_SESSION_CLASS=user -E XDG_SESSION_TYPE=tty sleep infinity
+        for _ in $(seq 100); do [ "$(bobs 0)" = 1 ] && break; sleep 0.1; done'
+    rouge-accounts signout bob >/dev/null; for _ in $(seq 100); do [ "$(($(bobs 0) + $(bobs 1)))" = 0 ] && break; sleep 0.1; done
+    # Nothing: it ends by itself. Eight seconds in place of the ten minutes.
+    drop rouge-leave.service 'Environment=ROUGE_LEAVE_PREPARED_SECONDS=8'; systemctl restart rouge-leave.service
+    echo "ready-alone $(as ann "$c Prepare what=restart"), $(mountpoint -q /home/ann && echo open || echo closed) $(busctl get-property org.freedesktop.login1 /org/freedesktop/login1 org.freedesktop.login1.Manager PreparingForShutdown)"
+    undrop rouge-leave.service; systemctl restart rouge-leave.service
     systemctl mask --runtime -q reboot.target; echo "refused $(as ann "$c Restart")"; systemctl unmask --runtime -q reboot.target
     systemd-run -q --collect --unit=lv2-slow systemd-inhibit --what=shutdown --mode=delay --who=slow --why=slow sleep infinity; listed slow root
     (sleep 2; systemctl mask --runtime -q reboot.target) & echo "taken-back $(as ann "$c Restart")"; wait
+    systemctl unmask --runtime -q reboot.target
+    prepared ready-restart restart Restart '(sleep 3; systemctl mask --runtime -q reboot.target) &'
     systemctl unmask --runtime -q reboot.target; systemctl stop lv2-slow
     # The base's unit, refused to a person and to the service's own user for anything but a start.
     echo "unit-by-ann $(as ann 'systemctl --no-ask-password start rouge-leave-signout@bob.service >/dev/null 2>&1; echo $?')"

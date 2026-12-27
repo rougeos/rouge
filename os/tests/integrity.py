@@ -8632,15 +8632,16 @@ def t_leave_service():
             v.poweroff()
     c, a = esp_fields(calls), esp_fields(after)
     no = r"[01]\.\d NotAllowed {}(; .*)?"
-    others = r"[01]\.\d " + re.escape('AdministratorNeeded {"people":["bob"],"more":0}')
-    held = re.escape('Held {"lines":[{"who":"firmware","why":"Being written"}]}')
+    bob = re.escape('AdministratorNeeded {"people":["bob"],"more":0}')
+    firmware = re.escape('Held {"lines":[{"who":"firmware","why":"Being written"}]}')
+    others, held = r"[01]\.\d " + bob, r"[01]\.\d " + firmware
     # What each line has to be, whole. The seconds are the design's: at once,
     # within a second of the login service taking it back (5 s), 45 s.
     want = {
         "signin-ann": "0", "signin-bob": "0", "sessions": "ann bob",
         "root": no, "service": no, "behind": no, "behind-signout": no, "sandbox": no,
         "others": others, "others-off": others, "others-past": r"[01]\.\d BadRequest {}",
-        "both-stay": "ann bob open open b false", "held": r"[01]\.\d " + held, "bob-out": "0 closed",
+        "both-stay": "ann bob open open b false", "held": held, "bob-out": "0 closed",
         "crashed": "0 1 active " + others, "bob-left": r"0 after \d{1,4} ms",
         "refused": r'[01]\.\d Failed {"reason":"refused"}',
         "taken-back": r'0\.\d begun; [456]\.\d Failed {"reason":"takenBack"}',
@@ -8653,6 +8654,11 @@ def t_leave_service():
         "signout-hangs": r'0\.\d begun; 4[56]\.\d Failed {"reason":"notYet"}',
         "signout-later": "closed", "signin-again": "0", "signin-during": r"0 \d+ ms", "signout-finished": "2", "failed-stays": "failed", "failed-gone": "inactive", "gone": "0", "last-word": r"rouge-leave: uid \d+: SignOut", "big": "whole",
         "service-is": "active 0 .*",
+        # Prepared first: the same answers, and what comes after "ready".
+        "prepare-others": others, "prepare-behind": no, "prepare-held": held,
+        "ready-front": r"[01]\.\d ready; [0-4]\.\d closed", "ready-held": r"[01]\.\d ready; \d+\.\d " + firmware,
+        "ready-second": r"[01]\.\d ready; \d+\.\d " + bob, "ready-alone": r"[01]\.\d ready; [89]\.\d closed, open b false",
+        "ready-restart": r'[01]\.\d ready; [0-2]\.\d begun; [4-7]\.\d Failed {"reason":"takenBack"}',
     }
     wrong = [f"{k}: {c.get(k)!r}, not {w}" for k, w in want.items() if not re.fullmatch(w, c.get(k) or "")]
     closed = a.get("closed") or ""
@@ -8660,9 +8666,10 @@ def t_leave_service():
         first, last = int(a.get("leave-stopped-ms") or -1), int(a.get("folder-closed-ms") or -1)
     except ValueError:
         first = last = -1
-    # Taken twice before that start, each past Ann's own line: the one taken
-    # back, and the last. None of those asked while Bob was signed in.
-    good = (up and a.get("taken") == "2" and '"signed_out":["ann"]' in closed
+    # Taken three times before that start, each past Ann's own line: the two
+    # taken back, and the last. None of those asked while Bob was signed in,
+    # and none that was only prepared.
+    good = (up and a.get("taken") == "3" and '"signed_out":["ann"]' in closed
             and '"data_may_be_lost":false' in closed and 0 < first <= 3000 and 0 < last <= 20000)
     record("LV2", "One call to sign out or restart, for the person at the screen alone, says when it did not work",
            "Ann is at the screen, Bob signed in behind her, each with a line that keeps the computer from stopping. "
@@ -8676,7 +8683,9 @@ def t_leave_service():
            "after 25 s that the sign-out was refused, never that it began, and after 10 s that a restart has not happened; neither "
            "happens later. A person may not start that unit, "
            "nor its own user stop it, start another or make one up under its name. A sign-out ends her session and keeps 100 MB just written, and a "
-           "sign-in that comes during it waits and succeeds. A restart, with nobody else signed in, goes through: it stops rouge-leave "
+           "sign-in that comes during it waits and succeeds. Asked first whether it may (Prepare), the answers are the same and nothing happens by it; "
+           "a restart then sent on that connection goes through, one after a line of the system's or after Bob has signed in from afar does not, "
+           "and the connection ends when Bob was in front for a moment and when its time is over. A restart, with nobody else signed in, goes through: it stops rouge-leave "
            "within 3 s and closes her folder within 20 s, with nothing lost", not wrong and good,
            "\n".join(["not as wanted: " + w for w in wrong] or ["every call as wanted"])
            + f"\nafter the restart: rouge-leave stopped {first} ms and her folder closed {last} ms after it\ncalls:\n{calls}\nafter:\n{after}")
