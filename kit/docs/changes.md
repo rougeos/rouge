@@ -27,6 +27,15 @@ Each entry says what changed, and one of:
 - **New**: something an app can start using.
 - **Note**: nothing to change; worth knowing.
 
+## 2026-12-27
+
+- **Note: large controls write at 13 pt, not 14** (T1601; the owner, 2026-12-27: "Go for 13 everywhere
+  then."). This is every control of size `large`: in a window's toolbar, in a dialog (its description
+  too), a large search field wherever it is, and large lists, tables and menus. Heights (28 pt), icons
+  and boxes are as before; labels are narrower, a line is 16 pt instead of 17 (a large text area is a
+  point shorter a line). Nothing to change; a width or height written by hand around a large control's
+  text may now be generous. Pictures of dialogs and toolbars differ for this reason.
+
 ## 2026-12-26
 
 - **Note: after a sign-in, apps that were open are started again with no press** (T1806, D242).
