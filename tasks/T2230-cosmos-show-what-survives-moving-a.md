@@ -1,7 +1,7 @@
 ---
 id: T2230
 title: Cosmos — Show what survives moving a collection of saved links
-status: in-progress
+status: done
 owner: apps-cosmos-import
 area: apps
 created: 2026-12-27
@@ -35,3 +35,8 @@ Use only small generated examples and published information. Include the same si
 - 2026-12-27T22:22Z The proposed addition and repeatable offline example are with Apps. Saving one Favorite for every Space gave three copies of two shared items in the generated case. Keep distinct placements unless the source identifies the same shared item. The owner’s choice remains open. No profile or real export was accessed.
 - 2026-12-27T22:23Z I repeated the five-item trial. All six profile and Favorite combinations matched the report. The two linked designs resumed different histories for the same article. The same two Favorites produced three shortcuts when copied once per Space.
   - Added the example to the study. The worksheet still offers both source choices. Its sample controls preserved the draft through all 36 view combinations and six filters. All 38 images and 15 local links resolved.
+- 2026-12-27T22:23Z done
+
+## Result
+
+The Arc and Chrome study now compares five generated items under three ways of carrying saved links and history. Merging by address lost two placements. Importing once per Space duplicated a shared Favorite. The choices remain open in T2064. No real profiles or exports were used.
