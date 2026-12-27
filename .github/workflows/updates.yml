@@ -90,8 +90,11 @@ defaults:
   run:
     shell: bash
 
+# By the calling workflow and by the parts too: parts started by hand on a base
+# run that is still going must not cancel that run's own (2026-12-27, four parts
+# 21 minutes in).
 concurrency:
-  group: updates-${{ github.ref }}-${{ inputs.run-id || 'main' }}
+  group: updates-${{ github.workflow }}-${{ github.ref }}-${{ inputs.run-id || 'main' }}-${{ inputs.parts }}
   cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
 
 env:
