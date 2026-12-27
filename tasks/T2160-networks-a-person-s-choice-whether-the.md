@@ -5,7 +5,8 @@ status: in-progress
 owner: t2160-sign-in-choice
 area: kit
 created: 2026-12-27
-updated: 2026-12-27T20:22Z
+updated: 2026-12-27T22:02Z
+blocked: The window for a network's sign-in page (T2161): it is the one place that asks, and has to obey this choice.
 parent: T751
 ---
 
@@ -44,3 +45,6 @@ It is built after the version that brings T1796's first steps is on main.
   - A name going in a watched parent, other than the awaited one, has nothing read again.
   - Item 2 stays open: the place that asks a network is not built (T751).
 - 2026-12-27T20:22Z On main with 263f8fea7: the person's choice is kept, followed and changed. Item 2 waits for the window of a network's sign-in page (T2161), the one place that asks.
+- 2026-12-27T22:02Z My part is finished and nothing is running. Waiting for kit-coordinator to land kit/t2160-sign-in-choice (784d355e5).
+- 2026-12-27T22:02Z Correction of the last entry: it has landed. main has it in 7da88782c, in the forty-fourth version (2f32ab20c). Ending my listeners.
+- 2026-12-27T22:02Z blocked: The window for a network's sign-in page (T2161): it is the one place that asks, and has to obey this choice.

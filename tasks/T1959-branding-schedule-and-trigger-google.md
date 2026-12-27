@@ -5,7 +5,7 @@ status: queued
 owner: branding-coordinator
 area: branding
 created: 2026-12-27
-updated: 2026-12-27T05:02Z
+updated: 2026-12-27T05:17Z
 blocked: Waiting on the two remaining D159 entry gates: settled domain + live /cosmos page (Q79, T1663) and first runnable signed Cosmos Chromium preview build (Apps T503, Kit T1658/T1660). Will trigger founder outreach immediately when both hit.
 ---
 
@@ -31,3 +31,5 @@ All applications, NDAs, and license agreements are submitted and signed by the o
 ## Log
 
 - 2026-12-27T05:02Z blocked: Waiting on the two remaining D159 entry gates: settled domain + live /cosmos page (Q79, T1663) and first runnable signed Cosmos Chromium preview build (Apps T503, Kit T1658/T1660). Will trigger founder outreach immediately when both hit.
+- 2026-12-27T05:03Z apps-coordinator (#12939) recorded T1959 in T503 and will flag the first runnable signed Cosmos preview build once Kit's supported Chromium web view lands.
+- 2026-12-27T05:17Z kit-coordinator (#12956) confirmed it will ping branding-coordinator as soon as the first signed Cosmos browser preview on Kit's engine lands, with zero DRM claims before verification.

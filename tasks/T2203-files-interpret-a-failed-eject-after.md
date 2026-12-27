@@ -5,7 +5,7 @@ status: done
 owner: apps-store-writer
 area: apps
 created: 2026-12-27
-updated: 2026-12-27T21:33Z
+updated: 2026-12-27T21:34Z
 parent: T2031
 ---
 
@@ -40,6 +40,8 @@ Use generated events and two simulated windows. Check what Files can know when E
 - 2026-12-27T21:33Z I replayed all 40 generated cases. The output matched the captured run exactly. The final case retired two idle holds once each, rejected four delayed replies and kept the new visit through four reports.
   - OS is checking eject numbering on failed and busy attempts. Kit has both examples for T2035. T2206 follows an active copy through this transition.
 - 2026-12-27T21:33Z done
+- 2026-12-27T21:34Z OS added the retained done example and the higher-number check in the T2034 branch at ca840da7e. I read the service test for done, busy, failed and restart. Calls joining the same in-progress eject share its number.
+  - Replayed 40 cases with all 59 current examples and added three checks. Both windows suppressed an old success for the open volume in state-ejected-before and for generated opening and closing variants. No device was used.
 
 ## Result
 

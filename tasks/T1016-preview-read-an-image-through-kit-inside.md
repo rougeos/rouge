@@ -5,8 +5,8 @@ status: in-progress
 owner: t102-quick-look
 area: kit
 created: 2026-12-23
-updated: 2026-12-25T21:21Z
-blocked: On main. What is left is OS's image: the packaged path on x86_64, and the times to the first picture.
+updated: 2026-12-27T21:45Z
+blocked: On the image: it becomes a line in the image's delivery test (T2213).
 parent: T681
 ---
 
@@ -79,3 +79,4 @@ Use the confined route from T675 with the shared framework extension and one ope
 - 2026-12-24T05:22Z blocked: On main. What is left is OS's image: the packaged path on x86_64, and the times to the first picture.
 - 2026-12-25T21:21Z The packaged path is shown on both architectures by OS's T1017 (run 51810335045's images; 32 checks each): an installed app of ours on the stock Platform reads a JPEG, a PNG and an AVIF through the framework's call with the right size and pixels, a broken file gives an error, and each read is in a sandbox of its own that reaches no file of the account, no bus and no network.
   - Left of this task: the two times, from the call to the size and to the first picture. Asked of OS for the next run of that test.
+- 2026-12-27T21:45Z blocked: On the image: it becomes a line in the image's delivery test (T2213).

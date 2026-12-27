@@ -5,7 +5,7 @@ status: in-progress
 owner: t178-room
 area: os
 created: 2026-12-18
-updated: 2026-12-27T21:17Z
+updated: 2026-12-27T21:32Z
 ---
 
 ## Goal
@@ -210,3 +210,4 @@ This task is that list, taken in one pass and reviewed by an outside harness bef
 - 2026-12-27T21:17Z The simpler form (61e4b7416) is read by the coordinator and accepted. Its runs decide: accounts-root 52172632753 and the full run 52172632919.
   - A sign-in that fails before the folder is opened gives back exactly the room it had set aside. From the opening on, nothing is given back.
   - At the service's stop nothing is opened any more until it has ended.
+- 2026-12-27T21:32Z The accounts' root tests are green on 61e4b7416 (all four jobs). The full run is building its images.

@@ -5,8 +5,8 @@ status: in-progress
 owner: t1825-password-field
 area: kit
 created: 2026-12-26
-updated: 2026-12-27T09:55Z
-blocked: Settings' own password page: it is drawn after the owner's answer on how Settings is laid out (T372), and needs the accounts service's second stage in the image
+updated: 2026-12-27T21:40Z
+blocked: Settings' password page, after the owner's answer on T372. The accounts service's part is on main.
 parent: T1813
 ---
 
@@ -171,3 +171,4 @@ It is needed before Settings can change a password. The base builds other parts 
 - 2026-12-27T07:34Z Piece 2 is handed in and accepted (kit/t1825-calls 2a519c14e): the third outside reading left nothing in the code, both types are green, every guard was seen to fail when broken. It goes into the thirty-ninth version together with T1830's calls.
 - 2026-12-27T08:15Z The password calls are on main (ae8d13980, piece 2): an app of ours sends what was typed to our service without reading it. Left: Settings' own password page.
 - 2026-12-27T09:55Z blocked: Settings' own password page: it is drawn after the owner's answer on how Settings is laid out (T372), and needs the accounts service's second stage in the image
+- 2026-12-27T21:40Z blocked: Settings' password page, after the owner's answer on T372. The accounts service's part is on main.

@@ -5,8 +5,8 @@ status: in-progress
 owner: compositor agent
 area: kit
 created: 2026-12-22
-updated: 2026-12-22T08:38Z
-blocked: Its code is on main. What is left is the owner's trial of the rounded corners on the laptop, which needs the laptop's image at a desktop pin that holds it; the Mac coordinator has the route. No agent is at work on it meanwhile (the compositor agent is on T450).
+updated: 2026-12-27T21:40Z
+blocked: The owner's trial of the rounded corners on the laptop. The image it needed is there.
 ---
 
 ## Goal
@@ -126,3 +126,4 @@ And one thing a bar needs: which window has the focus (its app and its title), g
   - Left: the menu bar reading it (T430's branch), and the owner's words on the corners' radius.
 - 2026-12-22T06:58Z checked: A piece of the shell learns the focused window's app and title as it changes; a process that is not a piece of the shell cannot.
 - 2026-12-22T08:38Z blocked: Its code is on main. What is left is the owner's trial of the rounded corners on the laptop, which needs the laptop's image at a desktop pin that holds it; the Mac coordinator has the route. No agent is at work on it meanwhile (the compositor agent is on T450).
+- 2026-12-27T21:40Z blocked: The owner's trial of the rounded corners on the laptop. The image it needed is there.
