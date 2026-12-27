@@ -111,6 +111,7 @@ KEPT_DISKS = 3
 # The files that decide what is in such a disk, besides linux_make itself.
 RECIPE_FILES = ("os/tools/load-image", "os/tools/test-keys", "os/tools/seal-image", "os/tools/make-disk-subvol",
                 "os/tools/initramfs-check", "os/tools/oci-labels", "os/files/update/rouge_version.py",
+                "os/files/update/rouge_signer.py",
                 "os/files/bootc/initramfs-required-aarch64", "os/files/variants/*/initramfs-required")
 # The ESP file of the machine's public keys, in the shared disk: comment lines
 # that a clone's keys are written over. One file-system cluster, so that its
