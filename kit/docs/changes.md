@@ -50,6 +50,13 @@ app is started again for.
   `isDisabled`, which has no menu. Say why with `badge` and `badgeLabel`.
 - **Note:** a press on a disabled sidebar row selected it, and no longer does.
 
+## 2026-12-27: on macOS, `bringForward` is no longer lost just after a window opens (T2212)
+
+**Note.** On macOS an app that asked for one of its windows to come forward right after another had
+opened over it could have the order dropped: not late, lost, and the window stayed behind
+(149 times in 1500 tries on a hosted Mac). It is run now. Nothing to change; a workaround that
+asked twice or waited before asking can go.
+
 ## 2026-12-27: the key for shortcuts is the person's, and changes while an app runs (T1796)
 
 **Act if** your app formats a shortcut once and keeps the string (`formatShortcut`, `shortcutKeys`
