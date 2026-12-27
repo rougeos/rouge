@@ -281,7 +281,10 @@ const Pill = tiwi.view`
         ring-focus-ring
         ring-inset
       `,
-      disabled: "text-tertiary",
+      disabled: `
+        text-primary
+        opacity-disabled
+      `,
     },
   }}
 `;

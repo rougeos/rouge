@@ -274,7 +274,7 @@ const Line = tiwi.view`
   ${{
     sel: {
       rest: "",
-      off: "text-tertiary",
+      off: "opacity-disabled",
       f1: `
         rounded-md
         bg-fill-3

@@ -12,7 +12,7 @@ The palette is small and almost entirely neutral. Three ideas carry it:
 - **Interaction is a ladder of fills.** A control's background steps up one rung per state: rest, hover, pressed. A selected control starts one rung higher, so its hover and pressed states are one rung higher too. An open popup's trigger looks pressed.
 - **One accent.** A warm yellow, used sparingly: the switch when on, the focus ring, the caret of an emphasised field, selected text, the drop target's frame, and the primary icon button. The primary text button is not accented: it is the monochrome inverse (near-black in light, near-white in dark).
 
-Dark mode is not an inversion. Lines and text keep their opacity steps in white; fills step wider (white on near-black reads fainter than black on white at the same opacity); disabled controls fade less (65% instead of 40%), for the same reason.
+Dark mode is not an inversion. Lines and text keep their opacity steps in white; fills step wider (white on near-black reads fainter than black on white at the same opacity). What cannot be used fades by the same 40% in both (T862, D250; it was 65% in dark, where a disabled button read like ordinary gray text).
 
 ## Colours
 
@@ -69,6 +69,7 @@ Text is translucent by default (`text-primary`, `-secondary`, `-tertiary`) and h
 | --- | --- | --- |
 | `primary` | black 90% | white 90% |
 | `secondary` | black 58% | white 58% |
+| `disabled` | black 36% | white 36% |
 | `tertiary` | black 30% | white 30% |
 | `primary-solid` | `#1a1a1a` | `#e7e7e7` |
 | `secondary-solid` | `#6b6b6b` | `#9b9b9b` |
@@ -399,7 +400,8 @@ The motion is quick and quiet: fades and a 2% scale for things that appear, colo
 - **Selection:** text is not selectable by default anywhere in the UI; fields are, and content areas opt in. Selected text uses `selection` (accent at 35%) instead of the system highlight. Its highlight has square corners everywhere, in fields and in selectable text (T207; the owner, 2026-12-22: "Let's not round text selection."; [docs/caret.md](../docs/caret.md), "Selection"). That is a constant of the core (`theme::SELECTION_RADIUS`), not a token, so that no theme rounds it again.
 - **Caret:** the insertion point of every text field, matched to macOS (measured: [docs/caret.md](../docs/caret.md)). Plain properties in `theme.css`, read by the core, not classes: `--caret-width` 2px, `--caret-radius` 1px (fully round ends), `--caret-extent` 1 (the whole line box, centred; a smaller number is a share of it, `1.21em` a height in em), and the blink: `--caret-on` 500ms, `--caret-fade-out` 150ms, `--caret-off` 200ms, `--caret-fade-in` 150ms, `--caret-fade-steps` 4 (each fade in four held steps), solid while typing and for fade-in + on after any key. `--caret-ink` is `var(--color-accent)` (macOS's accent caret), or `currentColor` (the field's text colour); a field's `caret-*` class still wins. A system asking for no blinking or for reduced motion gets a solid caret.
 - **Focus:** one treatment for every component (owner, 2026-12-15: the field's own focus look was "very different from the yellow glow on the other components"): a 2 px `focus-ring`, no offset, following the control's shape. Controls show it for keyboard focus only (focus-visible); text fields show it however focus arrived, as on classic macOS, and their border does not change. An invalid field keeps its `danger` border under the ring (the ring's colour on an invalid field is put to the owner in the canvas). This replaces the reference's field treatment (the border darkening from `line-0` to `line-2`), which came from the reference app and not from the owner. Defined once in `packages/components/src/focus.ts`; checked by `test/style-rules.test.mjs` and measured by `test/checks.mjs`. Menu rows show keyboard position as the same `fill-2` highlight as hover. When focus is restored after a popup or dialog closes, it is restored without showing the ring.
-- **Disabled:** 40% opacity in light, 65% in dark, and no input, on the whole control (`disabled:opacity-disabled`; both style compilers give the dark value from the theme's dark block). Nothing else changes colour when disabled.
+- **Disabled:** 40% opacity, the same in light and dark, and no input (T862, D250). A thing with parts fades whole with `opacity-disabled`: a control, a row of a list, a table or a sidebar, a menu's item, so that its count or its shortcut stays as much lighter than its label as it was. Words alone, in a line of text or in one segment of a control, take `text-disabled`, which is primary faded by the same amount. Nothing else changes colour when disabled.
+  Its contrast is low on purpose, and is not a fault to repair: a label reaches about 2.4 to 1 in light and 3.0 in dark, a menu item's shortcut about 1.8 and 2.2, always fainter than its own label. It is meant to look out of reach, and the contrast guidance (WCAG 2, 1.4.3) leaves inactive controls out.
 
 ## Fonts and icons, and their licences
 

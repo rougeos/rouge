@@ -42,6 +42,7 @@ type InkTone =
   | "primary"
   | "secondary"
   | "tertiary"
+  | "disabled"
   | "primary-solid"
   | "secondary-solid"
   | "tertiary-solid";
@@ -213,6 +214,7 @@ const InkText = tiwi.text`
       "primary": "text-primary",
       "secondary": "text-secondary",
       "tertiary": "text-tertiary",
+      "disabled": "text-disabled",
       "primary-solid": "text-primary-solid",
       "secondary-solid": "text-secondary-solid",
       "tertiary-solid": "text-tertiary-solid",
@@ -534,6 +536,7 @@ export const TextLadder = entry("Text colors", () => (
       <Ink name="primary" tone="primary" />
       <Ink name="secondary" tone="secondary" />
       <Ink name="tertiary" tone="tertiary" />
+      <Ink name="disabled" tone="disabled" />
     </Ladder>
     <Ladder $surface="solid">
       <LadderTitle $tone="solid">Solid twins, on opaque surfaces</LadderTitle>

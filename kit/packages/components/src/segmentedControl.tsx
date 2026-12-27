@@ -25,8 +25,8 @@ export interface SegmentOption<V extends string> {
   readonly icon?: IconData;
   /** Show only the icon (the label names it). */
   readonly isIconOnly?: boolean;
-  /** This segment cannot be chosen (the rest of the control can): its ink turns tertiary, as
-   *  AppKit draws a disabled segment's (the whole control disabled fades instead). */
+  /** This segment cannot be chosen (the rest of the control can): its ink turns to the disabled one,
+   *  as AppKit draws a disabled segment's (the whole control disabled fades instead). */
   readonly isDisabled?: boolean;
 }
 
@@ -51,7 +51,7 @@ interface SegmentItemProps<V extends string> {
   readonly option: SegmentOption<V>;
   readonly isSelected: boolean;
   readonly isDisabled?: boolean;
-  /** This segment alone is disabled: its ink turns tertiary. */
+  /** This segment alone is disabled: its ink turns to the disabled one. */
   readonly isOff?: boolean;
   readonly hasEqualSegments?: boolean;
   readonly size: ControlSize;
@@ -124,7 +124,7 @@ const Segment = tiwi.view`
       inactive:text-tertiary
       selected:inactive:text-tertiary
     `,
-    off: `text-tertiary`,
+    off: `text-disabled`,
     // On a window's material (T185): the selected segment white in light, white 20% over the
     // track in dark, with the material's shadow in place of shadow-xs and its dark ring.
     material: `
