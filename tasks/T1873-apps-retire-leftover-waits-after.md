@@ -5,7 +5,7 @@ status: done
 owner: apps coordinator
 area: apps
 created: 2026-12-27
-updated: 2026-12-27T05:57Z
+updated: 2026-12-27T06:08Z
 parent: T118
 ---
 
@@ -44,6 +44,8 @@ Check which background jobs still serve current work when memory pressure delays
 - 2026-12-27T05:28Z OS confirmed that the running VM started outside the shared queue. Further runs will use the heavy queue with a 30-minute limit. Memory pressure was normal and the swap-out count remained unchanged at 05:27 UTC.
 - 2026-12-27T05:57Z The later disk image build and compositor check briefly overlapped. They finished normally after about 4.8 GiB of additional swap writes. Pressure returned to normal and the swap-out count held steady through 05:57 UTC.
   - The next OS packaging job uses the shared queue. The new Files preview reused the matching module. No further stuck process found.
+- 2026-12-27T06:08Z At 06:04 UTC the 38 task and message listeners across areas used about 603 MiB combined. At 06:08 UTC 36 used about 580 MiB. The original reading was 4.3 GiB. Active assignments also changed, so only part of the drop can be attributed to cleanup.
+  - Both Apps watches were active, pressure was normal and the swap-out counter held steady across the two readings. No additional stalled job identified.
 
 ## Result
 

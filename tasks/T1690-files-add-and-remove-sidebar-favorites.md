@@ -1,12 +1,15 @@
 ---
 id: T1690
 title: Files — Add and remove sidebar favorites
-status: queued
-owner: apps-coordinator
+status: in-progress
+owner: Files actions agent
 area: apps
 created: 2026-12-26
-updated: 2026-12-26T14:36Z
+updated: 2026-12-27T06:08Z
+blocked: Waiting for the owner to review the star and sidebar actions in the two Favorites examples.
+waiting: the owner
 parent: T658
+preview: canvas kit/t1690-favorites: Apps/Files/Favorites/Edit Favorites; Apps/Files/Favorites/Unavailable Favorite
 ---
 
 ## Goal
@@ -15,7 +18,27 @@ Let someone remove the Downloads favorite and add another folder to Favorites. C
 
 Review how to add a folder, remove a shortcut and bring it back. Account for a folder that becomes temporarily unavailable.
 
+## Thread
+
+- 2026-12-26T14:43Z agent, iteration 1: Edit Favorites opens with Downloads selected. Remove it with the star, open Projects, select Atlas and add it. You can bring Downloads back from Home. Only the shortcuts change.
+  - Unavailable Favorite shows how to keep or remove a missing folder. The two Maps shortcuts show their parent folders.
+  - Does the star make it clear which folder you’re changing?
+
 ## Done when
 
 - [ ] Review the actions in Files with the owner. Show how a person can replace Downloads, bring the original shortcut back and distinguish two folders with the same name.
 - [ ] After approval, verify keyboard and pointer use, reopening the app, unavailable destinations and a changed account configuration. No duplicate shortcuts or changes to the folders themselves.
+
+## Log
+
+- 2026-12-26T14:38Z started: Checking the public sidebar and toolbar actions for adding, removing and restoring favorites. The design will use generated folders with no saved changes.
+- 2026-12-26T14:41Z Prepared Edit Favorites and Unavailable Favorite in an isolated canvas. Both use the real Files browser with generated destinations and a temporary list of shortcuts. The first strict Files type check passed. Both examples drew at 980 and 680 points in light and dark.
+- 2026-12-26T14:42Z The first drawings showed a fixed list beside the editable toolbar. Both now use the same temporary favorites. Home has no remove action. The selected sidebar shortcut has a minus button, and the labeled star acts on a folder in the table or on the open folder.
+  - Inspected ordinary and narrow drawings in light and dark, plus separate Add and Maps presets. The missing Vault remains visible with its status and can be removed. The two Maps shortcuts show their parents.
+  - Signed design 99c7bd49e locally from f3704139a and sent it for review. No changes to stored data, the registered preview or website. Keyboard, pointer, reopening and account changes await approval.
+- 2026-12-26T14:43Z Reviewed the signed draft 99c7bd49e in both appearances. The star label fits the 680 point window. Removing a shortcut leaves the folder visible in Home. The two Maps labels include different parent names.
+  - The examples use temporary state. Repeated parent names and very long labels still need attention before release.
+- 2026-12-26T14:43Z preview: canvas kit/t1690-favorites: Apps/Files/Favorites/Edit Favorites; Apps/Files/Favorites/Unavailable Favorite
+- 2026-12-26T14:43Z blocked: Waiting for the owner to review the star and sidebar actions in the two Favorites examples.
+- 2026-12-27T06:08Z T1972 showed two distinct shortcuts both called Dokumente in German and 문서 in Korean even at 200 points. The current sample compares final path components before translation. Compare the labels people see, then add enough of the parent path to distinguish the destinations. Keep the exact paths for actions.
+  - Kit T1974 covers the separate problem where the badge and minus displace the name of an unavailable folder. The two registered previews and this review question are unchanged.
