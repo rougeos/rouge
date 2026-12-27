@@ -45,7 +45,7 @@ const ROWS = Array.from({ length: 200 }, (_, i) => i);
 // The second field of APP_FIELD's popover is there this long after the press that opens it.
 const LATE_AFTER_MS = 2000;
 const FIELD_ROWS = [0, 1, 2];
-const SECRET = "bbb";
+const SECRET = "b".repeat(20);
 // Tick counts TICKS times, one every TICK_MS.
 const TICK_MS = 50;
 const TICKS = 80;

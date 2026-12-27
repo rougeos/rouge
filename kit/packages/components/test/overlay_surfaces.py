@@ -43,9 +43,10 @@ What it reports, for each path:
   made, its `leaving`); one whose choice takes away what it is on goes at once (none made);
 - `os.<path>.field.*`: a popover with text fields opens and the app goes on (T2043). Its first
   field takes a letter typed as soon as it is shown (`first-letter`), every letter typed while a
-  second field arrives (`steady`) and a dead key with its letter (`composed`). That second field, a
-  secure one, takes what is typed (`secret`) and shows it to no reader or log (`secret-kept`); so
-  does a field in a row of what scrolls (`row`). Escape closes it with a field focused
+  second field arrives (`steady`) and a dead key with its letter (`composed`). A press moves the
+  focus to that second field, a secure one, where it stays through twenty letters (`secret`), shown
+  to no reader or log (`secret-kept`); a press moves it on to a field in a row of what scrolls
+  (`row`) and Tab to the next (`tab`). Escape closes it with a field focused
   (`closed`), and a popover with a field opens out of one that closes as the focus leaves it
   (`from-leaving`);
 - `os.surface.sandboxed`: in an app that came through a sandbox a menu is shown leaving too (D244),
@@ -106,8 +107,9 @@ PART = os.environ.get("OS_PART") == "1"
 TRIES = int(os.environ.get("OS_TRIES", "5" if PART else "20"))
 PAINTER = os.environ.get("OS_PAINTER", "cpu" if PART else "gpu")
 ESC, ENTER, LEFT, RIGHT, DOWN, KEY_C = 1, 28, 105, 106, 108, 46
+TAB = 15
 # A press of this key is one letter of the field check's secret.
-SECRET_KEYS = "bbb"
+SECRET_KEYS = "b" * 20
 MENU = "edge-menu"
 CONTEXT = "edge-context-menu"
 FOCUSED = 12  # AT-SPI's state of that name
@@ -1090,13 +1092,17 @@ def popover_fields(work, surfaces):
         at = press("field-late")
         for _ in SECRET_KEYS:
             key(ctl, 48)
-        if said("secret", "secret:3:true", bounds=at):
+        # Each letter gives the popup its element again: the focus stays where the press put it.
+        if said("secret", f"secret:{len(SECRET_KEYS)}:true", bounds=at):
             node = json.dumps(find(a.tree(), "field-late"))
-            traced = [l for l in open(a.err_path, errors="replace") if "bbb" in l]
-            check(f"os.{path}.field.secret-kept", "bbb" not in node and not traced, {"in-tree": "bbb" in node, "lines": len(traced)})
+            traced = [l for l in open(a.err_path, errors="replace") if SECRET_KEYS in l]
+            check(f"os.{path}.field.secret-kept", SECRET_KEYS not in node and not traced, {"in-tree": SECRET_KEYS in node, "lines": len(traced)})
         at = press("field-row-1")
         key(ctl, KEY_C)
         said("row", "c", bounds=at)
+        key(ctl, TAB)
+        key(ctl, 48)
+        said("tab", "b")
         # Closed with a field focused, and a popover with a field opened out of one that closes
         # as the focus leaves it.
         key(ctl, ESC)
