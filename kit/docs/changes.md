@@ -35,7 +35,17 @@ Each entry says what changed, and one of:
     changes now fades in at its new place, where it appeared at once. Nothing to change.
   - `useIsMotionReduced()` (`@rouge-kit/react`) says whether the setting is on, on Linux and on
     macOS. An app needs it only for motion it computes or times by itself.
-
+- **New: an app can refuse a database that a newer version made, and leave it as it was** (T2102).
+  `LiveDb.open(path, { newestVersion: 7 })` answers the `LiveDb`, or `{ reason: "newer", found, newest }`;
+  `openState` takes the same option. Without it, nothing changes
+  ([app-structure.md](app-structure.md), "A database that a newer version made").
+- **New: a folder can be opened below an open one without leaving the disk** (`openFolder`, `@rouge-kit/fs`,
+  T2045; [README](../packages/fs/README.md#openfolderdirectory-path--signal-)). Start listings, watches
+  and calls from the folder that was proven, through `folder.use((path) => …)`, instead of from its full
+  path. `createFolder`'s folder has `use` too.
+- **New** (T2149). Tests can import `observeRunningApps` from `@rouge-kit/system/testing` to run
+  the `apps.running` reader on a generated `app.slice`. Pass `(onValue, onNoService, { folder, interval })`
+  with the path to that folder and the delay in milliseconds. Call the returned function to stop.
 - **Act, where your app has actions on a table's rows: a right-click on a row now opens a menu for that
   row** (T1670). Put the `Table` in a `ContextMenu` whose `entries` are a function, or in a
   `CommandContextMenu` whose `items` are one. It is called with the keys of the rows the menu is about, and
