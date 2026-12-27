@@ -7,10 +7,12 @@ rouge-install's readings replaced by facts. Run by the lint jobs.
 
 The peer's credentials are Linux's (SO_PEERCRED): elsewhere they are given.
 """
+import atexit
 import importlib.machinery
 import importlib.util
 import json
 import os
+import shutil
 import socket
 import struct
 import sys
@@ -43,6 +45,7 @@ def check(name, cond, got=""):
 
 
 tmp = tempfile.mkdtemp(prefix="ri-service-", dir="/tmp")
+atexit.register(shutil.rmtree, tmp, True)
 if not hasattr(socket, "SO_PEERCRED"):
     socket.SO_PEERCRED = 17
     real = socket.socket.getsockopt
@@ -104,11 +107,14 @@ CHILD = """
 import json, os, sys, time
 job = json.load(sys.stdin)
 d = sys.argv[1]
+parent = os.getppid()
 json.dump(job, open(d + "/job", "w"))
 def ev(**e):
     print(json.dumps(e), flush=True)
 ev(step="erasing")
 while not os.path.exists(d + "/go"):
+    if os.getppid() != parent:
+        sys.exit(1)  # the test is gone
     time.sleep(0.02)
 how = open(d + "/go").read()
 ev(step="copying")
@@ -452,7 +458,6 @@ check("the methods of the interface file",
       sorted(re.findall(r"^method (\w+)", idl, re.M)) == sorted(s.METHODS), re.findall(r"^method (\w+)", idl, re.M))
 
 # -- the stick's mode: closed first, then what is masked --
-import shutil
 import subprocess
 
 GEN = os.path.join(files, "installer", "rouge-stick-generator")
