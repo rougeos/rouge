@@ -23,6 +23,7 @@ impl SurfaceHost for Nothing {
     fn size(&self) -> Option<SurfaceSize> {
         None
     }
+    fn leave(&self, _client: &dyn SurfaceClient) {}
 }
 
 impl SurfaceHold for Nothing {
@@ -42,13 +43,14 @@ struct Noted {
     engine: Arc<Shared>,
     said: Mutex<Vec<String>>,
     holds: AtomicU32,
+    client: Mutex<Option<Arc<dyn SurfaceClient>>>,
 }
 
 struct NotedHold(Arc<Noted>, u32);
 
 impl Noted {
     fn new(app: &Engine) -> Arc<Noted> {
-        Arc::new(Noted { engine: app.0.clone(), said: Mutex::default(), holds: AtomicU32::new(0) })
+        Arc::new(Noted { engine: app.0.clone(), said: Mutex::default(), holds: AtomicU32::new(0), client: Mutex::default() })
     }
 
     fn note(&self, hold: u32, what: &str) {
@@ -63,7 +65,8 @@ impl Noted {
 }
 
 impl SurfaceHost for Noted {
-    fn attach(self: Arc<Self>, _client: Arc<dyn SurfaceClient>) -> Arc<dyn SurfaceHold> {
+    fn attach(self: Arc<Self>, client: Arc<dyn SurfaceClient>) -> Arc<dyn SurfaceHold> {
+        *self.client.lock().unwrap() = Some(client);
         let hold = self.holds.fetch_add(1, SeqCst) + 1;
         self.note(hold, "attach");
         assert!(self.engine.lock().views.values().all(|v| v.page.is_none()), "the page was asked for already");
@@ -71,6 +74,10 @@ impl SurfaceHost for Noted {
     }
     fn size(&self) -> Option<SurfaceSize> {
         None
+    }
+    fn leave(&self, client: &dyn SurfaceClient) {
+        let left = self.client.lock().unwrap().take_if(|c| std::ptr::addr_eq(Arc::as_ptr(c), client));
+        self.note(self.holds.load(SeqCst), if left.is_some() { "left" } else { "left by nobody" });
     }
 }
 
@@ -249,10 +256,26 @@ fn each_page_has_a_hold_of_its_own() {
     view.reload();
     assert!(surface.said().is_empty() && page_of(&both, &view) == Some(page));
     view.close();
-    assert_eq!(surface.said(), ["4 end", "4 gone"]);
+    assert_eq!(surface.said(), ["4 gone", "4 left"]);
     view.go("a:3");
     view.reload();
     assert!(surface.said().is_empty(), "a view that was closed");
+}
+
+/// A surface keeps whoever draws on it, and with it all of the engine's state, also when the page is gone.
+#[test]
+fn a_view_that_is_closed_leaves_its_surface() {
+    for has_page in [true, false] {
+        let both = Both::new();
+        let surface = Noted::new(&both.app);
+        let view = both.app.open(surface.clone(), ViewOptions::default(), Arc::new(|| {}));
+        let client = Arc::downgrade(&view.place().client);
+        if !has_page {
+            both.stops();
+        }
+        drop(view);
+        assert!(client.upgrade().is_none(), "with a page: {has_page}");
+    }
 }
 
 /// Whoever is told may call back at once, also from within a reload.
@@ -785,6 +808,7 @@ impl SurfaceHost for Grows {
         client.into_iter().for_each(|c| c.resized(size(20.0)));
         Some(size(if is_first { 10.0 } else { 20.0 }))
     }
+    fn leave(&self, _client: &dyn SurfaceClient) {}
 }
 
 #[test]

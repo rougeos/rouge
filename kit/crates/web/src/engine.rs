@@ -346,16 +346,12 @@ impl View {
             place.client.resized(size);
             told = Some(size);
         }
-        let closed = self.shared.with(|s, after| match s.views.get_mut(&self.id) {
-            Some(slot) => {
+        self.shared.with(|s, after| {
+            // One that was closed meanwhile leaves the surface once this is over.
+            if let Some(slot) = s.views.get_mut(&self.id) {
                 after.ended.extend(slot.hold.replace(hold));
-                None
             }
-            None => Some(hold),
         });
-        if let Some(hold) = closed {
-            hold.end();
-        }
     }
 
     pub fn state(&self) -> Option<PageState> {
@@ -458,8 +454,8 @@ impl View {
 
     /// Closes the page; once this has returned its surface gets nothing more of it.
     pub fn close(&self) {
-        let hold = self.shared.with(|s, after| {
-            let slot = s.views.remove(&self.id)?;
+        self.shared.with(|s, after| {
+            let Some(slot) = s.views.remove(&self.id) else { return };
             if let (Some(run), Some(page)) = (&mut s.run, slot.page) {
                 run.forget(page);
                 if run.ledger.close(page) {
@@ -473,13 +469,12 @@ impl View {
                 }
             }
             self.shared.settle(s);
-            let hold = slot.hold.clone();
             after.gone.push(slot);
-            hold
         });
-        if let Some(hold) = hold {
-            hold.end();
-        }
+        // By its client, as the hold is gone with a page that stopped. The surface may be taken right now for a page
+        // that this view was about to get: this waits for that.
+        let place = self.place();
+        place.host.leave(&*place.client);
     }
 
     fn command(&self, what: Do) {

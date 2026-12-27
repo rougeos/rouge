@@ -218,6 +218,9 @@ pub trait SurfaceHost: Send + Sync {
     fn attach(self: Arc<Self>, client: Arc<dyn SurfaceClient>) -> Arc<dyn SurfaceHold>;
     /// The element's current size, once it has been laid out.
     fn size(&self) -> Option<SurfaceSize>;
+    /// Takes the surface from this client, also when its hold is stopped or nobody has it any more: the last
+    /// picture stays, and the client is told nothing more. Does nothing when the surface has another by now.
+    fn leave(&self, client: &dyn SurfaceClient);
 }
 
 /// A producer's hold on a surface: what it shows there, and says of it. Methods may be called from any
@@ -242,7 +245,7 @@ pub trait SurfaceHold: Send + Sync {
     /// Takes the last picture away, whoever's it was.
     fn clear(&self);
     /// Ends the hold: the last picture stays, and nothing else that this producer showed. Its client is still told
-    /// of each size and input, until the surface is given to another.
+    /// of each size and input, until it leaves ([`SurfaceHost::leave`]) or the surface is given to another.
     fn stop(&self);
     /// As [`SurfaceHold::stop`], and the client is told nothing more either.
     fn end(&self);

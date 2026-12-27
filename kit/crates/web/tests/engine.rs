@@ -85,6 +85,15 @@ impl SurfaceHost for Screen {
     fn size(&self) -> Option<SurfaceSize> {
         Some(SurfaceSize { width: 40.0, height: 30.0, scale: 1.0 })
     }
+    fn leave(&self, client: &dyn SurfaceClient) {
+        let mut s = self.shown.lock().unwrap();
+        if s.client.as_ref().is_some_and(|c| std::ptr::addr_eq(Arc::as_ptr(c), client)) {
+            s.passes_to(0);
+            s.has_ended = true;
+        }
+        drop(s);
+        self.news.send(()).ok();
+    }
 }
 
 impl SurfaceHold for Hold {
@@ -122,10 +131,7 @@ impl SurfaceHold for Hold {
         self.change(|s| s.passes_to(0));
     }
     fn end(&self) {
-        self.change(|s| {
-            s.passes_to(0);
-            s.has_ended = true;
-        });
+        self.stop();
     }
 }
 

@@ -271,6 +271,14 @@ impl SurfaceHost for RuneSurface {
     fn size(&self) -> Option<SurfaceSize> {
         self.state.lock().unwrap().size
     }
+
+    fn leave(&self, client: &dyn SurfaceClient) {
+        let holder = self.holder.lock().unwrap();
+        // The client changes with the holder only.
+        if self.client().is_some_and(|c| std::ptr::addr_eq(Arc::as_ptr(&c), client)) {
+            self.pass_to(holder, 0, None);
+        }
+    }
 }
 
 impl RuneSurface {
@@ -1082,6 +1090,27 @@ mod tests {
         show_all(&next);
         hold.stop();
         assert_eq!(shown(&s), (4, PLACE, ks::Cursor::Text, PLACE));
+    }
+
+    /// Also one whose hold is stopped: the view of a page that is gone is closed after it.
+    #[test]
+    fn whoever_leaves_a_surface_is_told_nothing_more() {
+        let s = get("left");
+        let [client, another] = [(); 2].map(|()| Arc::new(Told::default()));
+        for is_stopped in [true, false] {
+            let hold = s.clone().attach(client.clone());
+            show_all(&hold);
+            if is_stopped {
+                hold.stop();
+            }
+            s.leave(&*another);
+            assert!(s.client().is_some(), "it was not that one's");
+            let pictures = shown(&s).0;
+            s.leave(&*client);
+            show_all(&hold);
+            assert_eq!(shown(&s), (pictures, None, ks::Cursor::Default, None));
+            assert!(s.client().is_none());
+        }
     }
 
     #[test]

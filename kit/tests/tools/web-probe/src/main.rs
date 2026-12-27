@@ -66,6 +66,9 @@ impl SurfaceHost for Tap {
     fn size(&self) -> Option<SurfaceSize> {
         self.inner.size()
     }
+    fn leave(&self, client: &dyn SurfaceClient) {
+        self.inner.leave(client)
+    }
 }
 
 struct TapHold {

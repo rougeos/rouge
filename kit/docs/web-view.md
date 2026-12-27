@@ -53,7 +53,8 @@ whatever is around the element.
 does the producer itself, with `SurfaceHold::end`, or with `stop` where another hold of the same producer is
 to follow: its client is then still told of the size and the focus. From the moment that call returns nothing
 of the old one arrives: no picture, popup, cursor or caret, and no move of the focus. What it had there goes,
-but for the last picture, which stays until `clear`.
+but for the last picture, which stays until `clear`. A producer that is done leaves with `SurfaceHost::leave`,
+whether it has a hold or not: the surface lets go of its client, unless it has another by then.
 
 **A web page has a hold of its own.** So a list that one page left open, or a message that comes late of it,
 is never over the next page of the same view. A reload keeps the last picture until the page has drawn. For
