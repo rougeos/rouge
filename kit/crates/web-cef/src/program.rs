@@ -21,7 +21,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, OnceLock};
 
 use cef::*;
-use kit_core::surface::{Cursor, Frame as Picture, FrameHandle, Layer, Lent, SurfaceClient, SurfaceHost, SurfaceSize, UiTask};
+use kit_core::surface::{Cursor, Frame as Picture, FrameHandle, Layer, Lent, SurfaceClient, SurfaceHold, SurfaceSize, UiTask};
 use kit_web::line::message::{Command as Do, Life, ToApp, ToEngine};
 use kit_web::line::{self, HANDLES, Pixels, Plane};
 use kit_web::serve::{Lender, Served, serve, shorten};
@@ -138,12 +138,7 @@ fn take(message: ToEngine) {
         ToEngine::Script { page, script } => _ = on(page).map(|(v, _)| v.eval(&script)),
         ToEngine::Input { page, input } => _ = on(page).map(|(v, _)| v.input(input)),
         ToEngine::Close { page } => _ = on(page).map(|(v, _)| v.close()),
-        ToEngine::Resize { page, size } => {
-            if let Some((view, surface)) = on(page) {
-                *surface.size.lock().unwrap() = size;
-                view.resized(size);
-            }
-        }
+        ToEngine::Resize { page, size } => _ = on(page).map(|(v, _)| v.resized(size)),
         ToEngine::Do { page, what } => {
             if let Some((view, _)) = on(page) {
                 match what {
@@ -169,8 +164,9 @@ fn take(message: ToEngine) {
 
 fn open(page: u32, size: SurfaceSize, options: &ViewOptions) {
     let Some(engine) = ENGINE.with(|e| e.borrow().clone()) else { return };
-    let surface = Arc::new(Sent { page, size: Mutex::new(size), lender: Mutex::default(), blocks: Mutex::default() });
-    let view = Arc::new(CefView::new(page, engine, surface.clone(), events(page)));
+    let surface = Arc::new(Sent { page, lender: Mutex::default(), blocks: Mutex::default() });
+    let view = Arc::new(CefView::new(page, engine, Some(size), events(page)));
+    view.draws_on(surface.clone());
     VIEWS.add(&view);
     PAGES.with(|p| p.borrow_mut().insert(page, Page { view: view.clone(), surface }));
     view.open(options);
@@ -239,7 +235,6 @@ fn events(page: u32) -> Events {
 /// A view's surface: the app's, over the line.
 struct Sent {
     page: u32,
-    size: Mutex<SurfaceSize>,
     lender: Mutex<Lender>,
     /// Without a graphics card: the memory that pictures go in, and which picture is in it now.
     blocks: Mutex<Vec<Block>>,
@@ -284,7 +279,7 @@ impl Sent {
     }
 }
 
-impl SurfaceHost for Sent {
+impl SurfaceHold for Sent {
     fn present(&self, layer: Layer, frame: Picture<'_>, _lent: Option<Lent>) {
         let (Some(served), Some(picture)) = (SERVED.get(), self.lender.lock().unwrap().lend(layer, (frame.width, frame.height))) else { return };
         let (pixels, files) = match frame.handle {
@@ -322,10 +317,6 @@ impl SurfaceHost for Sent {
         say(ToApp::Caret { page: self.page, place });
     }
 
-    /// Size and input come over the line, to the view itself.
-    fn attach(&self, _client: Option<Arc<dyn SurfaceClient>>) {}
-
-    fn size(&self) -> Option<SurfaceSize> {
-        Some(*self.size.lock().unwrap())
-    }
+    /// The app knows when it closed a page, and the engine is told so.
+    fn end(&self) {}
 }

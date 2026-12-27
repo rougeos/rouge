@@ -19,8 +19,9 @@ React            <WebView src=…>  (packages/web/src/webView.tsx)
 node-host        webOpen / webHear / webNavigate / webCommand / webClose  (crates/node-host/src/web.rs,
                    feature `web`; chooses the engine)
 core             Kind::Surface, prop `source`  (protocol: "surface")
-                 kit_core::surface: SurfaceHost (what a producer may do to a surface) and
-                   SurfaceClient (what the surface reports back: size and input)
+                 kit_core::surface: SurfaceHost (a surface to be had), SurfaceHold (what the
+                   producer that has it may do to it) and SurfaceClient (what the surface
+                   reports back: size and input)
 kit-web          WebEngine, WebView, WebEvent: the engine interface, naming no engine
 backend-rune     the surface element on Rune's NativeSurface (crates/backend-rune/src/surface.rs)
 kit-web-cef      the engine over the Embedded Framework (crates/web-cef): the only crate that
@@ -35,8 +36,9 @@ present to one.
 ### The surface element
 
 `<surface source="NAME">` draws the latest frame presented to the surface named NAME. The
-producer gets the surface from the backend (`Backend::surface(name)`) and calls
-`present(layer, frame)` with a frame it lends for the call:
+producer gets the surface from the backend (`Backend::surface(name)`), attaches itself, and is
+given a hold on it (`SurfaceHold`). On that it calls `present(layer, frame)` with a frame it lends
+for the call:
 
 - `FrameHandle::IoSurface` (macOS), `FrameHandle::Dmabuf` planes (Linux), or `Bgra` bytes
   (the software path);
@@ -44,7 +46,12 @@ producer gets the surface from the backend (`Backend::surface(name)`) and calls
 
 Two layers: `Main`, the page, and `Popup`, which the engine draws for a `<select>` list or a
 date picker; the popup is placed where the engine says (`popup(rect)`) and drawn as a child of
-the surface element, so it is clipped and transformed with the page.
+the surface element, so it is transformed with the page. It is cut off at the element's own edges,
+whatever is around the element.
+
+**A surface is one producer's at a time.** Another one that attaches ends the hold before it, and so
+does the producer itself (`SurfaceHold::end`). From the moment that call returns nothing of the old one
+arrives: no picture, popup, cursor or caret, and no move of the focus. The last picture stays.
 
 **Resize policy.** One texel per device pixel, anchored at the top left, never stretched. While
 the element's size and the frame's size disagree (the engine is one to three frames behind a
@@ -64,7 +71,7 @@ they type) and focus, and hands them to the producer through `SurfaceClient::inp
 drawing thread. Our scrolling physics are not applied: wheel deltas go to the page, which
 scrolls itself. Tab is the page's while it has focus; when the page gives focus up
 (`focus_next`), focus moves to our next or previous element. The page's cursor is shown over the
-element. The caret rectangle for input methods is placed where the page says.
+element. The caret rectangle for input methods is placed where the page says, within the element.
 
 **Whose the pixels are.** A producer that lends a frame for longer than the call gives a `Lent`
 with it (`present(layer, frame, lent)`). It is dropped when nothing reads the pixels any more: after

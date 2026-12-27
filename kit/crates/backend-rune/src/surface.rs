@@ -30,11 +30,11 @@
 //! layout, once, as the box is then (T688).
 
 use std::collections::HashMap;
-use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::{Arc, Mutex, OnceLock};
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
+use std::sync::{Arc, Mutex, MutexGuard, OnceLock};
 
 use kit_core::NodeId;
-use kit_core::surface::{self as ks, Alpha, Frame, FrameHandle, Input, Layer, Lent, SurfaceClient, SurfaceHost, SurfaceSize};
+use kit_core::surface::{self as ks, Alpha, Frame, FrameHandle, Input, Layer, Lent, SurfaceClient, SurfaceHold, SurfaceHost, SurfaceSize};
 use rune::native_surface::{ByteFrame, ColorInfo, Format};
 use rune::{Align, El, NativeSurface, SurfaceFit, Tx, el};
 
@@ -99,6 +99,12 @@ pub struct RuneSurface {
     name: String,
     main: NativeSurface,
     popup: NativeSurface,
+    /// Whose the surface is: the number of the hold that may put something on it, 0 for nobody. Held while it
+    /// does, so that nothing comes after it has ended.
+    ///
+    /// The order of the locks: this one, then the producer's own (a frame's [`Lent`] goes back to it), then
+    /// `state`. So a client is told of a size or an input with none of ours held, as it may call its hold.
+    holder: Mutex<u64>,
     state: Mutex<State>,
     /// Whether a rebuild waits for the drawing thread.
     is_rebuilding: Arc<AtomicBool>,
@@ -124,6 +130,7 @@ pub fn get(name: &str) -> Arc<RuneSurface> {
                 name: name.to_string(),
                 main: NativeSurface::new(),
                 popup: NativeSurface::new(),
+                holder: Mutex::default(),
                 state: Mutex::default(),
                 is_rebuilding: Arc::default(),
                 #[cfg(target_os = "linux")]
@@ -255,91 +262,155 @@ impl RuneSurface {
 }
 
 impl SurfaceHost for RuneSurface {
-    fn present(&self, layer: Layer, frame: Frame<'_>, lent: Option<Lent>) {
-        let target = match layer {
-            Layer::Main => &self.main,
-            Layer::Popup => &self.popup,
+    fn attach(self: Arc<Self>, client: Arc<dyn SurfaceClient>) -> Arc<dyn SurfaceHold> {
+        static HOLDS: AtomicU64 = AtomicU64::new(1);
+        let number = HOLDS.fetch_add(1, Ordering::Relaxed);
+        self.pass_to(self.holder.lock().unwrap(), number, Some(client));
+        Arc::new(Hold { surface: self, number })
+    }
+
+    fn size(&self) -> Option<SurfaceSize> {
+        self.state.lock().unwrap().size
+    }
+}
+
+impl RuneSurface {
+    /// The surface changes hands, and nothing but the last picture stays.
+    fn pass_to(&self, mut holder: MutexGuard<'_, u64>, number: u64, client: Option<Arc<dyn SurfaceClient>>) {
+        *holder = number;
+        self.popup.clear();
+        let before = {
+            let mut st = self.state.lock().unwrap();
+            (st.popup, st.cursor, st.caret) = Default::default();
+            std::mem::replace(&mut st.client, client)
         };
-        target.set_premultiplied(frame.alpha == Alpha::Premultiplied);
+        drop(holder);
+        // With nothing held: the client may own anything.
+        drop(before);
+        self.rebuild();
+    }
+}
+
+/// A producer's hold on a surface, for as long as the surface says that it is this one's.
+struct Hold {
+    surface: Arc<RuneSurface>,
+    number: u64,
+}
+
+impl Hold {
+    /// Runs `f` while nobody can end this hold. `None` when it has ended.
+    fn has<R>(&self, f: impl FnOnce(&RuneSurface) -> R) -> Option<R> {
+        let holder = self.surface.holder.lock().unwrap();
+        (*holder == self.number).then(|| f(&self.surface))
+    }
+
+    /// `f` changes what the surface shows, and says whether it did.
+    fn change(&self, f: impl FnOnce(&mut State) -> bool) {
+        if self.has(|s| f(&mut s.state.lock().unwrap())) == Some(true) {
+            self.surface.rebuild()
+        }
+    }
+}
+
+impl SurfaceHold for Hold {
+    fn present(&self, layer: Layer, frame: Frame<'_>, lent: Option<Lent>) {
+        let s = &self.surface;
         let t0 = std::time::Instant::now();
+        // The graphics card may take its time with one that it does not know yet, and nobody waits for that.
+        let ready = match frame.handle {
+            #[cfg(target_os = "macos")]
+            FrameHandle::IoSurface(ptr) => macos::ready(ptr, lent),
+            FrameHandle::Bgra { data, stride } => ready_bytes(data, stride, frame.width, frame.height),
+            #[cfg(target_os = "linux")]
+            FrameHandle::Dmabuf { fourcc, modifier, planes } => {
+                let mut imports = s.imports[(layer == Layer::Popup) as usize].lock().unwrap();
+                linux::ready(&mut imports, fourcc, modifier, planes, [frame.width, frame.height], lent)
+            }
+            #[allow(unreachable_patterns)]
+            _ => Err("this platform cannot show that kind of frame".to_string()),
+        };
+        // One that comes too late is dropped with what it was lent with.
+        let shown = ready.and_then(|ready| self.has(|s| s.show(layer, ready, frame.alpha, t0)).unwrap_or(Ok(())));
+        if let Err(e) = shown {
+            eprintln!("kit: surface frame: {e}");
+        }
+        let ms = t0.elapsed().as_secs_f64() * 1000.0;
+        push_capped(&mut s.state.lock().unwrap().stats.present_ms, ms);
+    }
+
+    fn popup(&self, rect: Option<[f32; 4]>) {
+        self.change(|st| std::mem::replace(&mut st.popup, rect) != rect);
+        if rect.is_none() {
+            self.has(|s| s.popup.clear());
+        }
+    }
+
+    fn cursor(&self, cursor: ks::Cursor) {
+        self.change(|st| std::mem::replace(&mut st.cursor, cursor) != cursor);
+    }
+
+    fn focus_next(&self, forward: bool) {
+        if self.has(|_| ()).is_none() {
+            return;
+        }
+        let (surface, number) = (self.surface.clone(), self.number);
+        self.surface.update(move |_h: &mut Host, tx: &mut Tx| {
+            // Later, on the drawing thread: the surface may be another's by now. The focus moves with nothing
+            // held, as whoever loses it is told.
+            let is_ours = *surface.holder.lock().unwrap() == number;
+            match forward {
+                _ if !is_ours => {}
+                true => tx.focus_next_in("kit-root", true),
+                false => tx.focus_previous_in("kit-root", true),
+            }
+            false
+        });
+    }
+
+    fn caret(&self, rect: Option<[f32; 4]>) {
+        self.change(|st| std::mem::replace(&mut st.caret, rect) != rect);
+    }
+
+    fn end(&self) {
+        let holder = self.surface.holder.lock().unwrap();
+        if *holder == self.number {
+            self.surface.pass_to(holder, 0, None);
+        }
+    }
+}
+
+/// A frame that the renderer can take at once.
+enum Ready {
+    Bytes(ByteFrame),
+    #[cfg(target_os = "macos")]
+    Buffer(rune::native_surface::macos::PixelBuffer),
+    #[cfg(target_os = "linux")]
+    Card(rune::native_surface::linux::Dmabuf),
+}
+
+impl RuneSurface {
+    fn show(&self, layer: Layer, ready: Ready, alpha: Alpha, arrived: std::time::Instant) -> Result<(), String> {
+        let target = if layer == Layer::Main { &self.main } else { &self.popup };
+        target.set_premultiplied(alpha == Alpha::Premultiplied);
         let id = {
             let mut st = self.state.lock().unwrap();
             st.frames += 1;
             let id = st.frames;
             if layer == Layer::Main {
-                st.arrived.push_back((id, t0));
+                st.arrived.push_back((id, arrived));
                 if st.arrived.len() > 64 {
                     st.arrived.pop_front();
                 }
             }
             id
         };
-        let r = match frame.handle {
+        match ready {
+            Ready::Bytes(frame) => target.push_bytes(frame, id),
             #[cfg(target_os = "macos")]
-            FrameHandle::IoSurface(ptr) => macos::push(target, ptr, id, lent),
-            FrameHandle::Bgra { data, stride } => push_bytes(target, data, stride, frame.width, frame.height, id),
+            Ready::Buffer(frame) => target.push(frame, id),
             #[cfg(target_os = "linux")]
-            FrameHandle::Dmabuf { fourcc, modifier, planes } => {
-                let mut imports = self.imports[(layer == Layer::Popup) as usize].lock().unwrap();
-                linux::push(target, &mut imports, fourcc, modifier, planes, [frame.width, frame.height], id, lent)
-            }
-            #[allow(unreachable_patterns)]
-            _ => Err("this platform cannot show that kind of frame".to_string()),
-        };
-        if let Err(e) = r {
-            eprintln!("kit: surface frame: {e}");
+            Ready::Card(frame) => target.push_dmabuf(frame, id),
         }
-        let ms = t0.elapsed().as_secs_f64() * 1000.0;
-        push_capped(&mut self.state.lock().unwrap().stats.present_ms, ms);
-    }
-
-    fn popup(&self, rect: Option<[f32; 4]>) {
-        let changed = {
-            let mut st = self.state.lock().unwrap();
-            std::mem::replace(&mut st.popup, rect) != rect
-        };
-        if rect.is_none() {
-            self.popup.clear();
-        }
-        if changed {
-            self.rebuild()
-        }
-    }
-
-    fn cursor(&self, cursor: ks::Cursor) {
-        let changed = std::mem::replace(&mut self.state.lock().unwrap().cursor, cursor) != cursor;
-        if changed {
-            self.rebuild()
-        }
-    }
-
-    fn focus_next(&self, forward: bool) {
-        self.update(move |_h: &mut Host, tx: &mut Tx| {
-            if forward { tx.focus_next_in("kit-root", true) } else { tx.focus_previous_in("kit-root", true) }
-            false
-        });
-    }
-
-    fn caret(&self, rect: Option<[f32; 4]>) {
-        let changed = std::mem::replace(&mut self.state.lock().unwrap().caret, rect) != rect;
-        if changed {
-            self.rebuild()
-        }
-    }
-
-    fn attach(&self, client: Option<Arc<dyn SurfaceClient>>) {
-        let size = {
-            let mut st = self.state.lock().unwrap();
-            st.client = client.clone();
-            st.size
-        };
-        if let (Some(c), Some(s)) = (client, size) {
-            c.resized(s)
-        }
-    }
-
-    fn size(&self) -> Option<SurfaceSize> {
-        self.state.lock().unwrap().size
     }
 }
 
@@ -359,14 +430,14 @@ fn push_capped(v: &mut Vec<f64>, x: f64) {
     v.push(x)
 }
 
-fn push_bytes(target: &NativeSurface, data: &[u8], stride: u32, w: u32, h: u32, id: u64) -> Result<(), String> {
+fn ready_bytes(data: &[u8], stride: u32, w: u32, h: u32) -> Result<Ready, String> {
     let row = w as usize * 4;
     let mut packed = Vec::with_capacity(row * h as usize);
     for y in 0..h as usize {
         let start = y * stride as usize;
         packed.extend_from_slice(data.get(start..start + row).ok_or("frame shorter than its size")?);
     }
-    target.push_bytes(ByteFrame { width: w, height: h, format: Format::Bgra, color: ColorInfo::default(), planes: [packed, Vec::new()] }, id)
+    Ok(Ready::Bytes(ByteFrame { width: w, height: h, format: Format::Bgra, color: ColorInfo::default(), planes: [packed, Vec::new()] }))
 }
 
 #[cfg(target_os = "macos")]
@@ -403,12 +474,12 @@ mod macos {
         *C.get_or_init(|| std::env::var("KIT_SURFACE_COPY").is_ok_and(|v| v == "1"))
     }
 
-    pub(super) fn push(target: &NativeSurface, ptr: *mut c_void, id: u64, lent: Option<Lent>) -> Result<(), String> {
+    pub(super) fn ready(ptr: *mut c_void, lent: Option<Lent>) -> Result<Ready, String> {
         if ptr.is_null() {
             return Err("null IOSurface".into());
         }
         if copy_mode() {
-            return copy::push(target, ptr, id);
+            return copy::ready(ptr);
         }
         // A buffer we still hold an earlier frame on: the producer did not wait for us (Chromium's
         // pool does not always honour the use count). Its new content is complete, so this frame
@@ -416,7 +487,7 @@ mod macos {
         // SAFETY: a live IOSurfaceRef lent for this call.
         if unsafe { IOSurfaceIsInUse(ptr) } {
             super::REUSED_IN_USE.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
-            return copy::push(target, ptr, id);
+            return copy::ready(ptr);
         }
         // SAFETY: the producer lends a live IOSurfaceRef for this call; we retain it and mark
         // it in use before returning, and undo both once the renderer has released the frame.
@@ -428,7 +499,7 @@ mod macos {
         // SAFETY: as above; `held` keeps it alive and in use.
         let surface = unsafe { &*ptr.cast::<IOSurfaceRef>() };
         let pb = PixelBuffer::from_io_surface(surface, ColorInfo::default())?.on_release(move || drop((held, lent)));
-        target.push(pb, id)
+        Ok(Ready::Buffer(pb))
     }
 
     /// The copying path: one blit per frame into a small pool of IOSurfaces the renderer owns.
@@ -499,7 +570,7 @@ mod macos {
             unsafe { dev.newTextureWithDescriptor_iosurface_plane(&d, &*s.cast(), 0) }
         }
 
-        pub(super) fn push(target: &NativeSurface, src: *mut c_void, id: u64) -> Result<(), String> {
+        pub(super) fn ready(src: *mut c_void) -> Result<Ready, String> {
             let mut g = copier().lock().unwrap();
             let c = g.as_mut().ok_or("no Metal device")?;
             // SAFETY: `src` is live for this call.
@@ -533,7 +604,7 @@ mod macos {
             // SAFETY: `dst` is our own surface, not written again until `busy` clears.
             let surface = unsafe { &*dst.cast::<IOSurfaceRef>() };
             let pb = PixelBuffer::from_io_surface(surface, ColorInfo::default())?.on_release(move || busy.store(false, Ordering::Release));
-            target.push(pb, id)
+            Ok(Ready::Buffer(pb))
         }
     }
 }
@@ -597,8 +668,7 @@ mod linux {
         }
     }
 
-    #[allow(clippy::too_many_arguments, reason = "the parts of one frame, taken apart by its one caller")]
-    pub(super) fn push(target: &NativeSurface, imports: &mut Imports, fourcc: u32, modifier: u64, planes: &[ks::DmabufPlane], size: [u32; 2], id: u64, lent: Option<Lent>) -> Result<(), String> {
+    pub(super) fn ready(imports: &mut Imports, fourcc: u32, modifier: u64, planes: &[ks::DmabufPlane], size: [u32; 2], lent: Option<Lent>) -> Result<Ready, String> {
         let buffer = imports.buffer(fourcc, modifier, planes, size)?;
         // No fence: the engine hands a frame over once its own drawing into it has finished.
         // The renderer calls this when it has read the frame, and drops it uncalled for a frame that it
@@ -612,7 +682,7 @@ mod linux {
         // Said once: what the pack and a first trial on a card need to know.
         static SAID: std::sync::Once = std::sync::Once::new();
         SAID.call_once(|| eprintln!("kit: surface dmabuf {fourcc:#010x} modifier {modifier:#018x}, {} plane(s), {}x{}", planes.len(), size[0], size[1]));
-        target.push_dmabuf(frame, id)
+        Ok(Ready::Card(frame))
     }
 
     #[cfg(test)]
@@ -658,7 +728,7 @@ mod linux {
         #[test]
         fn a_frame_is_lent_until_nothing_reads_it() {
             use std::sync::mpsc::{Receiver, channel};
-            let s = super::super::get("lent");
+            let s = super::super::get("lent").attach(Arc::new(super::super::tests::Nobody));
             let (file, other) = (memory(64 * 64 * 4), memory(64 * 64 * 4));
             let show = |f: &File, layer: Layer, stride: u32| {
                 let (lent, back) = channel::<()>();
@@ -755,7 +825,7 @@ fn key(k: &rune::KeyEvent) -> Option<(ks::Key, Option<String>)> {
 pub fn element(id: NodeId, node_key: &str, source: &str, [top, right, bottom, left]: [f32; 4]) -> El {
     let s = get(source);
     let st = s.state.lock().unwrap();
-    let (popup, cur, caret) = (st.popup, st.cursor, st.caret);
+    let (popup, cur, caret, size) = (st.popup, st.cursor, st.caret, st.size.unwrap_or_default());
     drop(st);
     let mut e = el()
         .native_surface(&s.main, SurfaceFit::Fill)
@@ -838,17 +908,119 @@ pub fn element(id: NodeId, node_key: &str, source: &str, [top, right, bottom, le
     let s8 = s.clone();
     e = e.on_focus_change_any(move |on: bool, _tx: &mut Tx| s8.send(Input::Focus { on }));
     if let Some([x, y, w, h]) = popup {
-        e = e.child(
-            el().absolute(x, y)
-                .w(w)
-                .h(h)
-                .native_surface(&s.popup, SurfaceFit::Fill)
-                .surface_unscaled(true)
-                .surface_anchor(Align::Start, Align::Start),
-        );
+        // A box over the element's own cuts it off at the edges: whoever draws it chose the place, and what
+        // is around the element is the app's.
+        let list = el().absolute(x, y).w(w).h(h).native_surface(&s.popup, SurfaceFit::Fill).surface_unscaled(true).surface_anchor(Align::Start, Align::Start);
+        e = e.child(el().key(format!("{node_key}-list-{id}")).pin(Some(-left), Some(-top), Some(-right), Some(-bottom)).inert().clip_rounded(0.0).child(list));
     }
-    if let Some([x, y, w, h]) = caret {
-        e = e.child(el().absolute(x, y).w(w.max(1.0)).h(h).ime_cursor());
+    if let Some(caret) = caret {
+        let [x, y, w, h] = held_in(caret, size);
+        e = e.child(el().absolute(x - left, y - top).w(w).h(h).ime_cursor());
     }
     e
+}
+
+/// A place moved into a surface of this size, by its nearest edge. It is at least a point wide.
+fn held_in([x, y, w, h]: [f32; 4], size: SurfaceSize) -> [f32; 4] {
+    let side = |at: f32, long: f32, room: f32| {
+        let long = long.min(room);
+        (at.clamp(0.0, room - long), long)
+    };
+    let ((x, w), (y, h)) = (side(x, w.max(1.0), size.width), side(y, h, size.height));
+    [x, y, w, h]
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    pub(super) struct Nobody;
+
+    impl SurfaceClient for Nobody {
+        fn resized(&self, _size: SurfaceSize) {}
+        fn input(&self, _input: Input) {}
+    }
+
+    /// What a producer puts on a surface.
+    fn shown(s: &RuneSurface) -> (u64, Option<[f32; 4]>, ks::Cursor, Option<[f32; 4]>) {
+        let st = s.state.lock().unwrap();
+        (st.frames, st.popup, st.cursor, st.caret)
+    }
+
+    const PLACE: Option<[f32; 4]> = Some([1.0, 2.0, 3.0, 4.0]);
+
+    fn show_all(hold: &Arc<dyn SurfaceHold>) {
+        hold.popup(PLACE);
+        hold.cursor(ks::Cursor::Text);
+        hold.caret(PLACE);
+        for layer in [Layer::Main, Layer::Popup] {
+            hold.present(layer, Frame { handle: FrameHandle::Bgra { data: &[0; 4], stride: 4 }, width: 1, height: 1, alpha: Alpha::Opaque }, None);
+        }
+    }
+
+    #[test]
+    fn a_surface_is_one_producers_at_a_time() {
+        let s = get("one-at-a-time");
+        let first = s.clone().attach(Arc::new(Nobody));
+        show_all(&first);
+        assert_eq!(shown(&s), (2, PLACE, ks::Cursor::Text, PLACE));
+        let second = s.clone().attach(Arc::new(Nobody));
+        let nothing = (2, None, ks::Cursor::Default, None);
+        assert_eq!(shown(&s), nothing, "the second starts with nothing of the first");
+        show_all(&first);
+        assert_eq!(shown(&s), nothing, "nor does it get any later");
+        show_all(&second);
+        first.end();
+        assert_eq!(shown(&s), (4, PLACE, ks::Cursor::Text, PLACE), "whoever has the surface no more ends nothing");
+        assert!(s.client().is_some());
+        second.end();
+        assert_eq!(shown(&s), (4, None, ks::Cursor::Default, None));
+        assert!(s.client().is_none());
+    }
+
+    /// One thread puts on the surface what it can, and another gives the surface up.
+    #[test]
+    fn nothing_comes_once_a_hold_has_ended() {
+        let s = get("ended");
+        for round in 0..1000 {
+            let hold = s.clone().attach(Arc::new(Nobody));
+            let before = shown(&s).0;
+            let (is_over, turns) = (Arc::new(AtomicBool::new(false)), Arc::new(AtomicU64::new(0)));
+            let floods = std::thread::spawn({
+                let (hold, is_over, turns) = (hold.clone(), is_over.clone(), turns.clone());
+                move || {
+                    while !is_over.load(Ordering::SeqCst) {
+                        show_all(&hold);
+                        turns.fetch_add(1, Ordering::SeqCst);
+                    }
+                }
+            });
+            while shown(&s).0 == before {
+                std::hint::spin_loop();
+            }
+            hold.end();
+            let after = shown(&s);
+            assert_eq!((after.1, after.2, after.3), (None, ks::Cursor::Default, None), "round {round}");
+            let turn = turns.load(Ordering::SeqCst);
+            while turns.load(Ordering::SeqCst) < turn + 2 {
+                std::hint::spin_loop();
+            }
+            assert_eq!(shown(&s), after, "round {round}");
+            is_over.store(true, Ordering::SeqCst);
+            floods.join().unwrap();
+        }
+    }
+
+    #[test]
+    fn a_caret_is_on_its_surface() {
+        let size = SurfaceSize { width: 100.0, height: 50.0, scale: 1.0 };
+        for (asked, held) in [
+            ([10.0, 20.0, 0.0, 12.0], [10.0, 20.0, 1.0, 12.0]),
+            ([-300.0, 900.0, 2.0, 12.0], [0.0, 38.0, 2.0, 12.0]),
+            ([1e6, -1e6, 1e6, 1e6], [0.0, 0.0, 100.0, 50.0]),
+        ] {
+            assert_eq!(held_in(asked, size), held);
+        }
+        assert_eq!(held_in([1.0; 4], SurfaceSize::default()), [0.0; 4], "one that was never laid out");
+    }
 }

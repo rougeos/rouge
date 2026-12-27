@@ -183,9 +183,12 @@ impl WebEngine for CefEngine {
     fn create(&self, host: Arc<dyn SurfaceHost>, options: ViewOptions, events: Events) -> Result<Arc<dyn WebView>, String> {
         let id = self.next.fetch_add(1, Ordering::Relaxed);
         let me = ENGINE.get().cloned().ok_or("no engine")?;
-        let view = Arc::new(CefView::new(id, me.clone(), host.clone(), events));
+        let view = Arc::new(CefView::new(id, me.clone(), host.size(), events));
         view::VIEWS.add(&view);
-        host.attach(Some(view.clone()));
+        view.draws_on(host.clone().attach(view.clone()));
+        if let Some(size) = host.size() {
+            view.resized(size);
+        }
         let v = view.clone();
         self.post(move || {
             if let Err(e) = me.start() {

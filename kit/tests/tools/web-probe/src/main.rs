@@ -32,7 +32,7 @@ use std::time::{Duration, Instant};
 use kit_backend_rune::surface::RuneSurface;
 use kit_core::backend::{Backend, WindowSpec};
 use kit_core::protocol::{Batch, Op, decode_batch};
-use kit_core::surface::{self as ks, Frame, Input, Layer, SurfaceClient, SurfaceHost, SurfaceSize};
+use kit_core::surface::{self as ks, Frame, Input, Layer, SurfaceClient, SurfaceHold, SurfaceHost, SurfaceSize};
 use kit_web::{EngineConfig, ViewOptions, WebEngine, WebEvent, WebView};
 use serde_json::{Value, json};
 
@@ -60,6 +60,20 @@ struct Tap {
 }
 
 impl SurfaceHost for Tap {
+    fn attach(self: Arc<Self>, client: Arc<dyn SurfaceClient>) -> Arc<dyn SurfaceHold> {
+        Arc::new(TapHold { inner: self.inner.clone().attach(client), log: self.log.clone() })
+    }
+    fn size(&self) -> Option<SurfaceSize> {
+        self.inner.size()
+    }
+}
+
+struct TapHold {
+    inner: Arc<dyn SurfaceHold>,
+    log: Arc<(Mutex<Log>, Condvar)>,
+}
+
+impl SurfaceHold for TapHold {
     fn present(&self, layer: Layer, frame: Frame<'_>, lent: Option<ks::Lent>) {
         let now = Instant::now();
         {
@@ -90,11 +104,8 @@ impl SurfaceHost for Tap {
     fn caret(&self, rect: Option<[f32; 4]>) {
         self.inner.caret(rect)
     }
-    fn attach(&self, client: Option<Arc<dyn SurfaceClient>>) {
-        self.inner.attach(client)
-    }
-    fn size(&self) -> Option<SurfaceSize> {
-        self.inner.size()
+    fn end(&self) {
+        self.inner.end()
     }
 }
 

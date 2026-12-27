@@ -5,9 +5,9 @@
 //! A surface element (kind `surface`, prop `source`) is placed, clipped, rounded, faded,
 //! transformed and covered by the tree like any other element. Its pictures and its input do
 //! not go through the tree: a producer asks the backend for the [`SurfaceHost`] of a source
-//! name, presents frames to it, and gets the element's size and input back through the
-//! [`SurfaceClient`] it attaches. Both sides run on the drawing thread unless noted, so input
-//! reaches the producer without a round trip through the interface.
+//! name, attaches a [`SurfaceClient`], which gets the element's size and input, and presents
+//! frames through the [`SurfaceHold`] it is given for it. Both sides run on the drawing thread
+//! unless noted, so input reaches the producer without a round trip through the interface.
 //!
 //! Nothing here names a renderer or a producer (specs/13-app-framework.md, section 2).
 //! `docs/web-view.md` describes the web view built on it.
@@ -50,7 +50,7 @@ pub struct DmabufPlane {
 }
 
 /// Where a frame's pixels are. The handle is lent for the duration of
-/// [`SurfaceHost::present`] only: a producer's buffers come from a pool it reuses as soon as
+/// [`SurfaceHold::present`] only: a producer's buffers come from a pool it reuses as soon as
 /// the call returns, so the backend copies or holds what it needs before returning (each
 /// backend documents which). Colour is sRGB-encoded BGRA, 8 bits a channel.
 #[derive(Clone, Copy, Debug)]
@@ -75,7 +75,7 @@ pub struct Frame<'a> {
 }
 
 /// Which picture of a surface a frame is for. A page's own popups (a `select`'s list, a date
-/// picker) arrive as a second picture, drawn above the first at [`SurfaceHost::popup`]'s place.
+/// picker) arrive as a second picture, drawn above the first at [`SurfaceHold::popup`]'s place.
 #[derive(serde::Deserialize, serde::Serialize, Clone, Copy, Debug, PartialEq, Eq)]
 #[serde(rename_all = "kebab-case")]
 pub enum Layer {
@@ -206,29 +206,41 @@ pub enum Input {
 /// Comes with a frame whose pixels the producer lends for longer than the call, and is dropped when
 /// nothing reads them any more: after a newer frame took its place and the graphics card is done
 /// with it, or at once for a frame that is copied or cannot be shown. Then the producer may draw into
-/// them again. Any thread drops it, also from within [`SurfaceHost::present`], so its `drop` waits for
-/// nothing that the caller of `present` holds.
+/// them again. Any thread drops it, also from within [`SurfaceHold::present`] and its other calls, so its
+/// `drop` waits for nothing that their caller holds, and calls nothing of the hold.
 pub type Lent = Box<dyn Send>;
 
 /// What a backend gives a producer for one surface. Methods may be called from any thread.
 pub trait SurfaceHost: Send + Sync {
+    /// Gives the surface to a producer: its client gets each new size, and the input. The size that the
+    /// element has already is [`SurfaceHost::size`]. Whoever had the surface before has it no more, and its
+    /// popup, cursor and caret are gone. Its last picture stays until there is a newer one.
+    fn attach(self: Arc<Self>, client: Arc<dyn SurfaceClient>) -> Arc<dyn SurfaceHold>;
+    /// The element's current size, once it has been laid out.
+    fn size(&self) -> Option<SurfaceSize>;
+}
+
+/// A producer's hold on a surface: what it shows there, and says of it. Methods may be called from any
+/// thread. Once the hold has ended, by [`SurfaceHold::end`] or because the surface was given to another, none
+/// of them does anything, and a call that is under way is through or comes to nothing.
+pub trait SurfaceHold: Send + Sync {
     /// Shows a frame. The handle is valid during the call only (see [`FrameHandle`]). Without `lent`
     /// so are the pixels, as far as the producer says; a backend that reads them later may then
     /// read what the producer has drawn since.
     fn present(&self, layer: Layer, frame: Frame<'_>, lent: Option<Lent>);
-    /// Where the popup picture goes, in the surface's points, or `None` to hide it.
+    /// Where the popup picture goes, in the surface's points, or `None` to hide it. What lies outside the
+    /// surface is not drawn.
     fn popup(&self, rect: Option<[f32; 4]>);
     /// The pointer shape over the surface.
     fn cursor(&self, cursor: Cursor);
     /// The producer gave up the keyboard (Tab past its last control, Shift-Tab past its
     /// first): move focus to the next (or previous) element of the window.
     fn focus_next(&self, forward: bool);
-    /// Where the input method's candidate window goes, in the surface's points.
+    /// Where the input method's candidate window goes, in the surface's points. Within the surface: a
+    /// place outside it is moved to the nearest edge.
     fn caret(&self, rect: Option<[f32; 4]>);
-    /// Attaches the producer that receives size and input, replacing any other.
-    fn attach(&self, client: Option<Arc<dyn SurfaceClient>>);
-    /// The element's current size, once it has been laid out.
-    fn size(&self) -> Option<SurfaceSize>;
+    /// Gives the surface up. Its last picture stays, and nothing else of this producer's.
+    fn end(&self);
 }
 
 /// What a producer gives a surface. Called on the drawing thread; must not block.

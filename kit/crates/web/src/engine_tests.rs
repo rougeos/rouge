@@ -16,15 +16,21 @@ use crate::serve::{Served, UNHEARD as SAID};
 struct Nothing;
 
 impl SurfaceHost for Nothing {
+    fn attach(self: Arc<Self>, _client: Arc<dyn SurfaceClient>) -> Arc<dyn SurfaceHold> {
+        self
+    }
+    fn size(&self) -> Option<SurfaceSize> {
+        None
+    }
+}
+
+impl SurfaceHold for Nothing {
     fn present(&self, _layer: Layer, _frame: Frame<'_>, _lent: Option<Lent>) {}
     fn popup(&self, _rect: Option<[f32; 4]>) {}
     fn cursor(&self, _cursor: Cursor) {}
     fn focus_next(&self, _forward: bool) {}
     fn caret(&self, _rect: Option<[f32; 4]>) {}
-    fn attach(&self, _client: Option<Arc<dyn SurfaceClient>>) {}
-    fn size(&self) -> Option<SurfaceSize> {
-        None
-    }
+    fn end(&self) {}
 }
 
 /// An app, and an engine that keeps every rule.

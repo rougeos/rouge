@@ -11,7 +11,7 @@ use std::sync::mpsc::{Receiver, Sender, channel};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
-use kit_core::surface::{Button, Cursor, Frame, FrameHandle, Input, Key, Layer, Lent, Mods, SurfaceClient, SurfaceHost, SurfaceSize, WheelPhase};
+use kit_core::surface::{Button, Cursor, Frame, FrameHandle, Input, Key, Layer, Lent, Mods, SurfaceClient, SurfaceHold, SurfaceHost, SurfaceSize, WheelPhase};
 use kit_web::ViewOptions;
 use kit_web::engine::{ANSWER, Engine, Event, GRACE, IDLE, PageState, Standing, View};
 use kit_web::line::message::{Answer, Asks};
@@ -36,15 +36,29 @@ struct Shown {
     left: u32,
     keeps: usize,
     kept: VecDeque<Option<Lent>>,
+    has_ended: bool,
 }
 
 impl SurfaceHost for Screen {
+    fn attach(self: Arc<Self>, client: Arc<dyn SurfaceClient>) -> Arc<dyn SurfaceHold> {
+        self.shown.lock().unwrap().client = Some(client);
+        self
+    }
+    fn size(&self) -> Option<SurfaceSize> {
+        Some(SurfaceSize { width: 40.0, height: 30.0, scale: 1.0 })
+    }
+}
+
+impl SurfaceHold for Screen {
     fn present(&self, layer: Layer, frame: Frame<'_>, lent: Option<Lent>) {
         assert!(layer == Layer::Main);
         let FrameHandle::Bgra { data, .. } = frame.handle else { panic!("the stand-in has no graphics card") };
         let mut back = Vec::new();
         {
             let mut s = self.shown.lock().unwrap();
+            if s.has_ended {
+                return;
+            }
             (s.pictures, s.blue, s.size) = (s.pictures + 1, data[0], (frame.width, frame.height));
             s.kept.push_back(lent);
             while s.kept.len() > s.keeps {
@@ -64,11 +78,8 @@ impl SurfaceHost for Screen {
         self.news.send(()).ok();
     }
     fn caret(&self, _rect: Option<[f32; 4]>) {}
-    fn attach(&self, client: Option<Arc<dyn SurfaceClient>>) {
-        self.shown.lock().unwrap().client = client;
-    }
-    fn size(&self) -> Option<SurfaceSize> {
-        Some(SurfaceSize { width: 40.0, height: 30.0, scale: 1.0 })
+    fn end(&self) {
+        self.shown.lock().unwrap().has_ended = true;
     }
 }
 
@@ -505,7 +516,7 @@ fn a_page_closes_while_another_draws() {
     a.view.close();
     let (closed, others) = (a.shown(|s| s.pictures), b.shown(|s| s.pictures));
     b.until("the other goes on", |b| b.shown(|s| s.pictures) > others + 50);
-    assert!(a.shown(|s| s.pictures) <= closed + 1, "at most the one that was on its way");
+    assert_eq!(a.shown(|s| s.pictures), closed, "nothing more, once close() had returned");
     assert!(b.state.standing == Standing::Live && b.pid() == pid);
     engine.quit();
 }

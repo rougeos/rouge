@@ -8,6 +8,7 @@
 // - `sf-element`: a new element with the test id and the box of the one it replaces, as two web
 //   views in turn are.
 // - `sf-larger`: the same, in a larger box.
+// - `sf-list`: in a border, with a list of the producer's over it that sticks out on every side.
 import { useState, type FC } from "react";
 import { render } from "@rouge-kit/react";
 import { loadHost } from "@rouge-kit/react/platform";
@@ -19,10 +20,11 @@ import { tiwi } from "@rouge-kit/style";
 
 const RED = 0xe03030;
 const BLUE = 0x3050e0;
+const GREEN = 0x30b050;
 
 /** The checks' build of the native module only. */
 interface TestHost {
-  testSurface(source: string, color: number): void;
+  testSurface(source: string, color: number, list?: number): void;
 }
 
 const host = loadHost() as unknown as TestHost;
@@ -30,6 +32,7 @@ for (const place of ["source", "element", "larger"]) {
   host.testSurface(`${place}-first`, RED);
   host.testSurface(`${place}-second`, BLUE);
 }
+host.testSurface("list", RED, GREEN);
 
 //
 // Style.
@@ -52,6 +55,10 @@ const Cell = tiwi.view`
   flex-col
   items-start
   bg-[#d8d8d8]
+`;
+
+const Room = tiwi.view`
+  p-[20px]
 `;
 
 const Press = tiwi.view`
@@ -80,6 +87,11 @@ const App: FC = () => {
       </Cell>
       <Cell>
         <surface key={turn} testID="sf-larger" source={`larger-${turn}`} style={{ w: larger, h: larger }} />
+      </Cell>
+      <Cell>
+        <Room>
+          <surface testID="sf-list" source="list" style={{ w: 100, h: 100, bw: 4, bc: "#000000" }} />
+        </Room>
       </Cell>
       <Press role="button" aria-label="Swap" testID="sf-swap" onPress={() => setIsSwapped(s => !s)} />
       <Press role="button" aria-label="Grow" testID="sf-grow" onPress={() => setIsGrown(true)} />

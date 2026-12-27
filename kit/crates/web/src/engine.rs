@@ -25,7 +25,7 @@ use std::sync::{Arc, Condvar, Mutex, MutexGuard, PoisonError, mpsc};
 use std::thread::{Builder, JoinHandle};
 use std::time::{Duration, Instant};
 
-use kit_core::surface::{Alpha, DmabufPlane, Frame, FrameHandle, Input, Layer, SurfaceClient, SurfaceHost, SurfaceSize};
+use kit_core::surface::{Alpha, DmabufPlane, Frame, FrameHandle, Input, Layer, SurfaceClient, SurfaceHold, SurfaceHost, SurfaceSize};
 
 use crate::ViewOptions;
 use crate::folder::{self, Folder};
@@ -165,7 +165,7 @@ struct Run {
 }
 
 /// What is the surface's to do.
-type ForHost = (Arc<dyn SurfaceHost>, ToApp);
+type ForSurface = (Arc<dyn SurfaceHold>, ToApp);
 
 struct Offer {
     page: u32,
@@ -183,13 +183,14 @@ struct Question {
 
 /// What is known of a view, in whatever program its page is.
 struct Slot {
-    host: Arc<dyn SurfaceHost>,
+    /// There once the surface knows the view, which is before the view has a page.
+    hold: Option<Arc<dyn SurfaceHold>>,
     options: ViewOptions,
     wake: Wake,
-    /// Its page in the program at work; none when it was stopped or closed.
+    /// Its page in the program at work; none before it has one, and when it was stopped or closed.
     page: Option<u32>,
     size: SurfaceSize,
-    /// The largest it ever was, in pixels: pictures of its older sizes are still on their way.
+    /// The largest it was while it had this page, in pixels: pictures of its older sizes are still on their way.
     largest: (u32, u32),
     has_focus: bool,
     state: PageState,
@@ -247,25 +248,25 @@ impl Engine {
 
     /// Opens a page that draws into `host`.
     pub fn open(&self, host: Arc<dyn SurfaceHost>, options: ViewOptions, wake: Wake) -> View {
-        let slot = Slot::new(host.clone(), options, wake);
-        let id = self.0.with(|s, after| self.0.place(s, slot, after));
-        self.view(id, &host)
+        let view = self.view(host, options, wake);
+        self.0.with(|s, after| self.0.give_page(s, view.id, after));
+        view
     }
 
     /// Takes a page that was offered. `None` when it is not on offer any more. What it did meanwhile
     /// is heard after this; that it has closed already is in its state.
     pub fn take(&self, offer: u64, host: Arc<dyn SurfaceHost>, wake: Wake) -> Option<View> {
-        let mut slot = Slot::new(host.clone(), ViewOptions::default(), wake);
-        let id = self.0.with(|s, after| {
-            let taken = s.run.as_mut().and_then(|run| run.offers.remove(&offer).filter(|o| run.ledger.adopt(o.page)));
-            let Some(Offer { page, state }) = taken else {
-                after.gone.push(slot);
-                return None;
-            };
+        // Dropped again when there is nothing to take.
+        let view = self.view(host, ViewOptions::default(), wake);
+        self.0.with(|s, after| {
+            let run = s.run.as_mut()?;
+            let Offer { page, state } = run.offers.remove(&offer).filter(|o| run.ledger.adopt(o.page))?;
+            let slot = s.views.get_mut(&view.id)?;
             (slot.page, slot.state) = (Some(page), state);
-            Some(self.0.place(s, slot, after))
+            self.0.give_page(s, view.id, after);
+            Some(())
         })?;
-        Some(self.view(id, &host))
+        Some(view)
     }
 
     pub fn refuse(&self, offer: u64) {
@@ -287,10 +288,25 @@ impl Engine {
         });
     }
 
-    fn view(&self, id: u64, host: &Arc<dyn SurfaceHost>) -> View {
-        // This tells the view its size once more when it has one, and from now on each new one.
-        host.attach(Some(Arc::new(Client { id, shared: self.0.clone() })));
-        View { id, shared: self.0.clone() }
+    /// A view on its surface, without a page.
+    fn view(&self, host: Arc<dyn SurfaceHost>, options: ViewOptions, wake: Wake) -> View {
+        let shared = self.0.clone();
+        let id = shared.with(|s, _| {
+            s.given += 1;
+            s.views.insert(s.given, Slot::new(options, wake));
+            s.given
+        });
+        let client = Arc::new(Client { id, shared: shared.clone() });
+        let hold = host.clone().attach(client.clone());
+        if let Some(size) = host.size() {
+            client.resized(size);
+        }
+        shared.with(|s, _| {
+            if let Some(slot) = s.views.get_mut(&id) {
+                slot.hold = Some(hold);
+            }
+        });
+        View { id, shared }
     }
 }
 
@@ -385,9 +401,9 @@ impl View {
         });
     }
 
-    /// Closes the page; its surface shows nothing new.
+    /// Closes the page; once this has returned its surface gets nothing more of it.
     pub fn close(&self) {
-        let host = self.shared.with(|s, after| {
+        let hold = self.shared.with(|s, after| {
             let slot = s.views.remove(&self.id)?;
             if let (Some(run), Some(page)) = (&mut s.run, slot.page) {
                 run.forget(page);
@@ -402,12 +418,12 @@ impl View {
                 }
             }
             self.shared.settle(s);
-            let host = slot.host.clone();
+            let hold = slot.hold.clone();
             after.gone.push(slot);
-            Some(host)
+            hold
         });
-        if let Some(host) = host {
-            host.attach(None);
+        if let Some(hold) = hold {
+            hold.end();
         }
     }
 
@@ -553,16 +569,15 @@ impl Drop for Held {
 // thread that reads it says so to the pages, so nobody else has to.
 
 impl Slot {
-    fn new(host: Arc<dyn SurfaceHost>, options: ViewOptions, wake: Wake) -> Slot {
-        let size = host.size().map_or(UNSEEN, within);
+    fn new(options: ViewOptions, wake: Wake) -> Slot {
         let state = PageState::new(options.url.clone());
         Slot {
-            host,
+            hold: None,
             options,
             wake,
             page: None,
-            size,
-            largest: size.pixels(),
+            size: UNSEEN,
+            largest: UNSEEN.pixels(),
             has_focus: false,
             state,
             opened: Instant::now(),
@@ -671,15 +686,6 @@ impl Shared {
         }
     }
 
-    /// Takes in a view, and gives it its page.
-    fn place(self: &Arc<Self>, s: &mut State, slot: Slot, after: &mut After) -> u64 {
-        s.given += 1;
-        let id = s.given;
-        s.views.insert(id, slot);
-        self.give_page(s, id, after);
-        id
-    }
-
     /// The page that the view was offered, or a new one. Starts the program if none is at work.
     fn give_page(self: &Arc<Self>, s: &mut State, id: u64, after: &mut After) {
         let Some(slot) = s.views.get_mut(&id) else { return };
@@ -697,6 +703,7 @@ impl Shared {
         let Some(slot) = views.get_mut(&id) else { return };
         let Some(run) = run else { return slot.stand(Standing::Stopped, after) };
         let size = slot.size;
+        slot.largest = size.pixels();
         let (page, message) = match slot.page {
             Some(page) => (page, ToEngine::Adopt { page, size }),
             None => {
@@ -878,21 +885,21 @@ impl Shared {
 
     /// Takes one message. An error ends the line.
     fn take(self: &Arc<Self>, number: u64, message: ToApp, files: Vec<OwnedFd>, room: &mut Vec<u8>) -> Result<(), End> {
-        let for_host = self.with(|s, after| s.take(self, number, message, after))?;
-        let Some((host, message)) = for_host else { return Ok(()) };
+        let for_surface = self.with(|s, after| s.take(self, number, message, after))?;
+        let Some((surface, message)) = for_surface else { return Ok(()) };
         // In the order they came, and with nothing held: the surface may give a picture back at once.
         match message {
-            ToApp::Picture(p) => return self.present(number, &*host, &p, files, room),
-            ToApp::Popup { place, .. } => host.popup(place),
-            ToApp::Cursor { cursor, .. } => host.cursor(cursor),
-            ToApp::Caret { place, .. } => host.caret(place),
-            ToApp::FocusLeaves { forward, .. } => host.focus_next(forward),
+            ToApp::Picture(p) => return self.present(number, &*surface, &p, files, room),
+            ToApp::Popup { place, .. } => surface.popup(place),
+            ToApp::Cursor { cursor, .. } => surface.cursor(cursor),
+            ToApp::Caret { place, .. } => surface.caret(place),
+            ToApp::FocusLeaves { forward, .. } => surface.focus_next(forward),
             _ => {}
         }
         Ok(())
     }
 
-    fn present(self: &Arc<Self>, run: u64, host: &dyn SurfaceHost, p: &Picture, files: Vec<OwnedFd>, room: &mut Vec<u8>) -> Result<(), End> {
+    fn present(self: &Arc<Self>, run: u64, surface: &dyn SurfaceHold, p: &Picture, files: Vec<OwnedFd>, room: &mut Vec<u8>) -> Result<(), End> {
         let held = Box::new(Held { shared: self.clone(), run, page: p.page, picture: p.picture });
         let opened = p.open(files, room)?;
         let planes: Vec<DmabufPlane>;
@@ -904,7 +911,7 @@ impl Shared {
             }
             _ => return Ok(()),
         };
-        host.present(p.layer, Frame { handle, width: p.width, height: p.height, alpha: Alpha::Premultiplied }, Some(held));
+        surface.present(p.layer, Frame { handle, width: p.width, height: p.height, alpha: Alpha::Premultiplied }, Some(held));
         Ok(())
     }
 }
@@ -920,7 +927,7 @@ impl State {
     }
 
     /// Judges a message and keeps what it says. Gives it back, with the surface, when it is the surface's.
-    fn take(&mut self, shared: &Shared, number: u64, message: ToApp, after: &mut After) -> Result<Option<ForHost>, End> {
+    fn take(&mut self, shared: &Shared, number: u64, message: ToApp, after: &mut After) -> Result<Option<ForSurface>, End> {
         let Some(run) = self.run.as_mut().filter(|r| r.number == number) else { return Ok(None) };
         if run.ledger.take(&message)? == Verdict::Leave {
             return Ok(None);
@@ -1004,17 +1011,14 @@ impl State {
                     let ms = slot.opened.elapsed().as_secs_f64() * 1000.0;
                     slot.tell(Event::FirstPicture { ms }, after);
                 }
-                return Ok(Some((slot.host.clone(), message)));
+                return Ok(slot.hold.clone().map(|surface| (surface, message)));
             }
             // Only a page that has the focus can give it up, and once: a person gives it again.
             ToApp::FocusLeaves { .. } => {
-                let had = slot.filter(|v| v.has_focus).map(|v| {
-                    v.has_focus = false;
-                    v.host.clone()
-                });
-                return Ok(had.map(|host| (host, message)));
+                let had = slot.filter(|v| replace(&mut v.has_focus, false)).and_then(|v| v.hold.clone());
+                return Ok(had.map(|surface| (surface, message)));
             }
-            _ => return Ok(slot.map(|v| (v.host.clone(), message))),
+            _ => return Ok(slot.and_then(|v| v.hold.clone()).map(|surface| (surface, message))),
         };
         let held: usize = self.views.values().map(|v| v.unheard_bytes).sum();
         let Some(slot) = shown_by.and_then(|id| self.views.get_mut(&id)) else { return Ok(None) };

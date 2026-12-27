@@ -2,11 +2,11 @@
 //! sent back to it.
 
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc, Mutex, OnceLock};
 use std::time::Instant;
 
 use cef::*;
-use kit_core::surface::{self as ks, Alpha, Frame as Picture, FrameHandle, Input, Layer, SurfaceClient, SurfaceHost, SurfaceSize};
+use kit_core::surface::{self as ks, Alpha, Frame as Picture, FrameHandle, Input, Layer, SurfaceClient, SurfaceHold, SurfaceSize};
 use kit_web::{Events, ViewOptions, WebEvent, WebView};
 
 use crate::{BROWSERS, CefEngine, keys, mark};
@@ -20,7 +20,7 @@ type NativeCursor = std::os::raw::c_ulong;
 pub struct CefView {
     id: u32,
     engine: Arc<CefEngine>,
-    host: Arc<dyn SurfaceHost>,
+    hold: OnceLock<Arc<dyn SurfaceHold>>,
     events: Events,
     created: Instant,
     first: AtomicBool,
@@ -30,9 +30,20 @@ pub struct CefView {
 }
 
 impl CefView {
-    pub(crate) fn new(id: u32, engine: Arc<CefEngine>, host: Arc<dyn SurfaceHost>, events: Events) -> Self {
-        let size = host.size().unwrap_or(SurfaceSize { width: 800.0, height: 600.0, scale: 1.0 });
-        CefView { id, engine, host, events, created: Instant::now(), first: AtomicBool::new(false), size: Mutex::new(size), buttons: Mutex::new(0) }
+    pub(crate) fn new(id: u32, engine: Arc<CefEngine>, size: Option<SurfaceSize>, events: Events) -> Self {
+        let size = size.unwrap_or(SurfaceSize { width: 800.0, height: 600.0, scale: 1.0 });
+        CefView { id, engine, hold: OnceLock::new(), events, created: Instant::now(), first: AtomicBool::new(false), size: Mutex::new(size), buttons: Mutex::new(0) }
+    }
+
+    /// Where it draws: a surface gives its hold only to a view that is there already.
+    pub(crate) fn draws_on(&self, hold: Arc<dyn SurfaceHold>) {
+        let _ = self.hold.set(hold);
+    }
+
+    fn surface(&self, f: impl FnOnce(&dyn SurfaceHold)) {
+        if let Some(hold) = self.hold.get() {
+            f(&**hold)
+        }
     }
 
     fn browser(&self) -> Option<Browser> {
@@ -99,7 +110,7 @@ impl CefView {
             modifier: info.modifier,
             planes: &planes,
         };
-        self.host.present(layer, Picture { handle, width: w, height: h, alpha: Alpha::Premultiplied }, None);
+        self.surface(|s| s.present(layer, Picture { handle, width: w, height: h, alpha: Alpha::Premultiplied }, None));
         self.first_frame();
     }
 
@@ -153,16 +164,20 @@ wrap_render_handler! {
         fn screen_info(&self, _browser: Option<&mut Browser>, info: Option<&mut ScreenInfo>) -> ::std::os::raw::c_int {
             let Some(i) = info else { return 0 };
             i.device_scale_factor = self.view.size.lock().unwrap().scale.max(1.0);
+            // The page's screen is its view, so the engine places a list of the page's inside it by itself.
+            let mut view = Rect::default();
+            self.view_rect(None, Some(&mut view));
+            (i.rect, i.available_rect) = (view.clone(), view);
             1
         }
         fn on_popup_show(&self, _browser: Option<&mut Browser>, show: ::std::os::raw::c_int) {
             if show == 0 {
-                self.view.host.popup(None)
+                self.view.surface(|s| s.popup(None))
             }
         }
         fn on_popup_size(&self, _browser: Option<&mut Browser>, rect: Option<&Rect>) {
             if let Some(r) = rect {
-                self.view.host.popup(Some([r.x as f32, r.y as f32, r.width as f32, r.height as f32]))
+                self.view.surface(|s| s.popup(Some([r.x as f32, r.y as f32, r.width as f32, r.height as f32])))
             }
         }
         fn on_accelerated_paint(&self, _browser: Option<&mut Browser>, type_: PaintElementType, _dirty: Option<&[Rect]>, info: Option<&AcceleratedPaintInfo>) {
@@ -181,12 +196,13 @@ wrap_render_handler! {
             // SAFETY: the framework lends `width * height * 4` bytes for this call.
             let data = unsafe { std::slice::from_raw_parts(buffer, len) };
             let layer = if type_ == PaintElementType::POPUP { Layer::Popup } else { Layer::Main };
-            self.view.host.present(layer, Picture { handle: FrameHandle::Bgra { data, stride: width as u32 * 4 }, width: width as u32, height: height as u32, alpha: Alpha::Premultiplied }, None);
+            let picture = Picture { handle: FrameHandle::Bgra { data, stride: width as u32 * 4 }, width: width as u32, height: height as u32, alpha: Alpha::Premultiplied };
+            self.view.surface(|s| s.present(layer, picture, None));
             self.view.first_frame();
         }
         fn on_ime_composition_range_changed(&self, _browser: Option<&mut Browser>, _range: Option<&Range>, bounds: Option<&[Rect]>) {
             if let Some(r) = bounds.and_then(|b| b.last()) {
-                self.view.host.caret(Some([(r.x + r.width) as f32, r.y as f32, 1.0, r.height as f32]))
+                self.view.surface(|s| s.caret(Some([(r.x + r.width) as f32, r.y as f32, 1.0, r.height as f32])))
             }
         }
     }
@@ -204,7 +220,7 @@ wrap_display_handler! {
             (self.view.events)(WebEvent::Title(text(title)))
         }
         fn on_cursor_change(&self, _browser: Option<&mut Browser>, _cursor: NativeCursor, type_: CursorType, _custom: Option<&CursorInfo>) -> ::std::os::raw::c_int {
-            self.view.host.cursor(cursor(type_));
+            self.view.surface(|s| s.cursor(cursor(type_)));
             1
         }
     }
@@ -230,7 +246,7 @@ wrap_focus_handler! {
     impl FocusHandler {
         fn on_take_focus(&self, _browser: Option<&mut Browser>, next: ::std::os::raw::c_int) {
             crate::debug(|| format!("take focus next={next}"));
-            self.view.host.focus_next(next != 0)
+            self.view.surface(|s| s.focus_next(next != 0))
         }
     }
 }
@@ -497,7 +513,7 @@ impl WebView for CefView {
     }
     fn close(&self) {
         let id = self.id;
-        self.host.attach(None);
+        self.surface(|s| s.end());
         self.engine.post(move || {
             if let Some(b) = BROWSERS.with(|m| m.borrow_mut().remove(&id))
                 && let Some(h) = b.host()
