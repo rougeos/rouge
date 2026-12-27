@@ -13,7 +13,8 @@
 // and blue, sharp where nothing blurs them. With APP_SCROLL set, the button at the bottom right opens a popover with a
 // list that scrolls instead (a menu cannot scroll yet). With APP_FIELD set, it opens a popover with
 // text fields: one there at once, a secure one that arrives a moment later, and some in the rows
-// of what scrolls (T2043).
+// of what scrolls (T2043). Bare opens a popover with no field, to time the other against; Outer
+// one that closes as the focus leaves it, from which Inner opens a second popover with a field.
 import { caseSensitive, clipboardPaste, copy, scissors, trash2 } from "@rouge-kit/icons";
 import { useRef, useState, type FC } from "react";
 import { render } from "@rouge-kit/react";
@@ -117,6 +118,12 @@ const Top = tiwi.view`
   gap-2
 `;
 
+const FocusArea = tiwi.view`
+  flex
+  flex-col
+  gap-2
+`;
+
 const Target = tiwi.view`
   flex
   flex-col
@@ -192,6 +199,10 @@ const App: FC = () => {
   const [isFieldOpen, setIsFieldOpen] = useState(false);
   const [isLate, setIsLate] = useState(false);
   const [typed, setTyped] = useState("");
+  const [isBareOpen, setIsBareOpen] = useState(false);
+  const [isOuterOpen, setIsOuterOpen] = useState(false);
+  const [isInnerOpen, setIsInnerOpen] = useState(false);
+  const [inner, setInner] = useState("");
   const timer = useRef<ReturnType<typeof setInterval>>(undefined);
   const tick = () => {
     clearInterval(timer.current);
@@ -227,6 +238,12 @@ const App: FC = () => {
         <Out id="out-picked" v={picked} />
         <Out id="out-presses" v={presses} />
       </Top>
+      {process.env.APP_FIELD && (
+        <Top>
+          <Button testID="bare" onPress={() => setIsBareOpen(true)}>Bare</Button>
+          <Button testID="outer" onPress={() => setIsOuterOpen(true)}>Outer</Button>
+        </Top>
+      )}
       {!isCut && (
         <ContextMenu label="Edit" entries={edit} onAction={onEdit} shouldFill testID="edge-context">
           <Target>
@@ -257,6 +274,25 @@ const App: FC = () => {
                 {FIELD_ROWS.map((i) => <TextInput key={i} label={`Row ${i}`} testID={`field-row-${i}`} spelling="off" onChange={setTyped} />)}
               </Rows>
             </Scroller>
+          </Popover>
+        )}
+        {isBareOpen && (
+          <Popover label="Bare" anchor="bare" onClose={() => setIsBareOpen(false)}>
+            <Readout>Bare</Readout>
+          </Popover>
+        )}
+        {isOuterOpen && (
+          <Popover label="Outer" anchor="outer" onClose={() => setIsOuterOpen(false)}>
+            <FocusArea onFocusWithin={(isWithin) => !isWithin && setIsOuterOpen(false)}>
+              <TextInput label="Outer" testID="field-outer" shouldAutoFocus spelling="off" />
+              <Button testID="open-inner" onPress={() => setIsInnerOpen(true)}>Inner</Button>
+            </FocusArea>
+          </Popover>
+        )}
+        {isInnerOpen && (
+          <Popover label="Inner" anchor="edge" onClose={() => setIsInnerOpen(false)}>
+            <Out id="out-inner" v={inner} />
+            <TextInput label="Inner" testID="field-inner" shouldAutoFocus spelling="off" onChange={setInner} />
           </Popover>
         )}
         {isScrollOpen && (

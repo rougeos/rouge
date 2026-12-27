@@ -45,7 +45,9 @@ What it reports, for each path:
   field takes a letter typed as soon as it is shown (`first-letter`), every letter typed while a
   second field arrives (`steady`) and a dead key with its letter (`composed`). That second field, a
   secure one, takes what is typed (`secret`) and shows it to no reader or log (`secret-kept`); so
-  does a field in a row of what scrolls (`row`);
+  does a field in a row of what scrolls (`row`). Escape closes it with a field focused
+  (`closed`), and a popover with a field opens out of one that closes as the focus leaves it
+  (`from-leaving`);
 - `os.surface.sandboxed`: in an app that came through a sandbox a menu is shown leaving too (D244),
   and the next one opens and picks;
 - `os.<path>.closing`: the window closed with the menu open: the app ends cleanly;
@@ -1095,6 +1097,40 @@ def popover_fields(work, surfaces):
         at = press("field-row-1")
         key(ctl, KEY_C)
         said("row", "c", bounds=at)
+        # Closed with a field focused, and a popover with a field opened out of one that closes
+        # as the focus leaves it.
+        key(ctl, ESC)
+        closed = bool(wait_for(lambda: bounds("field-first") is None, 3))
+        check(f"os.{path}.field.closed", closed and a.p.poll() is None, {"closed": closed, "app-ended": a.p.poll()})
+        press("outer")
+        had = wait_for(lambda: bounds("field-outer"), 5, 0.05)
+        press("open-inner")
+        inner = wait_for(lambda: bounds("field-inner"), 5, 0.05)
+        left = bool(wait_for(lambda: bounds("field-outer") is None, 3))
+        key(ctl, 30)
+        got = wait_for(lambda: a.p.poll() is None and readout(a, "out-inner") == "a", 3)
+        check(f"os.{path}.field.from-leaving", bool(had and inner and left and got),
+              {"outer": had, "inner": inner, "outer-left": left, "heard": bool(got), "app-ended": a.p.poll()})
+        key(ctl, ESC)
+        wait_for(lambda: bounds("field-inner") is None, 3)
+        settle(a)
+        # From the press to the popover's first frame, with a field (it waits for a poll) and without.
+        times = {}
+        for name, trigger, node in (("with-field", "edge", "field-first"), ("without", "bare", None)):
+            times[name] = []
+            for _ in range(TRIES):
+                b = bounds(trigger)
+                n = len(lines(a, "overlay-first-frame"))
+                t0 = time.time() * 1000
+                click(ctl, w["x"] + b[0] + b[2] / 2, w["y"] + b[1] + b[3] / 2)
+                if wait_for(lambda: len(lines(a, "overlay-first-frame")) > n, 5, 0.005):
+                    f = fields(lines(a, "overlay-first-frame")[n])
+                    if "wall" in f:
+                        times[name].append(round(float(f["wall"]) - t0, 1))
+                settle(a)
+                key(ctl, ESC)
+                settle(a)
+        print(f"MEASURE os.{path}.field.open: ms from the press to the first frame, with a field {times['with-field']}, without {times['without']}", flush=True)
     finally:
         end(comp, log, log_path, a, path + "-field")
 

@@ -753,7 +753,8 @@ fn root(at: Slot, id: NodeId, content: El, margin: f32, held: Option<f32>, corne
 
 /// Whether the layout that opens a popup of node `id`'s content calls a handler that asks for the
 /// window's state: a text field's (its text, and the focus it takes), or those of what asks for the
-/// focus and hears of it (view.rs). Such a popup opens only while the state is lent (T2043).
+/// focus and hears of it (view.rs). Such a popup opens only while the state is lent (T2043). Read
+/// from the tree, so one in a part that is laid out only later counts too.
 fn needs_state(tree: &Tree, id: NodeId) -> bool {
     tree.nodes.get(&id).is_some_and(|n| {
         n.kind == Kind::Input
