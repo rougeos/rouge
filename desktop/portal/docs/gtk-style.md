@@ -55,11 +55,12 @@ What it does to a list, measured with GTK 3.24.52:
 | words, or a picture of up to 24 px | 36 px | 34 | 34 |
 | a picture of 32 px | 42 | 36 | 42 |
 | two lines | 55 | 49 | 51 |
-| words, held at 25 px | cut through the words | whole down to the line; letters that go below it lose 3 rows of 18 | |
+| words, held at 25 px | cut through the words | whole down to the line they stand on | |
 
 - **An opened list stays as it was.** Its rows are below `combobox` too in GTK's tree of styles, but not below `button`. Without that word they would go from 34 px to 28.
-- **Letters with tails (g, p, y) still lose their ends in the lowest lists.** GNOME's own text size loses more there: 6 rows of 15. To show them whole it takes 9 px in all, which leaves lists too low in apps with a tight look of their own.
-- **In such an app** a list ends 2 to 4 px lower than a button with the same in it. GIMP's lists look right. A picture of 24 px in a list without any room around it touches both edges (tried with a style made for it, seen in no app).
+- **What stays cut:** the ends of g, p and y, by 3 rows of pixels of 18 in lists held at 25 px (Aegisub) and by 1 at 27 px (Tenacity); GNOME's own text size loses 6 rows of 15 at 25 px.
+- **What gets tight:** a list in an app whose own style leaves no room around it, where a picture of 24 px then touches both edges (tried with a style made for it; seen in no app, and GIMP's tight lists look right).
+- **Why not more than 3 px:** 4 above and 5 below would show those letters whole at 25 px, and take more from the lists of such apps.
 - **GTK 4 has no such rule.** No app on it that holds a list too low is known.
 
 ## The switch
@@ -82,7 +83,6 @@ Every GTK app gets the larger text, by the file. Only the apps that the composit
 
 - The compositor goes by the libraries that an app has loaded at its first window (`desktop/compositor/src/toolkit.rs`). An app that also loads SDL or libdecor is left out, because those draw windows of their own.
 - Apps built on wxWidgets load SDL to play sounds, and were left out by that rule until T1844.
-- GIMP 3.2 is left out as well, though it is on GTK 3 (seen on 2026-12-27; why is not looked at yet).
 - The file cannot wait for the compositor: GTK 3 reads it once, as it starts, before the app has a window (read in `settings_init_style` of [3.24.51](https://gitlab.gnome.org/GNOME/gtk/-/blob/3.24.51/gtk/gtksettings.c)).
 
 ## Checks
