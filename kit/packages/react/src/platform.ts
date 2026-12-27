@@ -122,8 +122,6 @@ export interface HeldPixels {
 export interface PasswordCallAnswer {
   /** Open, with the call sent: the caller's to read and to close. */
   readonly connection?: number;
-  /** The service has the whole call. */
-  readonly isTaken?: boolean;
   /** `noPassword`: a field is empty or gone. `notSame`: it does not hold the same as the one that
    *  repeats it. */
   readonly reason?: "noPassword" | "notSame" | "tooLong" | "noConnection";

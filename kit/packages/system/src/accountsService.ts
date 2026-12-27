@@ -122,9 +122,6 @@ function asEnd<R extends object>(
     }
     case "notSent": {
       const { reason } = result;
-      // The service closed without an answer. That it had not read the call by then is chance, so it is the
-      // same end as when it had.
-      if (reason === "noConnection") return { kind: "notKnown" };
       const isOurs = reason === "noPassword" || reason === "notSame" || reason === "noService" || reason === "notAllowed" || reason === "busy";
       return { kind: "refused", reason: isOurs ? reason : "notSent" };
     }

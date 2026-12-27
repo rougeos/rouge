@@ -50,7 +50,8 @@ export interface ServiceMethod<P extends object, R> {
   /** Some of its parameters are passwords, each given as the `Password` of its field: `passwordCalls`, of
    *  `@rouge-kit/react/password-call`, which sends it. It is on the native part's list of such calls
    *  (crates/core/src/password_calls.rs), which says where it goes. Once it is done their fields are empty.
-   *  With `callService` only. */
+   *  A service that closes without an answer is `closed` here, whether it had read the call or not. With
+   *  `callService` only. */
   readonly passwords?: PasswordCalls;
   /** It answers each time something changes, which may be never: followed, only its first answer is
    *  waited for. A source reads it (serviceSource.ts). */
@@ -264,7 +265,7 @@ function exchange<P extends object, R>(
     const connectWithPasswords = (calls: PasswordCalls) => {
       // From here on it may go out: whoever stops waiting now does not know.
       isSent = true;
-      calls.send(name, parameters).then(({ connection, isTaken, reason, errno }) => {
+      calls.send(name, parameters).then(({ connection, reason, errno }) => {
         if (connection === undefined) {
           isSent = false;
           if (reason !== "noConnection") return finish({ kind: "notSent", reason: reason ?? "noConnection" });
@@ -273,7 +274,6 @@ function exchange<P extends object, R>(
         const s = new Socket({ fd: connection });
         if (isOver) return s.destroy();
         socket = s;
-        isUntaken = !isTaken;
         s.on("data", onData);
         s.on("error", () => lose("closed"));
         s.on("close", () => lose("closed"));

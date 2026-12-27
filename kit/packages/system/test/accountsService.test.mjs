@@ -51,18 +51,13 @@ test("why a call did not go out", async () => {
     [{ reason: "noConnection", errno: errno.ENOENT }, "noService"],
     [{ reason: "noConnection", errno: errno.ECONNREFUSED }, "noService"],
     [{ reason: "noConnection", errno: errno.EACCES }, "notAllowed"],
+    [{ reason: "noConnection", errno: errno.EMFILE }, "notSent"],
+    [{ reason: "noConnection", errno: 0 }, "notSent"],
   ];
   for (const [answer, reason] of ends) {
     const calls = native(answer);
     assert.deepEqual(await accountsService.setPassword({ revision: 7, password, newPassword }), refused(reason));
     assert.equal(calls.length, 1, reason);
-  }
-});
-
-test("no connection for another reason, or one closed without an answer, is not known", async () => {
-  for (const code of [errno.EMFILE, errno.ECONNRESET, 0]) {
-    native({ reason: "noConnection", errno: code });
-    assert.deepEqual(await accountsService.removeOwn({ revision: 7, password }), { kind: "notKnown" });
   }
 });
 

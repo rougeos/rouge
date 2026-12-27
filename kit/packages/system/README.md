@@ -676,6 +676,32 @@ Nothing tells of a change made elsewhere yet: read again when the window becomes
 save. Poll nothing. A word that is missing from an app's `words` is not allowed, and `noService` is not
 a no.
 
+### A call that takes a password
+
+The app has no password, only the handle of its field (`usePassword`, D248;
+[the design](../../docs/proposals/password-field.md)). `accountsService` takes the handles, and the framework's
+native part puts what is typed into the call.
+
+```ts
+const change = async () => {
+  const end = await accountsService.setPassword({ revision, password: current, newPassword: next });
+  if (end.kind === "done") return close(); // The fields are empty by now, the repeated one too.
+  if (end.kind === "notKnown") return readAgain(); // It may have been done. The person may press again.
+  setRefusal(end); // `reason`, with `field` or `seconds` where it has one. What was typed stays.
+};
+```
+
+- **Go by `may`** in the accounts' file for what a page offers. `notYet` is a service that cannot do it yet: not an
+  error to show, but something not to offer.
+- **There is no time limit,** and a removal can take minutes. The page may close meanwhile: the call goes on,
+  and what was typed is wiped with the fields. Say what is under way where the person can see it, and keep the
+  button off, for a second call would be sent too. Abort `signal` to stop waiting: the end is then `notKnown`.
+- **`noPassword` and `notSame` come from the fields at the moment of sending.** A page that checks `isEmpty` and
+  `isSame` first sees them only when a letter came in between: show the fields as they are, and let the person press again.
+- **A mistake rejects:** a password given as a text, or a call that the native part does not list.
+- **A service for another password is a line of that list** (`crates/core/src/password_calls.rs`), and a client here
+  whose `ServiceMethod` has `passwords: passwordCalls`.
+
 A service that only one app asks is described in that app, as a `ServiceMethod`: the interface and the
 socket as its page gives them, and `read`, which turns the answer's JSON into a type. `read` throws at
 what is not an answer and passes over a field it does not know. One that a second app needs moves here,

@@ -100,7 +100,6 @@
     },
     "PasswordCallAnswer": {
       "connection": "readonly connection?: number",
-      "isTaken": "readonly isTaken?: boolean",
       "reason": "readonly reason?: \"noPassword\" | \"notSame\" | \"tooLong\" | \"noConnection\"",
       "errno": "readonly errno?: number"
     }

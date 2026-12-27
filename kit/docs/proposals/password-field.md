@@ -1,7 +1,7 @@
 # A password field whose text the app never has
 
-**State: settled with the base and the apps, D248. The field and its handle are built (section 8, 1), the
-calls are not** (T1825, 2026-12-26).
+**State: settled with the base and the apps, D248. The field, its handle and the sending are built (section 8, 1
+and 2), with the calls to change one's own password and to remove one's own account** (T1825, 2026-12-27).
 
 - **An app places a field and names a call.** It learns whether something was typed, whether two fields hold the same,
   and what the service answered. Never the text, nor its length.
@@ -18,7 +18,7 @@ const again = usePassword({ repeats: next });
 const canChange = !isPending && !current.isEmpty && !next.isEmpty && again.isSame;
 const change = async () => {
   if (!canChange) return; // Return in a field comes here too.
-  setState(await accountsService.setPassword({ revision, password: current, newPassword: next }));
+  setEnd(await accountsService.setPassword({ revision, password: current, newPassword: next }));
 };
 
 <PasswordInput label={t`Current Password`} password={current} />
@@ -36,7 +36,7 @@ await accountsService.setAdministrator({ password: own, account, revision, isAdm
 | --- | --- |
 | `isEmpty`; `isSame`, of a field that repeats another | The text, its length, where the caret is |
 | That Return or Escape was pressed in the field | Any other key pressed there: a field that asks for them is not given them |
-| The call's end, as of any call: done, refused and why, not sent, not known | What was sent |
+| The call's end: `done`, `refused` and why, `notKnown` | What was sent |
 
 - **When the text goes:** the call is done; `clear()`; the field leaves the window; five minutes without a key in it.
   Then the person sees an empty field and the button off, and no message. After a refusal the text stays.
@@ -60,7 +60,7 @@ await accountsService.setAdministrator({ password: own, account, revision, isAdm
 | Layout, drawing, the screen reader | None: a dot for each letter, and the field's name | Avoided, but the dots tell the length |
 | `inspect`, and a debug picture | None. The tree has the field's name, and `empty` or `filled`. The picture has the dots | Avoided. The picture tells the length, as the screen does |
 | **Our own part: the core's state, the event at each key, JavaScript** | **Today: the whole text again at every key** | **Avoided: the field tells "something" or "nothing"** (measured) |
-| The message | The text in base64, in one block locked in memory | Wiped once sent (measured), and when sending fails (not tried) |
+| The message | The text in base64, in one block on the stack of the thread that draws | Wiped once sent (measured), and whenever nothing was sent (read) |
 | The socket | The message, until the service reads it | Freed by the kernel, not wiped. Only root reads it |
 | A paste | The clipboard's text, on its way in; no other form of it is read | Our copy is wiped (measured on Wayland; not on X11 or macOS). **The clipboard keeps its own** |
 
@@ -77,13 +77,28 @@ ordinary memory: it is wiped, but not locked, so once swap on the disk is on (D1
 ## 3. How the text gets into the call
 
 1. The app calls a method of `accountsService` with the handles and its other parameters.
-2. The native part looks the method up in **a fixed list: the socket, the method, and which parameters are passwords.**
-   Not on the list, a password missing, or given as a text: nothing is sent. **Whether there is a password to send
-   it asks its own field,** never `isEmpty`: a handle whose field has just left reads as before until React has let
-   the field go.
-3. It connects to the list's socket, writes the whole message into the block, sends it in one piece and wipes the block.
-4. The connection goes to JavaScript, where [`serviceCall.ts`](../../packages/system/src/serviceCall.ts) reads the
-   answer as it does today. So the four ends of a call (D237) stay as they are, and there is no second client.
+2. The native part looks the method up in **a fixed list
+   ([`password_calls.rs`](../../crates/core/src/password_calls.rs)): the socket, the method, and which parameters are
+   passwords.** Not on the list, a password missing, or given as a text: nothing is sent, and the call rejects.
+3. **It asks its own fields what there is to send,** never the handle. An empty field, or one that has left:
+   `noPassword`. One that does not hold the same as the field that repeats it: `notSame`, also when the app did not look, or
+   looked and then waited for something else. (A letter typed after Return, with a call that Return makes at once, is
+   not in it: keys wait for the app's answer, [threads.md](../threads.md).)
+4. On the thread that draws, in one go: it writes the message into the block, connects to the list's socket, sends
+   it in one piece and wipes the block. It waits for nothing; a full queue is tried again for a second.
+5. The connection goes to JavaScript, where [`serviceCall.ts`](../../packages/system/src/serviceCall.ts) reads the
+   answer as it does of any call. So there is no second client.
+
+**The block is not locked in memory,** as was planned: it lives for one function, and the field beside it is
+ordinary memory too (section 2).
+
+**A call takes as long as the service needs,** minutes for a removal, with no limit of ours. Meanwhile:
+
+| | The text | The connection |
+| --- | --- | --- |
+| The page or its window goes, the app stays | Wiped with its field | Stays: the call belongs to whoever made it, and its end is still told |
+| The app aborts `signal` | Stays in the field | Closed; the end is `notKnown`, for the service may go on |
+| The app ends | Wiped with its window | Closed by the system. What became of the change is in the accounts' file |
 
 **The list is in this repository's Rust, and nothing else adds to it:** no app, no `package.json`, no variable.
 
@@ -130,7 +145,7 @@ prints and saves as nothing, and only `<RecoveryKeyText of={key}>` opens it.
 ## 6. macOS, and other Linux desktops
 
 - **The same:** the field, the handle, the wiping. Step 4 of section 3 was tried on macOS, in plain Node.
-- **There is no service of ours,** so a call ends as `notSent`, `noService`.
+- **There is no service of ours,** so a call ends as `refused`, `noService`.
 - **macOS:** while the field has the keyboard, the system keeps the keys from other programs (read in the renderer).
   Accents are not tried there, and in doubt: the system's text input is off in a secure field.
 - **Another Linux desktop:** swap may be on the disk, programs may read each other's memory, and on X11 every program
@@ -144,7 +159,7 @@ prints and saves as nothing, and only `<RecoveryKeyText of={key}>` opens it.
    text, and back after. On our image the kernel hands the dump over all the same, and systemd-coredump stores nothing
    when the limit is below a page ([sealing](../../../os/docs/sealing.md), 5.5). Not tried in an app, and not certain
    elsewhere.
-4. **`field` in a refusal** is the call's own parameter name, such as `new_password`.
+4. **`field` in a refusal** is the parameter's name in our call, such as `newPassword`.
 5. **A Wi-Fi network's password** is one more line of the list, later: a Varlink call too (T898).
 6. **Five minutes,** for each field. **No button shows the password** at first. **The setup keeps its way** (T1817).
 
@@ -152,7 +167,8 @@ prints and saves as nothing, and only `<RecoveryKeyText of={key}>` opens it.
 
 1. The field, the handle, the wiping and the guard of the keys, with the memory search as a check. `inspect` says empty
    or not. Both outside readers.
-2. The list and the sending, with a stand-in service that only a build for checks can name. Its test reads the
-   service's interface file, so that a new parameter with a password is not missed. Both outside readers.
+2. The list and the sending, with a stand-in service that only a build for checks can name. Its tests read the
+   service's interface file, so that a new parameter with a password is not missed, and its examples. Both outside
+   readers.
 3. Settings' password page, then adding a person and the administrator's switch, as T1813's stages come.
 4. The recovery key's object, with T1813's fourth stage.

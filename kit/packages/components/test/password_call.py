@@ -24,7 +24,7 @@ the native module can be told (KIT_TEST_PASSWORD_SOCKET).
     python3 packages/components/test/password_call.py   # Linux, after building test/app/passwordCall.tsx
 
 Exit status: the number of failures."""
-import base64, json, os, socket, sys, tempfile, threading, time
+import base64, json, os, select, socket, sys, tempfile, threading, time
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 KIT = os.path.abspath(os.path.join(HERE, "..", "..", ".."))
@@ -55,12 +55,12 @@ def refused(**parameters):
 
 class Service:
     """The stand-in. `answer` is what it says to each call: None closes without a word. `is_early`: it says so
-    and closes with nothing read. `is_held`: it waits for `let_go`."""
+    and closes with nothing read. `is_held`: it waits for `let_go`, or for the caller to go (`left`)."""
 
     def __init__(self, path):
         self.path, self.calls = path, []
         self.answer, self.is_early, self.is_held = DONE, False, False
-        self.go = threading.Event()
+        self.go, self.left = threading.Event(), 0
         self.listener = None
         self.open()
 
@@ -101,7 +101,10 @@ class Service:
                     return
                 self.calls.append(call)
                 if self.is_held:
-                    self.go.wait(30)
+                    while not self.go.wait(0.05):
+                        if select.select([caller], [], [], 0)[0]:
+                            self.left += 1
+                            return
                     self.go.clear()
             if self.answer is not None:
                 try:
@@ -191,8 +194,10 @@ def calls(a, service):
     a.inspect.act("do-change")
     wait_for(lambda: len(service.calls) == before + 1)
     end = ended(a, lambda: a.inspect.act("do-stop"))
-    service.let_go()
-    check("password-call.not-known.the-app-stops-waiting", len(service.calls) == before + 1 and end == {"kind": "notKnown"}, (len(service.calls) - before, end))
+    gone = wait_for(lambda: service.left == 1)
+    if not gone:
+        service.let_go()
+    check("password-call.not-known.the-app-stops-waiting-and-closes", len(service.calls) == before + 1 and gone and end == {"kind": "notKnown"}, (len(service.calls) - before, gone, end))
     service.is_held = False
     service.answer = EXAMPLES["remove-own-begun"]["answer"]
     before = len(service.calls)

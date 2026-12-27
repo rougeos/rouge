@@ -17,8 +17,6 @@ use napi_derive::napi;
 pub struct PasswordCallAnswer {
     /// The caller's from here on, to close.
     pub connection: Option<i32>,
-    /// The service has the whole call.
-    pub is_taken: Option<bool>,
     pub reason: Option<String>,
     /// The system's own number, of `noConnection`.
     pub errno: Option<i32>,
@@ -40,7 +38,7 @@ pub fn call_with_passwords(env: &Env, method: String, others: String, keys: Hash
                 deferred.resolve(move |_env| {
                     let why = |reason: &str| PasswordCallAnswer { reason: Some(reason.into()), ..Default::default() };
                     Ok(match result {
-                        Ok(sent) => PasswordCallAnswer { connection: Some(sent.connection.into_raw_fd()), is_taken: Some(sent.is_taken), ..Default::default() },
+                        Ok(connection) => PasswordCallAnswer { connection: Some(connection.into_raw_fd()), ..Default::default() },
                         Err(Unsent::NoPassword) => why("noPassword"),
                         Err(Unsent::NotSame) => why("notSame"),
                         Err(Unsent::TooLong) => why("tooLong"),

@@ -535,6 +535,9 @@ An `input` with `password` asks for a password that the client never has (D248,
 - From before the first letter is in until the last is wiped, the process's own limit for a core dump is
   zero.
 - The inspect tree says `empty` or `filled` among its states, and nothing else of it.
+- It goes out in one way: `callWithPasswords(method, others, keys)`, one of the native module's functions, sends one
+  of the calls that `crates/core/src/password_calls.rs` lists. `keys` names the field of each password by its `key`,
+  and `others` is a JSON object with the rest. The answer is the open connection, or why nothing was sent.
 
 ## Events
 

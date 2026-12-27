@@ -8,11 +8,12 @@
 //! and a dump of the program if it crashes meanwhile (`Held`).
 
 use std::collections::BTreeMap;
+use std::os::fd::OwnedFd;
 use std::sync::{Mutex, MutexGuard, OnceLock};
 use std::time::Duration;
 
 use kit_core::NodeId;
-use kit_core::password_calls::{Done, PasswordCall, Sent, Unsent};
+use kit_core::password_calls::{Done, PasswordCall, Unsent};
 use kit_core::props::Password;
 use kit_core::protocol::Event;
 use kit_core::tree::PasswordTold;
@@ -246,7 +247,7 @@ pub(crate) fn tell(h: &Host, edited: Option<NodeId>, expired: bool) {
 struct Asked(Option<Done>);
 
 impl Asked {
-    fn answer(&mut self, result: Result<Sent, Unsent>) {
+    fn answer(&mut self, result: Result<OwnedFd, Unsent>) {
         if let Some(done) = self.0.take() {
             done(result);
         }
@@ -417,7 +418,7 @@ mod tests {
         let (told, heard) = std::sync::mpsc::channel();
         let done = || {
             let told = told.clone();
-            Some(Box::new(move |result: Result<Sent, Unsent>| told.send(result.unwrap_err()).unwrap()) as Done)
+            Some(Box::new(move |result: Result<OwnedFd, Unsent>| told.send(result.unwrap_err()).unwrap()) as Done)
         };
         drop(Asked(done()));
         Asked(done()).answer(Err(Unsent::TooLong));

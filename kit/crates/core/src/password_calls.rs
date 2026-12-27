@@ -11,6 +11,7 @@
 
 use std::collections::HashMap;
 use std::io::{self, Write};
+use std::net::Shutdown;
 use std::os::fd::{AsRawFd, FromRawFd, OwnedFd};
 use std::os::unix::ffi::OsStrExt;
 use std::os::unix::net::UnixStream;
@@ -57,16 +58,6 @@ pub struct PasswordCall {
     others: String,
 }
 
-/// A call that went out.
-#[derive(Debug)]
-pub struct Sent {
-    /// Open, and never waiting: for the answer.
-    pub connection: OwnedFd,
-    /// The whole message lies with the service. If not, it never had the call, and what it said before
-    /// it closed may lie in the connection.
-    pub is_taken: bool,
-}
-
 /// Why nothing went out.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Unsent {
@@ -79,8 +70,8 @@ pub enum Unsent {
     NoConnection(i32),
 }
 
-/// Told once of what came of a call, on whatever thread.
-pub type Done = Box<dyn FnOnce(Result<Sent, Unsent>) + Send>;
+/// Told once of what came of a call, on whatever thread: the connection it went out on, for the answer.
+pub type Done = Box<dyn FnOnce(Result<OwnedFd, Unsent>) + Send>;
 
 impl PasswordCall {
     /// `method`: with its interface's name. `others`: the other parameters, a JSON object. `keys`: each
@@ -112,7 +103,7 @@ impl PasswordCall {
 
     /// Sends it, with what the field of each key holds (`text_of`: not nothing), and waits for nothing: a
     /// service whose queue is full is `EAGAIN`.
-    pub fn send<'a>(&self, text_of: impl Fn(u64) -> Result<&'a str, Unsent>) -> Result<Sent, Unsent> {
+    pub fn send<'a>(&self, text_of: impl Fn(u64) -> Result<&'a str, Unsent>) -> Result<OwnedFd, Unsent> {
         // For the behaviour checks' build only: the socket of a stand-in.
         #[cfg(feature = "test-hooks")]
         if let Some(path) = std::env::var_os("KIT_TEST_PASSWORD_SOCKET") {
@@ -121,12 +112,12 @@ impl PasswordCall {
         self.send_to(Path::new(self.listed.socket), text_of)
     }
 
-    fn send_to<'a>(&self, socket: &Path, text_of: impl Fn(u64) -> Result<&'a str, Unsent>) -> Result<Sent, Unsent> {
+    fn send_to<'a>(&self, socket: &Path, text_of: impl Fn(u64) -> Result<&'a str, Unsent>) -> Result<OwnedFd, Unsent> {
         let mut block = Zeroizing::new([0; MAX_CALL_BYTES + 1]);
         let texts = self.keys.iter().map(|&(name, key)| Ok((name, text_of(key)?))).collect::<Result<Vec<_>, Unsent>>()?;
         let length = self.write(&texts, &mut block[..]).ok_or(Unsent::TooLong)?;
         let connection = connect(socket).map_err(|e| Unsent::NoConnection(e.raw_os_error().unwrap_or(0)))?;
-        Ok(hand_over(connection, &block[..length]))
+        Ok(hand_over(connection, &block[..length]).into())
     }
 
     /// Writes the message and its zero byte into `block`. How long it is; none, it does not fit.
@@ -145,10 +136,14 @@ impl PasswordCall {
     }
 }
 
-/// To a service that has closed already it is an error and no signal: Node ignores that one.
-fn hand_over(mut connection: UnixStream, message: &[u8]) -> Sent {
-    let is_taken = matches!(connection.write(message), Ok(n) if n == message.len());
-    Sent { connection: connection.into(), is_taken }
+/// A service that has closed already is no error here (nor a signal: Node ignores that one): why it did may lie
+/// in the connection. One that did not take the message whole would wait for the rest, and the caller for it:
+/// it is told that there is no more.
+fn hand_over(mut connection: UnixStream, message: &[u8]) -> UnixStream {
+    if !matches!(connection.write(message), Ok(n) if n == message.len()) {
+        let _ = connection.shutdown(Shutdown::Write);
+    }
+    connection
 }
 
 /// std's own connect waits while the service's queue is full.
@@ -235,9 +230,7 @@ mod tests {
     fn a_call_is_one_message_with_what_is_in_the_fields() {
         let place = Place::new("whole");
         let service = UnixListener::bind(&place.0).unwrap();
-        let sent = set(r#"{"revision":9007199254740991,"name":"Zoë"}"#).send_to(&place.0, typed).unwrap();
-        assert!(sent.is_taken);
-        drop(sent);
+        drop(set(r#"{"revision":9007199254740991,"name":"Zoë"}"#).send_to(&place.0, typed).unwrap());
         let said = all_of(service.accept().unwrap().0);
         let text = said.strip_suffix('\0').unwrap();
         // Nothing is escaped that need not be: a call's length is counted so.
@@ -245,8 +238,7 @@ mod tests {
         let want = serde_json::json!({"method": SET, "parameters": {"password": "bXprcQ==", "new_password": "w6kiXGo=", "revision": 9007199254740991u64, "name": "Zoë"}});
         assert_eq!(serde_json::from_str::<Value>(text).unwrap(), want);
         // With no other parameter.
-        let sent = set("{}").send_to(&place.0, typed).unwrap();
-        drop(sent);
+        drop(set("{}").send_to(&place.0, typed).unwrap());
         let said = all_of(service.accept().unwrap().0);
         assert_eq!(said, format!("{{\"method\":\"{SET}\",\"parameters\":{{\"password\":\"bXprcQ==\",\"new_password\":\"w6kiXGo=\"}}}}\0"));
     }
@@ -283,7 +275,7 @@ mod tests {
         let bare = all_of(service.accept().unwrap().0).len();
         let others = |length: usize| format!(r#"{{"name":"{}"}}"#, "a".repeat(length));
         let room = MAX_CALL_BYTES + 1 - bare - r#","name":"""#.len();
-        assert!(sent(&others(room), Ok("m")).unwrap().is_taken);
+        drop(sent(&others(room), Ok("m")).unwrap());
         assert_eq!(all_of(service.accept().unwrap().0).len(), MAX_CALL_BYTES + 1);
         assert_eq!(sent(&others(room + 1), Ok("m")).unwrap_err(), Unsent::TooLong);
         assert_eq!(service.accept().unwrap_err().kind(), io::ErrorKind::WouldBlock);
@@ -308,13 +300,23 @@ mod tests {
     }
 
     #[test]
-    fn a_service_that_closes_before_it_reads_never_had_the_call() {
+    fn what_a_service_said_before_it_closed_is_heard() {
         let (ours, mut theirs) = UnixStream::pair().unwrap();
         theirs.write_all(b"why\0").unwrap();
         drop(theirs);
-        let sent = hand_over(ours, b"m\0");
-        assert!(!sent.is_taken);
-        assert_eq!(all_of(sent.connection.into()), "why\0");
+        assert_eq!(all_of(hand_over(ours, b"m\0")), "why\0");
+    }
+
+    #[test]
+    fn a_service_that_did_not_take_it_whole_waits_for_no_more() {
+        let (ours, mut theirs) = UnixStream::pair().unwrap();
+        ours.set_nonblocking(true).unwrap();
+        theirs.set_read_timeout(Some(std::time::Duration::from_secs(5))).unwrap();
+        let message = vec![b'm'; 1 << 24];
+        let _ours = hand_over(ours, &message);
+        let mut taken = vec![];
+        theirs.read_to_end(&mut taken).unwrap();
+        assert!(!taken.is_empty() && taken.len() < message.len());
     }
 
     const FILE: &str = include_str!("../../../../os/accounts/com.rougeos.Accounts.varlink");
@@ -355,7 +357,9 @@ mod tests {
     #[test]
     fn a_new_password_in_the_services_file_is_not_missed() {
         let of = |parameters: &str| {
-            password_methods(&format!("interface a.B\n# method Old(password: string) -> ()\nmethod Change(revision: int) -> (password: string)\nmethod New({parameters}) -> ()\n"))
+            password_methods(&format!(
+                "interface a.B\n# method Old(password: string) -> ()\nmethod Change(revision: int) -> (password: string)\nmethod New({parameters}) -> ()\n"
+            ))
         };
         let new = |passwords: &[&str]| vec![("New".to_owned(), passwords.iter().map(|&name| name.to_owned()).collect::<Vec<_>>())];
         assert_eq!(of("revision: int, password: string"), new(&["password"]));
