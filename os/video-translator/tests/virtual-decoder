@@ -51,7 +51,7 @@ for path in "$out"/*."$suffix"; do
     judge "all of it, without an error" \
         grep -q "$pictures frames decoded; 0 decode errors" "$out/$name-ours.log"
     judge "GStreamer plays it" played "$name-theirs" \
-        gst-launch-1.0 -q filesrc location="$path" ! "$parser" ! "$element" ! fakesink
+        gst-launch-1.0 --no-fault -q filesrc location="$path" ! "$parser" ! "$element" ! fakesink
     said "$name-theirs" 'error'
     judge "the controls mean the same, for each picture's first slice" \
         tests/compare-traces "$format" "$out/$name-ours.trace" "$out/$name-theirs.trace" first

@@ -32,6 +32,23 @@ with() {
 decoded() { grep -a -o '[0-9]* frames decoded; [0-9]* decode errors' "$out/$1.log" | tail -1 || true; }
 why() { grep -a -m1 'is not translated\|is refused\|does not answer\|way through the decoder' "$out/$1.log" | sed 's/^video-translator: //' | cut -c1-200 || true; }
 
+# theirs NAME FILM: GStreamer's play, which ours is held against. It has been seen to crash by chance
+# (--no-fault: it ends then, and does not wait for a debugger), so it gets three tries, each with a
+# trace of its own. FFmpeg through the translator never gets a second one: that would hide our faults.
+again=()
+theirs() {
+    local try
+    for try in 1 2 3; do
+        rm -f "$out/$1.stuck"
+        ! played "$1" gst-launch-1.0 --no-fault -q filesrc location="$2" ! "$parser" ! "$element" ! \
+            fakesink >/dev/null || return 0
+        cp "$out/$1.log" "$out/$1.try-$try"
+        [ $try = 3 ] || echo "  $1: GStreamer ends with an error, played again"
+        [ $try != 1 ] || again+=("${1%-theirs}")
+    done
+    return 1
+}
+
 # tried NAME FILM: sets `result` and `reason`.
 tried() {
     local name=$1 film=$2 mode only library status
@@ -53,9 +70,8 @@ tried() {
             result=fails reason="$mode: $(decoded "$name-$mode"); $(why "$name-$mode")"
             return
         fi
-        if [ $mode = whole ] && ! played "$name-theirs" \
-            gst-launch-1.0 -q filesrc location="$film" ! "$parser" ! "$element" ! fakesink >/dev/null; then
-            result=fails reason="GStreamer ends with an error"
+        if [ $mode = whole ] && ! theirs "$name-theirs" "$film"; then
+            result=fails reason="GStreamer ends with an error, three times"
             return
         fi
         # shellcheck disable=SC2086 # nothing, or one word
@@ -96,5 +112,6 @@ while IFS=$'\t' read -r _ file _ _ _ _ _ _ expected _ <&3; do
 done 3< <(films)
 for it in "${!count[@]}"; do echo "${count[$it]} $it"; done
 echo "$other not as the list says"
+[ ${#again[@]} = 0 ] || echo "${#again[@]} films were not a clean first try, GStreamer ended with an error: ${again[*]}"
 [ "$left" = 0 ] || echo "$((left)) films of the list were NOT played: a run by hand plays them all"
 exit $((other > 0))
