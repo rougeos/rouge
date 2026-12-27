@@ -1,0 +1,130 @@
+# The questions about what an app may do: who puts them to the person, and which
+# start waits for them. The answers are kept by com.rougeos.Answers. This file is
+# the truth for names and types; os/services/permissions/README.md explains them.
+# The service's tests hold its code to this file.
+#
+# It runs for each person, at $XDG_RUNTIME_DIR/rouge-permissions/questions. Only
+# the person's own programs outside a sandbox may call. One call a connection.
+# New fields and words may come: ignore a field you do not know, and leave out
+# of the answer a word you do not know.
+interface com.rougeos.Permissions
+
+# first:  the app's first start. Everything it asks for
+# update: a new build asks for more. Only what is new
+# alone:  the app wants one thing now that it was not given. One word, once.
+#         Not sent yet
+type Kind (first, update, alone)
+
+type Permission (
+  # Today: files, notifications. To come: microphone, camera, location, and in
+  # alone also background.
+  word: string,
+  # Where its switch starts. In alone always false.
+  on: bool,
+  # Why, in the app's own words and the person's language if it has them: one
+  # line, at most 120 characters. The system has not checked it. Not sent yet.
+  reason: ?string
+)
+
+type Question (
+  # Its own, never used again.
+  number: string,
+  kind: Kind,
+  # The app's id. Its icon is in the list of installed apps.
+  id: string,
+  name: string,
+  # source: the name in the source's signed catalogue. app: the app says so
+  # itself, or it has no name and this is its id
+  name_from: (source, app),
+  # Where it came from: "Flathub". Empty when that is not known.
+  source: string,
+  # ours: from our own registry, signed. confirmed: its source confirmed who
+  # publishes it. not_confirmed: nobody has, or it is not known
+  maker: (ours, confirmed, not_confirmed),
+  # There only with confirmed: what the source confirmed them by, a website or an
+  # account, as an address: jan.ai, github.com/name. Left out when the source
+  # confirmed them without saying by what.
+  publisher: ?string,
+  # What to warn of; empty: nothing. Today maker-not-confirmed, and
+  # unknown-source: the image does not know where the app comes from. A word you
+  # do not know is a risk too: warn without saying which.
+  risks: []string,
+  # A copy of the app is open. A yes for files counts from its next opening.
+  running: bool,
+  # The activation token of the start that waits, if it has one.
+  token: ?string,
+  # In the order to show them. Empty: nothing to switch, only a risk to tell.
+  permissions: []Permission
+)
+
+# What the person said about one word.
+type Said (
+  word: string,
+  yes: bool
+)
+
+# For the desktop's piece that draws the questions. With `more`, an answer at
+# once and one at each change. `question` is the one to show now; left out:
+# none. When it is another one, or none, take the old one down and save nothing.
+#
+# One caller at a time: a new one takes the place of the old, which is closed.
+method Watch() -> (question: ?Question)
+
+# The question is on the screen, in front of the person: not behind the lock, not
+# in a session that is not in front. It has 10 seconds for that, and 10 again when
+# Watch was called anew; else it is taken back.
+method Shown(number: string) -> ()
+
+# What the person said, after Shown: before it the question is Gone here. A word
+# that is left out is a no, also one that the dialog does not know: the journal
+# then says which. The reply comes when the answer is kept: then take the question
+# down.
+method Answer(number: string, answers: []Said) -> ()
+
+# The person closed it without an answer; after Shown too. first: the app does not
+# start, nothing is kept, and its next start asks again. update: it starts with
+# what it had, what is new is off, and the next start asks again. alone: a no.
+method Close(number: string) -> ()
+
+# An install of an app and the build of it.
+type Asked (
+  # Another one for each install, the same through updates: the number and the
+  # birth of the app's folder, in hexadecimal.
+  installation: string,
+  commit: string
+)
+
+# For Flatpak: may this app start? With `more`, `waiting` at once and every 10
+# seconds, then the last answer. may_ask false: it does not wait for a person.
+# A connection that closes without an answer: there are too many; try again.
+#
+# words: what the app asks for, of the words above.
+#
+# go:   start it, with what com.rougeos.Answers says
+# stop: do not. closed: the person closed the question. nobody-to-ask: nobody can
+#       answer now, or the start must not ask.
+#
+# When an app does not start, `flatpak run` ends with one of these exit statuses,
+# for whoever started it:
+#   193  closed
+#   194  nobody-to-ask
+#   195  removed: it was removed or updated while its question stood
+# No signal, shell or systemd uses them, and Flatpak's own failures are 1. An app
+# that did start ends with its own status, whatever that is.
+method Start(app: string, words: []string, asked: Asked, token: ?string, may_ask: bool) -> (
+  now: (waiting, go, stop),
+  why: ?string
+)
+
+# The caller is a sandboxed app, a service, or root.
+error NotAllowed ()
+
+# The call is not written as above, or names a word that the question does not have.
+error BadRequest ()
+
+# The question does not stand any more. Nothing was kept.
+error Gone ()
+
+# The answer could not be kept. The question still stands: say so, and let the
+# person press again.
+error Failed ()

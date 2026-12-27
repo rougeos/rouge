@@ -1,0 +1,388 @@
+//! The messages as types (com.rougeos.Permissions.varlink). A call is parsed
+//! straight into them, so that nothing a caller nests is walked.
+
+use serde::de::value::MapAccessDeserializer;
+use serde::de::{MapAccess, Visitor};
+use serde::{Deserialize, Deserializer, Serialize};
+use serde_json::value::RawValue;
+
+pub const INTERFACE: &str = "com.rougeos.Permissions";
+/// The longest call: an app's id of 255 bytes, a token of 256, sixteen words.
+pub const CALL_MAX: usize = 4096;
+/// The words that the dialog asks about, in the order it shows them.
+pub const WORDS: [&str; 2] = ["files", "notifications"];
+
+/// An object and nothing else: serde's derived readers also take a struct
+/// written as an array, which Varlink does not.
+struct Object<T>(T);
+
+impl<'de, T: Deserialize<'de>> Deserialize<'de> for Object<T> {
+    fn deserialize<D: Deserializer<'de>>(d: D) -> Result<Object<T>, D::Error> {
+        struct V<T>(std::marker::PhantomData<T>);
+        impl<'de, T: Deserialize<'de>> Visitor<'de> for V<T> {
+            type Value = Object<T>;
+            fn expecting(&self, f: &mut std::fmt::Formatter) -> std::fmt::Result {
+                f.write_str("an object")
+            }
+            fn visit_map<A: MapAccess<'de>>(self, a: A) -> Result<Object<T>, A::Error> {
+                T::deserialize(MapAccessDeserializer::new(a)).map(Object)
+            }
+        }
+        d.deserialize_map(V(std::marker::PhantomData))
+    }
+}
+
+fn object<'de, T: Deserialize<'de>, D: Deserializer<'de>>(d: D) -> Result<T, D::Error> {
+    Object::deserialize(d).map(|o| o.0)
+}
+
+fn objects<'de, T: Deserialize<'de>, D: Deserializer<'de>>(d: D) -> Result<Vec<T>, D::Error> {
+    Vec::<Object<T>>::deserialize(d).map(|all| all.into_iter().map(|o| o.0).collect())
+}
+
+/// One call a connection; `more` where the interface says so.
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Envelope<'a> {
+    method: String,
+    #[serde(borrow)]
+    parameters: Option<&'a RawValue>,
+    more: Option<bool>,
+}
+
+/// An install of an app and the build of it. As Flatpak gives it: what is none
+/// is refused by rouge-answers.
+#[derive(Clone, Debug, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(deny_unknown_fields)]
+pub struct Asked {
+    pub installation: String,
+    pub commit: String,
+}
+
+#[derive(Clone, Debug, Deserialize, PartialEq, Eq)]
+#[serde(deny_unknown_fields)]
+pub struct Start {
+    pub app: String,
+    pub words: Vec<String>,
+    #[serde(deserialize_with = "object")]
+    pub asked: Asked,
+    pub token: Option<String>,
+    pub may_ask: bool,
+}
+
+#[derive(Clone, Debug, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(deny_unknown_fields)]
+pub struct Said {
+    pub word: String,
+    pub yes: bool,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Number {
+    number: String,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct AnswerParameters {
+    number: String,
+    #[serde(deserialize_with = "objects")]
+    answers: Vec<Said>,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct None {}
+
+#[derive(Debug, PartialEq, Eq)]
+pub enum Call {
+    Watch { more: bool },
+    Shown { number: String },
+    Answer { number: String, answers: Vec<Said> },
+    Close { number: String },
+    Start { start: Start, more: bool },
+}
+
+/// Why a call is not answered, as the error to send.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Error {
+    NotAllowed,
+    BadRequest,
+    Gone,
+    Failed,
+    /// Varlink's own.
+    MethodNotFound,
+}
+
+impl Error {
+    pub fn reply(self) -> Vec<u8> {
+        let name = match self {
+            Error::MethodNotFound => "org.varlink.service.MethodNotFound".to_string(),
+            e => format!("{INTERFACE}.{e:?}"),
+        };
+        serde_json::json!({"error": name, "parameters": {}}).to_string().into_bytes()
+    }
+}
+
+/// An app's id as Flatpak allows it: at least two parts between dots, none
+/// empty, of `[A-Za-z0-9_-]`, at most 255 bytes.
+fn is_app_id(id: &str) -> bool {
+    id.len() <= 255
+        && id.split('.').count() >= 2
+        && id.split('.').all(|p| !p.is_empty() && p.bytes().all(|c| c.is_ascii_alphanumeric() || c == b'_' || c == b'-'))
+}
+
+fn has_twice<T: PartialEq>(all: &[T]) -> bool {
+    (1..all.len()).any(|i| all[..i].contains(&all[i]))
+}
+
+pub fn parse(message: &[u8]) -> Result<Call, Error> {
+    fn read<T: for<'a> Deserialize<'a>>(parameters: &str) -> Result<T, Error> {
+        serde_json::from_str::<Object<T>>(parameters).map(|o| o.0).map_err(|_| Error::BadRequest)
+    }
+    let Object(envelope) = serde_json::from_slice::<Object<Envelope>>(message).map_err(|_| Error::BadRequest)?;
+    let parameters = envelope.parameters.map_or("{}", RawValue::get);
+    let more = envelope.more == Some(true);
+    match envelope.method.strip_prefix(INTERFACE).and_then(|m| m.strip_prefix('.')) {
+        Some("Watch") => read::<None>(parameters).map(|_| Call::Watch { more }),
+        Some("Shown") => read::<Number>(parameters).map(|p| Call::Shown { number: p.number }),
+        Some("Close") => read::<Number>(parameters).map(|p| Call::Close { number: p.number }),
+        Some("Answer") => {
+            let p: AnswerParameters = read(parameters)?;
+            let words: Vec<&str> = p.answers.iter().map(|a| a.word.as_str()).collect();
+            if has_twice(&words) {
+                return Err(Error::BadRequest);
+            }
+            Ok(Call::Answer { number: p.number, answers: p.answers })
+        }
+        Some("Start") => {
+            let start: Start = read(parameters)?;
+            let is_token = |t: &String| t.len() <= 256 && t.bytes().all(|c| c.is_ascii_graphic());
+            if !is_app_id(&start.app) || !start.words.iter().all(|w| WORDS.contains(&w.as_str())) || has_twice(&start.words) || !start.token.iter().all(is_token) {
+                return Err(Error::BadRequest);
+            }
+            Ok(Call::Start { start, more })
+        }
+        _ => Err(Error::MethodNotFound),
+    }
+}
+
+#[derive(Clone, Copy, Debug, Serialize, PartialEq, Eq)]
+#[serde(rename_all = "lowercase")]
+pub enum Kind {
+    First,
+    Update,
+}
+
+#[derive(Clone, Copy, Debug, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "snake_case")]
+pub enum Maker {
+    Ours,
+    Confirmed,
+    NotConfirmed,
+}
+
+#[derive(Clone, Copy, Debug, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "lowercase")]
+pub enum NameFrom {
+    Source,
+    App,
+}
+
+#[derive(Clone, Debug, Serialize, PartialEq, Eq)]
+pub struct Permission {
+    pub word: String,
+    pub on: bool,
+}
+
+#[derive(Clone, Debug, Serialize, PartialEq, Eq)]
+pub struct Question {
+    pub number: String,
+    pub kind: Kind,
+    pub id: String,
+    pub name: String,
+    pub name_from: NameFrom,
+    pub source: String,
+    pub maker: Maker,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub publisher: Option<String>,
+    pub risks: Vec<&'static str>,
+    pub running: bool,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub token: Option<String>,
+    pub permissions: Vec<Permission>,
+}
+
+/// What a start gets.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Now {
+    Waiting,
+    Go,
+    Closed,
+    NobodyToAsk,
+}
+
+#[derive(Serialize)]
+struct Reply<T> {
+    parameters: T,
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    continues: bool,
+}
+
+fn reply(parameters: impl Serialize, continues: bool) -> Vec<u8> {
+    serde_json::to_vec(&Reply { parameters, continues }).expect("texts and booleans")
+}
+
+pub fn done() -> Vec<u8> {
+    reply(serde_json::json!({}), false)
+}
+
+pub fn watch_reply(question: Option<&Question>, more: bool) -> Vec<u8> {
+    #[derive(Serialize)]
+    struct Shown<'a> {
+        #[serde(skip_serializing_if = "Option::is_none")]
+        question: Option<&'a Question>,
+    }
+    reply(Shown { question }, more)
+}
+
+pub fn start_reply(now: Now) -> Vec<u8> {
+    let parameters = match now {
+        Now::Waiting => serde_json::json!({"now": "waiting"}),
+        Now::Go => serde_json::json!({"now": "go"}),
+        Now::Closed => serde_json::json!({"now": "stop", "why": "closed"}),
+        Now::NobodyToAsk => serde_json::json!({"now": "stop", "why": "nobody-to-ask"}),
+    };
+    reply(parameters, now == Now::Waiting)
+}
+
+#[cfg(test)]
+pub mod tests {
+    use super::*;
+
+    pub fn start(app: &str) -> Start {
+        Start {
+            app: app.into(),
+            words: vec!["files".into(), "notifications".into()],
+            asked: Asked { installation: "1f-2".into(), commit: "0f".repeat(32) },
+            token: None,
+            may_ask: true,
+        }
+    }
+
+    pub fn question(app: &str) -> Question {
+        Question {
+            number: String::new(),
+            kind: Kind::First,
+            id: app.into(),
+            name: "The App".into(),
+            name_from: NameFrom::Source,
+            source: "Flathub".into(),
+            maker: Maker::NotConfirmed,
+            publisher: None,
+            risks: vec!["maker-not-confirmed"],
+            running: false,
+            token: None,
+            permissions: vec![Permission { word: "files".into(), on: false }],
+        }
+    }
+
+    fn call(method: &str, parameters: &str) -> Result<Call, Error> {
+        parse(format!(r#"{{"method":"com.rougeos.Permissions.{method}","parameters":{parameters}}}"#).as_bytes())
+    }
+
+    /// The names here are the file's: a test on the image has it checked by
+    /// varlinkctl.
+    #[test]
+    fn the_interface_is_the_files() {
+        let file = include_str!("../com.rougeos.Permissions.varlink");
+        let code: Vec<&str> = file.lines().map(|l| l.split('#').next().unwrap()).flat_map(str::split_whitespace).collect();
+        let i = code.join(" ");
+        for part in [
+            "interface com.rougeos.Permissions ",
+            "type Kind (first, update, alone)",
+            "type Permission ( word: string, on: bool, reason: ?string )",
+            "type Question ( number: string, kind: Kind, id: string, name: string, name_from: (source, app), source: string, \
+             maker: (ours, confirmed, not_confirmed), publisher: ?string, risks: []string, running: bool, token: ?string, permissions: []Permission )",
+            "type Said ( word: string, yes: bool )",
+            "method Watch() -> (question: ?Question)",
+            "method Shown(number: string) -> ()",
+            "method Answer(number: string, answers: []Said) -> ()",
+            "method Close(number: string) -> ()",
+            "type Asked ( installation: string, commit: string )",
+            "method Start(app: string, words: []string, asked: Asked, token: ?string, may_ask: bool) -> ( now: (waiting, go, stop), why: ?string )",
+            "error NotAllowed ()",
+            "error BadRequest ()",
+            "error Gone ()",
+            "error Failed ()",
+        ] {
+            assert!(i.contains(part), "{part}\n{i}");
+        }
+        let count = |word: &str| i.matches(&format!("{word} ")).count();
+        assert_eq!((count("method"), count("type"), count("error")), (5, 5, 4));
+    }
+
+    #[test]
+    fn calls_are_read() {
+        let start_with = |more: &str| format!(r#"{{"app":"a.b.C","words":["files","notifications"],"asked":{{"installation":"1f-2","commit":"{}"}},"may_ask":true{more}}}"#, "0f".repeat(32));
+        assert_eq!(call("Start", &start_with("")), Ok(Call::Start { start: start("a.b.C"), more: false }));
+        let with = Start { token: Some("a-token".into()), ..start("a.b.C") };
+        assert_eq!(call("Start", &start_with(r#","token":"a-token""#)), Ok(Call::Start { start: with, more: false }));
+        assert_eq!(parse(br#"{"method":"com.rougeos.Permissions.Watch","more":true}"#), Ok(Call::Watch { more: true }));
+        assert_eq!(call("Watch", "{}"), Ok(Call::Watch { more: false }));
+        assert_eq!(call("Shown", r#"{"number":"1-2"}"#), Ok(Call::Shown { number: "1-2".into() }));
+        assert_eq!(call("Close", r#"{"number":"1-2"}"#), Ok(Call::Close { number: "1-2".into() }));
+        let said = vec![Said { word: "files".into(), yes: true }];
+        assert_eq!(call("Answer", r#"{"number":"1","answers":[{"word":"files","yes":true}]}"#), Ok(Call::Answer { number: "1".into(), answers: said }));
+        assert_eq!(call("Answer", r#"{"number":"1","answers":[]}"#), Ok(Call::Answer { number: "1".into(), answers: vec![] }));
+
+        let bad = [
+            ("Start", start_with("").replace("a.b.C", "../a.b")),
+            ("Start", start_with("").replace("a.b.C", "app")),
+            ("Start", start_with("").replace("\"files\"", "\"notifications\"")),
+            ("Start", start_with("").replace("\"files\"", "\"network\"")),
+            ("Start", start_with("").replace(",\"may_ask\":true", "")),
+            ("Start", start_with(r#","more":1"#)),
+            ("Start", start_with(r#","token":"a b""#)),
+            ("Start", start_with(&format!(r#","token":"{}""#, "x".repeat(257)))),
+            ("Start", start_with("").replace(r#"{"installation":"#, "[").replace(r#""},"#, r#""],"#)),
+            ("Answer", r#"{"number":"1","answers":[{"word":"files","yes":true},{"word":"files","yes":false}]}"#.into()),
+            ("Answer", r#"{"number":"1","answers":[["files",true]]}"#.into()),
+            ("Answer", r#"{"number":"1"}"#.into()),
+            ("Shown", r#"{"number":1}"#.into()),
+            ("Shown", "[\"1\"]".into()),
+            ("Watch", r#"{"x":1}"#.into()),
+        ];
+        for (method, parameters) in bad {
+            assert_eq!(call(method, &parameters), Err(Error::BadRequest), "{method} {parameters}");
+        }
+        assert_eq!(call("Ask", "{}"), Err(Error::MethodNotFound));
+        for none in [&b""[..], b"x", b"[]", br#"{"method":"com.rougeos.Permissions.Watch","oneway":true}"#] {
+            assert_eq!(parse(none), Err(Error::BadRequest));
+        }
+    }
+
+    #[test]
+    fn replies_are_written() {
+        let text = |v: Vec<u8>| String::from_utf8(v).unwrap();
+        assert_eq!(text(watch_reply(None, true)), r#"{"parameters":{},"continues":true}"#);
+        let full = Question { number: "1-2".into(), publisher: Some("jan.ai".into()), maker: Maker::Confirmed, risks: vec![], token: Some("t".into()), ..question("a.b.C") };
+        assert_eq!(
+            text(watch_reply(Some(&full), false)),
+            concat!(
+                r#"{"parameters":{"question":{"number":"1-2","kind":"first","id":"a.b.C","name":"The App","name_from":"source","source":"Flathub","#,
+                r#""maker":"confirmed","publisher":"jan.ai","risks":[],"running":false,"token":"t","permissions":[{"word":"files","on":false}]}}}"#
+            )
+        );
+        assert!(text(watch_reply(Some(&question("a.b.C")), false)).contains(r#""maker":"not_confirmed","risks":["maker-not-confirmed"],"running":false,"permissions""#));
+        let starts = [Now::Waiting, Now::Go, Now::Closed, Now::NobodyToAsk].map(|n| text(start_reply(n)));
+        assert_eq!(starts, [
+            r#"{"parameters":{"now":"waiting"},"continues":true}"#,
+            r#"{"parameters":{"now":"go"}}"#,
+            r#"{"parameters":{"now":"stop","why":"closed"}}"#,
+            r#"{"parameters":{"now":"stop","why":"nobody-to-ask"}}"#,
+        ]);
+        assert_eq!((text(done()), text(Error::Gone.reply())), (r#"{"parameters":{}}"#.into(), r#"{"error":"com.rougeos.Permissions.Gone","parameters":{}}"#.into()));
+    }
+}

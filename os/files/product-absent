@@ -17,6 +17,7 @@ services/secrets/secrets.bst  # an app's own secret (T1536): TEST/dev image only
 services/leave/leave.bst  # sign out, restart, shut down (T878): TEST/dev image only until both outside readings are done and the desktop calls it
 rouge/leave-rights.bst    # what the base lets rouge-leave do (T878): only with the service
 services/answers/answers.bst  # what an app may do, each person's answers (T1733): TEST/dev image only until both outside readings are done and the desktop asks
+services/permissions/permissions.bst  # the questions about what an app may do (T1733): TEST/dev image only until both outside readings are done and the desktop asks
 services/network/network.bst  # the computer's networks (T898): TEST/dev image only until both outside readings are done
 rouge/network-rights.bst  # what the base gives rouge-network (T898): only with the service
 services/power/power.bst  # per-user power and brightness service (T601): TEST/dev image only for now

@@ -1,0 +1,15 @@
+# The questions about what an app may do (os/services/permissions/README.md):
+# one service for each person, in their own service manager. The folder and the
+# socket are the person's alone; the service checks each caller all the same.
+[Unit]
+Description=Questions about what an app may do (socket)
+
+[Socket]
+ListenStream=%t/rouge-permissions/questions
+SocketMode=0600
+DirectoryMode=0700
+# One service for all connections; it threads them itself.
+Accept=no
+
+[Install]
+WantedBy=default.target
