@@ -34,12 +34,12 @@ on:
         type: string
         required: true
       arch:
-        description: The runner's architecture
+        description: The runner, Linux on arm64 or x86_64, or a Mac (arm64)
         type: choice
-        options: [arm64, x86_64]
+        options: [arm64, x86_64, macos]
         default: arm64
       container:
-        description: The container the command runs in
+        description: The container the command runs in (none on a Mac)
         type: choice
         # Another one gets its line in the step that starts it, below.
         options: [kit]
@@ -70,7 +70,7 @@ jobs:
   job:
     name: job (${{ inputs.arch }})
     if: ${{ github.repository == 'rougeos/rouge' && github.ref_type == 'branch' && github.ref != 'refs/heads/main' }}
-    runs-on: ${{ inputs.arch == 'x86_64' && 'ubuntu-24.04' || 'ubuntu-24.04-arm' }}
+    runs-on: ${{ inputs.arch == 'macos' && 'macos-15' || inputs.arch == 'x86_64' && 'ubuntu-24.04' || 'ubuntu-24.04-arm' }}
     # The command has 45 minutes of them (below).
     timeout-minutes: 60
     steps:
@@ -98,7 +98,7 @@ jobs:
     # service, which comes with it).
     - name: Find what a kit run built from the same sources
       id: built
-      if: inputs.container == 'kit'
+      if: inputs.container == 'kit' && inputs.arch != 'macos'
       env:
         GH_TOKEN: ${{ github.token }}
         BRANCH: ${{ github.ref_name }}
@@ -144,7 +144,7 @@ jobs:
       env:
         GH_TOKEN: ${{ github.token }}
       run: |
-        kit/tests/ci/host-prepare.sh 24
+        if [ "$RUNNER_OS" = macOS ]; then command -v zstd >/dev/null || brew install zstd; else kit/tests/ci/host-prepare.sh 24; fi
         key=$(kit/tests/ci/renderer.sh key)
         run=$(kit/tests/ci/renderer.sh find "$key" || true)
         echo "key=$key" >> "$GITHUB_OUTPUT"; echo "run=$run" >> "$GITHUB_OUTPUT"
@@ -175,7 +175,14 @@ jobs:
         RUN: ${{ steps.built.outputs.run }}
       run: os/tools/ci-get-artifact kit-compositor-${{ runner.arch }} kit/target/compositor --run "$RUN"
 
+    - name: The toolchain of kit/rust-toolchain.toml, on a Mac
+      if: inputs.arch == 'macos'
+      working-directory: kit
+      run: |
+        rustup toolchain install || rustup show
+        rustc --version
     - name: Start the container
+      if: inputs.arch != 'macos'
       timeout-minutes: 25
       env:
         CONTAINER: ${{ inputs.container }}
@@ -199,8 +206,12 @@ jobs:
     # variables, and CI as in a kit run: the renderer's build script watches it, so without it cargo
     # compiles the renderer's main crate again. KIT_JOB_FILES is the folder whose files come back.
     # The runner reads no workflow command (`::name::`) in the output.
+    # On a Mac there is no container: the command runs as the runner's own user, and gets none of the
+    # runner's variables, so that nothing it writes reaches a later step by them. The step's limit
+    # ends it there.
     - name: Run the command
       id: run
+      timeout-minutes: 46
       env:
         COMMAND: ${{ inputs.command }}
         MODULES: ${{ steps.built.outputs.run }}
@@ -208,11 +219,18 @@ jobs:
       run: |
         out=$RUNNER_TEMP/kit-job; t=$(date +%s); code=0
         quiet=$(od -An -N16 -tx1 /dev/urandom | tr -d ' \n'); echo "::stop-commands::$quiet"
-        timeout -k 10 45m docker exec -e CI=true -e KIT_IN_BOX=1 -e KIT_CI_LOGS=/src/build/ci-logs -e KIT_JOB_FILES=/src/build/job-files \
-          -e KIT_BUILT="${MODULES:+yes}" -e CARGO_BUILD_JOBS="$(nproc)" \
-          -e GIT_CONFIG_COUNT=1 -e GIT_CONFIG_KEY_0=safe.directory -e GIT_CONFIG_VALUE_0='*' \
-          -u "$BOX_USER" -w "$BOX_DIR" "$BOX" bash -lc "set -o pipefail; cd $BOX_DIR; $COMMAND" </dev/null 2>&1 \
-          | tee "$out/output.log" || code=$?
+        if [ "$RUNNER_OS" = macOS ]; then
+          cores=$(sysctl -n hw.ncpu); dir=$PWD/kit
+          in=(env -i HOME="$HOME" USER="$USER" TMPDIR="$TMPDIR" PATH="$PATH" LANG=en_US.UTF-8 CARGO_HOME="$CARGO_HOME_HOST"
+            CI=true KIT_JOB_FILES="$PWD/build/job-files" CARGO_BUILD_JOBS="$cores" bash -c)
+        else
+          cores=$(nproc); dir=$BOX_DIR
+          in=(timeout -k 10 45m docker exec -e CI=true -e KIT_IN_BOX=1 -e KIT_CI_LOGS=/src/build/ci-logs -e KIT_JOB_FILES=/src/build/job-files
+            -e KIT_BUILT="${MODULES:+yes}" -e CARGO_BUILD_JOBS="$cores"
+            -e GIT_CONFIG_COUNT=1 -e GIT_CONFIG_KEY_0=safe.directory -e GIT_CONFIG_VALUE_0='*'
+            -u "$BOX_USER" -w "$BOX_DIR" "$BOX" bash -lc)
+        fi
+        "${in[@]}" "set -o pipefail; cd $dir; $COMMAND" </dev/null 2>&1 | tee "$out/output.log" || code=$?
         echo "::$quiet::"
         if [ "$code" = 124 ] || [ "$code" = 137 ]; then echo "kit-job: exit $code: the command was stopped (at its limit of 45 minutes, or for memory)" | tee -a "$out/output.log"; fi
         {
@@ -220,7 +238,7 @@ jobs:
           echo "branch=$GITHUB_REF_NAME"
           echo "commit=$GITHUB_SHA"
           echo "arch=$RUNNER_ARCH"
-          echo "processors=$(nproc)"
+          echo "processors=$cores"
           echo "modules=${MODULES:-none}"
           echo "renderer=${RENDERER:-none}"
           echo "prepared_s=$(( t - T0 ))"
