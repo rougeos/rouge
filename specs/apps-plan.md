@@ -119,7 +119,7 @@ The owner chose [five parallel starts](../decisions/D515-first-apps-in-parallel.
 - **Quick Look (T1062).** Make every PDF page readable. In T1930 a late page appeared under the wrong number when only the file identified the request. Kit T102 checks the page too and limits active reads to one. Compare page width and a thumbnail strip in T1938. Keep the panel work with Kit T102 and the image motion review in T650.
 - **Preview (T103).** The first image window is on main. Check motion and gestures in the approved layout (T643, T1120) and try a square limit for fitting the first PDF page in a new window (T685). Verify the installed viewer grant (T844), runtime (T1017) and PDF delivery (T701).
   - In T2019 a resize occupied both read slots while one file was closing. The correction in c6734c28a let another document open immediately, even after closing the first window. Check both Linux targets with Kit.
-  - D542 settles the choice left open by the T1417 single-document trial. Next, give each document its own Kit window ID in that trial and check that closing either leaves the other readable.
+  - D542 settles the choice left open by the T1417 single-document trial. In T2020 give each document its own Kit window ID in that trial and check that closing either leaves the other readable.
 
 ## Shared checks
 
