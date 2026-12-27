@@ -5,8 +5,7 @@ status: in-progress
 owner: system-values agent
 area: kit
 created: 2026-12-22
-updated: 2026-12-23T01:55Z
-blocked: Waiting for the coordinator's word on the helper's crate list (58 crates, sent one by one with licences) before any is added.
+updated: 2026-12-27T21:40Z
 ---
 
 ## Goal
@@ -175,3 +174,5 @@ What the study did not measure is measured here: a real app with a window, x86_6
 - 2026-12-23T01:55Z The coordinator, 2026-12-23: the sound follow-up landed on main as ed7230fc (one signed commit, 14 files).
   - Read by the coordinator: hosted run 51216044846 on 2bff2271, both architectures. arm64: 0 FAIL in every part (unit-pictures 897 PASS). x86_64: 0 FAIL in every part but behaviour-2, where one check outside this branch stopped at its start (the held drag's test input pipe, broken as the check wrote to it; the branch changes only the helper, its package and their tests). Landed on that reading; the pipe fault is its own task.
   - The diff read: the tool's run bounded at 2 s with the loop owning and reaping its process; the model keeping the default metadata and three names, a gain and a mute a node, at most 256 nodes; the licences check reading by the tables' header; the wakeup check judging an app's own threads, the engine's two told and held to 4.
+- 2026-12-27T21:40Z unblocked
+- 2026-12-27T21:40Z Can go on: the helper has the power family. Left: the menu bar still reads the battery from the kernel's files itself.

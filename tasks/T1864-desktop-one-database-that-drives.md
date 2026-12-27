@@ -5,7 +5,7 @@ status: in-progress
 owner: t1864-desktop-database
 area: kit
 created: 2026-12-27
-updated: 2026-12-27T21:21Z
+updated: 2026-12-27T21:41Z
 ---
 
 ## Goal
@@ -62,3 +62,7 @@ Today only the notifications and Do Not Disturb are in SQLite. The rest is read 
   - Faults seen caught: gh-52164227326 (two processes) and gh-52164854256 (nothing written: 16 failures); eight more locally.
 - 2026-12-27T20:22Z Step 1 is on main with 263f8fea7 as e0483bbd4 had it: one database in memory that the desktop draws from, with the notices and Do Not Disturb as its first tables. What was refined since (2f0465857) comes with the forty-fifth. Step 2's plan is accepted: the sound output's volume as the first live value, measured against main before anything else moves.
 - 2026-12-27T21:21Z The small commit after step 1 is on main with 95865a3af.
+- 2026-12-27T21:41Z Step 2 is on kit/t1864-live-values: the sound output is copied into the desktop's database and read there.
+  - Checks pass on both processor types at c355938b7: gh-52166287812 and gh-52166296800.
+  - Measured against main (gh-52171768721): a change's median costs about 0.2 ms more, start-up and memory are unchanged.
+  - The worst of 400 changes is 5.08 ms against 2.12 and 2.89: the first change after start. That is over the 1 ms limit, so nothing further is moved.
