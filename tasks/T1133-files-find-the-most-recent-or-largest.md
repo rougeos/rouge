@@ -5,7 +5,7 @@ status: in-progress
 owner: apps-coordinator
 area: apps
 created: 2026-12-24
-updated: 2026-12-27T22:18Z
+updated: 2026-12-27T22:26Z
 blocked: Waiting for the installed desktop 45 List check with OS. Confirm both widths, live edits and keyboard selection. A session restore is separate from a fresh launch.
 parent: T775
 preview: canvas kit/t1133-name: List by name; List by modified date; List by size at minimum width
@@ -126,3 +126,4 @@ Try sorting List by modification date and size alongside Name. Keep the selectio
 - 2026-12-27T22:18Z Reviewed and sent OS the operator card. The offline fixture passed ten cases and retained the same file identity across Size and Modified changes.
   - OS will decide whether the ordinary window and cache writes are acceptable in the disposable account. A tall launch after Close checks placement. Restoring a live folder needs a separate desktop session test.
 - 2026-12-27T22:18Z blocked: Waiting for the installed desktop 45 List check with OS. Confirm both widths, live edits and keyboard selection. A session restore is separate from a fresh launch.
+- 2026-12-27T22:26Z OS accepted the ordinary writes in the disposable account. At the first visit after desktop 45 is installed, OS will review the fixture and open Files from the strip. The visit is pending.
