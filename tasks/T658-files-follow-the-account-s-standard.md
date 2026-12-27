@@ -2,10 +2,11 @@
 id: T658
 title: Files — Follow the account’s standard folders and translate their labels
 status: in-progress
-owner: apps-coordinator
+owner: Files actions agent
 area: apps
 created: 2026-12-23
-updated: 2026-12-26T14:20Z
+updated: 2026-12-27T00:05Z
+blocked: Review the localized names and editable sidebar together in the T1690 sample before verifying the installed window.
 parent: T493
 preview: canvas kit/t658-files-folders: Browse Home
 ---
@@ -37,9 +38,9 @@ Start with the path and display model. Keep the active Quick Look and Files acti
 
 ## Done when
 
-- [ ] Resolve Documents and Downloads from the account configuration. Recognize Projects in Home. Never create, rename or hide folders in an existing account.
+- [x] Resolve Documents and Downloads from the account configuration. Recognize Projects in Home. Never create, rename or hide folders in an existing account.
 - [ ] Review localized labels and favorites with the owner. Keep the exact identity for opening and renaming. A Home fallback must not duplicate Home in the sidebar.
-- [ ] Check new and pre-existing accounts, redirected folders, missing folders, translation collisions and a change of language. Verify no additional work delays folder opening.
+- [x] Check new and pre-existing accounts, redirected folders, missing folders, translation collisions and a change of language. Verify no additional work delays folder opening.
 
 ## Log
 
@@ -113,3 +114,18 @@ Start with the path and display model. Keep the active Quick Look and Files acti
   - The Browse Home example already points to Downloads. Retired the comparison with two destinations. Removing and replacing favorites still need implementation.
 - 2026-12-26T14:19Z preview: canvas kit/t658-files-folders: Browse Home
 - 2026-12-26T14:20Z unblocked: The focused preview now shows Browse Home alone. Use Kit T660 and T689 to check configured locations in an existing account.
+- 2026-12-26T14:31Z started: Checking the existing sidebar against the three configured folders and the December 26 Downloads decision.
+- 2026-12-26T14:32Z Kit T660 and T689 already observe the three real locations. The existing Files reader deduplicates exact keys and defers hints independently of the listing.
+  - The browser still guesses three names in Home, including Desktop. I found no saved favorites or add/remove actions. The old preview’s earlier Downloads section stays out of this change.
+- 2026-12-26T14:35Z Connected the browser and its generated canvas to standard-folder locations. Table filtering and sorting use localized Home labels while the name index still returns the original entries.
+  - The initial Mac run passed 37 checks with five Linux-only skips, including a held settings read, changing the destination and a translation matching a real folder name. Scoped types and controller structure passed.
+- 2026-12-26T14:37Z checked: Resolve Documents and Downloads from the account configuration. Recognize Projects in Home. Never create, rename or hide folders in an existing account.
+- 2026-12-26T14:37Z checked: Check new and pre-existing accounts, redirected folders, missing folders, translation collisions and a change of language. Verify no additional work delays folder opening.
+- 2026-12-26T14:37Z Signed f3704139a locally on kit/t658-standard from 4588a070f. The generated fixture kept a raw byte path distinct from the literal escape and rejected a root that became a link. The final run passed 37, skipped five platform cases, and passed Files types, controller structure and whitespace checks.
+  - The thumbnail change fd9b59acb merges cleanly. No launcher or preview worktree changed. No live UI, system account, workflow or push.
+  - Still for review are the localized labels and how a person adds or removes a favorite. Files has no action or saved state for that yet. No old Downloads shortcut, migration or settings writer was added.
+- 2026-12-26T14:37Z The new website Files sample also needs generated account locations. Sent a separate one-file patch based on 94c432b7d. The sample and Files passed scoped types together. The sample still lists Desktop as an ordinary folder. No pictures were regenerated. T1690 covers editing favorites.
+- 2026-12-26T14:39Z Reviewed f3704139a against main. The real account and the Browse Home sample use the configured folders. Desktop remains an ordinary folder when present. T1690 will show the labels alongside adding and removing favorites.
+  - Branding landed the website examples in 94c432b7d. Bring the sample account binding with this change before asking Branding to regenerate the screenshots.
+- 2026-12-26T14:39Z blocked: Review the localized names and editable sidebar together in the T1690 sample before verifying the installed window.
+- 2026-12-27T00:05Z T1855 found that sort order followed the session language but search could use different casing. T1857 checks Turkish names and matching both spellings of Café without combining file identities. This is independent of the T1690 sidebar design.
