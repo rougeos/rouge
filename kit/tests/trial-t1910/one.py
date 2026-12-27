@@ -47,6 +47,18 @@ def inside():
     return found
 
 
+def at_work():
+    """Those of them that are the app: not the sandbox's own first process, nor the bus proxy, which sees the machine's folders."""
+    found = []
+    for pid in inside():
+        try:
+            if Path(f"/proc/{pid}/comm").read_text().strip() not in ("bwrap", "xdg-dbus-proxy") and Path(f"/proc/{pid}/stat").read_text().rsplit(")", 1)[1].split()[0] != "Z":
+                found.append(pid)
+        except OSError:
+            pass
+    return found
+
+
 def files(top):
     """Every file under `top` that is not in a mount of its own: path, bytes. Empty folders are not listed."""
     found, device, mounted = [], os.stat(top).st_dev, mount_points()
@@ -73,6 +85,8 @@ for turn in (1, 2):
     log, start, seen, titles = open(out / f"output-{turn}", "wb"), time.monotonic(), None, []
     child = subprocess.Popen(["flatpak", "run", "--env=GSK_RENDERER=cairo", "--env=LIBGL_ALWAYS_SOFTWARE=1", app], stdin=subprocess.DEVNULL, stdout=log, stderr=log, start_new_session=True)
     clock = lambda: time.monotonic() - start
+    # An app may hand over to a process of its own and end the one that Flatpak started.
+    is_alive = lambda: child.poll() is None or bool(at_work())
     while clock() < LATEST:
         now = windows()
         if now and seen is None:
@@ -80,16 +94,17 @@ for turn in (1, 2):
         for w in now:
             if (w["app"], w["title"]) not in titles:
                 titles.append((w["app"], w["title"]))
-        if child.poll() is not None or clock() >= SEEN and seen is not None and clock() >= seen + SETTLE:
+        if not is_alive() or clock() >= SEEN and seen is not None and clock() >= seen + SETTLE:
             break
         time.sleep(0.5)
-    record = {"window_after_s": seen, "windows": [{k: v for k, v in w.items() if k != "id"} for w in windows()], "titles": titles, "looked_after_s": round(clock(), 1), "runs": child.poll() is None, "exit": child.poll()}
+    record = {"window_after_s": seen, "windows": [{k: v for k, v in w.items() if k != "id"} for w in windows()], "titles": titles, "looked_after_s": round(clock(), 1), "runs": is_alive(), "exit": child.poll()}
     subprocess.run(["grim", "-t", "jpeg", "-q", "80", str(out / f"{turn}.jpg")], timeout=30, stderr=subprocess.DEVNULL)
     record["memory_home"] = None
-    for pid in inside() if mode == "today" else []:
-        if not os.path.exists(f"/proc/{pid}/root{home}/.var/app/{app}"):
-            continue  # a sub-sandbox without the app's data
+    for pid in at_work() if mode == "today" else []:
         try:
+            seen_home = os.stat(f"/proc/{pid}/root{home}")
+            if not os.path.exists(f"/proc/{pid}/root{home}/.var/app/{app}") or (seen_home.st_dev, seen_home.st_ino) == (home.stat().st_dev, home.stat().st_ino):
+                continue  # a sub-sandbox without the app's data, or the machine's own folder
             record["memory_home"] = files(f"/proc/{pid}/root{home}")
             break
         except OSError as e:
@@ -98,9 +113,9 @@ for turn in (1, 2):
         for w in windows():
             run("swaymsg", f"[con_id={w['id']}]", "kill")
         end = time.monotonic() + 8
-        while time.monotonic() < end and child.poll() is None:
+        while time.monotonic() < end and is_alive():
             time.sleep(0.2)
-        record["closed_by_itself"], record["exit"] = child.poll() is not None, child.poll()
+        record["closed_by_itself"], record["exit"] = not is_alive(), child.poll()
     for pid in inside():
         try:
             os.kill(pid, signal.SIGKILL)
@@ -121,7 +136,7 @@ for turn in (1, 2):
 data = home / ".var/app" / app
 result["own_home"] = files(str(own)) if mode == "seventh" else None
 result["in_user"] = files(str(home / "user"))
-result["beside"] = sorted(p.name for p in data.iterdir() if p.name not in ("data", "config", "cache", ".local", ".ld.so")) if data.exists() else []
+result["beside"] = sorted(p.name for p in data.iterdir() if p.name not in ("data", "config", "cache", ".local", ".ld.so", "sandbox")) if data.exists() else []
 result["beside_bytes"] = {n: sum(b for _, b in files(str(data / n))) if (data / n).is_dir() else (data / n).lstat().st_size for n in result["beside"]}
 result["whole_home_declared"] = "declares its whole Home" in ((out / "mounts").read_text() if (out / "mounts").exists() else "")
 (out / "result.json").write_text(json.dumps(result, indent=1))
