@@ -1,11 +1,11 @@
 ---
 id: T1824
 title: Compositor: four leftovers of the keyboard's layout
-status: in-progress
+status: done
 owner: t1774-keyboard-layout
 area: kit
 created: 2026-12-26
-updated: 2026-12-27T00:45Z
+updated: 2026-12-27T01:31Z
 parent: T1774
 ---
 
@@ -40,3 +40,8 @@ Example of the last: the storage figures are written anew while Settings shows t
   - Five faults, one a new behavior, each seen red. At rest, 50 files written beside the folder woke the loop once (52 times with the old watch).
   - Not done: no full desktop workflow run.
 - 2026-12-27T00:45Z Read whole and accepted. It is in the thirty-fifth build's tree; it closes when that lands.
+- 2026-12-27T01:31Z done
+
+## Result
+
+On main (bdbc2b254, the thirty-fifth build). A keyboard that the computer takes back is taken back here, a keymap that was refused is tried again, and nothing else written beside the folder wakes the desktop. The full desktop run is green on both processor types. A real keyboard and an image are still to come, with T1774.

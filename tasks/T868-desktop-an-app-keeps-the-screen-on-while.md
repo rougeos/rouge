@@ -2,12 +2,11 @@
 id: T868
 title: Desktop: an app keeps the screen on while its window is seen, and the menu bar says which
 status: in-progress
-owner: t451-window-align
+owner: t868-tile
 area: kit
 created: 2026-12-23
-updated: 2026-12-26T09:11Z
-waiting: the owner
-preview: canvas kit/t868-sign: Control Center: screen kept on (to choose); Control Center: screen kept on (to try)
+updated: 2026-12-27T01:36Z
+preview: canvas kit/t868-sign: Control Center: screen kept on (to try); Control Center: screen kept on
 ---
 
 ## Goal
@@ -56,6 +55,8 @@ A closed lid, or choosing Sleep, always wins.
   - On the second page, "to try", the clock opens and closes the column. The sliders icon I wrote about is gone.
   - If the preview was open, close it and press Open Preview again.
   - Your turn: 1 (my pick, the Keep Awake tile names the app), 2 (a tile of its own, only while an app asks), or what to change.
+- 2026-12-27T01:32Z owner: Yeah let's go with 1.
+- 2026-12-27T01:32Z agent: Thank you: 1 it is. The Keep Awake tile names the app, and nothing shows in the menu bar. It reaches the real desktop with the Control Center, which is T1599.
 
 ## Done when
 
@@ -162,3 +163,16 @@ A closed lid, or choosing Sleep, always wins.
   - The job before it (gh-51925632578) reported 14 failures. They were the check's own: it read the wrong word for a tile that is on.
   - Not tried: the clock opening and closing the column on the second page, and the keyboard.
   - Waits for the owner: 1, 2, or what to change.
+- 2026-12-27T01:32Z The design is settled. The owner, in the thread after iteration 3: "Yeah let's go with 1."
+  - What that is: the Keep Awake tile in the Control Center names the app that keeps the screen on, or says "2 apps". Nothing shows in the menu bar.
+  - The entry: "Control Center: screen kept on (to try)" and "(to choose)", group Prototypes/Desktop, kit/t868-sign at b305ca2e8, the first of the two ways.
+  - The values: the tile is on while an app or the person's own hour keeps the screen on. A press stops every app and ends the hour; the next press allows the apps again. The chevron, there only while an app asks, opens a menu: For 1 hour, each app with a check mark while it keeps the screen on, Display Settings.
+  - Next: the second way and the first round's sign go from the branch, and the checks are written.
+- 2026-12-27T01:34Z preview: canvas kit/t868-sign: Control Center: screen kept on (to try); Control Center: screen kept on
+- 2026-12-27T01:34Z The branch holds only the chosen design now: kit/t868-sign, 402a3074f.
+  - The second way and the first round's sign in the menu bar are removed. The entries are "Control Center: screen kept on" (each case) and "Control Center: screen kept on (to try)".
+  - Checked: the type check passes, and the pictures of both entries were looked at. The press check was not run again: it was green on the same tile before the removal (gh-51926039146).
+  - Waiting for the coordinator's word on building the real tile in the Control Center that is on main.
+- 2026-12-27T01:36Z assigned: t868-tile
+- 2026-12-27T01:36Z The coordinator's order: the tile is built now on the Control Center that is on main, with the hour in the same landing. D241 has the owner's choice as a refinement.
+- 2026-12-27T01:36Z t868-tile starts the tile for the real desktop on kit/t868-tile (from origin/main d5cee99cd): the Keep Awake tile over the compositor's awake list, and "For 1 hour" kept by the compositor.

@@ -5,7 +5,7 @@ status: in-progress
 owner: t1744-answers
 area: kit
 created: 2026-12-27
-updated: 2026-12-27T00:21Z
+updated: 2026-12-27T01:31Z
 blocked: Read and accepted at c978fc325; joins the thirty-fifth build. The last item waits for OS to run the rebuilt trial file on a built system.
 parent: T1744
 ---
@@ -41,3 +41,4 @@ The rule: a write that fails is no end. What is there to read is read first and 
 - 2026-12-27T00:21Z checked: A call of which nothing was taken and which got no answer ends as not sent, never as not known
 - 2026-12-27T00:21Z checked: A call that was taken whole and whose connection closed without an answer still ends as not known
 - 2026-12-27T00:21Z blocked: Read and accepted at c978fc325; joins the thirty-fifth build. The last item waits for OS to run the rebuilt trial file on a built system.
+- 2026-12-27T01:31Z On main (bdbc2b254). The last item waits for the base's rerun of the trial on a built system.
