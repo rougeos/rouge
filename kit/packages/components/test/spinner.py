@@ -96,7 +96,7 @@ def samples(a, folder, seconds):
     end, taken = time.time() + seconds, []
     while time.time() < end:
         taken.append(shoot(a, folder, f"sample-{len(taken)}"))
-        time.sleep(0.05)
+        time.sleep(0.2)
     return [read(path, box) for path in taken]
 
 
