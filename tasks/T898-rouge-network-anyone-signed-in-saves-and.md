@@ -5,7 +5,7 @@ status: in-progress
 owner: os-coordinator
 area: os
 created: 2026-12-23
-updated: 2026-12-27T02:43Z
+updated: 2026-12-27T02:58Z
 parent: T197
 ---
 
@@ -74,3 +74,4 @@ The setup user of a new computer uses the same service (T863).
 - 2026-12-27T02:39Z The interface says that the file's folder is there from the computer's start and stays while the service is away, as promised to Kit (T1897). NW8 will check it: the service killed with ABRT, the folder keeps its owner and mode, the file is gone until the service is back.
 - 2026-12-27T02:43Z rouge-apps reads from our file whether data costs, and its errand to NetworkManager is gone. Since T897's rules that errand gets no answer, so updates would come over a phone's connection: the two have to land together, or this first.
   - 117 of its tests pass on the build machine, one of them new. Not pushed.
+- 2026-12-27T02:58Z The service's skeleton is read and accepted: the socket and who may call, the messages, the file, the locked unit. It waits in the branch for the part that joins networks, which comes after the trial with virtual radios.

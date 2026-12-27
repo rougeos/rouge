@@ -5,7 +5,7 @@ status: in-progress
 owner: os-coordinator
 area: os
 created: 2026-12-27
-updated: 2026-12-27T02:49Z
+updated: 2026-12-27T02:58Z
 parent: T1887
 ---
 
@@ -29,3 +29,7 @@ Only the test machines change. What an app of a person's leaves behind when it c
 - 2026-12-27T01:15Z Started on base/test-stacks: reading why no stack is kept today.
 - 2026-12-27T01:20Z Code on base/test-stacks: G7's machine reports each crashed program's stack and build ids, cores of our apps and shell pieces beside the results. A trial run with two forced crashes is pushed.
 - 2026-12-27T02:49Z Trial run 52037279472: a crashed Node app leaves its core beside the results (4 MB); one Node app got neither stack nor core, and Node got no stack. Cause not known. Diagnostics and the G7 check are on the branch, not yet run. Trial commit taken out.
+- 2026-12-27T02:58Z On a real computer a crash of an app of ours leaves its whole stack: tried on the test PC with Files, and with Node alone.
+  - In the tests' desktop machine the core does not fit into its small disk in memory, so the stack or the core is missing there. The tests get room for it.
+  - Added: the last step of that test makes one app crash and checks that its stack and core are there.
+  - Asked of Kit: to keep the names of the framework's module apart when it is built, so that its frames can be read.

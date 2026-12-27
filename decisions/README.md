@@ -261,6 +261,8 @@ Run `python3 tools/decisions` before you commit a record. It names each record w
 | [D435](D435-an-environments-programs-never-read-the-clipboard.md) | A program in a dev environment never reads what was copied by itself; an app with a window pastes after a press | decided | 2026-12-27 |
 | [D436](D436-accessories-are-set-up-in-settings.md) | Accessories can be customized in Settings, first those that lack good support on Linux | decided | 2026-12-27 |
 | [D437](D437-an-agent-uses-the-persons-apps-without-disturbing.md) | An agent uses the person's own apps, signed in, on a desktop of its own that nobody sees, and never disturbs the person | decided | 2026-12-27 |
+| [D438](D438-a-kernel-rule-of-ours-keeps-downloaded-programs-from-running.md) | A small rule of ours, loaded by the unchanged kernel, keeps downloaded programs from running | decided | 2026-12-27 |
+| [D439](D439-an-app-that-opens-the-camera-directly-waits-for-the-answer.md) | An app that opens the camera directly is held until the person answers, and closed when the yes is taken back | decided | 2026-12-27 |
 
 ### App state and integrations
 
