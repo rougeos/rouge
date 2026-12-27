@@ -3461,13 +3461,21 @@ arm64 on pushes to `main` and `kit/` branches that touch this folder, and on x86
 and in a run that `kit/tests/tools/ci desktop` starts (T990); on a branch, a first job of
 a few seconds ends the run when the branch changes nothing of the workflow's paths against `main`
 (a merge of `main` brings other parts' files into a push; T375). The toolchain is
-`rust-toolchain.toml`'s, the same as `kit/`'s. It is four jobs side by side, each building for
-itself and running one part of the check (`--shard K/N`, the job's place in the matrix), and the
-same four on x86_64; the unit
-tests, clippy and the cursor theme's check run in the first. A green run gives its verdict in 10 to
-12 minutes when runners are free (run 51417908541 on 2026-12-23; about 7 when the four parts were
-made, T365). Both architectures pass the same 4,880 checks, in 691 to 756 s a job on x86_64 and 710
-to 783 s on arm64 (`main`'s first run with both, 51491335189, on 2026-12-24). A new step's time is
+`rust-toolchain.toml`'s, the same as `kit/`'s. For each processor type one job builds the programs and
+hands them on as an artifact, and eight jobs side by side take them and each run one part of the check
+(`--shard K/N`, the job's place in the matrix; T2128). The unit tests, clippy and the cursor theme's check
+are a job of their own, which no part waits for. A green run gives its verdict in 13 minutes when runners
+are free (12 min 56 s and 13 min 25 s, runs 52142566336 and 52139609414 on 2026-12-27; 14 min 50 s in
+52145199835, whose jobs waited for runners): the build about 3 minutes, a part 8 to 10. Four parts that
+each built for themselves took 23 (run 52132740676). Both architectures pass the same 8,272 lines.
+
+**A wait for the clients** (`caught_up`): where a step has nothing of its own to wait for, it asks each
+probe to `sync` (it has then taken all the compositor told it, and the compositor has its answers) and
+waits until the compositor has no frame `due`, because a headless `picture` is the last frame drawn and
+not one drawn for the asking. A pause stays where something happens by the compositor's clock, or where
+nothing may happen for a stretch.
+
+A new step's time is
 printed by the check: add it to `STEP_SECONDS` so that the parts stay even. Before a part's first step on a renderer, the check starts the compositor once on it, draws
 a window and then a background over the whole output, and takes a picture of each (it checks
 nothing): llvmpipe's first start takes seconds, and the first frame of a buffer that covers the

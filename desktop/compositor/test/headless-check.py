@@ -26676,7 +26676,7 @@ def touchpad_replay(renderer, target, work):
     the log before the probe had read it). `log-stop` ends with a roundtrip
     too, so each log holds every event sent before it.
 
-    Not in the four parts: its tools are built in their own workspace, by the
+    Not in the parts: its tools are built in their own workspace, by the
     workflow's touchpad job, which runs this step by name (`--only
     touchpad_replay --touchpad-target DIR`)."""
     tools = TOUCHPAD_TARGET[0]
@@ -30949,7 +30949,7 @@ def window_align(renderer, target, work):
 
 # Steps run only when named with --only: their tools are built by a job of
 # their own (the workflow's touchpad job builds desktop/touchpad and runs
-# touchpad_replay), so the four parts do not count or run them.
+# touchpad_replay), so the parts do not count or run them.
 ASKED = [touchpad_replay, dialogs_cost]
 TOUCHPAD_TARGET = [os.path.join("..", "touchpad", "target", "checked")]
 
