@@ -58,14 +58,20 @@ const APPS: readonly { value: Apps; label: string }[] = [
   { value: "gone", label: "Five, one since removed" },
 ];
 
+const EVERY: readonly { design: AppsOfferDesign; controls: "hover" | "shown"; title: string }[] = [
+  { design: "buttons", controls: "hover", title: "2. At rest" },
+  { design: "buttons", controls: "shown", title: "2. Under the pointer" },
+  { design: "icons", controls: "shown", title: "3. Mine" },
+];
+
 const NOTES: Readonly<Record<Show, string>> = {
   bar: "1. As D242 words it: an item in the bar with a menu, and nothing else. It stays until one of the two is chosen, 7 days at most, then it goes without a word. On the locked screen and at sign-in: nothing.",
-  banner: "2. Our notice: a banner once, 6 s, then it waits in the column, 7 days at most. Its two buttons show under the pointer or with the keyboard, as every notice's do; this picture shows them. No name of an app. On the locked screen and at sign-in: nothing.",
+  banner: "2. Our notice: a banner once, 6 s, then it waits in the column, 7 days at most. Its two buttons show under the pointer or with the keyboard, as every notice's do, and lie over half of the words; this picture shows them. No name of an app. On the locked screen and at sign-in: nothing.",
   column: "2. The same notice in the column the clock opens, where it stays until answered, 7 days at most. The clock has the mark of a notice not yet seen until the column is opened.",
   mine: "3. The same notice, with the apps' icons and the two buttons always in sight: it asks a question, so its answers should show without the pointer. Icons, no names. Not Now only puts it away. On the locked screen and at sign-in: nothing.",
   mineColumn: "3. After Not Now, or once the banner has gone: the offer waits in the column the clock opens, 7 days at most. Clearing it there (the close control, or Clear All) is what ends it.",
   after: "1 and 2 after Not Now, and all three after 7 days: the offer is gone, and nothing is left in the bar or the column. Each app still opens from the dock as ever, its windows where they were.",
-  every: "Each case, both designs. With one of five removed since, four are offered and one line says so. Where every one has been removed, there is no offer at all.",
+  every: "Each case, both notices. With one of five removed since, four are offered and one line says so. Where every one has been removed, there is no offer at all.",
   questions: "The box is ticked each time the question opens. Not ticked: the next sign-in starts with an empty desktop, and nothing is offered. With the setting off, the question has no box.",
   setting: "In Settings, under General, in a group for apps. Settings tells the desktop's own program, which keeps the value and tells the compositor; Settings never speaks to the compositor.",
 };
@@ -216,8 +222,9 @@ const Screen: FC<{ readonly show: Show; readonly offer: Offer }> = props => {
             layout="bar-and-dock"
             initialFocus={null}
             hasWindows={false}
+            isDockIdle
             barFrame={frame}
-            statusStart={show === "bar" ? <AppsOfferStatus count={offer.count} gone={offer.gone} isInitiallyOpen testID="offer-status" onOpen={noop} onDismiss={noop} /> : undefined}
+            statusStart={show === "bar" ? <Preview><AppsOfferStatus count={offer.count} gone={offer.gone} isInitiallyOpen testID="offer-status" onOpen={noop} onDismiss={noop} /></Preview> : undefined}
             clock={{ isOpen, isDoNotDisturb: false, hasControls: true, onPress: noop }}
             crop={{ width: WIDTH, isOpen, screenWidth: W, screenHeight: H, panel, onDesktopPress: noop }}
             testID="offer-desktop"
@@ -232,12 +239,13 @@ const Screen: FC<{ readonly show: Show; readonly offer: Offer }> = props => {
 /** Each case as a banner, the two designs side by side. */
 const Every: FC = () => (
   <Cases role="none">
-    {(["buttons", "icons"] as const).map(design => (
-      <Ground key={design} role="none">
+    {EVERY.map(({ design, controls, title }) => (
+      <Ground key={title} role="none">
+        <Caption>{title}</Caption>
         {APPS.map(apps => (
           <Column key={apps.value} className="gap-1" role="none">
             <Caption>{apps.label}</Caption>
-            <AppsOfferCard design={design} {...OFFERS[apps.value]} place="banner" controls="shown" testID={`every-${design}-${apps.value}`} onOpen={noop} onDismiss={noop} />
+            <AppsOfferCard design={design} {...OFFERS[apps.value]} place="banner" controls={controls} testID={`every-${design}-${controls}-${apps.value}`} onOpen={noop} onDismiss={noop} />
           </Column>
         ))}
       </Ground>

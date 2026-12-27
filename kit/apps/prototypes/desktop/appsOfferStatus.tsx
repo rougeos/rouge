@@ -5,6 +5,7 @@ import type { FC } from "react";
 import { IconButton, Menu, type MenuEntry } from "@rouge-kit/components";
 import { rotateCcwClock } from "@rouge-kit/icons";
 import { plural, t } from "@rouge-kit/intl";
+import { tiwi } from "@rouge-kit/style";
 
 //
 // Props.
@@ -18,6 +19,15 @@ interface AppsOfferStatusProps {
   readonly onOpen: () => void;
   readonly onDismiss: () => void;
 }
+
+//
+// Style.
+//
+
+// The item's own ink on the black bar, whatever the screen's appearance; the menu keeps the screen's.
+const OnBar = tiwi.view`
+  text-white/90
+`;
 
 //
 // Component.
@@ -39,7 +49,11 @@ export const AppsOfferStatus: FC<AppsOfferStatusProps> = props => {
       align="end"
       isInitiallyOpen={isInitiallyOpen}
       testID={testID}
-      trigger={<IconButton label={t`Apps you had open`} icon={rotateCcwClock} size="small" isBare testID={`${testID}-item`} />}
+      trigger={(
+        <OnBar role="none" appearance="dark">
+          <IconButton label={t`Apps you had open`} icon={rotateCcwClock} size="small" isBare testID={`${testID}-item`} />
+        </OnBar>
+      )}
       onAction={value => (value === "open" ? onOpen() : onDismiss())}
     />
   );

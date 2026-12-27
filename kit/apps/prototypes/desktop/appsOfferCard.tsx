@@ -78,7 +78,8 @@ export const AppsOfferCard: FC<AppsOfferCardProps> = props => {
   const { design, count, gone, place, controls, testID, onOpen, onDismiss } = props;
   const title: Text = t`${plural(count, { one: "Open the app you had?", other: "Open the # apps you had?" })}`;
   const lead: Text = t`${plural(count, { one: "It was not opened by itself this time. Nothing is lost.", other: "They were not opened by themselves this time. Nothing is lost." })}`;
-  const body: Text = gone > 0 ? t`${lead} ${plural(gone, { one: "One app has since been removed.", other: "# apps have since been removed." })}` : lead;
+  // Two lines at most: where an app is gone, saying so takes the place of the why.
+  const body: Text = gone > 0 ? t`Nothing is lost. ${plural(gone, { one: "One app has since been removed.", other: "# apps have since been removed." })}` : lead;
   const open: Text = t`${plural(count, { one: "Open the App You Had", other: "Open the Apps You Had" })}`;
   const hasIcons = design === "icons";
 

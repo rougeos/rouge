@@ -86,6 +86,7 @@ interface CropColumnProps {
 }
 
 interface AppButtonProps {
+  readonly isIdle?: boolean;
   readonly app: AppId;
   readonly kind: "dock" | "taskbar";
   readonly isFocused: boolean;
@@ -147,6 +148,8 @@ export interface DesktopProps {
   readonly statusEnd?: ReactNode;
   /** Previews only: an item drawn before the status items, at the bar's end (T1806's offer). */
   readonly statusStart?: ReactNode;
+  /** Previews only: no app runs, so the dock has no dots (T1806). */
+  readonly isDockIdle?: boolean;
   /** The clock opens a panel (T203); without it, the clock is text, as before. */
   readonly clock?: DesktopClock;
   /** With the black bar: the area cropped for a panel on the black (T225); without it, as before. */
@@ -629,13 +632,13 @@ const CropColumn: FC<CropColumnProps> = props => {
 };
 
 const AppButton: FC<AppButtonProps> = props => {
-  const { app, kind, isFocused, onPress } = props;
+  const { app, kind, isFocused, isIdle, onPress } = props;
   const name = NAME[app];
   if (kind === "dock") {
     return (
       <DockItem role="none">
         <Tile label={name} testID={`desktop-${kind}-${app}`} $app={app} onPress={onPress}><Icon icon={ICON[app]} size={26} stroke={1.75} /></Tile>
-        <Dot role="none" $on />
+        <Dot role="none" $on={!isIdle} />
       </DockItem>
     );
   }
@@ -648,7 +651,7 @@ const AppButton: FC<AppButtonProps> = props => {
 };
 
 export const Desktop: FC<DesktopProps> = props => {
-  const { layout = "bar-and-dock", initialFocus = "messages", openMenu, showsFocusedOnly, barFrame, dockStart, hasDock = true, hasWindows = true, statusEnd, statusStart, clock, crop, wallpaper, isBarHidden, barMotion, windowsScale = 1, testID = "desktop" } = props;
+  const { layout = "bar-and-dock", initialFocus = "messages", openMenu, showsFocusedOnly, barFrame, dockStart, hasDock = true, hasWindows = true, statusEnd, statusStart, isDockIdle, clock, crop, wallpaper, isBarHidden, barMotion, windowsScale = 1, testID = "desktop" } = props;
   const isFrosted = useContext(Frost);
   const [focused, setFocused] = useState<AppId | null>(initialFocus);
   // Back to front.
@@ -732,7 +735,7 @@ export const Desktop: FC<DesktopProps> = props => {
         <DockRow role="none">
           <DockBox $frosted={isFrosted} role="toolbar" aria-label={strings.dock} testID={`${testID}-dock`}>
             {dockStart}
-            {APPS.map((a) => <AppButton key={a} app={a} kind="dock" isFocused={focused === a} onPress={() => focus(a)} />)}
+            {APPS.map((a) => <AppButton key={a} app={a} kind="dock" isIdle={isDockIdle} isFocused={focused === a} onPress={() => focus(a)} />)}
           </DockBox>
         </DockRow>
       ) : null}
