@@ -41,7 +41,9 @@ A format is one file in `src/formats/` with one type that implements `Format`
 
 `start` is called once, before the first picture. It gets the decoder's controls (`Abilities`) and
 the film's profile, size and depth. It returns the controls that open the decoder, or a `Refusal`.
-Refuse here all that can be known here.
+Refuse here all that can be known here. Among the controls is a sequence made from the film's size
+and depth alone: the decoder chooses its pictures' layout by it, and refuses it at once if the
+film is beyond it.
 
 `picture` is called for each picture. `Sent` holds libva's structures as bytes, none of them
 checked. It returns one `Request`, or several when the decoder takes one slice at a time.

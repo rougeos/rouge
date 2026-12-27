@@ -17,7 +17,8 @@ public headers of other projects:
 
 The media controller's and DMA-BUF's headers are not offered under a second
 licence. No line of them is here: the few calls we make were written from the
-kernel's documentation, named beside each one.
+kernel's documentation, named beside each one. The calls' numbers, which those
+pages do not print, are the interface's own.
 
 The licence texts:
 

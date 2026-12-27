@@ -11,6 +11,10 @@ pub mod hevc;
 pub trait Format: Send {
     /// Before the first picture: the settings that open the decoder, or a refusal. A player that
     /// is refused here goes on with the processor; one that is refused later may show nothing.
+    ///
+    /// Among the settings is a sequence made from the film's size and depth alone, as plain as the
+    /// format allows. The decoder chooses its pictures' layout by it, and refuses it now if the
+    /// film is beyond it. It is asked for surfaces too, before there is a film.
     fn start(&mut self, decoder: &Abilities, film: &Film) -> Result<Vec<Control>, Refusal>;
 
     /// One picture as the player sent it, as one or more requests for the kernel.

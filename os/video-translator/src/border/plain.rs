@@ -37,9 +37,9 @@ pub fn all_bytes<T: Writable>(values: &[T]) -> Vec<u8> {
 
 /// Declares structures that are only read (libva's: they have gaps between fields).
 macro_rules! readable {
-    ($($(#[$about:meta])* pub struct $name:ident { $(pub $field:ident: $kind:ty),* $(,)? })*) => { $(
+    ($($(#[$about:meta])* pub struct $name:ident { $($(#[$note:meta])* pub $field:ident: $kind:ty),* $(,)? })*) => { $(
         $(#[$about])* #[repr(C)] #[derive(Clone, Copy)]
-        pub struct $name { $(pub $field: $kind),* }
+        pub struct $name { $($(#[$note])* pub $field: $kind),* }
         const _: () = {
             const fn field<T: $crate::border::plain::Field>() {}
             $(field::<$kind>();)*
@@ -52,8 +52,8 @@ macro_rules! readable {
 
 /// Declares structures that are also written; one with a gap does not compile.
 macro_rules! writable {
-    ($($(#[$about:meta])* pub struct $name:ident { $(pub $field:ident: $kind:ty),* $(,)? })*) => { $(
-        $crate::border::plain::readable! { $(#[$about])* pub struct $name { $(pub $field: $kind),* } }
+    ($($(#[$about:meta])* pub struct $name:ident { $($(#[$note:meta])* pub $field:ident: $kind:ty),* $(,)? })*) => { $(
+        $crate::border::plain::readable! { $(#[$about])* pub struct $name { $($(#[$note])* pub $field: $kind),* } }
         const _: () = {
             const fn whole<T: $crate::border::plain::Whole>() {}
             $(whole::<$kind>();)*

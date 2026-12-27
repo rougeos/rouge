@@ -59,6 +59,7 @@ impl Format for Hevc {
         Ok(vec![
             control(HEVC_DECODE_MODE, &(mode as i32)),
             control(HEVC_START_CODE, &(start_code as i32)),
+            control(HEVC_SPS, &plain_sequence(film)),
         ])
     }
 
@@ -208,6 +209,23 @@ fn blocks(picture: &PictureParametersHevc) -> Result<(u32, u32), Fault> {
         count(picture.pic_width_in_luma_samples),
         count(picture.pic_height_in_luma_samples),
     ))
+}
+
+/// A sequence of the film's size and depth, in blocks of 64 down to 8, with no tool switched on.
+fn plain_sequence(film: &Film) -> HevcSps {
+    // Whole blocks of 8 (7.4.3.2.1); the film's limits keep this within 16 bits.
+    let side = |samples: u32| samples.next_multiple_of(8) as u16;
+    HevcSps {
+        pic_width_in_luma_samples: side(film.width),
+        pic_height_in_luma_samples: side(film.height),
+        bit_depth_luma_minus8: film.depth - 8,
+        bit_depth_chroma_minus8: film.depth - 8,
+        sps_max_dec_pic_buffering_minus1: 4,
+        log2_diff_max_min_luma_coding_block_size: 3,
+        log2_diff_max_min_luma_transform_block_size: 3,
+        chroma_format_idc: 1,
+        ..Default::default()
+    }
 }
 
 fn sequence(picture: &PictureParametersHevc, film: &Film) -> Result<HevcSps, Fault> {
@@ -882,6 +900,37 @@ mod tests {
         for end in 0..nal.len() {
             assert!(Header::read(&nal[..end], &picture, 1).is_err());
         }
+    }
+
+    #[test]
+    fn the_start_gives_a_sequence_of_the_films_size() {
+        let controls = [
+            HEVC_SPS,
+            HEVC_PPS,
+            HEVC_DECODE_PARAMS,
+            HEVC_DECODE_MODE,
+            HEVC_START_CODE,
+        ];
+        let decoder = crate::recording::decoder(&controls, 1);
+        let film = Film {
+            profile: PROFILE_HEVC_MAIN10,
+            width: 1918,
+            height: 1080,
+            depth: 10,
+        };
+        let opened = Hevc::default().start(&decoder, &film).unwrap();
+        let sps: HevcSps = read(&opened.iter().find(|it| it.id == HEVC_SPS).unwrap().value).unwrap();
+        assert_eq!(
+            (sps.pic_width_in_luma_samples, sps.pic_height_in_luma_samples),
+            (1920, 1080)
+        );
+        assert_eq!((sps.bit_depth_luma_minus8, sps.chroma_format_idc), (2, 1));
+        let deep = Film { depth: 12, ..film };
+        assert_eq!(Hevc::default().start(&decoder, &deep), Err(Refusal::Profile));
+        assert!(matches!(
+            Hevc::default().start(&Abilities::default(), &film),
+            Err(Refusal::Decoder(_))
+        ));
     }
 
     #[test]
