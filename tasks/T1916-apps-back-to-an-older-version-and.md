@@ -1,12 +1,11 @@
 ---
 id: T1916
 title: Apps: back to an older version and updated again while open, without an error
-status: in-progress
+status: done
 owner: t1138-app-names
 area: os
 created: 2026-12-27
-updated: 2026-12-27T08:51Z
-blocked: Lands on main with the tenth joint branch, whose last five test parts are running (52081250835).
+updated: 2026-12-27T08:56Z
 parent: T1642
 ---
 
@@ -37,3 +36,8 @@ It needs an app that stays open over a step back and a new update, so nobody mee
 - 2026-12-27T07:11Z checked: The second time the same build is set aside under a running app, the update ends well, tested on the image
 - 2026-12-27T07:11Z checked: The patch is a file of its own, and its row is on the list of what our patches would give back to Flatpak
 - 2026-12-27T08:51Z blocked: Lands on main with the tenth joint branch, whose last five test parts are running (52081250835).
+- 2026-12-27T08:56Z done
+
+## Result
+
+On main since 2026-12-27 (cea48e6ac). The second update to the same build under a running app ends well (F25 green in 52073455947). The patch is on the list of what we carry; whether it is reported is the owner's call.

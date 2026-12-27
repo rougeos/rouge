@@ -5,8 +5,8 @@ status: in-progress
 owner: t1138-app-names
 area: os
 created: 2026-12-24
-updated: 2026-12-27T08:51Z
-blocked: Lands on main with the tenth joint branch, whose last five test parts are running (52081250835).
+updated: 2026-12-27T08:56Z
+blocked: On main. Left: LibreOffice with a window, on the published image on the test PC.
 parent: T277
 ---
 
@@ -105,3 +105,4 @@ Lean: 1
 - 2026-12-27T07:11Z Run 52062606156: F9 passed (with F25 and F26). Red: F12 (expected list lacked the new mount point; test fixed, committed, not pushed) and S-C in the accounts stress part, which this branch does not touch.
 - 2026-12-27T07:17Z Accepted by the coordinator; lands with the tenth joint branch.
 - 2026-12-27T08:51Z blocked: Lands on main with the tenth joint branch, whose last five test parts are running (52081250835).
+- 2026-12-27T08:56Z blocked: On main. Left: LibreOffice with a window, on the published image on the test PC.

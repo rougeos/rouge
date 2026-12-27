@@ -5,8 +5,8 @@ status: in-progress
 owner: t1571-zstd
 area: os
 created: 2026-12-26
-updated: 2026-12-27T08:51Z
-blocked: Lands on main with the tenth joint branch, whose last five test parts are running (52081250835).
+updated: 2026-12-27T08:56Z
+blocked: On main. Left: main's own run publishes the first zstd image; then the two published images are read back, and a container is built on one with Podman and Docker.
 parent: T322
 ---
 
@@ -21,8 +21,8 @@ It waits for the joint branch, since the updater's guess of the room it needs ch
 ## Done when
 
 - [ ] The published images' layers are zstd, on both architectures
-- [ ] The updater asks for enough free room: its factor goes by the unpacked size, with a test
-- [ ] A computer with a gzip image updates to a zstd one and fetches only the layers that changed: seen in the update tests
+- [x] The updater asks for enough free room: its factor goes by the unpacked size, with a test
+- [x] A computer with a gzip image updates to a zstd one and fetches only the layers that changed: seen in the update tests
 - [ ] GHCR and the runner's own tools take them, and a container can be built on the published image with Podman and Docker
 
 ## Log
@@ -42,3 +42,6 @@ It waits for the joint branch, since the updater's guess of the room it needs ch
 - 2026-12-27T03:42Z Read and accepted (ea2f3d60f, local): the job that moved the lab's own tag goes, since the test PC follows the public signed image. The red check in the installer branch's lint was this branch's: it asked an older tool on the runner something that one cannot be asked. Repaired (c46ebe02c).
 - 2026-12-27T05:17Z blocked: In the ninth joint branch; its full run 52061671260 is under way. Then it is merged.
 - 2026-12-27T08:51Z blocked: Lands on main with the tenth joint branch, whose last five test parts are running (52081250835).
+- 2026-12-27T08:56Z checked: The updater asks for enough free room: its factor goes by the unpacked size, with a test
+- 2026-12-27T08:56Z checked: A computer with a gzip image updates to a zstd one and fetches only the layers that changed: seen in the update tests
+- 2026-12-27T08:56Z blocked: On main. Left: main's own run publishes the first zstd image; then the two published images are read back, and a container is built on one with Podman and Docker.

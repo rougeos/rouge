@@ -1,11 +1,11 @@
 ---
 id: T1876
 title: Installer: install into given partitions, also on a disk with 4096-byte sectors
-status: in-progress
+status: done
 owner: os-coordinator
 area: os
 created: 2026-12-27
-updated: 2026-12-27T08:33Z
+updated: 2026-12-27T08:56Z
 parent: T1619
 ---
 
@@ -105,3 +105,8 @@ It comes before the rest of T1619 because the Mac's first installation on its ow
 - 2026-12-27T08:33Z The tenth joint branch: full run 52073455947 has ended. 351 results green, one red (I1), which is the test's own fault: it counted the new lock file of an installation as a left-over folder. Repaired in 3130f9b84.
   - My start of that part by hand cancelled four parts of the same run (IC, IG, IS, GF). All five run again on the same images: 52081250835.
   - The workflow's group now tells parts started by hand from a run's own (on the eleventh branch).
+- 2026-12-27T08:56Z done
+
+## Result
+
+On main since 2026-12-27 (cea48e6ac). The installer takes given partitions beside another system, also with 4096-byte sectors; I15 green in 52081250835, with five power cuts. Not shown on a real disk or beside a real macOS: that is T1874's rehearsal.

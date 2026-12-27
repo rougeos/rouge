@@ -1,12 +1,11 @@
 ---
 id: T1783
 title: Installer: an unsigned registry image is refused before the erase
-status: in-progress
+status: done
 owner: t1571-zstd
 area: os
 created: 2026-12-26
-updated: 2026-12-27T08:51Z
-blocked: Lands on main with the tenth joint branch, whose last five test parts are running (52081250835).
+updated: 2026-12-27T08:56Z
 parent: T1558
 ---
 
@@ -22,7 +21,7 @@ The installation from the stick copies its own system and does not go through th
 
 ## Done when
 
-- [ ] An image the policy refuses leaves the disk untouched, with a unit test.
+- [x] An image the policy refuses leaves the disk untouched, with a unit test.
 
 ## Log
 
@@ -36,3 +35,9 @@ The installation from the stick copies its own system and does not go through th
   - The proof on an image is new in the update tests' I1: with a policy asking a signature of the test registry, rouge-install refuses the unsigned image before the erase, and the targets' disk hashes stay unchanged. It has not run yet. Committed on base/zstd-layers, not pushed.
 - 2026-12-27T05:17Z blocked: In the ninth joint branch; its full run 52061671260 is under way. Then it is merged.
 - 2026-12-27T08:51Z blocked: Lands on main with the tenth joint branch, whose last five test parts are running (52081250835).
+- 2026-12-27T08:56Z checked: An image the policy refuses leaves the disk untouched, with a unit test.
+- 2026-12-27T08:56Z done
+
+## Result
+
+On main since 2026-12-27 (cea48e6ac). An image the policy refuses is said before anything is written; test I1 shows the disk unchanged (52081250835).

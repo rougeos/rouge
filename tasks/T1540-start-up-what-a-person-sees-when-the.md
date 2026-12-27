@@ -5,8 +5,8 @@ status: in-progress
 owner: t054-fallback
 area: os
 created: 2026-12-25
-updated: 2026-12-27T08:51Z
-blocked: Lands on main with the tenth joint branch, whose last five test parts are running (52081250835).
+updated: 2026-12-27T08:56Z
+blocked: The owner's answer on the picture and on the address for help.
 waiting: the owner
 parent: T054
 ---
@@ -132,3 +132,5 @@ Lean: 1
 - 2026-12-27T03:06Z blocked: the eighth joint branch on main, then it lands with the ninth
 - 2026-12-27T05:17Z blocked: In the ninth joint branch; its full run 52061671260 is under way. Then it is merged.
 - 2026-12-27T08:51Z blocked: Lands on main with the tenth joint branch, whose last five test parts are running (52081250835).
+- 2026-12-27T08:56Z On main (cea48e6ac): the screen, its codes A to E and the entry in the start menu. The owner's look at the picture and the address is still asked.
+- 2026-12-27T08:56Z blocked: The owner's answer on the picture and on the address for help.

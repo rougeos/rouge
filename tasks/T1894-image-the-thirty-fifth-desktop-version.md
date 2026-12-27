@@ -1,12 +1,11 @@
 ---
 id: T1894
 title: Image: the thirty-fifth desktop version
-status: in-progress
+status: done
 owner: t1-pin-35
 area: os
 created: 2026-12-27
-updated: 2026-12-27T08:51Z
-blocked: Lands on main with the tenth joint branch, whose last five test parts are running (52081250835).
+updated: 2026-12-27T08:56Z
 ---
 
 ## Goal
@@ -23,7 +22,7 @@ Our image tests follow: those that press a shortcut, and those that count which 
 - [x] Image tests that press a shortcut in our own apps press the right key, and one test shows Command at work
 - [x] One image test signs out with an app open and finds it open again after the sign-in
 - [x] The Store's own way of telling whose catalogue it reads runs in F14 with the results Apps expects (T1869)
-- [ ] A full run is green
+- [x] A full run is green
 
 ## Log
 
@@ -50,3 +49,9 @@ Our image tests follow: those that press a shortcut, and those that count which 
 - 2026-12-27T07:02Z In the tenth joint branch (1b3937a52), whose full run 52072405472 has begun. It lands on main when that run is read and green.
 - 2026-12-27T07:02Z blocked: Waits for the full run of the tenth joint branch; the thirty-seventh version (T1966) goes in with it.
 - 2026-12-27T08:51Z blocked: Lands on main with the tenth joint branch, whose last five test parts are running (52081250835).
+- 2026-12-27T08:56Z checked: A full run is green
+- 2026-12-27T08:56Z done
+
+## Result
+
+On main since 2026-12-27 (cea48e6ac). The thirty-seventh version replaced it before it landed; what it asked for is in it. Full run 52073455947, with its one red test repaired and run again (52081250835).
