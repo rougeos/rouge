@@ -25,7 +25,7 @@
 
 @utility guide-book {
   background: var(--paper);
-  perspective: 2200px;
+  perspective: 5200px;
   perspective-origin: 50% 50%;
   box-shadow:
     0 1px 0 var(--cut), 0 2px 0 var(--stock), 0 3px 0 var(--cut),
@@ -139,61 +139,66 @@
 
 @keyframes guide-shadow-lift {
   0% {
-    opacity: 0.42;
+    opacity: 0.88;
+    transform: scaleX(1);
   }
-  65% {
-    opacity: 0;
+  58% {
+    opacity: 0.16;
+    transform: scaleX(0.42);
   }
   100% {
     opacity: 0;
+    transform: scaleX(0.2);
   }
 }
 
 @keyframes guide-shadow-land {
   0% {
     opacity: 0;
+    transform: scaleX(0.2);
   }
-  38% {
+  34% {
+    opacity: 0;
+    transform: scaleX(0.28);
+  }
+  64% {
+    opacity: 0.78;
+    transform: scaleX(0.88);
+  }
+  100% {
+    opacity: 0;
+    transform: scaleX(1);
+  }
+}
+
+@keyframes guide-book-open {
+  0% {
+    opacity: 0.78;
+    transform: scale(0.972, 0.992) translateY(4px);
+  }
+  100% {
+    opacity: 1;
+    transform: scale(1, 1) translateY(0);
+  }
+}
+
+@keyframes guide-book-close {
+  0% {
+    opacity: 0.82;
+    transform: scale(0.98, 0.992) translateY(3px);
+  }
+  100% {
+    opacity: 1;
+    transform: scale(1, 1) translateY(0);
+  }
+}
+
+@keyframes guide-spine-bloom {
+  0% {
     opacity: 0;
   }
-  68% {
-    opacity: 0.28;
-  }
-  100% {
-    opacity: 0;
-  }
-}
-
-@keyframes guide-open-start {
-  0% {
-    opacity: 0.72;
-    transform: rotateY(calc(34deg * var(--turn-dir, 1)));
-  }
   100% {
     opacity: 1;
-    transform: rotateY(0deg);
-  }
-}
-
-@keyframes guide-open-end {
-  0% {
-    opacity: 0.84;
-    transform: rotateY(calc(-10deg * var(--turn-dir, 1)));
-  }
-  100% {
-    opacity: 1;
-    transform: rotateY(0deg);
-  }
-}
-
-@keyframes guide-close-cover {
-  0% {
-    opacity: 0.76;
-    transform: rotateY(calc(-32deg * var(--turn-dir, 1)));
-  }
-  100% {
-    opacity: 1;
-    transform: rotateY(0deg);
   }
 }
 
@@ -322,80 +327,86 @@
 }
 
 @utility guide-shadow-lift-end {
+  transform-origin: left center;
   background: linear-gradient(
     90deg,
-    light-dark(rgb(24 16 4 / 0.28), rgb(0 0 0 / 0.62)),
-    light-dark(rgb(24 16 4 / 0.1), rgb(0 0 0 / 0.26)) 28%,
-    transparent 65%
+    light-dark(rgb(24 16 4 / 0.32), rgb(0 0 0 / 0.68)),
+    light-dark(rgb(24 16 4 / 0.14), rgb(0 0 0 / 0.34)) 34%,
+    transparent 76%
   );
+  &:dir(rtl) {
+    transform-origin: right center;
+  }
   @media (prefers-reduced-motion: no-preference) {
     animation: guide-shadow-lift var(--turn-duration) var(--turn-ease) both;
   }
 }
 
 @utility guide-shadow-lift-start {
+  transform-origin: right center;
   background: linear-gradient(
     270deg,
-    light-dark(rgb(24 16 4 / 0.28), rgb(0 0 0 / 0.62)),
-    light-dark(rgb(24 16 4 / 0.1), rgb(0 0 0 / 0.26)) 28%,
-    transparent 65%
+    light-dark(rgb(24 16 4 / 0.32), rgb(0 0 0 / 0.68)),
+    light-dark(rgb(24 16 4 / 0.14), rgb(0 0 0 / 0.34)) 34%,
+    transparent 76%
   );
+  &:dir(rtl) {
+    transform-origin: left center;
+  }
   @media (prefers-reduced-motion: no-preference) {
     animation: guide-shadow-lift var(--turn-duration) var(--turn-ease) both;
   }
 }
 
 @utility guide-shadow-land-start {
+  transform-origin: right center;
   background: linear-gradient(
     270deg,
-    light-dark(rgb(24 16 4 / 0.24), rgb(0 0 0 / 0.56)),
-    light-dark(rgb(24 16 4 / 0.08), rgb(0 0 0 / 0.22)) 28%,
-    transparent 65%
+    light-dark(rgb(24 16 4 / 0.28), rgb(0 0 0 / 0.62)),
+    light-dark(rgb(24 16 4 / 0.12), rgb(0 0 0 / 0.3)) 34%,
+    transparent 76%
   );
+  &:dir(rtl) {
+    transform-origin: left center;
+  }
   @media (prefers-reduced-motion: no-preference) {
     animation: guide-shadow-land var(--turn-duration) var(--turn-ease) both;
   }
 }
 
 @utility guide-shadow-land-end {
+  transform-origin: left center;
   background: linear-gradient(
     90deg,
-    light-dark(rgb(24 16 4 / 0.24), rgb(0 0 0 / 0.56)),
-    light-dark(rgb(24 16 4 / 0.08), rgb(0 0 0 / 0.22)) 28%,
-    transparent 65%
+    light-dark(rgb(24 16 4 / 0.28), rgb(0 0 0 / 0.62)),
+    light-dark(rgb(24 16 4 / 0.12), rgb(0 0 0 / 0.3)) 34%,
+    transparent 76%
   );
+  &:dir(rtl) {
+    transform-origin: right center;
+  }
   @media (prefers-reduced-motion: no-preference) {
     animation: guide-shadow-land var(--turn-duration) var(--turn-ease) both;
   }
 }
 
-@utility guide-open-start {
-  transform-origin: right center;
-  &:dir(rtl) {
-    transform-origin: left center;
-  }
+@utility guide-book-open {
+  transform-origin: center center;
   @media (prefers-reduced-motion: no-preference) {
-    animation: guide-open-start var(--turn-duration) var(--turn-ease) both;
+    animation: guide-book-open 320ms var(--turn-ease) both;
   }
 }
 
-@utility guide-open-end {
-  transform-origin: left center;
-  &:dir(rtl) {
-    transform-origin: right center;
-  }
+@utility guide-book-close {
+  transform-origin: center center;
   @media (prefers-reduced-motion: no-preference) {
-    animation: guide-open-end var(--turn-duration) var(--turn-ease) both;
+    animation: guide-book-close 300ms var(--turn-ease) both;
   }
 }
 
-@utility guide-close-cover {
-  transform-origin: left center;
-  &:dir(rtl) {
-    transform-origin: right center;
-  }
+@utility guide-spine-bloom {
   @media (prefers-reduced-motion: no-preference) {
-    animation: guide-close-cover 320ms var(--turn-ease) both;
+    animation: guide-spine-bloom 320ms var(--turn-ease) both;
   }
 }
 

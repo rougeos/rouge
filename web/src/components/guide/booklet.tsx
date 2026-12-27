@@ -171,6 +171,12 @@ const Book = tiwi.div`
   relative
   flex
   max-[60rem]:overflow-x-clip
+  ${{
+    motion: {
+      open: `guide-book-open`,
+      close: `guide-book-close`,
+    },
+  }}
 `
 
 const Tabs = tiwi.nav`
@@ -232,6 +238,9 @@ const Spine = tiwi.div`
   hidden
   w-[10%]
   min-[60rem]:block
+  ${{
+    bloom: `guide-spine-bloom`,
+  }}
 `
 
 const Leaf = tiwi.div`
@@ -243,9 +252,6 @@ const Leaf = tiwi.div`
       min-[60rem]:block
     `,
     motion: {
-      openStart: `guide-open-start`,
-      openEnd: `guide-open-end`,
-      closeCover: `guide-close-cover`,
       singleReveal: `guide-single-reveal`,
     },
   }}
@@ -532,7 +538,11 @@ export const Booklet: FC = () => {
           </Shortcuts>
           <ChapterMenu onTurn={turnTo} />
         </Utility>
-        <Book data-turn-kind={turn?.kind}>
+        <Book
+          $motion={isOpening ? 'open' : isClosing ? 'close' : undefined}
+          data-turn-kind={turn?.kind}
+          onAnimationEnd={isOpening || isClosing ? handleTurnAnimationEnd : undefined}
+        >
           <Tabs aria-label={t('guide.chapters')}>
             {CHAPTERS.map((entry, index) => (
               <Tab
@@ -551,11 +561,7 @@ export const Booklet: FC = () => {
           {!isCover && <Edge $side="start" />}
           <Edge $side="end" />
           {isCover ? (
-            <Leaf
-              key={isClosing && turn !== undefined ? `cover-${turn.id}` : 'cover'}
-              $motion={isClosing ? 'closeCover' : isSingleForward ? 'singleReveal' : undefined}
-              onAnimationEnd={isClosing ? handleTurnAnimationEnd : undefined}
-            >
+            <Leaf $motion={isSingleForward ? 'singleReveal' : undefined}>
               <LeafContent>
                 {renderPageContent(mobileBasePage, turnTo)}
               </LeafContent>
@@ -563,19 +569,16 @@ export const Booklet: FC = () => {
           ) : (
             <>
               <Leaf
-                key={isOpening && turn !== undefined ? `open-start-${turn.id}` : 'spread-start'}
                 $other={isStartHiddenOnMobile}
-                $motion={isOpening ? 'openStart' : isSingleForward && !isStartHiddenOnMobile ? 'singleReveal' : undefined}
-                onAnimationEnd={isOpening ? handleTurnAnimationEnd : undefined}
+                $motion={isSingleForward && !isStartHiddenOnMobile ? 'singleReveal' : undefined}
               >
                 <LeafContent>
                   <GuidePage number={startNumber} onTurn={turnTo} />
                 </LeafContent>
               </Leaf>
               <Leaf
-                key={isOpening && turn !== undefined ? `open-end-${turn.id}` : 'spread-end'}
                 $other={isEndHiddenOnMobile}
-                $motion={isOpening ? 'openEnd' : isSingleForward && !isEndHiddenOnMobile ? 'singleReveal' : undefined}
+                $motion={isSingleForward && !isEndHiddenOnMobile ? 'singleReveal' : undefined}
               >
                 <LeafContent>
                   <GuidePage number={endNumber} onTurn={turnTo} />
@@ -583,7 +586,7 @@ export const Booklet: FC = () => {
               </Leaf>
             </>
           )}
-          {!isCover && <Spine />}
+          {!isCover && <Spine $bloom={isOpening} />}
           {turn !== undefined && (isSpreadForward || isSpreadBackward) && (
             <>
               <TurnShadow
