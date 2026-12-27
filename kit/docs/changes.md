@@ -27,6 +27,15 @@ Each entry says what changed, and one of:
 - **New**: something an app can start using.
 - **Note**: nothing to change; worth knowing.
 
+## 2026-12-27
+
+- **New: an app can be translated** (T1921). `kit-react intl extract | check | add | todo` makes
+  and checks `locales/<language>.json`; `kit.languages` in `package.json` says what the app ships
+  in; `KIT_LANG` tries any language there is a file for. German and Korean drafts are there for the
+  library and Files ([making-an-app.md](making-an-app.md), "Languages").
+- **Act, when an app declares a language: install the bundle's translations.** `kit-react build`
+  writes `dist/app.locales/` beside `dist/app.mjs`; whatever copies the bundle copies that too.
+
 ## 2026-12-26
 
 - **Note: after a sign-in, apps that were open are started again with no press** (T1806, D242).

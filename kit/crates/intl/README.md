@@ -81,7 +81,9 @@ its id as MF2:
 - A language is named by the shortest tag that means it: `pt` for the Portuguese of Brazil, `pt-PT`
   for that of Portugal, `zh` and `zh-Hant`.
 - The English of a domain (`en.json`) is needed only where another program shows its messages.
-- The tool that makes the catalogs is stage 4 of the plan.
+- `kit-react intl` makes the translation files, and a build compiles them to this form, one file a
+  language ([making-an-app.md](../../docs/making-an-app.md), "Languages"). No Rust program reads
+  an app's yet.
 
 ## Dates, lists and the rest
 
