@@ -242,7 +242,7 @@ class Person:
                              "KIT_ADDON": os.environ.get("KIT_ADDON") or os.path.join(KIT, "target", "addon", "kit_node_host.node"),
                              "KIT_SYSTEM_HELPER": "/nonexistent"},
                      "own": {RITA: {"bundle": RITA_BUNDLE, "folder": self.at("rita"),
-                                    "env": {"RESTORE_OUT": self.at("rita", "launches"), "RESTORE_ROWS": '["a"]', "RESTORE_OPEN": '["a"]',
+                                    "env": {"RESTORE_OUT": self.at("rita", "launches"), "RESTORE_ROWS": '["a"]', "RESTORE_OPEN": '["a"]', "RESTORE_ANOTHER": "1",
                                             "XDG_DATA_HOME": self.at("rita", RITA, "data"), "KIT_TRACE_WINDOW": "1"}}}}
             with open(self.at("given.json"), "w") as f:
                 json.dump(given, f)
