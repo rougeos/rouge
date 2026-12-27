@@ -3,7 +3,7 @@
 //! new. Nothing of it stays in memory: every call reads it.
 
 use crate::folder::{is_uuid, Account, Folders};
-use crate::messages::{is_app_id, Answer, App, Error, Kept, Origin, State, REVISION_MAX};
+use crate::messages::{is_app_id, Answer, App, Asked, Error, Kept, Origin, State, REVISION_MAX};
 use rouge_peer::state::{self, SaveError};
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, HashMap};
@@ -57,6 +57,9 @@ struct Person {
     folder: String,
     revision: u64,
     apps: BTreeMap<String, Words>,
+    /// What the dialog at a start was last about, for apps that are in `apps`.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    asked: BTreeMap<String, Asked>,
 }
 
 impl Person {
@@ -67,6 +70,9 @@ impl Person {
         }
         if !is_uuid(&p.folder) || p.revision > REVISION_MAX || !p.apps.keys().all(|id| is_app_id(id)) {
             return Err("a folder, a revision or an app's id that is none".into());
+        }
+        if !p.asked.iter().all(|(id, a)| p.apps.contains_key(id) && a.is_one()) {
+            return Err("an install or a build that is none".into());
         }
         Ok(p)
     }
@@ -127,13 +133,29 @@ impl Store {
         Ok((apps, p.revision))
     }
 
-    pub fn save(&self, uid: u32, app: &str, origin: Origin, answers: &[Answer], revision: Option<u64>, is_there: &dyn Fn() -> bool) -> Result<(App, u64), Error> {
+    #[allow(clippy::too_many_arguments)]
+    pub fn save(
+        &self,
+        uid: u32,
+        app: &str,
+        origin: Origin,
+        answers: &[Answer],
+        revision: Option<u64>,
+        asked: Option<Asked>,
+        is_there: &dyn Fn() -> bool,
+    ) -> Result<(App, u64), Error> {
         if !answers.iter().all(|a| self.words.contains(&a.word)) {
             return Err(Error::UnknownWord);
         }
         let p = self.change(uid, is_there, |p| {
             if revision.is_some_and(|r| r != p.revision) {
                 return Err(Error::Changed);
+            }
+            // What was said about an install that is gone says nothing of this.
+            if let (Some(new), Some(old)) = (&asked, p.asked.get(app)) {
+                if new.installation != old.installation {
+                    p.apps.remove(app);
+                }
             }
             let words = p.apps.entry(app.into()).or_default();
             for a in answers {
@@ -142,6 +164,9 @@ impl Store {
                     return Err(Error::AlreadyAsked);
                 }
                 words.insert(a.word.clone(), Said::new(a.yes, asked || origin != Origin::First));
+            }
+            if let Some(asked) = asked {
+                p.asked.insert(app.into(), asked);
             }
             if p.apps.len() > APPS_MAX || p.full_length() > FILE_MAX {
                 return Err(Error::Full);
@@ -154,6 +179,7 @@ impl Store {
     pub fn forget(&self, uid: u32, app: &str, is_there: &dyn Fn() -> bool) -> Result<(), Error> {
         self.change(uid, is_there, |p| {
             p.apps.remove(app);
+            p.asked.remove(app);
             Ok(())
         })
         .map(|_| ())
@@ -197,7 +223,7 @@ impl Store {
             .map_err(|e| failed(&format!("uid {uid}: the answers"), e))?;
         Ok(match kept {
             Some(p) if p.folder == folder => p,
-            other => Person { version: VERSION, folder, revision: other.map_or(0, |p| p.revision), apps: BTreeMap::new() },
+            other => Person { version: VERSION, folder, revision: other.map_or(0, |p| p.revision), apps: BTreeMap::new(), asked: BTreeMap::new() },
         })
     }
 
@@ -208,7 +234,7 @@ impl Store {
             let state = s.map_or(State::Unanswered, |s| if s.yes() { State::Yes } else { State::No });
             Kept { word: w.clone(), state, may_ask: !s.is_some_and(|s| s.asked()) }
         });
-        App { id: id.into(), words: words.collect() }
+        App { id: id.into(), words: words.collect(), asked: p.asked.get(id).cloned() }
     }
 
     /// Once, after the account service has named a caller: the files of
@@ -294,7 +320,7 @@ mod tests {
     }
 
     fn save(s: &Store, uid: u32, app: &str, origin: Origin, yes: bool, revision: Option<u64>) -> Result<u64, Error> {
-        let (app, revision) = s.save(uid, app, origin, &answer("notifications", yes), revision, &there)?;
+        let (app, revision) = s.save(uid, app, origin, &answer("notifications", yes), revision, None, &there)?;
         assert_eq!(app.words[0].state, if yes { State::Yes } else { State::No });
         Ok(revision)
     }
@@ -341,6 +367,47 @@ mod tests {
         assert_eq!(save(&s, ANN, MAPS, Origin::Settings, true, Some(9)), Err(Error::Changed));
     }
 
+    fn asked(installation: &str, digit: char) -> Asked {
+        Asked { installation: installation.into(), commit: digit.to_string().repeat(64) }
+    }
+
+    /// The dialog at a start: what it was about is kept with the answers, also
+    /// when there was nothing to answer.
+    #[test]
+    fn what_was_asked_about_is_kept() {
+        let s = store("asked");
+        let of = |id: &str| s.read(ANN, Some(id)).unwrap().0.remove(0);
+        let start = |id: &str, answers: &[Answer], about: Asked| s.save(ANN, id, Origin::First, answers, None, Some(about), &there).map(|(app, _)| app);
+        assert_eq!(start("org.x.Risk", &[], asked("1-1", 'a')).unwrap().asked, Some(asked("1-1", 'a')));
+        assert_eq!(s.read(ANN, None).unwrap().0, [of("org.x.Risk")]);
+        assert!(of("org.x.Risk").words.iter().all(|w| w.state == State::Unanswered && w.may_ask));
+        start(MAPS, &answer("files", true), asked("2-1", 'a')).unwrap();
+        // An update: the answers stay, and so they do through every other save.
+        start(MAPS, &answer("notifications", true), asked("2-1", 'b')).unwrap();
+        save(&s, ANN, MAPS, Origin::Alone, true, None).unwrap();
+        let app = of(MAPS);
+        assert_eq!((app.words[0].state, app.words[1].state, app.asked), (State::Yes, State::Yes, Some(asked("2-1", 'b'))));
+        s.forget(ANN, MAPS, &there).unwrap();
+        assert_eq!((of(MAPS).words[1].state, of(MAPS).asked), (State::Unanswered, None));
+    }
+
+    /// An app that was removed and installed again, by whatever program.
+    #[test]
+    fn another_install_has_no_old_answer() {
+        let s = store("install");
+        let start = |answers: &[Answer], about: Asked| s.save(ANN, MAPS, Origin::First, answers, None, Some(about), &there).unwrap().0;
+        // What was said before the first start is about this install.
+        save(&s, ANN, MAPS, Origin::Settings, true, None).unwrap();
+        assert_eq!(start(&answer("files", true), asked("1-1", 'a')).words[0].state, State::Yes);
+        let app = start(&[], asked("1-2", 'a'));
+        assert!(app.words.iter().all(|w| w.state == State::Unanswered && w.may_ask), "{app:?}");
+        assert_eq!(start(&answer("files", false), asked("1-3", 'a')).words[1].state, State::No);
+        // One that is refused changes nothing of the old.
+        assert_eq!(s.save(ANN, MAPS, Origin::First, &answer("network", true), None, Some(asked("1-4", 'a')), &there), Err(Error::UnknownWord));
+        assert_eq!(s.save(ANN, MAPS, Origin::First, &[], None, Some(asked("1-4", 'a')), &|| false), Err(Error::Failed));
+        assert_eq!(s.read(ANN, Some(MAPS)).unwrap().0[0].asked, Some(asked("1-3", 'a')));
+    }
+
     #[test]
     fn each_person_has_their_own() {
         let s = store("two");
@@ -358,7 +425,7 @@ mod tests {
         let s = store("word");
         let mut both = answer("notifications", true);
         both.extend(answer("network", true));
-        assert_eq!(s.save(ANN, MAPS, Origin::Alone, &both, None, &there), Err(Error::UnknownWord));
+        assert_eq!(s.save(ANN, MAPS, Origin::Alone, &both, None, None, &there), Err(Error::UnknownWord));
         assert_eq!(now(&s, ANN, MAPS), (State::Unanswered, true, 0));
         // One that a newer image kept stays, unseen, through a change.
         let file = s.dir.join("1000.json");
@@ -389,7 +456,11 @@ mod tests {
         save(&s, BOB, MAPS, Origin::Alone, true, None).unwrap();
         let file = s.dir.join("1000.json");
         let whole = |version: u32, app: &str, said: &str| format!(r#"{{"version":{version},"folder":"{ONE}","revision":1,"apps":{{"{app}":{{"notifications":"{said}"}}}}}}"#);
-        for bad in ["", "{", &whole(2, MAPS, "yes"), &whole(1, "../x.y", "yes"), &whole(1, MAPS, "maybe"), &whole(1, MAPS, "yes").replace(ONE, "x"), &" ".repeat(FILE_MAX + 1)] {
+        let with_asked = |app: &str, installation: &str| {
+            let asked = serde_json::to_string(&BTreeMap::from([(app, asked(installation, 'a'))])).unwrap();
+            whole(1, MAPS, "yes").replace(r#""apps""#, &format!(r#""asked":{asked},"apps""#))
+        };
+        for bad in ["", "{", &whole(2, MAPS, "yes"), &whole(1, "../x.y", "yes"), &whole(1, MAPS, "maybe"), &whole(1, MAPS, "yes").replace(ONE, "x"), &with_asked("org.x.Y", "1-1"), &with_asked(MAPS, "1"), &" ".repeat(FILE_MAX + 1)] {
             std::fs::write(&file, bad).unwrap();
             assert_eq!(s.read(ANN, None), Err(Error::Failed), "{bad:.80}");
             assert_eq!(save(&s, ANN, MAPS, Origin::Settings, true, None), Err(Error::Failed));
@@ -397,8 +468,10 @@ mod tests {
             assert_eq!(std::fs::read_to_string(&file).unwrap(), bad);
         }
         assert_eq!(now(&s, BOB, MAPS).0, State::Yes);
-        std::fs::write(&file, whole(1, MAPS, "yes")).unwrap();
-        assert_eq!(now(&s, ANN, MAPS), (State::Yes, true, 1));
+        for good in [whole(1, MAPS, "yes"), with_asked(MAPS, "1-1")] {
+            std::fs::write(&file, good).unwrap();
+            assert_eq!(now(&s, ANN, MAPS), (State::Yes, true, 1));
+        }
     }
 
     #[test]
@@ -419,14 +492,25 @@ mod tests {
         assert!(!here(1002) && here(BOB));
     }
 
+    fn longest() -> Asked {
+        Asked { installation: ["f".repeat(16), "f".repeat(16)].join("-"), commit: "f".repeat(64) }
+    }
+
     /// Ann's file with as many apps as it takes, each with every word. All ids
     /// have one length.
     fn filled(s: &Store, id: impl Fn(usize) -> String) -> usize {
         let all: Words = s.words.iter().map(|w| (w.clone(), Said::No)).collect();
-        let with = |n| Person { version: VERSION, folder: ONE.into(), revision: REVISION_MAX - 9, apps: (0..n).map(|i| (id(i), all.clone())).collect() };
+        let with = |n| Person {
+            version: VERSION,
+            folder: ONE.into(),
+            revision: REVISION_MAX - 9,
+            apps: (0..n).map(|i| (id(i), all.clone())).collect(),
+            asked: (0..n).map(|i| (id(i), longest())).collect(),
+        };
         let (none, two, three) = (with(0).full_length(), with(2).full_length(), with(3).full_length());
-        // Two apps have one comma between them.
-        let n = APPS_MAX.min((FILE_MAX - none + 1) / (three - two));
+        // The second list is there from the first app on, and two apps have a
+        // comma between them in each.
+        let n = APPS_MAX.min((FILE_MAX - none - r#","asked":{}"#.len() + 2) / (three - two));
         std::fs::write(s.dir.join("1000.json"), with(n).bytes()).unwrap();
         n
     }
@@ -434,12 +518,14 @@ mod tests {
     #[test]
     fn a_full_store_refuses_a_new_app_and_nothing_else() {
         for (name, id, most) in [
-            ("many", (|n| format!("org.example.App{n:03}")) as fn(usize) -> String, APPS_MAX),
-            ("long", |n| format!("a.{n:0253}"), 454),
+            ("many", (|n| format!("org.example.App{n:03}")) as fn(usize) -> String, 592),
+            ("long", |n| format!("a.{n:0253}"), 188),
         ] {
             let s = store(name);
             assert_eq!(filled(&s, id), most, "{name}");
-            assert_eq!(save(&s, ANN, &id(most), Origin::Alone, true, None), Err(Error::Full));
+            // One more, as the dialog at its first start keeps it.
+            let all: Vec<Answer> = s.words.iter().flat_map(|w| answer(w, true)).collect();
+            assert_eq!(s.save(ANN, &id(most), Origin::First, &all, None, Some(longest()), &there), Err(Error::Full));
             // Every answer can still be changed to its longest, and forgotten.
             save(&s, ANN, &id(0), Origin::Settings, true, None).unwrap();
             save(&s, ANN, &id(0), Origin::Settings, false, None).unwrap();
@@ -473,7 +559,7 @@ mod tests {
         let s = store("digits");
         let file = s.dir.join("1000.json");
         let none: Words = [("notifications".to_string(), Said::No)].into();
-        let mut p = Person { version: VERSION, folder: ONE.into(), revision: 9, apps: (0..715).map(|n| (format!("a.{n:0148}"), none.clone())).collect() };
+        let mut p = Person { version: VERSION, folder: ONE.into(), revision: 9, apps: (0..715).map(|n| (format!("a.{n:0148}"), none.clone())).collect(), asked: BTreeMap::new() };
         let last = |length: usize| format!("b.{}", "x".repeat(length - 2));
         // The longest id that is still taken makes the file exactly full.
         let longest = (3..=255).rev().find(|length| {
@@ -497,7 +583,7 @@ mod tests {
     fn nothing_changes_for_a_caller_that_has_gone() {
         let s = store("left");
         save(&s, ANN, MAPS, Origin::First, true, None).unwrap();
-        assert_eq!(s.save(ANN, MAPS, Origin::Settings, &answer("notifications", false), Some(1), &|| false), Err(Error::Failed));
+        assert_eq!(s.save(ANN, MAPS, Origin::Settings, &answer("notifications", false), Some(1), None, &|| false), Err(Error::Failed));
         assert_eq!(s.forget(ANN, MAPS, &|| false), Err(Error::Failed));
         assert_eq!(now(&s, ANN, MAPS), (State::Yes, true, 1));
     }

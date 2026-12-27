@@ -51,6 +51,7 @@ pub enum Call {
     List,
     Look { id: String, source: String },
     Access { id: String },
+    About { id: String },
     Refresh { source: String, more: bool },
     Change(Ask),
     Cancel { job: String },
@@ -209,6 +210,7 @@ fn call(method: &str, frame: &Frame) -> Result<Call, BadCall> {
         "List" => object::<Nothing>(parameters).map(|_| Call::List),
         "Look" => object::<AppOfSource>(parameters).and_then(|p| Ok(Call::Look { id: id(p.id)?, source: source(p.source)? })),
         "Access" => object::<OneApp>(parameters).and_then(|p| Ok(Call::Access { id: id(p.id)? })),
+        "About" => object::<OneApp>(parameters).and_then(|p| Ok(Call::About { id: id(p.id)? })),
         "Refresh" => object::<OneSource>(parameters).and_then(|p| Ok(Call::Refresh { source: source(p.source)?, more: frame.more == Some(true) })),
         "Install" => object::<OneBuild>(parameters).and_then(|p| {
             let commit = if is_commit(&p.commit) { Ok(p.commit) } else { Err(BadCall::Malformed) };
@@ -536,6 +538,49 @@ impl Serialize for AccessAnswer {
         m.serialize_entry("branch", &self.branch)?;
         m.serialize_entry("commit", &self.commit)?;
         or_missing!(m, "access" => self.access);
+        m.end()
+    }
+}
+
+/// Whether it is known who publishes an app.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Maker {
+    Ours,
+    Confirmed,
+    NotConfirmed,
+}
+
+#[derive(Debug, PartialEq, Eq)]
+pub struct AboutAnswer {
+    pub id: String,
+    pub name: Or<String>,
+    /// The name is the catalogue's, not the app's own.
+    pub is_listed: bool,
+    pub source: String,
+    /// The source's, if the image has it.
+    pub title: Or<String>,
+    pub maker: Maker,
+    pub publisher: Option<String>,
+    pub running: bool,
+}
+
+impl Serialize for AboutAnswer {
+    fn serialize<S: serde::Serializer>(&self, s: S) -> Result<S::Ok, S::Error> {
+        use serde::ser::SerializeMap;
+        let mut m = s.serialize_map(None)?;
+        m.serialize_entry("id", &self.id)?;
+        or_missing!(m, "name" => self.name);
+        if self.name.is_ok() {
+            m.serialize_entry("name_from", if self.is_listed { "source" } else { "app" })?;
+        }
+        m.serialize_entry("source", &self.source)?;
+        or_missing!(m, "title" => self.title);
+        m.serialize_entry("maker", &self.maker)?;
+        if let Some(publisher) = &self.publisher {
+            m.serialize_entry("publisher", publisher)?;
+        }
+        m.serialize_entry("running", &self.running)?;
         m.end()
     }
 }
@@ -902,6 +947,11 @@ mod tests {
         let what = |name: &str| Permission { kind: PermissionKind::Device, name: name.into(), level: None, only_if: vec![] };
         let folder = Permission { kind: PermissionKind::Folder, level: Some("read".into()), only_if: vec!["has-wayland".into()], ..what("~/x") };
         let gets = vec![Given { what: folder, from: From::Image, asked: false }];
+        let about = AboutAnswer { id: "a".into(), name: Ok("A".into()), is_listed: false, source: "s".into(), title: Err("unknown-source"), maker: Maker::NotConfirmed, publisher: None, running: false };
+        assert_eq!(
+            text(answer(&about, false).unwrap()),
+            r#"{"parameters":{"id":"a","name":"A","name_from":"app","source":"s","title_missing":"unknown-source","maker":"not_confirmed","running":false}}"#
+        );
         let access = AccessAnswer {
             id: "a".into(),
             place: Place::Image,
@@ -1094,6 +1144,16 @@ mod tests {
             commit: "c".into(),
             access: if is_given { Ok(permissions()) } else { Err("not-readable") },
         };
+        let about = |is_given: bool| AboutAnswer {
+            id: "a".into(),
+            name: if is_given { Ok("A".into()) } else { Err("not-given") },
+            is_listed: is_given,
+            source: "s".into(),
+            title: if is_given { Ok("S".into()) } else { Err("unknown-source") },
+            maker: Maker::Confirmed,
+            publisher: is_given.then(|| "a.b".into()),
+            running: true,
+        };
         let steps = [Step::Waiting, Step::Asking, Step::Fetching { percent: 1 }, Step::Done { changed: true }];
 
         let mut code: BTreeMap<String, BTreeMap<String, bool>> = BTreeMap::new();
@@ -1109,6 +1169,7 @@ mod tests {
         code.insert("List>".into(), seen(&[json(&list(true)), json(&list(false))]));
         code.insert("Look>".into(), seen(&[json(&look(true)), json(&look(false))]));
         code.insert("Access>".into(), seen(&[json(&access(true)), json(&access(false))]));
+        code.insert("About>".into(), seen(&[json(&about(true)), json(&about(false))]));
         code.insert("Refresh>".into(), seen(&steps.map(|s| json(&s))));
         code.insert("Other".into(), seen(&[json(&other(true)), json(&other(false))]));
         code.insert("Open".into(), seen(&[json(&open(true)), json(&open(false))]));
@@ -1121,10 +1182,11 @@ mod tests {
             code.insert(method.into(), seen(&[json(&Started { job: "1".into() })]));
         }
         code.insert("Cancel>".into(), seen(&[json(&Empty {})]));
-        let calls: [(&str, &[&str]); 12] = [
+        let calls: [(&str, &[&str]); 13] = [
             ("List", &[]),
             ("Look", &["id", "source"]),
             ("Access", &["id"]),
+            ("About", &["id"]),
             ("Refresh", &["source"]),
             ("Install", &["id", "source", "commit"]),
             ("Update", &["id", "installations?"]),
@@ -1157,6 +1219,7 @@ mod tests {
                 Call::List => "List",
                 Call::Look { .. } => "Look",
                 Call::Access { .. } => "Access",
+                Call::About { .. } => "About",
                 Call::Refresh { .. } => "Refresh",
                 Call::Change(Ask::Install { .. }) => "Install",
                 Call::Change(Ask::Update { .. }) => "Update",

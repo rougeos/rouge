@@ -149,6 +149,7 @@ pub fn work() -> Result<(), String> {
         Call::List => said(apps.list()),
         Call::Look { id, source } => said(apps.look(id, source)),
         Call::Access { id } => said(apps.access(id)),
+        Call::About { id } => said(apps.about(id)),
         // A word that cannot be said has nobody to hear it.
         Call::Refresh { source, .. } => match apps.refresh(source, &|percent| drop(say(&Said::Fetched(percent)))) {
             Ok(changed) => Said::Done(changed),
@@ -188,7 +189,7 @@ mod tests {
         crate::tests::program(&program, script);
         let s = Duration::from_secs(1);
         let limits = Limits { silence: s, total: s };
-        let worker = Worker { program: program.clone(), apps: Apps::of_account(dir.clone(), dir.join("rules")), one: limits, refresh: limits };
+        let worker = Worker { program: program.clone(), apps: Apps::of_account(dir.clone(), &dir), one: limits, refresh: limits };
         let start = Instant::now();
         // Who hears it takes a while over each word, so that words wait.
         let said = worker.answer(&Call::List, &|_| std::thread::sleep(Duration::from_millis(20)));

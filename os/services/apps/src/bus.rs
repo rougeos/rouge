@@ -1,14 +1,14 @@
 //! What the service needs of the two buses, and of rouge-answers, asked of a
 //! unit of its own (units/rouge-apps-bus@.service): the service reads what
 //! sources send, a way to the session's bus is a way out of its unit, and
-//! whoever reaches rouge-answers can answer for the person. Four errands, each
+//! whoever reaches rouge-answers can answer for the person. Five errands, each
 //! with its own fixed command, and nothing of a source's in any of them but
 //! apps' ids. Both ends are this program.
 
 use crate::wire::is_app_id;
 use crate::{reserved, rules};
 use rouge_peer::{read_message, write_message, ReadError};
-use serde::{Deserialize, Serialize};
+use serde::{de::DeserializeOwned, Deserialize, Serialize};
 use serde_json::Value;
 use std::collections::BTreeSet;
 use std::io::ErrorKind;
@@ -34,6 +34,16 @@ pub enum Errand {
     Forget(String),
     /// rouge-answers forgets every app but these and the system's own.
     Keep(BTreeSet<String>),
+    /// What the person allowed an app, as rouge-answers has it.
+    Allowed(String),
+}
+
+/// What the person said yes to, and for which install of the app they said it.
+#[derive(Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Allowed {
+    pub words: Vec<String>,
+    /// As Flatpak wrote it: `crate::apps::install_of` gives the same.
+    pub installation: Option<String>,
 }
 
 /// The socket of rouge-answers (os/services/answers).
@@ -48,15 +58,26 @@ struct Places<'a> {
 const ERRAND_MAX: usize = 1 << 20;
 /// The longest reply of rouge-answers, as its interface promises it.
 const ANSWERS_MAX: usize = 1 << 20;
+/// 16 words of 64 letters at the most, and an install.
+const ALLOWED_MAX: usize = 4096;
 
 /// What came of an errand. None: not known.
 type Answer = Option<bool>;
 
 /// Has an errand done, and gives its answer.
 pub fn ask(socket: &Path, errand: &Errand) -> Result<Answer, String> {
+    send(socket, errand, 64)
+}
+
+/// What the person allowed an app.
+pub fn allowed(socket: &Path, id: &str) -> Result<Allowed, String> {
+    send(socket, &Errand::Allowed(id.into()), ALLOWED_MAX)
+}
+
+fn send<T: DeserializeOwned>(socket: &Path, errand: &Errand, max: usize) -> Result<T, String> {
     let mut s = UnixStream::connect(socket).map_err(|e| format!("{}: {e}", socket.display()))?;
     write_message(&mut s, &serde_json::to_vec(errand).map_err(|e| e.to_string())?, TIME).map_err(|e| e.to_string())?;
-    let answer = read_message(&mut s, 64, WORK_TIME).map_err(|e| format!("{errand:?}: no answer ({e:?})"))?;
+    let answer = read_message(&mut s, max, WORK_TIME).map_err(|e| format!("{errand:?}: no answer ({e:?})"))?;
     serde_json::from_slice(&answer).map_err(|e| e.to_string())
 }
 
@@ -69,7 +90,7 @@ pub fn work(uid: u32) -> Result<(), String> {
 type Run<'a> = &'a dyn Fn(&str, &[&str]) -> Result<String, String>;
 
 /// Does one errand with `run`, or at the socket of rouge-answers. What is not
-/// one of the four, or names no app, starts nothing and gets no answer.
+/// one of the five, or names no app, starts nothing and gets no answer.
 fn answer(s: &mut UnixStream, uid: u32, run: Run, places: &Places) -> Result<(), String> {
     const BUS: &str = "/usr/bin/busctl";
     const RELOAD: [&str; 7] = ["--user", "--timeout=5", "call", "org.freedesktop.DBus", "/org/freedesktop/DBus", "org.freedesktop.DBus", "ReloadConfig"];
@@ -89,7 +110,11 @@ fn answer(s: &mut UnixStream, uid: u32, run: Run, places: &Places) -> Result<(),
             run("/usr/bin/flatpak", &["permission-reset", &id])?;
             answers.map(|()| Some(true))?
         }
-        Errand::Forget(_) => return Err("not an app's id".into()),
+        Errand::Allowed(id) if is_app_id(&id) => {
+            let said = serde_json::to_vec(&said_yes(places.answers, &id)?).map_err(|e| e.to_string())?;
+            return write_message(s, &said, TIME).map_err(|e| e.to_string());
+        }
+        Errand::Forget(_) | Errand::Allowed(_) => return Err("not an app's id".into()),
         Errand::Keep(ids) => {
             keep(places, &ids)?;
             Some(true)
@@ -123,6 +148,14 @@ fn answered(socket: &Path) -> Result<BTreeSet<String>, String> {
     let said = call(socket, "Read", serde_json::json!({}))?;
     let ids = said.map(|p| p["apps"].as_array().into_iter().flatten().filter_map(|a| a["id"].as_str().map(String::from)).collect());
     Ok(ids.unwrap_or_default())
+}
+
+/// What the person said yes to for one app.
+fn said_yes(socket: &Path, id: &str) -> Result<Allowed, String> {
+    let said = call(socket, "Read", serde_json::json!({"app": id}))?.unwrap_or_default();
+    let app = &said["apps"][0];
+    let yes = app["words"].as_array().into_iter().flatten().filter(|w| w["state"] == "yes");
+    Ok(Allowed { words: yes.filter_map(|w| w["word"].as_str().map(String::from)).collect(), installation: app["asked"]["installation"].as_str().map(String::from) })
 }
 
 /// What rouge-answers says to a call; None on an image that comes without it.
@@ -195,7 +228,7 @@ mod tests {
     }
 
     #[test]
-    fn four_errands_and_no_other() {
+    fn five_errands_and_no_other() {
         let forget = |id: &str| serde_json::to_string(&Errand::Forget(id.into())).unwrap();
         let (started, said) = told(r#""Reload""#);
         assert!(started.len() == 1 && started[0].ends_with(" ReloadConfig") && said == Some(Some(true)), "{started:?} {said:?}");
@@ -203,7 +236,7 @@ mod tests {
         assert!(started.len() == 1 && started[0].ends_with(" /org/freedesktop/login1/user/_1000 org.freedesktop.login1.User IdleHint") && said == Some(None), "{started:?} {said:?}");
         assert_eq!(["b true\n", "b false\n", "", "u 1"].map(is_idle), [Some(true), Some(false), None, None]);
         assert_eq!(told(&forget("org.example.App")), (vec!["/usr/bin/flatpak permission-reset org.example.App".into()], Some(Some(true))));
-        for bad in [r#""Quit""#, r#""IsMetered""#, r#"{"Forget":"org.example.App","more":1}"#, r#"{"Call":"org.example.App"}"#, "Reload", "", "[]", &forget("--all"), &forget(""), &forget("app"), &forget("org.example.App --all"), &forget("../x.y.z")] {
+        for bad in [r#""Quit""#, r#""IsMetered""#, r#"{"Forget":"org.example.App","more":1}"#, r#"{"Call":"org.example.App"}"#, "Reload", "", "[]", &forget("--all"), &forget(""), &forget("app"), &forget("org.example.App --all"), &forget("../x.y.z"), r#"{"Allowed":"--all"}"#, r#"{"Allowed":""}"#] {
             assert_eq!(told(bad), (vec![], None), "{bad}");
         }
     }
@@ -242,6 +275,27 @@ mod tests {
         assert_eq!(told_at(&forget, &socket, true), (reset.clone(), None), "an error is no success, and the portals are asked");
         assert_eq!(told_at(&forget, &socket, false), (reset, None));
         assert_eq!(*asked.lock().unwrap(), [asked_to; 3], "portals that fail keep no answer");
+    }
+
+    #[test]
+    fn what_the_person_allowed_is_read() {
+        let app = r#"{"parameters":{"apps":[{"id":"org.example.A","words":[{"word":"notifications","state":"no","may_ask":true},{"word":"files","state":"yes","may_ask":true},{"word":"new","state":"unanswered","may_ask":true}],"asked":{"installation":"1f-2","commit":"00"}}],"revision":4}}"#;
+        let never = r#"{"parameters":{"apps":[{"id":"org.example.A","words":[{"word":"files","state":"unanswered","may_ask":true}]}],"revision":4}}"#;
+        let (socket, asked) = answers("allowed", Box::leak(Box::new([app, never, FAILED])));
+        let read = |answers: &Path| {
+            let (mut ours, mut its) = UnixStream::pair().unwrap();
+            write_message(&mut ours, br#"{"Allowed":"org.example.A"}"#, TIME).unwrap();
+            let done = answer(&mut its, 1000, &|_, _| panic!("it starts nothing"), &Places { answers, reserved: Path::new("/none/reserved") });
+            drop(its);
+            let said = read_message(&mut ours, ALLOWED_MAX, TIME).ok().map(|m| serde_json::from_slice::<Allowed>(&m).unwrap());
+            assert_eq!(done.is_ok(), said.is_some());
+            said
+        };
+        assert_eq!(read(&socket), Some(Allowed { words: vec!["files".into()], installation: Some("1f-2".into()) }));
+        assert_eq!(read(&socket), Some(Allowed::default()));
+        assert_eq!(read(&socket), None, "an error is not a no");
+        assert_eq!(*asked.lock().unwrap(), [r#"com.rougeos.Answers.Read {"app":"org.example.A"}"#; 3]);
+        assert_eq!(read(Path::new("/none/answers")), Some(Allowed::default()), "an image without that service");
     }
 
     /// The portals are asked when the answers are gone, not before.

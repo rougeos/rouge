@@ -359,9 +359,9 @@ def changes(s, note, evidence, source, repo, work, port):
                              f"find {home}/config -path '*flatpak/db*' -name as-jobs; [ -e {home}/config/xdg/mimeapps.list ] && echo has-defaults; "
                              f"printf '[Default Applications]\\ntext/x-as-jobs={ONE}.desktop;{TWO}.desktop;\\n' > {home}/config/xdg/mimeapps.list")
     had = allowed(ONE)
-    # A word that is none of the three, and an id that is none, first.
+    # A word that is none of its own, and an id that is none, first.
     errands = [fg.as_user(user, f"python3 -I {work}/say {s.folder}/bus '{m}'")[1] for m in ('"Quit"', '{"Forget":"--all"}', f'{{"Forget":"{ONE} --all"}}')]
-    note("the bus unit does three errands and no other", errands == ["b''"] * 3 and had and allowed(ONE), (errands, had, wrote))
+    note("the bus unit does its own errands and no other", errands == ["b''"] * 3 and had and allowed(ONE), (errands, had, wrote))
     end = do("Remove", {"id": ONE, "installations": guard(apps()[ONE])}, keep="remove")
     files = fg.sh(f"cat {home}/apps/{ONE}/data/mine; ls {home}/apps/{ONE}; cat {home}/config/xdg/mimeapps.list")[1].splitlines()
     note("a removed app is gone with its permissions, and its data is there", is_done(end, kind="remove") and end["steps"][-2:] == ["removing", "done"] and ONE not in apps()

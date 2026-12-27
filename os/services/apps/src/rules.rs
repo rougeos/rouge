@@ -35,17 +35,21 @@ const QUESTION_MAX: usize = 6 * METADATA_MAX + 1024;
 struct Question {
     id: String,
     metadata: String,
+    /// The words that the person said yes to. The metadata says which of them
+    /// the app asks for: another one gives nothing.
+    allowed: Vec<String>,
 }
 
-/// What an app of this id gets here, with this metadata.
-pub fn ask(socket: &Path, id: &str, metadata: Vec<u8>) -> Or<Permissions> {
+/// What an app of this id gets here, with this metadata, when the person said
+/// yes to these words.
+pub fn ask(socket: &Path, id: &str, metadata: Vec<u8>, allowed: Vec<String>) -> Or<Permissions> {
     if metadata.len() > METADATA_MAX {
         return Err("too-many");
     }
     let metadata = String::from_utf8(metadata).map_err(|_| "not-readable")?;
     let said = || -> Result<Result<Permissions, String>, String> {
         let mut s = UnixStream::connect(socket).map_err(|e| e.to_string())?;
-        let question = serde_json::to_vec(&Question { id: id.into(), metadata }).map_err(|e| e.to_string())?;
+        let question = serde_json::to_vec(&Question { id: id.into(), metadata, allowed }).map_err(|e| e.to_string())?;
         write_message(&mut s, &question, TIME).map_err(|e| e.to_string())?;
         let answer = read_message(&mut s, ANSWER_MAX, WORK_TIME).map_err(|e| format!("no answer ({e:?})"))?;
         serde_json::from_slice(&answer).map_err(|e| e.to_string())
@@ -103,7 +107,7 @@ fn no_override_is_closed(folders: &[&Path], id: &str) -> Result<(), String> {
 
 pub fn answer(s: &mut UnixStream, every: &Path, overrides: &[&Path]) -> Result<(), String> {
     let question = read_message(s, QUESTION_MAX, TIME).map_err(|e| format!("no question ({e:?})"))?;
-    let Question { id, metadata } = serde_json::from_slice(&question).map_err(|_| "not a question")?;
+    let Question { id, metadata, allowed } = serde_json::from_slice(&question).map_err(|_| "not a question")?;
     if !is_app_id(&id) {
         return Err("not an app's id".into());
     }
@@ -112,7 +116,7 @@ pub fn answer(s: &mut UnixStream, every: &Path, overrides: &[&Path]) -> Result<(
         eprintln!("rouge-apps: this computer's rules for apps cannot be read: {e}");
         "rules-not-readable"
     });
-    let said = said.and_then(|every| permissions::of(metadata.as_bytes(), &every, &|asked| permissions_here(&id, asked)));
+    let said = said.and_then(|every| permissions::of(metadata.as_bytes(), &every, &|asked| permissions_here(&id, asked, &allowed)));
     let said = serde_json::to_vec(&said).map_err(|e| e.to_string())?;
     write_message(s, &said, TIME).map_err(|e| e.to_string())
 }

@@ -13,7 +13,7 @@ use crate::jobs::Jobs;
 use crate::open::{self, Marks, Running};
 use crate::refresh::Refreshes;
 use crate::sources::{Folders, Source};
-use crate::wire::{Ask, By, Call, Can, Job, JobKind, JobStep, LookAnswer, Or, Place, Reason, Setting, Step, Updates};
+use crate::wire::{Ask, By, Call, Can, Job, JobKind, JobStep, LookAnswer, Maker, Or, Place, Reason, Setting, Step, Updates};
 use crate::worker::{Limits, Worker};
 use crate::Service;
 use serde_json::{json, Value};
@@ -223,11 +223,11 @@ fn account(address: &str) -> Apps {
             key.display()
         ),
     );
-    let folders = Folders { ours: dir.join("ours"), others: dir.join("others") };
+    let folders = Folders { ours: dir.join("ours"), others: dir.join("others"), confirmed: dir.join("confirmed") };
     std::fs::create_dir(&folders.others).unwrap();
     std::fs::write(folders.others.join(format!("{SOURCE}.flatpakrepo")), "[Flatpak Repo]\nTitle=The Shop\n").unwrap();
     let rules = rules(&dir);
-    Apps { state: fresh("state"), reserved: dir.join("reserved-ids"), account: dir, image: root().join("none"), folders, rules, helper: built("rouge-apps-names") }
+    Apps { state: fresh("state"), reserved: dir.join("reserved-ids"), account: dir, image: root().join("none"), folders, rules, bus: root().join("none"), helper: built("rouge-apps-names") }
 }
 
 /// Gives an account another source, by the same key.
@@ -444,6 +444,55 @@ fn an_app_in_two_branches() {
     sh(&apps.account, &format!("flatpak install --user -y --noninteractive {SOURCE} {EDITOR}//stable"));
     let access = apps.access(EDITOR).unwrap();
     assert_eq!((access.branch, access.commit), ("stable".into(), stable.3));
+}
+
+/// What the question at an app's first start says of who it is from.
+#[test]
+fn who_an_app_is_from() {
+    let dir = copied();
+    let value = |name: &str, text: &str| format!(r#"<value key="flathub::verification::{name}">{text}</value>"#);
+    let custom = format!("<custom>{}{}</custom>", value("verified", "true"), value("website", "example.org"));
+    // Its own files say it, and so does the list that the source makes of them.
+    publish(&dir.join("repo"), &format!("eval \"$(declare -f app | sed 's#</releases>\"#</releases>$SAID\"#')\"\nSAID='{custom}' app org.example.Sure org.example.Platform 1"));
+    let apps = account(&format!("{}/ok", serve(dir.join("repo"))));
+    install(&apps, EDITOR);
+    install(&apps, "org.example.Sure");
+    let about = |apps: &Apps, id: &str| {
+        let a = apps.about(id).unwrap();
+        assert!(a.id == id && a.source == SOURCE && !a.running);
+        (a.name.unwrap(), a.is_listed, a.title, a.maker, a.publisher)
+    };
+    let shop = Ok("The Shop".to_string());
+    // An app's own files confirm nothing: only the source's list does.
+    assert_eq!(about(&apps, "org.example.Sure"), ("The Sure".into(), false, shop.clone(), Maker::NotConfirmed, None));
+    refresh(&apps).unwrap();
+    assert_eq!(about(&apps, "org.example.Sure"), ("The Sure".into(), true, shop.clone(), Maker::Confirmed, Some("example.org".into())));
+    assert_eq!(about(&apps, EDITOR), ("The Editor".into(), true, shop.clone(), Maker::NotConfirmed, None));
+    assert_eq!(apps.about("org.example.Lost").err(), Some(Reason::UnknownApp));
+
+    // A source of ours answers for its apps, as long as the account has it as
+    // the image does.
+    let ours = Folders { ours: fresh("ours"), others: root().join("none"), confirmed: root().join("none") };
+    let config = std::fs::read_to_string(apps.account.join("repo/config")).unwrap();
+    let url = config.lines().find_map(|l| l.strip_prefix("url=")).unwrap().to_string();
+    std::fs::write(ours.ours.join(format!("{SOURCE}.source")), format!("url={url}\ntitle=Ours\n")).unwrap();
+    let own = Apps { folders: ours, ..apps.clone() };
+    let key = own.account.join(format!("repo/{SOURCE}.trustedkeys.gpg"));
+    assert_eq!(about(&own, EDITOR).3, Maker::NotConfirmed, "a key of the account's own");
+    std::fs::remove_file(key).unwrap();
+    assert_eq!(about(&own, EDITOR), ("The Editor".into(), false, Ok("Ours".into()), Maker::Ours, None));
+    set_source(&own, SOURCE, "url", "http://127.0.0.1:1/");
+    assert_eq!(about(&own, EDITOR).3, Maker::NotConfirmed);
+
+    // One that the image does not know.
+    let confirmed = fresh("confirmed").join("list");
+    std::fs::write(&confirmed, format!("{SOURCE} {EDITOR}\n")).unwrap();
+    let none = Apps { folders: Folders { ours: root().join("none"), others: root().join("none"), confirmed }, ..apps };
+    assert_eq!(about(&none, "org.example.Sure"), ("The Sure".into(), false, Err("unknown-source"), Maker::NotConfirmed, None));
+    // Nor its source, but it confirms this app itself.
+    assert_eq!(about(&none, EDITOR), ("The Editor".into(), false, Ok(SOURCE.into()), Maker::Confirmed, None));
+    set_source(&none, SOURCE, "gpg-verify", "false");
+    assert_eq!(about(&none, EDITOR), ("The Editor".into(), false, Ok(SOURCE.into()), Maker::NotConfirmed, None), "a source that is not checked");
 }
 
 /// The app's own source answers and has no runtime; others are asked for it,
@@ -1437,8 +1486,8 @@ fn played_sharing(state: PathBuf, newer: &[&str], shared: &[&str], kept: Duratio
         }
     });
     let limit = Limits { silence: Duration::from_secs(20), total: Duration::from_secs(60) };
-    let mut apps = Apps::of_account(root().join("none"), root().join("none"));
-    apps.folders = Folders { ours: root().join("none"), others: fresh("others") };
+    let mut apps = Apps::of_account(root().join("none"), &root().join("none"));
+    apps.folders = Folders { ours: root().join("none"), others: fresh("others"), confirmed: root().join("none") };
     for name in [SOURCE, OTHER] {
         std::fs::write(apps.folders.others.join(format!("{name}.flatpakrepo")), "[Flatpak Repo]\n").unwrap();
     }

@@ -3,10 +3,10 @@
 use crate::flatpak::{self, Build, Error, Installation, Installed, KeyFile, Kind, Offered, Piece, Remote};
 use crate::failure::{is_offline, reason};
 use crate::names::{self, Listed, Names};
-use crate::{changed, reserved, rules};
+use crate::{bus, changed, reserved, rules};
 use crate::sources::{self, Folders, Source};
 use crate::open::{self, Running};
-use crate::wire::{AccessAnswer, App, Ask, Brought, Can, Catalogue, ListAnswer, LookAnswer, Open, Or, Other, Place, Reason, SourceState};
+use crate::wire::{AboutAnswer, AccessAnswer, App, Ask, Brought, Can, Catalogue, ListAnswer, LookAnswer, Maker, Open, Or, Other, Place, Reason, SourceState};
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::os::unix::fs::MetadataExt;
 use std::path::{Path, PathBuf};
@@ -29,8 +29,9 @@ pub struct Apps {
     /// The image's.
     pub image: PathBuf,
     pub folders: Folders,
-    /// The socket of rouge-apps-rules.
+    /// The sockets of rouge-apps-rules and rouge-apps-bus.
     pub rules: PathBuf,
+    pub bus: PathBuf,
     /// rouge-apps-names.
     pub helper: PathBuf,
     /// The list of the ids kept for the system.
@@ -40,12 +41,14 @@ pub struct Apps {
 }
 
 impl Apps {
-    pub fn of_account(account: PathBuf, rules: PathBuf) -> Apps {
+    /// `sockets`: the folder of those of the units beside the service.
+    pub fn of_account(account: PathBuf, sockets: &Path) -> Apps {
         Apps {
             account,
             image: IMAGE.into(),
             folders: Folders::of_image(),
-            rules,
+            rules: sockets.join("rules"),
+            bus: sockets.join("bus"),
             helper: "/usr/libexec/rouge-apps/rouge-apps-names".into(),
             reserved: reserved::LIST.into(),
             state: PathBuf::new(),
@@ -443,7 +446,7 @@ impl Apps {
             disk: app.disk(),
             brings,
             can,
-            permissions: if metadata.is_empty() { Err("not-given") } else { rules::ask(&self.rules, id, metadata) },
+            permissions: if metadata.is_empty() { Err("not-given") } else { rules::ask(&self.rules, id, metadata, Vec::new()) },
         }))
     }
 
@@ -483,14 +486,76 @@ impl Apps {
         failure.map_or(Ok(None), Err)
     }
 
+    /// The words that the person allowed the installed app. An answer to an
+    /// install that is gone is none, as at a start.
+    fn allowed(&self, id: &str, place: Place) -> Vec<String> {
+        let said = bus::allowed(&self.bus, id).unwrap_or_else(|e| {
+            eprintln!("rouge-apps: what the person allowed {id} is not known: {e}");
+            bus::Allowed::default()
+        });
+        let is_this = said.installation.is_some() && said.installation == self.installation(id, place);
+        if is_this { said.words } else { Vec::new() }
+    }
+
+    /// Which install of an app this is, as Flatpak tells it to rouge-answers
+    /// (patch 0014): of the app's folder, whatever its branches.
+    fn installation(&self, id: &str, place: Place) -> Option<String> {
+        let base = if place == Place::Account { &self.account } else { &self.image };
+        let folder = base.join("app").join(id);
+        let is_there = folder.symlink_metadata().is_ok();
+        is_there.then(|| install_of(&folder).map_or("none".into(), |(name, _)| name))
+    }
+
+    /// The copy of an installed app that runs.
+    fn installed<'a>(id: &str, account: &'a [Installed], image: &'a Or<Vec<Installed>>) -> Result<(&'a Installed, Place), Reason> {
+        match (current(account).get(id), current(image.as_deref().unwrap_or_default()).get(id)) {
+            (Some(app), _) => Ok((app, Place::Account)),
+            (None, Some(app)) => Ok((app, Place::Image)),
+            (None, None) if image.is_err() => Err(Reason::Failed),
+            (None, None) => Err(Reason::UnknownApp),
+        }
+    }
+
+    /// Who an installed app is from. Whatever is not known makes it one that
+    /// nobody confirmed.
+    pub fn about(&self, id: &str) -> Result<AboutAnswer, Reason> {
+        let (account, image) = (self.in_account()?, self.in_image());
+        let (app, _) = Self::installed(id, &account, &image)?;
+        let is_confirmed = sources::is_confirmed(&self.folders, &app.source, id);
+        let by_name = || is_confirmed.then(|| Source { name: app.source.clone(), title: app.source.clone(), our_url: None });
+        let source = sources::of_image(&self.folders).into_iter().find(|s| s.name == app.source).or_else(by_name);
+        // The account's setting of it is still the image's. One that is off
+        // says as much of what came from it before.
+        let checked = source.as_ref().filter(|s| {
+            sources::check(s, &self.account).inspect_err(|why| eprintln!("rouge-apps: who {id} is from is not known: {}: {why}", s.name)).is_ok()
+        });
+        let (listed, maker, publisher) = match checked {
+            Some(s) if s.our_url.is_some() => (None, Maker::Ours, None),
+            Some(s) => {
+                let remotes = self.open()?.remotes().map_err(|e| failed("the account's sources", &e))?;
+                let catalogue = remotes.iter().find(|r| r.name == s.name).and_then(|r| self.own_catalogue(s, r));
+                let listed = catalogue.map_or(Listed::none("no-catalogue"), |folder| names::ask(&self.helper, &folder, id));
+                let (name, maker, publisher) = listed.maker(&app.piece.to_string());
+                (name, if is_confirmed { Maker::Confirmed } else { maker }, publisher)
+            }
+            None => (None, Maker::NotConfirmed, None),
+        };
+        let is_listed = listed.is_some();
+        Ok(AboutAnswer {
+            id: id.into(),
+            name: listed.or_else(|| app.name.as_deref().and_then(names::clean)).ok_or("not-given"),
+            is_listed,
+            source: app.source.clone(),
+            title: source.as_ref().and_then(|s| names::clean(&s.title)).ok_or("unknown-source"),
+            maker,
+            publisher,
+            running: open::now().is_ok_and(|all| all.iter().any(|r| r.id == id)),
+        })
+    }
+
     pub fn access(&self, id: &str) -> Result<AccessAnswer, Reason> {
         let (account, image) = (self.in_account()?, self.in_image());
-        let (app, place) = match (current(&account).get(id), current(image.as_deref().unwrap_or_default()).get(id)) {
-            (Some(app), _) => (*app, Place::Account),
-            (None, Some(app)) => (*app, Place::Image),
-            (None, None) if image.is_err() => return Err(Reason::Failed),
-            (None, None) => return Err(Reason::UnknownApp),
-        };
+        let (app, place) = Self::installed(id, &account, &image)?;
         let access = app.metadata().map_err(|e| {
             eprintln!("rouge-apps: what {id} says of itself cannot be read: {}", plain(&e));
             "not-readable"
@@ -501,7 +566,7 @@ impl Apps {
             source: app.source.clone(),
             branch: app.piece.branch.clone(),
             commit: app.commit.clone(),
-            access: access.and_then(|metadata| rules::ask(&self.rules, id, metadata)),
+            access: access.and_then(|metadata| rules::ask(&self.rules, id, metadata, self.allowed(id, place))),
         })
     }
 

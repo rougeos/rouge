@@ -1,6 +1,6 @@
 # rouge-answers: what each person said an app may do
 
-The service keeps a person's answers to an app's permissions and gives them back to that person's programs (task T1733). It asks nobody: the desktop draws the question and saves the answer. The first word is `notifications`.
+The service keeps a person's answers to an app's permissions and gives them back to that person's programs (task T1733). It asks nobody: `rouge-permissions` ([os/services/permissions](../permissions/README.md)) puts the questions, and the desktop draws them. The words are `notifications` and `files`.
 
 Varlink on `/run/rouge-answers/answers`, one call a connection: `Read`, `Save` and `Forget`. The names, the types and the errors are in [com.rougeos.Answers.varlink](com.rougeos.Answers.varlink), and the tests hold the code to that file.
 
@@ -19,6 +19,10 @@ It makes one call at a time, and a notice waits its turn. A connection that clos
 
 **The question alone** is saved with `origin: "alone"`. There is one for each permission of an app, ever. A press that closes it without an answer is saved as a no. A question that vanishes by itself (sign-out, the desktop's program ends, the computer sleeps) is not saved, and comes again with the next notice.
 
+**The dialog at a start** is saved by `rouge-permissions` with `origin: "first"` and `asked`: the install of the app and the build that the dialog was about. A start with nothing to ask is saved too, without a word. Another install than the one kept is another app: what was said about the old one is dropped in the same save.
+
+**Flatpak** reads the answers at each start of an app (patch 0014, [os/docs/flatpak-ceiling.md](../../docs/flatpak-ceiling.md)). It counts a yes only when `asked` names the install that starts. Nothing within 5 seconds, an error or a damaged file: the app starts without what is asked about.
+
 **Settings** saves with `origin: "settings"` and the last `revision` it was given, and shows what the reply says. Without a `revision` the call is a `BadRequest`. After `Changed` it reads again and shows that.
 
 **Whoever installs and removes apps** calls `Forget` when an app is removed, when one is installed that was not there, and for every app with answers that is no longer installed.
@@ -29,15 +33,15 @@ It makes one call at a time, and a notice waits its turn. A connection that clos
 
 | Where | What |
 | --- | --- |
-| `/var/lib/rouge/area/services/rouge-answers/<user number>.json` | one person's answers, replaced whole at each change. Limit: 128 KiB, 1,000 apps |
+| `/var/lib/rouge/area/services/rouge-answers/<user number>.json` | one person's answers, replaced whole at each change. Limit: 128 KiB, 1,000 apps. With both words and `asked` for each app, the 128 KiB hold about 600 |
 
 - **A user number can be given again** after an account is removed, from the machine's next start on: the account service keeps the numbers it gave since the last one (`subid::take` in `os/accounts`, `/run/rouge/accounts/ids-given`), so two accounts never have one number while this service runs. The answers carry the UUID of the file system in the person's encrypted folder, which is made with the account. With another UUID the old answers count for nothing. The service reads it from `/sys` and opens nothing of the person's.
 - **The files of removed accounts** go at the service's first call after a start.
 - **The person's folder has to be open.** For somebody who is signed out every call says `Failed`.
 - **A file that cannot be read,** or that a newer version wrote, is left as it is, and that person's calls say `Failed`. The service never starts again from nothing, and today the person has no way out of it but root's.
-- **At 1,000 apps** a new app's first answer is not kept, a no as little as a yes: `Full`. The question comes again with the next notice.
-- **The words** are in [words](words), built into the program. A permission that Flatpak decides, and how Flatpak hears of the yes, comes with the first dialog.
-- **A word that this image does not know** stays in the file, unseen, for the newer image that wrote it.
+- **When it is full** a new app's first answer is not kept, a no as little as a yes: `Full`. The question comes again with the next notice.
+- **The words** are in [words](words), built into the program.
+- **A word that this image does not know** stays in the file, unseen, for the newer image that wrote it. A field that it does not know makes the file unreadable: an image from before `asked` says `Failed` to a person whose file has one, until the newer image is back.
 - **Where the machine area is closed** (no security chip, or it did not open) the service does not start. After many calls systemd closes the socket too, until the next start of the machine. Nobody can be asked then, and nothing is allowed.
 
 ## Threat list
@@ -52,7 +56,7 @@ It makes one call at a time, and a notice waits its turn. A connection that clos
 - **When it cannot tell** which folder is open for the caller, or whether the account service is right: `Failed`, and nothing is changed. An account's file is removed only when the account service has just named another account and says that this one is not there. It says so of an account whose record is damaged too: such an account cannot sign in until it is removed.
 - **A power cut** leaves the old answers or the new, never a part. A reply is sent when the new ones are on the disk. When that is not known, the call says `Failed`, and so do the person's next ones until it is.
 - **A caller that has gone** before its change is written changes nothing.
-- **An app that goes and comes back** between two starts of `rouge-apps`, both by the `flatpak` command, keeps its answers. That has to be closed before the first permission that Flatpak decides.
+- **An app that goes and comes back** between two starts of `rouge-apps`, both by the `flatpak` command: its old answers are still here, and `asked` names the install that is gone. Its next start asks anew. One answer is not tied to an install: a yes from Settings for an app that was never started. It counts once a start has bound it, for whichever install that is.
 
 ## Tests
 

@@ -64,7 +64,7 @@ RULES = r"""
 import json, os, socket, subprocess, sys
 ours, its = socket.socketpair()
 p = subprocess.Popen(["/usr/libexec/rouge-apps/rouge-apps", "--rules"], stdin=its, stderr=subprocess.PIPE, text=True); its.close()
-ours.sendall(json.dumps({"id": sys.argv[1], "metadata": "[Application]\nname=" + sys.argv[1] + "\n\n[Context]\nshared=network;\n"}).encode() + b"\0")
+ours.sendall(json.dumps({"id": sys.argv[1], "metadata": "[Application]\nname=" + sys.argv[1] + "\n\n[Context]\nshared=network;\n", "allowed": []}).encode() + b"\0")
 rest = b""
 while piece := ours.recv(65536):
     rest += piece
@@ -728,6 +728,10 @@ def run(user):
          and {k: access[0][0].get(k) for k in ("id", "place", "source", "branch", "commit")}
          == {"id": APP, "place": "account", "source": SOURCE, "branch": "stable", "commit": look[0].get("commit")}
          and access[1][1] == "com.rougeos.Apps.UnknownApp", access)
+    about = s.one("About", {"id": APP}, keep="about"), s.one("About", {"id": OTHER})
+    note("About says who an installed app is from", about == (
+        ({"id": APP, "name_missing": "not-given", "source": SOURCE, "title": "The test", "maker": "confirmed", "running": False}, None),
+        ({}, "com.rougeos.Apps.UnknownApp")), about)
     places(s, test)
     permissions(s, test)
 

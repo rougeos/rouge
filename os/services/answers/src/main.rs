@@ -31,8 +31,8 @@ const TOTAL: usize = 32;
 fn answer(store: &Store, uid: u32, message: &[u8], is_there: &dyn Fn() -> bool) -> Result<String, Error> {
     match messages::parse(message)? {
         Call::Read { app } => store.read(uid, app.as_deref()).map(|(apps, revision)| messages::read_reply(apps, revision)),
-        Call::Save { app, origin, answers, revision } => {
-            store.save(uid, &app, origin, &answers, revision, is_there).map(|(app, revision)| messages::save_reply(app, revision))
+        Call::Save { app, origin, answers, revision, asked } => {
+            store.save(uid, &app, origin, &answers, revision, asked, is_there).map(|(app, revision)| messages::save_reply(app, revision))
         }
         Call::Forget { app } => store.forget(uid, &app, is_there).map(|()| messages::forget_reply()),
     }

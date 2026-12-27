@@ -13,7 +13,7 @@ type State (yes, no, unanswered)
 
 # What the person said about one thing an app may do.
 type Kept (
-  # One of the image's words. Today: notifications.
+  # One of the image's words. Today: notifications, files.
   word: string,
   state: State,
   # The question about this word alone may still be put to the person. False once
@@ -21,11 +21,23 @@ type Kept (
   may_ask: bool
 )
 
+# An install of an app, and the build of it.
+type Asked (
+  # Another one for each install, the same through updates: the number and the
+  # birth of the app's folder, in hexadecimal. Compare it, never read it.
+  installation: string,
+  # The build: 64 hexadecimal digits.
+  commit: string
+)
+
 type App (
   # The app's id, as Flatpak has it.
   id: string,
   # Every word of the image's list, each once, in the list's order.
-  words: []Kept
+  words: []Kept,
+  # What the dialog at a start was last about. Left out: there was none yet. An
+  # answer counts at a start only for this install.
+  asked: ?Asked
 )
 
 # Where an answer comes from:
@@ -52,11 +64,15 @@ method Read(app: ?string) -> (apps: []App, revision: int)
 # when they are on the disk, and says what is kept now: show that, never what
 # was sent.
 #
+# With `asked`, for the dialog at a start alone (origin first): the install and
+# the build that it was about. The call may then have no word. If it is another
+# install than the one kept, all that was said about that one is forgotten first.
+#
 # With `revision`, the call holds only if nothing has changed since the Read or
 # the Save that gave that number. With origin settings it has to be there, or
 # the call is a BadRequest: a switch that was drawn before an app was removed
 # must not answer for its next install.
-method Save(app: string, origin: Origin, answers: []Answer, revision: ?int) -> (app: App, revision: int)
+method Save(app: string, origin: Origin, answers: []Answer, revision: ?int, asked: ?Asked) -> (app: App, revision: int)
 
 # Forgets all answers for one app, for whoever installs and removes apps. An app
 # that has none is no error, and raises the revision all the same.

@@ -14,6 +14,7 @@ Each file is a list of the messages that one call got, in order: several for `Re
 | `look-unknown-app`, `look-source-down`, `look-offline` | `Look`: its errors |
 | `look-rules-not-readable`, `access-rules-not-readable` | `Look`, `Access`: this computer's own rules are missing |
 | `access`, `access-with-grant` | `Access`: an app as it was installed, and one that was granted all devices |
+| `about` | `About`: one of the tests' own apps, which the TEST image confirms, without a name of its own |
 | `refresh` | `Refresh`: every step, to the end |
 | `install`, `remove`, `cancel` | `Install`, `Remove`, `Cancel`: what they answer at once |
 | `install-already-installed` | `Install`: refused at once |
