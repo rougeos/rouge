@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """A menu that a key opens and closes (`Menu`'s `openRequest`, T1790), in test/app/menuKey.tsx.
 
-- `menu-key.shut`: no menu before the key.
+- `menu-key.mounted`: mounted when three requests have been, no menu; the next one opens it.
 - `menu-key.first`: opened by the key, Return takes the first entry that can be chosen.
 - `menu-key.arrows`: Down and Return take the one after it.
 - `menu-key.escape`: Escape closes it, nothing is chosen, and the field has the keyboard again.
@@ -49,7 +49,22 @@ def chosen(want, *keys):
         a.stop()
 
 
+def mounted():
+    a = App(bundle=BUNDLE, size="400x300", env={"MENU_KEY_FROM": "3"})
+    try:
+        a.wait_first_frame()
+        a.wait_sockets()
+        a.inspect.idle(5)
+        time.sleep(0.3)
+        before = is_open(a)
+        press(a, "ctrl+period")
+        check("menu-key.mounted", not before and is_open(a), [before, is_open(a)])
+    finally:
+        a.stop()
+
+
 def main():
+    mounted()
     check("menu-key.first", *chosen("about", "Return"))
     check("menu-key.arrows", *chosen("settings", "Down", "Return"))
     a = App(bundle=BUNDLE, size="400x300")
@@ -58,7 +73,8 @@ def main():
         a.wait_sockets()
         a.inspect.idle(5)
         start = focused(a)
-        check("menu-key.shut", start == ["field"] and not is_open(a), [start, is_open(a)])
+        # What the steps below start from.
+        assert start == ["field"] and not is_open(a), [start, is_open(a)]
         for name, closing in (("escape", "Escape"), ("same-key", "ctrl+period")):
             press(a, "ctrl+period")
             was_open = is_open(a)

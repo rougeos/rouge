@@ -64,8 +64,10 @@ export const Menu: FC<MenuProps> = props => {
   const onPress = () => {
     if (!hold.isOurs()) openByKey();
   };
+  // A number that stood at the mount is an old request.
+  const requestAtMount = useRef(openRequest);
   useEffect(() => {
-    if (!openRequest) return;
+    if (!openRequest || openRequest === requestAtMount.current) return;
     if (isOpen) setIsOpen(false);
     else openByKey();
   }, [openRequest]);

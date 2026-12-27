@@ -2,6 +2,7 @@
 // key that leads to it, as the system menu's does. The focus starts in the field, so that where the
 // keyboard goes back to can be seen; what was chosen is written under it. The first entry is
 // switched off, so that the one highlighted at the opening is the first that can be chosen.
+// MENU_KEY_FROM is the number of requests before the menu is mounted.
 import { useEffect, useState, type FC } from "react";
 import { addKeyListener, render } from "@rouge-kit/react";
 import { tiwi } from "@rouge-kit/style";
@@ -34,7 +35,7 @@ const Page = tiwi.view`
 //
 
 const App: FC = () => {
-  const [request, setRequest] = useState(0);
+  const [request, setRequest] = useState(Number(process.env.MENU_KEY_FROM ?? 0));
   const [picked, setPicked] = useState("");
   useEffect(() => addKeyListener((k) => {
     if (k.ctrl && !k.repeat && k.key === ".") {

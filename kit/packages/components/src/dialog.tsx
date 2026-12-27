@@ -260,7 +260,7 @@ export const Dialog: FC<DialogProps> = props => {
     if (middle.current && offset) native.scrollTo(middle.current, 0, offset[1] + (e.key === "ArrowUp" ? -LINE : LINE));
   };
   return (
-    <Scrim overlay={isPreview ? undefined : { modal: true, outside: false }} onDismiss={onCancel ?? onConfirm} testID={testID && `${testID}-scrim`}>
+    <Scrim overlay={isPreview ? undefined : { modal: true, outside: false }} onDismiss={onCancel ?? (isConfirmDisabled ? undefined : onConfirm)} testID={testID && `${testID}-scrim`}>
       <Panel $width={isWide ? "wide" : "regular"} role="dialog" aria-label={title} testID={testID}>
         {/* Opaque: a dialog put up from a control on the material is not on it (material-context.ts). */}
         <OnMaterial.Provider value={false}>
@@ -287,7 +287,7 @@ export const Dialog: FC<DialogProps> = props => {
               ) : undefined}
               <Pair ref={pair}>
                 {onCancel ? <Button isCancel isDefault={isDestructive} onPress={onCancel} testID={testID && `${testID}-cancel`}>{cancelLabel}</Button> : undefined}
-                <Button variant={isDestructive && onCancel ? "base" : "primary"} isDefault={!isDestructive || !onCancel} isCancel={!onCancel} isDisabled={isConfirmDisabled} onPress={onConfirm} testID={testID && `${testID}-confirm`}>{confirmLabel}</Button>
+                <Button variant={isDestructive && onCancel ? "base" : "primary"} isDefault={!isDestructive || !onCancel} isDisabled={isConfirmDisabled} onPress={onConfirm} testID={testID && `${testID}-confirm`}>{confirmLabel}</Button>
               </Pair>
             </Actions>
           </ControlSizeContext.Provider>
