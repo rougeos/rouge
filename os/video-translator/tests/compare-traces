@@ -1,13 +1,12 @@
 #!/usr/bin/env python3
 """Compares what two programs gave the kernel's virtual decoder for the same
-HEVC film (tests/virtual-decoder).
+film (tests/virtual-decoder).
 
-Both must mean the same; they need not write the same. The list of earlier
-pictures may be in any order, so an index into it is replaced by the order
-count of the picture it stands for, and what lies behind a list's end is left
-out. A field that may differ is in MAY_DIFFER, with the reason.
+Both must mean the same; they need not write the same. What is only form is in
+each format's own function. A field that may differ is in MAY_DIFFER, with the
+reason.
 
-Usage: compare-traces OURS THEIRS
+Usage: compare-traces FORMAT OURS THEIRS
 Exit status: 0 the same but for MAY_DIFFER; 1 different, or nothing to compare.
 """
 import collections
@@ -37,23 +36,30 @@ def events(path):
     return found
 
 
-def pictures(path):
-    """The events of each picture: a picture starts with its sequence."""
-    all_of_them = []
+def requests(path):
+    """The events of each request: a request starts with its sequence."""
+    found = []
     for name, fields in events(path):
         if name.endswith("_sps"):
-            all_of_them.append([])
-        if all_of_them:
-            all_of_them[-1].append((name, fields))
-    return all_of_them
+            found.append([])
+        if found:
+            found[-1].append((name, fields))
+    return found
 
 
 def numbers(text):
     return [int(it, 0) for it in re.findall(r"-?0x[0-9a-fA-F]+|-?\d+", text)]
 
 
-def meaning(picture):
-    """The picture's fields as (event, its place, field) -> value, without what is only form."""
+def hevc_joins(request):
+    """Whether a request holds a later slice of the picture before it."""
+    slices = [fields for name, fields in request if name.endswith("_slice_params")]
+    return bool(slices) and slices[0].get("slice_segment_addr", "0") != "0"
+
+
+def hevc_meaning(picture):
+    """Each picture's list of earlier ones may be in any order, so an index into it becomes the
+    order count of the picture it stands for, and what lies behind a list's end is left out."""
     known = [fields for name, fields in picture if name.endswith("dpb_entry")]
     order = [int(it.get("pic_order_cnt_val", "0"), 0) for it in known]
     decode = next((fields for name, fields in picture if name.endswith("decode_params")), {})
@@ -62,36 +68,56 @@ def meaning(picture):
     def shown(indexes):
         return [order[it] if it < min(active, len(order)) else f"none ({it})" for it in indexes]
 
-    out, places = {}, collections.Counter()
+    out = []
     for name, fields in picture:
         if name.endswith("dpb_entry"):
             continue
-        place = places[name]
-        places[name] += 1
+        values = {}
         for field, value in fields.items():
             if field.startswith("poc_"):
                 value = shown(numbers(value)[: int(decode.get("num_" + field, "0"), 0)])
             elif field.startswith("ref_idx_l"):
-                kind = fields.get("slice_type", "")
-                in_use = "I" not in kind and kind != "2" and not (field.endswith("1") and ("P" in kind or kind == "1"))
-                last = int(fields.get(f"num_{field}_active_minus1", "0"), 0)
-                value = shown(numbers(value)[: last + 1]) if in_use else "not in use"
-            elif "timestamp" in field:
-                continue
-            out[name, place, field] = str(value)
+                # 0 is B, 1 is P, 2 is I.
+                lists = {"0": 2, "1": 1}.get(fields.get("slice_type"), 0)
+                last = int(fields.get(f"num_{field[:10]}_active_minus1", "0"), 0)
+                value = shown(numbers(value)[: last + 1]) if int(field[9]) < lists else "not in use"
+            values[field] = value
+        out.append((name, values))
     entries = [(it.get("pic_order_cnt_val"), it.get("flags"), it.get("field_pic")) for it in known[:active]]
-    out["the earlier pictures", 0, "all"] = str(sorted(entries, key=str))
-    return out
+    return out + [("the earlier pictures", {"all": sorted(entries, key=str)})]
 
 
-def main(ours, theirs):
-    ours, theirs = pictures(ours), pictures(theirs)
+# For each format: whether a request joins the picture before it, and what a request means.
+FORMATS = {"hevc": (hevc_joins, hevc_meaning)}
+
+
+def pictures(path, format):
+    """Each picture as (event, its place among those of its name, field) -> value. A program may
+    hand over a picture whole or slice by slice: what every slice repeats is kept once."""
+    joins, meaning = FORMATS[format]
+    found = []
+    for request in requests(path):
+        is_joined = bool(found) and joins(request)
+        if not is_joined:
+            found.append(({}, collections.Counter()))
+        picture, places = found[-1]
+        for name, fields in meaning(request):
+            if is_joined and not re.search("slice|weight|entry_point", name):
+                continue
+            for field, value in fields.items():
+                if "timestamp" not in field:
+                    picture[name, places[name], field] = str(value)
+            places[name] += 1
+    return [picture for picture, _ in found]
+
+
+def main(format, ours, theirs):
+    ours, theirs = pictures(ours, format), pictures(theirs, format)
     print(f"pictures: {len(ours)} of ours, {len(theirs)} of theirs")
     if not ours or len(ours) != len(theirs):
         return 1
     compared, different = collections.Counter(), collections.defaultdict(list)
     for at, (one, other) in enumerate(zip(ours, theirs)):
-        one, other = meaning(one), meaning(other)
         for key in sorted(one.keys() | other.keys()):
             name = (key[0], key[2])
             compared[name] += 1
@@ -110,6 +136,6 @@ def main(ours, theirs):
 
 
 if __name__ == "__main__":
-    if len(sys.argv) != 3:
+    if len(sys.argv) != 4 or sys.argv[1] not in FORMATS:
         sys.exit(__doc__)
     sys.exit(main(*sys.argv[1:]))

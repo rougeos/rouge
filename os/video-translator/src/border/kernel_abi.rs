@@ -14,6 +14,13 @@ pub const HEVC_DECODE_MODE: u32 = STATELESS + 405;
 pub const HEVC_START_CODE: u32 = STATELESS + 406;
 pub const HEVC_ENTRY_POINT_OFFSETS: u32 = STATELESS + 407;
 
+// "Codec Control Reference" (ext-ctrls-codec), the menus that list a decoder's profiles
+// (v4l2-controls.h).
+const CODEC: u32 = 0x0099_0000 | 0x900;
+pub const HEVC_PROFILE: u32 = CODEC + 615;
+pub const HEVC_PROFILE_MAIN: i64 = 0;
+pub const HEVC_PROFILE_MAIN_10: i64 = 2;
+
 pub const DECODE_MODE_SLICE_BASED: i64 = 0;
 pub const DECODE_MODE_FRAME_BASED: i64 = 1;
 pub const START_CODE_NONE: i64 = 0;

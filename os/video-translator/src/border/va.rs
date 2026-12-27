@@ -8,6 +8,7 @@ use super::va_abi::*;
 use crate::decoder::Part;
 use crate::driver::{Buffer, Driver, Image, Status};
 use crate::formats::LONGEST_SIDE;
+use crate::say::say;
 use std::collections::BTreeMap;
 use std::ffi::{c_int, c_void};
 use std::os::fd::{AsRawFd, IntoRawFd, OwnedFd};
@@ -29,6 +30,7 @@ struct Loaded {
 ///
 /// # Safety
 /// `context` is libva's, and `init` filled it.
+#[track_caller]
 unsafe fn call(context: Context, work: impl FnOnce(&Loaded) -> Answer<()>) -> i32 {
     // SAFETY: the caller's promise; `data` is set in `init` and cleared in `terminate`, after
     // which libva makes no more calls.
@@ -38,7 +40,13 @@ unsafe fn call(context: Context, work: impl FnOnce(&Loaded) -> Answer<()>) -> i3
     };
     match catch_unwind(AssertUnwindSafe(|| work(loaded))) {
         Ok(Ok(())) => 0,
-        Ok(Err(status)) => status as i32,
+        Ok(Err(status)) => {
+            let line = std::panic::Location::caller().line();
+            say(format_args!(
+                "the call at line {line} is answered with {status:?}"
+            ));
+            status as i32
+        }
         Err(_) => Status::OperationFailed as i32,
     }
 }

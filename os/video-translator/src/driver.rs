@@ -156,6 +156,7 @@ impl Run {
             format,
             layout,
         } = decoder.open(&film)?;
+        say(format_args!("open for {film:?}: {layout:?}"));
         let queue = Queue::new(video, media).map_err(|_| Status::ResolutionNotSupported)?;
         Ok(Run {
             film,

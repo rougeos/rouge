@@ -67,8 +67,15 @@ The steps:
    some offsets against what a C compiler says, as the HEVC block there does. Name the header or
    the documentation page.
 2. Write the format, with tests from bytes made by hand.
-3. Add its line to `KINDS` in `src/formats/mod.rs`: the kernel's name for the film's data, the
-   profiles with their depths, and how to make one. Nothing else of the driver changes.
+3. Add its entry to `KINDS` in `src/formats/mod.rs`: the kernel's name for the film's data, the
+   profiles with their depths, the menus to ask the decoder for, and how to make one. Nothing else
+   of the driver changes.
+   - A profile is offered only if the decoder opens with **each** of its depths. The player learns
+     the film's depth with the first picture, when it is too late to refuse.
+   - `menus` names the kernel's list of the decoder's profiles for the format. `start` asks it with
+     `Abilities::takes`, which says yes, no, or nothing when the decoder has no such list. HEVC's
+     profiles are tried when it says nothing, because the opening sequence shows depth and size. A
+     profile that the opening cannot tell from another one needs a yes.
 4. Add `fuzz/targets/<format>.rs`, starting from a sane picture, and run it for a minute.
 
 What players were seen to do (VLC 3.0.24, mpv 0.40.0, both with FFmpeg 7.1.6):
@@ -87,11 +94,12 @@ What players were seen to do (VLC 3.0.24, mpv 0.40.0, both with FFmpeg 7.1.6):
 - `cargo test`: the parts, from bytes made by hand.
 - `fuzz/run hevc 60`: one format's fuzz target for a minute. The stable compiler is enough.
 
-- `tests/virtual-decoder FOLDER`: three generated films through this library and through GStreamer,
-  into the kernel's virtual decoder (`visl`), which traces each control that it gets. Both programs
-  must have meant the same (`tests/compare-traces`). Then mpv and VLC play a film. It installs
-  packages and loads kernel modules: only for a machine that is thrown away. The workflow
-  `video-translator` runs it on x86_64 and arm64.
+- `tests/virtual-decoder FORMAT FOLDER`: generated films through this library and through
+  GStreamer, into the kernel's virtual decoder (`visl`), which traces each control that it gets.
+  Both programs must have meant the same (`tests/compare-traces`). Then mpv and VLC play a film. It
+  installs packages and loads kernel modules: only for a machine that is thrown away. The workflow
+  `video-translator` runs it on x86_64 and arm64. A new format needs a file in `tests/formats`, an
+  entry in `FORMATS` of `compare-traces`, and its name in the workflow's list.
 - `tests/needs LIBRARY GLIBC`: what the built library asks of a system.
 
 Still to come: **recordings.** A recorder writes down what a player sends, in the form of
@@ -114,6 +122,20 @@ picture.
 
 "Full" support of a format means that each public conformance film either passes or is refused,
 with the reason written beside it. None fails.
+
+## Not done
+
+- **10 bits on the virtual decoder.** It has no 10-bit layout, so Main 10 is refused there, and the
+  test holds that. Whether 10-bit films play is for a real decoder to show.
+- **Colour in 4:2:2** (NV16 and P210 pictures). libva has profiles for it for HEVC (Main 4:2:2 10)
+  and, from 2.24 on, for H.264 (High 4:2:2). It is a later step for both formats, after the
+  ordinary profiles have played on a real decoder. The kind of colour then goes beside `depth` in
+  `Film` and in `Picture`, and the choice of layout into `open` in `src/decoder.rs`.
+- **Interlaced H.264**, as said above.
+- **VP9 and AV1.**
+
+When a film does not play, `VIDEO_TRANSLATOR_LOG=1` makes the driver say on the standard error what
+it found, what it refused, and why.
 
 ## The app runtimes
 

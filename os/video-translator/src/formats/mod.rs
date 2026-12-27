@@ -3,7 +3,7 @@
 //! code crosses it, so a format is tested with bytes alone.
 #![forbid(unsafe_code)]
 
-use crate::border::kernel_abi::PIX_HEVC_SLICE;
+use crate::border::kernel_abi::{HEVC_PROFILE, PIX_HEVC_SLICE};
 use std::cell::RefCell;
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -15,6 +15,9 @@ pub struct Kind {
     pub pixel_format: u32,
     /// libva's profiles of it, each with the depths its films may have.
     pub profiles: &'static [(i32, &'static [u8])],
+    /// The kernel's menus, outside the controls for stateless decoders, that the format wants to
+    /// ask with `Abilities::takes`: the one that lists the decoder's profiles.
+    pub menus: &'static [u32],
     pub new: fn() -> Box<dyn Format>,
 }
 
@@ -22,6 +25,7 @@ pub struct Kind {
 pub static KINDS: &[Kind] = &[Kind {
     pixel_format: PIX_HEVC_SLICE,
     profiles: hevc::PROFILES,
+    menus: &[HEVC_PROFILE],
     new: || Box::new(hevc::Hevc::default()),
 }];
 
@@ -89,6 +93,11 @@ impl Abilities {
         self.controls
             .get(&control)
             .is_some_and(|it| it.choices.contains(&choice))
+    }
+    /// Whether a menu that the format named in its `Kind` has this choice; `None` if the decoder
+    /// has no such menu and so does not say.
+    pub fn takes(&self, menu: u32, choice: i64) -> Option<bool> {
+        self.has(menu).then(|| self.offers(menu, choice))
     }
     pub fn entries(&self, control: u32) -> usize {
         self.controls.get(&control).map_or(0, |it| it.entries as usize)

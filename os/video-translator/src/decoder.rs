@@ -63,7 +63,7 @@ fn open(video: &Path, media: Option<&Media>, film: &Film) -> Result<Opened, Refu
     let mut format = (kind.new)();
     let controls = format.start(
         &Abilities {
-            controls: video.abilities(),
+            controls: video.abilities(kind.menus),
         },
         film,
     )?;
@@ -102,6 +102,21 @@ fn open(video: &Path, media: Option<&Media>, film: &Film) -> Result<Opened, Refu
         .ok_or(Refusal::Decoder("its pictures' layout"))
 }
 
+/// Leaves out a profile that did not open with each of its depths. A player asks for a profile and
+/// learns the film's depth with the first picture, when it is too late to refuse.
+fn whole(opened: impl Iterator<Item = (i32, u8)>) -> Vec<(i32, u8)> {
+    let opened: Vec<_> = opened.collect();
+    let is_whole = |profile: i32| {
+        let mut all = KINDS.iter().flat_map(|kind| kind.profiles);
+        all.any(|(it, depths)| *it == profile && depths.iter().all(|it| opened.contains(&(profile, *it))))
+    };
+    opened
+        .iter()
+        .copied()
+        .filter(|(profile, _)| is_whole(*profile))
+        .collect()
+}
+
 impl Decoder {
     /// The first decoder that takes one of our formats, among the files this process may open.
     pub fn find() -> Option<Decoder> {
@@ -128,11 +143,7 @@ impl Decoder {
             medias.iter().find_map(|path| {
                 let media = Media::open(path).ok()?;
                 let opens = |film: &&Film| open(&video, Some(&media), film).is_ok();
-                let profiles: Vec<_> = tried
-                    .iter()
-                    .filter(opens)
-                    .map(|it| (it.profile, it.depth))
-                    .collect();
+                let profiles = whole(tried.iter().filter(opens).map(|it| (it.profile, it.depth)));
                 let found = || Decoder {
                     video: video.clone(),
                     media: path.clone(),
@@ -149,12 +160,8 @@ impl Decoder {
     }
 
     pub fn open(&self, film: &Film) -> Result<Opened, Refusal> {
-        let opened = open(&self.video, None, film);
-        match &opened {
-            Ok(it) => say(format_args!("open for {film:?}: {:?}", it.layout)),
-            Err(refusal) => say(format_args!("{film:?} is refused: {refusal:?}")),
-        }
-        opened
+        open(&self.video, None, film)
+            .inspect_err(|refusal| say(format_args!("{film:?} is refused: {refusal:?}")))
     }
 
     pub fn media(&self) -> std::io::Result<Media> {
@@ -265,4 +272,22 @@ pub struct Part {
     pub y: u32,
     pub width: u32,
     pub height: u32,
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::border::va_abi::{PROFILE_HEVC_MAIN, PROFILE_HEVC_MAIN10};
+
+    #[test]
+    fn a_profile_is_offered_with_all_its_depths_or_not_at_all() {
+        let all = [
+            (PROFILE_HEVC_MAIN, 8),
+            (PROFILE_HEVC_MAIN10, 8),
+            (PROFILE_HEVC_MAIN10, 10),
+        ];
+        assert_eq!(whole(all.into_iter()), all);
+        assert_eq!(whole(all[..2].iter().copied()), all[..1]);
+        assert_eq!(whole(all[1..].iter().copied()), all[1..]);
+    }
 }
