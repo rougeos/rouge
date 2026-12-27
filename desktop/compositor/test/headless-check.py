@@ -4967,6 +4967,113 @@ def person(renderer, target, rt, own, session, say, has, writes, line, told):
         os.remove(file)
 
 
+def leftovers(renderer, target, rt, session, has, line, told):
+    """T1824: the watch above the person's folder ends once the folder is
+    watched; a keymap that the seat did not take is tried again; and a folder
+    that cannot be watched is read all the same."""
+    say = lambda ok, what: check(ok, f"{renderer}: {what} (T1824)")
+    above = os.path.join(rt, "late")
+    own, refuse = os.path.join(above, "keyboard"), os.path.join(rt, "refuse")
+    os.mkdir(above, 0o700)
+
+    def put(text):
+        file = os.path.join(own, f"{os.geteuid()}.json")
+        with open(file + ".new", "w") as f:
+            f.write(text)
+        os.rename(file + ".new", file)
+
+    def env(bus):
+        return {**session(bus), "ROUGE_KEYBOARD_FOLDER": own, "ROUGE_KEYBOARD_REFUSE": refuse,
+                "XKB_DEFAULT_LAYOUT": "fr", "ROUGE_COMPOSITOR_TEST_INPUT": "1"}
+
+    bus = LocaleBus(os.path.join(rt, "bus-late"), "de")
+    comp, ctl, cenv, log_file = start(renderer, target, rt, "wayland-layout-late", env("bus-late"))
+    pr = Probe(target, cenv)
+    path = os.path.join(rt, "wayland-layout-late.log")
+
+    def watches(folder):
+        """How many watches the compositor has on `folder`, as the kernel tells."""
+        ino, n = f" ino:{os.stat(folder).st_ino:x} ", 0
+        for fd in os.listdir(f"/proc/{comp.pid}/fdinfo"):
+            try:
+                with open(f"/proc/{comp.pid}/fdinfo/{fd}") as f:
+                    n += sum(l.startswith("inotify ") and ino in l for l in f)
+            except FileNotFoundError:
+                pass
+        return n
+
+    def switches():
+        with open(f"/proc/{comp.pid}/task/{comp.pid}/status") as f:
+            return int(next(l for l in f if l.startswith("voluntary_ctxt_switches")).split()[1])
+
+    def wakes():
+        """How often the loop woke while 50 files were written beside the folder."""
+        time.sleep(1.5)
+        n = switches()
+        for i in range(50):
+            with open(os.path.join(above, f"other-{i % 5}"), "w") as f:
+                f.write("x")
+            time.sleep(0.02)
+        return switches() - n
+
+    try:
+        pr("toplevel 300 200 ff0000")
+        assert has(pr, "German")
+        before = watches(above)
+        os.mkdir(own, 0o700)
+        wait_for(lambda: watches(own) == 1, 3)
+        time.sleep(0.2)
+        got = before, watches(own), watches(above), wakes()
+        say(got[:3] == (1, 1, 0) and got[3] <= 10,
+            f"the folder is made: it alone is watched (above before, folder, above after), and 50 files written beside it wake the desktop {got[3]} times: {got}")
+
+        open(refuse, "w").close()
+        put('{"layout":"us"}')
+        said = bool(wait_for(lambda: line(path, "a keymap is not taken"), 3))
+        got = said, told(pr).name
+        os.remove(refuse)
+        put('{"layout":"us"}')
+        got = (*got, has(pr, "English (US)"))
+        say(got == (True, "German", True), f"the person's keymap, not taken: what was there stays, and the same choice read again is taken: {got}")
+        os.remove(os.path.join(own, f"{os.geteuid()}.json"))
+        assert has(pr, "German")
+
+        open(refuse, "w").close()
+        asked = len(bus.asks)
+        bus.changed("us")
+        wait_for(lambda: len(bus.asks) > asked, 3)
+        time.sleep(0.4)
+        got = told(pr).name
+        os.remove(refuse)
+        bus.changed()
+        got = got, has(pr, "English (US)"), line(path, "a keymap is not taken")
+        say(got == ("German", True, 1), f"the computer's keymap, not taken: the same answer again is taken, one line in all: {got}")
+
+        os.rmdir(own)
+        wait_for(lambda: watches(above) == 1, 3)
+        os.mkdir(own, 0o700)
+        put('{"layout":"de"}')
+        got = has(pr, "German"), watches(above)
+        say(got == (True, 0), f"the folder goes and is made again: still followed, and again alone watched: {got}")
+    finally:
+        pr.close()
+        stop(comp, log_file)
+
+    # May be searched, not watched: the file in it is read all the same.
+    os.chmod(own, 0o100)
+    bus = LocaleBus(os.path.join(rt, "bus-unwatched"), how="silent")
+    comp, ctl, cenv, log_file = start(renderer, target, rt, "wayland-layout-unwatched", env("bus-unwatched"))
+    pr = Probe(target, cenv)
+    try:
+        pr("toplevel 300 200 ff0000")
+        got = told(pr).name, told(pr).keymaps, line(os.path.join(rt, "wayland-layout-unwatched.log"), "keyboard layout is not watched")
+        say(got == ("German", 1, 1), f"a folder that cannot be watched: the person's keyboard is read at the start: {got}")
+    finally:
+        pr.close()
+        stop(comp, log_file)
+        os.chmod(own, 0o700)
+
+
 def keyboard_layout(renderer, target, work):
     """T1774: the keyboard types with the layout that the computer is set to, as
     the locale service says it, and follows a change: in a window, under held
@@ -5102,12 +5209,14 @@ def keyboard_layout(renderer, target, work):
         got = line(log, "cannot be compiled" + stays), line(log, "symbols/zz"), told(win).keymaps - n
         say(got == (1, 0, 0), f"a layout that does not exist: no second line, none that names it, nothing changes: {got}")
         refused("../de", "", "the locale service's layout is not a name that is taken", "a name that is none")
-        refused("", "", "the locale service says no layout", "an empty answer")
+        bus.changed("")
+        got = has(win, "English (US)"), writes(c.ctl, win, A, Q)
+        check(got == (True, "aq"), f"{renderer}: the computer's keyboard is taken back: the seat's own holds: {got} (T1824)")
         bus.changed("de", "nodeadkeys,")
         got = has(win, "German (no dead keys)")
         say(got, f"and the next one that can be used is taken, with the first of the variants: {told(win).name}")
 
-        empty = line(log, "says no layout" + stays)
+        empty = line(log, "says no layout: the computer has none")
         with open(log, errors="replace") as f:
             loud = [ln for ln in f if "says no layout" in ln and " WARN " in ln]
         say((empty, loud) == (1, []), f"an empty answer is told as news, not as a warning: {empty}, {loud}")
@@ -5148,6 +5257,7 @@ def keyboard_layout(renderer, target, work):
         say(got == (True, "z", None), f"the bus goes: one line, and what was there stays: {got}")
 
     person(renderer, target, rt, own, session, say, has, writes, line, told)
+    leftovers(renderer, target, rt, session, has, line, told)
 
     # No answer at all, and no such service: the start does not wait, and the
     # environment's layout holds.
@@ -8005,7 +8115,7 @@ def pieces_review(renderer, target, work):
     piece(one, "envp", cmd("envp"))
     planted = {"NODE_OPTIONS": "--require=/nonexistent-t253.js", "LD_PRELOAD": "/nonexistent-t253.so", "KIT_T253": "1",
                "XDG_CONFIG_HOME": rt + "/cfg", "XDG_CACHE_HOME": rt + "/cache", "XDG_DATA_HOME": rt + "/data",
-               "XDG_STATE_HOME": rt + "/state", "XDG_DATA_DIRS": rt + "/dirs"}
+               "XDG_STATE_HOME": rt + "/state", "XDG_DATA_DIRS": rt + "/dirs", "XDG_CURRENT_DESKTOP": "Rouge"}
     bases = ("XDG_CONFIG_HOME", "XDG_CACHE_HOME", "XDG_DATA_HOME", "XDG_STATE_HOME")
     comp, ctl, cenv, log = start(renderer, target, rt, "wayland-env", planted,
                                  ("--shell-folders", one, "--shell", f"{probe} --connect {sock} shell"))
@@ -8014,7 +8124,7 @@ def pieces_review(renderer, target, work):
         answers = {}
         for g in got:
             who = "shell" if g("env KIT_T253") == "env KIT_T253 1" else "piece"
-            answers[who] = {v: (lambda a: a.split(" ", 2)[2] if a.startswith("env ") else a)(g(f"env {v}")) for v in ("NODE_OPTIONS", "LD_PRELOAD", "XDG_RUNTIME_DIR", "PATH", "WAYLAND_DISPLAY", "XDG_DATA_DIRS", *bases)}
+            answers[who] = {v: (lambda a: a.split(" ", 2)[2] if a.startswith("env ") else a)(g(f"env {v}")) for v in ("NODE_OPTIONS", "LD_PRELOAD", "XDG_RUNTIME_DIR", "PATH", "WAYLAND_DISPLAY", "XDG_DATA_DIRS", "XDG_CURRENT_DESKTOP", *bases)}
             answers[who]["stdin"] = g("stdin").removeprefix("stdin ")
             if who == "shell":
                 answers[who]["spew"] = g("spew 10000")
@@ -8029,6 +8139,8 @@ def pieces_review(renderer, target, work):
           f"{renderer}: B6: a folder piece gets a clean environment: {pa}")
     check(all(pa.get(v) == planted[v] for v in bases) and pa.get("XDG_DATA_DIRS") == "-",
           f"{renderer}: B6: a folder piece sees the user's four base folders, not XDG_DATA_DIRS: {[pa.get(v) for v in (*bases, 'XDG_DATA_DIRS')]}")
+    check(pa.get("XDG_CURRENT_DESKTOP") == "Rouge",
+          f"{renderer}: B6: a folder piece is told which desktop it is on, for the Command key (T1796): {pa.get('XDG_CURRENT_DESKTOP')}")
     check(sa.get("NODE_OPTIONS") == planted["NODE_OPTIONS"], f"{renderer}: B6: a --shell line keeps the compositor's environment: {sa.get('NODE_OPTIONS')}")
     check(pa.get("stdin") == "/dev/null" and sa.get("stdin") == "/dev/null", f"{renderer}: B7: standard input is /dev/null: {pa.get('stdin')}, {sa.get('stdin')}")
     text = lines_of("wayland-env")
@@ -13519,6 +13631,7 @@ def app_scaled(renderer, target, work):
                                       (both, ("libgtk-3.so.0", "libxul.so"), 1), (both, ("libgtk-3.so.0", "chrome_100_percent.pak"), 1),
                                       (both, ("libQt6Widgets.so.6",), 1), (both, ("libQt6Widgets.so.6", "libgtk-3.so.0"), 1), (both, ("libQt6Quick.so.6",), 1),
                                       (both, ("libgtk-3.so.0", "libdecor-0.so.0"), 1), (both, ("libgtk-3.so.0", "libSDL2-2.0.so.0"), 1), (both, (), 1),
+                                      (both, ("libgtk-3.so.0", "libSDL3.so.0", "libwx_gtk3u_core-3.4.so.0"), 0.75),
                                       (four, ("libgtk-4.so.1",), 0.75), (four, ("libgtk-3.so.0",), 1), (three, ("libgtk-4.so.1",), 1), (three, ("libgtk-3.so.0",), 0.75),
                                       ((), ("libgtk-4.so.1",), 1), ((), ("libgtk-3.so.0",), 1)):
             turn(*versions)
@@ -29530,7 +29643,7 @@ STEP_SECONDS = {
     # T426: 36 s on a hosted arm64 runner (gh-51643615200); nothing with gles.
     "windows_come_back": (53, 0),
     "machine_sleeps": (16, 0),
-    "keyboard_layout": (29, 0),
+    "keyboard_layout": (33, 0),
     # T563: 10.3 s pixman, 16.0 s gles on run 51350580473 (five compositors,
     # and two more on gles; most of it pictures decoded).
     "corners_any": (11, 17),

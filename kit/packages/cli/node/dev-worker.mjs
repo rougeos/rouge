@@ -11,6 +11,9 @@ import { fileURLToPath } from "node:url";
 import RefreshRuntime from "react-refresh/runtime";
 import { failStart } from "./start-failure.mjs";
 
+// There before the app's modules load, which may ask it which key is Command (platform.ts, loadHost).
+globalThis.__kitHost = createRequire(import.meta.url)(process.env.KIT_ADDON);
+
 const out = (o) => writeSync(2, JSON.stringify(o) + "\n");
 for (const k of ["log", "info", "warn", "error", "debug"]) console[k] = (...a) => writeSync(2, a.map((x) => (typeof x === "string" ? x : x instanceof Error ? x.stack : JSON.stringify(x))).join(" ") + "\n");
 

@@ -1,7 +1,8 @@
 import { useCallback, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { controller } from "@rouge-kit/react";
 import type { AppSource } from "@rouge-kit/system";
-import { catalogSearch, prepareListings, type CatalogEntry, type Listing, type prepareSearch } from "./listings.ts";
+import { catalogMarks, catalogSelection, catalogSearch, prepareListings, type CatalogEntry, type Listing, type prepareSearch } from "./listings.ts";
+import type { StoreActionsController } from "./useStoreActions.ts";
 import type { StoreInventoryController } from "./useStoreInventory.ts";
 
 type Catalog = ReturnType<typeof prepareListings>;
@@ -29,13 +30,14 @@ export interface StoreCatalogsController {
 }
 
 export const useStoreCatalogs = controller(function useStoreCatalogs(
-  store: StoreInventoryController, architecture: string, read: ReadCatalog, locale?: string, query = "",
+  store: StoreInventoryController, observation: StoreActionsController["catalogs"],
+  architecture: string, read: ReadCatalog, locale?: string, query = "",
 ): StoreCatalogsController {
-  const inventory = store.isStale ? undefined : store.inventory;
+  const inventory = store.isStale || observation.isStale ? undefined : store.inventory;
   // This array identifies a single read even on the first render after
   // replacement. Selection and queries are independent of its lifetime.
   const initial = useMemo(() => inventory?.sources.filter(source => source.isOn).map<Source>(source => ({
-    source, kind: source.catalogue.kind === "value" ? "loading" : "missing",
+    source, kind: catalogMarks(source) ? "loading" : "missing",
   })) ?? [], [inventory, architecture, read, locale]);
   const [last, setLast] = useState<{ initial: readonly Source[]; sources: readonly Source[]; search?: Search }>();
   const queue = useRef<{ active: number; fill?: () => void }>({ active: 0 });
@@ -108,9 +110,9 @@ export const useStoreCatalogs = controller(function useStoreCatalogs(
   const { isCurrent } = store;
   const selectionFor = useCallback((row: Listing) => {
     const latest = shown.current;
-    if (latest?.visit !== visit || !isCurrent() || !latest.matches.includes(row)) return undefined;
-    return { id: row.id, offer: { source: row.source } };
-  }, [visit, isCurrent]);
+    if (latest?.visit !== visit || !isCurrent() || !observation.isCurrent() || !latest.matches.includes(row)) return undefined;
+    return catalogSelection(row);
+  }, [visit, isCurrent, observation]);
 
   return { sources, search, matches, pageCatalog: selected?.kind === "ready" ? selected.catalog : undefined, selectionFor };
 });

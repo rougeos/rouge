@@ -5,7 +5,7 @@ status: in-progress
 owner: t1482-agent
 area: os
 created: 2026-12-25
-updated: 2026-12-27T00:26Z
+updated: 2026-12-27T01:20Z
 parent: T1117
 ---
 
@@ -49,3 +49,4 @@ It touches files that the joint branch changes, so it starts after that has land
 - 2026-12-27T00:02Z Review points repaired, at 759c72d68. Root-test run 52024074381 passes. Image run 52024074436: every accounts group passes but SV11, a known failure repaired on main since. Waiting for the coordinator to read and land.
 - 2026-12-27T00:26Z Accepted, and in the eighth joint branch (local). The image run 52024074436 passed every test but SV11, whose repair is on `main` since.
   - Two unit tests of the account service no longer depend on how busy the machine is: 100 repeats, none failed.
+- 2026-12-27T01:20Z In the eighth joint branch; its full run has started (52037241345).

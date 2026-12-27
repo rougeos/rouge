@@ -818,12 +818,16 @@ impl Writes {
                     }
                     Ok(Err(e)) => {
                         eprintln!("kit-system: player: a call to the player failed: {}", words_of(&e));
-                        json!({ "result": "unavailable" })
+                        // The bus says when nobody had the name, so the call went nowhere; any
+                        // other failure may come after the player took it.
+                        let is_unsent = matches!(&e, zbus::Error::MethodError(name, _, _)
+                            if matches!(name.as_str(), "org.freedesktop.DBus.Error.ServiceUnknown" | "org.freedesktop.DBus.Error.NameHasNoOwner"));
+                        json!({ "result": if is_unsent { "unavailable" } else { "unknown" } })
                     }
                     Err(_) => {
                         let detail = format!("the player did not answer in {} s", CALL_LIMIT.as_secs());
                         eprintln!("kit-system: player: {detail}");
-                        json!({ "result": "unavailable", "detail": detail })
+                        json!({ "result": "unknown", "detail": detail })
                     }
                 };
                 let _ = tx.send(Event::Called(id, result)).await;

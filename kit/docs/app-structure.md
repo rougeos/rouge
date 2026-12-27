@@ -1044,7 +1044,7 @@ type Launch =
   false means that launch is coming, true means none is owed (a bus call that started the app
   windowless delivers its own), and there is no visible start without one.
 - **After a restart** an app that had windows open gets `restore` as its first launch, on our desktop only
-  (T426; [proposals/restoring-apps.md](proposals/restoring-apps.md)). `windows` has the `id`s to bring back, from
+  and when the desktop knows the windows in time; else it comes later (T426; [proposals/restoring-apps.md](proposals/restoring-apps.md)). `windows` has the `id`s to bring back, from
   the front to the back. Show them in one commit, and no others: the app's other rows may still be on offer to the
   person. Pass over an `id` that is not kept any more. No window it names comes forward. Which rows can go is another
   question ([Windows that are forgotten](#windows-that-are-forgotten)).
@@ -1054,6 +1054,13 @@ type Launch =
     read) and the windows are there, 3 seconds at most. So a file opened meanwhile finds its window.
   - **A running app** gets it too, when the person takes up the offer to open what they had. Keep the windows
     that are open.
+  - **It can come while an earlier request is still being answered** (T1839). Someone asks for a folder in the
+    first seconds after a sign-in, the folder is slow to look up, and `restore` arrives meanwhile. Both are given
+    as they come, for only the app knows which of them counts now. An app with a window for each row adds the
+    windows, as below. An app with one window keeps the offer until its requests are settled, and returns the
+    promise of that. A request that opened something wins. When all have failed, look again whether the row is
+    kept and still has the `id` that was named, then bring it back. Closing the app's temporary window, or a quit,
+    while the offer waits ends the offer and keeps the row. Files does it so (`apps/files/src/startFiles.tsx`).
 
   An app with one window that it renders from its start has nothing to write: its list is empty. One that
   renders its window only for a launch renders it for `restore` too, as no `activate` may follow.
