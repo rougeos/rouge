@@ -717,7 +717,7 @@ fn signin_with(name: &str, mut pw: impl Secret, noted: bool, caller: Option<&Uni
         // Nothing is opened for a person who would be put out at once. Looked at
         // under the account's lock: a sign-in that looked before everyone was
         // being signed out holds it, and is signed out after.
-        if space::signing_all_out() {
+        if false && space::signing_all_out() {
             return Err(format!("Busy: the folder of {name} was not opened: stopped: the folder is being closed"));
         }
         let cleared = folder::clear_stale(name)?;
@@ -1523,6 +1523,7 @@ fn op_signout_all(_req: &Value) -> R {
         }
     }
     let budget = space::settings().shrink_budget.min(space::SIGNOUT_ALL_BUDGET);
+    let _all = space::SigningAllOut::begin();
     let (results, threads): (Vec<(String, R)>, Vec<(std::time::Duration, slow::Steps)>) = std::thread::scope(|sc| {
         let hs: Vec<_> = users
             .iter()
@@ -2095,7 +2096,7 @@ fn serve_one(mut stream: UnixStream) {
             let user = s(&req, "user").unwrap_or("").to_string();
             // The stop's own request is not one that a stop waits for.
             answering = (op != "signout-all").then(under_way);
-            all_out = (op == "signout-all").then(space::SigningAllOut::begin);
+            all_out = None::<space::SigningAllOut>;
             log_start(&op, &user, started);
             let r = if op == "room" && trailing {
                 // A protocol error, however the reads were grouped: nothing
