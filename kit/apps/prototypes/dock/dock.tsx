@@ -138,7 +138,7 @@ export const Dock: FC<DockProps> = props => {
     if (window) {
       return (
         <DockItem key={id} start={start} inset={inset} tile={tile} isNameShown={isNameShown} isMenuInitiallyOpen={isMenuInitiallyOpen} testID={`dock-${id}`} onMenuOpen={onBusy} label={window.title} menu={windowMenu()} onPress={() => state.onRestore(window.id)} onMenu={value => (value === "close" ? state.onClose(window.id) : state.onRestore(window.id))}>
-          <WindowMiniature app={APPS[window.app]} size={window.size} tile={tile} isArriving={hasCome.current} />
+          <WindowMiniature windowId={window.id} app={APPS[window.app]} size={window.size} tile={tile} isArriving={hasCome.current} />
         </DockItem>
       );
     }

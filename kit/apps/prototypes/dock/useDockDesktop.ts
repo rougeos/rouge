@@ -36,8 +36,10 @@ interface Desktop {
   readonly waiting: Readonly<Partial<Record<AppId, number | "asks">>>;
 }
 
-/** Previews only: windows that start minimized, and one that starts zoomed. */
+/** Previews only: other windows than the first two, back to front; those that start minimized, and one
+ *  that starts zoomed. */
 interface StartingWindows {
+  readonly windows?: readonly DockWindow[];
   readonly minimized?: readonly string[];
   readonly zoomed?: string;
 }
@@ -70,7 +72,7 @@ const FIRST: Desktop = {
 //
 
 export function useDockDesktop(start: StartingWindows = {}) {
-  const [desktop, setDesktop] = useState<Desktop>(() => withWindows(minimized(FIRST, start.minimized ?? []), w => ({ ...w, isZoomed: w.id === start.zoomed })));
+  const [desktop, setDesktop] = useState<Desktop>(() => withWindows(minimized(startingWith(start.windows), start.minimized ?? []), w => ({ ...w, isZoomed: w.id === start.zoomed })));
   const timers = useRef<ReturnType<typeof setTimeout>[]>([]);
   const nextWindow = useRef(1);
   /** How many times each app was started. */
@@ -133,6 +135,14 @@ export type DockDesktopState = ReturnType<typeof useDockDesktop>;
 //
 // Helpers.
 //
+
+function startingWith(windows: readonly DockWindow[] | undefined): Desktop {
+  if (!windows) {
+    return FIRST;
+  }
+  const running = Object.fromEntries(windows.map(w => [w.app, "running" as const]));
+  return { ...FIRST, states: { ...FIRST.states, ...running }, windows, front: windows[windows.length - 1]?.id };
+}
 
 function withState(d: Desktop, app: AppId, state: AppState): Desktop {
   return { ...d, states: { ...d.states, [app]: state } };
