@@ -5,8 +5,9 @@ reached another way: through the kernel's stateless V4L2 interface, with one req
 This library stands between the two. It is a VA-API driver: a player loads it through libva, and
 it hands each picture to the kernel's decoder.
 
-**State:** in work. The border to the formats and HEVC's translation are here. The driver itself
-(libva's calls, the kernel's queues, the pictures' memory) is next, so nothing can load this yet.
+**State:** in work. HEVC, Main and Main 10, plays through the driver on the kernel's virtual
+decoder, which checks the way through and the parameters but decodes nothing. It has not yet
+played on a machine with a real decoder of this kind.
 
 ## Rules
 
@@ -28,6 +29,9 @@ it hands each picture to the kernel's decoder.
 
 | Folder or file | What it does |
 | --- | --- |
+| `src/driver.rs` | What a player opened: films, pictures, buffers. libva's calls end here |
+| `src/decoder.rs` | Finds the kernel's decoder, and the pictures' memory with the layout it asks for |
+| `src/queue.rs` | One film's way through the decoder: requests, slots, waiting |
 | `src/formats/` | One file a format: from what a player sent to what the kernel wants |
 | `src/bits.rs` | Reads the bits of a film's headers |
 | `src/border/` | libva's and the kernel's structures, and all unsafe code |
@@ -48,8 +52,10 @@ film is beyond it.
 `picture` is called for each picture. `Sent` holds libva's structures as bytes, none of them
 checked. It returns one `Request`, or several when the decoder takes one slice at a time.
 
-- `References` gives a decoded picture's timestamp, which is how the kernel finds it. A picture
-  that was never decoded has none; choose a stand-in, or return `Fault::Reference`.
+- `References` gives a decoded picture's timestamp, which is how the kernel finds it. Ask for
+  every picture that the player lists, also one that this picture does not use: one that is not
+  asked for may lose its place in the decoder. A picture that was never decoded has no timestamp;
+  choose a stand-in, or return `Fault::Reference`.
 - A tool that the controls cannot carry is `Fault::NotOffered`, with its name.
 - Size, depth and colour in the picture's parameters must be those of the film: the pictures'
   memory was made for them.
@@ -61,7 +67,9 @@ The steps:
    some offsets against what a C compiler says, as the HEVC block there does. Name the header or
    the documentation page.
 2. Write the format, with tests from bytes made by hand.
-3. Add `fuzz/targets/<format>.rs`, starting from a sane picture, and run it for a minute.
+3. Add its line to `KINDS` in `src/formats/mod.rs`: the kernel's name for the film's data, the
+   profiles with their depths, and how to make one. Nothing else of the driver changes.
+4. Add `fuzz/targets/<format>.rs`, starting from a sane picture, and run it for a minute.
 
 What players were seen to do (VLC 3.0.24, mpv 0.40.0, both with FFmpeg 7.1.6):
 
@@ -79,15 +87,42 @@ What players were seen to do (VLC 3.0.24, mpv 0.40.0, both with FFmpeg 7.1.6):
 - `cargo test`: the parts, from bytes made by hand.
 - `fuzz/run hevc 60`: one format's fuzz target for a minute. The stable compiler is enough.
 
-Two more come with the driver:
+- `tests/virtual-decoder FOLDER`: three generated films through this library and through GStreamer,
+  into the kernel's virtual decoder (`visl`), which traces each control that it gets. Both programs
+  must have meant the same (`tests/compare-traces`). Then mpv and VLC play a film. It installs
+  packages and loads kernel modules: only for a machine that is thrown away. The workflow
+  `video-translator` runs it on x86_64 and arm64.
+- `tests/needs LIBRARY GLIBC`: what the built library asks of a system.
 
-- **Recordings.** A recorder writes down what a player sends, in the form of `src/recording.rs`.
-  `Recording::play` hands it to a format. A recording holds pieces of its film, so none is kept
-  here: a script makes them again from the public conformance films, fetched by checksum.
-- **The kernel's virtual decoder** (`visl`). It decodes nothing and traces each control it gets.
-  The same film is played through this library and through another, independent player of the
-  stateless interface, and the two traces must agree. For a new format this needs its films, and
-  a list of the fields that may differ, with the reason for each.
+Still to come: **recordings.** A recorder writes down what a player sends, in the form of
+`src/recording.rs`, and `Recording::play` hands it to a format. A recording holds pieces of its
+film, so none is kept here: a script makes them again from the public conformance films, fetched by
+checksum.
+
+### What libva does not carry
+
+Two fields of HEVC's sequence cannot be known through libva, so they differ from GStreamer's:
+
+| Field | Given to the decoder |
+| --- | --- |
+| `sps_max_num_reorder_pics` | The most there can be, or 0 when the player says that nothing is reordered |
+| `sps_max_latency_increase_plus1` | 0: no limit |
+
+Both say how long a picture may wait before it is shown. The player keeps that order itself, from
+the film, and the decoder gives each picture back as soon as it is done. So nothing is lost in the
+picture.
 
 "Full" support of a format means that each public conformance film either passes or is refused,
 with the reason written beside it. None fails.
+
+## The app runtimes
+
+The library is loaded inside apps, next to the glibc of the app's runtime. Built on Ubuntu 24.04 it
+needs glibc 2.34, for three functions only: `pthread_key_create`, `pthread_key_delete` and
+`pthread_setspecific`. They moved from `libpthread` into `libc` in that version and are not new.
+`stat64` and `fstat64` ask for 2.33 in the same way.
+
+The oldest runtime still in use on Flathub (December 2026) is GNOME 41, with one app. It is made
+from Freedesktop 21.08, whose glibc is 2.33. **Proposed:** link the library against Freedesktop SDK
+21.08, and hold the result with `tests/needs LIBRARY 2.33`. Linked there, the three functions come
+from `libpthread`, under their old version. This has not been tried yet.

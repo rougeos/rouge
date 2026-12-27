@@ -7,6 +7,7 @@ use crate::border::plain::Shared;
 use crate::decoder::{Decoder, Opened, Part, Picture};
 use crate::formats::{Film, Format, Refusal, Sent, Slice};
 use crate::queue::{Queue, State, Unsent, PATIENCE};
+use crate::say::say;
 use std::collections::BTreeMap;
 use std::sync::{Arc, Mutex, MutexGuard};
 use std::time::{Duration, Instant};
@@ -125,6 +126,14 @@ struct Run {
     layout_height: u32,
     layout_size: u32,
     current: Option<(u32, Sent, Vec<Vec<u8>>)>,
+    /// Those that the decoder took.
+    pictures: u64,
+}
+
+impl Drop for Run {
+    fn drop(&mut self) {
+        say(format_args!("closed after {} pictures", self.pictures));
+    }
 }
 
 fn hold<T>(it: &Mutex<T>) -> MutexGuard<'_, T> {
@@ -156,6 +165,7 @@ impl Run {
             layout_height: layout.height,
             layout_size: layout.size,
             current: None,
+            pictures: 0,
         })
     }
 }
@@ -462,16 +472,17 @@ impl Driver {
             || layout.height != run.layout_height
             || layout.size < run.layout_size
         {
+            say(format_args!("a surface of another layout: {layout:?}"));
             return Err(Status::InvalidSurface);
         }
         let queue = run.queue.as_mut().ok_or(Status::OperationFailed)?;
         let references = queue.references();
-        let requests = run
-            .format
-            .picture(&sent, &references)
-            .map_err(|_| Status::DecodingError)?;
+        let requests = run.format.picture(&sent, &references).map_err(|fault| {
+            say(format_args!("a picture is not translated: {fault:?}"));
+            Status::DecodingError
+        })?;
         match queue.send(id, &picture, &requests, &references.asked()) {
-            Ok(()) => {}
+            Ok(()) => run.pictures += 1,
             Err(Unsent::Refused) => return Err(Status::DecodingError),
             Err(Unsent::Lost) => {
                 run.queue = None;

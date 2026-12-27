@@ -21,14 +21,16 @@ cargo build --release --locked
 drivers=$out/drivers
 mkdir -p "$drivers"
 cp "${CARGO_TARGET_DIR:-target}/release/libvideo_translator.so" "$drivers/translator_drv_video.so"
-export LIBVA_DRIVERS_PATH=$drivers LIBVA_DRIVER_NAME=translator
+export LIBVA_DRIVERS_PATH=$drivers LIBVA_DRIVER_NAME=translator VIDEO_TRANSLATOR_LOG=1
+tests/needs "$drivers/translator_drv_video.so" 2.34
 
 echo "== machine"
 sudo apt-get update -qq
 sudo DEBIAN_FRONTEND=noninteractive apt-get install -y -qq --no-install-recommends \
     ffmpeg vainfo gstreamer1.0-tools gstreamer1.0-plugins-base gstreamer1.0-plugins-good \
     gstreamer1.0-plugins-bad mpv vlc-bin vlc-plugin-base vlc-plugin-video-output xvfb \
-    libgl1-mesa-dri libegl-mesa0 >"$out/apt.log" 2>&1
+    libgl1-mesa-dri libegl-mesa0 libva-dev libva-drm2 >"$out/apt.log" 2>&1
+cc -shared -fPIC -Wall -o "$out/display.so" tests/display.c -lva-drm
 sudo modprobe visl
 # libva wants a graphics card's file to open; it is asked for nothing.
 sudo modprobe vgem || sudo modprobe vkms
@@ -72,7 +74,7 @@ played() {
     return $status
 }
 given() { grep -c 'v4l2_ctrl_hevc_decode_params:' "$out/$1.trace" || true; }
-said() { tr '\r' '\n' <"$out/$1.log" | grep -a -i "$2" | cut -c1-200 | head -${3:-8} || true; }
+said() { tr '\r' '\n' <"$out/$1.log" | grep -a -i -m "${3:-12}" "$2" | cut -c1-260 || true; }
 
 # film NAME SIZE FORMAT PARAMETERS
 film() {
@@ -88,17 +90,19 @@ film tools 1918x1078 yuv420p10le "slices=4:weightp=1:weightb=1:scaling-list=defa
 tskip=1:cu-lossless=1:constrained-intra=1:cbqpoffs=2:crqpoffs=-3:deblock=2,-1:ref=5:bframes=6:open-gop=1"
 film simple 416x240 yuv420p "wpp=0:sao=0:deblock=0:bframes=0:ref=1:weightp=0:signhide=0:\
 strong-intra-smoothing=0:temporal-mvp=0"
+# Four rows of blocks in two slices: one entry point in each.
+film pairs 416x240 yuv420p "slices=2"
 
 echo "== what the driver offers"
 timeout -k 5 20 vainfo --display drm --device "$card" 2>&1 | tail -4 | tee "$out/vainfo.log" || true
 judge "Main and Main 10" test "$(grep -c 'VAProfileHEVCMain.*VLD' "$out/vainfo.log")" = 2
 
 hardware=(-hwaccel vaapi -hwaccel_device "$card" -hwaccel_output_format vaapi)
-for name in plain tools simple; do
+for name in plain tools simple pairs; do
     echo "== $name"
     judge "FFmpeg plays it" played "$name-ours" \
         ffmpeg -v verbose "${hardware[@]}" -i "$out/$name.h265" -f null -
-    said "$name-ours" 'frames decoded\|error\|fail'
+    said "$name-ours" 'frames decoded\|video-translator: '
     judge "all of it, without an error" \
         grep -q "$pictures frames decoded; 0 decode errors" "$out/$name-ours.log"
     judge "GStreamer plays it" played "$name-theirs" \
@@ -111,13 +115,13 @@ done
 echo "== players"
 judge "mpv plays it" played mpv mpv --no-config --hwdec=vaapi-copy --vaapi-device="$card" --vo=null --ao=null \
     --untimed "$out/plain.h265"
-said mpv 'hardware\|error\|fail'
+said mpv 'hardware\|error\|fail\|video-translator: '
 judge "all of it by the decoder" test "$(given mpv)" = $pictures
 (Xvfb :7 -screen 0 1280x720x24 >"$out/xvfb.log" 2>&1 &)
 sleep 1
-judge "VLC plays it" played vlc env DISPLAY=:7 cvlc -vv --no-audio --play-and-exit --avcodec-hw=any \
+judge "VLC plays it" played vlc env DISPLAY=:7 TEST_CARD="$card" LD_PRELOAD="$out/display.so" cvlc -vv --no-audio --play-and-exit --avcodec-hw=any \
     --demux=hevc --vout=gles2 --gles2=egl_x11 "$out/plain.h265"
-said vlc 'for hardware decoding\|vaapi\|gles2\|egl\|error\|fail' 24
+said vlc 'for hardware decoding\|glconv\|libva\|error\|fail\|video-translator: ' 24
 judge "all of it by the decoder" test "$(given vlc)" = $pictures
 
 if sudo dmesg | grep -q 'BUG:\|Oops\|Unable to handle\|general protection'; then
