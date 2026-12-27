@@ -4361,6 +4361,13 @@ fn main() {
                 eprintln!("{}", reason.join(" "));
                 std::process::exit(code.parse().unwrap());
             }
+            // All that the compositor had sent is taken and answered, and the answers are with
+            // the compositor: what a check waits for where no one thing tells it (T2128). The
+            // first round trip brings the events, the second is behind what they were answered with.
+            ["sync"] => match cx.queue.roundtrip(&mut cx.state).and_then(|_| cx.queue.roundtrip(&mut cx.state)) {
+                Ok(_) => "synced".into(),
+                Err(e) => format!("dead {e}"),
+            },
             ["quit"] => break,
             _ => format!("unknown command: {line}"),
         };
