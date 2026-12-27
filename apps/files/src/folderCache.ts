@@ -11,6 +11,7 @@ import {
 } from "@rouge-kit/fs";
 import { byteNames, isNameKey, isTextName, nameBytes, nameKey } from "./byteNames.ts";
 import { isPreviewName } from "./fileKinds.ts";
+import { DETAIL_BATCH, FolderReading } from "./folderReading.ts";
 import { cachedFolderIndex, folderIndex } from "./folderRows.ts";
 import { entryBytes, originalPath, readTrashItem, type HomeTrash, type TrashItem } from "./homeTrash.ts";
 import type { WindowState } from "./windowState.ts";
@@ -28,9 +29,13 @@ export interface FolderEntry {
 export interface EntryDetails {
   readonly mtimeNs: bigint;
   readonly size?: bigint;
+  // Only for grouping hard links within the current listing.
+  readonly linkGroup?: string;
 }
 
-type DetailReader = (value: EntryDetails | undefined) => void;
+// An invalidation withdraws the value while a fresh read is pending.
+// A completed lookup with no value is a distinct, unavailable result.
+type DetailReader = (value: EntryDetails | undefined, isRefreshing?: true) => void;
 
 export interface StaleListing {
   readonly kind: "staleListing";
@@ -79,7 +84,6 @@ const MAX_FOLDERS = 16;
 const MAX_ENTRIES = 20_000;
 const MAX_READS = 3;
 const TRANSFER_BATCH = 4096;
-const DETAIL_BATCH = 24;
 const RETRY_MS = 2_000;
 
 class FolderDetails {
@@ -89,7 +93,7 @@ class FolderDetails {
   invalidate(name?: string) {
     const clear = (readers: Set<DetailReader>, key: string) => {
       this.requested.add(key);
-      readers.forEach(reader => reader(undefined));
+      readers.forEach(reader => reader(undefined, true));
     };
     if (name) {
       const readers = this.readers.get(name);
@@ -148,6 +152,7 @@ class Folder {
   hasWaitingReader = false;
   changedPreviews?: Set<string> | "all";
   details?: FolderDetails;
+  sortReading?: FolderReading;
   // A scroll can replace every subscriber before the previous stat returns.
   readingDetails = false;
 }
@@ -251,6 +256,27 @@ export class FolderCache {
     return true;
   }
 
+  // Only size and date order need observations beyond the visible rows.
+  sortReading(path: string, listing: FolderSnapshot) {
+    const folder = this.folders.get(path);
+    if (folder?.snapshot !== listing || listing.error || !folder.watcher) return "stopped";
+    return folder.sortReading?.current ?? "pending";
+  }
+
+  subscribeSort(path: string, listing: FolderSnapshot, notify: () => void): () => void {
+    const folder = this.folders.get(path);
+    if (folder?.snapshot !== listing || listing.error) return () => {};
+    const reading = folder.sortReading ??= new FolderReading(this, path, listing);
+    if (!folder.watcher) reading.stop();
+    const release = reading.subscribe(notify);
+    return () => {
+      if (release() && folder.sortReading === reading) {
+        folder.sortReading = undefined;
+        this.trim();
+      }
+    };
+  }
+
   // Subscribe for the lifetime of a displayed entry and its listing. A new
   // reader asks again: an edit through another hard link can miss this watch.
   observeDetails(path: string, listing: FolderSnapshot, entry: FolderEntry, receive: DetailReader): () => void {
@@ -263,7 +289,7 @@ export class FolderCache {
     const { name } = entry;
     const details = folder.details ??= new FolderDetails();
     const readers = details.readers.get(name) ?? new Set<DetailReader>();
-    const reader: DetailReader = value => receive(value);
+    const reader: DetailReader = (value, isRefreshing) => receive(value, isRefreshing);
     readers.add(reader);
     details.readers.set(name, readers);
     details.requested.add(name);
@@ -319,7 +345,9 @@ export class FolderCache {
             }
             const info = await lstat(Buffer.concat([prefix, entryBytes(name)]), { bigint: true }).catch(() => undefined);
             if (info) {
-              results.set(name, { mtimeNs: info.mtimeNs, size: info.isFile() ? info.size : undefined });
+              const value = { mtimeNs: info.mtimeNs, size: info.isFile() ? info.size : undefined };
+              results.set(name, info.nlink > 1n && !info.isDirectory()
+                ? { ...value, linkGroup: `${info.dev}:${info.ino}` } : value);
             }
           }
           if (batch.some(current) && await this.currentStamp(path, parent) !== stamp) {
@@ -1243,6 +1271,7 @@ export class FolderCache {
 
   private drop(path: string, folder: Folder): void {
     this.folders.delete(path);
+    folder.sortReading?.stop();
     folder.details = undefined;
     clearTimeout(folder.retry);
     folder.watcher?.close();
@@ -1255,7 +1284,7 @@ export class FolderCache {
       entries += folder.snapshot?.entries.length ?? 0;
     });
     // Prefer retaining Home while no window is open.
-    const idle = [...this.folders].filter(([, folder]) => !folder.listeners.size && !folder.details);
+    const idle = [...this.folders].filter(([, folder]) => !folder.listeners.size && !folder.details && !folder.sortReading);
     idle.sort(([a], [b]) => Number(!a) - Number(!b));
     for (const [path, folder] of idle) {
       if (entries <= MAX_ENTRIES && this.folders.size <= MAX_FOLDERS) {
@@ -1269,6 +1298,7 @@ export class FolderCache {
   private invalidate(folder: Folder, name?: string): Promise<void> {
     folder.isStale = true;
     folder.dirty = true;
+    folder.sortReading?.invalidate(name);
     folder.details?.invalidate(name);
     return this.request(folder);
   }
@@ -1420,6 +1450,7 @@ export class FolderCache {
       // reads of the same directory, but reattach before enumerating after
       // a possible move. A superseded read may already have changed the watch.
       if (folder.watchStamp !== stamp) {
+        folder.sortReading?.stop();
         folder.watcher?.close();
         folder.watcher = undefined;
       }
@@ -1435,6 +1466,7 @@ export class FolderCache {
             if (folder.watcher === watcher && present()) {
               watcher.close();
               folder.watcher = undefined;
+              folder.sortReading?.stop();
               folder.details?.invalidate();
               this.retry(path, folder);
             }
@@ -1485,6 +1517,7 @@ export class FolderCache {
       });
       snapshot = isUnchanged && previous ? previous : { entries };
     } catch (error) {
+      folder.sortReading?.stop();
       folder.watcher?.close();
       folder.watcher = undefined;
       // Keep an unchanged failure stable. A new reader may still need to wake below.
@@ -1499,6 +1532,10 @@ export class FolderCache {
     const shouldNotify = folder.snapshot !== snapshot || folder.hasWaitingReader;
     // Even if the same row survives a replacement, observers need a
     // fresh subscription against the listing now being displayed.
+    if (folder.snapshot !== snapshot) {
+      folder.sortReading?.stop();
+      folder.sortReading = undefined;
+    }
     const retired = folder.snapshot !== snapshot ? folder.details : undefined;
     if (retired) {
       folder.details = undefined;
@@ -1515,6 +1552,7 @@ export class FolderCache {
       this.retry(path, folder);
     }
     retired?.invalidate();
+    folder.sortReading?.advance();
     if (folder.details) {
       void this.readDetails(path, folder);
     }
