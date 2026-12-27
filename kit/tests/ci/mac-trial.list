@@ -1,0 +1,11 @@
+# What this branch tries: see mac-trial beside this file. T1118: the zoom view's commands and pans by
+# strokes posted as a trackpad sends them, and the owner's two findings of T643: Fit and 50% while a pan
+# still moves, and the bars' length on the way. The renderer is the pin's own.
+patches=()
+keep=()
+parts() {
+  bundle zoomTrial.tsx zoomTrial.mjs
+  part zoom.mac 420 python3 kit/packages/components/test/zoom_mac.py
+  # The three entries drawn off screen, to look at; they come back with the module.
+  part zoom.pictures 420 bash -c 'cd kit && node packages/canvas/node/cli.mjs snapshot packages/components --only "Zoom view" --out "$KIT_CI_LOGS/pictures" --scale 2 >"$KIT_CI_LOGS/pictures.log" 2>&1 || { tail -20 "$KIT_CI_LOGS/pictures.log"; echo "FAIL zoom.pictures"; exit 1; }; echo "PASS zoom.pictures: $(ls "$KIT_CI_LOGS/pictures" | grep -c png) drawn"'
+}
