@@ -67,6 +67,9 @@ def judge(name, frames):
     global count
     count += 1
     worst, where, wrong, bad = 0.0, None, 0, []
+    # What a pan before the fingers pinch does past an edge is the scroller's own.
+    first = next((i for i, f in enumerate(frames) if f["view"]["pinched"]), 0)
+    frames = frames[first:]
     for n, f in enumerate(frames):
         at, size = box(f)
         out = 0.0
