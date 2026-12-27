@@ -1,5 +1,6 @@
 // Sidebar: a typical source list, its states, and the choices put to the owner (the selection
 // look and where the chevron shows).
+import { useState, type FC } from "react";
 import { entry } from "@rouge-kit/canvas";
 import { tiwi } from "@rouge-kit/style";
 import { t } from "@rouge-kit/intl";
@@ -236,6 +237,37 @@ export const SidebarRowMenu = entry("Sidebar: the menu of a row", () => (
     </MenuPane>
   </Preview>
 ), { group: "Components/Sidebar", size: [360, 300] });
+
+const MOVABLE: readonly SidebarItem[] = [
+  { id: "documents", label: "Documents", icon: fileText, isMovable: true, children: [
+    { id: "invoices", label: "Invoices", icon: folder },
+    { id: "letters", label: "Letters", icon: folder },
+  ] },
+  { id: "projects", label: "Projects", icon: folder, isMovable: true },
+  { id: "downloads", label: "Downloads", icon: download, isMovable: true },
+  { id: "backup", label: "Backup", icon: hardDrive, badge: "Away", badgeLabel: t`Not connected`, isMovable: true, isOpenable: false },
+];
+
+const moved = (items: readonly SidebarItem[], id: string, before: string | null) => {
+  const rest = items.filter(one => one.id !== id);
+  const at = before === null ? rest.length : rest.findIndex(one => one.id === before);
+
+  return [...rest.slice(0, at), ...items.filter(one => one.id === id), ...rest.slice(at)];
+};
+
+const Reorderable: FC = () => {
+  const [items, setItems] = useState(MOVABLE);
+
+  return (
+    <Sidebar label="Favorites" testID="sb-reorder" defaultSelected="projects" defaultExpanded={["documents"]}
+      sections={[{ id: "fav", title: "Favorites", items: [{ id: "home", label: "Home", icon: house }, ...items] }]}
+      onReorder={(id, before) => setItems(all => moved(all, id, before))} />
+  );
+};
+
+export const SidebarReorder = entry("Sidebar: rows in another order", () => (
+  <LongPane><Reorderable /></LongPane>
+), { group: "Components/Sidebar", size: [260, 460] });
 
 export const SidebarLong = entry("Sidebar: 2,000 rows", () => (
   <LongPane><Sidebar label="Projects" sections={LONG} defaultSelected="s0-3" testID="sb-long" /></LongPane>

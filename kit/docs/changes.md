@@ -27,6 +27,13 @@ Each entry says what changed, and one of:
 - **New**: something an app can start using.
 - **Note**: nothing to change; worth knowing.
 
+## 2026-12-27: a sidebar's rows can be dragged into another order (T2060)
+
+- **New:** `Sidebar`'s `onReorder(id, before)` and `SidebarItem.isMovable`: a first-level row is
+  dragged among its section's movable rows, and the app gives the sections in the new order. Put Move
+  Up and Move Down in the row's menu too, for the keyboard and a screen reader. `TemplateList` has the
+  same as `reorder` (docs/drags.md, "Rows in another order").
+
 ## 2026-12-27: a sidebar's rows have a menu, and a row can open nothing (T2060)
 
 - **New:** a `ContextMenu` whose `entries` are a function, around a `Sidebar`, opens the menu of the
