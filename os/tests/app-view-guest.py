@@ -13,6 +13,7 @@ how many things are not in it is said.
 
 import importlib.util
 import os
+import pwd
 import socket
 import subprocess
 import sys
@@ -103,8 +104,13 @@ def view():
     for d in ("bin", "sbin", "lib", "lib64"):
         if not os.path.lexists(f"{root}/{d}"):
             os.symlink(f"usr/{d}", f"{root}/{d}")
+    # The container's root is g27b, who writes a few files of its /etc.
+    u = pwd.getpwnam(B)
+    for folder, names, files in os.walk(root):
+        for path in [folder, *(f"{folder}/{n}" for n in [*names, *files])]:
+            os.chown(path, u.pw_uid, u.pw_gid, follow_symlinks=False)
     judge("dev environment", looked(f"/usr/bin/podman run --rm -i --network=none -v /usr:/usr:ro "
-                                    f"--rootfs {root}:O /usr/bin/bash"))
+                                    f"--rootfs {root} /usr/bin/bash"))
 
     # The look itself. Without a sandbox it finds what it looks for.
     seen = looked("/usr/bin/bash")
