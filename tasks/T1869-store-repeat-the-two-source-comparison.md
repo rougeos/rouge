@@ -5,7 +5,7 @@ status: in-progress
 owner: Store integration agent
 area: apps
 created: 2026-12-27
-updated: 2026-12-27T00:27Z
+updated: 2026-12-27T00:30Z
 parent: T1766
 ---
 
@@ -26,3 +26,6 @@ Prepare an offline probe for an isolated TEST account using the T1761 generated 
 - 2026-12-27T00:26Z Pinned d223e9213 and confirmed its Kit packages and OS service source match 29d4c7774. Preparing a two-source offline run with the T1761 generated text and icons.
   - The probe will allow List, Watch and Refresh on a private fixture. A separate controller replay will use generated Look answers to check offer eligibility without sending Install.
 - 2026-12-27T00:27Z OS offered the next test PC slot on the new main image. I requested one short offline script for review, using generated sources and a disposable test account. No additional VM on the Mac while memory is tight.
+- 2026-12-27T00:30Z The installed service accepts only sources named by the image. Adding a pair of test sources to a user account cannot exercise this path. OS offered its isolated T1765 image test instead. I requested one caller and expected output for that check.
+- 2026-12-27T00:30Z The pinned Store and Kit reader ran against two generated sources, including the previous supplier after a change of address. I am checking the result with an earlier List held across reconnect.
+  - The service reads the image source set only. OS confirms that a private pair in the test account cannot exercise this case on the existing desktop. I am checking the T1765 image fixture as the installed route.
