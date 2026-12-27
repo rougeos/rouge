@@ -47,7 +47,7 @@ PLACE, ASIDE = [30, 30, WIDE, HIGH, CORNER], [70, 30, WIDE, HIGH, CORNER]
 WHOLE, WHOLE_ASIDE = [LEFT, TOP, WIDE, HIGH, CORNER], [LEFT + 40, TOP, WIDE, HIGH, CORNER]
 START, MIDDLE, END = (LEFT + 30, 110), (220, 110), (LEFT + WIDE - 30, 110)
 INSIDE = [START, (200, 110), MIDDLE, (260, 110), END, (220, TOP + 6), (220, TOP + HIGH - 6)]
-TINT, TINT_DARK, OPAQUE = "#ffffffcc", "#1e1e1ec2", "#e5e5e5ff"
+TINT, TINT_DARK, OPAQUE = "#f2f2f2d6", "#1b1b1bd9", "#e5e5e5ff"
 LINE = "kit: shell surface panel: its material keeps its opaque form"
 
 

@@ -2,12 +2,13 @@
 // an empty state named by its title and described by its sentence, a button whose description
 // changes when it is pressed, one with a name alone, and a status and a button named by a long text
 // of their own. And a password field, which a button fills, with a status that says how many letters it
-// has (T984). With WINDOW_TITLE its window is a `<Window>` of that title, which two buttons change and take
+// has (T984). And a menu with two headings over rows of the same name, with a status that says which was
+// chosen (T1912). With WINDOW_TITLE its window is a `<Window>` of that title, which two buttons change and take
 // away (T820).
 import { useState, type FC } from "react";
 import { render, Window } from "@rouge-kit/react";
 import { tiwi } from "@rouge-kit/style";
-import { Column, Text, TextInput } from "../../src/index.ts";
+import { Button, Column, Menu, Text, TextInput, type MenuEntry } from "../../src/index.ts";
 
 //
 // Constants.
@@ -19,6 +20,16 @@ const LONG_STATUS = `a${"ä".repeat(300)}`;
 const LONG_BUTTON = `b${"ö".repeat(300)}`;
 const SECRET = "Kumquat7";
 const TITLE = process.env.WINDOW_TITLE;
+// A row after a separator is under no heading.
+const APPS: MenuEntry[] = [
+  { group: "Messages is not answering" },
+  { value: "messages", label: "Force Quit" },
+  { separator: true },
+  { group: "Photos is not answering" },
+  { value: "photos", label: "Force Quit" },
+  { separator: true },
+  { value: "settings", label: "Settings" },
+];
 
 //
 // Style.
@@ -38,6 +49,14 @@ const Item = tiwi.view`
   bg-fill-2
 `;
 
+const Corner = tiwi(Column)`
+  absolute
+  top-4
+  right-4
+  items-end
+  gap-2
+`;
+
 //
 // Component.
 //
@@ -46,6 +65,7 @@ const App: FC = () => {
   const [isSaved, setIsSaved] = useState(false);
   const [password, setPassword] = useState("");
   const [title, setTitle] = useState(TITLE);
+  const [chosen, setChosen] = useState("none");
 
   const page = (
     <Page>
@@ -72,6 +92,12 @@ const App: FC = () => {
       <Item role="button" aria-label="Fill" onPress={() => setPassword(SECRET)} testID="fill">
         <Text>Fill</Text>
       </Item>
+      <Corner>
+        <Menu label="Apps" entries={APPS} align="end" testID="apps" trigger={<Button>Apps</Button>} onAction={setChosen} />
+        <Item role="status" aria-label={`Chosen: ${chosen}`} testID="chosen">
+          <Text>{chosen}</Text>
+        </Item>
+      </Corner>
       {TITLE !== undefined && (
         <>
           <Item role="button" aria-label="Rename" onPress={() => setTitle("Pictures")} testID="rename">

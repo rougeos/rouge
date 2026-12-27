@@ -7,6 +7,7 @@ import { createServer, type Socket } from "node:net";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
+import { networkAt, type Network } from "./network.ts";
 import { answersServiceAt, type AnswerState, type AnswersRead, type AnswersSave, type AnswersService } from "./answersService.ts";
 import { powerService } from "./powerService.ts";
 import type { ServiceAddress, ServiceMethod } from "./serviceCall.ts";
@@ -316,6 +317,103 @@ export async function startFakeComputer(start: FakeComputerStart = {}): Promise<
         if (value === undefined) delete process.env[name];
         else process.env[name] = value;
       }
+      await rm(folder, { recursive: true, force: true });
+    },
+  };
+}
+
+export interface FakeNetworkStart {
+  /** The state file as the service writes it: Wi-Fi on and joined to nothing if not given. */
+  readonly state?: Readonly<Record<string, unknown>>;
+  /** What `Look` lists, as the service says each. */
+  readonly seen?: readonly Readonly<Record<string, unknown>>[];
+  /** Takes a call in place of the usual end; `serve` gives that. */
+  readonly onCall?: (call: FakeCall, serve: () => Promise<void>) => void;
+}
+
+export interface FakeNetwork {
+  /** `network`, asked of this stand-in. */
+  readonly network: Network;
+  /** Its state file and its socket. */
+  readonly file: string;
+  readonly socket: string;
+  /** The calls that came, by method, in order. */
+  readonly calls: () => readonly string[];
+  /** How many look around now. */
+  readonly lookers: () => number;
+  /** The file is put in its place whole: a state, or a text as it is. `undefined` removes it. */
+  readonly setState: (state: Readonly<Record<string, unknown>> | string | undefined) => Promise<void>;
+  /** The service ends, with its socket; its folder and file stay. */
+  readonly end: () => Promise<void>;
+  /** It is there again. */
+  readonly start: () => Promise<void>;
+  /** Ends it for good, and removes its folder. */
+  readonly stop: () => Promise<void>;
+}
+
+/** A stand-in for the network service. As the real one does, it writes the file before it answers: a
+ *  join puts the network into `joined`, `Leave` takes it out, `SetWifi` turns Wi-Fi on or off. */
+export async function startFakeNetwork(options: FakeNetworkStart = {}): Promise<FakeNetwork> {
+  const { seen = [], onCall = (_, serve) => void serve() } = options;
+  const folder = await mkdtemp(join(tmpdir(), "kit-"));
+  const file = join(folder, "network", "state.json");
+  const socket = join(folder, "service");
+  const calls: string[] = [];
+  const lookers = new Set<FakeCall>();
+  let now: Readonly<Record<string, unknown>> = options.state
+    ?? { version: 1, kept: true, saved: 1, internet: "offline", cable: "none", wifi: { on: true } };
+  let service: FakeService | undefined;
+
+  const setState = async (state: Readonly<Record<string, unknown>> | string | undefined) => {
+    if (state === undefined) return rm(file, { force: true });
+    if (typeof state !== "string") now = state;
+    await mkdir(dirname(file), { recursive: true });
+    await writeFile(`${file}.new`, typeof state === "string" ? state : JSON.stringify(state));
+    await rename(`${file}.new`, file);
+  };
+
+  const serve = async (call: FakeCall) => {
+    const { on, name, network: savedId } = call.parameters;
+    if (call.method === "Look") return call.progress({ networks: seen, is_looking: false, is_complete: true });
+    const wifi = now.wifi as Readonly<Record<string, unknown>> | undefined;
+    const change = (changed: object) => setState({ ...now, wifi: { ...wifi, ...changed } });
+    if (call.method === "SetWifi") {
+      await change({ on, joined: undefined });
+      return call.answer({});
+    }
+    if (call.method === "Leave") {
+      await change({ joined: undefined, joining: undefined });
+      return call.answer({});
+    }
+    const target = seen.find((one) => (savedId === undefined ? (one.name as { bytes: string }).bytes === name : one.network === savedId));
+    if (target === undefined) return call.fail("NotJoined", { reason: "out_of_reach" });
+    const id = (target.network as string | undefined) ?? "0a1b2c3d";
+    await change({ joined: { name: target.name, security: target.security, bars: target.bars, network: id } });
+    call.answer(call.method === "Join" ? { network: id, password_saved: true } : { password_saved: true });
+  };
+
+  const start = async () => {
+    service = await startFakeService({ interface: "com.rougeos.Network", socket: { path: "" } }, (call) => {
+      calls.push(call.method);
+      if (call.method === "Look") {
+        lookers.add(call);
+        void call.left.then(() => lookers.delete(call));
+      }
+      onCall(call, () => serve(call));
+    }, folder);
+  };
+  const end = async () => {
+    await service?.stop();
+    service = undefined;
+  };
+  await setState(now);
+  await start();
+  return {
+    network: networkAt({ file, socket }), file, socket, setState, end, start,
+    calls: () => calls,
+    lookers: () => lookers.size,
+    stop: async () => {
+      await end();
       await rm(folder, { recursive: true, force: true });
     },
   };
