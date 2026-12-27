@@ -25,7 +25,7 @@ It lives in a package of its own, `@rouge-kit/web` (today `WebView` is in `@roug
 | --- | --- |
 | `openWebPage(options)` | Makes a page that lives until `close()`. For tabs. |
 | `useWebPage(options)` | The same, closed when the component goes away; a changed `address` navigates. For one page in a screen. |
-| `useWebState(page)` | The page's state, redrawn on change. |
+| `useWebState(page)` | The page's state, redrawn on change. `page.state` is the same for code that is not a component. |
 | `<WebView page={page} label={…}/>` | Shows the page. Placed, clipped, rounded and animated like any element; T1660 finds no limit on that **[code, T1660]**. |
 | `privateProfile()`, `profile(name)` | Where a page's cookies and storage are (section 3). |
 | `fakeWebPage(state)` | A page with made-up state and a still picture, for the canvas and tests. No engine runs. |
@@ -238,6 +238,7 @@ const handlersOf = (tab: TabId): WebPageHandlers => ({
   },
   onDownload: downloads.start,             // download.save(), .cancel(), .state
   onVisit: visit => history.add(tab, visit),   // every document committed, none merged away
+  onClosed: () => tabs.remove(tab),        // by itself or by close(), once
 });
 const openAddress = (address: string) => {
   const tab = tabs.reserve({ profile: profiles.current });
@@ -250,9 +251,12 @@ const openAddress = (address: string) => {
 - `offer.accept(handlers)` gives the page. Its handlers are there before anything of it is told: the first visit, a download, and a page that it opens itself, which is offered to its own `onNewPage`.
 - `offer.decline()`, or a handler that returns without having accepted, closes the page. So does having no `onNewPage`. An offer is answered once; a later `accept` or `decline` is an error in development and does nothing in a release.
 - `offer.profile` is the opener's profile, and the page has it for its life. `accept` takes no other. What the person has selected meanwhile plays no part.
-- The opener may be closed before the offer is handled: the offer stands, and the page goes on without its opener, as on the web. If the page itself is gone by then, `accept` gives a page whose `life` is `closed`.
+- The opener may be closed before the offer is handled: the offer stands, and the page goes on without its opener, as on the web.
 - `offer.address` says what is opened, and `offer.isFromPress` whether a press asked for it. A browser declines the ones that no press asked for (pop-ups) and says so.
 - Until it is answered the page is held by the framework: it may load, nothing it does is lost, and nothing of it is shown.
+- What was held is told after the handler has returned, in the order it happened: visits, downloads, and offers of pages that it opened. So a tab is in the app's store before anything arrives for it.
+- **The page closed itself before it was accepted.** (A page often opens another one only to start a download.) `accept` works as always. What was held is told, then `onClosed`, once, and the tab goes the way it goes for any page that closes itself. `page.state` is the state as it is now, for code that is not a component: its `life` is `closed` already when `accept` returns, so an app can leave such a tab out of sight.
+- The page is let go of when it is closed, whoever closed it. `close()` on a closed one does nothing, so nobody has to know who was first.
 
 ```tsx
 // browserTab.tsx
