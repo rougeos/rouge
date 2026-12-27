@@ -109,7 +109,7 @@ The coordinator's own:
 - **Images took 40 to 60 minutes to build in the evening instead of 14.** Five branches took over a changed slow part before `main` had stored its result. `main` stores such a part first now (T1491).
 - **The joint branches were red five times through our own tests and build steps,** not through the pieces. A new piece is now built the way the image builds it before it counts as ready.
 - **A missing word between the desktop and the sign-in was found late** (T1934). Agreed on 24 December, built on our side only, and our test of the sign-in screen said it itself. A test that plays another part now names the task that ends the playing.
-- **The Tasks app crashed twice as it started, both times in the desktop's test on an image** (T1887, with Kit). About 15,000 starts elsewhere, and some 2,000 on the test PC, had none. It left no trace of where, so the tests now learn to keep one (T1888).
+- **The Tasks app crashed twice as it started, both times in the desktop's test on an image** (T1887, with Kit). About 15,000 starts elsewhere had none. It left no trace of where, so the tests now learn to keep one (T1888).
 - **One agent was stopped by the model's safeguards** (T1536). Its trial was dropped, and the piece landed without it.
 - **A test of the installer worked on the Mac's own temporary folder for two minutes** (T1559), because a path in it was not replaced. Nothing was found missing. Repaired at once.
 
