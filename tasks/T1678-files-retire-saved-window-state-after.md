@@ -5,7 +5,7 @@ status: in-progress
 owner: Files restore review
 area: apps
 created: 2026-12-26
-updated: 2026-12-27T14:02Z
+updated: 2026-12-27T14:58Z
 blocked: Waiting for Kit T2075 to identify the previous run and Apps T2077 to check the recovery offer. Retain saved windows when either Files or the desktop might still use them.
 parent: T1490
 ---
@@ -101,3 +101,5 @@ Lean: 1
 - 2026-12-27T13:57Z Kit has proposed remembering the window IDs still shown at the time of the crash and removing a closed ID before the app handles Close. A background start would leave evidence for the next manual launch. Asked about keeping the remaining IDs on a partial restore and matching a delayed answer to the right run. This is a proposal.
 - 2026-12-27T13:57Z The Kit proposal now preserves evidence on a partial restore, clears only the named run and suppresses unknown or interrupted records. Check it against T2077 when it is available.
 - 2026-12-27T14:02Z T2077 passed 20 scenarios and 11 more using the proposed Kit calls in a simulation. Reassign the saved lifetime to the current run upon restore. Suppress a second restore of a window closed during the same run even if the database still names it. Keep all uncertain records.
+- 2026-12-27T14:58Z Kit T2075 has a candidate at 41d8e5242. An activation token indicates a requested launch but does not confirm desktop acceptance. Records contain at most 64 IDs of at most 128 bytes each. A missing record or a run outside an app unit gives Files no evidence.
+  - T2077 used a stand-in. Check Files with the candidate’s actual record reader and clear operation. A later crash with windows replaces an older record. A crash with no windows leaves it alone.
