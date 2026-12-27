@@ -2909,8 +2909,8 @@ def t_first_account():
             "death and after a power cut at the key, the first page says that the key shown before opens nothing, and a new "
             "one comes. Once confirmed the person is signed in, and the key that was shown opens the folder later, one with a "
             "letter changed does not. The service killed during confirm, before and after the account's record is written, "
-            "and during the sign-in, leaves no picture that stays: a new key, or the sign-in screen with the account there. "
-            "Neither the password nor a key is in the journal, the setup's folders or a dump")
+            "and during the sign-in, leaves no picture that stays: a new key, or the sign-in screen with the account there, "
+            "before which the setup says nothing but that it is over. Neither the password nor a key is in the journal, the setup's folders or a dump")
     repo = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
     kit = os.path.join(repo, "kit/packages/system")
     unit = "rouge-setup-first.service"
