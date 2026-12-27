@@ -5,7 +5,7 @@ status: in-progress
 owner: apps-coordinator
 area: apps
 created: 2026-12-27
-updated: 2026-12-27T12:32Z
+updated: 2026-12-27T12:38Z
 blocked: Next are the T2032 design review, the mounting choice in T2036 and the system trial in T2034. Connecting Files requires the Kit volume and item interfaces in T2035 and T2037.
 parent: T117
 ---
@@ -74,3 +74,5 @@ Start with a focused design round and the interface with the system. Check the i
   - T2049 kept the other picture available and released late reads. Verify both cases again with Kit and the installed system.
 - 2026-12-27T12:32Z OS and Kit updated the plan for wake. When a USB drive stays connected and powered, its open volumes stay available. After loss of power or disconnection, retire the old opening. A return is a new attachment.
   - Use the new folder from the system for every mount. The preview has no intermediate wake state to remove. The system trial is outstanding, including separate coverage for card readers.
+- 2026-12-27T12:38Z Replayed the saved window upgrade and thumbnail trials. Wait for active transfers to finish before upgrading. After a confirmed restart, keep interrupted attempts in history without restarting them.
+  - For disk thumbnails, reuse only within the same volume opening. In T2051 the experimental store otherwise showed earlier pictures after a drive change and restart. The current reader passed.
