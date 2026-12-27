@@ -8,6 +8,9 @@
   "exports": {
     ".": "./src/menuBar.tsx"
   },
+  "scripts": {
+    "test": "node --test test/*.test.mjs"
+  },
   "dependencies": {
     "@rouge-kit/components": "*",
     "@rouge-kit/icons": "*",

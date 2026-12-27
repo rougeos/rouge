@@ -50,6 +50,16 @@ Across the apps:
 
 **Engine work (T503).** The design uses sample pages. A real tab needs its own page, with the same history in both layouts and a clear distinction between the current site and the address being typed. Verify the first real navigation and Back on each platform with Kit. [D255](../decisions/D255-web-pages-inside-apps.md) covers sign-in, filling passwords, web links and browser permissions.
 
+**Typing during a redirect (T2240).** In a trial with a simulated page, Personal and Studio both had *Last light* open in tab 2. Replacing the editor whenever the address changed erased unfinished edits in all eight redirect cases. Sharing one editor across profiles let Studio submit Personal’s draft in all four layouts. Giving each profile and tab its own edit kept the draft through a redirect and a cancelled swipe. Escape then showed the latest page. Switching profiles left the new field clear of the old draft.
+
+The trial also replayed old Submit commands after cancellation or a switch away and back. In a blank tab an old command could open a page and undo a visit in the other profile. Checking the current edit blocked these commands while accepting all four submissions held through title changes.
+
+The [Kit proposal](../kit/docs/proposals/web-view-component.md) distinguishes a requested address from the page on screen. An idle field can show a pending address the person entered, or one loading in a blank tab. For a link followed by the page, it keeps the address on screen until the next page arrives. Kit’s first component reports a single address. The trial supplied the distinction separately. Whether to restore unfinished typing when returning to a tab remains open.
+
+**When palette results move (T2243).** A person chose *Last light* in tab 2. Before the command ran, tab 1 at the same address acquired the same title and became the first match. Enter on the original row switched to tab 1. In another example, a visit added *Return to Favorite Home* above *Open Favorite*. The same row now requested a visit to the saved home page.
+
+In 16 generated cases across both tab layouts, using the row number ran a different command ten times. Replaying the original action restored six closed tabs and undid two later visits. Looking up the intended tab or Favorite again in the current results ran all 12 still-valid commands. In the other four cases the old command had no effect. The reader could search again and open *Reading the fog*. This trial supplied background titles and delayed actions directly. Which row to highlight as results change remains open. Check native key and pointer delivery with Kit.
+
 **What Reload opens (T2054, T2147).** In the Linux x86_64 engine trial, a reader followed a link from an article. While the new site had yet to answer, Reload opened the article again. Once the new page’s title appeared, Stop followed by Reload requested that new page. Show the address the engine reports. Keep the initial address fixed when switching layouts. Feeding each reported address back to the view as its starting address caused an extra visit on every link and Back in the trial with a simulated host.
 
 **Two profiles at the same site (trials T2084, T2094).** Personal opens a link in another tab. The person switches to Studio before it arrives. In the model, the new tab belongs to Personal. Its visits stay there even after the original tab closes. Closing and reopening a tab with the same title and address gives it a new identity so earlier replies cannot change it.
@@ -144,6 +154,10 @@ Keep the resource readings read-only (D523). The desktop checks the original lau
 ## Notes
 
 [Defer a second recovery file](../decisions/D543-notes-defer-recovery-file.md) (T977). If the SQLite write fails, keep the unsaved text available for retry and warn before an ordinary close. A forced exit can still lose those edits.
+
+**Opening old notes in the single editor (T496, T791, T2241).** A line beginning with `- [x]` can be literal text in an older note or a checked task in an editor document. Two examples had identical title and body bytes. The trial knew each format in advance. It used `plainDocument` once for known plain text and kept the editor’s value intact on later saves. It left three titles with line breaks untouched.
+
+Checking a box leaves the words returned by `readDocument` unchanged. Comparing the full stored value on Retry preserved the other edit even when a simulated replacement reused the revision. Rebuilding from the words alone lost list or task formatting in four examples and a final blank line in another. The list preview needs the readable text. How to identify each format during conversion and handle older multiline titles remains open.
 
 <a id="browsing-the-store"></a>
 

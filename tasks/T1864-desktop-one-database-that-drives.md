@@ -5,7 +5,7 @@ status: in-progress
 owner: t1864-desktop-database
 area: kit
 created: 2026-12-27
-updated: 2026-12-27T21:41Z
+updated: 2026-12-27T23:00Z
 ---
 
 ## Goal
@@ -66,3 +66,8 @@ Today only the notifications and Do Not Disturb are in SQLite. The rest is read 
   - Checks pass on both processor types at c355938b7: gh-52166287812 and gh-52166296800.
   - Measured against main (gh-52171768721): a change's median costs about 0.2 ms more, start-up and memory are unchanged.
   - The worst of 400 changes is 5.08 ms against 2.12 and 2.89: the first change after start. That is over the 1 ms limit, so nothing further is moved.
+- 2026-12-27T23:00Z Warming the write path after the first frame did not help (gh-52180700339), so it is left out again:
+  - first change after start: 3.84 ms median, 4.75 worst, against 1.86 to 1.91 and 3.64 on main;
+  - later changes: median 1.38 against 1.22 to 1.25, one of 288 at 5.07 ms against 2.15 at worst on main;
+  - start to the first frame and memory unchanged.
+  - The landing condition on later changes is missed by that one sample, so the coordinator decides. Head f5a0b7193; the whole kit run is started.

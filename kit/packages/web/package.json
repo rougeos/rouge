@@ -1,0 +1,21 @@
+{
+  "name": "@rouge-kit/web",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "license": "MIT",
+  "description": "Web pages in an app: an element that shows one, drawn by an engine in a program of its own",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "dependencies": {
+    "@rouge-kit/components": "*",
+    "@rouge-kit/intl": "*",
+    "@rouge-kit/react": "*",
+    "@rouge-kit/style": "*"
+  },
+  "devDependencies": {
+    "@rouge-kit/canvas": "*",
+    "@rouge-kit/cli": "*"
+  }
+}

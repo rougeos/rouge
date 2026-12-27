@@ -5,7 +5,8 @@ status: in-progress
 owner: os-start-places
 area: os
 created: 2026-12-27
-updated: 2026-12-27T21:23Z
+updated: 2026-12-27T23:08Z
+blocked: Accepted; in the fifteenth joint branch, whose full run is going. The spec's text is in the branch.
 parent: T114
 ---
 
@@ -40,3 +41,4 @@ Units in the runtime folder and the windows that come back stay as they are.
 - 2026-12-27T20:10Z Merged the fourteenth joint branch into base/start-places-2; G32 now gets its sound settings from a copy of the image's folder that a drop-in of its own names. On a running image here G32 is green with the rule and red without it. Pushed for the run.
 - 2026-12-27T20:41Z Waiting on run 52164728723: its two image builds have run for over an hour.
 - 2026-12-27T21:23Z Run 52164728723 (graphics, boot with the sign-in check, lint) and accounts-root run 52164728623 are green on base/start-places-2 at c103eea89. Ready for the fifteenth joint branch.
+- 2026-12-27T23:08Z blocked: Accepted; in the fifteenth joint branch, whose full run is going. The spec's text is in the branch.

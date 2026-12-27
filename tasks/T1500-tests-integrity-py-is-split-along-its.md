@@ -1,11 +1,11 @@
 ---
 id: T1500
 title: Tests: integrity.py is split along its groups
-status: queued
-owner: os-coordinator
+status: in-progress
+owner: t1500-split
 area: os
 created: 2026-12-24
-updated: 2026-12-24T20:27Z
+updated: 2026-12-27T23:24Z
 parent: T1389
 ---
 
@@ -20,3 +20,11 @@ When: after the open branches that touch integrity.py have landed or their owner
 - [ ] `list(integrity.TESTS)`, the record() IDs and the check names read from the syntax tree are the same before and after.
 - [ ] `integrity_groups.py plan` prints the same for each half.
 - [ ] A hand run of integrity.yml against an earlier base run's images gives the same IDs, results and check names.
+
+## Log
+
+- 2026-12-27T23:13Z assigned: t1500-split
+- 2026-12-27T23:16Z started
+- 2026-12-27T23:16Z Work started on base/test-split: the split is made by a script that can run on any later state of the two files.
+- 2026-12-27T23:23Z Split made by script on base/test-split: ten files for integrity.py's tests and harness, integrity.py keeps TESTS and main. Comparer: same TESTS, record() ids, check names, definition texts and group plans. check-sources 33 passed, 0 failed, 3 not run here. Hand runs on built images are next.
+- 2026-12-27T23:24Z Repeatability: the script run twice gives the same output, and on a scratch merge of base/wifi-helper, base/leave-prepare and kit/t2213-image-lines (not pushed) the comparer says the same: 63 tests, unit tests pass.

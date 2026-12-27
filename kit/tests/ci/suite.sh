@@ -2,7 +2,7 @@
 # One CI job's work, as stages (tests/ci/stage.sh), in the container that tests/ci/box.sh started.
 # Every stage runs even when an earlier one failed, except where a later one cannot (no
 # packages installed, nothing built); the exit status is non-zero when any stage failed.
-#   kit/tests/ci/suite.sh build|unit|behaviour|behaviour-SHARD|pictures|conformance|autocorrect|debug-check
+#   kit/tests/ci/suite.sh build|unit|behaviour|behaviour-SHARD|pictures|conformance|conformance-frames|autocorrect|debug-check
 # behaviour runs every behaviour suite; behaviour-SHARD only the parts that declare that shard
 # (tests/ci/shards.py parts SHARD), in one session for the components' parts.
 # The commands are the ones the full check runs on the build machine (kit/docs/ci.md).
@@ -36,17 +36,17 @@ build)
   # needs, and the headless scrolling tool of the conformance suite. /usr/bin/time reports the
   # largest single process's memory (the renderer's main crate).
   # With the checks' hooks (test-hooks: crates/backend-rune/Cargo.toml), which the image's build
-  # never names. Overlays in a surface of their own (overlay-surfaces, T535) are built in by
+  # never names, and with web views, whose stand-in engine is built below (T2054). Overlays in a surface of their own (overlay-surfaces, T535) are built in by
   # default, switched off but for the overlay-surfaces part's popup path (KIT_OVERLAY_SURFACES=1).
   # The scrolling tool and the backend's tests name the module's package too, so that the renderer
   # is compiled once: named alone, the backend gives some of its crates other features (T2140).
   # The scrolling tool is linked with the optimizer off for our crate: 22 s and not 93, and the same
   # bytes out (T959, docs/ci.md). Never the module: it is what the checks time.
-  stage build "/usr/bin/time -v -o /src/build/ci-logs/build-time.txt env KIT_ADDON_FEATURES=test-hooks crates/node-host/build-addon.sh \
-    && cargo build --release -p vinput && gcc -shared -fPIC -Wall -o target/addon/kit-refusing-driver.so tests/tools/refusing-driver.c \
+  stage build "/usr/bin/time -v -o /src/build/ci-logs/build-time.txt env KIT_ADDON_FEATURES='test-hooks kit-node-host/web' crates/node-host/build-addon.sh \
+    && cargo build --release -p vinput -p kit-web --bin vinput --bin kit-web-stand-in && gcc -shared -fPIC -Wall -o target/addon/kit-refusing-driver.so tests/tools/refusing-driver.c \
     && cargo build --release -p kit-node-host -p kit-backend-rune --example scroll_trace \
       --config profile.release.package.kit-backend-rune.opt-level=0 \
-    && ls -la target/addon/kit_node_host.node target/release/vinput target/release/examples/scroll_trace" || failed=1
+    && ls -la target/addon/kit_node_host.node target/release/vinput target/release/kit-web-stand-in target/release/examples/scroll_trace" || failed=1
   # The backend crate's own tests (T542), here because the renderer they link with is here. This crate
   # alone is not optimized for them: the link takes 17 s and not 77 (arm64), and what the stage above built is
   # left as it is. The renderer's own tests are never built.
@@ -61,7 +61,8 @@ build)
   stage cargo-offline "bash tests/ci/cargo-offline.sh pack target/cargo-offline.tar.zst" || failed=1
   ;;
 # The unit tests in two jobs, side by side (T2140): `unit` is what needs no cargo, `unit-rust` what
-# does, with the task tool and, as steps of the workflow after it, the checks on real volumes.
+# does, with the task tool. The checks on real volumes are steps of the workflow after them: the file
+# operations after `unit-rust`, an app's small state after `unit`.
 unit)
   setup
   stage typecheck "npm run typecheck" || failed=1
@@ -96,7 +97,7 @@ unit-rust)
   if [ -f "$here/../../target/cargo-offline.tar.zst" ]; then
     stage cargo-sources "bash tests/ci/cargo-offline.sh unpack target/cargo-offline.tar.zst" && offline="CARGO_NET_OFFLINE=true "
   fi
-  stage cargo-test "${offline}cargo test -p kit-core -p kit-style-resolve -p kit-macros -p kit-autocorrect -p kit-intl" || failed=1
+  stage cargo-test "${offline}cargo test -p kit-core -p kit-style-resolve -p kit-macros -p kit-autocorrect -p kit-intl -p kit-web" || failed=1
   # The autocorrect lists are the files their generator wrote (crates/autocorrect/README.md).
   stage autocorrect-data "cd crates/autocorrect/data && sha256sum -c SHA256SUMS" || failed=1
   # The two style resolvers agree (a class list and components); the task tool the Tasks app runs.
@@ -163,11 +164,12 @@ debug-check)
   stage clippy-system "cd system && cargo clippy --locked --workspace --all-targets --keep-going --message-format=short -- -D warnings 2>&1 \
     | sed -E 's#^([^ ]+: error.*)#FAIL clippy kit/system/\1#' || { echo 'FAIL clippy kit/system'; exit 1; }" || failed=1
   ;;
-conformance)
+# The conformance groups in two jobs, side by side (tests/conformance/run.py, FRAMES; T2140).
+conformance|conformance-frames)
   setup
-  stage conformance "KIT_SCROLL_TRACE=/src/kit/target/release/examples/scroll_trace bash tests/conformance/run.sh" || failed=1
+  stage conformance "KIT_SCROLL_TRACE=/src/kit/target/release/examples/scroll_trace bash tests/conformance/run.sh --job $1" || failed=1
   ;;
-*) echo "usage: $0 build|unit|behaviour|behaviour-SHARD|pictures|conformance|autocorrect|debug-check" >&2; exit 2 ;;
+*) echo "usage: $0 build|unit|behaviour|behaviour-SHARD|pictures|conformance|conformance-frames|autocorrect|debug-check" >&2; exit 2 ;;
 esac
 }
 suite "${1:-}"
