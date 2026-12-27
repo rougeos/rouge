@@ -1,7 +1,7 @@
 ---
 id: T2245
 title: Onboarding — Identify unnamed disks in the installer warning
-status: in-progress
+status: done
 owner: apps-disk-warning
 area: apps
 created: 2026-12-27
@@ -33,3 +33,8 @@ Use generated data and the installer stand-in only. Leave the preview and operat
 - 2026-12-27T23:36Z Two runs matched across 14 generated cases. Eleven simulated runs completed and one failed before writing. The late Watch matched all 12. The remaining Start calls were deliberate negative requests and changed-disk refusals. The preview and real hardware were untouched.
 - 2026-12-27T23:36Z checked: Exercise one refresh that resolves a missing row and one that requires a new plan. Repeat the confirmation and changed-disk cases. Show which results come from modeled list changes. Leave a reproducible trial.
 - 2026-12-27T23:36Z I repeated the final comparison with the additional attempt to use the old plan after a second replacement. Both obsolete plans were rejected. The 25 requests included 11 intentional negative checks, two refusals on changed disks and 12 accepted runs. Both recorded traces matched.
+- 2026-12-27T23:36Z done
+
+## Result
+
+The installer handoff landed in 7cd83b3c0. I reproduced all 14 simulator cases. Each warning identified the right row across 56 modeled changes to order or text. One refresh recovered a missing ID. A second replacement needed a new plan and fresh confirmation. The real installer screens still need review.

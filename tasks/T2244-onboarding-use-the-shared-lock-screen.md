@@ -1,7 +1,7 @@
 ---
 id: T2244
 title: Onboarding — Use the shared lock screen exports in the first-run draft
-status: in-progress
+status: done
 owner: apps-setup-look
 area: apps
 created: 2026-12-27
@@ -36,3 +36,8 @@ Find which parts belong only to the example and which shared pieces the actual s
   - The desktop, frame, swatches, layouts and network names are sample material. A real setup needs system readings, actions and session handoff. No view, motion, behavior, installation or workflow was checked. The owner’s preview and both branches are untouched.
 - 2026-12-27T23:36Z I read the private patch and repeated the comparison against d5ebc960d. The trace matched exactly. The workspace check linked all 37 packages. The separate source check caught the deliberately omitted dependency. The public exports cover the standard controls.
   - Check the 20 point bar inset, the wallpaper behind the black bar and the transition after review. No type, render or interaction result here.
+- 2026-12-27T23:36Z done
+
+## Result
+
+The integration notes landed in 7cd83b3c0. I reproduced the private comparison of 37 workspace links and 46 named imports. The standard bar uses the shared package. The soft alternative stays in the sample. Visual review, types and motion remain open in T497.
